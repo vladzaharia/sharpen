@@ -1,10 +1,11 @@
 // The layers the video player draws from: a trail, who is on the ice, my own
 // shifts and what is known of the puck. It reads nothing by itself: the opened
-// record, the head, the held minutes, the shifts and the viewer's figures are
-// handed in.
+// record, the head, the paths, the held minutes, the shifts and the viewer's
+// figures are handed in.
 
 import {
   MINUTE,
+  type PathRow,
   RATE,
   type SentHead,
   type Shift,
@@ -32,11 +33,24 @@ export type Point = {
 };
 
 export type OnIce = {
-  shift: number;
+  /** Only on the viewer's own. */
+  shift?: number;
   side: "a" | "b";
   kind: "skater" | "goalie";
   number: number | null;
   mine: boolean;
+};
+
+/** Moments somebody stays on through a gap: 3 s. */
+const GAP = 3 * RATE;
+
+/** Somebody by number, or a path without one, and where they have a place. */
+type Someone = {
+  side: OnIce["side"];
+  number: number | null;
+  at: Map<number, { path: number; kind: OnIce["kind"]; sure: number }>;
+  /** The moments of `at`, in order. */
+  moments: number[];
 };
 
 type Playing = Shift & { side: OnIce["side"]; kind: OnIce["kind"] };
@@ -59,16 +73,19 @@ function filled(shift: Shift, moment: number): XY | null {
 export function layers({
   record,
   head,
+  paths,
   held,
   mine,
   shifts,
 }: {
   record: Pick<GameRecord, "show" | "movement" | "puck">;
   head: SentHead;
+  /** The record's paths. */
+  paths: PathRow[];
   held: Minutes;
   /** The head answer's `figures`: the viewer's own paths. "all" names nobody. */
   mine: Whose;
-  /** The record's shifts, as the route gives them to this viewer. */
+  /** The shifts the route gives this viewer; none where they were not read. */
   shifts: Shift[];
 }) {
   const own = new Set(mine === "all" ? [] : mine);
@@ -131,24 +148,93 @@ export function layers({
     );
   };
 
-  /** The sweater from the held minute only: the row at this moment, else the
-   * one number the shift's paths carry in it. */
-  const numberOf = (shift: Shift, moment: number) => {
-    const rows = held.get(minute(moment))?.numbers ?? [];
-    const onShift = rows.filter(([path, , , first, last]) =>
-      shift.parts.some(([p, a, b]) => p === path && first <= b && last >= a),
+  /** Everybody of our side with a place in the held minutes. Our side is the
+   * one the number rows are on: the other side's are never sent. */
+  const everybody = () => {
+    const rows = [...held.values()].flatMap((one) => one.numbers ?? []);
+    const numbered = new Set(rows.map((row) => row[0]));
+    const ours = new Set(
+      paths.flatMap(([id, , , side]) => (numbered.has(id) ? [side] : [])),
     );
-    const now = onShift.find(
-      ([path, , , first, last]) =>
-        moment >= first &&
-        moment <= last &&
-        shift.parts.some(
-          ([p, a, b]) => p === path && moment >= a && moment <= b,
-        ),
+    const found = new Map<string, Someone>();
+    const put = (
+      key: string,
+      who: Pick<Someone, "side" | "number">,
+      moment: number,
+      here: { path: number; kind: OnIce["kind"]; sure: number },
+    ) => {
+      const one = found.get(key) ?? { ...who, at: new Map(), moments: [] };
+      found.set(key, one);
+      const there = one.at.get(moment);
+      if (!there) one.at.set(moment, here);
+      else {
+        // One number at a moment: the surer keeps it, the other has none.
+        const [keeps, loses] =
+          here.sure > there.sure ? [here, there] : [there, here];
+        one.at.set(moment, keeps);
+        put(
+          `path ${loses.path}`,
+          { side: who.side, number: null },
+          moment,
+          loses,
+        );
+      }
+    };
+    for (const [id, kind, , side, , first, last] of paths) {
+      if (!side || !ours.has(side)) continue;
+      if (kind === "official" || kind === "other") continue;
+      const worn = rows.filter((row) => row[0] === id);
+      for (const n of held.keys())
+        for (
+          let m = Math.max(first, n * MINUTE);
+          m <= Math.min(last, (n + 1) * MINUTE - 1);
+          m++
+        ) {
+          if (!record.show(id, m / RATE)) continue;
+          const row = worn.find(([, , , a, b]) => m >= a && m <= b);
+          const number = row?.[1] ?? null;
+          put(
+            number === null ? `path ${id}` : `${side} ${number}`,
+            { side, number },
+            m,
+            {
+              path: id,
+              kind: kind === "goalie" ? "goalie" : "skater",
+              sure: row?.[5] ?? 0,
+            },
+          );
+        }
+    }
+    const all = [...found.values()];
+    for (const one of all)
+      one.moments = [...one.at.keys()].sort((a, b) => a - b);
+    return all;
+  };
+  let known: Someone[] | undefined;
+
+  /** Where somebody is at a moment, or was before a gap they come back from. */
+  const spotOf = ({ at, moments }: Someone, moment: number) => {
+    const here = at.get(moment);
+    if (here) return { ...here, gap: false };
+    let [low, high] = [0, moments.length];
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if ((moments[mid] as number) < moment) low = mid + 1;
+      else high = mid;
+    }
+    const [before, after] = [moments[low - 1], moments[low]];
+    if (before === undefined || after === undefined) return;
+    if (after - before - 1 > GAP) return;
+    const last = at.get(before);
+    return last && { ...last, gap: true };
+  };
+
+  const myShift = (path: number, moment: number) => {
+    const now = players.filter(
+      (s) => isMine(s) && s.on <= moment && moment <= s.off,
     );
-    if (now) return now[1];
-    const numbers = new Set(onShift.map((row) => row[1]));
-    return numbers.size === 1 ? (onShift[0]?.[1] ?? null) : null;
+    const on = now.find((s) => s.parts.some(([p]) => p === path));
+    return (on ?? now[0])?.id;
   };
 
   return {
@@ -165,15 +251,28 @@ export function layers({
     /** Who is on the ice, by number, those without one last. */
     on(at: number): OnIce[] {
       const moment = Math.floor(at * RATE + 0.5);
-      return players
-        .filter((s) => s.on <= moment && moment <= s.off)
-        .map((s) => ({
-          shift: s.id,
-          side: s.side,
-          kind: s.kind,
-          number: numberOf(s, moment),
-          mine: isMine(s),
-        }))
+      known ??= everybody();
+      const spots = known.flatMap((one) => {
+        const spot = spotOf(one, moment);
+        return spot ? [{ one, spot }] : [];
+      });
+      // Somebody listed where they are is not also listed where they were.
+      const here = new Set(
+        spots.flatMap(({ spot }) => (spot.gap ? [] : [spot.path])),
+      );
+      return spots
+        .filter(({ spot }) => !spot.gap || !here.has(spot.path))
+        .map(({ one, spot }): OnIce => {
+          const isOwn = own.has(spot.path);
+          const shift = isOwn ? myShift(spot.path, moment) : undefined;
+          return {
+            ...(shift !== undefined && { shift }),
+            side: one.side,
+            kind: spot.kind,
+            number: one.number,
+            mine: isOwn,
+          };
+        })
         .sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity) || 0);
     },
     /** The viewer's shifts in order, seconds of the film, through gaps. */

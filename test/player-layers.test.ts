@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type PathRow,
   type SentHead,
   type Shift,
   validSentHead,
@@ -30,7 +31,14 @@ const held: Minutes = new Map([
   ],
 ]);
 const shifts = drawn.shifts as unknown as Shift[];
-const given = { record, head, held, mine: drawn.figures, shifts };
+const given = {
+  record,
+  head,
+  paths: drawn.paths as unknown as PathRow[],
+  held,
+  mine: drawn.figures,
+  shifts,
+};
 const of = layers(given);
 const me = { shift: 1 };
 const kinds = (from: number, to: number, who: typeof me | "puck" = me) =>
@@ -140,15 +148,25 @@ describe("the puck", () => {
 
 describe("who is on", () => {
   it("lists our side by number, those without one last", () => {
-    expect(numbers(5)).toEqual([9, 17, 23, 30, 44, null]);
+    expect(numbers(5)).toEqual([9, 17, 23, 30, 44, null, null]);
+    expect(of.on(5).every((p) => p.side === "a")).toBe(true);
   });
 
-  it("changes five at the moment the shifts end and begin", () => {
-    expect(numbers(40)).toEqual([9, 17, 23, 30, 44, null]);
+  it("needs no teammate's shift", () => {
+    const player = layers({
+      ...given,
+      shifts: shifts.filter((s) => s.id === 1 || s.id === 20),
+    });
+    expect(player.on(5)).toEqual(of.on(5));
+    expect(player.on(5).filter((p) => p.shift !== undefined)).toHaveLength(1);
+  });
+
+  it("changes five at the moment the old one's places end", () => {
+    expect(numbers(40)).toEqual([9, 17, 23, 30, 44, null, null]);
     expect(numbers(40.1)).toEqual([2, 3, 4, 5, 8, 30]);
   });
 
-  it("marks me and the goalie", () => {
+  it("marks me, with my shift, and the goalie", () => {
     const on = of.on(5);
     expect(on.filter((p) => p.mine)).toEqual([
       { shift: 1, side: "a", kind: "skater", number: 17, mine: true },
@@ -156,17 +174,73 @@ describe("who is on", () => {
     expect(on.find((p) => p.kind === "goalie")?.number).toBe(30);
   });
 
-  it("keeps my number through a filled gap", () => {
-    expect(of.on(26).find((p) => p.mine)?.number).toBe(17);
+  it("keeps somebody in through a gap of two seconds, as one", () => {
+    for (const at of [9.9, 10, 11, 11.9, 12])
+      expect(numbers(at).filter((n) => n === 23)).toEqual([23]);
+  });
+
+  it("is one entry for two paths of one player, over three seconds", () => {
+    for (const at of [24.9, 26, 27.9, 28])
+      expect(of.on(at).filter((p) => p.number === 17)).toHaveLength(1);
+    expect(of.on(26).find((p) => p.mine)?.shift).toBe(1);
+  });
+
+  it("lets somebody go after a longer gap", () => {
+    const paths = (drawn.paths as unknown as PathRow[]).map((p) =>
+      p[0] === 19 ? (p.with(5, 140) as PathRow) : p,
+    );
+    const later = layers({ ...given, paths });
+    expect(later.on(11).map((p) => p.number)).not.toContain(23);
+  });
+
+  it("gives a number worn twice at a moment to the surer", () => {
+    const rows: NumberRow[] = [
+      ...(drawn.numbers["0"] as NumberRow[]),
+      [5, 9, 1, 0, 400, 99],
+    ];
+    const twice = layers({
+      ...given,
+      held: new Map([
+        [0, { ...held.get(0), places: drawn.places["0"], numbers: rows }],
+      ]),
+    });
+    expect(twice.on(5).map((p) => p.number)).toEqual([
+      9,
+      17,
+      23,
+      30,
+      44,
+      null,
+      null,
+    ]);
   });
 
   it("never holds a coach or an official", () => {
-    expect(of.on(5).map((p) => p.shift)).not.toContain(14);
-    expect(of.on(5).map((p) => p.shift)).not.toContain(15);
+    // Seven of ours: five skaters, the goalie and the one left out.
+    expect(of.on(5)).toHaveLength(7);
   });
 
-  it("gives no number for a minute whose numbers are not held", () => {
-    expect(new Set(numbers(65))).toEqual(new Set([null]));
+  it("lists everybody without a number in a minute without number rows", () => {
+    const blank = layers({
+      ...given,
+      held: new Map([
+        [0, { places: drawn.places["0"] }],
+        [
+          1,
+          {
+            places: drawn.places["1"],
+            numbers: drawn.numbers["1"] as NumberRow[],
+          },
+        ],
+      ]),
+    });
+    expect(blank.on(5).map((p) => p.number)).toEqual(Array(7).fill(null));
+    const nothing = layers({
+      ...given,
+      held: new Map([[0, { places: drawn.places["0"] }]]),
+    });
+    // Nothing says which side is ours.
+    expect(nothing.on(5)).toEqual([]);
   });
 });
 

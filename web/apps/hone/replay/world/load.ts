@@ -6,8 +6,10 @@ import { tryIn } from "../../../../../src/core/game-clock";
 import {
   MINUTE,
   maxId,
+  type PathRow,
   RATE,
   type SentHead,
+  type Shift,
   unpackPart,
   validSentHead,
 } from "../../../../../src/team/coaching/record/form";
@@ -17,6 +19,7 @@ import {
 } from "../../../../../src/team/coaching/record/judge";
 import { ApiError } from "../../../../client";
 import { type Asset, ReadContext, type ReadReplay } from "../context";
+import { layers } from "./layers";
 import { kitOf } from "./seen";
 import type { Look, Whose } from "./view";
 
@@ -35,6 +38,8 @@ export type Game = {
   paths: unknown;
   figures: Whose;
   today: Whose;
+  /** The viewer's own; none where they were not read. */
+  shifts: Shift[];
 };
 /** No `numbers` when they did not come: that minute's sweaters are blank. */
 type Minute = {
@@ -99,7 +104,26 @@ async function ask(
   return answer;
 }
 
-/** The head and the paths. Throws on anything out of form. */
+/** The viewer's own shifts, read once and only for somebody who has some. A
+ * failure leaves none, never the page. */
+async function ownShifts(
+  read: ReadReplay,
+  id: string,
+  head: SentHead,
+  figures: Whose,
+  signal: AbortSignal,
+): Promise<Shift[]> {
+  if (!head.parts.shifts || figures === "all" || !figures.length) return [];
+  try {
+    const file = await ask(read, id, { record: "shifts" }, signal);
+    const found = await unpackPart("shifts", await file.arrayBuffer(), head);
+    return found as Shift[];
+  } catch {
+    return [];
+  }
+}
+
+/** The head, the paths and the viewer's shifts. Throws on a head or paths out of form. */
 export async function loadGame(
   read: ReadReplay,
   id: string,
@@ -113,11 +137,13 @@ export async function loadGame(
   if (!validSentHead(head)) throw new Error("No record");
   const file = await ask(read, id, { record: "paths" }, signal);
   const paths = await unpackPart("paths", await file.arrayBuffer(), head);
+  const mine = whose(figures);
   return {
     head,
     paths,
-    figures: whose(figures),
+    figures: mine,
     today: whose(today),
+    shifts: await ownShifts(read, id, head, mine, signal),
   };
 }
 
@@ -315,7 +341,7 @@ export function useRecord(id: string, now: number, playing = false) {
   const [loaded, setLoaded] = useState<{
     id: string;
     record: GameRecord;
-    minutes: number[];
+    held: Minutes;
     numbers: NumberRow[];
   }>();
   // The latest ask brought nothing for the moment at hand, or was refused.
@@ -384,9 +410,7 @@ export function useRecord(id: string, now: number, playing = false) {
           const { held, record } = fitting(mine, at, found);
           kept.current = held;
           const numbers = [...held.values()].flatMap((m) => m.numbers ?? []);
-          setLoaded(
-            record && { id, record, numbers, minutes: [...held.keys()] },
-          );
+          setLoaded(record && { id, record, numbers, held });
           fail(!record);
           const partial = [...held.values()].some(
             (m) => !complete(mine.head, m),
@@ -427,7 +451,23 @@ export function useRecord(id: string, now: number, playing = false) {
     () => (mine ? looks(mine, ready?.numbers ?? []) : nothing),
     [mine, ready],
   );
+  const drawn = useMemo(
+    () =>
+      mine &&
+      ready &&
+      layers({
+        record: ready.record,
+        head: mine.head,
+        paths: mine.paths as PathRow[],
+        held: ready.held,
+        mine: mine.figures,
+        shifts: mine.shifts,
+      }),
+    [mine, ready],
+  );
   return {
+    /** What the player draws from: trail, on, myShifts, held and puck. */
+    layers: drawn,
     record: ready?.record,
     head: ready ? mine?.head : undefined,
     figures: mine?.figures ?? nobody,
@@ -437,9 +477,7 @@ export function useRecord(id: string, now: number, playing = false) {
     known:
       !!ready &&
       !!mine &&
-      ready.minutes.includes(
-        Math.min(minute, mine.head.parts.places.files - 1),
-      ),
+      ready.held.has(Math.min(minute, mine.head.parts.places.files - 1)),
     failed: !!failed,
     /** Why the last ask brought nothing, where there are words for it. */
     refused: refused && tryIn(refused.retryAfter),

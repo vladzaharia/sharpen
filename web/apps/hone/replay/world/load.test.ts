@@ -103,6 +103,7 @@ describe("the record in the page", () => {
       [
         "head",
         "paths",
+        "shifts0",
         "numbers0",
         "numbers1",
         "places0",
@@ -117,6 +118,24 @@ describe("the record in the page", () => {
     expect(game.head).toEqual(head);
     const record = open(game, held);
     expect(record.present(10).ids).toContain(1);
+  });
+
+  it("reads the viewer's own shifts once, and only with some of their own", async () => {
+    const mine = route();
+    const game = await loadGame(mine.read, "r", signal);
+    expect(game.shifts.length).toBeGreaterThan(0);
+    expect(mine.asked.filter((name) => name === "shifts0")).toHaveLength(1);
+    for (const figures of ["all", []]) {
+      const other = route({ head: JSON.stringify({ ...head, figures }) });
+      expect((await loadGame(other.read, "r", signal)).shifts).toEqual([]);
+      expect(other.asked).toEqual(["head", "paths"]);
+    }
+  });
+
+  it("is a record without shifts when they fail", async () => {
+    const { read } = route({ shifts: "not a file of shifts" });
+    const game = await loadGame(read, "r", signal);
+    expect(game.shifts).toEqual([]);
   });
 
   it("asks for no movement when the reader has no figures", async () => {
@@ -375,6 +394,25 @@ describe("a minute that fails", () => {
       expect(waits).toHaveLength(2);
     },
   );
+
+  it("hands the player its layers, with my shifts from one read", async () => {
+    const { render, asked } = mount("", () => new Response());
+    await vi.waitFor(() => expect(render(0).layers).toBeDefined());
+    const drawn = render(0).layers;
+    expect(drawn?.myShifts().length).toBeGreaterThan(0);
+    expect(drawn?.on(10).map((p) => p.number)).toContain(18);
+    expect(asked.filter((name) => name === "shifts0")).toHaveLength(1);
+  });
+
+  it("leaves my shifts empty when they are refused, and keeps the page", async () => {
+    const { render } = mount(
+      "shifts0",
+      () => new Response(null, { status: 429 }),
+    );
+    await vi.waitFor(() => expect(render(0).layers).toBeDefined());
+    expect(render(0).layers?.myShifts()).toEqual([]);
+    expect(render(0)).toMatchObject({ failed: false, known: true });
+  });
 
   it("shows blank sweaters until a minute's numbers come", async () => {
     const { render, waits, state, asked } = mount(

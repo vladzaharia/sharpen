@@ -49,7 +49,9 @@ SKATERS: list[Skater] = [
     (4, "skater", "a", 0, CHANGE, line(40, 30), 9),
     (5, "skater", "a", 0, CHANGE, line(60, 40), None),
     (6, "skater", "a", 0, CHANGE, line(80, 50), 44),
-    (7, "skater", "a", 0, CHANGE, line(100, 60), 23),
+    (7, "skater", "a", 0, 99, line(100, 60), 23),
+    # The same sweater again after two seconds with nothing.
+    (19, "skater", "a", 120, CHANGE, line(100, 60), 23),
     *(
         (8 + i, "skater", "a", CHANGE + 1, END - 1, line(40 + 20 * i, 30 + 10 * i), n)
         for i, n in enumerate((2, 3, 4, 5, 8))
@@ -64,7 +66,8 @@ SKATERS: list[Skater] = [
 # id, side, kind, first and last moment, the stretches of paths. Ours only.
 SHIFTS: list[tuple[int, str | None, str, int, int, list[list[int]]]] = [
     (1, "a", "skater", 0, CHANGE, [[1, 0, 249], [2, 280, CHANGE]]),
-    *((id, "a", "skater", 0, CHANGE, [[id, 0, CHANGE]]) for id in (4, 5, 6, 7)),
+    *((id, "a", "skater", 0, CHANGE, [[id, 0, CHANGE]]) for id in (4, 5, 6)),
+    (7, "a", "skater", 0, CHANGE, [[7, 0, 99], [19, 120, CHANGE]]),
     *((id, "a", "skater", CHANGE + 1, END - 1, [[id, CHANGE + 1, END - 1]]) for id in range(8, 13)),
     (13, "a", "goalie", 0, END - 1, [[13, 0, END - 1]]),
     (14, "a", "other", 0, END - 1, [[14, 0, END - 1]]),
@@ -126,9 +129,10 @@ def game() -> dict[str, Any]:
     shifts = []
     for id, side, kind, on, off, parts in SHIFTS:
         fill = []
-        if id == 1:
-            (_, _, last), (_, first, _) = parts
-            between = [skating(m) for m in range(last + 1, first)]
+        if len(parts) > 1:
+            (path, _, last), (_, first, _) = parts
+            way = next(row[5] for row in SKATERS if row[0] == path)
+            between = [way(m) for m in range(last + 1, first)]
             x, y = (steps([round(10 * p[i]) for p in between]) for i in (0, 1))
             fill.append({"from": last + 1, "x": x, "y": y})
         row = {"id": id, "side": side, "kind": kind, "on": on, "off": off}
@@ -185,6 +189,7 @@ def game() -> dict[str, Any]:
     sent = {name: {"files": part["files"]} for name, part in head["parts"].items()}
     return {
         "head": {**head, "parts": sent},
+        "paths": paths,
         **text,
         "numbers": numbers,
         "shifts": shifts,
