@@ -33,9 +33,10 @@ from vision.media import VisionError, probe
 from vision.record import build as record_build
 from vision.record import form as record_form
 from vision.record import make as record_make
+from vision.record.build import _rink as _sheet_form
 from vision.record.form import check_head, check_parts, unpack
 from vision.record.make import solve
-from vision.rinkmap import Rink, survey
+from vision.rinkmap import METRIC, Rink, Sheet, survey
 from vision.rinks import find
 from vision.shape import CANVAS
 
@@ -90,6 +91,50 @@ class RinkOfTests(Offline):
                 self.assertEqual(asked, [])
             with patch("processor.game_record.find", side_effect=RuntimeError):
                 self.assertIsNone(game_record.rink_of(source, monotonic() + 60))
+                # The fixed ice plane still brings the map of its camera.
+                at_plane = game_record.rink_of(source, monotonic() + 60, plane=True)
+                assert at_plane is not None
+                self.assertEqual(at_plane.sheet_id, "r1")
+            with (
+                patch("processor.game_record.find", return_value=None),
+                patch("processor.game_record.discover", return_value=(known[0], None)) as new,
+            ):
+                rink = game_record.rink_of(source, monotonic() + 60)
+                assert rink is not None
+                self.assertRegex(rink.sheet_id, r"^found-[0-9a-f]{12}$")
+                self.assertEqual(rink.camera, known[0].camera)
+                # Another part of the film, a hair off: the same sheet keeps its first map.
+                new.return_value = (_turned(known[0], 0.0001), None)
+                self.assertIs(game_record.rink_of(source, monotonic() + 60, made=[rink]), rink)
+                new.return_value = (_turned(known[0], 0.05), None)
+                self.assertIsNot(game_record.rink_of(source, monotonic() + 60, made=[rink]), rink)
+                # A map known by its file is as good, and no second name is given.
+                new.return_value = (_turned(known[0], 0.0001), None)
+                self.assertIs(game_record.rink_of(source, monotonic() + 60, made=known), known[0])
+            with (
+                patch("processor.game_record.find", side_effect=[None, rink]) as told,
+                patch("processor.game_record.discover") as new,
+            ):
+                self.assertIs(game_record.rink_of(source, monotonic() + 60, made=[rink]), rink)
+                self.assertEqual(told.call_args.args[1], [rink])
+                new.assert_not_called()
+            with (
+                patch("processor.game_record.find", return_value=None),
+                patch("processor.game_record.discover") as new,
+            ):
+
+                def slow(image: Any, name: str, check: Callable[[], None]) -> None:
+                    check()
+
+                new.side_effect = slow
+                stop = monotonic() - 1
+                self.assertIsNone(game_record.rink_of(source, monotonic() + 60, stop=stop))
+                for nothing in (
+                    {"return_value": (None, "too few marks")},
+                    {"side_effect": TimeoutError},
+                ):
+                    new.configure_mock(**nothing)
+                    self.assertIsNone(game_record.rink_of(source, monotonic() + 60))
 
 
 class JobRecordTests(Offline):
@@ -106,6 +151,10 @@ class JobRecordTests(Offline):
     def setUp(self) -> None:
         super().setUp()
         self.find = self.enterContext(patch("processor.game_record.find", return_value=_rink()))
+        # A film no map knows is a new sheet, and what it shows here is none.
+        self.enterContext(
+            patch("processor.game_record.discover", return_value=(None, "too few marks"))
+        )
 
     def reviewed(self, api: Local, **fields: Any) -> Record:
         self.assertEqual(api.call("PUT", "/input/0", self.pano)[0], 204)
@@ -141,6 +190,13 @@ class JobRecordTests(Offline):
                 with self.subTest(path=path):
                     self.assertEqual(api.call("GET", path), (404, b""))
             self.assertEqual(api.call("GET", "/record/places/0", auth="Bearer no")[0], 401)
+
+    def test_a_map_the_program_made_names_the_record(self) -> None:
+        found = replace(_rink(), sheet_id="found-0123456789ab")
+        self.find.return_value = found
+        with self.service() as api:
+            status = self.reviewed(api)
+        self.assertEqual(status["record"]["rink"]["id"], found.sheet_id)
 
     def test_without_a_map_there_are_only_numbers(self) -> None:
         self.find.return_value = None
@@ -392,7 +448,17 @@ class CameraTests(Offline):
         )
 
     def rinks(self, found: dict[int, Rink | None], planes: frozenset[int]) -> dict[int, Rink]:
-        with patch("processor.game_record.rink_of", lambda source, until: found[source]):
+        def of(
+            source: int, until: float, plane: bool, made: tuple[Rink, ...], stop: float
+        ) -> Rink | None:
+            self.asked.append((source, plane, [r.sheet_id for r in made]))
+            self.stops.append((until - stop, stop - monotonic()))
+            return found[source]
+
+        self.stops: list[tuple[float, float]] = []
+
+        self.asked: list[tuple[int, bool, list[str]]] = []
+        with patch("processor.game_record.rink_of", of):
             return game_record.find_rinks(
                 {"feeds": []}, [{}] * 4, set(found), planes, monotonic() + 60
             )
@@ -401,9 +467,22 @@ class CameraTests(Offline):
         one, two = _rink(), _turned(_rink(), sheet_id="other")
         self.assertEqual(self.rinks({1: one, 3: two}, frozenset()), {1: one, 3: two})
 
-    def test_the_fixed_ice_plane_brings_the_map_of_its_camera(self) -> None:
-        got = self.rinks({0: None, 1: None, 2: _rink()}, frozenset({1, 2}))
-        self.assertEqual({k: v.sheet_id for k, v in got.items()}, {1: "r1", 2: "drawn"})
+    def test_a_source_is_told_of_its_plane_and_of_the_maps_made_before_it(self) -> None:
+        new = _turned(_rink(), 0.1, sheet_id="found-1")
+        self.rinks({0: new, 1: _rink(), 2: None}, frozenset({2}))
+        both = ["found-1", "drawn"]
+        self.assertEqual(self.asked, [(0, False, []), (1, False, ["found-1"]), (2, True, both)])
+
+    def test_all_searches_together_leave_half_the_time_to_the_record(self) -> None:
+        self.rinks({0: None, 1: None, 2: None}, frozenset())
+        for left, search in self.stops:
+            self.assertGreaterEqual(left, 29.9)
+            self.assertLessEqual(search, 30)
+
+    def test_a_camera_a_known_map_tells_later_has_one_name(self) -> None:
+        near, far = (_turned(_rink(), by, sheet_id="found-1") for by in (0.0005, 0.1))
+        self.assertEqual(self.rinks({0: near, 1: _rink()}, frozenset())[0], _rink())
+        self.assertEqual(self.rinks({0: far, 1: _rink()}, frozenset())[0], far)
 
     def test_a_film_that_cannot_be_probed_costs_nothing(self) -> None:
         self.probe.side_effect = RuntimeError
@@ -447,9 +526,7 @@ class CameraTests(Offline):
     def test_each_probe_gets_only_the_time_left(self) -> None:
         with patch("processor.game_record.probe", side_effect=OSError) as probed:
             for left, most in ((60, 20), (5, 5)):
-                game_record.find_rinks(
-                    {"feeds": []}, [{}], {0}, frozenset(), monotonic() + left
-                )
+                game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic() + left)
                 self.assertEqual(probed.call_args.kwargs["timeout"], most)
             probed.reset_mock()
             game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic())
@@ -502,6 +579,22 @@ class CameraTests(Offline):
                 )
                 self.assertEqual(got, {"numbers": []})
                 search.assert_not_called()
+
+
+class SheetTests(unittest.TestCase):
+    def test_goals_and_dots_stand_where_the_sheets_own_book_has_them(self) -> None:
+        for sheet, goals, dots in (
+            (Sheet(), [[11, 42.5], [189, 42.5]], [31, 80, 100, 120, 169]),
+            (METRIC, [[13.12, 49.215], [183.73, 49.215]], [32.81, 79.885, 98.425, 116.965, 164.04]),
+        ):
+            with self.subTest(metric=sheet.metric):
+                form = _sheet_form(replace(_rink(), sheet=sheet))
+                np.testing.assert_allclose(form["goals"], goals, atol=0.01)
+                np.testing.assert_allclose(sorted({x for x, _ in form["dots"]}), dots, atol=0.01)
+                far = 22.97 if sheet.metric else 22
+                across = [y for x, y in form["dots"] if abs(x - dots[0]) < 0.01]
+                middle = sheet.width / 2
+                np.testing.assert_allclose(across, [middle - far, middle + far], atol=0.01)
 
 
 class RulesTests(unittest.TestCase):
