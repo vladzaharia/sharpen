@@ -271,7 +271,10 @@ end_ours() {
         has "user:$name" || continue
         waited=0
         while pgrep -u "$name" >/dev/null 2>&1; do
-            [ "$waited" -lt "$STOP_SECONDS" ] || return 1
+            if [ "$waited" -ge "$STOP_SECONDS" ]; then
+                echo "Still running as $name: $(ps -o pid=,command= -U "$name" 2>/dev/null | paste -sd ';' -)" >&2
+                return 1
+            fi
             pkill -9 -u "$name" >/dev/null 2>&1 || true
             sleep 1
             waited=$((waited + 1))

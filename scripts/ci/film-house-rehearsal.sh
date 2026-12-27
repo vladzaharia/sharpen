@@ -37,6 +37,8 @@ report() {
     echo "--- the courier, as launchd and the folder show it"
     sudo launchctl print "system/$LABEL"
     sudo ls -la /var/log/hone-courier
+    echo "--- processes of accounts made here"
+    ps -axo uid=,pid=,ppid=,lstart=,command= | awk '$1 >= 401 && $1 < 500'
     echo "::endgroup::"
 }
 trap report EXIT
