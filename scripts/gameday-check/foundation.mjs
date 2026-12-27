@@ -48,8 +48,8 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=game`);
     const home = t.page.getByRole("region", { name: "vs Wolves", exact: true });
     const way = (label) => home.getByRole("link", { name: label, exact: true });
-    const labels = ["Lineup", "Roll call", "Wrap-up"];
-    await way("Lineup").waitFor();
+    const labels = ["Edit lineup", "Roll call", "Wrap-up"];
+    await way("Edit lineup").waitFor();
     const widths = [];
     for (const label of labels) {
       const box = await way(label).boundingBox();
@@ -78,14 +78,14 @@ export async function run(h, size) {
       await t.page.setViewportSize({ width: size[1], height: size[2] });
     }
     // Left and right move between the three, Home and End reach the ends.
-    await way("Lineup").focus();
+    await way("Edit lineup").focus();
     for (const [key, label] of [
       ["ArrowRight", "Roll call"],
       ["ArrowRight", "Wrap-up"],
       ["ArrowRight", "Wrap-up"],
       ["ArrowLeft", "Roll call"],
-      ["Home", "Lineup"],
-      ["ArrowLeft", "Lineup"],
+      ["Home", "Edit lineup"],
+      ["ArrowLeft", "Edit lineup"],
       ["End", "Wrap-up"],
     ]) {
       await t.page.keyboard.press(key);

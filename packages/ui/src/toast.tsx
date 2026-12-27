@@ -535,7 +535,8 @@ function ToastRegion() {
     for (const item of toasts)
       if (
         item.transitionStatus !== "ending" &&
-        (repeated(item) || (item !== current && item.type !== "error"))
+        (repeated(item) ||
+          (item !== current && item !== heard && item.type !== "error"))
       )
         toastManager.close(item.id);
   });
