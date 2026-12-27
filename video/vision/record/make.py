@@ -39,6 +39,8 @@ _FOOT = 0.979  # As rinkmap.place_boxes: the skates' share of the box.
 _TWO_OF_THREE = 1.26  # From the middle error to the one two of three lie within.
 _MIDDLE_FT = 30.0
 _SHAKE, _SHAKE_UNKNOWN, _SHAKE_SPAN = 0.15, 0.4, 2.0
+_COVERED = 0.6  # The share of a box behind another from which its place is not used,
+_BEHIND = 2.6  # where clear looks at most this many seconds apart are around it.
 _SECONDS = 1e6  # Keys that sort by path or piece, then time.
 _EPS = 1e-6
 _BATCH = 50_000  # Moments fitted at once.
@@ -149,6 +151,30 @@ def _within(owner: Ints, minute: Ints, lo: Ints, hi: Ints, seen: Ints, files: in
     return stay
 
 
+def _behind(rows: Floats) -> Bools:
+    """The boxes of whoever is half hidden behind another path's box.
+
+    Such a box is off, so the way from the last clear one to the next says more. rows:
+    path by path, each in order: time, path, middle, foot, width, height.
+    """
+    left, foot, wide, high = rows[:, 2] - rows[:, 4] / 2, *rows[:, 3:6].T
+    covered = np.zeros(len(rows), bool)
+    order = np.argsort(rows[:, 0], kind="stable")
+    for look in np.split(order, np.flatnonzero(np.diff(rows[order, 0])) + 1):
+        a, b = look[:, None], look
+        over = np.minimum(left[a] + wide[a], left[b] + wide[b]) - np.maximum(left[a], left[b])
+        # Whoever is in front stands lower in the picture.
+        down = foot[a] - np.maximum(foot[a] - high[a], foot[b] - high[b])
+        share = np.clip(over, 0, None) * np.clip(down, 0, None) / (wide[a] * high[a])
+        covered[look] = ((foot[b] > foot[a]) & (share >= _COVERED)).any(1)
+    # Only between two clear looks that are near enough to say where they went.
+    keys = rows[:, 1] * _SECONDS + rows[:, 0]
+    clear = keys[~covered]
+    after = np.searchsorted(clear, keys)
+    ends = np.r_[-np.inf, clear, np.inf]
+    return covered & (ends[after + 1] - ends[after] <= _BEHIND + _EPS)
+
+
 def solve(
     looks: list[Look], rink: Rink, seconds: int, blind: Sequence[tuple[float, float]] = ()
 ) -> Moments:
@@ -167,6 +193,8 @@ def solve(
     _, path = np.unique(ident, return_inverse=True)
     looked, placed = np.bincount(path), np.bincount(path, on)
     keep = on & ((placed >= _MIN_LOOKS) & (placed >= 0.5 * looked))[path]
+    whole = ident[keep]  # A half hidden box still counts as a look at them.
+    keep &= ~_behind(rows)
     blur = np.nan_to_num(np.hypot(below[0] - feet[:, 0], below[1] - feet[:, 1]))[keep]
     t, ident, feet = t[keep], ident[keep].astype(np.int64), feet[keep]
     _, path = np.unique(ident, return_inverse=True)
@@ -213,7 +241,7 @@ def solve(
     # A minute with nothing but the gap has no row, and the form's limits hold.
     there = np.flatnonzero(np.bincount(group, how != ord("-"), len(lo)) > 0)
     files = ceil(seconds / 60)
-    seen = np.bincount(path, minlength=len(head))
+    seen = np.searchsorted(whole, ident[head], "right") - np.searchsorted(whole, ident[head])
     stay = there[_within(owner[there], minute[there], lo[there], hi[there], seen, files)]
     dropped = len(np.unique(owner[there])) - len(np.unique(owner[stay]))
     owner, minute, lo, hi = owner[stay], minute[stay], lo[stay], hi[stay]

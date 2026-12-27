@@ -22,7 +22,7 @@ from vision.media import VisionError
 from vision.record.bodies import own
 from vision.record.bodies.cut import cuts
 from vision.record.bodies.fill import fill
-from vision.record.bodies.join import KEPT, join, kept
+from vision.record.bodies.join import KEPT, RATE, join, kept
 from vision.record.bodies.read import Reader, Use, use_of
 from vision.record.bodies.space import USUAL_FILE, Bools, Floats, camera_of
 from vision.record.bodies.write import Written, row, span, write
@@ -88,6 +88,21 @@ def _places(rows: list[dict[str, Any]], minutes: list[int]) -> tuple[int, Floats
     if there.any():
         spots = np.stack([np.interp(at, at[there], spots[there, k]) for k in (0, 1)], 1)
     return first, spots, there
+
+
+def _clear(minutes: list[int], rows: list[dict[str, Any]], looks: Floats) -> Floats:
+    """The looks at moments where their place was seen.
+
+    At the others somebody else stood before them, and a look may show that one.
+    """
+    seen = {
+        minute * MINUTE + one["from"] + i
+        for minute, one in zip(minutes, rows, strict=True)
+        for i, sign in enumerate(one["how"])
+        if sign == "s"
+    }
+    at = np.floor(looks[:, 0] * RATE + 0.5).astype(int)
+    return looks[np.array([int(moment) in seen for moment in at], bool)]
 
 
 class Bodies:
@@ -189,6 +204,7 @@ class Bodies:
         seen = [own.Path(first, spots, looks) for first, spots, _, looks in found.values()]
         theirs = own.own(seen, self.camera, self.use.seen)
         for (ident, (first, spots, there, _)), looks in zip(found.items(), theirs, strict=True):
+            looks = _clear(minutes[ident], rows[ident], looks)
             kind = "skater" if self.kinds[ident] == "unknown" else self.kinds[ident]
             yield _Path(ident, kind, first, spots, there, looks, self.camera, middle, self.use.seen)
 

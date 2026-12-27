@@ -17,7 +17,7 @@ from test_bodies_read import drawn, network, ticks
 from vision.media import VisionError
 from vision.record.bodies.fill import Body, fill
 from vision.record.bodies.join import join, kept
-from vision.record.bodies.make import Bodies
+from vision.record.bodies.make import Bodies, _clear
 from vision.record.bodies.read import Look, Use
 from vision.record.bodies.space import HEEL, TOE, USUAL_FILE, Floats, beat, figure, film, usual
 from vision.record.bodies.write import Written, write
@@ -221,6 +221,11 @@ class Game(unittest.TestCase):
                 apart = np.linalg.norm(found - truth[r["id"]][at], axis=2)[:, :marks]
                 miss.append(apart.ravel() * 12)
         self.assertLess(np.median(np.concatenate(miss)), 3)
+
+    def test_a_look_where_somebody_stood_before_them_is_not_theirs(self) -> None:
+        rows = [{"from": 597, "how": "swf"}, {"from": 0, "how": "-ws"}]
+        looks = np.array([[at / 10, at] for at in (59.7, 59.8, 59.9, 60.0, 60.1, 60.2)]) * [10, 1]
+        self.assertEqual(_clear([0, 1], rows, looks)[:, 1].tolist(), [59.7, 60.2])
 
     def test_more_processors_write_the_same_bytes(self) -> None:
         one = told(1)[0]
