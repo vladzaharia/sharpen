@@ -19,15 +19,18 @@ from test_bodies_read import StandIn, drawn, network, on_chip, ticks
 from vision import chip
 from vision.media import VisionError
 from vision.record.bodies import make
-from vision.record.bodies.fill import Body, fill
+from vision.record.bodies.fill import Body, _Arm, _on_line, fill
 from vision.record.bodies.join import join, kept
 from vision.record.bodies.make import Bodies, _clear
 from vision.record.bodies.read import Look, Use
 from vision.record.bodies.space import (
     _FORE,
     _UPPER,
+    ARM,
     G_STICK,
+    GRIP,
     HEEL,
+    SLIDE,
     STICK,
     TOE,
     USUAL_FILE,
@@ -334,6 +337,44 @@ class Sticks(unittest.TestCase):
             assert rows is not None
             self.assertEqual(set(rows.how[:, 17].tobytes().decode()), {"f"})
 
+    def test_looks_between_the_written_moments_say_their_stick_is_unsure_too(self) -> None:
+        spots, _, _ = stood(120)
+        for later in (0, 1):
+            looks = [look._replace(at=look.at + later / 10) for look in self.told()[0]]
+            for n, look in enumerate(looks):
+                if n % 5 in (2, 3):  # Two looks after each other with no place on the ice.
+                    look.points[22, :2] = look.points[21, :2] + (0, -2000)
+            body = self.built(looks)
+            rows = write(0, spots, np.ones(120, bool), "skater", body)
+            assert rows is not None
+            # The written moment of the first of them, or the one between the two.
+            how, sure = rows.how[2 + later :: 5, 17:], rows.sure[2 + later :: 5, 17:]
+            self.assertEqual(set(how.tobytes().decode()), {"f"})
+            self.assertLessEqual(sure.max(), ord("4"))
+
+    def test_a_stick_out_of_reach_is_turned_on_its_line_until_the_arm_reaches(self) -> None:
+        _, truth = self.told()
+        own, shoulder = truth[:, 14:16], truth[:, 10]
+        seen = film(self.camera, own)
+        # They stand nearer to the camera than the stick's nearest place on that line.
+        away = shoulder + 1.0 * unit((self.camera.x, self.camera.y, 5) - shoulder)
+        arm = _Arm(away, (GRIP, GRIP + SLIDE), np.ones(len(own)))
+        reach = []
+        for arms in ([], [arm]):
+            stick = _on_line(self.camera, seen, own, STICK, arms)
+            down = unit(stick[:, 1] - stick[:, 0])
+            low = np.clip(((away - stick[:, 0]) * down).sum(1), *arm.at)
+            reach.append(np.linalg.norm(stick[:, 0] + down * low[:, None] - away, axis=1))
+            # It keeps its length, its blade and its line on film.
+            np.testing.assert_allclose(np.linalg.norm(stick[:, 0] - stick[:, 1], axis=1), STICK)
+            np.testing.assert_allclose(stick[:, 1], own[:, 1], atol=0.05)
+            across = unit((seen[:, 0] - seen[:, 1])[:, ::-1] * (1, -1))
+            off = ((film(self.camera, stick[:, 0]) - seen[:, 1]) * across).sum(1)
+            self.assertLess(np.abs(off).max(), 0.2)
+        far = reach[0] > ARM + 0.05
+        self.assertGreater(far.mean(), 0.3)
+        self.assertLess(reach[1][far].max(), ARM + 0.01)
+
     def test_a_skater_without_a_stick_has_none(self) -> None:
         looks, _ = self.told()
         body = self.built([look._replace(line=0.1) for look in looks])
@@ -434,7 +475,7 @@ class Game(unittest.TestCase):
         self.assertEqual(three[:2], one[:2])
         self.assertEqual(len(one[1]), 50)
         self.assertEqual(one[2], [1] * 6)
-        self.assertEqual(max(three[2]), 5)
+        self.assertEqual(max(three[2]), 4)
 
     def test_another_least_chance_is_another_make(self) -> None:
         with game(1) as one, game(1, use=USE._replace(seen=0.7)) as two:
