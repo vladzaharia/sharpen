@@ -138,6 +138,28 @@ class ChargeTests(Offline):
         with self.assertRaisesRegex(JobError, "invalid_job"):
             validate({**recording(), "livebarnToken": "mock-recording"})
 
+    def test_saved_pieces_stand_in_for_a_purchase(self) -> None:
+        job = recording()
+        job["recording"] = {**job["recording"], "view": "pano"}
+        job["downloads"] = 0
+        for key in ("livebarnEmail", "livebarnPassword"):
+            job.pop(key, None)
+        piece = {"offset": -5.5, "seconds": 1800}
+        validate({**job, "saved": [piece]})
+        for change in (
+            {"saved": []},
+            {"saved": [piece] * 13},
+            {"saved": [{**piece, "angle": "rink"}]},
+            {"saved": [{**piece, "seconds": 0}]},
+            {"saved": [{**piece, "seconds": 5}]},
+            {"saved": [{**piece, "offset": 60 * 600}]},
+            {"saved": [piece], "downloads": 1},
+            {"saved": [piece], "recording": {**job["recording"], "view": "auto"}},
+            {},
+        ):
+            with self.subTest(change=change), self.assertRaises(JobError):
+                validate({**job, **change})
+
     def test_a_refused_sign_in_logs_its_step_and_nothing_else(self) -> None:
         error = LiveBarnError("unauthorized")
         error.step = "password"

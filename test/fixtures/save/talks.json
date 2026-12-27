@@ -4,11 +4,15 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "empty",
         "protocol": 3,
         "asks": 1,
-        "cheapFirst": true
+        "cheapFirst": true,
+        "saved": true
       }
     },
     {
@@ -66,6 +70,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -103,6 +110,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -129,6 +139,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -156,6 +169,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -197,12 +213,18 @@
       "method": "GET",
       "path": "/piece/0",
       "range": "bytes=0-2999",
-      "status": 206
+      "status": 206,
+      "headers": {
+        "X-Hone-Program": "one"
+      }
     },
     {
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -253,6 +275,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -291,6 +316,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -328,6 +356,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "complete",
         "protocol": 3,
@@ -358,11 +389,15 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "empty",
         "protocol": 3,
         "asks": 1,
-        "cheapFirst": true
+        "cheapFirst": true,
+        "saved": true
       }
     },
     {
@@ -394,6 +429,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -421,6 +459,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -437,6 +478,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -454,6 +498,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "saving",
         "protocol": 3,
@@ -494,6 +541,9 @@
       "method": "GET",
       "path": "/status",
       "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
       "answer": {
         "state": "failed",
         "protocol": 3,
@@ -506,6 +556,138 @@
           }
         ],
         "error": "dropped"
+      }
+    }
+  ],
+  "lost": [
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "empty",
+        "protocol": 3,
+        "asks": 1,
+        "cheapFirst": true,
+        "saved": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save",
+      "body": {
+        "kind": "save",
+        "livebarnEmail": "someone@example.com",
+        "livebarnPassword": "made-up",
+        "halves": [
+          {
+            "sheet": 3,
+            "venue": 1227,
+            "surface": 2272,
+            "at": 1799640000,
+            "films": [
+              {
+                "start": 1799640000,
+                "from": 1799640000,
+                "to": 1799645400
+              }
+            ]
+          }
+        ]
+      },
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "claim"
+          }
+        ],
+        "key": "claim-1",
+        "remaining": 500
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save/word",
+      "body": {
+        "key": "claim-1",
+        "word": "buy"
+      },
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "buying"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "bought",
+            "minutes": 30
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "complete",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "lost",
+            "minutes": 30,
+            "error": "unavailable"
+          }
+        ]
       }
     }
   ]

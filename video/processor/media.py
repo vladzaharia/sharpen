@@ -947,10 +947,35 @@ def _download(
     return files
 
 
+def _saved(job: Record, raw: Path) -> tuple[Recording, ...]:
+    """The store's pieces of this recording, each cut to the job's own time and up to the next."""
+    start, end = job["startsAt"] * 1000, job["endsAt"] * 1000
+    films = []
+    for i, piece in enumerate(job["saved"], len(job["feeds"])):
+        path = raw / str(i)
+        source = probe(0, {"path": str(path), "angle": "rink", "offset": 0}, ordered=True)
+        require(abs(source.duration_ms - piece["seconds"] * 1000) <= 1000, "incomplete")
+        # The last whole millisecond is rounded: one more keeps the last picture.
+        films.append((start + round(piece["offset"] * 1000), source.duration_ms + 1, path))
+    films.sort(key=lambda film: film[0])
+    files = []
+    cursor = start
+    for i, (at, length, path) in enumerate(films):
+        until = min(at + length, end, *(film[0] for film in films[i + 1 : i + 2]))
+        if until <= max(at, cursor):
+            path.unlink()
+            continue
+        block = Block(at, at + length, max(at, cursor) - at, until - at)
+        files.append(Recording(path, block, path.stat().st_size, "", 0))
+        cursor = until
+    return tuple(files)
+
+
 def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) -> list[Record]:
     """ffprobe each local upload before requesting even a recording quote."""
     feeds = job["feeds"]
-    require(set(raw.iterdir()) == {raw / str(i) for i in range(len(feeds))}, "invalid_input")
+    staged = len(feeds) + len(job.get("saved", []))
+    require(set(raw.iterdir()) == {raw / str(i) for i in range(staged)}, "invalid_input")
     inputs: list[Record] = []
     available = MAX_BYTES
     seconds = job["endsAt"] - job["startsAt"]
@@ -966,7 +991,11 @@ def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) ->
     require(available >= 0 and duration <= job["footageMinutes"] * 60_000, "input_limit")
     if job.get("recording"):
         pano = job["recording"]["view"] == "pano"
-        files = _download(job, raw, available, usage, gate)
+        if job.get("saved"):
+            files = _saved(job, raw)
+            require(files, "incomplete")
+        else:
+            files = _download(job, raw, available, usage, gate)
         shrink = _time_to_shrink(job)
         # Reserve the later originals before sizing each output. Share spare
         # bytes between encoded cuts so the first cannot starve the last.

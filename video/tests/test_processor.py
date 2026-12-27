@@ -27,7 +27,7 @@ from reviewer.contract import Record
 from test_panorama import _movie
 
 START = 1_800_000_000
-EMPTY = {"state": "empty", "protocol": 3, "asks": 1, "cheapFirst": True}
+EMPTY = {"state": "empty", "protocol": 3, "asks": 1, "cheapFirst": True, "saved": True}
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
 SOL = "gpt-6.2-sol"
@@ -138,6 +138,7 @@ class Local:
             http.request(method, path, body, {"Authorization": auth, **headers})
             response = http.getresponse()
             data = response.read()
+            self.headers = response.headers
             if response.status == 200:
                 assert response.getheader("Content-Length") == str(len(data))
             return response.status, data

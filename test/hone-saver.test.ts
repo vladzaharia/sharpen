@@ -16,8 +16,10 @@ import {
 import type { Dispatch } from "../src/team/coaching/jobs";
 import type { SaveOrder } from "../src/team/coaching/save-work";
 import {
+  forReview,
   mayHaveFilm,
   monthLimit,
+  readSaved,
   savedFilm,
   yearRest,
 } from "../src/team/coaching/saver";
@@ -82,6 +84,8 @@ function world() {
   const w = {
     rows: [game] as Row[],
     silent: false,
+    /** The film the store says nothing about. */
+    lookFails: "",
     // The store.
     saved: new Set<string>(),
     kept: new Map<string, Map<number, Piece>>(),
@@ -316,6 +320,7 @@ function world() {
     },
     async look(film: FilmAt) {
       const name = nameOf(film);
+      if (w.lookFails === name) throw new Error("The store is silent");
       const pieces = [...(w.kept.get(name)?.values() ?? [])];
       return {
         state: w.saved.has(name)
@@ -733,9 +738,10 @@ type Said = {
   method: string;
   path: string;
   status: number;
+  headers?: Record<string, string>;
   body?: Record<string, unknown>;
   range?: string;
-  answer?: object;
+  answer?: { state: string; error?: string; halves?: object[] };
 };
 describe("the talk with the container", () => {
   // The film program's own test holds its real server to the same file.
@@ -775,7 +781,7 @@ describe("the talk with the container", () => {
             });
             read = path === "/status";
             if (!read || talk[n + 1]?.path === "/status") n++;
-            const headers = { "X-Hone-Program": "one" };
+            const { headers } = step;
             return step.answer
               ? Response.json(step.answer, { headers })
               : new Response(step.range ? new Uint8Array(3000) : null, {
@@ -793,7 +799,9 @@ describe("the talk with the container", () => {
         );
       const said = {
         isRun: async () => true,
-        heard: vi.fn(async () => {}),
+        heard: vi.fn(
+          async (_run: string, _seq: number, _halves: object[]) => {},
+        ),
         claim: vi.fn(async (_run: string, _seq: number, key: string) => {
           const next = words.shift();
           if (next?.key) expect(key).toBe(next.key);
@@ -802,7 +810,9 @@ describe("the talk with the container", () => {
         stored: vi.fn(async () => {}),
         ended: vi.fn(async () => {}),
       };
-      const dropped = talk.some(({ body }) => body?.word === "drop");
+      const says = (word: string) =>
+        talk.some(({ body }) => body?.word === word);
+      const dropped = says("drop");
       const order = talk.find(({ path }) => path === "/save")?.body
         ?.halves as SaveOrder;
       time(NIGHT);
@@ -850,14 +860,27 @@ describe("the talk with the container", () => {
       expect(words).toEqual([]);
       const [half] = order;
       expect(said.stored.mock.calls).toEqual(
-        dropped
-          ? []
-          : [["talk", half?.sheet, half?.at, [half?.films[0]?.start], []]],
+        says("stored")
+          ? [["talk", half?.sheet, half?.at, [half?.films[0]?.start], []]]
+          : [],
       );
+      // Every change of the half hours, in order, with its minutes and its error.
+      const changes = talk
+        .flatMap(({ answer }) => (answer?.halves ? [answer.halves] : []))
+        .filter(
+          (halves, i, all) =>
+            JSON.stringify(halves) !== JSON.stringify(all[i - 1]),
+        );
+      const heard = said.heard.mock.calls;
+      expect(heard.map(([run, , halves]) => [run, halves])).toEqual(
+        changes.map((halves) => ["talk", halves]),
+      );
+      const turns = heard.map(([, seq]) => seq);
+      expect(turns).toEqual([...new Set(turns)].sort((a, b) => a - b));
       expect(said.ended).toHaveBeenCalledWith(
         "talk",
         expect.any(Number),
-        expect.any(Array),
+        changes.at(-1),
         { yielded: false, error: dropped ? "short" : undefined },
       );
     },
@@ -954,6 +977,31 @@ describe("what went wrong", () => {
     expect(m.w.signIns).toBe(2);
     once(m);
   });
+
+  it.each([
+    ["on the first night", 6, false],
+    ["while a review waits", 6, true],
+    ["after three days", 9, false],
+  ])(
+    "buys nothing beside a neighbour the store is silent about, %s",
+    async (_, day, waits) => {
+      m.w.rows = [game, after];
+      await m.wake("2027-01-05T23:37:00");
+      if (waits) await saver().lookFor(1, at(game.start), at(game.end));
+      await m.go();
+      expect(m.w.bought).toEqual([]);
+      m.w.lookFails = nameOf(film(after));
+      await m.night(`2027-01-0${day}T01:07:00`);
+      expect(m.w.signIns).toBe(0);
+      expect((await m.month()).last?.why).toBe("store_silent");
+      // The store speaks again, and the half hour they share is cut for both.
+      m.w.lookFails = "";
+      await m.night(`2027-01-1${day}T01:07:00`);
+      expect(await m.states()).toEqual(["saved", "saved"]);
+      expect(m.w.bought).toHaveLength(5);
+      once(m);
+    },
+  );
 
   it("does not wait for ever for a store that says nothing", async () => {
     await m.wake("2027-01-05T22:07:00");
@@ -1294,6 +1342,58 @@ describe("a review that looks for its film", () => {
       [3605, 890],
     ]);
     expect(await look()).toBe("no");
+  });
+
+  it("takes only the pieces with a part of its own time, on its own clock", () => {
+    const piece = (n: number, bytes = 1000) => ({
+      at: 1800 * n,
+      offset: 1800 * n + 0.0004,
+      length: 1799,
+      bytes,
+      sha256: "a".repeat(64),
+    });
+    const stored = (pieces: Piece[]) => ({
+      state: "stored" as const,
+      film: { sheet: 1, start: 5 },
+      since: at(game.start) - 1800,
+      pieces,
+    });
+    const { request } = job();
+    const mine = job({ request: { ...request, feeds: [] } });
+    expect(
+      forReview(stored([0, 1, 2, 3, 4].map((n) => piece(n))), mine),
+    ).toEqual({
+      film: { sheet: 1, start: 5 },
+      quote: mine.quote,
+      // The first ends before the review begins, the last begins after it ends.
+      pieces: [1, 2, 3].map((n) => ({ ...piece(n), offset: 1800 * (n - 1) })),
+    });
+    const large = 3 * 1024 ** 3;
+    expect(
+      forReview(stored([1, 2, 3].map((n) => piece(n, large))), mine),
+    ).toBeNull();
+    expect(forReview(stored([piece(0)]), mine)).toBeNull();
+  });
+
+  it("asks the rule again before each piece it reads", async () => {
+    const mine = job();
+    const read = vi.fn(async () => new Response("film").body);
+    const store = { HONE_STORE: { read } } as unknown as Env;
+    const piece = { at: 1, offset: 0, length: 1, bytes: 4, sha256: "" };
+    const film = (sheet: number) => ({
+      film: { sheet, start: 5 },
+      pieces: [piece],
+      quote: mine.quote,
+    });
+    // The job's own quote has no download any more.
+    const free = job({ quote: { ...mine.quote, downloads: 0 } });
+    const body = await readSaved(store, free, film(1), piece);
+    expect(await new Response(body).text()).toBe("film");
+    expect(read).toHaveBeenCalledExactlyOnceWith({ sheet: 1, start: 5 }, 1);
+    await expect(readSaved(store, free, film(2), piece)).rejects.toThrow(
+      "not_allowed",
+    );
+    expect(read).toHaveBeenCalledOnce();
   });
 
   it("does not wait for film that cannot be bought", async () => {

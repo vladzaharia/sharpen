@@ -79,6 +79,7 @@ import {
   uploadPath,
 } from "../src/team/coaching/resources";
 import { evidencePrefix } from "../src/team/coaching/run-evidence";
+import type { Stored } from "../src/team/coaching/saver";
 import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { liveWeights } from "../src/team/coaching/weights";
@@ -259,6 +260,9 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     film,
     weights: undefined as R2Bucket | undefined,
     coordinator: (env as Env).HONE_COORDINATOR,
+    // What the saver says of the job's film, and what the store gives of it.
+    lookFor: vi.fn(async (): Promise<Stored> => ({ state: "no" })),
+    read: vi.fn(async (_film: object, _at: number) => new Response("").body),
     responses: new Map<string, () => Response>(),
     checkpoint: undefined as unknown,
     status: { state: "empty", protocol: 3, asks: 1 } as Record<string, unknown>,
@@ -389,6 +393,8 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           HONE_FILM: host.film,
           HONE_WEIGHTS: host.weights,
           HONE_COORDINATOR: host.coordinator,
+          HONE_SAVER: { getByName: () => ({ lookFor: host.lookFor }) },
+          HONE_STORE: { read: host.read },
         },
       });
     });
@@ -7998,6 +8004,170 @@ describe("Open ice runner", () => {
     const h = runnerDriver({ id, teamId, guildId }, quote, policy);
     return { h, event, seconds, session, confirmed, requester };
   }
+
+  describe("with film the store has", () => {
+    const coordinator = () =>
+      (env as Env).HONE_COORDINATOR.getByName("installation");
+    const clear = () =>
+      runInDurableObject(coordinator(), (_, { storage }) => {
+        for (const key of ["sign-in-held", "sign-in-unanswered", "leases"])
+          storage.kv.delete(key);
+      });
+    beforeEach(clear);
+    afterEach(clear);
+    const texts = ["first", "second one"];
+    /** Two pieces: the film begins ten minutes before the review does. */
+    const stored = (startsAt: number) => ({
+      state: "stored" as const,
+      film: { sheet: 2, start: startsAt - 600 },
+      since: startsAt - 600,
+      pieces: texts.map((text, i) => ({
+        at: startsAt - 600 + 1200 * i,
+        offset: 1200 * i,
+        length: 1200,
+        bytes: text.length,
+        sha256: String(i).repeat(64),
+      })),
+    });
+    async function ready() {
+      const it = await reserve("stick-puck");
+      const { h, event } = it;
+      const film = stored(event.startsAt);
+      h.host.status = { ...h.host.status, saved: true };
+      h.host.lookFor.mockResolvedValue(film);
+      h.host.read.mockImplementation(
+        async (_film, at) =>
+          new Response(texts[film.pieces.findIndex((p) => p.at === at)]).body,
+      );
+      return { ...it, film };
+    }
+    const until = async (h: Harness, there: () => boolean) => {
+      for (let n = 0; n < 40 && !there(); n++) await h.step();
+      expect(there()).toBe(true);
+    };
+    const run = (h: Harness) =>
+      h.traffic
+        .filter(({ path }) => path === "/run")
+        .map(({ body }) => JSON.parse(body));
+    const puts = (h: Harness) => h.traffic.filter((r) => r.method === "PUT");
+
+    it("reads it there: no sign-in, no claim and no minutes, also while sign-in is held", async () => {
+      expectLogs("livebarn_sign_in_refused");
+      await coordinator().refuseSignIn();
+      const { h, event, film } = await ready();
+      expect(h.quote.downloads).toBe(1);
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      expect(h.host.lookFor.mock.calls).toEqual([
+        [2, event.startsAt, event.endsAt],
+      ]);
+      expect(h.host.read.mock.calls).toEqual(
+        film.pieces.map(({ at }) => [film.film, at]),
+      );
+      expect(puts(h)).toMatchObject(
+        film.pieces.map(({ sha256 }, i) => ({
+          path: `/input/${i}`,
+          object: sha256,
+          body: texts[i],
+        })),
+      );
+      const [sent] = run(h);
+      expect(sent).toMatchObject({
+        recording: { view: "pano" },
+        downloads: 0,
+        feeds: [],
+        saved: [
+          { offset: -600, seconds: 1200 },
+          { offset: 600, seconds: 1200 },
+        ],
+      });
+      expect(sent).not.toHaveProperty("livebarnEmail");
+      expect(sent).not.toHaveProperty("livebarnPassword");
+      h.host.status = { ...failedReview(), downloads: 0 };
+      await h.step();
+      expect((await budget()).spent).toMatchObject({
+        downloads: 0,
+        downloadMinutes: 0,
+      });
+      expect(await h.job()).toMatchObject({ heldMicros: 0 });
+    });
+
+    it("waits without a place for film that is coming", async () => {
+      const { h, film } = await ready();
+      h.host.lookFor.mockResolvedValue({ state: "coming" });
+      await h.start();
+      for (let n = 0; n < 4; n++) {
+        await h.step();
+        vi.setSystemTime(Date.now() + 5 * 60_000);
+      }
+      expect(h.host.lookFor).toHaveBeenCalledTimes(4);
+      expect(h.container.start).not.toHaveBeenCalled();
+      expect(h.updates.filter(({ action }) => action === "wait")).toHaveLength(
+        1,
+      );
+      // Nobody else is kept from the one place for a recording.
+      await expect(
+        coordinator().enter("another", true, Date.now() + 60_000),
+      ).resolves.toBe(true);
+      await coordinator().release("another", 0, true);
+      h.host.lookFor.mockResolvedValue(film);
+      await until(h, () => run(h).length > 0);
+      expect(run(h)[0]).toMatchObject({ downloads: 0 });
+    });
+
+    it.each(["it never came", "the saver is silent", "it is too large"])(
+      "buys its own when %s",
+      async (why) => {
+        const { h, film } = await ready();
+        if (why === "it never came")
+          h.host.lookFor.mockResolvedValue({ state: "no" });
+        if (why === "the saver is silent")
+          h.host.lookFor.mockRejectedValue(new Error("Silent"));
+        if (why === "it is too large")
+          h.host.lookFor.mockResolvedValue({
+            ...film,
+            pieces: film.pieces.map((p) => ({ ...p, bytes: 5 * 1024 ** 3 })),
+          });
+        await h.start();
+        await until(h, () => run(h).length > 0);
+        expect(h.host.lookFor).toHaveBeenCalledTimes(
+          why === "the saver is silent" ? 5 : 1,
+        );
+        expect(h.host.read).not.toHaveBeenCalled();
+        expect(run(h)[0]).toMatchObject({
+          downloads: 1,
+          livebarnEmail: policy.HONE_LIVEBARN_EMAIL,
+        });
+        expect(run(h)[0]).not.toHaveProperty("saved");
+      },
+    );
+
+    it.each(["the store does not give it", "the image does not know it"])(
+      "begins again and buys when %s",
+      async (why) => {
+        const { h } = await ready();
+        if (why === "the store does not give it")
+          h.host.read
+            .mockImplementationOnce(async () => new Response("first").body)
+            .mockRejectedValue(new Error("The bucket is away"));
+        else h.host.status = { state: "empty", protocol: 3, asks: 1 };
+        await h.start();
+        await until(h, () => run(h).length > 0);
+        expect(h.host.read).toHaveBeenCalledTimes(
+          why === "the store does not give it" ? 4 : 0,
+        );
+        expect(h.container.start).toHaveBeenCalledTimes(2);
+        expect(run(h)).toHaveLength(1);
+        expect(run(h)[0]).toMatchObject({ downloads: 1 });
+        expect(run(h)[0]).not.toHaveProperty("saved");
+        expect(await h.job()).toMatchObject({ state: "running" });
+        // Its new place is one for a recording: nobody else signs in beside it.
+        await expect(
+          coordinator().enter("another", true, Date.now() + 60_000),
+        ).resolves.toBe(false);
+      },
+    );
+  });
 
   it.each([
     ["1227", "2270"],

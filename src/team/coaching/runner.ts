@@ -79,6 +79,7 @@ import {
   validVersions,
 } from "./run-evidence";
 import { type SaveJob, SaveWork } from "./save-work";
+import { forReview, readSaved, type SavedFilm, savedFilm } from "./saver";
 import { checkedScreening } from "./screening";
 import { maySignIn } from "./sign-in-hold";
 import {
@@ -117,7 +118,13 @@ type Complete = Debits & {
   numbers?: unknown;
 };
 type Status =
-  | { state: "empty"; protocol?: number; asks?: number; cheapFirst?: boolean }
+  | {
+      state: "empty";
+      protocol?: number;
+      asks?: number;
+      cheapFirst?: boolean;
+      saved?: boolean;
+    }
   | { state: "running"; downloads?: number; master?: ReplayManifest }
   | RecordingQuote
   | Complete
@@ -175,6 +182,8 @@ type Run = {
   recorded?: number;
   partial?: Debits;
   known?: BudgetUsage;
+  /** The film the store has for this job. Null: it buys its own. */
+  saved?: SavedFilm | null;
 };
 // The coordinator may hold a place, or a turn in line, for this run. A deadline
 // means it was asked for one, whether or not its answer arrived.
@@ -196,6 +205,9 @@ const tallyWait = 3600 * SECOND;
 const tallyLongest = 24 * tallyWait;
 type Waiting = { until: number; data: ArrayBuffer };
 const CALL_LIMIT = 12 * SECOND;
+/** How often a job asks for the saved film without an answer before it buys, and how long it waits for one that is coming. */
+const savedTries = 5;
+const savedWait = 5 * 60 * SECOND;
 // A server that always takes longer than the limit would never take a finished
 // review, however long it is asked, so a call about one gets longer. Its wait is
 // shorter, to keep the sum under IDLE.
@@ -292,7 +304,12 @@ export function meter({ quote: q }: Dispatch, result: Debits): BudgetUsage {
 
 // Construct only at the moment of submission. This body must never go into
 // durable storage or an error report. No identity or source object key leaves.
-export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
+export function envelope(
+  j: Dispatch,
+  env: Runtime,
+  windowSeconds?: number,
+  saved?: SavedFilm | null,
+) {
   const { assignment, feeds } = j.request;
   let { recording } = j.request;
   // The order keeps the registered labels; the recorder knows the building's own
@@ -345,6 +362,12 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
           ...(panorama && { panorama }),
         })),
     recording: upgrade ? undefined : recording,
+    ...(saved && {
+      saved: saved.pieces.map(({ offset, length }) => ({
+        offset,
+        seconds: length,
+      })),
+    }),
     maxClips,
     ...(j.quote.screenWindows !== undefined && {
       screenWindows: j.quote.screenWindows,
@@ -899,6 +922,53 @@ export class HoneRunner extends DurableObject<Env> {
       this.asking = undefined;
     });
   }
+  /** Whether it is known where the job's film comes from. A film that is coming is waited for without a place. */
+  private async lookedFor(run: Run, job: Dispatch) {
+    await this.next(run, 30000);
+    const found = await this.tried(
+      run,
+      "saved",
+      this.answered(savedFilm(this.env, job)),
+    );
+    if (!found && (run.unanswered?.times ?? 0) < savedTries) {
+      await this.next(run, 15000);
+      return false;
+    }
+    if (found?.state === "coming") {
+      run.expires = Date.now() + 10 * 3600000;
+      if (!run.waiting) {
+        await this.call(run, { action: "wait", waiting: true });
+        run.waiting = true;
+      }
+      await this.next(run, savedWait);
+      return false;
+    }
+    delete run.unanswered;
+    run.saved = found?.state === "stored" ? forReview(found, job) : null;
+    if (run.saved)
+      job.quote = {
+        ...job.quote,
+        downloads: 0,
+        downloadMinutes: 0,
+        recordingMicros: 0,
+      };
+    return true;
+  }
+  /** The saved film did not reach the container: the job begins again and buys its own. */
+  private async buyInstead(run: Run, job: Dispatch, { quote }: SavedFilm) {
+    await this.ctx.container?.destroy();
+    await this.answered(this.coordinator().leave(this.ctx.id.toString()));
+    job.quote = quote;
+    run.saved = null;
+    run.staged = 0;
+    run.expires = Date.now() + 10 * 3600000;
+    delete run.admitted;
+    delete run.deadline;
+    delete run.started;
+    delete run.weights;
+    delete run.deliveryRetries;
+    return this.next(run, 2000);
+  }
   private async progress(run: Run, job: Dispatch, container: Container) {
     const fetch = this.fetcher(run, container);
     // A body that is cut off is a failed call like any other.
@@ -924,6 +994,8 @@ export class HoneRunner extends DurableObject<Env> {
         return this.finish(run, preflight(run, "incompatible"));
       if (!validKey(this.env.HONE_OPENAI_API_KEY))
         return this.finish(run, preflight(run, "missing_key"));
+      if (run.saved && !result.saved)
+        return this.buyInstead(run, job, run.saved);
       const paths = job.previous
         ? [cachePath(job.guildId, job.teamId, job.previous)]
         : sources(job);
@@ -952,6 +1024,27 @@ export class HoneRunner extends DurableObject<Env> {
           throw new DeliveryError();
         }
         if (r.status !== 204) return this.finish(run, preflight(run, "input"));
+        run.staged++;
+        return this.next(run, 1);
+      }
+      const { saved } = run;
+      const piece = saved?.pieces[run.staged - paths.length];
+      if (saved && piece) {
+        const r = await delivery(async () =>
+          fetch(`/input/${run.staged}`, {
+            method: "PUT",
+            headers: {
+              "Content-Length": String(piece.bytes),
+              "X-Hone-Object": piece.sha256,
+              "Content-Type": "application/octet-stream",
+            },
+            body: await readSaved(this.env, job, saved, piece),
+          }),
+        );
+        if (r.status !== 204) {
+          await r.body?.cancel();
+          throw new DeliveryError();
+        }
         run.staged++;
         return this.next(run, 1);
       }
@@ -994,7 +1087,7 @@ export class HoneRunner extends DurableObject<Env> {
       const accepted = await fetch("/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(envelope(job, this.env, remaining)),
+        body: JSON.stringify(envelope(job, this.env, remaining, run.saved)),
       });
       if (accepted.status !== 202) return this.finish(run, unconfirmed);
       this.answer(job, fetch);
@@ -1567,6 +1660,15 @@ export class HoneRunner extends DurableObject<Env> {
     // reservation cannot authorize the new rates or a call to an old model.
     if (!run.launched && run.job.quote.protocol !== filmProtocol)
       return this.finish(run, preflight(run, "incompatible"));
+    // Asked before a place is: a job that waits for its film holds none.
+    if (
+      !run.admitted &&
+      !run.deadline &&
+      run.saved === undefined &&
+      run.job.quote.downloads > 0 &&
+      !(await this.lookedFor(run, run.job))
+    )
+      return;
     if (!run.admitted) {
       if (run.expires && Date.now() >= run.expires)
         return this.finish(run, preflight(run, "expired"));
@@ -1657,6 +1759,13 @@ export class HoneRunner extends DurableObject<Env> {
           return this.next(run, delay);
         }
       }
+      if (
+        run.saved &&
+        !run.launched &&
+        error instanceof DeliveryError &&
+        run.saved.pieces[run.staged - sources(run.job).length]
+      )
+        return this.buyInstead(run, run.job, run.saved);
       await this.finish(
         run,
         run.launched ? unconfirmed : preflight(run, "input"),

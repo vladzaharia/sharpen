@@ -177,6 +177,51 @@ export async function savedFilm(
   );
 }
 
+/** What a review reads from the store. The offsets are on its own clock, and the quote is what buying would have cost. */
+export type SavedFilm = {
+  film: FilmAt;
+  pieces: Piece[];
+  quote: Dispatch["quote"];
+};
+/** MAX_INPUTS and MAX_BYTES of the film program. */
+const mostInputs = 12;
+const mostBytes = 8 * 1024 ** 3;
+
+/** The pieces with a part of this job's time, or nothing if the film program cannot take them. */
+export function forReview(
+  { film, since, pieces }: Extract<Stored, { state: "stored" }>,
+  job: Dispatch,
+): SavedFilm | null {
+  const mine = pieces
+    .map((piece) => ({
+      ...piece,
+      offset: Math.round((since - job.startsAt + piece.offset) * 1000) / 1000,
+    }))
+    .filter(
+      ({ offset, length }) =>
+        offset < job.endsAt - job.startsAt && offset + length > 0,
+    );
+  const bytes = mine.reduce((sum, piece) => sum + piece.bytes, 0);
+  return mine.length &&
+    mine.length + job.request.feeds.length <= mostInputs &&
+    bytes <= mostBytes
+    ? { film, pieces: mine, quote: job.quote }
+    : null;
+}
+
+/** One whole piece on its way to the film program. The rule is asked again each time, with the quote it judges by. */
+export async function readSaved(
+  env: Pick<Env, "HONE_STORE">,
+  job: Dispatch,
+  { film, quote }: SavedFilm,
+  { at, bytes }: Piece,
+): Promise<ReadableStream> {
+  if (!mayHaveFilm({ ...job, quote }, film.sheet))
+    throw new Error("not_allowed");
+  const stream = await within(env.HONE_STORE.read(film, at));
+  return stream.pipeThrough(new FixedLengthStream(bytes));
+}
+
 type Days = Map<string, Film[] | null>;
 
 export class HoneSaver extends DurableObject<Env> {
@@ -556,11 +601,13 @@ export class HoneSaver extends DurableObject<Env> {
     const order: SaveOrder = [];
     // Asked before anybody signs in, and once for each film.
     const asked = new Map<string, Promise<boolean>>();
+    let silent = false;
     const takes = (film: FilmRow) => {
       const id = `${film.sheet}-${film.start}`;
       const answer =
         asked.get(id) ??
         this.takes(film).catch(() => {
+          silent = true;
           this.note(id, "store_silent", film.start);
           return false;
         });
@@ -568,6 +615,7 @@ export class HoneSaver extends DurableObject<Env> {
       return answer;
     };
     for (const film of due) {
+      if (silent) break;
       const lacks = this.lacks(film);
       if (this.over(film, lacks)) {
         this.set(film, "failed", film.why ?? "lost");
@@ -638,6 +686,8 @@ export class HoneSaver extends DurableObject<Env> {
             .map((f) => ({ start: f.start, from: f.since, to: f.until })),
         });
     }
+    // Silence is no refusal: bought now, a half hour could lack a film the store does take.
+    if (silent) return this.kv.put("rest", at);
     if (!order.length || this.run()) return;
     const run: Run = {
       id: crypto.randomUUID(),

@@ -308,6 +308,12 @@ export class HoneCoordinator extends DurableObject<Env> {
     this.signedIn();
     return true;
   }
+  /** A review that has claimed nothing gives its place back and will ask for another. */
+  leave(token: string) {
+    const leases = this.leases();
+    delete leases[token];
+    this.ctx.storage.kv.put("leases", leases);
+  }
   /** Only an explicit, confirmed unbilled suffix may be reused. A lost
    * acknowledgement leaves all blocks claimed, including after lease expiry. */
   release(token: string, downloads: number | null, finished: boolean) {

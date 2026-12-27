@@ -289,12 +289,20 @@ class Job(unittest.TestCase):
     def test_the_server_keeps_its_side_of_the_shared_talk(self) -> None:
         for name, talk in TALKS.items():
             with self.subTest(name):
+                self.barn.after = self.lose if name == "lost" else None
                 self.hold_the_talk(talk)
                 self.over()
             # One container has one such job.
             self.server.saving = saving.SaveJob(self.server)
             self.server.worker = None
             self.server.status = dict(self.empty)
+
+    def lose(self) -> None:
+        """The download breaks off once it is paid for."""
+        self.barn.after = None
+        error = LiveBarnError("unavailable")
+        error.charged_minutes = 30
+        raise error
 
     def hold_the_talk(self, talk: list[Record]) -> None:
         # A purchase stands still until its state is read.
@@ -330,6 +338,11 @@ class Job(unittest.TestCase):
                 self.assertEqual(step["range"], "bytes=0-2999")
                 code, data = self.api.call("GET", step["path"], Range=f"bytes=0-{size - 1}")
                 self.assertEqual((code, len(data)), (step["status"], size))
+            # One program all along: the runner knows by its mark that nothing began anew.
+            for header, value in step.get("headers", {}).items():
+                real = self.api.headers[header]
+                self.assertTrue(real)
+                self.assertEqual(keys.setdefault(value, real), real)
 
     def reached(self, answer: Record) -> Record:
         """The status, once its half hours stand where the talk has them."""
@@ -356,13 +369,7 @@ class Job(unittest.TestCase):
         self.assertEqual(self.barn.bought, [])
 
     def test_a_charged_half_hour_that_is_lost_says_so(self) -> None:
-        def die() -> None:
-            error = LiveBarnError("unavailable")
-            error.charged_minutes = 30
-            self.barn.after = None
-            raise error
-
-        self.barn.after = die
+        self.barn.after = self.lose
         result = self.run_job(TWO)
         self.assertEqual(self.states(result), ["lost", "stored"])
         self.assertEqual(result["halves"][0]["minutes"], 30)

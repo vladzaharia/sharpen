@@ -35,6 +35,7 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "endsAt",
     "feeds",
     "recording",
+    "saved",
     "footageMinutes",
     "downloads",
     "upgrade",
@@ -180,7 +181,13 @@ def validate(job: Record) -> Scope:
             "invalid_colors",
         )
     feeds = job.get("feeds")
-    if not isinstance(feeds, list) or len(feeds) + job["downloads"] > MAX_INPUTS:
+    # Pieces of the recording that the store has. They follow the feeds, and nothing is bought.
+    saved = job.get("saved", [])
+    if (
+        not isinstance(feeds, list)
+        or not isinstance(saved, list)
+        or len(feeds) + len(saved) + job["downloads"] > MAX_INPUTS
+    ):
         raise JobError("invalid_input")
     seconds = job["endsAt"] - job["startsAt"]
     for feed in feeds:
@@ -195,6 +202,24 @@ def validate(job: Record) -> Scope:
             and integer(feed["seconds"], 14400)
             and feed["seconds"] > 0
             and feed["offset"] + feed["seconds"] <= seconds + 1800,
+            "invalid_input",
+        )
+    if "saved" in job:
+        require(
+            saved
+            and not job["downloads"]
+            and isinstance(recording, dict)
+            and recording.get("view") == "pano",
+            "invalid_input",
+        )
+    for piece in saved:
+        require(
+            isinstance(piece, dict)
+            and set(piece) == {"offset", "seconds"}
+            and numeric(piece["offset"], -14400, seconds)
+            and numeric(piece["seconds"], 0, 14400)
+            and piece["seconds"] > 0
+            and piece["offset"] + piece["seconds"] > 0,
             "invalid_input",
         )
     if job["upgrade"]:
@@ -217,7 +242,7 @@ def validate(job: Record) -> Scope:
                 and 0 < len(recording[k].strip()) <= 256
                 for k in ("venue", "surface")
             )
-            and job["downloads"] > 0,
+            and (job["downloads"] > 0 or saved),
             "invalid_location",
         )
     else:
