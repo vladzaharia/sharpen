@@ -28,6 +28,7 @@ from vision.joins import End
 from vision.pucks import Pucks
 from vision.record import build
 from vision.record.sightings import Sightings
+from vision.rinkmap import Rink
 
 from . import cache, evidence, game_record, pieces, stills, weights
 from .citations import annotate
@@ -148,6 +149,7 @@ def _record(
         until,
         worn=archive.cloth.worn,
         sightings=sightings,
+        known=archive.rinks,
     )
 
 
@@ -189,7 +191,12 @@ def _puck_models(root: Path) -> list[weights.Model] | None:
 
 
 def _finders(
-    job: Record, inputs: list[Record], pano: set[int], seconds: int, until: float
+    job: Record,
+    inputs: list[Record],
+    pano: set[int],
+    seconds: int,
+    until: float,
+    known: dict[int, Rink],
 ) -> Pucks | None:
     """The puck finders beside the search, where they cost it nothing.
 
@@ -206,6 +213,8 @@ def _finders(
         found = monotonic() + game_record.SECONDS
         here = {i for i in pano if "path" in inputs[i]}
         rinks = game_record.find_rinks(job, inputs, here, frozenset(), found)
+        if monotonic() < found:  # A search cut short may have seen fewer pictures.
+            known.update(rinks)
         # The camera that made the first half hour makes the later ones. The record looks for
         # each one's own map, and leaves out what was seen where the camera had turned.
         if 0 in rinks:
@@ -349,7 +358,8 @@ def _candidates(
         coming = pieces.inputs(halves.order, None if deadline is None else search_until)
         hooks["arriving"] = islice(coming, present, None)
     receipt = None
-    pucks = _finders(job, inputs, pano, options["gameSeconds"], export_by) if puck else None
+    wanted_s = options["gameSeconds"]
+    pucks = _finders(job, inputs, pano, wanted_s, export_by, archive.rinks) if puck else None
     if pucks is not None:
         hooks["pucks"] = archive.pucks = pucks
     # Leaving waits for the recording, so it also survives a failed search.

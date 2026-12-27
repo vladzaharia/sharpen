@@ -85,11 +85,16 @@ def rink_of(source: Source, until: float) -> Rink | None:
 
 
 def find_rinks(
-    job: Record, inputs: list[Record], wanted: set[int], planes: frozenset[int], until: float
+    job: Record,
+    inputs: list[Record],
+    wanted: set[int],
+    planes: frozenset[int],
+    until: float,
+    known: dict[int, Rink] | None = None,
 ) -> dict[int, Rink]:
-    """The rink of each camera that has one, by its source."""
-    found: dict[int, Rink] = {}
-    for i in sorted(wanted):
+    """The rink of each camera that has one, by its source. A known one is not looked for again."""
+    found = {i: rink for i, rink in (known or {}).items() if i in wanted}
+    for i in sorted(wanted - found.keys()):
         left = until - monotonic()
         if left <= 0:
             break
@@ -200,12 +205,13 @@ def record(
     until: float,
     worn: Worn | None = None,
     sightings: Sightings | None = None,
+    known: dict[int, Rink] | None = None,
 ) -> Record:
     """Rink search and record together, stopped at until."""
     if index["seconds"] > MAX_FILM:
         return {"numbers": []}
     with times.span("record"):
-        rinks = find_rinks(job, inputs, pano & set(sources), planes, until)
+        rinks = find_rinks(job, inputs, pano & set(sources), planes, until, known)
         return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings)
 
 
