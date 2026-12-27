@@ -125,7 +125,10 @@ nothing_left() {
     # By their numbers: a deleted account has no name left, but its processes would go on.
     local uid
     for uid in $UIDS; do
-        not pgrep -U "$uid"
+        if pgrep -U "$uid" >/dev/null; then
+            echo "left running for $uid: $(ps -o pid=,ppid=,lstart=,command= -U "$uid" | paste -sd ';' -)" >&2
+            return 1
+        fi
     done
     not pgrep -f /opt/hone
     pmset -g custom | diff - "$TMP/power.before"
@@ -407,24 +410,13 @@ folder_as_link() {
 # The tests that need a whole ffmpeg and the film program's packages, with what the set-up fetched.
 walls_tests() {
     git -C "$WORK" checkout -q "$TWO"
-    echo "DIAG nice of this shell: $(ps -o nice= -p $$)"
-    python3 - "$WORK/video/places/trial.py" <<'PY'
-import sys
-path = sys.argv[1]
-text = open(path).read()
-a = text.index("    for name, value in about[\"environment\"]:")
-b = text.index("    folder = Path(os.environ[\"HOME\"])")
-text = text[:a] + """    for name, value in about["environment"]:
-        if os.environ.get(name) != value:
-            print("env" + name.lower().replace("_", "")[:13], flush=True)
-    if os.getpriority(os.PRIO_PROCESS, 0) < 15:
-        print("lownice", flush=True)
-""" + text[b:]
-open(path, "w").write(text)
-PY
+    # The runner's own programs are hurried (nice -10) and the film program only adds to what it
+    # inherits, so the tests start at the daemon's ordinary priority.
     (cd "$WORK/video" && PATH="$LIVE/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 \
-        "$LIVE/python/bin/python3" -m unittest -v tests.test_walls) >"$SAID" 2>&1 || true
-    git -C "$WORK" checkout -q -- video/places/trial.py
+        nice -n "$((0 - $(nice)))" "$LIVE/python/bin/python3" -m unittest -v tests.test_walls) >"$SAID" 2>&1 || {
+        cat "$SAID"
+        return 1
+    }
     echo "::group::test_walls"
     cat "$SAID"
     echo "::endgroup::"
