@@ -4808,7 +4808,7 @@ try {
           .click();
         const draft = page
           .getByRole("dialog", { name: "Add game" })
-          .getByLabel("Team name");
+          .getByRole("textbox", { name: /^Opponent/ });
         await draft.fill("Orcas");
         await page.clock.setFixedTime(new Date("2031-02-05T14:06:00Z"));
         await page.evaluate(() =>
@@ -4929,7 +4929,7 @@ try {
             : `${origin}/suspensions?guild=${guildId}&team=${team.id}`,
         );
         const list = page.getByRole(self ? "list" : "table", {
-          name: "Suspensions",
+          name: self ? "Suspended" : "Suspensions",
         });
         await list.getByText(/Appeal by \w{3} Dec 14/).waitFor();
         await list.scrollIntoViewIfNeeded();
@@ -4950,8 +4950,9 @@ try {
         );
         const passed = /Appeal deadline passed \w{3} Dec 14/;
         await view.getByText(passed).waitFor();
+        // On my own page the button stands under the list, wide pages have both at the side.
         assert.ok(
-          await view
+          await (self ? page : view)
             .getByRole("button", {
               name: self ? "Record appeal" : /^Record an appeal/,
             })

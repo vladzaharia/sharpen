@@ -94,7 +94,7 @@ export async function run(h, size) {
     await t.context.close();
   }
 
-  // Remove offline: the page says not saved and keeps its button and its height.
+  // Remove offline: the app says it waits and the button keeps its button and its height.
   {
     const t = await open(size);
     const contact = Promise.withResolvers();
@@ -139,7 +139,7 @@ export async function run(h, size) {
       .getByRole("dialog", { name: /Remove Kim/ })
       .getByRole("button", { name: "Remove from team" })
       .click();
-    await t.page.getByText("Not saved").waitFor();
+    await t.page.getByText(/to send/).waitFor();
     assert.equal(await button.isDisabled(), true, "it looks disabled");
     assert.deepEqual(await h.placed(button), unsignalled, "the page holds");
     await shot(t, "remove-offline");

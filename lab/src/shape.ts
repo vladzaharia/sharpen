@@ -28,14 +28,14 @@ export const OPEN_REASONS = [
   "test",
   "scout",
 ] as const;
-// Film for scouting is looked at. Nothing is taught, tested or labelled with it.
+// The owner's list is looked at, counted on and taught on (the puck, never a person). Nobody labels it.
 export const OPENS_FOR: Record<
   Purpose,
   readonly (typeof OPEN_REASONS)[number][]
 > = {
   training: ["check", "label", "train"],
   test: ["check", "label", "test"],
-  scouting: ["check", "scout"],
+  scouting: ["check", "scout", "test", "train"],
 };
 export const REMOVE_REASONS = [
   "person_asked",

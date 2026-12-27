@@ -153,7 +153,7 @@ export function Calendar({
     if (listing.pending || !isCurrent()) return;
     if (followingToday.current && range.today !== previousToday.current) {
       previousToday.current = range.today;
-      const open = openFields(search);
+      const open = { ...openFields(search), side: search.side };
       onChange(
         { ...selection, ...kept, day: range.today, ...open },
         teamId,
@@ -166,8 +166,9 @@ export function Calendar({
     if (current === target) replacing.current = null;
     else if (!incomplete && replacing.current !== target) {
       replacing.current = target;
-      // Filling in the rest of an address leaves the plan that it names open.
-      onChange({ ...selection, ...kept, ...openFields(search) }, teamId, true);
+      // Filling in the rest of an address leaves the plan and the side that it names open.
+      const open = { ...openFields(search), side: search.side };
+      onChange({ ...selection, ...kept, ...open }, teamId, true);
     }
   }, [
     listing.pending,

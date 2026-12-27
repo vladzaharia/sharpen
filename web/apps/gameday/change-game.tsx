@@ -105,7 +105,14 @@ function GameForm({
           void op.run(
             { action: "game-edit", gameId: game.id, ...fields },
             () => {
-              toast("Game saved.");
+              const told =
+                (moved || otherRink(before.rink, now.rink)) &&
+                game.status === "scheduled" &&
+                game.startsAt * 1000 > Date.now() &&
+                game.answers?.some(({ status }) => status !== "out");
+              toast(
+                `${now.kind === "practice" ? "Practice" : "Game"} saved.${told ? " Players told." : ""}`,
+              );
               onClose();
               if (now.date !== before.date) onSaved(now.date);
             },

@@ -24,7 +24,6 @@ import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { clubCrest } from "../../brand/crest";
 import { appHref, embedded, framed } from "../../client";
 import { hollowWords } from "../../hollows/blade";
-import { keptOf } from "../../parts/season/log";
 import { positionWords } from "../../parts/season/person";
 import { showPhone } from "../../profile-phone";
 import { SideLink } from "../../shell/area";
@@ -39,11 +38,11 @@ import { useNeedsSignal } from "./next/signal";
 import { usePositions } from "./positions";
 import registerCss from "./register.css?url";
 import { FORM, RegistrationFoot, useRegistration } from "./registration";
-import { RecordFacts } from "./season-tasks";
+import { hasRecord, RecordFacts } from "./season-record";
 import settingsCss from "./settings.css?url";
 import { usePhone } from "./settings-phone";
 import { clubSearch } from "./shared";
-import { useSuspension } from "./suspension";
+import { Suspended, useSuspension } from "./suspension";
 import { profileTeams } from "./teams";
 import { TrainingLink } from "./training-link";
 
@@ -445,15 +444,6 @@ export function Groups({
       body: () => <Identity {...tool} part="hollow" title="Hollow" />,
     },
   ];
-  const kept = keptOf(me.stats);
-  const record =
-    moduleOn(scope, "team") &&
-    (suspension.rows.length > 0 ||
-      !!kept?.pim ||
-      !!kept?.of ||
-      !!kept?.played ||
-      !!me.discipline?.threePenalty ||
-      !!me.discipline?.majors);
   // A team under the name leads to its training from there.
   const told = new Set(profileTeams(me).map(({ id }) => id));
   const untold = me.teams.filter(({ id }) => !told.has(id));
@@ -508,6 +498,12 @@ export function Groups({
           </RowList>
         </Group>
       )}
+      <Suspended mine={suspension} person={me} />
+      {hasRecord(me) && moduleOn(scope, "team") && (
+        <Group name="Record">
+          <RecordFacts person={me} />
+        </Group>
+      )}
       {(skates || account) && (
         <RowList className="stride-me__links" label="More" cells={LINKS}>
           {skates && (
@@ -536,11 +532,6 @@ export function Groups({
             />
           )}
         </RowList>
-      )}
-      {record && (
-        <Group name="Record">
-          <RecordFacts person={me} suspension={suspension} />
-        </Group>
       )}
       <Leaving unsaved={unsaved} />
       {suspension.dialog}

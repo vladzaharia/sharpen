@@ -51,7 +51,7 @@ import { Cone } from "../calendar/signs";
 import { TrainingLink } from "../calendar/training";
 import { isUnderway, underway } from "../calendar/waits";
 import { dayAnd, linkedGameWords } from "../calendar/words";
-import { HoneFooter } from "../hone/entry";
+import { HoneFooter, useCurrentFilmAccess } from "../hone/entry";
 import { ACTION, DirectionsAction, inAction } from "../player/next/parts";
 import { dayWord, sameDay, teamPaint } from "../player/next/words";
 import { clock } from "../player/shared";
@@ -194,6 +194,17 @@ function GameDay({
   const narrow = usePane().pane === null || inSheet;
   const plusWords = `${practice ? "Practice" : "Game"} details`;
   const coaching = data.team.coaching !== false;
+  const training = online && coaching && practice;
+  const film = online && coaching && data.team.hone === "plus";
+  // The side reads this too. On a phone nothing is asked before it opens.
+  const seen = useCurrentFilmAccess(
+    data.team.id,
+    true,
+    now >= endsAt ? id : undefined,
+    film && !narrow,
+  );
+  // With nothing but its own page to lead to there is no side.
+  const more = training || (film && (narrow || seen !== null));
   const main = !active && game.wrapUp && !off;
   // Only the league's own answer cannot be taken back here.
   const leagueOff = game.status === "cancelled" && game.restorable === false;
@@ -353,7 +364,7 @@ function GameDay({
                     </MenuLink>
                   )
                 )}
-                {narrow && (
+                {narrow && more && (
                   <MenuItem onClick={details.show}>
                     <Info aria-hidden />
                     Details
@@ -385,45 +396,52 @@ function GameDay({
               </a>
             )
           )}
-          {(!standing || off) && <DetailsPlace />}
+          {!more && (
+            <Link className={ACTION} aria-label={plusWords} {...link("game")}>
+              {inAction(<Info aria-hidden />, "Details")}
+            </Link>
+          )}
+          {more && (!standing || off) && <DetailsPlace />}
         </>
       }
     >
-      <Touches
-        of={`game-${id}`}
-        beside={!!standing && !off}
-        title={practice ? "Practice" : `vs ${opponentOf(game)}`}
-        paint="black"
-      >
-        <Group name={practice ? "Practice" : "The game"}>
-          <RowList label={name} cells={{ lead: true, last: true }}>
-            <ListRow
-              item={id}
-              lead={
-                practice ? (
-                  <Cone size={32} />
-                ) : (
-                  <Crest
-                    team={{
-                      name: opponentOf(game),
-                      logoUrl: game.opponentLogo,
-                      colour: game.opponentColor,
-                    }}
-                    size={32}
-                    decorative
-                  />
-                )
-              }
-              name={plusWords}
-              open={<Link {...link("game")}>{null}</Link>}
-            />
-          </RowList>
-        </Group>
-        {online && coaching && data.team.hone === "plus" && (
-          <HoneFooter staff team={team.id} game={id} ended={now >= endsAt} />
-        )}
-        {online && coaching && practice && <TrainingLink teamId={team.id} />}
-      </Touches>
+      {more && (
+        <Touches
+          of={`game-${id}`}
+          beside={!!standing && !off}
+          title={practice ? "Practice" : `vs ${opponentOf(game)}`}
+          paint="black"
+        >
+          <Group name={practice ? "Practice" : "The game"}>
+            <RowList label={name} cells={{ lead: true, last: true }}>
+              <ListRow
+                item={id}
+                lead={
+                  practice ? (
+                    <Cone size={32} />
+                  ) : (
+                    <Crest
+                      team={{
+                        name: opponentOf(game),
+                        logoUrl: game.opponentLogo,
+                        colour: game.opponentColor,
+                      }}
+                      size={32}
+                      decorative
+                    />
+                  )
+                }
+                name={plusWords}
+                open={<Link {...link("game")}>{null}</Link>}
+              />
+            </RowList>
+          </Group>
+          {film && (
+            <HoneFooter staff team={team.id} game={id} ended={now >= endsAt} />
+          )}
+          {training && <TrainingLink teamId={team.id} />}
+        </Touches>
+      )}
     </Opened>
   );
 }

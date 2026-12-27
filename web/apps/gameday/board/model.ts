@@ -112,7 +112,7 @@ export function movedWords(name: string, to: string, other?: string | null) {
   if (to === "spare") return `${name} is a spare`;
   if (to === "scratch") return `${name} is scratched`;
   const kind = slotKind(to);
-  if (kind === "goal") return `${name} is in goal`;
+  if (kind === "goal") return `${name} to goal`;
   return `${name} to ${kind === "pair" ? "Pair" : "Line"} ${slotLine(to)}`;
 }
 

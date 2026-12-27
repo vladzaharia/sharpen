@@ -746,19 +746,19 @@ export const TOUR_STEP_COPY = {
     body: "Check replies first, then arrivals at roll call.",
   },
   gamedayLineup: {
-    title: "Team lineups",
-    body: "Open the team’s lineup choices or check replies.",
+    title: "Set your lines",
+    body: "Open it to choose who skates where.",
   },
   gamedayRoll: {
     title: "Mark arrivals",
     body: "Open it to mark who has arrived.",
   },
   gamedayPlayer: {
-    title: "Player sheet",
-    body: "Open a sheet to call, text or use Discord.",
+    title: "Call or text",
+    body: "Open a player’s name.",
   },
   gamedayAlerts: {
-    title: "Alerts",
+    title: "Notices",
     body: "Eligibility and changed times or rinks show here.",
   },
   gamedayWrap: {
@@ -912,6 +912,8 @@ export const ROLE_REQUESTED = "Discord role requested";
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
 export const MY_SEASON = "My season";
+/** Every season at once, as an address says it. */
+export const ALL_SEASONS = "all";
 
 /** Accepting the league matches the app suggests: one verb and noun on the Players and Season pages. */
 export const acceptMatches = (count: number) =>
@@ -1548,7 +1550,6 @@ export const ASK_AGAIN = "Ask again";
 /** The second in line is asked before the first. */
 export const NEXT_FIRST = "Next first";
 export const SOMEONE_ELSE = "Someone else";
-export const ASK_START = "Start asking";
 export const ASK_STOP = "Stop asking";
 /** A Captain passes on what the sub answered outside the app. */
 export const SAID_YES = "Said yes";
@@ -1678,8 +1679,8 @@ export const POST_RETRYING = "Retrying";
 /** What the Game Day screen says of a failed post, beside its Try again button; Discord's own posts say Repost. */
 export const POST_FAILED_FACT = "Discord kept failing";
 export const POST_NOT_SENT_FACT = "Couldn’t post";
-export const POST_RETRIED = "Post sent again.";
-export const LEAGUE_DECIDED = "Decided.";
+export const POST_RETRIED = "Post sent again";
+export const LEAGUE_DECIDED = "Decided";
 /** A queued answer while there is no connection; the dock says the same: not saved. */
 export const ALERT_NOT_SAVED = "Not saved";
 export const LEAGUE_DECIDING = "Deciding";

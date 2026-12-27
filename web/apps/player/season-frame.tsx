@@ -82,7 +82,7 @@ export function SeasonFrame({
   beside?: ReactNode;
   /** Under the page at every width. */
   under?: ReactNode;
-  /** It is on its way: the pane keeps its place. */
+  /** It is on its way: the pane keeps its place where the view has one. */
   waits?: boolean;
   /** Whose it is, so another person starts at the top. */
   of: string;
@@ -136,7 +136,7 @@ export function SeasonFrame({
         {beside && !pane && <div className="stride-season__rest">{beside}</div>}
         {under && <div className="stride-season__rest">{under}</div>}
       </div>
-      {(beside || waits) && pane && (
+      {(beside || (waits && view !== "team")) && pane && (
         <Touches of={of} title={name} paint="black">
           {beside && <div className="stride-season__side">{beside}</div>}
         </Touches>

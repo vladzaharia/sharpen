@@ -124,7 +124,10 @@ export function RallyFrame() {
       when: `${dayWord(next.startsAt, now, day.timeZone)} ${clock(next.startsAt, day.timeZone)}`,
       opponent: !!next.opponent,
       practice: next.kind === "practice",
-      lineup: next.lineupEnabled !== false,
+      // Whoever stands on the page keeps its entry: Home may still say it is off.
+      lineup:
+        next.lineupEnabled !== false ||
+        (gameId === next.id && current.tab === "lineup"),
       openGoal: next.startsAt > now && goalieMissing(next),
       roll:
         roll?.game === next.id && roll.total

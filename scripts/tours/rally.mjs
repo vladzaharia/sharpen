@@ -457,8 +457,11 @@ export async function rally({
       await show("lineup");
       await button(page, "Goal, open").click();
       // The sheet says it itself: who said yes, and the way on.
-      await page.getByText("Remy is in goal", { exact: true }).waitFor();
-      assert.equal(await button(page, "Start asking").count(), 0);
+      await page.getByText("Remy said yes", { exact: true }).waitFor();
+      assert.equal(
+        await button(page, /^Ask (all \d+|\d+ (team subs?|from .+))$/).count(),
+        0,
+      );
       await unavailable("Find a goalie");
       subs.asks = [];
 
@@ -466,7 +469,12 @@ export async function rally({
       await show("lineup");
       await button(page, "Goal, open").click();
       await page.getByText(asSaid("Too close to the game to ask.")).waitFor();
-      assert.ok(await button(page, "Start asking").isDisabled());
+      assert.ok(
+        await button(
+          page,
+          /^Ask (all \d+|\d+ (team subs?|from .+))$/,
+        ).isDisabled(),
+      );
       await unavailable("Find a goalie");
 
       server.current = draft("G1");
@@ -477,7 +485,10 @@ export async function rally({
       await button(page, "Goal, open").click();
       await page.getByText("Requests off").first().waitFor();
       // With nobody to ask, the sheet offers no start at all.
-      assert.equal(await button(page, "Start asking").count(), 0);
+      assert.equal(
+        await button(page, /^Ask (all \d+|\d+ (team subs?|from .+))$/).count(),
+        0,
+      );
       await unavailable("Find a goalie");
       sub.candidates.goalie = goalies;
 

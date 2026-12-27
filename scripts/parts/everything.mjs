@@ -67,7 +67,7 @@ export async function check({ page }) {
   await field.fill("zzzz");
   await page.getByRole("status").getByText("Nothing by that name").waitFor();
   assert.equal(await field.getAttribute("aria-expanded"), "false");
-  await page.getByRole("button", { name: "Show everything" }).press("Enter");
+  await page.getByRole("button", { name: "Clear search" }).press("Enter");
   assert.equal(await field.inputValue(), "");
   assert(await field.evaluate((input) => input === document.activeElement));
 
