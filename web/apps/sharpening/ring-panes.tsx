@@ -787,7 +787,7 @@ function Replace({
     >
       <div className="grind-rings-page__swap">
         <p>
-          <Drawn id={ring.id} figures />
+          <Drawn id={ring.id} figures left={left / capacity(ring)} />
           <strong>{left}</strong>
           <span>{left ? "thrown away" : "empty"}</span>
         </p>

@@ -23,6 +23,7 @@ import {
   type Bar as Places,
   placeOf,
 } from "../../src/shell/places";
+import { BAR_TRAINING } from "../apps/device/privacy";
 import { PageBacks, usePageBacks } from "./back";
 import { Bar } from "./bar";
 import { Everything, placeAt, useEverything } from "./everything";
@@ -150,12 +151,23 @@ export function Shell({
         : { seen, left: told ?? 0, done: seen.length - (told ?? 0) },
     [seen, jobs, told],
   );
-  const known = !!jobs || told !== null;
   useLayoutEffect(() => {
     const ids = (list: Job[]) => list.map(({ id }) => id).join();
     if (ids(count.seen) !== ids(seen)) setSeen(count.seen);
     if (jobs && count.left !== told) setTold(count.left);
   }, [count, seen, setSeen, jobs, told, setTold]);
+
+  // The next first picture names the training place as this one does.
+  useLayoutEffect(() => {
+    if (!level || (app !== "player" && app !== "gameday")) return;
+    const kept = level === "plus" ? "plus" : "training";
+    document.documentElement.dataset.training = kept;
+    try {
+      localStorage.setItem(BAR_TRAINING, kept);
+    } catch {
+      // Without storage the place waits until the page knows.
+    }
+  }, [app, level]);
 
   useKeys(!side);
   useScenesReady();
@@ -376,7 +388,6 @@ export function Shell({
                 level={level}
                 at={open ? "everything" : at}
                 count={count}
-                known={known}
                 hrefOf={hrefOf}
                 onGo={go}
                 onEverything={open ? close : show}

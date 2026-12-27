@@ -571,7 +571,7 @@ export default async function ({ browser, origin, output }) {
   await button(page, "Close").click();
   const discard = page.getByRole("dialog", { name: "Discard changes?" });
   await discard.waitFor();
-  await button(discard, "Cancel").click();
+  await button(discard, "Keep editing").click();
   assert.equal(await phone.inputValue(), "(206) 555-0142");
   await save.click();
   await page.getByText("Number saved").first().waitFor();
@@ -813,7 +813,7 @@ export default async function ({ browser, origin, output }) {
   await toPanel(page, origin, "sub-requests");
   await pick(page, "Sub requests", "Your teams");
   await page
-    .getByText(asSaid("Sub requests: my teams."))
+    .getByText(asSaid("Sub requests: your teams."))
     .waitFor({ state: "attached" });
   assert.equal(state.actions.at(-1).subRequests, "teams");
   await page.getByText("Only teams that list you as a sub").waitFor();

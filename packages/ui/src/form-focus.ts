@@ -1,3 +1,34 @@
+const WHEELS =
+  'input:is([type="date"],[type="time"],[type="datetime-local"],[type="month"],[type="week"])';
+
+/** Safari on a phone opens the wheel of a date or time that gets the focus from
+ * a script, and fills in the present. So the focus goes to the whole field,
+ * which a screen reader reads by its name and its fault. */
+function standAt(control: HTMLInputElement) {
+  const field = control.closest<HTMLElement>(".field");
+  const label = control.labels?.[0];
+  if (!field || !label) {
+    control.scrollIntoView({ block: "center", behavior: "instant" });
+    return true;
+  }
+  label.id ||= `${control.id}-label`;
+  field.tabIndex = -1;
+  field.setAttribute("role", "group");
+  // The fault may be drawn only after this; the reference finds it then.
+  field.setAttribute("aria-labelledby", `${label.id} ${control.id}-error`);
+  field.addEventListener(
+    "blur",
+    () => {
+      for (const name of ["tabindex", "role", "aria-labelledby"])
+        field.removeAttribute(name);
+    },
+    { once: true },
+  );
+  field.focus({ preventScroll: true });
+  field.scrollIntoView({ block: "center", behavior: "instant" });
+  return document.activeElement === field;
+}
+
 /** A field may be inside a native disclosure or a collapsed group. Skip
  * hidden and disabled controls. Open only the invalid control's ancestors. */
 export function focusInvalidControl(control: HTMLElement) {
@@ -19,6 +50,8 @@ export function focusInvalidControl(control: HTMLElement) {
     getComputedStyle(control).visibility !== "visible"
   )
     return false;
+  if (control.matches(WHEELS) && matchMedia("(pointer: coarse)").matches)
+    return standAt(control as HTMLInputElement);
   control.focus();
   if (document.activeElement !== control) return false;
   revealFieldError(control);

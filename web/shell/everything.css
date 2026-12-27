@@ -172,6 +172,12 @@
     .shell-everything__sign {
     color: var(--accent);
   }
+  /* Open beside the page: said, but the page keeps the one colour. */
+  .shell-everything[data-view="pane"]
+    .shell-everything__row[aria-current="true"]
+    :is(.shell-everything__name, .shell-everything__sign) {
+    color: var(--snow);
+  }
   /* No colour of the app beside teal. */
   .shell-everything[data-view="pane"]
     [data-group="training"]

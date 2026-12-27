@@ -2717,14 +2717,14 @@ try {
         await page.getByRole("button", { name: "Review", exact: true }).click();
         const asked = page.getByRole("dialog", { name: "Discard changes?" });
         await asked.waitFor();
-        await asked.getByRole("button", { name: "Cancel" }).click();
+        await asked.getByRole("button", { name: "Keep editing" }).click();
         await asked.waitFor({ state: "detached" });
         assert.equal(await typed.inputValue(), "Kept Name");
         await players
           .getByRole("button", { name: "Jane Doe", exact: true })
           .click();
         await asked
-          .getByRole("button", { name: "Discard changes", exact: true })
+          .getByRole("button", { name: "Discard", exact: true })
           .click();
         await typed.waitFor({ state: "detached" });
         await page.getByRole("button", { name: "Close" }).click();
@@ -4810,7 +4810,7 @@ try {
         await page.keyboard.press("Escape");
         await page
           .getByRole("dialog", { name: "Discard changes?" })
-          .getByRole("button", { name: "Discard changes", exact: true })
+          .getByRole("button", { name: "Discard", exact: true })
           .click();
         await draft.waitFor({ state: "hidden" });
         assert.equal(await search.inputValue(), "Fog");

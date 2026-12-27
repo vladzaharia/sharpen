@@ -56,6 +56,17 @@
     background: var(--raised);
     font-size: var(--t-title);
   }
+  /* On a phone the keys share the height their page gives them. */
+  @media (max-width: 47.99em) {
+    .ui-keypad {
+      grid-auto-rows: minmax(56px, 1fr);
+      gap: 6px;
+      block-size: 100%;
+    }
+    .ui-keypad__key {
+      min-block-size: 0;
+    }
+  }
   @media (hover: hover) {
     .ui-keypad__key:hover {
       background: var(--off);

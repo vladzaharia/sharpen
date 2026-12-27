@@ -7,6 +7,7 @@ import { forgetClipWords } from "../hone/clip-keep";
 import { forgetRemarks } from "../hone/remark-keep";
 import { forgetHistory } from "../sharpening/history-keep";
 import {
+  BAR_TRAINING,
   forgetCalendarChecks,
   forgetStrideTeams,
   forgetTripNames,
@@ -387,6 +388,7 @@ export async function clearDevice(options: ClearOptions = {}) {
       if (options.signedOut) {
         forgetStrideTeams(localStorage);
         localStorage.removeItem(HOME_CLOTH);
+        localStorage.removeItem(BAR_TRAINING);
       }
     } catch {
       // Unavailable web storage must never block revocation on the device.

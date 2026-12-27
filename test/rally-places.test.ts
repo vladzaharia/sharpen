@@ -92,4 +92,11 @@ describe("Rally's places", () => {
     // Lineup under a thumb.
     expect(rallyBar("/", rallyPlaces(now, "basic"), true).main).toBeUndefined();
   });
+  it("keeps the training place while the team's level is on its way", () => {
+    const entries = rallyPlaces(now, undefined);
+    expect(rallyBar("/", entries).training).toBeUndefined();
+    expect(rallyBar("/", entries, false, "/team/hone").training?.to).toBe(
+      "/team/hone",
+    );
+  });
 });

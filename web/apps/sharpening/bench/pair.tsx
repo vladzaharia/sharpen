@@ -97,6 +97,8 @@ const notes = (pair: Waiting) =>
 
 /** Past this a name can reach over the time that stands under it on a phone. */
 const LONG_NAME = 12;
+/** Past this it takes two lines of smaller letters there. */
+const LONGER_NAME = 18;
 
 export function pairLook(event: EventRoster, pair: Waiting) {
   const sign = (
@@ -138,7 +140,13 @@ export function pairLook(event: EventRoster, pair: Waiting) {
       fact: (
         <span
           data-tour="grind-skater"
-          data-long={pair.name.length > LONG_NAME ? "" : undefined}
+          data-long={
+            pair.name.length > LONGER_NAME
+              ? "two"
+              : pair.name.length > LONG_NAME
+                ? "one"
+                : undefined
+          }
         >
           {face ? <Clock time={face.time} suffix={face.suffix} /> : WALK_IN}
         </span>
@@ -504,9 +512,23 @@ export function PairBody({
     </Button>
   );
   const rings = context?.hollows ?? [];
+  const own = useLives(guild)(hollow);
   const phone = !useMedia(media.side);
   // A phone on its side has no room for a fifth tool.
   const low = useMedia("(max-height: 30em)") && !phone;
+  const stop = trouble ? <Fault {...trouble} /> : bench.fault;
+  const needs = isChange && passes <= least;
+  const spent = short && ring && (
+    <ShortRing hollow={hollow} left={ring.remaining} needed={needed} />
+  );
+  const after = (
+    <p className="grind-bench__left" data-tour="grind-usage">
+      {left === undefined ? "\u00a0" : `${cycles(left)} left after`}
+    </p>
+  );
+  const { tell } = bench;
+  const told = short ? hollow : undefined;
+  useEffect(() => tell(told), [tell, told]);
   return (
     <div className="grind-bench__pair" data-tour-pane="" ref={body}>
       <div
@@ -531,7 +553,7 @@ export function PairBody({
           </p>
         )}
         <figure data-tour="grind-up-next">
-          <Ring id={hollow} figures />
+          <Ring id={hollow} figures left={own && own.left / own.full} />
           <figcaption>
             {isFire(hollow) && "FIRE, "}
             {was ? "Changed" : isFire(hollow) ? "no change" : "No change"}
@@ -548,8 +570,7 @@ export function PairBody({
         )}
       </div>
       <Blade hollow={hollow} struck={saved === "success"}>
-        {!trouble && bench.fault}
-        {trouble && <Fault {...trouble} />}
+        {!phone && stop}
         {notes(pair).map((note) => (
           <Jot key={note}>{note}</Jot>
         ))}
@@ -598,21 +619,28 @@ export function PairBody({
                 <Plus aria-hidden />
               </IconButton>
             </div>
-            {short && ring ? (
-              <ShortRing
-                hollow={hollow}
-                left={ring.remaining}
-                needed={needed}
-              />
+            {phone ? (
+              // One place for whatever must be said before the button is
+              // pressed, so that the button never moves.
+              <div className="grind-bench__slot">
+                {stop || spent || (
+                  <>
+                    {after}
+                    {needs && (
+                      <p className="grind-bench__left">{HOLLOW_CHANGE_NEEDS}</p>
+                    )}
+                  </>
+                )}
+              </div>
             ) : (
-              <p className="grind-bench__left" data-tour="grind-usage">
-                {left === undefined ? "\u00a0" : `${cycles(left)} left after`}
-              </p>
-            )}
-            {isChange && (
-              <p className="grind-bench__left">
-                {passes <= least ? HOLLOW_CHANGE_NEEDS : "\u00a0"}
-              </p>
+              <>
+                {spent || after}
+                {isChange && (
+                  <p className="grind-bench__left">
+                    {needs ? HOLLOW_CHANGE_NEEDS : "\u00a0"}
+                  </p>
+                )}
+              </>
             )}
             {unconfirmed ? (
               <Button
@@ -751,7 +779,7 @@ export function PairBody({
             )}
           </Glove>
         </div>
-        <Evening event={event} told={short ? hollow : undefined} />
+        {!phone && <Evening event={event} told={told} />}
       </Blade>
       {layer === "more" && (
         <Task title={pair.name} onClose={() => setLayer(undefined)}>
@@ -837,6 +865,15 @@ export function PairBody({
   );
 }
 
+/** The life of each ring, as the Hollows page counts it. */
+function useLives(guild: Parameters<typeof dashboardQuery>[0]) {
+  const { data } = useQuery(dashboardQuery(guild));
+  return (id: string) => {
+    const ring = data?.hollows.find((one) => one.id === id && one.enabled);
+    return ring && life(ring, data!.settings);
+  };
+}
+
 /** The quiet actions, large enough for a glove. */
 export const Glove = ({ children }: { children: ReactNode }) => (
   <Actions className="grind-bench__glove">{children}</Actions>
@@ -871,34 +908,32 @@ export function Picks({
   legend?: string;
 }): ReactElement {
   const { guild } = useWorkspace();
-  // The life of each ring, as the Hollows page counts it.
-  const { data: stock } = useQuery(dashboardQuery(guild));
-  const spent = (id: string) => {
-    const ring = stock?.hollows.find((one) => one.id === id && one.enabled);
-    return ring && life(ring, stock!.settings).status;
-  };
+  const lives = useLives(guild);
   const { owned, rest } = shelf(catalog, rings);
   const extra = rest.filter(({ id }) => id === booked || id === value);
   const others = rest.filter((item) => !extra.includes(item));
-  const tile = (item: Hollow) => (
-    <button
-      key={item.id}
-      type="button"
-      aria-pressed={item.id === value}
-      data-hollow={item.id}
-      data-tour={item.id === value ? tour : undefined}
-      onClick={() => onPick(item.id)}
-    >
-      <Ring id={item.id} />
-      {inches(item.id)}
-      {rest.includes(item) && <small>{NOT_ON_OFFER}</small>}
-      {spent(item.id) && (
-        <Badge fill={spent(item.id) === "empty" ? "danger" : "warning"}>
-          {spent(item.id) === "empty" ? "Empty" : "Low"}
-        </Badge>
-      )}
-    </button>
-  );
+  const tile = (item: Hollow) => {
+    const own = lives(item.id);
+    return (
+      <button
+        key={item.id}
+        type="button"
+        aria-pressed={item.id === value}
+        data-hollow={item.id}
+        data-tour={item.id === value ? tour : undefined}
+        onClick={() => onPick(item.id)}
+      >
+        <Ring id={item.id} left={own && own.left / own.full} />
+        {inches(item.id)}
+        {rest.includes(item) && <small>{NOT_ON_OFFER}</small>}
+        {own?.status && (
+          <Badge fill={own.status === "empty" ? "danger" : "warning"}>
+            {own.status === "empty" ? "Empty" : "Low"}
+          </Badge>
+        )}
+      </button>
+    );
+  };
   return (
     <>
       <fieldset
