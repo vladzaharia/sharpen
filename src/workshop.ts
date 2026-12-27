@@ -593,7 +593,7 @@ import {
   gamesOnFilm,
 } from "./team/coaching/record/figures";
 import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
-import { recordGrant } from "./team/coaching/record/grant";
+import { bodyGrant, recordGrant } from "./team/coaching/record/grant";
 import { outdateBodies, readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
 import { recordResponse } from "./team/coaching/record/serve";
@@ -3590,6 +3590,13 @@ export class Workshop extends DurableObject<Env> {
     return this.recordFor(this.honeActor(actor, surface, team), id);
   }
   private recordFor(ask: () => CoachingActor, id: string) {
+    return this.ofRecord(ask, id, recordGrant);
+  }
+  private ofRecord<T>(
+    ask: () => CoachingActor,
+    id: string,
+    grant: (sql: SqlStorage, who: CoachingActor, id: string) => T,
+  ) {
     let denied = true;
     try {
       this.pauseRefusal();
@@ -3597,7 +3604,7 @@ export class Workshop extends DurableObject<Env> {
       denied = false;
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
-      return { result: recordGrant(this.ctx.storage.sql, who, id) } as const;
+      return { result: grant(this.ctx.storage.sql, who, id) } as const;
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
@@ -3623,6 +3630,7 @@ export class Workshop extends DurableObject<Env> {
           this.env.HONE_FILM,
           this.recordFor(ask, id).result,
           new URLSearchParams(search),
+          () => this.ofRecord(ask, id, bodyGrant).result,
         ),
       );
     } catch (error) {

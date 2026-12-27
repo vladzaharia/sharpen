@@ -434,7 +434,8 @@ export function validHead(v: unknown): v is Head {
 
 /**
  * The tally is for the figures made here, and only a drawing opens bodies.
- * The page gets neither as a file, and is not told of them.
+ * Neither is sent as it lies, and the page is not told of them: one that is
+ * already open would lose the record over a part it does not know.
  */
 export const isSent = (
   name: unknown,

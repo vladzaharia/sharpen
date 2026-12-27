@@ -68,6 +68,24 @@ export function awaitOldBodies(sql: Sql) {
   );
 }
 
+/**
+ * The paths to take out of a film's bodies before they are sent: whoever is hidden from it now. Nothing: it has none to
+ * send. They are not done, or somebody was hidden since they were made.
+ */
+export function withheldFrom(sql: Sql, team: string, film: string) {
+  const [made] = sql
+    .exec<{ shut: string }>(
+      "SELECT shut FROM hone_bodies WHERE team_id=? AND film=? AND state='done' AND stale=0",
+      team,
+      film,
+    )
+    .toArray();
+  const closed = made && closedIn(sql, team, film);
+  if (!closed) return;
+  const shut = new Set(JSON.parse(made.shut) as number[]);
+  return closed.every((path) => shut.has(path)) ? closed : undefined;
+}
+
 export type BodyTicket = {
   guildId: string;
   teamId: string;
