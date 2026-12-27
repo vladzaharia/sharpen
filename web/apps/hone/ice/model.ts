@@ -15,7 +15,6 @@ import {
   shirtColors,
   validColor,
 } from "../../../../src/team/coaching/replay-print";
-
 import { outcome } from "../../../../src/team/coaching/video-status";
 import { clock, dayLabel, stamp } from "../../../team/format";
 import { clubDay } from "../club-zone";

@@ -2519,7 +2519,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   {
     // Written and never read.
-    name: "team-0104-unused-film-columns",
+    name: "team-0105-unused-film-columns",
     run(sql) {
       for (const [table, column] of [
         ["hone_budget_months", "config"],

@@ -8,7 +8,6 @@ import {
   checkId,
   checkNumber,
   emptyUsage,
-  legacyFilmHold,
   openaiPacket,
   originalPacket,
   priceBudget,
@@ -498,7 +497,6 @@ export function settleBudget(
     if (
       !completed ||
       !settlement.actual ||
-      legacyFilmHold(hold) ||
       (!hold.upgrade && hold.screenWindows === undefined)
     )
       throw new BudgetError("invalid");

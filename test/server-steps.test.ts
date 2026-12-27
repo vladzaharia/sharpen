@@ -139,7 +139,7 @@ describe("the steps that build a server's tables", () => {
   });
 
   it("drops the unused film columns and keeps the rows", async () => {
-    const step = "team-0104-unused-film-columns";
+    const step = "team-0105-unused-film-columns";
     const server = namespace().getByName("before-unused-film-columns");
     const rows = (sql: SqlStorage) => [
       sql.exec("SELECT * FROM hone_budget_months").toArray(),
