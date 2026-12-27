@@ -63,7 +63,7 @@ export const SEASON_GOAL_NAMES = {
 /** Over the ice, by what the season has made of the goals. */
 export const SEASON_GOAL_HEADS = {
   going: ["Pucks deep"],
-  none: ["Nothing to", "shoot at"],
+  none: ["No season", "goals"],
   reached: ["Top shelf"],
   out: ["Net’s off"],
   missed: ["Shot wide"],

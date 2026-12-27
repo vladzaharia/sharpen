@@ -339,8 +339,7 @@ export function Suspensions({ team, guild }: ViewProps) {
             data-paint="warning"
             aria-hidden
           />
-          <Poster as="h2" lines={["Nobody", "in the box"]} cap={0.2} />
-          <p className="rally-suspensions__line">No open suspensions</p>
+          <Poster as="h2" lines={["No open", "suspensions"]} cap={0.2} />
           <Link
             {...view("players")}
             className={`${buttonClass({ variant: "primary", size: "big", wide: true })} rally-suspensions__main`}

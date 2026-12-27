@@ -54,7 +54,7 @@ export function AddPlayer({
   } | null>(null);
   // One request id for this form; a second tap after a lost answer replays rather than adds twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  const sharing = useTeamText();
+  const sharing = useTeamText("Accept and add");
   const on = (field: string) =>
     failure?.field === field ? failure.message : null;
 
