@@ -262,6 +262,12 @@
     flex: none;
     place-items: center;
     width: 28px;
+    /* The letters on a filled crest take the cloth's colour, so they are read on any sweater. */
+    --block: var(--cloth);
+  }
+  /* The line about who may ask stands clear of the time that slopes over it. */
+  .shell-account__sub .ui-switch-block__says {
+    padding-block-start: 8px;
   }
 
   /* From a tablet up it hangs from the top corner, as tall as its content. What is taller

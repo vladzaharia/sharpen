@@ -23,6 +23,7 @@ import { playerPaths } from "../../../src/core/player-paths";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { clubCrest } from "../../brand/crest";
 import { appHref, embedded, framed } from "../../client";
+import { hollowWords } from "../../hollows/blade";
 import { keptOf } from "../../parts/season/log";
 import { positionWords } from "../../parts/season/person";
 import { showPhone } from "../../profile-phone";
@@ -74,7 +75,8 @@ function Discard({
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
-      confirm="Discard changes"
+      confirm="Discard"
+      cancel="Keep editing"
       onConfirm={onConfirm}
       onClose={onClose}
     />
@@ -135,6 +137,7 @@ export function Register({
           id={FORM}
           aria-labelledby={name}
           className="stride-register__form"
+          onSubmitCapture={form.check}
           onSubmit={(event) => {
             event.preventDefault();
             void form.save().then((said) => {
@@ -186,6 +189,7 @@ function Identity({
         id={FORM}
         aria-label={title}
         className="stride-register__form"
+        onSubmitCapture={form.check}
         onSubmit={(event) => {
           event.preventDefault();
           if (!form.unsaved && !form.stale && !form.working) return done();
@@ -256,7 +260,7 @@ function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
         onSubmit={(event) => {
           event.preventDefault();
           if (phone.busy) return;
-          if (!phone.unsaved) return done();
+          if (!phone.unsaved && phone.value) return done();
           // Taking a number away is asked about, and the answer goes on with this Save.
           if (phone.check(() => void send())) void send();
         }}
@@ -293,7 +297,7 @@ function Plays({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
           size="big"
           wide
           blocked={noSignal}
-          disabled={positions.busy}
+          working={positions.busy}
         >
           Save
         </Button>
@@ -396,7 +400,7 @@ export function Groups({
   const { registration } = me;
   const ring = HOLLOW_CATALOG.find(({ id }) => id === registration.hollow);
   const hollow =
-    ring?.label ??
+    (ring && hollowWords(ring.label)) ??
     registration.hollows.find(({ id }) => id === registration.hollow)?.label;
   const own = !registration.memberships?.length && registration.number;
   const parts: {

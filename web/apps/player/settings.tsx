@@ -22,6 +22,7 @@ import {
   useCreditsShown,
   useCreditTeams,
 } from "../hone/credits";
+import { PrivacyText } from "../hone/privacy-text";
 import { PrivacyRow, usePrivacyKnown } from "../hone/privacy-ways";
 import { runKey, storedRun } from "../run";
 import { meQuery, type PlayerMe, type Read } from "./api";
@@ -101,7 +102,7 @@ function Rows({ me }: { me: Read<PlayerMe> }) {
           panel="blocked"
           value={blocked ? String(blocked) : undefined}
         />
-        <PrivacyRow guild={guild} staff={false} />
+        <PrivacyRow guild={guild} staff={false} beside />
         <SettingsRow
           name={REPORT_LABEL}
           sign="complaints"
@@ -242,7 +243,6 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
     { surface: "player", personId: me?.personId ?? undefined, guild },
     me && (me.personId ? me.teams : []),
   );
-  const blocked = useBlockedCount(guild);
   const onBack = useBackToSettings(name);
   const credits = name === "credits";
   const waits =
@@ -257,14 +257,16 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
       name={name}
       onBack={onBack}
       onClose={onClose}
-      tall={!SHORT.includes(name)}
-      fact={name === "blocked" ? blocked : undefined}
+      // Opened from Settings, a panel keeps its height: the arrow stands where it stood.
+      tall={!!onBack || !SHORT.includes(name)}
     >
       <Body {...holds}>
         {name === "trips" && phone ? (
           <TripsBody phone={phone} player />
         ) : name === "account" ? (
           <AccountBody />
+        ) : name === "hone-privacy" ? (
+          <PrivacyText guild={guild} staff={false} csrf={me?.csrf} />
         ) : name === "blocked" ? (
           <BlockedPeople key={guild} guild={guild} />
         ) : waits ? (

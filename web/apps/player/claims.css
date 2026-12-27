@@ -1,5 +1,5 @@
 @layer screens {
-  /* The profile: one record, or several to pick from. */
+  /* Who it may be, over the whole line; the two answers share the line beneath. */
   .stride-claims {
     container-type: inline-size;
   }
@@ -9,34 +9,84 @@
     padding: 0;
     list-style: none;
   }
-  .stride-claims li,
-  .stride-claims label {
-    display: flex;
-    flex: 1;
+  .stride-claims li {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 12px;
-    min-block-size: 64px;
+    gap: 12px 14px;
+    padding-block: 16px;
   }
-  .stride-claims li + li {
-    border-block-start: 1px solid var(--line);
+  .stride-claims:not(.stride-join__claims) > ul {
+    margin-block-end: 14px;
   }
-  .stride-claims b {
-    flex: 1;
+  .stride-claims li::before {
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: 1.5px;
+    background: currentColor;
+    content: "";
+    opacity: 0.24;
+  }
+  /* Under its heading or a card the first line needs no edge of its own. */
+  .stride-claims:not(.stride-join__claims) li:first-child {
+    padding-block-start: 6px;
+  }
+  .stride-claims:not(.stride-join__claims) li:first-child::before {
+    content: none;
+  }
+  .stride-claims li > b {
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    font: 850 1.5rem / 1.05 var(--heading);
+    font-stretch: 78%;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+  }
+  .stride-claims li > b:last-of-type:not(:has(+ .crest)) {
+    grid-column: 2 / -1;
   }
   .stride-claims small {
     display: block;
-    color: var(--muted);
-    font-size: var(--t-small);
-    font-weight: 500;
+    margin-block-start: 5px;
+    font: 600 var(--t-small) / 1.25 var(--body);
+    font-stretch: 100%;
+  }
+  .stride-claims__answer,
+  .stride-claims__said {
+    grid-column: 1 / -1;
+    min-block-size: 52px;
   }
   .stride-claims__answer {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 8px;
-    margin-block-start: 10px;
   }
-  .stride-claims__answer > * {
-    flex: 1;
+  .stride-claims__answer > .button {
+    min-inline-size: 0;
+    min-block-size: 52px;
+    padding-inline: 8px;
+  }
+  .stride-claims__said {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+  }
+  .stride-claims__said > svg {
+    flex: none;
+    inline-size: 22px;
+  }
+  /* A wide page keeps the answers within reach of the name. */
+  @container (min-inline-size: 620px) {
+    .stride-claims li {
+      grid-template-columns: auto minmax(0, 1fr) auto minmax(300px, 24rem);
+    }
+    .stride-claims li > b:last-of-type:not(:has(+ .crest)) {
+      grid-column: 2 / 4;
+    }
+    .stride-claims__answer,
+    .stride-claims__said {
+      grid-column: 4;
+    }
   }
 }

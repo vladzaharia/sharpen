@@ -40,7 +40,7 @@ export function useReserve() {
     const day = weekdayLong(at ?? session.startsAt, zone);
     feel("success");
     outcome.notify(
-      `${changing ? "Changed" : "Reserved"} ${day}${at === null ? "" : `, ${clock(at, zone)}`}`,
+      `${changing ? "Changed" : "Reserved for"} ${day}${at === null ? "" : `, ${clock(at, zone)}`}`,
     );
     go({ is: "home" });
   };

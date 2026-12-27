@@ -403,7 +403,7 @@ async function trip(t, platform) {
   });
   await backToTrip(page);
   assert.equal(
-    await page.getByText(asSaid("Couldn’t refresh trips.")).count(),
+    await page.getByText(asSaid("Couldn’t refresh your plans")).count(),
     0,
   );
   await settingsPage(page);
@@ -627,8 +627,8 @@ async function recovery(t) {
     await page
       .getByText(
         accepted
-          ? "Another app or device updates this calendar."
-          : "Plans changed. Refresh and try again.",
+          ? "Another phone keeps this calendar. Turn it off there first"
+          : "Plans changed. Try again",
       )
       .first()
       .waitFor();
@@ -780,7 +780,8 @@ async function bagAndRink(t) {
     (url) => url.searchParams.get("side") === `kit/bag/${base.id}`,
   );
   const first = page.url();
-  await button(page, "Trips").click();
+  // The line of the game changes the game.
+  await beside.getByRole("button", { expanded: true }).first().click();
   await beside.getByRole("button", { name: /Purple Team practice/ }).click();
   const goalie = item("Mask, throat guard");
   await goalie.waitFor();

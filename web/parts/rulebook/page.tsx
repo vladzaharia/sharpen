@@ -205,7 +205,7 @@ export function RulebookPage({
   );
   const index = (
     <>
-      {pane && <h2 className="parts-rulebook__head">Topics</h2>}
+      <h2 className="parts-rulebook__head">Topics</h2>
       {list}
       <Books data={data} />
     </>
