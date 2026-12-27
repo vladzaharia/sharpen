@@ -122,7 +122,7 @@ class Bodies:
             {name: head["parts"][name]["make"] for name in ("places", "paths")},
             head["parts"]["places"]["files"],
         )
-        self.looks: dict[int, list[list[float]]] = defaultdict(list)
+        self.looks: dict[int, list[Floats]] = defaultdict(list)
         self.reader = Reader(model, processors)
 
     def __enter__(self) -> Self:
@@ -176,7 +176,7 @@ class Bodies:
             first, spots, there = _places(rows[ident], minutes[ident])
             if not there.any():
                 continue
-            looks = np.array(self.looks[ident], float).reshape(-1, KEPT)
+            looks = np.array(self.looks[ident]).reshape(-1, KEPT)
             looks = looks[np.argsort(looks[:, 0], kind="stable")]
             kind = "skater" if self.kinds[ident] == "unknown" else self.kinds[ident]
             yield _Path(ident, kind, first, spots, there, looks, self.camera, middle)

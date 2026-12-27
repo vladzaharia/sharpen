@@ -33,9 +33,9 @@ class Seen(NamedTuple):
     way_chance: Floats  # n x 4.
 
 
-def kept(look: Look) -> list[float]:
+def kept(look: Look) -> Floats:
     """What is held of a look until the whole path is known."""
-    return [look.at, *look.points[_ORDER].ravel().tolist(), *look.ways.ravel().tolist()]
+    return np.concatenate(([look.at], look.points[_ORDER].ravel(), look.ways.ravel()))
 
 
 def join(kind: str, first: int, spots: Floats, looks: Floats, camera: Camera) -> Seen:
