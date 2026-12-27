@@ -415,47 +415,49 @@ export function iceMessage(
     });
   }
   // With more rinks than cards, those the club goes to and the soonest have one.
-  const shown = new Set(
-    open.length <= CARDS
-      ? open
-      : open
-          .toSorted(
-            (a, b) =>
-              Number(b.live.some((time) => club(time).length > 0)) -
-                Number(a.live.some((time) => club(time).length > 0)) ||
-              (a.live[0]?.session.startsAt ?? 0) -
-                (b.live[0]?.session.startsAt ?? 0),
-          )
-          .slice(0, CARDS - 1),
+  const wanted = open.toSorted(
+    (a, b) =>
+      Number(b.live.some((time) => club(time).length > 0)) -
+        Number(a.live.some((time) => club(time).length > 0)) ||
+      (a.live[0]?.session.startsAt ?? 0) - (b.live[0]?.session.startsAt ?? 0),
   );
-  const cards = open.filter((one) => shown.has(one));
-  const others = open.filter((one) => !shown.has(one));
   const rest = quietLines(
     shutAll.filter(({ week }) => !open.some((one) => one.week === week)),
   );
-  const draft = (most: number) => ({
-    cards: cards.map(({ week, live }) => rinkWords(week, live, skating, most)),
-    others: others.map(
-      ({ week, live }) =>
-        `${rinkName(week)}: ${timesLine(week, live, false, false, 1)}`,
-    ),
-  });
-  const size = (words: ReturnType<typeof draft>) =>
-    [...words.cards, ...words.others, rest].join("\n").length;
-  const written = [NAMED, 3, 1].map(draft);
-  const words =
-    written.find((one) => size(one) <= TEXT) ??
-    (written.at(-1) as ReturnType<typeof draft>);
+  const draft = (count: number, most: number) => {
+    const mine = new Set(
+      wanted.slice(0, open.length <= count ? count : count - 1),
+    );
+    return {
+      cards: open
+        .filter((one) => mine.has(one))
+        .map(({ week, live }) => ({
+          face: drawn(week, live),
+          words: rinkWords(week, live, skating, most),
+        })),
+      others: open
+        .filter((one) => !mine.has(one))
+        .map(
+          ({ week, live }) =>
+            `**${plain(week.rink.name)}**: ${timesLine(week, live, false, false, 1)}`,
+        )
+        .join("\n"),
+    };
+  };
+  // Too long for Discord: first fewer names, then fewer cards.
+  const drafts = [CARDS, 6, 3].flatMap((count) =>
+    [NAMED, 3, 1].map((most) => [count, most] as const),
+  );
+  const fits = ({ cards, others }: ReturnType<typeof draft>) =>
+    [...cards.map(({ words }) => words), others, rest].join("\n").length <=
+    TEXT;
+  const [count, most] =
+    drafts.find((one) => fits(draft(...one))) ?? ([3, 1] as const);
+  const { cards, others } = draft(count, most);
   return cardsOf({
     say: `${name}, ${weekRange(monday, today)}`,
     edge: EDGE[kind],
-    cards: [
-      ...cards.map(({ week, live }, at) => ({
-        face: drawn(week, live),
-        words: words.cards[at] as string,
-      })),
-      ...(words.others.length ? [{ words: words.others.join("\n") }] : []),
-    ],
+    cards: [...cards, ...(others ? [{ words: others }] : [])],
     after: rest,
     buttons,
   });
