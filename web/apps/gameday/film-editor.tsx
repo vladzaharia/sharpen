@@ -261,7 +261,9 @@ export function FilmEditor({
         reports: rows.map(({ personId, report }) => ({ personId, report })),
       });
       if (!(answer as { saved?: boolean })?.saved)
-        return setError("Couldn’t save reports. Reopen and try again.");
+        return setError(
+          navigator.onLine ? "Couldn’t save reports. Reopen and try again." : "",
+        );
       toast("Reports saved");
       close();
     } catch (e) {

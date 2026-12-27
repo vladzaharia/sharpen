@@ -224,7 +224,8 @@ export default function Subs({
   return page(
     <>
       {mine.length > 0 &&
-        (queue.sending && online ? (
+        online &&
+        (queue.sending ? (
           <InFlight>{SUB_NOT_SAVED}</InFlight>
         ) : (
           <span className="rally-subs__pending" role="status">
