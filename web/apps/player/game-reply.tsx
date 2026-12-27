@@ -70,6 +70,7 @@ export function NoteModal({
               variant="primary"
               wide
               working={busy !== null}
+              disabled={!note.trim() && !removing && timing === first}
             >
               {removing ? "Remove note" : "Save"}
             </Button>

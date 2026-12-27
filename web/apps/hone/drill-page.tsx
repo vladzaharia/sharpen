@@ -11,7 +11,6 @@ import {
   Switch,
 } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
-import type { Scene } from "../../../src/training/motion";
 import {
   activity,
   effortLabels,
@@ -23,13 +22,11 @@ import { PageBack } from "../../shell/back";
 import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
+import { DrillFilm, useDrillFilm } from "./drill-band";
 import css from "./drill-page.css?url";
 import { DrillWhy } from "./drill-why";
-import { DrillReel, DrillRuler } from "./film";
-import { Lesson, References, stopPlayback, VideoShortcut } from "./lesson";
+import { References, stopPlayback, VideoShortcut } from "./lesson";
 import { rinkCue, useJerseys } from "./lesson/jersey";
-import { Legend } from "./lesson/lesson";
-import { phaseAt, usePlayback } from "./lesson/playback";
 import { useSide } from "./library-side";
 import { GROUPS } from "./library-words";
 import type {
@@ -51,12 +48,10 @@ type Props = {
   viewPlan: () => void;
   start: (skate: Skate) => void;
 };
-type Way = "show" | "avoid";
 
 /** One drill: the ice, its moments, and everything to skate it. */
 export function DrillPage(props: Props) {
   const { x } = props.choice;
-  useTop("accent");
   // Another drill or another group is another film: it starts from the top.
   return (
     <article className="hone-drill-page">
@@ -78,11 +73,9 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
   const { i, x } = choice;
   const { selectedCount: people, selectedGoalie: goalie } = x;
   const { busy, plan } = actions;
-  const [way, turn] = useState<Way>("show");
-  const [slow, setSlow] = useState(false);
-  const [path, setPath] = useState(true);
-  const scene = x.pair[way];
-  const playback = usePlayback(scene, slow);
+  const film = useDrillFilm(x.pair);
+  const paint = film.wrong ? "danger" : "accent";
+  useTop(paint);
   const inPlan = plan.drills.includes(i);
   const saved = editor.state.favorites.includes(i);
   const sizes = [1, 2, 3].filter((n) => validSetup(i, n, goalie));
@@ -93,7 +86,7 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
   };
   return (
     <Band
-      paint="accent"
+      paint={paint}
       className="hone-drill-page__top"
       sign={<Route size={24} />}
       name={x.title}
@@ -106,20 +99,8 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
         </Climb>
       }
     >
-      <div className="hone-drill-page__rink">
-        <DrillReel scene={scene} playback={playback} path={path} bleed plays />
-      </div>
-      <DrillRuler
-        scene={scene}
-        playback={playback}
-        label={`${x.title}, time`}
-        bleed
-      />
-      <Legend scene={scene} />
-      <div className="hone-drill-page__act">
-        <h2 className="hone-drill-page__point">{scene.title}</h2>
-        <Beats scene={scene} playback={playback} />
-        <div className="hone-drill-page__stand">
+      <DrillFilm film={film} name={x.title} bleed>
+        <div className="hone-drill-page__start">
           <Button
             variant="primary"
             size="big"
@@ -132,45 +113,34 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
             <Play aria-hidden />
             {editor.staff ? "Time drill" : "Start drill"}
           </Button>
-          <Slab
-            label="Which way"
-            options={[
-              { value: "show", label: "Do this" },
-              { value: "avoid", label: "Not this" },
-            ]}
-            value={way}
-            onChange={(next: Way) => {
-              stopPlayback();
-              playback.seek(0);
-              turn(next);
-            }}
+        </div>
+        <Actions className="hone-drill-page__tools">
+          <Action
+            sign={inPlan ? <Check /> : <Plus />}
+            disabled={busy || !!actions.full?.(i)}
+            onClick={() => actions.toggle(choice)}
+          >
+            {inPlan ? "In plan" : "Add to plan"}
+          </Action>
+          <Action
+            sign={<Gauge />}
+            aria-pressed={film.slow}
+            onClick={() => film.setSlow(!film.slow)}
+          >
+            Half speed
+          </Action>
+          <SaveAction
+            saved={saved}
+            disabled={busy}
+            onClick={() =>
+              editor.send({ op: "favorite", drill: i, save: !saved })
+            }
           />
-          <Actions>
-            <Action
-              sign={inPlan ? <Check /> : <Plus />}
-              disabled={busy || !!actions.full?.(i)}
-              onClick={() => actions.toggle(choice)}
-            >
-              {inPlan ? "In plan" : "Add to plan"}
-            </Action>
-            <Action
-              sign={<Gauge />}
-              aria-pressed={slow}
-              onClick={() => setSlow(!slow)}
-            >
-              Half speed
-            </Action>
-            <SaveAction
-              saved={saved}
-              disabled={busy}
-              onClick={() =>
-                editor.send({ op: "favorite", drill: i, save: !saved })
-              }
-            />
-            <Action sign={<ClipboardList />} disabled={busy} onClick={viewPlan}>
-              View plan
-            </Action>
-          </Actions>
+          <Action sign={<ClipboardList />} disabled={busy} onClick={viewPlan}>
+            View plan
+          </Action>
+        </Actions>
+        <div className="hone-drill-page__setup">
           {sizes.length > 1 && (
             <Slab
               label="Skaters"
@@ -196,42 +166,12 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
           )}
           <Switch
             label="Show full path"
-            checked={path}
-            onCheckedChange={setPath}
+            checked={film.path}
+            onCheckedChange={film.setPath}
           />
         </div>
-      </div>
+      </DrillFilm>
     </Band>
-  );
-}
-
-/** The three moments; the one on the ice is lit, and pressing one goes there. */
-function Beats({
-  scene,
-  playback,
-}: {
-  scene: Scene;
-  playback: ReturnType<typeof usePlayback>;
-}) {
-  const now = phaseAt(scene, playback.time);
-  const kit = useJerseys();
-  return (
-    <ol className="hone-drill-page__beats">
-      {scene.beats.map((beat, at) => (
-        <li key={beat} data-lit={at === now || undefined}>
-          <button
-            type="button"
-            aria-current={at === now ? "step" : undefined}
-            onClick={() => {
-              stopPlayback();
-              playback.seek([0, scene.decision, 100][at] ?? 0);
-            }}
-          >
-            {rinkCue(beat, scene, kit)}
-          </button>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -247,8 +187,7 @@ export function DrillPeek({
   plan: () => void;
 }) {
   const { i, x } = choice;
-  const scene = x.pair.show;
-  const playback = usePlayback(scene, false);
+  const film = useDrillFilm(x.pair);
   const inPlan = actions.plan.drills.includes(i);
   return (
     <div className="hone-drill-page__peek">
@@ -258,9 +197,7 @@ export function DrillPeek({
         {editor.staff ? "Group plan" : "My plan"}
       </Button>
       <h2>{x.title}</h2>
-      <DrillReel scene={scene} playback={playback} path plays />
-      <Legend scene={scene} />
-      <Beats scene={scene} playback={playback} />
+      <DrillFilm film={film} name={x.title} />
       <div className="hone-drill-page__links">
         <Button
           variant="primary"
@@ -288,6 +225,11 @@ export function DrillPeek({
       <DrillNotes {...choice} />
     </div>
   );
+}
+
+/** The play a smaller group's drill is taken from. */
+function WholePlay({ x }: Pick<DrillChoice, "x">) {
+  return <DrillFilm film={useDrillFilm(x.pair)} name={x.title} />;
 }
 
 /** Everything written about a drill. */
@@ -366,7 +308,7 @@ export function DrillNotes({ i, x }: DrillChoice) {
         {whole && (
           <div className="hone-drill-page__whole">
             <h3>{whole.title}</h3>
-            <Lesson pair={whole.pair} />
+            <WholePlay x={whole} />
             <p>
               <b>
                 {whole.players}, {whole.skill}

@@ -1,21 +1,6 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { createContext, type ReactNode, useContext } from "react";
-import { wearOf } from "../../../packages/ui/src/wear";
-import {
-  dayLabel,
-  dayOfDate,
-  gameDateTime,
-  weekdayOf,
-} from "../../../src/core/game-clock";
-import { Crest, type CrestTeam, DayBlock } from "../../brand";
-import { type CalendarTimeProps, calendarDay, calendarTime } from "./dates";
-
-/** Calendar groups by the club date. Elsewhere a row has the event's own date. */
-export const CalendarEntry = createContext<{
-  key: string;
-  day: string;
-  today: string;
-} | null>(null);
+import { createContext } from "react";
+import { dayLabel } from "../../../src/core/game-clock";
+import { type CalendarTimeProps, calendarTime } from "./dates";
 
 /** Whether this is the open skate that the tour of public ice speaks about. */
 export const IceGuide = createContext(false);
@@ -43,91 +28,5 @@ export function CalendarTime({
       )}
       {visitor && <span className="calendar-visitor">{visitor}</span>}
     </span>
-  );
-}
-
-type RowProps = CalendarTimeProps & {
-  /** The id of the game, for a row outside the calendar. */
-  item?: string;
-  title: ReactNode;
-  team?: string | null;
-  marker?: CrestTeam | null;
-  place?: ReactNode;
-  /** A venue control is a sibling of the row's main link or button. */
-  placeAction?: ReactNode;
-  link?: (contents: ReactNode) => ReactNode;
-  action?: ReactNode;
-  footer?: ReactNode;
-  children?: ReactNode;
-  /** What waits on me, or is on: the bar down the right edge. */
-  bar?: string;
-  now?: number;
-};
-
-/** The crest stays with the name. Answers, game links and supplementary
- * controls are siblings so the same row can also appear in Game details. */
-export function CalendarRow({
-  item,
-  title,
-  team,
-  marker,
-  place,
-  placeAction,
-  link,
-  action,
-  footer,
-  children,
-  bar,
-  now,
-  ...clock
-}: RowProps) {
-  const entry = useContext(CalendarEntry);
-  const worn = item ?? entry?.key;
-  const start = gameDateTime(clock.startsAt, clock.timeZone).toPlainDate();
-  const date = entry ? Temporal.PlainDate.from(entry.day) : start;
-  const today =
-    entry?.today ??
-    (now == null ? undefined : calendarDay(now, clock.timeZone));
-  const { local, visitor } = calendarTime(clock);
-  const body = (
-    <span className="calendar-summary">
-      <span className="calendar-names">
-        <strong>
-          {title}
-          {marker?.logoUrl && <Crest team={marker} size={22} decorative />}
-        </strong>
-        {team && <span className="calendar-team"> · {team}</span>}
-      </span>
-      {link && <span className="sr-only">{dayOfDate(date, null)}</span>}
-      <span className="calendar-time">
-        {!start.equals(date) && `${weekdayOf(start)} `}
-        {local}
-      </span>
-      {!placeAction && place && <span className="calendar-place">{place}</span>}
-      {visitor && <span className="calendar-visitor">{visitor}</span>}
-    </span>
-  );
-  return (
-    <li
-      className="calendar-row"
-      data-bar={bar}
-      data-calendar-key={entry?.key}
-      data-wear={worn && wearOf(worn)}
-    >
-      <time dateTime={date.toString()}>
-        <DayBlock
-          weekday={weekdayOf(date)}
-          date={date.day}
-          today={date.toString() === today}
-        />
-      </time>
-      <div className="calendar-body">
-        {link ? <div className="calendar-link">{link(body)}</div> : body}
-        {placeAction && <div className="calendar-place">{placeAction}</div>}
-        {children}
-      </div>
-      {action && <div className="calendar-action">{action}</div>}
-      {footer}
-    </li>
   );
 }

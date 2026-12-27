@@ -88,7 +88,8 @@ export function useSubWindow(data: Read<PlayerMe>, inline = true) {
     if (navigator.onLine) void send(subWindow);
     else {
       fail(undefined);
-      wait(subWindow);
+      // Back to what the server holds: nothing is left to send.
+      wait((next ?? undefined) === active ? null : subWindow);
     }
   };
   return {

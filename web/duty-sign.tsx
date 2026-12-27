@@ -6,6 +6,7 @@ import {
   type LucideIcon,
   WashingMachine,
 } from "lucide-react";
+import { DUTY_NAMES } from "../src/copy";
 import { Outline } from "./outline";
 
 const DUTY_SIGNS: Record<string, LucideIcon> = {
@@ -21,3 +22,10 @@ export const dutySign = (duty: string) => {
   const Sign = DUTY_SIGNS[duty] ?? ClipboardList;
   return <Sign aria-hidden />;
 };
+/** The same sign, for a duty that comes by its name. */
+export const namedDutySign = (name: string) =>
+  dutySign(
+    Object.entries(DUTY_NAMES).find(
+      ([, named]) => named.toLowerCase() === name.toLowerCase(),
+    )?.[0] ?? name,
+  );

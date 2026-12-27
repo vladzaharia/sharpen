@@ -97,7 +97,7 @@ export function Place({
   /** Nothing is read yet: the lists cannot be chosen. */
   waiting?: boolean;
   /** Another paint says another state, as a stopped clock does. */
-  paint?: "plus" | "steel";
+  paint?: "plus" | "steel" | "snow";
   /** A list of one's own: a low head, and the page starts right under it. */
   low?: boolean;
   /** The one thing to do with the whole list. */
@@ -113,22 +113,6 @@ export function Place({
       data-tabs={tab ? "" : undefined}
     >
       <FilmStyles href={styles} />
-      {tab && (
-        // In the flow, so tabs that stack at large text push the field down.
-        <nav
-          className="hone-workouts__tabs"
-          aria-label="Workouts"
-          inert={waiting}
-        >
-          <Slab
-            label="Show"
-            options={tabs}
-            value={tab}
-            onChange={browse}
-            views
-          />
-        </nav>
-      )}
       <PageBack onBack={back}>
         <button
           type="button"
@@ -150,6 +134,21 @@ export function Place({
         heading={named ? "p" : "h1"}
         fact={fact}
       >
+        {tab && (
+          <nav
+            className="hone-workouts__tabs"
+            aria-label="Workouts"
+            inert={waiting}
+          >
+            <Slab
+              label="Show"
+              options={tabs}
+              value={tab}
+              onChange={browse}
+              views
+            />
+          </nav>
+        )}
         {stale}
         {tab && tab !== "sessions" && running && (
           <div className="hone-workouts__running">{running}</div>
@@ -325,6 +324,28 @@ export function Lineup({
           />
         ))}
     </MovingLine>
+  );
+}
+
+/** The names of the lineup, only at large text, where none has room under its body. */
+export function Roll({
+  sheet,
+  open,
+}: {
+  sheet: Workout;
+  open: (key: string) => void;
+}) {
+  return (
+    <ol className="hone-workouts__roll">
+      {sheet.lines.map((l) => (
+        <li key={l.id}>
+          <button type="button" onClick={() => open(l.id)}>
+            <span>{movementFor(l.id).title}</span>
+            <span>{short(l)}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
   );
 }
 

@@ -52,9 +52,11 @@ import {
   issue,
   longRoute,
   type PlanActions,
+  planned,
   preview,
   type Skate,
   validTime,
+  WARM_UP,
 } from "./practice/session";
 import { KeptOptions, SOUND_AND_VIBRATION } from "./runner-options";
 import { ToWatch } from "./watch";
@@ -65,7 +67,7 @@ import { iceOffer, iceSession } from "./watch-plan";
 export function fitting(plan: Draft, state: Editor["state"]): DrillChoice[] {
   const { setup, drills: ids } = plan;
   if (!validTime(setup.minutes)) return [];
-  const room = setup.minutes - duration(ids);
+  const room = setup.minutes - duration(ids) - WARM_UP;
   return [
     ...new Set([...state.priorities, ...state.favorites, ...known.keys()]),
   ]
@@ -73,7 +75,7 @@ export function fitting(plan: Draft, state: Editor["state"]): DrillChoice[] {
       (i) =>
         !ids.includes(i) &&
         fitsSession(i, setup) &&
-        (known[i]?.minutes ?? Infinity) <= room - 4,
+        (known[i]?.minutes ?? Infinity) <= room,
     )
     .map((i) => ({ i, x: activity(i, setup.people, setup.goalie) }));
 }
@@ -104,7 +106,8 @@ export function PlanPage({
   change: (draft: Draft) => void;
   /** Saved at once where nothing else is unsaved. */
   update: (draft: Draft) => void;
-  save: () => void;
+  /** What stands on the page, or the plan given. */
+  save: (plan?: Draft) => Promise<boolean>;
   reset: () => void;
   build: () => Promise<boolean>;
   start: (skate: Skate) => void;
@@ -120,21 +123,26 @@ export function PlanPage({
   const empty = !ids.length;
   useTop(empty ? "steel" : "accent");
   const wide = useSide();
-  const used = duration(ids);
+  const used = planned(ids);
   const timed = validTime(setup.minutes);
-  // What is left once warm-up and resets have their four minutes.
-  const free = setup.minutes - used - 4;
+  const free = setup.minutes - used;
   const tight = timed && !empty && free < 0;
   const valid = canSave(plan);
   const choices = empty ? [] : fitting(plan, editor.state);
   const note = usePlanNote(editor);
   // A note hangs on the saved plan.
-  const noted = editor.state.plan && (
+  const noted = editor.state.plan && (!empty || note.note) && (
     <div className="hone-plan__note">
       <PlanNoteField of={note} />
-      <Button disabled={busy || !note.dirty} onClick={() => void note.save()}>
-        Save note
-      </Button>
+      {note.dirty && (
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={() => void note.save()}
+        >
+          Save note
+        </Button>
+      )}
     </div>
   );
   const [task, open] = useState<"setup" | "share" | "sound" | "steps">();
@@ -146,7 +154,7 @@ export function PlanPage({
     <Picks choices={choices} actions={actions} />
   );
   const links = (
-    <Actions>
+    <>
       <Action sign={<Route />} disabled={busy} onClick={library}>
         {DRILLS}
       </Action>
@@ -167,7 +175,7 @@ export function PlanPage({
           Training log
         </Action>
       )}
-    </Actions>
+    </>
   );
   const changed = dirty && (
     <>
@@ -175,7 +183,7 @@ export function PlanPage({
         variant="primary"
         size="big"
         disabled={busy || !valid}
-        onClick={save}
+        onClick={() => void save()}
       >
         Save
       </Button>
@@ -232,7 +240,6 @@ export function PlanPage({
                 {changed}
               </div>
             )}
-            {note.note && noted}
           </>
         ) : (
           <>
@@ -246,23 +253,30 @@ export function PlanPage({
             {timed && <PlanBar plan={plan} />}
             {tight && (
               <div className="hone-plan__tight" role="status">
-                <b>Leave 4 min for warm-up and resets.</b>
-                {used + 4 <= 120 && (
+                <b>Leave {WARM_UP} min for warm-up and resets</b>
+                {used <= 120 && (
                   <Button
                     disabled={busy}
                     onClick={() =>
                       change({
                         ...plan,
-                        setup: { ...setup, minutes: used + 4 },
+                        setup: { ...setup, minutes: used },
                       })
                     }
                   >
-                    Use {used + 4} min
+                    Use {used} min
                   </Button>
                 )}
               </div>
             )}
             <div className="hone-plan__rows">
+              <p className="hone-plan__warm">
+                <i aria-hidden />
+                <b>Warm-up and resets</b>
+                <em>
+                  {WARM_UP} <small>min</small>
+                </em>
+              </p>
               <PlanRows
                 label="Session plan"
                 busy={busy}
@@ -298,15 +312,12 @@ export function PlanPage({
                 >
                   <Plus aria-hidden />
                   <b>Add a drill</b>
-                  <em>{free}</em>
+                  <em>
+                    {free} <small>min</small>
+                  </em>
                 </button>
               )}
             </div>
-            {timed && !tight && (
-              <p className="hone-library__rest">
-                Keep 4 min for warm-up, water and resets
-              </p>
-            )}
             {longRoute(ids, setup) && (
               <p className="hone-library__rest">
                 Skate long routes one at a time. Switch roles after each set.
@@ -325,33 +336,38 @@ export function PlanPage({
                 </Button>
               )}
             </div>
-            {noted}
-            <Actions>
-              {!wide && (
-                <Action
-                  sign={<SlidersHorizontal />}
-                  disabled={busy}
-                  onClick={() => ask("setup")}
-                >
-                  Time and people
-                </Action>
-              )}
-              {mayShare(plan, editor) && (
-                <Action
-                  sign={<Share2 />}
-                  disabled={busy}
-                  onClick={() => ask("share")}
-                >
-                  {SHARE_PLAN}
-                </Action>
-              )}
-              <Action sign={<Volume2 />} onClick={() => ask("sound")}>
-                {SOUND_AND_VIBRATION}
-              </Action>
-            </Actions>
           </>
         )}
-        {links}
+        <div className="hone-plan__tools">
+          <Actions>
+            {!empty && (
+              <>
+                {!wide && (
+                  <Action
+                    sign={<SlidersHorizontal />}
+                    disabled={busy}
+                    onClick={() => ask("setup")}
+                  >
+                    Time and people
+                  </Action>
+                )}
+                {mayShare(plan, editor) && (
+                  <Action
+                    sign={<Share2 />}
+                    disabled={busy}
+                    onClick={() => ask("share")}
+                  >
+                    {SHARE_PLAN}
+                  </Action>
+                )}
+                <Action sign={<Volume2 />} onClick={() => ask("sound")}>
+                  {SOUND_AND_VIBRATION}
+                </Action>
+              </>
+            )}
+            {links}
+          </Actions>
+        </div>
         {!empty && (
           <ToWatch
             disabled={dirty || !valid}
@@ -364,7 +380,12 @@ export function PlanPage({
           />
         )}
       </Band>
-      {!wide && picks && <div className="hone-library__list">{picks}</div>}
+      {((!wide && picks) || noted) && (
+        <div className="hone-library__list hone-plan__after">
+          {!wide && picks}
+          {noted}
+        </div>
+      )}
       {showing === "setup" && !wide && (
         <SetupTask {...setupOf} onClose={close} />
       )}
@@ -435,7 +456,9 @@ function PlannedDrill({
         >
           <Cut drill={x} />
           {words}
-          <em>{x.minutes}</em>
+          <em>
+            {x.minutes} <small>min</small>
+          </em>
         </button>
       ) : (
         <span className="hone-library__row">{words}</span>

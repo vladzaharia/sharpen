@@ -269,22 +269,19 @@ export default async function ({ browser, origin, output }) {
       await page.evaluate(() => document.fonts.ready);
       await settled(page);
       assert.ok(await inView(requests), "The target is in view, uncovered");
-      const row = page.getByRole("button", { name: "Available to sub" });
-      const value = page
-        .getByRole("list", { name: "Available to sub" })
-        .getByRole("listitem");
-      await value.getByText("Off", { exact: true }).waitFor();
-      assert.equal(state.actions.length, 0, "a link cannot grant availability");
-      // The switch itself is in the account center, which the row opens.
-      await row.press("Enter");
       const signal = page.getByRole("switch", { name: "Available to sub" });
       await signal.waitFor();
       assert.equal(await signal.isChecked(), false);
+      assert.equal(state.actions.length, 0, "a link cannot grant availability");
       await context.setOffline(true);
       await signal.press("Space");
       await page.getByText("Turns on when connected").waitFor();
       assert.equal(state.actions.length, 0);
-      await button(page, "Cancel").click();
+      // Pressed again it is as it was, with nothing left to send.
+      await signal.press("Space");
+      await page.getByText(/^Turns (on|off) when connected$/).waitFor({
+        state: "detached",
+      });
       await signal.press("Space");
       await page.getByText("Turns on when connected").waitFor();
       await context.setOffline(false);
@@ -725,9 +722,8 @@ export default async function ({ browser, origin, output }) {
   });
   await toProfile(page, origin, "Positions");
   await pick(page, "You play", "Goalie");
-  await page
-    .getByRole("radiogroup", { name: "Center", exact: true })
-    .waitFor({ state: "hidden" });
+  // The ranks keep their place for a goalie, and nothing can press them.
+  await page.locator(".stride-settings__ranks[inert]").waitFor();
   // Skater brings the ranks back, and nothing is sent before Save.
   const sentBefore = state.actions.length;
   await pick(page, "You play", "Skater");

@@ -535,7 +535,7 @@ async function practice(t, traffic) {
   await openDoor(page, "Basics");
   await heading(page, "OnIce Training");
   await drillRow(page, "Three-point handles").waitFor();
-  await button(page, "Clear").click();
+  await button(page, "Basics").click();
   await heading(page, "36 drills");
   await page
     .getByRole("searchbox", { name: "Find a drill" })
@@ -557,7 +557,7 @@ async function practice(t, traffic) {
       .locator(".hone-drill-page__beats button")
       .first()
       .textContent()) ?? "",
-    /^#19 starts wide with B /,
+    /^You start wide with B /,
   );
   const start = button(page, "Start drill");
   const [play, add] = await Promise.all([
@@ -602,14 +602,12 @@ async function practice(t, traffic) {
   await button(page, "Start drill").click();
   const focus = page.locator('.hone-rink [data-jersey="focus"] text');
   assert.equal(await focus.textContent(), "19");
+  const mate = page.locator('.hone-rink [data-jersey="teammate"] text');
+  assert.equal(await mate.textContent(), "B");
   await button(page, "Switch roles").click();
-  assert.equal(await focus.textContent(), "A");
-  assert.equal(
-    await page
-      .locator('.hone-rink [data-jersey="teammate"] text')
-      .textContent(),
-    "19",
-  );
+  // The reader keeps the color and takes the other's place.
+  assert.equal(await focus.textContent(), "19");
+  assert.equal(await mate.textContent(), "A");
   await t.context.clock.fastForward("01:00");
   await button(page, "Done").click();
   await page.getByText("In the log", { exact: true }).waitFor();
@@ -811,25 +809,8 @@ async function player(t, traffic) {
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
   await heading(page, "Steps");
-  // The full play beside the drill has the replay track over its step buttons.
   await button(page, "Compare the full play").click();
-  await checkStepPaint(page);
-}
-
-/** The range can cover part of Setup even when hit testing and the boxes
- * are correct. Removing only the track should leave the steps identical.
- * @param {Page} page */
-async function checkStepPaint(page) {
-  const steps = page.getByRole("group", { name: "Jump to step" });
-  const track = page.locator(".hone-seek svg");
-  await track.waitFor();
-  await page.evaluate(() => document.fonts.ready);
-  await steps.scrollIntoViewIfNeeded();
-  const shown = await steps.screenshot();
-  const hidden = await steps.screenshot({
-    style: ".hone-seek svg { visibility: hidden !important }",
-  });
-  assert.ok(shown.equals(hidden), "Replay track paints over the step labels");
+  await page.locator(".hone-drill-page__whole .hone-rink").waitFor();
 }
 
 /** @param {Harness} t @param {Traffic} traffic */
@@ -1189,7 +1170,7 @@ async function scrimmages(t, traffic, { staff }) {
   if (staff) assert.equal(await profile.count(), 0);
   else {
     await profile.click();
-    await button(page, "That’s me").waitFor();
+    await page.getByRole("button", { name: /^That’s me/ }).waitFor();
     for (const name of ["team", "section", "game", "detail"])
       assert.equal(new URL(page.url()).searchParams.has(name), false);
     assert.deepEqual(traffic.writes, []);

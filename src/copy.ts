@@ -1198,7 +1198,7 @@ export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
 };
 export const SUB_AT_ANY = "Sub at any position.";
 export const SUB_AVAILABLE = "Available to sub";
-export const SUB_BEFORE = "Puck drop before";
+export const SUB_BEFORE = "Until";
 export function subAudience(
   scope: "teams" | "any",
   active: boolean,
@@ -1708,7 +1708,6 @@ export const RULES_EDIT = "Edit";
 export const RULES_SAVE = "Save";
 export const RULES_CLEAR = "Clear";
 export const RULES_NONE = "No rules yet.";
-export const RULES_OFFLINE = "No signal.";
 export const RULES_FAILED = "Couldn’t do that. Try again.";
 export const RULES_FIELD_TITLE = "Title";
 export const RULES_FIELD_TEXT = "Text";
@@ -2068,6 +2067,10 @@ export const JOIN_ASK_TEAM = "Ask to join a team";
 export const NO_TEAM_YET = "No team yet";
 export const PICK_TEAM = "Pick a team";
 export const JOIN_TAKE_BACK = "Take it back";
+export const JOIN_ASKED = "Asked";
+export const JOIN_DECIDES = "A Captain or Alternate decides";
+/** A team that said no can be asked again after `JOIN_PAUSE`. */
+export const JOIN_AGAIN = "Ask again two weeks after the answer";
 export const JOIN_NOT_ACCEPTED = "Not accepted";
 export const JOIN_ENDED = {
   accepted: "Accepted",

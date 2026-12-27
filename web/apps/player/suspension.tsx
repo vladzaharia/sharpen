@@ -184,7 +184,7 @@ export function Suspended({
             )}
             {open(row) && (
               <Button
-                variant="primary"
+                variant={deadline?.passed ? "secondary" : "primary"}
                 wide
                 disabled={mine.working}
                 blocked={mine.blocked}

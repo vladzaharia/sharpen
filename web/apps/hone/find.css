@@ -20,7 +20,9 @@
     font: 750 1rem / 1 var(--heading);
   }
   .hone-find__pick .ui-chips__chip[aria-pressed="true"] {
-    background: var(--accent);
+    /* The color alone: the shorthand would paint the edge that keeps every chip one
+     * height. */
+    background-color: var(--accent);
     color: var(--on-accent);
   }
 }
