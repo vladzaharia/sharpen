@@ -40,6 +40,7 @@ export function placeCard(
     across,
     dialog,
     heading,
+    keep = [],
     inset = MARGIN,
     rim = 0,
   }: {
@@ -47,6 +48,8 @@ export function placeCard(
     dialog?: Box;
     /** The name of the part the anchor belongs to: kept in sight where there is a choice. */
     heading?: Box;
+    /** Other controls of the same act, which stay free where there is a choice. */
+    keep?: readonly Box[];
     /** The room a phone's card leaves at its sides. */
     inset?: number;
     /** How far the light's edge reaches past the anchor: the card begins with it. */
@@ -138,6 +141,15 @@ export function placeCard(
   if (!dock) after(anchor);
   if (!dialog) before(anchor);
   if (!dock) ahead(anchor);
+  // Past what is kept free, where that stands next to the anchor.
+  if (keep.length && !dialog) {
+    const all = [anchor, ...keep];
+    const top = Math.min(...all.map((box) => box.top));
+    const end = Math.max(...all.map((box) => box.top + box.height));
+    before({ ...anchor, top, height: end - top });
+    if (end + GAP <= lowest)
+      candidates.push({ left, top: end + GAP, width, side: "below" });
+  }
   candidates.push(
     { left: right - width, top: lowest, width, side: "dock" },
     { left: right - width, top: area.top + MARGIN, width, side: "dock" },
@@ -155,6 +167,13 @@ export function placeCard(
   // The anchor comes first, however large the heading it leaves uncovered.
   const cost = (p: Placement) =>
     covered(p) * 1000 +
+    keep.reduce(
+      (sum, box) =>
+        sum +
+        overlap({ left: p.left, top: p.top, width: p.width, height }, box),
+      0,
+    ) *
+      30 +
     (heading
       ? overlap({ left: p.left, top: p.top, width: p.width, height }, heading)
       : 0);
