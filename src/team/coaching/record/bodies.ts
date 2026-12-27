@@ -134,6 +134,7 @@ const folderOf = (guild: string, { team_id, film }: Row) =>
 
 /** While one is under way nothing else begins, so nothing else wakes the server. */
 export function bodiesWake(sql: Sql) {
+  if (!hasBodies(sql)) return [];
   const { wake } = sql
     .exec<{ wake: number | null }>(
       `SELECT coalesce(min(CASE WHEN state='running' THEN next_at END),min(CASE WHEN state='waiting' AND stale=0 THEN next_at END)) wake
@@ -240,6 +241,7 @@ export async function dropStale(
   bucket: R2Bucket,
   guild: string,
 ) {
+  if (!hasBodies(sql)) return false;
   const now = Math.floor(Date.now() / 1000);
   // Its start was lost, and a server that is paused does not send it again: no try works that long.
   sql.exec(

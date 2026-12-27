@@ -1182,6 +1182,18 @@ describe("somebody who is left out once they are done", () => {
     expect(await left()).toEqual({ films: 0, step: "done", waits: undefined });
   });
 
+  it("is no part of a server whose team part could not be installed", async () => {
+    await db((sql, { storage }) => {
+      sql.exec("DROP TABLE hone_bodies");
+      storage.kv.put("module-broken:team", "team-0107-hone-bodies");
+      // The rest of the alarm asks Discord for the members.
+      storage.kv.put("suspended", { at: 1 });
+    });
+    await expect(
+      runInDurableObject(workshop(), (instance) => instance.alarm()),
+    ).resolves.toBeUndefined();
+  });
+
   it("goes in a paused server also where the start of a try was lost", async () => {
     await done();
     const sent = seconds() + 300;
