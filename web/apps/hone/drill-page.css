@@ -7,100 +7,180 @@
     cursor: pointer;
   }
   .hone-drill-page__top {
-    container-type: inline-size;
     overflow-x: clip;
   }
+  .hone-drill-page__fact {
+    font: 750 var(--t-lead) / 1.1 var(--heading);
+  }
+
+  /* One drill, wherever it is drawn: its page, the pane, a session. */
+  .hone-drill-page__film {
+    --tag: var(--on);
+    --tag-ink: var(--on-ink);
+    --away: var(--muted);
+    --line: var(--rule);
+    --reel: clamp(188px, 27dvh, 340px);
+    --reel-least: 0px;
+    container-type: inline-size;
+    min-inline-size: 0;
+  }
+  .hone-drill-page__film:where([data-paint] *) {
+    --tag: var(--solid);
+    --tag-ink: var(--solid-ink);
+    --away: var(--paint-dim);
+    --line: var(--paint-off);
+  }
+  .hone-drill-page__film button:not(:disabled) {
+    cursor: pointer;
+  }
   .hone-drill-page__rink {
-    --rise: calc((100cqi + var(--pad) + var(--pad-r)) * var(--tan));
-    margin: 4px calc(var(--pad-r) * -1) calc(4px - var(--rise))
-      calc(var(--pad) * -1);
-    background: var(--frost);
-    clip-path: polygon(
-      0 var(--rise),
-      100% 0,
-      100% calc(100% - var(--rise)),
-      0 100%
-    );
+    margin-block-start: 4px;
+  }
+  /* Who is who follows the slope of the time above it. */
+  .hone-drill-page__film > .hone-legend {
+    --muted: currentColor;
+    --text-sm: var(--t-small);
+    margin-block: 8px 0;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-drill-page__act {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
   .hone-drill-page__point {
-    max-inline-size: 18em;
-    margin: calc(100cqi * var(--tan) * 0.5 + 6px) 0 0;
-    font: 900 min(3.25rem, 11.5cqi) / 0.92 var(--heading);
+    display: grid;
+    gap: 4px;
+    margin: 10px 0 0;
+    font: 900 min(3rem, 10.5cqi) / 0.92 var(--heading);
     font-stretch: 66%;
     text-wrap: balance;
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
+  .hone-drill-page__no {
+    display: flex;
+    align-items: center;
+    gap: 0.2em;
+  }
+  .hone-drill-page__no > svg {
+    flex: none;
+    inline-size: 0.95em;
+    block-size: 0.95em;
+    stroke-width: 4.5;
+  }
+  .hone-drill-page__film:where(:not([data-paint] *)) .hone-drill-page__no {
+    color: var(--danger);
+  }
+  .hone-drill-page__what {
+    font: 750 var(--t-lead) / 1.15 var(--heading);
+    font-stretch: 84%;
+  }
   .hone-drill-page__beats {
-    margin: 10px 0 0;
+    margin: 0;
     padding: 0;
+    counter-reset: beat;
     list-style: none;
   }
   .hone-drill-page__beats > li {
-    position: relative;
-    isolation: isolate;
     display: grid;
-    padding-block: 9px;
+    counter-increment: beat;
     text-wrap: pretty;
   }
   .hone-drill-page__beats > li + li {
-    border-block-start: 1px solid var(--rule);
-  }
-  .hone-drill-page__beats > li {
-    border-color: var(--paint-off);
+    border-block-start: 1px solid var(--line);
   }
   .hone-drill-page__beats button {
     all: unset;
     box-sizing: border-box;
-    margin-block: -9px;
-    padding-block: 9px;
+    position: relative;
+    isolation: isolate;
+    padding: 10px 0 10px 42px;
     min-block-size: 44px;
+    color: var(--away);
+    line-height: 1.35;
   }
-  .hone-drill-page__beats button:focus-visible {
-    outline: 3px solid currentColor;
-    outline-offset: 2px;
-  }
-  .hone-drill-page__beats > li[data-lit] {
-    font-weight: 700;
-  }
-  .hone-drill-page__beats button {
-    color: var(--paint-dim);
+  .hone-drill-page__beats button::before {
+    content: counter(beat);
+    position: absolute;
+    inset-block-start: 9px;
+    inset-inline-start: 0;
+    inline-size: 26px;
+    block-size: 26px;
+    font: 900 1.125rem / 26px var(--heading);
+    font-stretch: 78%;
+    text-align: center;
   }
   .hone-drill-page__beats > li[data-lit] button {
     color: inherit;
+    font-weight: 700;
   }
-  .hone-drill-page__fact {
-    font: 750 var(--t-lead) / 1.1 var(--heading);
+  .hone-drill-page__beats > li[data-lit] button::before {
+    background: var(--tag);
+    color: var(--tag-ink);
+    clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
   }
-  .hone-drill-page__stand > .ui-slab {
-    --slab: var(--ground);
-    --slab-ink: var(--snow);
-    --thumb-fill: var(--snow);
-    --thumb-ink: var(--ground);
+  .hone-drill-page__beats button:focus-visible {
+    z-index: 1;
+    outline: 3px solid currentColor;
+    outline-offset: 0;
   }
-  .hone-drill-page__stand {
-    display: grid;
-    gap: 14px;
-    align-content: start;
-    margin-block-start: 14px;
+  .hone-drill-page__beats button:active {
+    opacity: 0.75;
   }
-  /* A label stays on one line; where four do not fit, two stand over two. */
-  .hone-drill-page__stand {
-    container-type: inline-size;
-  }
-  .hone-drill-page__stand .ui-actions-row__item {
-    white-space: nowrap;
-  }
-  @container (max-width: 22rem) {
-    .hone-drill-page__stand .ui-actions-row {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+  @media (hover: hover) {
+    .hone-drill-page__beats button:hover {
+      color: inherit;
+    }
+    .hone-drill-page__beats button:hover::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 0 -8px;
+      border-radius: var(--radius);
+      background: currentColor;
+      opacity: 0.1;
     }
   }
-  /* Enlarged text leaves room for one. */
-  @container (max-width: 14rem) {
-    .hone-drill-page__stand .ui-actions-row {
-      grid-template-columns: minmax(0, 1fr);
+  /* Long words or enlarged text push it down: then it waits on the bar. */
+  .hone-drill-page__start {
+    position: sticky;
+    z-index: 2;
+    inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding: 6px var(--pad-r) 8px var(--pad);
+    background: var(--paint);
+  }
+  .hone-drill-page__tools [aria-pressed="true"] {
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
+  .hone-drill-page__setup {
+    display: grid;
+    gap: 14px;
+  }
+  @container (min-width: 34rem) {
+    .hone-drill-page__act {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 20px;
+      align-items: center;
+    }
+    .hone-drill-page__way {
+      align-self: end;
+    }
+    .hone-drill-page__beats,
+    .hone-drill-page__tools {
+      grid-column: 1 / -1;
+    }
+    .hone-drill-page__start {
+      position: static;
+      margin: 0;
+      padding: 0;
+    }
+    .hone-drill-page__tools {
+      order: 1;
     }
   }
   .hone-drill-page__peek {
@@ -122,15 +202,6 @@
   }
   .hone-drill-page__peek .hone-drill-page__links {
     margin: 0;
-  }
-  .hone-drill-page__peek .hone-drill-page__beats > li {
-    border-color: var(--rule);
-  }
-  .hone-drill-page__peek .hone-drill-page__beats button {
-    color: var(--muted);
-  }
-  .hone-drill-page__peek .hone-drill-page__beats > li[data-lit] button {
-    color: inherit;
   }
   .hone-drill-page__more {
     display: grid;
@@ -176,14 +247,6 @@
     margin-block-start: 20px;
   }
   @media (min-width: 48em) {
-    .hone-drill-page__act {
-      display: grid;
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-      gap: 0 32px;
-    }
-    .hone-drill-page__point {
-      grid-column: 1 / -1;
-    }
     .hone-drill-page > .hone-drill-page__more {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 32px;
@@ -191,90 +254,50 @@
   }
   /* A phone on its side keeps the moments beside the ice they move. */
   @media screen and (orientation: landscape) and (max-height: 30rem) {
-    .hone-drill-page__top > .ui-band__field {
+    .hone-drill-page__film {
+      --reel: calc(100dvh - 13.5rem);
       display: grid;
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-      column-gap: var(--space-m);
-      align-content: start;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      column-gap: 20px;
       align-items: start;
     }
-    .hone-drill-page__top > .ui-band__field > * {
-      grid-column: 1;
-      min-inline-size: 0;
+    .hone-drill-page__film[data-bleed] .hone-reel,
+    .hone-drill-page__film[data-bleed] .hone-ruler {
+      margin-inline-end: 0;
     }
-    /* The ice and its moments start on one row, under what they show. */
-    .hone-drill-page__top > .ui-band__field > .hone-drill-page__act {
-      display: contents;
+    .hone-drill-page__film .hone-ruler__slider {
+      --after: 26px;
     }
-    .hone-drill-page__top > .ui-band__field > .ui-band__line,
-    .hone-drill-page__top .hone-drill-page__point {
-      grid-column: 1 / -1;
-    }
-    .hone-drill-page__top .hone-drill-page__point {
-      grid-row: 2;
-    }
-    .hone-drill-page__top > .ui-band__field > .hone-ruler {
-      grid-row: 4;
-    }
-    .hone-drill-page__top .hone-legend {
-      grid-row: 5;
-    }
-    .hone-drill-page__top .hone-drill-page__rink {
-      grid-row: 3;
-      margin: 0;
-      clip-path: none;
-    }
-    .hone-drill-page__rink .hone-reel__cut {
-      padding-block: 0;
-      clip-path: none;
-    }
-    .hone-drill-page__rink svg {
-      max-block-size: calc(100dvh - 8rem);
-    }
-    .hone-drill-page__top .hone-drill-page__beats {
+    .hone-drill-page__film > .hone-drill-page__act {
+      display: flex;
       grid-column: 2;
-      grid-row: 3;
-      margin: 0;
+      grid-row: 1 / span 2;
+      gap: 8px;
+      align-items: stretch;
     }
-    .hone-drill-page__top .hone-drill-page__stand {
-      grid-column: 2;
-      grid-row: 4 / span 2;
+    .hone-drill-page__film .hone-drill-page__point {
+      margin-block-start: 1.5rem;
+      font-size: 1.625rem;
     }
-    .hone-drill-page__point {
-      margin: 0 0 6px;
-      font-size: var(--t-lead);
+    .hone-drill-page__film .hone-drill-page__way {
+      align-self: stretch;
     }
-    .hone-drill-page__top .hone-drill-page__beats button {
-      padding-block: 6px;
+    .hone-drill-page__film .hone-drill-page__what {
       font-size: var(--t-body);
     }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .hone-drill-page__beats > li {
-      transition: none;
+    .hone-drill-page__film .hone-drill-page__start {
+      margin-inline: 0;
+      padding: 6px 0 10px;
     }
-  }
-  /* Who is who, small, between the ice and its moments. */
-  .hone-drill-page__top .hone-legend,
-  .hone-drill-page__peek .hone-legend {
-    --muted: currentColor;
-    --text-sm: var(--t-small);
-    margin-block-start: 10px;
-  }
-  .hone-drill-page__top .hone-legend {
-    margin-block: calc(100cqi * var(--tan) * 0.4)
-      calc(100cqi * var(--tan) * 0.25);
-  }
-  .hone-drill-page__top
-    .hone-legend
-    ~ .hone-drill-page__act
-    > .hone-drill-page__point {
-    margin-block-start: calc(100cqi * var(--tan) * 0.8);
   }
   /* On paper the controls go, the ice takes the width of the sheet and
      everything said is in black. */
   @media print {
-    .hone-drill-page__stand,
+    .hone-drill-page__way,
+    .hone-drill-page__start,
+    .hone-drill-page__tools,
+    .hone-drill-page__setup,
     .hone-drill-page__links,
     .hone-drill-page .hone-ruler,
     .hone-drill-page .hone-reel button {
@@ -289,7 +312,6 @@
     .hone-drill-page__rink {
       max-inline-size: 32rem;
       margin: 0 auto;
-      clip-path: none;
       break-inside: avoid;
     }
     .hone-drill-page li,
