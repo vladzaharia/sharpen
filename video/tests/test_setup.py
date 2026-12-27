@@ -186,6 +186,7 @@ class MadeUpMac(unittest.TestCase):
             owners={},
             running=[],
             left=None,
+            deaf=None,
             lingers=0,
             ending={},
         )
@@ -404,6 +405,11 @@ class InstallTests(MadeUpMac):
                 self.assertEqual(self.machine(), before, done.stderr)
         self.tell(walls=False)
         self.changed_nothing(before, "The walls did not hold", "install", ONE)
+
+    def test_a_power_setting_that_pmset_does_not_take_stops_the_install(self) -> None:
+        before = self.machine()
+        self.tell(deaf="autorestart")
+        self.changed_nothing(before, "pmset did not take autorestart 1", "install", ONE)
 
     def test_a_refused_exclusion_is_said_and_no_failure(self) -> None:
         self.tell(fail="tmutil addexclusion")
@@ -685,6 +691,21 @@ class UpdateTests(MadeUpMac):
         self.assertIn("is back", self.done("install", ONE))
         self.whole(ONE, old)
         self.assertFalse(self.refuses())
+
+    def test_after_a_cut_the_sudo_rule_from_before_is_back_too(self) -> None:
+        self.installed()
+        (rule,) = (self.root / "etc/sudoers.d").iterdir()
+        before = "".join(line for line in rule.read_text().splitlines(True) if "!use_pty" not in line)
+        rule.chmod(0o600)
+        rule.write_text(before)
+        _, old = self.newer()
+        self.tell(cut="trial.plist")
+        self.assertLess(self.run_script("update", TWO).returncode, 0)
+        self.assertNotEqual(rule.read_text(), before)
+        # A mistyped commit: nothing is built, and the old code and its rule are what stays.
+        self.assertNotEqual(self.run_script("update", "3" * 40).returncode, 0)
+        self.whole(ONE, old)
+        self.assertEqual(rule.read_text(), before)
 
     def test_a_new_python_that_cannot_swap_is_still_swapped_back(self) -> None:
         self.installed()
