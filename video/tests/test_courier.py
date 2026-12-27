@@ -10,19 +10,22 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import re
 import socket
 import subprocess
 import tarfile
 import tempfile
 import threading
+import time
 import unittest
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from places import courier, machine, package, relay, settings
+from places import courier, house, locks, machine, package, relay, settings
 from places.link import Link, Refused, exchange
 
 FIXTURES = Path(__file__).parents[2] / "test/fixtures/places"
@@ -150,12 +153,20 @@ class Free:
     def __init__(self) -> None:
         self.says = "free"
         self.busy_with_others = False
+        self.full = self.broken = False
 
     def state(self) -> str:
         return self.says
 
-    def wanted(self) -> bool:
-        return self.busy_with_others
+    def watch(self, now):
+        def seen() -> machine.Seen:
+            if self.broken:
+                raise OSError("look")
+            if self.full:
+                return machine.Seen("end")
+            return machine.Seen("pause" if self.busy_with_others else "go", 1.0)
+
+        return seen
 
 
 def tarball(files: dict[str, bytes], links: dict[str, str] | None = None) -> bytes:
@@ -178,9 +189,9 @@ class Case(unittest.TestCase):
         tick = mock.patch.object(settings, "TICK", 0.005)
         tick.start()
         self.addCleanup(tick.stop)
-        room = mock.patch.object(settings, "MIN_ROOM", 0)  # Whatever this disk holds.
-        room.start()
-        self.addCleanup(room.stop)
+        look = mock.patch.object(settings, "LOOK", 0.005)
+        look.start()
+        self.addCleanup(look.stop)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name) / "home"
@@ -410,11 +421,13 @@ class Examples(Case):
                 have = wanted["path"].split("have=")[1]
                 job.have = dict.fromkeys(filter(None, have.split(",")))
                 job.seen = set(job.have)
+                if wanted["headers"].get("X-State") == "paused":
+                    job.running.clear()
                 self.app.queue = [reply_of(name)]
                 if name == "unavailable":
                     self.app.queue.append(reply_of("calls-nothing"))
                 before = len(self.app.seen)
-                found = job.next_calls(wanted["headers"]["X-State"] == "paused")
+                found = job.next_calls()
                 self.assert_asked(name, self.app.seen[before])
                 status = fixture(name)["answer"]["status"]
                 if status in (404, 410):
@@ -524,7 +537,7 @@ class Examples(Case):
             with self.subTest(name):
                 job = self.job()
                 self.app.queue = [reply_of(name)]
-                job.next_calls(False)
+                job.next_calls()
                 self.assertTrue(job.stopped.is_set())
                 self.assertEqual(job.why, None if status in (404, 410) else "program")
         for seen in self.app.seen:
@@ -545,8 +558,8 @@ class Examples(Case):
             self.assertTrue(package.HASH.fullmatch(body["package"]))
 
 
-class Jobs(Case):
-    """Whole jobs, from the ask to the end."""
+class Leased(Case):
+    """A package that is there, and an app that hands out a job."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -582,6 +595,10 @@ class Jobs(Case):
         self.assertEqual(list(self.courier.calls.iterdir()), [])
         self.assertTrue(all(program.poll() == 1 for program in self.walls.programs))
         self.assertFalse(self.courier.dirty)
+
+
+class Jobs(Leased):
+    """Whole jobs, from the ask to the end."""
 
     def test_a_job_until_the_lease_is_gone(self) -> None:
         self.assertEqual(self.courier.ask(), 0)
@@ -675,24 +692,6 @@ class Jobs(Case):
         self.assertEqual(self.ends(), ["program"])
         self.assert_clean()
 
-    def test_a_disk_that_fills_while_a_job_runs(self) -> None:
-        self.calls = []
-
-        def filled() -> None:
-            settings.MIN_ROOM = 2**62
-
-        self.on_calls = filled
-        self.courier.ask()
-        self.assertEqual(self.ends(), ["busy"])
-        self.assert_clean()
-
-    def test_pausing_looks_at_the_disk(self) -> None:
-        job = self.job()
-        self.assertFalse(job.crowded())
-        with mock.patch.object(settings, "MIN_ROOM", 2**62):
-            job.pausing()
-        self.assertEqual((job.why, job.stopped.is_set()), ("busy", True))
-
     def test_a_content_type_that_is_not_one_line(self) -> None:
         for kind in ("text/plain\r\n more", "text/\x00plain", "a" * 129):
             with self.subTest(kind):
@@ -717,7 +716,7 @@ class Jobs(Case):
         def stop() -> None:
             raise KeyboardInterrupt
 
-        patched = mock.patch.object(courier.Job, "pausing", lambda _: stop())
+        patched = mock.patch.object(courier.Job, "next_calls", lambda _: stop())
         with patched, self.assertRaises(KeyboardInterrupt):
             self.courier.ask()
         self.assertEqual(self.ends(), ["stopped"])
@@ -754,6 +753,226 @@ class Jobs(Case):
         self.courier.ask()
         self.assertEqual(self.answered()[0][2]["X-Status"], "599")
         self.assertEqual([seen[1] for seen in self.walls.programs[0].asked], ["/status"])
+
+
+def until(what) -> bool:
+    """Waits for another thread, and not for ever."""
+    for _ in range(2000):
+        if what():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+def watching() -> list[str]:
+    return [thread.name for thread in threading.enumerate() if thread.name == "watch"]
+
+
+class GivesWay(Leased):
+    """The thread of a job, the two locks and the stop words."""
+
+    def test_paused_and_ended_while_the_app_refuses(self) -> None:
+        seen = []
+
+        def drive() -> None:
+            seen.append(until(lambda: self.walls.paused == [True]))
+            self.free.busy_with_others = False
+            seen.append(until(lambda: self.walls.paused == [True, False]))
+            self.free.full = True
+
+        driver = threading.Thread(target=drive)
+
+        def refusing(request):
+            if "calls?" not in request[1]:
+                return self.route(request)
+            if not driver.ident:
+                self.free.busy_with_others = True
+                driver.start()
+            return reply_of("unavailable")
+
+        self.app.route = refusing
+        self.courier.link.sleep = lambda _: time.sleep(0.002)  # The clock stands.
+        self.courier.ask()
+        driver.join()
+        self.assertEqual((seen, self.ends()), ([True, True], ["busy"]))
+        self.assert_clean()
+
+    def test_ten_minutes_without_an_answer(self) -> None:
+        def silent(request):
+            if "calls?" not in request[1]:
+                return self.route(request)
+            if self.clock == NOW:
+                self.clock += settings.APP_SILENCE
+            return reply_of("unavailable")
+
+        self.app.route = silent
+        self.courier.link.sleep = lambda _: time.sleep(0.002)
+        self.courier.ask()
+        self.assertEqual(self.ends(), [])  # The app gave the lease away long ago.
+        self.assertIn("app_silent", self.said.getvalue())
+        self.assert_clean()
+
+    def test_the_pause_does_not_wait_for_a_question(self) -> None:
+        paused = []
+
+        def held(request):
+            if "calls?" not in request[1]:
+                return self.route(request)
+            self.free.busy_with_others = True
+            paused.append(until(lambda: self.walls.paused == [True]))
+            return reply_of("ended")
+
+        self.app.route = held
+        self.courier.ask()
+        self.assertEqual(paused, [True])
+        self.assertEqual(self.walls.paused, [True])  # Nothing after the end.
+        self.assertEqual(watching(), [])
+        self.assert_clean()
+
+    def test_told_to_stop_during_a_pause(self) -> None:
+        self.free.busy_with_others = True
+
+        def stop(_: courier.Job) -> list:
+            until(lambda: self.walls.paused)
+            raise KeyboardInterrupt
+
+        patched = mock.patch.object(courier.Job, "next_calls", stop)
+        with patched, self.assertRaises(KeyboardInterrupt):
+            self.courier.ask()
+        self.assertEqual((self.ends(), self.walls.paused, watching()), (["stopped"], [True], []))
+        self.assert_clean()
+
+    def test_a_thread_that_fails_during_a_pause(self) -> None:
+        self.calls = []
+        self.free.busy_with_others = True
+
+        def fail() -> None:
+            until(lambda: self.walls.paused)
+            self.free.broken = True
+
+        self.on_calls = fail
+        self.courier.ask()
+        self.assertEqual((self.ends(), watching()), (["program"], []))
+        self.assert_clean()
+
+    def test_no_desk_was_ever_there(self) -> None:
+        listed = f"  {os.getuid()} {os.getpid()} 1 0.0 100 python3 -m places.courier\n"
+        with (
+            mock.patch.object(house, "_said", lambda *_: listed),
+            mock.patch.object(house, "_available", lambda: 30 * GB),
+            mock.patch.object(house, "_heat", lambda: False),
+            mock.patch.multiple(settings, DISK_FREE=0, ROOM_FREE=0, DISK_JOB=0, ROOM_JOB=0),
+        ):
+            nowhere = self.home / "none"
+            self.courier.machine = machine.Machine(self.home, self.courier.jobs, nowhere)
+            self.courier.stops = (nowhere / "word",)
+            self.assertEqual(self.courier.ask(), 0)
+        self.assertEqual(json.loads(self.app.seen[0][3])["state"], "free")
+        self.assertEqual((len(self.answered()), self.ends(), self.walls.paused), (2, [], []))
+        self.assertIsNone(self.courier.game)
+        self.assertRegex(self.said.getvalue(), r"job_over \d+ \d+ \d+ \d+")
+        self.assert_clean()
+
+    def a_test_of_ours(self) -> int:
+        running = locks.hold(self.courier.locks, locks.RUN, shared=True)
+        self.addCleanup(lambda: running in self.open and os.close(running))
+        self.open = {running}
+        return running
+
+    def test_a_test_of_ours_ends_and_the_job_goes_on(self) -> None:
+        running = self.a_test_of_ours()
+
+        def ends(_: float) -> None:
+            if running in self.open:
+                self.assertTrue(locks.held(self.courier.locks, locks.GAME))
+                self.open.remove(running)
+                os.close(running)
+
+        self.courier.link.sleep = ends
+        self.courier.ask()
+        self.assertEqual(json.loads(self.app.seen[0][3])["state"], "free")
+        self.assertEqual((len(self.walls.programs), self.ends()), (1, []))
+
+    def test_a_test_of_ours_stays(self) -> None:
+        self.a_test_of_ours()
+        with mock.patch.object(self.walls, "tried") as tried:
+            self.courier.run_lease(
+                VALUES["lease"], VALUES["pass"], VALUES["package"], self.home, self.clock + 60
+            )
+        tried.assert_not_called()
+        self.assertEqual((self.walls.programs, self.ends()), ([], ["busy"]))
+        self.assertEqual(sum(self.slept), settings.TEST_WAIT)
+        self.assertIsNone(self.courier.game)
+
+    def test_game_is_held_through_trial_job_and_cleaning(self) -> None:
+        seen = []
+
+        def note(where: str, value):
+            seen.append((where, locks.held(self.courier.locks, locks.GAME)))
+            return value
+
+        sweep = self.walls.sweep
+        with (
+            mock.patch.object(self.walls, "tried", lambda *_: note("trial", True)),
+            mock.patch.object(self.walls, "sweep", lambda: note("sweep", sweep())),
+        ):
+            self.on_calls = lambda: note("job", None)
+            self.courier.ask()
+        self.assertEqual({where for where, _ in seen}, {"trial", "sweep", "job"})
+        self.assertEqual([where for where, held in seen if not held], [])
+        self.assertFalse(locks.held(self.courier.locks, locks.GAME))
+
+    def test_game_stays_while_the_cleaning_fails(self) -> None:
+        self.walls.clean = False
+        self.courier.run_lease(
+            VALUES["lease"], VALUES["pass"], VALUES["package"], self.home, self.clock + 60
+        )
+        self.assertTrue(locks.held(self.courier.locks, locks.GAME))
+        self.walls.clean = True
+        self.app.route = lambda _: (204, {}, b"")
+        self.courier.ask()
+        self.assertFalse(locks.held(self.courier.locks, locks.GAME))
+
+    def test_stop_words(self) -> None:
+        here, app = self.home / "here", self.home / "app"
+        self.courier.stops = (here, app)
+        self.app.route = lambda _: (204, {}, b"")
+
+        def asked() -> tuple[str, bool]:
+            self.courier.ask()
+            state = json.loads(self.app.seen[-1][3])["state"]
+            return state, locks.held(self.courier.locks, locks.GAME)
+
+        self.assertEqual(asked(), ("free", False))
+        here.write_text("games\n")
+        self.assertEqual(asked(), ("free", True))
+        app.write_text("none\n")
+        self.assertEqual(asked(), ("busy", True))
+        here.write_text("all")
+        self.assertEqual(asked(), ("busy", True))  # The stricter counts.
+        app.write_text("all")
+        self.assertEqual(asked(), ("free", False))
+        app.write_text("perhaps")
+        self.assertEqual(asked(), ("busy", True))
+        app.unlink()
+        app.symlink_to(here)  # No link is followed.
+        self.assertEqual(asked(), ("busy", True))
+
+    def test_the_stop_word_none_ends_a_job(self) -> None:
+        self.calls = []
+        word = self.home / "word"
+        self.courier.stops = (word,)
+        self.on_calls = lambda: word.write_text("none")
+        self.courier.ask()
+        self.assertEqual(self.ends(), ["busy"])
+        self.assertTrue(locks.held(self.courier.locks, locks.GAME))
+        self.assert_clean()
+
+    def test_no_lock_no_job(self) -> None:
+        (self.courier.locks / locks.GAME).unlink()
+        self.courier.ask()
+        self.assertEqual(json.loads(self.app.seen[0][3])["state"], "busy")
+        self.assertEqual(self.walls.programs, [])
 
 
 class Refusals(Case):
@@ -977,20 +1196,93 @@ class Packages(Case):
         self.assertEqual(self.courier.packages.current(), name)
 
 
-class Room(unittest.TestCase):
-    def state(self, listed: str) -> str:
-        with (
-            mock.patch.object(machine, "_said", lambda *_: listed),
-            mock.patch.object(machine, "_film_uid", lambda: 500),
-            mock.patch.object(machine, "_memory", lambda: 2**40),
-            mock.patch.object(settings, "MAX_LOAD", 10**9),
-            mock.patch.object(settings, "MIN_DISK", 0),
-        ):
-            return machine.Machine(Path()).state()
+GB = 10**9
 
-    def test_wanted_is_another_users_ffmpeg(self) -> None:
-        self.assertEqual(self.state("  500 /usr/bin/ffmpeg\n  7 /bin/zsh\n"), "free")
-        self.assertEqual(self.state("  500 ffmpeg\n  7 /opt/bin/ffmpeg\n"), "paused")
+
+def calm(**other: object) -> house.House:
+    return house.House(**{**CALM, **other})
+
+
+CALM = {"others": 1.0, "ours": 0, "available": 30 * GB, "converting": False, "heat": False}
+
+
+class Room(unittest.TestCase):
+    """What the courier makes of one look, before a job and during one."""
+
+    def setUp(self) -> None:
+        self.found = calm()
+        self.disks = {"home": 30 * GB, "jobs": 30 * GB}
+        self.volumes = {"home": 1, "jobs": 1}
+        self.clock = 0.0
+        for patched in (
+            mock.patch.object(machine.Machine, "look", lambda _: self.found),
+            mock.patch.object(
+                machine,
+                "shutil",
+                SimpleNamespace(disk_usage=lambda p: SimpleNamespace(free=self.disks[p.name])),
+            ),
+            mock.patch.object(
+                machine,
+                "os",
+                SimpleNamespace(stat=lambda p: SimpleNamespace(st_dev=self.volumes[p.name])),
+            ),
+        ):
+            patched.start()
+            self.addCleanup(patched.stop)
+        self.machine = machine.Machine(Path("home"), Path("jobs"))
+
+    def test_before_a_job(self) -> None:
+        for wanted, found in [
+            ("free", calm()),
+            ("paused", calm(converting=True, others=None)),
+            ("busy", calm(others=8.1)),
+            ("free", calm(others=8.0)),
+            ("busy", calm(heat=True)),
+            ("busy", calm(available=13 * GB - 1)),
+            ("free", calm(available=9 * GB, ours=4 * GB)),  # A test of ours holds the rest.
+            ("busy", calm(others=None)),
+            ("busy", calm(converting=None)),
+            ("busy", calm(heat=None)),
+            ("busy", calm(available=None)),
+        ]:
+            self.found = found
+            self.assertEqual(self.machine.state(), wanted, found)
+
+    def test_disk(self) -> None:
+        during = self.machine.watch(lambda: self.clock)
+        self.disks["home"] = 22 * GB - 1
+        self.assertEqual((self.machine.state(), during().sign), ("busy", "go"))
+        # A volume of its own for film, 12 GB of which 4 are written.
+        self.disks, self.volumes = {"home": 30 * GB, "jobs": 8 * GB}, {"home": 1, "jobs": 2}
+        self.assertEqual((self.machine.state(), during().sign), ("busy", "go"))
+        self.disks["jobs"] = 12 * GB
+        self.assertEqual(self.machine.state(), "free")
+        self.disks["jobs"] = GB // 2 - 1
+        self.assertEqual(during().sign, "end")
+        self.disks = {"home": 10 * GB - 1, "jobs": 12 * GB}
+        self.assertEqual(during().sign, "end")
+
+    def test_during_a_job(self) -> None:
+        during = self.machine.watch(lambda: self.clock)
+
+        def at(clock: float, **other: object) -> str | None:
+            self.clock, self.found = clock, calm(**other)
+            return during().sign
+
+        self.assertEqual(at(0, converting=True), "pause")
+        self.assertEqual(at(1), "go")
+        self.assertEqual(at(10, others=9.0), "go")
+        self.assertEqual(at(39, others=9.0), "go")
+        self.assertEqual(at(40, others=9.0), "pause")
+        self.assertEqual(at(41, others=None), "pause")  # What cannot be told changes nothing.
+        self.assertEqual(at(42), "go")
+        self.assertIsNone(at(43, others=None))
+        self.assertEqual(at(50, heat=True), "go")
+        self.assertEqual(at(109, heat=True), "go")
+        self.assertEqual(at(110, heat=True), "pause")
+        self.assertIsNone(at(111, converting=None))
+        self.assertEqual(at(112, available=3 * GB), "go")
+        self.assertEqual(at(113, available=3 * GB - 1), "end")
 
 
 class Hard(Case):
@@ -1073,14 +1365,11 @@ class Hard(Case):
         def slow(*_: str) -> str:
             raise subprocess.TimeoutExpired("ps", 10)
 
-        with mock.patch.object(machine, "_said", slow):
-            self.courier.machine = machine.Machine(self.home)
-            self.assertEqual(self.courier.machine.state(), "busy")
-            job = self.job()
-            self.assertFalse(job.pausing())
-            job.running.clear()
-            self.assertTrue(job.pausing())
-        self.assertEqual(self.walls.paused, [])
+        with mock.patch.object(house, "_said", slow):
+            looking = machine.Machine(self.home, self.courier.jobs)
+            self.assertEqual(looking.state(), "busy")
+            with mock.patch.object(looking, "short_of_disk", lambda *_: False):
+                self.assertIn(looking.watch(lambda: self.clock)().sign, (None, "pause"))
 
     def test_a_full_disk_ends_the_job(self) -> None:
         (self.courier.calls / f"{VALUES['other']}.body").mkdir()  # It cannot be written.

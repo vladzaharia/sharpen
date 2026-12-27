@@ -36,8 +36,21 @@ TRY_AGAIN = 900  # A package the walls did not hold around.
 PACKAGES_KEPT = 2
 WEIGHTS_KEPT = 24
 
-# The free check before and during a job.
-MAX_LOAD = 8.0
-MIN_MEMORY = 6 * 1024**3
-MIN_DISK = 26 * 1024**3
-MIN_ROOM = 8 * 1024**3  # Below this a job under way ends.
+# The look at the house, before and during a job. Sizes in 10^9 bytes.
+MAX_OTHERS = 8.0  # Processors in use by others.
+OTHERS_FOR = 30  # Seconds above that before a job pauses.
+HEAT_FOR = 60
+MIN_MEMORY = 13 * 10**9  # To be had before a job: 6 for the house, 7 for the game.
+LOW_MEMORY = 3 * 10**9  # A job ends: a pause frees none.
+DISK_FREE = 22 * 10**9  # On the machine's own disk before a job: 10 and the game's 12.
+ROOM_FREE = 12 * 10**9  # Where the job lies, if that is another volume.
+DISK_JOB = 10 * 10**9  # Below these a job under way ends.
+ROOM_JOB = 5 * 10**8
+LOOK = 1  # How often the thread of a job looks.
+APP_SILENCE = 600  # No answer from the app at all; it gave the lease away after 360.
+TEST_WAIT = 15  # How long a test of ours has to end before a game goes back.
+TEST_STEP = 0.5
+# What on this machine counts as a conversion of a film: see `house.py`.
+HOUSE_FILE = SHARED / "house.json"
+# The stop words, `all`, `games` or `none`: one typed at the machine, one the app's.
+STOP_FILES = (SHARED / "stop-here" / "word", SHARED / "stop-app" / "word")

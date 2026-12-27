@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
 
-from . import settings
+from . import locks, settings
 from .job import Free, Job, Walls, log, packed, parsed, sent_json
 from .link import Full, Gone, Link, Refused, Reply, wait_for
 from .machine import Machine, State
@@ -42,6 +42,7 @@ class Courier:
     now: Callable[[], float] = time.time
     local: tuple[str, int] = settings.LOCAL
     shared: Path | None = None
+    stops: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         self.calls = self.home / "calls"
@@ -52,9 +53,40 @@ class Courier:
         self.jobs = shared / "jobs"
         self.jobs.mkdir(exist_ok=True)
         self.jobs.chmod(0o711)
+        self.locks = shared / "locks"
+        self.game: int | None = None  # The held lock `game`: no test of ours runs or starts.
+        try:
+            locks.make(self.locks)
+        except OSError:
+            log("lock_failed")
         self.packages = Packages(self.home, shared, self.link, self.trial, self.now)
         self.dirty = True  # A courier stopped in a job left processes and folders.
         self.failures = 0
+
+    def want(self) -> bool:
+        """Holds `game`. False when that cannot be done: then this machine is busy."""
+        if self.game is None:
+            self.game = locks.hold(self.locks, locks.GAME)
+        return self.game is not None
+
+    def release(self) -> None:
+        """Lets `game` go, unless something is left or a stop word keeps our tests off."""
+        if self.game is not None and not self.dirty and self.word() == "all":
+            os.close(self.game)
+            self.game = None
+
+    def word(self) -> str:
+        """The stricter of the stop words."""
+        order = ("all", "games", "none")
+        return max((stop_word(path) for path in self.stops), key=order.index, default="all")
+
+    def tests_gone(self) -> bool:
+        """Waits for a test of ours, which ends itself once `game` is held."""
+        for _ in range(round(settings.TEST_WAIT / settings.TEST_STEP)):
+            if not locks.held(self.locks, locks.RUN):
+                return True
+            self.link.sleep(settings.TEST_STEP)
+        return not locks.held(self.locks, locks.RUN)
 
     def cleanup(self) -> bool:
         """Ends the film's processes and deletes what a job wrote. Until both held, not free."""
@@ -100,9 +132,15 @@ class Courier:
     def ask(self) -> float:
         """Asks for work once and does it. The seconds until the next ask."""
         assert self.machine
+        # Held at the start and under a stop word, until nothing of a job is left.
+        wanted = self.dirty or self.word() != "all"
+        held = not wanted or self.want()
         clean = not self.dirty or self.cleanup()
         package = self.packages.reported()
-        state = self.machine.state() if clean and not self.dirty else "busy"
+        state = self.machine.state() if held and clean and not self.dirty else "busy"
+        if self.word() == "none":
+            state = "busy"
+        self.release()
         reply = self.work(state, package)
         if not reply:
             self.failures += 1
@@ -137,7 +175,11 @@ class Courier:
         job = Job(self, lease, secret, until)
         log("job_taken")
         try:
-            job.run(package, program)
+            if self.want() and self.tests_gone():
+                job.run(package, program)
+            else:
+                log("test_stays")
+                job.stop("busy")
         except Gone:
             job.stop(None)
         except KeyboardInterrupt:
@@ -151,9 +193,28 @@ class Courier:
             job.stop("program")
         finally:
             job.stop(None)
+            job.unwatch()  # Before the cleaning: it pauses and ends.
             self.cleanup()
+            self.release()
             job.tell_end()
-            log("job_over")
+            log("job_over", *job.numbers())
+
+
+def stop_word(path: Path) -> str:
+    """`all`, `games` or `none`. No file is `all`; whatever cannot be read is `none`."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                return "none"
+            said = os.read(descriptor, 16).decode("ascii").strip()
+        finally:
+            os.close(descriptor)
+    except FileNotFoundError:
+        return "all"
+    except (OSError, UnicodeDecodeError):
+        return "none"
+    return said if said in ("all", "games", "none") else "none"
 
 
 def shared_folder(path: Path) -> Path:
@@ -200,11 +261,13 @@ def main() -> None:
         settings.HOME,
         Link(time.sleep),
         walls,
-        Machine(settings.HOME),
+        Machine(settings.HOME, settings.SHARED / "jobs", settings.HOUSE_FILE),
         key=read_key(settings.KEY_FILE),
         key_file=settings.KEY_FILE,
         shared=settings.SHARED,
+        stops=settings.STOP_FILES,
     )
+    courier.want()  # A courier that died left a film program behind.
     try:
         while True:
             try:

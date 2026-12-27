@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import socket
 import sys
 import tempfile
@@ -18,7 +17,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from . import settings
 from .link import Body, Full, Gone, Refused, Reply, slice_of, wait_for
-from .machine import State
+from .machine import Seen, State
 from .package import digest
 from .relay import ID, Call, Said, call_of, forward
 
@@ -51,7 +50,7 @@ class Walls(Protocol):
 class Free(Protocol):
     def state(self) -> State: ...
 
-    def wanted(self) -> bool | None: ...
+    def watch(self, now: Callable[[], float]) -> Callable[[], Seen]: ...
 
 
 def log(word: str, *numbers: int) -> None:
@@ -68,6 +67,14 @@ def bearer(secret: str) -> dict[str, str]:
 
 def sent_json(secret: str, body: bytes) -> dict[str, str]:
     return {**bearer(secret), "Content-Type": "application/json", "Content-Length": str(len(body))}
+
+
+def film_seconds(data: bytes) -> float:
+    """The length of the film a `/run` names, or 0."""
+    film = parsed(data).get("film")
+    blocks = film.get("blocks") if isinstance(film, dict) else None
+    found = [b.get("seconds") for b in blocks or [] if isinstance(b, dict)]
+    return sum(value for value in found if type(value) in (int, float) and 0 < value < 10**6)
 
 
 def parsed(data: bytes) -> dict[str, object]:
@@ -95,6 +102,12 @@ class Job:
         self.seen: set[str] = set()
         self.address = courier.local
         self.token = ""
+        self.heard = self.began = courier.now()  # When the app last answered.
+        self.started = False  # Whether there is a program to pause.
+        self.watcher: threading.Thread | None = None
+        # For the one line of numbers about the job.
+        self.film = self.paused = self.others = 0.0
+        self.looks = 0
 
     def stop(self, why: str | None) -> None:
         """The first reason counts. The film's processes end at once."""
@@ -109,16 +122,61 @@ class Job:
     def over(self, tries: int = 0) -> bool:
         return self.stopped.is_set() or self.courier.now() >= self.until
 
-    def crowded(self) -> bool:
-        """Ends the job when it has nearly filled the disk. True once the job is to end."""
+    def watch(self) -> None:
+        """The thread of this job: every second, whether or not the app answers. It alone
+        pauses the program and lets it go on. It ends when the job is stopped."""
         try:
-            short = shutil.disk_usage(self.courier.jobs).free < settings.MIN_ROOM
-        except OSError:
-            short = True
-        if short and not self.stopped.is_set():
-            log("disk_full")
+            machine = self.courier.machine
+            seen = machine.watch(self.courier.now) if machine else None
+            last = self.courier.now()
+            while not self.stopped.is_set():
+                now = self.courier.now()
+                if not self.running.is_set():
+                    self.paused += now - last
+                last = now
+                self.look(seen)
+                self.stopped.wait(settings.LOOK)
+        except BaseException:  # noqa: BLE001 - without it nobody gives way
+            log("watch_failed")
+            self.stop("program")
+
+    def look(self, seen: Callable[[], Seen] | None) -> None:
+        if self.courier.now() - self.heard >= settings.APP_SILENCE:
+            log("app_silent")
+            self.stop(None)
+        elif self.courier.word() == "none":
             self.stop("busy")
-        return self.over()
+        elif seen:
+            found = seen()
+            if found.others is not None:
+                self.others += found.others
+                self.looks += 1
+            if found.sign == "end":
+                log("machine_full")
+                self.stop("busy")
+            elif found.sign and self.started:
+                self.pause(found.sign == "pause")
+
+    def pause(self, on: bool) -> None:
+        with self.lock:
+            # After a stop no pause is sent: nothing may stay stopped.
+            if self.stopped.is_set() or on != self.running.is_set():
+                return
+            self.courier.walls.pause(on)
+            if on:
+                self.running.clear()
+            else:
+                self.running.set()
+
+    def unwatch(self) -> None:
+        if self.watcher:
+            self.watcher.join()
+
+    def numbers(self) -> tuple[float, ...]:
+        """Minutes of film if known, minutes taken and paused, processors others used."""
+        taken = self.courier.now() - self.began
+        others = self.others / self.looks if self.looks else 0
+        return self.film / 60, taken / 60, self.paused / 60, others
 
     def clock(self, limit: float) -> Callable[[], bool]:
         """True after `limit` seconds in which the program was not paused."""
@@ -146,7 +204,7 @@ class Job:
         sink: Path | None = None,
         over: Callable[[], bool] | None = None,
     ) -> Reply:
-        return self.courier.link.send(
+        reply = self.courier.link.send(
             method,
             f"{self.base}/{door}",
             headers,
@@ -156,6 +214,8 @@ class Job:
             sink=sink,
             over=over or self.over,
         )
+        self.heard = self.courier.now()
+        return reply
 
     def refused(self, status: int) -> None:
         """An answer that leaves nothing to go on with. 404 and 410: the lease is not ours."""
@@ -170,6 +230,9 @@ class Job:
         # From here on there is something to end and to delete before the next `free`.
         self.courier.dirty = True
         folder = Path(tempfile.mkdtemp(dir=self.courier.jobs))
+        self.heard = self.courier.now()
+        self.watcher = threading.Thread(target=self.watch, name="watch", daemon=True)
+        self.watcher.start()
         with socket.socket() as listening:
             listening.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             listening.bind(self.courier.local)
@@ -178,6 +241,7 @@ class Job:
             process = self.courier.walls.start(program, folder, listening)
         # Closed here, so that a program that ended refuses a call instead of keeping it.
         self.token = process.token
+        self.started = True
         mark = self.mark(process)
         if not mark:
             self.stop("program")
@@ -186,10 +250,10 @@ class Job:
 
     def mark(self, process: Process) -> str:
         """The program's own mark, from the first answer it gives."""
-        deadline = min(self.courier.now() + settings.PROGRAM_START, self.until)
+        spent = self.clock(settings.PROGRAM_START)
 
         def late() -> bool:
-            return self.stopped.is_set() or self.courier.now() >= deadline
+            return spent() or self.over()
 
         status = Call("0" * 16, "GET", "/status", "", 0)
         answer = self.courier.calls / "status"
@@ -223,7 +287,7 @@ class Job:
                     elif self.courier.now() >= self.until:
                         self.stop(None)
                     else:
-                        for call in self.next_calls(self.pausing()):
+                        for call in self.next_calls():
                             pool.submit(self.answer, call)
             except BaseException as error:
                 # The workers are waited for below, so they are told first.
@@ -231,31 +295,13 @@ class Job:
                 self.stop(None if isinstance(error, Gone) else why)
                 raise
 
-    def pausing(self) -> bool:
-        """Pauses the film program while the machine is wanted for something else."""
-        self.crowded()
-        wanted = self.courier.machine.wanted() if self.courier.machine else False
-        paused = not self.running.is_set() if wanted is None else wanted
-        if paused == self.running.is_set():
-            self.courier.walls.pause(paused)
-            if paused:
-                self.running.clear()
-            else:
-                self.running.set()
-        return paused
-
-    def next_calls(self, paused: bool) -> list[Call]:
+    def next_calls(self) -> list[Call]:
         """Asks which calls wait. The app holds the question while none does."""
         asked = self.courier.now()
         have = ",".join(list(self.have))
-        headers = {**bearer(self.secret), "X-State": "paused" if paused else "working"}
-        reply = self.send(
-            "GET",
-            f"calls?have={have}",
-            headers,
-            give_up=lambda _: self.crowded(),
-            over=self.crowded,
-        )
+        state = "working" if self.running.is_set() else "paused"
+        headers = {**bearer(self.secret), "X-State": state}
+        reply = self.send("GET", f"calls?have={have}", headers)
         if reply.status == 204:
             if self.courier.now() - asked < 1:
                 self.courier.link.sleep(1)
@@ -300,6 +346,8 @@ class Job:
                     return
             if dropped():
                 return
+            if call.path == "/run" and source:
+                self.film = film_seconds(source.read_bytes())
             said = Said()
             if call.method:
                 spent = self.clock(settings.PROGRAM_TIMEOUT)
