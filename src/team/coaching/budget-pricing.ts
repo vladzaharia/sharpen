@@ -71,17 +71,13 @@ export function processingWindow(q: BudgetQuote) {
  * slowest chip too. */
 export const rinkFilmMinutes = 75;
 
-/** Above this a person is told that the film may not finish. */
+/** The most film a team may order while limited (`unfinishedFilms`), in minutes. */
 export const likelyRinkFilmMinutes = 55;
 
 /** After this many searches of a team ran out of time in a calendar month, a
  * person can order no more than `likelyRinkFilmMinutes` until the next. Each
  * one held one of few places for hours. */
 export const unfinishedFilms = 3;
-
-/** Said before a person orders film between the two limits. */
-export const tightFilm =
-  "Film this long may not finish. If time runs out before the review, no credits are used.";
 
 const longFilm = `This film is too long to review. The limit is ${rinkFilmMinutes} minutes.`;
 /** Said where the film is a session at the rink. */
