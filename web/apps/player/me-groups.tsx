@@ -35,7 +35,7 @@ import { useWorkspace } from "../../workspace";
 import type { PlayerMe, Read } from "./api";
 import { Claims } from "./claim";
 import { useNeedsSignal } from "./next/signal";
-import { Positions } from "./positions";
+import { usePositions } from "./positions";
 import registerCss from "./register.css?url";
 import { FORM, RegistrationFoot, useRegistration } from "./registration";
 import { RecordFacts } from "./season-tasks";
@@ -72,7 +72,8 @@ function Discard({
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
-      confirm="Discard changes"
+      confirm="Discard"
+      cancel="Keep editing"
       onConfirm={onConfirm}
       onClose={onClose}
     />
@@ -133,6 +134,7 @@ export function Register({
           id={FORM}
           aria-labelledby={name}
           className="stride-register__form"
+          onSubmitCapture={form.check}
           onSubmit={(event) => {
             event.preventDefault();
             void form.save().then((said) => {
@@ -183,6 +185,7 @@ function Identity({
         id={FORM}
         aria-label={title}
         className="stride-register__form"
+        onSubmitCapture={form.check}
         onSubmit={(event) => {
           event.preventDefault();
           if (!form.unsaved && !form.stale && !form.working) return done();
@@ -252,7 +255,7 @@ function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
         onSubmit={(event) => {
           event.preventDefault();
           if (phone.busy) return;
-          if (!phone.unsaved) return done();
+          if (!phone.unsaved && phone.value) return done();
           // Taking a number away is asked about, and the answer goes on with this Save.
           if (phone.check(() => void send())) void send();
         }}
@@ -268,13 +271,38 @@ function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
   );
 }
 
-/** Each choice is saved as it is made. Only one that lacks a 1st choice waits. */
-function Plays({ me, onUnsaved, onDraft: _, done: __, ...task }: Tool) {
-  const [choosing, setChoosing] = useState(false);
-  useUnsaved(choosing, onUnsaved);
+function Plays({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
+  const plays = usePositions(me);
+  const noSignal = useNeedsSignal("Saving needs a signal");
+  useUnsaved(plays.unsaved && !plays.busy, onUnsaved);
   return (
-    <Task {...task} title="Positions" paint="accent" unsaved={choosing}>
-      <Positions data={me} onUnsaved={setChoosing} />
+    <Task
+      {...task}
+      title="Positions"
+      paint="accent"
+      busy={plays.busy}
+      unsaved={plays.unsaved}
+      footer={
+        <Button
+          variant="primary"
+          size="big"
+          wide
+          blocked={noSignal}
+          working={plays.busy}
+          onClick={() => {
+            if (!plays.unsaved) return done();
+            void plays.save().then((said) => {
+              if (!said) return;
+              said();
+              done();
+            });
+          }}
+        >
+          Save
+        </Button>
+      }
+    >
+      {plays.field}
     </Task>
   );
 }

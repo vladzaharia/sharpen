@@ -1,6 +1,4 @@
-import { ChevronRight } from "lucide-react";
-import { useContext, useEffect, useState } from "react";
-import { ListRow, RowList } from "../../../packages/ui/src";
+import { useEffect, useState } from "react";
 import { Reveal } from "../../../packages/ui/src/reveal";
 import { Slab } from "../../../packages/ui/src/slab";
 import { toast } from "../../../packages/ui/src/toast";
@@ -10,6 +8,8 @@ import {
   POSITION_NAMES,
   REMINDER_LEVELS,
   REVIEW_MESSAGES_SAY,
+  SUB_AVAILABLE,
+  SUB_BEFORE,
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
   subAt,
@@ -18,9 +18,8 @@ import {
   testDmWait,
 } from "../../../src/copy";
 import { serverNowMs, useSessionClock } from "../../session-clock";
-import { ACCOUNT_TITLE, AccountDoor } from "../../shell/account/context";
 import { useSubWindow } from "../../shell/account/sub-window";
-import { cutoffs } from "../../shell/account/words";
+import { cutoffs, subShown } from "../../shell/account/words";
 import { useSide } from "../../shell/area";
 import { Button, Switch } from "../../ui";
 import { rememberRun, runKey, storedRun } from "../run";
@@ -115,37 +114,50 @@ export function SubRequests({ data }: { data: Mine }) {
   );
 }
 
-/** Until when I can be asked. It is set in the account, where the switch is. */
+/** Until when I can be asked. The card behind the number has the same switch. */
 function Available({ data }: { data: Mine }) {
-  const { active, now, zone } = useSubWindow(data);
-  const door = useContext(AccountDoor);
-  if (!door) return null;
-  const [end] = active
-    ? cutoffs([{ until: active, label: "" }], now, zone)
-    : [];
+  const sub = useSubWindow(data, false);
+  const { on, until } = subShown(
+    { on: !!sub.active, until: sub.active ?? sub.until ?? 0 },
+    sub.sent ?? sub.waiting,
+  );
+  // The last times that stood, so that the row closes over them and not over nothing.
+  const times = cutoffs(sub.choices, sub.now, sub.zone);
+  if (!sub.until) return null;
   return (
-    <RowList
-      label="Available to sub"
-      cells={{ last: true }}
-      className="stride-settings__plain"
-    >
-      <ListRow
-        name="Available to sub"
-        open={
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => door.menu.show(ACCOUNT_TITLE)}
-          />
-        }
-        menu={
-          <span className="stride-settings__value">
-            {end ? `Until ${end.time} ${end.unit}` : "Off"}
-            <ChevronRight size={18} aria-hidden />
-          </span>
-        }
+    <div className="stride-settings__until">
+      <span className="sr-only" role="status">
+        {sub.said}
+      </span>
+      <Switch
+        label={SUB_AVAILABLE}
+        checked={on}
+        pending={sub.saving}
+        onCheckedChange={(next) => sub.change(next ? until : null)}
       />
-    </RowList>
+      <Reveal when={on}>
+        <Slab
+          label={SUB_BEFORE}
+          options={times.map(({ until: value, time, unit, label }) => ({
+            value: String(value),
+            label: (
+              <span className="stride-settings__time">
+                <span className="sr-only">{label}</span>
+                <b aria-hidden>{time}</b>
+                <small aria-hidden>{unit}</small>
+              </span>
+            ),
+          }))}
+          value={String(until)}
+          onChange={(value) => sub.change(Number(value))}
+        />
+      </Reveal>
+      {sub.waiting && (
+        <p className="stride-settings__says" role="status">
+          {on ? "Turns on when connected" : "Turns off when connected"}
+        </p>
+      )}
+    </div>
   );
 }
 

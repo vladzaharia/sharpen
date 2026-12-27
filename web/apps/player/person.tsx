@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, MessageSquare, Shirt } from "lucide-react";
+import { Ban, ChevronDown, MessageSquare, Shirt } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, Failure, Sweater } from "../../../packages/ui/src";
 import { Poster } from "../../../packages/ui/src/poster";
@@ -156,6 +156,16 @@ function Ready({
       />
     </div>
   ) : null;
+  const plays = positionWords(person);
+  /* Where they play, or that the reader blocked them. */
+  const stands = blocked ? (
+    <span className="stride-person__blocked">
+      <Ban aria-hidden />
+      Blocked
+    </span>
+  ) : (
+    plays
+  );
   /* In the pane it leads the side; on a narrow screen it stands in the card. */
   const { pane } = useFrame();
   const message = person.messageable && (
@@ -174,7 +184,7 @@ function Ready({
         of={person.personId}
         title={person.name}
         view="team"
-        paint={line ? look.hero : "steel"}
+        paint={line || kit ? look.hero : "steel"}
         picked={club?.id}
         team={kit}
         line={
@@ -243,7 +253,7 @@ function Ready({
                 colors={look.light}
                 named={
                   <h2 className="stride-season__card-named">
-                    {person.name} <small>{positionWords(person)}</small>
+                    {person.name} <small>{stands}</small>
                   </h2>
                 }
               />
@@ -278,10 +288,25 @@ function Ready({
             </div>
           </div>
         ) : (
-          <div className="stride-season__none stride-person__bare">
-            <Sweater number={numeral} name={person.name} colors={look.dark} />
-            <Poster as="h2" lines={[person.name]} cap={0.16} />
+          <div
+            className="stride-season__none stride-person__bare"
+            ref={sweater}
+          >
+            <div className="stride-person__sweater">
+              <Sweater
+                number={numeral}
+                name={person.name}
+                colors={look.light}
+              />
+            </div>
+            <Poster
+              as="h2"
+              lede={stands || (together ? undefined : "No games to show")}
+              lines={[person.name]}
+              cap={0.17}
+            />
             <div className="stride-season__stand">
+              {blocked && block}
               {message}
               {together && (
                 <NextRow
@@ -292,7 +317,7 @@ function Ready({
                   serverClock={person.serverClock}
                 />
               )}
-              {block}
+              {!blocked && block}
             </div>
           </div>
         )}
