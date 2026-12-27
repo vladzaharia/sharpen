@@ -54,6 +54,51 @@
   });
   addEventListener("pageshow", rest);
 
+  // On an iPhone, Safari moves a field of a posting form to the middle of the whole window,
+  // as if no keyboard covered half of it. Here the field and its button are brought above it.
+  // A page the person has enlarged keeps the place they chose.
+  const view = window.visualViewport;
+  const root = document.documentElement;
+  const typing = () => {
+    const now = document.activeElement;
+    return now?.matches("main :is(input, textarea)") && now.form ? now : null;
+  };
+  let lifting;
+  const lift = () => {
+    const now = typing();
+    const keys = Math.round(root.clientHeight - view.height);
+    if (!now || view.scale > 1.01 || keys < 100) {
+      root.style.removeProperty("--keys");
+      return;
+    }
+    root.style.setProperty("--keys", `${keys}px`);
+    const field = now.closest(".auth-code") ?? now;
+    const last = [...now.form.elements].find((one) => one.type === "submit");
+    // Boxes are counted from the window or from what is seen of it, as the browser does.
+    const from = view.pageTop - scrollY;
+    const box = (one) => one.getBoundingClientRect();
+    const head = field === now ? (now.labels?.[0] ?? now) : field;
+    const top = box(head).top - from - 12;
+    const foot = box(field).bottom - from;
+    const end = Math.max(foot, last ? box(last).bottom - from : foot) + 12;
+    // A phone on its side keeps one line above its keyboard: there it is the field's own.
+    let by = (box(field).top - from + foot - view.height) / 2;
+    if (end - top <= view.height)
+      by = top < 0 ? top : Math.max(end - view.height, 0);
+    if (Math.abs(by) > 1)
+      scrollBy({ top: by, behavior: calm.matches ? "instant" : "smooth" });
+  };
+  // Safari moves the page once more after the keyboard stands, and again at a letter.
+  const soon = () => {
+    clearTimeout(lifting);
+    lifting = setTimeout(lift, 120);
+  };
+  if (view) {
+    view.addEventListener("resize", soon);
+    for (const name of ["focusin", "focusout", "input"])
+      document.addEventListener(name, soon);
+  }
+
   const field = document.querySelector(".auth-code");
   const input = field?.querySelector("input");
   if (!input) return;
@@ -82,6 +127,15 @@
       : node.animate(frames, { easing: EASE, ...options });
   const shown = Array(slots.length).fill("");
   let wrong = false;
+  // The last digit sends the code, as the button does, and once for the same eight:
+  // a code that was refused waits for another digit or for the button.
+  let sent = field.dataset.wrong;
+  const send = () => {
+    const code = input.value;
+    if (going || !submit || code.length < slots.length || code === sent) return;
+    sent = code;
+    input.form.requestSubmit(submit);
+  };
 
   const sew = (slot, digit, at, delay) => {
     const loose = svg("g", { class: "slot-loose" });
@@ -192,6 +246,7 @@
       input.setSelectionRange(caret - 1, caret - 1);
       at();
     }
+    send();
   });
   // A code copied from the email may have a space in the middle, one more than the field takes.
   input.addEventListener("paste", (event) => {
@@ -208,6 +263,7 @@
     const end = Math.min(from + digits.length, input.value.length);
     input.setSelectionRange(end, end);
     at();
+    send();
   });
   document.addEventListener("selectionchange", at);
   addEventListener("pageshow", draw);

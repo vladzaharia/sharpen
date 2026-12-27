@@ -145,6 +145,10 @@
   background: #000;
   color: var(--snow);
 }
+/* As much more to scroll as the keyboard covers, so that a low field can stand above it. */
+.auth-page {
+  padding-block-end: var(--keys, 0px);
+}
 [data-theme="lime"] .auth {
   --cloth: #1b2023;
   --pipe: var(--primary);
@@ -252,6 +256,15 @@
 @media (forced-colors: active) {
   .auth .site-lockup path:last-child {
     fill: currentColor;
+  }
+}
+/* Home's mark: in one ink on cloth, in its own colors on the ground. */
+@media screen and (forced-colors: none) {
+  .auth .site-lockup[data-home] path:last-child {
+    fill: currentColor;
+  }
+  .auth:has([data-plain]) .site-lockup[data-home] path:last-child {
+    fill: var(--home-mark);
   }
 }
 .auth .site-top .theme-trigger {
@@ -863,12 +876,22 @@
 }
 .auth-panel .button:disabled {
   background: #20282d;
+  box-shadow: none;
   color: #9aa6ad;
   opacity: 1;
+}
+/* What sends the address can always be pressed, and never looks like what cannot. */
+.auth-panel .sign-in-form > .button--secondary {
+  background: var(--snow);
+  box-shadow: none;
+  color: #000;
 }
 @media (hover: hover) {
   .auth-panel .button--secondary:hover:not(:disabled) {
     background: var(--steel);
+  }
+  .auth-panel .sign-in-form > .button--secondary:hover {
+    background: color-mix(in srgb, var(--snow) 84%, #000);
   }
   .auth-panel .button--discord:hover {
     background: #4752c4;
@@ -1008,7 +1031,8 @@
   inline-size: auto;
   max-inline-size: none;
   margin: 0;
-  padding: 6px var(--side) var(--safe-bottom);
+  /* The last line ends clear of the bar that Safari lays over the page. */
+  padding: 6px var(--side) max(12px, var(--safe-bottom));
   border: 0;
 }
 .auth .entry-footer nav {
@@ -1283,6 +1307,8 @@
   (560px <= width < 768px) and (height <= 420px) {
   .auth {
     --way: 46vw;
+    /* The tokens know the cut only from a desktop's width on. */
+    --lean: calc(100dvh * var(--tan));
     --yoke-h: 96px;
     --collar-w: 124px;
     --collar-y: 25px;
@@ -1301,7 +1327,70 @@
   .auth-poster:has(.auth-seam) {
     padding-block: 64px 36px;
   }
-  /* The words come first: on a short page the back is only cloth. */
+  /* What stands on the cloth begins beside the camera and the round corners. */
+  .auth-poster {
+    padding-inline-start: var(--side);
+  }
+  .auth-poster > :is(.auth-said, .field-error) {
+    margin-inline-start: calc(var(--side) * -1);
+    padding-inline-start: var(--side);
+  }
+  /* The collar hangs beside the name in the corner, never behind it. */
+  .auth-cloth .cloth-collar {
+    inset-inline-start: calc(
+      70px +
+      max((100% - 70px - var(--collar-w)) / 2, var(--side) + 9.5rem)
+    );
+  }
+  /* The words come first and fill the back: on a short page there is no mark above them. */
+  [data-step="signin"] .auth-poster .auth-big {
+    /* Measured on the whole glass, so that Safari's bar can go without the words growing. */
+    font-size: min(
+      100cqi /
+      (var(--whole) + var(--tenth) + var(--hundredth)),
+      100lvh *
+      0.34 /
+      (0.8 * var(--lines, 1))
+    );
+  }
+  /* The address, the code and its message all stand on the first screen. */
+  [data-step="code"] .auth-poster {
+    padding-block-end: 14px;
+  }
+  [data-step="code"] .auth-poster .auth-big {
+    font-size: min(2.6rem, 11cqi);
+  }
+  [data-step="code"] .auth-big > span {
+    display: inline;
+  }
+  [data-step="code"] .auth-poster > :is(.auth-said, .field-error) {
+    min-block-size: 34px;
+    margin-block: 6px;
+    padding-block: 4px;
+    font-size: 1rem;
+  }
+  [data-step="code"] .auth-poster:not(:has(> .field-error))::after {
+    block-size: 34px;
+    margin-block: 6px;
+  }
+  [data-step="code"] .auth-code {
+    inline-size: 96%;
+    margin-block-start: 6px;
+  }
+  .auth-panel[data-step="code"] {
+    padding-block-end: 12px;
+  }
+  /* The foot begins where the panel does, on each of its lines. */
+  .auth .entry-footer {
+    padding-inline-start: 24px;
+    margin-inline-start: calc(var(--lean) * -0.45);
+  }
+  .auth .entry-footer nav {
+    margin-inline-start: -8px;
+  }
+  .auth .entry-footer nav a:is(:first-child, :last-child) {
+    margin-inline: 0;
+  }
   .auth-emblem:has(> .auth-back) {
     min-block-size: 40px;
   }
@@ -1325,6 +1414,10 @@
     --collar-w: 0px;
     /* The panel keeps room for the first button on one line. */
     --way: 54vw;
+  }
+  /* Safari draws a picture of no width in its full size. */
+  .cloth-collar {
+    display: none;
   }
   .auth-panel .button--discord {
     padding-inline: 8px;
