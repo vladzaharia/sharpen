@@ -877,11 +877,21 @@
     inline-size: 24px;
     block-size: 24px;
   }
+  .calendar-schedule__month-day:has(> .calendar-schedule__month-count)
+    > .calendar-schedule__month-sign {
+    margin-inline-end: -2px;
+  }
+  .calendar-schedule__month-day:has(> .calendar-schedule__month-count)
+    > .calendar-schedule__month-sign
+    > svg {
+    inline-size: clamp(17px, 5.4cqi, 24px);
+    block-size: clamp(17px, 5.4cqi, 24px);
+  }
   .calendar-schedule__month-count {
     position: absolute;
-    inset: auto auto 7px 7px;
-    /* The sign stands beside it in one cell. */
-    font: 750 min(var(--t-small), max(14px, 3.7cqi)) / 1 var(--body);
+    inset: auto auto 8px 4px;
+    /* The sign stands beside it in one cell, and both follow its width. */
+    font: 750 min(var(--t-small), max(12px, 3.6cqi)) / 1 var(--body);
     font-stretch: 100%;
     letter-spacing: 0;
   }
