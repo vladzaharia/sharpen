@@ -43,7 +43,7 @@ class Plays(unittest.TestCase):
     def told(
         self,
         kind: str,
-        ways: dict[int, tuple[str, Way]],
+        ways: dict[int, tuple[str | None, Way]],
         puck: Way,
         who: list[tuple[int, int, int, int]],
         *,
@@ -53,6 +53,7 @@ class Plays(unittest.TestCase):
         kinds: dict[int, tuple[str, int]] | None = None,
         unsure: dict[int, int] | None = None,
         seen: tuple[int, int] = (0, N),
+        gap: tuple[int, int] = (N, N),
         ends: bool = False,
     ) -> list[dict[str, Any]]:
         def line(way: Way, first: int, last: int) -> dict[str, Any]:
@@ -70,7 +71,11 @@ class Plays(unittest.TestCase):
             places.append({"id": path, **line(way, 0, N), "how": "s" * N, "off": [off] * N})
             is_, sure = (kinds or {}).get(path, ("skater", 90))
             paths.append((path, is_, sure, side, (unsure or {}).get(path, 95), 0, N - 1))
-        run = {**line(puck, *seen), "how": "s" * N, "sure": [90] * (seen[1] - seen[0])}
+        runs = [
+            {**line(puck, first, last), "how": "s" * N, "sure": [90] * (last - first)}
+            for first, last in ((seen[0], min(gap[0], seen[1])), (gap[1], seen[1]))
+            if first < last
+        ]
         clock = {
             "periods": [{"from": 0, "to": N - 1, "left": "b" if ends else "a"}],
             "stops": [{"from": t, "to": t + 30, "dot": 4, "why": None, "sure": 90} for t in stops],
@@ -79,7 +84,7 @@ class Plays(unittest.TestCase):
             "places": {0: places},
             "paths": {0: paths},
             "clock": {0: clock},
-            "puck": {0: {"runs": [run], "who": who, "bends": []}},
+            "puck": {0: {"runs": runs, "who": who, "bends": []}},
         }
         head = {"rink": RINK, "parts": {"places": {"files": 1}}}
         return [a for a in answers(head, parts, every) if a["kind"] == kind]  # type: ignore[arg-type, misc]
@@ -177,6 +182,48 @@ class OnTime(Plays):
         who = [(0, 299, 1, 80), (310, N - 1, 4, 80)]
         self.tells_entry({}, self.shot("b"), self.SHOT, who)
 
+    def test_a_puck_put_in_with_nobody_there_yet_brings_in_who_waited(self) -> None:
+        ways = self.shot("b") | {4: ("b", still(160, 80))}
+        self.tells_entry({2: 1}, ways, self.SHOT, [(0, 299, 1, 80)])
+        self.tells_entry({}, ways, self.SHOT, [(0, 299, 1, 80)], stops=(460,))
+
+    def test_only_an_official_may_stand_where_the_puck_goes_by(self) -> None:
+        ways = self.shot("b") | {4: ("b", still(160, 80)), 9: (None, still(150, 45))}
+        play = ways, self.SHOT, [(0, 299, 1, 80)]
+        self.tells_entry({2: 1}, *play, kinds={9: ("official", 90)})
+        for kind in (("goalie", 90), ("skater", 90), ("official", 30)):
+            self.tells_entry({}, *play, kinds={9: kind})
+
+    def test_a_puck_the_defence_may_have_got_brings_nobody_in(self) -> None:
+        ways = self.shot("b") | {4: ("b", still(149, 47))}
+        for chance, is_ in ((60, {}), (10, {2: 1})):
+            who = [(0, 299, 1, 80), (301, 308, 4, chance)]
+            self.tells_entry(is_, ways, self.SHOT, who)
+
+    def test_a_puck_the_defence_knocks_back_in_itself_brings_nobody_in(self) -> None:
+        """a has it to 285 and loses it; whose it is then, nobody knows."""
+        loose = then(go(116, 0, 42), 292, go(125, 11, 42))
+        ways = {
+            1: ("a", then(before(loose, -2), 286, still(108, 42))),
+            2: ("a", still(112, 20)),
+            6: ("b", then(still(140, 30), 288, still(118, 43))),
+        }
+        for more in ({}, {"unsure": {6: 50}}):
+            self.tells_entry({}, ways, loose, [(0, 285, 1, 80)], **more)
+
+    def test_a_puck_not_seen_on_its_way_to_the_line_brings_nobody_in(self) -> None:
+        ways = {1: ("a", before(RUSH, -2)), 2: ("a", before(RUSH, -12, 20))}
+        self.tells_entry({}, ways, RUSH, [(0, 292, 1, 80)], gap=(293, 296))
+
+    def test_a_puck_shot_in_from_the_own_half_is_no_entry(self) -> None:
+        ways = {1: ("a", still(88, 42)), 2: ("a", still(115, 20))}
+        puck = then(still(90, 42), 293, go(125, 50, 42))
+        self.tells_entry({}, ways, puck, [(0, 292, 1, 80)])
+
+    def test_an_early_man_is_told_only_when_his_side_gets_it_there(self) -> None:
+        ways = self.shot("b") | {3: ("a", still(145, 60)), 4: ("b", still(160, 80))}
+        self.tells_entry({2: 1}, ways, self.SHOT, [(0, 299, 1, 80)])
+
     def test_one_just_off_the_bench_or_about_to_go_off_is_not_judged(self) -> None:
         ways = {
             1: ("a", before(RUSH, -2)),
@@ -257,6 +304,11 @@ class Recovery(Plays):
         for off in (31, 900):
             self.tells_back({}, self.play(*self.IN), off=off)
             self.tells_back({}, self.play(*self.BEATEN), off=off)
+
+    def test_a_line_he_is_not_judged_at_does_not_hide_the_next(self) -> None:
+        """Just on at the middle, where a's skater is late; judged at the blue line."""
+        some = (shift(1, "b", 6, 270, N - 1),)
+        self.tells_back({6: 0}, self.play(go(80, 25, 42, 200), go(80, 10, 44)), shifts=some)
 
     def test_nobody_known_to_have_the_puck_tells_nothing(self) -> None:
         for ways in (self.play(*self.IN), self.play(*self.BEATEN)):

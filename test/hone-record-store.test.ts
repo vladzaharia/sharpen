@@ -107,7 +107,11 @@ describe("whose answers are kept", () => {
   ];
   const everything = [...nobodys, ...others, ...mine];
   /** What lies in the store once the Workshop has said what we wear. */
-  async function keep(own: number | undefined, answers?: unknown, paths = {}) {
+  async function keep(
+    own: number | "both" | undefined,
+    answers?: unknown,
+    paths = {},
+  ) {
     const prefix = folder();
     const waits: Record<string, ArrayBuffer> = {};
     const from = {
@@ -194,6 +198,19 @@ describe("whose answers are kept", () => {
       (await keep(ours, mine, await as(side))).answers?.map((a) => a.path);
     expect(await kept(null)).toEqual([1, 1, 8]);
     expect(await kept("b")).toEqual([1, 1]);
+    // Where the team plays itself it is one of ours on either side, but no shift is of both.
+    const both = async (side: "b" | null) =>
+      (await keep("both", mine, await as(side))).answers?.map((a) => a.path);
+    expect(await both(null)).toEqual([1, 1, 8, 9]);
+    expect(await both("b")).toEqual([1, 1]);
+  });
+
+  it("keeps those of both sides where the team plays itself, and nobody else's", async () => {
+    expect(await keep("both")).toMatchObject({
+      answers: [...others, ...mine],
+      side: "both",
+      named: true,
+    });
   });
 
   it.each([

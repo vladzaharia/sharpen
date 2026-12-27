@@ -18,6 +18,7 @@ import {
   type Tally,
   unpackPart,
 } from "../src/team/coaching/record/form";
+import { countedFor } from "../src/team/coaching/record/grant";
 import { writeNumbers } from "../src/team/coaching/record/numbers";
 import { Busy, Places } from "../src/team/coaching/record/places";
 import list from "../src/team/coaching/record/stats.json";
@@ -1134,6 +1135,294 @@ describe("What a season's figure is made of", () => {
     const own = await season();
     expect(row(own, "shifts")?.value).toBe(2);
     expect(row(own, "ice")?.value).toBeGreaterThan(0);
+  });
+});
+
+describe("A film the team plays itself in", () => {
+  type Worn = [person: string, number: number, color: number];
+  // Side a is color 1, side b color 6. 10 is worn on both sides: shift 2 is in color 1, shift 9 in color 6.
+  const both: Worn[] = [
+    ["p", 10, 1],
+    ["q", 10, 6],
+  ];
+  /** The film job counts every shift, and the teams of side a and b as 0 and -1. */
+  const everything = (): Tally => {
+    const { rows, ...rest } = tally();
+    return {
+      ...rest,
+      rows: [
+        ...rows,
+        ...[-1, 9].flatMap((shift) =>
+          rows
+            .filter((r) => r[0] === 1)
+            .map(
+              (r) => [shift, r[1], r[2], 900, 2000] as Tally["rows"][number],
+            ),
+        ),
+      ],
+    };
+  };
+  const wear = (sql: SqlStorage, i: number, worn: Worn[]) => {
+    sql.exec("DELETE FROM hone_numbers WHERE job=?", jobOf(i));
+    for (const [person, number, color] of worn)
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,color,person_id,goalie) VALUES (?,?,?,?,0)",
+        ...[jobOf(i), number, color, person],
+      );
+    // A color is trusted where the review was asked for with it.
+    sql.exec(
+      "UPDATE hone_jobs SET request=? WHERE id=?",
+      JSON.stringify({
+        assignment: {
+          numbers: worn.map(([, number, color]) => ({
+            number,
+            color,
+            goalie: false,
+          })),
+        },
+      }),
+      jobOf(i),
+    );
+  };
+  /** One session, with what is stored of its counts once the Workshop has said whom they are for. */
+  async function session(
+    i: number,
+    {
+      worn = both,
+      kind = "scrimmage",
+      own = "both" as number | "both",
+      counts = everything(),
+      opponent = "",
+    } = {},
+  ) {
+    await (i === 1 ? setup({ sums: null }) : addGame(i, { sums: null }));
+    await db((sql) => {
+      sql.exec(
+        "UPDATE games SET kind=?,opponent=? WHERE id=?",
+        ...[kind, kind === "game" ? "Red" : opponent, `g${i}`],
+      );
+      sql.exec("UPDATE hone_jobs SET kind=? WHERE id=?", kind, jobOf(i));
+      sql.exec(
+        "UPDATE hone_studies SET home_color=1,away_color=6 WHERE source=?",
+        gameOf(i),
+      );
+      wear(sql, i, worn);
+    });
+    await storeOurs(
+      bucket(),
+      archivePrefix(guildId, "t", jobOf(i), true),
+      "tally",
+      await pack(counts),
+      own,
+      madeUp.tally.part,
+    );
+  }
+  const ask = (
+    i: number,
+    [number, color]: [number?, number?] = [],
+    person: string | null = "p",
+  ) =>
+    runInDurableObject(workshop(), (_, state) =>
+      filmFigures(
+        state.storage.sql,
+        bucket(),
+        new Places(),
+        // Without a person: a Captain.
+        () => ({
+          ...viewer(!person),
+          personId: person ?? "p",
+        }),
+        gameOf(i),
+        number ? { number, color: color ?? 0 } : undefined,
+      ),
+    );
+  const shiftsOf = (got: Awaited<ReturnType<typeof ask>>) =>
+    got && row(got as Answer, "shifts")?.value;
+  const none = { about: "team", figures: [] };
+
+  it("tells each of two in one number, one in each color, their own", async () => {
+    await session(1);
+    const mine = await ask(1, [10, 1]);
+    expect(mine?.about).toBe("player");
+    expect(shiftsOf(mine)).toBe(400);
+    const theirs = await ask(1, [10, 6], "q");
+    expect(theirs?.about).toBe("player");
+    expect(shiftsOf(theirs)).toBe(1800);
+  });
+
+  it("follows a player who changes color between two sessions", async () => {
+    await session(1);
+    await session(2, {
+      worn: [
+        ["q", 10, 1],
+        ["p", 10, 6],
+      ],
+    });
+    expect(shiftsOf(await ask(1, [10, 1]))).toBe(400);
+    expect(shiftsOf(await ask(2, [10, 6]))).toBe(1800);
+    expect(await ask(2, [10, 1])).toEqual(none);
+  });
+
+  it("has nothing about a team, and tells a player of nobody else", async () => {
+    await session(1);
+    expect(await ask(1)).toEqual(none);
+    expect(await ask(1, [], null)).toEqual(none);
+    // The other's, one nobody of the server wears, and one nobody wears.
+    for (const other of [
+      [10, 6],
+      [22, 1],
+      [4, 6],
+      [77, 1],
+    ] as [number, number][]) {
+      expect(await ask(1, other)).toEqual(none);
+      if (other[0] !== 10) expect(await ask(1, other, null)).toEqual(none);
+    }
+  });
+
+  it("tells a Captain the members of both colors", async () => {
+    await session(1);
+    expect(shiftsOf(await ask(1, [10, 1], null))).toBe(400);
+    expect(shiftsOf(await ask(1, [10, 6], null))).toBe(1800);
+  });
+
+  it.each([
+    [
+      "left out",
+      (sql: SqlStorage) =>
+        sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('q',1)"),
+    ],
+    ["forgotten", (sql: SqlStorage) => forgetFilm(sql, "q", 1)],
+    ["gone from the team", (sql: SqlStorage) => leave(sql, "q")],
+    [
+      "removed from the session",
+      (sql: SqlStorage) => wear(sql, 1, [["p", 22, 1]]),
+    ],
+  ])("tells nobody of one who is %s, and the other still", async (_, close) => {
+    await session(1, {
+      worn: [
+        ["p", 22, 1],
+        ["q", 10, 6],
+      ],
+    });
+    expect(shiftsOf(await ask(1, [10, 6], null))).toBe(1800);
+    await db(close);
+    expect(await ask(1, [10, 6], null)).toEqual(none);
+    expect((await ask(1, [10, 6], "q")) ?? none).toEqual(none);
+    expect(shiftsOf(await ask(1, [22, 1]))).toBe(1600);
+  });
+
+  it("hides a number in both colors once one of the two who wore it is left out", async () => {
+    await session(1);
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('q',1)"),
+    );
+    for (const color of [1, 6])
+      expect(await ask(1, [10, color], null)).toEqual(none);
+  });
+
+  it("tells one who says only later which sweater was theirs", async () => {
+    await session(1, { worn: [] });
+    expect(await ask(1, [10, 1])).toEqual(none);
+    await db((sql) => wear(sql, 1, both));
+    expect(shiftsOf(await ask(1, [10, 1]))).toBe(400);
+  });
+
+  it("counts the time together of two in one color, and of no two in two", async () => {
+    const mates = async (worn: Worn[]) => {
+      await db((sql) => wear(sql, 1, worn));
+      const got = await ask(1, [10, 1]);
+      return got?.figures.filter((f) => f.with).map((f) => f.with);
+    };
+    await session(1);
+    expect(await mates(both)).toEqual([]);
+    expect(
+      new Set(
+        await mates([
+          ["p", 10, 1],
+          ["q", 22, 1],
+        ]),
+      ),
+    ).toEqual(new Set([22]));
+  });
+
+  it("adds nothing to a season", async () => {
+    await twice();
+    const before = [await season(), await captain(), await captain("q")];
+    await session(3);
+    expect([await season(), await captain(), await captain("q")]).toEqual(
+      before,
+    );
+  });
+
+  const counted = (i: number) =>
+    runInDurableObject(workshop(), (_, state) =>
+      countedFor(state.storage.sql, gameOf(i)),
+    );
+
+  it("counts a scrimmage against another team for our side alone", async () => {
+    await session(1, { opponent: "Red", own: 1 });
+    // Asked for with other sweaters, a film loses its colors.
+    const colors = (home: number, away: number) =>
+      db((sql) =>
+        sql.exec(
+          "UPDATE hone_studies SET home_color=?,away_color=?",
+          home,
+          away,
+        ),
+      );
+    await colors(1, 6);
+    expect(await counted(1)).toBe(1);
+    expect(shiftsOf(await ask(1, [10, 1]))).toBe(400);
+    // One of ours who skated for the others is not counted, nor is a team told.
+    const lent = await ask(1, [10, 6], "q");
+    expect(lent?.figures.filter((f) => f.value !== null)).toEqual([]);
+    expect(await ask(1, [], null)).toEqual(none);
+    // Which color is ours is not known: nobody is counted.
+    await colors(0, 0);
+    expect(await counted(1)).toBeUndefined();
+  });
+
+  it("counts both sides where the other team is of the server too, or nobody is named", async () => {
+    await session(1);
+    expect(await counted(1)).toBe("both");
+    await db((sql) => {
+      sql.exec("INSERT INTO teams(id,name) VALUES ('u','Red')");
+      sql.exec("UPDATE games SET opponent='Red',opponent_team_id='u'");
+    });
+    expect(await counted(1)).toBe("both");
+  });
+
+  it("knows no third period in a practice", async () => {
+    const third = (got: Awaited<ReturnType<typeof ask>>) =>
+      got?.figures.some((f) => f.id === "third");
+    await session(1);
+    expect(third(await ask(1, [10, 1]))).toBe(true);
+    // The practice a replay is open for: ice nobody plays a game on.
+    await db((sql) => {
+      const ice = JSON.stringify(["ice", "0".repeat(32)]);
+      sql.exec(
+        `UPDATE hone_jobs SET kind='practice',game_id=NULL,home_ref=json_array('local',team_id),away_ref=?1,
+          fixture=json_array(?1),request=json_patch(request,json_patch(?2,json_object('sessionStart',starts_at,'sessionEnd',ends_at)))`,
+        ice,
+        JSON.stringify({
+          sessionId: "0".repeat(32),
+          sessionKind: "stick-puck",
+          recording: { view: "pano", venue: "Rink", surface: "1" },
+          assignment: { expectedSide: "home" },
+          feeds: [],
+        }),
+      );
+    });
+    const practice = await ask(1, [10, 1]);
+    expect(shiftsOf(practice)).toBe(400);
+    expect(third(practice)).toBe(false);
+  });
+
+  it("reads counts of one side for no such film, and of both sides for no game", async () => {
+    await session(1, { own: 1 });
+    expect(await ask(1, [10, 1])).toEqual(none);
+    await session(2, { kind: "game", worn: [["p", 10, 1]] });
+    expect(await ask(2, [10, 1])).toEqual(none);
   });
 });
 

@@ -25,10 +25,11 @@ import {
   unpackPart,
   validHead,
 } from "./form";
+import type { CountedFor } from "./grant";
 import { countsAs } from "./judge";
 import list from "./stats.json";
 
-/** Of both sides as they come: they wait until our color is known, and only our side of them is stored. */
+/** Of both sides as they come: they wait until it is known whom they are counted for, and only that is stored. */
 export const WAITS = ["tally", "answers"] as const;
 export type Waits = (typeof WAITS)[number];
 const waits = (name: string) => (WAITS as readonly string[]).includes(name);
@@ -147,9 +148,10 @@ export async function storedPaths(
   };
 }
 
-/** The side of a record that wears our color. Nothing: not known. */
-function ourSide({ sides }: Head, own: number | undefined) {
+/** The side of a record that wears our color, or both where the team plays itself. Nothing: not known. */
+function ourSide({ sides }: Head, own: CountedFor) {
   if (own === undefined || sides.a === sides.b) return;
+  if (own === "both") return own;
   return sides.a === own ? "a" : sides.b === own ? "b" : undefined;
 }
 
@@ -180,50 +182,57 @@ const pack = (value: Tally | Answer[]) =>
 
 /**
  * Our skaters and goalies: their paths, and their shifts that are ours by their own side and by every path they stand on.
- * What the job says about sides is not asked.
+ * What the job says about sides is not asked. Where the team plays itself anybody who plays may be one of ours, also on a
+ * side that is not known: whose a shift is stays open until a sweater is somebody's, and only `figuresOf` tells it.
  */
 function ourPlayers(
   { paths, shifts }: { paths: PathRow[]; shifts: Shift[] },
-  side: "a" | "b",
+  side: OurSide,
 ) {
   const playing = (kind?: Kind) => kind === "skater" || kind === "goalie";
   const kinds = new Map(paths.map((p) => [p[0], countsAs(p[1], p[2])]));
+  const sides = new Map(paths.map((p) => [p[0], p[3]]));
+  const ours = (one: PathRow[3]) => side === "both" || one === side;
+  /** Whether a path is not of a shift on this side. */
+  const against = (path: number, one: PathRow[3]) =>
+    one !== null && (sides.get(path) ?? one) !== one;
   const others = new Set(
     paths
-      .filter(
-        (p) =>
-          (p[3] !== null && p[3] !== side) ||
-          (!playing(kinds.get(p[0])) && kinds.get(p[0]) !== "unknown"),
-      )
+      .filter((p) => !playing(kinds.get(p[0])) && kinds.get(p[0]) !== "unknown")
       .map((p) => p[0]),
   );
   return {
+    against,
     paths: new Set(
       paths
-        .filter((p) => p[3] === side && playing(kinds.get(p[0])))
+        .filter((p) => ours(p[3]) && playing(kinds.get(p[0])))
         .map((p) => p[0]),
     ),
-    shifts: new Set(
+    shifts: new Map(
       shifts
         .filter(
           (s) =>
-            s.side === side &&
+            ours(s.side) &&
             playing(s.kind) &&
             s.parts.some(([path]) => playing(kinds.get(path))) &&
-            !s.parts.some(([path]) => others.has(path)),
+            !s.parts.some(
+              ([path]) => others.has(path) || against(path, s.side),
+            ),
         )
-        .map((s) => s.id),
+        .map((s) => [s.id, s.side]),
     ),
   };
 }
+type OurSide = "a" | "b" | "both";
 type Ours = ReturnType<typeof ourPlayers>;
 
-/** What was counted for our side, its team as shift 0: only our shifts, only sums the list names. */
-function ownTally(tally: Tally, { shifts }: Ours, side: "a" | "b"): Tally {
-  const ours = new Map([
-    [side === "a" ? 0 : -1, 0],
-    ...[...shifts].map((id) => [id, id] as const),
-  ]);
+/**
+ * What was counted for our side, its team as shift 0: only our shifts, only sums the list names. Where the team plays
+ * itself neither side is its team.
+ */
+function ownTally(tally: Tally, { shifts }: Ours, side: OurSide): Tally {
+  const ours = new Map([...shifts.keys()].map((id) => [id, id]));
+  if (side !== "both") ours.set(side === "a" ? 0 : -1, 0);
   const own = <T extends [number, ...unknown[]]>(some: T[]) =>
     some.flatMap((row) => {
       const shift = ours.get(row[0]);
@@ -235,21 +244,22 @@ function ownTally(tally: Tally, { shifts }: Ours, side: "a" | "b"): Tally {
 }
 
 /** Of what the tracking says about single moments: only what is about a path of ours, on no shift that is not. */
-const ownAnswers = (answers: Answer[], { paths, shifts }: Ours) =>
-  answers.filter(
-    (one) =>
-      paths.has(one.path) && (one.shift === null || shifts.has(one.shift)),
-  );
+const ownAnswers = (answers: Answer[], { against, paths, shifts }: Ours) =>
+  answers.filter(({ path, shift }) => {
+    if (!paths.has(path)) return false;
+    const side = shift === null ? null : shifts.get(shift);
+    return side !== undefined && !against(path, side);
+  });
 
 /**
- * What was counted for our side of a stored record, `own` being our color now. Nothing: not counted, our side is not
- * known, or it was corrected since, until the film is counted again.
+ * What was counted for our side of a stored record, `own` being whom it is counted for now. Nothing: not counted, our
+ * side is not known, or it was corrected since, until the film is counted again.
  */
 export async function storedTally(
   bucket: R2Bucket,
   prefix: string,
   head: Head,
-  own: number | undefined,
+  own: CountedFor,
 ): Promise<Tally | undefined> {
   const made = head.parts.tally;
   const side = ourSide(head, own);
@@ -282,7 +292,7 @@ export async function storeOurs(
   prefix: string,
   part: Waits,
   data: ArrayBuffer,
-  own: number | undefined,
+  own: CountedFor,
   made: Made,
 ) {
   const file = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
