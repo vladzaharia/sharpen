@@ -3,7 +3,9 @@
 A path alone often says too little: another shade of a sweater, looks that name no
 color. A stay on the ice says more: every look at it, the measured shade beside the
 side's own people, how many each side has without him, where he stood and how long.
-What stays open has no side, and nobody is called staff on a color alone.
+What stays open has no side, and nobody is called staff on a color alone. Whoever
+lives at a net is no staff: a goalie wears any color, and his side is the one that
+defends his end.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from .paths import (
     ALIKE,
     BOARDS_FT,
     COLOR_SHARE,
+    GOAL_LINE,
     HINTED_FT,
     MIN_COLORED,
     MIN_STRIPED,
@@ -57,8 +60,12 @@ _STRIPED = 20.0  # How much oftener a stay shows stripes now and then with an of
 _NUMBERED = 20.0  # How much oftener a player carries a number that was surely read.
 _NUMBER_SURE = 84
 _ODD = 0.95  # A side against the color he wears, or with no one color, needs this much.
-_SHADED = 88  # How sure a path in a third color is on the side of his stay: 9 of 10 were right.
+_JOINED = 88  # How sure a path is on the side of his stay when it does not say so itself.
 _IN = 0.8  # The part of a path that lies in the stay which judges it.
+_AT_NET = 0.5  # This much of a stay at a net, and he is no staff.
+_GOALIE = 0.85  # And this much of a long one is a goalie.
+_BLOCK = 100  # Moments over which the sides' places are one independent thing.
+_END_MOST = 0.95  # How sure the end he guards tells a goalie's side at most.
 
 
 class _Stay(NamedTuple):
@@ -147,6 +154,30 @@ def _by_stay(stay: _Stay, shift: Shift, long: Floats, length: float, width: floa
     return out
 
 
+def _stranger(colors: Counter[int], hints: list[int], stay: _Stay, codes: tuple[int, int]) -> bool:
+    """Whether a path in a stay of staff is somebody else: one person wears one shirt."""
+    if _striped(hints, 1, 0.4):
+        return False
+    if _striped(stay.hints, 3, 0.4) and sum(hints[1:]) >= MIN_COLORED:
+        return True
+    if colors.total() < MIN_COLORED:
+        return False
+    color, most = colors.most_common(1)[0]
+    odd = color in codes or color != stay.colors.most_common(1)[0][0]
+    return odd and most >= COLOR_SHARE * colors.total()
+
+
+def _guards(x: Floats, lean: Floats, length: float) -> float:
+    """The chance that a goalie is of side a: whose skaters stand nearer his end."""
+    nearer = np.where(x < length / 2, -lean, lean)
+    blocks = [nearer[i : i + _BLOCK] for i in range(0, len(nearer), _BLOCK)]
+    seen = [float(np.nanmean(b)) for b in blocks if np.isfinite(b).sum() >= _BLOCK / 2]
+    if len(seen) < _LONG / _BLOCK:
+        return 0.5
+    error = max(float(np.std(seen, ddof=1)), 1e-6) / math.sqrt(len(seen))
+    return 0.5 * (1 + math.erf(float(np.mean(seen)) / error / math.sqrt(2)))
+
+
 def settle(
     shifts: list[Shift],
     rows: list[PathRow],
@@ -167,7 +198,9 @@ def settle(
     paths = {r[0]: r for r in rows}
     known = [s for s in shifts if s["side"] and s["kind"] == "skater"]
     open_ = [
-        s for s in shifts if s["kind"] == "unknown" or (s["kind"] == "skater" and not s["side"])
+        s
+        for s in shifts
+        if s["kind"] == "unknown" or (s["kind"] in ("skater", "goalie") and not s["side"])
     ]
     end = max(s["off"] for s in shifts) + 1
     on = np.zeros((2, end), np.int64)
@@ -199,25 +232,46 @@ def settle(
         )
         return one, two
 
+    def walked(s: Shift) -> tuple[Floats, Floats]:
+        t, xy = [np.zeros(0)], [np.zeros((0, 2))]
+        for path, first, last in s["parts"]:
+            at = np.concatenate(ways[path].t)
+            here = (at >= first) & (at <= last)
+            t.append(at[here])
+            xy.append(np.concatenate(ways[path].xy)[here])
+        return np.concatenate(t), np.concatenate(xy)
+
+    # How much farther along the ice side a's skaters stand than side b's.
+    stood = np.zeros((2, 2, end))
+    for s in known:
+        t, xy = walked(s)
+        np.add.at(stood["ab".index(s["side"] or ""), 0], t.astype(int), xy[:, 0])
+        np.add.at(stood["ab".index(s["side"] or ""), 1], t.astype(int), 1)
+    with np.errstate(invalid="ignore"):
+        mean = stood[:, 0] / stood[:, 1]
+    lean = mean[0] - mean[1]
+
     def stay(s: Shift) -> _Stay:
-        seen, xy = Counter[int](), [np.zeros((0, 2))]
+        seen = Counter[int]()
         for path, first, last in s["parts"]:
             seen.update(color for at, color in colors.get(path, ()) if first <= at <= last)
-            t = np.concatenate(ways[path].t)
-            xy.append(np.concatenate(ways[path].xy)[(t >= first) & (t <= last)])
         parts = [path for path, _, _ in s["parts"]]
         said = np.sum([hints.get(path, [0] * 4) for path in set(parts)], axis=0).tolist()
-        return _Stay(seen, _shade(worn, parts), np.concatenate(xy), bool(sure & set(parts)), said)
+        return _Stay(seen, _shade(worn, parts), walked(s)[1], bool(sure & set(parts)), said)
 
-    def tell(s: Shift, kind: Kind, side: Side, sure: int) -> None:
+    def tell(s: Shift, kind: Kind, side: Side, sure: int, but: set[int]) -> None:
+        inside = Counter[int]()
         for path, first, last in s["parts"]:
+            inside[path] += last - first + 1
+        for path, n in inside.items():
             r = paths[path]
-            if r[1] in ("official", "goalie") or last - first + 1 < _IN * (r[6] - r[5] + 1):
+            if path in but or n < _IN * (r[6] - r[5] + 1) or r[1] == "official":
                 continue
-            if kind in ("official", "other"):
+            if kind in ("official", "other") and r[1] != "goalie":
                 paths[path] = (path, kind, sure, None, 0, *r[5:])
-            elif side:
-                paths[path] = (path, "skater", max(r[2], sure), side, max(r[4], sure), *r[5:])
+            elif side and (r[1] == "goalie") == (kind == "goalie"):
+                how = r[2] if kind == "goalie" else max(r[2], sure)
+                paths[path] = (path, kind, how, side, max(r[4], sure), *r[5:])
 
     # A path that said too little, or another shade than his side's, is the skater of the
     # stays it surely belongs to, where they are all of one side.
@@ -245,7 +299,7 @@ def settle(
                 continue
             if _striped(hints.get(path, [0] * 4), 3, 0.4):
                 continue
-            how = min(how, _SHADED)
+        how = min(how, _JOINED)
         paths[path] = (path, "skater", max(r[2], how), side, how, *r[5:])
 
     told: dict[int, Shift] = {}
@@ -258,7 +312,20 @@ def settle(
         best = int(p.argmax())
         side: Side = None
         kind: Kind = "unknown" if s["kind"] == "unknown" else "skater"
-        if _striped(one.hints, MIN_STRIPED, STRIPED_SHARE):
+        chance = float(p[best])
+        size = s["off"] + 1 - s["on"]
+        striped = _striped(one.hints, MIN_STRIPED, STRIPED_SHARE)
+        goals = np.array([[GOAL_LINE, width / 2], [length - GOAL_LINE, width / 2]])
+        home = np.linalg.norm(one.xy[:, None] - goals, axis=2).min(1)
+        at_net = float((home <= HINTED_FT).mean()) if len(home) else 0.0
+        if s["kind"] == "goalie" or (at_net >= _GOALIE and size >= _LONG and not striped):
+            kind = "goalie"
+            t, xy = walked(s)
+            first = _guards(xy[:, 0], lean[t.astype(int)], length)
+            best, chance = int(first < 0.5), min(max(first, 1 - first), _END_MOST)
+            if chance >= PLAYER:
+                side = ("a", "b")[best]
+        elif at_net < _AT_NET and striped:
             kind = "official"
         elif best < 2:
             wears = color[best] > color[2] or one.colors.total() < MIN_COLORED
@@ -266,9 +333,17 @@ def settle(
             skates = gets and crease(one.xy, HINTED_FT, length, width) < 0
             if p[best] >= (PLAYER if wears else _ODD) and (skates or kind == "skater"):
                 side, kind = ("a", "b")[best], "skater"
-        elif p[2] >= _STAFF and stands[2] > 0:
+        elif at_net < _AT_NET and p[2] >= _STAFF and stands[2] > 0:
             kind = "official" if _striped(one.hints, 3, 0.4) else "other"
-        told[s["id"]] = {**s, "side": side, "kind": kind}
+        others = set[int]()
+        if kind in ("official", "other"):
+            for path in {path for path, _, _ in s["parts"]}:
+                said = Counter(color for _, color in colors.get(path, ()))
+                if _stranger(said, hints.get(path, [0] * 4), one, codes):
+                    others.add(path)
         if kind in ("official", "other") or side:
-            tell(s, kind, side, min(99, math.floor(100 * p[best])))
+            tell(s, kind, side, min(99, math.floor(100 * chance)), others)
+        if others:  # More than one person: only the paths are told.
+            kind = s["kind"]
+        told[s["id"]] = {**s, "side": side, "kind": kind}
     return [told.get(s["id"], s) for s in shifts], [paths[r[0]] for r in rows]

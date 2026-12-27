@@ -20,7 +20,7 @@ from .form import MINUTE, RATE, Kind, Look, PathMinute, PathRow, Side, number_an
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
 
-_GOAL_LINE = 11.0  # Feet from the end boards.
+GOAL_LINE = 11.0  # Feet from the end boards.
 _CREASE_FT = 10.0  # A goalie's ground: this near the middle of one goal.
 HINTED_FT = 16.0  # The same, where his gear was seen too.
 _GOALIE_SHARE = 0.85
@@ -123,7 +123,7 @@ def _still(xy: NDArray[np.float64], length: float, width: float) -> bool:
 
 def crease(xy: NDArray[np.float64], reach_ft: float, length: float, width: float) -> int:
     """The goal these places keep to, or -1."""
-    for end, x in enumerate((_GOAL_LINE, length - _GOAL_LINE)):
+    for end, x in enumerate((GOAL_LINE, length - GOAL_LINE)):
         if np.mean(np.hypot(xy[:, 0] - x, xy[:, 1] - width / 2) <= reach_ft) >= _GOALIE_SHARE:
             return end
     return -1

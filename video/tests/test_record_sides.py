@@ -18,7 +18,7 @@ PLAIN, STRIPED = [0, 0, 0, 40], [0, 30, 0, 10]
 class Game:
     """Four of a (white), four of b (red), in turns of 300 moments. At first b may lack some."""
 
-    def __init__(self, a: int = 4, b: int = 4, lacks: int = 0) -> None:
+    def __init__(self, a: int = 4, b: int = 4, lacks: int = 0, apart: float = 0.0) -> None:
         self.rows: list[Any] = []
         self.shifts: list[Any] = []
         self.colors: dict[int, int] = {}
@@ -30,7 +30,8 @@ class Game:
             for n in range(a + b - (lacks if turn < 2 else 0)):
                 side, color = ("a", WHITE) if n < a else ("b", RED)
                 on = 300 * turn
-                self.add(10 * turn + n + 1, side, color, on, on + 299, y=8 + 8 * n)
+                x = 100 - apart if n < a else 100 + apart
+                self.add(10 * turn + n + 1, side, color, on, on + 299, x=x, y=8 + 8 * n)
 
     def add(
         self,
@@ -40,6 +41,7 @@ class Game:
         on: int = 0,
         off: int = LONG - 1,
         *,
+        x: float = 100.0,
         y: float = 42.0,
         kind: str = "skater",
         moves: bool = True,
@@ -66,7 +68,7 @@ class Game:
             if at:
                 step = [0] + [(4 if m // 100 % 2 else -4) if moves else 0 for m in at[1:]]
                 row = {"id": ident, "from": at[0] - 600 * minute, "how": "s" * len(at)}
-                row |= {"x": [1000, *step[1:]], "y": [round(10 * y)] + [0] * (len(at) - 1)}
+                row |= {"x": [round(10 * x), *step[1:]], "y": [round(10 * y)] + [0] * (len(at) - 1)}
                 some.append({**row, "off": [10] * len(at)})
         if cloth:
             self.worn[ident] = [(color or 0, cloth)] * 10
@@ -88,7 +90,7 @@ class Game:
         paths = {r[0]: (r[1], r[3]) for r in rows}
         out = {s["id"]: (s["kind"], s["side"]) for s in shifts}
         for ident, told in out.items():
-            if told[1] or told[0] in ("official", "other"):
+            if told[0] != "goalie" and (told[1] or told[0] in ("official", "other")):
                 assert paths[ident] == told
         return out
 
@@ -158,6 +160,38 @@ class Staff(unittest.TestCase):
         game = Game().add(99, None, None, kind="unknown")
         game.hints[99] = STRIPED
         self.assertEqual(game.settled()[99], ("official", None))
+
+    def test_a_player_joined_to_an_officials_stay_is_not_told_with_him(self) -> None:
+        game = Game().add(98, None, GREEN, 0, 299, kind="unknown")
+        game.shifts.pop()
+        game.add(99, None, None, kind="unknown")
+        game.shifts[-1]["parts"] = [[98, 0, 299], [99, 300, LONG - 1]]
+        game.rows[-1] = (99, "unknown", 0, None, 0, 300, LONG - 1)
+        game.hints[99] = [0, 200, 0, 10]
+        self.assertEqual(game.settled()[99], ("unknown", None))
+        self.assertEqual([game.told[n][1] for n in (98, 99)], ["unknown", "official"])
+
+
+class Goalies(unittest.TestCase):
+    def test_a_goalie_in_a_third_color_is_of_the_side_that_defends_his_end(self) -> None:
+        for x, side in ((13, "a"), (187, "b")):
+            for kind in ("goalie", "unknown"):
+                with self.subTest(side=side, kind=kind):
+                    game = Game(apart=10).add(99, None, GREEN, x=x, kind=kind, moves=False)
+                    self.assertEqual(game.settled()[99], ("goalie", side))
+
+    def test_he_stays_open_where_both_sides_stand_alike_or_he_was_seen_shortly(self) -> None:
+        for apart, off in ((0, LONG - 1), (10, 599)):
+            with self.subTest(apart=apart):
+                game = Game(apart=apart).add(
+                    99, None, GREEN, 0, off, x=13, kind="goalie", moves=False
+                )
+                self.assertEqual(game.settled()[99], ("goalie", None))
+
+    def test_nobody_who_lives_at_a_net_is_staff(self) -> None:
+        game = Game().add(99, None, GREEN, x=13, kind="unknown", moves=False)
+        game.hints[99] = STRIPED
+        self.assertNotIn(game.settled()[99][0], ("official", "other"))
 
 
 if __name__ == "__main__":
