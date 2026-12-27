@@ -268,16 +268,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    font: 800 min(1.0625rem, 25px) / 1 var(--heading);
+    flex-direction: column;
+    gap: 2px;
+    width: 52px;
+    font: 800 min(0.8125rem, 16px) / 1 var(--heading);
     font-stretch: 82%;
   }
   .hone-keys__trails svg {
-    width: 30px;
-    height: 24px;
-  }
-  .hone-keys__trails span {
-    display: none;
+    width: 26px;
+    height: 20px;
   }
   .hone-keys__trails path {
     fill: none;
@@ -291,26 +290,28 @@
   .hone-keys__trails [data-on="true"][data-line="me"] {
     stroke: var(--hone);
   }
-  .hone-keys__trails[aria-expanded="true"] {
+  .hone-keys__trails:is([aria-expanded="true"], [aria-pressed="true"]) {
     --pale: color-mix(in srgb, var(--film-ink) 48%, var(--film));
     --deep: color-mix(in srgb, var(--hone) 52%, var(--film));
   }
-  .hone-keys__trails[aria-expanded="true"] path {
+  .hone-keys__trails:is([aria-expanded="true"], [aria-pressed="true"]) path {
     stroke: var(--pale);
   }
-  .hone-keys__trails[aria-expanded="true"] [data-on="true"] {
+  .hone-keys__trails:is([aria-expanded="true"], [aria-pressed="true"])
+    [data-on="true"] {
     stroke: var(--film);
   }
-  .hone-keys__trails[aria-expanded="true"] [data-on="true"][data-line="me"] {
+  .hone-keys__trails:is([aria-expanded="true"], [aria-pressed="true"])
+    [data-on="true"][data-line="me"] {
     stroke: var(--deep);
   }
-  /* The two switches lie over the strip and the line of the game, never over
-     the film. */
+  /* The two switches open under their key, over the row of the ice: never
+     over the time line or the film. */
   .hone-keys__lines {
     position: absolute;
     z-index: 3;
-    inset-inline: var(--edge);
-    bottom: calc(54px + var(--rows, 0px));
+    right: var(--edge);
+    width: 264px;
     display: grid;
     grid-auto-columns: 1fr;
     grid-auto-flow: column;
@@ -401,19 +402,22 @@
       font-size: 1.5rem;
     }
     .hone-keys__trails:is(.hone-keys *):is(button) {
+      flex-direction: row;
+      gap: 8px;
+      width: auto;
       padding-inline: 14px;
+      font-size: min(1.0625rem, 25px);
+    }
+    .hone-keys__trails svg {
+      width: 30px;
+      height: 24px;
     }
     .hone-keys .hone-keys__again {
       padding: 0 14px;
       margin-right: 4px;
     }
-    .hone-keys__trails span {
-      display: block;
-    }
     .hone-keys__lines {
-      inset-inline: auto var(--edge);
-      bottom: calc(62px + var(--rows, 0px));
-      width: 380px;
+      width: 300px;
     }
   }
   .hone-keys__console:is(.hone-room[data-off] *) {
@@ -646,20 +650,34 @@
       grid-area: 3 / 1 / 4 / 4;
       align-self: center;
     }
+    /* The keys lie on the lower edge: the switches stand beside their key,
+       past the way out and the settings. */
+    .hone-keys__trails:is(.hone-room[data-full] *):is(button) {
+      width: 112px;
+      padding-inline: 0;
+    }
     .hone-keys__lines:is(.hone-room[data-full] *) {
-      inset: auto var(--pad) calc(var(--under) + var(--safe-bottom)) auto;
-      width: 340px;
+      inset: auto calc(var(--pad) + 208px) calc(4px + var(--safe-bottom)) auto;
+      width: 260px;
+      padding: 0;
     }
     .hone-keys__lines:is(.hone-room[data-full] *) button {
       height: 44px;
     }
   }
   @media (orientation: landscape) and (max-height: 500px) {
-    .hone-keys__trails:is(.hone-room[data-full] *) span {
-      display: none;
-    }
     .hone-keys__trails:is(.hone-room[data-full] *):is(button) {
-      padding-inline: 0;
+      flex-direction: column;
+      gap: 2px;
+      width: 52px;
+      font-size: min(0.8125rem, 16px);
+    }
+    .hone-keys__trails:is(.hone-room[data-full] *) svg {
+      width: 26px;
+      height: 20px;
+    }
+    .hone-keys__lines:is(.hone-room[data-full] *) {
+      right: calc(var(--pad) + 148px);
     }
   }
   @media (prefers-reduced-motion: reduce) {
