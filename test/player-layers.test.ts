@@ -15,7 +15,7 @@ import { openRecord } from "../src/team/coaching/record/judge";
 import { layers } from "../web/apps/hone/replay/world/layers";
 import type { Minutes, NumberRow } from "../web/apps/hone/replay/world/load";
 import { onFilm } from "../web/apps/hone/replay/world/puck";
-import drawn from "./fixtures/player-layers.json";
+import drawn from "./fixtures/record/player-layers.json";
 
 // The drawn game of video/tests/player_layers_made_up.py. Only its first minute
 // is held: the second is the one the page waits for.

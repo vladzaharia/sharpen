@@ -11,7 +11,7 @@ import {
   type RecordGrant,
 } from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
-import drawn from "./fixtures/player-layers.json";
+import drawn from "./fixtures/record/player-layers.json";
 
 // The drawn game of video/tests/player_layers_made_up.py: each number read on
 // a part of its path only.
