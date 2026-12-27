@@ -247,10 +247,10 @@ async function suspensions(h, size) {
       },
     }),
   );
-  const openWaitlist = async () => {
+  const openWaitlist = async (heading = /^Skaters/) => {
     await page.goto(`${h.url("/g1")}&tab=lineup`);
     await page.getByRole("button", { name: /^Waitlist/ }).click();
-    await page.getByRole("heading", { name: /^Skaters/ }).waitFor();
+    await page.getByRole("heading", { name: heading }).waitFor();
   };
   await openWaitlist();
   await offline(t);
@@ -319,10 +319,10 @@ async function suspensions(h, size) {
   await reopen(t, discipline);
   await stored(page, 3, 2);
   assert.deepEqual(t.writes.slice(1), [{ ...next.payload, opId: next.opId }]);
-  await openWaitlist();
+  // The kept question stands over the list.
+  await openWaitlist("Move Jo in anyway?");
   const ask = page.getByRole("dialog");
   await ask.getByText("That makes 2 skaters for 1 place").waitFor();
-  await ask.getByText("Move Jo in anyway?").waitFor();
   await h.shot(t, "replay-waitlist");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await stored(page, 2, 1);
