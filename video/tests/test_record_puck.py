@@ -6,7 +6,7 @@ import math
 import unittest
 
 import numpy as np
-from onnx import TensorProto, helper
+import tiny_onnx
 from vision.record import search
 from vision.record.puck import Moment, People, Places, find, worth_showing
 
@@ -15,15 +15,14 @@ LOOKS = 120
 
 def judge(answer: str = "Identity") -> bytes:
     """A made-up judge that says the search's own chance again, or with "Neg" the opposite."""
-    cell = {
-        name: helper.make_tensor_value_info(name, TensorProto.FLOAT, ["n", 12]) for name in "xys"
-    }
-    z = helper.make_tensor_value_info("z", TensorProto.FLOAT, ["n", 12, 13])
-    out = helper.make_tensor_value_info("chance", TensorProto.FLOAT, ["n", 12])
-    node = helper.make_node(answer, ["s"], ["chance"])
-    graph = helper.make_graph([node], "judge", [*cell.values(), z], [out])
-    opset = [helper.make_opsetid("", 17)]
-    return helper.make_model(graph, opset_imports=opset, ir_version=9).SerializeToString()
+    cells: list[bytes] = [tiny_onnx.info(name, tiny_onnx.FLOAT, ["n", 12]) for name in "xys"]
+    body = tiny_onnx.graph(
+        "judge",
+        [tiny_onnx.node(answer, ["s"], ["chance"])],
+        [*cells, tiny_onnx.info("z", tiny_onnx.FLOAT, ["n", 12, 13])],
+        [tiny_onnx.info("chance", tiny_onnx.FLOAT, ["n", 12])],
+    )
+    return tiny_onnx.model(body, ir=9, version=17)
 
 
 def nobody(looks: int = LOOKS) -> list[People]:
@@ -93,7 +92,7 @@ class PuckPath(unittest.TestCase):
         xs = slide()
         one = lists(xs)
         one[50:70] = [None] * 20
-        way, _ = find(one, one, nobody(), judge())
+        way, _ = find(one, one, beside(xs), judge())
         self.assertEqual(way[50:70], [None] * 20)
         first = next(m for m in way[70:] if m)
         self.assertTrue(first.begins)
@@ -117,6 +116,43 @@ class PuckPath(unittest.TestCase):
         cut = search._path(x, y, s, lambda: None, piece=90)
         np.testing.assert_allclose(cut[0], whole[0], atol=0.01)
         np.testing.assert_allclose(cut[2], whole[2], atol=0.01)
+
+    def test_a_break_is_told_by_the_first_moment_named_after_it(self) -> None:
+        xs = slide()
+        one = lists(xs)
+        one[50:60] = [None] * 10
+        one[60:64] = [places()] * 4  # Looked, and nothing found: not named.
+        way, _ = find(one, one, beside(xs), judge())
+        first = next(m for m in way[60:] if m)
+        self.assertTrue(first.begins)
+        self.assertEqual(sum(m.begins for m in way if m), 1)
+
+    def test_seen_needs_both_finders(self) -> None:
+        xs = slide()
+        both, empty = lists(xs), [places()] * LOOKS
+        for one, other in ((both, empty), (empty, both)):
+            way, _ = find(one, other, beside(xs), judge())
+            self.assertEqual([m for m in way if m and m.how == "s"], [])
+
+    def test_a_very_weak_find_is_not_seen(self) -> None:
+        xs = slide()
+        weak = [places((x, 0.0, 0.05)) for x in xs]
+        way, _ = find(weak, weak, beside(xs), judge("Neg"))  # A judge that takes it gladly.
+        self.assertEqual([m for m in way if m and m.how == "s"], [])
+
+    def test_a_spot_with_nobody_near_is_no_puck(self) -> None:
+        spot = [places((30.0, 30.0, 0.99))] * LOOKS
+        self.assertEqual(find(spot, spot, nobody(), judge())[0], [None] * LOOKS)
+        way, _ = find(spot, spot, beside([30.0] * LOOKS, 32.0), judge())
+        self.assertTrue(any(way))  # The same beside a skater may be the puck.
+
+    def test_a_film_of_two_seconds_counts_nothing_below_zero(self) -> None:
+        look = np.array([[1.0, 1.0, 0.0, 0.0], [20.0, 5.0, 0.0, 0.0]])
+        t, at = np.repeat(np.arange(20), 2), np.tile(look, (20, 1))
+        for lo, hi, cell in ((30, 20, 0.6), (3, 20, 0.4)):
+            share = search._spots(t, at, 20, np.ones(20, bool), lo, hi, cell)
+            self.assertTrue((share >= 0).all())
+            self.assertTrue((share <= 2).all())
 
     def test_the_search_stops_when_the_time_is_up(self) -> None:
         def late() -> None:

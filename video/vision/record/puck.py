@@ -30,6 +30,13 @@ _SURE = 0.95  # From this chance on a place found in its own picture is seen.
 WORTH = 0.5  # Below this a place is not worth naming.
 # No surer than our film bore out: of 29 sure places 27 were right (December 27, 2026).
 _MOST = 0.9
+# Seen needs both finders: each had a place this near the way, at least this likely, in
+# this many of the looks this far around. Under this the judge takes a lone list, or two
+# very weak ones, more surely than stronger ones.
+_AGREE_FT, _AGREE_IN, _AROUND = 3.0, 2, 5
+_AGREE_LOGIT = -1.3863  # A chance of 0.2.
+# No skater this near, and the way no farther than this from itself this far around.
+_ALONE_FT, _STILL_FT, _STILL = 8.0, 2.0, 10
 _LEAD_FT = 2.8  # A skater who moves holds the puck this far ahead.
 
 
@@ -207,10 +214,15 @@ def find(
     if not len(own) == len(two) == len(people):
         raise ValueError("One list of skaters for each moment")
     people = [_finite(q) for q in people]
-    looks = [
-        None if a is None or b is None else search.joined(_logits(_finite(b)), _logits(_finite(a)))
-        for a, b in zip(own, two, strict=True)
-    ]
+    looks: list[Floats | None] = []
+    for t, (a, b) in enumerate(zip(own, two, strict=True)):
+        if not t % 600:
+            check()
+        looks.append(
+            None
+            if a is None or b is None
+            else search.joined(_logits(_finite(b)), _logits(_finite(a)))
+        )
     # A break in the film: nothing is solved across it.
     breaks = sorted(_breaks([q is not None for q in looks], people))
     stretches: list[tuple[int, int]] = []
@@ -229,11 +241,18 @@ def find(
     half = (length / 2, width / 2)
     goals = ((-(length / 2 - 11), 0.0), (length / 2 - 11, 0.0))
     seen = (how == "s") & (chance >= _SURE)
+    alone = np.zeros(len(looks), bool)
+    for a, b in stretches:
+        check()
+        seen[a:b] &= _agreed(looks[a:b], x[a:b], y[a:b])
+        alone[a:b] = _spot(x[a:b], y[a:b], chance[a:b] >= WORTH, men[a:b])
     way: list[Moment | None] = [None] * len(looks)
     bends: list[Bend] = []
+    broken = False  # Told by the first moment named after a break, however late.
     for a, b in stretches:
+        broken |= a in begins
         for t in range(a, b):
-            if chance[t] < WORTH:
+            if chance[t] < WORTH or alone[t]:
                 continue
             kind = "s" if seen[t] else "w" if how[t] == "w" else "h"
             sure = min(float(chance[t]), _MOST)
@@ -245,10 +264,39 @@ def find(
             )[:4]
             way[t] = Moment(
                 float(x[t]), float(y[t]), kind, sure, max(0.0, 1 - sum(who.values())),
-                tuple(few), hypot(*speed) if speed else None, float(chance[t]), t in begins,
+                tuple(few), hypot(*speed) if speed else None, float(chance[t]), broken,
             )  # fmt: skip
+            broken = False
         bends += [replace(one, at=one.at + a) for one in _bends(way[a:b], half, goals)]
     return way, bends
+
+
+def _agreed(looks: Sequence[Floats | None], x: Floats, y: Floats) -> NDArray[np.bool_]:
+    """Where each finder, on its own, had a place near the way around that look. What one
+    list says alone, however surely the judge takes it, is not seen."""
+    had = np.zeros((len(looks), 2))
+    for t, q in enumerate(looks):
+        if q is not None and len(q):
+            near = np.hypot(q[:, 0] - x[t], q[:, 1] - y[t]) <= _AGREE_FT
+            had[t] = (q[near, 2:] >= _AGREE_LOGIT).any(0)
+    total = np.concatenate([np.zeros((1, 2)), had.cumsum(0)])
+    t = np.arange(len(looks))
+    around = total[np.minimum(t + _AROUND + 1, len(looks))] - total[np.maximum(t - _AROUND, 0)]
+    return np.asarray((around >= _AGREE_IN).all(1))
+
+
+def _spot(
+    x: Floats, y: Floats, named: NDArray[np.bool_], men: Sequence[Floats]
+) -> NDArray[np.bool_]:
+    """Where the way stands still with nobody near: a mark on the ice, not the puck."""
+    out = np.zeros(len(x), bool)
+    for t in np.flatnonzero(named):
+        if len(men[t]) and np.hypot(*(men[t] - (x[t], y[t])).T).min() <= _ALONE_FT:
+            continue
+        a, b = max(0, t - _STILL), min(len(x), t + _STILL + 1)
+        k = a + np.flatnonzero(named[a:b])
+        out[t] = np.hypot(x[k] - x[t], y[k] - y[t]).max() <= _STILL_FT
+    return out
 
 
 def _speed(x: Floats, y: Floats, seen: NDArray[np.bool_], at: int) -> tuple[float, float] | None:
