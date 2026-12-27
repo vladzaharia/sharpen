@@ -8,6 +8,10 @@
   .rally-season .calendar-results__hero > .calendar-results__kept {
     margin-block-start: 12px;
   }
+  /* A loss is as easy to see as a win: the ink of the page, not black on its steel. */
+  .rally-season .calendar-results__margins [data-lost] > i {
+    background: color-mix(in oklab, var(--ink) 62%, var(--block));
+  }
   /* The strip goes from edge to edge. */
   .rally-season .calendar-results__failed .failure {
     grid-template-columns: minmax(0, 1fr);

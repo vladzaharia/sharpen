@@ -178,7 +178,7 @@ describe("what the team list adds", () => {
       expect(
         teamFacts(sql, { manager: true, administrator: false }, ids),
       ).toEqual({
-        records: { [blue]: "1–0–0" },
+        records: { [blue]: "1–0" },
         honePlus: {},
         games: { [blue]: 1 },
       });

@@ -536,7 +536,7 @@ describe("home: record", () => {
       result: "W",
       kind: "scrimmage",
     });
-    expect((await home(captain)).record).toBe("2–2–1");
+    expect((await home(captain)).record).toBe("2–1–1–1");
   });
 });
 
