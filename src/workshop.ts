@@ -585,6 +585,7 @@ import {
 } from "./team/coaching/record/figures";
 import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
 import { recordGrant } from "./team/coaching/record/grant";
+import { readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
 import { recordResponse } from "./team/coaching/record/serve";
 import {
@@ -3512,9 +3513,9 @@ export class Workshop extends DurableObject<Env> {
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
       if (body) this.cameBack(actor);
-      // A sent clip queues a message, and a game's map is read again for our color.
-      if (body?.action === "clip-send" || body?.action === "study-colors")
-        await this.schedule();
+      // A sent clip queues a message, a game's map is read again for our color, and a
+      // linked number may queue a study.
+      if (body) await this.schedule();
       if (!body && game && result.plus && "practice" in result) {
         const action = eventAction(this.ctx.storage.sql, who, this.env, game);
         if (action) result.eventAction = action;
@@ -3772,9 +3773,10 @@ export class Workshop extends DurableObject<Env> {
         iceChange(core, who, body),
       );
       // A committed reservation survives a lost call to the runner. The
-      // existing reservedWake alarm also services native Discord requests.
+      // existing reservedWake alarm also services native Discord requests. A
+      // claimed sweater may queue a study.
+      await this.schedule();
       if (body.action === "run") {
-        await this.schedule();
         if (typeof body.id === "string") {
           const ticket = {
             guildId: who.guildId,
@@ -14501,6 +14503,9 @@ export class Workshop extends DurableObject<Env> {
       return this.ctx.storage.deleteAlarm();
     }
     const now = Date.now();
+    // Before the study's wake is read: this may queue one.
+    if (!teamBroken({ storage: this.ctx.storage }))
+      readChanged(this.ctx.storage.sql, Math.floor(now / 1000));
     const times = [
       ...this.absenceWake(now),
       ...this.heldWake(now),

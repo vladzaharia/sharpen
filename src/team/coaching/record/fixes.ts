@@ -2,13 +2,12 @@
 // one answer, so nobody learns that somebody asked to be forgotten.
 import { InputError } from "../../../errors";
 import { marked } from "../forgotten";
-import { readStudyAgain } from "../study-store";
 import type { CoachingActor } from "../view";
 import type { NumberRow } from "./carry";
 import { recordHead, recordPart } from "./feet";
 import { type PathRow, RATE } from "./form";
 import { ourRows, recordGrant } from "./grant";
-import { filmOf, fixesOf, putFix, readOf } from "./numbers";
+import { filmOf, fixesOf, putFix, readFilmAgain, readOf } from "./numbers";
 
 const refused = "That number can't be changed here.";
 const moved = "Film changed. Try again.";
@@ -138,7 +137,7 @@ export async function changeNumber(
   if (!ask) return;
   return storage.transactionSync(() => {
     const seen = ask();
-    return seen && change(sql, seen, id, body);
+    return seen && change(sql, seen, body);
   });
 }
 
@@ -146,7 +145,6 @@ export async function changeNumber(
 function change(
   sql: SqlStorage,
   seen: Seen,
-  id: string,
   { path, at, was, number, undo }: Record<string, unknown>,
 ): Changed {
   const { who, grant, sides, paths, film } = seen;
@@ -158,7 +156,7 @@ function change(
   const changed = listed(sql, who.teamId, seen).find(({ row }) => here(row));
   const save = (write: () => void) => {
     write();
-    readStudyAgain(sql, who.teamId, id, who.now);
+    readFilmAgain(sql, who.teamId, film, who.now);
   };
   const drop = (on: number, first: number) =>
     sql.exec(
