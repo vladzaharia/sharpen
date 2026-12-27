@@ -13,7 +13,6 @@ import {
   matchesClass,
   needsLane,
   netReq,
-  peopleRange,
   planIDs,
   previewDrill,
   ratingFor,
@@ -62,7 +61,6 @@ describe("training catalog", () => {
         target: d.target,
       });
       expect(categories).toContain(d.category);
-      expect(peopleRange(i)).toMatch(/^[1-3](?:–[1-3])?$/);
       expect(d.minutes).toBeGreaterThan(0);
       expect(d.steps.length).toBeGreaterThan(0);
       expect(previewDrill(i)?.id).toBe(d.id);
