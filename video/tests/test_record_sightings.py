@@ -41,7 +41,7 @@ class SightingsTest(unittest.TestCase):
             ("nothing", [(None, None, None, None)]),
             ("a huge number", [(1.0, 10**400, 5.0, 0.5)]),
             ("not a list", 7),
-            ("a million", [(1.0, 5.0, 5.0, 0.5)] * (MOST + 400_000)),
+            ("more than ninety full minutes", [(1.0, 5.0, 5.0, 0.5)] * (MOST + 1)),
             ("a crowd at once", [(1.0, 5.0, 5.0, 0.5)] * (MOST_AT_ONCE + 1)),
         ):
             with self.subTest(name):

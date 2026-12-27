@@ -8,6 +8,7 @@ import sys
 from collections.abc import Callable, Collection, Sequence
 from math import ceil
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import numpy as np
@@ -102,13 +103,19 @@ def _looks_of(
         looked |= (at >= a) & (at <= b)
     for a, b in blind:
         looked &= (at < a) | (at >= b)
-    when, u, v, score = finder.found.T
+    # The search weighs the whole list, the places under the finder's bar too.
+    table = np.concatenate([finder.found, finder.under])
+    when, u, v, score = table[np.argsort(table[:, 0], kind="stable")].T
     x, y = rink.place(u, v)
     bounds = np.searchsorted(np.floor(when * RATE), np.arange(moments + 1))
     return [
         Places(x[a:b], y[a:b], score[a:b]) if look else None
         for look, a, b in zip(looked, bounds, bounds[1:], strict=False)
     ]
+
+
+# Seconds the puck may take; then the record has none. 75 minutes take about 30.
+PUCK_SECONDS = 300
 
 
 def _puck(
@@ -118,8 +125,17 @@ def _puck(
     rink: Rink,
     seconds: int,
     blind: Sequence[tuple[float, float]],
+    judge: bytes,
+    check: Callable[[], None],
 ) -> list[PuckMinute]:
     """The finders' path, then one place for the puck at every moment of play."""
+    until = monotonic() + PUCK_SECONDS
+
+    def in_time() -> None:
+        check()
+        if monotonic() > until:
+            raise TimeoutError
+
     length, width = rink.sheet.length, rink.sheet.width
     tracks = _tracks(places, rows, seconds)
     moments = seconds * RATE
@@ -135,11 +151,8 @@ def _puck(
     for one in here:
         ids, x, y, vx, vy = np.array(one, float).reshape(-1, 5).T
         people.append(People(ids.astype(np.int64), x, y, vx, vy))
-    own, two = (
-        _looks_of(finders[name], rink, moments, blind) if name in finders else None
-        for name in ("own", "two")
-    )
-    way, bends = find(own or [None] * moments, people, length, width, second=two)
+    own, two = (_looks_of(finders[name], rink, moments, blind) for name in ("own", "two"))
+    way, bends = find(own, two, people, judge, length, width, in_time)
     every = everywhere(worth_showing(way), tracks, _rink(rink))
     return minutes(every, bends, length, width)
 
@@ -237,14 +250,21 @@ def build(
         packed.pop("clock", None)
         print("record_no_clock", file=sys.stderr)
     finders = checked(sightings, index["seconds"], rink.picture)
-    if finders is None and sightings is not None:
-        print("record_no_puck", file=sys.stderr)
-    if finders is not None:
+    judge = sightings.judge if sightings is not None else None
+    # Both lists and the judge, or no puck: one list alone was never tried.
+    if finders is None or len(finders) < 2 or judge is None:
+        if sightings is not None:
+            print("record_no_puck", file=sys.stderr)
+    else:
         check()
         try:
-            listed = [[name, *(table.tolist() for table in one)] for name, one in finders.items()]
-            seen = hashlib.sha256(json.dumps(listed).encode()).hexdigest()[:12]
-            puck = _puck(finders, places, rows, rink, seconds, blind)
+            listed = hashlib.sha256(judge)
+            for name, one in finders.items():
+                listed.update(name.encode())
+                for table in one:
+                    listed.update(f"{len(table)}:".encode() + table.tobytes())
+            seen = listed.hexdigest()[:12]
+            puck = _puck(finders, places, rows, rink, seconds, blind, judge, check)
             add("puck", puck, after | {"paths": parts["paths"]["make"]}, seen=seen)
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)

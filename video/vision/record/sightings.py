@@ -16,24 +16,26 @@ import numpy as np
 # Film seconds, across, down, how sure from 0 to 1.
 type Found = tuple[float, float, float, float]
 
-# A list of one finder: ninety minutes at ten looks a second, eleven to a look.
-MOST = 600_000
-# In one tenth of a second. A finder has a handful; far more is a broken one.
+# In one tenth of a second. A finder has some fifty; far more is a broken one.
 MOST_AT_ONCE = 64
+# A list of one finder: ninety minutes at ten looks a second, every look full.
+MOST = 90 * 60 * 10 * MOST_AT_ONCE
 _MOST_SPANS = 10_000
 
 
 class Finder(NamedTuple):
+    # Each place's last number is the finder's own probability that it is the puck.
     # The stretches of film it looked at, from and to, in order.
     looked: Sequence[tuple[float, float]]
     found: Sequence[Found]
-    # Candidates under the finder's bar. They are never taken as seen.
+    # Candidates under the finder's bar. The search weighs them with the rest.
     under: Sequence[Found] = ()
 
 
 class Sightings(NamedTuple):
     own: Finder | None = None  # our own small finder
-    two: Finder | None = None  # the second one, which confirms it
+    two: Finder | None = None  # the second one
+    judge: bytes | None = None  # the weights of the search's judge, checked
 
 
 class Checked(NamedTuple):
@@ -77,7 +79,7 @@ def checked(
         return None
     out: dict[str, Checked] = {}
     try:
-        for name, finder in zip(sightings._fields, sightings, strict=True):
+        for name, finder in (("own", sightings.own), ("two", sightings.two)):
             if finder is None:
                 continue
             looked = _table(finder.looked, 2, _MOST_SPANS)

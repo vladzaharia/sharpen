@@ -27,6 +27,7 @@ from reviewer.contract import Record
 from test_panorama import _movie
 from test_processor import FEED, Local, Offline, request
 from test_record_make import _draw, _skater, _times
+from test_record_puck import judge
 from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
@@ -420,9 +421,7 @@ class CameraTests(Offline):
     def test_each_probe_gets_only_the_time_left(self) -> None:
         with patch("processor.game_record.probe", side_effect=OSError) as probed:
             for left, most in ((60, 20), (5, 5)):
-                game_record.find_rinks(
-                    {"feeds": []}, [{}], {0}, frozenset(), monotonic() + left
-                )
+                game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic() + left)
                 self.assertEqual(probed.call_args.kwargs["timeout"], most)
             probed.reset_mock()
             game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic())
@@ -530,9 +529,13 @@ class LongGameTests(Offline):
 
             without, said = made(None)
             self.assertEqual((("puck" in without), said), (False, ""))
-            broken, said = made(Sightings(finder, wrong))
-            self.assertEqual((broken, said), (without, "record_no_puck\n"))
-            parts, said = made(Sightings(finder, finder))
+            full = Sightings(finder, finder, judge())
+            for short in (Sightings(finder, wrong, judge()), Sightings(finder, None, judge())):
+                self.assertEqual(made(short), (without, "record_no_puck\n"))
+            self.assertEqual(made(Sightings(finder, finder)), (without, "record_no_puck\n"))
+            with patch("vision.record.build.PUCK_SECONDS", -1):
+                self.assertEqual(made(full), (without, "record_no_puck\n"))
+            parts, said = made(full)
             self.assertEqual(said, "")
             self.assertEqual({k: v for k, v in parts.items() if k != "puck"}, without)
             file = folder / "record" / record_form.record_file("puck", parts["puck"]["make"], 0, 1)
