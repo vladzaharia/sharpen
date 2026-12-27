@@ -103,21 +103,6 @@ look_copies() {
         say "hours since the oldest snapshot" "cannot tell"
     fi
 
-    out=
-    case $(tmutil isexcluded "$HOME/hone-lab" 2>/dev/null) in
-    '[Excluded]'*) out=yes ;;
-    '[Included]'*) out=no ;;
-    esac
-    say "hone-lab is left out of Time Machine" "${out:-cannot tell}"
-    # A snapshot holds the whole disk, what is left out of backups too.
-    if [ "${count:-0}" -gt 0 ] || { [ "$on" = yes ] && [ "$out" != yes ]; }; then
-        say "hone-lab may lie in a snapshot" yes
-    elif [ "$count" = 0 ]; then
-        say "hone-lab may lie in a snapshot" no
-    else
-        say "hone-lab may lie in a snapshot" "cannot tell"
-    fi
-
     if said=$(tmutil latestbackup 2>&1); then
         say "full disk access over this connection" yes
     else

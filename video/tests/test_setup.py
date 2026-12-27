@@ -103,7 +103,6 @@ class LookTests(unittest.TestCase):
             "diskutil apfs listSnapshots ",
             "tmutil destinationinfo",
             "tmutil listlocalsnapshotdates ",
-            "tmutil isexcluded ",
             "tmutil latestbackup",
             "df ",
             "sysctl -n ",
