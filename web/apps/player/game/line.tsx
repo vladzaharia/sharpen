@@ -55,8 +55,12 @@ export function LineBody({ lineup }: { lineup: Lineup }) {
   const ahead = data.game.state === "scheduled";
   // Older lineups know only the line, not the side: its sweaters stand on the ice in
   // their order, and the place says no more than what is known.
+  const line = on?.line ?? [];
+  const five = !on?.pair && line.length > 3;
   const drawn = [
-    ...sided(on?.line ?? [], ["LW", "C", "RW"], "Forward"),
+    ...(five
+      ? sided(line, ["LW", "C", "RW", "LD", "RD"], "Skater")
+      : sided(line, ["LW", "C", "RW"], "Forward")),
     ...sided(on?.pair ?? [], ["LD", "RD"], "Defense"),
     ...sided(goalies.slice(0, 1), ["G"], "Goalie"),
   ].map(

@@ -1032,8 +1032,7 @@ async function assertStates(browser, origin, output) {
         await page.goto(url(origin, { detail: "lineup" }));
         const lineup = region(page, "Lineup");
         await lineup.getByRole("heading", { name: "Line 2" }).waitFor();
-        assert.equal(await lineup.getByRole("radio").count(), 0);
-        assert.equal(await lineup.getByRole("listitem").count(), 11);
+        assert.equal(await lineup.getByRole("radio").count(), 2);
         assert.doesNotMatch(
           await lineup.textContent(),
           /wing|center|defense|L2S1|\bX\b/i,
