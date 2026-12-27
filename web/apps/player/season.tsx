@@ -537,7 +537,7 @@ function None({
       ) : (
         calendar(
           next && !lone && !fresh
-            ? `Next, ${dayWord(next.startsAt, now, next.timeZone ?? DEFAULT_TIMEZONE)}`
+            ? `Next game, ${dayWord(next.startsAt, now, next.timeZone ?? DEFAULT_TIMEZONE)}`
             : "Calendar",
         )
       )}
