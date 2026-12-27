@@ -60,7 +60,8 @@ class Package(unittest.TestCase):
         folders = [f"video/{name}" for name in ("livebarn", "vision", "reviewer", "processor")]
         wanted = subprocess.run(
             ["git", "ls-tree", "-r", "--name-only", "HEAD", "--", *folders,
-             "video/weights.json", "src/team/coaching/topics.json"],
+             "video/weights.json",
+             "video/record-versions.json", "src/team/coaching/topics.json"],
             cwd=ROOT,
             check=True,
             capture_output=True,
@@ -80,7 +81,8 @@ class Package(unittest.TestCase):
         }
         self.assertEqual(
             {c for c in copied if not c.startswith("video/browser/") and not c.endswith(".txt")},
-            {*folders, "video/weights.json", "src/team/coaching/topics.json"},
+            {*folders, "video/weights.json", "video/record-versions.json",
+             "src/team/coaching/topics.json"},
         )
         self.assertEqual({(m.uid, m.gid, m.mtime, m.mode) for m in members}, {(0, 0, 0, 0o644)})
 

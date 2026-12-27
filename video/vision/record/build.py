@@ -36,6 +36,7 @@ from .form import (
     read_stats,
     record_file,
     unpack,
+    versions_now,
 )
 from .judge import open_record
 from .make import LOOK, place_rows, solve
@@ -275,6 +276,7 @@ def build(
         },
         "sides": {"a": sides["a"], "b": sides["b"]},
         "parts": parts,
+        "versions": versions_now(),
     }
     kits = side_colors(head["sides"], rows, looks, worn or {})
     if kits:
