@@ -316,7 +316,7 @@ struct WristRow<Label: View>: View {
 /// A name beside its number in a row. A long word gets smaller before it would break.
 struct WristRowName: View {
     let name: String
-    private static let room = 98 * Wrist.unit
+    private static let room = 90 * Wrist.unit
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
