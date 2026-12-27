@@ -29,6 +29,7 @@ import {
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
+import { roomName } from "../../../../src/core/rink-words";
 import { sideOfRink } from "../../../rinks/browse";
 import { mapDirections } from "../../../rinks/navigation";
 import { placeWords } from "../../../rinks/short";
@@ -177,6 +178,10 @@ export function gameFacts({
   ).flatMap(([icon, text]) => (text ? [{ icon, text }] : []));
 }
 
+/** The locker room in words, or nothing while nobody has said it. */
+export const roomOf = ({ game, hero }: Night) =>
+  roomName((game.room ? game.room.label : hero?.lockerRoom) ?? "") || undefined;
+
 /** The way to the rink and what to bring. A place we have a guide for opens it. */
 export function placeFacts(
   { game, hero }: Night,
@@ -184,16 +189,18 @@ export function placeFacts(
     arrive,
     until,
     jersey: wear = true,
+    room: told = true,
     className = "stride-next__place",
   }: {
     arrive?: number;
     /** When it ends, in words. */
     until?: string;
     jersey?: boolean;
+    room?: boolean;
     className?: string;
   } = {},
 ): Fact[] {
-  const room = game.room ? game.room.label : hero?.lockerRoom;
+  const room = roomOf({ game, hero });
   const rink = game.rink ?? rinkOf(game, room);
   const guide = sideOfRink(game.rink);
   const linked = (words: string) =>
@@ -207,7 +214,7 @@ export function placeFacts(
   return gameFacts({
     rink: rink && linked(placeWords(rink)),
     until,
-    room,
+    room: told ? room : undefined,
     arrive: arrive ? `Arrive ${clock(arrive, game.timeZone)}` : undefined,
     jersey: wear ? (game.jersey ?? hero?.jersey) : null,
   });

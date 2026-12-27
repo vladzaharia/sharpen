@@ -1,4 +1,9 @@
-import type { CSSProperties, ReactNode } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import {
   BoardSlot,
   Iced,
@@ -8,27 +13,18 @@ import {
 } from "../../../../packages/ui/src";
 import { useBoardSlot } from "../../../../packages/ui/src/board";
 import { ICE } from "../../../../packages/ui/src/ice";
+import { move } from "../../../../packages/ui/src/motion";
 import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { firstName, markLetter } from "../day/words";
-import { arrival, type Game, type Person } from "../ops";
+import type { Game, Person } from "../ops";
 import { type Line, type Spot, spotName } from "./model";
+import { standOf } from "./stand";
 
 const INKS = { "--ice-line": ICE.blue } as CSSProperties;
 
 type People = Map<string, Person>;
 const isMe = (game: Game, person?: Person) =>
   Boolean(person?.discordId && person.discordId === game.viewer.discordId);
-const lateOf = (game: Game, id?: string | null) => {
-  const saved = game.answers.find((one) => one.personId === id);
-  return saved?.runningLateAt ? (arrival(saved) ?? undefined) : undefined;
-};
-
-/** What the sweater says of the one in it: gone for the night, or late. */
-const stateOf = (game: Game, id?: string | null) => {
-  const saved = game.answers.find((one) => one.personId === id);
-  if (saved?.status === "out" || saved?.status === "scratch") return "out";
-  return lateOf(game, id) ? "late" : undefined;
-};
 
 /** One place of the lineup as a number, on a bench. */
 export function Seat({
@@ -57,15 +53,23 @@ export function Seat({
     blocked: undefined,
     pressed: undefined,
   });
-  const state = person ? stateOf(game, person.id) : "open";
+  const stand = standOf(game, person?.id);
+  const face = useRef<HTMLSpanElement>(null);
+  // Somebody new in a place that was already there drops into it, as on the ice.
+  const was = useRef(personId);
+  useLayoutEffect(() => {
+    if (personId && personId !== was.current && face.current)
+      move(face.current, {}, { from: { translate: "0 -22px" }, spring: "hop" });
+    was.current = personId;
+  }, [personId]);
   return (
     <button
       {...props}
       className="rally-board__seat"
       data-pos={position}
-      aria-label={`${place}, ${person ? [person.number, person.name].filter(Boolean).join(" ") : "open"}${state === "out" || state === "late" ? `, ${state}` : ""}`}
+      aria-label={`${place}, ${person ? [person.number, person.name].filter(Boolean).join(" ") : "open"}${person && stand.word ? `, ${stand.word.toLowerCase()}` : ""}`}
     >
-      <span data-face="">
+      <span data-face="" ref={face}>
         {free ? (
           <em>{free}</em>
         ) : (
@@ -75,7 +79,7 @@ export function Seat({
             letter={markLetter(person?.mark)}
             me={isMe(game, person)}
             position={position}
-            state={state}
+            state={person ? stand.state : "open"}
           />
         )}
       </span>
@@ -121,7 +125,7 @@ export function LineIce({
               number={person?.number}
               letter={markLetter(person?.mark)}
               me={isMe(game, person)}
-              state={stateOf(game, person?.id)}
+              state={standOf(game, person?.id).state}
             />
           );
         })}
@@ -130,6 +134,7 @@ export function LineIce({
   const iced = spots.flatMap((spot): IcedPlace[] => {
     const person = people.get(spot.personId ?? "");
     const letter = markLetter(person?.mark);
+    const { state, gone } = standOf(game, person?.id);
     return spot.at
       ? [
           {
@@ -137,7 +142,9 @@ export function LineIce({
             name: person ? under(person.name) : null,
             number: person?.number,
             letter: letter === "C" || letter === "A" ? letter : undefined,
-            state: stateOf(game, person?.id),
+            // Whom roll call missed keeps his sweater, gray, with its word under it.
+            state: gone || state === "excused" ? undefined : state,
+            note: gone,
             me: isMe(game, person),
             place: spotName(spot),
             id: onSelect ? undefined : spot.slot,

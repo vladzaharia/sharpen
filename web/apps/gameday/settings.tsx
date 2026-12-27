@@ -19,13 +19,12 @@ import { BlockedPeople, useBlockedCount } from "../../shell/account/block";
 import { needsSignal } from "../../shell/account/phone";
 import type { SideProps } from "../../shell/area";
 import { useLinking } from "../../shell/linking";
-import { Pending } from "../../ui";
+import { Pending, Sheet } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
 import { tripsSide } from "../device/preference";
 import { Credits, useCreditsKnown, useCreditTeams } from "../hone/credits";
 import { PrivacyRow, usePrivacyKnown } from "../hone/privacy-ways";
-import { PageSheet } from "../page-actions";
 import { meQuery } from "../player/api";
 import { levelName, Reminders, SubRequests } from "../player/preferences";
 import { AccountBody, TripsBody } from "../player/settings-bodies";
@@ -99,6 +98,8 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
       onBack={onBack}
       onClose={onClose}
       tall={!own}
+      // Settings are not a thing to share, though they stand in the address.
+      sheet={Sheet}
       fact={name === "blocked" ? blocked : undefined}
     >
       <PanelBody holds={own && !mine ? name : undefined}>
@@ -272,8 +273,7 @@ export function Settings() {
       <SettingsPanel
         name="account"
         tall
-        // In the address, so its sheet has the Share link it covers in the header.
-        sheet={PageSheet}
+        sheet={Sheet}
         onBack={
           state.fromSettings &&
           (() =>

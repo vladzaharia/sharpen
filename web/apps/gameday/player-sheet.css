@@ -46,14 +46,14 @@
     display: grid;
     justify-items: center;
     gap: 2px;
-    inline-size: 56px;
+    min-inline-size: 56px;
   }
   .rally-player-sheet__name {
     overflow: hidden;
     max-inline-size: 100%;
-    font-size: var(--t-small);
-    font-weight: 700;
-    line-height: 1.2;
+    font: 700 var(--t-small) / 1.2 var(--heading);
+    /* The longest of the team stands whole under its number. */
+    font-stretch: 72%;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -62,8 +62,11 @@
   }
   .rally-player-sheet__put[aria-current] {
     --plate: 3.125rem;
-    --plate-face: var(--accent);
-    --plate-ink: var(--on-accent);
+  }
+  /* His own number keeps its color whatever roll call says: the mark sits on it. */
+  .rally-player-sheet__put[aria-current] .ui-plate {
+    --face: var(--accent);
+    --text: var(--on-accent);
   }
   .rally-player-sheet__where > .rally-player-sheet__off {
     grid-column: 1 / -1;
@@ -76,8 +79,9 @@
   .rally-player-sheet__off > div {
     flex: 1 1 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 6px 12px;
   }
   .rally-player-sheet__off h3 {
     padding: 0;

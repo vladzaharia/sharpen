@@ -219,6 +219,35 @@
   .rally-day__ticks i[data-on] {
     background: var(--accent);
   }
+  /* How it ended, from edge to edge: the crests and the figures say it, never a name on the red line. */
+  .rally-day__board {
+    --tall: 250px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .rally-day__board .ui-score-entry__half {
+    --crest: min(17cqi, 76px);
+    --wide: min(17cqi, 84px);
+  }
+  .rally-day__board .ui-score-entry__digits {
+    color: var(--snow);
+  }
+  .rally-day__board [data-won] > .ui-score-entry__board {
+    --split: 50%;
+    --aside: 0cqi;
+  }
+  .rally-day__board
+    [data-won]
+    :is(.ui-score-entry__crest, .ui-score-entry__digits) {
+    scale: 1;
+  }
+  .rally-day__board :is(.ui-score-entry__name, .ui-score-entry__by) {
+    display: none;
+  }
+  /* A place is longer than a time: it has the row, and stays on one line. */
+  .rally-day .facts-row__item:has(> .lucide-map-pin) {
+    grid-column: 1 / -1;
+    white-space: nowrap;
+  }
   .rally-day__line {
     display: grid;
     flex: 1 1 200px;
@@ -267,6 +296,10 @@
   .rally-day__pane {
     --list-inset: 0px;
     display: contents;
+  }
+  /* The ice starts under the clock and the bell: its line has a name to read. */
+  .rally-day__pane:is(.shell-shell__side *) > .ui-iced:first-child {
+    margin-block-start: 0;
   }
   /* A fact that is still being read keeps its room. */
   .rally-day__later {

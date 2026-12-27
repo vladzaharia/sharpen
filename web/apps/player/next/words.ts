@@ -1,6 +1,7 @@
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { OPPONENT_FALLBACK } from "../../../../src/copy";
 import { dayWord } from "../../../../src/core/game-clock";
+import { lateMark } from "../../../../src/core/results";
 import type { Hero, PlayerGameRow } from "../api";
 import {
   clock,
@@ -34,6 +35,10 @@ export function leftWords(seconds: number) {
 export const leaveWords = (leave: number, now: number) =>
   leave > now ? `Leave in ${leftWords(leave - now)}` : "Leave now";
 
+/** Whether the way to the rink is behind me: roll call has me, or it is past the time to arrive. */
+export const there = (game: PlayerGameRow, arrive: number, now: number) =>
+  !!game.here || now >= arrive;
+
 export const opponentOf = (game: PlayerGameRow) =>
   game.opponent.trim() || OPPONENT_FALLBACK;
 export const isPractice = (game: PlayerGameRow) => game.kind === "practice";
@@ -61,6 +66,10 @@ export { benchWords as whoWords } from "../game/who-words";
 export const openNet = ({ counts, lineup }: Hero) =>
   counts?.goalies.in === 0 && !lineup?.goalie && lineup?.label !== "G1";
 
+/** Nothing for me on the sheet. As long as a goal has no name, that is not said. */
+export const noPoints = (line: PlayerGameRow["myLine"] | undefined) =>
+  !!line && !line.goalie && !line.goals && !line.assists;
+
 /** What the end of a game says at poster size, and beside it. */
 export function finalWords(game: PlayerGameRow, now: number) {
   const { result, myLine, timeZone, startsAt } = game;
@@ -82,7 +91,7 @@ export function finalWords(game: PlayerGameRow, now: number) {
       lines: ["Final"],
       say: "No score reported",
     };
-  const mine = game.guest ? null : myLineWords(myLine);
+  const mine = game.guest || noPoints(myLine) ? null : myLineWords(myLine);
   return { lines: mine ? mine.split(", ") : ["Final"] };
 }
 export const scoreOf = ({ result }: PlayerGameRow) =>
@@ -90,14 +99,16 @@ export const scoreOf = ({ result }: PlayerGameRow) =>
     ? { home: result.goalsFor, away: result.goalsAgainst }
     : null;
 
-/** "Won 5–3" with whom: "Beat Wolves 5–3". */
+/** "Won 5–3" with whom: "Beat Wolves 5–3", "Lost to Wolves 2–3 OT". */
 export function finalLine(game: PlayerGameRow) {
   const score = scoreOf(game);
   const who = opponentOf(game);
   if (isPractice(game)) return "Practice";
   if (!score) return `${who}, ${game.result?.forfeit ? "forfeit" : "final"}`;
   const { home, away } = score;
-  const digits = `${home}–${away}`;
+  const digits = [`${home}–${away}`, lateMark(game.result?.decidedIn)]
+    .filter(Boolean)
+    .join(" ");
   return home === away
     ? `Tied ${who} ${digits}`
     : `${home > away ? "Beat" : "Lost to"} ${who} ${digits}`;

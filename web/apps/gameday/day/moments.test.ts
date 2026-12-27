@@ -29,7 +29,7 @@ describe("the score on the wrap-up", () => {
   it("says how it was decided", () => {
     expect(
       fact({ result: { goalsFor: 2, goalsAgainst: 3, decidedIn: "OT" } }),
-    ).toMatch(/^Lost .+ 2–3$/);
+    ).toBe("Lost 2–3 OT");
   });
   it("marks a score nobody has confirmed", () => {
     expect(

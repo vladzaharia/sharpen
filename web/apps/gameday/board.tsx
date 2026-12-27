@@ -29,8 +29,10 @@ import { chipOf, LineupPeople } from "./board/people";
 import { issuesOf, PostsTo, PublishSheet, SwapsInBar } from "./board/publish";
 import { LineupSetup } from "./board/setup";
 import { FillSlot } from "./board/slot";
+import { withMarks } from "./board/stand";
 import { useLineup } from "./board/state";
 import { AlertRows, TroubleStrip, useTrouble } from "./board/trouble";
+import { useHold } from "./board/use-hold";
 import { useWide } from "./board/use-wide";
 import { WhyTag } from "./board/why";
 import styles from "./board.css?url";
@@ -51,9 +53,10 @@ type Layer = "publish" | "setup" | "goalie" | "issues";
 
 /** The ice is the page: the line that is up stands on it, the others wait on their benches. */
 export function Lineup(props: ScreenProps) {
-  const { game, ops, online, send, time, held, conflicts, onStep } = props;
+  const { ops, online, send, time, held, conflicts, onStep } = props;
   const it = useLineup(props);
   const { board, enabled, roster, people, open } = it;
+  const game = withMarks(props.game, ops, [...it.placed.keys()]);
   const trouble = useTrouble(
     props,
     it.open.some(({ slot }) => slot.startsWith("G")),
@@ -81,6 +84,8 @@ export function Lineup(props: ScreenProps) {
 
   // The first time the lines are there they skate out; a redraw is no arrival.
   const ice = useRef<HTMLDivElement>(null);
+  const all = useRef<HTMLDivElement>(null);
+  useHold(all);
   const had = useRef(!!roster);
   useLayoutEffect(() => {
     if (roster && !had.current && ice.current) ice.current.dataset.arrives = "";
@@ -131,8 +136,10 @@ export function Lineup(props: ScreenProps) {
   });
 
   const said = game.roster?.published?.at;
+  const changes = swaps.length + quiet.length;
   const words = statusOf({
-    roster,
+    // Counted as Update lists them: two who changed places are one change.
+    roster: roster && { ...roster, staged: changes || roster.staged },
     opens:
       beforeStart && !lineupOpen && time.opens
         ? stamp(time.opens, Date.now() / 1000, game.timeZone)
@@ -158,7 +165,7 @@ export function Lineup(props: ScreenProps) {
     ? undefined
     : `${isPublished ? "Updating" : "Publishing"} needs a signal`;
   const locked = beforeStart && !lineupOpen && enabled;
-  const inBar = layer === "publish" && wide && swaps.length + quiet.length < 3;
+  const inBar = layer === "publish" && wide && changes < 3;
 
   const main = locked ? (
     <Button variant="primary" disabled>
@@ -228,7 +235,7 @@ export function Lineup(props: ScreenProps) {
 
   const list = (
     <LineupPeople
-      props={props}
+      props={{ ...props, game }}
       it={it}
       onPerson={place.selectPlayer}
       onSlot={pick}
@@ -408,6 +415,7 @@ export function Lineup(props: ScreenProps) {
           }
         >
           <div
+            ref={all}
             className="rally-board__all"
             data-off={enabled ? undefined : ""}
             style={

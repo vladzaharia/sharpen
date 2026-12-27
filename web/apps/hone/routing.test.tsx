@@ -551,8 +551,8 @@ describe("Animated lesson links", () => {
 
   it("refuses invalid groups instead of quietly switching to the saved plan", () => {
     for (const detail of ["", "0s", "4g", "2", "2G", "1g", "2s.1g", "02s"])
-      expect(words(lesson("6", detail))).toContain("Drill unavailable");
-    expect(words(lesson("999", "1s"))).toContain("Drill unavailable");
+      expect(words(lesson("6", detail))).toContain("Drill not found");
+    expect(words(lesson("999", "1s"))).toContain("Drill not found");
   });
 });
 

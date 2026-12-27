@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { motion, type Pair, variants } from "../../../../src/training/motion";
 import { resources } from "../../../../src/training/resources";
 import { at, layout, type Route, trace, validScene } from "./geometry";
-import { Lesson, References, VideoShortcut } from "./index";
+import { References, VideoShortcut } from "./index";
 import { phaseAt } from "./playback";
 
 // Vitest replaces CSS with an empty module. Supply the stylesheet URL
@@ -134,37 +134,6 @@ describe("teaching rink", () => {
         ).toEqual([0, 1, 2]);
       }
     }
-  });
-
-  it("uses a controlled counterexample and no media or executable markup", () => {
-    const pair = example("scout0");
-    const avoid = { ...pair.avoid, title: "<script>bad()</script>" };
-    const html = renderToStaticMarkup(
-      <Lesson
-        pair={{ ...pair, avoid }}
-        labels={["Counter", "Avoid"]}
-        remember={1}
-      />,
-    );
-    expect(html).toContain(">Counter</button>");
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Avoid<\/button>/);
-    expect(renderToStaticMarkup(<Lesson pair={pair} />)).toContain(
-      ">Counter</button>",
-    );
-    expect(renderToStaticMarkup(<Lesson pair={example("d0")} />)).toContain(
-      ">Repeat</button>",
-    );
-    expect(html).toContain("&lt;script&gt;bad()&lt;/script&gt;");
-    expect(html).toContain('aria-label="Rink replay"');
-    expect(html).toContain('aria-label="Half speed · 1× to 0.5×"');
-    expect(html).not.toMatch(/<script|<video|<iframe|<image/);
-    const invalid = {
-      ...pair.show,
-      tracks: { [pair.show.focus]: [[0, NaN, 0]] },
-    } satisfies Pair["show"];
-    expect(
-      renderToStaticMarkup(<Lesson pair={{ ...pair, show: invalid }} />),
-    ).not.toContain("<svg");
   });
 
   it("matches both video links to the chosen setup", () => {

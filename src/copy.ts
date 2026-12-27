@@ -63,7 +63,7 @@ export const SEASON_GOAL_NAMES = {
 /** Over the ice, by what the season has made of the goals. */
 export const SEASON_GOAL_HEADS = {
   going: ["Pucks deep"],
-  none: ["Nothing to", "shoot at"],
+  none: ["No season", "goals"],
   reached: ["Top shelf"],
   out: ["Net’s off"],
   missed: ["Shot wide"],
@@ -1185,7 +1185,7 @@ export const PHONE_CLEARED = "Your phone number is deleted";
 export const PHONE_CLEARED_LINE = "Nobody but you can add one again";
 export const SUB_REQUESTS = {
   off: "Off",
-  teams: "My teams",
+  teams: "Your teams",
   any: "Any team",
 } as const;
 /** What switching a duty on lets a Captain do. */
@@ -1551,6 +1551,7 @@ export const SUB_NOT_SAVED = "Not saved yet";
 export const SUB_HELD = "Not saved. Your changes are waiting.";
 export const SUB_DISCARD = "Discard";
 export const SUB_ADD = "Add sub";
+export const SUB_NOBODY = "Nobody left to add";
 export const SUB_REMOVE = "Remove";
 /** The headline once somebody said yes. */
 export const subIn = (name: string, kind: "skater" | "goalie") =>

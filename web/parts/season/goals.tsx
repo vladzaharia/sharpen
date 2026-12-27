@@ -195,7 +195,14 @@ function Ice({
           </span>
         )}
       </div>
-      {children && <div className="parts-goals__stand">{children}</div>}
+      {children && (
+        <div
+          className="parts-goals__stand"
+          data-paint={goals.length ? undefined : "accent"}
+        >
+          {children}
+        </div>
+      )}
     </div>
   );
 }

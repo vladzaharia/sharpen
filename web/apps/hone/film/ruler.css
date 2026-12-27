@@ -33,18 +33,40 @@
     inline-size: 60px;
     padding: 0;
     border: 0;
-    background: var(--film-key);
+    background: var(--go, var(--film-key));
     color: inherit;
     cursor: pointer;
-    outline-offset: -5px;
+    outline-offset: -7px;
     clip-path: polygon(0 0, 100% 0, calc(100% - 7px * var(--lip)) 100%, 0 100%);
+    transition: background-color var(--time-fade);
+  }
+  .hone-ruler__go:focus-visible {
+    outline: 3px solid var(--film-ink);
+    outline-offset: -7px;
+  }
+  @media (hover: hover) {
+    .hone-ruler__go:hover {
+      --go: color-mix(in oklab, var(--film-key), var(--film-ink) 22%);
+    }
+    .hone-ruler__slider:hover .ui-ruler__track > svg {
+      stroke: var(--film-ink);
+    }
+  }
+  .hone-ruler__go:active {
+    --go: color-mix(in oklab, var(--film-key), var(--film-ink) 38%);
   }
   /* The strip is this one's, `Ruler` lies in it. */
   .hone-ruler__slider {
     --before: 26px;
+    --after: 26px;
+    --focus: var(--film-ink);
     position: relative;
     flex: 1;
     min-inline-size: 0;
+  }
+  /* Half the flag stands inside the long cut its page ends in. */
+  .hone-ruler--bleed .hone-ruler__slider {
+    --after: max(26px, var(--pad-r, 0px) + 6px);
   }
   /* At rest the flag never stands in the 24 px that belong to the phone. */
   .hone-ruler__go + .hone-ruler__slider {
@@ -58,7 +80,7 @@
   }
   .hone-ruler__slider .ui-ruler__strip {
     margin: 0;
-    padding-inline: var(--before) 26px;
+    padding-inline: var(--before) var(--after);
     background: none;
     color: inherit;
     transform: none;
@@ -72,7 +94,7 @@
   /* The marks and names, over the same length as the track. */
   .hone-ruler__over {
     position: absolute;
-    inset: 0 26px 0 var(--before);
+    inset: 0 var(--after) 0 var(--before);
     pointer-events: none;
   }
   .hone-ruler__go > :not([data-line]) {

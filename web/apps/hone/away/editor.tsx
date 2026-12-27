@@ -1,5 +1,30 @@
-import { useState } from "react";
-import { Button, ConfirmDialog, toast } from "../../../../packages/ui/src";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Eye,
+  ListPlus,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Replace,
+  RotateCcw,
+  SkipForward,
+  Timer,
+  Trash2,
+  Weight,
+  X,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
+import {
+  Button,
+  ConfirmDialog,
+  Group,
+  ListRow,
+  RowList,
+  toast,
+} from "../../../../packages/ui/src";
 import { recordWorkout } from "../../../../src/training/away/actions";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import {
@@ -70,6 +95,7 @@ export function Editor(props: Props) {
   const [edits, write] = useState<Changes>({});
   const [dialog, show] = useState<Dialog>();
   const [modified, mark] = useState(false);
+  const [picked, pick] = useState<ExerciseId>();
   const unit = state.unit ?? DEFAULT_LOAD_UNIT;
   const sheet = (active && activeSheet(active)) ?? routine;
   const total = setCount(sheet);
@@ -158,6 +184,32 @@ export function Editor(props: Props) {
   async function act(action: Action) {
     if (await apply(action)) close();
   }
+  const open = line ? line.sets.findIndex((s) => !s.order) : -1;
+  // The only set of an exercise stays, and the workout comes back to it at the end.
+  const later =
+    line &&
+    [...sheet.lines.slice(at + 1), ...sheet.lines.slice(0, at)].find((l) =>
+      l.sets.some((s) => !s.order),
+    );
+  const only = line?.sets.length === 1;
+  async function skip() {
+    if (!line) return;
+    if (!only) return act({ move: "remove-set", exercise: line.id, set: open });
+    pick(later?.id);
+    close();
+  }
+  const row = (
+    name: string,
+    sign: ReactNode,
+    go: () => void,
+    disabled = false,
+  ) => (
+    <ListRow
+      name={name}
+      lead={sign}
+      open={<button type="button" disabled={disabled} onClick={go} />}
+    />
+  );
   const units = (
     <Segmented label="Load unit" hideLabel>
       {(["kg", "lb"] as const).map((u) => (
@@ -180,7 +232,7 @@ export function Editor(props: Props) {
       {active ? (
         <RunningWorkout
           {...{ active, sheet, unit, edits, write, apply, busy }}
-          {...{ now, receivedAt, browse }}
+          {...{ now, receivedAt, browse, picked, pick }}
           log={state.log}
           back={() => void leave()}
           openSet={(id, set) => show({ move: "set", id, set })}
@@ -226,109 +278,127 @@ export function Editor(props: Props) {
         >
           <div className="hone-workout__form hone-workout__more">
             {line && id && (
-              <fieldset>
-                <legend className="sr-only">Exercise</legend>
-                <Button
-                  disabled={off || paused || line.sets.length >= limits.sets}
-                  onClick={() => void act({ move: "add-set", exercise: id })}
-                >
-                  Add set
-                </Button>
-                <Button
-                  disabled={off || paused}
-                  onClick={() => show({ move: "options", id })}
-                >
-                  Rest, notes and supersets
-                </Button>
-                <Button onClick={() => show({ move: "guide", id })}>
-                  View exercise
-                </Button>
-                <Button
-                  disabled={off || paused || at === 0}
-                  onClick={() => void act({ move: "earlier", exercise: id })}
-                >
-                  Move up
-                </Button>
-                <Button
-                  disabled={off || paused || at === sheet.lines.length - 1}
-                  onClick={() => void act({ move: "later", exercise: id })}
-                >
-                  Move down
-                </Button>
-                <Button
-                  disabled={off || paused || line.sets.some((s) => !!s.order)}
-                  onClick={() => show({ move: "replace", id })}
-                >
-                  Replace exercise
-                </Button>
-                <Button
-                  disabled={off || paused}
-                  onClick={() => show({ move: "remove", id })}
-                >
-                  Remove exercise
-                </Button>
-              </fieldset>
+              <RowList label="Exercise" cells={{ lead: true }}>
+                {row(
+                  "Skip set",
+                  <SkipForward aria-hidden />,
+                  () => void skip(),
+                  off || paused || open < 0 || (only && !later),
+                )}
+                {row(
+                  "Add set",
+                  <Plus aria-hidden />,
+                  () => void act({ move: "add-set", exercise: id }),
+                  off || paused || line.sets.length >= limits.sets,
+                )}
+                {row(
+                  "Rest, notes and supersets",
+                  <Timer aria-hidden />,
+                  () => show({ move: "options", id }),
+                  off || paused,
+                )}
+                {row("View exercise", <Eye aria-hidden />, () =>
+                  show({ move: "guide", id }),
+                )}
+                {row(
+                  "Replace exercise",
+                  <Replace aria-hidden />,
+                  () => show({ move: "replace", id }),
+                  off || paused || line.sets.some((s) => !!s.order),
+                )}
+                {row(
+                  "Move up",
+                  <ArrowUp aria-hidden />,
+                  () => void act({ move: "earlier", exercise: id }),
+                  off || paused || at === 0,
+                )}
+                {row(
+                  "Move down",
+                  <ArrowDown aria-hidden />,
+                  () => void act({ move: "later", exercise: id }),
+                  off || paused || at === sheet.lines.length - 1,
+                )}
+              </RowList>
             )}
-            <fieldset>
-              <legend className="sr-only">Workout</legend>
-              <Button
-                disabled={off}
-                onClick={() => void act({ move: paused ? "resume" : "pause" })}
-              >
-                {paused ? "Resume workout" : "Pause workout"}
-              </Button>
-              <Button
-                disabled={off || !checked || !pending}
-                onClick={() => {
-                  if (checked < total) show("finish");
-                  else {
-                    close();
-                    void finish();
-                  }
-                }}
-              >
-                Finish workout
-              </Button>
-              <Button
-                disabled={
-                  off || paused || sheet.lines.length >= limits.exercises
-                }
-                onClick={() => show("pick")}
-              >
-                Add exercise
-              </Button>
-              <Button disabled={off || paused} onClick={() => show("name")}>
-                Workout details
-              </Button>
-              {dirty && (
-                <Button disabled={busy} onClick={() => write({})}>
-                  Reset values
-                </Button>
-              )}
-              <Button
-                variant="quiet"
-                disabled={off}
-                onClick={() => show("stop")}
-              >
-                Discard workout
-              </Button>
-            </fieldset>
-            {units}
+            <Group name="Workout">
+              <RowList label="Workout" cells={{ lead: true, action: true }}>
+                {row(
+                  paused ? "Resume workout" : "Pause workout",
+                  paused ? <Play aria-hidden /> : <Pause aria-hidden />,
+                  () => void act({ move: paused ? "resume" : "pause" }),
+                  off,
+                )}
+                {row(
+                  "Finish workout",
+                  <Check aria-hidden />,
+                  () => {
+                    if (checked < total) show("finish");
+                    else {
+                      close();
+                      void finish();
+                    }
+                  },
+                  off || !checked || !pending,
+                )}
+                {row(
+                  "Add exercise",
+                  <ListPlus aria-hidden />,
+                  () => show("pick"),
+                  off || paused || sheet.lines.length >= limits.exercises,
+                )}
+                {row(
+                  "Workout details",
+                  <Pencil aria-hidden />,
+                  () => show("name"),
+                  off || paused,
+                )}
+                {dirty &&
+                  row(
+                    "Reset values",
+                    <RotateCcw aria-hidden />,
+                    () => write({}),
+                    busy,
+                  )}
+                <ListRow
+                  name="Weights in"
+                  lead={<Weight aria-hidden />}
+                  action={units}
+                />
+              </RowList>
+            </Group>
+            <div className="hone-workout__losses">
+              <RowList label="Remove" cells={{ lead: true }}>
+                {line &&
+                  id &&
+                  row(
+                    "Remove exercise",
+                    <X aria-hidden />,
+                    () => show({ move: "remove", id }),
+                    off || paused,
+                  )}
+                {row(
+                  "Discard workout",
+                  <Trash2 aria-hidden />,
+                  () => show("stop"),
+                  off,
+                )}
+              </RowList>
+            </div>
             <p className="hone-workout__safety">{safety}</p>
           </div>
         </Task>
       )}
       {dialog === "name" && <WorkoutName {...form} />}
-      {dialog === "pick" && <PickExercise {...form} />}
+      {dialog === "pick" && <PickExercise role={props.role} {...form} />}
       {typeof dialog === "object" &&
         line &&
         (dialog.move === "set" ||
         dialog.move === "more" ? null : dialog.move === "options" ? (
           <SetupLine {...form} line={line} />
         ) : dialog.move === "guide" ? (
-          <ViewExercise id={line.id} close={close} />
+          <ViewExercise id={line.id} role={props.role} close={close} />
         ) : dialog.move === "replace" ? (
-          <PickExercise {...form} replace={line.id} />
+          <PickExercise role={props.role} {...form} replace={line.id} />
         ) : (
           <ConfirmDialog
             title="Remove exercise?"

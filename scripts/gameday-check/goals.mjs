@@ -75,10 +75,6 @@ export async function run(h, size) {
     await goals("Blue Team").fill("3");
     await goals("Wolves").fill("2");
     await wrap(t).getByRole("button", { name: "Save score" }).click();
-    await t.page
-      .getByRole("dialog", { name: "Save 3–2?" })
-      .getByRole("button", { name: "Save score" })
-      .click();
     await rows(t).waitFor();
     assert.equal(await rows(t).getByRole("listitem").count(), 3);
     await noOverflow(t, "goals to name");

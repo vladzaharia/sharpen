@@ -71,11 +71,9 @@ export function Exercises(room: Browse) {
             <span>Front</span>
             <span>Back</span>
           </div>
-          <Poster
-            lede="Press a muscle"
-            lines={linesOf(muscle ?? "Any muscle")}
-            cap={0.12}
-          />
+          <div className="hone-workouts__muscle">
+            <Poster lines={[muscle ?? "Any muscle"]} />
+          </div>
           <Chips
             label="Muscle"
             single

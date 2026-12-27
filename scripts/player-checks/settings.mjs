@@ -811,7 +811,7 @@ export default async function ({ browser, origin, output }) {
     .waitFor({ state: "attached" });
   assert.equal(state.actions.at(-1).reminders, "gameday");
   await toPanel(page, origin, "sub-requests");
-  await pick(page, "Sub requests", "My teams");
+  await pick(page, "Sub requests", "Your teams");
   await page
     .getByText(asSaid("Sub requests: my teams."))
     .waitFor({ state: "attached" });
