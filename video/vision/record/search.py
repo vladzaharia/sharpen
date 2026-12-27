@@ -118,24 +118,21 @@ def _speaks(
     two, own = np.nan_to_num(at[:, 2], nan=-4.0), np.nan_to_num(at[:, 3], nan=-3.5)
     best = np.full(moments, -9.0)
     np.maximum.at(best, t, two)
-    features = np.stack(
-        [
-            np.ones(len(t)),
-            two / 3,
-            (two / 3) ** 2 * np.sign(two),
-            own / 3,
-            (own / 3) ** 2 * np.sign(own),
-            np.isnan(at[:, 2]) * 1.0,
-            np.isnan(at[:, 3]) * 1.0,
-            np.log(again + 0.003) + 5.8,
-            still,
-            np.exp(-near / 3.0),
-            (near > 12) * 1.0,
-            two / 3 * np.exp(-near / 3.0),
-            (two - best[t]) / 3,
-        ],
-        1,
-    )
+    close = np.exp(-near / 3.0)
+    features = np.empty((len(t), 13))  # Filled one by one: a copy of the whole is 450 MB.
+    features[:, 0] = 1.0
+    features[:, 1] = two / 3
+    features[:, 2] = (two / 3) ** 2 * np.sign(two)
+    features[:, 3] = own / 3
+    features[:, 4] = (own / 3) ** 2 * np.sign(own)
+    features[:, 5] = np.isnan(at[:, 2])
+    features[:, 6] = np.isnan(at[:, 3])
+    features[:, 7] = np.log(again + 0.003) + 5.8
+    features[:, 8] = still
+    features[:, 9] = close
+    features[:, 10] = near > 12
+    features[:, 11] = two / 3 * close
+    features[:, 12] = (two - best[t]) / 3
     return t, at, n, features
 
 
