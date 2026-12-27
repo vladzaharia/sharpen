@@ -84,6 +84,8 @@ class GameRecord:
     """Times are film time in seconds. The answer is that of the nearest moment."""
 
     def __init__(self, head: Head, parts: Loaded) -> None:
+        if any(name in PARTS and PARTS[name].drawing for name in parts):
+            raise ValueError("Only a drawing opens this part")
         check_head(head)
         check_parts(parts, head)
         self._end = head["parts"]["places"]["files"] * MINUTE
@@ -183,8 +185,6 @@ class GameRecord:
 
 def open_record(head: Head, parts: Loaded) -> GameRecord:
     """Throws a ValueError on anything out of form, and on a part only a drawing opens."""
-    if any(name in PARTS and PARTS[name].drawing for name in parts):
-        raise ValueError("Only a drawing opens this part")
     return GameRecord(head, parts)
 
 

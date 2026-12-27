@@ -5,8 +5,8 @@
 // planted reads are caught and clean ones are left alone.
 //
 // A body in a record is for drawing only, so outside those folders nothing but
-// the page's reader, stance.ts, names its rows, and nothing in src/ takes
-// anything from that reader.
+// the page's reader, stance.ts, names its rows, nothing takes _summed, which
+// adds up their steps, and nothing in src/ takes anything from that reader.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -15,7 +15,7 @@ const HOMES = ["video/vision/record/", "src/team/coaching/record/"];
 const NEAR = /^(src\/team\/coaching|web\/apps\/hone|video)\//;
 
 const READER = "web/apps/hone/replay/world/stance.ts";
-const ROWS = /\b(BodyFile|BodyRow)\b/;
+const ROWS = /\b(BodyFile|BodyRow|_summed)\b/;
 const DRAWING = [
   /(\bfrom|\bimport\s*\(?|\brequire\s*\()\s*["'`][^"'`\n]*\/stance(\.[jt]s)?["'`]/,
   /\busualStance\b/,
@@ -140,6 +140,8 @@ const PLANTED_BODIES = [
   ],
   ["web/apps/hone/replay/world/load.ts", "const file = files[0] as BodyFile;"],
   ["video/vision/tally.py", "from .record.body import BodyRow"],
+  ["video/vision/tally.py", "from .record.body import (\n    _summed,\n)"],
+  ["video/vision/film.py", "values = body._summed(row[name], limits)"],
   [
     "src/team/coaching/replays.ts",
     'import { openBodies } from "../../../web/apps/hone/replay/world/stance";',

@@ -1,4 +1,4 @@
-"""Bodies in a game's record: the good file passes, the forty broken ones do not."""
+"""Bodies in a game's record: the good file passes, the broken ones do not."""
 
 import base64
 import json
@@ -9,7 +9,7 @@ from unittest import mock
 import record_made_up_body
 from vision.record import body
 from vision.record.form import PARTS, check_head, check_parts, pack, unpack
-from vision.record.judge import open_record
+from vision.record.judge import GameRecord, open_record
 
 FOLDER = record_made_up_body.FOLDER
 
@@ -34,9 +34,21 @@ class BodyTest(unittest.TestCase):
         self.beside(self.good)
         self.assertEqual([row["id"] for row in self.good["rows"]], [1, 2, 5, 7])
 
-    def test_forty_broken_files_are_refused(self):
+    def test_a_mark_may_stand_still_with_nothing_claimed(self):
+        value = json.loads(json.dumps(self.good))
+        row = value["rows"][0]
+        # The right skate and the head, at the second moment.
+        for mark, lists in ((14, row["skates"][:2]), (16, row["head"])):
+            self.assertNotEqual(row["how"][mark][1], "-")
+            for one in lists:
+                one[2] += one[1]
+                one[1] = 0
+            row["sure"][mark] = row["sure"][mark][0] + "0" + row["sure"][mark][2:]
+        self.beside(unpack("body", pack(value), self.head))
+
+    def test_the_broken_files_are_refused(self):
         cases = self.fixture["bad"]
-        self.assertEqual(len({case["name"] for case in cases}), 40)
+        self.assertEqual(len({case["name"] for case in cases}), 42)
         for case in cases:
             with self.subTest(case["name"]):
                 data = base64.b64decode(case["gz"])
@@ -69,8 +81,9 @@ class BodyTest(unittest.TestCase):
                 check_head(head)
 
     def test_only_a_drawing_opens_bodies(self):
-        with self.assertRaisesRegex(ValueError, "drawing"):
-            open_record(self.head, self.others | {"body": {0: self.good}})
+        for opener in (open_record, GameRecord):
+            with self.subTest(opener.__name__), self.assertRaisesRegex(ValueError, "drawing"):
+                opener(self.head, self.others | {"body": {0: self.good}})
         self.assertTrue(PARTS["body"].drawing)
         self.assertEqual([name for name, part in PARTS.items() if part.drawing], ["body"])
         open_record(self.head, {"places": self.others["places"]})

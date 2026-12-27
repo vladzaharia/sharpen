@@ -53,8 +53,29 @@ describe("bodies in a record", () => {
     expect(file.rows.map((row) => row.id)).toEqual([1, 2, 5, 7]);
   });
 
-  it("has forty broken files", () => {
-    expect(new Set(fixture.bad.map((one) => one.name)).size).toBe(40);
+  it("lets a mark stand still with nothing claimed", async () => {
+    const value = await good();
+    const row = value.rows[0] as BodyFile["rows"][number];
+    // The right skate and the head, at the second moment.
+    for (const [mark, lists] of [
+      [14, row.skates.slice(0, 2)],
+      [16, row.head],
+    ] as const) {
+      const how = row.how[mark] as string;
+      const sure = row.sure[mark] as string;
+      expect(how[1]).not.toBe("-");
+      for (const one of lists) {
+        one[2] = (one[2] as number) + (one[1] as number);
+        one[1] = 0;
+      }
+      row.sure[mark] = `${sure[0]}0${sure.slice(2)}`;
+    }
+    const file = await unpackPart("body", await packed(value), head);
+    await expect(beside(file)).resolves.toBeDefined();
+  });
+
+  it("has the broken files", () => {
+    expect(new Set(fixture.bad.map((one) => one.name)).size).toBe(42);
   });
 
   it.each(fixture.bad)("refuses $name", async (one) => {

@@ -109,10 +109,11 @@ const BONES: Bone[] = [
   [10, 2, 1.3, 1.75], // The trunk bends.
   [11, 3, 1.3, 1.75],
 ];
-const STICK_BONES: Bone[] = [
-  [0, 1, 4.1, 4.9],
+// One of the usual sticks, the same through a row, and its blade.
+const STICK_BONES = Object.values(STICKS).map((length): Bone[] => [
+  [0, 1, length - SLACK, length + SLACK],
   [1, 2, 0.8, 1.1],
-];
+]);
 
 // In steps: how far to a side of the place, then from and to above the ice.
 type Limits = readonly (readonly [number, number])[];
@@ -212,7 +213,10 @@ function goodRow(row: Record<string, unknown>): boolean {
     if ((gone || stick === null) && !away) return false;
   }
 
-  // "-" exactly where nothing was added and nothing is claimed.
+  // A path on which nothing was seen has no row.
+  if (/^-+$/.test(how[0] ?? "")) return false;
+
+  // At "-" nothing is added and nothing is claimed.
   const marks = [
     ...Array.from({ length: 14 }, (_, i) => steps.slice(3 * i, 3 * i + 3)),
     skates.slice(0, 2),
@@ -224,19 +228,23 @@ function goodRow(row: Record<string, unknown>): boolean {
     ),
   ];
   const told = marks.every((of, mark) => {
-    for (let i = 0; i < size; i++) {
-      const empty = sure[mark]?.[i] === "0" && of.every((one) => one[i] === 0);
-      if (is(mark, i) !== empty) return false;
-    }
+    for (let i = 0; i < size; i++)
+      if (
+        is(mark, i) &&
+        (sure[mark]?.[i] !== "0" || of.some((one) => one[i] !== 0))
+      )
+        return false;
     return true;
   });
   if (!told) return false;
 
-  for (let i = 0; i < size; i++) {
-    if (!is(0, i) && !long(body, i, BONES)) return false;
-    if (!is(17, i) && !long(held, i, STICK_BONES)) return false;
-  }
-  return true;
+  const moments = Array.from({ length: size }, (_, i) => i);
+  return (
+    moments.every((i) => is(0, i) || long(body, i, BONES)) &&
+    STICK_BONES.some((bones) =>
+      moments.every((i) => is(17, i) || long(held, i, bones)),
+    )
+  );
 }
 
 /**

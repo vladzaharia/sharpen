@@ -95,7 +95,8 @@ _BONES = (
     (10, 2, 1.3, 1.75),  # The trunk bends.
     (11, 3, 1.3, 1.75),
 )
-_STICK_BONES = ((0, 1, 4.1, 4.9), (1, 2, 0.8, 1.1))
+# One of the usual sticks, the same through a row, and its blade.
+_STICK_BONES = tuple(((0, 1, n - SLACK, n + SLACK), (1, 2, 0.8, 1.1)) for n in STICKS.values())
 
 # In steps: how far to a side of the place, then from and to above the ice.
 _BODY = ((-140, 140), (-140, 140), (-6, 160))
@@ -173,8 +174,11 @@ def _row(row: Mapping[str, Any]) -> bool:
             return False
         if stick is None and False in away:
             return False
+    # A path on which nothing was seen has no row.
+    if set(how[0]) == {"-"}:
+        return False
 
-    # "-" exactly where nothing was added and nothing is claimed.
+    # At "-" nothing is added and nothing is claimed.
     steps = row["body"]
     marks = [
         *(steps[i : i + 3] for i in range(0, 42, 3)),
@@ -185,12 +189,12 @@ def _row(row: Mapping[str, Any]) -> bool:
     ]
     for mark, lists in enumerate(marks):
         for i in range(size):
-            empty = sure[mark][i] == "0" and not any(one[i] for one in lists)
-            if (how[mark][i] == "-") != empty:
+            if how[mark][i] == "-" and (sure[mark][i] != "0" or any(one[i] for one in lists)):
                 return False
 
-    return all(how[0][i] == "-" or _long(body, i, _BONES) for i in range(size)) and all(
-        how[17][i] == "-" or _long(held, i, _STICK_BONES) for i in range(size)
+    return all(how[0][i] == "-" or _long(body, i, _BONES) for i in range(size)) and any(
+        all(how[17][i] == "-" or _long(held, i, bones) for i in range(size))
+        for bones in _STICK_BONES
     )
 
 
