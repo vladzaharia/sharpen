@@ -211,10 +211,9 @@ export function GamesPage() {
     (segment === "upcoming" && !opened
       ? me.data?.nextGame?.teamColor
       : undefined);
+  // Results and Leaders wait on slate at least, so the page never starts black.
   const early =
-    expected || (own && (leaders ? opened : results && !opened))
-      ? teamField(expected)
-      : undefined;
+    expected || results || leaders ? teamField(expected) : undefined;
   // Every view stands on its team's color, and one without games on steel.
   const lost = useFailedPaint();
   const unread = failed && !waiting && (leaders || !(shown || data));
