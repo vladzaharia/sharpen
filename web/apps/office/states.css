@@ -65,6 +65,30 @@
   .office-states__row:nth-child(3n + 1) i:first-child {
     inline-size: 42%;
   }
+  /* A part that failed, one form everywhere: the width of its place, its act at the end. */
+  .office-states__strip .failure {
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 0;
+  }
+  .office-states__strip .failure::before {
+    content: none;
+  }
+  .office-states__strip .failure__line {
+    min-block-size: 48px;
+    margin-block: 0 12px;
+    padding: 6px 8px 6px 14px;
+    border-block-start: 0;
+    border-inline-start: 3px solid var(--edge);
+    transform: none;
+  }
+  .office-states__strip .failure__line > p {
+    flex: 1 1 12rem;
+  }
+  .office-states__strip .failure .button {
+    margin-inline: auto 0;
+    background: var(--raised);
+    text-decoration: none;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .office-states__row i {
       animation: office-states__rows 1.6s ease-in-out infinite alternate;

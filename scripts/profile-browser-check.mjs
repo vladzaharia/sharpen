@@ -3357,7 +3357,7 @@ try {
       await page
         .getByText(
           asSaid(
-            "The league site doesn’t allow reading game pages. Upload the schedule instead.",
+            "The league site doesn’t allow reading game pages.",
             true,
           ),
         )

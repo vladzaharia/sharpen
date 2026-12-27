@@ -183,6 +183,13 @@ function League({ data }: { data: LeagueRead }) {
   );
 }
 
+/** The way out that the first strip says is not said again by the next. */
+const saidOnce = (text: string, first = "") =>
+  first.includes(UPLOAD_INSTEAD)
+    ? text.replace(` ${UPLOAD_INSTEAD}`, "")
+    : text;
+const UPLOAD_INSTEAD = "Upload the schedule instead.";
+
 function Teams({
   data,
   sync,
@@ -252,7 +259,9 @@ function Teams({
           role="status"
         >
           <TriangleAlert size={18} aria-hidden />
-          <b>{notice.text}</b>
+          <b>
+            {i ? saidOnce(notice.text, data.notices[0]?.text) : notice.text}
+          </b>
           {i === 0 && upload.able && (
             <Button onClick={() => upload.open("")}>Add from a file</Button>
           )}
