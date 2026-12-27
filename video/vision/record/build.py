@@ -56,7 +56,7 @@ Reads = dict[int, list[tuple[float, int, float]]]
 # Seconds kept for the shifts, for each second of film: a drawn game of 75 minutes takes
 # 84 s on a quiet, fast processor, and the film's may be half as fast.
 _SHIFTS = 0.04
-# The same for the attacks, pressure and races.
+# The same for the attacks and pressure.
 _PRESS = 0.01
 
 

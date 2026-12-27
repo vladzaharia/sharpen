@@ -246,7 +246,10 @@ function shiftsIn(
   );
 }
 
-/** A play about one player only to who may see their figures. In the team's plays everybody else has no name. */
+/**
+ * A play about one player only to who may see their figures. In the team's plays everybody else has no name.
+ * `from` and `to` are where to watch it. They are no measure: an attack's length is not to be shown or counted.
+ */
 function playsFor(all: Worn | undefined, plays: Play[]) {
   return plays.flatMap((play) => {
     const his = (path: number) => {

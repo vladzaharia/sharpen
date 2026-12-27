@@ -1,9 +1,10 @@
-"""Attacks, pressure on the puck's carrier and races for a loose puck, by rule.
+"""Attacks and pressure on the puck's carrier, by rule.
 
 Read off what the record holds: everybody's places, the puck where it was seen, who could
 have it there, and the clock. Only in play by the clock. A moment in which the puck was not
 seen says nothing, so most of what happens is not told, and one battle can stand here in
-several pieces: these are examples to look at, never counts. An attack's `ended`: 0 the
+several pieces: these are examples to look at, never counts. One attack here may be two
+with an unseen turnover between, so its length says nothing. An attack's `ended`: 0 the
 other side got the puck, 1 its own side had it out of the zone. `held` is the mean chance,
 of 100, that who is said to have had the puck had it.
 """
@@ -26,13 +27,7 @@ HAS = 50  # From this chance on, of 100, somebody has the puck.
 NEAR = 8.0  # An opponent this close presses.
 PRESSED = 3  # Moments of it.
 SOON = 2 * RATE  # What follows later than this is not tied to what was before.
-LOOSE = 6.0  # Nobody this close: the puck is loose.
-FREE = 3  # Moments it is seen loose before there is a race.
-SPAN = 9  # From the first seen loose to the hold, at least.
-TAKEN = 8  # From the last of them to the first hold: longer, and another may have touched it.
-RACE = 25.0  # The other side's nearest has to be this close to the man who got it.
-SLOW = 1.5  # Feet a moment at most: a faster puck is on its way to somebody.
-KEPT = 4  # Times he is seen with it within a second: else it only went by him.
+APART = 8  # Moments between two sightings of it, at most.
 MARKS = 2  # Holds before the puck is a side's.
 # The clock sees them line up, not the whistle before it. As the tally: what is this
 # shortly before a line-up or a period's end may be dead play, and tells nothing.
@@ -45,7 +40,7 @@ class Ice(NamedTuple):
     """The game moment by moment."""
 
     sides: dict[int, str]  # The paths of skaters whose side is known.
-    x: dict[int, Floats]  # Of everybody who may play the puck. Feet; NaN: not there.
+    x: dict[int, Floats]  # Theirs. Feet; NaN: not there.
     y: dict[int, Floats]
     puck: Floats  # moments by 2; NaN where not seen.
     who: list[tuple[int, int] | None]  # Path and chance, of 100, whoever it is.
@@ -77,17 +72,14 @@ def read(
     xs: dict[int, Floats] = {}
     ys: dict[int, Floats] = {}
     for id, kind, sure, side, _, first, last in paths:
-        what = counts_as(kind, sure)
-        if what in ("official", "other"):
+        if not side or counts_as(kind, sure) != "skater":
             continue
         x, y = np.full(moments, np.nan), np.full(moments, np.nan)
         for m in range(first, min(last + 1, moments)):
             spot = record.judge(id, m / RATE, "other")
             if spot:
                 x[m], y[m] = spot.x, spot.y
-        xs[id], ys[id] = x, y
-        if side and what == "skater":
-            sides[id] = side
+        sides[id], xs[id], ys[id] = side, x, y
     seen = np.full((moments, 2), np.nan)
     who: list[tuple[int, int] | None] = [None] * moments
     for n, minute in enumerate(puck):
@@ -140,27 +132,21 @@ def _play(
     }
 
 
-def _had(ice: Ice, m: int) -> tuple[int, int] | None:
-    """Who has the puck, whoever he is, and the chance of it."""
-    held = ice.who[m]
-    return held if held and held[1] >= HAS and np.isfinite(ice.puck[m, 0]) else None
-
-
 def _holds(ice: Ice) -> list[tuple[int, int, int]]:
     """Moment, path and chance wherever a skater of a known side has the puck."""
     out = []
-    for m in np.flatnonzero(ice.live):
-        held = _had(ice, m)
-        if held and held[0] in ice.sides:
+    for m in np.flatnonzero(ice.live & np.isfinite(ice.puck[:, 0])):
+        held = ice.who[m]
+        if held and held[1] >= HAS and held[0] in ice.sides:
             out.append((int(m), *held))
     return out
 
 
-def _nearest(ice: Ice, m: int, x: float, y: float, side: str | None = None) -> tuple[float, int]:
-    """Feet to the nearest of all, or to the nearest skater of a side."""
+def _nearest(ice: Ice, m: int, x: float, y: float, side: str) -> tuple[float, int]:
+    """Feet to the nearest skater of a side."""
     best = (float("inf"), 0)
     for id in ice.here[m]:
-        if side and ice.sides.get(id) != side:
+        if ice.sides[id] != side:
             continue
         far = float(np.hypot(ice.x[id][m] - x, ice.y[id][m] - y))
         if far < best[0]:
@@ -191,7 +177,7 @@ def _pressure(ice: Ice) -> list[Play]:
         if far > NEAR or _drawn(ice, m) or _net_between(ice, id, him, m):
             continue
         last = runs[-1][-1] if runs else None
-        if not last or last[1] != id or m - last[0] > TAKEN:
+        if not last or last[1] != id or m - last[0] > APART:
             runs.append([])
         runs[-1].append((m, id, far, him, chance))
     out = []
@@ -204,46 +190,6 @@ def _pressure(ice: Ice) -> list[Play]:
         who = {"carrier": id, "presser": near[3]}
         out.append(_play("pressure", run[0][0], run[-1][0], ice.sides[id], who, values, ice))
     return out
-
-
-def _races(ice: Ice) -> list[Play]:
-    out = []
-    free: list[int] = []
-    for m in range(len(ice.live)):
-        if not ice.live[m] or _drawn(ice, m):
-            free = []
-            continue
-        x, y = ice.puck[m]
-        if not np.isfinite(x):
-            continue
-        held = _had(ice, m)
-        if not held and _nearest(ice, m, x, y)[0] > LOOSE:
-            if free and m - free[-1] > TAKEN:
-                free = []
-            free.append(m)
-            continue
-        if held and held[0] in ice.sides and _loose(ice, free, m) and _kept(ice, held[0], m):
-            side = ice.sides[held[0]]
-            spot = ice.x[held[0]][m], ice.y[held[0]][m]
-            far, _ = _nearest(ice, m, *spot, OTHER[side])
-            if far <= RACE:
-                values = {"gap_ft": round(10 * far), "held": held[1]}
-                out.append(_play("race", free[0], m, side, {"first": held[0]}, values, ice))
-        free = []
-    return out
-
-
-def _loose(ice: Ice, free: list[int], m: int) -> bool:
-    """Nobody's for long enough before m, and not a pass on its way."""
-    if len(free) < FREE or m - free[-1] > TAKEN or m - free[0] < SPAN:
-        return False
-    gone = float(np.hypot(*(ice.puck[free[-1]] - ice.puck[free[0]])))
-    return gone <= SLOW * (free[-1] - free[0])
-
-
-def _kept(ice: Ice, id: int, m: int) -> bool:
-    soon = (_had(ice, k) for k in range(m, min(m + RATE + 1, len(ice.live))))
-    return sum(held is not None and held[0] == id for held in soon) >= KEPT
 
 
 def _attacked(ice: Ice, m: int, way: int) -> bool:
@@ -313,6 +259,4 @@ def _attacks(ice: Ice) -> list[Play]:
 
 
 def press(ice: Ice) -> list[Play]:
-    return sorted(
-        _attacks(ice) + _pressure(ice) + _races(ice), key=lambda p: (p["from"], p["kind"])
-    )
+    return sorted(_attacks(ice) + _pressure(ice), key=lambda p: (p["from"], p["kind"]))

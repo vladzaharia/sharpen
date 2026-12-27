@@ -278,7 +278,6 @@ PLAYS: Mapping[str, Names] = {
     ),
     "attack": Names(None, (), ("ended", "held")),
     "pressure": Names(None, ("carrier", "presser"), ("gap_ft", "held")),
-    "race": Names(None, ("first",), ("gap_ft", "held")),
 }
 
 _REFUSED = "Not a game record"

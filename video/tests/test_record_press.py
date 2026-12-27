@@ -1,4 +1,4 @@
-"""Attacks, pressure and races on drawn moments, each answer known. No film."""
+"""Attacks and pressure on drawn moments, each answer known. No film."""
 
 from __future__ import annotations
 
@@ -15,11 +15,12 @@ NETS = ((11.0, 42.5), (189.0, 42.5))
 
 
 def ice(people: dict, puck: list, live: tuple[int, int] = (0, SIZE)) -> Ice:
-    """Everybody stands still. people: path to (side or None, x, y). A goalie has no side here.
+    """Everybody stands still. people: path to (side, x, y).
 
     puck: (first moment, moment after the last, x, y, the path that has it). Side a attacks to
     the right.
     """
+    sides = {i: side for i, (side, _, _) in people.items()}
     xs = {i: np.full(SIZE, float(x)) for i, (_, x, _) in people.items()}
     ys = {i: np.full(SIZE, float(y)) for i, (_, _, y) in people.items()}
     seen, who = np.full((SIZE, 2), np.nan), [None] * SIZE
@@ -30,7 +31,6 @@ def ice(people: dict, puck: list, live: tuple[int, int] = (0, SIZE)) -> Ice:
     on = np.zeros(SIZE, bool)
     on[live[0] : live[1]] = True
     ways = {"a": [1] * SIZE, "b": [-1] * SIZE}
-    sides = {i: side for i, (side, _, _) in people.items() if side}
     return Ice(sides, xs, ys, seen, who, on, ways, (75.0, 125.0), NETS, present(xs, SIZE))
 
 
@@ -67,9 +67,9 @@ class AttackTests(unittest.TestCase):
         self.assertEqual((attack["from"], attack["to"]), (60, 69))
 
     def test_goes_on_after_a_save(self) -> None:
-        people = {1: ("a", 160, 40), 9: (None, 186, 42)}
+        # Path 9 is the goalie: no skater, so his places are not read.
         puck = [(30, 40, 160, 40, 1), (43, 47, 186, 42, 9), (50, 60, 160, 40, 1)]
-        [attack] = kinds(press(ice(people, puck)), "attack")
+        [attack] = press(ice({1: ("a", 160, 40)}, puck))
         self.assertEqual((attack["from"], attack["to"]), (30, 59))
 
     def test_out_of_the_zone_with_its_own_side(self) -> None:
@@ -111,50 +111,12 @@ class PressureTests(unittest.TestCase):
         self.assertEqual(press(drawn), [])
 
 
-class RaceTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.people = {1: ("a", 100, 40), 2: ("b", 110, 40)}
-        self.puck = [(30, 42, 90, 40, None), (44, 50, 100, 40, 1)]
-
-    def test_from_a_loose_puck_to_the_first_who_has_it(self) -> None:
-        [race] = press(ice(self.people, self.puck))
-        self.assertEqual((race["kind"], race["from"], race["to"]), ("race", 30, 44))
-        self.assertEqual((race["who"], race["side"]), ({"first": 1}, "a"))
-        self.assertEqual(race["values"], {"gap_ft": 100, "held": 90})
-        # Seen loose too briefly: another may have had it in between.
-        self.assertEqual(press(ice(self.people, [(40, 42, 90, 40, None), self.puck[1]])), [])
-
-    def test_a_puck_somebody_else_has_is_not_loose(self) -> None:
-        # A goalie, or a skater whose side is not known, and his defenseman after him.
-        people = {**self.people, 9: (None, 90, 41)}
-        for holder in (9, None):
-            puck = [(30, 42, 90, 40, holder), self.puck[1]]
-            self.assertEqual(press(ice(people, puck)), [])
-
-    def test_a_goalie_who_gets_there_is_not_told(self) -> None:
-        people = {**self.people, 9: (None, 100, 41)}
-        self.assertEqual(press(ice(people, [self.puck[0], (44, 50, 100, 41, 9)])), [])
-
-    def test_a_puck_that_goes_by_him_is_not_his(self) -> None:
-        puck = [self.puck[0], (44, 46, 100, 40, 1), (46, 56, 125, 40, None)]
-        self.assertEqual(press(ice(self.people, puck)), [])
-
-    def test_nobody_races_for_a_pass(self) -> None:
-        way = [(m, m + 1, 45 + 4 * (m - 26), 40, None) for m in range(26, 38)]
-        puck = [(20, 26, 40, 40, 3), *way, (39, 48, 100, 40, 1)]
-        people = {3: ("a", 38, 40), **self.people}
-        self.assertEqual(kinds(press(ice(people, puck)), "race"), [])
-
-    def test_a_faceoff_is_none(self) -> None:
-        self.assertEqual(press(ice(self.people, self.puck, (30, SIZE))), [])
-
-
 class PressTests(unittest.TestCase):
     def test_an_unseen_puck_tells_nothing(self) -> None:
         self.assertEqual(press(ice({1: ("a", 160, 40), 2: ("b", 162, 40)}, [])), [])
 
     def test_the_form_has_every_kind(self) -> None:
-        self.assertLessEqual({"attack", "pressure", "race"}, PLAYS.keys())
+        self.assertLessEqual({"attack", "pressure"}, PLAYS.keys())
 
     def test_reads_a_record_as_it_is_written(self) -> None:
         head, parts = made_up()
@@ -162,10 +124,9 @@ class PressTests(unittest.TestCase):
         [clock] = parts["clock"].values()
         rows = [row for n in sorted(parts["paths"]) for row in parts["paths"][n]]
         found = read(record, head, rows, clock, [parts["puck"][n] for n in sorted(parts["puck"])])
-        # The goalies and who has no side are there, and are no skater of a side.
+        # The goalies, the official and who has no side are no skater of a side.
         self.assertEqual(found.sides, {1: "a", 2: "a", 3: "b", 4: "b", 8: "a", 9: "a", 11: "b"})
-        self.assertLessEqual({5, 6, 10}, found.x.keys())
-        self.assertNotIn(7, found.x)
+        self.assertEqual(found.x.keys(), found.sides.keys())
         self.assertEqual((found.who[120], found.who[410]), ((3, 85), (1, 62)))
         spot = record.judge(3, 12.0, "other")
         self.assertEqual((found.x[3][120], found.y[3][120]), (spot.x, spot.y))

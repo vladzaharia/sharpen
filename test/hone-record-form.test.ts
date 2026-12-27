@@ -65,7 +65,7 @@ describe("the form of a record", () => {
     expect(() => readHead(new ArrayBuffer(headBytes + 1))).toThrow();
   });
 
-  it("reads attacks, pressure and races", async () => {
+  it("reads attacks and pressure", async () => {
     const play = (kind: string, who: object, values: object) => ({
       ...{ kind, from: 1, to: 9, side: "a", about: null, who, values },
       seen: 40,
@@ -73,10 +73,9 @@ describe("the form of a record", () => {
     const rows = [
       play("attack", {}, { ended: 0, held: 80 }),
       play("pressure", { carrier: 1, presser: 2 }, { gap_ft: 40, held: 80 }),
-      play("race", { first: 1 }, { gap_ft: 90, held: 80 }),
     ];
     const packed = new Uint8Array(gzipSync(JSON.stringify(rows))).buffer;
-    await expect(unpackPart("plays", packed, head)).resolves.toHaveLength(3);
+    await expect(unpackPart("plays", packed, head)).resolves.toHaveLength(2);
   });
 
   it("holds 20,000 paths and no more", () => {

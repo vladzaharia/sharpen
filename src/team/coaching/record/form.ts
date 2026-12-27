@@ -292,15 +292,16 @@ export const PLAYS = {
     ],
     values: ["off", "on", "cover", "attacked"],
   },
-  // Attacks, pressure and races are examples, never counts: told only where the puck was
-  // seen, and one battle may be several.
+  // Attacks and pressure are examples, never counts: told only where the puck was seen, and
+  // one battle may be several. One attack may be two with an unseen turnover between, so its
+  // length is not to be used either. `held` is the mean chance, of 100, that who is said to
+  // have had the puck had it, not how often such a play is right.
   attack: { about: null, who: [], values: ["ended", "held"] },
   pressure: {
     about: null,
     who: ["carrier", "presser"],
     values: ["gap_ft", "held"],
   },
-  race: { about: null, who: ["first"], values: ["gap_ft", "held"] },
 } as const;
 
 type Row = Record<string, unknown>;
