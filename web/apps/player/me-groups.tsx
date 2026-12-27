@@ -35,7 +35,7 @@ import { useWorkspace } from "../../workspace";
 import type { PlayerMe, Read } from "./api";
 import { Claims } from "./claim";
 import { useNeedsSignal } from "./next/signal";
-import { Positions } from "./positions";
+import { usePositions } from "./positions";
 import registerCss from "./register.css?url";
 import { FORM, RegistrationFoot, useRegistration } from "./registration";
 import { RecordFacts } from "./season-tasks";
@@ -268,13 +268,38 @@ function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
   );
 }
 
-/** Each choice is saved as it is made. Only one that lacks a 1st choice waits. */
-function Plays({ me, onUnsaved, onDraft: _, done: __, ...task }: Tool) {
-  const [choosing, setChoosing] = useState(false);
-  useUnsaved(choosing, onUnsaved);
+function Plays({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
+  const plays = usePositions(me);
+  const noSignal = useNeedsSignal("Saving needs a signal");
+  useUnsaved(plays.unsaved && !plays.busy, onUnsaved);
   return (
-    <Task {...task} title="Positions" paint="accent" unsaved={choosing}>
-      <Positions data={me} onUnsaved={setChoosing} />
+    <Task
+      {...task}
+      title="Positions"
+      paint="accent"
+      busy={plays.busy}
+      unsaved={plays.unsaved}
+      footer={
+        <Button
+          variant="primary"
+          size="big"
+          wide
+          blocked={noSignal}
+          working={plays.busy}
+          onClick={() => {
+            if (!plays.unsaved) return done();
+            void plays.save().then((said) => {
+              if (!said) return;
+              said();
+              done();
+            });
+          }}
+        >
+          Save
+        </Button>
+      }
+    >
+      {plays.field}
     </Task>
   );
 }

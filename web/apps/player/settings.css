@@ -69,11 +69,6 @@
     border-block-end: 1px solid var(--rule);
     font-weight: 600;
   }
-  .stride-settings__said {
-    min-block-size: 1lh;
-    margin: 0;
-    font-weight: 650;
-  }
   .stride-settings__ranks {
     margin: 6px 0 0;
     padding: 0;
@@ -94,6 +89,23 @@
     flex: 9999 1 13rem;
     min-inline-size: 0;
   }
+  /* The three rows stay where they are when a goalie has no use for them. */
+  .stride-positions > .stride-settings__ranks {
+    margin-block-start: 14px;
+    transition: opacity var(--time-fade) linear;
+
+    &[inert] {
+      opacity: 0.28;
+    }
+    &[data-wrong] .ui-slab {
+      box-shadow: 0 0 0 2px var(--danger);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stride-positions > .stride-settings__ranks {
+      transition: none;
+    }
+  }
   .stride-settings__clear {
     display: flex;
     align-items: center;
@@ -109,6 +121,9 @@
     align-items: center;
     gap: 6px;
     margin: 8px 0 0;
+  }
+  .stride-positions > .stride-settings__error {
+    min-block-size: 1.4em;
   }
   .stride-settings__foot {
     display: flex;
