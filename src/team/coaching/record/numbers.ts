@@ -16,7 +16,7 @@ import {
   withdrawnFilm,
 } from "../storage";
 import { readStudyAgain } from "../study-store";
-import { checkRows, type NumberRow } from "./carry";
+import { checkRows, NoFit, type NumberRow } from "./carry";
 import { MINUTE, maxId, type PathRow, type Shift } from "./form";
 import { ownColorSet } from "./grant";
 import { checkSheet } from "./sheet-check";
@@ -568,7 +568,6 @@ function insert(sql: Sql, team: string, film: string, rows: NumberRow[]) {
 
 const between = (n: unknown, low: number, high: number) =>
   Number.isInteger(n) && (n as number) >= low && (n as number) <= high;
-const badRows = () => new Error("Not the numbers of a record");
 
 /** The rows with a number, in order. A closed path is never taken from outside: the marks close it. */
 function readRows(rows: readonly NumberRow[], paths: readonly PathRow[]) {
@@ -592,9 +591,9 @@ function readRows(rows: readonly NumberRow[], paths: readonly PathRow[]) {
       !between(last, first, maxMinutes * MINUTE) ||
       n > maxOfPath
     )
-      throw badRows();
+      throw new NoFit();
   }
-  if (read.length > maxStretches) throw badRows();
+  if (read.length > maxStretches) throw new NoFit();
   return read;
 }
 
@@ -620,7 +619,7 @@ function readParts({ paths, shifts }: Drawn): Part[] {
       );
     })
   )
-    throw badRows();
+    throw new NoFit();
   return parts;
 }
 

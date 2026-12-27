@@ -2,7 +2,7 @@
 // here reads anybody else's, and it changes only what that player's own reading says.
 import { InputError } from "../../../errors";
 import type { CoachingActor } from "../view";
-import type { NumberRow } from "./carry";
+import { NoFit, type NumberRow } from "./carry";
 import { recordHead, recordPart } from "./feet";
 import { type Clock, type Head, type PathRow, RATE, type Shift } from "./form";
 import {
@@ -34,8 +34,8 @@ const refusals = {
 function fitting<T>(read: () => T): T {
   try {
     return read();
-  } catch {
-    throw new InputError(moved);
+  } catch (error) {
+    throw error instanceof NoFit ? new InputError(moved) : error;
   }
 }
 
@@ -287,8 +287,6 @@ export async function pressTap(
         throw new InputError(refusals.shut);
       const why = answer === "me" && askable(named) && barred(named);
       if (why) throw new InputError(refusals[why]);
-      if (!open && askable(named) && taps.shut.has(named.id))
-        throw new InputError(refusals.shut);
       if (!open || (before === undefined && taps.given.size >= most))
         throw new InputError(moved);
       putTap(sql, who.teamId, film, {
