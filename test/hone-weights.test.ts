@@ -99,6 +99,7 @@ describe("handing model files to the container", () => {
       "finder",
       "numbers-first",
       "numbers",
+      "bodies",
     ]);
   });
 
