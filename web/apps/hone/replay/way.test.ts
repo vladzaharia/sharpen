@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   firstWay,
   gaps,
-  happened,
   heldSwitch,
   nearestStudy,
   neighbor,
@@ -37,13 +36,6 @@ describe("the ways to watch", () => {
     expect(firstWay(undefined, true, undefined, true)).toBe("question");
   });
 
-  it("names what happened only while it is news, and never a shift", () => {
-    expect(happened(entries, 9)).toBeUndefined();
-    expect(happened(entries, 13)?.name).toBe("Pass");
-    expect(happened(entries, 31)).toBeUndefined();
-    expect(happened(entries, 32)?.name).toBe("Goal");
-  });
-
   it("steps from moment to moment", () => {
     expect(neighbor(entries, 11, 1)?.name).toBe("Goal");
     expect(neighbor(entries, 11, -1)).toBeUndefined();
@@ -61,7 +53,6 @@ describe("the ways to watch", () => {
     expect(neighbor(held, 11, 1)?.name).toBe("Shot");
     expect(neighbor(held, 33, -1)?.name).toBe("Shot");
     expect(neighbor(held, 29, -1)?.name).toBe("Pass");
-    expect(happened(held, 21)).toBeUndefined();
   });
 
   it("goes on from an open question whose approach is showing", () => {
@@ -131,7 +122,7 @@ describe("the ways to watch", () => {
 
 describe("a key held down", () => {
   it("turns a switch once", () => {
-    for (const key of [" ", "k", "f", "F", "m", "a", "s"]) {
+    for (const key of [" ", "k", "f", "F", "a", "s", "t", "p", "h", "1"]) {
       expect(heldSwitch({ key, repeat: false })).toBe(false);
       expect(heldSwitch({ key, repeat: true })).toBe(true);
     }

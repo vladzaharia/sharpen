@@ -373,8 +373,6 @@ export type RinkSlots = {
   stage?: HTMLElement | null;
   /** What follows the ways to watch on a phone. */
   rest?: HTMLElement | null;
-  /** The big line under the film. */
-  word?: HTMLElement | null;
 };
 const into = (node: ReactNode, place?: HTMLElement | null) =>
   place ? createPortal(node, place) : node;
@@ -567,8 +565,6 @@ function RoutePanel({
   const ends = <Ends side={side} tall={tall} ask={ask} />;
   // The upright ice beside the film has no room for a sentence.
   const apart = line && !!slots.stage;
-  const most = times.indexOf(Math.max(...times));
-  const told = zone ?? most;
   const rink = (
     <div
       className={`hone-rink__map ${line ? "hone-rink__map--line" : "hone-rink__map--heat"}`}
@@ -674,28 +670,6 @@ function RoutePanel({
         </div>
       )}
       {into(rest, slots.rest)}
-      {!line &&
-        slots.word &&
-        createPortal(
-          <>
-            <p
-              className="hone-room__word"
-              style={
-                {
-                  "--n": zoneLabels[told]?.length ?? 3,
-                } as React.CSSProperties
-              }
-            >
-              {zoneLabels[told]}
-            </p>
-            {whole > 0 && (
-              <p className="hone-room__live-who">
-                {duration(times[told] ?? 0)} of {duration(whole)}
-              </p>
-            )}
-          </>,
-          slots.word,
-        )}
     </>
   );
 }

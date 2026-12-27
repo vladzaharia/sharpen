@@ -525,9 +525,6 @@
   .hone-rink__figures strong {
     font: inherit;
   }
-  .hone-rink__live {
-    display: contents;
-  }
   .hone-rink__rest:empty {
     display: none;
   }

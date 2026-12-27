@@ -49,50 +49,6 @@
       display: none;
     }
   }
-  .hone-room__panel--live {
-    display: flex;
-    /* A title too long for the row sends the time to its own line, never under it. */
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: min(4.8rem, 24cqi);
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
-  }
-  .hone-room__word {
-    flex: 1;
-    height: 0.9em;
-    font:
-      900 min(var(--word, 5.75rem), 27cqi, 150cqi / var(--n, 5)) / 0.9
-      var(--heading);
-    font-stretch: 62%;
-    letter-spacing: -0.014em;
-    white-space: nowrap;
-  }
-  @media (min-width: 48em) {
-    .hone-room__word {
-      --word: 8.5rem;
-    }
-  }
-  @media (min-width: 68.75em) {
-    .hone-room__word {
-      --word: min(4.25rem, 76px);
-      font-size: min(var(--word), 96cqi / var(--n, 5));
-    }
-    /* What stands beside the word keeps its place in a narrow room. */
-    .hone-room__panel--live {
-      container-type: inline-size;
-    }
-    .hone-room__word:has(+ .hone-room__live-who:not(:empty)) {
-      flex: none;
-      font-size: min(var(--word), 56cqi / (0.36 * var(--n, 5)));
-    }
-    .hone-room__word + .hone-room__live-who {
-      flex: 0 1 auto;
-      text-wrap: balance;
-    }
-  }
   .hone-room__row {
     display: flex;
     align-items: center;
@@ -297,18 +253,6 @@
     .hone-glass__film
     * {
     cursor: none;
-  }
-  .hone-room__word > span {
-    display: block;
-    width: max-content;
-  }
-  .hone-room__live-who {
-    flex: none;
-    padding-bottom: 0.3em;
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 82%;
-    letter-spacing: -0.015em;
-    text-align: right;
   }
   @media (min-width: 68.75em) {
     .hone-room {
@@ -606,7 +550,7 @@
     .hone-room__view:is(.hone-room > *) {
       grid-area: 2 / 1;
     }
-    .hone-room__panel:is(.hone-room *):not(.hone-room__panel--live) {
+    .hone-room__panel:is(.hone-room *) {
       position: relative;
       z-index: 3;
       grid-area: 1 / 2 / 4 / 3;
@@ -629,7 +573,7 @@
     }
     .hone-room__panel:is(
       .shell-shell[data-wing="over"] .hone-room:not([data-full]) *
-    ):not(.hone-room__panel--live) {
+    ) {
       display: none;
     }
     .hone-room :is(.hone-room__panel--clips, .hone-room__panel--games) {
@@ -693,27 +637,12 @@
     .hone-room__modes button {
       padding: 0 8px;
     }
-    .hone-room__panel--live:is(.hone-room *) {
-      grid-area: 3 / 1;
-      padding: 0 calc(var(--lean) + 24px) 0 28px;
-    }
-    .hone-room__live-who {
-      font-size: var(--t-title);
-    }
     .hone-room__view {
       --from-cut: calc((var(--name) + var(--pic)) * var(--tan));
     }
   }
   .hone-room__name:is(.hone-room *) :is(b, em) {
     font-size: min(var(--t-lead), 22px);
-  }
-  .hone-room__live-who {
-    font-size: min(var(--t-lead), 28px);
-  }
-  @media (min-width: 68.75em) {
-    .hone-room__live-who {
-      font-size: min(var(--t-title), 32px);
-    }
   }
   @media (max-height: 500px) {
     .hone-room[data-full] {
@@ -777,9 +706,7 @@
       align-content: start;
       gap: 22px;
     }
-    .hone-room__panel:is(.hone-room *):is(.hone-room__panel--moment):not(
-      .hone-room__panel--live
-    ) {
+    .hone-room__panel:is(.hone-room *):is(.hone-room__panel--moment) {
       padding-top: 142px;
     }
     .hone-room__panel--moment .hone-moments {

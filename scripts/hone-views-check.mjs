@@ -95,15 +95,14 @@ try {
       }).length;
       return { top: Math.round(box.top), covered };
     });
-  /** Where the title starts and how tall its panel is, as laid out. */
-  const title = () =>
-    page.locator(".hone-room__word").evaluate((word) => ({
-      top: word.offsetTop,
-      panel: word.parentElement.offsetHeight,
-      from: word.parentElement.offsetTop,
+  /** Where the clips start and how tall they are, as laid out. */
+  const clips = () =>
+    page.locator(".hone-room__panel--clips").evaluate((panel) => ({
+      from: panel.offsetTop,
+      tall: panel.offsetHeight,
     }));
   const before = await ways();
-  const titled = await title();
+  const listed = await clips();
 
   const stage = await page.locator(".hone-world").boundingBox();
   let from;
@@ -132,8 +131,12 @@ try {
   await back.waitFor({ timeout: 5000 });
   await page.waitForTimeout(900);
 
-  assert.deepEqual(await ways(), before, "Nothing under the title moves");
-  assert.deepEqual(await title(), titled, "The title stays in its place");
+  assert.deepEqual(
+    await ways(),
+    before,
+    "The ways to watch stay in their place",
+  );
+  assert.deepEqual(await clips(), listed, "The clips stay in their place");
   assert.equal(before.covered, 0, "The ways to watch are clear of the bar");
   await back.focus();
   await page.keyboard.press("Enter");

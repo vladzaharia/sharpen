@@ -392,7 +392,6 @@ export function Room({
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [below, setBelow] = useState<HTMLElement | null>(null);
-  const [zone, setZone] = useState<HTMLElement | null>(null);
   const aside = useWide();
   const now = state.seconds;
   const [way, setWay] = useState<Way>(() =>
@@ -791,7 +790,7 @@ export function Room({
             }
             pick={(jump) => pick(jump, true)}
             iceTime={onIce}
-            slots={{ stage, rest: below, word: zone }}
+            slots={{ stage, rest: below }}
             shifts={way === "line" && <ShiftBar desk={desk} />}
             sightings={
               desk.selected !== undefined &&
@@ -1070,14 +1069,6 @@ export function Room({
         {open === "settings" && <Knobs desk={desk} close={shut} />}
         {/* Upright, the ways to watch stand right under the film. */}
         {!aside && ways}
-        {aside && mapped && way === "heat" && !setting && (
-          <section
-            className="hone-room__panel hone-room__panel--live"
-            aria-label="Heat map"
-          >
-            <div className="hone-rink__live" ref={setZone} />
-          </section>
-        )}
         {aside && !setting && ways}
         {!(aside && setting) && panel}
         {!aside && mapped && (
