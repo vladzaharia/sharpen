@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
 import numpy as np
@@ -12,7 +13,7 @@ from vision.paths import ContactPoint
 from vision.replay_tracker import Segment
 
 SIZE = (3840, 1920)
-LOOKS = 600
+LOOKS = 1200
 
 
 def spot(tick: int, box: tuple[float, float, float, float], score: float) -> ContactPoint:
@@ -43,6 +44,34 @@ class ThingTests(unittest.TestCase):
         t = np.arange(LOOKS) / 5
         x = 3206 + 9 * np.sin(t / 3) + 7 * np.sin(t / 17)  # Under a foot each way.
         rows = [[spot(i, (x[i], 860 + i % 3, 40, 64), 0.12)] for i in range(LOOKS)]
+        self.assertEqual(fixed.things(rows, SIZE[0]), [])
+
+    def still(self, looks: int, feet: float) -> list[ContactPoint]:
+        """A goalie seen weakly in his net who moves this little; a foot is 12 pixels."""
+        slow = np.convolve(self.rng.normal(size=looks + 49), np.ones(50) / 50**0.5, "valid")
+        x = 3206 + 12 * feet * slow
+        return [
+            spot(i, (v, 860, 40, 64) + self.rng.normal(0, 0.7, 4), 0.12) for i, v in enumerate(x)
+        ]
+
+    def test_a_goalie_who_stands_still_for_a_minute_or_two_is_somebody(self) -> None:
+        for looks in (300, 600, 800):
+            for feet in (0.0, 0.05, 0.1, 0.2):
+                still = [[p] for p in self.still(looks, feet)]
+                for before, after in ((0, 0), (0, LOOKS), (900, 900), (LOOKS - looks, 0)):
+                    rows = [[]] * before + still + [[]] * after
+                    self.assertEqual(fixed.things(rows, SIZE[0]), [], (looks, feet, before))
+
+    def test_a_goalie_who_barely_moves_but_goes_with_the_play_is_somebody(self) -> None:
+        rows: list[list[ContactPoint]] = []
+        for _ in range(8):  # Each minute: he goes two feet out, and back to about there.
+            out = 24 * np.sin(np.arange(100) / 100 * np.pi)
+            back = self.rng.normal(0, 6)  # Half a foot.
+            rows += [[spot(0, (3206 + v, 860, 40, 64), 0.12)] for v in out]
+            rows += [
+                [replace(p, box=(p.box[0] + round(back), *p.box[1:]))]
+                for p in self.still(200, 0.05)
+            ]
         self.assertEqual(fixed.things(rows, SIZE[0]), [])
 
     def test_a_sure_box_on_a_thing_stays(self) -> None:
