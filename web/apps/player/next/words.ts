@@ -35,6 +35,10 @@ export function leftWords(seconds: number) {
 export const leaveWords = (leave: number, now: number) =>
   leave > now ? `Leave in ${leftWords(leave - now)}` : "Leave now";
 
+/** Whether the way to the rink is behind me: roll call has me, or it is past the time to arrive. */
+export const there = (game: PlayerGameRow, arrive: number, now: number) =>
+  !!game.here || now >= arrive;
+
 export const opponentOf = (game: PlayerGameRow) =>
   game.opponent.trim() || OPPONENT_FALLBACK;
 export const isPractice = (game: PlayerGameRow) => game.kind === "practice";

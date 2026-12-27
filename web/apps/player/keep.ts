@@ -81,6 +81,7 @@ const gameRow = (row: PlayerGameRow): PlayerGameRow => ({
     "reconfirm",
     "duties",
     "clash",
+    "here",
     "teamLogo",
     "teamColor",
     "opponentTeamLogo",

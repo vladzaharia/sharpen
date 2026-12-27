@@ -15,6 +15,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Action, type Fact, Facts } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
+import { roomName } from "../../../../src/core/rink-words";
 import { Crest, clubCrest } from "../../../brand";
 import { serverNowMs } from "../../../session-clock";
 import { useTourPlan } from "../../../tour/context";
@@ -241,7 +242,7 @@ export function TroubleLine({
 }
 
 const roomOf = (game: DayGame) =>
-  String(game.lockerRoom ?? game.room?.label ?? "");
+  roomName(String(game.lockerRoom ?? game.room?.label ?? ""));
 export const jerseyWords = (game: DayGame) =>
   game.jersey ? (game.jersey === "dark" ? "Dark" : "Light") : null;
 
