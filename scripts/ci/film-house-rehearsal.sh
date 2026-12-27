@@ -33,6 +33,9 @@ report() {
         echo "--- $log.log"
         sudo cat "/var/log/hone-courier/$log.log"
     done
+    echo "--- the courier, as launchd and the folder show it"
+    sudo launchctl print "system/$LABEL"
+    sudo ls -la /var/log/hone-courier
     echo "::endgroup::"
 }
 trap report EXIT
