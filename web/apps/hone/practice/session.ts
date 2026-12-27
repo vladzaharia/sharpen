@@ -26,8 +26,9 @@ export type PracticeProps = {
   send: (
     change: PracticeChange,
     id?: string,
-    /** Takes a refusal's words, for a page that shows them itself. */
-    says?: { failed?: (message: string) => void },
+    /** Takes a refusal's words, for a page that shows them itself. `trouble` is there
+     * where no answer came at all. */
+    says?: { failed?: (message: string, trouble?: string) => void },
   ) => Promise<boolean>;
   busy: boolean;
   start:
