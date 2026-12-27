@@ -11,6 +11,8 @@ import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
 import type { FilmSkip } from "../../../src/team/coaching/admission";
 import { rinkFilmMinutes } from "../../../src/team/coaching/budget-pricing";
+import { keyOf } from "../../../src/team/coaching/report-key";
+import type { HoneData } from "../../../src/team/coaching/view";
 import { filmClock, filmFacts } from "../../../src/team/film-facts";
 import { GameFigures, goalieLine, skaterLine } from "../../brand/game-figures";
 import { PersonField } from "../../shell/pick-person";
@@ -216,9 +218,11 @@ function PlayerNotes({
 export function GameFilm({
   props,
   film,
+  hone,
 }: {
   props: ScreenProps;
   film: FilmRead;
+  hone?: HoneData | null;
 }) {
   const { game, time } = props;
   const [edit, setEdit] = useState(false);
@@ -251,7 +255,14 @@ export function GameFilm({
   const editable =
     now >= game.startsAt &&
     (game.status === "scheduled" || game.status === "final");
-  if (!editable && !reviews.length && !scout.length && !film.note) return null;
+  // How the opponent of the next game plays, read from a game of theirs.
+  const them =
+    hone?.next?.id === game.id
+      ? hone.evidence?.skating?.find((s) => s.id === hone.next?.opponent)
+      : undefined;
+  const read = them?.state === "figures" ? them : undefined;
+  if (!editable && !reviews.length && !scout.length && !film.note && !read)
+    return null;
   const shown = reviews.find((r) => r.personId === player);
   return (
     <Group
@@ -294,19 +305,38 @@ export function GameFilm({
         </ul>
       )}
       {film.note && <p className="gd-film-note">{film.note}</p>}
-      {scout.length > 0 && (
+      {(read || scout.length > 0) && (
         <RowList label="Video notes" cells={{ last: true }}>
-          <ListRow
-            name="Video notes"
-            meta={plural(scout.length, "game")}
-            open={
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setNotes(true)}
-              />
-            }
-          />
+          {read && (
+            <ListRow
+              name={`${read.name} vs ${read.game.vs}`}
+              meta={dayLabel(read.game.at, Date.now() / 1000, game.timeZone)}
+              open={
+                <HoneLink
+                  staff
+                  team={game.teamId}
+                  section="scouting"
+                  detail={`${keyOf(read.id)}.how`}
+                  className=""
+                >
+                  {null}
+                </HoneLink>
+              }
+            />
+          )}
+          {scout.length > 0 && (
+            <ListRow
+              name="Video notes"
+              meta={plural(scout.length, "game")}
+              open={
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setNotes(true)}
+                />
+              }
+            />
+          )}
         </RowList>
       )}
       {reviews.length > 0 && (

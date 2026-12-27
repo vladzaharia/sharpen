@@ -1,0 +1,94 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { keyOf } from "../../../src/team/coaching/report-key";
+import type { HoneData } from "../../../src/team/coaching/view";
+import { HowTheyPlay } from "./how-they-play";
+import { honeEntry, reviewLink } from "./links";
+import type { Surface } from "./review/model";
+import { reportLink } from "./review/report-model";
+
+vi.hoisted(() => {
+  vi.stubGlobal("location", new URL("https://sharpen.example/"));
+});
+
+type Skating = NonNullable<
+  NonNullable<HoneData["evidence"]>["skating"]
+>[number];
+const club = '["league","hogs"]';
+const figure = (id: string, value: unknown, minutes = 14) =>
+  ({ id, value, minutes }) as Extract<
+    Skating,
+    { state: "figures" }
+  >["theirs"][number];
+const theirs = [
+  figure("shift", 65),
+  figure("gap", 32),
+  figure("length", 71),
+  figure("faceoffs", [0.31, 0.22, 0.47]),
+];
+const entry = (over: Partial<Skating> = {}) =>
+  ({
+    id: club,
+    name: "Ice Hogs",
+    state: "figures",
+    game: { at: 1797800400, vs: "Bears" },
+    theirs,
+    ...over,
+  }) as Skating;
+const data = (skating?: Skating[]) =>
+  ({
+    name: "Blue Team",
+    timeZone: "America/Los_Angeles",
+    hone: true,
+    plus: true,
+    evidence: { skating, scouts: [] },
+  }) as unknown as HoneData;
+const render = (skating?: Skating[]) =>
+  renderToStaticMarkup(
+    <HowTheyPlay
+      surface={{ data: data(skating), color: "#ffca46" } as Surface}
+      id={club}
+    />,
+  );
+
+describe("How they play", () => {
+  it("sets their figures beside ours, leaving out what was not told", () => {
+    const html = render([
+      entry({ ours: [figure("shift", 48), figure("length", 64, 6)] }),
+    ]);
+    expect(html).toContain('data-sides="2"');
+    for (const word of ["1 min 5 s", "48 s", "32 ft", "47%", "6 min"])
+      expect(html).toContain(word);
+    expect(html).not.toContain("Side to side");
+  });
+
+  it("has no column for us without figures of our own", () => {
+    const html = render([entry()]);
+    expect(html).toContain('data-sides="1"');
+    expect(html).not.toContain("Blue Team");
+    expect(html).toContain("From 14 min of film");
+  });
+
+  it.each([
+    ["No scouting report yet", undefined],
+    ["Not enough film", [entry({ theirs: theirs.slice(0, 2) })]],
+    ["No film of their games", [entry({ state: "no_film" })]],
+    ["Couldn&#x27;t tell the teams apart", [entry({ state: "sides" })]],
+  ])("says %s and draws no table", (words, skating) => {
+    const html = render(skating);
+    expect(html).toContain(words);
+    expect(html).not.toContain("<table");
+  });
+
+  it("is where the message and a link of this page end", () => {
+    const entered = honeEntry({
+      section: "scouting",
+      detail: club,
+    } as Parameters<typeof honeEntry>[0]);
+    expect(entered).toMatchObject({ detail: `${keyOf(club)}.how` });
+    const report = data([entry()]);
+    const page = reportLink(report, "scouting", `${keyOf(club)}.how`);
+    expect(page).toEqual({ name: "opponent", id: club, how: true });
+    expect(reviewLink(page)).toMatchObject({ detail: `${keyOf(club)}.how` });
+  });
+});

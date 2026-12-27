@@ -7,7 +7,7 @@ import type {
 } from "../../../../src/team/coaching/topics";
 import { isMetric } from "../../../../src/team/coaching/topics";
 import type { HoneData } from "../../../../src/team/coaching/view";
-import { directGames, type Page } from "./model";
+import { clubs, directGames, type Page } from "./model";
 
 // Retain the server's priority order. A clear chance with a different outcome
 // still belongs in a one-game report, but cannot justify a counter on its own.
@@ -50,6 +50,11 @@ export function reportLink(
     )
       return { name: "match", id: match.id, game, key };
     return { name: "match", id: "" };
+  }
+  if (key === "how" && report) {
+    const found = clubs(data).filter((s) => keyOf(s.id) === club);
+    const one = found.length === 1 && !extra.length && found[0];
+    return { name: "opponent", id: one ? one.id : "", how: true };
   }
   const sides = report?.scouts.filter((s) => keyOf(s.id) === club);
   const side = sides?.length === 1 && sides[0];

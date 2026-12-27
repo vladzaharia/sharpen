@@ -56,7 +56,7 @@ import {
   seek,
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
-import { checkScouting } from "./hone-scout-check.mjs";
+import { checkScouting, checkTheirSkating } from "./hone-scout-check.mjs";
 import { scrimmagePage } from "./hone-scrimmage-page.mjs";
 import {
   checkKeyboard,
@@ -1237,6 +1237,24 @@ async function gated(t, traffic, { staff, tier }) {
   }
   assert.deepEqual(traffic.replays, []);
 }
+
+/** @param {number[]} values */
+const told = (values) =>
+  ["shift", "gap", "length", "width"].map((id, i) => ({
+    id: /** @type {"shift"} */ (id),
+    value: values[i] ?? 0,
+    minutes: 14,
+  }));
+const skatingFigures = [
+  {
+    id: "hogs",
+    name: "Ice Hogs",
+    state: /** @type {const} */ ("figures"),
+    game: { at: 1797800400, vs: "Bears" },
+    theirs: told([48, 32, 71, 38]),
+    ours: told([65, 28, 64, 41]),
+  },
+];
 
 /** HONE_ONLY=<name of a scene's function> runs that one alone.
  * @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
@@ -2768,6 +2786,11 @@ async function checkTraining() {
       size,
       { tier: "plus", staff: true, scouting: true },
       checkScouting,
+    );
+    await check(
+      size,
+      { tier: "plus", staff: true, figures: skatingFigures },
+      checkTheirSkating,
     );
     await check(size, { tier: "plus", staff }, checkCoaching(capture));
     await check(size, { tier: "plus", staff, goalie: true }, checkNet(capture));

@@ -367,6 +367,87 @@
     background: var(--block);
     color: var(--ink);
   }
+  /* How they play: theirs beside ours, the numbers in line. */
+  /* A report of film alone has no board over it: it clears the header itself. */
+  .hone-prep__list:has(> .hone-prep__pick) {
+    padding-block-start: calc(var(--head, 56px) + var(--safe-top) + 18px);
+  }
+  .hone-how {
+    scroll-margin-block-start: var(--control-height);
+  }
+  .hone-how table {
+    table-layout: fixed;
+    inline-size: 100%;
+    max-inline-size: 40rem;
+    overflow-wrap: anywhere;
+  }
+  .hone-how table[data-sides="1"] {
+    max-inline-size: 28rem;
+  }
+  .hone-how thead td {
+    inline-size: 40%;
+  }
+  .hone-how :is(th, td) {
+    padding: 10px 0;
+  }
+  .hone-how :is(th, td) + :is(th, td) {
+    padding-inline-start: 12px;
+    text-align: end;
+  }
+  .hone-how thead th {
+    background: none;
+    color: inherit;
+    font: 850 1.0625rem / 1.15 var(--heading);
+    font-stretch: 78%;
+    text-wrap: balance;
+    vertical-align: top;
+    white-space: normal;
+  }
+  .hone-how thead .crest {
+    display: block;
+    margin: 0 0 6px auto;
+  }
+  .hone-how thead span {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+  .hone-how small {
+    display: block;
+    color: var(--dim);
+    font: 600 var(--t-meta, 0.8125rem) / 1.3 var(--body);
+  }
+  .hone-how tbody th {
+    font-weight: 700;
+  }
+  .hone-how b {
+    font: 850 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hone-how tbody + tbody {
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-how__zone {
+    border: 0;
+  }
+  .hone-how .hone-how__zone th {
+    padding-inline-start: 14px;
+    color: var(--dim);
+    font-weight: 600;
+  }
+  .hone-how__zone :is(th, td) {
+    padding-block: 5px;
+  }
+  .hone-how__film {
+    margin: 8px 0 0;
+    color: var(--dim);
+    font-size: var(--t-meta, 0.8125rem);
+  }
   .hone-prep__clips {
     display: grid;
     gap: 12px;
