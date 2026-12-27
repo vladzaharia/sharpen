@@ -2367,6 +2367,10 @@ describe("What one person may read of records in an hour", () => {
       at("replay"),
       at("figures"),
       at("number"),
+      SELF.fetch(
+        `https://sharpen.example/api/player/hone/taps?guild=${guildId}&team=t&id=${full}`,
+        { headers: { Cookie: session.cookie } },
+      ),
     ]) {
       const refused = await reply;
       expect(refused.status).toBe(429);
