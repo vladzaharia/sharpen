@@ -63,7 +63,8 @@ export function SeasonPage() {
       of="me"
       title={MY_SEASON}
       view={view === "team" ? "team" : "me"}
-      paint={failed ? lost : look.hero}
+      // Without a team's color only the read can say the ground.
+      paint={failed ? lost : team?.color ? look.hero : undefined}
       waits={!failed}
     >
       {failed ? (
@@ -152,7 +153,8 @@ function Ready({
         of="me"
         title={MY_SEASON}
         view="me"
-        paint={retry ? lost : look.hero}
+        // Without a line the season may turn out empty, on another ground.
+        paint={retry ? lost : line ? look.hero : undefined}
         waits={!retry}
       >
         {retry ? (

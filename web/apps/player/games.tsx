@@ -201,8 +201,19 @@ export function GamesPage() {
           game.guest.state === "accepted" ||
           teams.some((entry) => entry.id === game.teamId)),
     );
-  // Every view stands on its team's color, and one without games on steel. Before it is in,
-  // it stands on the color of the team it was opened for, or the person's own.
+  // Before a view is in, it stands on the color it will have, or on none where only the read can say.
+  const own = identity.teams;
+  const opened =
+    own?.find(({ id }) => id === team) ??
+    (leaders ? ownTeam : own?.length === 1 ? own[0] : undefined);
+  const expected =
+    opened?.color ??
+    (segment === "upcoming" && !opened
+      ? me.data?.nextGame?.teamColor
+      : undefined);
+  const early =
+    expected || (results && own && !opened) ? teamField(expected) : undefined;
+  // Every view stands on its team's color, and one without games on steel.
   const lost = useFailedPaint();
   const unread = failed && !waiting && (leaders || !(shown || data));
   const field = unread
@@ -211,8 +222,8 @@ export function GamesPage() {
       ? teamless
         ? "accent"
         : teamField(bare ? undefined : color)
-      : teamField(results && team !== ownTeam?.id ? undefined : ownTeam?.color);
-  useTop(field);
+      : early;
+  useTop(field ?? null);
   // With no game played and none ahead the page has said it: no second panel repeats it.
   const beside =
     results &&
