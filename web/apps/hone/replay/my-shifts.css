@@ -5,7 +5,7 @@
     padding: 0 16px;
     background: var(--film-key);
     color: var(--film-ink);
-    font: 800 1.0625rem / 1 var(--heading);
+    font: 800 min(1.0625rem, 25px) / 1 var(--heading);
     font-stretch: 82%;
     white-space: nowrap;
     cursor: pointer;

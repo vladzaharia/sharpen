@@ -15,7 +15,7 @@
     overflow: hidden;
     background: var(--film-key);
     color: var(--film-ink);
-    font: 850 1.3125rem / 1 var(--heading);
+    font: 850 min(1.3125rem, 26px) / 1 var(--heading);
     font-stretch: 78%;
     font-variant-numeric: tabular-nums;
     clip-path: polygon(
@@ -74,7 +74,7 @@
     gap: 10px;
     height: 44px;
     color: var(--film-ink);
-    font: 850 1.625rem / 1 var(--heading);
+    font: 850 min(1.625rem, 32px) / 1 var(--heading);
     font-stretch: 74%;
     --icon-size: 20px;
     --icon-stroke: 2.6;
@@ -91,7 +91,7 @@
     border-radius: 5px;
     background: var(--sweater, var(--film-ink));
     color: var(--sweater-ink, var(--film));
-    font: 850 1.25rem / 1 var(--heading);
+    font: 850 min(1.25rem, 24px) / 1 var(--heading);
     font-stretch: 80%;
     font-variant-numeric: tabular-nums;
     --icon-size: 22px;

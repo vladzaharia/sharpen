@@ -4,6 +4,7 @@
     --rule: var(--film-rule);
     --focus: var(--film-ink);
     display: grid;
+    grid-auto-rows: max-content;
     align-content: start;
     min-width: 0;
     color: var(--film-ink);
@@ -15,7 +16,7 @@
     height: 44px;
   }
   .hone-knobs__head h3 {
-    font: 850 var(--t-title) / 1 var(--heading);
+    font: 850 min(var(--t-title), 38px) / 1 var(--heading);
     font-stretch: 78%;
   }
   .hone-knobs__head button {

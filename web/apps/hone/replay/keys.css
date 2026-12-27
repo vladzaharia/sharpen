@@ -219,7 +219,7 @@
     position: relative;
     width: auto;
     padding: 0 8px;
-    font: 800 1.0625rem / 1 var(--heading);
+    font: 800 min(1.0625rem, 25px) / 1 var(--heading);
     font-stretch: 82%;
   }
   .hone-keys .hone-keys__again[data-running] {
@@ -269,7 +269,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    font: 800 1.0625rem / 1 var(--heading);
+    font: 800 min(1.0625rem, 25px) / 1 var(--heading);
     font-stretch: 82%;
   }
   .hone-keys__trails svg {
