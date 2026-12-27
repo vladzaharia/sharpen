@@ -39,6 +39,12 @@
   .hone-answer__switch {
     --slab-height: 50px;
   }
+  /* Upright, the switch heads its answer, above the app's bar. */
+  @media (max-width: 68.74em) {
+    .hone-room .hone-answer__switch {
+      order: -1;
+    }
+  }
 
   /* The picture: the film in grey behind the edge, the drawing before it. */
   .hone-answer__picture {
@@ -236,7 +242,8 @@
     outline-offset: -4px;
   }
   .hone-answer__steps > button:where(:not([aria-current])) {
-    --shade: color-mix(in srgb, var(--block) 52%, var(--film));
+    /* Only the current step wears the colour. */
+    --shade: color-mix(in srgb, var(--film-ink) 13%, var(--film));
     background: var(--shade);
     color: var(--film-ink);
   }

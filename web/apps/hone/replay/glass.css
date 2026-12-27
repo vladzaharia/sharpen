@@ -98,6 +98,10 @@
       opacity 180ms,
       translate 220ms var(--ease);
   }
+  /* The score belongs to the film: the drawn play would cut it. */
+  .hone-glass__stage:has(.hone-answer__picture) .hone-glass__bug {
+    display: none;
+  }
   .hone-glass__bug {
     --digits: normal;
     position: absolute;

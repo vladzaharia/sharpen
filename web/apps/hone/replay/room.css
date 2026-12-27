@@ -576,10 +576,18 @@
       --pad: 28px;
     }
   }
-  @media (max-width: 47.99em) {
-    .hone-room__view:is(.hone-room[data-view="heat"]:not([data-full]) *) {
-      display: none;
+  /* One height of film, so the ways to watch under it never move. */
+  @media (max-width: 68.74em) {
+    .hone-room:not([data-clip], [data-full], [data-set], [data-view="empty"]) {
+      --pic: clamp(200px, 100dvh - 568px, 420px);
     }
+  }
+  @media (min-width: 48em) and (max-width: 68.74em) {
+    .hone-room:not([data-clip], [data-full], [data-set], [data-view="empty"]) {
+      --pic: clamp(380px, 100dvh - 760px, 600px);
+    }
+  }
+  @media (max-width: 47.99em) {
     .hone-room[data-view="heat"] {
       --ice: clamp(248px, 100dvh - 506px, 560px);
     }
