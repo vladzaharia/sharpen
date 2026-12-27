@@ -215,6 +215,7 @@ describe("film assignments after a schedule merge", () => {
   it("has the surviving game's films named again", () =>
     run((sql) => {
       job(sql, "old");
+      sql.exec("INSERT INTO hone_sheet_news VALUES('old')");
       merge(sql);
       expect(sql.exec("SELECT game_id FROM hone_sheet_news").toArray()).toEqual(
         [{ game_id: "keep" }],
