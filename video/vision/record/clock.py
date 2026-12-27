@@ -52,6 +52,8 @@ OPENING = 60.0  # The first faceoff comes this soon after the ice filled.
 LEAN = 5.0  # The side that defends an end sits deeper by this much.
 BLOCK = 120.0
 SEEN = 60.0
+VOTES = 3  # Line-ups that say which end a side defends,
+AGREED = 0.9  # and this share of them the same.
 GAME = 5  # Three periods and two overtimes. More are read from noise.
 SURE_PERIOD = 70  # Reasoned: no break of a real game was ever counted.
 
@@ -208,8 +210,26 @@ def _turns(lean: Floats) -> list[int]:
     return out
 
 
+def _voted(ice: Ice, found: Sequence[Drop], start: int, end: int) -> Literal["a", "b"] | None:
+    """The side that defends the left end, by how the sides stood at the faceoffs.
+
+    Everybody waits on his own side then, whatever play was like before.
+    """
+    votes = []
+    for drop in found:
+        lean = ice.lean[drop.start : drop.end]
+        lean = lean[np.isfinite(lean)]
+        if start <= drop.start < end and len(lean) and abs(middle := np.median(lean)) >= LEAN:
+            votes.append(bool(middle > 0))
+    same = max(votes.count(True), votes.count(False))
+    # Where the ends changed and no new period was found, the first and the last differ.
+    if len(votes) < VOTES or same < AGREED * len(votes) or votes[0] != votes[-1]:
+        return None
+    return "b" if votes[0] else "a"
+
+
 def _left(ice: Ice, start: int, end: int) -> Literal["a", "b"] | None:
-    """The side that defends the left end, if everything says the same."""
+    """The same beside a hole in the film, where few faceoffs are: if everything agrees."""
     lean = ice.lean[start:end]
     seen = lean[np.isfinite(lean)]
     if len(seen) < SEEN * HZ or abs(average := float(seen.mean())) < LEAN:
@@ -234,9 +254,9 @@ def _hockey(ice: Ice, found: Sequence[Drop]) -> list[tuple[int, int]]:
     for start, end in _spans(seen >= IN_VIEW, round(WINDOW * HZ)):
         for since, until in warm:
             # A crowd after a faceoff is no warm-up.
-            if since >= start and until <= end and until - since >= WINDOW * HZ:
-                if not any(start <= drop.start < since for drop in found):
-                    start = until
+            crowd = since >= start and until <= end and until - since >= WINDOW * HZ
+            if crowd and not any(start <= drop.start < since for drop in found):
+                start = until
         if end - start >= WINDOW * HZ:
             out.append((start, end))
     return out
@@ -283,8 +303,9 @@ def _clock(ice: Ice) -> Clock:
     for start, end in zip(starts, ends, strict=True):
         # Film may also start at the faceoff itself.
         opens = periods or start > WINDOW * HZ
+        since = start
         if first := _opening(found, start, OPENING if opens else AGAIN):
-            start = first.end
+            since, start = first.start, first.end
         if start >= end:  # Nothing was played.
             continue
         if periods:
@@ -309,7 +330,8 @@ def _clock(ice: Ice) -> Clock:
             if start < drop.end <= end
         ]
         last = (end - 1) * EVERY
-        periods.append({"from": start * EVERY, "to": last, "left": _left(ice, start, end)})
+        left = _voted(ice, found, since, end)
+        periods.append({"from": start * EVERY, "to": last, "left": left})
     # No game has more than the form holds, so more are noise.
     return {"periods": periods, "stops": stops if len(stops) <= MAX_STOPS else []}
 

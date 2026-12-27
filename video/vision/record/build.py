@@ -41,6 +41,8 @@ from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
 from .paths import paths
+from .press import press
+from .press import read as read_press
 from .puck import People, Places, both_had, find, minutes, only_in_play, worth_showing
 from .shifts import shifts
 from .sides import settle
@@ -54,6 +56,8 @@ Reads = dict[int, list[tuple[float, int, float]]]
 # Seconds kept for the shifts, for each second of film: a drawn game of 75 minutes takes
 # 84 s on a quiet, fast processor, and the film's may be half as fast.
 _SHIFTS = 0.04
+# The same for the attacks and pressure.
+_PRESS = 0.01
 
 
 def _rink(rink: Rink) -> RinkForm:
@@ -335,6 +339,17 @@ def build(
                     head["puck"] = figure
             except Exception:  # noqa: BLE001 - the part stands without the head's figure of it
                 print("record_no_puck_figure", file=sys.stderr)
+            if times and begins("plays", seconds * _PRESS):
+                try:
+                    record = open_record(head, {"places": written["places"]})
+                    ice = read_press(record, head, rows, times, list(files.values()))
+                    made_from = {k: parts[k]["make"] for k in ("paths", "clock", "puck")}
+                    add("plays", [press(ice)], after | made_from)
+                    unpack("plays", packed["plays"][0], head)
+                except Exception:  # noqa: BLE001 - the record stands without it
+                    parts.pop("plays", None)
+                    packed.pop("plays", None)
+                    print("record_no_plays", file=sys.stderr)
     if late:
         print("record_out_of_time", *late, file=sys.stderr)
     for name, blobs in packed.items():

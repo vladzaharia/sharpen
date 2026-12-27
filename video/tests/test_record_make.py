@@ -403,14 +403,15 @@ class FormTests(unittest.TestCase):
         # A puck sliding past the one skater.
         _, u, v = looks[0][1][0][:3]
         finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
-        every = {"places", "movement", "paths", "shifts", "clock", "tally", "puck"}
+        every = {"places", "movement", "paths", "shifts", "clock", "tally", "puck", "plays"}
         needed = 20 * record_build._PUCK + record_build._AFTER_PUCK
         # Time is asked for at the start, for the shifts, and before each part after them.
         for stands, missing, word in (
-            (2, {"clock", "tally", "puck"}, "record_out_of_time clock tally puck\n"),
-            (3, {"tally", "puck"}, "record_out_of_time tally puck\n"),
-            (4, {"puck"}, "record_out_of_time puck\n"),
-            (5, set(), ""),
+            (2, {"clock", "tally", "puck", "plays"}, "record_out_of_time clock tally puck\n"),
+            (3, {"tally", "puck", "plays"}, "record_out_of_time tally puck\n"),
+            (4, {"puck", "plays"}, "record_out_of_time puck\n"),
+            (5, {"plays"}, "record_out_of_time plays\n"),
+            (6, set(), ""),
         ):
             asked: list[float] = []
 
@@ -435,7 +436,7 @@ class FormTests(unittest.TestCase):
                 self.assertEqual(bool(files), "puck" not in missing)
                 self.assertEqual(log.getvalue(), word)
         # The puck asks for the time it takes, which for 75 minutes is within what it may.
-        self.assertEqual(asked[-1], needed)
+        self.assertEqual(asked[-2], needed)  # The plays ask last.
         self.assertLessEqual(
             75 * 60 * record_build._PUCK + record_build._AFTER_PUCK, record_build.PUCK_SECONDS
         )
