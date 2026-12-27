@@ -56,9 +56,23 @@
       }
     }
   },
+  "finder-wide": {
+    "job": "review",
+    "live": "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0",
+    "previous": null,
+    "versions": {
+      "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0": {
+        "format": "onnx",
+        "bytes": 44607151,
+        "file": "finder-hockeymon-s.onnx",
+        "reads": "1x3x736x1984 RGB, 0 to 1",
+        "writes": "1x29946x6: corners, surety, kind"
+      }
+    }
+  },
   "puck-b": {
     "job": "review",
-    "live": null,
+    "live": "8234e7913264a24bec3866dcf1e49e16388aec003c5e36d70126a0958ca39fe5",
     "previous": null,
     "versions": {
       "8234e7913264a24bec3866dcf1e49e16388aec003c5e36d70126a0958ca39fe5": {
@@ -72,7 +86,7 @@
   },
   "puck-c": {
     "job": "review",
-    "live": null,
+    "live": "ad0f85f897551552891608d4616ee90c6164ff49e218c5d066e3c04515a92846",
     "previous": null,
     "versions": {
       "ad0f85f897551552891608d4616ee90c6164ff49e218c5d066e3c04515a92846": {
@@ -86,7 +100,7 @@
   },
   "puck-judge": {
     "job": "review",
-    "live": null,
+    "live": "d34d590ff3ee91a3b3350ba05186cfb23527df4afd7b71acbf2b5fd1178cc089",
     "previous": null,
     "versions": {
       "d34d590ff3ee91a3b3350ba05186cfb23527df4afd7b71acbf2b5fd1178cc089": {
@@ -95,20 +109,6 @@
         "file": "puck-judge.onnx",
         "reads": "x, y, s: n looks x 12 places; z: n x 12 x 13 numbers of each place",
         "writes": "n x 12: log-odds that a place is the puck"
-      }
-    }
-  },
-  "finder-wide": {
-    "job": "review",
-    "live": "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0",
-    "previous": null,
-    "versions": {
-      "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0": {
-        "format": "onnx",
-        "bytes": 44607151,
-        "file": "finder-hockeymon-s.onnx",
-        "reads": "1x3x736x1984 RGB, 0 to 1",
-        "writes": "1x29946x6: corners, surety, kind"
       }
     }
   },
@@ -135,7 +135,7 @@
   },
   "ink": {
     "job": "review",
-    "live": null,
+    "live": "1f1533eb471dcb902494e23f2fa888dc9e4776ab3030e66e379beff90559962f",
     "previous": null,
     "versions": {
       "1f1533eb471dcb902494e23f2fa888dc9e4776ab3030e66e379beff90559962f": {

@@ -15,10 +15,10 @@ PARTS = (
     "finder",
     "numbers-first",
     "numbers",
+    "finder-wide",
     "puck-b",
     "puck-c",
     "puck-judge",
-    "finder-wide",
     "bodies",
     "ink",
 )

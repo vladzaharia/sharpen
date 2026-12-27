@@ -56,7 +56,8 @@ describe("handing model files to the container", () => {
           expect(Object.keys(versions), part).toContain(named);
     }
     // Only what the job opens is fetched. For a review what every film needs
-    // comes first, then the finder that only a wide one opens.
+    // comes first, then the finder that only a wide one opens, then what only a
+    // place with Apple's chip has time for.
     const review = liveWeights("review");
     const bodies = liveWeights("bodies");
     expect(review.map((w) => w.part)).toEqual([
@@ -64,6 +65,10 @@ describe("handing model files to the container", () => {
       "numbers-first",
       "numbers",
       "finder-wide",
+      "puck-b",
+      "puck-c",
+      "puck-judge",
+      "ink",
     ]);
     expect(bodies.map((w) => w.part)).toEqual(["bodies"]);
     // A live network of no job would never be handed to anybody.
@@ -120,11 +125,9 @@ describe("handing model files to the container", () => {
     const state = run();
     while (await handWeights(partly, fetch, state, saved, list));
     expect(state.tried).toEqual(list.map((w) => w.part));
-    expect(put.map((p) => p.headers.get("X-Hone-Part"))).toEqual([
-      "finder",
-      "numbers-first",
-      "numbers",
-    ]);
+    expect(put.map((p) => p.headers.get("X-Hone-Part"))).toEqual(
+      list.map((w) => w.part).filter((part) => part !== "finder-wide"),
+    );
   });
 
   it("lets a review name the file that ran for any part, and no other", () => {
@@ -238,7 +241,11 @@ describe("handing model files to the container", () => {
     ]);
     // What the job may hand lists a form wherever weights.json does.
     const listed = liveWeights("review").filter((w) => w.chip);
-    expect(listed.map((w) => w.part)).toEqual(["numbers-first", "numbers"]);
+    expect(listed.map((w) => w.part)).toEqual([
+      "numbers-first",
+      "numbers",
+      "ink",
+    ]);
   });
 
   it("keeps one short time limit, within what the job has to spare", async () => {

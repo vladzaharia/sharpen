@@ -290,7 +290,7 @@ class JobTests(unittest.TestCase):
         ):
             films: list[Record] = [{"path": "0"}, {}, {}]
             until = time.monotonic() + left
-            got = job_module._finders(self.job, films, {0, 1, 2}, 3600, until)
+            got = job_module._finders(self.job, films, {0, 1, 2}, 3600, until, {})
             return got, rinks, finders
 
     def test_they_run_on_the_chip_with_all_three_networks_and_room(self) -> None:
