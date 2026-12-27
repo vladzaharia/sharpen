@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
@@ -151,7 +152,7 @@ class SideColors(unittest.TestCase):
     def rows(self, paths: int, kind: str = "skater") -> list[tuple]:
         return [(i, kind, 1.0, "a" if i <= 5 else "b", 1.0, 0, 9) for i in range(1, paths + 1)]
 
-    def ice(self, *together: range) -> list[tuple]:
+    def ice(self, *together: Sequence[int]) -> list[tuple]:
         return [(float(n), [[i] for i in here]) for n, here in enumerate(together)]
 
     def test_close_kits_stay_two_sides_each_with_its_own_color(self) -> None:
@@ -169,7 +170,7 @@ class SideColors(unittest.TestCase):
             for value in found.values():
                 self.assertRegex(value, "^#[0-9a-f]{6}$")
 
-    def test_needs_five_skaters_each_on_the_ice_with_the_others(self) -> None:
+    def test_needs_a_moment_with_five_skaters_of_the_side(self) -> None:
         codes, worn = self.read(("74c3e9", "61428d"))
         sides = dict(zip("ab", codes))
         rows, all_on = self.rows(10), self.ice(range(1, 11))
@@ -185,3 +186,14 @@ class SideColors(unittest.TestCase):
         self.assertEqual(set(side_colors(sides, rows, all_on, other)), {"b"})
         unsure = {"a": None, "b": codes[1]}
         self.assertEqual(side_colors(unsure, rows, all_on, worn), {"b": both["b"]})
+
+    def test_one_skater_in_many_paths_weighs_no_more_than_the_others(self) -> None:
+        theirs, odd = (0.07, 0.2, 0.4), (0.3, 0.3, 0.3)
+        rows = [(i, "skater", 1.0, "a", 1.0, 0, 9) for i in range(1, 40)]
+        worn = {i: [(14, odd if i <= 35 else theirs)] for i in range(1, 40)}
+        # One skater, lost and found 35 times, beside the same four.
+        looks = self.ice(*((n, 36, 37, 38, 39) for n in range(1, 36)))
+        alone = {i: [(14, theirs)] for i in range(1, 40)}
+        self.assertEqual(
+            side_colors({"a": 14}, rows, looks, worn), side_colors({"a": 14}, rows, looks, alone)
+        )

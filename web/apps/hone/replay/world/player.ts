@@ -19,7 +19,7 @@ import type {
   Side,
   XY,
 } from "../../../../../src/team/coaching/record/form";
-import { cloth as clothOf } from "./seen";
+import { cloth as clothOf, inkOnKit } from "./seen";
 import { body, print, SIZE, trimOf } from "./sweater";
 
 // The only place that knows how a player looks. A later form reads `body`,
@@ -314,7 +314,11 @@ export function playerFigure(): PlayerFigure {
           uniforms: {
             grow: { value: 0 },
             cloth: { value: tint(kit ?? clothOf(color)) },
-            trim: { value: tint(striped ? "#15181b" : trimOf(color)) },
+            trim: {
+              value: tint(
+                striped ? "#15181b" : kit ? inkOnKit(kit) : trimOf(color),
+              ),
+            },
             neck: { value: tint("#0a1116") },
             pad: { value: tint("#f1f4f5") },
             striped: { value: striped ? 1 : 0 },

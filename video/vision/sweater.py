@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from enum import IntEnum
 
@@ -291,8 +292,9 @@ def side_colors(
 ) -> dict[str, str]:
     """The one middle color of the sweaters each side's name was read from, as hex.
 
-    One voice a skater of that side, from its looks of that name. Left out unless
-    five were each on the ice with the other four, so that it is five sweaters.
+    Over the moments with five of a side's skaters on the ice, each counted once a
+    moment from its looks of that name. So nobody weighs more than a fifth, in however
+    many paths one is. A side never seen with five at once is left out.
     """
     out: dict[str, str] = {}
     for side, code in sides.items():
@@ -302,22 +304,12 @@ def side_colors(
                 seen = [trunk for named, trunk in worn.get(ident, []) if named == code]
                 if seen:
                     cloth[ident] = np.median(seen, axis=0)
-        beside: dict[int, set[int]] = {p: set() for p in cloth}
+        voices: Counter[int] = Counter()
         for _, spots in looks:
             here = {spot[0] for spot in spots or ()} & cloth.keys()
-            for p in here:
-                beside[p] |= here - {p}
-        if _apart(beside, set(beside), _SWEATERS):
-            out[side] = _hex(np.median(list(cloth.values()), axis=0))
+            if len(here) >= _SWEATERS:
+                voices.update(here)
+        if voices:
+            all_said = np.repeat([cloth[p] for p in voices], list(voices.values()), axis=0)
+            out[side] = _hex(np.median(all_said, axis=0))
     return out
-
-
-def _apart(beside: dict[int, set[int]], among: set[int], count: int) -> bool:
-    """Whether count of these paths were each on the ice with all the others: so many people."""
-    if not count:
-        return True
-    among = {p for p in among if len(beside[p]) >= count - 1}
-    while len(among) >= count:
-        if _apart(beside, among & beside[among.pop()], count - 1):
-            return True
-    return False
