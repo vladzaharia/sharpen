@@ -444,6 +444,16 @@ describe("the bodies of a film", () => {
     ]);
   });
 
+  it("tell the program the span of a picture that is not 2:1", async () => {
+    const m = await begun();
+    await real.HONE_FILM.put(
+      `${prefix}index.json`,
+      JSON.stringify({ ...replay, view: [180, 45] }),
+    );
+    await m.go();
+    expect(m.host.posts[0]).toMatchObject({ view: [180, 45] });
+  });
+
   it("ask the container only what its own side knows, within its limits", async () => {
     const m = await begun();
     await m.go();

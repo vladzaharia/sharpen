@@ -499,6 +499,22 @@ function nativeDecoder() {
 describe("Auto camera continuity on the mounted surface", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("draws the puck inside the letterbox of a wide panorama", () => {
+    const panel = controls();
+    Object.assign(panel.video, { videoHeight: 960 });
+    panel.surface.configure({
+      ...panel.settings,
+      lens: [...lens, 180, 45] satisfies Lens,
+      pano: true,
+      recordPuck: () => ({ at: { x: 1919.5, y: 959.5 }, solid: 1 }),
+    });
+    panel.ctx.ellipse.mockClear();
+    panel.surface.frame(panel.video, focus.seconds, tick);
+    // The middle of the film is the middle of the 16:9 canvas.
+    const [x, y] = panel.ctx.ellipse.mock.lastCall ?? [];
+    expect(x / y).toBeCloseTo(16 / 9);
+  });
+
   // The director and group stay put. Only the confidence in the extra
   // crop changes, one observation before the 20-second movie boundary.
   function group(tight: boolean, numbered = false): ReplayTick {

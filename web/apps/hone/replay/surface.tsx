@@ -421,7 +421,12 @@ function observations(
     const wide = width / density;
     paintPuckMark(
       ctx,
-      { at: [dot.at[0] * width, dot.at[1] * height], solid: dot.solid },
+      {
+        // In the letterbox of the whole panorama the picture starts inside
+        // the canvas.
+        at: [left + dot.at[0] * width, top + dot.at[1] * height],
+        solid: dot.solid,
+      },
       Math.min(9, Math.max(6, wide * 0.012)) * density,
       density,
     );
