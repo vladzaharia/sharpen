@@ -145,10 +145,10 @@ function usualValue(
 ): number {
   if (kind === "goalie") return (GOALIE[0]?.[n] ?? 0) / 100;
   const step = (((beat % 1) + 1) % 1) * STRIDING.length;
-  const first = Math.floor(step) % STRIDING.length;
+  const i = Math.floor(step) % STRIDING.length;
   const part = step - Math.floor(step);
-  const a = STRIDING[first]?.[n] ?? 0;
-  const b = STRIDING[(first + 1) % STRIDING.length]?.[n] ?? 0;
+  const a = STRIDING[i]?.[n] ?? 0;
+  const b = STRIDING[(i + 1) % STRIDING.length]?.[n] ?? 0;
   const still = STANDING[0]?.[n] ?? 0;
   return (still + (a + (b - a) * part - still) * striding) / 100;
 }
@@ -201,10 +201,10 @@ export function usualStance(
     const x = usualValue(kind, striding, beat, 3 * i);
     const y = usualValue(kind, striding, beat, 3 * i + 1);
     const z = usualValue(kind, striding, beat, 3 * i + 2);
-    const to = 3 * (i < 14 ? i : i + 4);
-    points[to] = x;
-    points[to + 1] = y * cos + z * sin;
-    points[to + 2] = z * cos - y * sin;
+    const n = 3 * (i < 14 ? i : i + 4);
+    points[n] = x;
+    points[n + 1] = y * cos + z * sin;
+    points[n + 2] = z * cos - y * sin;
   }
   // Both skates stay on the ice or above it.
   const under = Math.max(
@@ -274,10 +274,10 @@ const STICK_MARK = 17;
 /** A moment of one path, by its number in the game. */
 type Moment = { way: Way; i: number };
 
-const there = (m: Moment | undefined, mark: number): m is Moment =>
-  !!m && m.way.how[mark]?.[m.i] !== "-";
-const kindOfMark = (m: Moment, mark: number) => {
-  const how = m.way.how[mark]?.[m.i];
+const there = (m: Moment | undefined, n: number): m is Moment =>
+  !!m && m.way.how[n]?.[m.i] !== "-";
+const kindOfMark = (m: Moment, n: number) => {
+  const how = m.way.how[n]?.[m.i];
   return how === "s"
     ? SEEN
     : how === "w"
@@ -286,9 +286,9 @@ const kindOfMark = (m: Moment, mark: number) => {
         ? FILLED
         : NONE;
 };
-const sureOfMark = (m: Moment, mark: number) => {
-  const sign = m.way.sure[mark]?.[m.i] ?? "0";
-  return there(m, mark) ? Number(sign) * 10 + 5 : 0;
+const sureOfMark = (m: Moment, n: number) => {
+  const sign = m.way.sure[n]?.[m.i] ?? "0";
+  return there(m, n) ? Number(sign) * 10 + 5 : 0;
 };
 
 /**
@@ -352,9 +352,13 @@ function curve(
   );
 }
 
-type Lists = "body" | "skates" | "head" | "stick";
+type Lists = (way: Way) => Int32Array | null;
+const BODY: Lists = (way) => way.body;
+const SKATES: Lists = (way) => way.skates;
+const HEADS: Lists = (way) => way.head;
+const STICKS_OF: Lists = (way) => way.stick;
 const value = (m: Moment, of: Lists, n: number) =>
-  m.way[of]?.[n * m.way.size + m.i] ?? 0;
+  of(m.way)?.[n * m.way.size + m.i] ?? 0;
 const blend = ({ a, b, c, d, part }: Span, of: Lists, n: number) =>
   curve(
     a && value(a, of, n),
@@ -391,13 +395,11 @@ function fromRow(
   into: Stance,
 ): Stance {
   const { points } = into;
-  const put = (point: number, mark: number) => {
-    const { as, sure } = known(
-      mark < STICK_MARK ? body : (stick as Span),
-      mark,
-    );
-    into.as[point] = as;
-    into.sure[point] = sure;
+  /** Point `i` is known as the mark `n`. */
+  const put = (i: number, n: number) => {
+    const { as, sure } = known(n < STICK_MARK ? body : (stick as Span), n);
+    into.as[i] = as;
+    into.sure[i] = sure;
   };
   const move = (point: number, s: Span, of: Lists, n: number) => {
     points[3 * point] = x + blend(s, of, 3 * n) / stepsAFoot;
@@ -405,32 +407,27 @@ function fromRow(
     points[3 * point + 2] = Math.max(0, blend(s, of, 3 * n + 2) / stepsAFoot);
   };
   for (let i = 0; i < 14; i++) {
-    move(i, body, "body", i);
+    move(i, body, BODY, i);
     put(i, MARK[i] as number);
   }
-  for (const [to, turn] of [
+  for (const [i, n] of [
     [14, 0],
     [16, 2],
   ] as const) {
-    skate(
-      points,
-      to,
-      turned(body, "skates", turn),
-      blend(body, "skates", turn + 1),
-    );
-    put(to, MARK[to] as number);
-    put(to + 1, MARK[to + 1] as number);
+    skate(points, i, turned(body, SKATES, n), blend(body, SKATES, n + 1));
+    put(i, MARK[i] as number);
+    put(i + 1, MARK[i + 1] as number);
   }
   if (stick?.b.way.stick)
     for (let i = 0; i < 3; i++) {
-      move(18 + i, stick, "stick", i);
+      move(18 + i, stick, STICKS_OF, i);
       put(18 + i, STICK_MARK + i);
     }
   else noStick(into);
-  const turn = turned(body, "head", 0);
+  const turn = turned(body, HEADS, 0);
   Object.assign(into.head, {
     turn: turn - 360 * Math.round(turn / 360),
-    tip: blend(body, "head", 1),
+    tip: blend(body, HEADS, 1),
     ...known(body, HEAD),
   });
   return into;
