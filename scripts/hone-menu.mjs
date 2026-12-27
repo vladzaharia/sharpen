@@ -241,6 +241,8 @@ export async function reached(page, state) {
   assert.equal(await page.locator(".hone-workout__main .button").count(), 1);
   if (size) await page.setViewportSize(size);
   // The page is drawn wide again a moment after the window is.
+  // Two pixels: the headline above is fitted to the window anew and can come out a pixel and a bit
+  // taller. Nobody presses while a window changes its width.
   await page.waitForFunction(
     ([x, y]) => {
       const box = document
@@ -248,8 +250,8 @@ export async function reached(page, state) {
         ?.getBoundingClientRect();
       return (
         !!box &&
-        Math.abs(box.x + scrollX - x) <= 1 &&
-        Math.abs(box.y + scrollY - y) <= 1
+        Math.abs(box.x + scrollX - x) <= 2 &&
+        Math.abs(box.y + scrollY - y) <= 2
       );
     },
     [place[0], place[1]],
