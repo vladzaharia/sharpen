@@ -248,6 +248,17 @@
   .hone-room__view > * {
     pointer-events: auto;
   }
+  /* The six jerseys and the menu share a line when the picture is wide. */
+  .hone-room__view:has(.hone-ice-row)
+    > :where(.hone-room__picture, .hone-keys__console) {
+    --rows: 102px;
+  }
+  @container (min-width: 660px) {
+    .hone-room__view:has(.hone-ice-row)
+      > :where(.hone-room__picture, .hone-keys__console) {
+      --rows: 56px;
+    }
+  }
   .hone-room__view {
     --at: 50;
   }
@@ -1061,8 +1072,15 @@
      title stays where it is without them, clear of the bar. */
   @media (max-width: 47.99em) {
     .hone-room:not([data-full]) .hone-room__view .hone-glass__stage {
-      height: calc(var(--pic) - 48px);
+      --picker: 48px;
+      height: calc(var(--pic) - var(--picker));
     }
+  }
+  /* A 3D lesson uses the room left by the hidden jerseys. The steps and
+     the switch stay put when the viewer returns to the game. */
+  .hone-room:not([data-full]) .hone-glass__stage:has(> .ice-view[data-shown]) {
+    height: calc(var(--pic) - var(--picker, 0px) + var(--rows, 0px));
+    margin-block-end: calc(0px - var(--rows, 0px));
   }
   .hone-room__wake {
     display: none;

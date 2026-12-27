@@ -39,6 +39,10 @@
   .hone-answer__switch {
     --slab-height: 50px;
   }
+  /* On a phone the switch comes first. Clear the raised end of the title. */
+  .hone-answer__switch + .hone-answer__says {
+    margin-block-start: max(0px, 100% * var(--tan) - 10px);
+  }
 
   /* The picture: the film in grey behind the edge, the drawing before it. */
   .hone-answer__picture {

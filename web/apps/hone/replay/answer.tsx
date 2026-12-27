@@ -430,7 +430,9 @@ function Both({
   useEffect(() => leaveCrossing, []);
 
   const shows = side === "do";
-  const own = covered ? assigned?.[scene.focus] : drawn.numbers[scene.focus];
+  // The cue, fallback and step thumbnails name the same role as the rink.
+  const example = lesson ? { scene, numbers: assigned ?? {} } : drawn;
+  const own = example.numbers[scene.focus];
   const kit = { ours: clubs?.ours, theirs: clubs?.theirs };
   const spoken = steps.map((text, i) => `${i + 1}. ${text}.`).join(" ");
   const label = playing ? "Pause" : place === "end" ? "Play again" : "Play";
@@ -439,7 +441,7 @@ function Both({
   const picture = (
     <Picture bare={!!trouble}>
       <div className="hone-answer__sheet" ref={ice}>
-        <AnswerRink play={drawn} clock={clock} {...kit} />
+        <AnswerRink play={example} clock={clock} {...kit} />
         <button
           type="button"
           aria-label={`${label}: ${drawn.title}`}
@@ -510,7 +512,7 @@ function Both({
                 onClick={() => clock.toStep(i)}
               >
                 {names && (
-                  <AnswerRink play={drawn} at={times[i]} small {...kit} />
+                  <AnswerRink play={example} at={times[i]} small {...kit} />
                 )}
                 <b>{i + 1}</b>
                 <span>{text}</span>

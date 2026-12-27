@@ -116,9 +116,6 @@
     font: 800 var(--t-small) / 1 var(--heading);
     font-variant-numeric: tabular-nums;
   }
-  .hone-keys__console:has(.hone-ice-row) {
-    --rows: 102px;
-  }
   .hone-keys__console {
     --ink: var(--film-ink);
     --dim: var(--film-dim);
@@ -378,12 +375,6 @@
     .hone-keys__play:hover::before {
       --over: color-mix(in srgb, var(--accent) 80%, var(--film-ink));
       background: var(--over);
-    }
-  }
-  /* One line only where the film itself has the room: the menu and the list take theirs. */
-  @container (min-width: 660px) {
-    .hone-keys__console:has(.hone-ice-row) {
-      --rows: 56px;
     }
   }
   @media (min-width: 48em) {
