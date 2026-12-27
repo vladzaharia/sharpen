@@ -44,9 +44,10 @@ class ExportCapacityTests(unittest.TestCase):
         # A normal cut costs ten bytes. The large cut costs fifteen, including
         # five one-byte pictures. A later, smaller cut could fit in its place.
         self.rendered.append(start)
-        (folder / "clip.mp4").write_bytes(
-            b"movie" * (2 if len(self.rendered) == self.large else 1)
-        )
+        if kw.get("movie", True) or self.large >= 0:
+            (folder / "clip.mp4").write_bytes(
+                b"movie" * (2 if len(self.rendered) == self.large else 1)
+            )
         if len(self.rendered) == 2 and self.failure:
             raise self.failure
         for i in range(1, len(pts) + 1):
@@ -112,7 +113,12 @@ class ExportCapacityTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in together], [c["id"] for c in alone])
         self.check_files([*alone, *together])
 
-    def beside(self, quota: int, use: Callable[[vision.Cutting, list[Record]], None]) -> list[str]:
+    def beside(
+        self,
+        quota: int,
+        use: Callable[[vision.Cutting, list[Record]], None],
+        **more: object,
+    ) -> list[str]:
         """Hand over the planned clips while they are cut."""
         with (
             patch("vision.probe", return_value=self.pool[0].source),
@@ -121,7 +127,7 @@ class ExportCapacityTests(unittest.TestCase):
             patch("vision.MAX_OUTPUT_BYTES", quota),
             vision.Cutting() as cutting,
         ):
-            options = {"maxClips": 4, "context": "scout", "side": "home", "colors": COLORS}
+            options = {"maxClips": 4, "context": "scout", "side": "home", "colors": COLORS, **more}
             result = vision.process([{"path": "film"}], self.out, options, cutting=cutting)
             use(cutting, result["clips"])
         self.assertIsNotNone(cutting._thread)
@@ -189,6 +195,37 @@ class ExportCapacityTests(unittest.TestCase):
 
                 self.beside(1000, use)
                 self.assertEqual(list(self.out.iterdir()), [self.previous.parent])
+
+    def test_movies_are_made_for_the_clips_that_are_asked_for(self) -> None:
+        made: list[str] = []
+
+        def view(src: Source, folder: Path, start: int, end: int, pts: list[int]) -> None:
+            made.append(folder.name)
+            if len(made) == 2:
+                raise vision.VisionError("render_failed")
+            (folder / "clip.mp4").write_bytes(b"movie")
+
+        def use(cutting: vision.Cutting, clips: list[Record]) -> None:
+            self.assertTrue(cutting.done())
+            self.assertEqual(len(clips), 4)
+            self.assertEqual(made, [])
+            # One made, one that cannot be, and each asked twice.
+            for clip, there in zip(clips[:2] * 2, (True, False) * 2, strict=True):
+                self.assertEqual(cutting.movie(clip), there)
+            self.assertEqual(made, [c["id"] for c in clips[:2]])
+            with patch("vision.MAX_OUTPUT_BYTES", cutting._bytes + 4):
+                self.assertFalse(cutting.movie(clips[2]))
+            self.assertEqual(list(self.out.rglob(f"{clips[2]['id']}/clip.mp4")), [])
+
+        with patch("vision.render_movie", side_effect=view), patch.object(self, "large", -1):
+            self.assertEqual(self.beside(1000, use), ["clip_no_movie"] * 2)
+
+        # Medium keeps unread movies, so it has all of them made with the pictures.
+        def whole(cutting: vision.Cutting, clips: list[Record]) -> None:
+            self.assertTrue(cutting.done())
+            self.assertTrue(all((self.out / c["path"]).is_file() for c in clips))
+
+        self.assertEqual(self.beside(1000, whole, level="medium"), [])
 
     def test_a_reading_that_ends_begins_no_other_cut(self) -> None:
         first, render = Event(), self.render

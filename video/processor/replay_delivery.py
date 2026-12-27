@@ -10,6 +10,7 @@ from vision import times
 from vision.media import probe
 from vision.pucks import Pucks
 from vision.record.build import Reads
+from vision.rinkmap import Rink
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
 from .director import Cloth, Heard, Hints, Observation, direct_replay
@@ -112,6 +113,7 @@ class OwnArchive:
         self.planes: frozenset[int] = frozenset()
         self.transits: object = None
         self.pucks: Pucks | None = None
+        self.rinks: dict[int, Rink] = {}  # Found for the puck, so the record need not look again.
 
     def prepare(
         self,

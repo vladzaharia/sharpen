@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from reviewer.contract import SIDES, Record, Scope, integer, shirt_color, topics
@@ -275,8 +276,10 @@ def publish_clip(
     out: Path,
     scope: Scope,
     registry: dict[str, Record],
-) -> Record:
-    """One kept clip, checked and moved. `scope` is that of its whole batch."""
+    movie: Callable[[Record], bool] = lambda _: True,
+) -> Record | None:
+    """One kept clip, checked and moved. `scope` is that of its whole batch.
+    `movie` makes the clip's film if it has none yet. None: there is no film to show."""
     require(
         all(original[k] == row[k] for k in CLIP_FIELDS)
         and integer(row["score"], 100)
@@ -291,6 +294,8 @@ def publish_clip(
         spans = _samples(row["samples"], clip, original, scope, registry)
         if spans:
             clip["samples"] = spans
+    if not movie(original):
+        return None
     source = source_path(root, original["path"])
     check_clip(source, clip["end"] - clip["start"])
     source.replace(out / original["id"])
@@ -304,6 +309,7 @@ def publish(
     out: Path,
     scope: Scope,
     made: dict[str, Record] | None = None,
+    movie: Callable[[Record], bool] = lambda _: True,
 ) -> list[Record]:
     """The kept clips in their order. `made` are those published with their own answer."""
     scope = batch_scope(scope, offered)
@@ -325,7 +331,9 @@ def publish(
             isinstance(key, str) and NAME.fullmatch(key) and key in sources, "invalid_result"
         )
         original = sources.pop(key)
-        clips.append(
-            (made or {}).get(key) or publish_clip(row, original, root, out, scope, registry)
+        clip = (made or {}).get(key) or publish_clip(
+            row, original, root, out, scope, registry, movie
         )
+        if clip:
+            clips.append(clip)
     return clips

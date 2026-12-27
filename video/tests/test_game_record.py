@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import shutil
@@ -39,6 +40,7 @@ from vision.record import form as record_form
 from vision.record import make as record_make
 from vision.record.form import check_head, check_parts, unpack
 from vision.record.make import solve
+from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Rink, survey
 from vision.rinks import find
 from vision.shape import CANVAS
@@ -524,6 +526,15 @@ class CameraTests(Offline):
     def test_each_camera_is_searched_in_its_own_source(self) -> None:
         one, two = _rink(), _turned(_rink(), sheet_id="other")
         self.assertEqual(self.rinks({1: one, 3: two}, frozenset()), {1: one, 3: two})
+
+    def test_a_known_camera_is_not_searched_again(self) -> None:
+        one, two = _rink(), _turned(_rink(), sheet_id="other")
+        with patch("processor.game_record.rink_of", lambda source, until: two) as _:
+            got = game_record.find_rinks(
+                {"feeds": []}, [{}] * 4, {0, 1}, frozenset(), monotonic() + 60, {0: one, 3: one}
+            )
+        self.assertEqual(got, {0: one, 1: two})
+        self.assertEqual([c.args[0] for c in self.probe.call_args_list], [1])
 
     def test_the_fixed_ice_plane_brings_the_map_of_its_camera(self) -> None:
         got = self.rinks({0: None, 1: None, 2: _rink()}, frozenset({1, 2}))

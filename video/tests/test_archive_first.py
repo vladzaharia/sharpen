@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import json
 import tempfile
+import time
 from functools import partial
 from itertools import chain, repeat
 from pathlib import Path
@@ -16,6 +18,7 @@ from app import OPENAI, Transport, asking
 from livebarn import Quote, Recording
 from processor.contract import JobError
 from processor.director import Observation
+from processor.job import publish
 from processor.replay import _verify
 from processor.replay_delivery import OwnArchive
 from processor.replay_plan import Part
@@ -263,6 +266,30 @@ class ArchiveFirstTests(Offline):
             self.assertEqual(api.status(), result)
             self.client.return_value.download.assert_called_once()
             self.review.assert_not_called()
+
+    def test_a_movie_made_at_the_end_has_the_jobs_time(self) -> None:
+        job = request(archiveFirst=True, windowSeconds=2000)
+        with self.service() as api, patch("processor.job.publish", wraps=publish) as published:
+            self.use_transport()
+            result = self.upload(api, job, self.film)
+            self.assertEqual(result["state"], "complete", result)
+            self.assertIsNotNone(published.call_args.args[6].keywords["by"])
+
+    def test_a_movie_that_does_not_fit_the_job_is_left_out(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, vision.Cutting() as cutting:
+            folder, given = Path(directory), []
+
+            def make(timeout: float) -> None:
+                given.append(timeout)
+                (folder / "clip.mp4").write_bytes(b"movie")
+
+            cutting.later("late", folder, make)
+            cutting.later("early", folder, make)
+            with patch("sys.stderr", new_callable=io.StringIO) as log:
+                self.assertFalse(cutting.movie({"id": "late"}, by=time.monotonic()))
+            self.assertEqual((log.getvalue(), given), ("clip_no_movie\n", []))
+            self.assertTrue(cutting.movie({"id": "early"}, by=time.monotonic() + 20))
+            self.assertTrue(0 < given[0] <= 20)
 
     def test_uploaded_pano_preserves_only_the_scheduled_exposures_without_findings(
         self,

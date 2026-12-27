@@ -24,7 +24,16 @@ from .closeups import layouts
 from .end_motion import EndScan
 from .index import Coming, Recording, collect, coverage
 from .jersey import palette
-from .media import MAX_FEED_MS, US, Record, Source, VisionError, probe, render
+from .media import (
+    MAX_FEED_MS,
+    US,
+    Record,
+    Source,
+    VisionError,
+    probe,
+    render,
+    render_movie,
+)
 from .motion_cue import movement
 from .pace import Pace
 from .pucks import Pucks
@@ -73,6 +82,10 @@ class Cutting:
         self._ready: set[str] = set()
         self._ended = self._stopped = False
         self.failure: VisionError | None = None
+        # The clips that have pictures and no movie yet, and what came of those asked for.
+        self._later: dict[str, tuple[Path, Callable[[], None]]] = {}
+        self._movies: dict[str, bool] = {}
+        self._bytes = 0  # Of all that was cut, against the limit of the output.
 
     def __enter__(self) -> Self:
         return self
@@ -80,6 +93,42 @@ class Cutting:
     def __exit__(self, *_: object) -> None:
         self.stop()
         self.done()
+
+    def later(self, key: str, folder: Path, make: Callable[[], None]) -> None:
+        self._later[key] = folder, make
+
+    def movie(self, clip: Record, by: float | None = None) -> bool:
+        """Make the movie of a clip that will be shown, by `by` at the latest.
+        False: there is none to show."""
+        key = clip["id"]
+        if key not in self._later:
+            return True
+        with self._changed:
+            if key in self._movies:
+                return self._movies[key]
+        folder, make = self._later[key]
+        made = False
+        try:
+            left = None if by is None else by - time.monotonic()
+            if left is not None and left <= 0:
+                raise VisionError("time_limit")
+            make() if left is None else make(timeout=min(90, left))
+            size = (folder / "clip.mp4").stat().st_size
+            with self._changed:
+                made = self._bytes + size <= MAX_OUTPUT_BYTES
+                self._bytes += size if made else 0
+        except (VisionError, OSError):
+            pass
+        if not made:
+            (folder / "clip.mp4").unlink(missing_ok=True)
+            print("clip_no_movie", file=sys.stderr)
+        with self._changed:
+            self._movies[key] = made
+        return made
+
+    def kept_bytes(self, size: int) -> None:
+        with self._changed:
+            self._bytes += size
 
     def begin(self, cut: Callable[[], list[Record]]) -> None:
         def run() -> None:
@@ -135,15 +184,16 @@ def _timed(cut: Callable[[], list[Record]]) -> list[Record]:
 
 
 def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) -> Record:
-    clip, cut = _plan(pick, root, expected, skaters_only)
+    clip, cut, _ = _plan(pick, root, expected, skaters_only)
     cut()
     return clip
 
 
 def _plan(
-    pick: Pick, root: Path, expected: str | None, skaters_only: bool
-) -> tuple[Record, Callable[[], None]]:
-    """The clip before it is cut, and what cuts it and says what pictures it got."""
+    pick: Pick, root: Path, expected: str | None, skaters_only: bool, movie: bool = True
+) -> tuple[Record, Callable[[], None], Callable[[], None]]:
+    """The clip before it is cut, what cuts it and says what pictures it got, and what
+    makes its movie where the cut does not."""
     p = pick.item
     src = p.source
     key = "c-" + hashlib.sha256(p.token.encode()).hexdigest()[:16]
@@ -168,6 +218,7 @@ def _plan(
             stills,
             layout=layouts(p),
             strip=None if skaters_only else p.strip,
+            movie=movie,
         )
         if enlarged:
             clip["closeups"] = True
@@ -209,7 +260,7 @@ def _plan(
             for x, y in s.pucks
         ],
     }
-    return clip, cut
+    return clip, cut, partial(render_movie, src, folder, p.frames[0].pts, p.end_pts, stills)
 
 
 def _export(
@@ -218,8 +269,11 @@ def _export(
     expected: str | None,
     skaters_only: bool,
     cutting: Cutting | None = None,
+    movies: bool = True,
 ) -> list[Record]:
-    """With `cutting` all planned clips, at once: it tells which are cut, or left out."""
+    """With `cutting` all planned clips, at once: it tells which are cut, or left out.
+    Without `movies` those cut have their pictures only, and `cutting` makes the movie of
+    each one that is asked for."""
     if not picks:
         return []
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -230,17 +284,25 @@ def _export(
         make = partial(_evidence, root=root, expected=expected, skaters_only=skaters_only)
         return _cut(root, make, picks)
     try:
-        plans = [_plan(pick, root, expected, skaters_only) for pick in picks]
+        plans = [_plan(pick, root, expected, skaters_only, movies) for pick in picks]
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
         raise
 
-    def one(plan: tuple[Record, Callable[[], None]]) -> Record:
+    def one(plan: tuple[Record, Callable[[], None], Callable[[], None]]) -> Record:
         plan[1]()
         return plan[0]
 
-    cutting.begin(lambda: _cut(root, one, plans, cutting.ready))
-    return [clip for clip, _ in plans]
+    if not movies:
+        for clip, _, make in plans:
+            cutting.later(clip["id"], root / clip["id"], make)
+
+    def ready(clip: Record) -> bool:
+        cutting.kept_bytes(sum(f.stat().st_size for f in (root / clip["id"]).iterdir()))
+        return cutting.ready(clip)
+
+    cutting.begin(lambda: _cut(root, one, plans, ready))
+    return [clip for clip, _, _ in plans]
 
 
 def _cut[Given](
@@ -572,7 +634,11 @@ def process(
             None if inspect_prints and colors is not None else expected,
             skaters_only,
         )
-        clips = _timed(export) if cutting is None else export(cutting)
+        if cutting is None:
+            clips = _timed(export)
+        else:
+            # Movies are made for the clips that will be shown. Medium keeps unread ones.
+            clips = export(cutting, movies=options.get("level") == "medium")
     except cv.error:
         raise VisionError("vision_failed") from None
     except OSError:

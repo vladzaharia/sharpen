@@ -6,9 +6,12 @@ import json
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import cv2 as cv
+import numpy as np
 from livebarn import Block, Quote, Recording
 from processor import media
 from processor.contract import JobError
@@ -172,6 +175,41 @@ class MasterTests(unittest.TestCase):
         self.assertIn(3500, times)
         self.assertFalse(any(1500 <= t < 3500 for t in times))
         self.assertEqual(src.duration_ms, 5700)
+
+    def test_pictures_are_ffmpegs_to_the_byte_with_and_without_places(self) -> None:
+        # At 5 fps the search takes every picture.
+        sample(self.source, rate="5", frames=7, size="640x320")
+        src = probe(0, {"path": str(self.source), "angle": "rink", "offset": 0})
+        planar = replace(src, panorama=Shape((640, 320)))
+        for name, one, output in [
+            ("bgr", src, "scale=640:320,format=bgr24"),
+            ("4:2:0", planar, "scale=640:320:out_color_matrix=bt601:out_range=tv,format=yuv420p"),
+        ]:
+            raw = ffmpeg(
+                "-i", str(self.source), "-vf", output, "-fps_mode", "passthrough",
+                "-f", "rawvideo", "pipe:1",
+            )  # fmt: skip
+            expected = list(np.frombuffer(raw, np.uint8).reshape(7, -1))
+            if one.panorama:
+                expected = [
+                    cv.cvtColor(x.reshape(480, 640), cv.COLOR_YUV2BGR_I420) for x in expected
+                ]
+            for placed in (False, True):
+                places: list[np.ndarray] = []
+
+                def room(shape: tuple[int, ...], places: list = places) -> np.ndarray:
+                    places.append(np.empty(shape, np.uint8))
+                    return places[-1]
+
+                with self.subTest(name, placed=placed):
+                    # Held until the end: no picture may be written over by a later one.
+                    got = [image for _, image in decode(one, room if placed else None)]
+                    self.assertEqual(
+                        [image.tobytes() for image in got], [x.tobytes() for x in expected]
+                    )
+                    if placed:
+                        for image, place in zip(got, places, strict=False):
+                            self.assertTrue(np.shares_memory(image, place))
 
     def test_rate_limited_cut_keeps_all_frames_and_rejects_an_impossible_limit(self) -> None:
         sample(self.source)
