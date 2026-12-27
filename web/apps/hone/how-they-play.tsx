@@ -3,7 +3,7 @@ import { Crest, type CrestTeam, Group } from "../../../packages/ui/src";
 import { SCOUT_FIGURES } from "../../../src/copy";
 import type { Figure } from "../../../src/team/coaching/record/scout";
 import { dayLabel } from "../../team/format";
-import { type Surface, skatingOf } from "./review/model";
+import { type Surface, scout, skatingOf } from "./review/model";
 
 /** Fewer told figures of theirs than this and there is no table. */
 const enough = 3;
@@ -46,6 +46,8 @@ export function HowTheyPlay({
   useEffect(() => {
     if (arrive) node.current?.scrollIntoView({ block: "start" });
   }, [arrive]);
+  // There is a report, of their habits alone.
+  if (!report && scout(data, id)) return null;
   const figures =
     report?.state === "figures" && report.theirs.length >= enough
       ? report

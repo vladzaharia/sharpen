@@ -156,7 +156,8 @@ export function chooseScout({
     month.reduce((total, s) => total + s[key], 0);
   if (sum("micros") + scoutReadingMicros > scoutLimit.micros)
     return { skip: "dollars" };
-  let skip: ScoutSkip = "no_film";
+  // A game bought for another opponent of ours is film, and not to be had twice.
+  let skip: ScoutSkip = untried.length < latest.length ? "bought" : "no_film";
   for (const source of order.slice(2) as ("store" | "livebarn")[])
     for (const { game, sources } of untried) {
       if (!sources.includes(source)) continue;

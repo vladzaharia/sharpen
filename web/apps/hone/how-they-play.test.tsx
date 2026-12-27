@@ -80,6 +80,19 @@ describe("How they play", () => {
     expect(html).not.toContain("<table");
   });
 
+  it("says nothing where the report has only their habits", () => {
+    const habits = data();
+    habits.evidence?.scouts.push({ id: club } as never);
+    expect(
+      renderToStaticMarkup(
+        <HowTheyPlay
+          surface={{ data: habits, color: "#ffca46" } as Surface}
+          id={club}
+        />,
+      ),
+    ).toBe("");
+  });
+
   it("is where the message and a link of this page end", () => {
     const entered = honeEntry({
       section: "scouting",

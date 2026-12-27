@@ -24,7 +24,6 @@ import {
   unitOf,
 } from "../../../src/team/coaching/reads";
 import type { Metric } from "../../../src/team/coaching/topics";
-import { topics } from "../../../src/team/coaching/topics";
 import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { dayLabel, plural, stamp } from "../../team/format";
@@ -42,6 +41,7 @@ import {
   type Page,
   type Surface,
   scout,
+  skatingOf,
 } from "./review/model";
 import { GamePicker } from "./review/personal";
 import { retained, tendencies } from "./review/report-model";
@@ -281,7 +281,7 @@ export function Opponent({
           </>
         }
       >
-        {!game && (
+        {!game && skatingOf(data, id) && (
           <section {...paintProps("snow")} className="hone-prep__list">
             <HowTheyPlay surface={surface} id={id} arrive={how} />
           </section>

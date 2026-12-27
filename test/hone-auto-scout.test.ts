@@ -117,6 +117,13 @@ describe("choosing a game to scout", () => {
     ).toEqual({ skip: "no_film" });
   });
 
+  it("does not call a game bought for another opponent no film", () => {
+    const films = [film("shared", 2, ["livebarn"])];
+    expect(choose(films, [paid({ key: "shared", opponent: "us" })])).toEqual({
+      skip: "bought",
+    });
+  });
+
   it("counts every half hour a game touches", () => {
     const start = at("2027-01-20T04:00:00Z");
     expect(scoutMinutes({ startsAt: start, minutes: 60 })).toBe(60);
