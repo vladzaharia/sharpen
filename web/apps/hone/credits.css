@@ -181,10 +181,10 @@
     min-inline-size: max-content;
   }
   .hone-credits__key > li:has(+ li:not([data-part="extra"])) {
-    padding-inline-end: 8px;
+    padding-inline-end: 0.5rem;
   }
   .hone-credits__key > li[data-part="extra"]:not(:first-child) {
-    margin-inline-start: 12px;
+    margin-inline-start: 0.75rem;
   }
   .hone-credits__key b {
     display: block;
