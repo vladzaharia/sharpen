@@ -14,6 +14,7 @@ The settings below were chosen on drawn skaters with known truth, never on film.
 from __future__ import annotations
 
 import math
+import sys
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping
@@ -58,8 +59,11 @@ _KEEP, _TRADE, _OTHER, _VEER = 2.2, 2.7, 4.5, 2.0
 _LOST, _GUESS, _DOOR = 0.01, 1e-6, 3e-4
 _MOST, _WIDE = 12, 14.0  # Ways kept for an end, and how much worse than the best.
 _SWEEPS, _LOOKS, _BURN, _ROUNDS = 30, 20, 6, 3
-_RUNS = 4  # Searches that know nothing of each other: what is sure, all of them found.
-_LIMIT = 400_000_000  # Links asked for one film: hours of it. Counted, so all machines cut alike.
+# Searches with links and dice of their own. What each finds of who is elsewhere is
+# averaged for all of them.
+_RUNS = 4
+# Links asked for one film, twice those of 75 minutes. Counted, so all machines cut alike.
+_LIMIT = 150_000_000
 _ALONE, _APART = 0.6, 100.0  # How much a number seen elsewhere at that moment counts.
 _BARE = 0.01  # A player whose side nobody could tell for long.
 _STRANGER, _ODD = (
@@ -922,7 +926,6 @@ class _Net:
             return out
 
         each(lambda: self._cool(cool, 2.5))
-        self._best([(a, b) for a, b, _ in runs])
         for _ in range(_ROUNDS):
             # Nobody is in two places: a number seen elsewhere then is less likely here.
             who = np.mean([w for w, _ in each(lambda: self._look(short, burn))], 0)
@@ -1376,6 +1379,8 @@ def solve(
     pieces = _pieces(walks, [*meetings, *unseen], film)
     net = _Net(walks, pieces, row, doors, film, seed)
     chains, who, same = net.solve()
+    if net.hurried:
+        print("record_shifts_hurried", file=sys.stderr)
     chains = [part for c in chains for part in _whole(c, pieces, length, width)]
     ends = {c[0] for c in chains}, {c[-1] for c in chains}
     chains = [part for c in chains for part in net.parted(c)]

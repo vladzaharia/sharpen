@@ -1,8 +1,10 @@
 """Whole shifts on drawn skaters: no film, every truth known."""
 
+import io
 import math
 import random
 import unittest
+from contextlib import redirect_stderr
 from functools import partial
 from itertools import pairwise
 from types import SimpleNamespace
@@ -207,11 +209,14 @@ class ShiftsTest(unittest.TestCase):
             return move(*given)
 
         with patch.object(solver._Net, "_move", count):
-            self.assertTrue(self.sure_numbers(drawn))
+            with redirect_stderr(io.StringIO()) as log:
+                self.assertTrue(self.sure_numbers(drawn))
+            self.assertEqual(log.getvalue(), "")
             free = len(moves)
             moves.clear()
-            with patch.object(solver, "_LIMIT", free // 4):
+            with patch.object(solver, "_LIMIT", free // 4), redirect_stderr(log):
                 self.assertEqual(self.sure_numbers(drawn), {})
+            self.assertEqual(log.getvalue(), "record_shifts_hurried\n")
         self.assertLessEqual(len(moves), free // 4)
 
     def test_a_number_read_once_goes_back_to_the_bench_and_on_to_it(self):
