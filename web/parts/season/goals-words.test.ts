@@ -36,7 +36,7 @@ it("says how far the season is before the first goal", () => {
   const counts = [{ kind: "wins", now: 7, played: 11, left: 7, rate: 11 }];
   expect(
     headOf({ goals: [], over: false, counts } as Parameters<typeof headOf>[0]),
-  ).toEqual({ lede: "Game 11 of 18", lines: ["Nothing to", "shoot at"] });
+  ).toEqual({ lines: ["No season", "goals"] });
 });
 
 it("names a goal out of reach before one that is reached", () => {

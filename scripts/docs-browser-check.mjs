@@ -154,13 +154,10 @@ async function checkGuideSearch(drawer) {
     ["LayerProps"],
     ["useChangeMotion", "/docs/development/sharpen-ui/motion#useChangeMotion"],
     ["jersey disc", "/docs/development/sharpen-ui/hockey#JerseyDisc"],
-    ["file picker", "/docs/development/sharpen-ui/files#FileInput"],
-    ["drawer", "/docs/development/sharpen-ui/overlays#Sheet"],
-    [
-      "shot clock",
-      "/docs/development/sharpen-ui/hockey#SegmentTime",
-      "/docs/development/sharpen-ui/hockey#SegmentScore",
-    ],
+    // Other words for a part of the code find it only in the Development guide.
+    ["file picker"],
+    ["drawer"],
+    ["shot clock"],
     ["walk in", "/docs/sharpeners", "/docs/admin/sharpening"],
     [
       "announcements",
@@ -558,6 +555,19 @@ try {
         await page
           .locator('.toc a[href="#ConfirmDialog"][aria-current]')
           .waitFor();
+        await drawer.getByRole("searchbox").fill("file picker");
+        assert.deepEqual(
+          await drawer
+            .locator(".hits a:visible")
+            .evaluateAll((links) => links.map((link) => link.href)),
+          [guideUrl("/docs/development/sharpen-ui/files#FileInput")],
+          `${label}: a part by another word`,
+        );
+        await drawer
+          .getByRole("button", { name: "Clear search" })
+          .or(drawer.getByRole("button", { name: "Clear", exact: true }))
+          .first()
+          .click();
       }
       await page
         .locator(`a[href="${guideLink("/docs")}"]:visible`)

@@ -1,4 +1,7 @@
-import { resultWords } from "../../../../src/core/results";
+import type { Score } from "../../../../packages/ui/src";
+import { winner } from "../../../../packages/ui/src/score-entry";
+import { OUTCOME_WORDS } from "../../../../src/copy";
+import { lateMark, resultWords } from "../../../../src/core/results";
 import { internalPath, publicUrl } from "../../../../src/hosts";
 import { CANONICAL_ORIGIN } from "../../../../src/origin";
 import type { PlayerGame, PlayerMe } from "../api";
@@ -7,6 +10,12 @@ import { profileTeams } from "../teams";
 /** Overtime or a shootout. A result entered by hand stores "REG" for regulation. */
 export const beyond = (decidedIn?: string | null) =>
   decidedIn && decidedIn !== "REG" ? decidedIn : undefined;
+
+/** "Ice Owls win", "Rink Rats win, OT", "Tied". */
+export function wonWords(us: string | undefined, them: string, score: Score) {
+  const side = winner(score);
+  return side ? `${side === "home" ? us : them} win` : OUTCOME_WORDS.tied;
+}
 
 type Said = { unofficial?: boolean; decidedIn?: string | null };
 

@@ -1,4 +1,5 @@
 import { namesOf, numbersOf } from "../people/facts";
+import { bodyCosts } from "../team/coaching/budget";
 import { teamMemberIds } from "../team/whos-in";
 import type { CreditEntry } from "./catalog";
 import {
@@ -95,6 +96,9 @@ function costs(sql: CreditSql, teamId: string, month: string, ready?: boolean) {
       month,
     )
     .one();
+  const bodies = bodyCosts(sql, teamId, month);
+  jobs.processing += bodies.spent;
+  jobs.held += bodies.held;
   const total =
     staging +
     jobs.openai +

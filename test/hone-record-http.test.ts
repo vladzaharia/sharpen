@@ -5,6 +5,7 @@ import { replayResponse } from "../src/replay-route";
 import { REVIEW_USER } from "../src/review/club";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
+import type { BodyFile } from "../src/team/coaching/record/body";
 import {
   type Head,
   headKey,
@@ -23,7 +24,11 @@ import {
   recordGrant,
 } from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
-import { numbersOf, writeNumbers } from "../src/team/coaching/record/numbers";
+import {
+  closedIn,
+  numbersOf,
+  writeNumbers,
+} from "../src/team/coaching/record/numbers";
 import { recordResponse } from "../src/team/coaching/record/serve";
 import type {
   ReplayManifest,
@@ -34,6 +39,7 @@ import type { MotionPage } from "../src/team/coaching/replay-motion";
 import { archivePrefix } from "../src/team/coaching/replays";
 import { scoutTeams } from "../src/team/coaching/scout";
 import { teamModule } from "../src/team/module";
+import { madeBody, minutes } from "./fixtures/record/bodies";
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
@@ -245,6 +251,7 @@ async function missing(reply: Promise<Response>, why = "") {
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(await response.json()).toEqual({ error: "Replay unavailable." });
 }
+const noBodies = () => undefined;
 type Ask = Awaited<ReturnType<typeof setup>>["ask"];
 type SentHead = Head & { figures: unknown; own: unknown; today: unknown };
 const moving = (rows: MoveMinute[]) =>
@@ -531,6 +538,73 @@ describe("What each viewer gets of a record", () => {
     await missing(ask("record=shifts&more=1"));
   });
 
+  it("gives a player at a scrimmage the lines of the team's own people in both colors, and no guest's", async () => {
+    const { ask } = await setup({ rows: false });
+    // The goalie of the other side is read as well.
+    await writeRows([...read, [6, 31, 6, 20, 94, 0, 698]]);
+    const all = await part<Shift[]>("shifts");
+    const sent = () => unpacked<Shift[]>("shifts", ask("record=shifts&more=1"));
+    const lines = (...ids: number[]) =>
+      all
+        .filter((s) => ids.includes(s.id))
+        .sort((a, b) => a.on - b.on || a.id - b.id)
+        .map((s, i) => ({ ...s, id: i + 1, sure: [] }));
+    // 22 in color 1 is of the team and 10 in color 6 in both teams. A guest without an account wears 30, and 31 in color 6
+    // is of the other team alone.
+    await db((sql) => {
+      const worn = [
+        ["mate", 22, 1],
+        ["both", 10, 6],
+        ["guest", 30, 1],
+        ["them", 31, 6],
+      ] as const;
+      // A sweater at a scrimmage counts only as the work was asked for it.
+      const numbers = worn.map(([, number, color]) => ({
+        ...{ number, color, goalie: false },
+      }));
+      sql.exec(
+        "UPDATE hone_jobs SET kind='scrimmage',request=? WHERE id=?",
+        ...[JSON.stringify({ assignment: { numbers } }), job],
+      );
+      sql.exec("UPDATE games SET kind='scrimmage' WHERE id='game'");
+      for (const [id, number, color] of worn) {
+        sql.exec("INSERT INTO people(id,name) VALUES (?1,?1)", id);
+        sql.exec(
+          "INSERT INTO hone_numbers(job,number,color,person_id,goalie) VALUES (?,?,?,?,0)",
+          ...[job, number, color, id],
+        );
+      }
+      for (const [id, account, roles] of [
+        ["mate", "100000000000000021", [member]],
+        ["both", "100000000000000022", [member, other]],
+        ["them", "100000000000000023", [other]],
+      ] as const)
+        sql.exec(
+          "INSERT INTO profiles(discord_id,person_id,roles) VALUES (?,?,?)",
+          ...[account, id, JSON.stringify(roles)],
+        );
+    });
+    // Paths 8 and 9 are 22's, path 11 is of the one in both teams. Nothing of 30's path 5 or of 31's path 6, and no name or
+    // number beside a line.
+    expect(await sent()).toEqual(lines(8, 9));
+    // Somebody left out is nowhere, also not as a gap in the ids.
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('both',1)"),
+    );
+    expect(await sent()).toEqual(lines(8));
+    // The guest and the other team's own have lines to give: they come once they are on the team.
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES ('t','guest','test',0)",
+      );
+      sql.exec(
+        "UPDATE profiles SET roles=? WHERE person_id='them'",
+        JSON.stringify([member]),
+      );
+    });
+    expect(await sent()).toEqual(lines(5, 6, 8));
+  });
+
   it("gives a play about one player to them and the Captain, and the team's plays without names", async () => {
     const { ask, as, wear } = await setup();
     const [entry, back] = (await part<Play[]>("plays")) as [Play, Play];
@@ -561,7 +635,12 @@ describe("What each viewer gets of a record", () => {
     const open = await grantFor();
     const strict: RecordGrant = { ...open, today: open.figures };
     const top = await json<SentHead>(
-      recordResponse(film(), strict, new URLSearchParams("record=head")),
+      recordResponse(
+        film(),
+        strict,
+        new URLSearchParams("record=head"),
+        noBodies,
+      ),
     );
     expect(top.today).toEqual([8, 9]);
     const motion = (grant: RecordGrant, jersey: number) =>
@@ -651,6 +730,8 @@ describe("Who gets nothing of a record", () => {
       "record=places&minute=1e1",
       "record=places&minute=1000",
       "record=places&minute=0&minute=1",
+      // This film has none yet.
+      "record=body&minute=0",
       "record=head&record=numbers",
       "record=head&part=0",
       "record=head&motion=1",
@@ -658,11 +739,16 @@ describe("Who gets nothing of a record", () => {
       "record=head&make=b46de0360bf8",
     ])
       await missing(
-        recordResponse(bucket, grant, new URLSearchParams(query)),
+        recordResponse(bucket, grant, new URLSearchParams(query), noBodies),
         query,
       );
     await missing(
-      recordResponse(bucket, undefined, new URLSearchParams("record=head")),
+      recordResponse(
+        bucket,
+        undefined,
+        new URLSearchParams("record=head"),
+        noBodies,
+      ),
     );
     expect(looked).toEqual([]);
     // Past the film's end only the head is read.
@@ -672,6 +758,7 @@ describe("Who gets nothing of a record", () => {
           bucket,
           grant,
           new URLSearchParams(`record=${name}&minute=2`),
+          noBodies,
         ),
       );
     expect(looked).toEqual([headKey(prefix), headKey(prefix)]);
@@ -1530,6 +1617,196 @@ describe("Feet and digits of today's replay", () => {
     );
     expect(await digits()).toEqual([null, 10]);
     expect(await json(ask("sightings=1"))).toEqual([rows[1]]);
+  });
+});
+
+// Bodies of paths 1, 2, 5 and 7, and a second minute without anybody.
+describe("The bodies of a film, by the minute", () => {
+  const bodyKey = (n = 0) =>
+    recordKey(prefix, "body", madeBody.make, n, madeBody.files);
+  const stand = (set: string) =>
+    db((sql) => sql.exec(`UPDATE hone_bodies SET ${set}`));
+  /** Made now: whoever is hidden from the film at this moment is not in them. */
+  const finish = () =>
+    db((sql) =>
+      sql.exec(
+        "UPDATE hone_bodies SET state='done',stale=0,shut=?",
+        JSON.stringify(closedIn(sql, "t", full)),
+      ),
+    );
+  async function drawn() {
+    const { ask, ...rest } = await setup();
+    const file = await minutes();
+    for (const n of [0, 1]) await film().put(bodyKey(n), file[n] as Uint8Array);
+    await film().put(
+      headKey(prefix),
+      JSON.stringify({ ...head, parts: { ...head.parts, body: madeBody } }),
+    );
+    await finish();
+    const body = (n = 0, id = full, team = "t", app = "player") =>
+      ask(`record=body&minute=${n}`, id, team, app);
+    return { ask, body, stored: file["0"] as Uint8Array, ...rest };
+  }
+  const opened = async (reply: Promise<Response>) => {
+    const data = await (await good(reply)).arrayBuffer();
+    const whole = { ...head, parts: { ...head.parts, body: madeBody } };
+    return (await unpackPart("body", data, whole)) as BodyFile;
+  };
+  const ids = async (reply: Promise<Response>) =>
+    (await opened(reply)).rows.map((row) => row.id);
+  const hide = (film = full, number: number | null = 10, color = -1) =>
+    db((sql) =>
+      markForgotten(
+        sql,
+        { team_id: "t", film, number, color } as Parameters<
+          typeof markForgotten
+        >[1],
+        0,
+      ),
+    );
+  const colors = (home: number, away: number) =>
+    db((sql) =>
+      sql.exec(
+        "UPDATE hone_studies SET home_color=?,away_color=? WHERE source=?",
+        ...[home, away, full],
+      ),
+    );
+
+  it("gives everybody who gets the replay the same, and the head says nothing of them", async () => {
+    const { ask, as, body } = await drawn();
+    expect(await ids(body())).toEqual([1, 2, 5, 7]);
+    expect(await ids(body(1))).toEqual([]);
+    const {
+      figures: _,
+      today: __,
+      ...told
+    } = await json<SentHead>(ask("record=head"));
+    expect(told.parts).not.toHaveProperty("body");
+    expect(validSentHead(told)).toBe(true);
+    const one = await opened(body());
+    as(member, alternate);
+    expect(await opened(body(0, full, "t", "gameday"))).toEqual(one);
+  });
+
+  it("is refused to everybody else, for other films, clips and wrong minutes", async () => {
+    const { ask, as, body } = await drawn();
+    const clip = "20000000-0000-4000-8000-000000000004";
+    for (const id of ["", clip, `clip-${clip}`, `game-${clip}`, "game-"])
+      await missing(body(0, id), id);
+    await missing(body(0, full, "u"));
+    for (const query of [
+      "record=body",
+      "record=body&minute=",
+      "record=body&minute=2",
+      "record=body&minute=00",
+      "record=body&minute=-1",
+      "record=body&minute=0&minute=1",
+      "record=body&minute=0&part=0",
+      "record=body&minute=0&path=1",
+    ])
+      await missing(ask(query), query);
+    as(other);
+    await missing(body());
+    as(member);
+    await good(body());
+  });
+
+  it("has none before they are done, while they are made again and once their record is another", async () => {
+    const { body } = await drawn();
+    for (const set of [
+      "state='waiting'",
+      "state='running'",
+      "state='without'",
+      "state='done',stale=1",
+    ]) {
+      await stand(set);
+      await missing(body(), set);
+    }
+    await finish();
+    await good(body());
+    // The numbers of a new record: the bodies are of the old one.
+    await writeRows();
+    await missing(body());
+    await finish();
+    await good(body());
+    // Its places were found anew, whatever the row still says.
+    const places = { ...head.parts.places, make: "0123456789ab" };
+    await film().put(
+      headKey(prefix),
+      JSON.stringify({
+        ...head,
+        parts: { ...head.parts, places, body: madeBody },
+      }),
+    );
+    await missing(body());
+  });
+
+  it("leaves out whoever is hidden from the film, also as one of the other team, and never sends the stored file", async () => {
+    const { body, stored } = await drawn();
+    // The other team wears what 10 on path 2 wears.
+    await colors(6, 1);
+    await hide();
+    // Hidden since they were made: nobody's, until they are made again.
+    await missing(body());
+    await finish();
+    expect(await ids(body())).toEqual([1, 5, 7]);
+    const kept = await film().get(bodyKey());
+    expect(new Uint8Array((await kept?.arrayBuffer()) ?? [])).toEqual(stored);
+    // The colors were the wrong way round: ours is back, and theirs was in no file.
+    await colors(1, 6);
+    await missing(body());
+    await finish();
+    expect(await ids(body())).toEqual([1, 2, 5, 7]);
+    await hide(full, 9, 1);
+    await missing(body());
+  });
+
+  it("asks once more after the last read, inside one of the places for films", async () => {
+    await drawn();
+    type Server = {
+      env: Env;
+      figurePlaces: { film<T>(work: () => Promise<T>): Promise<T> };
+      honeRecordAnswer(...all: unknown[]): Promise<Response>;
+    };
+    const player = {
+      ...{ id: userId, name: "Skater", roles: [member], permissions: "0" },
+    };
+    const during = (change: string) =>
+      runInDurableObject(workshop(), async (instance, state) => {
+        const server = instance as unknown as Server;
+        const bucket = server.env.HONE_FILM;
+        const real = bucket.get.bind(bucket) as (key: string) => unknown;
+        const places = vi.spyOn(server.figurePlaces, "film");
+        const get = vi.spyOn(bucket, "get").mockImplementation((async (
+          key: string,
+        ) => {
+          const found = await real(key);
+          if (key === bodyKey()) state.storage.sql.exec(change);
+          return found;
+        }) as typeof bucket.get);
+        const answer = await server.honeRecordAnswer(
+          player,
+          "player",
+          "t",
+          full,
+          "?record=body&minute=0",
+        );
+        await answer.arrayBuffer();
+        const read = get.mock.calls.filter(([key]) => key === bodyKey()).length;
+        const took = places.mock.calls.length;
+        get.mockRestore();
+        places.mockRestore();
+        return [answer.status, read, took];
+      });
+    expect(await during("SELECT 1")).toEqual([200, 1, 1]);
+    for (const change of [
+      "UPDATE hone_bodies SET state='waiting'",
+      "UPDATE profiles SET roles='[]'",
+      "UPDATE hone_jobs SET active=0,coverage=NULL,state='withdrawn'",
+    ]) {
+      await finish();
+      expect(await during(change), change).toEqual([404, 1, 1]);
+    }
   });
 });
 

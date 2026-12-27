@@ -40,15 +40,22 @@ describe("handing model files to the container", () => {
         if (named !== null)
           expect(Object.keys(versions), part).toContain(named);
     }
-    // Only what something opens is fetched: what every film needs first, then
-    // the finder that only a wide one opens.
-    expect(liveWeights().map((w) => w.part)).toEqual([
+    // Only what the job opens is fetched. For a review what every film needs
+    // comes first, then the finder that only a wide one opens.
+    const review = liveWeights("review");
+    const bodies = liveWeights("bodies");
+    expect(review.map((w) => w.part)).toEqual([
       "finder",
       "numbers-first",
       "numbers",
       "finder-wide",
     ]);
-    for (const { sha256, bytes, file } of liveWeights()) {
+    expect(bodies.map((w) => w.part)).toEqual(["bodies"]);
+    // A live network of no job would never be handed to anybody.
+    expect(review.length + bodies.length).toBe(
+      Object.values(manifest).filter(({ live }) => live).length,
+    );
+    for (const { sha256, bytes, file } of [...review, ...bodies]) {
       expect(sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(file).toMatch(/^[a-z0-9-]+\.onnx$/);
       expect(bytes).toBeGreaterThan(0);
@@ -59,27 +66,31 @@ describe("handing model files to the container", () => {
       new: { bytes: 2, file: "a.onnx" },
     };
     for (const live of ["new", "old"] as const)
-      expect(liveWeights({ finder: { live, versions } })).toEqual([
-        { part: "finder", sha256: live, ...versions[live] },
-      ]);
-    expect(liveWeights({ finder: { live: null, versions } })).toEqual([]);
+      expect(
+        liveWeights("review", { finder: { job: "review", live, versions } }),
+      ).toEqual([{ part: "finder", sha256: live, ...versions[live] }]);
+    expect(
+      liveWeights("review", {
+        finder: { job: "review", live: null, versions },
+      }),
+    ).toEqual([]);
   });
 
   it("goes back to the wide finder for every film by naming the previous one", () => {
     const { finder } = manifest;
     expect(finder.previous).toBe(manifest["finder-wide"].live);
-    const back = liveWeights({
+    const back = liveWeights("review", {
       ...manifest,
       finder: { ...finder, live: finder.previous },
     });
     expect(back[0]).toEqual({
-      ...liveWeights().find((w) => w.part === "finder-wide"),
+      ...liveWeights("review").find((w) => w.part === "finder-wide"),
       part: "finder",
     });
   });
 
   it("sends every other file when the wide finder is not in the store", async () => {
-    const list = liveWeights();
+    const list = liveWeights("review");
     const wide = list.find((w) => w.part === "finder-wide");
     const partly = {
       get: async (key: string) =>
@@ -92,7 +103,7 @@ describe("handing model files to the container", () => {
     } as unknown as R2Bucket;
     const { put, fetch } = container();
     const state = run();
-    while (await handWeights(partly, fetch, state, saved));
+    while (await handWeights(partly, fetch, state, saved, list));
     expect(state.tried).toEqual(list.map((w) => w.part));
     expect(put.map((p) => p.headers.get("X-Hone-Part"))).toEqual([
       "finder",

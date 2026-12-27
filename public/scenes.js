@@ -269,7 +269,7 @@ const SCENES = {
     const until = s.v.until ||= s.now() + wait * 1000; let left = -1;
     const text = (n) => `${floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
     /* The real time, so a tab that was hidden catches up. */
-    const pulse = (first) => { const was = left; left = max(0, ceil((until - s.now()) / 1000)); if (left === was) return; s.say("clock", text(left)); if (line) line.textContent = left ? `Next try in ${text(left)}` : "Go ahead."; if (btn) { if (left) btn.setAttribute("aria-disabled", "true"); else btn.removeAttribute("aria-disabled"); } if (!left && first !== true && !still.matches) { if (s.act) s.after = up; else s.play(up()); } };
+    const pulse = (first) => { const was = left; left = max(0, ceil((until - s.now()) / 1000)); if (left === was) return; s.say("clock", text(left)); if (line) line.textContent = left ? `Next try in ${text(left)}` : "Go ahead."; if (btn) { if (left) btn.setAttribute("aria-disabled", "true"); else { btn.removeAttribute("aria-disabled"); btn.removeAttribute("data-wait-for"); } } if (!left && first !== true && !still.matches) { if (s.act) s.after = up; else s.play(up()); } };
     const lean = (u, amp) => (u < 0 ? 0 : amp * sin(u / 210) * exp(-u / 1000));
     const stand = (i, dy, a) => s.move(tower[i], { x: X + (i % 3 - 1) * 2.4 + a * i, y: -UP * i + dy, r: a * i * .3, o: 1 });
     /* hits: when the rod goes; each takes the lowest one out from under the others */
@@ -511,7 +511,7 @@ class Scene {
     this.quiet = !!root.dataset.form; this.v = {}; this.age = 0; this.t = 0; this.done = new Set(); this.bump = 0; this.bumpAt = -1; this.off = new AbortController();
     const { signal } = this.off; this.stage.addEventListener("click", () => this.press(), { signal });
     /* The way on that is still waiting sends nothing. */
-    root.addEventListener("click", (e) => { if (e.target.closest('[data-wait-for][aria-disabled="true"]')) e.preventDefault(); }, { signal });
+    root.addEventListener("click", (e) => { if (e.target.closest("[data-wait-for]")) e.preventDefault(); }, { signal });
     this.stage.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && !this.act) this.press(); }, { signal });
     if (!byHand) { const beat = setInterval(() => this.pulse?.(), 250); signal.addEventListener("abort", () => clearInterval(beat)); }
     this.build();

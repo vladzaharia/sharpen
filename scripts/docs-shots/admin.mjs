@@ -254,19 +254,24 @@ const screens = [
     name: "game",
     path: "/games/g-next",
     role: "manager",
-    setup: (p, kind) =>
-      p.setViewportSize(
-        kind === "phone"
-          ? { width: 390, height: 1140 }
-          : { width: 1440, height: 1000 },
-      ),
+    only: "phone",
+    setup: (p) => p.setViewportSize({ width: 390, height: 1140 }),
     ready: (p) => button(p, "Lineup").waitFor(),
-    act: async (p, kind) => {
-      if (kind === "desktop") return;
+    act: async (p) => {
       await button(p, "Lineup").click();
       await p.getByRole("list", { name: "Goalies" }).waitFor();
     },
-    photo: (_, kind) => (kind === "phone" ? {} : { fit: true }),
+  },
+  {
+    name: "game-answers",
+    path: "/games/g-next",
+    role: "manager",
+    only: "phone",
+    setup: (p) => p.setViewportSize({ width: 390, height: 1140 }),
+    ready: (p) => button(p, "Lineup").waitFor(),
+    // No ring round the address the sheet opens on.
+    act: (p) => p.evaluate(() => document.activeElement?.blur()),
+    photo: { selector: "[role=dialog]", fit: true, pad: 0 },
   },
   {
     name: "league",

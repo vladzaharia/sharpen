@@ -122,7 +122,7 @@ export async function run(h, size) {
       /Kraken Community Iceplex/,
       // A game that ends after midnight says the day too.
       /^Until ([A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M PT$/,
-      /^Locker room 4$/,
+      /^Room 4$/,
       /^Away$/,
       /^Dark jersey$/,
       /^Roll call by Sam$/,
@@ -162,7 +162,7 @@ export async function run(h, size) {
     );
     // The room: who said it, the way to say otherwise, and back to where it was pressed.
     const room = page(p).getByRole("button", {
-      name: "Locker room 4",
+      name: "Room 4",
       exact: true,
     });
     await room.click();

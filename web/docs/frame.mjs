@@ -1,6 +1,7 @@
 // The frame of a guide: the home page's bar and foot, a painted title, the list
 // of guides, this page's sections and the guides before and after it.
 import { readFileSync } from "node:fs";
+import { SCENE_ART } from "../../src/scene-art.ts";
 import { icon } from "../site/home/parts.mjs";
 import { foot, more, placeRows, places } from "../site/links.mjs";
 import { markSvg } from "../site/mark.mjs";
@@ -71,11 +72,15 @@ const list = (pages, current) =>
 
 const search = (id) =>
   `<search class="seek38"><div class="find38"><label class="find__box"><span class="vh">Find a guide</span>${icon("search")}<input class="input" type="search" placeholder="Find a guide" autocomplete="off" enterkeyhint="search" aria-describedby="${id}"></label><button class="find38__x" type="button" aria-label="Clear" hidden>${icon("x")}</button></div><p class="vh" id="${id}" role="status"></p></search>`;
-const cone = readFileSync(
-  new URL("../site/home/art/cone.svg", import.meta.url),
-  "utf8",
-).trim();
-const none = `<div class="nohits" hidden>${cone}<p>No guides found</p><button class="btn" type="button">Clear search</button></div>`;
+// The one empty form of a search, the rinks' too: the fact, the button, the net.
+// A search has no score, so the net stands without its board.
+const net = SCENE_ART.missing.replace(
+  /<g data-p="board"[\s\S]*?(?=<g data-p="net")/,
+  "",
+);
+const none = `<div class="nohits" hidden><p>No guides found</p><button class="btn" type="button">Clear search</button><div class="nohits__net">${net}</div></div>`;
+// The second one on a page names its own netting.
+const beside = none.replaceAll("er-mesh", "er-mesh-2");
 
 const signIn = { href: "{{signin}}", label: "Sign in" };
 export function bar(guides = false, account = signIn) {
@@ -165,7 +170,7 @@ export function frame({
 }) {
   const look = paint(page.group, page.path);
   return shell(
-    `${bar()}<main id="main" tabindex="-1">${top({
+    `${bar(true)}<main id="main" tabindex="-1">${top({
       title: page.title,
       crumb: [
         { title: "Guides", path: "/docs" },
@@ -208,7 +213,7 @@ export function start({ page, groups, every }) {
       )
       .join(
         "",
-      )}</div>${apart.map((group) => developers(group, "", tucked(group.key, group.pages))).join("")}{{slot:body}}</article><div class="hits38" hidden><ul class="hits"></ul>${none}</div></main>${foot}`,
+      )}</div>${apart.map((group) => developers(group, "", tucked(group.key, group.pages))).join("")}{{slot:body}}</article><div class="hits38" hidden><ul class="hits"></ul>${beside}</div></main>${foot}`,
   );
 }
 

@@ -283,10 +283,10 @@ try {
     await page.goto(at("auth", `/auth/native/start?${start}`));
     await askByEmail(page, address);
     const { code } = await mailed(address, "/auth/email?");
-    await page.getByLabel("Code").fill(code);
     await leads(
       sheet,
-      page.getByRole("button", { name: "Sign in", exact: true }),
+      // The eighth digit is the press.
+      { click: () => page.getByLabel("Code").fill(code) },
       "stride.sharpen.localhost",
       "/native/callback",
       "The code in an app's sheet",

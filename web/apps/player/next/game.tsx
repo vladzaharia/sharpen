@@ -52,6 +52,7 @@ import {
   myPaint,
   netFacts,
   placeFacts,
+  roomOf,
   sixFacts,
   spotFact,
   whoFact,
@@ -65,6 +66,7 @@ import {
   nameOf,
   openNet,
   teamPaint,
+  there,
   timeParts,
 } from "./words";
 
@@ -75,7 +77,8 @@ export function gameLook(job: GameJob, home: Home): Look {
   const { game } = job;
   const day = dayWord(game.startsAt, home.now, game.timeZone);
   const answer = game.guest ? "in" : game.mine?.status;
-  const leave = home.tripOf(game)?.leave;
+  const trip = home.tripOf(game);
+  const leave = trip && !there(game, trip.arrive, home.now) && trip.leave;
   const paint =
     answer === "out"
       ? "steel"
@@ -163,14 +166,15 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
     return tonight(job)
       ? { lede: "In or out?", lines: [time] }
       : { lede: "In or out?", lines: [day] };
-  const leave = home.tripOf(row)?.leave;
-  if (leave)
+  const trip = home.tripOf(row);
+  const arrived = !!trip && there(row, trip.arrive, home.now);
+  if (trip && !arrived)
     return {
       // The hour under it has already moved by what I said.
       lede: lateBy(row)
         ? `Leave, ${shortLateWords(lateBy(row))}`
-        : leaveWords(leave, home.now),
-      lines: [timeParts(leave, timeZone).time],
+        : leaveWords(trip.leave, home.now),
+      lines: [timeParts(trip.leave, timeZone).time],
     };
   return {
     lede: (
@@ -184,7 +188,8 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
         )}
       </>
     ),
-    lines: [tonight(job) ? time : day],
+    // Once I am there, the room is where to go.
+    lines: [(arrived && roomOf(job)) || (tonight(job) ? time : day)],
   };
 }
 
@@ -269,8 +274,13 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
     [
       ...(goalie ? netFacts(job) : []),
       ...placeFacts(job, {
-        arrive: out ? undefined : trip?.arrive,
+        arrive:
+          out || !trip || there(row, trip.arrive, home.now)
+            ? undefined
+            : trip.arrive,
         jersey: !out,
+        // At poster size already.
+        room: !(trip && there(row, trip.arrive, home.now)),
       }),
     ],
     spot,

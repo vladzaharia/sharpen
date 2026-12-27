@@ -1,4 +1,5 @@
 import { missing, privateHeaders } from "../../../replay-route";
+import type { BodyFile } from "./body";
 import { partFile, recordHead, recordPart } from "./feet";
 import {
   type Head,
@@ -15,6 +16,7 @@ import {
   unpackPart,
 } from "./form";
 import {
+  type BodyGrant,
   carriedRows,
   figuresOf,
   ourRows,
@@ -220,20 +222,25 @@ function puckFor(all: Worn | undefined, puck: PuckMinute, n: number) {
 }
 
 /**
- * What a viewer gets of a game's record: `head`, a minute of `numbers`, or a file of a part in its packed form.
- * Everything is checked before a place in the storage is worked out, and nothing says how a part was made.
+ * What a viewer gets of a game's record: `head`, a minute of `numbers` or `body`, or a file of a part in its packed form.
+ * Everything is checked before a place in the storage is worked out, and nothing says how a part was made. `bodies` says
+ * who is in the bodies this viewer gets, and is asked again after the last read.
  */
 export async function recordResponse(
   bucket: R2Bucket,
   grant: RecordGrant | undefined,
   query: URLSearchParams,
+  bodies: () => BodyGrant | undefined,
 ): Promise<Response> {
   const name = query.get("record");
   const minute = query.get("minute");
-  const byMinute = name === "numbers" || (isSent(name) && PARTS[name].minutes);
+  const byMinute =
+    name === "numbers" ||
+    name === "body" ||
+    (isSent(name) && PARTS[name].minutes);
   if (
     !grant ||
-    !(name === "head" || name === "numbers" || isSent(name)) ||
+    !(name === "head" || byMinute || isSent(name)) ||
     [...query.keys()].some(
       (k) => !words.includes(k) || query.getAll(k).length > 1,
     ) ||
@@ -241,12 +248,23 @@ export async function recordResponse(
   )
     return missing();
   const { prefix } = grant;
+  if (name === "body" && !bodies()) return missing();
   const head = await recordHead(bucket, prefix);
   if (!head) return missing();
   const n = Number(minute ?? 0);
   const files =
     head.parts[name === "head" || name === "numbers" ? "places" : name]?.files;
   if (n >= (files ?? 0)) return missing();
+  if (name === "body") {
+    const read = await recordPart(bucket, prefix, head, name, n);
+    const now = bodies();
+    if (!read || now?.prefix !== prefix) return missing();
+    const { v, rows } = read as BodyFile;
+    return packed({
+      v,
+      rows: rows.filter((row) => !now.withheld.includes(row.id)),
+    });
+  }
   if (name === "numbers") {
     const paths = await recordPart(bucket, prefix, head, "paths");
     if (!paths) return missing();

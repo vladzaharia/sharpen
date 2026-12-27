@@ -16,6 +16,48 @@
   .rally-wrap-up__score .ui-score-entry__half {
     color: var(--white);
   }
+  /* A finished board has crests and figures; the line above and the words below it name the
+     teams. While it is typed on, a name stays off the red line, and while it is saved it holds
+     its height: a second tap must not meet what moved up. */
+  .rally-wrap-up__score:where(:not(:has(+ .rally-wrap-up__save)))
+    .ui-score-entry[data-static]
+    .ui-score-entry__name {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .rally-wrap-up__score .ui-score-entry__half {
+    padding-inline: 20px;
+  }
+  /* The winner stays as large as both stood, so its crest keeps off the edge of the ice and
+     the actions under a finished wrap-up stand on the first screen. */
+  .rally-wrap-up__score:where(:not(:has(+ .rally-wrap-up__save)))
+    .ui-score-entry[data-static] {
+    --tall: 225px;
+    --grown: 1;
+  }
+  .rally-wrap-up__score:where(:not(:has(+ .rally-wrap-up__save)))
+    .ui-score-entry[data-static]
+    .ui-score-entry__half {
+    --crest: min(18cqi, 76px);
+    --wide: min(20cqi, 92px);
+  }
+  /* The sweater behind a page that is still shut stands whole in a low window, and so do the
+     ways on under it. */
+  .rally-wrap-up .rally-roll__early {
+    min-block-size: min(60cqi, 50dvh);
+  }
+  .rally-wrap-up .rally-roll__ghost {
+    inset-block: auto 0;
+    inline-size: min(64cqi, 360px, 34dvh);
+  }
+  /* The last waiting line is as tall as the others: its foot leans as theirs does. */
+  .rally-wrap-up .ui-stack__block[data-last][data-form="shut"] {
+    --edge-foot: var(--rise);
+  }
   .rally-wrap-up__star {
     position: relative;
     flex: 1 1 auto;
@@ -51,18 +93,16 @@
   .rally-wrap-up__sweater[data-ghost] {
     opacity: 0.4;
   }
-  /* Wide enough for a surname of nine letters in one piece. */
+  /* By number, in columns: the last row stands under the first. */
   .rally-wrap-up__picks .ui-board__places {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
   }
-  /* A tile grows to its name: a name never breaks inside a word. */
   .rally-wrap-up__picks .ui-board__places > * {
-    flex: 1 0 60px;
-    min-inline-size: max-content;
+    min-inline-size: 0;
   }
   .rally-wrap-up__picks .ui-board__name {
-    overflow-wrap: normal;
+    overflow-wrap: anywhere;
   }
   .rally-wrap-up__picks .ui-board__tick {
     display: none;
@@ -91,6 +131,13 @@
   @media (max-width: 47.99em) {
     .rally-wrap-up__final {
       gap: 8px;
+    }
+    .rally-wrap-up__final .ui-score-entry[data-static] {
+      --tall: 190px;
+    }
+    .rally-wrap-up__final .ui-score-entry[data-static] .ui-score-entry__half {
+      --crest: min(15cqi, 56px);
+      --wide: min(17cqi, 72px);
     }
     .rally-wrap-up__final .ui-score-entry__board {
       row-gap: 4px;
@@ -216,17 +263,6 @@
     --plate-face: var(--snow);
     --plate-ink: var(--ground);
   }
-  /* By number, in columns: the last row stands under the first. */
-  .rally-wrap-up__strip ~ .rally-wrap-up__picks .ui-board__places {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
-  }
-  .rally-wrap-up__strip ~ .rally-wrap-up__picks .ui-board__places > * {
-    min-inline-size: 0;
-  }
-  .rally-wrap-up__strip ~ .rally-wrap-up__picks .ui-board__name {
-    overflow-wrap: anywhere;
-  }
   .rally-wrap-up__strip-nobody {
     inline-size: 100%;
     margin-block-start: 14px;
@@ -319,6 +355,10 @@
     }
     .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__score {
       grid-row: span 2;
+    }
+    /* Five actions beside the button: two of their names never touch. */
+    .rally-wrap-up__final ~ .rally-roll__foot--beside:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 1fr) minmax(25rem, 1fr);
     }
     .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__sweater {
       position: static;

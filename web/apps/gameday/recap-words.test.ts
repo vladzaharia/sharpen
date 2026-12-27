@@ -22,6 +22,7 @@ describe("the recap", () => {
       recapText({
         us: "Owls",
         them: "Rink Rats",
+        day: "Sat Dec 26",
         score,
         decidedIn: "REG",
         steps: goalsOf({ goalRows, against }, score),
@@ -30,6 +31,7 @@ describe("the recap", () => {
     ).toBe(
       [
         "Owls 3–1 Rink Rats",
+        "Sat Dec 26",
         "1–0 Kim from Sam and Moe, 1st 4:12",
         "1–1 Rink Rats, 1st 10:05",
         "2–1 Owls, 2nd",
@@ -43,11 +45,12 @@ describe("the recap", () => {
       recapText({
         us: "Owls",
         them: "Rink Rats",
+        day: "Sat Dec 26",
         score: { home: 2, away: 3 },
         decidedIn: "SO",
         steps: [],
       }),
-    ).toBe("Owls 2–3 Rink Rats SO");
+    ).toBe("Owls 2–3 Rink Rats SO\nSat Dec 26");
   });
   it("leaves out goals that do not reach the score", () => {
     expect(goalsOf({ goalRows, against }, { home: 4, away: 1 })).toEqual([]);
@@ -111,15 +114,18 @@ describe("a player's line on the sheet", () => {
       recapText({
         us: "Owls",
         them: "Rink Rats",
+        day: "Sat Dec 26",
         score: { home, away },
         steps: goalsOf(night, { home, away }),
       });
     it("says no running score while the other team's goals are not in it", () => {
-      expect(said(2, 1)).toBe("Owls 2–1 Rink Rats\nKim from Sam");
-      expect(said(4, 0)).toBe("Owls 4–0 Rink Rats\nKim from Sam");
+      expect(said(2, 1)).toBe("Owls 2–1 Rink Rats\nSat Dec 26\nKim from Sam");
+      expect(said(4, 0)).toBe("Owls 4–0 Rink Rats\nSat Dec 26\nKim from Sam");
     });
     it("says it when only we scored and all of ours are named", () => {
-      expect(said(2, 0)).toBe("Owls 2–0 Rink Rats\n1–0 Kim from Sam\n2–0 Owls");
+      expect(said(2, 0)).toBe(
+        "Owls 2–0 Rink Rats\nSat Dec 26\n1–0 Kim from Sam\n2–0 Owls",
+      );
     });
   });
 });

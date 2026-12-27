@@ -14,6 +14,8 @@ import {
   addContinue,
   CANNOT_REMOVE,
   CHANGE_NEEDS_DISCORD,
+  CODE_EXPIRED,
+  CODE_TRIES,
   CODE_WRONG,
   EMAIL_INVALID,
   LINK_EXPIRED,
@@ -196,6 +198,25 @@ describe("adding an email", () => {
     );
     // The code works once.
     expect((await verify(a, first.request, first.code)).status).toBe(400);
+  });
+
+  it("the fifth wrong code for an added email asks for a new one, and the sixth try finds it gone", async () => {
+    const mail = fakeMail();
+    const a = await person(A);
+    const { request, code } = await asked(mail, a);
+    const said = [];
+    for (let n = 0; n < 5; n++) {
+      const miss = await verify(
+        a,
+        request,
+        code === "00000000" ? "1".repeat(8) : "00000000",
+      );
+      expect(miss.status).toBe(400);
+      said.push(((await miss.json()) as { error: string }).error);
+    }
+    expect(said).toEqual([...Array(4).fill(CODE_WRONG), CODE_TRIES]);
+    const late = await verify(a, request, code);
+    expect(await late.json()).toEqual({ error: CODE_EXPIRED });
   });
 
   it("its link, opened while signed in to the account that asked, adds it", async () => {

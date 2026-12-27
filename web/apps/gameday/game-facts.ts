@@ -1,4 +1,5 @@
 import { OPPONENT_FALLBACK } from "../../../src/copy";
+import { resultWords } from "../../../src/core/results";
 import { gameMatchup, gameTime } from "../../brand";
 import { plural } from "../../team/format";
 import type { Home } from "./data";
@@ -44,7 +45,10 @@ export function gameOutcome(
   });
   return [
     timing.score &&
-      [timing.detail, `${timing.score.left}–${timing.score.right}`].join(" "),
+      resultWords(Number(timing.score.left), Number(timing.score.right), {
+        ...game.result,
+        status: game.status,
+      }),
     timing.unofficial && "Unofficial",
     !timing.score && timing.label,
   ]

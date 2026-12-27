@@ -186,7 +186,7 @@ export async function run(h, size) {
     await shot(t, "contact-own");
     await t.page.goBack();
     sheet = await reach(t, "Ned");
-    await sheet.getByRole("button", { name: "Add number" }).waitFor();
+    await sheet.getByRole("button", { name: "Add phone" }).waitFor();
     assert.equal(await sheet.getByText(/@(kimmy|alex)/).count(), 0);
     await t.context.close();
   }
@@ -205,7 +205,7 @@ export async function run(h, size) {
     await t.page.goto(url("/team/players"));
     const sheet = await reach(t, "Alex");
     await sheet.getByText("@alex", { exact: true }).waitFor();
-    await sheet.getByRole("button", { name: "Add number" }).waitFor();
+    await sheet.getByRole("button", { name: "Add phone" }).waitFor();
     const found = await buttons(sheet);
     assert.deepEqual(Object.keys(found), ["Discord"]);
     await noOverflow(t, "contact no number");
@@ -254,7 +254,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url("/team/players"));
     const sheet = await reach(t, "Ned");
-    await sheet.getByRole("button", { name: "Add number" }).click();
+    await sheet.getByRole("button", { name: "Add phone" }).click();
     await sheet
       .getByText("Their Captains, Alternates and managers see it")
       .waitFor();
@@ -357,13 +357,13 @@ export async function run(h, size) {
       await sheet.getByLabel(label).waitFor();
     for (const word of ["Skater", "Goalie", "Center", "Wing", "Defense"])
       await sheet.getByRole("radio", { name: word, exact: true }).waitFor();
-    // A Skater needs a position before anything is sent.
+    // A name and a Skater's position are needed before anything is sent.
     await sheet.getByRole("button", { name: "Add player" }).click();
-    await sheet.getByText("Choose a position").waitFor();
+    await sheet.getByText("Required.").nth(1).waitFor();
     assert.equal(seen.writes.length, 0);
     await sheet.getByRole("radio", { name: "Wing", exact: true }).check();
     await sheet.getByRole("button", { name: "Add player" }).click();
-    await sheet.getByText(asSaid("Enter a name.")).waitFor();
+    await sheet.getByText("Required.").waitFor();
     await noOverflow(t, "add player");
     await shot(t, "add-player-errors");
     await sheet.getByLabel("Name").fill("Cole");

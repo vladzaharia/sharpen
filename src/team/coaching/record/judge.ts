@@ -4,10 +4,12 @@
 import {
   checkParts,
   type Head,
+  isPart,
   type Kind,
   type Loaded,
   MINUTE,
   type MoveMinute,
+  PARTS,
   type PathMinute,
   type PuckMinute,
   RATE,
@@ -172,6 +174,8 @@ function spot(way: Way, i: number): Spot {
 
 /** Throws on anything out of form. */
 export function openRecord(head: Head | SentHead, parts: Loaded): GameRecord {
+  if (Object.keys(parts).some((name) => isPart(name) && PARTS[name].drawing))
+    throw new Error("Only a drawing opens this part");
   if (!validHead(head) && !validSentHead(head))
     throw new Error("Not a game record");
   checkParts(parts, head);
