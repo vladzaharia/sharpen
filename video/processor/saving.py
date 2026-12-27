@@ -20,7 +20,7 @@ from threading import Thread
 from typing import TYPE_CHECKING
 
 from livebarn import Block, Limits, LiveBarn, LiveBarnError, Quote
-from livebarn.planning import HALF_HOUR
+from livebarn.planning import is_half_hour, middle_of
 from livebarn.signin import sign_in
 from reviewer.contract import Record
 
@@ -44,8 +44,6 @@ LIMITS = Limits(
 )
 # This many paid half hours lost one after the other end the job: the next would likely be lost too.
 LOSSES = 2
-# LiveBarn lists half hours that begin up to a second off. More than this, and its clock is wrong.
-CLOCK_MS = 2_000
 # How long the runner may take to write a claim down, and to move the pieces into the store.
 CLAIM_SECONDS = 300
 STORE_SECONDS = 1800
@@ -222,7 +220,7 @@ class SaveJob:
         """What LiveBarn has of the half hour, or nothing when it cannot be bought. No money moves here."""
         try:
             quote = client.quote(
-                half.venue, half.surface, half.at * 1000, half.at * 1000 + HALF_HOUR, view="pano"
+                half.venue, half.surface, *middle_of(half.at * 1000), view="pano"
             )
         except LiveBarnError as error:
             self._set(row, "skipped", error=error.code)
@@ -231,7 +229,7 @@ class SaveJob:
                 raise
             return None
         sizes = quote.listed_bytes
-        if len(quote.blocks) != 1 or abs(quote.blocks[0].start_ms - half.at * 1000) > CLOCK_MS:
+        if len(quote.blocks) != 1 or not is_half_hour(quote.blocks[0], half.at * 1000):
             self._set(row, "skipped", error="clock")
         elif sizes is None or sizes[0] * 5 // 4 > LIMITS.file_bytes:
             self._set(row, "skipped", error="too_large")
