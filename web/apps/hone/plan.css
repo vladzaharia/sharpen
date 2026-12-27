@@ -296,8 +296,6 @@
     transform-origin: 0 0;
   }
   .hone-plan__hook {
-    outline: 0 solid var(--focus, var(--ink));
-    outline-offset: -2px;
     --s: min(124px, 100cqi / var(--n) - 4px);
     position: relative;
     display: grid;
@@ -349,7 +347,9 @@
   }
   .hone-plan__hook > b {
     max-inline-size: 100%;
-    overflow-wrap: anywhere;
+    outline: 0 solid var(--focus, var(--ink));
+    outline-offset: 3px;
+    overflow-wrap: break-word;
   }
   .hone-plan__hook > b::after {
     content: "";
@@ -380,7 +380,8 @@
   .hone-plan__hook:has(select:disabled) {
     opacity: 0.5;
   }
-  .hone-plan__hook:has(select:focus-visible) {
+  /* Around the name: the rail and its hook run on above it. */
+  .hone-plan__hook:has(select:focus-visible) > b {
     outline-width: 3px;
   }
   @media (hover: hover) {
@@ -404,35 +405,17 @@
     gap: 18px;
     padding-block: 8px 4px;
   }
-  .hone-plan__missing {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 0;
-    padding-block-start: 14px;
-    border-block-start: 3px solid var(--danger);
-    font: 800 1.25rem / 1.1 var(--heading);
-    font-stretch: 82%;
-  }
-  .hone-plan__missing > svg {
-    flex: none;
-    color: var(--danger);
-  }
   .hone-plan__sees {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .hone-plan__sees > li {
     display: flex;
     align-items: center;
     gap: 14px;
+    margin: 0;
     padding-block: 12px;
     border-block-start: 1px solid var(--rule);
     font-weight: 600;
     text-wrap: pretty;
   }
-  .hone-plan__sees > li > svg {
+  .hone-plan__sees > svg {
     flex: none;
   }
 

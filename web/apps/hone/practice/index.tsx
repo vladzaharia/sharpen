@@ -540,7 +540,7 @@ function Workspace(props: Props) {
         dirty={dirty}
         change={change}
         update={update}
-        save={() => void send(plan)}
+        save={(next = plan) => send(next)}
         reset={() => stage(undefined)}
         build={() =>
           send({

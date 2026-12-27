@@ -8,7 +8,13 @@ import { StageContext } from "../../shell/stage";
 import { LogPage } from "./library-log";
 import { fitting, PlanPage } from "./plan-page";
 import { SetupSide } from "./plan-setup";
-import { ownShare, ShareTask, sharedWith } from "./plan-share";
+import {
+  ownShare,
+  ShareTask,
+  sharedWith,
+  shareMissing,
+  withSelf,
+} from "./plan-share";
 import { SharedPage } from "./plan-shared";
 import { planDrill, StepsTask } from "./plan-steps";
 import { draftOf, type Editor, issue } from "./practice/session";
@@ -93,7 +99,7 @@ function render(e: Editor, dirty = false) {
         busy: e.busy,
       }}
       change={noop}
-      save={noop}
+      save={async () => true}
       reset={noop}
       build={never}
       update={noop}
@@ -214,7 +220,7 @@ describe("Sharing the plan", () => {
         editor={e}
         dirty={dirty}
         change={noop}
-        save={noop}
+        save={async () => true}
         onClose={noop}
       />,
     );
@@ -223,21 +229,44 @@ describe("Sharing the plan", () => {
     const staff = editor(group);
     expect(control(render(staff), "Share plan")).not.toContain("disabled");
     expect(control(share(staff), "Share plan")).not.toContain("disabled");
-    expect(share(staff)).toContain("Only the people named see");
-    // The one who shares is not among the three.
-    expect(share(editor(group, false))).toContain("Include yourself to share.");
-    expect(share(editor({ ...group, participants: [] }))).toContain(
+    expect(share(staff)).toContain("They see the skaters");
+    // Nothing is held against anyone before they press.
+    const unnamed = editor({ ...group, participants: [] });
+    expect(share(unnamed)).toContain("Only the people named see");
+    expect(share(unnamed)).not.toContain('role="alert"');
+    expect(control(share(unnamed), "Share plan")).not.toContain("disabled");
+    expect(control(share({ ...staff, busy: true }), "Share plan")).toContain(
+      "disabled",
+    );
+    // One button, saved or not.
+    expect(control(share(staff, true), "Share plan")).toBeDefined();
+    expect(control(share(staff, true), "Save")).toBeUndefined();
+    expect(shareMissing(draftOf(unnamed.state.plan), unnamed)).toBe(
       "Name every player to share.",
     );
-    for (const html of [
-      share(editor(group, false)),
-      share(editor({ ...group, participants: [] })),
-      share({ ...staff, busy: true }),
-    ])
-      expect(control(html, "Share plan")).toContain("disabled");
-    // What is shared is what is saved.
-    expect(control(share(staff, true), "Share plan")).toBeUndefined();
-    expect(control(share(staff, true), "Save")).toBeDefined();
+    // The one who shares is not among the three.
+    const full = editor(group, false);
+    expect(shareMissing(draftOf(group), full)).toBe(
+      "Include yourself to share.",
+    );
+  });
+  it("names the player who shares, and never puts a skater in the net", () => {
+    const own = (plan: Partial<IcePlan>, staff = false) => {
+      const e = editor({ ...group, ...plan }, staff);
+      return withSelf(draftOf(e.state.plan, staff), e).participants;
+    };
+    const [first, second] = group.participants;
+    expect(own({ goalie: false, participants: [] })).toEqual([self.id]);
+    expect(own({ goalie: true, participants: [] })).toEqual([]);
+    expect(own({ goalie: true, participants: [first] as never })).toEqual([
+      first?.id,
+      self.id,
+    ]);
+    expect(own({ participants: [first, second] as never }, true)).toEqual([
+      first?.id,
+      second?.id,
+    ]);
+    expect(own({})).toEqual(group.participants.map((p) => p.id));
   });
   it("keeps a share its own when a name in the plan changes", () => {
     const e = editor(group);
@@ -268,7 +297,7 @@ describe("Sharing the plan", () => {
     e.state.plan = { ...group, shareId: "mine" };
     expect(control(share(e), "Share plan")).toBeDefined();
     expect(control(share(e), "Stop sharing")).toBeDefined();
-    expect(control(share(e, true), "Save")).toBeDefined();
+    expect(control(share(e, true), "Share plan")).toBeDefined();
     // A newly built plan has no share of its own.
     e.state.plan = { ...group, drills: [7] };
     expect(ownShare(draftOf(e.state.plan, true), e)).toBeUndefined();

@@ -104,7 +104,8 @@ export function PlanPage({
   change: (draft: Draft) => void;
   /** Saved at once where nothing else is unsaved. */
   update: (draft: Draft) => void;
-  save: () => void;
+  /** What stands on the page, or the plan given. */
+  save: (plan?: Draft) => Promise<boolean>;
   reset: () => void;
   build: () => Promise<boolean>;
   start: (skate: Skate) => void;
@@ -175,7 +176,7 @@ export function PlanPage({
         variant="primary"
         size="big"
         disabled={busy || !valid}
-        onClick={save}
+        onClick={() => void save()}
       >
         Save
       </Button>
