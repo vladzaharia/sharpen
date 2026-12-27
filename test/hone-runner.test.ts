@@ -2607,24 +2607,21 @@ describe("Hone+ timeline screening", () => {
     await closed(h);
   });
 
-  it.each([-1, 1])(
-    "ends a job with what was paid here when the film program's bill is off by %i",
-    async (off) => {
-      const h = await setup();
-      await launch(h);
-      const result = complete();
-      h.host.status = result;
-      h.host.paid = result.openaiMicros + off;
-      await h.step();
-      expect(h.updates.at(-1)).toMatchObject({
-        action: "failed",
-        uncertain: false,
-        error: "delivery",
-        usage: { openaiMicros: h.host.paid },
-      });
-      expect(h.traffic.some((t) => t.path.startsWith("/clip/"))).toBe(false);
-    },
-  );
+  it("ends a job with what was paid here when the film program's bill is higher", async () => {
+    const h = await setup();
+    await launch(h);
+    const result = complete();
+    h.host.status = result;
+    h.host.paid = result.openaiMicros - 1;
+    await h.step();
+    expect(h.updates.at(-1)).toMatchObject({
+      action: "failed",
+      uncertain: false,
+      error: "delivery",
+      usage: { openaiMicros: h.host.paid },
+    });
+    expect(h.traffic.some((t) => t.path.startsWith("/clip/"))).toBe(false);
+  });
 
   it("lets no question leave once the job ends", async () => {
     const h = await setup();

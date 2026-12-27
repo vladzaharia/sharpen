@@ -97,7 +97,6 @@ type Debits = {
   anthropicMicros?: number;
   downloads: number;
 };
-type Paid = { paid: number; held: number };
 type Complete = Debits & {
   state: "complete";
   protocol?: number;
@@ -1035,15 +1034,7 @@ export class HoneRunner extends DurableObject<Env> {
         return this.finish(run, preflight(run, "expired"));
       const film = await this.filmSource(run, job);
       run.launched = true;
-      // What was paid for questions belongs to the job, also when it begins again.
-      const asked = this.ctx.storage.kv.get<object & Paid>("asks");
       openAsks(this.ctx.storage);
-      if (asked)
-        this.ctx.storage.kv.put("asks", {
-          ...this.ctx.storage.kv.get<object>("asks"),
-          paid: asked.paid,
-          held: asked.held,
-        });
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
         method: "POST",
