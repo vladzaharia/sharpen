@@ -945,6 +945,7 @@
     padding: 0 calc(var(--pad) - 4px);
     font: 750 0.8125rem / 34px var(--heading);
     font-stretch: 82%;
+    white-space: nowrap;
   }
   .hone-room__pictures-said p:empty {
     display: none;
