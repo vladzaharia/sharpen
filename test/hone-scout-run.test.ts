@@ -23,7 +23,7 @@ import {
   runAutoScout,
   sheetWait,
 } from "../src/team/coaching/scout-run";
-import { scoutFiles } from "../src/team/coaching/scout-take";
+import { scoutFiles, takeScoutRecord } from "../src/team/coaching/scout-take";
 import { tellScout } from "../src/team/coaching/scout-tell";
 import type { CoachingActor } from "../src/team/coaching/view";
 import { leagueSources } from "../src/team/league/source";
@@ -620,6 +620,88 @@ describe("scouting by itself", () => {
       );
       await ctx.order();
       expect(ordered(ctx.sql).map((r) => r.opponent)).toEqual([them, id("3")]);
+    }));
+
+  it("gives the second opponent of a day another game than the one the first bought", () =>
+    run(async (ctx) => {
+      ctx.feed.schedule = `${schedule}\n${earlier}`;
+      seedGame(ctx.sql, "t", "later", 5, {});
+      ctx.sql.exec(
+        `UPDATE games SET kind='game',status='scheduled',opponent='Visitors B',opponent_ref='3',opponent_team_id=NULL,
+         provider=?,league_ref=?,season_ref='81',starts_at=?,ends_at=? WHERE id='later'`,
+        provider,
+        league,
+        now + 5 * 86400 + 7200,
+        now + 5 * 86400 + 12600,
+      );
+      await ctx.order();
+      await ctx.order(now + 900);
+      const reads = ordered(ctx.sql);
+      expect(reads.map((r) => r.opponent).sort()).toEqual([them, id("3")]);
+      expect(new Set(reads.map((r) => r.key)).size).toBe(2);
+    }));
+
+  it("leaves a claim that another order of the same game holds", () =>
+    run(async (ctx) => {
+      const real = ctx.env.HONE_COORDINATOR;
+      const coordinator = real.getByName("installation");
+      ctx.env.HONE_COORDINATOR = {
+        getByName: () => ({
+          signInHold: () => coordinator.signInHold(),
+          claimScout: async (...args: [string, string, number, number]) => {
+            const made = await coordinator.claimScout(...args);
+            // The other order is written, and this one can no longer be made.
+            ctx.sql.exec(
+              `INSERT INTO hone_scout_reads(job,team_id,opponent,game,month,micros,minutes,at,cleared)
+               VALUES('other','t','other',json_object('key',?),?,0,0,?,1)`,
+              JSON.parse(args[0])[2],
+              month,
+              now,
+            );
+            ctx.sql.exec("UPDATE team_hone SET plus_enabled=0");
+            return made;
+          },
+          releaseScout: (key: string) => coordinator.releaseScout(key),
+        }),
+      } as unknown as Env["HONE_COORDINATOR"];
+      await ctx.order();
+      expect(ctx.jobs()).toEqual([]);
+      ctx.env.HONE_COORDINATOR = real;
+      expect(await claimable(ctx.env)).toBe(false);
+    }));
+
+  it.each(["head", "numbers"])(
+    "keeps a record whose %s did not arrive for a later pass",
+    (lost) =>
+      run(async (ctx) => {
+        await ctx.order();
+        const job = await home(ctx, worn(1, [4, 8, 15]));
+        const key =
+          lost === "head"
+            ? headKey(prefixOf(job))
+            : scoutFiles(prefixOf(job)).numbers;
+        const broken = () => Promise.reject(new Error("connection lost"));
+        const bucket = {
+          get: async (name: string) => {
+            const found = await ctx.env.HONE_FILM.get(name);
+            return name === key
+              ? { json: broken, text: broken, arrayBuffer: broken }
+              : found;
+          },
+        } as unknown as R2Bucket;
+        await expect(takeScoutRecord(bucket, prefixOf(job))).rejects.toThrow(
+          "connection lost",
+        );
+      }),
+  );
+
+  it("does not say there is no film after a reading that failed", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      ctx.sql.exec("UPDATE hone_jobs SET state='failed'");
+      await runAutoScout(ctx.core, now + 900);
+      await ctx.order(now + 1800);
+      expect(ctx.page()).toEqual([]);
     }));
 
   it("keeps no numbers from a sheet that arrives after the reading is settled", () =>

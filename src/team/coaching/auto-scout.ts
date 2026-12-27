@@ -148,7 +148,7 @@ export function chooseScout({
   const doubted = ({ venue, surface }: ScoutGame) =>
     Number(failed.some((s) => s.venue === venue && s.surface === surface));
   const untried = latest
-    .filter(({ game }) => !mine.some((s) => s.key === game.key))
+    .filter(({ game }) => !spent.some((s) => s.key === game.key))
     .sort((a, b) => doubted(a.game) - doubted(b.game));
   if (ownWaiting) return { skip: "own_first" };
   const month = spent.filter((s) => s.month === scoutMonth(now));

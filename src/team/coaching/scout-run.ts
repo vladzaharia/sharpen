@@ -461,10 +461,14 @@ async function orderOne(
     nextOpponents(sql, teamId, now).some(
       (n) => n.gameId === next.gameId && n.startsAt === next.startsAt,
     );
+  // Two orders of one game share the claim, and it is the one that was written's.
+  const release = async () => {
+    if (!tried(sql, teamId, game.key)) await coordinator.releaseScout(claim);
+  };
   let dispatch: ReturnType<typeof orderRecord>;
   try {
     if (!stands()) {
-      if (!tried(sql, teamId, game.key)) await coordinator.releaseScout(claim);
+      await release();
       return false;
     }
     dispatch = storage.transactionSync(() => {
@@ -485,11 +489,11 @@ async function orderOne(
       return made;
     });
   } catch (error) {
-    await coordinator.releaseScout(claim);
+    await release();
     throw error;
   }
   if (!dispatch) {
-    await coordinator.releaseScout(claim);
+    await release();
     return skip("unavailable");
   }
   note(sql, teamId, opponent, null, now);

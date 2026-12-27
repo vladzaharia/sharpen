@@ -30,7 +30,10 @@ export async function takeScoutRecord(
   if (!file) return;
   /** Nothing: what is stored does not unpack, and no later pass would read it. */
   const sound = <T>(made: Promise<T>) => made.catch(() => undefined);
-  const head = await sound(within(file.json<Head>()));
+  const text = await within(file.text());
+  const head = await sound(
+    Promise.resolve().then(() => JSON.parse(text) as Head),
+  );
   const files = scoutFiles(prefix);
   const numbers = await get(files.numbers);
   const tally = await get(files.tally);
@@ -44,7 +47,10 @@ export async function takeScoutRecord(
     const bytes = await within(data.arrayBuffer());
     return sound(unpackPart(name, bytes, read));
   }
-  const rows = await sound(within(numbers.json<NumberRow[]>()));
+  const listed = await within(numbers.text());
+  const rows = await sound(
+    Promise.resolve().then(() => JSON.parse(listed) as NumberRow[]),
+  );
   const packed = await within(tally.arrayBuffer());
   const counted = await sound(unpackPart("tally", packed, head));
   if (!rows || !counted) return;
