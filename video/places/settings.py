@@ -11,6 +11,10 @@ HOME = Path.home() / ".hone-courier"
 KEY_FILE = HOME / "key"
 # What the film's user has to reach: the packages and the job folders. HOME stays closed to it.
 SHARED = Path("/Users/Shared/hone-courier" if sys.platform == "darwin" else "/var/lib/hone-courier")
+# What root keeps for it, in a folder the courier cannot change. A Mac's set-up makes that one.
+OWN = Path("/opt/hone/kept") if sys.platform == "darwin" else SHARED
+# The courier's log is emptied where it lies once it is longer than this.
+LOG_ROOM = 1_000_000
 # The user the walls run the film program as.
 FILM_USER = "hone-film"
 
@@ -51,9 +55,9 @@ APP_SILENCE = 600  # No answer from the app at all; it gave the lease away after
 TEST_WAIT = 15  # How long a test of ours has to end before a game goes back.
 TEST_STEP = 0.5
 # What on this machine counts as a conversion of a film: see `house.py`.
-HOUSE_FILE = SHARED / "house.json"
+HOUSE_FILE = OWN / "house.json"
 # The stop words, `all`, `games` or `none`: one typed at the machine, one the app's. A writer
 # replaces the file whole (writes beside it and renames).
 STOP_AGAIN = 0.1  # Before an empty stop file is believed.
 SIGNAL_AGAIN = 5  # Between two sendings of pause or go.
-STOP_FILES = (SHARED / "stop-here" / "word", SHARED / "stop-app" / "word")
+STOP_FILES = (OWN / "stop-here" / "word", OWN / "stop-app" / "word")

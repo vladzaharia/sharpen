@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -125,8 +126,10 @@ STOOD_IN = [
     "git",
     "launchctl",
     "otool",
+    "pgrep",
     "pkill",
     "pmset",
+    "stat",
     "sudo",
     "tmutil",
     "visudo",
@@ -140,7 +143,9 @@ esac
 
 
 @unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
-class InstallTests(unittest.TestCase):
+class MadeUpMac(unittest.TestCase):
+    """A made-up root with stand-ins. It has no tests of its own."""
+
     def setUp(self) -> None:
         self.top = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.top, True)
@@ -174,6 +179,12 @@ class InstallTests(unittest.TestCase):
             outside=False,
             on_main=[ONE, TWO],
             fail=None,
+            stuck=None,
+            cut=None,
+            owners={},
+            running=[],
+            lingers=0,
+            ending={},
         )
 
     def make_tree(self) -> None:
@@ -181,7 +192,10 @@ class InstallTests(unittest.TestCase):
         parts = self.top / "parts"
         parts.mkdir()
         (parts / "python/bin").mkdir(parents=True)
-        (parts / "python/bin/python3").write_text("#!/bin/sh\nexit 0\n")
+        # It does nothing, but for the one step that swaps two folders.
+        (parts / "python/bin/python3").write_text(
+            f'#!/bin/sh\ncase "$*" in *renamex_np*) exec {sys.executable} "$@" ;; esac\n'
+        )
         (parts / "python/bin/python3").chmod(0o755)
         subprocess.run(["tar", "-czf", "python.tar.gz", "python"], cwd=parts, check=True)
         for name in ("ffmpeg", "ffprobe"):
@@ -249,6 +263,32 @@ class InstallTests(unittest.TestCase):
         self.assertIn(said, done.stderr)
         self.assertEqual(self.machine(), before)
 
+    def calls(self) -> list[str]:
+        return (self.top / "calls").read_text().splitlines()
+
+    def installed(self) -> None:
+        """Installed, with a key, the courier running."""
+        self.done("install", ONE)
+        self.done("key")
+        self.done("key", "use")
+
+    def newer(self) -> tuple[Path, str]:
+        """The next commit changes one file. Where it lies once installed, and its old text."""
+        program = self.root / "opt/hone/live/video/places/settings.py"
+        old = program.read_text()
+        (self.top / "tree/video/places/settings.py").write_text(old + "# newer\n")
+        return program, old
+
+    def whole(self, commit: str, text: str) -> None:
+        live = self.root / "opt/hone/live"
+        self.assertEqual((live / "commit").read_text(), commit + "\n")
+        self.assertEqual((live / "video/places/settings.py").read_text(), text)
+        for part in ("python/bin/python3", "bin/ffmpeg", "weights/yolox.onnx"):
+            self.assertTrue((live / part).is_file(), part)
+
+
+@unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
+class InstallTests(MadeUpMac):
     def test_install_twice_then_key_then_remove_leaves_all_as_before(self) -> None:
         before = self.machine()
         self.assertIn("the courier is not started", self.done("install", ONE))
@@ -272,7 +312,7 @@ class InstallTests(unittest.TestCase):
         word = self.root / "usr/local/bin/hone"
         word.write_text(word.read_text().replace("folder=", f"folder={self.root}"))
         subprocess.run([word, "stop"], check=True)
-        stopped = self.root / "Users/Shared/hone-courier/stop-here/word"
+        stopped = self.root / "opt/hone/kept/stop-here/word"
         self.assertEqual(stopped.read_text(), "none\n")
 
         self.assertEqual(self.done("remove"), "left: nothing\n")
@@ -286,7 +326,8 @@ class InstallTests(unittest.TestCase):
             "-create /Groups/hone-film",
             "-create /Users/hone-film UserShell",
             "-create /Users/hone-courier IsHidden",
-            "chown hone-courier",
+            "chown -h hone-courier",
+            "chown hone-courier ",
             "sudo ",
             "visudo ",
             "pmset -c sleep",
@@ -354,23 +395,6 @@ class InstallTests(unittest.TestCase):
         self.done("install", ONE)
         self.assertEqual(self.state()["accounts"]["/Users/hone-film"]["UniqueID"], "455")
 
-    def test_an_update_that_fails_its_trial_puts_the_old_code_back(self) -> None:
-        self.done("install", ONE)
-        self.done("key")
-        self.done("key", "use")
-        program = self.root / "opt/hone/video/places/settings.py"
-        old = program.read_text()
-        (self.top / "tree/video/places/settings.py").write_text(old + "# newer\n")
-        self.tell(walls=False)
-        self.assertNotEqual(self.run_script("update", TWO).returncode, 0)
-        self.assertEqual(program.read_text(), old)
-        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
-        self.assertFalse((self.root / "opt/hone/old").exists())
-        self.tell(walls=True)
-        self.done("update", TWO)
-        self.assertEqual(program.read_text(), old + "# newer\n")
-        self.assertIn(f"commit={TWO}", (self.root / "opt/hone/record").read_text())
-
     @unittest.skipUnless(
         all(find_spec(name) for name in ("cv2", "numpy", "onnxruntime", "cryptography")),
         "Needs the film program's Python packages",
@@ -380,7 +404,7 @@ class InstallTests(unittest.TestCase):
         code = "import sys; sys.path.insert(0, '.'); import places.courier, places.own.first_trial"
         done = subprocess.run(
             [sys.executable, "-B", "-c", code],
-            cwd=self.root / "opt/hone/video",
+            cwd=self.root / "opt/hone/live/video",
             env={"HOME": str(self.top), "PATH": "/usr/bin:/bin", "ORT_DISABLE_TELEMETRY": "1"},
             capture_output=True,
             text=True,
@@ -393,6 +417,134 @@ class InstallTests(unittest.TestCase):
         image = (VIDEO / "Dockerfile").read_text()
         self.assertIn(own[-2], image)
         self.assertIn(own[-1], image)
+
+
+@unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
+class SafetyTests(MadeUpMac):
+    def test_root_touches_nothing_inside_a_folder_of_the_couriers(self) -> None:
+        self.done("install", ONE)
+        shared = self.root / "Users/Shared/hone-courier"
+        for name in ("weights", "house.json", "stop-here", "stop-app"):
+            self.assertFalse((shared / name).exists(), name)
+        elsewhere = self.top / "elsewhere"
+        elsewhere.mkdir(mode=0o755)
+        for name in ("home", "packages"):
+            with self.subTest(link=name):
+                shutil.rmtree(shared / name, ignore_errors=True)
+                (shared / name).symlink_to(elsewhere)
+                self.tell(running=["hone-courier", "hone-film"])
+                done = self.run_script("install", ONE)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("is a link", done.stderr)
+                self.assertEqual(list(elsewhere.iterdir()), [])
+                self.assertEqual(elsewhere.stat().st_mode & 0o777, 0o755)
+                self.assertEqual(self.state()["running"], [], "its processes were not ended")
+                (shared / name).unlink()
+        for call in self.calls():
+            if call.startswith("chown ") and "/Users/Shared/" in call:
+                self.assertTrue(call.endswith("/Users/Shared/hone-courier"), call)
+                self.assertIn(" -h ", call)
+
+    def test_a_folder_of_root_that_others_can_write_is_refused(self) -> None:
+        (self.root / "usr/local/bin").mkdir()
+        for folder, owner in (("/opt", "root 775"), ("/usr/local/bin", "somebody 755")):
+            with self.subTest(folder=folder):
+                (self.root / "opt").mkdir(exist_ok=True)
+                self.tell(owners={folder: owner})
+                self.changed_nothing(self.machine(), folder, "install", ONE)
+
+    def test_what_cannot_be_deleted_is_named_and_stays_written_down(self) -> None:
+        before = self.machine()
+        self.tell(walls=False, stuck="-delete /Users/")
+        done = self.run_script("install", ONE)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("left: user:hone-courier user:hone-film", done.stderr)
+        record = (self.root / "opt/hone/record").read_text()
+        self.assertIn("user:hone-film", record)
+        done = self.run_script("remove")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("user:hone-courier", done.stdout)
+        self.tell(stuck=None, walls=True)
+        self.assertEqual(self.done("remove"), "left: nothing\n")
+        self.assertEqual(self.machine(), before)
+
+    def test_nothing_is_changed_while_a_game_is_read(self) -> None:
+        self.installed()
+        shared = self.root / "Users/Shared/hone-courier"
+        (shared / "locks").mkdir()
+        (shared / "jobs/one").mkdir(parents=True)
+        lock = os.open(shared / "locks/game", os.O_RDONLY | os.O_CREAT, 0o644)
+        self.addCleanup(os.close, lock)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        before = (self.machine(), len(self.calls()))
+        for words in (("install", ONE), ("update", TWO)):
+            with self.subTest(words=words):
+                self.changed_nothing(before[0], "A game is being read", *words)
+        for call in self.calls()[before[1] :]:
+            self.assertNotRegex(call, "^(launchctl boot|pkill|curl|git)")
+        # A stop word holds the same lock, with no game.
+        (shared / "jobs/one").rmdir()
+        (self.root / "opt/hone/kept/stop-here/word").write_text("none\n")
+        self.done("update", TWO)
+
+
+@unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
+class UpdateTests(MadeUpMac):
+    def test_an_update_that_fails_its_trial_puts_the_old_code_back(self) -> None:
+        self.installed()
+        program, old = self.newer()
+        self.tell(walls=False)
+        self.assertNotEqual(self.run_script("update", TWO).returncode, 0)
+        self.assertEqual(program.read_text(), old)
+        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
+        self.assertFalse((self.root / "opt/hone/new").exists())
+        self.tell(walls=True)
+        self.done("update", TWO)
+        self.assertEqual(program.read_text(), old + "# newer\n")
+        self.whole(TWO, old + "# newer\n")
+
+    def test_a_courier_that_is_slow_to_end_is_waited_for(self) -> None:
+        self.installed()
+        self.tell(lingers=2)
+        self.done("update", TWO)
+        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
+
+    def test_a_commit_that_is_not_on_main_touches_nothing(self) -> None:
+        self.installed()
+        before, told = self.machine(), len(self.calls())
+        self.changed_nothing(before, "not on main", "update", "3" * 40)
+        for call in self.calls()[told:]:
+            self.assertNotRegex(call, "^(launchctl boot|pkill)")
+
+    def test_an_update_to_an_older_commit_says_so(self) -> None:
+        self.done("install", TWO)
+        self.assertIn("older than what was installed", self.done("update", ONE))
+
+    def test_an_update_cut_anywhere_leaves_the_old_or_the_new_whole(self) -> None:
+        self.installed()
+        _, old = self.newer()
+        for cut, commit, text in (
+            ("launchctl bootout system/here.sharpen.hone-courier", ONE, old),
+            ("launchctl bootstrap", TWO, old + "# newer\n"),
+        ):
+            with self.subTest(cut=cut):
+                self.tell(cut=cut)
+                self.assertLess(self.run_script("update", TWO).returncode, 0)
+                self.whole(commit, text)
+        self.done("update", TWO)
+        self.whole(TWO, old + "# newer\n")
+        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
+
+    def test_an_install_cut_anywhere_is_finished_by_the_next(self) -> None:
+        before = self.machine()
+        for cut in ("chown -R root:wheel", "-create /Groups/hone-film"):
+            with self.subTest(cut=cut):
+                self.tell(cut=cut)
+                self.assertLess(self.run_script("install", ONE).returncode, 0)
+                self.done("install", ONE)
+                self.whole(ONE, (VIDEO / "places/settings.py").read_text())
+                self.assertEqual(self.done("remove"), "left: nothing\n")
+                self.assertEqual(self.machine()[0], before[0])
 
 
 if __name__ == "__main__":

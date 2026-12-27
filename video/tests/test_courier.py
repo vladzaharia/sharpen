@@ -1297,6 +1297,23 @@ class Packages(Case):
 GB = 10**9
 
 
+class LogFile(unittest.TestCase):
+    def test_a_long_log_is_emptied_where_it_lies(self) -> None:
+        with tempfile.TemporaryDirectory() as made:
+            path = Path(made) / "courier.log"
+            # As launchd holds it: open for good, under this one name.
+            held = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+            self.addCleanup(os.close, held)
+            with mock.patch.object(settings, "LOG_ROOM", 8):
+                os.write(held, b"short\n")
+                courier.trim(held)
+                self.assertEqual(path.read_bytes(), b"short\n")
+                os.write(held, b"longer\n")
+                courier.trim(held)
+                os.write(held, b"next\n")
+            self.assertEqual(path.read_bytes(), b"next\n")
+
+
 def calm(**other: object) -> house.House:
     return house.House(**{**CALM, **other})
 

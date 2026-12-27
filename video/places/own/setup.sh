@@ -210,16 +210,20 @@ TRIAL_LABEL=$LABEL.trial
 HERE_PROGRAMS=$ROOT$PROGRAMS
 RECORD=$HERE_PROGRAMS/record
 NEW=$HERE_PROGRAMS/new
+# All that one commit brought. It is changed by one rename, so it is always whole.
+LIVE=$HERE_PROGRAMS/live
+# Root's own that outlives a commit: the list of what is installed, and the stop words.
+OWN=$PROGRAMS/kept
 HOME_DIR=$SHARED/home
 KEPT=$HOME_DIR/.hone-courier
 LOGS=/var/log/hone-courier
 SUDOERS=/etc/sudoers.d/hone-courier
-ROTATION=/etc/newsyslog.d/$LABEL.conf
 PLIST=/Library/LaunchDaemons/$LABEL.plist
 TRIAL_PLIST=/Library/LaunchDaemons/$TRIAL_LABEL.plist
 STOP_APP="/Applications/Stop Hone.app"
-CODE="python video bin trial"
 TRIAL_SECONDS=900
+STOP_SECONDS=90
+STOPPED=
 RUN=
 
 die() {
@@ -241,7 +245,6 @@ forget() {
     mv -f "$RECORD.new" "$RECORD"
 }
 
-recorded() { sed -n "s/^$1=//p" "$RECORD" 2>/dev/null | head -n 1; }
 
 as() {
     who=$1
@@ -249,7 +252,55 @@ as() {
     sudo -n -u "$who" -- "$@"
 }
 
-stop_daemon() { launchctl bootout "system/$1" >/dev/null 2>&1 || true; }
+# Returns once it has ended: it cannot be started again before that.
+stop_daemon() {
+    launchctl bootout "system/$1" >/dev/null 2>&1 || true
+    waited=0
+    while launchctl print "system/$1" >/dev/null 2>&1; do
+        [ "$waited" -lt "$STOP_SECONDS" ] || return 1
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+# Every process of our two accounts, so that nothing of theirs changes a folder under root.
+end_ours() {
+    for name in "$COURIER_ACCOUNT" "$FILM_ACCOUNT"; do
+        has "user:$name" || continue
+        waited=0
+        while pgrep -u "$name" >/dev/null 2>&1; do
+            [ "$waited" -lt "$STOP_SECONDS" ] || return 1
+            pkill -9 -u "$name" >/dev/null 2>&1 || true
+            sleep 1
+            waited=$((waited + 1))
+        done
+    done
+}
+
+stop_ours() {
+    STOPPED=1
+    stop_daemon "$LABEL" || die "The courier does not end."
+    stop_daemon "$TRIAL_LABEL" || die "The trial does not end."
+    end_ours || die "Processes of ours do not end."
+}
+
+# The courier holds the lock `game` while it reads one, and also while a stop word is set.
+game_under_way() {
+    lock=$ROOT$SHARED/locks/game
+    has "user:$COURIER_ACCOUNT" && [ -f "$lock" ] && [ ! -L "$lock" ] || return 1
+    ! as "$COURIER_ACCOUNT" lockf -s -t 0 -k "$lock" true || return 1
+    [ -z "$(as "$COURIER_ACCOUNT" ls -A "$ROOT$SHARED/jobs" 2>/dev/null)" ] || return 0
+    for word in "$ROOT$OWN/stop-here/word" "$ROOT$OWN/stop-app/word"; do
+        case $(as "$COURIER_ACCOUNT" cat "$word" 2>/dev/null || true) in
+        '' | all) ;;
+        *) return 1 ;;
+        esac
+    done
+}
+
+idle() {
+    ! game_under_way || die "A game is being read: nothing changed. Try again when it is done."
+}
 
 refused() {
     die "$1 was refused. Over a connection this needs full disk access; type the command at the machine."
@@ -259,18 +310,17 @@ undo() {
     case $1 in
     opt) rmdir "$ROOT/opt" 2>/dev/null ;;
     programs) rm -rf "$HERE_PROGRAMS" ;;
-    commit=*) for part in $CODE; do rm -rf "${HERE_PROGRAMS:?}/$part"; done ;;
+    live) rm -rf "${LIVE:?}" ;;
     group:*) dscl . -delete "/Groups/${1#group:}" >/dev/null 2>&1 ;;
     user:*)
         pkill -9 -u "${1#user:}" >/dev/null 2>&1
         dscl . -delete "/Users/${1#user:}" >/dev/null 2>&1
         ;;
     shared) rm -rf "$ROOT$SHARED" ;;
-    exclusion) tmutil removeexclusion "$ROOT$SHARED" >/dev/null 2>&1 ;;
+    exclusion) as "$COURIER_ACCOUNT" tmutil removeexclusion "$ROOT$SHARED" >/dev/null 2>&1 ;;
     sleep=*) pmset -c sleep "${1#sleep=}" ;;
     autorestart=*) pmset -c autorestart "${1#autorestart=}" ;;
     sudoers) rm -f "$ROOT$SUDOERS" ;;
-    rotation) rm -f "$ROOT$ROTATION" ;;
     logs) rm -rf "$ROOT$LOGS" ;;
     daemon)
         stop_daemon "$LABEL"
@@ -302,15 +352,53 @@ there() {
     sleep=*) [ "$(power sleep)" != "${1#sleep=}" ] ;;
     autorestart=*) [ "$(power autorestart)" != "${1#autorestart=}" ] ;;
     sudoers) taken "$SUDOERS" ;;
-    rotation) taken "$ROTATION" ;;
     logs) taken "$LOGS" ;;
     daemon) taken "$PLIST" || launchctl print "system/$LABEL" >/dev/null 2>&1 ;;
     trialdaemon) taken "$TRIAL_PLIST" || launchctl print "system/$TRIAL_LABEL" >/dev/null 2>&1 ;;
     word) taken "$WORD" ;;
     app) taken "$STOP_APP" ;;
     programs) taken "$PROGRAMS" ;;
+    live) taken "$PROGRAMS/live" ;;
     *) return 1 ;;
     esac
+}
+
+# Undoes each line given, and forgets only what is gone. `left` names the rest. The record and the
+# folder it lies in go last, and only when nothing else is left.
+take_back() {
+    left=
+    for key in "$@"; do
+        case $key in programs | opt) continue ;; esac
+        undo "$key"
+        if there "$key"; then
+            left="$left $key"
+        else
+            forget "$key"
+        fi
+    done
+    [ -z "$left" ] || return 0
+    ours_opt=
+    for key in "$@"; do
+        [ "$key" != opt ] || ours_opt=yes
+    done
+    for key in "$@"; do
+        [ "$key" = programs ] || continue
+        undo programs
+        [ -z "$ours_opt" ] || undo opt
+        ! there programs || left=" programs"
+    done
+}
+
+say_left() {
+    echo "left:$left"
+    case $left in *user:* | *group:*)
+        echo "Deleting an account may need full disk access: type the command at the machine."
+        ;;
+    esac
+}
+
+restart() {
+    [ -z "$STOPPED" ] || ! has daemon || ! has_key || start_courier
 }
 
 # A failed or broken off run takes back what it made, the newest first.
@@ -320,10 +408,10 @@ back() {
     [ "$status" = 0 ] && return
     set +e
     rm -rf "$NEW"
-    for key in $RUN; do
-        undo "$key"
-        [ "$key" = programs ] || forget "$key"
-    done
+    # shellcheck disable=SC2086 # The keys are words.
+    take_back $RUN
+    [ -z "$left" ] || say_left >&2
+    restart
     exit "$status"
 }
 
@@ -359,6 +447,20 @@ mine() { # a line of the record, a path
     has "$1" || ! taken "$2" || die "$2 was there before: nothing changed."
 }
 
+# A folder root writes in, if it is there, is root's (or the one more named) to write and no
+# other's.
+roots_own() {
+    taken "$1" || return 0
+    found=$(stat -f '%Su %Lp' "$ROOT$1") || die "Whose $1 is cannot be told: nothing changed."
+    case ${found% *} in
+    root | "${2:-root}") ;;
+    *) die "$1 is not root's: nothing changed." ;;
+    esac
+    case ${found#* } in
+    *[2367]? | *[2367]) die "$1 can be written by others: nothing changed." ;;
+    esac
+}
+
 # What is there without being written down is somebody else's.
 nothing_foreign() {
     if taken "$PROGRAMS" && [ ! -f "$RECORD" ]; then
@@ -371,12 +473,14 @@ nothing_foreign() {
     done
     mine shared "$SHARED"
     mine sudoers "$SUDOERS"
-    mine rotation "$ROTATION"
     mine logs "$LOGS"
     mine daemon "$PLIST"
     mine trialdaemon "$TRIAL_PLIST"
     mine word "$WORD"
     mine app "$STOP_APP"
+    roots_own /opt
+    roots_own "$PROGRAMS"
+    roots_own /usr/local/bin "$SUDO_USER"
     grep -q 'sudoers\.d' "$ROOT/etc/sudoers" 2>/dev/null || die "sudo reads no folder of rules: nothing changed."
 }
 
@@ -404,6 +508,10 @@ fetch_code() {
     git_here init -q --bare
     git_here -c fetch.fsckObjects=true fetch -q --no-tags "$REPOSITORY" "$BRANCH" || die "The code could not be fetched."
     git_here merge-base --is-ancestor "$1" FETCH_HEAD || die "The commit is not on $BRANCH."
+    before=$(installed)
+    if [ -n "$before" ] && [ "$before" != "$1" ] && git_here merge-base --is-ancestor "$1" "$before"; then
+        echo "warning: this commit is older than what was installed"
+    fi
     mkdir "$NEW/source"
     git_here archive --format=tar -o "$NEW/source.tar" "$1" video/places video/vision video/livebarn \
         video/processor video/reviewer src/team/coaching/topics.json
@@ -414,7 +522,7 @@ fetch_code() {
 part() {
     line=$(awk -v name="$1" '$1 == name { print $3, $4 }' "$NEW/source/video/places/own/parts.txt")
     [ -n "$line" ] || die "No part named $1."
-    curl --fail --location --proto '=https' --retry 3 --connect-timeout 30 --max-time 900 \
+    curl -q --fail --location --proto '=https' --retry 3 --connect-timeout 30 --max-time 900 \
         --silent --show-error -o "$2" "${line#* }"
     sum=$(shasum -a 256 "$2" | awk '{ print $1 }')
     [ "$sum" = "${line%% *}" ] || die "Wrong hash: $1."
@@ -486,13 +594,13 @@ frames() { "$@" -f framemd5 - </dev/null | awk -F', *' '!/^#/ { print $NF }'; }
 # Drawn film, cut and read by the new ffmpeg and by the one of today: the same pictures. The
 # other one belongs to whoever installed it, so it never runs as root.
 exam() {
-    new=$NEW/bin/ffmpeg
+    new=$NEW/live/bin/ffmpeg
     old=$ROOT/opt/homebrew/bin/ffmpeg
     set -- -nostdin -v error -f lavfi -i testsrc2=size=320x240:rate=10:duration=1 -c:v libx264 -pix_fmt yuv420p
     "$new" "$@" -f matroska - >"$NEW/drawn-new" </dev/null || die "The new ffmpeg could not cut a film."
     one=$(frames "$new" -nostdin -v error -i "$NEW/drawn-new")
     [ "$(printf '%s\n' "$one" | grep -c .)" = 10 ] || die "The new ffmpeg did not read its film."
-    "$NEW/bin/ffprobe" -v error "$NEW/drawn-new" </dev/null || die "The new ffprobe did not read a film."
+    "$NEW/live/bin/ffprobe" -v error "$NEW/drawn-new" </dev/null || die "The new ffprobe did not read a film."
     if [ ! -x "$old" ]; then
         echo "exam: no other ffmpeg here, the new one alone"
         return 0
@@ -506,49 +614,56 @@ exam() {
     echo "exam: the same pictures"
 }
 
-# Everything that is to lie below the programs' folder, made and checked beside it.
+installed() { cat "$LIVE/commit" 2>/dev/null || true; }
+
+# All of one commit, made and checked beside the folder in use.
 build() {
     rm -rf "$NEW"
-    mkdir -p "$NEW/repo" "$NEW/bin" "$NEW/video" "$NEW/trial/video" "$NEW/trial/src/team/coaching"
+    made=$NEW/live
+    mkdir -p "$NEW/repo" "$made/bin" "$made/video" "$made/weights" "$made/trial/video" \
+        "$made/trial/src/team/coaching"
     fetch_code "$1"
     own=$NEW/source/video/places/own
     part python "$NEW/python.tar.gz"
-    tar -xzf "$NEW/python.tar.gz" -C "$NEW"
+    tar -xzf "$NEW/python.tar.gz" -C "$made"
     for name in ffmpeg ffprobe; do
         part "$name" "$NEW/$name.zip"
-        unzip -q -o "$NEW/$name.zip" "$name" -d "$NEW/bin"
-        chmod 755 "$NEW/bin/$name"
+        unzip -q -o "$NEW/$name.zip" "$name" -d "$made/bin"
+        chmod 755 "$made/bin/$name"
     done
-    "$NEW/python/bin/python3" -I -B -m pip --isolated install --quiet --require-hashes --only-binary=:all: \
+    "$made/python/bin/python3" -I -B -m pip --isolated install --quiet --require-hashes --only-binary=:all: \
         --no-cache-dir --disable-pip-version-check -r "$own/requirements.txt" </dev/null
-    part weights "$NEW/yolox.onnx"
+    part weights "$made/weights/yolox.onnx"
     # The courier's own modules reach into the film program's, so root's copy holds both.
-    cp -R "$NEW/source/video/places" "$NEW/video/places"
+    cp -R "$NEW/source/video/places" "$made/video/places"
     for name in livebarn processor reviewer vision; do
-        cp -R "$NEW/source/video/$name" "$NEW/video/$name"
-        cp -R "$NEW/source/video/$name" "$NEW/trial/video/$name"
+        cp -R "$NEW/source/video/$name" "$made/video/$name"
+        cp -R "$NEW/source/video/$name" "$made/trial/video/$name"
     done
-    cp "$NEW/source/src/team/coaching/topics.json" "$NEW/trial/src/team/coaching/topics.json"
+    cp "$NEW/source/src/team/coaching/topics.json" "$made/trial/src/team/coaching/topics.json"
+    echo "$1" >"$made/commit"
     rm -rf "$NEW/repo" "$NEW/source" "$NEW/source.tar" "$NEW/python.tar.gz" "$NEW/ffmpeg.zip" "$NEW/ffprobe.zip"
     chown -R root:wheel "$NEW"
     chmod -R go-w,a+rX "$NEW"
-    found=$(links_outside "$NEW")
+    found=$(links_outside "$made")
     [ -z "$found" ] || die "Links lead outside: $found"
-    found=$(outside "$NEW")
+    found=$(outside "$made")
     [ -z "$found" ] || die "Libraries lead outside: $found"
     exam
     rm -f "$NEW/drawn-new" "$NEW/drawn-old"
 }
 
-put_in_place() {
-    for name in $CODE; do
-        rm -rf "${HERE_PROGRAMS:?}/$name"
-        mv "$NEW/$name" "$HERE_PROGRAMS/$name"
-    done
+# The two folders change places in one step: `mv` cannot, and two renames have a gap between.
+swap() {
+    "$LIVE/python/bin/python3" -I -B -c 'import ctypes, os, sys
+here, there = map(os.fsencode, sys.argv[1:])
+sys.exit(1 if ctypes.CDLL(None).renamex_np(here, there, 2) else 0)  # RENAME_SWAP
+' "$NEW/live" "$LIVE" || die "The new code could not be put in place."
 }
 
 free_number() {
-    used=" $( (dscl . -list /Users UniqueID && dscl . -list /Groups PrimaryGroupID) | awk '{ print $2 }' | tr '\n' ' ')"
+    users=$(dscl . -list /Users UniqueID) && groups=$(dscl . -list /Groups PrimaryGroupID) || return 1
+    used=" $(printf '%s\n%s\n' "$users" "$groups" | awk '{ print $2 }' | tr '\n' ' ')"
     number=450
     while [ "$number" -lt 500 ]; do
         case $used in *" $number "*) number=$((number + 1)) ;; *) echo "$number" && return 0 ;; esac
@@ -577,44 +692,56 @@ folder() { # path, owner, mode
     chmod "$3" "$ROOT$1"
 }
 
+# A folder of the courier's, made as the courier: root follows nothing that the courier can change.
+own_folder() { # path, mode
+    [ ! -L "$ROOT$1" ] || die "$1 is a link: nothing more is done there."
+    as "$COURIER_ACCOUNT" mkdir -p "$ROOT$1"
+    as "$COURIER_ACCOUNT" chmod "$2" "$ROOT$1"
+}
+
+# The courier's place. Root makes its top once and does nothing inside it.
 shared_folder() {
     note shared
-    folder "$SHARED" "$COURIER_ACCOUNT:$COURIER_ACCOUNT" 711
+    taken "$SHARED" || mkdir "$ROOT$SHARED"
+    [ -d "$ROOT$SHARED" ] && [ ! -L "$ROOT$SHARED" ] || die "$SHARED is not a folder."
+    [ "$(stat -f %Su "$ROOT$SHARED")" != root ] ||
+        chown -h "$COURIER_ACCOUNT:$COURIER_ACCOUNT" "$ROOT$SHARED"
+    own_folder "$SHARED" 711
     case $(tmutil isexcluded "$ROOT$SHARED" 2>/dev/null || true) in
     '[Excluded]'*) ;;
     *)
         note exclusion
-        if ! tmutil addexclusion "$ROOT$SHARED" >/dev/null 2>&1; then
+        if ! as "$COURIER_ACCOUNT" tmutil addexclusion "$ROOT$SHARED" >/dev/null 2>&1; then
             forget exclusion
             echo "Leaving the folder out of Time Machine was refused."
         fi
         ;;
     esac
-    folder "$HOME_DIR" "$COURIER_ACCOUNT:$COURIER_ACCOUNT" 700
-    folder "$SHARED/weights" root:wheel 755
-    folder "$SHARED/stop-here" "$SUDO_USER" 755
-    folder "$SHARED/stop-app" "$COURIER_ACCOUNT:$COURIER_ACCOUNT" 755
-    if ! taken "$SHARED/house.json"; then
-        echo '[["ffmpeg", ""]]' >"$ROOT$SHARED/house.json"
-        chmod 644 "$ROOT$SHARED/house.json"
+    own_folder "$HOME_DIR" 700
+}
+
+# Root's own, in a folder of root's: the list of what is installed, and who may stop what.
+kept_folder() {
+    folder "$OWN" root:wheel 755
+    folder "$OWN/stop-here" "$SUDO_USER" 755
+    folder "$OWN/stop-app" "$COURIER_ACCOUNT:$COURIER_ACCOUNT" 755
+    if ! taken "$OWN/house.json"; then
+        echo '[["ffmpeg", ""]]' >"$ROOT$OWN/house.json"
+        chmod 644 "$ROOT$OWN/house.json"
     fi
 }
 
-# What the courier reads and root brought: the weights, and the list of what is installed.
+# What the courier keeps of this commit: the list of its packages.
 supplies() {
-    if [ -f "$NEW/yolox.onnx" ]; then
-        mv -f "$NEW/yolox.onnx" "$ROOT$SHARED/weights/yolox.onnx"
-        chmod 644 "$ROOT$SHARED/weights/yolox.onnx"
-    fi
-    # As the courier: root follows nothing in a folder that is the courier's.
+    [ ! -L "$ROOT$KEPT" ] || die "$KEPT is a link: nothing more is done there."
     as "$COURIER_ACCOUNT" sh -c 'mkdir -p "$1" && chmod 700 "$1" && cat >"$1/needs.txt"' sh "$ROOT$KEPT" \
-        <"$HERE_PROGRAMS/video/places/own/requirements.txt"
+        <"$LIVE/video/places/own/requirements.txt"
 }
 
 sudo_rule() {
     cat >"$NEW/sudoers" <<EOF
-$COURIER_ACCOUNT ALL=($FILM_ACCOUNT) NOPASSWD: $PROGRAMS/video/places/film *
-Defaults!$PROGRAMS/video/places/film env_keep += "HONE_RUN_TOKEN HONE_YOLOX_PATH"
+$COURIER_ACCOUNT ALL=($FILM_ACCOUNT) NOPASSWD: $PROGRAMS/live/video/places/film *
+Defaults!$PROGRAMS/live/video/places/film env_keep += "HONE_RUN_TOKEN HONE_YOLOX_PATH"
 EOF
     visudo -c -q -f "$NEW/sudoers" || die "The rule for sudo does not check."
     note sudoers
@@ -634,18 +761,17 @@ power_setting() { # name, wanted
 logs_and_words() {
     note logs
     folder "$LOGS" root:wheel 755
-    note rotation
-    mkdir -p "$ROOT/etc/newsyslog.d"
-    echo "$LOGS/courier.log 644 3 1024 * NJ" >"$ROOT$ROTATION"
     if ! taken /usr/local/bin; then
         note localbin
         mkdir -p "$ROOT/usr/local/bin"
     fi
     note word
-    cat >"$ROOT$WORD.new" <<EOF
+    # Made anew under a name nobody can have laid a link at.
+    word=$(mktemp "$ROOT$WORD.XXXXXX")
+    cat >"$word" <<EOF
 #!/bin/sh
 # Stops the courier's work on this machine, holds back games only, or lets it go on.
-folder=$SHARED/stop-here
+folder=$OWN/stop-here
 case \${1:-} in
 stop) word=none ;;
 games) word=games ;;
@@ -658,11 +784,14 @@ esac
 umask 022
 echo "\$word" >"\$folder/word.new" && mv -f "\$folder/word.new" "\$folder/word"
 EOF
-    chmod 755 "$ROOT$WORD.new"
-    mv -f "$ROOT$WORD.new" "$ROOT$WORD"
+    chmod 755 "$word"
+    mv -f "$word" "$ROOT$WORD"
     note app
-    mkdir -p "$ROOT$STOP_APP/Contents/MacOS"
-    cat >"$ROOT$STOP_APP/Contents/Info.plist" <<EOF
+    # Made whole beside the programs and moved there once. It never changes.
+    [ -f "$ROOT$STOP_APP/Contents/MacOS/stop" ] && return 0
+    rm -rf "$ROOT$STOP_APP" "$NEW/app"
+    mkdir -p "$NEW/app/Contents/MacOS"
+    cat >"$NEW/app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -673,26 +802,35 @@ EOF
 <key>LSUIElement</key><true/>
 </dict></plist>
 EOF
-    printf '#!/bin/sh\nexec %s stop\n' "$WORD" >"$ROOT$STOP_APP/Contents/MacOS/stop"
-    chmod 755 "$ROOT$STOP_APP/Contents/MacOS/stop"
+    printf '#!/bin/sh\nexec %s stop\n' "$WORD" >"$NEW/app/Contents/MacOS/stop"
+    chmod 755 "$NEW/app/Contents/MacOS/stop"
+    mv "$NEW/app" "$ROOT$STOP_APP"
+}
+
+at_screen() {
+    case $(stat -f %Su "$ROOT/dev/console" 2>/dev/null || true) in
+    root) echo no ;;
+    '') echo "cannot tell" ;;
+    *) echo yes ;;
+    esac
 }
 
 # The walls around this very code, started by launchd as the courier will be: not from a shell.
 trial() {
     packages=$ROOT$SHARED/packages
-    folder "$SHARED/packages" "$COURIER_ACCOUNT:$COURIER_ACCOUNT" 755
-    rm -rf "$packages/trial"
-    cp -R "$HERE_PROGRAMS/trial" "$packages/trial"
-    chown -R "$COURIER_ACCOUNT:$COURIER_ACCOUNT" "$packages/trial"
+    own_folder "$SHARED/packages" 755
+    as "$COURIER_ACCOUNT" rm -rf "$packages/trial"
+    as "$COURIER_ACCOUNT" cp -R "$LIVE/trial" "$packages/trial"
     : >"$ROOT$LOGS/trial.log"
     chown "$COURIER_ACCOUNT" "$ROOT$LOGS/trial.log"
     note trialdaemon
     sed -e "s|>$LABEL<|>$TRIAL_LABEL<|" \
         -e "s|<string>places.courier</string>|<string>places.own.first_trial</string><string>$SHARED/packages/trial</string>|" \
         -e '/<key>KeepAlive<\/key>/d' -e "s|$LOGS/courier.log|$LOGS/trial.log|g" \
-        "$HERE_PROGRAMS/video/places/own/courier.plist" >"$ROOT$TRIAL_PLIST"
+        "$LIVE/video/places/own/courier.plist" >"$ROOT$TRIAL_PLIST"
     chmod 644 "$ROOT$TRIAL_PLIST"
-    stop_daemon "$TRIAL_LABEL"
+    stop_daemon "$TRIAL_LABEL" || die "The trial before this one does not end."
+    first=$(at_screen)
     launchctl bootstrap system "$ROOT$TRIAL_PLIST" || die "The trial could not be started."
     waited=0
     ended=
@@ -702,15 +840,16 @@ trial() {
         [ -n "$ended" ] || sleep 1
         waited=$((waited + 1))
     done
+    last=$(at_screen)
     undo trialdaemon
     forget trialdaemon
-    rm -rf "$packages/trial"
+    as "$COURIER_ACCOUNT" rm -rf "$packages/trial"
     said=$(grep '^walls_' "$ROOT$LOGS/trial.log" || true)
     [ -z "$said" ] || printf '%s\n' "$said"
-    case $(stat -f %Su "$ROOT/dev/console" 2>/dev/null || true) in
-    root) echo "somebody signed in during the trial: no" ;;
-    '') echo "somebody signed in during the trial: cannot tell" ;;
-    *) echo "somebody signed in during the trial: yes" ;;
+    case "$first $last" in
+    *yes*) echo "somebody signed in during the trial: yes" ;;
+    "no no") echo "somebody signed in during the trial: no" ;;
+    *) echo "somebody signed in during the trial: cannot tell" ;;
     esac
     case $said in
     *walls_held*) echo "the chip answered: yes" ;;
@@ -727,27 +866,11 @@ has_key() { taken "$KEPT/key"; }
 
 start_courier() {
     note daemon
-    cp "$HERE_PROGRAMS/video/places/own/courier.plist" "$ROOT$PLIST"
-    chmod 644 "$ROOT$PLIST"
-    stop_daemon "$LABEL"
+    cp "$LIVE/video/places/own/courier.plist" "$ROOT$PLIST.new"
+    chmod 644 "$ROOT$PLIST.new"
+    mv -f "$ROOT$PLIST.new" "$ROOT$PLIST"
+    stop_daemon "$LABEL" || die "The courier does not end."
     launchctl bootstrap system "$ROOT$PLIST" || die "The courier could not be started."
-}
-
-set_commit() {
-    sed '/^commit=/d' "$RECORD" >"$RECORD.new"
-    mv -f "$RECORD.new" "$RECORD"
-    note "commit=$1"
-}
-
-# A swap of folders that was broken off goes back before anything else.
-restore() {
-    [ -d "$HERE_PROGRAMS/old" ] || return 0
-    for name in $CODE; do
-        [ -d "$HERE_PROGRAMS/old/$name" ] || continue
-        rm -rf "${HERE_PROGRAMS:?}/$name"
-        mv "$HERE_PROGRAMS/old/$name" "$HERE_PROGRAMS/$name"
-    done
-    rm -rf "$HERE_PROGRAMS/old"
 }
 
 install() {
@@ -756,21 +879,23 @@ install() {
     everyday
     no_copies
     nothing_foreign
-    before=$(recorded commit)
+    before=$(installed)
     [ -z "$before" ] || [ "$before" = "$1" ] || die "Another commit is installed: use update."
+    idle
     trap back EXIT
     trap 'exit 1' INT TERM HUP
     make_programs
-    restore
     if [ -z "$before" ]; then
         build "$1"
-        note "commit=$1"
-        put_in_place
+        note live
+        mv "$NEW/live" "$LIVE"
     fi
+    stop_ours
     mkdir -p "$NEW"
     account "$FILM_ACCOUNT" /var/empty
     account "$COURIER_ACCOUNT" "$HOME_DIR"
     shared_folder
+    kept_folder
     supplies
     sudo_rule
     power_setting sleep 0
@@ -786,19 +911,19 @@ install() {
     echo "installed $1"
 }
 
+# `$before` is what was in use when this run began.
 swap_back() {
     status=$?
     trap - EXIT INT TERM HUP
     [ "$status" = 0 ] && return
     set +e
-    rm -rf "$NEW"
-    undo trialdaemon
-    forget trialdaemon
-    if [ -d "$HERE_PROGRAMS/old" ]; then
-        restore
+    ! has trialdaemon || { undo trialdaemon && forget trialdaemon; }
+    if [ "$(installed)" != "$before" ]; then
+        swap
         supplies
     fi
-    ! has_key || start_courier
+    rm -rf "$NEW"
+    restart
     exit "$status"
 }
 
@@ -806,35 +931,30 @@ update() {
     guarded
     commit_named "$1"
     everyday
-    [ -n "$(recorded commit)" ] || die "Nothing is installed: use install."
+    [ -n "$(installed)" ] || die "Nothing is installed: use install."
     no_copies
+    nothing_foreign
+    idle
+    before=$(installed)
     trap swap_back EXIT
     trap 'exit 1' INT TERM HUP
-    restore
     build "$1"
     # A game under way goes back to the app and is read elsewhere.
-    stop_daemon "$LABEL"
-    mkdir "$HERE_PROGRAMS/old"
-    for name in $CODE; do
-        mv "$HERE_PROGRAMS/$name" "$HERE_PROGRAMS/old/$name"
-        mv "$NEW/$name" "$HERE_PROGRAMS/$name"
-    done
+    stop_ours
+    swap
     supplies
     logs_and_words
     trial
-    # Renamed first: a folder half removed is never put back.
-    rm -rf "$HERE_PROGRAMS/done"
-    mv "$HERE_PROGRAMS/old" "$HERE_PROGRAMS/done"
-    set_commit "$1"
-    rm -rf "$HERE_PROGRAMS/done" "$NEW"
     ! has_key || start_courier
+    rm -rf "$NEW"
     echo "updated to $1"
 }
 
 # A new key never leaves the machine; its hash does. It is used after `key use`.
 key() {
     guarded
-    [ -n "$(recorded commit)" ] || die "Nothing is installed."
+    [ -n "$(installed)" ] || die "Nothing is installed."
+    [ ! -L "$ROOT$KEPT" ] || die "$KEPT is a link: nothing more is done there."
     case ${1:-} in
     '')
         made=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')
@@ -859,30 +979,13 @@ remove() {
         echo "Nothing was set up here."
         return 0
     fi
-    lines=$(awk '{ line[NR] = $0 } END { for (i = NR; i > 0; i--) print line[i] }' "$RECORD")
-    left=
-    for key in $lines; do
-        case $key in programs | opt | commit=*) continue ;; esac
-        undo "$key"
-        if there "$key"; then
-            left="$left $key"
-        else
-            forget "$key"
-        fi
-    done
-    if [ -z "$left" ]; then
-        ours_opt=
-        ! has opt || ours_opt=yes
-        undo programs
-        [ -z "$ours_opt" ] || undo opt
-        ! there programs || left=" programs"
+    if ! stop_daemon "$LABEL" || ! stop_daemon "$TRIAL_LABEL" || ! end_ours; then
+        die "Processes of ours do not end: nothing was removed."
     fi
+    # shellcheck disable=SC2046 # The keys are words.
+    take_back $(awk '{ line[NR] = $0 } END { for (i = NR; i > 0; i--) print line[i] }' "$RECORD")
     if [ -n "$left" ]; then
-        echo "left:$left"
-        case $left in *user:* | *group:*)
-            echo "Deleting an account may need full disk access: type the command at the machine."
-            ;;
-        esac
+        say_left
         return 1
     fi
     echo "left: nothing"

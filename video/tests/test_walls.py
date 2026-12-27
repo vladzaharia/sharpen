@@ -66,6 +66,7 @@ def as_film(shared: Path, command: list[str], walled: bool = True) -> list[str]:
     code = (
         "import sys; from pathlib import Path; sys.path.insert(0, sys.argv.pop(1)); import film;"
         "film.SHARED = Path(sys.argv.pop(1)); film.TOOLS = sys.argv.pop(1);"
+        "film.WEIGHTS = film.SHARED / 'weights';"
         + ("" if walled else "film.walled = lambda inner, *_: inner;")
         + "film.main(sys.argv[1:])"
     )
@@ -447,13 +448,17 @@ class ReachTests(unittest.TestCase):
             (shared / "packages/one").mkdir(parents=True)
             (shared / "jobs").mkdir()
             (shared / "jobs/joined").symlink_to(shared / "packages")
-            with patch.object(film, "SHARED", shared):
+            with (
+                patch.object(film, "SHARED", shared),
+                patch.object(film, "WEIGHTS", shared / "weights"),
+            ):
                 self.assertEqual(
-                    film.placed(f"{shared}/packages/one", "packages"), shared / "packages/one"
+                    film.placed(f"{shared}/packages/one", shared / "packages"),
+                    shared / "packages/one",
                 )
                 for value in ("/etc", f"{shared}/jobs/..", f"{shared}/jobs/joined", "one"):
                     with self.subTest(value=value), self.assertRaises(ValueError):
-                        film.placed(value, "jobs")
+                        film.placed(value, shared / "jobs")
                 # The weights: one file of their own place.
                 (shared / "weights").mkdir()
                 words = ["needs", f"{shared}/packages/one", f"{shared}/jobs/one", "{}"]

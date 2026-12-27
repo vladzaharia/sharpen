@@ -18,9 +18,12 @@ from pathlib import Path
 
 FILM_USER = "hone-film"
 SHARED = Path("/Users/Shared/hone-courier")
+# Root's, not the courier's: all that one commit brought, changed only by the set-up.
+LIVE = Path("/opt/hone/live")
+WEIGHTS = LIVE / "weights"
 HERE = Path(__file__).resolve().parent
 # On a Mac only those the set-up brought: whole programs, whose libraries are the system's.
-TOOLS = "/opt/hone/bin" if sys.platform == "darwin" else "/usr/local/bin:/usr/bin:/bin"
+TOOLS = "/opt/hone/live/bin" if sys.platform == "darwin" else "/usr/local/bin:/usr/bin:/bin"
 SIGNALS = {"stop": signal.SIGSTOP, "go": signal.SIGCONT, "end": signal.SIGKILL}
 STARTS = ("program", "refusals", "leaves", "needs")
 LOW = 15  # What else the machine does goes first.
@@ -88,10 +91,10 @@ def walled(inner: list[str], program: Path, job: Path) -> list[str]:
     return ["/usr/bin/sandbox-exec", "-f", str(HERE / "own.sb"), *named, *inner]
 
 
-def placed(value: str, where: str, file: bool = False) -> Path:
+def placed(value: str, where: Path, file: bool = False) -> Path:
     """A folder or file directly in the one place for its kind, and no link to another."""
     path = Path(value)
-    if path.parent != SHARED / where or path.resolve(strict=True) != path:
+    if path.parent != where or path.resolve(strict=True) != path:
         raise ValueError("wrong_place")
     if not (path.is_file() if file else path.is_dir()):
         raise ValueError("wrong_kind")
@@ -168,10 +171,11 @@ def main(arguments: list[str]) -> None:
     elif what == "loosen":
         for job in rest:
             with suppress(OSError):
-                loosen(placed(job, "jobs"))
+                loosen(placed(job, SHARED / "jobs"))
     elif what in STARTS:
-        program, job = placed(rest[0], "packages"), placed(rest[1], "jobs")
-        placed(os.environ["HONE_YOLOX_PATH"], "weights", file=True)
+        program = placed(rest[0], SHARED / "packages")
+        job = placed(rest[1], SHARED / "jobs")
+        placed(os.environ["HONE_YOLOX_PATH"], WEIGHTS, file=True)
         told = environment(job)
         if what == "program":
             told |= {"HONE_RUN_TOKEN": os.environ["HONE_RUN_TOKEN"], "HONE_SOCKET": "0"}
