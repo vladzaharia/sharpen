@@ -627,7 +627,7 @@ export function assignDuties(sql: Sql, gameId: string, now: number) {
     if (!row) {
       give(sql, game, duty, nextHolder(sql, game, duty, []), ROTATION, now);
     } else if (row.person_id && !holding.has(row.person_id)) {
-      // Given by hand before he answered: his until he says he is not playing.
+      // Given by hand before they answered: theirs until they say they are not playing.
       if (rotating(row) || said.has(row.person_id))
         pass(sql, game, row, now, "left");
     } else if (!row.person_id && rotating(row)) {
