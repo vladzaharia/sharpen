@@ -26,7 +26,7 @@ import numpy as np
 from numpy.typing import NDArray
 from processor import weights
 
-from . import contacts, garment, numbers, panorama, times
+from . import chip, contacts, garment, numbers, panorama, times
 from .confine import private
 from .contacts import Contact
 from .detection import FINDERS, Box, Detector, Found, Player, Point, dark_points
@@ -67,6 +67,7 @@ class Look:
     crops: dict[Box, Crop | None]
     read: float
     ran: dict[str, str]
+    off: frozenset[str]
 
 
 def size() -> int:
@@ -217,6 +218,7 @@ class _Helper:
             crops or {},
             read,
             weights.ran(),
+            chip.off(),
         )
 
 
@@ -243,10 +245,10 @@ def _look(at: int, before: int | None, after: int | None, found: list[Found] | N
     return _helper.look(at, before, after, found)
 
 
-def _read(cuts: list[Image]) -> tuple[NDArray[np.float32] | None, float]:
+def _read(cuts: list[Image]) -> tuple[NDArray[np.float32] | None, float, frozenset[str]]:
     assert _helper is not None and _helper.reader is not None
     began = time.monotonic()
-    return _helper.reader.read(cuts), time.monotonic() - began
+    return _helper.reader.read(cuts), time.monotonic() - began, chip.off()
 
 
 def _help(
@@ -441,6 +443,7 @@ class Crew:
             return None
         for name, sha in told.ran.items():
             weights.opened(name, sha)
+        chip.left(told.off)
         return told
 
     def _told(self, asked: Future[Any]) -> Any:
@@ -467,7 +470,8 @@ class Crew:
             crop.said = partial(self._said, asked, i, len(crops))
 
     def _said(self, asked: Future[Any], at: int, count: int) -> NDArray[np.float32] | None:
-        rows, seconds = self._told(asked) or (None, 0.0)
+        rows, seconds, off = self._told(asked) or (None, 0.0, ())
+        chip.left(off)
         if rows is None or self._reader is None:
             return None
         self._reader.took(seconds / count)

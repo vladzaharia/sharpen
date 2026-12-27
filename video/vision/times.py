@@ -33,6 +33,7 @@ _KEYS = (
     "rate1",
     "cut_at",  # Film second the search ended at, if cut.
     "read",
+    "off_chip",  # Networks on processors although there is a chip. None: there is none.
     "waves",
     "wave_mid",
     "wave_max",

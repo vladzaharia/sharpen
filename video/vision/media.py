@@ -25,7 +25,7 @@ import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 
-from . import closeups
+from . import chip, closeups
 from . import strip as strips
 from .confine import CODECS, confined
 from .end_motion import CROP_SHAPE, EndScan
@@ -757,7 +757,7 @@ def _verify_cut(src: Source, path: Path, times: list[int]) -> None:
         ],
         src.index,
         "render_failed",
-        20,
+        20 * chip.TOGETHER,
     )
     try:
         data = json.loads(raw)
@@ -969,7 +969,7 @@ def _render(
         ],
         src.index,
         "render_failed",
-        90,
+        90 * chip.TOGETHER,  # Beside others each takes longer.
     )
     if strip and cut:
         try:

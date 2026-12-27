@@ -20,7 +20,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 from test_finders import CUT, PICTURES, Session, film
-from vision import crew, detection, index, numbers, times, tracking
+from vision import chip, crew, detection, index, numbers, times, tracking
 from vision.detection import Detector
 from vision.media import Image, Room, Source, VisionError, decode, probe
 
@@ -65,6 +65,11 @@ def begin(*args: object) -> None:
     numbers.reader = reader
     BEGIN(*args)
     crew._helper.detector.net = Mock()
+
+
+def begin_off_the_chip(*args: object) -> None:
+    begin(*args)
+    chip.left(["a network"])
 
 
 def begin_and_get_lost(*args: object) -> None:
@@ -199,6 +204,13 @@ class CrewTests(unittest.TestCase):
         with patch.object(Detector, "apart", return_value=True):
             self.assertEqual(self.search(2, begin_without), one)
         self.assertEqual(self.told, [True] * PICTURES)
+
+    def test_a_helper_says_what_ran_off_the_chip(self) -> None:
+        self.addCleanup(chip.forget)
+        self.search(2)
+        self.assertEqual(chip.off(), set())
+        self.search(2, begin_off_the_chip)
+        self.assertEqual(chip.off(), {"a network"})
 
     def test_after_a_lost_helper_the_search_goes_on_by_itself(self) -> None:
         one = self.search(1)

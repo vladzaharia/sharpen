@@ -21,7 +21,7 @@ from vision.selection import select
 class ExportCapacityTests(unittest.TestCase):
     def setUp(self) -> None:
         self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
-        self.enterContext(patch.object(chip, "HERE", False))
+        self.enterContext(patch.object(chip, "TOGETHER", 1))
         self.out = Path(self.enterContext(TemporaryDirectory()))
         self.previous = self.out / "vision-previous" / "clip.mp4"
         self.previous.parent.mkdir()
@@ -93,7 +93,7 @@ class ExportCapacityTests(unittest.TestCase):
     def test_several_at_a_time_keep_the_same_prefix_and_no_other_file(self) -> None:
         alone = self.export(34)["clips"]
         self.check_files(alone)
-        with patch.object(chip, "HERE", True):
+        with patch.object(chip, "TOGETHER", 5):
             together = self.export(34)["clips"]
         self.assertEqual(len(together), 3)
         self.assertEqual([c["id"] for c in together], [c["id"] for c in alone])

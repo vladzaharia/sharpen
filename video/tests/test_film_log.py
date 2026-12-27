@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -10,10 +11,11 @@ import sys
 import tempfile
 import unittest
 from collections import Counter
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
-from vision import detection, times
+from vision import chip, detection, times
 
 VIDEO = Path(__file__).parents[1]
 MARKER = "MARKER_rink7_sweater_42"
@@ -200,6 +202,22 @@ if __name__ == "__main__":
         with patch("onnxruntime.InferenceSession") as session:
             detection._open(b"")
         self.assertEqual(session.call_args.args[1].log_severity_level, 4)
+
+    def test_a_network_that_leaves_the_chip_is_counted_in_the_line(self) -> None:
+        self.addCleanup(chip.forget)
+        self.addCleanup(setattr, times, "_job", None)
+        times.forget()
+        out = io.StringIO()
+        with (
+            patch.object(chip, "HERE", True),
+            patch.dict(os.environ, HONE_MODELS=MARKER),
+            redirect_stderr(out),
+        ):
+            chip.net(MARKER, lambda: detection)
+            times.end()
+        self.assertNotIn(MARKER, out.getvalue())
+        told = json.loads(out.getvalue().removeprefix("film_times "))
+        self.assertEqual(told["off_chip"], 1)
 
     def test_nothing_else_in_the_sources_writes_to_the_log(self) -> None:
         found = Counter(
