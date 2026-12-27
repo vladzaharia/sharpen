@@ -21,6 +21,8 @@ describe("whose side", () => {
   it("answers with the side the opponent wears", () => {
     const read = [...rows(1, [4, 8, 15]), ...rows(2, [3, 7, 11])];
     expect(scoutSide(read, sides, theirs, other)).toBe("a");
+    // Sheets handed over the other way round turn the answer: the caller
+    // has to hand them over in order.
     expect(scoutSide(read, sides, other, theirs)).toBe("b");
   });
   it("needs one color only, and bears a misread", () => {

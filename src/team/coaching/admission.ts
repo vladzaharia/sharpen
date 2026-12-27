@@ -666,7 +666,7 @@ export function orderRecord(
     if (
       !sheet ||
       endsAt > now ||
-      !int(game.minutes, 1, 180) ||
+      !int(game.minutes, 1, rinkFilmMinutes) ||
       isReviewGuild(guildId) ||
       halted(storage.kv) ||
       !teamOn({ storage }) ||
@@ -679,6 +679,17 @@ export function orderRecord(
     const id = crypto.randomUUID();
     // Its own fixture, so that a review a person orders never joins it.
     const fixture = JSON.stringify(["record", game.key]);
+    // Bought, or still being read: asking again writes nothing.
+    if (
+      sql
+        .exec(
+          "SELECT 1 FROM hone_budget_jobs WHERE team_id=? AND fixture_id=? AND (completed=1 OR actual IS NULL)",
+          teamId,
+          fixture,
+        )
+        .toArray().length
+    )
+      return;
     const quote = holdBudget(
       sql,
       {
@@ -694,7 +705,6 @@ export function orderRecord(
       now,
       true,
     );
-    if (quote.duplicate) return;
     const request: VideoDispatch["request"] = {
       id,
       level: "medium",
