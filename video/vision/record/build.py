@@ -22,6 +22,7 @@ from .everywhere import Track, everywhere
 from .form import (
     MINUTE,
     RATE,
+    Clock,
     Head,
     Made,
     PathMinute,
@@ -40,7 +41,7 @@ from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
 from .paths import paths
-from .puck import People, Places, both_had, find, minutes, worth_showing
+from .puck import People, Places, both_had, find, minutes, only_in_play, worth_showing
 from .shifts import shifts
 from .sides import settle
 from .sightings import Checked, Sightings, checked
@@ -137,9 +138,10 @@ def _puck(
     blind: Sequence[tuple[float, float]],
     judge: bytes,
     until: float,
+    clock: Clock | None = None,
 ) -> list[PuckMinute]:
     """The finders' path, then one place for the puck at every moment of play. until: the
-    record's own end, which the puck never reaches."""
+    record's own end, which the puck never reaches. clock: when play runs, if known."""
     end = min(monotonic() + PUCK_SECONDS, until - _AFTER_PUCK)
 
     def in_time() -> None:
@@ -166,7 +168,7 @@ def _puck(
         raise ValueError("puck_one_finder")
     way, bends = find(own, two, people, judge, length, width, in_time)
     every = everywhere(worth_showing(way), tracks, _rink(rink), in_time)
-    return minutes(every, bends, length, width)
+    return minutes(only_in_play(every, clock), bends, length, width)
 
 
 def build(
@@ -309,8 +311,10 @@ def build(
                 for table in one:
                     listed.update(f"{len(table)}:".encode() + table.tobytes())
             seen = listed.hexdigest()[:12]
-            puck = _puck(finders, places, rows, rink, seconds, blind, judge, until)
-            add("puck", puck, after | {"paths": parts["paths"]["make"]}, seen=seen)
+            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+            puck = _puck(finders, places, rows, rink, seconds, blind, judge, until, times)
+            made_from = {k: parts[k]["make"] for k in ("paths", "clock") if k in parts}
+            add("puck", puck, after | made_from, seen=seen)
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
