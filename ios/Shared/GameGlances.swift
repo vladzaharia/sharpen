@@ -171,10 +171,12 @@ extension PhoneSchedule {
             if !keep && remaining <= 0 { continue }
             guard let state = plan.activity(checked: at) else { continue }
             if !keep { remaining -= 1 }
+            let rink = plan.place.trimmingCharacters(in: .whitespacesAndNewlines)
             let base = GlanceGame(
                 key: key(plan.id), state: state, teamID: plan.teamId,
                 team: plan.team.map { String($0.prefix(64)) },
-                opponent: plan.kind == .game ? plan.opponent.map { String($0.prefix(64)) } : nil
+                opponent: plan.kind == .game ? plan.opponent.map { String($0.prefix(64)) } : nil,
+                rink: rink.isEmpty ? nil : String(rink.prefix(64))
             )
             #if STRIDE
                 var game = base
