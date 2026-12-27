@@ -17,7 +17,7 @@ from test_bodies_read import drawn, network, ticks
 from vision.bodies.fill import Body, fill
 from vision.bodies.join import join, kept
 from vision.bodies.make import Bodies
-from vision.bodies.read import Look
+from vision.bodies.read import Look, Use
 from vision.bodies.space import HEEL, TOE, USUAL_FILE, Floats, beat, figure, film, usual
 from vision.bodies.write import Written, write
 from vision.media import VisionError
@@ -30,6 +30,7 @@ HEAD, PARTS = made_up()
 CAMERA = Camera(0, 0, 0, 0, 0, 0, 0.0008, 960, 1920)  # Where it hangs is the head's.
 RINK = replace(maps()[0], sheet_id="made-up", version=1, camera=CAMERA)
 CLOSED = 4
+USE = Use(256, 0.6)
 
 
 def stood(n: int, kind: str = "skater") -> tuple[Floats, Floats, Floats]:
@@ -83,7 +84,12 @@ def places() -> dict[int, tuple[int, str, Floats]]:
 
 def game(processors: int, model: Model | None = None, **other: Any) -> Bodies:
     return Bodies(
-        model or network(), HEAD, PARTS, {CLOSED}, processors, **{"known": [RINK]} | other
+        model or network(),
+        HEAD,
+        PARTS,
+        {CLOSED},
+        processors,
+        **{"known": [RINK], "use": USE} | other,
     )
 
 
@@ -136,7 +142,9 @@ class Filling(unittest.TestCase):
     def filled(self, keep: slice | list[int], kind: str = "skater") -> tuple[Body, Floats]:
         spots, way, points = stood(120, kind)
         looks = np.array([kept(k) for k in looks_at(1, 0, points, spots, way, self.camera)])
-        body = fill(join(kind, 0, spots, looks[keep], self.camera), self.camera, (100, 42.5))
+        body = fill(
+            join(kind, 0, spots, looks[keep], self.camera, USE.seen), self.camera, (100, 42.5)
+        )
         assert body is not None
         return body, points
 
@@ -162,7 +170,11 @@ class Filling(unittest.TestCase):
     def test_nobody_read_gives_no_body(self) -> None:
         spots, _, _ = stood(50)
         self.assertIsNone(
-            fill(join("skater", 0, spots, np.zeros((0, 72)), self.camera), self.camera, (100, 42.5))
+            fill(
+                join("skater", 0, spots, np.zeros((0, 72)), self.camera, USE.seen),
+                self.camera,
+                (100, 42.5),
+            )
         )
 
     def test_a_size_of_their_own_is_refused(self) -> None:
@@ -202,12 +214,18 @@ class Game(unittest.TestCase):
         self.assertEqual(one, told(2)[0])
         self.assertEqual(one, told(4)[0])
 
+    def test_another_least_chance_is_another_make(self) -> None:
+        with game(1) as one, game(1, use=USE._replace(seen=0.7)) as two:
+            self.assertNotEqual(one.made["make"], two.made["make"])
+
     def test_every_other_end_has_a_fixed_word(self) -> None:
         good = network()
         with self.assertRaisesRegex(VisionError, "^unknown_rink$"):
             game(1, known=[])
         with self.assertRaisesRegex(VisionError, "^invalid_model$"):
             game(1, Model(good.data, "0" * 64))
+        with self.assertRaisesRegex(VisionError, "^invalid_model$"):
+            game(1, use=None)  # `weights.json` does not know this network.
         with tempfile.TemporaryDirectory() as folder, game(1) as bodies:
             path = Path(folder) / "0.mp4"
             drawn(path)

@@ -15,12 +15,13 @@ import numpy as np
 from processor.weights import Model
 from tiny_onnx import FLOAT, INT64, graph, info, model, node, tensor, wholes
 from vision.bodies import cut
-from vision.bodies.cut import SIZE, Cut, cuts
-from vision.bodies.read import Reader
+from vision.bodies.cut import Cut, cuts
+from vision.bodies.read import Reader, use_of
 from vision.media import VisionError
 
 WIDE, HIGH, FPS = 960, 480, 30
 SCALE = WIDE / 3840
+SIZE = 256
 
 
 def network(points: int = 24) -> Model:
@@ -93,11 +94,11 @@ class Pieces(unittest.TestCase):
 
     def assert_ends(self, word: str, film: Path, data: bytes) -> None:
         with self.assertRaises(VisionError) as raised:
-            list(cuts(5, 0, film, data, {3}))
+            list(cuts(5, 0, film, data, {3}, SIZE))
         self.assertEqual((raised.exception.code, raised.exception.input_index), (word, 5))
 
     def test_each_look_is_cut_from_its_own_picture(self) -> None:
-        made = list(cuts(0, 40.0, self.film, ticks(), {3, 4}))
+        made = list(cuts(0, 40.0, self.film, ticks(), {3, 4}, SIZE))
         self.assertEqual([c.path for c in made], [3, 4] * 10)
         self.assertEqual([round(c.at, 3) for c in made[::2]], [40.009 + i / 5 for i in range(10)])
         for i, one in enumerate(made[::2]):
@@ -112,26 +113,26 @@ class Pieces(unittest.TestCase):
 
     def test_whoever_is_not_wanted_is_never_cut_out(self) -> None:
         with patch.object(cut, "_cut", wraps=cut._cut) as cutting:
-            made = list(cuts(0, 0, self.film, ticks(), {4}))
+            made = list(cuts(0, 0, self.film, ticks(), {4}, SIZE))
         self.assertEqual({c.path for c in made}, {4})
         self.assertEqual(cutting.call_count, 10)
 
     def test_a_piece_with_nobody_in_it_is_not_opened(self) -> None:
         empty = json.dumps([[0, 0, 60, 1, []], [0, 0, 60, 1, None]]).encode()
         for data in (empty, b"[]", ticks()):
-            self.assertEqual(list(cuts(0, 0, Path("/none.mp4"), data, {9})), [])
+            self.assertEqual(list(cuts(0, 0, Path("/none.mp4"), data, {9}, SIZE)), [])
 
     def test_a_cut_out_from_a_part_is_the_one_from_the_whole_picture(self) -> None:
         picture = np.random.default_rng(4).integers(0, 256, (HIGH, WIDE, 3), np.uint8)
         for box in ([1, 5, 10, 30, 60], [1, 900, 400, 60, 230], [1, 300, 100, 90, 170]):
-            window = cut._window(box, 1, (WIDE, HIGH))
+            window = cut._window(box, 1, (WIDE, HIGH), SIZE)
             whole = picture
             if window.sigma:
                 whole = cv.GaussianBlur(picture, (0, 0), window.sigma)
             whole = cv.warpAffine(
                 whole, window.matrix, (SIZE, SIZE), borderMode=cv.BORDER_REPLICATE
             )[:, :, ::-1]
-            made = cut._cut(picture, (0, 0), window)
+            made = cut._cut(picture, (0, 0), window, SIZE)
             self.assertLessEqual(int(np.abs(made.astype(int) - whole).max()), 2)
 
     def test_broken_input_ends_with_a_fixed_word(self) -> None:
@@ -142,7 +143,7 @@ class Pieces(unittest.TestCase):
         at = whole.index(b"mdat") + 400
         broken.write_bytes(whole[:at] + b"\xff" * (len(whole) // 2) + whole[at + len(whole) // 2 :])
         with self.assertRaises(VisionError):
-            list(cuts(5, 0, broken, ticks(), {3}))
+            list(cuts(5, 0, broken, ticks(), {3}, SIZE))
         for data in (
             b"{",
             b"{}",
@@ -154,9 +155,17 @@ class Pieces(unittest.TestCase):
         ):
             self.assert_ends("invalid_map", self.film, data)
 
+    def test_a_piece_with_hundreds_of_looks_is_decoded(self) -> None:
+        # Every picture of the film there is, more than ffmpeg adds up in one sum.
+        long = Path(self.folder.name) / "long.mp4"
+        drawn(long, 5)
+        looks = [[0, 0, 60, 1, [spot(3, n)], round(n / FPS * 1e6)] for n in range(5 * FPS)]
+        made = list(cuts(0, 0, long, json.dumps(looks).encode(), {3}, SIZE))
+        self.assertEqual(len(made), 5 * FPS)
+
     def test_a_flat_picture_of_another_camera_is_left_out(self) -> None:
         with patch.object(cut, "_clock", return_value=(WIDE, 540, [0.0])):
-            self.assertEqual(list(cuts(0, 0, self.film, ticks(), {3})), [])
+            self.assertEqual(list(cuts(0, 0, self.film, ticks(), {3}, SIZE)), [])
 
 
 class Reading(unittest.TestCase):
@@ -165,7 +174,7 @@ class Reading(unittest.TestCase):
         return [Cut(n, n / 5, np.full((SIZE, SIZE, 3), 4 * n, np.uint8), back) for n in range(37)]
 
     def test_points_lie_on_the_canvas_in_the_order_of_the_cut_outs(self) -> None:
-        with Reader(network(), 3) as reader:
+        with Reader(network(), SIZE, 3) as reader:
             looks = list(reader.read(self.cut_outs()))
         self.assertEqual([look.path for look in looks], list(range(37)))
         for n, look in enumerate(looks):
@@ -175,18 +184,29 @@ class Reading(unittest.TestCase):
     def test_more_processors_read_the_same(self) -> None:
         read = []
         for processors in (1, 4):
-            with Reader(network(), processors) as reader:
+            with Reader(network(), SIZE, processors) as reader:
                 read.append([look.points.tobytes() for look in reader.read(self.cut_outs())])
         self.assertEqual(*read)
+
+    def test_the_use_of_a_network_is_the_one_beside_its_hash(self) -> None:
+        manifest = json.loads((Path(__file__).parents[1] / "weights.json").read_text())["bodies"]
+        for sha, note in manifest["versions"].items():
+            self.assertEqual(use_of(Model(b"", sha)), (note["side"], note["seen"]))
+        with self.assertRaisesRegex(VisionError, "^invalid_model$"):
+            use_of(network())
+
+    def test_a_network_of_another_size_is_given_its_own(self) -> None:
+        with self.assertRaisesRegex(VisionError, "^invalid_model$"):
+            Reader(network(), 192, 1)
 
     def test_a_wrong_hash_or_another_network_is_refused(self) -> None:
         good = network()
         for bad in (Model(good.data, "0" * 64), Model(good.data[:-1], good.sha), network(23)):
             with self.assertRaisesRegex(VisionError, "^invalid_model$"):
-                Reader(bad, 1)
+                Reader(bad, SIZE, 1)
         junk = b"not a network"
         with self.assertRaisesRegex(VisionError, "^invalid_model$"):
-            Reader(Model(junk, sha256(junk).hexdigest()), 1)
+            Reader(Model(junk, sha256(junk).hexdigest()), SIZE, 1)
 
 
 if __name__ == "__main__":

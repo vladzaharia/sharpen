@@ -12,9 +12,9 @@ from typing import TYPE_CHECKING, NamedTuple, Self
 
 import numpy as np
 import numpy.typing as npt
-from processor.weights import Model
+from processor.weights import Model, noted
 
-from vision.bodies.cut import SIZE, Cut
+from vision.bodies.cut import Cut
 from vision.media import VisionError
 
 if TYPE_CHECKING:
@@ -28,6 +28,21 @@ POINTS = 24
 WAYS = 4  # The chest, the right skate, the left skate, the head.
 _BATCH = 8  # The same ones together however many processors there are.
 _TURNS = np.exp(1j * np.radians(np.arange(36) * 10.0))
+
+
+class Use(NamedTuple):
+    """How a network is used, as `weights.json` says beside its hash."""
+
+    side: int  # Its picture is this many points wide and high.
+    seen: float  # A point or a way under this chance counts as not seen.
+
+
+def use_of(model: Model) -> Use:
+    try:
+        note = noted("bodies", model.sha)
+        return Use(int(note["side"]), float(note["seen"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        raise VisionError("invalid_model") from None
 
 
 class Look(NamedTuple):
@@ -55,15 +70,15 @@ def _open(model: Model) -> InferenceSession:
 
 
 class Reader:
-    """The opened network. Use it as `with Reader(model, processors) as reader`."""
+    """The opened network. Use it as `with Reader(model, side, processors) as reader`."""
 
-    def __init__(self, model: Model, processors: int) -> None:
+    def __init__(self, model: Model, side: int, processors: int) -> None:
         if sha256(model.data).hexdigest() != model.sha:
             raise VisionError("invalid_model")
         try:
             self.session = _open(model)
             # Some files open and fail only at their first look.
-            self._read([Cut(0, 0, np.zeros((SIZE, SIZE, 3), np.uint8), np.eye(2, 3))])
+            self._read([Cut(0, 0, np.zeros((side, side, 3), np.uint8), np.eye(2, 3))])
         except Exception:  # noqa: BLE001 - whatever the runtime raises, the file is no use
             raise VisionError("invalid_model") from None
         self.processors = processors

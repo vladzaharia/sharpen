@@ -11,6 +11,7 @@ import math
 import subprocess
 from bisect import bisect_left
 from collections.abc import Collection, Iterator
+from itertools import batched
 from pathlib import Path
 from threading import Timer
 from typing import Any, NamedTuple
@@ -24,7 +25,6 @@ from vision.media import _FFMPEG, _LOCAL, VisionError, _run, confined, media_env
 type Image = npt.NDArray[np.uint8]
 type Floats = npt.NDArray[np.float64]
 
-SIZE = 256  # The network's picture.
 CANVAS = (3840, 1920)  # What a map's boxes are measured on.
 _VIEW = 2.2  # A cut-out shows this many heights of the box,
 _WIDE = 0.8  # or of this much of its width, for somebody who lies,
@@ -33,12 +33,13 @@ _SHRINK = 0.7  # Made smaller than this, it is smoothed first.
 _NEAR = 0.1  # The seconds between a look and its picture, at most.
 _MAX_MAP = 512 * 1024
 _SECONDS = 300  # No piece takes this long to decode.
+_TERMS = 50  # ffmpeg refuses a sum of more than about a hundred.
 
 
 class Cut(NamedTuple):
     path: int
     at: float  # Seconds from the start of the film.
-    picture: Image  # SIZE x SIZE, red first.
+    picture: Image  # Square, as large as the network wants it, red first.
     back: Floats  # From points in it to the canvas: 2 x 3.
 
 
@@ -95,14 +96,14 @@ def _clock(film: Path, index: int) -> tuple[int, int, list[float]]:
     return *size, times
 
 
-def _window(spot: list[Any], scale: float, size: tuple[int, int]) -> _Window:
+def _window(spot: list[Any], scale: float, size: tuple[int, int], side: int) -> _Window:
     x, y, w, h = (v * scale for v in spot[1:5])
-    k = SIZE / (max(h, _WIDE * w) * _VIEW)
+    k = side / (max(h, _WIDE * w) * _VIEW)
     middle = np.array([x + w / 2, y + _MIDDLE * h])
-    matrix = np.column_stack((np.eye(2) * k, SIZE / 2 - k * middle))
+    matrix = np.column_stack((np.eye(2) * k, side / 2 - k * middle))
     sigma = 0.4 / k if k < _SHRINK else 0.0
     # As far as the smoothing reaches, and what lies between two points.
-    reach = SIZE / 2 / k + math.ceil(4 * sigma) + 2
+    reach = side / 2 / k + math.ceil(4 * sigma) + 2
     # A box beside the picture still leaves a row and a column of it.
     left, top = (
         min(max(0, math.floor(m - reach)), s - 1) for m, s in zip(middle, size, strict=True)
@@ -120,7 +121,8 @@ def _pictures(
     """One part of the pictures with these numbers, one after the other."""
     left, top, right, bottom = part
     wide, high = right - left, bottom - top
-    chosen = "+".join(f"eq(n,{n})" for n in numbers)
+    sums = ("+".join(f"eq(n,{n})" for n in some) for some in batched(numbers, _TERMS))
+    chosen = "+".join(f"({one})" for one in sums)
     command = [
         *_FFMPEG, "-v", "error", *_LOCAL, "-i", str(film), "-map", "0:v:0", "-an", "-sn", "-dn",
         "-vf", f"select='{chosen}',crop={wide}:{high}:{left}:{top}",
@@ -157,7 +159,7 @@ def _pictures(
         raise VisionError("decode_failed", index) from None
 
 
-def _cut(picture: Image, corner: tuple[int, int], window: _Window) -> Image:
+def _cut(picture: Image, corner: tuple[int, int], window: _Window, side: int) -> Image:
     x, y = corner
     left, top, right, bottom = window.part
     patch = picture[top - y : bottom - y, left - x : right - x]
@@ -166,15 +168,15 @@ def _cut(picture: Image, corner: tuple[int, int], window: _Window) -> Image:
     matrix = window.matrix.copy()
     matrix[:, 2] += matrix[:, :2] @ (left, top)
     out = cv.warpAffine(
-        patch, matrix, (SIZE, SIZE), flags=cv.INTER_LINEAR, borderMode=cv.BORDER_REPLICATE
+        patch, matrix, (side, side), flags=cv.INTER_LINEAR, borderMode=cv.BORDER_REPLICATE
     )
     return out[:, :, ::-1].astype(np.uint8)
 
 
 def cuts(
-    index: int, start: float, film: Path, data: bytes, wanted: Collection[int]
+    index: int, start: float, film: Path, data: bytes, wanted: Collection[int], side: int
 ) -> Iterator[Cut]:
-    """Every look at a wanted path in one piece of film that begins at `start`.
+    """Every look at a wanted path in one piece of film that begins at `start`, `side` points wide.
 
     Whoever is not wanted is never cut out. A piece in which nobody is wanted is not opened.
     """
@@ -195,7 +197,7 @@ def cuts(
         i = bisect_left(times, at)
         n = min((j for j in (i - 1, i) if 0 <= j < len(times)), key=lambda j: abs(times[j] - at))
         if abs(times[n] - at) <= _NEAR:
-            windows = [_window(spot, scale, (wide, high)) for spot in spots]
+            windows = [_window(spot, scale, (wide, high), side) for spot in spots]
             shown.setdefault(n, (at, windows))
     if not shown:
         return
@@ -209,4 +211,4 @@ def cuts(
         at, windows = shown[n]
         for window in windows:
             back = cv.invertAffineTransform(window.matrix) / scale
-            yield Cut(window.path, start + at, _cut(picture, (left, top), window), back)
+            yield Cut(window.path, start + at, _cut(picture, (left, top), window, side), back)

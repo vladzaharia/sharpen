@@ -92,6 +92,8 @@
         "format": "onnx",
         "bytes": 19709046,
         "file": "bodynet-s.onnx",
+        "side": 256,
+        "seen": 0.6,
         "reads": "nx3x256x256 RGB, 0 to 255: a cut-out of one player",
         "writes": "nx24x3: 24 points there and their chances; n: the stick's line; nx4x36: the ways of chest, skates and head"
       }

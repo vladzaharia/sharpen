@@ -12,7 +12,6 @@ from vision.bodies.space import Bools, Floats, film
 from vision.rinkmap import Camera
 
 RATE = 10  # Moments of the places a second.
-SEEN = 0.6  # A point or a way under this chance counts as not seen.
 NEVER = 900  # Moments to a look that is this far away, or not there.
 KEPT = 72  # Numbers kept of a look.
 # The network's points that are used: the 14, the stick's three, both skates' heel and toe.
@@ -38,22 +37,25 @@ def kept(look: Look) -> Floats:
     return np.concatenate(([look.at], look.points[_ORDER].ravel(), look.ways.ravel()))
 
 
-def join(kind: str, first: int, spots: Floats, looks: Floats, camera: Camera) -> Seen:
-    """Rows of `kept`, in order. first is the moment of the first spot, from the film's start."""
+def join(kind: str, first: int, spots: Floats, looks: Floats, camera: Camera, least: float) -> Seen:
+    """Rows of `kept`, in order. first is the moment of the first spot, from the film's start.
+
+    What has less than the least chance counts as not seen.
+    """
     n = len(spots)
     points, chance = np.zeros((n, 17, 2)), np.zeros((n, 17))
     feet, ways, way_chance = np.zeros((n, 4, 3)), np.zeros((n, 4)), np.zeros((n, 4))
     at = np.floor(looks[:, 0] * RATE + 0.5).astype(int) - first
     looks, at = looks[(at >= 0) & (at < n)], at[(at >= 0) & (at < n)]
     got = looks[:, 1:64].reshape(-1, 21, 3)
-    sure = np.where(got[:, :, 2] >= SEEN, np.minimum(got[:, :, 2], 1), 0)
+    sure = np.where(got[:, :, 2] >= least, np.minimum(got[:, :, 2], 1), 0)
     points[at], chance[at] = got[:, :17, :2], sure[:, :17]
     feet[at] = np.concatenate((got[:, 17:, :2], sure[:, 17:, None]), 2)
     # The network says how somebody is turned to the way the camera looks at them.
     turn, still = looks[:, 64::2], looks[:, 65::2]
     toward = np.arctan2(spots[at, 1] - camera.y, spots[at, 0] - camera.x)
     ways[at] = np.radians(turn) + toward[:, None] + np.pi
-    way_chance[at] = np.where(still >= SEEN, np.minimum(still, 1), 0)
+    way_chance[at] = np.where(still >= least, np.minimum(still, 1), 0)
     return Seen(kind, spots, points, chance, feet, ways, way_chance)
 
 

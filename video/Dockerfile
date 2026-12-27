@@ -26,6 +26,7 @@ COPY video/livebarn livebarn
 COPY video/vision vision
 COPY video/reviewer reviewer
 COPY video/processor processor
+COPY video/weights.json weights.json
 # The kept log holds fixed words and numbers only: no warning or OpenCV text. After the build steps.
 ENV OPENCV_LOG_LEVEL=SILENT PYTHONWARNINGS=ignore
 RUN useradd --system --create-home hone

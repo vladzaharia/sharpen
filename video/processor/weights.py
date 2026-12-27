@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from hashlib import sha256
 from io import BufferedIOBase
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 MAX_BYTES = 120_000_000
 PARTS = ("finder", "numbers-first", "numbers", "puck-a", "puck-b", "finder-wide", "bodies")
@@ -29,6 +29,7 @@ _LISTED = (
     b"com.microsoft.nchwc",
     b"org.pytorch.aten",
 )
+_MANIFEST = Path(__file__).parents[1] / "weights.json"
 _ran: dict[str, str] = {}
 
 
@@ -175,6 +176,11 @@ def ready(root: Path, name: str) -> Model | None:
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return Model(data, note["sha256"])
+
+
+def noted(name: str, sha: str) -> dict[str, Any]:
+    """What `weights.json` says of one version of a part."""
+    return json.loads(_MANIFEST.read_bytes())[name]["versions"][sha]
 
 
 def opened(name: str, sha: str | None) -> None:

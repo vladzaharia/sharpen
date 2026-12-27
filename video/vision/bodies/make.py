@@ -21,7 +21,7 @@ from processor.weights import Model
 from vision.bodies.cut import cuts
 from vision.bodies.fill import fill
 from vision.bodies.join import KEPT, join, kept
-from vision.bodies.read import Reader
+from vision.bodies.read import Reader, Use, use_of
 from vision.bodies.space import USUAL_FILE, Bools, Floats, camera_of
 from vision.bodies.write import Written, row, span, write
 from vision.media import VisionError
@@ -57,16 +57,17 @@ class _Path(NamedTuple):
     looks: Floats
     camera: Camera
     middle: tuple[float, float]
+    least: float  # The chance from which something counts as seen.
 
 
 def _written(path: _Path) -> Written | None:
-    seen = join(path.kind, path.first, path.spots, path.looks, path.camera)
+    seen = join(path.kind, path.first, path.spots, path.looks, path.camera, path.least)
     body = fill(seen, path.camera, path.middle)
     return body and write(path.first, path.spots, path.there, path.kind, body)
 
 
-def _hash(*files: Path) -> str:
-    whole = hashlib.sha256()
+def _hash(*files: Path, use: Use | None = None) -> str:
+    whole = hashlib.sha256(repr(tuple(use or ())).encode())
     for file in files:
         whole.update(hashlib.sha256(file.read_bytes()).digest())
     return whole.hexdigest()[:12]
@@ -103,7 +104,9 @@ class Bodies:
         closed: Collection[int],
         processors: int,
         known: Sequence[Rink] | None = None,
+        use: Use | None = None,
     ) -> None:
+        self.use = use or use_of(model)
         if known is None:
             known = [read(file.read_bytes()) for file in sorted(MAPS.glob("*.json"))]
         self.camera = camera_of(head, known)
@@ -115,7 +118,7 @@ class Bodies:
         self.made: Made = made(
             {
                 "bodies": model.sha,
-                "fill": _hash(*(here / name for name in _FILL)),
+                "fill": _hash(*(here / name for name in _FILL), use=self.use),
                 "usual": _hash(USUAL_FILE),
                 "told": hashlib.sha256(told.encode()).hexdigest()[:12],
             },
@@ -123,7 +126,7 @@ class Bodies:
             head["parts"]["places"]["files"],
         )
         self.looks: dict[int, list[Floats]] = defaultdict(list)
-        self.reader = Reader(model, processors)
+        self.reader = Reader(model, self.use.side, processors)
 
     def __enter__(self) -> Self:
         return self
@@ -134,7 +137,8 @@ class Bodies:
     def look(self, index: int, start: float, film: Path, data: bytes) -> int:
         """Reads one piece of film that begins at `start`, with its map. How many looks."""
         count = 0
-        for one in self.reader.read(cuts(index, start, film, data, self.kinds.keys())):
+        wanted = self.kinds.keys()
+        for one in self.reader.read(cuts(index, start, film, data, wanted, self.use.side)):
             self.looks[one.path].append(kept(one))
             count += 1
         return count
@@ -179,7 +183,7 @@ class Bodies:
             looks = np.array(self.looks[ident]).reshape(-1, KEPT)
             looks = looks[np.argsort(looks[:, 0], kind="stable")]
             kind = "skater" if self.kinds[ident] == "unknown" else self.kinds[ident]
-            yield _Path(ident, kind, first, spots, there, looks, self.camera, middle)
+            yield _Path(ident, kind, first, spots, there, looks, self.camera, middle, self.use.seen)
 
     def _files(self, done: dict[int, Written], order: list[int]) -> dict[int, bytes]:
         """Whole paths only, as many as the form's limits take."""
