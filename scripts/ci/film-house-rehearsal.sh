@@ -228,6 +228,18 @@ trial() {
     NOTE="run by launchd as hone-courier: walls_held"
 }
 
+# The rule names the first word, so sudo itself turns the courier away from any other.
+rule_words() {
+    local words
+    for words in "" sh "stop now" "program"; do
+        # shellcheck disable=SC2086 # The words are words.
+        not as_courier sudo -n -u hone-film -- "$LIVE/video/places/film" $words 2>"$SAID"
+        said "a password is required"
+    done
+    as_courier sudo -n -u hone-film -- "$LIVE/video/places/film" go
+    NOTE="sudo refused no word, another word and a word too many; let go through"
+}
+
 # What the courier watches and stops must be the program itself, with no sudo above it. The walls'
 # trial checks the first (`_taken_over`); here a program with a child is also paused and ended.
 sudo_becomes_the_program() {
@@ -553,6 +565,7 @@ step "look" look
 step "starting after a power cut" power_cut
 step "install" first_install
 step "trial" trial
+step "the sudo rule's words" rule_words
 step "sudo becomes the program" sudo_becomes_the_program
 step "install again" second_install
 step "key" key
