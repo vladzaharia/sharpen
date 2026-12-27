@@ -130,6 +130,7 @@
   "wide": 32
  },
  "bytes": {
+  "hand": 16777216,
   "question": 8388608,
   "picture": 2097152,
   "text": 32768,

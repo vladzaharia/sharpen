@@ -13,6 +13,8 @@ from reviewer.providers import OPENAI_LIMIT, Paid, Question, Step
 
 ANSWER_BYTES = 256 * 1024
 QUESTION_BYTES = 8 * 1024**2
+# What the app takes in hand together.
+HAND_BYTES = 16 * 1024**2
 PICTURE_BYTES = 2 * 1024**2
 TEXT_BYTES = 32 * 1024
 # The app gives OpenAI 30 seconds to count and 60 to answer. The rest is the way.
@@ -26,6 +28,7 @@ _UNFETCHED = 200
 class _Open:
     question: Question
     step: Step
+    size: int
     readers: set[str] = field(default_factory=set)
     fetched: float | None = None
     reply: Paid | ReviewError | None = None
@@ -62,8 +65,7 @@ class Asks:
             if not question.number:
                 self._last += 1
                 question.number = self._last
-        packed(question, step)
-        row = _Open(question, step)
+        row = _Open(question, step, len(packed(question, step)))
         with self.lock:
             end = monotonic() + _UNFETCHED
             if until is not None:
@@ -97,23 +99,24 @@ class Asks:
         self.running = False
 
     def take(self, reader: str) -> tuple[int, bytes]:
-        """The next question this reader has not had. A new reader gets all that are open."""
+        """The next question this reader has not had. A new reader gets all that are open.
+
+        A question the reader has no room for waits here, where its time does not run yet."""
         with self.lock:
             end = monotonic() + _HOLD
             while self.running:
-                for row in self._open.values():
-                    if row.reply is None and reader not in row.readers:
-                        row.readers.add(reader)
-                        if row.fetched is None:
-                            row.fetched = monotonic()
-                        break
-                else:
-                    left = end - monotonic()
-                    if left <= 0:
-                        return 204, b""
-                    self.lock.wait(left)
-                    continue
-                break
+                rows = [row for row in self._open.values() if row.reply is None]
+                row = next((row for row in rows if reader not in row.readers), None)
+                hand = sum(row.size for row in rows if reader in row.readers)
+                if row and hand + row.size <= HAND_BYTES:
+                    row.readers.add(reader)
+                    if row.fetched is None:
+                        row.fetched = monotonic()
+                    break
+                left = end - monotonic()
+                if left <= 0:
+                    return 204, b""
+                self.lock.wait(left)
             else:
                 return 409, b""
         return 200, packed(row.question, row.step)

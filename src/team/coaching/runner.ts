@@ -4,6 +4,7 @@ import { sha256Hex } from "../../sha256";
 import {
   answerAsks,
   askedFor,
+  askedMost,
   asksVersion,
   clearAsks,
   openAsks,
@@ -554,11 +555,31 @@ export class HoneRunner extends DurableObject<Env> {
     return true;
   }
   private async finish(run: Run, receipt: Update) {
+    // No question leaves once its cost can no longer be told.
+    this.stopping.abort();
     if (receipt.action === "failed" && receipt.uncertain && run.known)
       receipt = {
         action: "failed",
         uncertain: false,
         usage: run.known,
+        error: "delivery",
+      };
+    // Lost, but its questions were counted here: no more than this was spent.
+    const openaiMicros = askedMost(this.ctx.storage);
+    if (
+      receipt.action === "failed" &&
+      receipt.uncertain &&
+      run.job &&
+      openaiMicros !== undefined
+    )
+      receipt = {
+        action: "failed",
+        uncertain: false,
+        usage: meter(run.job, {
+          openaiMicros,
+          anthropicMicros: 0,
+          downloads: run.job.quote.downloads,
+        }),
         error: "delivery",
       };
     if (receipt.action === "failed" && run.job?.level === "own") {

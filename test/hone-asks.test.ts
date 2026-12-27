@@ -7,6 +7,7 @@ import {
   askBody,
   askCost,
   askedFor,
+  askedMost,
   askLimit,
   askLimits,
   askModel,
@@ -123,7 +124,9 @@ function program(list: Uint8Array[], accept = () => 204) {
     }
     const next = waiting.shift();
     return next
-      ? new Response(next as Uint8Array<ArrayBuffer>)
+      ? new Response(next as Uint8Array<ArrayBuffer>, {
+          headers: { "Content-Length": String(next.length) },
+        })
       : new Response(null, { status: 409 });
   };
   return { answers, container };
@@ -396,6 +399,7 @@ test.each([
       expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
       // Unanswered counts as paid at its limit, so no lower bill is believed.
       expect(askedFor(storage, 0)).toBe(!held);
+      expect(askedMost(storage)).toBe(held);
     });
   },
 );
@@ -404,7 +408,17 @@ test("a paid answer whose delivery failed is delivered again, not sent again", a
   await inObject(async (storage) => {
     openAsks(storage);
     await run(storage, [pack({ step: "count" })]);
-    expect(await run(storage, [pack()], quote, () => 500)).toEqual([]);
+    // The object goes away while the film program does not answer.
+    const gone = new AbortController();
+    const { answers, container } = program([pack()], () => {
+      gone.abort();
+      return 500;
+    });
+    const { signal } = gone;
+    const done = answerAsks({ storage, quote, key, container, signal });
+    await vi.runAllTimersAsync();
+    await done;
+    expect(answers).toEqual([]);
     expect(await run(storage, [pack()])).toEqual([
       { id: 7, step: "answer", micros: 1_500, text: '{"phase":"live"}' },
     ]);
@@ -421,26 +435,163 @@ test("the same question given twice at once is sent once", async () => {
   });
 });
 
-test("no more than two questions are in hand", async () => {
+/** Answers once this many calls are under way together, so fewer never end. */
+function atOnce(calls: number) {
+  let open = 0;
+  let most = 0;
+  let waiting: (() => void)[] = [];
+  openai = async ({ url, body }) => {
+    most = Math.max(most, ++open);
+    await new Promise<void>((resolve) => {
+      waiting.push(resolve);
+      if (waiting.length < calls) return;
+      for (const go of waiting) go();
+      waiting = [];
+    });
+    open--;
+    return Response.json(
+      url.endsWith("/input_tokens")
+        ? { input_tokens: 5 }
+        : paid(String(body.model)),
+    );
+  };
+  return () => most;
+}
+
+test("a last search leaves whole, and no more than six are in hand", async () => {
   await inObject(async (storage) => {
     openAsks(storage);
-    let open = 0;
-    let most = 0;
-    const release: (() => void)[] = [];
-    openai = () => {
-      most = Math.max(most, ++open);
-      return new Promise((resolve) => {
-        release.push(() => {
-          open--;
-          resolve(Response.json({ input_tokens: 5 }));
-        });
-        if (release.length % 2 === 0) for (const go of release.splice(0)) go();
-      });
-    };
-    const roomy = { ...quote, clips: 4 };
+    const roomy = { ...quote, openaiMicros: 1e6, clips: 12 };
+    const most = atOnce(6);
+    const wave = (step: string) =>
+      Array.from({ length: 12 }, (_, i) => pack({ id: i + 1, step }));
+    expect(await run(storage, wave("count"), roomy)).toHaveLength(12);
+    const answers = await run(storage, wave("answer"), roomy);
+    expect(answers.filter((a) => a.micros === 1_500)).toHaveLength(12);
+    expect(most()).toBe(6);
+  });
+});
+
+test.each([
+  ["two of the largest", askLimits.question],
+  ["two that do not say their size", undefined],
+])("%s are in hand, and a third is not read before", async (_, size) => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const most = atOnce(2);
+    let read = 0;
+    const early: number[] = [];
     const list = [1, 2, 3, 4].map((id) => pack({ id, step: "count" }));
-    expect(await run(storage, list, roomy)).toHaveLength(4);
-    expect(most).toBe(2);
+    const { answers, container } = program(list);
+    await answerAsks({
+      storage,
+      quote: { ...quote, clips: 4 },
+      key,
+      signal: new AbortController().signal,
+      container: async (path, init) => {
+        const response = await container(path, init);
+        if (path === "/answer" || response.status !== 200) return response;
+        const data = new Uint8Array(await response.arrayBuffer());
+        const body = new ReadableStream(
+          {
+            pull(stream) {
+              early.push(++read - answers.length);
+              stream.enqueue(data);
+              stream.close();
+            },
+          },
+          { highWaterMark: 0 },
+        );
+        const headers = size ? { "Content-Length": String(size) } : undefined;
+        return new Response(body, { headers });
+      },
+    });
+    expect(answers).toHaveLength(4);
+    expect(most()).toBe(2);
+    expect(Math.max(...early)).toBe(2);
+  });
+});
+
+test("a question longer than the largest is not read", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const statuses = [200, 409];
+    const done = answerAsks({
+      storage,
+      quote,
+      key,
+      signal: new AbortController().signal,
+      container: async () =>
+        new Response(null, {
+          status: statuses.shift(),
+          headers: { "Content-Length": String(askLimits.question + 1) },
+        }),
+    });
+    await vi.runAllTimersAsync();
+    await done;
+    expect(sent).toEqual([]);
+  });
+});
+
+test("the answer step is taken while the count's delivery is still under way", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const list = [pack({ step: "count" })];
+    const { answers, container } = program(list);
+    let next = (_: Response) => {};
+    let slow = () => {};
+    const paths: string[] = [];
+    await answerAsks({
+      storage,
+      quote,
+      key,
+      signal: new AbortController().signal,
+      container: async (path, init) => {
+        paths.push(path);
+        if (path === "/answer") {
+          const response = await container(path, init);
+          if (answers.length === 1) {
+            // The container has the count and opens the answer step at once.
+            next(new Response(pack()));
+            await new Promise<void>((resolve) => {
+              slow = resolve;
+            });
+          } else slow();
+          return response;
+        }
+        if (paths.length !== 2) return container(path, init);
+        return new Promise<Response>((resolve) => {
+          next = resolve;
+        });
+      },
+    });
+    expect(answers).toMatchObject([
+      { id: 7, step: "count", tokens: 1_000 },
+      { id: 7, step: "answer", micros: 1_500 },
+    ]);
+    expect(sent).toHaveLength(2);
+  });
+});
+
+test("after many failures the questions are still answered", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const { answers, container } = program([pack({ step: "count" })]);
+    let calls = 0;
+    const done = answerAsks({
+      storage,
+      quote,
+      key,
+      signal: new AbortController().signal,
+      container: async (path, init) => {
+        if (++calls <= 5) throw new Error("gone");
+        if (calls <= 10) return new Response(null, { status: 503 });
+        return container(path, init);
+      },
+    });
+    await vi.runAllTimersAsync();
+    await done;
+    expect(answers).toMatchObject([{ step: "count", tokens: 1_000 }]);
   });
 });
 

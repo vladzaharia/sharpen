@@ -263,6 +263,10 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     status: { state: "empty", protocol: 3, asks: 1 } as Record<string, unknown>,
     // What the app itself paid for the job's questions, when not what it reports.
     paid: undefined as number | undefined,
+    // What it holds for a question whose answer never came.
+    held: 0,
+    // What a call for the next question brings, with the signal that ends it.
+    ask: undefined as ((signal: AbortSignal) => Promise<Response>) | undefined,
     loseAck: false,
     // The Workshop takes the call, and its reply never arrives.
     broken: undefined as ((update: Update) => boolean) | undefined,
@@ -292,7 +296,10 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
         const headers = new Headers(init.headers);
         const auth = headers.get("Authorization");
         const object = headers.get("X-Hone-Object");
-        if (path === "/ask") return new Response(null, { status: 409 });
+        if (path === "/ask")
+          return host.ask && init.signal
+            ? host.ask(init.signal)
+            : new Response(null, { status: 409 });
         traffic.push({
           method,
           path,
@@ -359,8 +366,15 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
       beforePost = () => kv.get("run");
       settle = () => {
         const asks = kv.get<object>("asks");
+        const { held } = host;
         const paid = host.paid ?? host.status.openaiMicros;
-        if (asks && paid !== undefined) kv.put("asks", { ...asks, paid });
+        // Only what the app can have paid itself.
+        if (
+          asks &&
+          Number.isSafeInteger(paid) &&
+          Number(paid) <= quote.openaiMicros
+        )
+          kv.put("asks", { ...asks, paid, held });
       };
       Object.assign(instance, {
         ctx: {
@@ -2591,7 +2605,7 @@ describe("Hone+ timeline screening", () => {
   });
 
   it.each([-1, 1])(
-    "holds the money when the film program's bill is off by %i",
+    "ends a job with what was paid here when the film program's bill is off by %i",
     async (off) => {
       const h = await setup();
       await launch(h);
@@ -2599,10 +2613,37 @@ describe("Hone+ timeline screening", () => {
       h.host.status = result;
       h.host.paid = result.openaiMicros + off;
       await h.step();
-      expect(h.updates.at(-1)).toEqual({ action: "failed", uncertain: true });
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        uncertain: false,
+        error: "delivery",
+        usage: { openaiMicros: h.host.paid },
+      });
       expect(h.traffic.some((t) => t.path.startsWith("/clip/"))).toBe(false);
     },
   );
+
+  it("lets no question leave once the job ends", async () => {
+    const h = await setup();
+    let ended: AbortSignal | undefined;
+    h.host.ask = (signal) => {
+      ended = signal;
+      return new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+    };
+    await launch(h);
+    expect(ended?.aborted).toBe(false);
+    const atReceipt: unknown[] = [];
+    h.host.broken = ({ action }) => {
+      if (action === "failed") atReceipt.push(ended?.aborted);
+      return false;
+    };
+    h.container.running = false;
+    await h.step();
+    expect(new Set(atReceipt)).toEqual(new Set([true]));
+    await closed(h);
+  });
 
   it("ends a job that an older app started, with the bill of its own container", async () => {
     const h = await setup();
@@ -3943,10 +3984,12 @@ describe("Early team recording", () => {
   );
 
   it.each(["shutdown", "expired", "revoked"])(
-    "deletes a partial master on %s without publishing it or releasing unconfirmed spend",
+    "deletes a partial master on %s without publishing it, and settles what its questions can have cost",
     async (reason) => {
       const { h, source } = await launchedUpload(request());
       const prefix = ownPrefix(h);
+      h.host.paid = 700;
+      h.host.held = 300;
       h.host.status = {
         state: "running",
         downloads: 2,
@@ -3964,10 +4007,14 @@ describe("Early team recording", () => {
       expect(await replayKeys(prefix)).toEqual([]);
       expect(await film.head(source)).toBeNull();
       expect(await locateGame(h)).toBeUndefined();
-      expect(h.updates.at(-1)).toEqual({ action: "failed", uncertain: true });
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        uncertain: false,
+        usage: { openaiMicros: 1000, downloads: h.quote.downloads },
+      });
       expect(await h.job()).toMatchObject({
-        state: "uncertain",
-        heldMicros: h.quote.totalMicros,
+        state: "failed",
+        heldMicros: 0,
         coverage: null,
       });
       await closed(h);
@@ -6508,16 +6555,20 @@ describe("Hone+ interrupted submissions", () => {
     "missing combined debit",
     "fractional debit",
   ])(
-    "keeps the full hold and never repeats POST /run after %s",
+    "settles what its questions can have cost and never repeats POST /run after %s",
     async (reason) => {
       const h = await setup();
       if (reason === "lost response") h.host.postStatus = 0;
       if (reason === "rejected") h.host.postStatus = 503;
+      // Neither asked anything yet.
+      const early = reason === "lost response" || reason === "rejected";
+      h.host.paid = 700;
+      h.host.held = 300;
       await launch(h);
       expect(h.host.checkpoint).toMatchObject({ launched: true });
       await evictDurableObject(h.stub);
       await h.start();
-      if (reason !== "lost response" && reason !== "rejected") {
+      if (!early) {
         await h.step();
         expect((await h.snapshot()).run).toMatchObject({ launched: true });
         if (reason === "stopped") h.container.running = false;
@@ -6549,15 +6600,17 @@ describe("Hone+ interrupted submissions", () => {
       }
       expect(h.container.start).toHaveBeenCalledTimes(1);
       expect(h.posts()).toHaveLength(1);
-      expect(h.updates.at(-1)).toEqual({ action: "failed", uncertain: true });
-      expect(await h.job()).toMatchObject({
-        state: "uncertain",
-        paidMicros: null,
-        heldMicros: h.quote.totalMicros,
+      const openaiMicros = early ? 0 : 1000;
+      const { downloads } = h.quote;
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        uncertain: false,
+        usage: { openaiMicros, anthropicMicros: 0, downloads },
       });
+      expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
       expect(await balance()).toMatchObject({
-        spentMicros: 0,
-        heldMicros: h.quote.totalMicros,
+        heldMicros: 0,
+        spent: { openaiMicros, downloads },
       });
       await closed(h);
     },

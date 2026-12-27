@@ -66,8 +66,8 @@ class SharedForm(unittest.TestCase):
     def test_byte_limits_are_the_apps(self) -> None:
         caps = EXAMPLE["bytes"]
         self.assertEqual(
-            (asks.QUESTION_BYTES, asks.PICTURE_BYTES, asks.TEXT_BYTES),
-            (caps["question"], caps["picture"], caps["text"]),
+            (asks.HAND_BYTES, asks.QUESTION_BYTES, asks.PICTURE_BYTES, asks.TEXT_BYTES),
+            (caps["hand"], caps["question"], caps["picture"], caps["text"]),
         )
         # Every byte of an answer's words can become six in JSON.
         self.assertGreater(ANSWER_BYTES, 6 * caps["answer"] + 512)
@@ -163,6 +163,31 @@ class OpenQuestions(unittest.TestCase):
                 body = {"id": number, "step": "answer", "micros": number, "text": "{}"}
                 self.assertEqual(waiting.asks.answer(body), 204)
             self.assertCountEqual([p.result(timeout=10).micros for p in pending], taken)
+
+    def test_a_last_search_is_out_whole_before_any_of_it_is_answered(self) -> None:
+        # Paid questions beside one that was never fetched are money lost.
+        still = b"\xff\xd8\xff" + bytes(80 * 1024)
+        open_ = Asks(Condition())
+        open_.running = True
+        wide = Question("wide", None, "What?", [still] * 32)
+        rows = [asks._Open(wide, "answer", len(packed(wide, "answer"))) for _ in range(6)]
+        open_._open = dict(enumerate(rows, 1))
+        with Clock(open_, False):
+            for _ in rows:
+                self.assertEqual(open_.take(READERS[0])[0], 200)
+        self.assertEqual({row.fetched for row in rows}, {1000.0})
+
+    def test_a_question_without_room_waits_unfetched(self) -> None:
+        open_ = Asks(Condition())
+        open_.running = True
+        rows = [asks._Open(question(), "answer", size) for size in (8 << 20, 8 << 20, 100)]
+        open_._open = dict(enumerate(rows, 1))
+        with patch("processor.asks._HOLD", 0):
+            codes = [open_.take(READERS[0])[0] for _ in rows]
+            self.assertEqual((codes, rows[2].fetched), ([200, 200, 204], None))
+            body = {"id": 1, "step": "answer", "micros": 5, "text": "{}"}
+            self.assertEqual(open_.answer(body), 204)
+            self.assertEqual(open_.take(READERS[0])[0], 200)
 
     def test_a_restarted_app_gets_the_open_questions_again(self) -> None:
         with Waiting() as waiting:

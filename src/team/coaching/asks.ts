@@ -18,9 +18,11 @@ const terra = "gpt-6.1-terra";
 const sol = "gpt-6.2-sol";
 /** Said by the film program before a job, so that an older one gets none. */
 export const asksVersion = 1;
-/** Two whole questions in hand fit in this object's memory. */
-const lanes = 2;
+/** A search asks this many at once. */
+const together = 6;
 export const askLimits = {
+  /** All questions in hand: each is held up to four times over while it is sent. */
+  hand: 16 * 1024 ** 2,
   question: 8 * 1024 ** 2,
   picture: 2 * 1024 ** 2,
   text: 32 * 1024,
@@ -320,20 +322,13 @@ export function askBody(ask: Ask, model: string) {
 }
 
 async function limited(response: Response, max: number) {
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for await (const part of response.body ?? []) {
-    size += part.length;
-    if (size > max) throw new Error();
-    parts.push(part);
-  }
-  const data = new Uint8Array(size);
+  const data = new Uint8Array(max);
   let at = 0;
-  for (const part of parts) {
+  for await (const part of response.body ?? []) {
     data.set(part, at);
     at += part.length;
   }
-  return data;
+  return data.subarray(0, at);
 }
 
 function counted(value: unknown, model: string, max: number): Reply {
@@ -425,6 +420,12 @@ export function openAsks({ kv }: Storage) {
 export function clearAsks({ kv }: Storage) {
   for (const [key] of [...kv.list({ prefix: "ask:" })]) kv.delete(key);
   kv.delete("asks");
+}
+
+/** The most the questions can have cost. Nothing for a job that paid its own way. */
+export function askedMost({ kv }: Storage) {
+  const ledger = kv.get<Ledger>("asks");
+  return ledger && ledger.paid + ledger.held;
 }
 
 /** Whether the film program's bill is what was paid here. */
@@ -530,54 +531,98 @@ async function reply(work: Work, ask: Ask): Promise<Reply> {
   });
 }
 
-/** Answers a job's questions until it has none left. The next alarm starts it again after a failure. */
+/** What the film program says it sends. Without a word it may be the largest. */
+function askSize(response: Response) {
+  const size = Number(
+    response.headers.get("Content-Length") ?? askLimits.question,
+  );
+  if (!whole(size, askLimits.question)) throw new Error();
+  return size;
+}
+
+const pause = (failures: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, Math.min(250 * 2 ** failures, 5_000));
+  });
+
+/** Answers a job's questions until it has none left. One call at a time asks for
+ * the next, and what it brings is answered beside the others. */
 export async function answerAsks(work: Work) {
   const { storage, container, signal } = work;
-  const inHand = new Set<number>();
+  const { kv } = storage;
+  const inHand = new Map<string, Promise<void>>();
+  let bytes = 0;
   // A question goes to one reader once. A new name asks for all that are open.
   let by = crypto.randomUUID();
   // Longer than the film program holds a call that has no question for it.
   const soon = () => AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
-  const lane = async () => {
-    let failures = 0;
-    while (failures < 3 && !signal.aborted) {
-      let id: number | undefined;
-      try {
-        const response = await container(`/ask?by=${by}`, {
-          signal: soon(),
-        });
-        if (response.status !== 200) {
-          await response.body?.cancel();
-          if (response.status !== 204) return;
-          failures = 0;
-          continue;
-        }
-        const ask = await readAsk(await limited(response, askLimits.question));
-        if (inHand.has(ask.id)) continue;
-        id = ask.id;
-        inHand.add(id);
-        const { step } = ask;
-        const answer =
-          "error" in ask ? { error: ask.error } : await reply(work, ask);
-        const sent = await container("/answer", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id, step, ...answer }),
-          signal: soon(),
-        });
-        // 409: the film program no longer waits for it.
-        if (sent.status !== 204 && sent.status !== 409) throw new Error();
-        const row = storage.kv.get<Row>(rowKey(id));
+  const deliver = async (id: number, step: Step, answer: Reply) => {
+    const body = JSON.stringify({ id, step, ...answer });
+    for (let failures = 0; !signal.aborted; failures++) {
+      const status = await container("/answer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        signal: soon(),
+      }).then(
+        (sent) => sent.status,
+        () => 500,
+      );
+      // 409: the film program no longer waits for it.
+      if (status < 500) {
+        const row = kv.get<Row>(rowKey(id));
         if (step === "answer" && row?.reply)
-          storage.kv.put<Row>(rowKey(id), { ...row, reply: undefined });
-        failures = 0;
-      } catch {
-        failures++;
-        by = crypto.randomUUID();
-      } finally {
-        if (id !== undefined) inHand.delete(id);
+          kv.put<Row>(rowKey(id), { ...row, reply: undefined });
+        return;
       }
+      await pause(failures);
     }
   };
-  await Promise.all(Array.from({ length: lanes }, lane));
+  const handle = async (
+    ask: Awaited<ReturnType<typeof readAsk>>,
+    name: string,
+    size: number,
+  ) => {
+    try {
+      await deliver(
+        ask.id,
+        ask.step,
+        "error" in ask ? { error: ask.error } : await reply(work, ask),
+      );
+    } catch {
+      by = crypto.randomUUID();
+    } finally {
+      inHand.delete(name);
+      bytes -= size;
+    }
+  };
+  let failures = 0;
+  while (!signal.aborted) {
+    if (inHand.size === together) {
+      await Promise.race(inHand.values());
+      continue;
+    }
+    let size = 0;
+    try {
+      const response = await container(`/ask?by=${by}`, { signal: soon() });
+      if (response.status === 409) break;
+      if (response.status === 200) {
+        const said = askSize(response);
+        while (bytes + said > askLimits.hand)
+          await Promise.race(inHand.values());
+        size = said;
+        bytes += size;
+        const ask = await readAsk(await limited(response, size));
+        const name = `${ask.id}:${ask.step}`;
+        if (inHand.has(name)) bytes -= size;
+        else inHand.set(name, handle(ask, name, size));
+      } else if (response.status !== 204) throw new Error();
+      failures = 0;
+    } catch {
+      bytes -= size;
+      by = crypto.randomUUID();
+      await pause(failures++);
+    }
+  }
+  await Promise.all(inHand.values());
 }
