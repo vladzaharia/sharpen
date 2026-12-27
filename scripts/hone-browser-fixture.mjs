@@ -32,7 +32,7 @@ import {
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -517,6 +517,7 @@ export async function mockHone(
     underway,
     clipless,
     drawn: draw,
+    record,
     saves,
     alone,
     ends,
@@ -1383,7 +1384,7 @@ export async function mockHone(
         // Nothing was put right; hone-figures-check.mjs answers with changes.
         if (pathname === `${base}/number`) return route.fulfill({ json: [] });
         if (pathname === `${base}/replay`)
-          return await serveReplay(route, data, traffic.replays, film);
+          return await serveReplay(route, data, traffic.replays, film, record);
         // No pictures here: every still falls back to its dark field.
         if (pathname === `${base}/stills`)
           return route.fulfill(

@@ -1,6 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { inflateRawSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { gzipSync, inflateRawSync } from "node:zlib";
 import { scrimmageFixture } from "../test/scrimmage-fixture.ts";
 
 /** @typedef {import("../src/team/coaching/replay-format").ReplayIndex} ReplayIndex */
@@ -135,8 +136,73 @@ async function sentCookies(req) {
   return (await context.cookies(req.url())).map((c) => `${c.name}=${c.value}`);
 }
 
-/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] */
-export async function serveReplay(route, data, log, drawn) {
+/** Our people in the made-up record, by number. Number 23 has no shifts to give. */
+const recordNames = [
+  ["a", 9, "Dolo"],
+  ["a", 17, "Moreau"],
+  ["a", 23, "Germaine"],
+  ["a", 44, "Hitch"],
+];
+/** A teammate's seconds of film: short, so their end is soon there. */
+const recordMates = {
+  9: [
+    { shift: 4, from: 2, to: 4 },
+    { shift: 8, from: 6, to: 8 },
+  ],
+};
+
+/** The made-up game's record, answered as the server answers it.
+ * @param {import("playwright").Route} route @param {URLSearchParams} params */
+function serveRecord(route, params) {
+  const made = JSON.parse(
+    readFileSync(
+      new URL("../test/fixtures/record/player-layers.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const what = params.get("record") ?? "";
+  const extra = ["head", "shifts", "names"].includes(what)
+    ? ["more"]
+    : what === "mate"
+      ? ["number", "side"]
+      : what === "paths"
+        ? []
+        : ["minute"];
+  assert.deepEqual(
+    [...params.keys()].sort(),
+    ["guild", "id", "record", "team", ...extra].sort(),
+  );
+  const json = (/** @type {unknown} */ body) =>
+    route.fulfill({ headers, json: body });
+  const packed = (/** @type {unknown} */ body) =>
+    route.fulfill({
+      headers,
+      contentType: "application/octet-stream",
+      body: gzipSync(JSON.stringify(body)),
+    });
+  const minute = params.get("minute") ?? "";
+  if (what === "head")
+    return json({
+      ...made.head,
+      figures: made.figures,
+      today: [],
+      own: made.figures,
+      twice: [],
+      cuts: [],
+    });
+  if (what === "names") return json(recordNames);
+  if (what === "mate") {
+    assert.equal(params.get("side"), "a");
+    return json(recordMates[Number(params.get("number"))] ?? []);
+  }
+  if (what === "numbers") return json(made.numbers[minute] ?? []);
+  if (what === "paths" || what === "shifts") return packed(made[what]);
+  assert.ok(["places", "movement", "puck"].includes(what), what);
+  return packed(made[what][minute]);
+}
+
+/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] @param {boolean} [record] the film has a record */
+export async function serveReplay(route, data, log, drawn, record) {
   const req = route.request();
   const params = new URL(req.url()).searchParams;
   assert.equal(params.get("guild"), data.guildId);
@@ -174,6 +240,10 @@ export async function serveReplay(route, data, log, drawn) {
       ? 3600
       : game?.seconds;
   assert.ok(seconds && seconds % partSeconds === 0, "Unlisted replay");
+  if (params.has("record") && record) {
+    log.push({ id, kind: "record" });
+    return serveRecord(route, params);
+  }
   if (params.has("record")) {
     // No film of this server has a record: the page asks once and goes on as it is.
     assert.deepEqual([...params.keys()].sort(), [
