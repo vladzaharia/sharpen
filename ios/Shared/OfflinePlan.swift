@@ -36,6 +36,82 @@ struct OfflinePlan {
         remaining = min(schedule.expires, selected.end) - current
     }
 
+    /// When one leaves and dresses, in the order of the evening.
+    var times: [(name: String, clock: String)] {
+        var times: [(name: String, clock: String)] = []
+        #if STRIDE
+            if let pack = plan.pack { times.append(("Pack", plan.tripTime(pack))) }
+            if let leave = plan.leave { times.append(("Leave", plan.tripTime(leave))) }
+            if let arrive = plan.arrive { times.append(("Arrive", plan.tripTime(arrive))) }
+        #endif
+        if let dress = plan.dress { times.append(("Dressed by", plan.tripTime(dress))) }
+        times.append((plan.kind == .game ? "Puck drop" : "Starts", plan.time(plan.start)))
+        return times
+    }
+
+    private var day: String {
+        let form = DateFormatter()
+        form.timeZone = plan.timeZone
+        form.dateFormat = "EEE MMM d"
+        return form.string(from: plan.start.date)
+    }
+
+    private var saved: String {
+        var clock = Calendar(identifier: .gregorian)
+        clock.timeZone = plan.timeZone
+        return plan.time(checked, day: !clock.isDateInToday(checked.date))
+    }
+
+    /// Two times beside each other, or one under the other when the text is large.
+    @MainActor
+    private func board() -> UIStackView {
+        let board = UIStackView()
+        board.axis = .vertical
+        board.spacing = 10
+        let cells = times.enumerated().map { index, time in
+            let name = UILabel()
+            name.text = time.name
+            name.font = BrandType.font(14, weight: 500, style: .footnote)
+            name.textColor = .secondaryLabel
+            let clock = UILabel()
+            clock.text = time.clock
+            clock.font = BrandType.font(27, weight: 800, style: .title1, width: 82)
+            clock.textColor = index == 0 ? UIColor(named: "AccentColor") : .white
+            let cell = UIStackView(arrangedSubviews: [name, clock])
+            cell.axis = .vertical
+            for label in [name, clock] {
+                label.adjustsFontForContentSizeCategory = true
+                label.adjustsFontSizeToFitWidth = true
+                label.minimumScaleFactor = 0.5
+            }
+            cell.isAccessibilityElement = true
+            cell.accessibilityLabel = "\(time.name) \(time.clock)"
+            return cell
+        }
+        for start in stride(from: 0, to: cells.count, by: 2) {
+            let row = UIStackView(arrangedSubviews: Array(cells[start..<min(start + 2, cells.count)]))
+            if row.arrangedSubviews.count == 1 { row.addArrangedSubview(UIView()) }
+            row.spacing = 12
+            row.distribution = .fillEqually
+            Self.turn(row)
+            board.addArrangedSubview(row)
+        }
+        return board
+    }
+
+    @MainActor
+    private static func turn(_ row: UIStackView) {
+        func large(_ traits: UITraitCollection) -> Bool { traits.preferredContentSizeCategory.isAccessibilityCategory }
+        func turn(_ row: UIStackView) {
+            row.axis = large(row.traitCollection) ? .vertical : .horizontal
+            row.distribution = row.axis == .vertical ? .fill : .fillEqually
+        }
+        turn(row)
+        row.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
+            (view: UIStackView, _: UITraitCollection) in turn(view)
+        }
+    }
+
     @MainActor
     func details(retry: UIButton) -> UIStackView {
         let stack = UIStackView()
@@ -48,13 +124,12 @@ struct OfflinePlan {
             label.text = text
             if let spoken { label.accessibilityLabel = spoken }
             label.textColor = secondary ? .secondaryLabel : .white
-            // "Can't load" sets the heading at 24; the rest keeps the sizes of its text style.
             let (size, weight): (CGFloat, Int) =
                 switch style {
                 case .title1: (24, 800)
                 case .headline: (17, 700)
-                case .footnote: (13, 500)
-                default: (17, 500)
+                case .footnote: (14, 500)
+                default: (16, 500)
                 }
             label.font = BrandType.font(size, weight: weight, style: style)
             label.adjustsFontForContentSizeCategory = true
@@ -63,14 +138,9 @@ struct OfflinePlan {
         }
         line(plan.title, style: .title1)
         stack.arrangedSubviews.first?.accessibilityTraits = .header
-        line(plan.time(plan.start, day: true), style: .headline)
+        line(day)
         line(plan.place)
-        #if STRIDE
-            if let pack = plan.pack { line("Pack \(plan.tripTime(pack))") }
-            if let leave = plan.leave { line("Leave \(plan.tripTime(leave))") }
-            if let arrive = plan.arrive { line("Arrive \(plan.tripTime(arrive))") }
-        #endif
-        if let dress = plan.dress { line("Dressed by \(plan.tripTime(dress))") }
+        stack.addArrangedSubview(board())
         line(plan.lockerRoomName)
         line(HockeyJersey(plan.jersey)?.label)
         #if STRIDE
@@ -80,28 +150,24 @@ struct OfflinePlan {
             if !duties.isEmpty {
                 let title = duties.count == 1 ? "Duty" : "Duties"
                 let names = duties.joined(separator: ", ")
-                line("\(title) · \(names)", spoken: "\(title), \(names)")
+                line("\(title): \(names)", spoken: "\(title), \(names)")
             }
         #else
             if let published = plan.published, let bench = plan.bench, !bench.isEmpty {
-                line("Lines · \(plan.time(published, day: true))", style: .headline)
+                line("Lines, \(plan.time(published, day: true))", style: .headline)
                 for row in bench { line(row) }
             }
         #endif
-        line("Last checked \(plan.time(checked, day: true))", style: .footnote, secondary: true)
+        line("Saved \(saved)", style: .footnote, secondary: true)
         let actions = UIStackView()
-        actions.axis =
-            retry.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
-        actions.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
-            (view: UIStackView, _: UITraitCollection) in
-            view.axis =
-                view.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
-        }
+        Self.turn(actions)
         actions.spacing = 12
-        actions.distribution = .fillEqually
         if plan.directionsURL != nil {
-            let directions = UIButton(configuration: .tinted())
+            let directions = UIButton(configuration: .filled())
             directions.configuration?.title = "Directions"
+            // The quiet button of the web pages on a dark ground.
+            directions.configuration?.baseBackgroundColor = UIColor(red: 0.125, green: 0.157, blue: 0.176, alpha: 1)
+            directions.configuration?.baseForegroundColor = .white
             BrandType.shape(directions)
             directions.addAction(
                 UIAction { _ in

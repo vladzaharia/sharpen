@@ -7,12 +7,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -20,7 +20,6 @@ import android.webkit.WebBackForwardList;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.ComponentActivity;
@@ -106,6 +105,11 @@ public class MainActivity extends ComponentActivity {
     private View recovery;
     private final StartRetry startRetry = new StartRetry();
     private Runnable again;
+    /** Another try runs while the words of the last one still stand. */
+    private boolean trying;
+    private long since;
+    private static final long SEEN = 700;
+    private final Runnable rested = () -> showTrying(false);
     private OfflineGame offline;
     private DeviceBridge device;
     private Updates updates;
@@ -131,19 +135,10 @@ public class MainActivity extends ComponentActivity {
         getWindow().setBackgroundDrawableResource(R.color.ground);
         starting = new StartPage(this);
         recovery = getLayoutInflater().inflate(R.layout.recovery, frame, false);
-        type(R.id.problem, 800);
-        type(R.id.retry, 700);
-        type(R.id.home, 700);
-        // The offline plan card stands in the same place, in the same type.
-        type(R.id.game_title, 800);
-        type(R.id.game_start, 800);
-        type(R.id.directions, 700);
-        type(R.id.game_place, 500);
-        type(R.id.game_details, 500);
-        type(R.id.game_updated, 500);
         recovery.setVisibility(View.GONE);
-        recovery.findViewById(R.id.retry).setOnClickListener(v -> open(calendarLink == null ? destination : calendarLink));
-        recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
+        recovery.findViewById(R.id.retry).setOnClickListener(v -> tryAgain(calendarLink == null ? destination : calendarLink));
+        recovery.findViewById(R.id.home).setOnClickListener(v -> tryAgain(routes.home));
+        recovery.setOnScrollChangeListener((view, x, y, oldX, oldY) -> dressClock());
         frame.addView(recovery);
         frame.addView(starting, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -215,12 +210,6 @@ public class MainActivity extends ComponentActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    /** The web pages' heading typeface, so this page reads like the one that follows. */
-    private void type(int id, int weight) {
-        ((TextView) recovery.findViewById(id)).setTypeface(new Typeface.Builder(getAssets(), "archivo.ttf")
-                .setFontVariationSettings("'wght' " + weight + ", 'wdth' 88").build());
-    }
-
     /** Keeps what scrolls under the clock readable, and its signs light or dark to match. */
     private void bindTopEdge() {
         // Without the script nothing keeps the clock readable, so the page stays below it.
@@ -252,7 +241,8 @@ public class MainActivity extends ComponentActivity {
 
     private void dressClock() {
         darkClock(starting.getVisibility() == View.VISIBLE
-                || lightTop && web != null && web.getVisibility() == View.VISIBLE);
+                || (recovery.getVisibility() == View.VISIBLE ? SignalField.of(recovery).underClock(recovery.getScrollY())
+                : lightTop && web != null && web.getVisibility() == View.VISIBLE));
     }
 
     private void darkClock(boolean dark) {
@@ -496,15 +486,35 @@ public class MainActivity extends ComponentActivity {
         web.loadUrl(page);
     }
 
+    private void tryAgain(String page) {
+        trying = true;
+        since = SystemClock.uptimeMillis();
+        frame.removeCallbacks(rested);
+        showTrying(true);
+        open(page);
+    }
+
+    private void showTrying(boolean on) {
+        SignalField.of(recovery).trying(on);
+        View retry = recovery.findViewById(R.id.retry);
+        retry.setEnabled(!on);
+        retry.setAlpha(on ? 0.5f : 1);
+        if (Build.VERSION.SDK_INT >= 30) retry.setStateDescription(
+                on ? getString(R.string.loading, getString(R.string.app_name)) : null);
+    }
+
     private void prepare() {
         if (web == null) createWebView();
-        offline.hide();
         cancelRetry();
-        recovery.setVisibility(View.GONE);
-        starting.arrive();
+        // Another try leaves what stands there until it has an answer.
+        if (!trying) {
+            offline.hide();
+            recovery.setVisibility(View.GONE);
+            starting.arrive();
+        }
         web.setVisibility(View.INVISIBLE);
         lightTop = false;
-        darkClock(true);
+        dressClock();
         frame.removeCallbacks(timeout);
         frame.postDelayed(timeout, 30000);
     }
@@ -525,7 +535,7 @@ public class MainActivity extends ComponentActivity {
 
     void loaded(WebView current, String url) {
         // The engine's own error page also finishes while a second try is on its way.
-        if (web != current || again != null || recovery.getVisibility() == View.VISIBLE
+        if (web != current || again != null || recovery.getVisibility() == View.VISIBLE && !trying
                 || !routes.page(Routes.https(url))) return;
         startRetry.finish();
         URI page = Routes.https(url);
@@ -556,7 +566,14 @@ public class MainActivity extends ComponentActivity {
         // A finished page is not drawn yet. The start page stays over it until it is.
         web.postVisualStateCallback(navigation, new WebView.VisualStateCallback() {
             @Override public void onComplete(long drawn) {
-                if (web == current && recovery.getVisibility() != View.VISIBLE) starting.leave(MainActivity.this::dressClock);
+                if (web != current || recovery.getVisibility() == View.VISIBLE && !trying) return;
+                if (trying) {
+                    trying = false;
+                    offline.hide();
+                    recovery.setVisibility(View.GONE);
+                    showTrying(false);
+                }
+                starting.leave(MainActivity.this::dressClock);
             }
         });
     }
@@ -585,6 +602,9 @@ public class MainActivity extends ComponentActivity {
     void problem(int message, String failed) {
         startRetry.finish();
         cancelRetry();
+        // Without a signal a try fails at once. It still has to be seen.
+        if (trying) frame.postDelayed(rested, Math.max(0, since + SEEN - SystemClock.uptimeMillis()));
+        trying = false;
         signingOut = false;
         boolean app = message == R.string.cant_open && routes.app(Routes.https(failed));
         if (app) destination = failed;
@@ -594,14 +614,12 @@ public class MainActivity extends ComponentActivity {
         TextView reason = recovery.findViewById(R.id.problem);
         boolean silent = message == R.string.cant_open && !signal();
         reason.setText(silent ? getString(R.string.no_signal) : getString(message, getString(R.string.app_name)));
-        ((ImageView) recovery.findViewById(R.id.recovery_mark))
-                .setImageResource(silent ? R.drawable.no_signal : R.drawable.app_mark);
         // Looking for an update needs the same signal the page did not get.
         recovery.findViewById(R.id.recovery_more).setVisibility(silent ? View.GONE : View.VISIBLE);
         boolean home = !routes.home.equals(destination);
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
-        darkClock(false);
         recovery.setVisibility(View.VISIBLE);
+        dressClock();
         if (app) offline.load(calendarLink == null ? failed : calendarLink);
         else offline.hide();
         back.setEnabled(home);
@@ -692,6 +710,7 @@ public class MainActivity extends ComponentActivity {
         offline.hide();
         cancelRetry();
         frame.removeCallbacks(timeout);
+        frame.removeCallbacks(rested);
         if (updates != null) updates.close();
         discardWebView();
         super.onDestroy();

@@ -123,6 +123,14 @@ public class ShellTest {
             activity.findViewById(R.id.retry).performClick();
         });
         received(destination);
+        CountDownLatch drawn = new CountDownLatch(1);
+        scenario.onActivity(activity -> ((WebView) activity.findViewById(R.id.web)).postVisualStateCallback(1,
+                new WebView.VisualStateCallback() {
+                    @Override public void onComplete(long request) {
+                        drawn.countDown();
+                    }
+                }));
+        assertTrue(drawn.await(15, TimeUnit.SECONDS));
         scenario.onActivity(activity -> {
             assertEquals(View.VISIBLE, activity.findViewById(R.id.web).getVisibility());
             assertFalse(activity.findViewById(R.id.problem).isShown());

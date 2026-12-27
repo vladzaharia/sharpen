@@ -87,6 +87,7 @@ final class AppController: UIViewController {
                 self, selector: #selector(keyboardChanged(_:)), name: event, object: nil)
         }
         cover.translatesAutoresizingMaskIntoConstraints = false
+        cover.dressClock = { [weak self] in self?.clock = $0 }
         view.addSubview(cover)
 
         // Keep one web view and one document when folding, rotating, or
@@ -229,7 +230,6 @@ final class AppController: UIViewController {
             reauthentication || !UIApplication.shared.isProtectedDataAvailable
             ? nil
             : OfflinePlan(card: PhoneStore.current.shown(), for: requested, now: Date().milliseconds)
-        clock = .lightContent
         cover.fail(
             message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home,
             offline: offline)
@@ -496,6 +496,8 @@ extension AppController: WKNavigationDelegate {
         #if DEBUG && targetEnvironment(simulator)
             if SimulatorPreview.enabled { eligible = webView.url.map(SimulatorPreview.accepts) == true }
         #endif
+        // The new page says itself what it paints under the clock.
+        if !cover.isHidden { clock = .lightContent }
         edges?.document(eligible: eligible && !reauthentication)
         edges?.update(force: true)
         inspectSession()
@@ -530,7 +532,7 @@ extension AppController: WKNavigationDelegate {
             }
             return
         }
-        self.failure((error as? URLError)?.code == .notConnectedToInternet ? "You’re offline" : nil)
+        self.failure((error as? URLError)?.code == .notConnectedToInternet ? "No signal" : nil)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
