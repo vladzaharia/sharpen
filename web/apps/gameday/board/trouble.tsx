@@ -98,7 +98,7 @@ export function TroubleStrip({
   const many = trouble.shown.length > 1;
   const [text, ways]: [string, Way[]] = many
     ? [
-        `${trouble.shown.length} to settle`,
+        `${trouble.shown.length} notices`,
         [{ label: "Review", go: () => setAll(true) }],
       ]
     : alert.kind === "late-out"
@@ -186,7 +186,7 @@ export function TroubleStrip({
         )}
       </div>
       {all && (
-        <Task title="To settle" paint="warning" onClose={() => setAll(false)}>
+        <Task title="Notices" paint="warning" onClose={() => setAll(false)}>
           <AlertRows props={props} trouble={trouble} alerts={trouble.shown} />
         </Task>
       )}

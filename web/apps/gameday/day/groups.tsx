@@ -31,13 +31,13 @@ import { readFailure } from "../data";
 import { dutyName } from "../duties";
 import { goneGoalie } from "../jobs";
 import { effectiveAnswers } from "../lineup-model";
+import { MARKED } from "../marks";
 import type { Game } from "../ops";
 import { arrival, markWord } from "../ops";
 import { PhoneRow } from "../phone";
 import { useNudge } from "./chase";
 import { useDay, useNight } from "./context";
 import { useGameLink } from "./parts";
-import { MARKED } from "./roll";
 import { firstName } from "./words";
 
 const FACT = { lead: true, fact: true };
