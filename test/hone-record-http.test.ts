@@ -795,6 +795,46 @@ describe("Who gets nothing of a record", () => {
     await good(ask("record=head"));
   });
 
+  it("tells the first answer of a film that there is one, and only who gets it", async () => {
+    const { ask, as } = await setup();
+    const said = async (id = full, team = "t") => {
+      const first = (await ask("", id, team)).headers.get("X-Replay-Record");
+      const head = (await ask("record=head", id, team)).status === 200;
+      expect(first).toBe(head ? "1" : null);
+      return head;
+    };
+    for (const roles of [[member], [member, alternate]]) {
+      as(...roles);
+      expect(await said()).toBe(true);
+    }
+    // Every other question of the same film stays as it was.
+    for (const query of ["part=0", "part=0&map=1", "highlights=1"]) {
+      const answer = await ask(query);
+      expect(answer.headers.has("X-Replay-Record"), query).toBe(false);
+      await answer.body?.cancel();
+    }
+    expect(await said(full, "u")).toBe(false);
+    expect(await said("clip-20000000-0000-4000-8000-000000000004")).toBe(false);
+    as(other);
+    expect(await said()).toBe(false);
+    as(member);
+    // A replay kept without its review has its record too.
+    await db((sql) =>
+      sql.exec(
+        "UPDATE hone_jobs SET state='failed',active=0,coverage=json_set(coverage,'$.replayOnly',json('true'))",
+      ),
+    );
+    expect(await said()).toBe(true);
+    for (const plus of [0, 1]) {
+      await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=?", plus));
+      expect(await said()).toBe(!!plus);
+    }
+    await film().put(`${prefix}record/head.json`, "{}");
+    expect(await said()).toBe(false);
+    // The film itself is there all the same.
+    expect((await ask("")).status).toBe(200);
+  });
+
   it("refuses a film of which only the master is kept", async () => {
     const { ask } = await setup();
     await film().put(`${prefix}master.json`, JSON.stringify(manifest));
@@ -809,6 +849,9 @@ describe("Who gets nothing of a record", () => {
     );
     for (const what of ["head", "numbers&minute=0", "movement&minute=0"])
       await missing(ask(`record=${what}`), what);
+    const first = await ask("");
+    expect(first.status).toBe(200);
+    expect(first.headers.has("X-Replay-Record")).toBe(false);
   });
 
   it("refuses every other question before it looks into the storage", async () => {
