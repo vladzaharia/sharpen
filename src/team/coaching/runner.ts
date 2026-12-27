@@ -239,6 +239,8 @@ type Run = {
   recorded?: number;
   partial?: Debits;
   known?: BudgetUsage;
+  /** The film program's bill fell below one it gave before. */
+  sank?: true;
 };
 // The coordinator may hold a place, or a turn in line, for this run. A deadline
 // means it was asked for one, whether or not its answer arrived.
@@ -740,11 +742,16 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       };
     // Lost, but its questions were counted here: no more than this was spent. A bill
     // metered before a price came can be higher, and the budget takes nothing below it.
+    // One that sank, and was never paid here, is left to the operator.
     const most = run.billed?.settled ?? askedMost(this.ctx.storage);
+    const metered = run.partial?.openaiMicros ?? 0;
     const openaiMicros =
-      most === undefined
+      most === undefined ||
+      (run.sank &&
+        metered > most &&
+        !askedFor(this.ctx.storage, { openaiMicros: metered }))
         ? undefined
-        : Math.max(most, run.partial?.openaiMicros ?? 0);
+        : Math.max(most, metered);
     if (
       receipt.action === "failed" &&
       receipt.uncertain &&
@@ -1208,6 +1215,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       "billed",
       "partial",
       "known",
+      "sank",
       "reads",
       "chooseAt",
       "away",
@@ -1645,6 +1653,9 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
     const certain = result.state === "complete" || result.uncertain === false;
+    // Before a late price lowers it here.
+    const before = run.known ?? run.partial;
+    if (before && result.openaiMicros < before.openaiMicros) run.sank = true;
     // Whatever failed there, the container reads the film as it always does.
     if (
       (run.away && result.state === "failed") ||

@@ -6696,29 +6696,55 @@ describe("Hone+ interrupted submissions", () => {
     );
   }
 
-  it("settles at the bill it had taken when a later one conflicts", async () => {
+  it.each([
+    ["an answer given twice", 700, 300],
+    ["what was paid here", 1000, 0],
+  ])(
+    "settles at the bill it had taken when a later one conflicts, for %s",
+    async (_, paid, again) => {
+      const h = await setup();
+      await launch(h);
+      h.host.paid = paid;
+      h.host.again = again;
+      const failure = { ...failedReview(false), openaiMicros: 1000 };
+      // The replay takes a second alarm, by which the bill has changed.
+      h.host.status = { ...failure, replay: manifest(false, 5) };
+      await h.step();
+      expect((await h.snapshot()).run).toMatchObject({
+        known: { openaiMicros: 1000 },
+      });
+      h.host.status.openaiMicros = 900;
+      await h.step();
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        uncertain: false,
+        usage: { openaiMicros: 1000 },
+      });
+      expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+      expect(await balance()).toMatchObject({
+        heldMicros: 0,
+        spent: { openaiMicros: 1000 },
+      });
+      await closed(h);
+    },
+  );
+
+  it("leaves a bill that sank to the operator when it was never paid here", async () => {
     const h = await setup();
     await launch(h);
     h.host.paid = 700;
-    h.host.again = 300;
-    const failure = { ...failedReview(false), openaiMicros: 1000 };
-    // The replay takes a second alarm, by which the bill has changed.
-    h.host.status = { ...failure, replay: manifest(false, 5) };
+    h.host.status = {
+      ...failedReview(true),
+      openaiMicros: 1500,
+      replay: manifest(false, 5),
+    };
     await h.step();
-    expect((await h.snapshot()).run).toMatchObject({
-      known: { openaiMicros: 1000 },
-    });
-    h.host.status.openaiMicros = 900;
+    h.host.status.openaiMicros = 1400;
+    h.host.status.uncertain = false;
     await h.step();
-    expect(h.updates.at(-1)).toMatchObject({
-      action: "failed",
-      uncertain: false,
-      usage: { openaiMicros: 1000 },
-    });
-    expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
-    expect(await balance()).toMatchObject({
-      heldMicros: 0,
-      spent: { openaiMicros: 1000 },
+    expect(await h.job()).toMatchObject({
+      state: "uncertain",
+      heldMicros: h.quote.totalMicros,
     });
     await closed(h);
   });
