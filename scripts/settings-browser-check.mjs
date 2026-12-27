@@ -821,7 +821,9 @@ try {
           const discard = page.getByRole("dialog", {
             name: "Discard changes?",
           });
-          await discard.getByRole("button", { name: "Cancel" }).click();
+          await discard
+            .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+            .click();
           await discard.waitFor({ state: "hidden" });
           assert.ok(
             await dialog
@@ -1997,7 +1999,9 @@ try {
         await layout("multiple");
         // Going back with picks not saved asks, and staying keeps them.
         await page.goBack();
-        await discard.getByRole("button", { name: "Cancel" }).click();
+        await discard
+          .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+          .click();
         assert.equal(await team.isChecked(), true);
         // So does a place beside the page, which a sheet covers.
         if (!(await page.locator(".shell-side--sheet").count())) {
@@ -2011,7 +2015,9 @@ try {
             .locator(".shell-everything a")
             .filter({ has: page.getByText("People", { exact: true }) })
             .click();
-          await discard.getByRole("button", { name: "Cancel" }).click();
+          await discard
+            .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+            .click();
           assert.equal(await team.isChecked(), true);
           assert.equal(new URL(page.url()).pathname, "/settings/roles");
         }
@@ -2075,7 +2081,7 @@ try {
       await discard.waitFor();
       await shot("discard");
       await discard
-        .getByRole("button", { name: "Discard changes", exact: true })
+        .getByRole("button", { name: /^Discard( changes)?$/, exact: true })
         .click();
       await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
       await page.goForward();
@@ -2263,7 +2269,9 @@ try {
             }
             await page.screenshot({ path: `${output}/zoom-${width}.png` });
             await dialog.getByRole("button", { name: "Close" }).click();
-            await page.getByRole("button", { name: "Discard changes" }).click();
+            await page
+              .getByRole("button", { name: /^Discard( changes)?$/ })
+              .click();
             await dialog.waitFor({ state: "hidden" });
           }
           assert.equal(writes.length, 0);

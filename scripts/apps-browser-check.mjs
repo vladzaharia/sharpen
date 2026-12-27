@@ -933,7 +933,9 @@ async function checkHomeSide(size, viewport) {
       ? () => page.keyboard.press("Escape")
       : () => toHarbor();
     await leaving();
-    await asking.getByRole("button", { name: "Cancel" }).click();
+    await asking
+      .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+      .click();
     await asking.waitFor({ state: "detached" });
     assert.equal(new URL(page.url()).searchParams.get("guild"), first);
     assert.equal(await name.inputValue(), "Kim Two");
@@ -1043,7 +1045,9 @@ async function checkHomeSide(size, viewport) {
   ];
   const kept = async (leave) => {
     await leave();
-    await asking.getByRole("button", { name: "Cancel" }).click();
+    await asking
+      .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+      .click();
     await asking.waitFor({ state: "detached" });
     atMine();
   };

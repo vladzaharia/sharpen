@@ -449,7 +449,8 @@ export function Editor(props: Props) {
         <ConfirmDialog
           title="Discard changes?"
           tone="danger"
-          confirm="Discard changes"
+          confirm="Discard"
+          cancel="Keep editing"
           busy={busy}
           onClose={close}
           onConfirm={back}
