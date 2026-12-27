@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { type ComponentProps, useEffect } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
+import { dayLabel } from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
 import { playerPaths } from "../../routes";
 import { Failure, Pending } from "../../ui";
@@ -119,7 +120,11 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
           "trips",
           "trips",
           next && snapshot
-            ? nextTime(next, snapshot.at)
+            ? dayLabel(
+                (next.leave ?? next.start) / 1000,
+                snapshot.at / 1000,
+                next.zone,
+              )
             : snapshot && !phone.failed
               ? "No upcoming plans"
               : undefined,

@@ -322,6 +322,12 @@
     flex-direction: column;
     padding: 0;
   }
+  /* With no game its empty page is the side as well. */
+  .device-bag--side > .layer-body:has(.device-bag__alone) {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
   .device-bag--side.sheet {
     padding-block-end: 0;
   }
