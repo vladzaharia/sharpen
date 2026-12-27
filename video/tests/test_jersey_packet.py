@@ -6,11 +6,11 @@ import base64
 import unittest
 from itertools import combinations
 
+from app import OPENAI
 from reviewer.contract import Record, settings, topics
 from reviewer.evidence import tracks
 from reviewer.frames import frames
 from reviewer.packet import packet
-from reviewer.providers import OPENAI
 from test_control import calls, fixture
 from test_reviewer import read, vote
 

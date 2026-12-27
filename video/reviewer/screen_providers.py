@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event
 from time import monotonic
@@ -11,40 +10,23 @@ from vision.screen import MAX_SIZE
 
 from .contract import Record, ReviewError, integer
 from .frames import _jpeg
-from .providers import (
-    LUNA,
-    OPENAI,
-    TERRA,
-    Transport,
-    _answer,
-    _meter,
-    check_count,
-    credentials,
-    generation,
-    post,
-    price,
-    request,
-)
+from .providers import Ask, Paid, Question, Step, said
 
 MAX_IMAGES = 32
-INPUT_LIMIT = 12_000
-OUTPUT_LIMIT = 600
 PAIR_SECONDS = 135
 
-
-def _models(profile: object) -> tuple[str, str]:
-    if profile == "focused":
-        return LUNA, LUNA
-    if profile == "balanced":
-        return TERRA, LUNA
-    if profile == "detailed":
-        return TERRA, TERRA
-    raise ReviewError("invalid_options")
+# The most the closer look and the wide look can cost in the app, by profile.
+_LIMITS = {
+    "focused": (1_500, 1_500),
+    "balanced": (15_000, 1_500),
+    "detailed": (15_000, 15_000),
+}
 
 
 def limits(profile: object) -> tuple[int, int]:
-    action, wide = _models(profile)
-    return price(action, INPUT_LIMIT, OUTPUT_LIMIT), price(wide, INPUT_LIMIT, OUTPUT_LIMIT)
+    if not isinstance(profile, str) or profile not in _LIMITS:
+        raise ReviewError("invalid_options")
+    return _LIMITS[profile]
 
 
 class ScreenGate:
@@ -61,55 +43,50 @@ class ScreenGate:
             raise ReviewError("timeout")
 
 
-def _encoded(image: bytes) -> str:
+def _picture(image: bytes) -> bytes:
     if not isinstance(image, bytes):
         raise ReviewError("invalid_frame")
     frame = _jpeg(image, 0)
     if frame.width > MAX_SIZE[0] or frame.height > MAX_SIZE[1]:
         raise ReviewError("frame_limit")
-    return base64.b64encode(frame.jpeg).decode("ascii")
+    return frame.jpeg
 
 
-def _requests(
+def _questions(
     images: list[bytes],
     prompt: tuple[str, str],
-    schema: Record,
     action: list[bytes] | None,
-    models: tuple[str, str],
-) -> tuple[Record, Record]:
+) -> tuple[Question, Question]:
     if not isinstance(images, list) or not 1 <= len(images) <= MAX_IMAGES:
         raise ReviewError("frame_limit")
     if (
         not isinstance(prompt, tuple)
         or len(prompt) != 2
         or not all(isinstance(p, str) and p.strip() for p in prompt)
-        or not isinstance(schema, dict)
     ):
         raise ReviewError("invalid_options")
     if action is not None and (not isinstance(action, list) or len(action) != len(images)):
         raise ReviewError("frame_limit")
-    wide = [_encoded(image) for image in images]
+    wide = [_picture(image) for image in images]
     close = (
         wide
         if action is None
         else [
-            data if action[i] is images[i] else _encoded(action[i])
-            for i, data in enumerate(wide)
+            data if action[i] is images[i] else _picture(action[i]) for i, data in enumerate(wide)
         ]
     )
     return (
-        request(models[0], prompt[0], close, schema, name="screen", effort="none"),
-        request(models[1], prompt[1], wide, schema, name="screen", effort="none"),
+        Question("action", None, prompt[0], close),
+        Question("wide", None, prompt[1], wide),
     )
 
 
 def screening_pair(
     images: list[bytes],
     prompt: tuple[str, str],
-    schema: Record,
     options: Record,
     *,
-    transport: Transport = post,
+    ask: Ask,
     gate: ScreenGate | None = None,
     action: list[bytes] | None = None,
 ) -> tuple[Record | None, Record | None, int, int]:
@@ -125,46 +102,26 @@ def screening_pair(
     profile = options.get("profile", "focused")
     if options["openaiMicros"] < sum(limits(profile)):
         raise ReviewError("insufficient_budget")
-    headers = credentials(options)
-    first, second = _requests(images, prompt, schema, action, _models(profile))
-    paid: list[Future[tuple[Record, int]]] = []
+    first, second = _questions(images, prompt, action)
+    paid: list[Future[Paid]] = []
     failure: ReviewError | None = None
     if gate:
         gate.check(PAIR_SECONDS)
 
-    def count(body: Record) -> None:
+    def send(question: Question, step: Step) -> Paid:
         # Signal from the worker that observes failure. Waiting for the
-        # other count first could let siblings pass their last spend check.
+        # other view first could let siblings pass their last spend check.
         try:
-            result = transport(OPENAI + "/input_tokens", headers, body)
-        except Exception:  # noqa: BLE001 - discard transport details and stop sibling pairs
-            if gate:
-                gate.stopped.set()
-            raise ReviewError("preflight_failed") from None
-        try:
-            check_count(result, body["model"], INPUT_LIMIT)
-        except ReviewError:
-            if gate:
-                gate.stopped.set()
-            raise
-
-    def generate(body: Record) -> tuple[Record, int]:
-        try:
-            response = transport(OPENAI, headers, generation(body, OUTPUT_LIMIT))
-            # Close the other batches' gate immediately, even while the
-            # other view of this same batch is still in flight.
-            return response, _meter(response, body["model"], INPUT_LIMIT, OUTPUT_LIMIT)
+            return ask(question, step, gate.until if gate else None)
         except Exception:
             if gate:
                 gate.stopped.set()
             raise
 
-    # Count the identical multimodal inputs and strict formats. Generation-only
-    # fields are not supported on the token-count route.
     with ThreadPoolExecutor(max_workers=2) as pool:
         try:
-            a = pool.submit(count, first)
-            b = pool.submit(count, second)
+            a = pool.submit(send, first, "count")
+            b = pool.submit(send, second, "count")
         except RuntimeError:
             if gate:
                 gate.stopped.set()
@@ -176,8 +133,8 @@ def screening_pair(
             # all siblings before committing either half of the paid pair.
             gate.check(70)
         try:
-            paid.append(pool.submit(generate, first))
-            paid.append(pool.submit(generate, second))
+            paid.append(pool.submit(send, first, "answer"))
+            paid.append(pool.submit(send, second, "answer"))
         except RuntimeError:
             if gate:
                 gate.stopped.set()
@@ -189,20 +146,20 @@ def screening_pair(
     charges = [0, 0]
     for i, future in enumerate(paid):
         try:
-            response, charges[i] = future.result()
-        except Exception as exc:  # noqa: BLE001 - never expose provider errors or credentials
-            code = (
-                "usage_exceeded"
-                if isinstance(exc, ReviewError)
-                and exc.uncertain
-                and exc.code == "usage_exceeded"
-                else "unknown_debit"
-            )
-            failure = ReviewError(code, uncertain=True)
+            answer = future.result()
+        except Exception as exc:  # noqa: BLE001 - whatever else happens, the debit is unknown
+            # A sibling's certain refusal never hides an unknown debit.
+            if failure is None or not failure.uncertain:
+                failure = (
+                    exc
+                    if isinstance(exc, ReviewError)
+                    else ReviewError("unknown_debit", uncertain=True)
+                )
         else:
+            charges[i] = answer.micros
             try:
-                answers[i] = _answer(response)
-            except (IndexError, KeyError, TypeError, ValueError, RecursionError):
+                answers[i] = said(answer)
+            except ReviewError:
                 # A bad answer still cost money. Only its own vote is lost.
                 answers[i] = None
     if failure:

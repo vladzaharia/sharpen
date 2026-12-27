@@ -15,11 +15,12 @@ import numpy as np
 import test_closeup_render as drawn
 import test_reviewer
 import vision
+from app import bodies, through
 from reviewer import review
 from reviewer.contract import settings, topics
 from reviewer.frames import Frame, _jpeg, strip
 from reviewer.packet import INPUT_LIMIT, packet
-from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT, _requests
+from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT
 from test_reviewer import jpeg, vote
 from vision import media
 from vision import strip as strips
@@ -195,7 +196,7 @@ class GoalieStripTests(unittest.TestCase):
         self.addCleanup(case.doCleanups)
         case.options["kind"] = "practice"  # A game would first ask for a kit; none is drawn.
         case.answers(vote())
-        review([clip], self.root, case.options, transport=case.send)
+        review([clip], self.root, case.options, ask=through(case.send))
         self.assertTrue(case.calls, "Nothing was asked")
         content = case.calls[0][2]["input"][0]["content"]
         self.assertIn("Last image, never", content[0]["text"])
@@ -248,7 +249,7 @@ class StripPacketTests(unittest.TestCase):
             self.assertLessEqual({f.at for f in shown.frames}, {f.at for f in plain.frames})
             self.assertIn("Last image, never", shown.prompt)
             self.assertNotIn("Last image", plain.prompt)
-            for body in _requests(shown):
+            for body in bodies(shown):
                 images = [c for c in body["input"][0]["content"] if c["type"] == "input_image"]
                 self.assertEqual(len(images), 6)
                 self.assertIn(base64.b64encode(self.strip.jpeg).decode(), str(images[-1]))

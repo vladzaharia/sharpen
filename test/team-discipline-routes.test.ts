@@ -369,18 +369,19 @@ describe("discipline through the routes", () => {
       ).toEqual([[id, "active", 3]]);
     });
 
-  it("refuses the join preview and the list of records to everyone but a manager", async () => {
-    await server();
-    for (const who of [captain, alternate, player, outsider])
+  it.each([captain, alternate, player, outsider])(
+    "refuses the join preview and the list of records to $name",
+    async (who) => {
+      await server();
       for (const path of [
         "/api/team/players/join?keep=a&drop=b",
         "/api/team/players/join-people",
       ])
-        expect([who.name, path, (await call(who, path)).status]).toEqual([
-          who.name,
-          path,
-          403,
-        ]);
+        expect([path, (await call(who, path)).status]).toEqual([path, 403]);
+    },
+  );
+  it("shows the list of records to a manager", async () => {
+    await server();
     expect((await call(boss, "/api/team/players/join-people")).status).toBe(
       200,
     );

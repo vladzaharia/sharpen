@@ -18,6 +18,7 @@ from reviewer.contract import Record
 from vision.media import MAX_BYTES
 
 from . import weights
+from .asks import ANSWER_BYTES, Asks
 from .cache import CACHE_BYTES
 from .contract import NAME, JobError, decode
 from .evidence import listed
@@ -38,7 +39,8 @@ class Server(ThreadingHTTPServer):
         (self.root / "raw").mkdir(mode=0o700)
         self.lock = Condition()
         # Signal support for a single OpenAI allowance before any film is staged.
-        self.status: Record = {"state": "empty", "protocol": 3}
+        self.status: Record = {"state": "empty", "protocol": 3, "asks": 1}
+        self.asks = Asks(self.lock)
         self.worker: Thread | None = None
         self._closing = False
         self._key: str | None = None
@@ -56,6 +58,7 @@ class Server(ThreadingHTTPServer):
     def server_close(self) -> None:
         with self.lock:
             self._closing = True
+            self.asks.close()
             self.lock.notify_all()
         super().server_close()
         if self.worker:
@@ -186,9 +189,10 @@ class Server(ThreadingHTTPServer):
     def start(self, job: Record) -> int:
         def process() -> None:
             # Newer Worker code can collect this answer after a deploy.
-            result = {**execute(self.root, job, self), "protocol": 3}
+            result = {**execute(self.root, job, self, self.asks), "protocol": 3}
             with self.lock:
                 self.status = result
+                self.asks.close()
                 self.lock.notify_all()
 
         with self.lock:
@@ -196,6 +200,7 @@ class Server(ThreadingHTTPServer):
                 return 409
             if self.worker is None:
                 self.status = {"state": "running"}
+                self.asks.running = True
                 self.worker = Thread(target=process)
                 self.worker.start()
             return 202
@@ -292,13 +297,13 @@ class Handler(BaseHTTPRequestHandler):
             )
 
     def do_POST(self) -> None:
-        if self.path not in ("/run", "/authorize"):
+        if self.path not in ("/run", "/authorize", "/answer"):
             self._reply(404)
             return
         size = self._length()
         if not size:
             return
-        if size > (512 if self.path == "/authorize" else 65536):
+        if size > {"/authorize": 512, "/answer": ANSWER_BYTES}.get(self.path, 65536):
             self._reply(413)
             return
         body = self.rfile.read(size)
@@ -311,10 +316,17 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(400)
         elif self.path == "/authorize":
             self._reply(self.server.authorize(data))
+        elif self.path == "/answer":
+            self._reply(self.server.asks.answer(data))
         else:
             self._reply(self.server.start(data))
 
     def do_GET(self) -> None:
+        if reader := re.fullmatch(r"/ask\?by=([0-9a-f-]{36})", self.path):
+            code, question = self.server.asks.take(reader[1])
+            self._headers(code, len(question), "application/octet-stream")
+            self.wfile.write(question)
+            return
         with self.server.lock:
             status = self.server.status
         if self.path == "/status":
