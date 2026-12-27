@@ -151,6 +151,8 @@ type Run = {
   /** The parts a film program is handed from R2, and how many it has. */
   given?: number;
   fed?: number;
+  // The sends in a row after which the program had no more parts than before.
+  stalls?: number;
   // The model files already tried, and until when more may be.
   weights?: Handover;
   received: number;
@@ -248,13 +250,20 @@ type Late = {
   /** The job was stopped: nothing of it goes on. */
   stopped?: true;
 };
+/** A growing master is cleared up to the most parts it ever named. */
+function keysForMaster(prefix: string, master?: Transfer) {
+  return keysForReplay(
+    prefix,
+    master && { ...master, parts: master.reach ?? master.parts },
+  );
+}
 /** Every file a job may have written beside its game's record. */
 function written(run: Run, j: Dispatch) {
   const own = j.level === "own";
   const prefix = archivePrefix(j.guildId, j.teamId, j.id, own);
   return [
     ...run.stored,
-    ...keysForReplay(prefix, run.master),
+    ...keysForMaster(prefix, run.master),
     ...keysForReplay(prefix, run.replay),
   ];
 }
@@ -712,7 +721,7 @@ export class HoneRunner extends DurableObject<Env> {
       }
       // Index last, and retain the base movie only when Workshop has a receipt.
       for (const path of new Set([
-        ...keysForReplay(prefix, run.master),
+        ...keysForMaster(prefix, run.master),
         ...keysForReplay(prefix, run.replay),
       ])) {
         if (!keep.has(path)) paths.push(path);
@@ -887,7 +896,9 @@ export class HoneRunner extends DurableObject<Env> {
     this.open();
     Object.assign(run, { restarted: true, given: master.parts, staged: 0 });
     delete run.launched;
-    delete run.started;
+    // A container still up is not started again: its wait for an answer begins now.
+    if (this.ctx.container?.running) run.started = Date.now();
+    else delete run.started;
     delete run.weights;
     delete run.unanswered;
     await this.next(run, 1);
@@ -1079,8 +1090,9 @@ export class HoneRunner extends DurableObject<Env> {
       if (run.given && halves) {
         const have = result.film?.have;
         expectVideo(typeof have === "number" && Number.isSafeInteger(have));
-        run.fed = have;
         if (have < run.given) {
+          const tries = have > (run.fed ?? -1) ? 0 : (run.stalls ?? 0) + 1;
+          if (tries >= 3) return this.finish(run, unconfirmed);
           const check = await this.ask(run, {
             action: "check",
             delivery: true,
@@ -1095,8 +1107,10 @@ export class HoneRunner extends DurableObject<Env> {
             run.given,
             have,
           );
-          return this.next(run, 1);
+          Object.assign(run, { fed: have, stalls: tries });
+          return this.next(run, tries ? SECOND * 2 ** tries : 1);
         }
+        run.fed = have;
       }
       if (
         job.quote.downloads > 0 &&
@@ -1145,11 +1159,10 @@ export class HoneRunner extends DurableObject<Env> {
           ? growTransfer(job, index, fetched, run.master)
           : startTransfer(job, { replay: index, clips: [] }, run.master);
         expectVideo(master);
-        if (!run.master) {
-          master.master = true;
-          run.master = master;
-          this.ctx.storage.kv.put("run", run);
-        }
+        // Saved before any write: cleanup goes by what is saved.
+        master.master = true;
+        run.master = master;
+        this.ctx.storage.kv.put("run", run);
         if (!master.published) {
           const check = await this.ask(run, {
             action: "check",
@@ -1374,11 +1387,10 @@ export class HoneRunner extends DurableObject<Env> {
     const keep = forStorage(job, result);
     if (run.master) {
       expectVideo(keep.replay);
-      startTransfer(
-        job,
-        { replay: masterIndex(keep.replay), clips: [] },
-        run.master,
-      );
+      // A master still growing holds the first parts only.
+      const first = masterIndex(keep.replay);
+      first.parts = first.parts.slice(0, run.master.parts);
+      startTransfer(job, { replay: first, clips: [] }, run.master);
     }
     const replay = startTransfer(job, keep, run.replay);
     if (replay && !run.replay) {
@@ -1704,11 +1716,18 @@ export class HoneRunner extends DurableObject<Env> {
         return this.next(run, 2000);
       }
       await this.progress(run, run.job, container);
-    } catch (error) {
+    } catch (thrown) {
+      let error = thrown;
       if (this.ctx.storage.kv.get("closed")) return;
       if (run.receipt || run.review) throw error;
       // What failed may be the container's end.
-      if (!container.running && (await this.beginAgain(run))) return;
+      if (!container.running)
+        try {
+          if (await this.beginAgain(run)) return;
+        } catch (failed) {
+          // The store did not answer: tried again like any other delivery.
+          error = failed;
+        }
       // A film that cannot be sent is given three tries. A finished one has
       // been made: the container or the store may answer later.
       const through = passed(run);
