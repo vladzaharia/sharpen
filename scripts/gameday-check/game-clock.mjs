@@ -493,7 +493,7 @@ export async function run(h, size) {
     });
     t.server.revision++;
     await t.advance(11_000);
-    await p.getByText("Accepted", { exact: true }).waitFor();
+    await sheet.getByText("Remy is in goal", { exact: true }).waitFor();
     await sheet
       .getByRole("button", { name: "Put Remy in and update" })
       .waitFor();

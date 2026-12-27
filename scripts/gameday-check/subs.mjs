@@ -765,8 +765,10 @@ export async function run(h, size) {
       },
     ];
     await t.page.goto(find);
-    await t.page.getByText("Accepted", { exact: true }).waitFor();
-    await t.page.getByText("Not asked").waitFor();
+    await t.page.getByText("Remy is in goal", { exact: true }).waitFor();
+    // Those who said no or were never asked are gone.
+    assert.equal(await t.page.getByText("Not asked").count(), 0);
+    assert.equal(await t.page.locator(".gd-ask .list-row").count(), 0);
     assert.equal(
       await t.page.getByRole("button", { name: "Start asking" }).count(),
       0,

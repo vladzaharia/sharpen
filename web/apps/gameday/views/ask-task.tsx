@@ -52,6 +52,7 @@ import {
   SUB_UP_NOW,
   SUB_WAITLIST,
   subFree,
+  subIn,
 } from "../../../../src/copy";
 import { SideLink } from "../../../shell/area";
 import { Task } from "../../../shell/side";
@@ -126,6 +127,7 @@ export const NO_FACT = "\u00a0";
 /** Ask for a sub: how, whom and in what order, and then how each answered. */
 export function AskTask(props: Props) {
   const { accepted, asking, closed, until, mode, onClose } = props;
+  const winner = accepted?.acceptedBy;
   const shown = accepted ?? asking;
   const { askable, off, available, dress } = props;
   const nobody = !shown && askable.length === 0;
@@ -138,7 +140,16 @@ export function AskTask(props: Props) {
   );
   const body = (
     <div className="gd-ask">
-      {shown ? (
+      {winner ? (
+        <TeamField
+          team={dress}
+          line={subIn(firstName(winner.name), props.kind)}
+          who={{
+            name: winner.name,
+            number: winner.numeral || props.numeral.get(winner.personId),
+          }}
+        />
+      ) : shown ? (
         <Answers {...props} ask={shown} />
       ) : (
         <>
@@ -204,7 +215,7 @@ export function AskTask(props: Props) {
   return (
     <Task
       title={props.title}
-      paint={nobody ? fieldPaint(dress) : "trouble"}
+      paint={nobody || winner ? fieldPaint(dress) : "trouble"}
       fact={fact}
       onClose={onClose}
       footer={foot}
