@@ -88,9 +88,12 @@ class Game:
         )
         self.told = {r[0]: r for r in rows}
         paths = {r[0]: (r[1], r[3]) for r in rows}
+        was = {s["id"]: s["kind"] for s in self.shifts}
         out = {s["id"]: (s["kind"], s["side"]) for s in shifts}
         for ident, told in out.items():
-            if told[0] != "goalie" and (told[1] or told[0] in ("official", "other")):
+            if told[0] not in ("goalie", was[ident]) and (
+                told[1] or told[0] in ("official", "other")
+            ):
                 assert paths[ident] == told
         return out
 
@@ -130,7 +133,9 @@ class Sides(unittest.TestCase):
                 near = 1 + 0.01 * (ident % 5)
                 own = (0.8, 0.8, 0.8) if side == "a" else (0.5, 0.1, 0.1)
                 game.worn[ident] = [(0, tuple(near * v for v in own))] * 10
-            return game.add(99, None, GREEN, 0, 149, cloth=cloth).settled()[99]
+            told = game.add(99, None, GREEN, 0, 149, cloth=cloth).settled()[99]
+            self.assertLess(game.told[99][4], 90)
+            return told
 
         self.assertEqual(drawn((0.51, 0.102, 0.102)), ("skater", "b"))
         self.assertEqual(drawn((0.1, 0.5, 0.3)), ("skater", None))
@@ -162,14 +167,19 @@ class Staff(unittest.TestCase):
         self.assertEqual(game.settled()[99], ("official", None))
 
     def test_a_player_joined_to_an_officials_stay_is_not_told_with_him(self) -> None:
-        game = Game().add(98, None, GREEN, 0, 299, kind="unknown")
-        game.shifts.pop()
-        game.add(99, None, None, kind="unknown")
-        game.shifts[-1]["parts"] = [[98, 0, 299], [99, 300, LONG - 1]]
-        game.rows[-1] = (99, "unknown", 0, None, 0, 300, LONG - 1)
-        game.hints[99] = [0, 200, 0, 10]
-        self.assertEqual(game.settled()[99], ("unknown", None))
-        self.assertEqual([game.told[n][1] for n in (98, 99)], ["unknown", "official"])
+        for kind in ("unknown", "official"):
+            for until, told in ((299, "unknown"), (49, "official")):
+                with self.subTest(kind=kind, until=until):
+                    game = Game().add(98, None, GREEN, 0, until, kind="unknown")
+                    game.shifts.pop()
+                    game.add(99, None, None, kind=kind)
+                    game.shifts[-1]["parts"] = [[98, 0, until], [99, until + 1, LONG - 1]]
+                    game.rows[-1] = (99, "unknown", 0, None, 0, until + 1, LONG - 1)
+                    game.hints[99] = [0, 200, 0, 10]
+                    self.assertEqual(game.settled()[99], (told, None))
+                    if told == "unknown":
+                        self.assertEqual(game.told[99][1], "official")
+                    self.assertEqual(game.told[98][1], "unknown")
 
 
 class Goalies(unittest.TestCase):

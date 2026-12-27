@@ -60,8 +60,9 @@ _STRIPED = 20.0  # How much oftener a stay shows stripes now and then with an of
 _NUMBERED = 20.0  # How much oftener a player carries a number that was surely read.
 _NUMBER_SURE = 84
 _ODD = 0.95  # A side against the color he wears, or with no one color, needs this much.
-_JOINED = 88  # How sure a path is on the side of his stay when it does not say so itself.
+_JOINED = 88  # How sure a side is told at most that a path does not wear itself.
 _IN = 0.8  # The part of a path that lies in the stay which judges it.
+_FEW_THEIRS = 0.05  # Somebody else for less of a stay of staff leaves it one.
 _AT_NET = 0.5  # This much of a stay at a net, and he is no staff.
 _GOALIE = 0.85  # And this much of a long one is a goalie.
 _BLOCK = 100  # Moments over which the sides' places are one independent thing.
@@ -302,7 +303,23 @@ def settle(
         how = min(how, _JOINED)
         paths[path] = (path, "skater", max(r[2], how), side, how, *r[5:])
 
+    def strangers(s: Shift, one: _Stay) -> set[int]:
+        out = set[int]()
+        for path in {path for path, _, _ in s["parts"]}:
+            said = Counter(color for _, color in colors.get(path, ()))
+            if _stranger(said, hints.get(path, [0] * 4), one, codes):
+                out.add(path)
+        return out
+
+    def shared(s: Shift, others: set[int]) -> bool:
+        theirs = sum(last - first + 1 for path, first, last in s["parts"] if path in others)
+        return theirs > _FEW_THEIRS * (s["off"] + 1 - s["on"])
+
     told: dict[int, Shift] = {}
+    for s in shifts:
+        if s["kind"] in ("official", "other") and shared(s, others := strangers(s, stay(s))):
+            tell(s, s["kind"], None, round(100 * _STAFF), others)
+            told[s["id"]] = {**s, "kind": "unknown"}
     for s in open_:
         one = stay(s)
         color = _by_color(one, codes, near(one.shade))
@@ -333,17 +350,14 @@ def settle(
             skates = gets and crease(one.xy, HINTED_FT, length, width) < 0
             if p[best] >= (PLAYER if wears else _ODD) and (skates or kind == "skater"):
                 side, kind = ("a", "b")[best], "skater"
+                if one.colors.total() and one.colors.most_common(1)[0][0] != codes[best]:
+                    chance = min(chance, _JOINED / 100)
         elif at_net < _AT_NET and p[2] >= _STAFF and stands[2] > 0:
             kind = "official" if _striped(one.hints, 3, 0.4) else "other"
-        others = set[int]()
-        if kind in ("official", "other"):
-            for path in {path for path, _, _ in s["parts"]}:
-                said = Counter(color for _, color in colors.get(path, ()))
-                if _stranger(said, hints.get(path, [0] * 4), one, codes):
-                    others.add(path)
+        others = strangers(s, one) if kind in ("official", "other") else set[int]()
         if kind in ("official", "other") or side:
             tell(s, kind, side, min(99, math.floor(100 * chance)), others)
-        if others:  # More than one person: only the paths are told.
+        if shared(s, others):  # More than one person: only the paths are told.
             kind = s["kind"]
         told[s["id"]] = {**s, "side": side, "kind": kind}
     return [told.get(s["id"], s) for s in shifts], [paths[r[0]] for r in rows]
