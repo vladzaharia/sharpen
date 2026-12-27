@@ -38,6 +38,7 @@ import { Crest } from "../../../brand";
 import { appHref, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
+import { useOnline } from "../../../shell/online";
 import { Task } from "../../../shell/side";
 import { Sign } from "../../../shell/sign";
 import { STATUS } from "../../../ui";
@@ -338,6 +339,8 @@ function Problem({
     setAsked(false),
   );
   const paused = server.suspendedAt !== null;
+  // Without a signal nothing here can be sent, so nothing looks as if it could.
+  const online = useOnline();
   const summary = server.summary;
   if (server.deletedAt) return <span>{deletedOn(server.deletedAt)}</span>;
   const retry: Retry | undefined = summary?.failedPosts
@@ -369,7 +372,7 @@ function Problem({
       {paused ? (
         <Button
           variant={first ? "primary" : "secondary"}
-          disabled={write.isPending}
+          disabled={!online || write.isPending}
           onClick={() => {
             clear();
             setAsked(true);
@@ -381,7 +384,7 @@ function Problem({
         retry && (
           <Button
             variant={first ? "primary" : "secondary"}
-            disabled={write.isPending}
+            disabled={!online || write.isPending}
             onClick={() => submit({ action: retry })}
           >
             {write.isSuccess
@@ -440,6 +443,7 @@ function Missing({
       return client.invalidateQueries({ queryKey: ["platform"] });
     },
   });
+  const online = useOnline();
   const count = counted(held.missing.length, "server");
   return (
     <>
@@ -449,7 +453,10 @@ function Missing({
           name={`${count} missing from Discord`}
           since={named.format(held.missing)}
           action={
-            <Button disabled={confirm.isPending} onClick={() => setAsked(true)}>
+            <Button
+              disabled={!online || confirm.isPending}
+              onClick={() => setAsked(true)}
+            >
               Count as gone
             </Button>
           }
@@ -749,6 +756,7 @@ function Server({
     setHoneOff(false);
   });
   const summary = live ?? server.summary;
+  const online = useOnline();
   const paused = live ? live.suspended : server.suspendedAt !== null;
   const gone = server.removedAt !== null;
   const stale =
@@ -765,7 +773,9 @@ function Server({
     : undefined;
   const retryButton = (action: Retry, label: string) => (
     <Button
-      disabled={write.isPending || (write.isSuccess && retried === action)}
+      disabled={
+        !online || write.isPending || (write.isSuccess && retried === action)
+      }
       onClick={() => submit({ action })}
     >
       {write.isSuccess && retried === action ? "Retry requested" : label}
@@ -845,7 +855,10 @@ function Server({
               label={ALLOW_HONE}
               checked={live.honeEnabled}
               pending={write.isPending && write.variables.action === "hone"}
-              disabled={write.isPending && write.variables.action !== "hone"}
+              disabled={
+                !online ||
+                (write.isPending && write.variables.action !== "hone")
+              }
               onCheckedChange={(enabled) => {
                 if (enabled) submit({ action: "hone", enabled });
                 else {
@@ -917,14 +930,14 @@ function Server({
           {paused ? (
             <Button
               variant="primary"
-              disabled={write.isPending}
+              disabled={!online || write.isPending}
               onClick={() => choose("resume")}
             >
               Resume
             </Button>
           ) : (
             <Button
-              disabled={write.isPending}
+              disabled={!online || write.isPending}
               onClick={() => choose("suspend")}
             >
               Pause
@@ -933,7 +946,7 @@ function Server({
           {!gone && (
             <Button
               variant="danger"
-              disabled={write.isPending}
+              disabled={!online || write.isPending}
               onClick={() => choose("remove")}
             >
               Remove Sharpen
