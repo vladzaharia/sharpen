@@ -125,7 +125,7 @@ import {
   monthOf,
 } from "./core/game-clock";
 import { isMutationId, pruneWebReceipts, runMutation } from "./core/ledger";
-import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
+import { CORE_MIGRATIONS, seedOnStart } from "./core/migrations";
 import {
   type Core,
   MODULES,
@@ -153,6 +153,7 @@ import {
   stepOf,
   switchesModules,
 } from "./core/module-registry";
+import { buildStore } from "./core/new-store";
 import { newsApp } from "./core/news";
 import {
   offerCounts,
@@ -1156,9 +1157,13 @@ export class Workshop extends DurableObject<Env> {
     ];
     this.kinds = postKinds(this.modules);
     ctx.blockConcurrencyWhile(async () => {
-      runMigrations(ctx.storage, CORE_MIGRATIONS);
-      for (const module of this.modules)
-        runMigrations(ctx.storage, module.migrations, module.id);
+      buildStore(ctx.storage, [
+        { module: "core", steps: CORE_MIGRATIONS },
+        ...this.modules.map(({ id, migrations }) => ({
+          module: id,
+          steps: migrations,
+        })),
+      ]);
       keepAlreadyGone(ctx.storage.kv, Date.now());
       await this.learnPause();
       if (!teamBroken({ storage: ctx.storage }))
