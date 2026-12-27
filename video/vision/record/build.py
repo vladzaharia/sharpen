@@ -60,9 +60,9 @@ def _rink(rink: Rink) -> RinkForm:
     length, width, blue = rink.sheet.length, rink.sheet.width, rink.sheet.blue
     middle, across = length / 2, width / 2
     dots = [[middle, across]] + [
-        [middle + side * far, across + half * 22]
+        [middle + side * far, across + half * rink.sheet.across]
         for side in (-1, 1)
-        for far in (blue - 5.5, middle - 31)
+        for far in (rink.sheet.neutral_dot, rink.sheet.end_dot)
         for half in (-1, 1)
     ]
     return {
@@ -70,7 +70,7 @@ def _rink(rink: Rink) -> RinkForm:
         "version": rink.version,
         "length": length,
         "width": width,
-        "goals": [[11, across], [length - 11, across]],
+        "goals": [[middle - rink.sheet.goal, across], [middle + rink.sheet.goal, across]],
         "blue": [middle - blue, middle + blue],
         "dots": sorted(dots),
         "off": {k: 1.0 if v is None else v for k, v in rink.errors.items()},
