@@ -25,7 +25,7 @@ from processor import evidence, game_record, replay_delivery
 from processor import job as job_module
 from processor.located import _places
 from processor.replay_delivery import OwnArchive
-from reviewer.contract import Record
+from reviewer.contract import Record, ReviewError
 from test_panorama import _movie
 from test_processor import FEED, Local, Offline, request
 from test_record_make import _draw, _skater, _times
@@ -283,6 +283,29 @@ class JobRecordTests(Offline):
             self.assertEqual({p.name for p in (root / "out").iterdir()}, {"replay"})
             self.assertFalse((root / "work").exists())
         self.assertFalse([t.name for t in enumerate_threads() if "ThreadPool" in t.name])
+
+    def test_a_cut_that_fails_beside_the_reading_leaves_what_was_paid(self) -> None:
+        reading = Event()
+
+        def render(*_: object, **__: object) -> bool:
+            self.assertTrue(reading.wait(60))
+            raise VisionError("time_limit")
+
+        def paid(clips: list[Record], _: object, options: Record, **__: object) -> None:
+            reading.set()
+            try:
+                options["cut"](clips[0])
+            except ReviewError as failure:
+                failure.openaiMicros = 1900
+                raise
+
+        self.review.side_effect = paid
+        with patch("vision.render", render), self.service() as api:
+            result = self.reviewed(api, archiveFirst=True)
+            self.assertEqual((result["state"], result["error"]), ("failed", "time_limit"))
+            self.assertEqual((result["openaiMicros"], result["uncertain"]), (1900, False))
+            self.assertNotIn("record", result)
+            self.assertEqual({p.name for p in (api.server.root / "out").iterdir()}, {"replay"})
 
     def test_near_the_limit_the_record_leaves_the_review_its_pair(self) -> None:
         # 150 s for delivery: the first window has 50 s over a pair, the second none.

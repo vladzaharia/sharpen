@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import shutil
 import unittest
+from collections.abc import Callable
 from os import stat_result
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest.mock import patch
 
 import vision
@@ -98,6 +100,94 @@ class ExportCapacityTests(unittest.TestCase):
         self.assertEqual(len(together), 3)
         self.assertEqual([c["id"] for c in together], [c["id"] for c in alone])
         self.check_files([*alone, *together])
+
+    def beside(self, quota: int, use: Callable[[vision.Cutting, list[Record]], None]) -> None:
+        """Hand over the planned clips while they are cut."""
+        with (
+            patch("vision.probe", return_value=self.pool[0].source),
+            patch("vision.collect", return_value=(coverage([(0, 64_000)], True, 320), self.pool)),
+            patch("vision.render", side_effect=self.render),
+            patch("vision.MAX_OUTPUT_BYTES", quota),
+            vision.Cutting() as cutting,
+        ):
+            options = {"maxClips": 4, "context": "scout", "side": "home", "colors": COLORS}
+            use(cutting, vision.process([{}], self.out, options, cutting=cutting)["clips"])
+        self.assertIsNotNone(cutting._thread)
+        self.assertFalse(cutting._thread.is_alive())
+
+    def test_clips_cut_beside_their_reading_are_the_same_prefix(self) -> None:
+        for together, quota in ((1, 25), (3, 25), (1, 20), (3, 1000)):
+            with self.subTest(together=together, quota=quota):
+                expected = self.export(quota, maxClips=4)["clips"]
+                for folder in self.out.glob("vision-*"):
+                    if folder != self.previous.parent:
+                        shutil.rmtree(folder)
+
+                def use(cutting: vision.Cutting, clips: list[Record], want=expected) -> None:
+                    self.assertEqual(len(clips), 4)
+                    # Asked in another order than they are cut in.
+                    there = {c["id"] for c in reversed(clips) if cutting.wait(c)}
+                    clips = [c for c in clips if c["id"] in there]
+                    self.assertTrue(cutting.done())
+                    self.assertEqual(
+                        [{**c, "path": "", "frames": len(c["frames"])} for c in clips],
+                        [{**c, "path": "", "frames": len(c["frames"])} for c in want],
+                    )
+                    self.check_files(clips)
+
+                with patch.object(chip, "TOGETHER", together):
+                    self.beside(quota, use)
+                shutil.rmtree(next(f for f in self.out.iterdir() if f != self.previous.parent))
+
+    def test_a_clip_is_there_while_the_next_is_cut(self) -> None:
+        first, render = Event(), self.render
+
+        def hold(src: Source, folder: Path, *args: object, **kw: object) -> bool:
+            if self.rendered:
+                self.assertTrue(first.wait(60))
+            return render(src, folder, *args, **kw)  # type: ignore[arg-type]
+
+        def use(cutting: vision.Cutting, clips: list[Record]) -> None:
+            self.assertTrue(cutting.wait(clips[0]))
+            self.assertEqual(len(self.rendered), 1)
+            first.set()
+            self.assertTrue(cutting.wait(clips[3]))
+
+        with patch.object(self, "render", hold):
+            self.beside(1000, use)
+
+    def test_a_failed_cut_ends_the_wait_and_leaves_no_file(self) -> None:
+        for failure, code in (
+            (vision.VisionError("time_limit"), "time_limit"),
+            (OSError("full"), "media_io"),
+            (RuntimeError("odd"), "processing_failed"),
+        ):
+            with self.subTest(code=code):
+                self.rendered.clear()
+                self.failure = failure
+
+                def use(cutting: vision.Cutting, clips: list[Record], code=code) -> None:
+                    self.assertFalse(cutting.wait(clips[3]))
+                    self.assertFalse(cutting.done())
+                    self.assertEqual(cutting.failure and cutting.failure.code, code)
+
+                self.beside(1000, use)
+                self.assertEqual(list(self.out.iterdir()), [self.previous.parent])
+
+    def test_a_reading_that_ends_begins_no_other_cut(self) -> None:
+        first, render = Event(), self.render
+
+        def hold(*args: object, **kw: object) -> bool:
+            self.assertTrue(first.wait(60))
+            return render(*args, **kw)  # type: ignore[arg-type]
+
+        def use(cutting: vision.Cutting, clips: list[Record]) -> None:
+            cutting.stop()
+            first.set()
+
+        with patch.object(self, "render", hold):
+            self.beside(1000, use)
+        self.assertEqual(len(self.rendered), 1)
 
     def test_medium_never_promotes_a_cache_candidate_or_reselects_audits(self) -> None:
         funded = select(self.pool, 5, None)

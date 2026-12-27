@@ -236,7 +236,7 @@ class ScreenClockTests(TestCase):
             root = Path(folder).resolve()
             (root / "raw").mkdir()
             job.execute(root, {**screened("own", 40, seconds=28 * 60), "archiveFirst": True})
-        export_by, overtime = run.call_args.args[-3:-1]
+        export_by, overtime = run.call_args.args[-4:-2]
         # The record, a pair and ten seconds follow the clips.
         self.assertEqual(export_by + overtime, ORIGIN + 10800 - 150 - 120 - 205)
         self.assertEqual(overtime, 320)
@@ -254,7 +254,7 @@ class ScreenClockTests(TestCase):
                 (root / "raw").mkdir()
                 order = {**screened("own", 40, seconds=28 * 60), "archiveFirst": True}
                 job.execute(root, {**order, "windowSeconds": seconds})
-            puck, export_by, overtime = run.call_args.args[-4:-1]
+            puck, export_by, overtime = run.call_args.args[-5:-2]
             return puck, export_by + overtime
 
         _, without = room(False, 10800)

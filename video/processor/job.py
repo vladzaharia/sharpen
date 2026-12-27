@@ -232,6 +232,7 @@ def _candidates(
     export_by: float,
     overtime: float,
     ask: Ask,
+    cutting: vision.Cutting,
 ) -> tuple[Record, list[Record], Record | None]:
     if job["upgrade"]:
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
@@ -304,6 +305,7 @@ def _candidates(
         return end
 
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
+    hooks["cutting"] = cutting
     if deadline is not None:
         hooks["export_in"], hooks["overtime"] = export_by - monotonic(), overtime
         if job.get("archiveFirst"):
@@ -353,6 +355,7 @@ def _run(
     gate: RecordingGate | None,
     archive: OwnArchive,
     ask: Ask,
+    cutting: vision.Cutting,
 ) -> Record:
     scope = validate(job)
     deadline = monotonic() + job["windowSeconds"] if "windowSeconds" in job else None
@@ -415,6 +418,7 @@ def _run(
         export_by,
         overtime,
         ask,
+        cutting,
     )
     archive.direct(pano, observations)
     seen = set()
@@ -446,6 +450,14 @@ def _run(
         else:
             options["reviewUntil"] = _review_until(job, deadline, archive, len(offered))
 
+    def cut(clip: Record) -> bool:
+        there = cutting.wait(clip)
+        if not there and cutting.failure:
+            raise reviewer.ReviewError("cancelled")
+        return there
+
+    options["cut"] = cut
+
     def read() -> Record:
         # An unexpected adapter crash between dispatch and the final meter must
         # leave the reservation held, even if the process can still answer /status.
@@ -455,8 +467,13 @@ def _run(
                 result = reviewer.review(offered, work, options, ask=ask)
         except reviewer.ReviewError as exc:
             usage.add_models(job, exc.openaiMicros, exc.uncertain)
+            cutting.stop()
+            if cutting.failure:
+                raise cutting.failure from None  # What ended the reading.
             raise
         usage.add_models(job, result["openaiMicros"])
+        if not cutting.done() and cutting.failure:
+            raise cutting.failure
         return result
 
     made: dict[str, Record] = {}
@@ -465,7 +482,23 @@ def _run(
         originals = {clip["id"]: clip for clip in offered}
         batch, registry = batch_scope(scope, offered), topics()
 
+        def record() -> None:
+            # It has the processors after the clips, and is not made for a job they fail.
+            if cutting.done():
+                _record(
+                    job,
+                    archive,
+                    index,
+                    archive.sources,
+                    inputs,
+                    pano,
+                    deadline,
+                    _AFTER_RECORD,
+                )
+
         def keep(row: Record) -> None:
+            if not cutting.done():
+                return  # The job ends with the cut's failure.
             original = originals[row["id"]]
             clip = publish_clip(row, original, work, out, batch, registry)
             with times.span("stills"):
@@ -474,9 +507,6 @@ def _run(
                 )
             made[clip["id"]] = clip
 
-        record = partial(
-            _record, job, archive, index, archive.sources, inputs, pano, deadline, _AFTER_RECORD
-        )
         # A review that fails or runs to its limit keeps the record too.
         with _Beside(record, keep) as beside:
             options["kept"] = beside.kept
@@ -484,6 +514,8 @@ def _run(
         beside.result()
     else:
         result = read()
+    # Those that the size limit left out were never offered.
+    offered, candidates = ([c for c in rows if cutting.wait(c)] for rows in (offered, candidates))
     if receipt is not None:
         receipt.update(measured(result, offered))
     clips = publish(result, offered, work, out, scope, made)
@@ -560,7 +592,8 @@ def execute(
     times.forget()
     os.environ["HONE_MODELS"] = str(root / "weights")
     try:
-        return _run(root, job, usage, gate, archive, ask)
+        with vision.Cutting() as cutting:
+            return _run(root, job, usage, gate, archive, ask, cutting)
     except (JobError, LiveBarnError, reviewer.ReviewError, vision.VisionError) as failure:
         code = failure.code
     except Exception:  # noqa: BLE001 - seal third-party errors at the HTTP boundary

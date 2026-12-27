@@ -87,7 +87,8 @@ def review(
     reviewed counts primary reviews including abstentions. crossChecks, if
     different, counts paid independent reviews. With keepAnswers, answers holds
     what both readers said about every reviewed clip, rejected or not. kept(clip) is told
-    of each kept clip with its answer, from the thread that read it. A ReviewError with
+    of each kept clip with its answer, from the thread that read it. cut(clip) waits until
+    the clip's files are there, or says that it is left out. A ReviewError with
     uncertain=True must retain the reservation, even if one meter is known.
     """
     scope = settings(options)
@@ -149,6 +150,10 @@ def review(
                 or not any(repeated(actor.kit) for actor in actors)
             ):
                 continue
+            if "cut" in options and not options["cut"](clip):
+                continue
+            if stopped.is_set():
+                break
             sequence = frames(clip, root)
             if not scope.session and not any(
                 repeated(actor.kit & {frame.at for frame in sequence}) for actor in actors

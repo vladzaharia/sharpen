@@ -473,7 +473,7 @@ class HTTPTests(Offline):
     def test_concurrent_runs_cannot_redeliver_or_replace_a_file(self) -> None:
         release = Event()
 
-        def scan(inputs: list[Record], root: Path, options: Record) -> Record:
+        def scan(inputs: list[Record], root: Path, options: Record, **_: object) -> Record:
             release.wait()
             raise vision.VisionError("decode_failed")
 
