@@ -11,7 +11,6 @@ import {
   mayBeSaved,
   PURPOSES,
   type Purpose,
-  SAVES_FROM,
   seasonOf,
   WANTED_FROM,
   wantedFilm,
@@ -391,7 +390,6 @@ export class HoneLab extends DurableObject<Env> {
       )
       .toArray();
     if (known) return known.state;
-    if (Date.now() < SAVES_FROM) return "too_early";
     return null;
   }
 

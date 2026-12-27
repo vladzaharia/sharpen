@@ -28,8 +28,6 @@ const sessions = new Set(list.sessions.map(({ id }) => id));
 const sheets = new Set(list.sheets.map(({ id }) => id));
 const scouting = new Map(list.scouting.map((film) => [film.game, film]));
 
-export const SAVES_FROM = Date.parse(`${list.savesFrom}T08:00:00Z`);
-
 const sameSide = (one: Side, other: Side) =>
   one.id === other.id &&
   one.name === other.name &&

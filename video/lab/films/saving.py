@@ -43,7 +43,6 @@ OVER = (
 WHY_NOT = {
     "not_allowed": "is not on the list of what may be saved",
     "left_out": "stays out",
-    "too_early": "was asked for before saving may start",
     "saving": "is still being saved from an earlier run",
     "saved": "is already saved",
     "withdrawn": "was removed",
