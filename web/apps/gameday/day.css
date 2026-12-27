@@ -263,6 +263,17 @@
     grid-column: 1 / -1;
     text-wrap: balance;
   }
+  /* The rest stand two in a line after it, and an odd last one has the row. */
+  .rally-day
+    .facts-row:has(> :first-child > .lucide-map-pin)
+    > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .rally-day
+    .facts-row:has(> :first-child > .lucide-map-pin)
+    > :last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
   /* Two in a line only where a time is not broken: enlarged, each has its own. */
   .rally-day .facts-row {
     grid-template-columns: repeat(
