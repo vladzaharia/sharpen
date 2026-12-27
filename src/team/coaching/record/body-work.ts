@@ -54,6 +54,7 @@ type Work = {
   etag?: string;
   head?: Head;
   lens?: ReplayManifest["lens"];
+  view?: ReplayManifest["view"];
   pieces: Piece[];
   /** The program in the container, by the mark of its start, and how many there were. */
   program?: string;
@@ -260,6 +261,7 @@ export class BodyWork {
     work.etag = record.etag;
     work.head = head;
     work.lens = replay.lens;
+    work.view = replay.view;
     // A piece from a flat camera has no map: nobody's place in it is known.
     work.pieces = replay.parts.flatMap(({ start, seconds, plain }, n) =>
       plain ? [] : [{ n, start, seconds }],
@@ -412,6 +414,7 @@ export class BodyWork {
         body: JSON.stringify({
           head,
           lens: work.lens,
+          view: work.view,
           pieces: work.pieces,
           closed,
         }),
