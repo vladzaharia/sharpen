@@ -64,6 +64,7 @@ import type {
   ReplaySpot,
   ReplayTick,
 } from "../src/team/coaching/replay-format";
+import { validReplayManifest } from "../src/team/coaching/replay-format";
 import type { ReplayHighlight } from "../src/team/coaching/replay-highlights";
 import { clearFilm, stillsWait } from "../src/team/coaching/replay-transfer";
 import {
@@ -8546,5 +8547,194 @@ describe("Open ice runner", () => {
       clips: 1,
       openaiMicros: report.openaiMicros,
     });
+  });
+});
+
+describe("Hone+ growing film index", () => {
+  const halves = [5, 9];
+  const whole = manifest(false);
+  const upTo = (n: number) => ({ ...whole, parts: whole.parts.slice(0, n) });
+  const reading = (n: number, have?: number) => ({
+    state: "running",
+    downloads: n,
+    master: upTo(halves[n - 1] as number),
+    fetched: halves.slice(0, n),
+    ...(have !== undefined && { film: { have } }),
+  });
+  const stored = async (h: Harness) =>
+    (await film.get(`${ownPrefix(h)}master.json`))?.json();
+  const movies = (h: Harness, from = 0) =>
+    h.traffic
+      .slice(from)
+      .filter((r) => r.path.startsWith("/replay/"))
+      .map((r) => r.path);
+
+  // Takes the parts a restarted program is handed, and counts them.
+  function taking(h: Harness, count: number) {
+    const got: string[] = [];
+    for (let n = 0; n < count; n++)
+      h.host.responses.set(`/film/${n}`, () => {
+        got.push(`/film/${n}`);
+        return new Response(null, { status: 204 });
+      });
+    return got;
+  }
+  // The container is gone; a new one is started and told to run.
+  async function lose(h: Harness) {
+    h.container.running = false;
+    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    await h.step();
+    await evictDurableObject(h.stub);
+    await h.step();
+    await h.step();
+  }
+  async function firstHalf(h: Harness) {
+    await launch(h);
+    h.host.status = reading(1);
+    await h.step();
+    expect(await film.head(`${ownPrefix(h)}master.json`)).toBeNull();
+    await h.step();
+  }
+  async function hand(h: Harness, halfHours: number) {
+    const parts = halves[halfHours - 1] as number;
+    const got = taking(h, parts);
+    h.host.status = reading(halfHours, 0);
+    await h.step();
+    h.host.status = reading(halfHours, 4);
+    await h.step();
+    if (parts > 8) {
+      h.host.status = reading(halfHours, 8);
+      await h.step();
+    }
+    expect(got).toEqual(Array.from({ length: parts }, (_, n) => `/film/${n}`));
+  }
+  async function finishes(h: Harness) {
+    offerReplay(h, whole, complete());
+    for (let i = 0; i < 5 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete" });
+    expect(await (await film.get(`${ownPrefix(h)}index.json`))?.json()).toEqual(
+      whole,
+    );
+  }
+
+  it("grows by whole half hours and ends as the whole index", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    const partial = await stored(h);
+    expect(partial).toEqual({ ...upTo(5), more: true });
+    expect(validReplayManifest(partial)).toBe(false);
+    for (let n = 0; n < 5; n++)
+      expect(await film.head(`${ownPrefix(h)}${n}.mp4`)).not.toBeNull();
+    // The same report again copies nothing twice.
+    await h.step();
+    h.host.status = reading(2);
+    await h.step();
+    await h.step();
+    expect(await stored(h)).toEqual(whole);
+    expect(movies(h)).toEqual(whole.parts.map((_, n) => `/replay/${n}.mp4`));
+    await finishes(h);
+  });
+
+  it("begins again after the first half hour without recording it twice", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    const again = h.posts().at(-1);
+    expect(again.film).toEqual({ blocks: [{ offset: 0, seconds: 80 }] });
+    expect(again.livebarnEmail).toBe(runtime.HONE_LIVEBARN_EMAIL);
+    await hand(h, 1);
+    const before = h.traffic.length;
+    h.host.status = reading(2, 5);
+    await h.step();
+    expect(movies(h, before)).toEqual(
+      [5, 6, 7, 8].map((n) => `/replay/${n}.mp4`),
+    );
+    expect(await stored(h)).toEqual(whole);
+    await finishes(h);
+  });
+
+  it("begins again after the last half hour with no sign-in", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.host.status = reading(2);
+    await h.step();
+    await h.step();
+    await lose(h);
+    const again = h.posts().at(-1);
+    expect(again.film.blocks).toHaveLength(2);
+    expect(again).not.toHaveProperty("livebarnEmail");
+    await hand(h, 2);
+    await finishes(h);
+  });
+
+  it("drops a half hour that was only partly written", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    // Three parts of the second half hour are stored, the fourth is not.
+    h.host.responses.set(
+      "/replay/8.mp4",
+      () => new Response(null, { status: 503 }),
+    );
+    h.host.status = reading(2);
+    await h.step();
+    expect(await film.head(`${ownPrefix(h)}7.mp4`)).not.toBeNull();
+    await lose(h);
+    expect(await stored(h)).toEqual({ ...upTo(5), more: true });
+    expect(await replayKeys(ownPrefix(h))).toEqual([
+      "0.mp4",
+      "1.mp4",
+      "2.mp4",
+      "3.mp4",
+      "4.mp4",
+      "master.json",
+    ]);
+    expect(h.posts().at(-1).film.blocks).toHaveLength(1);
+  });
+
+  it("begins again once: a second lost container ends the job and leaves no film", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    h.container.running = false;
+    for (let i = 0; i < 3 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(await h.job()).toMatchObject({ state: "failed" });
+    expect(await replayKeys(ownPrefix(h))).toEqual([]);
+    expect(h.posts()).toHaveLength(2);
+  });
+
+  it("sends a part again when its answer was lost, and starts once for two tickets", async () => {
+    const h = await setup();
+    await Promise.all([h.start(), h.start()]);
+    await h.step();
+    await h.step();
+    h.host.status = reading(1);
+    await h.step();
+    await h.step();
+    await lose(h);
+    let tries = 0;
+    taking(h, 5);
+    h.host.responses.set("/film/0", () => {
+      if (!tries++) throw new Error("Lost");
+      return new Response(null, { status: 204 });
+    });
+    h.host.status = reading(1, 0);
+    await h.step();
+    await h.step();
+    expect(h.traffic.filter((r) => r.path === "/film/0")).toHaveLength(2);
+    expect(h.posts()).toHaveLength(2);
+  });
+
+  it("stops while film is handed over and leaves nothing behind", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    taking(h, 5);
+    h.host.status = reading(1, 0);
+    await h.step();
+    await disable();
+    h.host.status = reading(1, 4);
+    for (let i = 0; i < 3 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(await replayKeys(ownPrefix(h))).toEqual([]);
+    expect(h.traffic.filter((r) => r.path === "/film/4")).toHaveLength(0);
   });
 });

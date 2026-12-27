@@ -41,6 +41,10 @@ export type Transfer = ReplayStored & {
   ice?: Sighting[];
   iceConflicts?: number[];
   published?: true;
+  // A master that grows: for each whole half hour, the parts through its last,
+  // and the bytes of those once they are stored.
+  halves?: number[];
+  sizes?: number[];
 };
 export class DeliveryError extends Error {}
 // Only transport failures are retryable. Malformed processor output is terminal.
@@ -284,6 +288,152 @@ export function startTransfer(
   };
 }
 
+/** A master that a program reports half hour by half hour. Parts and half hours it reported before never change. */
+export function growTransfer(
+  job: Dispatch,
+  replay: ReplayManifest,
+  halves: number[],
+  current?: Transfer,
+): Transfer {
+  const all = startTransfer(job, { replay, clips: [] });
+  expectVideo(
+    all &&
+      Array.isArray(halves) &&
+      halves.length > 0 &&
+      halves.length <= job.quote.downloads &&
+      halves.at(-1) === all.parts &&
+      halves.every(
+        (end, i) => Number.isSafeInteger(end) && end > (halves[i - 1] ?? 0),
+      ),
+  );
+  if (!current) return { ...all, master: true, halves };
+  expectVideo(current.halves?.every((end, i) => halves[i] === end));
+  startTransfer(
+    job,
+    {
+      replay: { ...replay, parts: replay.parts.slice(0, current.parts) },
+      clips: [],
+    },
+    current,
+  );
+  Object.assign(current, { version: all.version, parts: all.parts, halves });
+  return current;
+}
+
+const masterPath = (job: Dispatch) =>
+  `${archivePrefix(job.guildId, job.teamId, job.id, true)}master.json`;
+/** The master as stored, whole or still growing. */
+async function storedMaster(
+  bucket: R2Bucket,
+  job: Dispatch,
+  parts: number,
+): Promise<ReplayManifest | undefined> {
+  const stored = await bucket.get(masterPath(job));
+  if (!stored) return;
+  const { more: _, ...index } = await stored.json<
+    ReplayManifest & { more?: true }
+  >();
+  if (!validReplayManifest(index) || index.parts.length < parts) return;
+  return { ...index, parts: index.parts.slice(0, parts) };
+}
+const growing = (index: ReplayManifest) =>
+  JSON.stringify({ ...masterIndex(index), more: true });
+
+/** Takes a master back to the last half hour that is stored whole. False when there is none. */
+export async function rewindMaster(
+  bucket: R2Bucket,
+  job: Dispatch,
+  transfer: Transfer,
+): Promise<boolean> {
+  const halves = transfer.halves?.filter((end) => end <= transfer.next) ?? [];
+  const end = halves.at(-1);
+  const bytes = transfer.sizes?.[halves.length - 1];
+  if (!end || bytes === undefined) return false;
+  if (end === transfer.parts) return true;
+  const index = await storedMaster(bucket, job, end);
+  const version =
+    index && startTransfer(job, { replay: index, clips: [] })?.version;
+  if (!index || !version) return false;
+  // The index first: it never names a part that is gone.
+  await bucket.put(
+    masterPath(job),
+    growing(index),
+    privateOptions("application/json"),
+  );
+  const prefix = archivePrefix(job.guildId, job.teamId, job.id, true);
+  await bucket.delete(
+    Array.from(
+      { length: transfer.parts - end },
+      (_, i) => `${prefix}${end + i}.mp4`,
+    ),
+  );
+  Object.assign(transfer, {
+    version,
+    parts: end,
+    next: end,
+    bytes,
+    halves,
+    sizes: transfer.sizes?.slice(0, halves.length),
+  });
+  return true;
+}
+
+/** Hands stored parts to a film program that begins again: at most four a call, from the first it lacks. */
+export async function sendFilm(
+  bucket: R2Bucket,
+  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  job: Dispatch,
+  halves: number[],
+  given: number,
+  have: number,
+) {
+  const index = await storedMaster(bucket, job, given);
+  expectVideo(index);
+  const prefix = archivePrefix(job.guildId, job.teamId, job.id, true);
+  for (let n = have; n < Math.min(given, have + 4); n++) {
+    const part = index.parts[n];
+    const half = halves.findIndex((end) => n < end);
+    const movie = await delivery(() => bucket.get(`${prefix}${n}.mp4`));
+    expectVideo(part && half >= 0 && movie);
+    const r = await delivery(() =>
+      fetch(`/film/${n}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-Length": String(movie.size),
+          "X-Hone-Block": String(half),
+          "X-Hone-At": part.start.toFixed(6),
+          "X-Hone-Seconds": part.seconds.toFixed(6),
+          ...(halves[half] === n + 1 && { "X-Hone-Last": "1" }),
+        },
+        body: movie.body,
+      }),
+    );
+    await r.body?.cancel();
+    if (r.status >= 500) throw new DeliveryError();
+    expectVideo(r.status === 204);
+  }
+}
+
+/** Where each half hour of the stored parts lies in the game. */
+export async function filmBlocks(
+  bucket: R2Bucket,
+  job: Dispatch,
+  halves: number[],
+) {
+  const index = await storedMaster(bucket, job, halves.at(-1) ?? 0);
+  expectVideo(index);
+  return halves.map((end, i) => {
+    const first = index.parts[halves[i - 1] ?? 0];
+    const last = index.parts[end - 1];
+    expectVideo(first && last);
+    return {
+      offset: first.start,
+      seconds: last.start + last.seconds - first.start,
+    };
+  });
+}
+
 async function file(
   fetch: (path: string) => Promise<Response>,
   name: string,
@@ -325,7 +475,10 @@ export async function transferParts(
   );
   if (saved) {
     expectVideo(job.level === "own" && saved.master === true);
-    startTransfer(job, { replay: masterIndex(index), clips: [] }, saved);
+    // A master still growing when the job ended holds the first parts only.
+    const first = masterIndex(index);
+    first.parts = first.parts.slice(0, saved.parts);
+    startTransfer(job, { replay: first, clips: [] }, saved);
   }
   if (transfer.published) return true;
   const collect =
@@ -334,6 +487,9 @@ export async function transferParts(
     transfer.parts,
     transfer.next + (saved?.published ? 12 : 4),
   );
+  // More half hours of a growing master are still to come.
+  const more =
+    !!transfer.halves && transfer.halves.length < job.quote.downloads;
   for (; transfer.next < stop; transfer.next++) {
     const part = transfer.next;
     const original = source?.[part] ?? part;
@@ -382,8 +538,23 @@ export async function transferParts(
     // part succeeds, including when the master already owns its movie.
     if (sightings?.length)
       transfer.sightings = appendSightings(transfer.sightings ?? [], sightings);
+    const half = transfer.halves?.indexOf(part + 1) ?? -1;
+    if (half >= 0) {
+      transfer.sizes ??= [];
+      transfer.sizes[half] = transfer.bytes;
+      // The index grows by whole half hours only. Its last form is written below.
+      if (more || part + 1 < transfer.parts)
+        await delivery(() =>
+          bucket.put(
+            `${prefix}master.json`,
+            growing({ ...index, parts: index.parts.slice(0, part + 1) }),
+            privateOptions("application/json"),
+          ),
+        );
+    }
   }
   if (transfer.next !== transfer.parts) return false;
+  if (more) return true;
   if (
     job.level === "own" &&
     job.kind !== "practice" &&
