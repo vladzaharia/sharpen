@@ -309,8 +309,8 @@ test("a question is counted, then answered, and paid once", async () => {
       { id: 7, step: "answer", micros: 1_500, text: '{"phase":"live"}' },
     ]);
     expect(sent).toHaveLength(2);
-    expect(askedFor(storage, 1_500)).toBe(true);
-    expect(askedFor(storage, 1_501)).toBe(false);
+    expect(askedFor(storage, { openaiMicros: 1_500 })).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 1_501 })).toBe(false);
     // A late second delivery is not sent.
     expect(await run(storage, [pack()])).toEqual([
       { id: 7, step: "answer", error: "unknown_debit" },
@@ -412,7 +412,7 @@ test.each([
         models.flatMap((model) => [model, model]),
       );
       expect(storage.kv.get("asks")).toMatchObject({ paid: 4_500, held: 0 });
-      expect(askedFor(storage, 4_500)).toBe(true);
+      expect(askedFor(storage, { openaiMicros: 4_500 })).toBe(true);
     });
   },
 );
@@ -485,7 +485,7 @@ test.each([
       expect(sent).toHaveLength(before + 1);
       expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
       // Unanswered counts as paid at its limit, so no lower bill is believed.
-      expect(askedFor(storage, 0)).toBe(!held);
+      expect(askedFor(storage, { openaiMicros: 0 })).toBe(!held);
       expect(askedMost(storage)).toBe(held);
     });
   },
@@ -683,7 +683,7 @@ test.each([
     expect(answers).toMatchObject([{ micros: 1_500 }]);
     expect(ms).toBeGreaterThanOrEqual(1_000);
     expect(ms).toBeLessThanOrEqual(2_000);
-    expect(askedFor(storage, 1_500)).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 1_500 })).toBe(true);
   });
 });
 
@@ -699,7 +699,7 @@ test.each(["count", "answer"] as const)(
       logged(step, 1, 2, 3, 4);
       expect(answers).toEqual([{ id: 7, step, error: "preflight_failed" }]);
       expect(sent).toHaveLength(before + 4);
-      expect(askedFor(storage, 0)).toBe(true);
+      expect(askedFor(storage, { openaiMicros: 0 })).toBe(true);
     });
   },
 );
@@ -742,6 +742,99 @@ test.each<[string, () => Response, number?]>([
   });
 });
 
+test.each([
+  ["a refused key", 401, {}, "key_refused", 23_000],
+  ["a forbidden key", 403, {}, "key_refused", 23_000],
+  ["no credit", 429, { code: "insufficient_quota" }, "credit_spent", 0],
+  ["an overload", 503, {}, "unknown_debit", 23_000],
+] as const)(
+  "%s has its own word for a film program that passes over",
+  async (_, status, why, error, held) => {
+    await inObject(async (storage) => {
+      openAsks(storage, true, true);
+      await run(storage, [pack({ step: "count" })]);
+      openai = () => Response.json({ error: why }, { status });
+      expect(await run(storage, [pack()])).toMatchObject([{ error }]);
+      if (status === 429) logged("answer", 1);
+      expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
+    });
+  },
+);
+
+test("each question can be asked once more, and not a third time", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage, true, true);
+    // Two clips.
+    for (const id of [1, 2, 3, 4])
+      expect(await run(storage, [pack({ id, step: "count" })])).toMatchObject([
+        { tokens: expect.any(Number) },
+      ]);
+    expect(await run(storage, [pack({ id: 5, step: "count" })])).toMatchObject([
+      { error: "insufficient_budget" },
+    ]);
+  });
+});
+
+test("a bill with an unconfirmed question is the ledger's or refused", async () => {
+  await inObject(async (storage) => {
+    const bill = (
+      openaiMicros: number,
+      micros: number,
+      heldMicros: number,
+    ) => ({
+      openaiMicros,
+      passedOver: {
+        plays: 1,
+        action: 0,
+        wide: 0,
+        lost: { action: 0, wide: 0, read: 1, check: 0 },
+        micros,
+        heldMicros,
+      },
+    });
+    const ledger = (paid: number, held: number, passesOver = true) => {
+      openAsks(storage, true, passesOver);
+      storage.kv.put("asks", {
+        ...Object(storage.kv.get("asks")),
+        paid,
+        own: paid,
+        held,
+        before: 0,
+      });
+    };
+    const exact = bill(24_500, 23_000, 23_000);
+    ledger(1_500, 23_000);
+    expect(askedFor(storage, { openaiMicros: 24_500 })).toBe(false);
+    expect(askedFor(storage, exact)).toBe(true);
+    expect(exact).toEqual(bill(24_500, 23_000, 23_000));
+    // A price that lands after the bill was read leaves it as it was.
+    storage.kv.put("asks", {
+      ...Object(storage.kv.get("asks")),
+      paid: 3_000,
+      held: 0,
+    });
+    expect(askedFor(storage, exact)).toBe(true);
+    expect(exact).toEqual(bill(24_500, 23_000, 23_000));
+    expect(askedFor(storage, bill(24_501, 23_000, 22_999))).toBe(false);
+    // The answer came after the film program had given it up.
+    ledger(3_000, 0);
+    expect(askedFor(storage, exact)).toBe(true);
+    expect(exact).toEqual(bill(3_000, 1_500, 0));
+    ledger(1_500, 23_000);
+    for (const wrong of [
+      bill(24_499, 23_000, 23_000),
+      bill(24_500, 23_000, 22_999),
+      bill(24_501, 23_000, 23_000),
+      bill(24_500, 22_999, 23_000),
+      bill(24_500, 24_501, 23_000),
+      bill(24_500.5, 23_000, 23_000),
+    ])
+      expect(askedFor(storage, wrong)).toBe(false);
+    ledger(1_500, 23_000, false);
+    expect(askedFor(storage, bill(24_500, 23_000, 23_000))).toBe(false);
+  });
+});
+
 test.each(["the job is cancelled", "the question's time ends"])(
   "when %s during a wait nothing is sent again",
   async (why) => {
@@ -770,7 +863,7 @@ test.each(["the job is cancelled", "the question's time ends"])(
       expect(answers).toEqual(
         cancelled ? [] : [{ id: 7, step: "answer", error: "preflight_failed" }],
       );
-      expect(askedFor(storage, 0)).toBe(true);
+      expect(askedFor(storage, { openaiMicros: 0 })).toBe(true);
     });
   },
 );
@@ -826,7 +919,7 @@ test("money given back is taken again only when it is still there", async () => 
     answer(Response.json(paid(askModel("read"))));
     expect(await other).toMatchObject([{ id: 2, micros: 1_500 }]);
     expect(sent).toHaveLength(4);
-    expect(askedFor(storage, 1_500)).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 1_500 })).toBe(true);
   });
 });
 
@@ -1231,11 +1324,11 @@ test("a film program that starts again is answered from what is kept", async () 
     ]);
     expect(sent).toHaveLength(2);
     expect(storage.kv.get("asks")).toMatchObject({ paid: 1_500, held: 0 });
-    expect(askedFor(storage, 1_500)).toBe(true);
-    expect(askedFor(storage, 1_501)).toBe(false);
+    expect(askedFor(storage, { openaiMicros: 1_500 })).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 1_501 })).toBe(false);
     // One that asks less than was paid for is confirmed too.
     openAsks(storage);
-    expect(askedFor(storage, 0)).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 0 })).toBe(true);
     expect(askedMost(storage)).toBe(1_500);
     clearAsks(storage);
     expect([...storage.kv.list()]).toEqual([]);
@@ -1257,8 +1350,8 @@ test("the same question twice at once is one request", async () => {
     expect(sent).toHaveLength(2);
     expect(storage.kv.get("asks")).toMatchObject({ paid: 1_500, held: 0 });
     // Both are on the program's bill.
-    expect(askedFor(storage, 3_000)).toBe(true);
-    expect(askedFor(storage, 3_001)).toBe(false);
+    expect(askedFor(storage, { openaiMicros: 3_000 })).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 3_001 })).toBe(false);
   });
 });
 
@@ -1327,7 +1420,7 @@ test("an answer under way when the program dies is kept, not handed to the next"
     ]);
     expect(sent).toHaveLength(2);
     expect(storage.kv.get("asks")).toMatchObject({ paid: 1_500, held: 0 });
-    expect(askedFor(storage, 1_500)).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 1_500 })).toBe(true);
   });
 });
 
@@ -1339,10 +1432,10 @@ test("a question lost with the program stays counted and holds up nothing", asyn
     openai = () => new Promise<Response>(() => {});
     void run(storage, [pack()]);
     await until(() => sent.length === 2);
-    expect(askedFor(storage, 0)).toBe(false);
+    expect(askedFor(storage, { openaiMicros: 0 })).toBe(false);
     openAsks(storage);
     openai = usual;
-    expect(askedFor(storage, 0)).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 0 })).toBe(true);
     expect(askedMost(storage)).toBe(23_000);
     // The same number for another question is that question's own.
     const other = (step: string) =>
@@ -1353,8 +1446,128 @@ test("a question lost with the program stays counted and holds up nothing", asyn
     ]);
     expect(sent).toHaveLength(4);
     expect(storage.kv.get("asks")).toMatchObject({ held: 23_000, paid: 1_500 });
-    expect(askedFor(storage, 1_500)).toBe(true);
-    expect(askedFor(storage, 1_501)).toBe(false);
+    expect(askedFor(storage, { openaiMicros: 1_500 })).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 1_501 })).toBe(false);
     expect(askedMost(storage)).toBe(24_500);
+  });
+});
+
+test("a failed question with the same words is sent and held a second time", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage, true, true);
+    const [count, answer] = both(1) as [Uint8Array, Uint8Array];
+    const [again, then] = both(2) as [Uint8Array, Uint8Array];
+    await run(storage, [count]);
+    const usual = openai;
+    openai = () => new Response(null, { status: 503 });
+    expect(await run(storage, [answer])).toMatchObject([
+      { error: "unknown_debit" },
+    ]);
+    // Its words are counted once.
+    await run(storage, [again]);
+    expect(await run(storage, [then])).toMatchObject([
+      { error: "unknown_debit" },
+    ]);
+    expect(sent).toHaveLength(3);
+    expect(storage.kv.get("asks")).toMatchObject({ paid: 0, held: 46_000 });
+    openai = usual;
+  });
+});
+
+test.each(["", "[]", "{"])(
+  "an answer that cannot be read is asked and paid a second time: %j",
+  async (words) => {
+    await inObject(async (storage) => {
+      openAsks(storage, true, true);
+      const [count, answer] = both(1) as [Uint8Array, Uint8Array];
+      const [again, then] = both(2) as [Uint8Array, Uint8Array];
+      await run(storage, [count]);
+      const usual = openai;
+      const content = [{ type: "output_text", text: words }];
+      const output = [{ type: "message", status: "completed", content }];
+      openai = () => Response.json({ ...paid(askModel("read")), output });
+      expect(await run(storage, [answer])).toMatchObject([{ text: words }]);
+      openai = usual;
+      await run(storage, [again]);
+      expect(await run(storage, [then])).toMatchObject([said]);
+      expect(sent).toHaveLength(3);
+      expect(storage.kv.get("asks")).toMatchObject({ paid: 3_000, held: 0 });
+    });
+  },
+);
+
+test("a price that comes late answers the same words, and is paid once", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage, true, true);
+    const [count, answer] = both(1) as [Uint8Array, Uint8Array];
+    const [again, then] = both(2) as [Uint8Array, Uint8Array];
+    await run(storage, [count]);
+    await run(storage, [again]);
+    let land = (_: Response) => {};
+    openai = () =>
+      new Promise<Response>((resolve) => {
+        land = resolve;
+      });
+    const { answers, container } = program([answer, then]);
+    const { signal } = new AbortController();
+    const done = answerAsks({ storage, quote, key, container, signal });
+    await until(() => sent.length === 2);
+    land(Response.json(paid(askModel("read"))));
+    await done;
+    expect(answers).toHaveLength(2);
+    expect(sent).toHaveLength(2);
+    // The film program gave the first one up: a hold there, and a price for the second.
+    const bill = {
+      openaiMicros: 24_500,
+      passedOver: {
+        plays: 0,
+        action: 0,
+        wide: 0,
+        lost: { action: 0, wide: 0, read: 1, check: 0 },
+        micros: 23_000,
+        heldMicros: 23_000,
+      },
+    };
+    expect(askedFor(storage, bill)).toBe(true);
+    expect(bill).toMatchObject({
+      openaiMicros: 1_500,
+      passedOver: { micros: 0, heldMicros: 0 },
+    });
+  });
+});
+
+test("a bill that passed over is its own film program's, whatever one before it left", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage, true, true);
+    storage.kv.put("asks", {
+      ...Object(storage.kv.get("asks")),
+      paid: 9_000,
+      held: 23_000,
+    });
+    openAsks(storage, true, true);
+    const [count, answer] = both(1) as [Uint8Array, Uint8Array];
+    await run(storage, [count]);
+    await run(storage, [answer]);
+    const bill = (openaiMicros: number, heldMicros: number) => ({
+      openaiMicros,
+      passedOver: {
+        plays: 1,
+        action: 0,
+        wide: 0,
+        lost: { action: 0, wide: 0, read: 1, check: 0 },
+        micros: heldMicros,
+        heldMicros,
+      },
+    });
+    // What the one before paid or held does not make up for a wrong bill.
+    expect(askedFor(storage, bill(1_499, 0))).toBe(false);
+    expect(askedFor(storage, bill(3_000, 0))).toBe(false);
+    // Nothing of its own is held: the lost one was refused in the end.
+    const mine = bill(24_500, 23_000);
+    expect(askedFor(storage, mine)).toBe(true);
+    expect(mine).toEqual(bill(1_500, 0));
+    // A new film program has no bill yet.
+    openAsks(storage, true, true);
+    expect(askedFor(storage, bill(0, 0))).toBe(true);
   });
 });

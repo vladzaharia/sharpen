@@ -81,7 +81,7 @@ class Desk:
                 self.lock.notify_all()
 
 
-class Together(unittest.TestCase):
+class Plays(unittest.TestCase):
     def setUp(self) -> None:
         self.video = fixture(self)
         self.stopped = threading.Event()
@@ -123,6 +123,8 @@ class Together(unittest.TestCase):
         self.assertEqual((caught.exception.code, caught.exception.uncertain), (code, uncertain))
         return caught.exception
 
+
+class Together(Plays):
     def six_out(self, desk: Desk, step: str = "answer") -> None:
         desk.until(lambda: sum(me[1:] == ("read", step) for me in desk.log) >= TOGETHER)
 

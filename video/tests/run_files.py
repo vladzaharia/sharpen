@@ -1,5 +1,6 @@
 """Every test file in its own process, as many at once as the runner has processors.
 
+Named files run alone, started in the order given. With no names, every file runs.
 A passing file says one line. A failing one says everything.
 """
 
@@ -30,7 +31,7 @@ def run(name: str) -> tuple[str, int, float, str]:
 
 
 def main() -> int:
-    names = sorted(path.name for path in TESTS.glob("test_*.py"))
+    names = sys.argv[1:] or sorted(path.name for path in TESTS.glob("test_*.py"))
     tests = 0
     failed = []
     with ThreadPoolExecutor(AT_ONCE) as pool:

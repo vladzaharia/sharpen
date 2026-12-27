@@ -11,6 +11,7 @@ import type { FilmProfile } from "./film-limits";
 import { highlightNames } from "./replay-highlights";
 import { shirtColors } from "./replay-print";
 import definitions from "./topics.json" with { type: "json" };
+import type { PassedOver } from "./video-api";
 
 const endpoint = "https://api.openai.com/v1/responses";
 const luna = "gpt-6-luna";
@@ -83,6 +84,8 @@ type Ledger = {
   start?: number;
   /** Asked twice by one film program: on its bill again, but not paid again. */
   again?: number;
+  /** The part of `paid` that is on this film program's bill. */
+  own?: number;
   /** The part of `held` left by film programs before this one. */
   before?: number;
   asked: Record<Question, number>;
@@ -93,7 +96,12 @@ type Ledger = {
   /** The film program asks the cheaper reader first. One from before asks the
    * dearer one as `read`, and its job ends as it began. */
   cheapFirst?: boolean;
+  /** The film program asks a failed question once more, and goes on without it. */
+  passesOver?: boolean;
+  /** The film program's bill, and what it became here when it was first read. */
+  bill?: { said: Bill; is: Bill };
 };
+type Bill = [openaiMicros: number, micros: number, heldMicros: number];
 type Allowance = Pick<
   BudgetQuote,
   "openaiMicros" | "clips" | "screenWindows" | "profile"
@@ -430,6 +438,14 @@ export function askText(value: Record<string, unknown>) {
     : "";
 }
 
+function readable(text: string) {
+  try {
+    return record(JSON.parse(text));
+  } catch {
+    return false;
+  }
+}
+
 export function validKey(key: unknown): key is string {
   return typeof key === "string" && /^[\x21-\x7e]{1,4096}$/.test(key);
 }
@@ -451,15 +467,21 @@ function drop({ kv }: Storage, prefix: string) {
  * program numbers its questions from the beginning. What is still held stays
  * counted as spent, and no longer keeps this program's bill from being believed:
  * an answer under way turns it into what was paid, a lost one never does. */
-export function openAsks(storage: Storage, cheapFirst = true) {
+export function openAsks(
+  storage: Storage,
+  cheapFirst = true,
+  passesOver = false,
+) {
   const before = storage.kv.get<Ledger>("asks");
   drop(storage, "ask:");
   storage.kv.put<Ledger>("asks", {
     start: (before?.start ?? 0) + 1,
     cheapFirst,
+    passesOver,
     asked: { action: 0, wide: 0, read: 0, check: 0 },
     bytes: 0,
     paid: before?.paid ?? 0,
+    own: 0,
     held: before?.held ?? 0,
     before: before?.held ?? 0,
   });
@@ -478,14 +500,56 @@ export function askedMost({ kv }: Storage) {
 }
 
 /** Whether the film program's bill is no more than what was paid here. One that
- * started again may not ask all of it again. */
-export function askedFor({ kv }: Storage, openaiMicros: number) {
+ * started again may not ask all of it again. With questions that were passed over
+ * it is what this film program was told, and no less: an answer that came too late
+ * for it is a hold there and has its price here. The bill then takes what is
+ * written here, which is never more. Read again, it stays the same, whatever price
+ * has come since. */
+export function askedFor(
+  { kv }: Storage,
+  bill: { openaiMicros: number; passedOver?: PassedOver },
+) {
   const ledger = kv.get<Ledger>("asks");
-  return (
-    !ledger ||
-    (ledger.held === (ledger.before ?? 0) &&
-      openaiMicros <= ledger.paid + (ledger.again ?? 0))
-  );
+  const { openaiMicros, passedOver } = bill;
+  if (!passedOver)
+    return (
+      !ledger ||
+      (ledger.held === (ledger.before ?? 0) &&
+        openaiMicros <= ledger.paid + (ledger.again ?? 0))
+    );
+  const { micros, heldMicros } = passedOver;
+  if (
+    !ledger?.passesOver ||
+    !whole(openaiMicros, Number.MAX_SAFE_INTEGER) ||
+    !whole(micros, openaiMicros) ||
+    !whole(heldMicros, micros)
+  )
+    return false;
+  const said: Bill = [openaiMicros, micros, heldMicros];
+  const first = ledger.bill;
+  if (first) {
+    if (said.some((n, i) => n !== first.said[i])) return false;
+    [bill.openaiMicros, passedOver.micros, passedOver.heldMicros] = first.is;
+    return true;
+  }
+  const own = ledger.own ?? ledger.paid;
+  const held = ledger.held - (ledger.before ?? 0);
+  if (
+    held > heldMicros ||
+    openaiMicros < own + held ||
+    openaiMicros - heldMicros > own + (ledger.again ?? 0)
+  )
+    return false;
+  // No more than its holds: an answer it has twice is on its bill twice.
+  const less = Math.min(openaiMicros - own, heldMicros) - held;
+  bill.openaiMicros -= less;
+  passedOver.micros -= less;
+  passedOver.heldMicros = held;
+  kv.put<Ledger>("asks", {
+    ...ledger,
+    bill: { said, is: [bill.openaiMicros, passedOver.micros, held] },
+  });
+  return true;
 }
 
 /** Whose model and limit: from a film program of before, `read` is the check. */
@@ -531,17 +595,17 @@ const waitOut = (ms: number, signal: AbortSignal) =>
     });
   });
 
-/** How long to wait after OpenAI's "too many requests": what it says, from 1 to
- * 20 s, and not the same for all that were refused together. Nothing when the
- * account has no money left, which no waiting changes. */
-function waitAfter({ headers }: Response, value: unknown, waits: number) {
+/** Whether the account has no money left, which no waiting changes. */
+function creditSpent(value: unknown) {
   const { type, code } =
     (record(value) && record(value.error) && value.error) || {};
-  if (
-    headers.get("x-should-retry") === "false" ||
-    /quota|billing|balance|spend|usage/.test(`${type} ${code}`)
-  )
-    return;
+  return /quota|billing|balance|spend|usage/.test(`${type} ${code}`);
+}
+
+/** How long to wait after OpenAI's "too many requests": what it says, from 1 to
+ * 20 s, and not the same for all that were refused together. */
+function waitAfter({ headers }: Response, value: unknown, waits: number) {
+  if (headers.get("x-should-retry") === "false" || creditSpent(value)) return;
   const after = headers.get("Retry-After") ?? "";
   const said = [
     Number(headers.get("Retry-After-Ms")),
@@ -596,10 +660,11 @@ async function reply(
     question === "read" || question === "check" ? quote.clips : batches;
   const role = askRole(ledger, question);
   const limit = askLimit(role, quote.profile);
-  const allBytes = 2 * (batches + quote.clips) * averageBytes;
+  const tries = ledger.passesOver ? 2 : 1;
+  const allBytes = tries * 2 * (batches + quote.clips) * averageBytes;
   const kept = kv.get<Kept>(name);
   if (
-    (counting && ledger.asked[question] >= most) ||
+    (counting && ledger.asked[question] >= tries * most) ||
     (!kept &&
       (ledger.bytes + ask.bytes > allBytes ||
         ledger.paid + ledger.held + limit > quote.openaiMicros))
@@ -612,10 +677,9 @@ async function reply(
       return save("counted", { tokens: kept.tokens });
     }
     const { micros, text } = kept;
-    if (kept.start === start) {
-      ledger.again = (ledger.again ?? 0) + micros;
-      kv.put("asks", ledger);
-    }
+    if (kept.start === start) ledger.again = (ledger.again ?? 0) + micros;
+    else ledger.own = (ledger.own ?? ledger.paid) + micros;
+    kv.put("asks", ledger);
     kv.put<Kept>(name, { micros, text, start });
     return save("done", { micros, text });
   }
@@ -635,6 +699,7 @@ async function reply(
     if (!now) return;
     now.held += held;
     if (now.start !== start) now.before = (now.before ?? 0) + held;
+    else now.own = (now.own ?? now.paid) + micros;
     now.paid += micros;
     kv.put("asks", now);
   };
@@ -644,6 +709,8 @@ async function reply(
   };
   let value: unknown;
   let holding = !counting;
+  // What no other question would get past either: the film program ends the review.
+  let end: string | undefined;
   try {
     for (let waits = 0; ; waits++) {
       const response = await fetch(
@@ -663,6 +730,8 @@ async function reply(
         value = await json(response);
         break;
       }
+      if (response.status === 401 || response.status === 403)
+        end = "key_refused";
       if (response.status !== 429) throw new Error();
       console.log(
         JSON.stringify({ event: "openai_refused", step, try: waits + 1 }),
@@ -674,6 +743,7 @@ async function reply(
         save("refused");
       }
       const why = await json(response).catch(() => null);
+      if (creditSpent(why)) end = "credit_spent";
       const wait = waitAfter(response, why, waits);
       if (!wait || waits === 3) throw new Error();
       await waitOut(wait, until);
@@ -688,7 +758,9 @@ async function reply(
     }
   } catch {
     return save("done", {
-      error: holding ? "unknown_debit" : "preflight_failed",
+      error:
+        (ledger.passesOver && end) ||
+        (holding ? "unknown_debit" : "preflight_failed"),
     });
   }
   if (counting) {
@@ -700,7 +772,9 @@ async function reply(
   if (typeof micros === "string") return save("done", { error: micros });
   book(-limit, micros);
   const text = askText(value as Record<string, unknown>);
-  keep({ micros, text, start });
+  // Words that cannot be read may be better the second time.
+  if (text === null || !ledger.passesOver || readable(text))
+    keep({ micros, text, start });
   return save("done", { micros, text });
 }
 
@@ -750,7 +824,9 @@ export async function answerAsks(work: Work) {
     const first = out.get(name);
     const answer = (async () => {
       const got = await first?.reply.catch(() => undefined);
+      // One that passes over asks again on purpose, with a hold of its own.
       const lost =
+        !kv.get<Ledger>("asks")?.passesOver &&
         first?.start === mine.start &&
         !!got &&
         "error" in got &&

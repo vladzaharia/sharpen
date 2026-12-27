@@ -21,6 +21,7 @@ from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope, topics
 from reviewer.evidence import batch_scope
 from reviewer.frames import eligible
+from reviewer.passes import Passes
 from reviewer.providers import Ask, unasked
 from vision import chip, numbers, pace, times
 from vision.joins import End
@@ -496,6 +497,8 @@ def _run(
     offered = candidates[:limit]
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
     options["keepAnswers"] = True
+    if usage.passes.on:
+        options["passes"] = usage.passes
     if receipt is not None:
         offered = review_order(offered)
         options["measureReview"] = True
@@ -644,6 +647,7 @@ def _run(
         **archive.record,
         **({"stills": pictured} if pictured else {}),
         **kept,
+        **usage.passes.receipt(),
         **usage.counters(),
     }
 
@@ -656,7 +660,7 @@ def execute(
     halves: Halves | None = None,
 ) -> Record:
     halves = halves or Halves()
-    usage = Usage()
+    usage = Usage(passes=Passes(on="passOver" in job))
     archive = OwnArchive(root / "out" / "replay")
     weights.forget()
     numbers.forget()
@@ -707,6 +711,7 @@ def execute(
         "committed": usage.committed,
         **({"replay": archive.index} if archive.index else {}),
         **(archive.record if archive.index else {}),
-        "uncertain": usage.uncertain,
+        # A question that nobody confirmed keeps its hold, whatever ended the job.
+        "uncertain": usage.uncertain or usage.passes.held > 0,
         **usage.counters(),
     }

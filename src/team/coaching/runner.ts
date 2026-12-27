@@ -101,7 +101,12 @@ import {
   replayStillBytes,
   validStills,
 } from "./stills";
-import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
+import type {
+  Coverage,
+  PassedOver,
+  ReviewedClip,
+  ScreenReceipt,
+} from "./video-api";
 import { type Handover, handover, handWeights, liveWeights } from "./weights";
 
 type Debits = {
@@ -115,6 +120,7 @@ type Complete = Debits & {
   screening?: ScreenReceipt;
   reviewed: number;
   offered?: number;
+  passedOver?: PassedOver;
   crossChecks?: number;
   verificationMicros?: number;
   clips: ReviewedClip[];
@@ -138,6 +144,7 @@ type Status =
       asks?: number;
       fetch?: number;
       cheapFirst?: boolean;
+      passOver?: boolean;
     }
   | {
       state: "running";
@@ -1255,8 +1262,9 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
             } else {
               // It stands by and is told to read, or was lost and begins again.
               run.launched = true;
-              // An image that can stand by asks the cheaper reader first.
-              openAsks(storage);
+              // An image that can stand by asks the cheaper reader first, and
+              // was told to pass over.
+              openAsks(storage, true, true);
             }
             storage.kv.put("run", run);
           },
@@ -1528,14 +1536,19 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         (film?.length ?? 0) < job.quote.downloads;
       if (stands) run.stands = true;
       run.launched = true;
+      const passOver = result.passOver === true;
       // A job stopped meanwhile keeps its ledger cleared.
       this.open();
-      openAsks(this.ctx.storage, result.cheapFirst === true);
+      openAsks(this.ctx.storage, result.cheapFirst === true, passOver);
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, ...(stands && { fetch: true }) }),
+        body: JSON.stringify({
+          ...body,
+          ...(stands && { fetch: true }),
+          ...(passOver && { passOver }),
+        }),
       });
       if (accepted.status !== 202) return this.fail(run, unconfirmed);
       if (!stands) this.answer(job, fetch, run.away ?? 0);
@@ -1630,7 +1643,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     // Whatever failed there, the container reads the film as it always does.
     if (
       (run.away && result.state === "failed") ||
-      (certain && !askedFor(this.ctx.storage, result.openaiMicros))
+      (certain && !askedFor(this.ctx.storage, result))
     )
       return this.fail(run, unconfirmed);
     // What is finished is not lost to the job's own time. Once only, so that a
@@ -1797,6 +1810,9 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           ...(result.offered === undefined
             ? []
             : [{ offered: result.offered }]),
+          ...(result.passedOver === undefined
+            ? []
+            : [{ passedOver: result.passedOver }]),
           ...(result.crossChecks === undefined
             ? []
             : [{ crossChecks: result.crossChecks }]),
@@ -2053,6 +2069,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         }),
         reviewed: result.reviewed,
         ...(result.offered !== undefined && { offered: result.offered }),
+        ...(result.passedOver && { passedOver: result.passedOver }),
         ...(result.verificationMicros !== undefined && {
           verificationMicros: result.verificationMicros,
         }),

@@ -49,12 +49,14 @@ class Server(ThreadingHTTPServer):
         # Signal support for a single OpenAI allowance before any film is staged.
         # cheapFirst: the reader of every clip is asked with the checks, so an
         # app from before, which does not know the word, keeps its own order.
+        # passOver: a job may ask for a review that outlasts a failed question.
         self.status: Record = {
             "state": "empty",
             "protocol": 3,
             "asks": 1,
             "fetch": 1,
             "cheapFirst": True,
+            "passOver": True,
         }
         # In every answer: another one means that this program began anew and holds nothing.
         self.program = secrets.token_hex(8)

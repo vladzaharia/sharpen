@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import replace
 from threading import Event
 from time import monotonic
 
 from vision.screen import MAX_SIZE
 
-from .contract import Record, ReviewError, integer
+from .contract import PassedOver, Record, ReviewError, integer
 from .frames import _jpeg
+from .passes import PAUSE, Passes
 from .providers import Ask, Paid, Question, Step, said
 
 MAX_IMAGES = 32
@@ -32,8 +34,9 @@ def limits(profile: object) -> tuple[int, int]:
 class ScreenGate:
     """Shared by sibling pairs. An in-flight generation still needs a receipt."""
 
-    def __init__(self, until: float | None):
+    def __init__(self, until: float | None, passes: Passes | None = None):
         self.until = until
+        self.passes = passes or Passes()
         self.stopped = Event()
 
     def check(self, needed: int) -> None:
@@ -41,6 +44,30 @@ class ScreenGate:
             raise ReviewError("cancelled")
         if self.until is not None and monotonic() + needed > self.until:
             raise ReviewError("timeout")
+
+    def pause(self) -> None:
+        self.check(PAUSE + PAIR_SECONDS)
+        self.stopped.wait(PAUSE)
+        self.check(PAIR_SECONDS)
+
+
+def _view(question: Question, most: int, ask: Ask, gate: ScreenGate) -> Paid:
+    """One view by itself. One that fails twice has no vote, and the other view decides."""
+
+    def attempt() -> Paid:
+        asked = replace(question, number=0)
+        ask(asked, "count", gate.until)
+        gate.check(70)
+        return ask(asked, "answer", gate.until)
+
+    try:
+        return gate.passes.put(question.name, most, attempt, gate.pause)[0]
+    except PassedOver:
+        gate.passes.skip(question.name)
+        return Paid()
+    except Exception:
+        gate.stopped.set()
+        raise
 
 
 def _picture(image: bytes) -> bytes:
@@ -90,7 +117,9 @@ def screening_pair(
     gate: ScreenGate | None = None,
     action: list[bytes] | None = None,
 ) -> tuple[Record | None, Record | None, int, int]:
-    """Count both inputs before either generation. Return untrusted objects and actual µUSD."""
+    """Count both inputs before either generation. Return untrusted objects and actual µUSD.
+
+    With passes on, each input is counted before its own, and may be asked once more."""
     if (
         not isinstance(options, dict)
         or not integer(options.get("openaiMicros"), 100_000_000)
@@ -118,23 +147,29 @@ def screening_pair(
                 gate.stopped.set()
             raise
 
+    apart = gate if gate and gate.passes.on else None
     with ThreadPoolExecutor(max_workers=2) as pool:
-        try:
-            a = pool.submit(send, first, "count")
-            b = pool.submit(send, second, "count")
-        except RuntimeError:
+        if not apart:
+            try:
+                a = pool.submit(send, first, "count")
+                b = pool.submit(send, second, "count")
+            except RuntimeError:
+                if gate:
+                    gate.stopped.set()
+                raise ReviewError("preflight_failed") from None
+            a.result()
+            b.result()
             if gate:
-                gate.stopped.set()
-            raise ReviewError("preflight_failed") from None
-        a.result()
-        b.result()
-        if gate:
-            # Token preflights are free. Recheck the absolute deadline and
-            # all siblings before committing either half of the paid pair.
-            gate.check(70)
+                # Token preflights are free. Recheck the absolute deadline and
+                # all siblings before committing either half of the paid pair.
+                gate.check(70)
         try:
-            paid.append(pool.submit(send, first, "answer"))
-            paid.append(pool.submit(send, second, "answer"))
+            for question, most in zip((first, second), limits(profile), strict=True):
+                paid.append(
+                    pool.submit(_view, question, most, ask, apart)
+                    if apart
+                    else pool.submit(send, question, "answer")
+                )
         except RuntimeError:
             if gate:
                 gate.stopped.set()

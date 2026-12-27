@@ -94,6 +94,11 @@ export function inputs(files, read) {
       ...film,
       "cloudflare.config.ts",
       "scripts/ci/film-image.sh",
+      // What deals the test files to the runners.
+      "scripts/ci/film-files.mjs",
+      "scripts/ci/film-seconds.json",
+      "scripts/ci/deal.mjs",
+      "scripts/ci/seconds.json",
       "src/team/coaching/topics.json",
       // Mounted for the film tests, which the image does not hold.
       ...files.filter((file) =>
