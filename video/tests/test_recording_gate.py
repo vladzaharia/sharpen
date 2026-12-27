@@ -89,7 +89,9 @@ class RecordingGateTests(Offline):
                 "clips": [],
             }
 
-        def review(clips: list[Record], root: Path, options: Record) -> Record:
+        def review(
+            clips: list[Record], root: Path, options: Record, **_: object
+        ) -> Record:
             statuses.append(api.status())
             return {"reviewed": 0, "clips": [], "openaiMicros": 0, "verificationMicros": 0}
 

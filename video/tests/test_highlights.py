@@ -6,12 +6,13 @@ import base64
 import unittest
 from copy import deepcopy
 
+from app import SOL, TERRA, through
 from reviewer import review
 from reviewer.contract import Record, settings, topics
 from reviewer.evidence import tracks
 from reviewer.frames import frames
-from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, packet
-from reviewer.providers import OPENAI_LIMIT, SOL, TERRA, VERIFICATION_LIMIT
+from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, _schema, packet
+from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT
 from test_anonymous_anchors import shirt
 from test_control import calls, fixture
 from test_reviewer import CHECK_MICROS, PAIR_LIMIT, PAIR_MICROS, PRIMARY_MICROS, read, vote
@@ -221,7 +222,7 @@ class Highlights(unittest.TestCase):
         v.counts[TERRA]["input_tokens"] = 2341
         v.responses[TERRA]["usage"] = {"input_tokens": 2341, "output_tokens": 240}
         options = dict(v.options, maxClips=4, openaiMicros=4 * PAIR_LIMIT)
-        result = review(clips, v.root, options, transport=v.send)
+        result = review(clips, v.root, options, ask=through(v.send))
         self.assertEqual(result["highlights"], [self.expected, dict(self.expected, id="next")])
         self.assertEqual(result["reviewed"], 2)
         v.assert_passes(SOL, TERRA, SOL, TERRA)
@@ -350,9 +351,9 @@ class Highlights(unittest.TestCase):
         )
         v.assert_passes(SOL, TERRA)
         for _, _, body in v.calls:
-            self.assertEqual(body["text"]["format"]["schema"], q.schema)
-        self.assertIn("event", q.schema["required"])
-        annotation = q.schema["properties"]["event"]
+            self.assertEqual(body["text"]["format"]["schema"], _schema(q.form))
+        self.assertIn("event", _schema(q.form)["required"])
+        annotation = _schema(q.form)["properties"]["event"]
         self.assertFalse(annotation["additionalProperties"])
         self.assertEqual(set(annotation["required"]), {"kind", "frames", "confidence"})
         self.assertEqual(set(annotation["properties"]["kind"]["enum"]), {"none", *KINDS})

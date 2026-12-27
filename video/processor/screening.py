@@ -9,6 +9,7 @@ from pathlib import Path
 from time import monotonic
 
 from reviewer.contract import Record, ReviewError, integer
+from reviewer.providers import Ask
 from reviewer.routing import route
 from reviewer.screen_providers import PAIR_SECONDS, ScreenGate, limits
 from vision import times
@@ -102,7 +103,9 @@ class Screening:
         usage: Usage,
         provider: int | None,
         ready: Callable[[], float | None],
+        ask: Ask,
     ):
+        self.ask = ask
         self.job = job
         self.usage = usage
         self.ready = ready
@@ -152,7 +155,6 @@ class Screening:
         profile = self.job.get("profile", "focused")
         action_limit, wide_limit = limits(profile)
         options = {
-            "openaiKey": self.job["openaiKey"],
             "profile": profile,
             "openaiMicros": action_limit + wide_limit,
         }
@@ -160,7 +162,7 @@ class Screening:
 
         def send(batch: tuple[Window, ...]) -> tuple[dict[int, ScreenHint], int, int]:
             try:
-                return route(batch, options, gate=gate)
+                return route(batch, options, ask=self.ask, gate=gate)
             except Exception:
                 gate.stopped.set()
                 raise

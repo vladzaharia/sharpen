@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+from app import asking
 from processor import evidence
 from reviewer import review
 from reviewer.contract import REGISTRY, Record
@@ -70,7 +70,7 @@ class ReviewTests(Offline):
                 )
             return reply
 
-        self.review.side_effect = partial(review, transport=split)
+        self.review.side_effect = asking(review, split)
         with self.service() as api:
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             self.assertEqual(api.run(request()), 202)
