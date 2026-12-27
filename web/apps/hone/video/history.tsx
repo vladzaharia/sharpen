@@ -78,7 +78,7 @@ function Summary({ job }: { job: VideoJob }) {
   return (
     <>
       <span className="hv-job-info">
-        <span>{stamp(job.startsAt, Date.now() / 1000)} PT</span>
+        <span>{stamp(job.startsAt, Date.now() / 1000)}</span>
         <span>{job.goalieCamera ? "Behind the net" : levels[job.level]}</span>
       </span>
       {job.replayOnly && <span>Replay only</span>}
@@ -204,10 +204,7 @@ export function History({ desk }: { desk: Desk }) {
       <section className="hv-stack hv-past">
         <h2>Analysis history</h2>
         {jobs.length ? (
-          <RowList
-            label="Analysis history"
-            cells={{ action: true, badge: true }}
-          >
+          <RowList label="Analysis history" cells={{ action: true }}>
             {jobs.map((j) => (
               <ListRow
                 key={j.id}
@@ -216,23 +213,24 @@ export function History({ desk }: { desk: Desk }) {
                 open={open(j)}
                 className="hv-job"
                 meta={<Summary job={j} />}
-                badge={
-                  j.state === "complete" &&
-                  !j.partial &&
-                  (j.coverage?.screening || j.additionalReviews !== undefined)
-                    ? undefined
-                    : outcome(j, <Relay />)
-                }
                 action={
-                  j.state === "complete" || j.replayOnly
-                    ? button(
+                  <>
+                    {(j.state !== "complete" ||
+                      j.partial ||
+                      !(
+                        j.coverage?.screening ||
+                        j.additionalReviews !== undefined
+                      )) &&
+                      outcome(j, <Relay />)}
+                    {(j.state === "complete" || j.replayOnly) &&
+                      button(
                         j.id,
                         [j.title, stamp(j.startsAt, Date.now() / 1000)].join(
                           " · ",
                         ),
                         j.replayOnly,
-                      )
-                    : undefined
+                      )}
+                  </>
                 }
               />
             ))}

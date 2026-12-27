@@ -102,7 +102,7 @@
   }
   :is(.hone-video, .hv-form, .hv-side) .hv-job .list-row__meta {
     display: grid;
-    gap: var(--space-xs);
+    gap: 0;
   }
   :is(.hone-video, .hv-form, .hv-side) .hv-job-info {
     display: flex;
@@ -111,9 +111,6 @@
   }
   :is(.hone-video, .hv-form, .hv-side) .hv-history .list-rows {
     margin-inline: calc(-1 * var(--space-sm));
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-history .list-row__end {
-    justify-content: space-between;
   }
   :is(.hone-video, .hv-form, .hv-side) .hv-history .list-row__action {
     margin-inline-start: auto;

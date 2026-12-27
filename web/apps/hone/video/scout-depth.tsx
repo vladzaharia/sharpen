@@ -1,8 +1,9 @@
 import { useId, useState } from "react";
-import { Button, Empty, SelectField } from "../../../../packages/ui/src";
+import { Button, Crest, Empty, SelectField } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { creditRate } from "../../../../src/credits/catalog";
 import { filmPlans } from "../../../../src/team/coaching/film-limits";
+import { clubCrest } from "../../../brand/crest";
 import { plural } from "../../../team/format";
 import type { Desk } from "./api";
 import { available } from "./model";
@@ -105,10 +106,17 @@ export function SavedReports({
       </div>
       {report && (
         <div className="hv-go">
-          <p className="hone-scout__count">
-            {plural(report.played, "game")} ·{" "}
-            {plural(report.findings.length, "finding")}
-          </p>
+          <div className="hone-scout__saved">
+            <Crest
+              team={clubCrest({ name: report.name })}
+              size={96}
+              decorative
+            />
+            <p>
+              {plural(report.played, "game")} ·{" "}
+              {plural(report.findings.length, "finding")}
+            </p>
+          </div>
           <Button
             variant="primary"
             size="big"

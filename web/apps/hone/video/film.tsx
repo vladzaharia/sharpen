@@ -247,7 +247,7 @@ export function BarnTask({
   return (
     <Task
       title="LiveBarn"
-      paint="plus"
+      paint="black"
       sign={<PlusMark />}
       busy={busy}
       unsaved={changed}

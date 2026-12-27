@@ -18,7 +18,6 @@ import {
   Segmented,
   SelectField,
 } from "../../../../packages/ui/src";
-import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { Sweater } from "../../../../packages/ui/src/sweater";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
@@ -53,12 +52,6 @@ export const known = (p: Player, session: boolean) =>
   !!p.role &&
   /^\d{1,2}$/.test(p.number) &&
   (!session || !!p.color);
-/** The dark field of a team, from the jersey it wears at home. */
-export const fieldOf = (ours?: JerseyColors): Paint =>
-  ours && dyed(ours.home.primary)
-    ? { team: ours.home.primary, deep: true }
-    : "steel";
-
 const dye = (color: string) => ({ "--kt-dye": color }) as CSSProperties;
 
 function Color({
@@ -93,9 +86,8 @@ function Color({
           required
           maxLength={7}
           pattern="#[a-fA-F0-9]{6}"
-          placeholder="#RRGGBB"
           value={value}
-          data-invalid="Choose a color or enter six hex digits."
+          data-invalid="Choose a color"
           onChange={(e) => {
             const v = e.currentTarget.value.trim();
             set(v && !v.startsWith("#") ? `#${v}` : v);
@@ -131,14 +123,12 @@ function KitTask({
   side,
   name,
   kit,
-  paint,
   onSave,
   onClose,
 }: {
   side: Side;
   name: string;
   kit: Kit;
-  paint: Paint;
   onSave: (kit: Kit) => void;
   onClose: () => void;
 }) {
@@ -150,7 +140,7 @@ function KitTask({
   return (
     <Task
       title={name ? `${label}, ${name}` : label}
-      paint={paint}
+      paint="black"
       unsaved={changed}
       onClose={onClose}
       footer={
@@ -322,7 +312,6 @@ export function Uniforms({
           side={open}
           name={nameOf(open)}
           kit={d.colors[open]}
-          paint={fieldOf(ours)}
           onSave={(kit) =>
             edit({
               colors: { ...d.colors, [open]: kit },
@@ -526,6 +515,7 @@ export function PlayerLinks({
   game,
   open: asked,
   onOpen,
+  main,
 }: {
   roster: PracticePerson[];
   draft: Draft;
@@ -534,6 +524,8 @@ export function PlayerLinks({
   /** The player who is open, where the page opens one too. */
   open?: number;
   onOpen?: (place?: number) => void;
+  /** The one button of the job. What else can be done stands under it. */
+  main?: ReactNode;
 }) {
   const [own, setOwn] = useState<number>();
   const open = onOpen ? asked : own;
@@ -587,7 +579,10 @@ export function PlayerLinks({
           })}
         </ul>
       ) : (
-        <p className="kt-none">No numbers</p>
+        <div className="kt-none">
+          <Sweater number="" colors={colors} />
+          <p>No numbers</p>
+        </div>
       )}
       {d.players.length > 0 && (
         <Checkbox
@@ -604,6 +599,7 @@ export function PlayerLinks({
           onCheckedChange={(playersConfirmed) => edit({ playersConfirmed })}
         />
       )}
+      {main}
       <Actions>
         <Action
           sign={<UserPlus />}

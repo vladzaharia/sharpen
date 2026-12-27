@@ -135,7 +135,7 @@ function Workspace({
     !wide && rest
       ? {
           id: "history",
-          paint: "steel",
+          paint: "black",
           shut: { sign: <HistoryIcon />, name: "Analysis history", fact },
           children: rest,
         }
@@ -233,9 +233,9 @@ function Waiting({
       blocks={[
         {
           id: "film",
-          paint: out ? "steel" : "plus",
+          paint: "black",
           shut: { sign: <Film />, name: "Game film" },
-          opened: { sign: <PlusMark tag />, name: "Game film" },
+          opened: { sign: <PlusMark />, name: "Game film" },
           children: (
             <>
               <Table form={error ? "torn" : closed ? undefined : "ghost"} />
@@ -282,7 +282,7 @@ function Waiting({
               { id: "send", sign: <Clapperboard />, name: "Check video" },
             ].map(({ id, ...shut }) => ({
               id,
-              paint: "snow" as const,
+              paint: "black" as const,
               shut,
               children: null,
             }))),
