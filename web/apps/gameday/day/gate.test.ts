@@ -11,6 +11,11 @@ vi.mock("@tanstack/react-router", async (actual) => ({
   Link: () => null,
 }));
 
+vi.mock("../../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../../offline/signal")>()),
+  useSignal: () => ({ on: true }),
+}));
+
 vi.mock("../../../shell/area", async (actual) => ({
   ...(await actual<object>()),
   SideLink: () => null,
@@ -47,11 +52,7 @@ describe("a team without a game to come", () => {
 describe("a read that failed", () => {
   const gate = (online: boolean) =>
     renderToStaticMarkup(
-      createElement(FailedGate, {
-        error: null,
-        online,
-        retry: () => {},
-      }),
+      createElement(FailedGate, { error: null, online, retry: () => {} }),
     ).replace(/<[^>]*>/g, "");
   it("says it couldn’t load while there is a signal", () => {
     expect(gate(true)).toContain("Couldn’t load");

@@ -54,12 +54,12 @@ describe("the game forms", () => {
       />,
     );
     expect(named(edit)).toEqual([
+      "opponent",
       "date",
       "time",
       "rink",
       "lockerRoom",
       "dressMinutes",
-      "opponent",
       "minutes",
     ]);
     expect(named(add)).toEqual(named(edit));
