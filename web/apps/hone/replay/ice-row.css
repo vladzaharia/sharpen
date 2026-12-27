@@ -98,19 +98,29 @@
   .hone-ice-row__team li + li {
     border-top: 1px solid var(--rule);
   }
+  /* In a sheet the list stands outside the player and what it resets. */
   .hone-ice-row__team button {
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
     min-height: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
     text-align: start;
     font: 750 var(--t-lead) / 1.2 var(--heading);
     font-stretch: 82%;
+    cursor: pointer;
+  }
+  .hone-ice-row__team [aria-pressed="true"] {
+    color: var(--hone);
   }
   .hone-ice-row__team:not([data-over]) .hone-ice-row__tile {
     --sweater: var(--ink);
-    --sweater-ink: var(--paper);
+    --sweater-ink: var(--surface);
   }
   .hone-ice-row__team [aria-pressed="true"] .hone-ice-row__tile {
     --sweater: var(--hone);
