@@ -1039,7 +1039,7 @@ try {
         company: "rinkco",
         rinkTeamId: 501,
       });
-      await dialog.getByText("Blue Liners A · Winter").waitFor();
+      await dialog.getByText("Blue Liners A, Winter").waitFor();
       await shot("rink-linked");
       await dialog.getByRole("button", { name: "Remove link" }).click();
       const unlink = page.getByRole("dialog", {

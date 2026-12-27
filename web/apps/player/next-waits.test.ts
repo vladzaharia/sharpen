@@ -108,6 +108,7 @@ const home = {
   stream: [],
   sharpening: [],
   teams: [{ id: "t" }],
+  now: 1_800_000_000,
   serverClock: 1_800_000_000,
   timeZone: "America/Los_Angeles",
 };
