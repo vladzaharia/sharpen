@@ -8,13 +8,15 @@ import shutil
 import tempfile
 import time
 from collections import Counter
+from contextlib import closing
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
 import cv2 as cv
 
-from . import times
+from . import chip, times
 from .closeups import layouts
 from .end_motion import EndScan
 from .index import Recording, collect, coverage
@@ -133,19 +135,21 @@ def _export(
     clips: list[Record] = []
     size = 0
     try:
-        for pick in picks:
-            clip = _evidence(pick, root, expected, skaters_only)
-            folder = root / clip["id"]
-            size += sum(f.stat().st_size for f in folder.iterdir())
-            if size > MAX_OUTPUT_BYTES:
-                if not clips:
-                    raise VisionError("output_limit")
-                # Never replace a funded pick with a later cut or a cache candidate.
-                shutil.rmtree(folder)
-                break
-            clips.append(clip)
-            if size == MAX_OUTPUT_BYTES:
-                break
+        make = partial(_evidence, root=root, expected=expected, skaters_only=skaters_only)
+        with closing(chip.each(make, picks)) as made:
+            for clip in made:
+                size += sum(f.stat().st_size for f in (root / clip["id"]).iterdir())
+                if size > MAX_OUTPUT_BYTES:
+                    if not clips:
+                        raise VisionError("output_limit")
+                    # Never replace a funded pick with a later cut or a cache candidate.
+                    break
+                clips.append(clip)
+                if size == MAX_OUTPUT_BYTES:
+                    break
+        # The cut that did not fit, and those made beside it.
+        for folder in {f.name for f in root.iterdir()} - {clip["id"] for clip in clips}:
+            shutil.rmtree(root / folder)
         return clips
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)

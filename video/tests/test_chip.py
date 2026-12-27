@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import os
 import tempfile
+import threading
 import unittest
 from collections.abc import Callable
+from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
 from numpy.typing import NDArray
-
 from vision import chip
 
 _DATA = b"a compiled form"
@@ -83,6 +84,41 @@ class ChipTests(unittest.TestCase):
         self.assertIs(self.net.setInput.call_args.args[0], given)
         self.assertEqual(self.model.return_value.read.call_count, 2)
         self.processors.assert_called_once_with()
+
+    def test_here_several_are_made_at_a_time_and_given_in_order(self) -> None:
+        second = threading.Event()
+
+        def make(i: int) -> int:
+            if i == 0:
+                self.assertTrue(second.wait(30))
+            elif i == 1:
+                second.set()
+            return i * i
+
+        self.assertEqual(list(chip.each(make, range(8))), [i * i for i in range(8)])
+
+    def test_closed_early_nothing_more_is_started_or_left_running(self) -> None:
+        begun, ended = [], []
+
+        def make(i: int) -> int:
+            begun.append(i)
+            ended.append(i)
+            return i
+
+        with closing(chip.each(make, range(1000))) as made:
+            self.assertEqual(next(made), 0)
+        count = len(begun)
+        self.assertEqual(len(ended), count)
+        self.assertFalse([t for t in threading.enumerate() if "ThreadPool" in t.name])
+
+    def test_elsewhere_each_is_made_only_when_it_is_asked_for(self) -> None:
+        begun: list[int] = []
+        with (
+            patch.object(chip, "HERE", False),
+            closing(chip.each(begun.append, range(8))) as made,
+        ):
+            self.assertIsNone(next(made))
+            self.assertEqual(begun, [0])
 
 
 if __name__ == "__main__":

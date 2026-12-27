@@ -14,7 +14,8 @@ import platform
 import sys
 import tempfile
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Generator, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from ctypes import c_long, c_void_p
 from functools import cache
 from hashlib import sha256
@@ -24,6 +25,8 @@ from typing import Any, NamedTuple, Protocol
 import numpy as np
 from numpy.typing import NDArray
 
+# Clips are cut and stills drawn so many at a time there. Three were hardly slower, one much.
+_TOGETHER = 5
 HERE = sys.platform == "darwin" and platform.machine() == "arm64"
 # Core ML's own numbers for where a network may run and for the kinds of value.
 _GRAPHICS, _NEURAL = 1, 3
@@ -247,6 +250,20 @@ class _Chip:
             batch[: len(part)] = part
             out.append(model.read(batch)[: len(part)])
         return np.concatenate(out)
+
+
+def each[Given, Made](make: Callable[[Given], Made], given: Iterable[Given]) -> Generator[Made]:
+    """`make` of each, in order: here several at a time, elsewhere one when it is asked for.
+    Closed early, it starts no more and waits for those that run.
+    """
+    if not HERE:
+        yield from map(make, given)
+        return
+    pool = ThreadPoolExecutor(_TOGETHER)
+    try:
+        yield from pool.map(make, given)
+    finally:
+        pool.shutdown(cancel_futures=True)
 
 
 def net(sha: str, processors: Callable[[], Net]) -> Net:
