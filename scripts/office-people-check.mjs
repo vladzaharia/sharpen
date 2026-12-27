@@ -905,7 +905,8 @@ async function checkPeopleDecisions(browser, origin, output) {
       .getByText("Players unavailable", { exact: true })
       .first()
       .waitFor();
-    assert.equal(await list.count(), 0);
+    // The side's read can be refused before the list's own.
+    await list.waitFor({ state: "detached" });
     data.guildId = guildId;
     data.teams = [];
     data.players = [];
