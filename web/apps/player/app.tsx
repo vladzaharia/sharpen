@@ -212,11 +212,12 @@ export function StrideFrame() {
     (!onHone && header?.teams.length === 1 ? header.teams[0] : undefined);
   const memberships = header?.memberships ?? [];
   const ownTeam = preference.preferred ?? header?.teams[0];
-  // Where no team is picked the person's own stands in the bar. A game names its own team.
+  // The season's tabs open under one team, which stands in the bar while they read. Across all
+  // teams there is no one team to name, and no one number to wear.
   const barTeam =
-    onHone || page === playerPaths.game
-      ? undefined
-      : (header?.teams.find((t) => t.id === current.team) ?? ownTeam);
+    page === playerPaths.profile || page === playerPaths.games
+      ? (header?.teams.find((t) => t.id === current.team) ?? ownTeam)
+      : undefined;
   const number =
     memberships.find((team) => team.id === (honeTeam ?? barTeam)?.id)
       ?.numeral ||
