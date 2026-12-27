@@ -6,6 +6,7 @@ import {
   TextField,
   toast,
 } from "../../../packages/ui/src";
+import { OPPONENT_FALLBACK } from "../../../src/copy";
 import {
   LOCKER_ROOM_MAX,
   OPPONENT_MAX,
@@ -271,7 +272,7 @@ export function CancelGame({
         void op.run({ action: "game-cancel", gameId: game.id }, () => {
           onClose();
           toast(
-            `${dayLabel(game.startsAt, Date.now() / 1000, game.timeZone || zone)} cancelled${game.standing?.in ? ". Players told." : ""}`,
+            `${game.kind === "practice" ? "Practice" : `vs ${game.opponent || OPPONENT_FALLBACK}`} · ${dayLabel(game.startsAt, Date.now() / 1000, game.timeZone || zone)} cancelled${game.standing?.in ? ". Players told." : ""}`,
           );
         })
       }

@@ -297,6 +297,28 @@
     padding-block: 14px;
     margin-block: -14px;
   }
+  .calendar-schedule button.cal-place {
+    padding-inline: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .calendar-schedule button.cal-place:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  /* The day under a struck start makes the line taller: its sign stays whole below the slant. */
+  .calendar-schedule__days
+    .ui-strip[data-form="open"]:has(.calendar-day__struck)
+    .ui-strip__press {
+    padding-block-start: 14px;
+  }
 
   .calendar-schedule__notices {
     display: grid;
@@ -313,6 +335,38 @@
       .calendar-schedule__days .cal-foot:has(> [data-went] + *) {
         grid-template-columns: minmax(min(100%, 20.75rem), 1.2fr) minmax(0, 1fr);
       }
+    }
+  }
+  /* The ways are one row of whole words. They stand beside the button only where all of them
+     fit, else on a line of their own. */
+  @media (min-width: 68.75em) {
+    .calendar-schedule__days
+      .cal-foot:has(> .ui-actions-row:not(:only-child)):not(
+        :has(> [data-went])
+      ) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 16px;
+    }
+    .calendar-schedule__days
+      .cal-foot:has(> .ui-actions-row:not(:only-child)):not(:has(> [data-went]))
+      > * {
+      flex: 1.2 1 19rem;
+      min-inline-size: 0;
+    }
+    .calendar-schedule__days
+      .cal-foot:has(> .ui-actions-row:not(:only-child)):not(:has(> [data-went]))
+      > .ui-actions-row {
+      flex: 1 1 max-content;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
+    .calendar-schedule__days
+      .cal-foot:not(:has(> [data-went]))
+      > .ui-actions-row
+      > .ui-actions-row__item {
+      flex: 1 0 max-content;
     }
   }
   .calendar-schedule__notices:empty {
