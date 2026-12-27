@@ -132,7 +132,14 @@ export function BagSide({
     );
   const { agenda, snapshot, failed, unavailable } = phone;
   if (unavailable)
-    return alone(<BagNight kind={kind} lines={["No games here"]} cap={0.15} />);
+    return alone(
+      <BagNight
+        kind={kind}
+        lede={unavailable.replace(/\.$/, "")}
+        lines={["No games here"]}
+        cap={0.15}
+      />,
+    );
   if (failed) return alone(<Failure what="your games" retry={phone.refresh} />);
   if (!agenda || !snapshot) return alone(<Pending page />);
   const games = snapshot.plans.filter(
