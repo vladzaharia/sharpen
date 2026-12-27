@@ -22,6 +22,7 @@ import { Scene } from "../../shell/scene";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Failure, PageHeading } from "../../ui";
+import { BrokenWheel } from "./bench/art";
 import { life, type Ring } from "./stock";
 
 /** Says above a page that its last read did not arrive. */
@@ -299,6 +300,7 @@ export function Unread({
     <Failed
       under
       scene="broke"
+      drawing={<BrokenWheel />}
       what={said.replace("Couldn’t load ", "")}
       error={null}
       retry={retry}
