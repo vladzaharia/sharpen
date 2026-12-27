@@ -3,8 +3,13 @@ import { env as bindings } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
-import { scoutLimitAll, scoutMonth } from "../src/team/coaching/auto-scout";
+import {
+  nextOpponent,
+  scoutLimitAll,
+  scoutMonth,
+} from "../src/team/coaching/auto-scout";
 import { headKey, recordKey } from "../src/team/coaching/record/form";
+import list from "../src/team/coaching/record/stats.json";
 import { archivePrefix } from "../src/team/coaching/replays";
 import { scoutResponse } from "../src/team/coaching/scout";
 import { scoutReports } from "../src/team/coaching/scout-report";
@@ -52,7 +57,7 @@ function seed(sql: SqlStorage) {
     "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('t',1,1,1)",
   );
   sql.exec(
-    "INSERT INTO team_game_settings(team_id,game_minutes) VALUES('t',90)",
+    "INSERT INTO team_game_settings(team_id,game_minutes) VALUES('t',75)",
   );
   sql.exec(
     "INSERT INTO team_league_links(team_id,provider,league_ref,season_ref,league_team_ref,confirmed_by,confirmed_at) VALUES ('t',?,?,'81','1','admin',1)",
@@ -253,11 +258,12 @@ describe("the message about a scouting report", () => {
     run(async (ctx) => {
       captain(ctx.sql);
       ctx.sql.exec("UPDATE games SET opponent='Owls' WHERE id='next'");
-      const one = { teamId: "t", opponent: "2" };
+      const opponent = nextOpponent(ctx.sql, "t", now)?.opponent ?? "";
+      const one = { teamId: "t", opponent };
       tellScout(ctx.core, one, now);
       tellScout(ctx.core, one, now);
       expect(notices(ctx.sql)).toMatchObject([
-        { id: "hone-scout:t:2:1", ring: "captain.today" },
+        { id: `hone-scout:t:${opponent}:1`, ring: "captain.today" },
       ]);
       const message = notices(ctx.sql)[0]?.message;
       expect(message).toContain("Scouting report: Owls");
@@ -293,6 +299,13 @@ describe("scouting by itself", () => {
         rows: null,
         reason: null,
       });
+    }));
+
+  it("orders a team whose games are set longer than a film may be", () =>
+    run(async (ctx) => {
+      ctx.sql.exec("UPDATE team_game_settings SET game_minutes=240");
+      await ctx.order();
+      expect(ctx.jobs()).toMatchObject([{ state: "reserved" }]);
     }));
 
   it("waits for the night", () =>
@@ -344,6 +357,56 @@ describe("scouting by itself", () => {
       ]).toEqual([]);
       expect(ctx.jobs()).toHaveLength(1);
     }));
+
+  it.each([
+    ["at home", true],
+    ["away", false],
+  ])(
+    "counts the side that wears the numbers of an opponent %s",
+    (_, theyHome) =>
+      run(async (ctx) => {
+        await ctx.order();
+        ctx.sql.exec(
+          `UPDATE hone_scout_reads SET game=json_set(game,
+             '$.home',iif(?1,opponent,'another'),'$.away',iif(?1,'another',opponent))`,
+          theyHome ? 1 : 0,
+        );
+        const [theirs, other] = theyHome
+          ? [sheet.home, sheet.away]
+          : [sheet.away, sheet.home];
+        const job = await home(ctx, [
+          ...worn(1, theirs.skaters.slice(0, 3)),
+          ...worn(6, other.skaters.slice(0, 3)),
+        ]);
+        // The two sides change after different times: side a, in color 1, sooner.
+        const steps = (at: number) =>
+          Array.from({ length: 16 }, (_, i) => (i === at ? 200 : 0));
+        const tally = {
+          list: list.version,
+          keys: ["shift", "play"],
+          rows: [0, -1].map((side) => [side, 1, 1, 3000, 4000]),
+          bins: [
+            [0, 1, 0, steps(3)],
+            [-1, 1, 0, steps(9)],
+          ],
+        };
+        await ctx.env.HONE_FILM.put(
+          scoutFiles(prefixOf(job)).tally,
+          await new Response(
+            new Blob([JSON.stringify(tally)])
+              .stream()
+              .pipeThrough(new CompressionStream("gzip")),
+          ).arrayBuffer(),
+        );
+        ctx.core.storage.kv.put(`hone-scout:numbers:${job}`, sheet);
+        await runAutoScout(ctx.core, now + 900);
+        const at = list.stats.find((s) => s.id === "team_shift")?.steps ?? [];
+        const [kept] = ctx.report()?.rows?.theirs ?? [];
+        expect(kept).toMatchObject({ id: "shift" });
+        expect(kept.value).toBeGreaterThanOrEqual(at[3] as number);
+        expect(kept.value).toBeLessThanOrEqual(at[4] as number);
+      }),
+  );
 
   it("keeps only the reason when the side is not clear", () =>
     run(async (ctx) => {
@@ -433,12 +496,12 @@ describe("scouting by itself", () => {
     [1, 0],
   ])("holds a team's month at its edge (%i over)", (over, jobs) =>
     run(async (ctx) => {
-      // The one game on offer is four half hours, 120 minutes.
+      // The one game on offer is three half hours, 90 minutes.
       ctx.sql.exec(
         `INSERT INTO hone_scout_reads(job,team_id,opponent,game,month,micros,minutes,at,reason,cleared)
          VALUES('spent','t','other','{}',?,0,?,?,'side',1)`,
         scoutMonth(now),
-        600 - 120 + over,
+        600 - 90 + over,
         now,
       );
       await ctx.order();

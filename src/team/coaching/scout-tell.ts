@@ -10,6 +10,8 @@ import { alert, press } from "../../discord/parts";
 import { forServer, webUrl } from "../../discord-layout";
 import { currentCa } from "../alerts";
 import { standIn } from "../captain/handover-store";
+import type { GameRow } from "../games";
+import { resolvedOpponent } from "./identity";
 
 /** Fewer figures than this is "Not enough film": nothing to read. */
 export const TOLD = 3;
@@ -21,13 +23,13 @@ export function tellScout(
 ) {
   const { sql } = core.storage;
   const next = sql
-    .exec<{ at: number; zone: string; name: string }>(
-      "SELECT starts_at AS at,time_zone AS zone,opponent AS name FROM games WHERE team_id=? AND opponent_ref=? AND status='scheduled' AND kind IN ('game','playoff') AND archived_at IS NULL AND starts_at>? ORDER BY starts_at LIMIT 1",
+    .exec<GameRow>(
+      "SELECT * FROM games WHERE team_id=? AND status='scheduled' AND kind IN ('game','playoff') AND archived_at IS NULL AND starts_at>? ORDER BY starts_at,id",
       teamId,
-      opponent,
       now,
     )
-    .toArray()[0];
+    .toArray()
+    .find((game) => resolvedOpponent(sql, game) === opponent);
   if (!next) return;
   const ranked = currentCa(core, teamId);
   const captains = ranked.filter((one) => one.rank === "captain");
@@ -43,8 +45,8 @@ export function tellScout(
       detail: opponent,
     });
     const message = alert({
-      say: `Scouting report: ${next.name}`,
-      note: `${dayLabel(next.at, now, next.zone)}, ${clock(next.at, next.zone)}`,
+      say: `Scouting report: ${next.opponent}`,
+      note: `${dayLabel(next.starts_at, now, next.time_zone)}, ${clock(next.starts_at, next.time_zone)}`,
       buttons: [[press("rally", webUrl(`/apps/gameday/team/hone?${query}`))]],
     });
     for (const userId of heard)
@@ -53,7 +55,7 @@ export function tellScout(
         userId,
         message,
         ring: "captain.today",
-        startsAt: next.at,
+        startsAt: next.starts_at,
         module: "team",
       });
   });

@@ -15,6 +15,7 @@ import {
   scoutMonth,
   scoutReadingMicros,
 } from "./auto-scout";
+import { rinkFilmMinutes } from "./budget-pricing";
 import { runner } from "./jobs";
 import { ownGames } from "./record/figures";
 import { type Figure, scout } from "./record/scout";
@@ -376,7 +377,11 @@ async function order(core: Core, guildId: string, teamId: string, now: number) {
   try {
     const schedule = await scoutSchedule(core, teamId, opponent, 10, now);
     if (schedule.pending) return skip("schedule", minute);
-    games = schedule.games;
+    // A reading takes no longer than a film of our own, however long the games are set.
+    games = schedule.games.map((game) => ({
+      ...game,
+      minutes: Math.min(game.minutes, rinkFilmMinutes),
+    }));
   } catch (error) {
     if (!(error instanceof ScoutError)) throw error;
     return skip(error.code);
