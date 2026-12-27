@@ -7,6 +7,7 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import pairwise
+from pathlib import Path
 
 from reviewer.contract import LIMITS, Record
 from reviewer.frames import numeric
@@ -21,6 +22,8 @@ from .media import _LOCAL, _coding, _local, _starts_anew
 US = 1_000_000
 MAX_PARTS = 1024
 MAX_PART = 20_100_000
+# The player loads a part's successor only once the part plays.
+MIN_PART = 2_000_000
 Span = tuple[int, int]
 
 
@@ -105,6 +108,31 @@ def _packets(
     return packets, duration  # in decode order, which can differ with B frames
 
 
+def _descriptions(path: Path) -> set[int]:
+    """How many sample descriptions the tracks of an MP4 have."""
+    counts: set[int] = set()
+    with path.open("rb") as film:
+        spans = [(0, path.stat().st_size)]
+        while spans:
+            at, end = spans.pop()
+            while at + 8 <= end:
+                film.seek(at)
+                head = film.read(16)
+                size, kind, body = int.from_bytes(head[:4], "big"), head[4:8], at + 8
+                if size == 1:
+                    size, body = int.from_bytes(head[8:16], "big"), at + 16
+                size = size or end - at
+                if size < body - at:
+                    break
+                if kind in (b"moov", b"trak", b"mdia", b"minf", b"stbl"):
+                    spans.append((body, min(end, at + size)))
+                elif kind == b"stsd":
+                    film.seek(body + 4)
+                    counts.add(int.from_bytes(film.read(4), "big"))
+                at += size
+    return counts
+
+
 def _copyable(source: Source) -> bool:
     """Whether the film is already in the replay's own form."""
     try:
@@ -135,6 +163,8 @@ def _copyable(source: Source) -> bool:
         and 0 < coding.get("height", 0) <= 1920
         and coding.get("field_order", "progressive") in ("progressive", "unknown")
         and turned.strip(b" ,\r\n0") == b""
+        # A second description would be lost, and its pictures with it.
+        and _descriptions(source.path) == {1}
     )
 
 
@@ -246,19 +276,25 @@ def context_seconds(job: Record, clips: list[Record]) -> float:
     return total / US
 
 
-def _split(clock: Clock, start: int, end: int) -> list[Part]:
+def _split(clock: Clock, start: int, end: int, keys: bool = True) -> list[Part]:
     times = clock.times
     first = max(clock.lower_bound(start), bisect_left(times, start))
     stop = min(clock.lower_bound(end), bisect_left(times, end))
     parts = []
-    joins = clock.joins
+    joins = clock.joins if keys else []
     while first < stop and end - times[first] >= 1000:
         remaining = end - times[first]
         after = bisect_right(joins, first)
-        # Between key pictures: encode up to the next one, and copy from there.
-        if 0 < after < len(joins) and joins[after - 1] != first:
-            key = joins[after]
-            if key < stop and end - times[key] >= 1000 and times[key] - times[first] <= MAX_PART:
+        # The first key picture that leaves no tiny part before it.
+        soon = bisect_left(joins, bisect_left(times, times[first] + MIN_PART))
+        # Between key pictures: encode up to a later one, and copy from there.
+        if after and joins[after - 1] != first and soon < len(joins):
+            key = joins[soon]
+            if (
+                key < stop
+                and end - times[key] >= MIN_PART
+                and times[key] - times[first] <= MAX_PART
+            ):
                 parts.append(Part(clock, first, key, times[key]))
                 first = key
                 continue
@@ -270,9 +306,10 @@ def _split(clock: Clock, start: int, end: int) -> list[Part]:
         target = times[first] + math.ceil(remaining / count)
         latest = bisect_right(times, times[first] + MAX_PART, first, stop) - 1
         cut = min(latest, bisect_left(times, target, first, stop))
-        keys = joins[after : bisect_right(joins, latest)]
-        if keys:
-            cut = keys[min(bisect_left(keys, cut), len(keys) - 1)]
+        last = min(latest, bisect_right(times, end - MIN_PART) - 1)
+        near = joins[soon : bisect_right(joins, last)]
+        if near:
+            cut = near[min(bisect_left(near, cut), len(near) - 1)]
         require(cut > first, "invalid_video")
         parts.append(Part(clock, first, cut, times[cut]))
         first = cut
@@ -304,5 +341,7 @@ def plan(inputs: list[Record], job: Record, clips: list[Record]) -> tuple[float,
                 require(len(ranges) <= MAX_PARTS, "output_limit")
                 break
     parts = [part for c, lo, hi in ranges for part in _split(c, lo, hi)]
+    if len(parts) > MAX_PARTS:  # cuts at sparse key pictures make shorter parts
+        parts = [part for c, lo, hi in ranges for part in _split(c, lo, hi, keys=False)]
     require(len(parts) <= MAX_PARTS, "output_limit")
     return seconds, parts

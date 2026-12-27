@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
@@ -197,6 +199,26 @@ def exposures(folder: Path, parts: list[Record]) -> list[tuple[int, int]]:
     return result
 
 
+def boxes(data: bytes, names: tuple[bytes, ...], change: Callable[[bytes], bytes]) -> bytes:
+    """The MP4 with one box's content changed. Its movie header must come last."""
+    out = b""
+    at = 0
+    while at < len(data):
+        size, kind = int.from_bytes(data[at : at + 4], "big"), data[at + 4 : at + 8]
+        body = data[at + 8 : at + size]
+        if kind == names[0]:
+            body = boxes(body, names[1:], change) if names[1:] else change(body)
+        out += (len(body) + 8).to_bytes(4, "big") + kind + body
+        at += size
+    return out
+
+
+def remux(source: Path, path: Path, *args: str) -> Path:
+    command = ["ffmpeg", "-v", "error", *args, "-i", str(source), "-map", "0:v", "-c", "copy"]
+    subprocess.run([*command, str(path)], check=True)
+    return path
+
+
 # No reordering, as the provider films, with a key picture each 7 pictures.
 PLAIN = ("-bf", "0", "-g", "7", "-keyint_min", "7", "-sc_threshold", "0")
 
@@ -251,10 +273,11 @@ class ReplayCopy(unittest.TestCase):
         movie = self.film()
         parts, encodes, copies = self.run_replay([feed(movie, -3.2)], job(30))
         self.assertEqual((encodes, copies), (1, 1))
-        # Picture 32 opens the game and picture 35 is the next key picture.
-        self.assertEqual(parts[0], {"start": 0, "seconds": 0.3})
+        # Picture 32 opens the game. Picture 56 is the first key picture 2 s on.
+        self.assertEqual(parts[0], {"start": 0, "seconds": 2.4})
+        self.assertTrue(all(part["seconds"] >= 2 for part in parts))
         frames = [decode(self.root / "out" / f"{i}.mp4") for i in range(len(parts))]
-        self.assertEqual(frames[0], [32, 33, 34])
+        self.assertEqual(frames[0], list(range(32, 56)))
         self.assertEqual([n for part in frames for n in part], list(range(32, 332)))
 
     def test_full_range_film_stays_full_range(self) -> None:
@@ -311,13 +334,98 @@ class ReplayCopy(unittest.TestCase):
     def test_parts_too_large_to_copy_are_encoded(self) -> None:
         _, parts = plan([feed(self.film())], job(45), [])
         room = 4 * 1024**3
-        self.assertTrue(all(p.copied for p in replay._copies(parts, 12_000_000, room)))
+        self.assertFalse(any(p.copied for p in replay._copies(parts, 12_000_000, room, 100)))
+        self.assertTrue(all(p.copied for p in replay._copies(parts, 12_000_000, room, room)))
         with patch.object(replay, "CLIP_BYTES", 65536 + 1000):
-            self.assertFalse(any(p.copied for p in replay._copies(parts, 12_000_000, room)))
+            self.assertFalse(any(p.copied for p in replay._copies(parts, 12_000_000, room, room)))
         # Above the bitrate cap.
-        self.assertFalse(any(p.copied for p in replay._copies(parts, 1000, room)))
+        self.assertFalse(any(p.copied for p in replay._copies(parts, 1000, room, room)))
         # And above what the whole replay may take.
-        self.assertFalse(any(p.copied for p in replay._copies(parts, 12_000_000, 100)))
+        self.assertFalse(any(p.copied for p in replay._copies(parts, 12_000_000, 100, room)))
+
+    def pictures(self, name: str, parts: list[Record]) -> list[int]:
+        return [n for i in range(len(parts)) for n in decode(self.root / name / f"{i}.mp4")]
+
+    def test_film_that_does_not_copy_cleanly_is_encoded(self) -> None:
+        # An edit list of two stretches, the second starting between key pictures.
+        movie = remux(self.film(count=200), self.root / "plain.mp4")
+        data = movie.read_bytes()
+        # Units a second of the movie and of the track, which FFmpeg versions choose.
+        film, track = (
+            int.from_bytes(data[at + 16 : at + 20], "big")
+            for at in (data.index(b"mvhd"), data.index(b"mdhd"))
+        )
+        entries = ((5 * film, 0), (5 * film, round(10.2 * track)))
+        elst = bytes(4) + len(entries).to_bytes(4, "big")
+        for length, start in entries:
+            elst += length.to_bytes(4, "big") + start.to_bytes(4, "big") + bytes([0, 1, 0, 0])
+        path = (b"moov", b"trak", b"edts", b"elst")
+        movie.write_bytes(boxes(data, path, lambda _: elst))
+        parts, encodes, copies = self.run_replay([feed(movie)], job(10))
+        self.assertEqual((encodes, copies), (1, 1))
+        self.assertEqual(self.pictures("out", parts), [*range(50), *range(102, 152)])
+        self.assertEqual(sorted(p.name for p in (self.root / "out").iterdir()), ["0.mp4"])
+
+    def test_a_copy_nobody_can_decode_is_encoded(self) -> None:
+        movie = remux(self.film(count=100), self.root / "plain.mp4")
+        positions = subprocess.check_output(
+            [
+                *("ffprobe", "-v", "error", "-show_entries", "packet=pos,size"),
+                *("-of", "csv=p=0", str(movie)),
+            ],
+            text=True,
+        ).split()
+        size, at = (int(x) for x in positions[14].split(",")[:2])
+        data = bytearray(movie.read_bytes())
+        data[at + size // 2 : at + size] = bytes(size - size // 2)
+        movie.write_bytes(data)
+        broken = patch.object(replay, "_encode", side_effect=JobError("invalid_video"))
+        with broken as encode, self.assertRaises(JobError):
+            build_replay([feed(movie)], job(10), [], self.root / "out")
+        self.assertEqual(encode.call_count, 1)
+
+    def test_film_with_two_sample_descriptions_is_encoded(self) -> None:
+        movie = remux(self.film(count=60), self.root / "plain.mp4")
+        path = (b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stsd")
+        movie.write_bytes(
+            boxes(
+                movie.read_bytes(),
+                path,
+                lambda body: body[:4] + (2).to_bytes(4, "big") + body[8:] * 2,
+            )
+        )
+        _, encodes, copies = self.run_replay([feed(movie)], job(5))
+        self.assertEqual((encodes, copies), (1, 0))
+
+    def test_text_hidden_in_the_film_is_left_out(self) -> None:
+        stream = remux(self.film(count=60), self.root / "film.h264")
+        data = stream.read_bytes()
+        # A unit of an unused type before every slice.
+        planted = re.sub(
+            rb"\x00\x00\x01(?=[\x21\x41\x61\x25\x45\x65])",
+            lambda m: b"\x00\x00\x01\x1eplanted-words\x00\x00\x00\x01",
+            data,
+        )
+        stream.write_bytes(planted)
+        movie = remux(stream, self.root / "planted.mp4", "-f", "h264", "-framerate", "10")
+        self.assertIn(b"planted-words", movie.read_bytes())
+        for name, copyable, calls in (("copied", True, (0, 1)), ("anew", False, (1, 0))):
+            with self.subTest(name), patch("processor.replay_plan._copyable") as form:
+                form.return_value = copyable
+                parts, encodes, copies = self.run_replay([feed(movie)], job(5), name)
+                self.assertEqual((encodes, copies), calls)
+                for i in range(len(parts)):
+                    part = self.root / name / f"{i}.mp4"
+                    self.assertNotIn(b"planted", part.read_bytes())
+
+    def test_sparse_key_pictures_do_not_overflow_the_parts(self) -> None:
+        coding = ("-bf", "0", "-g", "110", "-keyint_min", "110", "-sc_threshold", "0")
+        film = self.film(count=1200, coding=coding)
+        _, parts = plan([feed(film)], job(120), [])
+        self.assertEqual(len(parts), 11)
+        with patch("processor.replay_plan.MAX_PARTS", 8):
+            _, fewer = plan([feed(film)], job(120), [])
+        self.assertEqual(len(fewer), 6)
 
 
 class ReplayEncoder(unittest.TestCase):
