@@ -430,10 +430,10 @@
     }
   }
   /* The guide runs to the edge of the glass, with the room at its own end. */
-  :is(.sheet, .modal):has(.rinks-guide--side) {
+  .rinks-guide__pane {
     padding-block-end: 0;
   }
-  .layer-body:has(> .rinks-guide--side, > * > .rinks-guide--side) {
+  .rinks-guide__pane .layer-body {
     padding-block-end: 0;
   }
   .rinks-guide--side::after {

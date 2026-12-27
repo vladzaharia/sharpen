@@ -21,6 +21,13 @@
       transition: none;
     }
   }
+  /* The side beside it is putting the sweater on. It hangs here afterwards. */
+  @media (min-width: 1100px) {
+    .stride-join__jersey:is(:root:has(.stride-register__worn) *) {
+      opacity: 0;
+      transition: none;
+    }
+  }
   .stride-join__for {
     margin: 18px 0 0;
     font: 800 var(--t-lead) / 1.2 var(--heading);

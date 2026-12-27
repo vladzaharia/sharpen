@@ -105,7 +105,7 @@
     min-inline-size: 0;
   }
   /* The three rows stay where they are when a goalie has no use for them. */
-  .stride-positions > .stride-settings__ranks {
+  .stride-settings__ranks:is(.stride-positions > *) {
     margin-block-start: 14px;
     transition: opacity var(--time-fade) linear;
 
@@ -117,7 +117,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .stride-positions > .stride-settings__ranks {
+    .stride-settings__ranks:is(.stride-positions > *) {
       transition: none;
     }
   }
@@ -137,7 +137,7 @@
     gap: 6px;
     margin: 8px 0 0;
   }
-  .stride-positions > .stride-settings__error {
+  .stride-settings__error:is(.stride-positions > *) {
     min-block-size: 1.4em;
   }
   .stride-settings__foot {
