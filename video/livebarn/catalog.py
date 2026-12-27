@@ -173,11 +173,14 @@ def select(
             raise LiveBarnError("invalid_location")
         start = _start(row.get("beginDate"), location.time_zone)
         duration = row.get("duration")
-        if type(duration) is not int or not 0 < duration <= HALF_HOUR + OVERRUN:
+        if type(duration) is not int or duration <= 0:
             raise LiveBarnError("unsupported")
         end = start + duration
+        # The list also has the evening's others. What is odd about them is no matter here.
         if start >= finish or end <= begin:
             continue
+        if duration > HALF_HOUR + OVERRUN:
+            raise LiveBarnError("unsupported")
         if (
             any(
                 row.get(key) is not None and row[key] is not False
