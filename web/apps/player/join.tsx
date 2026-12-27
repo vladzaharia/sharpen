@@ -131,8 +131,8 @@ function Unregistered({ me }: { me: PlayerMe }) {
         cap={0.22}
       />
       {forWhom && <p className="stride-join__for">{forWhom}</p>}
-      <Jersey me={me} number={given} />
       {me.personId && <ClaimRows person={me} />}
+      <Jersey me={me} number={given} />
       <Foot className="stride-join__foot">
         <Button
           variant="primary"
