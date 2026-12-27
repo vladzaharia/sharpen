@@ -333,6 +333,13 @@ export function skatingOf(data: HoneData, id: string) {
   return data.evidence?.skating?.find((s) => s.id === id);
 }
 
+/** What the report says of how they skate. That no film of theirs exists says
+ * nothing beside habits that were seen on film. */
+export function shownSkating(data: HoneData, id: string) {
+  const report = skatingOf(data, id);
+  return report?.state === "no_film" && scout(data, id) ? undefined : report;
+}
+
 /** Every club there is a report of: by its habits, or by how it skates. */
 export function clubs(data: HoneData) {
   const scouts = data.evidence?.scouts ?? [];

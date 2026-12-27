@@ -6,6 +6,8 @@ import { HowTheyPlay } from "./how-they-play";
 import { honeEntry, reviewLink } from "./links";
 import type { Surface } from "./review/model";
 import { reportLink } from "./review/report-model";
+import type { Desk } from "./video/api";
+import { SavedReports } from "./video/scout-depth";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
@@ -105,5 +107,39 @@ describe("How they play", () => {
     const page = reportLink(report, "scouting", `${keyOf(club)}.how`);
     expect(page).toEqual({ name: "opponent", id: club, how: true });
     expect(reviewLink(page)).toMatchObject({ detail: `${keyOf(club)}.how` });
+  });
+
+  it("says nothing of missing film beside habits seen on film", () => {
+    const report = data([entry({ state: "no_film" })]);
+    Object.assign(report.evidence ?? {}, {
+      scouts: [{ id: club, name: "Ice Hogs", findings: [] }],
+    });
+    expect(
+      renderToStaticMarkup(
+        <HowTheyPlay surface={{ data: report } as Surface} id={club} />,
+      ),
+    ).toBe("");
+  });
+
+  it("finds a report of film alone by the link Opponents makes", () => {
+    const report = data([entry()]);
+    const opened = reportLink(report, "scouting", keyOf(club));
+    expect(opened).toEqual({ name: "opponent", id: club });
+    expect(reviewLink(opened)).toMatchObject({ detail: keyOf(club) });
+  });
+
+  it("lists a report of film alone among the saved ones", () => {
+    const desk = {
+      data: data([entry()]),
+      busy: false,
+      openReport: vi.fn(),
+      options: {},
+    } as unknown as Desk;
+    const html = renderToStaticMarkup(
+      <SavedReports desk={desk} choose={vi.fn()} />,
+    );
+    expect(html).not.toContain("No scouting reports yet");
+    expect(html).toContain("Ice Hogs");
+    expect(html).toContain("Open scouting report");
   });
 });

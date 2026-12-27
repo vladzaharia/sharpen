@@ -306,7 +306,10 @@ export function GameFilm({
       )}
       {film.note && <p className="gd-film-note">{film.note}</p>}
       {(read || scout.length > 0) && (
-        <RowList label="Video notes" cells={{ last: true }}>
+        <RowList
+          label={read ? "From film" : "Video notes"}
+          cells={{ last: true }}
+        >
           {read && (
             <ListRow
               name={`${read.name} vs ${read.game.vs}`}

@@ -41,7 +41,7 @@ import {
   type Page,
   type Surface,
   scout,
-  skatingOf,
+  shownSkating,
 } from "./review/model";
 import { GamePicker } from "./review/personal";
 import { retained, tendencies } from "./review/report-model";
@@ -281,7 +281,7 @@ export function Opponent({
           </>
         }
       >
-        {!game && skatingOf(data, id) && (
+        {!game && shownSkating(data, id) && (
           <section {...paintProps("snow")} className="hone-prep__list">
             <HowTheyPlay surface={surface} id={id} arrive={how} />
           </section>

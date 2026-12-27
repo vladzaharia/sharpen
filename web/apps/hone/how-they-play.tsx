@@ -3,7 +3,7 @@ import { Crest, type CrestTeam, Group } from "../../../packages/ui/src";
 import { SCOUT_FIGURES } from "../../../src/copy";
 import type { Figure } from "../../../src/team/coaching/record/scout";
 import { dayLabel } from "../../team/format";
-import { type Surface, scout, skatingOf } from "./review/model";
+import { type Surface, scout, shownSkating } from "./review/model";
 
 /** Fewer told figures of theirs than this and there is no table. */
 const enough = 3;
@@ -43,13 +43,13 @@ export function HowTheyPlay({
   /** What to press where there are no figures. */
   action?: ReactNode;
 }) {
-  const report = skatingOf(data, id);
+  const report = shownSkating(data, id);
   const node = useRef<HTMLElement>(null);
   // After the page has put itself at its top.
   useEffect(() => {
     if (arrive) node.current?.scrollIntoView({ block: "start" });
   }, [arrive]);
-  // There is a report, of their habits alone.
+  // There is a report, and it is of their habits alone.
   if (!report && scout(data, id)) return null;
   const figures =
     report?.state === "figures" && report.theirs.length >= enough
