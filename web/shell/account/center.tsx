@@ -14,6 +14,7 @@ import {
 import { Sheet } from "../../../packages/ui/src";
 import { layerOpener } from "../../../packages/ui/src/focus-guards";
 import type { SweaterColors } from "../../../packages/ui/src/ice";
+import { SWITCH_SERVER } from "../../../src/copy";
 import { useHeaderMenu } from "../../apps/header-menu";
 import { Crest, clubCrest, JerseyDisc } from "../../brand";
 import { embedded } from "../../client";
@@ -187,7 +188,7 @@ function Panel({
               <Patch
                 sign={clubSign({ name: club.name, logo: club.icon })}
                 name={club.name}
-                label={`Switch club, ${club.name}`}
+                label={`${SWITCH_SERVER}, ${club.name}`}
                 onOpen={clubs.canSwitch ? () => open("club") : undefined}
               />
             )}
@@ -209,7 +210,7 @@ function Panel({
               {children}
             </div>
             {view === "club" && (
-              <Tray title="Switch club" from={ACCOUNT_TITLE} onBack={back}>
+              <Tray title={SWITCH_SERVER} from={ACCOUNT_TITLE} onBack={back}>
                 <ClubRack
                   clubs={clubs.choices}
                   current={guild}
@@ -227,7 +228,7 @@ function Panel({
               <Tray
                 key={next.guildId}
                 title={next.name ?? "Choose team"}
-                from="Switch club"
+                from={SWITCH_SERVER}
                 onBack={back}
               >
                 {preview?.(next, () => show(undefined))}

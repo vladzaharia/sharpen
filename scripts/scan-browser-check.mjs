@@ -267,7 +267,7 @@ try {
   await heading(next);
   assert.equal(new URL(page.url()).searchParams.get("event"), next.id);
   await openClubs(page, "North Shore");
-  await by("region", "Switch club")
+  await by("region", "Switch server")
     .getByRole("button", { name: /Blue Ice/ })
     .click();
   await by("button", "My account, Jamie 0").waitFor();

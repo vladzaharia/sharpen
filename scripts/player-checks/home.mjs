@@ -868,7 +868,7 @@ async function accountHeader(browser, origin) {
     assert.equal(url.searchParams.get("guild"), guildId);
     if (switches)
       await controls
-        .getByRole("button", { name: "Switch club, Ice Owls" })
+        .getByRole("button", { name: "Switch server, Ice Owls" })
         .waitFor();
     await page.keyboard.press("Escape");
     await controls.waitFor({ state: "hidden" });

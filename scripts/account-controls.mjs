@@ -44,11 +44,11 @@ export async function openClubs(page, club) {
   const panel = await openAccount(page);
   await panel
     .getByRole("button", {
-      name: club ? `Switch club, ${club}` : /^Switch club/,
+      name: club ? `Switch server, ${club}` : /^Switch server/,
       exact: !!club,
     })
     .click();
-  const choices = panel.getByRole("region", { name: "Switch club" });
+  const choices = panel.getByRole("region", { name: "Switch server" });
   await choices.waitFor();
   return choices;
 }

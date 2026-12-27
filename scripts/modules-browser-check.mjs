@@ -741,7 +741,7 @@ try {
           await input("description").fill("North Shore practice");
           await openClubs(page, "North Shore");
           await page
-            .getByRole("region", { name: "Switch club" })
+            .getByRole("region", { name: "Switch server" })
             .getByRole("button", { name: second.name })
             .click();
           // A schedule that was begun is asked about before the club changes.
