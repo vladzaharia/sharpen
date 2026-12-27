@@ -472,19 +472,23 @@ describe("a lease", () => {
     }
   });
 
-  it("gives its pass to one asker and keeps only the checksum", async () => {
+  it("gives one lease until it has begun and keeps only the newest pass's checksum", async () => {
     const runner = newRunner();
     await runner.open("own");
     hooks.work = { package: v.package, runner: runner.id };
     const { request } = JSON.parse(read("work-job")) as Example;
     const both = await Promise.all([send(request), send(request)]);
-    expect(both.map(({ status }) => status).sort()).toEqual([200, 204]);
-    const handed = (await both
-      .find(({ status }) => status === 200)
-      ?.json()) as Handed;
+    expect(both.map(({ status }) => status)).toEqual([200, 200]);
+    const [first, second] = (await Promise.all(
+      both.map((answer) => answer.json()),
+    )) as [Handed, Handed];
+    expect(second.lease).toBe(first.lease);
     const rows = JSON.stringify(await runner.rows());
-    expect(rows).not.toContain(handed.pass);
-    expect(rows).toContain(sha256Hex(new TextEncoder().encode(handed.pass)));
+    const kept = [first, second].filter(({ pass }) => {
+      expect(rows).not.toContain(pass);
+      return rows.includes(sha256Hex(new TextEncoder().encode(pass)));
+    });
+    expect(kept).toHaveLength(1);
     expect(said).toMatchObject([
       { state: "free", package: v.package },
       { state: "free", package: v.package },

@@ -246,16 +246,17 @@ export class Leases {
   }
 
   /**
-   * The pass of the open lease, once, and only for the place it was made for. A lost one is not made again: the lease
-   * ends because nobody begins.
+   * The pass of the open lease, only for the place it was made for. Until that place begins, asking again gets the
+   * offer again with a new pass; nobody begins in time and the lease ends.
    */
   hand(place: keyof typeof limits): Handed | null {
     this.#check();
     const lease = this.current();
-    if (lease?.place !== place || lease.pass) return null;
+    if (lease?.place !== place || lease.program) return null;
     const pass = base64url(crypto.getRandomValues(new Uint8Array(32)));
-    const handed = Date.now();
-    const until = Math.min(handed + limits[place].read, lease.deadline);
+    const handed = lease.handed ?? Date.now();
+    const until =
+      lease.until ?? Math.min(handed + limits[place].read, lease.deadline);
     this.#save({
       ...lease,
       pass: sha256Hex(new TextEncoder().encode(pass)),
@@ -265,11 +266,11 @@ export class Leases {
     return { lease: `${this.#holder.id}.${lease.n}`, pass, until };
   }
 
-  /** Ends this place's open lease once it has its pass, or with `offered` also before. */
+  /** Ends this place's open lease once it has begun, or with `offered` also before. */
   drop(place: keyof typeof limits, offered = false): boolean {
     this.#check();
     const lease = this.current();
-    if (lease?.place !== place || !(offered || lease.pass)) return false;
+    if (lease?.place !== place || !(offered || lease.program)) return false;
     this.end("stopped");
     return true;
   }

@@ -48,6 +48,8 @@ export type Found = {
 export interface WorkCoordinator extends Rpc.DurableObjectBranded {
   /** Notes what the place says, names the package it should have, and the runner whose open lease waits for it. */
   work(said: Said): Found | Promise<Found>;
+  /** Whether a listed key still opens: the old one only for an hour from the new one's first use. */
+  keyed(hash: string, listed: string[]): boolean | Promise<boolean>;
   /** A question came while the place had a lease. */
   lost(): void | Promise<void>;
 }
@@ -193,14 +195,15 @@ async function store(
   throw put.reason;
 }
 
-/** Whether the hash is one of the key's. Both are compared, whichever fits. */
+/** The listed hashes, where the hash is one of them. Both are compared, whichever fits. */
 function opens(hash: string, kept = "") {
-  return kept
+  const listed = kept
     .split(/[\s,]+/)
     .filter(Boolean)
-    .slice(0, 2)
-    .map((one) => constantTimeEqual(hash, one))
-    .includes(true);
+    .slice(0, 2);
+  return listed.map((one) => constantTimeEqual(hash, one)).includes(true)
+    ? listed
+    : null;
 }
 
 async function work(
@@ -209,7 +212,10 @@ async function work(
   hash: string,
   origin: string,
 ) {
-  if (!opens(hash, env.HONE_OWN_KEY_HASH)) return say(404);
+  const listed = opens(hash, env.HONE_OWN_KEY_HASH);
+  if (!listed) return say(404);
+  const coordinator = env.HONE_COORDINATOR.getByName("installation");
+  if (!(await coordinator.keyed(hash, listed))) return say(404);
   const said = await form(request);
   if (typeof said === "number") return say(said);
   const { protocol, state, package: has } = said;
@@ -218,18 +224,17 @@ async function work(
   const old = Number.isInteger(version) && Number(version) < oldestCourier;
   const report = old ? { courier: Number(version) } : reportOf(said.report);
   if (
-    !report ||
-    (!old &&
-      (protocol !== filmProtocol ||
-        (state !== "free" && state !== "busy" && state !== "paused") ||
-        (has !== null && !(typeof has === "string" && packageId.test(has)))))
+    !old &&
+    (protocol !== filmProtocol ||
+      (state !== "free" && state !== "busy" && state !== "paused") ||
+      (has !== null && !(typeof has === "string" && packageId.test(has))))
   )
     return say(400);
-  const coordinator = env.HONE_COORDINATOR.getByName("installation");
   const found = await coordinator.work({
     state: old ? "busy" : (state as WorkState),
     package: old ? null : (has as string | null),
-    report,
+    // Numbers that are refused are dropped: the question still counts.
+    ...(report && { report }),
     origin,
   });
   const runnerOf = (id: string) =>

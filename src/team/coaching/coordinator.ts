@@ -101,8 +101,12 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     const word = this.notes.word();
     const old = !!report && report.courier < oldestCourier;
     const found = this.places.work(said, old || word === "none");
-    if (report) await this.notes.note(said.state, report, origin);
+    await this.notes.note(said.state, report, origin);
+    if ("runner" in found) this.notes.taken();
     return { ...found, ...(word !== "all" && { word }) };
+  }
+  keyed(hash: string, listed: string[]) {
+    return this.notes.keyed(hash, listed);
   }
   lost() {
     return this.notes.tell("lease");

@@ -13,6 +13,7 @@ import type { Choosing } from "../src/team/coaching/places/choose";
 import { limits, reportOf } from "../src/team/coaching/places/report";
 import { HoneRunner } from "../src/team/coaching/runner";
 import said from "./fixtures/places-report.json";
+import { expectLogs } from "./setup";
 
 const env = bindings as unknown as Env;
 const current = env.HONE_PACKAGE;
@@ -29,9 +30,11 @@ describe("what the courier says and hears", () => {
   const sent: { url: string; body: string }[] = [];
   const dropped: boolean[] = [];
   let handedOut = false;
+  let begun = false;
   beforeEach(() => {
     sent.length = dropped.length = 0;
     handedOut = false;
+    begun = true;
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       sent.push({ url: String(url), body: String(init?.body) });
       return Response.json({ id: "channel" });
@@ -42,7 +45,7 @@ describe("what the courier says and hears", () => {
         return { lease: "lease", pass: "pass", until: 1 };
       },
       drop(_: "own", offered = false) {
-        if (!handedOut && !offered) return false;
+        if (!(handedOut && begun) && !offered) return false;
         handedOut = false;
         dropped.push(offered);
         return true;
@@ -106,12 +109,84 @@ describe("what the courier says and hears", () => {
     expect((await ask(good, keys[0], both)).status).toBe(204);
     expect((await ask(good, keys[1], both)).status).toBe(204);
     expect((await ask(good, keys[2], both)).status).toBe(404);
-    expect((await ask({ ...good, why: "Rink 2" })).status).toBe(400);
     expect(await coordinator().machine()).toMatchObject({
       word: "all",
       tooOld: false,
       last: { state: "free", report: good },
     });
+  });
+
+  it("refuses the old key an hour after the new one is first used", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const both = `${hashes[0]} ${hashes[1]}`;
+    await ask(good, keys[0], both);
+    vi.setSystemTime(Date.now() + 5 * 3600_000);
+    await ask(good, keys[1], both);
+    vi.setSystemTime(Date.now() + 3600_000 - 1);
+    expect((await ask(good, keys[0], both)).status).toBe(204);
+    vi.setSystemTime(Date.now() + 1);
+    expect((await ask(good, keys[0], both)).status).toBe(404);
+    expect((await ask(good, keys[1], both)).status).toBe(204);
+  });
+
+  it("offers a lease again until it has begun, and says nothing", async () => {
+    begun = false;
+    await ask();
+    await queue();
+    expect((await ask()).status).toBe(200);
+    expect((await ask()).status).toBe(200);
+    expect(dropped).toEqual([]);
+    expect(await told()).toEqual([]);
+  });
+
+  it("drops numbers it refuses and keeps the question", async () => {
+    await ask();
+    await queue();
+    await coordinator().setStopWord("games");
+    const answer = await ask({ ...good, why: "Rink 2" });
+    expect([answer.status, answer.headers.get("X-Word")]).toEqual([
+      200,
+      "games",
+    ]);
+    expect((await coordinator().machine()).last).not.toHaveProperty(
+      "report.why",
+    );
+  });
+
+  it("tells of walls once for each job", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const ended = (took: number) => ({
+      ...good,
+      why: "walls",
+      last: { film: 1, took, others: 0, ended: "walls" },
+    });
+    await ask(ended(1));
+    vi.setSystemTime(Date.now() + 3600_000);
+    await ask(ended(1));
+    expect(await told()).toEqual(["walls"]);
+    await ask(ended(2));
+    expect(await told()).toEqual(["walls", "walls"]);
+  });
+
+  it("tries a message that did not go out again at the next question", async () => {
+    expectLogs("film_tell_failed");
+    let down = true;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (down) return Response.json({}, { status: 403 });
+      sent.push({ url: String(url), body: String(init?.body) });
+      return Response.json({ id: "channel" });
+    });
+    const left = { ...good, left: true };
+    const posts = () =>
+      sent.filter(({ url }) => url.endsWith("/messages")).length;
+    await ask(left);
+    expect(posts()).toBe(0);
+    down = false;
+    await ask(good);
+    const once = posts();
+    expect(once).toBeGreaterThan(0);
+    await ask(left);
+    expect(posts()).toBe(once);
   });
 
   it("tells a courier that is too old, and gives it no game", async () => {
@@ -164,7 +239,7 @@ describe("what the courier says and hears", () => {
     expect(await told()).toEqual(["walls", "film"]);
     vi.setSystemTime(Date.now() + 3600_000);
     await ask(bad);
-    expect(await told()).toEqual(["walls", "film", "walls", "film"]);
+    expect(await told()).toEqual(["walls", "film", "film"]);
     vi.setSystemTime(Date.now() + 12 * 3600_000);
     await runDurableObjectAlarm(coordinator());
     expect((await told()).at(-1)).toBe("away");

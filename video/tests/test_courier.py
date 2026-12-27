@@ -1197,6 +1197,14 @@ class Refusals(Case):
             self.assertEqual(kept.read_text(), word)
             self.assertEqual(self.courier.game is None, word == "all")
 
+    def test_the_apps_headers_are_read_in_any_case(self) -> None:
+        kept = self.home.parent / "stop-app" / "word"
+        self.courier.app_stop = kept
+        self.courier.stops = (kept,)
+        self.app.queue.append((204, {"x-word": "games", "x-package": VALUES["package"]}, b""))
+        self.courier.ask()
+        self.assertEqual(kept.read_text(), "games")
+
     def test_too_old_takes_nothing(self) -> None:
         self.install()
         self.app.queue.append((426, {"X-Word": "all", "X-Package": "a" * 64}, b""))

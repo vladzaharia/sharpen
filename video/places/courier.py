@@ -195,12 +195,13 @@ class Courier:
             self.failures += 1
             return wait_for(self.failures - 1)
         self.failures = 0
+        named = {name.lower(): value for name, value in reply.headers.items()}
         if reply.status in (200, 204, 426):
-            self.heed(reply.headers.get("X-Word"))
+            self.heed(named.get("x-word"))
         if reply.status == 426:
             log("too_old")  # No games until a new courier is installed.
         elif reply.status == 204:
-            wanted = reply.headers.get("X-Package", "")
+            wanted = named.get("x-package", "")
             if state == "free" and wanted != package and self.packages.fetch(wanted):
                 log("package_taken")
                 return 0
