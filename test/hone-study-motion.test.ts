@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  lookPeople,
   type ReplayIndex,
   type ReplaySpan,
   type ReplaySpot,
@@ -614,7 +615,9 @@ describe("Replay boundaries and checkpoints", () => {
     for (const map of [
       [],
       new Array<ReplayTick>(100_000),
-      series(6, () => Array.from({ length: 25 }, (_, i) => mark(i, 14, i + 1))),
+      series(6, () =>
+        Array.from({ length: lookPeople + 1 }, (_, i) => mark(i, 14, i + 1)),
+      ),
       series(6, () => [mark(100, 13), mark(1, 14, 2)]),
       series(6, () => [mark(), mark(99)]),
       series(6, (i) => [mark(0, 14, 1, 1, i === 2 ? 0 : 1)]),

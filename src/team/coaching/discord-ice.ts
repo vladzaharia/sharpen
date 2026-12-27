@@ -13,11 +13,7 @@ import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
 import { filmClock } from "../film-facts";
-import {
-  likelyRinkFilmMinutes,
-  longSession,
-  tightFilm,
-} from "./budget-pricing";
+import { longSession } from "./budget-pricing";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import { label } from "./discord-sessions";
 import {
@@ -445,7 +441,6 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
         ? creditWords(request.credits)
         : `${creditWords(request.credits)} · ${payerName(request.payer)}`,
       `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
-      ...(request.minutes > likelyRinkFilmMinutes ? [tightFilm] : []),
       "The whole team can watch the recording and see the shared review.",
       "Only you, Captains and Alternates see it",
     ],

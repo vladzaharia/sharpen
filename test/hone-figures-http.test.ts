@@ -506,13 +506,13 @@ describe("The counted numbers of one film", () => {
   it("gives nothing of the numbers the list leaves out", async () => {
     const { get } = await setup();
     const first = [
-      ..."spread long_wide lines change faceoffs ready".split(" "),
+      ..."spread long_wide lines faceoffs ready".split(" "),
       ..."shift shifts ice rest double together".split(" "),
     ];
     const ids = async (query: string) =>
       new Set((await answer(get(query))).figures.map((f) => f.id));
-    expect(list.stats.slice(0, 12).map((s) => s.id)).toEqual(first);
-    const rest = list.stats.splice(12);
+    expect(list.stats.slice(0, 11).map((s) => s.id)).toEqual(first);
+    const rest = list.stats.splice(11);
     try {
       for (const id of [...(await ids("")), ...(await ids(jersey(22)))])
         expect(first).toContain(id);
