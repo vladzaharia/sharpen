@@ -11,6 +11,7 @@ import { openRecord } from "../../../../../src/team/coaching/record/judge";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { camera as filmCamera } from "../lens";
 import { Above, type AboveProps, leftOut } from "./above";
+import { Beside, copyFilm } from "./beside";
 import { filmView, ofRink, project } from "./camera";
 import { looks } from "./load";
 import { apart, ease, followed, playPart, type Skater, scene } from "./seen";
@@ -479,5 +480,45 @@ describe("what the view shows", () => {
     expect(apart([skater(1, 10, 10), skater(2, 60, 10)], 10).get(2)).toEqual([
       60, 10,
     ]);
+  });
+});
+
+describe("the small picture beside the film", () => {
+  const small = (more: Partial<Parameters<typeof Beside>[0]> = {}) =>
+    renderToStaticMarkup(
+      <Beside head={head} view={props} press={() => {}} {...more} />,
+    );
+
+  it("shows the players without numbers, and no official", () => {
+    const page = small();
+    const players = record
+      .present(20)
+      .ids.filter((id) => look(id, 20).kind !== "official");
+    expect(page).toContain('aria-label="Enlarge the rink"');
+    const marks = (html: string) => count(html, /<g transform="translate/);
+    expect(marks(page) - marks(small({ view: undefined }))).toBe(
+      players.length,
+    );
+    expect(page).not.toContain("</text>");
+  });
+
+  it("holds the film while the rink is the picture", () => {
+    const page = small({ film: () => {} });
+    expect(page).toContain('aria-label="Enlarge the film"');
+    expect(page).toContain("<canvas");
+    expect(page).not.toContain("<svg");
+  });
+
+  it("copies the middle of the film, whole in height", () => {
+    const drawn: unknown[][] = [];
+    const to = {
+      width: 200,
+      height: 100,
+      getContext: () => ({ drawImage: (...all: unknown[]) => drawn.push(all) }),
+    } as unknown as HTMLCanvasElement;
+    const from = { width: 600, height: 200 } as HTMLCanvasElement;
+    copyFilm(from, to);
+    copyFilm({ width: 0, height: 0 } as HTMLCanvasElement, to);
+    expect(drawn).toEqual([[from, 100, 0, 400, 200, 0, 0, 200, 100]]);
   });
 });

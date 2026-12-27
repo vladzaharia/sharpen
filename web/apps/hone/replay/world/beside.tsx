@@ -109,7 +109,7 @@ export function Beside({
   return (
     <button
       type="button"
-      className="hone-beside"
+      className="hone-world__beside"
       data-film={!!film}
       aria-label={label}
       title={label}

@@ -222,7 +222,7 @@
   }
   /* The other picture, on top of the column. Its box is one and the same for
      the rink and for the film, so nothing under it moves. */
-  .hone-beside {
+  .hone-world__beside {
     flex: none;
     display: block;
     width: 100%;
@@ -235,21 +235,21 @@
     cursor: pointer;
     outline-offset: 2px;
   }
-  .hone-beside[data-film="true"] {
+  .hone-world__beside[data-film="true"] {
     border-radius: 0;
     background: var(--film);
   }
-  .hone-beside > * {
+  .hone-world__beside > * {
     display: block;
     width: 100%;
     height: 100%;
   }
-  .hone-beside:disabled {
+  .hone-world__beside:disabled {
     cursor: default;
     opacity: 1;
   }
   @media (hover: hover) {
-    .hone-beside:hover:not(:disabled, :focus-visible) {
+    .hone-world__beside:hover:not(:disabled, :focus-visible) {
       outline: 2px solid var(--film-dim);
     }
   }
