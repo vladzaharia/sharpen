@@ -317,7 +317,7 @@ export class SaveWork {
     fetch: ReturnType<SaveWork["fetcher"]>,
     body: { word: string; key?: string },
   ) {
-    const reply = await fetch("/word", {
+    const reply = await fetch("/save/word", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

@@ -160,10 +160,10 @@ export class HoneCoordinator extends DurableObject<Env> {
     recording: boolean,
     deadline: number,
   ): boolean | Promise<boolean> {
-    if (!this.place(token, recording, deadline)) {
-      const save = this.save();
-      return save ? this.askSave(save) : false;
-    }
+    const placed = this.place(token, recording, deadline);
+    const save = this.save();
+    if (placed === "save" && save) return this.askSave(save);
+    if (placed !== true) return false;
     const body = this.body();
     return body && Object.keys(this.leases()).length >= processorSlots
       ? this.evict(body)
@@ -219,7 +219,12 @@ export class HoneCoordinator extends DurableObject<Env> {
     const { kv } = this.ctx.storage;
     if (kv.get<Body>("body")?.token === token) kv.delete("body");
   }
-  private place(token: string, recording: boolean, deadline: number) {
+  /** "save": only the run that saves film is in the way. */
+  private place(
+    token: string,
+    recording: boolean,
+    deadline: number,
+  ): boolean | "save" {
     const now = Date.now();
     if (
       !Number.isSafeInteger(deadline) ||
@@ -237,9 +242,9 @@ export class HoneCoordinator extends DurableObject<Env> {
       kv.get<Record<string, Waiting>>("waiting") ?? {},
     ).filter(([, w]) => w.seen > now - 120000);
     const save = this.save();
-    const blocked = (r: boolean) =>
-      Object.keys(leases).length + (save ? 1 : 0) >= processorSlots ||
-      (r && (!!save || Object.values(leases).some((l) => l.recording)));
+    const blocked = (r: boolean, saves = !!save) =>
+      Object.keys(leases).length + (saves ? 1 : 0) >= processorSlots ||
+      (r && (saves || Object.values(leases).some((l) => l.recording)));
     // Oldest first, but nobody waits behind a job that could not start itself.
     const place = waiting.findIndex(([key]) => key === token);
     const before = place < 0 ? waiting : waiting.slice(0, place);
@@ -252,7 +257,7 @@ export class HoneCoordinator extends DurableObject<Env> {
           ...(place < 0 ? [] : waiting.slice(place + 1)),
         ]),
       );
-      return false;
+      return blocked(recording) && !blocked(recording, false) ? "save" : false;
     }
     kv.put(
       "waiting",

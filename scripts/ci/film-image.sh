@@ -40,7 +40,7 @@ else
     offline=(--rm --network none)
     # The tests, and the repository files they read that the image does not hold.
     for path in video/tests video/lab/weights/upload.py video/weights.json \
-      test/fixtures/record test/fixtures/asks test/fixtures/bodies \
+      test/fixtures/record test/fixtures/asks test/fixtures/bodies test/fixtures/save \
       src/team/coaching/record/form.ts; do
       offline+=(-v "$PWD/$path:/app/$path:ro")
     done

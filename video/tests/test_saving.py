@@ -15,7 +15,7 @@ from collections.abc import Callable
 from contextlib import redirect_stderr
 from datetime import datetime
 from pathlib import Path
-from threading import Thread
+from threading import Semaphore, Thread
 from typing import ClassVar
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -27,6 +27,8 @@ from processor import saving
 from processor.server import Server
 from reviewer.contract import Record
 
+# What the app's runner and this server say to each other, in order. The app's own test reads the same file.
+TALKS = json.loads((Path(__file__).parents[2] / "test/fixtures/save/talks.json").read_bytes())
 LOGIN = {"livebarnEmail": "private@example.com", "livebarnPassword": "private password"}
 HALF = 1800
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -283,6 +285,67 @@ class Job(unittest.TestCase):
         self.over()
         self.assertEqual(self.post("/save", order(half("20:00", GAME))), 202)
         self.assertEqual(self.barn.bought, [at("20:00")])
+
+    def test_the_server_keeps_its_side_of_the_shared_talk(self) -> None:
+        for name, talk in TALKS.items():
+            with self.subTest(name):
+                self.hold_the_talk(talk)
+                self.over()
+            # One container has one such job.
+            self.server.saving = saving.SaveJob(self.server)
+            self.server.worker = None
+            self.server.status = dict(self.empty)
+
+    def hold_the_talk(self, talk: list[Record]) -> None:
+        # A purchase stands still until its state is read.
+        still = Semaphore(0)
+        self.barn.seen = lambda _: self.assertTrue(still.acquire(timeout=60))
+        self.empty = dict(self.server.status)
+        keys: dict[str, str] = {}
+        size = 0
+        for step in talk:
+            if step["path"] == "/status":
+                status = self.reached(step["answer"])
+                want = dict(step["answer"])
+                if "key" in want:
+                    keys[want["key"]] = status["key"]
+                    want["key"] = status["key"]
+                if "pieces" in want:
+                    # A drawn film's own size and length.
+                    made = status["pieces"]
+                    size = made[0]["bytes"]
+                    for piece, real in zip(want["pieces"], made, strict=True):
+                        self.assertAlmostEqual(piece["length"], real["length"], delta=2)
+                        self.assertRegex(real["sha256"], "^[0-9a-f]{64}$")
+                        piece.update({k: real[k] for k in ("length", "bytes", "sha256")})
+                self.assertEqual(status, want)
+                if any(row["state"] in ("buying", "bought") for row in want.get("halves", [])):
+                    still.release()
+            elif step["path"] == "/save/word" or step["path"] == "/save":
+                body = dict(step["body"])
+                if "key" in body:
+                    body["key"] = keys[body["key"]]
+                self.assertEqual(self.post(step["path"], body), step["status"])
+            else:
+                self.assertEqual(step["range"], "bytes=0-2999")
+                code, data = self.api.call("GET", step["path"], Range=f"bytes=0-{size - 1}")
+                self.assertEqual((code, len(data)), (step["status"], size))
+
+    def reached(self, answer: Record) -> Record:
+        """The status, once its half hours stand where the talk has them."""
+
+        def stands() -> bool:
+            now = self.server.status
+            rows = [row["state"] for row in now.get("halves", [])]
+            return (now["state"], rows, "key" in now) == (
+                answer["state"],
+                [row["state"] for row in answer.get("halves", [])],
+                "key" in answer,
+            )
+
+        with self.server.lock:
+            self.assertTrue(self.server.lock.wait_for(stands, 120), answer)
+        return self.status()
 
     def test_a_failure_before_the_charge_buys_nothing_and_goes_on(self) -> None:
         self.barn.before = LiveBarnError("unavailable")

@@ -6,8 +6,13 @@ import {
 import { env } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import storeCode from "../lab/src/lab.ts?raw";
 import type { Env } from "../src/env";
-import type { FilmAt, Piece } from "../src/team/coaching/film-store";
+import {
+  type FilmAt,
+  type Piece,
+  pieceGap,
+} from "../src/team/coaching/film-store";
 import type { Dispatch } from "../src/team/coaching/jobs";
 import type { SaveOrder } from "../src/team/coaching/save-work";
 import {
@@ -16,6 +21,7 @@ import {
   savedFilm,
   yearRest,
 } from "../src/team/coaching/saver";
+import talks from "./fixtures/save/talks.json" with { type: "json" };
 import { expectLogs, outbound } from "./setup";
 
 const real = env as unknown as Env;
@@ -209,7 +215,7 @@ function world() {
         };
       return new Response(null, { status: 202 });
     }
-    if (path === "/word") {
+    if (path === "/save/word") {
       w.words.push(body.word);
       if (!job) return new Response(null, { status: 409 });
       if (body.word === "stop") {
@@ -723,6 +729,141 @@ describe("a half hour that was paid for and lost", () => {
   });
 });
 
+type Said = {
+  method: string;
+  path: string;
+  status: number;
+  body?: Record<string, unknown>;
+  range?: string;
+  answer?: object;
+};
+describe("the talk with the container", () => {
+  // The film program's own test holds its real server to the same file.
+  it.each(Object.entries(talks) as [string, Said[]][])(
+    "goes word for word as written down: %s",
+    async (_, talk) => {
+      let n = 0;
+      let read = false;
+      const container = {
+        running: false,
+        start: () => {
+          container.running = true;
+        },
+        destroy: async () => {
+          container.running = false;
+        },
+        setInactivityTimeout: async () => {},
+        getTcpPort: () => ({
+          async fetch(url: string, init: RequestInit) {
+            const { pathname, search } = new URL(url);
+            const path = pathname + search;
+            // The runner may read one status more than once.
+            if (path !== "/status" && read && talk[n]?.path === "/status") n++;
+            const step = talk[n];
+            if (!step) throw new Error("The talk is over");
+            const range = new Headers(init.headers).get("Range");
+            expect({
+              method: init.method ?? "GET",
+              path,
+              ...(init.body && { body: JSON.parse(String(init.body)) }),
+              ...(range && { range }),
+            }).toEqual({
+              method: step.method,
+              path: step.path,
+              ...(step.body && { body: step.body }),
+              ...(step.range && { range: step.range }),
+            });
+            read = path === "/status";
+            if (!read || talk[n + 1]?.path === "/status") n++;
+            const headers = { "X-Hone-Program": "one" };
+            return step.answer
+              ? Response.json(step.answer, { headers })
+              : new Response(step.range ? new Uint8Array(3000) : null, {
+                  status: step.status,
+                  headers,
+                });
+          },
+        }),
+      };
+      const words = talk
+        .map(({ body }) => body)
+        .filter(
+          (body) =>
+            body?.word === "stop" || String(body?.key).startsWith("claim"),
+        );
+      const said = {
+        isRun: async () => true,
+        heard: vi.fn(async () => {}),
+        claim: vi.fn(async (_run: string, _seq: number, key: string) => {
+          const next = words.shift();
+          if (next?.key) expect(key).toBe(next.key);
+          return next?.word;
+        }),
+        stored: vi.fn(async () => {}),
+        ended: vi.fn(async () => {}),
+      };
+      const dropped = talk.some(({ body }) => body?.word === "drop");
+      const order = talk.find(({ path }) => path === "/save")?.body
+        ?.halves as SaveOrder;
+      time(NIGHT);
+      await runner().startSave({
+        run: "talk",
+        until: Date.now() + 3600_000,
+        order,
+      });
+      for (let step = 0; step < 60; step++) {
+        const wait = await runInDurableObject(
+          runner(),
+          (instance, { storage, id }) => {
+            Object.assign(instance, {
+              ctx: { storage, id, container },
+              env: {
+                ...real,
+                HONE_LIVEBARN_EMAIL: "someone@example.com",
+                HONE_LIVEBARN_PASSWORD: "made-up",
+                HONE_SAVER: { getByName: () => said },
+                HONE_STORE: {
+                  piece: async () =>
+                    dropped
+                      ? { state: "refused", why: "short" }
+                      : { state: "upload", token: "t" },
+                  part: async (
+                    _t: string,
+                    _n: number,
+                    body: ReadableStream,
+                  ) => {
+                    await new Response(body).arrayBuffer();
+                    return "etag";
+                  },
+                  finish: async () => ({ state: "have" }),
+                },
+              },
+            });
+            return storage.getAlarm();
+          },
+        );
+        if (wait === null) break;
+        if (wait > Date.now()) vi.setSystemTime(wait);
+        await runDurableObjectAlarm(runner());
+      }
+      expect([n, read]).toEqual([talk.length - 1, true]);
+      expect(words).toEqual([]);
+      const [half] = order;
+      expect(said.stored.mock.calls).toEqual(
+        dropped
+          ? []
+          : [["talk", half?.sheet, half?.at, [half?.films[0]?.start], []]],
+      );
+      expect(said.ended).toHaveBeenCalledWith(
+        "talk",
+        expect.any(Number),
+        expect.any(Array),
+        { yielded: false, error: dropped ? "short" : undefined },
+      );
+    },
+  );
+});
+
 describe("the limits", () => {
   const spend = (minutes: number) =>
     runInDurableObject(saver(), (_, { storage }) =>
@@ -745,6 +886,95 @@ describe("the limits", () => {
     expect(m.w.bought).toHaveLength(1);
     expect(m.w.balance).toBe(yearRest);
     expect((await m.month()).last?.why).toBe("year_low");
+  });
+});
+
+describe("what went wrong", () => {
+  const taken = (row: Row) => {
+    m.w.refuse = (it) =>
+      nameOf(it) === nameOf(film(row)) ? "taken" : undefined;
+  };
+  it("says when it was first and last so, and how often", async () => {
+    m.w.refuse = () => "taken";
+    m.w.rows = [
+      { ...game, start: "2027-01-30T20:00:00", end: "2027-01-30T21:15:00" },
+    ];
+    await m.night("2027-01-31T00:07:00");
+    expect((await m.month()).last).toMatchObject({ why: "taken", times: 1 });
+    await m.night("2027-02-01T00:07:00");
+    await m.night("2027-02-02T00:07:00");
+    expect(await m.month()).toMatchObject({
+      month: "2027-02",
+      last: {
+        why: "taken",
+        first: expect.closeTo(at("2027-01-31T00:07:00"), -3),
+        last: expect.closeTo(at("2027-02-02T00:07:00"), -3),
+        times: 3,
+      },
+    });
+    m.w.refuse = undefined;
+    await m.night("2027-02-03T00:07:00");
+    expect(await m.states()).toEqual(["saved"]);
+    expect((await m.month()).last).toBeNull();
+  });
+
+  it("names a place that was not free, until a run goes well", async () => {
+    time(NIGHT);
+    await coordinator().enter("review", true, Date.now() + 3600_000);
+    await m.night(NIGHT);
+    expect((await m.month()).last?.why).toBe("busy");
+    await coordinator().release("review", 0, true);
+    await m.night("2027-01-06T01:07:00");
+    expect((await m.month()).last).toBeNull();
+  });
+
+  it("names a month that is full although a little is left", async () => {
+    await runInDurableObject(saver(), (_, { storage }) =>
+      storage.sql.exec(
+        "INSERT INTO debits VALUES(9,1,1,'2027-01',?)",
+        monthLimit - 60,
+      ),
+    );
+    await m.night(NIGHT);
+    expect(m.w.signIns).toBe(0);
+    expect((await m.month()).last?.why).toBe("month_full");
+  });
+
+  it("has a film wait for its neighbour without a sign-in, but not until it is lost too", async () => {
+    m.w.rows = [game, after];
+    taken(game);
+    await m.night("2027-01-06T01:07:00");
+    // Nobody had asked the store about it yet. From now on it is asked before.
+    expect(m.w.bought).toHaveLength(2);
+    expect(m.w.signIns).toBe(1);
+    await m.night("2027-01-07T01:07:00");
+    expect(m.w.signIns).toBe(1);
+    await m.night("2027-01-09T01:07:00");
+    expect(await m.states()).toEqual(["wanted", "saved"]);
+    expect(m.w.signIns).toBe(2);
+    once(m);
+  });
+
+  it("does not wait for ever for a store that says nothing", async () => {
+    await m.wake("2027-01-05T22:07:00");
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() =>
+      AbortSignal.abort(),
+    );
+    await runInDurableObject(saver(), (instance) => {
+      Object.assign(instance, {
+        env: {
+          ...(instance as unknown as { env: Env }).env,
+          HONE_COORDINATOR: {
+            getByName: () => ({ maySignIn: async () => true }),
+          },
+          HONE_STORE: { look: () => new Promise(() => {}) },
+        },
+      });
+    });
+    time(NIGHT);
+    await saver().wake();
+    expect((await m.month()).last?.why).toBe("store_silent");
+    expect(m.w.signIns).toBe(0);
   });
 });
 
@@ -930,6 +1160,29 @@ describe("a review that needs the place", () => {
   });
 });
 
+describe("a review that the saver does not hold up", () => {
+  it("leaves the run alone: one that has ended, or waits for another review", async () => {
+    const later = () => Date.now() + 3600_000;
+    const stops = () =>
+      runInDurableObject(
+        runner(),
+        (_, { storage }) => storage.kv.get("save-stop") ?? false,
+      );
+    time(NIGHT);
+    await coordinator().enter("ended", true, later());
+    await coordinator().release("ended", 0, true);
+    await m.wake(NIGHT);
+    await m.go(() => m.w.bought.length === 1);
+    await expect(coordinator().enter("ended", true, later())).resolves.toBe(
+      false,
+    );
+    await expect(coordinator().enter("late", true, 1)).resolves.toBe(false);
+    expect(await stops()).toBe(false);
+    await coordinator().enter("review", true, later());
+    expect(await stops()).toBe(true);
+  });
+});
+
 describe("a review that looks for its film", () => {
   const job = (over: object = {}, recording: object = {}) =>
     ({
@@ -1007,5 +1260,65 @@ describe("a review that looks for its film", () => {
     await expect(
       saver().lookFor(1, at(game.start), at(game.end) + 61),
     ).resolves.toEqual({ state: "no" });
+  });
+
+  it("takes the joints the store takes, and no wider ones", async () => {
+    // One number in two programs.
+    expect(storeCode).toContain(`\nconst GAP = ${pieceGap};\n`);
+    await m.night(NIGHT);
+    const pieces = m.w.kept.get(nameOf(film(game)));
+    const put = (offsets: [number, number][]) => {
+      for (const [n, [offset, length]] of offsets.entries()) {
+        const half = at("2027-01-05T20:00:00") + n * 1800;
+        const piece = pieces?.get(half);
+        if (piece) pieces?.set(half, { ...piece, offset, length });
+      }
+    };
+    const look = async () => (await savedFilm(real, job())).state;
+    // Listed 2 s off, begun at the next whole picture 1.07 s later, ended 2 s early.
+    put([
+      [3.07, 1794.93],
+      [1803.07, 1794.93],
+      [3603.07, 894.93],
+    ]);
+    expect(await look()).toBe("stored");
+    put([
+      [0, 1795],
+      [1805, 1790],
+      [3605, 890],
+    ]);
+    expect(await look()).toBe("stored");
+    put([
+      [0, 1794.9],
+      [1805, 1790],
+      [3605, 890],
+    ]);
+    expect(await look()).toBe("no");
+  });
+
+  it("does not wait for film that cannot be bought", async () => {
+    await m.wake("2027-01-05T21:20:00");
+    const balance = (minutes: number) =>
+      runInDurableObject(saver(), (_, { storage }) =>
+        storage.kv.put("balance", minutes),
+      );
+    await balance(yearRest + 89);
+    await expect(savedFilm(real, job())).resolves.toEqual({ state: "no" });
+    await balance(yearRest + 90);
+    await expect(savedFilm(real, job())).resolves.toEqual({ state: "coming" });
+    await runInDurableObject(saver(), (_, { storage }) =>
+      storage.sql.exec(
+        "INSERT INTO halves VALUES(1,?,'stored','r','k',1,1)",
+        at(game.start),
+      ),
+    );
+    await expect(savedFilm(real, job())).resolves.toEqual({ state: "no" });
+  });
+
+  it("knows what LiveBarn last said is left, less what was bought", async () => {
+    await m.night(NIGHT);
+    await runInDurableObject(saver(), (_, { storage }) =>
+      expect(storage.kv.get("balance")).toBe(m.w.balance),
+    );
   });
 });

@@ -6,9 +6,10 @@ import list from "../../../lab/leagues.json";
 import type { Env } from "../../env";
 import { canonicalBlocks } from "./coordinator";
 import { type Film, unlistedLeagues, wantedFilms } from "./film-list";
-import type { FilmAt, Piece } from "./film-store";
+import { type FilmAt, type Piece, pieceGap } from "./film-store";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
+import { within } from "./record/store";
 import { liveBarnAccess } from "./resources";
 import type { SaveOrder } from "./save-work";
 import { maySignIn, signInDay } from "./sign-in-hold";
@@ -39,6 +40,8 @@ const runTime = 6 * hour;
 const lastClaim = 90 * minute;
 /** So long a charge may take to show in the balance. */
 const settles = hour;
+/** So long a film waits for a neighbour in the same half hour that the store does not take yet. */
+const neighbourWaits = 3 * day;
 /** Half hours in one order of the container. */
 const mostHalves = 48;
 
@@ -194,7 +197,8 @@ export class HoneSaver extends DurableObject<Env> {
         sheet INTEGER NOT NULL, at INTEGER NOT NULL, time INTEGER NOT NULL, month TEXT NOT NULL,
         minutes INTEGER NOT NULL, PRIMARY KEY(sheet, at, time));
       CREATE TABLE IF NOT EXISTS reasons(
-        id TEXT PRIMARY KEY, why TEXT NOT NULL, start INTEGER, noted INTEGER NOT NULL)`);
+        id TEXT PRIMARY KEY, why TEXT NOT NULL, start INTEGER, first INTEGER NOT NULL,
+        last INTEGER NOT NULL, times INTEGER NOT NULL)`);
   }
   private get kv() {
     return this.ctx.storage.kv;
@@ -261,9 +265,19 @@ export class HoneSaver extends DurableObject<Env> {
       )[0]?.minutes ?? 0;
     return again + price <= againLimit;
   }
+  /** Whether these half hours cannot all be bought any more: the raw one is gone, or it was lost too often. */
+  private over(film: FilmRow, lacks: number[]) {
+    return lacks.some(
+      (at) =>
+        this.halfAt(film.sheet, at)?.state === "stored" ||
+        !this.payable(film.sheet, at),
+    );
+  }
+  /** When it was first and last so, and how often: said again within one run, it is once. */
   private note(id: string, why: string, start: number | null = null) {
     this.rows(
-      `INSERT INTO reasons VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET why=?2, noted=?4 WHERE why<>?2`,
+      `INSERT INTO reasons VALUES(?1,?2,?3,?4,?4,1) ON CONFLICT(id) DO UPDATE SET
+         first=iif(why=?2,first,?4), times=iif(why=?2,times+(?4>=last+1800),1), why=?2, last=?4`,
       id,
       why,
       start,
@@ -310,14 +324,22 @@ export class HoneSaver extends DurableObject<Env> {
       if (days.has(date)) continue;
       const { films, refused, unknown } = await wantedFilms(date, date);
       days.set(date, unknown.length ? null : films);
-      for (const { game, start, why } of refused)
+      for (const { game, start, why } of refused) {
+        const id = `game-${game}`;
+        // The calendar read again is not a second failure.
+        if (
+          this.rows("SELECT 1 FROM reasons WHERE id=? AND why=?", id, why)
+            .length
+        )
+          continue;
         this.note(
-          `game-${game}`,
+          id,
           why,
           Temporal.PlainDateTime.from(start).toZonedDateTime(
             "America/Los_Angeles",
           ).epochMilliseconds / 1000,
         );
+      }
       if (!unknown.length) this.enter(date, films);
     }
   }
@@ -429,7 +451,9 @@ export class HoneSaver extends DurableObject<Env> {
       const { sheet, start } = film;
       try {
         if (!(await this.begin(film))) continue;
-        const { pieces } = await this.env.HONE_STORE.look({ sheet, start });
+        const { pieces } = await within(
+          this.env.HONE_STORE.look({ sheet, start }),
+        );
         const ats = pieces.map(({ at }) => at);
         this.ctx.storage.transactionSync(() => {
           this.rows(
@@ -450,11 +474,12 @@ export class HoneSaver extends DurableObject<Env> {
   /** Whether the store takes pieces of this film now. */
   private async begin(film: FilmRow) {
     const { sheet, start } = film;
-    const answer = await this.env.HONE_STORE.begin({ sheet, start });
+    const answer = await within(this.env.HONE_STORE.begin({ sheet, start }));
     if (answer.state === "open") {
       this.rows(
-        "UPDATE films SET opened=coalesce(opened,?) WHERE sheet=? AND start=?",
+        "UPDATE films SET opened=coalesce(opened,?), why=? WHERE sheet=? AND start=?",
         now(),
+        film.why && later.includes(film.why) ? null : film.why,
         sheet,
         start,
       );
@@ -464,19 +489,30 @@ export class HoneSaver extends DurableObject<Env> {
     else this.saved(film);
     return false;
   }
+  /** The same before a run. The store's seven days begin with `begin`, so a film it has never refused is only looked for. */
+  private async takes(film: FilmRow) {
+    const { sheet, start, opened, why } = film;
+    if (opened === null && !(why && later.includes(why))) {
+      const { state } = await within(
+        this.env.HONE_STORE.look({ sheet, start }),
+      );
+      if (state === "no") return true;
+    }
+    return this.begin(film);
+  }
   private saved(film: FilmRow) {
     this.set(film, "saved", null);
     this.rows("DELETE FROM reasons WHERE id=?", `${film.sheet}-${film.start}`);
   }
   private refused(film: FilmRow, why: string) {
-    if (!later.includes(why)) this.stop(film, why);
-    else
-      this.rows(
-        "UPDATE films SET why=? WHERE sheet=? AND start=?",
-        why,
-        film.sheet,
-        film.start,
-      );
+    if (!later.includes(why)) return this.stop(film, why);
+    this.rows(
+      "UPDATE films SET why=? WHERE sheet=? AND start=?",
+      why,
+      film.sheet,
+      film.start,
+    );
+    this.note(`${film.sheet}-${film.start}`, why, film.start);
   }
   /** This film goes no further. A word nobody knows never leads to another purchase. */
   private stop(film: FilmRow, why: string) {
@@ -486,7 +522,7 @@ export class HoneSaver extends DurableObject<Env> {
   private async finish(film: FilmRow) {
     if (this.lacks(film).length) return;
     const { sheet, start } = film;
-    const answer = await this.env.HONE_STORE.done({ sheet, start });
+    const answer = await within(this.env.HONE_STORE.done({ sheet, start }));
     if (answer.state === "saved") this.saved(film);
     // A piece is not there after all: the next wake reads what the store has.
     else if (answer.why !== "incomplete") this.refused(film, answer.why);
@@ -504,7 +540,9 @@ export class HoneSaver extends DurableObject<Env> {
     );
     if (!due.length) return;
     const left = Math.floor((monthLimit - this.spent(monthOf(at))) / price);
-    if (left < 1) return this.note("run", "month_full");
+    if (left < 1) return this.note("month_full", "month_full");
+    if (!(await maySignIn(this.env)))
+      return this.note("run-sign_in_refused", "sign_in_refused");
     const needs = new Set(
       due.flatMap((f) => this.lacks(f).map((at) => `${f.sheet}-${at}`)),
     );
@@ -516,22 +554,33 @@ export class HoneSaver extends DurableObject<Env> {
         a.start - b.start,
     );
     const order: SaveOrder = [];
+    // Asked before anybody signs in, and once for each film.
+    const asked = new Map<string, Promise<boolean>>();
+    const takes = (film: FilmRow) => {
+      const id = `${film.sheet}-${film.start}`;
+      const answer =
+        asked.get(id) ??
+        this.takes(film).catch(() => {
+          this.note(id, "store_silent", film.start);
+          return false;
+        });
+      asked.set(id, answer);
+      return answer;
+    };
     for (const film of due) {
       const lacks = this.lacks(film);
-      // The raw half hour is gone, or it was lost too often: this film never gets whole.
-      const over = lacks.some(
-        (at) =>
-          this.halfAt(film.sheet, at)?.state === "stored" ||
-          !this.payable(film.sheet, at),
-      );
-      if (over) {
+      if (this.over(film, lacks)) {
         this.set(film, "failed", film.why ?? "lost");
         continue;
       }
       const fresh = lacks.filter(
         (at) => !order.some((h) => h.sheet === film.sheet && h.at === at),
       );
-      if (order.length + fresh.length > Math.min(left, mostHalves)) continue;
+      if (order.length + fresh.length > left) {
+        this.note("month_full", "month_full");
+        continue;
+      }
+      if (order.length + fresh.length > mostHalves) continue;
       // The calendar once more, with the days around: what touches the same half hour is cut from it too.
       const around = [-1, 0, 1].map((n) => dayPlus(film.day, n));
       await this.read(
@@ -554,6 +603,24 @@ export class HoneSaver extends DurableObject<Env> {
       if (running) continue;
       const place = list.sheets.find(({ id }) => id === film.sheet);
       if (!place) continue;
+      const shares = this.wanted().filter(
+        (f) =>
+          f.sheet === film.sheet &&
+          f.start !== film.start &&
+          listed(f) &&
+          this.lacks(f).some((at) => lacks.includes(at)),
+      );
+      const stuck: number[] = [];
+      for (const other of shares)
+        if (
+          !(await takes(other)) &&
+          this.film(other.sheet, other.start)?.state === "wanted"
+        )
+          stuck.push(other.start);
+      // Bought now, the half hour would lack that film for good. So it waits, but not until this one is lost too.
+      if (stuck.length && !film.waited && at < film.until + neighbourWaits)
+        continue;
+      if (!(await takes(film))) continue;
       for (const at of fresh)
         order.push({
           sheet: film.sheet,
@@ -564,16 +631,14 @@ export class HoneSaver extends DurableObject<Env> {
             .filter(
               (f) =>
                 f.sheet === film.sheet &&
+                !stuck.includes(f.start) &&
                 this.lacks(f).includes(at) &&
                 listed(f),
             )
             .map((f) => ({ start: f.start, from: f.since, to: f.until })),
         });
     }
-    if (!order.length) return;
-    if (!(await maySignIn(this.env)))
-      return this.note("run", "sign_in_refused");
-    if (this.run()) return;
+    if (!order.length || this.run()) return;
     const run: Run = {
       id: crypto.randomUUID(),
       until: now() + runTime,
@@ -640,6 +705,7 @@ export class HoneSaver extends DurableObject<Env> {
       return "skip";
     if (!films().some((film) => this.mayBuyNow(film, now()))) return "skip";
     if (!this.settleClaims(remaining)) return "stop";
+    this.kv.put("balance", remaining);
     let taken = 0;
     for (const film of films()) {
       if (await this.begin(film)) taken++;
@@ -664,7 +730,7 @@ export class HoneSaver extends DurableObject<Env> {
             ? "year_low"
             : null;
       if (full) {
-        this.note("run", full);
+        this.note(full, full);
         this.kv.put("rest", now());
         return "stop";
       }
@@ -709,14 +775,17 @@ export class HoneSaver extends DurableObject<Env> {
   }
   /** Once for each claim. */
   private charge(row: HalfRow, minutes: number) {
-    this.rows(
-      "INSERT OR IGNORE INTO debits VALUES(?,?,?,?,?)",
+    const [added] = this.rows(
+      "INSERT OR IGNORE INTO debits VALUES(?,?,?,?,?) RETURNING 1",
       row.sheet,
       row.at,
       row.claimed,
       monthOf(now()),
       minutes,
     );
+    const balance = this.kv.get<number>("balance");
+    if (added && balance !== undefined)
+      this.kv.put("balance", balance - minutes);
   }
 
   /** What the container says of its half hours. A debit counts whenever it is told, a release only in its turn. */
@@ -812,10 +881,15 @@ export class HoneSaver extends DurableObject<Env> {
             said.sheet,
             start,
           );
+        for (const { start } of asked?.films ?? [])
+          if (said.error && this.film(said.sheet, start)?.state === "wanted")
+            this.note(`${said.sheet}-${start}`, said.error, start);
       }
       // Without a place nothing was tried: the next hour asks again.
       if ((error && error !== "busy") || yielded) this.kv.put("rest", now());
-      if (error && error !== "busy") this.note("run", error);
+      if (error) this.note(`run-${error}`, error);
+      // A run that went well ends what stood in the way of those before.
+      else if (!yielded) this.rows("DELETE FROM reasons WHERE id LIKE 'run-%'");
       this.kv.delete("run");
     });
   }
@@ -849,13 +923,17 @@ export class HoneSaver extends DurableObject<Env> {
       if (kept) return kept;
     }
     const at = now();
+    const lacks = coming ? this.lacks(coming) : [];
+    const minutes = price * lacks.length;
     if (
       !coming ||
       this.env.HONE_PROCESSING !== "on" ||
       !liveBarnAccess(this.env) ||
       at >= coming.until + reviewWaits ||
-      this.spent(monthOf(at)) + price * this.lacks(coming).length >
-        monthLimit ||
+      this.over(coming, lacks) ||
+      this.spent(monthOf(at)) + minutes > monthLimit ||
+      // As LiveBarn last said it, less what was bought since.
+      (this.kv.get<number>("balance") ?? Infinity) - minutes < yearRest ||
       !(await maySignIn(this.env))
     )
       return { state: "no" };
@@ -872,7 +950,7 @@ export class HoneSaver extends DurableObject<Env> {
     covers: (since: number, until: number) => boolean,
   ): Promise<Stored | null> {
     const film = { sheet, start };
-    const { state, pieces } = await this.env.HONE_STORE.look(film);
+    const { state, pieces } = await within(this.env.HONE_STORE.look(film));
     if (state !== "saved") return null;
     const sorted = pieces
       .map(({ at, offset, length, bytes, sha256 }) => ({
@@ -887,7 +965,7 @@ export class HoneSaver extends DurableObject<Env> {
     if (!first) return null;
     let end = first.offset + first.length;
     for (const { offset, length } of sorted.slice(1)) {
-      if (offset > end + 2) return null;
+      if (offset > end + 2 * pieceGap) return null;
       end = Math.max(end, offset + length);
     }
     return covers(since + first.offset, since + end)
@@ -906,9 +984,11 @@ export class HoneSaver extends DurableObject<Env> {
     const [last] = this.rows<{
       why: string;
       start: number | null;
-      noted: number;
+      first: number;
+      last: number;
+      times: number;
     }>(
-      "SELECT why, start, noted FROM reasons ORDER BY noted DESC, rowid DESC LIMIT 1",
+      "SELECT why, start, first, last, times FROM reasons ORDER BY last DESC, rowid DESC LIMIT 1",
     );
     return {
       month,
@@ -916,10 +996,7 @@ export class HoneSaver extends DurableObject<Env> {
       failed: count("failed"),
       minutes: this.spent(month),
       limit: monthLimit,
-      last:
-        last && monthOf(last.noted) === month
-          ? { why: last.why, start: last.start }
-          : null,
+      last: last && monthOf(last.last) === month ? last : null,
       unlisted: this.kv.get<{ names: string[] }>("leagues")?.names ?? [],
     };
   }
