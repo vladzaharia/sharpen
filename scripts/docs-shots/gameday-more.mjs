@@ -134,7 +134,7 @@ export async function run(kinds) {
     },
     async ({ page, go, shot }) => {
       await go();
-      await page.getByText("Gaffney is in").waitFor();
+      await page.getByText("Gaffney said yes").waitFor();
       await shot("accepted");
       await go("/g1", "lineup");
       await button(page, "Update lineup").waitFor();

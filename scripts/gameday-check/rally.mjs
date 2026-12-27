@@ -263,7 +263,7 @@ export async function run(h, size) {
     await p.goto(url());
     const place = p.getByRole("button", { name: "Put Remy in and update" });
     await place.waitFor();
-    await p.getByText("Remy is in").first().waitFor();
+    await p.getByText("Remy said yes").first().waitFor();
     // The open net offers the search from the rink of the lineup page.
     if (size[0] === "desktop") {
       await p.goto(at("lineup"));

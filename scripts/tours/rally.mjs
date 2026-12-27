@@ -457,7 +457,7 @@ export async function rally({
       await show("lineup");
       await button(page, "Goal, open").click();
       // The sheet says it itself: who said yes, and the way on.
-      await page.getByText("Remy is in goal", { exact: true }).waitFor();
+      await page.getByText("Remy said yes", { exact: true }).waitFor();
       assert.equal(await button(page, "Start asking").count(), 0);
       await unavailable("Find a goalie");
       subs.asks = [];

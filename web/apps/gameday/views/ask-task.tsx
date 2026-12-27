@@ -98,6 +98,8 @@ type Props = {
   numeral: Map<string, string>;
   asking: AskLine | null;
   accepted?: AskLine;
+  /** The lineup with that person is out. */
+  placed: boolean;
   ended: AskLine | null;
   starting: boolean;
   stopping: boolean;
@@ -143,7 +145,11 @@ export function AskTask(props: Props) {
       {winner ? (
         <TeamField
           team={dress}
-          line={subIn(firstName(winner.name), props.kind)}
+          line={
+            props.placed
+              ? subIn(firstName(winner.name), props.kind)
+              : `${firstName(winner.name)} said yes`
+          }
           who={{
             name: winner.name,
             number: winner.numeral || props.numeral.get(winner.personId),
