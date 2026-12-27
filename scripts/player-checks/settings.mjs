@@ -664,7 +664,7 @@ export default async function ({ browser, origin, output }) {
   };
   await page.route(actionUrl, sendDm);
   await testDm.click();
-  await page.getByText(asSaid("Couldn’t save that.", true)).first().waitFor();
+  await page.getByText(asSaid("No answer. Try again.", true)).first().waitFor();
   const sent = actionDone(page, (body) => body.action === "test-dm");
   await testDm.click();
   await sent;
