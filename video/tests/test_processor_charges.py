@@ -324,7 +324,7 @@ class ChargeTests(Offline):
         failed = reviewer.ReviewError("unknown_debit", uncertain=True)
         failed.openaiMicros = 3800
         known = reviewer.ReviewError("invalid_response")
-        known.openaiMicros, known.verificationMicros = 5700, 1900
+        known.openaiMicros, known.verificationMicros = 5700, 3800
         for error, total, uncertain in (
             (failed, 3800, True),
             (known, 5700, False),

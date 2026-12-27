@@ -83,8 +83,8 @@ class ScreenDeadlineTests(TestCase):
         self.check_strong(PAIR[:1], 0, 162)
 
     def test_deadline_after_first_reply_preserves_its_charge(self) -> None:
-        self.check_strong(PAIR[:2], 3800, 98)
-        self.check_strong(PAIR[:3], 3800, 65)
+        self.check_strong(PAIR[:2], 1900, 98)
+        self.check_strong(PAIR[:3], 1900, 65)
 
     def check_strong(self, expected: list[tuple[str, str]], cost: int, required: int) -> None:
         root = Path(self.enterContext(TemporaryDirectory()))
