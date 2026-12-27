@@ -19,6 +19,18 @@ export const unbought = (j: string) =>
     AND (b.actual IS NULL OR coalesce(b.actual->>'$.openaiMicros',0)
       +coalesce(b.actual->>'$.anthropicMicros',0)+coalesce(b.actual->>'$.recordingMicros',0)>0)))`;
 
+/** A game ends somewhere inside one of LiveBarn's half hour recordings, which
+ * is whole only once that half hour is over. */
+export const recordedBy = (g: string) => `((${g}.ends_at+1799)/1800)*1800`;
+
+/** When the automatic order for game `g` may ask again for a recording that
+ * LiveBarn did not have yet: 10, 20 and 40 minutes after the first three times,
+ * then every 6 hours. 0 when it never had to wait. */
+export const askAgain = (g: string) =>
+  `coalesce((SELECT max(w.updated)+CASE count(*) WHEN 1 THEN 600 WHEN 2 THEN 1200
+    WHEN 3 THEN 2400 ELSE 21600 END FROM hone_jobs w WHERE w.team_id=${g}.team_id
+    AND w.game_id=${g}.id AND w.owner='auto' AND w.error='not_ready'),0)`;
+
 /** Too many of the team's searches ran out of time this month. Counted in the
  * ledger, so that neither withdrawing the film nor deleting its game resets it:
  * 1 for film a Captain, an Alternate or the automatic order asked for, 2 for a

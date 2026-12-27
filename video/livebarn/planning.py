@@ -31,6 +31,7 @@ ErrorCode = Literal[
     "allowance_unknown",
     "insufficient_allowance",
     "incomplete",
+    "not_ready",
     "ambiguous_media",
     "stale_quote",
     "unsafe_url",

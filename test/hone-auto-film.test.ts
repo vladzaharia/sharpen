@@ -958,8 +958,8 @@ it("orders nothing on a review server", () =>
 it("wakes when a game is next due, and not while nothing can change", () =>
   run(({ sql }) => {
     const ends = now - 26 * HOUR;
-    const wake = () => autoFilmWake(sql, now - 25 * HOUR, now - 25 * HOUR);
-    expect(wake()).toEqual([(ends + 2 * HOUR) * 1000]);
+    const wake = () => autoFilmWake(sql, ends, ends);
+    expect(wake()).toEqual([(ends + 20 * 60) * 1000]);
     // Overdue: waits out the time since the last pass, not a spin.
     expect(autoFilmWake(sql, now, now - 60)).toEqual([(now - 60 + 600) * 1000]);
     sql.exec(
@@ -1005,13 +1005,15 @@ it("is ordered by the server's alarm, which comes back for a later game", () =>
     expect(started).toHaveLength(1);
     storage.sql.exec("DELETE FROM hone_jobs");
     storage.sql.exec("DELETE FROM hone_film_auto");
-    const ends = Math.floor(Date.now() / 1000) - HOUR;
+    const ends = Math.floor(Date.now() / 1000);
     storage.sql.exec("UPDATE games SET ends_at=?", ends);
     // Run what the team's other work has due, which would wake at once.
     await instance.alarm();
     await storage.deleteAlarm();
     await (instance as unknown as { schedule(): Promise<void> }).schedule();
-    expect(await storage.getAlarm()).toBe((ends + 2 * HOUR) * 1000);
+    expect(await storage.getAlarm()).toBe(
+      Math.max(ends + 20 * 60, Math.ceil(ends / 1800) * 1800) * 1000,
+    );
   }));
 
 it("backs off alone when it fails, leaving the team's other work on time", () =>
@@ -1253,4 +1255,133 @@ it("wakes and orders nothing on a server that stands at an older step", () =>
     await runAutoFilm(core, now);
     expect(started).toEqual([]);
     expect(jobs(sql)).toEqual([]);
+  }));
+
+const MINUTE = 60;
+// The last game ended at `ago` before now, with its sheet in.
+function ended(sql: SqlStorage, ago: number) {
+  sql.exec(
+    "UPDATE games SET starts_at=?,ends_at=? WHERE id='game'",
+    now - ago - GAME,
+    now - ago,
+  );
+  sheet(sql, "a", "9");
+}
+
+it("orders 20 minutes after the end, once the last half hour is over", () =>
+  run((storage) => {
+    const { sql } = storage;
+    ended(sql, 0);
+    // It ends on a half hour, so only the delay holds it.
+    expect(order(storage, now + 19 * MINUTE)).toBeUndefined();
+    expect(autoFilmWake(sql, now)).toEqual([(now + 20 * MINUTE) * 1000]);
+    // Run late by five minutes: the recording is whole at the next half hour.
+    sql.exec("UPDATE games SET ends_at=?", now + 5 * MINUTE);
+    expect(autoFilmWake(sql, now)).toEqual([(now + 30 * MINUTE) * 1000]);
+    expect(order(storage, now + 29 * MINUTE)).toBeUndefined();
+    expect(order(storage, now + 30 * MINUTE)?.dispatch).toBeDefined();
+  }));
+
+it("asks for a recording that is not there yet after 10, 20 and 40 minutes, then every 6 hours", () =>
+  run((storage) => {
+    const { sql } = storage;
+    ended(sql, HOUR);
+    let at = now;
+    for (const wait of [10, 20, 40, 6 * 60, 6 * 60]) {
+      const id = started(storage, at);
+      expect(failed(storage, id, "not_ready", idle, at)).toEqual({
+        state: "cancelled",
+      });
+      expect(spent(sql)).toBe(0);
+      expect(auto(sql)).toEqual([{ job: null, reason: null, attempts: 1 }]);
+      expect(autoFilmWake(sql, at)).toEqual([(at + wait * MINUTE) * 1000]);
+      expect(order(storage, at + wait * MINUTE - 1)).toBeUndefined();
+      at += wait * MINUTE;
+    }
+    expect(order(storage, at)?.dispatch).toBeDefined();
+    expect(
+      rows(
+        sql,
+        "SELECT 1 FROM hone_budget_jobs WHERE actual->>'$.recordingMicros'>0",
+      ),
+    ).toEqual([]);
+  }));
+
+it("stops asking for a recording after it is no longer kept", () =>
+  run((storage) => {
+    ended(storage.sql, 47 * HOUR);
+    failed(storage, started(storage), "not_ready");
+    expect(autoFilmWake(storage.sql, now)).toHaveLength(1);
+    expect(order(storage, now + HOUR + 1)).toBeUndefined();
+  }));
+
+it("does not ask quickly again after a refused sign-in", () =>
+  run((storage) => {
+    const { sql } = storage;
+    ended(sql, HOUR);
+    const id = started(storage);
+    failed(storage, id, "unauthorized");
+    // Kept as a failure with its attempt used, outside the quick schedule.
+    expect(auto(sql)).toEqual([{ job: id, reason: null, attempts: 1 }]);
+    expect(rows(sql, "SELECT state,error FROM hone_jobs")).toEqual([
+      { state: "failed", error: "Recording access failed." },
+    ]);
+  }));
+
+it("leaves an order by hand as it was when the recording is not there", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const id = byHand(storage).dispatch?.id as string;
+    end(storage, id, { action: "begin" });
+    expect(failed(storage, id, "not_ready")).toEqual({ state: "failed" });
+    expect(rows(sql, "SELECT error FROM hone_jobs")).toEqual([
+      { error: "Couldn’t complete the review." },
+    ]);
+  }));
+
+it("orders and pays once when two alarms run at once", () =>
+  run(async (storage) => {
+    ended(storage.sql, HOUR);
+    const { core, started } = served(storage);
+    await Promise.all([runAutoFilm(core, now), runAutoFilm(core, now)]);
+    expect(started).toHaveLength(1);
+    expect(jobs(storage.sql)).toHaveLength(1);
+    expect(spent(storage.sql)).toBe(15);
+  }));
+
+it("orders and pays once across a restart that lost the hand-off", () =>
+  run(async (storage) => {
+    ended(storage.sql, HOUR);
+    await expect(
+      runAutoFilm(served(storage, runtime, true).core, now),
+    ).rejects.toThrow("lost");
+    const after = served(storage);
+    await runAutoFilm(after.core, now + 11 * MINUTE);
+    expect(after.started).toEqual([]);
+    expect(jobs(storage.sql)).toHaveLength(1);
+    expect(spent(storage.sql)).toBe(15);
+  }));
+
+it("takes a second delivery of not there yet as the first", () =>
+  run((storage) => {
+    ended(storage.sql, HOUR);
+    const id = started(storage);
+    failed(storage, id, "not_ready");
+    failed(storage, id, "not_ready", idle, now + 5 * MINUTE);
+    expect(autoFilmWake(storage.sql, now)).toEqual([
+      (now + 10 * MINUTE) * 1000,
+    ]);
+    expect(order(storage, now + 10 * MINUTE)?.dispatch).toBeDefined();
+    expect(jobs(storage.sql)).toHaveLength(2);
+    expect(spent(storage.sql)).toBe(15);
+  }));
+
+it("orders a waiting game as soon as the pause is cleared by its sheet", () =>
+  run((storage) => {
+    const { sql } = storage;
+    ended(sql, HOUR);
+    expect(autoFilmWake(sql, now, now - MINUTE)).toEqual([
+      (now + 9 * MINUTE) * 1000,
+    ]);
+    expect(autoFilmWake(sql, now, undefined)).toEqual([now * 1000]);
   }));

@@ -130,7 +130,7 @@ export const LEAGUE_SOURCES: Readonly<Record<SourceId, SourceDescriptor>> = {
     cadence: {
       refresh: { every: "week", weekday: 1, hour: 6 },
       preGame: { before: 6 * 60 * 60, when: "uncovered" },
-      postGame: { after: [3, 12, 24, 48] },
+      postGame: { after: [1, 2, 3, 12, 24, 48] },
     },
     parserVersion: 1,
     botLine:
