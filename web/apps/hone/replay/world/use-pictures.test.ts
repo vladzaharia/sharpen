@@ -55,12 +55,13 @@ const found = vi.hoisted(() => ({
   refused: undefined as string | undefined,
   retry: vi.fn(),
 }));
-vi.mock("./load", () => ({
+vi.mock("./load", async (original) => ({
+  ...(await original<typeof import("./load")>()),
   useRecord: () => ({
     record: found.refused
       ? undefined
       : { present: () => ({ ids: found.here ? [1] : [] }) },
-    head: {},
+    head: { sides: { a: 14, b: 11 } },
     look: () => ({ side: "a", number: 18 }),
     figures: "all",
     known: found.known,

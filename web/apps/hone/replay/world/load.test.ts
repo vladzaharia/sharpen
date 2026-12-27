@@ -289,6 +289,18 @@ describe("the record in the page", () => {
     expect(look(7, 1)).toMatchObject({ kind: "official", color: null });
     expect(look(999, 1)).toMatchObject({ kind: "unknown", side: null });
   });
+
+  it("gives a sweater the film's true color of its color code", async () => {
+    const { read } = route();
+    const game = await loadGame(read, "r", signal);
+    const held = await loadMinutes(read, "r", game, 0, new Map(), signal);
+    const rows = [...held.values()].flatMap((one) => one.numbers ?? []);
+    const worn = { ...game.head, kits: { a: "#4d8bba" } };
+    const look = looks({ ...game, head: worn }, rows);
+    expect(look(1, 10)).toMatchObject({ color: 1, kit: "#4d8bba" });
+    expect(look(3, 10).kit).toBeUndefined();
+    expect(look(7, 1).kit).toBeUndefined();
+  });
 });
 
 describe("a minute that fails", () => {
