@@ -151,15 +151,25 @@ export async function run(h, size) {
     assert.equal(max.personId, "p7");
     assert.equal(max.status, "here");
     await h.openList(t);
-    await p.getByRole("button", { name: /^Mark \d+ here and finish$/ }).click();
-    const all = await t.written(() =>
-      p
-        .getByRole("dialog", { name: /here and finish\?$/ })
-        .getByRole("button", { name: /^Mark \d+ here and finish$/ })
-        .click(),
-    );
-    assert.equal(all.action, "attendance-all-showed");
-    await h.closeList(t);
+    const finish = p.getByRole("button", {
+      name: /^Mark \d+ here and finish$/,
+    });
+    if (size[0] === "desktop") {
+      // At a desk the page beside the list finishes, and only it.
+      assert.equal(await finish.count(), 0);
+      await p.getByRole("button", { name: /^Mark \d+ here$/ }).click();
+      await p.getByRole("button", { name: "Done", exact: true }).click();
+    } else {
+      await finish.click();
+      const all = await t.written(() =>
+        p
+          .getByRole("dialog", { name: /here and finish\?$/ })
+          .getByRole("button", { name: /^Mark \d+ here and finish$/ })
+          .click(),
+      );
+      assert.equal(all.action, "attendance-all-showed");
+      await h.closeList(t);
+    }
     await p.getByText(/^Roll call by Vlad/).waitFor();
     await noOverflow(t, "rollcall");
     await shot(t, "rollcall-confirmed");
