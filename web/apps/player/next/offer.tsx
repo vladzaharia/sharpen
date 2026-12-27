@@ -31,7 +31,14 @@ import { sharpeningQuery } from "../api";
 import { clock, clubSearch, plural, ReserveLayer, useWrite } from "../shared";
 import { Beside } from "./beside";
 import { type Home, type JobOf, type Look, useHome } from "./context";
-import { ACTION, Face, inAction, LaterAction, myPaint } from "./parts";
+import {
+  ACTION,
+  Face,
+  inAction,
+  LaterAction,
+  myPaint,
+  RinkTime,
+} from "./parts";
 import { useNeedsSignal } from "./signal";
 import { dayInWords, dayWord } from "./words";
 
@@ -71,7 +78,7 @@ export function offerLook(
 
 /** Reserving opens the hollow first. Only its answer reserves. */
 export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
-  const { data, now, keep } = useHome();
+  const { data, homeZone, now, keep } = useHome();
   const { guild } = useWorkspace();
   const { offer, ended, slot } = job;
   const zone = data.timeZone;
@@ -125,6 +132,9 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
         }
         cap={0.2}
       />
+      {ended !== "expired" && homeZone !== zone && (
+        <RinkTime at={at} zone={homeZone} />
+      )}
       <Facts
         items={[
           ...(ended === "reserved" && slot?.slot

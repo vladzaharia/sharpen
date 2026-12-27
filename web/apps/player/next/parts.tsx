@@ -294,16 +294,14 @@ export const inAction = (sign: ReactElement, words: string) => (
 /** The page reads at my clock; the rink's own time stands once beneath the big one. */
 export function AtRink({ game: { id, startsAt } }: { game: PlayerGameRow }) {
   const zone = useHome().rinks.get(id);
-  return (
-    zone && (
-      <Climb>
-        {oneZone(
-          `${clock(startsAt, zone)} ${zoneShort(startsAt, zone)} at the rink`,
-        )}
-      </Climb>
-    )
-  );
+  return zone && <RinkTime at={startsAt} zone={zone} />;
 }
+
+export const RinkTime = ({ at, zone }: { at: number; zone: string }) => (
+  <Climb>
+    {oneZone(`${clock(at, zone)} ${zoneShort(at, zone)} at the rink`)}
+  </Climb>
+);
 
 /** The same game at my clock, when I am in another zone. */
 export function Away({ game }: { game: PlayerGameRow }) {

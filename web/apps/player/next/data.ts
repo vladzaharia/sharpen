@@ -102,9 +102,10 @@ export function useHomeState(data: Read<PlayerHome>, me?: PlayerMe): Home {
   );
   const { data: here, rinks } = useMemo(() => atMyClock(read), [read]);
   const ahead = useMemo(() => comingUp(here, now), [here, now]);
+  const homeZone = read.timeZone;
   return useMemo(
-    () => ({ data: here, rinks, me, now, ahead, tripOf, keep }),
-    [here, rinks, me, now, ahead, tripOf, keep],
+    () => ({ data: here, rinks, homeZone, me, now, ahead, tripOf, keep }),
+    [here, rinks, homeZone, me, now, ahead, tripOf, keep],
   );
 }
 

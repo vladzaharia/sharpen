@@ -9,6 +9,8 @@ export type Home = {
   data: Read<PlayerHome>;
   /** The zone of a game's rink, where it is not mine: every time in `data` is at my clock. */
   rinks: ReadonlyMap<string, string>;
+  /** The zone the team plays in, for what is at its rink and no game. */
+  homeZone: string;
   me?: PlayerMe;
   now: number;
   ahead: Ahead[];
