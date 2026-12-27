@@ -1,6 +1,6 @@
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
-import { ICE_JERSEY } from "../../../src/copy";
+import { DIDNT_GO, goingWord, ICE_JERSEY } from "../../../src/copy";
 import { type ServerClock, serverNowMs } from "../../server-clock";
 import { toast } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -16,7 +16,7 @@ export function useIceOnline() {
   return useSyncExternalStore(subscribe, online, () => true);
 }
 
-/** Ice that has begun takes no pick any more. */
+/** Ice that has begun takes no plan any more. */
 export const iceExpired = (
   {
     state,
@@ -31,16 +31,25 @@ export const iceExpired = (
       : "In progress"
     : null;
 
-/** Going to public ice, as what, and taking it back. */
+/** From its beginning and for a week after, one says that one went. */
+export const saysWent = (
+  { startsAt, wentUntil }: Pick<IceSession, "startsAt" | "wentUntil">,
+  now: number,
+) => now >= startsAt && !!wentUntil && now < wentUntil;
+
+/** Going to public ice or having been there, as what, and taking it back. */
 export function useIceChoice(
   session: IceSession,
   {
     expired,
+    went = false,
     offline,
     serverClock,
     onDone,
   }: {
     expired: string | null;
+    /** It has begun, and one may still say that one went. */
+    went?: boolean;
     offline: boolean;
     serverClock?: ServerClock;
     onDone(choice: IceChoice): void;
@@ -66,19 +75,21 @@ export function useIceChoice(
     kind === "drop-in" ? roles : ["going"];
   const available = (choice: IceChoice) => {
     if (choice === "remove") return mine;
+    // Nobody is too many for ice that is over.
+    if (went) return true;
     if (!session.canGo) return false;
     return choice === "going" || session.goingAs.includes(choice);
   };
   const save = async (choice: IceChoice) => {
     if (
       pending ||
-      expired ||
+      (expired && !went) ||
       offline ||
       choice === current ||
       !available(choice)
     )
       return;
-    if (serverClock && serverNowMs(serverClock) >= startsAt * 1000) {
+    if (!went && serverClock && serverNowMs(serverClock) >= startsAt * 1000) {
       void client.invalidateQueries({ queryKey: playerKey(guild) });
       return;
     }
@@ -89,7 +100,15 @@ export function useIceChoice(
     const result = await act(
       key,
       "ice-pick",
-      { kind, monday, rinkId, key, going: choice !== "remove", as },
+      {
+        kind,
+        monday,
+        rinkId,
+        key,
+        going: choice !== "remove",
+        as,
+        went: went || undefined,
+      },
       scope,
     );
     // A lost reply may follow a committed choice. Reconcile from the same
@@ -98,13 +117,17 @@ export function useIceChoice(
     if (result.ok) {
       onDone(choice);
       const reminder =
-        result.data.mine && result.data.jersey ? ` · ${ICE_JERSEY}` : "";
+        !went && result.data.mine && result.data.jersey
+          ? ` · ${ICE_JERSEY}`
+          : "";
       toast(
         result.data.mine
           ? result.data.as
-            ? `Going · ${iceRole(result.data.as)}${reminder}`
-            : `Going${reminder}`
-          : "Pick removed",
+            ? `${goingWord(went)} · ${iceRole(result.data.as)}${reminder}`
+            : `${goingWord(went)}${reminder}`
+          : went
+            ? DIDNT_GO
+            : "Pick removed",
         "neutral",
         scope,
       );

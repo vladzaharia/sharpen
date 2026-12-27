@@ -1,4 +1,4 @@
-import { addDays, dayStart } from "./time";
+import { addDays, dayStart, localDate } from "./time";
 import type { Pack, Rink, RinkStatus, Session, SessionKind } from "./types";
 
 export type ArenaWeek = {
@@ -79,6 +79,14 @@ export function availableRoles(
 
 /** The original rink feed state refers to the main (skater) count. */
 export type IceTimeState = "open" | "started" | "full";
+
+/** "I went" can be said until the end of the seventh day after the time, in the rink's zone. Epoch seconds. */
+export const wentUntil = (startsAt: number, timeZone: string) =>
+  dayStart(addDays(localDate(startsAt, timeZone), 8), timeZone);
+
+/** The time has begun and its seven days are not over. `now` is epoch milliseconds. */
+export const canSayWent = (startsAt: number, timeZone: string, now: number) =>
+  startsAt * 1000 <= now && now < wentUntil(startsAt, timeZone) * 1000;
 
 export function pickState(session: Session, now: number): IceTimeState {
   if (session.startsAt * 1000 <= now) return "started";

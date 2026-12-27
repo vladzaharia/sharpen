@@ -483,11 +483,13 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     const frame = requestAnimationFrame(async () => {
       const root = this.root.current;
       if (!root) return;
-      // Its own moves and those of the list around it. One that follows the
+      // Its own moves and those of what it stands in. One that follows the
       // scroll never ends.
+      const moves = root.getAnimations({ subtree: true });
+      for (let up = root.parentElement; up; up = up.parentElement)
+        moves.push(...up.getAnimations());
       await Promise.allSettled(
-        root
-          .getAnimations({ subtree: true })
+        moves
           .filter(
             (one) =>
               // A paused one never finishes either.

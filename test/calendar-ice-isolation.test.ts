@@ -275,7 +275,7 @@ describe("personal ice in Calendar", () => {
     );
   });
 
-  it("keeps ended ice read-only and drops attendance at the rink's week boundary", async () => {
+  it("takes only who went once ice has ended, and drops attendance a week later", async () => {
     await configure();
     expect(await workshop().playerAction(member, intent())).toMatchObject({
       result: { mine: true, as: "goalie" },
@@ -298,17 +298,33 @@ describe("personal ice in Calendar", () => {
     });
     expect(
       await workshop().playerAction(member, { ...intent(), going: false }),
-    ).toHaveProperty("error");
+    ).toMatchObject({ result: { mine: false, as: null } });
+    // "I'm going" comes too late. "I went" does not.
+    expect(await workshop().playerAction(member, intent())).toHaveProperty(
+      "error",
+    );
+    expect(
+      await workshop().playerAction(member, { ...intent(), went: true }),
+    ).toMatchObject({ result: { mine: true, as: "goalie" } });
 
-    // Even before the cleanup alarm, the previous week has no private picks.
-    vi.setSystemTime(Date.parse("2026-12-21T08:00:00Z"));
+    // The next week still has it. At the rink, the seventh day after is over at 08:00Z.
+    vi.setSystemTime(Date.parse("2026-12-22T07:59:59Z"));
+    expect((await read()).sessions).toMatchObject([
+      { ...closed, mine: true, as: "goalie", goingCount: 1, goingGoalies: 1 },
+      { kind: "stick-puck", canGo: false, spots: null },
+    ]);
+    vi.setSystemTime(Date.parse("2026-12-22T08:00:00Z"));
+    for (const late of [{ going: false }, { went: true }])
+      expect(
+        await workshop().playerAction(member, { ...intent(), ...late }),
+      ).toHaveProperty("error");
+
+    // Even before the cleanup alarm, the week after that has no private picks.
+    vi.setSystemTime(Date.parse("2026-12-28T08:00:00Z"));
     expect((await read()).sessions).toMatchObject([
       { ...closed, mine: false, as: null, goingCount: 0, goingGoalies: 0 },
       { kind: "stick-puck", canGo: false, spots: null },
     ]);
-    expect(await workshop().playerAction(member, intent())).toHaveProperty(
-      "error",
-    );
     vi.setSystemTime(Date.parse("2027-02-15T07:59:59Z"));
     expect((await read()).sessions).toHaveLength(2);
     vi.setSystemTime(Date.parse("2027-02-15T08:00:00Z"));
@@ -419,7 +435,7 @@ describe("personal ice in Calendar", () => {
     ).toMatchObject({ mine: true, as: "goalie", canGo: false, goingAs: [] });
     expect(
       await workshop().playerAction(member, { ...intent(), going: false }),
-    ).toHaveProperty("error");
+    ).toMatchObject({ result: { mine: false, as: null } });
   });
 
   it("refuses disabled, failed and paused writes without exposing disabled listings", async () => {

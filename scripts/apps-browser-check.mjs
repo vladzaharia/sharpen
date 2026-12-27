@@ -839,6 +839,11 @@ async function checkSaved() {
 /** Even a single alternative requires a choice when the link names a different server. */
 /** My profile and Register are Home's own page, on Home's host: what can be changed stands
  * beside it from 1100 px and under it below. The account stays a side of Home. */
+/** The way back from a question about what would be lost. */
+function stay(asking) {
+  return asking.getByRole("button", { name: /^(Cancel|Keep editing)$/ });
+}
+
 /** Named, because taking it away by address alone takes the mocks with it. */
 function noSignal(route) {
   return route.abort("internetdisconnected");
@@ -933,7 +938,7 @@ async function checkHomeSide(size, viewport) {
       ? () => page.keyboard.press("Escape")
       : () => toHarbor();
     await leaving();
-    await asking.getByRole("button", { name: "Cancel" }).click();
+    await stay(asking).click();
     await asking.waitFor({ state: "detached" });
     assert.equal(new URL(page.url()).searchParams.get("guild"), first);
     assert.equal(await name.inputValue(), "Kim Two");
@@ -1043,7 +1048,7 @@ async function checkHomeSide(size, viewport) {
   ];
   const kept = async (leave) => {
     await leave();
-    await asking.getByRole("button", { name: "Cancel" }).click();
+    await stay(asking).click();
     await asking.waitFor({ state: "detached" });
     atMine();
   };
@@ -1188,6 +1193,17 @@ async function checkHomeSide(size, viewport) {
   await page.unroute(`${origin}/api/**`, noSignal);
   await context.setOffline(false);
   await account.getByRole("alert").waitFor({ state: "detached" });
+  await page.waitForLoadState("networkidle");
+
+  // The side's own code lost with the signal is asked for again when the signal returns.
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+  await openMore(page);
+  await context.setOffline(true);
+  await headerLink(page, "Account").click();
+  await account.getByRole("alert").waitFor();
+  await context.setOffline(false);
+  await account.getByRole("button", { name: "Sign out" }).waitFor();
   await page.waitForLoadState("networkidle");
 
   // With no server the profile's name is dropped, and the account still opens.
