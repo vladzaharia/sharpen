@@ -11,6 +11,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import closing, suppress
 from functools import partial
 from itertools import islice
+from math import degrees
 from pathlib import Path
 from time import monotonic
 from typing import Any, Self
@@ -29,6 +30,7 @@ from vision.pucks import Pucks
 from vision.record import build
 from vision.record.sightings import Sightings
 from vision.rinkmap import Rink
+from vision.shape import CANVAS, FULL
 
 from . import cache, evidence, game_record, pieces, stills, weights
 from .citations import annotate
@@ -57,6 +59,8 @@ from .screening import (
 )
 
 _DELIVERY = 150
+# How far a film's own map may be off the span of its shape, in degrees.
+_SPAN_OFF = 2
 # The finders and the judge of the search.
 _PUCK = "puck-b", "puck-c", "puck-judge"
 # What the runner gives a job that names no window of its own.
@@ -114,7 +118,8 @@ def _record(
     keep: int = 0,
 ) -> None:
     """Make the record beside the replay's maps, for the team's own mapped replays."""
-    if not own_replay(job) or "lens" not in replay:
+    unlensed = (archive.whole - pano).intersection(sources)
+    if not own_replay(job) or ("lens" not in replay and not unlensed):
         return
     # Never time that delivery, or keep seconds of later work, will need.
     puck = build.PUCK_SECONDS if archive.pucks is not None else 0
@@ -138,7 +143,7 @@ def _record(
     archive.record = game_record.record(
         job,
         inputs,
-        pano,
+        pano | archive.whole,
         archive.planes,
         replay,
         sources,
@@ -190,10 +195,41 @@ def _puck_models(root: Path) -> list[weights.Model] | None:
     return models if len(models) == len(_PUCK) else None
 
 
+def _confirm_lens(
+    job: Record,
+    inputs: list[Record],
+    archive: OwnArchive,
+    pano: set[int],
+    deadline: float | None,
+) -> None:
+    """A span other than half round is a shape's, not a camera's: the film's own map has
+    the last word. A film whose map says otherwise gets no lens. One without a map keeps it.
+    """
+    if archive.view == FULL:
+        return
+    wanted = {
+        i for i in pano if "path" in inputs[i] and not game_record.usual(job, inputs, i)
+    }
+    until = monotonic() + game_record.SECONDS
+    if deadline is not None:
+        until = min(until, deadline - _DELIVERY)
+    rinks = game_record.find_rinks(job, inputs, wanted, frozenset(), until, archive.rinks)
+    if monotonic() < until:  # A search cut short may have seen fewer pictures.
+        archive.rinks.update(rinks)
+    off = {
+        i
+        for i, rink in rinks.items()
+        if abs(degrees(rink.camera.pixel * CANVAS[0]) - archive.view[0]) > _SPAN_OFF
+    }
+    if off:
+        print("replay_no_lens span", file=sys.stderr)
+        pano -= off
+
+
 def _finders(
     job: Record,
     inputs: list[Record],
-    pano: set[int],
+    whole: set[int],
     seconds: int,
     until: float,
     known: dict[int, Rink],
@@ -204,14 +240,14 @@ def _finders(
     there the record has no puck. A window shorter than the film has no room for them.
     """
     left = until - monotonic()
-    if not chip.HERE or not own_replay(job) or not pano or left < seconds:
+    if not chip.HERE or not own_replay(job) or not whole or left < seconds:
         return None
     models = _puck_models(Path(os.environ["HONE_MODELS"]).parent)
     if models is None:
         return None
     try:
         found = monotonic() + game_record.SECONDS
-        here = {i for i in pano if "path" in inputs[i]}
+        here = {i for i in whole if "path" in inputs[i]}
         rinks = game_record.find_rinks(job, inputs, here, frozenset(), found)
         if monotonic() < found:  # A search cut short may have seen fewer pictures.
             known.update(rinks)
@@ -219,11 +255,12 @@ def _finders(
         # only when the film was seen. So the finders look at an unknown sheet as at ours. If
         # it is another, the record has no map, or one of its own, and so no wrong place.
         if (ours := game_record.own_rink()) is not None:
-            rinks = {i: rinks.get(i, ours) for i in here}
+            usual = {i for i in here if game_record.usual(job, inputs, i)}
+            rinks |= {i: ours for i in usual - rinks.keys()}
         # The camera that made the first half hour makes the later ones. The record looks for
         # each one's own map, and leaves out what was seen where the camera had turned.
         if 0 in rinks:
-            rinks |= dict.fromkeys(pano - here, rinks[0])
+            rinks |= dict.fromkeys(whole - here, rinks[0])
         finders = Pucks(models[0].data, models[1].data, rinks, seconds)
     except Exception:  # noqa: BLE001 - the review and the record stand without them
         print("puck_finders_failed", file=sys.stderr)
@@ -274,12 +311,15 @@ def _candidates(
     inputs.extend(acquire(job, raw, usage, gate, halves))
     films = inputs
     present = next((i for i, raw in enumerate(inputs) if "path" not in raw), len(inputs))
-    whole, lens = cameras(job, inputs[:present])
+    spans: dict[int, tuple[int, int]] = {}
+    whole, lens = cameras(job, inputs[:present], spans)
+    archive.view = next(iter(spans.values()), archive.view)
     # One provider camera made every half hour, so those still on their way are as the first.
     later = set(range(present, len(inputs)))
     whole |= later if 0 in whole else set()
     lens |= later if 0 in lens else set()
     pano.update(lens)
+    archive.whole.update(whole)
     options = {k: job[k] for k in VISION_FIELDS if k in job}
     # The signed offset locates the first video exposure. Only the job's
     # schedule can authorize the interval scanned and sent for review.
@@ -369,7 +409,7 @@ def _candidates(
     receipt = None
     screening: Screening | None = None
     wanted_s = options["gameSeconds"]
-    pucks = _finders(job, inputs, pano, wanted_s, export_by, archive.rinks) if puck else None
+    pucks = _finders(job, inputs, archive.whole, wanted_s, export_by, archive.rinks) if puck else None
     if pucks is not None:
         hooks["pucks"] = archive.pucks = pucks
     # Leaving waits for the recording, so it also survives a failed search.
@@ -504,6 +544,7 @@ def _run(
         halves,
         cutting,
     )
+    _confirm_lens(job, inputs, archive, pano, deadline)
     archive.direct(pano, observations)
     seen = set()
     for clip in candidates:
@@ -646,6 +687,8 @@ def _run(
             archive.heard,
             archive.reads,
             archive.cloth,
+            archive.whole,
+            archive.view,
         )
         if replay is not None:
             _record(job, archive, replay, sources, inputs, pano, deadline)
@@ -656,6 +699,10 @@ def _run(
         if archive.planes:
             paths = puck_paths(archive.transits, replay, sources, archive.planes, observations)
         annotate(clips, offered, scope, replay, sources, pano, out / "replay")
+        # The maps of a film without a lens were for the record alone.
+        for part, source in enumerate(sources):
+            if source not in pano:
+                (out / "replay" / f"{part}.json").unlink(missing_ok=True)
     shutil.rmtree(raw)
     pending = (
         cache.retained_candidates(candidates[limit:], clips, offered, replay, sources=sources)

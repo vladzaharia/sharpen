@@ -189,7 +189,7 @@ def solve(
         rows = rows[np.r_[True, ~again]]
     t, ident, cx, bottom, w, h = rows.T
     feet = np.stack(rink.place_boxes(np.stack([cx - w / 2, bottom - h, w, h], 1)), 1)  # type: ignore[arg-type]
-    below = rink.camera.feet(cx, bottom - (1 - _FOOT) * h + _FOOT_PX)
+    below = rink.camera.feet(cx, bottom - (1 - _FOOT) * h + _FOOT_PX * rink.camera.tall)
     on = np.isfinite(feet[:, 0])
     _, path = np.unique(ident, return_inverse=True)
     looked, placed = np.bincount(path), np.bincount(path, on)

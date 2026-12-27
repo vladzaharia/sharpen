@@ -113,6 +113,16 @@ class CameraDirector(unittest.TestCase):
         self.assertEqual(seen[1][4][0][9], 0)
         self.assertNotEqual(seen[1][4][0][0], seen[0][4][0][0])
 
+    def test_a_lower_picture_says_its_span_and_is_followed_inside_it(self) -> None:
+        index = manifest((0, 3))
+        direct_replay(index, [(0, 0, group(900), False)], self.root, pano=True, view=(180, 45))
+        self.assertEqual(index["view"], [180, 45])
+        for tick in json.loads((self.root / "0.json").read_bytes()):
+            # Sixteen by nine inside 45 degrees of height is a little over 70 wide.
+            self.assertLess(tick[2], 75)
+        direct_replay(index, [], self.root, pano=True)
+        self.assertNotIn("view", index)
+
     def test_only_verified_panorama_gets_maps(self) -> None:
         index = manifest((0, 3))
         index["lens"] = [0, 20, 0]
