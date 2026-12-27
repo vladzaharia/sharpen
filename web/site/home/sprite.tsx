@@ -28,6 +28,7 @@ import {
   RotateCcw,
   Share2,
   Shirt,
+  Smartphone,
   StairsArrowUpRight,
   Users,
   Utensils,
@@ -156,8 +157,10 @@ export function sweater(kit: Kit, number: string, name = "", whole = false) {
     .replaceAll(`fill="${from.number}"`, `fill="${to.number}"`);
 }
 
-export const downloads = (app: "player" | "gameday") =>
-  renderToStaticMarkup(
+/** The three ways to an app in one row: short words, and a phone for the
+ * iPhone. The full words stay the name of each link. */
+export const downloads = (app: "player" | "gameday") => {
+  const drawn = renderToStaticMarkup(
     downloadLinks(app, {
       button: "btn",
       stores: false,
@@ -170,3 +173,19 @@ export const downloads = (app: "player" | "gameday") =>
       }),
     }),
   );
+  const row = drawn
+    .replace(
+      /<svg[^>]*platform-mark--ios.*?<\/svg>/,
+      renderToStaticMarkup(
+        <Smartphone
+          className="platform-mark platform-mark--ios"
+          size="1.4em"
+          aria-hidden
+        />,
+      ),
+    )
+    .replace("<span>Open in browser</span>", "<span>Browser</span>");
+  if (!row.includes("lucide-smartphone") || !row.includes("<span>Browser<"))
+    throw new Error("The download buttons have changed");
+  return row;
+};

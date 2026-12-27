@@ -241,7 +241,7 @@ export default async function ({ browser, origin, output }) {
     ]);
     await whileTabLoads(page, "Calendar", async () => {
       decision.resolve();
-      await page.getByText(asSaid("Thursday passed on.")).first().waitFor();
+      await page.getByText(asSaid("You’re out for today.")).first().waitFor();
       await page.locator(".player-ask").waitFor({ state: "detached" });
     });
     assert.equal(state.actions.length, 1);
@@ -387,9 +387,9 @@ export default async function ({ browser, origin, output }) {
   for (const [outcome, choice, receipt] of [
     ["taken", "I’m in", /Spot\s*taken/],
     ["closed", "I’m in", /Invite\s*closed/],
-    ["passed", "I’m in", "Thursday passed on."],
-    ["passed", "Can’t play", "Thursday passed on."],
-    ["subbing", "Can’t play", "You’re in for Thursday."],
+    ["passed", "I’m in", "You’re out for today."],
+    ["passed", "Can’t play", "You’re out for today."],
+    ["subbing", "Can’t play", "You’re in for today."],
   ]) {
     const { page, context, state, goto, button } = await open(
       browser,
@@ -494,7 +494,7 @@ export default async function ({ browser, origin, output }) {
     assert.equal(state.actions.length, 0);
     await button("Can't play").tap();
     await dialog.getByRole("button", { name: "Can’t play" }).tap();
-    await page.getByText("Thursday passed on").first().waitFor();
+    await page.getByText("You’re out for today").first().waitFor();
     await button("I'm in").waitFor({ state: "detached" });
     assert.deepEqual(
       state.actions.map(({ action, reply }) => [action, reply]),

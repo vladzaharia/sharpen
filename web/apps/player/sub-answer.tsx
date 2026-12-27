@@ -145,7 +145,9 @@ export function SubAnswer({
           await joined?.();
         }
         toast(
-          state === "subbing" ? `You’re in for ${day}.` : `Passed on ${day}.`,
+          state === "subbing"
+            ? `You’re in for ${day}.`
+            : `You’re out for ${day}.`,
           "success",
           scope,
         );

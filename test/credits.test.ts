@@ -464,7 +464,7 @@ it("upgrades an existing goalie upload without charging it or losing its receipt
         now,
         camera,
       );
-      sql.exec(`INSERT INTO hone_budget_months VALUES('t','2030-06','{"fixedMicros":0,"subscriptionMicros":0}');
+      sql.exec(`INSERT INTO hone_budget_months VALUES('t','2030-06','{}');
         INSERT INTO hone_budget_staging VALUES('net','t','2030-06','request','own',9100,'complete');`);
     });
   } finally {
@@ -564,10 +564,7 @@ it("reports costs independently of credits, including uploads, failed runs, outs
       recordingMicros: 0,
       totalMicros: 1_001_740,
     };
-    sql.exec(
-      "INSERT INTO hone_budget_months VALUES('t','2030-06',?)",
-      JSON.stringify({ fixedMicros: 111, subscriptionMicros: 999 }),
-    );
+    sql.exec("INSERT INTO hone_budget_months VALUES('t','2030-06')");
     sql.exec(
       "INSERT INTO hone_budget_staging VALUES('file','t','2030-06','request','own',123,'aborted')",
     );

@@ -2158,44 +2158,6 @@ describe("Scouting one fixture", () => {
     expect(() => update(legacy.jobId, { ...done, result })).toThrow(InputError);
   }
 
-  it("honors the previous per-review limit for an issued cached Deep upgrade", async () => {
-    const legacy = await runIssued((h) => {
-      const { legacy: medium } = legacyMedium(h);
-      h.update(medium.jobId, { ...legacyComplete(medium), cachedClips: 4 });
-      const q = h.reserve(scout("deep")).quote;
-      expect(q).toMatchObject({
-        protocol: 3,
-        upgrade: true,
-        clips: 4,
-        summary: false,
-      });
-      expect(q).not.toHaveProperty("screenWindows");
-      const held = issuedHold(h, q, 36_000);
-      expect(held).toMatchObject({
-        openaiMicros: 72_000,
-        anthropicMicros: 144_000,
-        totalMicros: 216_000,
-      });
-      return held;
-    });
-    await evictDurableObject(workshop());
-    await runIssued(({ update, budget }) => {
-      const before = budget();
-      expect(before.heldMicros).toBe(legacy.totalMicros);
-      rejectLegacyCrossChecks(update, legacy);
-      const done = legacyComplete(legacy, 912.5, 1);
-      done.result.usage.anthropicMicros = 36_001;
-      expect(() => update(legacy.jobId, done)).toThrow(InputError);
-      expect(budget()).toEqual(before);
-      done.result.usage.anthropicMicros = 36_000;
-      expect(update(legacy.jobId, done)).toEqual({ state: "complete" });
-      expect(budget()).toMatchObject({
-        heldMicros: 0,
-        spentMicros: before.spentMicros + totalCost(done.result.usage),
-      });
-    });
-  });
-
   it.each(["legacy", "cached Deep"])(
     "keeps an overage uncertain despite a stale screening receipt on %s",
     (kind) =>

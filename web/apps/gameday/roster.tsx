@@ -3,7 +3,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { AddButton, Poster, Sweater } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { wearOf } from "../../../packages/ui/src/wear";
-import { NOT_LINKED, PLAYER_ADD, SUSPENDED } from "../../../src/copy";
+import { PLAYER_ADD, SUSPENDED } from "../../../src/copy";
 import type {
   GamedayPlayer,
   GamedayPlayers,
@@ -16,21 +16,8 @@ import { Styles } from "../../shell/styles";
 import { usePageDetail } from "../../use-page-search";
 import season from "../player/season.css?url";
 import { plural } from "../player/shared";
-import {
-  firstName,
-  marksOf,
-  positionWords,
-  racksOf,
-  rankWord,
-} from "./roster-words";
+import { firstName, racksOf, rankWord } from "./roster-words";
 import { type RallySeasonView, SeasonTabs } from "./season-tabs";
-
-const MARKS = {
-  suspended: SUSPENDED,
-  contact: "No contact",
-  discord: "Not in Discord",
-  league: NOT_LINKED,
-};
 
 /** The team's field up to the header, with one line over it and what stands beside it. */
 export function RosterFrame({
@@ -197,16 +184,12 @@ export function Rail({
   );
 }
 
+/** Who may not play, and who leads. The rest is at the player's side. */
 function Under({ player }: { player: GamedayPlayer }) {
-  const marks = marksOf(player);
-  if (marks.length)
-    return marks.map((mark) => (
-      <small key={mark} className="rally-roster__mark" data-mark={mark}>
-        {MARKS[mark]}
-      </small>
-    ));
-  const words = rankWord(player) ?? positionWords(player);
-  return words ? <small>{words}</small> : null;
+  if (player.suspended)
+    return <small className="rally-roster__mark">{SUSPENDED}</small>;
+  const rank = rankWord(player);
+  return rank && <small>{rank}</small>;
 }
 
 export const headcount = (count: number) => plural(count, "player");

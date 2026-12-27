@@ -1,4 +1,3 @@
-import { InputError } from "../../../errors";
 import { teamMemberIds } from "../../whos-in";
 import { hiddenIn, type Mark, marked } from "../forgotten";
 import { assignedNumbers } from "../identity";
@@ -9,7 +8,7 @@ import { type Carried, carry, him, type NumberRow } from "./carry";
 import type { Told } from "./feet";
 import { type Head, type PathRow, RATE, type Shift } from "./form";
 import type { GameRecord, Spot } from "./judge";
-import { filmOf, numbersOf } from "./numbers";
+import { filmOf, numbersAsStored, numbersOf, UNKNOWN } from "./numbers";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Viewer = Pick<
@@ -157,14 +156,57 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
     });
 }
 
-/** The grant of the full replay and nothing else: no window, no clip, no goalie camera alone. */
+/** Rows alone: a film with a record and a sweater of ours, or of one person, that may be spoken of. */
+export function onRows(sql: Sql, viewer: Viewer, id: string, person?: string) {
+  const record = sql.exec(
+    "SELECT 1 FROM hone_path_films WHERE team_id=? AND film=? AND parts<>'[]'",
+    viewer.teamId,
+    id,
+  );
+  if (!record.toArray().length) return false;
+  const who =
+    person === undefined
+      ? { ...viewer, staff: true }
+      : { ...viewer, staff: false, personId: person };
+  return figures(sql, who, id).some(
+    ({ number, color }) =>
+      number === null ||
+      !marked(hiddenIn(sql, viewer.teamId, id), number, color),
+  );
+}
+
+/** The full replay and nothing else: no window, no clip, no goalie camera alone. The one rule for who gets a film. */
+export function granted(sql: Sql, viewer: Viewer, id: string) {
+  const loc = replayLocation(sql, viewer, id, () => undefined);
+  if (!loc || !(loc.fullGame || loc.history) || loc.master) return;
+  return loc;
+}
+
+/**
+ * All that a grant is made of, as stored, to tell later whether it is still the same: working every grant of a season
+ * out again would hold the server. Nothing: this film would not be granted now.
+ */
+export function grantStands(sql: Sql, viewer: Viewer, id: string) {
+  const loc = granted(sql, viewer, id);
+  if (!loc) return;
+  const film = filmOf(loc.prefix);
+  return JSON.stringify([
+    loc.prefix,
+    numbersAsStored(sql, viewer.teamId, film),
+    hiddenIn(sql, viewer.teamId, film),
+    isGame(sql, id),
+    figures(sql, { ...viewer, staff: true }, id),
+    viewer.staff || figures(sql, viewer, id),
+  ]);
+}
+
 export function recordGrant(
   sql: Sql,
   viewer: Viewer,
   id: string,
 ): RecordGrant | undefined {
-  const loc = replayLocation(sql, viewer, id, () => undefined);
-  if (!loc || !(loc.fullGame || loc.history) || loc.master) return;
+  const loc = granted(sql, viewer, id);
+  if (!loc) return;
   const film = filmOf(loc.prefix);
   const numbers = numbersOf(sql, viewer.teamId, film);
   const game = isGame(sql, id);
@@ -176,7 +218,7 @@ export function recordGrant(
     marks: hiddenIn(sql, viewer.teamId, film),
     game,
     ours,
-    figures: seal(figures(sql, viewer, id)),
+    figures: viewer.staff ? ours : seal(figures(sql, viewer, id)),
     // Without a record a chart follows the map's own digits: nothing else keeps a player from one opponent.
     today: game && !numbers && !viewer.staff ? ours : "all",
   };
@@ -245,7 +287,8 @@ export const ourRows = (
 
 /** The same for the map, the jumps and one sweater's chart. Where the team plays itself they tell every number. */
 export const toldBy = (grant: RecordGrant): Told => ({
-  rows: grant.numbers,
+  // A stretch nobody can tell has no number to show.
+  rows: grant.numbers?.filter((row) => row[1] !== UNKNOWN),
   marks: grant.marks,
   bySide: grant.game
     ? (sides, paths) => ourRows(grant, sides, paths)
@@ -369,16 +412,19 @@ export function figuresOf(
   const all = wearersOf(said, shifts, rows);
   const out = twoAtOnce(all);
   const parts = new Map(shifts.map((s) => [s.id, s.parts]));
+  const byPath = new Map<number, NumberRow[]>();
+  for (const row of rows)
+    byPath.set(row[0], [...(byPath.get(row[0]) ?? []), row]);
   // A whole shift is somebody's in this color if none of its paths is the other side's and one it was read on is theirs.
   const possible = ({ shift, path }: Wearer, color: number) => {
     if (path !== null) return fits(path, color);
     const some = parts.get(shift ?? 0) ?? [];
     return (
       !some.some(([id]) => against(id, color)) &&
-      rows.some(
-        (r) =>
-          fits(r[0], color) &&
-          some.some(([id, a, b]) => id === r[0] && a <= r[6] && r[5] <= b),
+      some.some(
+        ([id, a, b]) =>
+          fits(id, color) &&
+          byPath.get(id)?.some((r) => a <= r[6] && r[5] <= b),
       )
     );
   };
@@ -406,14 +452,12 @@ export function figuresOf(
 
   /** Every number on such a path and on the shifts it is in is theirs, and none of them is worn by two at once. */
   function paths(some: Figures) {
-    const on = new Map<number, NumberRow[]>();
-    for (const row of rows) on.set(row[0], [...(on.get(row[0]) ?? []), row]);
     const found = new Map(
-      [...on].map(([path, r]) => [path, { rows: [...r], known: true }]),
+      [...byPath].map(([path, r]) => [path, { rows: [...r], known: true }]),
     );
     const lost = new Set([...out].flatMap((w) => w.path ?? []));
     for (const { id, parts } of shifts) {
-      const near = parts.flatMap(([path]) => on.get(path) ?? []);
+      const near = parts.flatMap(([path]) => byPath.get(path) ?? []);
       const whole = said.whole(id) !== null;
       for (const [path] of parts) {
         const one = found.get(path) ?? { rows: [], known: false };
@@ -459,43 +503,3 @@ export const todayFor = (
   number: number,
   color: number,
 ) => grant.today === "all" || among(grant.today, number, color);
-
-/**
- * Staff say who this is: that stretch of the path changes, and nothing else of it. It lasts until the film's numbers are
- * written again. Never on a path of the other color, and one refusal for all: it must not tell that somebody asked to be
- * forgotten.
- */
-export function correctNumber(
-  sql: Sql,
-  viewer: Viewer & Pick<CoachingActor, "userId">,
-  id: string,
-  { path, at, number, color }: { path: number; at: number } & Mark,
-) {
-  const grant = viewer.staff ? recordGrant(sql, viewer, id) : undefined;
-  const m = Math.floor(at * RATE + 0.5);
-  const row = grant?.numbers?.find(
-    (r) => r[0] === path && r[5] <= m && m <= r[6],
-  );
-  if (
-    !grant ||
-    !row ||
-    row[2] !== color ||
-    !Number.isInteger(number) ||
-    number < 0 ||
-    number > 99 ||
-    !among(grant.figures, number, color) ||
-    marked(grant.marks, number, color)
-  )
-    throw new InputError("That number can't be changed here.");
-  sql.exec(
-    `UPDATE hone_paths SET number=?,sure=100,corrected_by=?,corrected_at=?
-      WHERE team_id=? AND film=? AND path=? AND first=?`,
-    number,
-    viewer.userId,
-    viewer.now,
-    viewer.teamId,
-    filmOf(grant.prefix),
-    path,
-    row[5],
-  );
-}

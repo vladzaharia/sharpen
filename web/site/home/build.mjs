@@ -8,6 +8,7 @@ import {
 import { join } from "node:path";
 import { transformSync } from "esbuild";
 import { appGround } from "../../../src/core/app-names.ts";
+import { SCENE_ART } from "../../../src/scene-art.ts";
 import { emojiDefs } from "../emoji.mjs";
 import { assets, digest, writeAsset } from "../ice/assets.mjs";
 import { browserModule, renderModule, root } from "../ice/compile.mjs";
@@ -185,6 +186,9 @@ export function expand(html, sprite, emojis, states = HOME_STATES) {
     // Its parts move, so the drawing stands in the page itself.
     blade: (a) =>
       `<s-blade role="img" aria-label="${a["aria-label"]}">${art("sharpening")}</s-blade>`,
+    // The machine of the page for maintenance, on its way over this ice.
+    zam: () =>
+      `<svg viewBox="-154 -188 280 190" focusable="false">${SCENE_ART.down.match(/<g data-p="sled"[\s\S]*(?=<\/g>\s*<g data-p="nut")/)[0]}</svg>`,
     ice(a) {
       drawn("ice", a.view);
       return `<s-ice tone="${a.tone}" style="${a.style}"><svg class="s-ice__art" viewBox="${box(art(`ice-${a.view}`))}" aria-hidden="true" focusable="false"><use href="#ice-${a.view}"/></svg></s-ice>`;
@@ -255,7 +259,7 @@ export async function buildHome(emojis, metadata) {
 ${metadata.replace("{{theme}}", appGround("launcher"))}
 ${fonts.map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
 <style>${css.trim()}</style>
-<script>document.documentElement.removeAttribute("data-noscript")</script>
+<script>{const d=document.documentElement;d.removeAttribute("data-noscript");if(!location.hash&&!matchMedia("(prefers-reduced-motion: reduce)").matches){d.dataset.opening="";setTimeout(()=>delete d.dataset.opening,4000)}}</script>
 ${asset.tag}</head>${body.replace(/^<body[^>]*>/, (tag) => `${tag}<svg class="sprite" aria-hidden="true"><defs>${symbols}</defs></svg>`)}</html>`;
   const leftover = page
     .replaceAll(

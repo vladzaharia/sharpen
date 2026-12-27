@@ -85,6 +85,7 @@ export function useMotion(
   index: ReplayIndex,
   key: number | undefined,
   unavailable: () => void,
+  revision = 0,
 ) {
   const [saved, save] = useState<{
     id: string;
@@ -96,7 +97,7 @@ export function useMotion(
   const failed = useEffectEvent(unavailable);
   const [again, setAgain] = useState(0);
   const [retry, setRetry] = useState<() => void>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `again` asks again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `again` and `revision` ask again
   useEffect(() => {
     setRetry(undefined);
     if (key === undefined) {
@@ -119,7 +120,7 @@ export function useMotion(
         });
     ask();
     return () => controller.abort();
-  }, [id, load, index, key, again]);
+  }, [id, load, index, key, again, revision]);
   const rows =
     saved &&
     saved.id === id &&

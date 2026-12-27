@@ -103,7 +103,7 @@ describe("my answer on a line of Stride", () => {
       {
         now: NOW,
         tripOf: () => undefined,
-        me: { teams: [] },
+        data: { teams: [] },
       } as unknown as Parameters<typeof strideLook>[1],
     );
     expect(look.shut.fact).toBe("Waitlist, 2nd");

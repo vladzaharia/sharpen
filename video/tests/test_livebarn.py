@@ -24,8 +24,11 @@ START = "2026-06-30T23:20"
 END = "2026-07-01T00:20"
 VENUE = "Test Arena"
 SURFACE = "North"
-CDN = "export.livebarn.com"
-LINK = f"https://{CDN}/test.mp4?Signature=private-link"
+CDN = "livebarn-prod-vod-media.s3.amazonaws.com"
+LINK = (
+    f"https://{CDN}/test.mp4?response-content-type=application%2Fforce-download"
+    "&X-Amz-Security-Token=one-file&X-Amz-Signature=private-link"
+)
 ACCOUNT = "/user/getAccount"
 MEDIA = "/media/surfaceid/12/feedmodeid/5/begindate/2026-06-30T22:00/enddate/2026-07-01T01:30"
 
@@ -104,15 +107,15 @@ class LiveBarnTests(unittest.TestCase):
         self.assertNotIn(BEARER, path)
         self.assertNotIn("private-playback", path)
         if host != API_HOST:
-            self.assertIn(host, {CDN, "provider.example.com"})
+            self.assertEqual(host, CDN)
             self.assertEqual(set(headers), {"Accept"})
             self.assertEqual(method, "GET")
-            self.assertRegex(path, r"^/test-\d+.mp4\?Signature=private-link$")
+            self.assertRegex(path, r"^/test-\d+\.mp4\?.*X-Amz-Signature=private-link$")
             self.log.append(("GET", "file"))
             self.file_count += 1
             if self.file_count == self.broken_file and self.file_response is not None:
                 return self.file_response
-            return response(FILE[:-1] + bytes([self.file_count]), mime="video/mp4")
+            return response(FILE[:-1] + bytes([self.file_count]), mime="application/force-download")
         self.assertTrue(path.startswith(API_BASE))
         path = path.removeprefix(API_BASE)
         self.log.append((method, path))
@@ -193,9 +196,7 @@ class LiveBarnTests(unittest.TestCase):
         self.assertNotIn("https:", str(self.probe.call_args))
         self.assertNotIn(BEARER, str(self.probe.call_args))
 
-    def test_pano_view_and_explicit_cdn(self) -> None:
-        self.client = LiveBarn(signed_in(), download_hosts=("provider.example.com",))
-        self.link = LINK.replace(CDN, "provider.example.com")
+    def test_pano_view(self) -> None:
         quote = self.client.quote(1, 12, START, "2026-06-30T23:30", "pano")
         self.assertEqual(quote.required_minutes, 30)
         files = self.client.download(quote, self.folder, max_minutes=30)
@@ -253,6 +254,50 @@ class LiveBarnTests(unittest.TestCase):
             self.quote()
         self.assertFalse(any("/download/" in path for _, path in self.log))
 
+    def test_a_recording_has_another_name_in_every_answer(self) -> None:
+        quote = self.quote()
+        for row, key in zip(self.media, (13, 11, 17, 12)):
+            row["url"] = f"https://playback.invalid/path/amlst:asset-{key}?private-playback"
+        results = self.client.download(quote, self.folder, max_minutes=90)
+        self.assertEqual(tuple(item.block for item in results), quote.blocks)
+        self.assertEqual(
+            [path for method, path in self.log if method == "PUT"],
+            [f"/media/download/mediaid/asset-{key}/feedmodeid/5" for key in (11, 12, 13)],
+        )
+
+    def test_a_half_hour_may_overrun_by_a_moment(self) -> None:
+        # As LiveBarn lists them: 1,800,543 ms and 1,799,476 ms, one after the other.
+        self.media[1].update(beginDate="2026-06-30T22:59:59.900-07:00", duration=1_800_543)
+        self.media[3].update(beginDate="2026-07-01T06:30:00.443Z", duration=1_799_476)
+        self.media[0].update(beginDate="2026-06-30T23:59:59.919", duration=1_800_543)
+        quote = self.quote()
+        self.assertEqual((len(quote.blocks), quote.required_minutes), (3, 90))
+        self.media[0]["duration"] = 1_801_001
+        with self.assertRaisesRegex(LiveBarnError, "unsupported"):
+            self.quote()
+
+    def test_a_half_hour_is_charged_as_livebarn_rounds_it(self) -> None:
+        kept = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for duration, charged, refused in [
+            (1_799_476, (29, 30), (28, 31)),
+            (1_800_000, (30,), (29, 31)),
+            (1_800_543, (30, 31), (29, 32)),
+        ]:
+            self.media[1]["duration"] = duration
+            self.probe.return_value.stdout = json.dumps(
+                {"streams": [{"duration": str(duration / 1000), "nb_read_packets": "54000"}]}
+            ).encode()
+            for minutes in charged + refused:
+                with self.subTest(duration=duration, minutes=minutes):
+                    self.usage["used"] = 100
+                    self.debit = minutes
+                    quote = self.client.quote(VENUE, SURFACE, START, "2026-06-30T23:29:50")
+                    if minutes in refused:
+                        self.download_error(quote, "charge_unconfirmed")
+                    else:
+                        (item,) = self.client.download(quote, kept, max_minutes=30)
+                        self.assertEqual(item.charged_minutes, minutes)
+
     def test_source_skew_is_preserved_and_overlap_is_counted_once(self) -> None:
         self.media[-1]["beginDate"] = "2026-06-30T23:29:57"
         self.media[0]["beginDate"] = "2026-06-30T23:59:57"
@@ -285,7 +330,7 @@ class LiveBarnTests(unittest.TestCase):
         self.download_error(replace(original, remaining_minutes=3_000), "stale_quote")
         second = self.quote()
         self.download_error(original, "stale_quote")
-        self.media[0]["url"] = "https://playback.invalid/amlst:changed?private-playback"
+        self.media[0]["duration"] = 1_799_999
         self.download_error(second, "stale_quote")
         self.assertFalse(any("/download/" in path for _, path in self.log))
 
@@ -306,17 +351,20 @@ class LiveBarnTests(unittest.TestCase):
 
     def test_link_validation_precedes_the_debit(self) -> None:
         for link in [
-            "http://export.livebarn.com/file",
-            "https://export.livebarn.com.bad.example/file",
-            "https://badlivebarn.com/file",
+            f"http://{CDN}/file",
+            f"https://{CDN}.bad.example/file",
+            "https://export.livebarn.com/file",
+            "https://other.s3.amazonaws.com/file",
+            "https://s3.amazonaws.com/livebarn-prod-vod-media/file",
+            "https://x" + CDN + "/file",
             "https://127.0.0.1/file",
             "https://[::1]/file",
-            "https://export.livebarn.com:444/file",
-            "https://user@export.livebarn.com/file",
-            "https://export.livebarn.com/path\n",
-            "https://example.com\\@export.livebarn.com/file",
+            f"https://{CDN}:444/file",
+            f"https://user@{CDN}/file",
+            f"https://{CDN}/path\n",
+            f"https://example.com\\@{CDN}/file",
             "https://unknown.cloudfront.net/file",
-            "https://export.livebarn.com//example.com",
+            f"https://{CDN}//example.com",
             LINK + "&password=test",
             LINK + "&access%5ftoken=test",
             LINK + "&other=" + BEARER,
@@ -369,6 +417,7 @@ class LiveBarnTests(unittest.TestCase):
             (response(b"", status=302), "unsafe_url"),
             (response(b"html", mime="text/html"), "unsupported"),
             (response(b"#EXTM3U\n", mime="video/mp4"), "unsupported"),
+            (response(b"#EXTM3U\n", mime="application/force-download"), "unsupported"),
             (response(FILE, mime="application/octet-stream", length=5000), "too_large"),
         ]:
             self.usage["used"] = 210
@@ -492,7 +541,9 @@ class LiveBarnTests(unittest.TestCase):
 
     def test_every_link_must_be_valid_and_unique_before_spending(self) -> None:
         for link, code in [
-            ("https://export.livebarn.com/file.m3u8", "unsupported"),
+            (f"https://{CDN}/file.m3u8", "unsupported"),
+            (f"https://{CDN}/file.mp4?response-content-type=text%2Fhtml", "unsupported"),
+            (f"https://{CDN}/file.mp4?response-content-type=", "unsupported"),
             ("https://other.example/manifest", "unsafe_url"),
             (LINK.replace("test.mp4", "test-1.mp4"), "ambiguous_media"),
         ]:
@@ -501,6 +552,10 @@ class LiveBarnTests(unittest.TestCase):
             self.assertEqual(error.charged_minutes, 0)
         self.assertFalse(any(method == "PUT" for method, _ in self.log))
         self.assertEqual(self.file_count, 0)
+
+    def test_a_link_without_a_type_goes_on(self) -> None:
+        self.link = LINK.replace("response-content-type=application%2Fforce-download&", "")
+        self.assertEqual(len(self.client.download(self.quote(), self.folder, max_minutes=90)), 3)
 
     def test_failed_batch_with_repeated_content_is_not_coverage(self) -> None:
         self.broken_file = 2

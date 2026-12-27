@@ -233,9 +233,9 @@ export async function rally({
     await saved;
     await coach(page).waitFor({ state: "detached" });
   };
-  // Below the desktop the list and its filters stand behind "Details".
+  // Below the desktop the list and its filters stand behind "List", on a game's page "Details".
   const filters = async () => {
-    const details = button(page, "Details");
+    const details = page.getByRole("button", { name: /^(List|Details)$/ });
     const behind = await details.isVisible();
     if (behind) await details.click();
     const chips = page.locator('[data-tour="gd-roll-filter"] button');
@@ -377,7 +377,7 @@ export async function rally({
       assert.equal(new URL(page.url()).searchParams.get("attendance"), null);
       assert.equal(
         (await target(page, "gd-roll-total").textContent()).trim(),
-        "1 of 6 here",
+        "1 here",
       );
     }
     assert.equal(state.progress.rallyRoll.status, "done");

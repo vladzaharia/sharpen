@@ -139,7 +139,7 @@ export function Who() {
           <ListRow
             key={id}
             item={id}
-            lead={<Plate number={number} state={state} />}
+            lead={<Plate name={name} number={number} state={state} />}
             name={name}
             meta={meta}
             action={
@@ -328,6 +328,7 @@ export function Players() {
               item={id}
               lead={
                 <Plate
+                  name={row.person.name}
                   number={row.person.number}
                   state={MARKED[status ?? "none"]}
                 />

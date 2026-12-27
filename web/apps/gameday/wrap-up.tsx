@@ -880,7 +880,6 @@ export function WrapUp(props: ScreenProps) {
     roll: () =>
       roll.ids.length ? (
         <>
-          <Queue props={props} />
           <RollMarks
             props={props}
             roll={roll}

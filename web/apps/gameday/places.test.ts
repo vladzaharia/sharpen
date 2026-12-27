@@ -99,7 +99,7 @@ describe("the next game in Rally's places", () => {
       text: "Goal is open",
       tone: "bad",
     });
-    expect(named(entries, "Roll call")?.fact?.text).toBe("6 of 11");
+    expect(named(entries, "Roll call")?.fact?.text).toBe("6 here");
     expect(rallyBar("/apps/gameday", entries).main?.name).toBe("Lineup");
   });
   it("counts the week's games beside the calendar", () => {

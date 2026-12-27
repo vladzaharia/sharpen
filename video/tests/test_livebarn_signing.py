@@ -167,7 +167,7 @@ class SessionTests(Offline):
 class NonceTests(Offline):
     def setUp(self) -> None:
         super().setUp()
-        self.http = Transport(signed_in(), ())
+        self.http = Transport(signed_in())
 
     def check(self, index: int, nonce: str) -> None:
         method, path, headers, _ = self.sent()[index]

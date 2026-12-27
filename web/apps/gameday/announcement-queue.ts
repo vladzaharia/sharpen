@@ -99,8 +99,11 @@ export function useAnnouncementQueue(session: QueueSession) {
             answer.current &&
             latest?.id === answer.current.id &&
             latest.version === answer.current.version
-          )
+          ) {
+            if (change.action === "announcement-add")
+              toast("Sent to the team", "success", receipt(change));
             return;
+          }
           toast(
             change.action === "announcement-remove"
               ? "Announcement removed."

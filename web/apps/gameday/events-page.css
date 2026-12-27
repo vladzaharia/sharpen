@@ -135,21 +135,6 @@
   .rally-events-page__table-chair[data-maybe] {
     opacity: 0.45;
   }
-  .rally-events-page__table-free {
-    display: block;
-    inline-size: 82%;
-    aspect-ratio: 1;
-    margin: 6px auto 0;
-    border: 3px dashed currentcolor;
-    border-radius: 10px;
-    opacity: 0.55;
-  }
-  .rally-events-page__table-side[data-side="far"]
-    .rally-events-page__table-free {
-    position: absolute;
-    inset-block-end: calc(var(--w) * -0.27);
-    inset-inline: 9%;
-  }
   .rally-events-page__table-top {
     position: relative;
     z-index: 1;
@@ -198,22 +183,6 @@
   }
   .rally-events-page__table[data-ghost] .rally-events-page__table-top > * {
     visibility: hidden;
-  }
-  /* Nobody is asked: no table top runs through the places, each stands whole. */
-  .rally-events-page__table[data-empty] .rally-events-page__table-top {
-    justify-content: center;
-    min-block-size: 0;
-    padding-block: 6px 0;
-    background: none;
-    color: inherit;
-  }
-  .rally-events-page__table[data-empty] .rally-events-page__table-side {
-    block-size: auto;
-    margin: 0;
-  }
-  .rally-events-page__table[data-empty] .rally-events-page__table-free {
-    position: static;
-    margin-block-start: 6px;
   }
   .rally-events-page__stand {
     margin-block-start: 18px;

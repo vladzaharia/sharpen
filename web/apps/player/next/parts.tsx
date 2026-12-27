@@ -117,12 +117,12 @@ export const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 export const gameLine = (
   game: PlayerGameRow,
   fact?: ReactNode,
-  me?: PlayerMe,
+  teams: { id: string }[] = [],
 ) => ({
   sign: isPractice(game) ? crestOf(game) : both(game),
   // Somebody on several teams reads which of them plays.
   name: [
-    (me?.teams.length ?? 0) > 1 && game.teamName,
+    teams.length > 1 && game.teamName,
     isPractice(game) ? "Practice" : `vs ${opponentOf(game)}`,
   ]
     .filter(Boolean)

@@ -427,6 +427,7 @@ export function GiveDuty({
               return row(
                 seat.personId,
                 <Plate
+                  name={seat.name}
                   number={person?.number}
                   letter={markLetter(person?.mark)}
                 />,

@@ -1,5 +1,6 @@
 import { chromium, firefox, webkit } from "playwright";
 import { holidayKey, windows } from "../src/core/holidays.ts";
+import { tellSizes } from "./told-size.mjs";
 
 // The browsers every check opens. A holiday's theme comes on by itself, so
 // without a word about it a check would see another page in June than in May.
@@ -55,7 +56,10 @@ for (const type of [chromium, firefox, webkit]) {
   type.launch = async (options) => {
     const browser = await launch(options);
     const open = browser.newContext.bind(browser);
-    browser.newContext = async (settings) => undress(await open(settings));
+    browser.newContext = async (settings) => {
+      const context = await undress(await open(settings));
+      return type === webkit ? tellSizes(context) : context;
+    };
     browser.newPage = async (settings) => {
       const context = await browser.newContext(settings);
       const page = await context.newPage();

@@ -1,0 +1,28 @@
+@layer screens {
+  /* The words start where the panel above does, and a sheet's row on its heading's edge. */
+  .hone-wrong-number__rows,
+  .hone-wrong-number__changed {
+    --list-inset: 0px;
+  }
+  .hone-wrong-number__rows .list-row__open:disabled {
+    opacity: 0.5;
+  }
+  .hone-wrong-number__form {
+    display: grid;
+    gap: var(--space-md);
+  }
+  .hone-wrong-number__time {
+    min-height: var(--control-height);
+    padding-inline: var(--space-md);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+  .hone-wrong-number__time {
+    font-variant-numeric: tabular-nums;
+  }
+}

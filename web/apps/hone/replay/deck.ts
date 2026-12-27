@@ -574,6 +574,43 @@ export class Deck {
     return slot;
   }
 
+  private mapped(slot: Slot, ticks: NonNullable<Slot["ticks"]>) {
+    const { part } = slot;
+    slot.ticks = ticks;
+    slot.samples = ticks.map((tick, i) => ({
+      tick,
+      us: Math.round(part.start * 1e6) + (tick[5] ?? i * 200_000),
+    }));
+    if (ticks.some((t) => t[4]?.some((s) => s.length === 15))) {
+      slot.sampleIndex = new Map();
+      for (const [i, { tick, us }] of slot.samples.entries()) {
+        if (!tick[4]) continue;
+        slot.sampleIndex.set(tick[4], i);
+        observations.set(tick[4], us);
+      }
+    }
+  }
+
+  /** The maps of what is loaded, read again after a number changed. The
+   * picture stays; a read that fails leaves the old map. */
+  async remap() {
+    for (const slot of [this.current, this.next]) {
+      if (!slot?.prepared || !slot.ticks) continue;
+      const { signal } = slot.controller;
+      try {
+        const map = await readReplayFile(
+          await this.options.load(slot.part.index, true, signal),
+          "json",
+          signal,
+        );
+        const ticks: unknown = JSON.parse(await map.text());
+        if (signal.aborted || !validReplayMap(ticks, slot.part)) continue;
+        this.mapped(slot, ticks);
+        if (slot === this.current) this.redraw();
+      } catch {}
+    }
+  }
+
   private async prepare(slot: Slot) {
     const { part, controller, video } = slot;
     const { signal } = controller;
@@ -597,19 +634,7 @@ export class Deck {
     if (map) {
       const ticks: unknown = JSON.parse(await map.text());
       if (!validReplayMap(ticks, part)) throw new Error("Invalid replay map");
-      slot.ticks = ticks;
-      slot.samples = ticks.map((tick, i) => ({
-        tick,
-        us: Math.round(part.start * 1e6) + (tick[5] ?? i * 200_000),
-      }));
-      if (ticks.some((t) => t[4]?.some((s) => s.length === 15))) {
-        slot.sampleIndex = new Map();
-        for (const [i, { tick, us }] of slot.samples.entries()) {
-          if (!tick[4]) continue;
-          slot.sampleIndex.set(tick[4], i);
-          observations.set(tick[4], us);
-        }
-      }
+      this.mapped(slot, ticks);
     }
     signal.throwIfAborted();
     slot.prepared = true;

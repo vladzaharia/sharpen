@@ -45,6 +45,13 @@ export default async function feedback({ browser, origin }) {
     const choose = async (title) => {
       const press = strip(title);
       await press.waitFor();
+      // The notice finds its new place in the frame after a scroll: a press on
+      // its way to the line would land on the notice.
+      await press.evaluate(async (line) => {
+        line.scrollIntoView({ block: "center" });
+        for (let frame = 0; frame < 3; frame++)
+          await new Promise(requestAnimationFrame);
+      });
       if ((await press.getAttribute("aria-expanded")) !== "true")
         await press.tap();
       return page

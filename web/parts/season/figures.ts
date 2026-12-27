@@ -23,8 +23,6 @@ export type Figure = {
   /** The value in words, or what stands in its place. */
   text: string;
   range?: string;
-  /** Parts of a number with several. */
-  parts?: string[];
   counts?: number[];
   /** Time at each speed, slowest first. */
   bands?: [band: string, share: string][];
@@ -39,8 +37,9 @@ const MPH = 3600 / 5280;
 const tidy = (n: number) => String(Math.round(n * 10) / 10);
 
 /**
- * A time, rounded to the second before its unit is taken: minutes from `from` seconds on, which is 180 for the
- * length of a shift or a rest and 60 for time added up. `by` settles the unit for both ends of a range.
+ * A time, rounded to the second before its unit is taken: minutes from `from` seconds on, which is over a minute
+ * and a half for the length of a shift or a rest and 60 for time added up. `by` settles the unit for both ends
+ * of a range.
  */
 const time = (seconds: number, from: number, by = seconds): [string, string] =>
   Math.round(by) >= from
@@ -53,7 +52,7 @@ function written(unit: string, value: number, by = value): [string, string] {
     case "moments":
       return time(value / RATE, 60, by / RATE);
     case "seconds":
-      return time(value, 180, by);
+      return time(value, 91, by);
     case "share":
       return [String(Math.round(value * 100)), "%"];
     case "feet":
@@ -152,11 +151,9 @@ export function readFigures(shown: Shown[]): Figure[] {
       const text = bands.map((band) => band.join(" ")).join(", ");
       return [{ ...base, value: one, text, bands }];
     }
-    const parts =
-      id === "long_wide"
-        ? [`${say("feet", one)} long`, `${say("feet", numbers[1] ?? 0)} wide`]
-        : numbers.map((n) => say(unit, n));
-    return [{ ...base, value: one, text: parts.join(", "), parts }];
+    // What is left with two values: the length and the width.
+    const text = `${Math.round(one)} by ${say(unit, numbers[1] ?? 0)}`;
+    return [{ ...base, value: one, text }];
   });
 }
 
@@ -206,7 +203,8 @@ const TEAM = [
   "faceoffs", // which dots come up most
 ];
 
-export function pickSix(answer: FiguresAnswer) {
+/** With `seen`, a figure without a number leaves its place to the next one. */
+export function pickSix(answer: FiguresAnswer, seen?: boolean) {
   const goalie =
     answer.about === "player" &&
     answer.figures.some((row) => row.id === "goalie" && row.why !== "unseen");
@@ -219,6 +217,21 @@ export function pickSix(answer: FiguresAnswer) {
   const order = answer.about === "team" ? TEAM : goalie ? GOALIE : SKATER;
   const six = order
     .flatMap((id) => all.find((figure) => figure.id === id) ?? [])
+    .filter((figure) => !seen || figure.value !== null)
     .slice(0, 6);
   return { six, rest: all.filter((figure) => !six.includes(figure)) };
+}
+
+const single = (figure: Figure) =>
+  !figure.counts && !figure.mates && !figure.bands;
+
+/** What the six leave out, the single figures first. The dots have no room in the six, so they are here as well. */
+export function inSide(picked?: ReturnType<typeof pickSix>) {
+  if (!picked) return [];
+  const { six, rest } = picked;
+  return [
+    ...rest.filter(single),
+    ...six.filter((figure) => figure.counts),
+    ...rest.filter((figure) => !single(figure)),
+  ];
 }
