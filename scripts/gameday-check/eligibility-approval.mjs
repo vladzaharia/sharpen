@@ -145,7 +145,7 @@ export async function run(h, size) {
       .getByRole("button", { name: /Riley Fox/ })
       .click();
     const short = layer(t, "Riley Fox");
-    await short.getByText("3 of 5 games").waitFor();
+    await short.getByText("2 more games for the playoffs").waitFor();
     await short.getByText("3-penalty games 2 · Majors 0 · 12 months").waitFor();
     await short.getByText("Next 3-penalty game: 3 games").waitFor();
     assert.equal(await short.getByText("Exempt").count(), 0);
