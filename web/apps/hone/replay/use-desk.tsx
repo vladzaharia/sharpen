@@ -776,6 +776,8 @@ export function useDesk({
     inspect(undefined);
     roll({ ...from, at: to, over: undefined });
     d.cue(shift.start, shift.end);
+    const next = from.shifts[to + 1];
+    if (next) d.ahead(next.start);
     if (play) d.play();
   }
   /** Out of whatever part of the game is played. */
