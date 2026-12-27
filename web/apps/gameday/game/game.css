@@ -574,6 +574,14 @@
       }
       /* Beside the menu the head of the app is empty: the day stands in its line. */
       @media (min-width: 48em) {
+        /* The picture is narrow here, and a short name keeps to one line. */
+        .rally-game .ui-face-off__drop {
+          padding: 9px 12px 8px;
+          font-size: 8cqi;
+        }
+        .rally-game .ui-face-off__foot {
+          font-size: 5.8cqi;
+        }
         .rally-game .ui-stack__block[data-cover][data-first] {
           --over: 8px;
         }

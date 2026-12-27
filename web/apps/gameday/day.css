@@ -243,9 +243,6 @@
     --crest: min(17cqi, 76px);
     --wide: min(17cqi, 84px);
   }
-  .rally-day__board .ui-score-entry__digits {
-    color: var(--snow);
-  }
   .rally-day__board [data-won] > .ui-score-entry__board {
     --split: 50%;
     --aside: 0cqi;
