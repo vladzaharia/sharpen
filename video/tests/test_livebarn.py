@@ -115,7 +115,7 @@ class LiveBarnTests(unittest.TestCase):
             self.file_count += 1
             if self.file_count == self.broken_file and self.file_response is not None:
                 return self.file_response
-            return response(FILE[:-1] + bytes([self.file_count]), mime="video/mp4")
+            return response(FILE[:-1] + bytes([self.file_count]), mime="application/force-download")
         self.assertTrue(path.startswith(API_BASE))
         path = path.removeprefix(API_BASE)
         self.log.append((method, path))
@@ -417,6 +417,7 @@ class LiveBarnTests(unittest.TestCase):
             (response(b"", status=302), "unsafe_url"),
             (response(b"html", mime="text/html"), "unsupported"),
             (response(b"#EXTM3U\n", mime="video/mp4"), "unsupported"),
+            (response(b"#EXTM3U\n", mime="application/force-download"), "unsupported"),
             (response(FILE, mime="application/octet-stream", length=5000), "too_large"),
         ]:
             self.usage["used"] = 210

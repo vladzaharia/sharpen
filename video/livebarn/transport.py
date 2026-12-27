@@ -330,6 +330,8 @@ class Transport:
                 "video/mp4",
                 "application/mp4",
                 "application/octet-stream",
+                # What LiveBarn's bucket says. What the file is, its first bytes and ffprobe say.
+                "application/force-download",
             }:
                 raise LiveBarnError("unsupported")
             length = _length(response, limit)
