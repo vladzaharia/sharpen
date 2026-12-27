@@ -3,7 +3,7 @@ import { teamMemberIds } from "../../whos-in";
 import { hiddenIn, type Mark, marked } from "../forgotten";
 import { assignedNumbers } from "../identity";
 import { printColor, printNumber, validColor } from "../replay-print";
-import { replayLocation } from "../replays";
+import { replayLocation, wholeReplay } from "../replays";
 import type { CoachingActor } from "../view";
 import { withheldFrom } from "./bodies";
 import { type Carried, carry, him, type NumberRow } from "./carry";
@@ -271,11 +271,10 @@ export function onRows(sql: Sql, viewer: Viewer, id: string, person?: string) {
   );
 }
 
-/** The full replay and nothing else: no window, no clip, no goalie camera alone. The one rule for who gets a film. */
+/** The full replay, or nothing. */
 export function granted(sql: Sql, viewer: Viewer, id: string) {
   const loc = replayLocation(sql, viewer, id, () => undefined);
-  if (!loc || !(loc.fullGame || loc.history) || loc.master) return;
-  return loc;
+  return loc && wholeReplay(loc) ? loc : undefined;
 }
 
 /**

@@ -78,7 +78,7 @@ export function goalieLook({ game }: Job, { home, night, now }: Day): Look {
     paint: ask?.winner ? "snow" : "trouble",
     shut: {
       sign: MASK,
-      name: ask?.winner ? `${firstName(ask.winner.name)} is in` : NO_GOALIE,
+      name: ask?.winner ? `${firstName(ask.winner.name)} said yes` : NO_GOALIE,
       fact:
         !ask || ask.closed || ask.winner
           ? undefined
@@ -216,7 +216,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
           cap={0.112}
           lines={
             ask.winner
-              ? [`${firstName(ask.winner.name)} is in`]
+              ? [`${firstName(ask.winner.name)} said yes`]
               : [too ? "Who’s in?" : up ? `${firstName(up.name)}?` : NO_GOALIE]
           }
         />

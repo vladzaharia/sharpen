@@ -1,4 +1,4 @@
-import { LEADERS, MY_SEASON, UPCOMING } from "../../../src/copy";
+import { ALL_SEASONS, LEADERS, MY_SEASON, UPCOMING } from "../../../src/copy";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { calendarSelection } from "../calendar/search";
@@ -24,6 +24,8 @@ export function gamesParams(search: Query): GamesParams {
   const season =
     segment !== "upcoming" &&
     typeof search.season === "string" &&
+    // Only the results stand together.
+    (segment === "results" || search.season !== ALL_SEASONS) &&
     /^[\w-][.:\w-]{0,383}$/.test(search.season)
       ? search.season
       : undefined;

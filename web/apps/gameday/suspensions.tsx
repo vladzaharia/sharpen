@@ -737,11 +737,19 @@ function Reach({
   row: Suspension;
   onPlayer: () => void;
 }) {
-  const { contact } = useContact(guild, team, row.personId);
+  const { contact, failed, again } = useContact(guild, team, row.personId);
   const discord =
     contact?.discordId && /^\d{17,20}$/.test(contact.discordId)
       ? `https://discord.com/users/${contact.discordId}`
       : null;
+  if (failed)
+    return (
+      <div className="rally-suspensions__reach">
+        <span role="alert">Couldn’t load contact</span>{" "}
+        <Button onClick={() => void again()}>Try again</Button>{" "}
+        <Button onClick={onPlayer}>Player</Button>
+      </div>
+    );
   return (
     <Actions className="rally-suspensions__reach">
       {contact?.phone ? (

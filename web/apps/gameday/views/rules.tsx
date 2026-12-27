@@ -6,11 +6,11 @@ import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { RULEBOOK } from "../../../../src/copy";
 import type { gamedayRules } from "../../../../src/team/rules/gameday";
-import { get } from "../../../client";
+import { appHref, get } from "../../../client";
 import { RulebookPage } from "../../../parts/rulebook/page";
 import { useTop } from "../../../shell/stage";
 import { useRuleLink } from "../../../team/rule-link";
-import { scopedSearch } from "../../../workspace";
+import { scopedSearch, useWorkspace } from "../../../workspace";
 import { useRulebookBack } from "../../rulebook-link";
 import { retryRead } from "../data";
 import { todayKey } from "../game-actions";
@@ -26,6 +26,7 @@ function Frame({ paint, children }: { paint: Paint; children: ReactNode }) {
 
 export default function Rules({ team, guild }: ViewProps) {
   const online = useOnline();
+  const { administrator } = useWorkspace();
   const link = useRuleLink();
   const read = useQuery({
     queryKey: [...todayKey(guild), "rules", team.id],
@@ -61,13 +62,24 @@ export default function Rules({ team, guild }: ViewProps) {
       broken="broke"
       Frame={Frame}
       onward={
-        <Link
-          className={buttonClass({ variant: "primary", size: "big" })}
-          to="/apps/gameday"
-          search={scopedSearch(search, guild, { team: team.id })}
-        >
-          Next
-        </Link>
+        administrator ? (
+          <a
+            className={buttonClass({ variant: "primary", size: "big" })}
+            href={appHref(
+              `/settings/teams?${new URLSearchParams({ guild, part: "rulebooks" })}`,
+            )}
+          >
+            Choose a rulebook
+          </a>
+        ) : (
+          <Link
+            className={buttonClass({ variant: "primary", size: "big" })}
+            to="/apps/gameday"
+            search={scopedSearch(search, guild, { team: team.id })}
+          >
+            Next
+          </Link>
+        )
       }
       back={
         from?.label &&

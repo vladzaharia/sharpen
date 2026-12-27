@@ -1,6 +1,6 @@
 // Who sits where in the row under the film, and who the picture stays on. Worked
 // from what the record says of a moment alone: nobody is left out here.
-import type { OnIce } from "./world/layers";
+import type { layers, OnIce } from "./world/layers";
 
 export type Place = Pick<OnIce, "key" | "kind" | "number" | "mine"> & {
   /** Nobody on the bench has one yet: their number says enough. */
@@ -98,3 +98,23 @@ export function goOn(
 /** Whether they are on the ice at this moment. */
 export const isOn = (who: Chosen, on: readonly OnIce[]) =>
   on.some((one) => (who.mine ? one.mine : one.key === who.key));
+
+/** The number I wear in the film, in a borrowed sweater too: the one of my last shift
+ * begun, else of the next one that is held and says one. Nobody can read it: null. */
+export function wornByMe(
+  { held, on, myShifts }: Pick<ReturnType<typeof layers>, Reads>,
+  begun: number,
+): number | null {
+  const shifts = myShifts();
+  for (const { from, to } of [
+    ...shifts.slice(0, begun).reverse(),
+    ...shifts.slice(begun),
+  ])
+    for (const at of [(from + to) / 2, from, to]) {
+      if (!held(at, at)) continue;
+      const me = on(at).find((one) => one.mine && one.number !== null);
+      if (me) return me.number;
+    }
+  return null;
+}
+type Reads = "held" | "on" | "myShifts";

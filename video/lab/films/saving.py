@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from livebarn import Block, Limits, LiveBarnError, Quote, Recording, plan_blocks
-from livebarn.planning import HALF_HOUR, milliseconds
+from livebarn.planning import is_half_hour, middle_of, milliseconds
 
 from .cut import FILM, CutError, cut, join
 from .folder import KEPT, Folder
@@ -28,8 +28,6 @@ GIB = 1024**3
 LIMITS = Limits(file_bytes=4 * GIB, total_bytes=16 * GIB, file_seconds=None, waits=(5, 15, 30, 60, 120, 240))
 # The half hours and their pieces. The name has no last day, so whatever is in it goes at the next start.
 NOW = "now"
-# LiveBarn lists half hours that begin up to a second off. More than this, and its clock is wrong.
-CLOCK_MS = 2_000
 # After these LiveBarn gives nothing more, or nobody knows what it charges.
 OVER = (
     "sign_in_refused",
@@ -153,7 +151,7 @@ def _key(half: tuple[int, int, int]) -> str:
 def _on_time(quote: Quote, halves: list[tuple[int, int, int]]) -> bool:
     """One recording for each half hour, and each says that it starts where the half hour does."""
     return len(quote.blocks) == len(halves) and all(
-        abs(block.start_ms - start) <= CLOCK_MS for block, (_, _, start) in zip(quote.blocks, halves, strict=True)
+        is_half_hour(block, start) for block, (_, _, start) in zip(quote.blocks, halves, strict=True)
     )
 
 
@@ -223,7 +221,7 @@ def save(
         quote = None
         if missing:
             wanted = halves[halves.index(missing[0]) : halves.index(missing[-1]) + 1]
-            place = (*allowed.rink(game), wanted[0][2], wanted[-1][2] + HALF_HOUR)
+            place = (*allowed.rink(game), middle_of(wanted[0][2])[0], middle_of(wanted[-1][2])[1])
             try:
                 quote = door.ask(lambda barn, place=place: barn.quote(*place, view=VIEW))
             except LiveBarnError as error:
@@ -420,7 +418,7 @@ class _Run:
 
     def _take(self, half: tuple[int, int, int], barn) -> Recording:
         venue, surface, start = half
-        quote = barn.quote(venue, surface, start, start + HALF_HOUR, view=VIEW)
+        quote = barn.quote(venue, surface, *middle_of(start), view=VIEW)
         if not _on_time(quote, [half]):
             raise Stopped("has a half hour whose clock is wrong.")
         if _too_large(quote):
@@ -431,7 +429,7 @@ class _Run:
         try:
             (recording,) = barn.download(quote, self.now, max_minutes=quote.required_minutes)
         except _ENDS:
-            charged = barn.charged_minutes or (quote.required_minutes if barn.uncertain else 0)
+            charged = quote.required_minutes if barn.uncertain else barn.charged_minutes
             self.folder.pay(_key(half), before + charged)
             raise
         finally:
@@ -441,7 +439,7 @@ class _Run:
     def _cut(self, recording: Recording, game: Game, half: tuple[int, int, int]) -> None:
         """Cuts in the folder that every start empties. What was read back goes on into the game's own."""
         piece = self.now / f"{game.game}-{half[2]}.mp4"
-        part = _part(game, recording.block)
+        part = recording.filmed(_part(game, recording.block))
         try:
             try:
                 cut(recording.path, part, piece)

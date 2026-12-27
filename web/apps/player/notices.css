@@ -2,6 +2,17 @@
   .stride-notices {
     outline: none;
   }
+  .stride-notices__none {
+    display: grid;
+    justify-items: center;
+    gap: 24px;
+  }
+  .stride-notices__none > .empty {
+    justify-self: stretch;
+  }
+  .stride-notices__none > .parts-picture {
+    inline-size: min(62%, 34dvh);
+  }
   .stride-notices > ul {
     margin: 0;
     padding: 0;

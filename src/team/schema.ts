@@ -4,6 +4,7 @@ import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
 import { initBodyBudget, initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
+import { initFilmNames } from "./coaching/film-hints";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
@@ -2570,8 +2571,15 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // A film is searched before its game's sheet; the names follow it.
+    name: "team-0108-film-names",
+    run(sql) {
+      initFilmNames(sql);
+    },
+  },
+  {
     // A player's answers to "Is this you?".
-    name: "team-0108-hone-taps",
+    name: "team-0110-hone-taps",
     run(sql) {
       initTaps(sql);
     },

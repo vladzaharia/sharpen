@@ -4,6 +4,7 @@ import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { openAccount } from "./account-controls.mjs";
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { undressed } from "./browsers.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import {
   officeDestinations,
@@ -66,6 +67,15 @@ async function checkActivityAt(
   const context = await browser.newContext({
     viewport: { width, height },
   });
+  // A frame of another site reads only such a cookie.
+  await context.addCookies([
+    {
+      ...undressed,
+      domain: new URL(embedded).hostname,
+      secure: true,
+      sameSite: "None",
+    },
+  ]);
   const page = await context.newPage();
   const errors = [];
   const writes = [];

@@ -524,6 +524,29 @@ function stored(sql: Sql, team: string, film: string): Stored | undefined {
   );
 }
 
+/** For a sheet that came after the film: each reading is checked once. */
+export function checkLate(sql: Sql, team: string, job: string) {
+  for (const { film } of sql
+    .exec<{ film: string }>(
+      "SELECT film FROM hone_path_films WHERE team_id=? AND job=? AND checked=0",
+      team,
+      job,
+    )
+    .toArray()) {
+    const done = stored(sql, team, film);
+    if (!done) continue;
+    checkSheet(
+      sql,
+      team,
+      film,
+      job,
+      done.rows,
+      fixesOf(sql, team, film),
+      hiddenIn(sql, team, film, true),
+    );
+  }
+}
+
 /** A film's numbers as stored, with the changes by hand: to tell whether they changed, without working them out. */
 export const numbersAsStored = (sql: Sql, team: string, film: string) =>
   JSON.stringify([stored(sql, team, film), fixesOf(sql, team, film)]);

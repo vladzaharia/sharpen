@@ -19,12 +19,13 @@ export function RowLead({
   /** The sign or the crest. */
   children: ReactNode;
 }) {
+  const [weekday = "", month] = blockWeekday(at, Date.now() / 1000, zone).split(
+    ", ",
+  );
+  const date = Number(calendarDay(at, zone).slice(8));
   return (
     <span className="list-row__dated">
-      <DayBlock
-        weekday={blockWeekday(at, Date.now() / 1000, zone)}
-        date={Number(calendarDay(at, zone).slice(8))}
-      />
+      <DayBlock weekday={weekday} date={month ? `${month} ${date}` : date} />
       <span className="list-row__sign">{children}</span>
     </span>
   );
