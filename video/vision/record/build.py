@@ -33,6 +33,7 @@ from .make import LOOK, place_rows, solve
 from .movement import move_rows
 from .paths import paths
 from .shifts import shifts
+from .sides import settle
 from .tally import tally
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
@@ -109,9 +110,12 @@ def build(
     add("places", places, {})
     after = {"places": parts["places"]["make"]}
     add("movement", move_rows(moments), after)
-    add("paths", [rows], after)
     length, width = rink.sheet.length, rink.sheet.width
     whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
+    whole, rows = settle(
+        whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
+    )
+    add("paths", [rows], after)
     # Other readings, or somebody forgotten, make other shifts of the same paths.
     asked = json.dumps([sorted(reads.items()), sorted(closed)])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]

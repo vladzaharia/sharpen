@@ -32,6 +32,9 @@ SECOND = RATE  # Moments without anybody that are a hole in the film.
 DOOR_FT = 5.0
 # and how near another skater the tracker may take one for the other: no speed is taken there.
 CLEAR_FT = 6.0
+# and in how much of a period's play somebody may stand there who could be one of a side.
+UNSURE = 0.2
+FULL = 5  # Skaters of a side: with so many, nobody else there is one of them.
 
 type Limits = dict[str, dict[str, float]]  # By id of the list, for the ids it holds.
 
@@ -310,16 +313,33 @@ def _player(
         out.by_period(r.id, when, "apart", near > apart, told)
 
 
+def _told(ours: _Side, loose: _Side, period: Ints, play: Bools) -> tuple[Bools, Ints, Ints]:
+    """The moments of play that tell of a side, and by period how many there are of how many.
+
+    Somebody on no side may be one of a side that has fewer than five. A period with
+    too many such moments tells nothing.
+    """
+    there = play & (ours.on + loose.on > 0)
+    sure = there & ((loose.on == 0) | (ours.on >= FULL))
+    size = int(period.max()) + 1
+    some, whole = (np.bincount(period[m], minlength=size) for m in (sure, there))
+    return sure & (some >= (1 - UNSURE) * whole)[period], some, whole
+
+
 def _shape(
     out: _Sums, team: int, ours: _Side, loose: _Side, period: Ints, live: Bools, lim: Limits
 ) -> None:
+    told, some, whole = _told(ours, loose, period, live)
+    if "spread" in lim:
+        for p in np.unique(period[told]).tolist():
+            out.add(team, p, "spread", int(some[p]), int(whole[p]))
     seen = np.isfinite(ours.x).sum(1)
     for id in ("spread", "long_wide", "lines"):
         if id not in lim:
             continue
         # A shape needs every skater on the ice placed: a missed one would shrink it.
         fewest, most = lim[id]["fewest"], lim[id]["most"]
-        shaped = live & (seen >= fewest) & (seen <= most) & (ours.on == seen) & (loose.on == 0)
+        shaped = told & (seen >= fewest) & (seen <= most) & (ours.on == seen)
         for p in np.unique(period[shaped]).tolist():
             here = shaped & (period == p)
             x, y = ours.x[here], ours.y[here]
@@ -365,7 +385,8 @@ def _play(
         _faceoffs(out, team, clock, period)
     if "change" in lim:
         short = ours.on < lim["change"]["skaters"]
-        out.by_period(team, period, "short", short, play & (ours.on > 0) & (loose.on == 0))
+        told = _told(ours, loose, period, play)[0]
+        out.by_period(team, period, "short", short, told & (ours.on > 0))
     if "ready" in lim:
         # Who of ours stood in the last moments before play started at a dot. A skater
         # counts only where every one of those moments has a speed.

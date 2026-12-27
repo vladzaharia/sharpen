@@ -190,6 +190,7 @@ class TeamTests(unittest.TestCase):
 
     def test_every_number_of_a_drawn_game(self) -> None:
         expected = {(0, 1, "short"): (0, 550), (0, 1, "ready"): (1, 5)}
+        expected[0, 1, "spread"] = (550, 550)
         expected |= {(t, 1, f"dot{n}"): (int(n == 0), 1) for t in (0, -1) for n in range(9)}
         for id in range(1, 7):
             expected[id, 1, "shifts"] = (1, 1)
@@ -307,10 +308,33 @@ class TeamTests(unittest.TestCase):
         out = five(Game()).add(20, still(60, 60, 2), **unsure[3]).tally(listed(*FIRST), ONE)
         self.assertEqual(rows(out)[0, 1, "short"], (0, 550))
 
-    def test_an_unsure_one_out_for_a_while_leaves_only_those_moments_out(self) -> None:
+    def test_an_unsure_one_beside_five_of_ours_leaves_nothing_out(self) -> None:
         out = five(Game()).add(7, still(60, 70, 2), 100, 199, side=None).tally(listed(*FIRST), ONE)  # type: ignore[arg-type]
-        self.assertEqual(rows(out)[0, 1, "short"], (0, 450))
-        self.assertEqual(bins(out)[0, 1, "spread"], {12: 450})
+        self.assertEqual(rows(out)[0, 1, "short"], (0, 550))
+        self.assertEqual(rows(out)[0, 1, "spread"], (550, 550))
+        self.assertEqual(bins(out)[0, 1, "spread"], {12: 550})
+
+    def test_an_unsure_one_beside_four_leaves_those_moments_out_and_says_so(self) -> None:
+        def drawn(off: int) -> Tally:
+            game = Game()
+            for id, x in enumerate((50, 55, 100, 150), 1):
+                game.add(id, still(x, 40, 2))
+            game.add(7, still(60, 70, 2), 100, off, side=None)  # type: ignore[arg-type]
+            return game.tally(listed("spread", "change"), ONE)
+
+        out = drawn(199)
+        self.assertEqual(rows(out)[0, 1, "short"], (450, 450))
+        self.assertEqual(rows(out)[0, 1, "spread"], (450, 550))
+        self.assertEqual(sum(bins(out)[0, 1, "spread"].values()), 450)
+        # Unsure for over a fifth of the period: nothing is told of it.
+        self.assertEqual((rows(drawn(219)), bins(drawn(219))), ({}, {}))
+
+    def test_staff_beside_four_leaves_nothing_out(self) -> None:
+        game = Game()
+        for id, x in enumerate((50, 55, 100, 150), 1):
+            game.add(id, still(x, 40, 2))
+        game.add(7, still(60, 2, 0), side=None, kind="other")  # type: ignore[arg-type]
+        self.assertEqual(rows(game.tally(listed("change"), ONE))[0, 1, "short"], (550, 550))
 
     def test_four_skaters_are_short(self) -> None:
         game = Game()

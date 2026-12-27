@@ -86,6 +86,8 @@ const fewest = 5;
 
 type Sweater = { ids: number[]; sure: number; number?: number };
 const theTeam: Sweater = { ids: [0], sure: 100 };
+/** The team's numbers that leave out the moments in which somebody unsure could be one of ours. */
+const overTheUnsure = new Set(["spread", "long_wide", "lines", "change"]);
 /** One game as it is read now: everybody of ours in it, and of them those the viewer may see. */
 type Film = {
   parts: Head["parts"];
@@ -109,6 +111,8 @@ type Counted = {
   /** The rests themselves, in seconds. */
   values?: number[];
   x?: number;
+  /** Percent, where the count itself says it. */
+  sure?: number;
 };
 type One = Counted & { sure: number };
 type Kept = Map<string, Counted | undefined>;
@@ -431,6 +435,11 @@ function counted(
       const [top, bottom] = total(of(tally.rows, stat.sums[i]));
       out = { top, bottom };
     }
+    if (out && overTheUnsure.has(stat.id)) {
+      // The row beside the spread's steps: the moments with everybody sure, of all.
+      const [told, all] = total(of(tally.rows, "spread"));
+      if (all) out.sure = (100 * told) / all;
+    }
   }
   if (!out?.bottom) return;
   out.x ??= plain(stat, [out]);
@@ -515,7 +524,12 @@ function figure(stat: Stat, i: number, games: Film[], about: About): Figure {
     const who = subject(game, about);
     const one = who && counted(game, who, stat, i);
     return one
-      ? [{ ...one, sure: add(who.map((w) => w.sure)) / who.length }]
+      ? [
+          {
+            ...one,
+            sure: one.sure ?? add(who.map((w) => w.sure)) / who.length,
+          },
+        ]
       : [];
   });
   if (!mine.length) return nothing(stat.id);
