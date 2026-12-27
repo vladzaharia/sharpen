@@ -48,8 +48,9 @@ export const screeningBatch = 1_500;
 export const wideBatch = 1_500;
 export const filmProtocol = 3;
 
-// The standard-4 estimate includes four cores, allocated memory and disk.
-// Reserve one third for Workers and transfer, plus a shutdown margin.
+// Only for a stored hold that paid for compute, at the rate it was made: the
+// standard-4 estimate (four processors, memory and disk), a third more for Workers
+// and transfer, and a shutdown margin. No new quote charges for compute.
 export const computeMicrosPerSecond = (3 * 112) / 2;
 export const shutdownSeconds = 60;
 
@@ -65,12 +66,12 @@ export function processingWindow(q: BudgetQuote) {
   return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
 }
 
-/** The most film of the whole rink a person may order, in minutes. On `standard-4`,
- * whole first block encoded anew, 60 end early in at most 2 of 100. */
-export const rinkFilmMinutes = 60;
+/** The most film of the whole rink that may be ordered, in minutes: a full ice
+ * time. On 8 processors it is estimated to end inside the 6 hours a job has, on the
+ * slowest chip too. */
+export const rinkFilmMinutes = 75;
 
-/** Above this nothing is ordered automatically, and a person is told. In the same
- * case 55 end early in about 1 of 1,000. */
+/** Above this a person is told that the film may not finish. */
 export const likelyRinkFilmMinutes = 55;
 
 /** After this many searches of a team ran out of time in a calendar month, a
