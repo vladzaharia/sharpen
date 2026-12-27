@@ -118,7 +118,7 @@ def _coverage_us(spans: list[tuple[int, int]], full: bool, count: int) -> Record
         elif end > start:
             intervals.append((start, end))
     # The receiving evidence ledger accepts at most 32 disjoint intervals.
-    # Never bridge a gap to fit it, or spend review fees on an unusable report.
+    # Never bridge a gap to fit it. What was ranked beside the search is paid by then, and counted.
     elapsed = sum(end - start for start, end in intervals)
     if len(intervals) > 32 or elapsed > MAX_FEED_MS * 1000:
         raise VisionError("coverage_limit")
