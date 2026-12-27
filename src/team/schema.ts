@@ -7,7 +7,7 @@ import { initClipSends } from "./coaching/clip-sends";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
-import { initNumbers } from "./coaching/record/numbers";
+import { initNumberFixes, initNumbers } from "./coaching/record/numbers";
 import {
   chartNumber,
   legacyScrimmageEligible,
@@ -2516,6 +2516,30 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     run(sql) {
       marksOfGames(sql);
       initNumbers(sql);
+    },
+  },
+  {
+    // A wrong number is put right beside what was read, so it can be taken back.
+    name: "team-0104-number-fixes",
+    run(sql) {
+      initNumberFixes(sql);
+    },
+  },
+  {
+    // Written and never read.
+    name: "team-0105-unused-film-columns",
+    run(sql) {
+      for (const [table, column] of [
+        ["hone_budget_months", "config"],
+        ["hone_options", "updated"],
+      ])
+        if (
+          sql
+            .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+            .toArray()
+            .some((c) => c.name === column)
+        )
+          sql.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
     },
   },
   {

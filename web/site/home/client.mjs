@@ -86,7 +86,7 @@ function answer(value, by = "press") {
   if (by === "press") {
     bench.yield();
     // The card has the answer too, unless its week has still to begin.
-    if (week.state !== "over") week.finish();
+    if (week.seen && week.state !== "over") week.finish();
     if (value === "in" && was !== "in") {
       move(
         $(".is-cloth", hook),
@@ -199,7 +199,7 @@ function card() {
       "aria-label",
       `${DAYS[i]}. ${i === 7 ? "The lines are out" : `${n} skaters in`}`,
     );
-    button.style.setProperty("--v", n / 11);
+    button.style.setProperty("--v", n / 12);
     if (i < 7) $("b", button).textContent = n;
     button.classList.toggle("is-ahead", playing && i > day);
   });
@@ -385,6 +385,12 @@ scene("faceoff", {
   reset: () => faceoff.draw(0),
   end: () => faceoff.draw(faceoff.long),
   tick: faceoff.draw,
+  at: [
+    [
+      faceoff.goal,
+      () => celly($(".h-rink__lamp"), { kind: "goal", colors: OWLS }),
+    ],
+  ],
 });
 /* ---------- the way to a server's manager ---------- */
 const setup = $("#setup-link").href;

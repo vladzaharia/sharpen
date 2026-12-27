@@ -130,18 +130,7 @@ export function screenRates(profile?: FilmProfile) {
 // Validate older, already dispatched receipts at their original rates.
 export const originalPacket = 18_000;
 export const anthropicPacket = 1_800;
-export const previousPacket = 36_000;
 export const originalBatch = 1_500;
-
-// Only an already issued, unscreened reservation can use the former tariff.
-// Determine this from the original server-side hold, never the processor.
-export function legacyFilmHold(quote: BudgetQuote) {
-  return (
-    quote.screenWindows === undefined &&
-    quote.clips > 0 &&
-    quote.anthropicMicros === quote.clips * previousPacket
-  );
-}
 
 export function checkedRequest(r: BudgetRequest): BudgetRequest {
   checkId(r.teamId);

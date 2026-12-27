@@ -92,10 +92,6 @@
   .office-game__line:is(button) {
     cursor: pointer;
   }
-  .office-game__line:is(button):hover:not(:disabled) .office-game__what > b {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
   .office-game__line:is(button):disabled {
     color: var(--muted);
     cursor: default;

@@ -77,6 +77,7 @@ export function Light({
         className="tour-light__dim"
         style={{ clipPath: at.dim, ["--whole" as string]: whole.dim }}
       />
+      <i className="tour-light__clock" />
       <i
         className="tour-light__ring"
         style={{ clipPath: at.ring, ["--whole" as string]: whole.ring }}

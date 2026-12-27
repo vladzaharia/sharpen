@@ -25,6 +25,7 @@ import {
 } from "react";
 import { POSITION_NAMES } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
+import { clock } from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
@@ -56,7 +57,7 @@ import { headerOf } from "./header";
 import { PlayerIdentity, usePlayerIdentity } from "./identity";
 import { strideJobs } from "./jobs";
 import { useJobsRead, useKept } from "./next/data";
-import { dayWord, timeParts } from "./next/words";
+import { dayWord } from "./next/words";
 import { strideFacts } from "./notices";
 import { useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
@@ -285,7 +286,7 @@ export function StrideFrame() {
           team: teamOn,
           phone: installed("player"),
           when: (row) =>
-            `${dayWord(row.startsAt, read?.now ?? row.startsAt, row.timeZone)} ${timeParts(row.startsAt, row.timeZone).time}`,
+            `${dayWord(row.startsAt, read?.now ?? row.startsAt, row.timeZone)} ${clock(row.startsAt, row.timeZone)}`,
         },
         level,
       ),

@@ -288,9 +288,10 @@ function Everybody({ played }: { played: Played }) {
       )}
     </>
   );
-  const plate = (numeral?: string | null, mine = false) => (
-    <Plate number={numeral || null} me={mine} />
-  );
+  const plate = (
+    { numeral, name }: { numeral?: string | null; name: string },
+    mine = false,
+  ) => <Plate number={numeral || null} name={name} me={mine} />;
   const isMe = (id?: string | null) => !!id && id === me?.personId;
   // A score entered without the sheet still names its MVP.
   if (!skaters.length && !goalies.length)
@@ -298,7 +299,10 @@ function Everybody({ played }: { played: Played }) {
       <section className="stride-game-after__played">
         <ul className="stride-game-after__goalies" aria-label="Most valuable">
           <li>
-            {plate(result.mvpNumeral, isMe(result.mvpPersonId))}
+            {plate(
+              { numeral: result.mvpNumeral, name: result.mvp },
+              isMe(result.mvpPersonId),
+            )}
             <span>
               {person({ name: result.mvp, personId: result.mvpPersonId })}
             </span>
@@ -312,7 +316,7 @@ function Everybody({ played }: { played: Played }) {
         <ul className="stride-game-after__goalies" aria-label="Goalies">
           {goalies.map((row) => (
             <li key={row.personId ?? row.name}>
-              {plate(row.numeral, isMe(row.personId))}
+              {plate(row, isMe(row.personId))}
               <span>{person(row)}</span>
               <b>
                 {[plural(row.saves, "save"), row.savePct]
@@ -334,7 +338,7 @@ function Everybody({ played }: { played: Played }) {
           ]}
           rows={skaters.map((row, index) => ({
             key: row.personId ?? `${row.name}-${index}`,
-            lead: plate(row.numeral, isMe(row.personId)),
+            lead: plate(row, isMe(row.personId)),
             name: person(row),
             me: isMe(row.personId),
             figures: [

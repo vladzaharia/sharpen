@@ -14,6 +14,7 @@ import {
   unpublishedFilm,
   withdrawnFilm,
 } from "../storage";
+import { readStudyAgain } from "../study-store";
 import { checkRows, type NumberRow } from "./carry";
 import { MINUTE, maxId, type PathRow, type Shift } from "./form";
 
@@ -29,8 +30,7 @@ type Part = [shift: number, path: number, first: number, last: number];
 /**
  * Which path wore which number, in one row for each stretch. A film's own row says that its numbers are done, also when
  * none was read. It holds the shifts' stretches: whoever is forgotten closes every path of their shifts at once, also
- * those where nobody read a number, and the record's files cannot be read at that moment. No player is in here; a
- * stretch that was corrected by hand says whose account did it, and when.
+ * those where nobody read a number, and the record's files cannot be read at that moment. No player is in here.
  */
 export function initNumbers(sql: Sql) {
   const gone = (row: "OLD" | "NEW" | "s", team = row) =>
@@ -108,6 +108,117 @@ function awaitBodies(sql: Sql, team: string, film: string, before?: BodyRow) {
   );
 }
 
+/** A stretch somebody changed by hand, found by its path and first moment. `number` null: they can't tell. */
+export type Fix = {
+  path: number;
+  first: number;
+  /** The tenth of a second that was looked at: what finds the stretch again in a new set. */
+  moment: number;
+  number: number | null;
+  by: string;
+  at: number;
+};
+
+/** The number of a stretch where somebody can't tell. No sweater has it, so nothing is carried across it. */
+export const UNKNOWN = -1;
+
+/**
+ * Changes by hand lie beside the rows and go with them: what was read stays, and taking one back deletes it. The rows
+ * lose the two columns that wrote over a reading.
+ */
+export function initNumberFixes(sql: Sql) {
+  sql.exec(`CREATE TABLE hone_paths_new (
+    team_id TEXT NOT NULL, film TEXT NOT NULL, path INTEGER NOT NULL,
+    number INTEGER, color INTEGER, reads INTEGER NOT NULL, sure INTEGER NOT NULL,
+    first INTEGER NOT NULL, last INTEGER NOT NULL,
+    PRIMARY KEY(team_id,film,path,first),
+    FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
+  );
+  INSERT INTO hone_paths_new SELECT team_id,film,path,number,color,reads,sure,first,last FROM hone_paths;
+  DROP TABLE hone_paths;
+  ALTER TABLE hone_paths_new RENAME TO hone_paths;
+  CREATE TABLE IF NOT EXISTS hone_number_fixes (
+    team_id TEXT NOT NULL, film TEXT NOT NULL, path INTEGER NOT NULL, first INTEGER NOT NULL,
+    moment INTEGER NOT NULL, number INTEGER, by TEXT NOT NULL, at INTEGER NOT NULL,
+    PRIMARY KEY(team_id,film,path,first),
+    FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
+  )`);
+}
+
+// Forgetting and reading also run where the Teams module failed before installing the table.
+const hasFixes = (sql: Sql) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_number_fixes'",
+    )
+    .toArray().length > 0;
+
+export const fixesOf = (sql: Sql, team: string, film: string) =>
+  hasFixes(sql)
+    ? sql
+        .exec<Fix>(
+          "SELECT path,first,moment,number,by,at FROM hone_number_fixes WHERE team_id=? AND film=? ORDER BY at,moment",
+          team,
+          film,
+        )
+        .toArray()
+    : [];
+
+/** Empties and queues the study of a film, which is kept under its review or its day. */
+function readFilmAgain(sql: Sql, team: string, film: string, now: number) {
+  const [study] = sql
+    .exec<{ source: string | null }>(
+      `SELECT CASE WHEN f.job IS NULL THEN 'scrimmage-'||s.local_date ELSE f.film END source
+        FROM hone_path_films f LEFT JOIN hone_scrimmages s ON s.team_id=f.team_id AND ${recording("s")}=f.recording
+        WHERE f.team_id=? AND f.film=?`,
+      team,
+      film,
+    )
+    .toArray();
+  if (study?.source) readStudyAgain(sql, team, study.source, now);
+}
+
+/**
+ * Somebody may have been left out, or be back. A change by hand put what was counted of them under another number, which
+ * no mark covers, so every film with a change is studied again.
+ */
+export function readFixedAgain(sql: Sql, now: number) {
+  if (!hasFixes(sql)) return;
+  for (const { team, film } of sql
+    .exec<{ team: string; film: string }>(
+      "SELECT DISTINCT team_id team,film FROM hone_number_fixes",
+    )
+    .toArray())
+    readFilmAgain(sql, team, film, now);
+}
+
+export function putFix(sql: Sql, team: string, film: string, fix: Fix) {
+  sql.exec(
+    "INSERT OR REPLACE INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES(?,?,?,?,?,?,?,?)",
+    team,
+    film,
+    fix.path,
+    fix.first,
+    fix.moment,
+    fix.number,
+    fix.by,
+    fix.at,
+  );
+}
+
+/** The rows with the changes on them. A closed path has none. */
+function lay(rows: readonly NumberRow[], fixes: readonly Fix[]) {
+  const by = new Map(fixes.map((f) => [`${f.path}/${f.first}`, f.number]));
+  return rows.map((row): NumberRow => {
+    const [path, number, color, reads, , first, last] = row;
+    const to = by.get(`${path}/${first}`);
+    if (number === null || to === undefined) return row;
+    return to === null
+      ? [path, UNKNOWN, null, 0, 0, first, last]
+      : [path, to, color, reads, 100, first, last];
+  });
+}
+
 /** The key of a film in every table here: its folder, never its date. */
 // Not `= filmFolder`: forgotten.ts and this module import each other.
 export const filmOf = (prefix: string) => filmFolder(prefix);
@@ -151,14 +262,17 @@ const meets = (row: NumberRow, [, , first, last]: Part) =>
 /**
  * Closes the paths of these sweaters: every path that any part of their shifts touches, over its whole length, also where
  * somebody else was read on it. It goes no further than that. A path that was closed stays closed.
+ * `also` closes as the rows do and is not in the answer: a number that was read and the one it was changed to both
+ * protect.
  */
 function close(
   rows: readonly NumberRow[],
   parts: readonly Part[],
   marks: Mark[],
+  also: readonly NumberRow[] = [],
 ) {
   const paths = onPath(parts);
-  const theirs = rows.filter(
+  const theirs = [...rows, ...also].filter(
     ([, number, color]) => number !== null && marked(marks, number, color),
   );
   const shifts = new Set(
@@ -207,6 +321,38 @@ function stored(sql: Sql, team: string, film: string): Stored | undefined {
       ],
     }
   );
+}
+
+/** A film's numbers as stored, with the changes by hand: to tell whether they changed, without working them out. */
+export const numbersAsStored = (sql: Sql, team: string, film: string) =>
+  JSON.stringify([stored(sql, team, film), fixesOf(sql, team, film)]);
+
+/** What was read, without the changes by hand. */
+export const readOf = (sql: Sql, team: string, film: string) =>
+  stored(sql, team, film)?.rows ?? [];
+
+/**
+ * The changes a new set takes over: the path is as long as it was, a stretch on it holds the moment that was looked at,
+ * and it does not read the same by now.
+ */
+function kept(fixes: readonly Fix[], old: Stored, now: Stored): readonly Fix[] {
+  const length = ({ rows, parts }: Stored, path: number) => {
+    const shifted = parts.filter((p) => p[1] === path);
+    const some = shifted.length
+      ? shifted.map((p) => [p[2], p[3]] as const)
+      : rows.filter((r) => r[0] === path).map((r) => [r[5], r[6]] as const);
+    return `${Math.min(...some.map((s) => s[0]))}-${Math.max(...some.map((s) => s[1]))}`;
+  };
+  return fixes.flatMap((fix) => {
+    const row = now.rows.find(
+      (r) => r[0] === fix.path && r[5] <= fix.moment && fix.moment <= r[6],
+    );
+    return row &&
+      row[1] !== fix.number &&
+      length(old, fix.path) === length(now, fix.path)
+      ? [{ ...fix, first: row[5] }]
+      : [];
+  });
 }
 
 function insert(sql: Sql, team: string, film: string, rows: NumberRow[]) {
@@ -297,16 +443,24 @@ export function writeNumbers(
   // What was closed for somebody who asked to be forgotten stays closed, also when this set was read from the film before.
   // Somebody who was only left out can be let back in, and then their paths open again here. Not if anybody else in
   // the film was forgotten: a closed path does not say whose it was, so all of them stay closed, to be safe.
-  const before = forgottenIn(sql, team, film, true).length
-    ? (stored(sql, team, film)?.rows ?? []).filter((row) => row[1] === null)
+  const gone = forgottenIn(sql, team, film, true);
+  const old = stored(sql, team, film);
+  const before = gone.length
+    ? (old?.rows ?? []).filter((row) => row[1] === null)
     : [];
   const shut = new Set(before.map((row) => row[0]));
-  const kept = close(
-    [...read.filter((row) => !shut.has(row[0])), ...before],
-    parts,
-    hiddenIn(sql, team, film, true),
+  const next = [...read.filter((row) => !shut.has(row[0])), ...before];
+  const changes = fixesOf(sql, team, film);
+  const fixes = old ? kept(changes, old, { rows: next, parts }) : [];
+  const laid = lay(next, fixes);
+  // A path closed for somebody who was forgotten takes its changes with it. One closed for somebody left out keeps them.
+  const lost = new Set(
+    close(next, parts, gone, laid)
+      .filter((row) => row[1] === null)
+      .map((row) => row[0]),
   );
   const bodies = bodyRow(sql, team, film);
+  const closed = close(next, parts, hiddenIn(sql, team, film, true), laid);
   sql.exec(
     "DELETE FROM hone_path_films WHERE team_id=? AND film=?",
     team,
@@ -320,7 +474,12 @@ export function writeNumbers(
     found.recording,
     JSON.stringify(parts),
   );
-  insert(sql, team, film, kept);
+  insert(sql, team, film, closed);
+  for (const fix of fixes)
+    if (!lost.has(fix.path)) putFix(sql, team, film, fix);
+  // The study counted by the changes on the set before. One that is gone now would leave it under the wrong number.
+  if (changes.length)
+    readFilmAgain(sql, team, film, Math.floor(Date.now() / 1000));
   if (record) awaitBodies(sql, team, film, bodies);
   return true;
 }
@@ -336,7 +495,13 @@ export function numbersForMaking(
 ): NumberRow[] | undefined {
   const found = stored(sql, team, film);
   return (
-    found && close(found.rows, found.parts, hiddenIn(sql, team, film, true))
+    found &&
+    close(
+      found.rows,
+      found.parts,
+      hiddenIn(sql, team, film, true),
+      lay(found.rows, fixesOf(sql, team, film)),
+    )
   );
 }
 
@@ -354,7 +519,8 @@ export function numbersOf(
   const found = stored(sql, team, film);
   if (!found) return;
   const marks = hiddenIn(sql, team, film, lasting);
-  const rows = close(found.rows, found.parts, marks);
+  const laid = lay(found.rows, fixesOf(sql, team, film));
+  const rows = close(laid, found.parts, marks, found.rows);
   const shut = new Set(rows.filter((row) => row[1] === null).map((r) => r[0]));
   const shifts = new Set(
     found.parts.filter((part) => shut.has(part[1])).map((part) => part[0]),
@@ -395,7 +561,7 @@ export function filmRevision(
 }
 
 /** Takes the numbers of forgotten players out of the table itself, in every film of a team that has a mark. */
-export function closeForgotten(sql: Sql, team: string) {
+export function closeForgotten(sql: Sql, team: string, now: number) {
   if (
     !sql
       .exec(
@@ -413,7 +579,8 @@ export function closeForgotten(sql: Sql, team: string) {
     const marks = forgottenIn(sql, team, film, true);
     const found = marks.length ? stored(sql, team, film) : undefined;
     if (!found) continue;
-    const shut = close(found.rows, found.parts, marks).filter(
+    const laid = lay(found.rows, fixesOf(sql, team, film));
+    const shut = close(found.rows, found.parts, marks, laid).filter(
       (row) => row[1] === null,
     );
     sql.exec(
@@ -423,5 +590,18 @@ export function closeForgotten(sql: Sql, team: string) {
       JSON.stringify(shut),
     );
     insert(sql, team, film, shut);
+    if (
+      hasFixes(sql) &&
+      sql
+        .exec(
+          "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path IN (SELECT value->>0 FROM json_each(?)) RETURNING path",
+          team,
+          film,
+          JSON.stringify(shut),
+        )
+        .toArray().length
+    )
+      // What was counted under the other number may be theirs: nothing of it stays to be read.
+      readFilmAgain(sql, team, film, now);
   }
 }

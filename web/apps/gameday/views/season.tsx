@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Button } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { SEASON } from "../../../../src/copy";
+import { FilmSeason } from "../../../parts/season/film";
 import { NextPane, SeasonGames, seasonBare } from "../../../parts/season/games";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
@@ -55,6 +56,7 @@ export default function Season({ team, guild }: ViewProps) {
       segment,
       team: team.id,
       ...(season && { season }),
+      ...(!leaders && { surface: "gameday" }),
     }),
     retry: retryRead,
     enabled: !naming,
@@ -108,12 +110,8 @@ export default function Season({ team, guild }: ViewProps) {
   const waiting = (games.isPending && !error) || missing;
   const shown = leaders ? null : keptResults(data, last, games.isPending);
   const lost = useFailedPaint();
-  const field =
-    error && !waiting && (leaders || !(shown || data))
-      ? lost
-      : bare
-        ? "steel"
-        : fieldOf(team);
+  const unread = !!error && !waiting && (leaders || !(shown || data));
+  const field = unread ? lost : bare ? "steel" : fieldOf(team);
   useTop(field);
   const line = seasons.length > 0 && (
     <SeasonPick
@@ -154,6 +152,25 @@ export default function Season({ team, guild }: ViewProps) {
         }
         shown={shown}
         waiting={waiting}
+        between={
+          // Captains and Alternates with Hone+, of one season.
+          team.hone === "plus" &&
+          !leaders &&
+          !unread &&
+          !missing &&
+          chosen !== ALL_SEASONS && (
+            <FilmSeason
+              key={`${team.id}/${season}`}
+              app="gameday"
+              about="team"
+              guild={guild}
+              team={team.id}
+              season={season}
+              onFilm={data ? data.onFilm : shown?.onFilm}
+              waiting={!data}
+            />
+          )
+        }
         team={team.name}
         colors={team.jerseyColors?.home}
         bare={bare}

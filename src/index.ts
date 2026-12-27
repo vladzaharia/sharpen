@@ -86,6 +86,7 @@ import {
   type SlotId,
   stepOf,
 } from "./core/module-registry";
+import { nativeClient } from "./core/native-client";
 import { stepEntries } from "./core/onboarding";
 import { HOME_ME, movedProfile, playerPaths } from "./core/player-paths";
 import {
@@ -195,6 +196,22 @@ function localLinks(page: Response, origin: string, keep = "") {
       })
       .transform(page);
   return page;
+}
+
+/** "Get the app" never stands inside the app, on any page served to it. */
+function withoutGetTheApp(request: Request, page: Response) {
+  if (
+    !nativeClient(request.headers.get("User-Agent") ?? "") ||
+    !page.headers.get("Content-Type")?.startsWith("text/html")
+  )
+    return page;
+  return new HTMLRewriter()
+    .on('footer a[href$="/docs/start/apps"]', {
+      element(link) {
+        link.remove();
+      },
+    })
+    .transform(page);
 }
 
 /** The pages beside the guides carry the guides' head, so they fill the same links. */
@@ -1591,6 +1608,6 @@ export default {
           "frame-ancestors 'self' https://discord.com https://ptb.discord.com https://canary.discord.com https://discordapp.com https://ptb.discordapp.com https://canary.discordapp.com",
         ),
       );
-    return afterPost(request, response, secured);
+    return afterPost(request, response, withoutGetTheApp(request, secured));
   },
 } satisfies ExportedHandler<Env>;

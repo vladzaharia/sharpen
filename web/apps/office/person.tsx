@@ -68,6 +68,7 @@ import { playerFacts } from "./player-facts";
 import {
   chipText,
   leagueKey,
+  MATCH_ACCEPT,
   type PlayersView,
   playerName,
   reasons,
@@ -377,7 +378,7 @@ export function PersonPane({
               : link(s, false)
           }
         >
-          {moving ? "Move link" : "Confirm"}
+          {moving ? "Move link" : MATCH_ACCEPT}
         </Button>
       </>
     );
@@ -665,6 +666,8 @@ export function PersonPane({
         editable &&
         !member.inactive &&
         (member.eligible || member.reason === "account");
+      // Set by hand with no role to fall back on: "None" takes the letter away.
+      const plain = !!member.override && !member.fromRoles && !waits;
       const control = set ? (
         <Segmented
           key={team.id}
@@ -678,7 +681,13 @@ export function PersonPane({
             { value: "captain", label: "Captain" },
           ]}
           onValueChange={(next) =>
-            run(rankWrite(team.id, personId as string, next))
+            run(
+              rankWrite(
+                team.id,
+                personId as string,
+                next === "player" && plain ? undefined : next,
+              ),
+            )
           }
         />
       ) : lettered ? (
@@ -692,32 +701,17 @@ export function PersonPane({
       ) : (
         "None"
       );
-      // Set by hand with no team role to fall back on; beside a waiting letter "None" clears it.
-      const clears = set && !!member.override && !member.fromRoles && !waits;
-      const confirms = set && waits && !unlinked;
-      const end =
-        clears || confirms ? (
-          <span key={team.id} className="office-letter">
-            {control}
+      const end = set
+        ? waits &&
+          !unlinked && (
             <Button
-              variant="quiet"
               disabled={busy}
-              onClick={() =>
-                run(
-                  rankWrite(
-                    team.id,
-                    personId as string,
-                    confirms ? rank : undefined,
-                  ),
-                )
-              }
+              onClick={() => run(rankWrite(team.id, personId as string, rank))}
             >
-              {confirms ? "Confirm" : "Clear letter"}
+              {MATCH_ACCEPT}
             </Button>
-          </span>
-        ) : (
-          control
-        );
+          )
+        : control;
       const out: PaneRow[] = [];
       if (!member.inactive)
         out.push({
@@ -728,6 +722,7 @@ export function PersonPane({
             ? [`${RANK_NAME[rank]} ${waitWords(member)}`]
             : undefined,
           end,
+          below: set && control,
         });
       if (editable && showsUseRoles(member) && !member.inactive)
         out.push({
@@ -1039,7 +1034,7 @@ export function PersonPane({
         <ConfirmDialog
           {...confirmProps}
           title={`${replaces ? "Move" : "Link"} ${chipText(moving)}?`}
-          confirm={replaces ? "Move link" : "Confirm"}
+          confirm={replaces ? "Move link" : MATCH_ACCEPT}
           cancel={replaces ? "Keep current" : "Cancel"}
           onConfirm={() => link(moving, !!replaces)}
         >

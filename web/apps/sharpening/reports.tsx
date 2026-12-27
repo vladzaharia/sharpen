@@ -423,18 +423,23 @@ const numbers = (data: Dashboard) =>
 
 function Worn({
   worn,
+  name,
 }: {
+  name?: string | null;
   worn?: { number?: string | null; letter?: "C" | "A" | null };
 }) {
-  return worn?.number ? (
+  return (
     <Plate
-      number={worn.number}
-      letter={worn.letter ?? undefined}
+      number={worn?.number}
+      name={name}
+      letter={worn?.letter ?? undefined}
       size={28}
-      label={wornWords(worn.number, worn.letter ?? undefined)}
+      label={
+        worn?.number
+          ? wornWords(worn.number, worn.letter ?? undefined)
+          : undefined
+      }
     />
-  ) : (
-    <i className="grind-rings-page__bare" aria-hidden="true" />
   );
 }
 
@@ -470,7 +475,7 @@ function People({
                 <th scope="row">
                   {quiet ? (
                     <SideLink side={`person/${person.id}`}>
-                      <Worn worn={worn.get(person.id)} />
+                      <Worn worn={worn.get(person.id)} name={person.name} />
                       {person.name}
                     </SideLink>
                   ) : (
@@ -481,7 +486,7 @@ function People({
                         player: person.id,
                       }}
                     >
-                      <Worn worn={worn.get(person.id)} />
+                      <Worn worn={worn.get(person.id)} name={person.name} />
                       {person.name}
                     </Link>
                   )}

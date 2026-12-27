@@ -251,9 +251,8 @@ export const batchChanged = (
   return batch.rows.some((row) => !now.has(selectionKey(row)));
 };
 
-/** A match the player asked for is accepted. One the club only suggests is confirmed. */
-export const matchVerb = (claimed: readonly boolean[]) =>
-  claimed.length && claimed.every(Boolean) ? "Accept" : "Confirm";
+/** The one word for taking a match, wherever it is offered. */
+export const MATCH_ACCEPT = "Accept";
 
 /** What a press for another pane does to the one that stands: nothing while a
  * batch is being sent, and typed words are asked about before the form goes. */

@@ -97,6 +97,7 @@ export function Who({ onClose }: { onClose(): void }) {
                   lead={
                     <Plate
                       number={row.numeral}
+                      name={row.name}
                       me={mine}
                       state={row.late ? "late" : undefined}
                     />

@@ -684,11 +684,11 @@ export function Owner({ profile, said }: { profile: Profile; said: string }) {
   const { person } = profile;
   return (
     <div className="grind-labels-page__owner">
-      {person?.number ? (
-        <Plate number={person.number} label={wornWords(person.number)} />
-      ) : (
-        <i aria-hidden="true" />
-      )}
+      <Plate
+        number={person?.number}
+        name={person?.name}
+        label={person?.number ? wornWords(person.number) : undefined}
+      />
       <p>
         <strong>{person?.name ?? "Player"}</strong>
         <span>{said}</span>
@@ -737,11 +737,11 @@ function List({
                 : undefined,
             cells: [
               <span key="player" className="grind-labels-page__who">
-                {number ? (
-                  <Plate number={number} label={wornWords(number)} />
-                ) : (
-                  <i aria-hidden="true" />
-                )}
+                <Plate
+                  number={number}
+                  name={name}
+                  label={number ? wornWords(number) : undefined}
+                />
                 <span>
                   {revoked ? (
                     <>

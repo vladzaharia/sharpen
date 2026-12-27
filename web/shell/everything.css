@@ -88,17 +88,6 @@
   .shell-everything__fact[data-tone="good"] {
     color: var(--success);
   }
-  /* Every line of the list answers alike; the one that is chosen already does. */
-  @media (hover: hover) {
-    .shell-everything__row:where(:not([aria-selected="true"])):hover,
-    .shell-everything__fold:hover {
-      background: var(--raised);
-    }
-  }
-  .shell-everything__row:where(:not([aria-selected="true"])):active,
-  .shell-everything__fold:active {
-    background: var(--raised);
-  }
 
   .shell-everything__heading {
     font: 750 var(--t-body) / 1.1 var(--heading);

@@ -75,7 +75,11 @@ export async function run(h, size) {
         { guildId: "100000000000000003", name: "Cedar Club", icon: null },
       ];
       await page.route(`${h.origin}/api/apps`, (route) =>
-        route.fulfill({ json: { apps: [{ id: "gameday", servers }] } }),
+        route.fulfill({
+          json: {
+            apps: ["gameday", "player"].map((id) => ({ id, servers })),
+          },
+        }),
       );
     }
     await page.route(`${h.origin}${endpoint}**`, async (route) => {

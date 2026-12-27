@@ -631,7 +631,7 @@ export const PLACES: Record<string, Place> = {
     kind: "film",
     gone: "actor",
     inside: "data",
-    plain: "team_id revision updated",
+    plain: "team_id revision",
   },
   hone_scrimmages: {
     kind: "film",
@@ -644,12 +644,20 @@ export const PLACES: Record<string, Place> = {
   },
   hone_paths: {
     kind: "film",
-    gone: "corrected_by",
     stays: {
       number:
         "A sweater number; `forgetFilm` closes the paths that wore theirs",
     },
-    plain: "team_id film path color reads sure first last corrected_at",
+    plain: "team_id film path color reads sure first last",
+  },
+  hone_number_fixes: {
+    kind: "film",
+    gone: "by",
+    stays: {
+      number:
+        "A sweater number; a change to or from one of theirs goes with its path",
+    },
+    plain: "team_id film path first moment at",
   },
   hone_bodies: {
     kind: "film",
@@ -701,7 +709,7 @@ export const PLACES: Record<string, Place> = {
     plain:
       "team_id job_id month fixture_id level held created_at metered actual completed settled_at unfinished",
   },
-  hone_budget_months: { kind: "film", plain: "team_id month config" },
+  hone_budget_months: { kind: "film", plain: "team_id month" },
   hone_budget_staging: {
     kind: "film",
     plain: "id team_id month request_id level micros state",

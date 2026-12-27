@@ -755,7 +755,14 @@ const counted = (v: unknown[], keys: number) =>
       int(period, 0, maxPeriods) &&
       int(key, 0, keys - 1)
     );
-  }) && once(v.map((one) => (one as unknown[]).slice(0, 3).join()));
+  }) &&
+  once(
+    v.map((one) => {
+      const [shift, period, key] = one as [number, number, number];
+      // One number for the three: joining them as text costs far more over a season.
+      return ((shift + 1) * (maxPeriods + 1) + period) * maxKeys + key;
+    }),
+  );
 
 const tally = (v: unknown) =>
   fields(v, "list", "keys", "rows", "bins") &&
@@ -777,10 +784,13 @@ const tally = (v: unknown) =>
   counted(v.rows, v.keys.length) &&
   counted(v.bins, v.keys.length);
 
-/** What may be stored of it: nothing of a side that was not told apart. */
+/** Whether nothing in it is of a side that was not told apart. */
+export const oneSided = ({ rows, bins }: Tally) =>
+  [...rows, ...bins].every(([shift]) => shift >= 0);
+
+/** What may be stored of it. */
 export const isStoredTally = (v: unknown): v is Tally =>
-  tally(v) &&
-  [...(v as Tally).rows, ...(v as Tally).bins].every(([shift]) => shift >= 0);
+  tally(v) && oneSided(v as Tally);
 
 const firstBody = (one: Row) =>
   Array.isArray(one.body) ? (one.body[0] as unknown) : undefined;

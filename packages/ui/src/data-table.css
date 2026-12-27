@@ -1,7 +1,33 @@
 @layer parts {
   .ui-data-table {
+    /* Where the head stays when the rows go under it: below whatever stands there. */
+    --table-top: var(--safe-top, 0px);
     container: data-table / inline-size;
     min-inline-size: 0;
+    view-timeline: --ui-data-table block;
+    view-timeline-inset: var(--table-top) auto;
+  }
+  /* A place on a wide screen: below its views, or below the bell and the account
+     that stand over its first line. A side takes those two with it. */
+  @media (min-width: 68.75em) {
+    .ui-data-table:where(
+      .shell-shell:is(
+          :not([data-wing="beside"], [data-wing="over"]),
+          :has(> .shell-shell__views > *)
+        )
+        > .shell-shell__main
+        *
+    ) {
+      --table-top: var(
+        --under,
+        calc(
+          76px +
+          var(--safe-top, 0px) +
+          var(--head, 0px) -
+          var(--head-own, 0px)
+        )
+      );
+    }
   }
   .ui-data-table table {
     inline-size: 100%;
@@ -13,8 +39,8 @@
   }
   .ui-data-table thead th {
     position: sticky;
-    top: 0;
-    z-index: 1;
+    top: var(--table-top);
+    z-index: 2;
     block-size: 36px;
     padding: 0 10px;
     background: var(--ground);
@@ -23,8 +49,38 @@
     font: 600 var(--t-small, var(--text-sm)) / 1.2 var(--body);
     text-align: start;
   }
+  /* What stays has its own ground up to the edge, once rows go under it. */
+  @supports (animation-timeline: view()) {
+    .ui-data-table thead th::before {
+      content: "";
+      position: absolute;
+      inset: calc(-1 * var(--table-top)) 0 100%;
+      background: var(--ground);
+      opacity: 0;
+      pointer-events: none;
+      animation: ui-data-table-stuck linear both;
+      animation-timeline: --ui-data-table;
+      animation-range: exit-crossing 0px exit-crossing 1px;
+    }
+  }
   .ui-data-table thead th[aria-sort] {
     color: var(--snow);
+  }
+  /* Said once over its rows, and it stays under the head while they pass. */
+  .ui-data-table .ui-data-table__group th {
+    position: sticky;
+    top: calc(var(--table-top) + 36px);
+    z-index: 1;
+    block-size: 36px;
+    padding-block: 8px 4px;
+    border: 0;
+    background: var(--ground);
+    box-shadow: inset 0 -1px 0 var(--rule);
+    color: var(--snow);
+    font: 700 var(--t-body, 1rem) / 1.2 var(--body);
+    text-align: start;
+    vertical-align: bottom;
+    white-space: nowrap;
   }
   .ui-data-table thead button {
     display: inline-flex;
@@ -47,10 +103,19 @@
     border-width: 0 1.75px 1.75px 0;
     rotate: 0.125turn;
     translate: 0 -2px;
-    opacity: 0;
+    opacity: 0.45;
+    transition: opacity var(--time-fade) var(--ease);
   }
-  .ui-data-table th[aria-sort] button::after {
+  .ui-data-table :is(th[aria-sort] button, thead button:focus-visible)::after {
     opacity: 1;
+  }
+  @media (hover: hover) {
+    .ui-data-table thead button:hover {
+      color: var(--snow);
+    }
+    .ui-data-table thead button:hover::after {
+      opacity: 1;
+    }
   }
   .ui-data-table th[aria-sort="ascending"] button::after {
     rotate: 0.625turn;
@@ -85,12 +150,14 @@
     min-block-size: 44px;
     min-inline-size: 44px;
   }
-  .ui-data-table[data-walks] tbody tr {
+  .ui-data-table[data-walks] tbody tr[data-row] {
     cursor: pointer;
     outline-offset: -3px;
   }
   @media (hover: hover) {
-    .ui-data-table[data-walks] tbody tr:hover {
+    .ui-data-table[data-walks]
+      tbody
+      tr[data-row]:not([data-ticked], [aria-current]):hover {
       background: var(--surface);
     }
   }
@@ -156,15 +223,18 @@
     margin-inline-end: auto;
     color: var(--muted);
   }
+  /* On a ground of its own: no row is seen between the bar and what is under it. */
   .ui-data-table__bulk {
     position: sticky;
     z-index: 3;
-    inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px) + 10px);
+    inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+    padding-block: 8px 10px;
+    background: var(--ground);
+  }
+  .ui-data-table__bulk > div {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin-block-start: 12px;
     padding: 8px 8px 8px 16px;
     border-radius: var(--radius, 8px);
     background: var(--steel);
@@ -172,7 +242,11 @@
   }
   .ui-data-table__bulk b {
     flex: 1 1 auto;
+    white-space: nowrap;
     font-weight: 700;
+  }
+  .ui-data-table__bulk .button {
+    white-space: nowrap;
   }
   @container data-table (max-width: 40rem) {
     .ui-data-table .ui-data-table__extra {
@@ -184,8 +258,9 @@
     .ui-data-table tbody :is(th, td) {
       block-size: 56px;
     }
-    .ui-data-table__bulk b {
-      flex-basis: 50%;
+    .ui-data-table__bulk > div {
+      gap: 4px;
+      padding-inline: 12px 4px;
     }
   }
   .ui-data-table col[data-gone],
@@ -232,7 +307,7 @@
     .ui-data-table tbody td:empty {
       display: none;
     }
-    .ui-data-table tbody tr {
+    .ui-data-table tbody tr[data-row] {
       padding-block: 8px;
       border-block-end: 1px solid var(--rule);
     }
@@ -258,6 +333,33 @@
     .ui-data-table colgroup {
       display: none;
     }
+    .ui-data-table__bulk > div {
+      flex-wrap: wrap;
+    }
+    .ui-data-table__bulk b {
+      flex-basis: 50%;
+    }
+    .ui-data-table[data-fold] thead {
+      display: none;
+    }
+    .ui-data-table[data-fold] tbody td::before {
+      content: none;
+    }
+    .ui-data-table[data-fold] tbody tr[data-row] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 4px;
+    }
+    .ui-data-table[data-fold] tbody :is(th, td) {
+      min-inline-size: 0;
+      padding-inline: 0;
+    }
+    .ui-data-table[data-fold] .ui-data-table__group th {
+      block-size: auto;
+      padding-block: 12px 6px;
+      top: var(--safe-top, 0px);
+    }
   }
   /* A table with widths and no column to leave out stacks before it scrolls. */
   @container data-table (max-width: 52rem) {
@@ -275,7 +377,7 @@
     .ui-data-table[data-early] tbody td:empty {
       display: none;
     }
-    .ui-data-table[data-early] tbody tr {
+    .ui-data-table[data-early] tbody tr[data-row] {
       padding-block: 8px;
       border-block-end: 1px solid var(--rule);
     }
@@ -300,7 +402,8 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ui-data-table__tick input::before {
+    .ui-data-table__tick input::before,
+    .ui-data-table thead button::after {
       transition: none;
     }
   }
@@ -314,5 +417,10 @@
     .ui-data-table tbody tr:is([data-ticked], [aria-current]) {
       outline: 2px solid Highlight;
     }
+  }
+}
+@keyframes ui-data-table-stuck {
+  to {
+    opacity: 1;
   }
 }

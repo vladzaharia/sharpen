@@ -51,7 +51,7 @@ export async function checkGameDates({
   };
   const upcoming = page.getByRole("radio", { name: "Upcoming" });
   const past = page.getByRole("radio", { name: "Played" });
-  const rows = page.locator(".office-games__list tbody tr");
+  const rows = page.locator(".office-games__list tbody tr[data-row]");
   // The page's head says how many games the chosen view holds.
   const counted = (count) =>
     page
@@ -348,7 +348,7 @@ export async function checkGameRights({
   const close = () => button("Close").click();
   const open = () => pane(/^Fog Hawks$/);
   const line = (name) => open().getByRole("button", { name, exact: true });
-  const rows = () => page.locator(".office-games__list tbody tr");
+  const rows = () => page.locator(".office-games__list tbody tr[data-row]");
   try {
     await page.goto(`${game("g-next")}&range=past&q=wolves`);
     await pane("Game not found").waitFor();

@@ -188,12 +188,6 @@
     font: 650 var(--t-small) / 1.1 var(--body, inherit);
     font-stretch: 100%;
   }
-  @media (hover: hover) {
-    .stride-me__teams li > a:hover b {
-      text-decoration: underline;
-      text-underline-offset: 4px;
-    }
-  }
 
   /* ---------- the side column has a head, under the bar ---------- */
   .stride-me__details {
@@ -302,11 +296,6 @@
   .stride-me__row em {
     flex: none;
     font-style: normal;
-  }
-  @media (hover: hover) {
-    .stride-me__row > button:hover em {
-      background: var(--button-hover);
-    }
   }
   /* Open, it is the band of a task, from edge to edge of its column. */
   .stride-me__open > header {

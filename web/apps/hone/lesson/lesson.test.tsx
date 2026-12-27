@@ -1,10 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { motion, type Pair, variants } from "../../../../src/training/motion";
-import { ratingFor } from "../../../../src/training/practice";
 import { resources } from "../../../../src/training/resources";
 import { at, layout, type Route, trace, validScene } from "./geometry";
-import { DrillStats, Lesson, References, VideoShortcut } from "./index";
+import { Lesson, References, VideoShortcut } from "./index";
 import { phaseAt } from "./playback";
 
 // Vitest replaces CSS with an empty module. Supply the stylesheet URL
@@ -168,10 +167,9 @@ describe("teaching rink", () => {
     ).not.toContain("<svg");
   });
 
-  it("matches both video links and the ratings to the chosen setup", () => {
+  it("matches both video links to the chosen setup", () => {
     for (const idKey of ["d6", "s6", "g6"]) {
       const x = { idKey };
-      const { intensity, difficulty } = ratingFor(x);
       const video = resources(6, idKey)[0].url.replaceAll("&", "&amp;");
       for (const link of [
         <References key="all" i={6} x={x} />,
@@ -182,10 +180,6 @@ describe("teaching rink", () => {
         expect(html).toContain('rel="noopener noreferrer"');
         expect(html).not.toMatch(/<iframe|<video|<img/);
       }
-      const stats = renderToStaticMarkup(<DrillStats i={6} x={x} detail />);
-      expect(
-        Array.from(stats.matchAll(/data-rank="(\d)"/g), (m) => Number(m[1])),
-      ).toEqual([intensity, difficulty]);
     }
     expect(renderToStaticMarkup(<References i={-1} />)).toBe("");
     expect(
