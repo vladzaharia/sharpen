@@ -432,6 +432,7 @@ def process(
     arriving: Iterator[Record] | None = None,
     pucks: Pucks | None = None,
     cutting: Cutting | None = None,
+    read: Callable[[int], None] | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
@@ -606,6 +607,7 @@ def process(
                 **({"recording": recording} if recording else {}),
                 **({"screen": screening.frames} if screening is not None else {}),
                 **({"coming": coming} if coming else {}),
+                **({"read": read} if read is not None else {}),
             )
         hints = screening.rank(report) if screening is not None else None
         review_limit = options.get("reviewClips")

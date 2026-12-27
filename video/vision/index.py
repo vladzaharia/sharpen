@@ -174,8 +174,11 @@ def collect(
     pace: Pace | None = None,
     recording: Recording | None = None,
     coming: Coming | None = None,
+    read: Callable[[int], None] | None = None,
 ) -> tuple[Record, list[Proposal]]:
-    """Search every camera in turn. What `coming` brings is added to `sources`."""
+    """Search every camera in turn. What `coming` brings is added to `sources`.
+
+    `read` is told each input whose film was searched to its end."""
     present = list(sources)
     expected = list(coming.seconds) if coming else []
     many = len(present) + len(expected) > 1
@@ -298,6 +301,8 @@ def collect(
             hook["searched"] = searched
         scanned, marks = _index(src, detector, colors, candidates, ranges, observer, **hook)
         looked += src.duration_ms / 1000
+        if read is not None and src.whole:
+            read(src.index)
         if pace is not None and pace.cut:
             seen_to = ranges[-1][1] if ranges else src.offset_ms * 1000
             unseen.append((src.angle != "rink", seen_to))

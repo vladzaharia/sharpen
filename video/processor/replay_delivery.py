@@ -12,9 +12,10 @@ from vision.pucks import Pucks
 from vision.record.build import Reads
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
+from .contract import JobError
 from .director import Cloth, Heard, Hints, Observation, direct_replay
 from .media import Halves, RecordingGate
-from .replay import build_replay, grow_replay
+from .replay import Search, build_replay, grow_replay
 
 
 def cameras(job: Record, inputs: list[Record]) -> tuple[set[int], set[int]]:
@@ -112,6 +113,17 @@ class OwnArchive:
         self.planes: frozenset[int] = frozenset()
         self.transits: object = None
         self.pucks: Pucks | None = None
+        self.search = Search()
+
+    def checked(self) -> None:
+        """Decode what the search did not read. A recording that fails this is not kept."""
+        if self.index is None:
+            return
+        try:
+            self.search.finish(self.dest)
+        except (JobError, OSError):
+            self.index = None
+            raise JobError("invalid_video") from None
 
     def prepare(
         self,
@@ -127,7 +139,13 @@ class OwnArchive:
         with times.span("rec"):
             if halves is None or halves.order is None:
                 index = build_replay(
-                    inputs, job, [], self.dest, sources=self.sources, deadline=deadline
+                    inputs,
+                    job,
+                    [],
+                    self.dest,
+                    sources=self.sources,
+                    deadline=deadline,
+                    search=self.search,
                 )
             else:
                 index = self._grow(inputs, job, gate, deadline, halves)
@@ -168,6 +186,7 @@ class OwnArchive:
             deadline=deadline,
             published=published,
             handed=halves.handed,
+            search=self.search,
         )
 
     def direct(self, pano: set[int], observations: list[Observation]) -> None:
@@ -197,10 +216,11 @@ def deliver(
     heard: Heard | None = None,
     reads: Reads | None = None,
     cloth: Cloth | None = None,
+    search: Search | None = None,
 ) -> tuple[Record | None, list[int]]:
     sources: list[int] = []
     with times.span("rec"):
-        index = build_replay(inputs, job, clips, dest, sources=sources)
+        index = build_replay(inputs, job, clips, dest, sources=sources, search=search)
     if index:
         scout = [] if job["level"] == "own" else clips
         index = _direct(

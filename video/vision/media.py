@@ -123,6 +123,7 @@ class Source:
     end_pts: int | None = None
     pace: Pace | None = None  # The job's, when the search has an end.
     skip_opening_frame: bool = False
+    whole: bool = False  # A reading of it has come to its end without a fault.
     # Whole-rink film only. Review media and tracking retain width/height.
     panorama: Shape | None = None
     # A panorama ordered from the provider. Never set for an upload.
@@ -773,6 +774,7 @@ def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image]
                 write.close()
             try:
                 yield from _frames(proc, src, end_fd, room)
+                src.whole = True
             finally:
                 if proc.poll() is None:
                     proc.kill()

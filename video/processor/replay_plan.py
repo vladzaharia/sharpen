@@ -39,6 +39,8 @@ class Clock:
     sizes: list[int] = field(default_factory=list)
     joins: list[int] = field(default_factory=list)
     leans: list[int] = field(default_factory=list)
+    places: list[int] = field(default_factory=list)  # where each picture's bytes start
+    settings: tuple[bytes, ...] | None = None  # the film's, once a copy is compared
 
     def lower_bound(self, edge: int) -> int:
         # Rounding 1001/30000 to 0.033367 would otherwise admit a frame
@@ -204,6 +206,7 @@ def _clock(source: Source, offset: Fraction) -> Clock:
     # Reordered pictures cannot be cut between any two of them.
     if stored == packets and _copyable(source):
         clock.sizes = [p[2] for p in packets]
+        clock.places = [p[3] for p in packets]
         with source.path.open("rb") as film:
             for i, (_, _, size, at, key) in enumerate(packets):
                 if key:

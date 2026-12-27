@@ -330,6 +330,7 @@ def _candidates(
 
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
     hooks["cutting"] = cutting
+    hooks["read"] = archive.search.read
     if deadline is not None:
         hooks["export_in"], hooks["overtime"] = export_by - monotonic(), overtime
         if job.get("archiveFirst"):
@@ -371,6 +372,7 @@ def _candidates(
             else:
                 proposal = vision.process(inputs, work, options, **hooks)
         finally:
+            archive.search.over = True  # A copy made from here on is checked as it is made.
             if pucks is not None:
                 pucks.end()
                 times.put("puck_held", pucks.held.value)
@@ -378,6 +380,7 @@ def _candidates(
                     chip.left(_PUCK[:2])
             record()  # A search that failed before it started the recording leaves one too.
         record().result()
+    archive.checked()
     if halves.order is not None:
         # What the search did not come to is filled in too: the replay reads this list.
         needed = None if deadline is None else deadline - _DELIVERY
@@ -612,6 +615,7 @@ def _run(
             archive.heard,
             archive.reads,
             archive.cloth,
+            archive.search,
         )
         if replay is not None:
             _record(job, archive, replay, sources, inputs, pano, deadline)
@@ -698,6 +702,9 @@ def execute(
         job.clear()
         for folder in ("raw", "work", "film"):
             shutil.rmtree(root / folder, ignore_errors=True)
+    # A recording that outlives the failed search: what it did not read is decoded now.
+    with suppress(JobError):
+        archive.checked()
     if archive.index is None:
         shutil.rmtree(root / "out", ignore_errors=True)
     else:
