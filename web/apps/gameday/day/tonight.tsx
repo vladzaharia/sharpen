@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { Clock3, MapPin, Rows3, Shirt, StickyNote } from "lucide-react";
+import { MapPin, Rows3, Shirt, StickyNote } from "lucide-react";
 import type { ReactNode } from "react";
 import { Actions, Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { nightWord } from "../../../../src/core/game-clock";
+import { roomName } from "../../../../src/core/rink-words";
 import { Touches } from "../../../shell/side";
 import { clock } from "../../../team/format";
 import { RallyActions } from "../../device/phone";
@@ -14,7 +15,7 @@ import { Contact, Duties, Players, Watch, Who } from "./groups";
 import { LinePicker } from "./line";
 import { DirectionsAction, jerseyWords, useGameLink } from "./parts";
 import { Said, SaidActions } from "./said";
-import { leftWords, titleOf } from "./words";
+import { titleOf } from "./words";
 
 const ROW = { lead: true, last: true };
 const FACT = { lead: true, fact: true };
@@ -81,28 +82,17 @@ export function Tonight({
 
 /** Where and when, and what changes the game itself. */
 function TheGame({ children }: { children: ReactNode }) {
-  const { zone, now } = useDay();
   const { game, acts } = useNight();
   const open = useGameLink(game);
   const jersey = jerseyWords(game);
-  const rink = [game.rink, game.lockerRoom ?? game.room?.label]
-    .filter(Boolean)
-    .join(", ");
+  const room = roomName(String(game.lockerRoom ?? game.room?.label ?? ""));
+  const rink = [game.rink, room].filter(Boolean).join(", ");
   const guide = rallyPlaceLink(String(game.rink ?? ""), rink);
   const note = typeof game.note === "string" ? game.note.trim() : "";
   return (
     <Group name={titleOf(game)}>
       <RowList label={titleOf(game)} cells={FACT}>
         {rink && <ListRow lead={<MapPin aria-hidden />} name={guide ?? rink} />}
-        <ListRow
-          lead={<Clock3 aria-hidden />}
-          name={
-            now < game.startsAt
-              ? `Puck drop in ${leftWords(game.startsAt - now)}`
-              : "Puck drop"
-          }
-          fact={clock(game.startsAt, zone)}
-        />
         {jersey && (
           <ListRow lead={<Shirt aria-hidden />} name="Jersey" fact={jersey} />
         )}

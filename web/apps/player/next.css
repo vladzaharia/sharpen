@@ -212,6 +212,18 @@
     font: 800 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 82%;
   }
+  /* My line stands beside my sweater, which leaves the actions their room on a phone. */
+  @container (width < 36rem) {
+    .stride-next__board
+      ~ .ui-poster:has(.stride-next__sweater)
+      + .stride-next__say {
+      display: grid;
+      align-items: center;
+      min-block-size: clamp(112px, 34cqi, 210px);
+      margin-block-start: calc(clamp(112px, 34cqi, 210px) * -1 - 14px);
+      padding-inline-start: calc(clamp(112px, 34cqi, 210px) + 16px);
+    }
+  }
   /* Two teams and no score: only who played. */
   .stride-next__crests {
     --tall: 212px;

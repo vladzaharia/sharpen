@@ -68,6 +68,8 @@
   font: 800 1.25rem/1.05 "Scene Heading", sans-serif; font-stretch: 88%; text-align: center; text-decoration: none; cursor: pointer;
 }
 .er__btn[aria-disabled="true"] { background: color-mix(in srgb, var(--text) 14%, var(--ground)); color: color-mix(in srgb, var(--text) 62%, var(--ground)); cursor: not-allowed; }
+/* The way on that waits is dead from the first picture, before the script counts. */
+@media (scripting: enabled) { .er .er__btn[data-wait-for] { background: color-mix(in srgb, var(--text) 14%, var(--ground)); color: color-mix(in srgb, var(--text) 62%, var(--ground)); cursor: not-allowed; } }
 @media (hover: hover) { .er__btn:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--go) 84%, #fff); } }
 @media (prefers-reduced-motion: no-preference) { .er__btn { transition: scale 120ms cubic-bezier(.2,.8,.2,1); } .er__btn:active:not([aria-disabled="true"]) { scale: .97; } }
 
@@ -228,7 +230,9 @@
 .shell-shell:not(:has(.shell-shell__side > *)):has(.shell-shell__main .er[data-under]) > :is(.shell-shell__side, .shell-shell__lit) { display: none; }
 
 /* A server page's own body, and the button that starts Discord sign-in. */
+/* The links stand on two lines of a phone, the support address on the second, and both are in view. */
 body.er-body { --legal: calc(48px + env(safe-area-inset-bottom)); margin: 0; background: #000; }
+@media (max-width: 33.5em) { body.er-body { --legal: calc(100px + env(safe-area-inset-bottom)); } }
 body.er-body .er { height: calc(100dvh - var(--legal)); }
 body.er-body .er__foot { padding-bottom: 12px; }
 .er-legal { min-height: var(--legal); box-sizing: border-box; background: #000; font: 600 .875rem/1.2 "Scene Text", sans-serif; }

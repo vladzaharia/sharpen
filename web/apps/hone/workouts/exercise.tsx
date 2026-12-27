@@ -19,7 +19,10 @@ import {
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import type { Exercise } from "../../../../src/training/away/catalog";
-import { otherPosition } from "../../../../src/training/away/positions";
+import {
+  forPosition,
+  otherPosition,
+} from "../../../../src/training/away/positions";
 import {
   exerciseRating,
   planLimit,
@@ -29,6 +32,7 @@ import {
   prescribe,
   weightText,
 } from "../../../../src/training/away/workout";
+import { positionName } from "../../../../src/training/platform";
 import { plural } from "../../../team/format";
 import { SaveAction } from "../save-action";
 import { Demo, usePlayer } from "./demo";
@@ -49,7 +53,9 @@ import {
 } from "./model";
 import { Beside, Place, Start, Watch } from "./parts";
 
-export function ExercisePage({ x, ...room }: Room & { x: Exercise }) {
+export function ExercisePage({ x: move, ...room }: Room & { x: Exercise }) {
+  // Told for the position of whoever reads it, where the exercise has both.
+  const x = forPosition(move, room.role) ?? move;
   const { state, busy, open, back, browse, change } = room;
   const player = usePlayer();
   const [way, setWay] = useState("As shown");
@@ -65,7 +71,6 @@ export function ExercisePage({ x, ...room }: Room & { x: Exercise }) {
       title="Exercise"
       named
       {...{ back, busy, browse }}
-      fact={x.focus}
       field={
         <>
           <Demo x={x} player={player} />
@@ -139,10 +144,12 @@ export function ExercisePage({ x, ...room }: Room & { x: Exercise }) {
           </p>
         </Group>
         <Group name="On the ice">
-          <p className="hone-workouts__lead">{x.why}</p>
+          <p className="hone-workouts__lead">
+            <b>{x.focus}.</b> {x.why}
+          </p>
           {other && (
             <p className="hone-workouts__lead hone-workouts__lead--soft">
-              <b>{other.focus}.</b> {other.why}
+              <b>{positionName(other.role)}.</b> {other.why}
             </p>
           )}
           <ul className="hone-workouts__facts">

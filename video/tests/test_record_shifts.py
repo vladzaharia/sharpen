@@ -1,8 +1,11 @@
 """Whole shifts on drawn skaters: no film, every truth known."""
 
+import io
 import math
 import random
 import unittest
+from contextlib import redirect_stderr
+from functools import partial
 from itertools import pairwise
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -151,6 +154,70 @@ class ShiftsTest(unittest.TestCase):
             ]
             here = [k for k in here if k[1] is not None]
             self.assertEqual(len(set(here)), len(here), f"a number twice at {m / 10} s")
+
+    def sure_numbers(self, drawn):
+        """The number called sure at every moment of every path."""
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        out = {}
+        for shift in made:
+            for path, first, last in shift["parts"]:
+                for m in range(first, last + 1):
+                    told = said.of(shift["id"], m / 10)
+                    if told.number is not None and told.sure >= HIM:
+                        out[path, m] = told.number
+        return out
+
+    def test_readings_a_hair_surer_or_less_sure_change_no_sure_number(self):
+        for seed in (3, 4):
+            drawn, _ = game(seed, 3)
+            before = self.sure_numbers(drawn)
+            self.assertGreater(len(before), 1000)
+            dice = random.Random(seed)
+            drawn.reads = {
+                id: [(at, n, sure + dice.uniform(-1e-4, 1e-4)) for at, n, sure in reads]
+                for id, reads in drawn.reads.items()
+            }
+            after = self.sure_numbers(drawn)
+            self.assertEqual([k for k in before.keys() & after if before[k] != after[k]], [])
+            self.assertLess(len(before.keys() ^ after.keys()), 0.01 * len(before))
+
+    def test_a_true_tie_is_never_sure(self):
+        """Two in their mirrored ways meet unseen, and both ways on are as good."""
+        for seed in range(1, 9):
+            drawn = Drawn()
+            for id, y, number in ((1, 30, 17), (2, 54, 9)):
+                reads = [(range(m, m + 20, 2), number) for m in (20, 60)]
+                drawn.path(id, "a", 0, line((40, y), (98, 42 + (y - 42) / 12), 100), reads)
+                drawn.path(id + 2, "a", 112, line((106, 42 - (y - 42) / 12), (160, y), 100))
+            looks, places, paths = drawn.record()
+            with patch.object(solver, "solve", partial(solver.solve, seed=seed)):
+                made, rows = solver.shifts(looks, places, paths, drawn.reads, LENGTH, WIDTH)
+            said = carry(None, made, rows)
+            for shift in made:
+                for path, first, last in shift["parts"]:
+                    if path > 2:
+                        told = said.of(shift["id"], (first + last) / 20)
+                        self.assertLess(told.sure or 0, HIM, (seed, path, told))
+
+    def test_a_film_too_long_for_the_limit_is_cut_short_and_nothing_in_it_is_sure(self):
+        drawn, _ = game(3, 2)
+        moves, move = [], solver._Net._move
+
+        def count(*given):
+            moves.append(1)
+            return move(*given)
+
+        with patch.object(solver._Net, "_move", count):
+            with redirect_stderr(io.StringIO()) as log:
+                self.assertTrue(self.sure_numbers(drawn))
+            self.assertEqual(log.getvalue(), "")
+            free = len(moves)
+            moves.clear()
+            with patch.object(solver, "_LIMIT", free // 4), redirect_stderr(log):
+                self.assertEqual(self.sure_numbers(drawn), {})
+            self.assertEqual(log.getvalue(), "record_shifts_hurried\n")
+        self.assertLessEqual(len(moves), free // 4)
 
     def test_a_number_read_once_goes_back_to_the_bench_and_on_to_it(self):
         """Lost twice in open ice, read only on the third path."""

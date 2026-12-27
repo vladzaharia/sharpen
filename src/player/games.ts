@@ -238,6 +238,8 @@ type RowFacts = {
   spots: Map<string, Spot>;
   mvps: ReturnType<typeof mvpNames>;
   noShows: Set<string>;
+  /** Games where roll call has me. */
+  here: Set<string>;
   clashes: Map<string, CardGame>;
   app: AppFacts;
 };
@@ -271,12 +273,14 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
     spots: new Map(),
     mvps: mvpNames(sql, finalIds),
     noShows: new Set<string>(),
+    here: new Set<string>(),
     clashes: new Map<string, CardGame>(),
     app: appFacts(ctx, rows, finalIds),
   };
   if (!personId || rows.length === 0) return none;
   const answers = answersOf(sql, personId, rows);
-  const marks = (list: readonly string[]) => list.map(() => "?").join(",");
+  const ahead = rows.filter((row) => stateOf(row, now) === "scheduled");
+  const marks = (list: readonly unknown[]) => list.map(() => "?").join(",");
   const spots = publishedSpots(
     sql,
     ids.filter((id) => confirmedIn(answers.get(id))),
@@ -302,13 +306,19 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
             .toArray()
             .map((r) => r.game_id),
     ),
-    clashes: clashingGames(
-      sql,
-      personId,
-      rows.filter((row) => stateOf(row, now) === "scheduled"),
-      now,
-      ctx.rank,
+    here: new Set(
+      ahead.length === 0
+        ? []
+        : sql
+            .exec<{ game_id: string }>(
+              `SELECT game_id FROM attendance WHERE person_id = ? AND status IN ('here','late') AND game_id IN (${marks(ahead)})`,
+              personId,
+              ...ahead.map(({ id }) => id),
+            )
+            .toArray()
+            .map((r) => r.game_id),
     ),
+    clashes: clashingGames(sql, personId, ahead, now, ctx.rank),
   };
 }
 
@@ -412,6 +422,7 @@ export function gameRow(
           }
         : null,
     mark: state === "final" && facts.noShows.has(row.id) ? NO_SHOW : null,
+    ...(state === "scheduled" && facts.here.has(row.id) && { here: true }),
     ...appFields(row, facts.app),
   };
 }

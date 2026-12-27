@@ -2,11 +2,12 @@ import { Check } from "lucide-react";
 import type { CSSProperties } from "react";
 import { ICE } from "../../../../packages/ui/src/ice";
 import type { Activity } from "../../../../src/training/practice";
+import { iceStyle } from "../lesson/ice";
 import { DrillPreview } from "../lesson/preview";
 import href from "./drills.css?url";
 import { FilmStyles } from "./styles";
 
-const sheet = { "--sheet": ICE.sheet } as CSSProperties;
+const sheet = { ...iceStyle, "--sheet": ICE.sheet } as CSSProperties;
 
 /** A drill as it is drawn on the ice, standing still. `cut` gives it the shape
  * of a still from the film, for a row or a corner. */

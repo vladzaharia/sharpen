@@ -25,13 +25,16 @@ import { GonePage } from "./library-session";
 import { useSide } from "./library-side";
 import { Strip } from "./library-strip";
 import { drillsOf, groupWord } from "./library-words";
+import { HeavyName } from "./on-ice";
 import planCss from "./plan.css?url";
 import {
   duration,
   type Editor,
   label,
   type OpenDrill,
+  planned,
   type Skate,
+  WARM_UP,
 } from "./practice/session";
 
 /** The sessions that name you, and the ones you share yourself. */
@@ -98,7 +101,7 @@ export function SharedPage({
         paint="accent"
         className="hone-library__top"
         sign={<Users />}
-        name={title}
+        name={<HeavyName name={title} />}
       >
         <Poster as="h1" lines={[SHARED_PLANS]} cap={0.2} />
         {!wide && (
@@ -114,7 +117,7 @@ export function SharedPage({
           {state.shared.map((plan) => {
             const { id, owner, mine, at, people, goalie, minutes } = plan;
             const drills = drillsOf(plan.drills, plan);
-            const used = duration(plan.drills);
+            const free = minutes - planned(plan.drills);
             return (
               <li key={id} className="hone-plan__shared">
                 <h2>{mine ? "Shared by you" : `Shared by ${owner}`}</h2>
@@ -142,8 +145,8 @@ export function SharedPage({
                   )}
                   <span>{drills.map(({ x }) => x.title).join(", ")}</span>
                   <small>
-                    {used} min of drills · {minutes - used} min for warm-up and
-                    resets
+                    {duration(plan.drills)} min of drills · {WARM_UP} min for
+                    warm-up and resets{free > 0 && ` · ${free} min free`}
                   </small>
                   <small>{stamp(at, Date.now() / 1000)}</small>
                 </p>

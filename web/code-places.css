@@ -103,8 +103,6 @@
   caret-color: transparent;
   outline: none;
   cursor: pointer;
-}
-.auth-code.has-slots > input::selection {
-  background: none;
-  color: transparent;
+  /* An iPhone lays its own grey over chosen text, unless the field cannot be seen. */
+  opacity: 0;
 }

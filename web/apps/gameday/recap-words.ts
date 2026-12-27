@@ -83,12 +83,13 @@ export const goalWords = (step: RecapStep, us: string, them: string) =>
     .filter(Boolean)
     .join(", ");
 
-/** The night for the group chat: the score, the goals as they fell and the MVP. */
+/** The night for the group chat: the score, the day, the goals as they fell and the MVP. */
 export function recapText({
   us,
   them,
   score,
   decidedIn,
+  day,
   steps,
   mvp,
 }: {
@@ -96,11 +97,14 @@ export function recapText({
   them: string;
   score: Score;
   decidedIn?: string | null;
+  /** The day it was played, as the page says it. */
+  day: string;
   steps: RecapStep[];
   mvp?: string | null;
 }) {
   return [
     `${us} ${score.home}–${score.away} ${them} ${lateMark(decidedIn)}`.trimEnd(),
+    day,
     // A goal with neither a score nor a name says nothing the first line does not.
     ...steps
       .filter(({ score, ours }) => score || (ours && isNamed(ours.scorer)))

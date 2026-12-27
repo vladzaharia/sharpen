@@ -117,7 +117,7 @@ describe("Practice library on return from a lesson", () => {
     expect(direct.goalie).toBe(true);
     expect(open(7, { detail: "2s" }, plan).goalie).toBe(false);
     expect(open(7, {}, plan).goalie).toBe(true);
-    expect(open(7, { detail: "4g" }).words).toContain("Drill unavailable");
+    expect(open(7, { detail: "4g" }).words).toContain("Drill not found");
   });
 
   it("follows a direct preset independently of the saved plan", () => {
@@ -142,7 +142,7 @@ describe("Practice library on return from a lesson", () => {
     expect(guided.html).toContain("Start session");
     expect(guided.goalie).toBe(true);
     const missing = open("sessions", { detail, learning: { cards: [] } });
-    expect(missing.words).toContain("Session unavailable");
+    expect(missing.words).toContain("Session not found");
     expect(missing.goalie).toBe(false);
   });
 

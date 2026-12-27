@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   Ban,
-  CircleAlert,
   type LucideIcon,
   Shield,
   Target,
@@ -13,12 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { type CSSProperties, useState } from "react";
-import {
-  ListRow,
-  NumberField,
-  Refusal,
-  RowList,
-} from "../../../packages/ui/src";
+import { ListRow, NumberField, RowList } from "../../../packages/ui/src";
 import {
   SEASON_GOAL,
   SEASON_GOAL_NAMES,
@@ -302,7 +296,6 @@ export function GoalTask({
     );
   }
   const { average, atMost, max } = GOAL_KINDS[kind];
-  const elsewhere = failure && failure.field !== "number";
   return (
     <Task
       {...SHARED}
@@ -315,7 +308,6 @@ export function GoalTask({
       onClose={onClose}
       footer={
         <>
-          {elsewhere && <Refusal>{failure.message}</Refusal>}
           <Button
             type="submit"
             form="gd-season-goal"
@@ -362,9 +354,7 @@ export function GoalTask({
           max={max}
           step={stepOf(kind)}
           inputMode={GOAL_KINDS[kind].decimals ? "decimal" : "numeric"}
-          error={
-            wrong ?? (failure?.field === "number" ? failure.message : null)
-          }
+          error={wrong ?? failure?.message ?? null}
           onChange={(event) => {
             onText(event.target.value);
             setFailure(null);

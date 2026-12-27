@@ -2,8 +2,14 @@ import { createContext, memo, useContext } from "react";
 import type { Point, Scene } from "../../../../src/training/motion";
 
 import { leadOf, round } from "./geometry";
+import { article, asYou } from "./you";
+
 export type Jerseys = {
+  /** The reader's number, on the sweater of the one who learns. */
   self?: string;
+  /** Whose sweater the reader wears: a letter, or the one who learns. Nobody's
+   * for a coach. */
+  you?: string | true;
   assigned?: Record<string, string | undefined>;
 };
 export const DrillJerseys = createContext<Jerseys>({});
@@ -19,13 +25,19 @@ export function markerNumber(scene: Scene, id: string, kit: Jerseys) {
       : undefined;
   return value?.trim().match(/^#?(\d{1,3})$/)?.[1];
 }
-// The letter A before one of these is a word, not the player.
-const article =
-  /^A (?=(catch|centered|clean|clear|controlled|fixed|full|gap|goalie|hard|late|long|low|measured|moving|partner|pass|pickup|push|rebound|return|rigid|self|short|shot|small|soft|stationary|stiff|straight|successful|third|wide)\b)/;
-/** Words name a player as the sweater does: by number, or else by letter. */
+/** The letter the reader is on this ice. */
+export function readerOf(scene: Scene, kit: Jerseys) {
+  if (typeof kit.you === "string") return kit.you;
+  if (kit.assigned) return;
+  return kit.you || kit.self !== undefined ? leadOf(scene) : undefined;
+}
+/** Words name a player as the sweater does: by number, or else by letter. The
+ * reader is you. */
 export function rinkCue(text: string, scene: Scene, kit: Jerseys) {
-  return text.replace(/\b[A-Z]\d?\b/g, (id, at: number) => {
-    if (!Object.hasOwn(scene.tracks, id) || article.test(text.slice(at)))
+  const you = readerOf(scene, kit);
+  const own = you && Object.hasOwn(scene.tracks, you) ? asYou(text, you) : text;
+  return own.replace(/\b[A-Z]\d?\b/g, (id, at: number) => {
+    if (!Object.hasOwn(scene.tracks, id) || article.test(own.slice(at)))
       return id;
     const number = markerNumber(scene, id, kit);
     return number ? `#${number}` : id;
@@ -36,12 +48,12 @@ export function useJerseys() {
 }
 
 export type Team = "focus" | "teammate" | "opponent";
-export function side(scene: Scene, id: string): Team {
-  return id.startsWith("-")
-    ? "opponent"
-    : id === scene.focus || scene.focus === "p"
-      ? "focus"
-      : "teammate";
+/** The reader wears the color of the one who learns, whoever they are now. */
+export function side(scene: Scene, id: string, kit: Jerseys = {}): Team {
+  if (id.startsWith("-")) return "opponent";
+  const you = kit.you === true ? undefined : kit.you;
+  const own = you && scene.tracks[you] ? you : scene.focus;
+  return id === own || own === "p" ? "focus" : "teammate";
 }
 const palette = {
   focus: { fabric: "#16e4c6", ink: "#042c35", trim: "#064957" },

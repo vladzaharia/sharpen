@@ -29,7 +29,7 @@ async function status(request: Request, env: Env, code: string, back: string) {
         .bind(code)
         .first<{ requested_at: number; fulfilled_at: number | null }>()
     : null;
-  const look = readAppearance(request);
+  const look = { ...readAppearance(request), home: true };
   const { origin } = new URL(request.url);
   if (!result)
     return deletePage(
@@ -116,7 +116,7 @@ export async function deleteAccount(
     );
     return redirect(url);
   }
-  const look = readAppearance(request);
+  const look = { ...readAppearance(request), home: true };
   if (session?.audience === "review")
     return demoPage(
       origin,

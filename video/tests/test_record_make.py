@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import gzip
+import io
 import json
 import shutil
 import tempfile
 import unittest
 from unittest import mock
 from collections.abc import Callable
+from contextlib import redirect_stderr
 from math import pi
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,8 @@ from typing import Any
 import numpy as np
 
 from record_made_up import map_spots
+from test_record_puck import judge
+from vision.record import build as record_build
 from vision.record import form
 from vision.record.build import build
 from vision.record.carry import carry
@@ -23,6 +27,7 @@ from vision.record.form import Look, check_head, record_file, unpack
 from vision.record.judge import open_record
 from vision.record.make import places
 from vision.record.movement import movement
+from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Camera, Rink, Sheet
 
 PICTURE = (3840, 1920)
@@ -338,6 +343,50 @@ class FormTests(unittest.TestCase):
             self.assertEqual(colored["parts"]["places"], head["parts"]["places"])
             colored["parts"] = head["parts"]
             self.assertEqual((colored, same_numbers, same_files), (head, numbers, files))
+
+    def test_a_puck_without_time_is_left_out_and_the_record_stands(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        # A puck sliding past the one skater.
+        _, u, v = looks[0][1][0][:3]
+        finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
+        every = {"places", "movement", "paths", "shifts", "clock", "tally", "puck"}
+        needed = 20 * record_build._PUCK + record_build._AFTER_PUCK
+        # Time is asked for at the start, for the shifts, and before each part after them.
+        for stands, missing, word in (
+            (2, {"clock", "tally", "puck"}, "record_out_of_time clock tally puck\n"),
+            (3, {"tally", "puck"}, "record_out_of_time tally puck\n"),
+            (4, {"puck"}, "record_out_of_time puck\n"),
+            (5, set(), ""),
+        ):
+            asked: list[float] = []
+
+            def check(left: float, asked: list[float] = asked, stands: int = stands) -> None:
+                asked.append(left)
+                if len(asked) > stands:
+                    raise TimeoutError
+
+            log = io.StringIO()
+            with (
+                self.subTest(stands=stands),
+                tempfile.TemporaryDirectory() as temp,
+                redirect_stderr(log),
+            ):
+                folder = Path(temp)
+                (folder / "0.json").write_text(json.dumps(ticks))
+                of = {"map": "drawn.1", "rules": "1"}
+                seen = Sightings(finder, finder, judge())
+                head, _ = build(index, folder, _rink(), of, {}, {}, check=check, sightings=seen)
+                self.assertEqual(head["parts"].keys(), every - missing)
+                files = list((folder / "record").glob("puck-*"))
+                self.assertEqual(bool(files), "puck" not in missing)
+                self.assertEqual(log.getvalue(), word)
+        # The puck asks for the time it takes, which for 75 minutes is within what it may.
+        self.assertEqual(asked[-1], needed)
+        self.assertLessEqual(
+            75 * 60 * record_build._PUCK + record_build._AFTER_PUCK, record_build.PUCK_SECONDS
+        )
 
     def test_a_third_color_among_a_sides_shades_gets_that_side(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(13)}

@@ -32,10 +32,10 @@ from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
 from vision.media import VisionError, probe
-from vision.record import build
+from vision.record import build as record_build
 from vision.record import form as record_form
 from vision.record import make as record_make
-from vision.record.form import check_head, unpack
+from vision.record.form import check_head, check_parts, unpack
 from vision.record.make import solve
 from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Rink, survey
@@ -44,7 +44,7 @@ from vision.shape import CANVAS
 
 PANO = {**FEED, "panorama": True}
 SIZE = (2256, 864)
-OWN = {"level": "own", "kind": "game"}
+OWN = {"level": "own", "kind": "game", "startsAt": 0, "endsAt": 1800}
 
 
 def _rink(size: tuple[int, int] = CANVAS) -> Rink:
@@ -171,11 +171,12 @@ class JobRecordTests(Offline):
             self.assertIn("replay", result)
             self.assertEqual(api.call("GET", "/replay/0.mp4")[0], 200)
 
-    def clock(self) -> list[float]:
-        """Seconds the job and the record see as passed, beyond the real ones."""
-        passed = [0.0]
+    def clock(self, still: bool = False) -> list[float]:
+        """Seconds the job and the record see as passed, beyond the real ones or, if those
+        stand still, alone."""
+        passed, start = [0.0], monotonic()
         for name in ("processor.job.monotonic", "processor.game_record.monotonic"):
-            self.enterContext(patch(name, lambda: monotonic() + passed[0]))
+            self.enterContext(patch(name, lambda: (start if still else monotonic()) + passed[0]))
         return passed
 
     def test_a_review_that_runs_to_its_limit_has_a_record(self) -> None:
@@ -194,10 +195,10 @@ class JobRecordTests(Offline):
     def slow(self, passed: list[float]) -> Any:
         """A maker that takes a second at a time until it is stopped."""
 
-        def build(*_: object, check: Callable[[], None], **__: object) -> None:
+        def build(*_: object, check: Callable[[float], None], **__: object) -> None:
             for _ in range(1000):
                 passed[0] += 1
-                check()
+                check(0)
 
         return patch("processor.game_record.build", build)
 
@@ -216,7 +217,7 @@ class JobRecordTests(Offline):
             self.review.assert_called_once()
 
     def test_the_review_starts_at_most_120_s_after_the_clips(self) -> None:
-        passed = self.clock()
+        passed = self.clock(still=True)
         started: list[float] = []
 
         def start(*_: object, **__: object) -> object:
@@ -279,13 +280,17 @@ class JobRecordTests(Offline):
             left.append(given[4]())
             raise RuntimeError
 
-        with (
-            patch("processor.job.monotonic", return_value=now),
-            patch("processor.job.Screening", look),
-            self.service() as api,
-        ):
-            self.reviewed(api, archiveFirst=True, **order)
-        self.assertEqual([round(until - now) for until in left], [10_000 - 150 - 120])
+        for kept in (120, 480):
+            with (
+                patch("processor.job.monotonic", return_value=now),
+                patch("processor.job.Screening", look),
+                patch("processor.game_record.seconds", return_value=kept),
+                self.service() as api,
+            ):
+                self.reviewed(api, archiveFirst=True, **order)
+        self.assertEqual(
+            [round(until - now) for until in left], [10_000 - 150 - 120, 10_000 - 150 - 480]
+        )
 
     def test_a_replay_without_a_lens_gets_none(self) -> None:
         index = {"version": 1, "seconds": 1, "parts": []}
@@ -308,12 +313,35 @@ class JobRecordTests(Offline):
             with patch.object(archive, "pucks", object()), patch.object(job_module, "_sightings"):
                 job_module._record(OWN, archive, index, [], [], {0}, None)
             until = made.call_args.args[-1] - monotonic()
-            self.assertAlmostEqual(until, game_record.SECONDS + build.PUCK_SECONDS, delta=5)
+            self.assertAlmostEqual(until, game_record.SECONDS + record_build.PUCK_SECONDS, delta=5)
             job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 160)
             self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), 10, delta=5)
             made.reset_mock()
             job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 100)
             made.assert_not_called()
+
+    def test_a_longer_game_gets_more_time_unless_its_window_is_short(self) -> None:
+        for minutes, window, seconds in (
+            (1, None, 120),
+            (30, None, 120),
+            (75, None, 480),
+            (75, 6 * 3600, 480),
+            (75, 3000, 150),
+            (75, 1000, 120),
+            (75, 600, 120),
+        ):
+            with self.subTest(minutes=minutes, window=window):
+                job = {**OWN, "endsAt": minutes * 60}
+                if window is not None:
+                    job["windowSeconds"] = window
+                self.assertAlmostEqual(game_record.seconds(job), seconds)
+
+    def test_a_long_game_keeps_the_same_time_before_the_review_and_for_the_record(self) -> None:
+        index = {"version": 1, "seconds": 1, "parts": [], "lens": {}}
+        job = {**OWN, "endsAt": 75 * 60}
+        with patch("processor.game_record.record", return_value={}) as made:
+            job_module._record(job, OwnArchive(Path("unused")), index, [], [], {0}, None)
+            self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), 480, delta=5)
 
     def test_the_hints_of_the_replay_reach_the_record(self) -> None:
         real = replay_delivery.direct_replay
@@ -563,6 +591,66 @@ class LongGameTests(Offline):
             minute = json.loads(gzip.decompress(file.read_bytes()))
             self.assertIn("s", "".join(run["how"] for run in minute["runs"]))
             self.assertEqual({row[2] for row in minute["who"]}, {1})
+
+    def made_slowly(self, folder: Path, step: str, takes: float) -> tuple[Record, str]:
+        """Two drawn minutes with 480 s for them, of which one step takes so many."""
+        looks = _draw({i: _skater(i, x) for i, x in enumerate((-20, 20), 1)}, _times(120))
+        parts = []
+        for n in range(2):
+            ticks = [[0, 0, 0, 0, spots] for _, spots in looks[n * 300 : (n + 1) * 300]]
+            (folder / f"{n}.json").write_text(json.dumps(ticks))
+            parts.append({"start": n * 60, "seconds": 60})
+        index = {"version": 1, "seconds": 120, "parts": parts}
+        real, passed, log = getattr(record_build, step), [0.0], io.StringIO()
+
+        def slow(*args: Any, **more: Any) -> Any:
+            passed[0] += takes
+            return real(*args, **more)
+
+        with (
+            patch("processor.game_record.monotonic", lambda: passed[0]),
+            patch.object(record_build, step, slow),
+            redirect_stderr(log),
+        ):
+            rinks = {0: _rink(), 1: _rink()}
+            made = game_record.write(index, [0, 1], folder, rinks, {}, {}, {}, 480)
+        return made, log.getvalue()
+
+    def test_without_time_for_the_shifts_the_replay_keeps_its_digits(self) -> None:
+        # Two minutes of film need 4.8 s for their shifts.
+        for takes, stands in ((475, True), (475.5, False), (1000, False)):
+            with self.subTest(takes=takes), tempfile.TemporaryDirectory() as directory:
+                made, log = self.made_slowly(Path(directory), "solve", takes)
+                self.assertEqual("record" in made, stands)
+                if not stands:
+                    # Rows of numbers, even none, would have the digits cleared.
+                    self.assertEqual((made, log), ({}, "record_no_time\n"))
+                    self.assertFalse((Path(directory) / "record").exists())
+
+    def test_shifts_that_stand_when_the_time_is_over_are_written_and_served(self) -> None:
+        every = {"places", "movement", "paths", "shifts", "clock", "tally"}
+        # The step in which the time runs out, what is left out, and the word for it.
+        for step, missing, word in (
+            ("shifts", {"clock", "tally"}, "record_out_of_time clock tally\n"),
+            ("clock", {"tally"}, "record_out_of_time tally\n"),
+            ("tally", set(), ""),
+        ):
+            with self.subTest(step=step), tempfile.TemporaryDirectory() as directory:
+                folder = Path(directory)
+                made, log = self.made_slowly(folder, step, 1000)
+                self.assertEqual(log, word)
+                head = check_head(made["record"])
+                self.assertEqual(head["parts"].keys(), every - missing)
+                self.assertEqual(json.loads((folder / "record" / "head.json").read_text()), head)
+                status = {"state": "complete", "record": head}
+                loaded: dict[str, dict[int, Any]] = {}
+                for name, part in head["parts"].items():
+                    for n in range(part["files"]):
+                        path = game_record.record_path(status, name, n)
+                        self.assertIsNotNone(path)
+                        data = (folder / "record" / str(path)).read_bytes()
+                        loaded.setdefault(name, {})[n] = unpack(name, data, head)
+                check_parts(loaded, head)
 
     def test_15_minutes_stay_under_800_kb(self) -> None:
         looks = _draw({i: _skater(i, x) for i, x in enumerate(range(-66, 67, 12), 1)}, _times(900))

@@ -74,9 +74,11 @@
   .rinks-guide__signs {
     display: flex;
     flex: 1 1 0;
+    flex-wrap: wrap;
     gap: 4px;
     justify-content: space-between;
-    min-inline-size: 0;
+    /* In large text the buttons no longer fit beside the switch: a row of their own. */
+    min-inline-size: min(11rem, 100%);
   }
   .rinks-guide__signs > button {
     position: relative;
@@ -246,6 +248,37 @@
     display: grid;
     align-content: center;
     min-block-size: calc(15.8cqi * var(--lip));
+  }
+  /* One arrow at the left of the name leads to every rink. */
+  .rinks-guide__back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    margin-inline-end: -6px;
+    color: inherit;
+  }
+  .rinks-guide__back > svg {
+    inline-size: 28px;
+    block-size: 28px;
+    stroke-width: 2.6;
+  }
+  /* The big name stands under it: the line says only how many rinks, and only
+     from two on. */
+  .rinks-guide:not(.rinks-guide--side) [data-job="rink"],
+  .rinks-guide__blocks [data-job="all"] {
+    .ui-strip__name {
+      position: absolute;
+      overflow: hidden;
+      inline-size: 1px;
+      block-size: 1px;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    :is(.ui-strip__sign, .ui-strip__tab) {
+      display: none;
+    }
   }
   .rinks-guide__goto > .button {
     flex: 1 1 8.5rem;

@@ -262,6 +262,19 @@ class ScreenClockTests(TestCase):
         # A window too short for the whole search and the puck.
         self.assertEqual(room(True, 2700), room(False, 2700))
 
+    def test_a_full_game_keeps_its_records_eight_minutes(self) -> None:
+        with (
+            TemporaryDirectory() as folder,
+            patch("processor.job.monotonic", return_value=ORIGIN),
+            patch("processor.job._candidates", side_effect=JobError("invalid_coverage")) as run,
+        ):
+            root = Path(folder).resolve()
+            (root / "raw").mkdir()
+            order = {**screened("own", 40, seconds=75 * 60), "windowSeconds": 6 * 3600}
+            job.execute(root, {**order, "archiveFirst": True})
+        export_by, overtime = run.call_args.args[-3:-1]
+        self.assertEqual(export_by + overtime, ORIGIN + 6 * 3600 - 150 - 480 - 205)
+
     def test_the_recording_starts_after_the_blank_looks_and_is_awaited(self) -> None:
         order = screened("own", 1, seconds=8)
         seen, _ = self.searched_beside(order, "awaited")

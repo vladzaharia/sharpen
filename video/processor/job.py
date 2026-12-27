@@ -103,7 +103,7 @@ def _record(
         return
     # Never time that delivery, or keep seconds of later work, will need.
     puck = build.PUCK_SECONDS if archive.pucks is not None else 0
-    until = monotonic() + game_record.SECONDS + puck
+    until = monotonic() + game_record.seconds(job) + puck
     if deadline is not None:
         until = min(until, deadline - _DELIVERY - keep)
     if until <= monotonic():
@@ -265,7 +265,7 @@ def _candidates(
         end = _review_until(job, deadline, archive, job["maxClips"])
         # The record is made between the screening and the review.
         if end is not None and (late or archive.index) and pano:
-            end -= game_record.SECONDS + (puck if pucks is not None else 0)
+            end -= game_record.seconds(job) + (puck if pucks is not None else 0)
         return end
 
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
@@ -326,7 +326,7 @@ def _run(
         # recordings. A full own-game master is staged before model calls.
         needed = MINIMUM_SECONDS + _DELIVERY
         if scope.level == "own":
-            needed += game_record.SECONDS
+            needed += game_record.seconds(job)
         else:
             needed += 2 * min(180, job["endsAt"] - job["startsAt"])
         require(job["windowSeconds"] >= needed, "timeout")
@@ -346,21 +346,20 @@ def _run(
         # them is left as it is: the review says so itself if it cannot run.
         until = _review_until(job, deadline, archive, job["maxClips"])
         screened = "screenWindows" in job
-        held = until - game_record.SECONDS - STRONG_SECONDS - screened * MINIMUM_SECONDS
+        recorded = game_record.seconds(job)
+        held = until - recorded - STRONG_SECONDS - screened * MINIMUM_SECONDS
         # The puck is the first to give way: it is looked for only beside a whole search.
         if held - puck < monotonic() + job["endsAt"] - job["startsAt"]:
             puck = 0
         held -= puck
         # A window with little room: the record gives way, then the search, never
         # the review's pair, nor the ranking's room before it.
-        latest = until - (
-            MINIMUM_SECONDS + game_record.SECONDS if screened else STRONG_SECONDS
-        )
-        end = max(held, min(latest, monotonic() + game_record.SECONDS))
+        latest = until - (MINIMUM_SECONDS + recorded if screened else STRONG_SECONDS)
+        end = max(held, min(latest, monotonic() + recorded))
         if end > monotonic():
             export_by = end
         # The last wave needs its room ahead of it. Once it is ranked, clips can use it.
-        overtime = max(0, until - game_record.SECONDS - puck - _AFTER_RECORD - export_by)
+        overtime = max(0, until - recorded - puck - _AFTER_RECORD - export_by)
     # The search of the film comes first, then its ranking: reading numbers gives way.
     ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
     numbers.finish_by(pace.last(export_by, job["maxClips"]) - ranked)

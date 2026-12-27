@@ -200,8 +200,11 @@ export async function playerTraining(browser) {
       await button(page, "Pause").waitFor();
       await rinkPhone(page);
       await shot("ice-clock");
-      await tap("Next");
-      await tap("Next");
+      // Two drills skated, the third just begun.
+      for (const minutes of [5, 10]) {
+        await page.clock.setFixedTime((pinned + minutes * 60) * 1000);
+        await tap("Next");
+      }
       await tap("End session");
       await button(page, "Log what you did").waitFor();
       await shot("ice-end");

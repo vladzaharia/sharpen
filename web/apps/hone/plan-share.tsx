@@ -1,5 +1,6 @@
-import { CircleAlert, Eye, Lock } from "lucide-react";
-import { Button, Poster } from "../../../packages/ui/src";
+import { Eye } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button, Poster, Refusal } from "../../../packages/ui/src";
 import { SHARE_PLAN } from "../../../src/copy";
 import type { PracticePerson } from "../../../src/team/coaching/practice-api";
 import { Task } from "../../shell/side";
@@ -48,6 +49,22 @@ export function shareMissing(plan: Draft, { state, staff }: Editor) {
     : "Include yourself to share.";
 }
 
+/** The plan with the reader in it: whoever shares their own plan skates it too.
+ * A goalie's place is never given to a skater, so it waits for its name. */
+export function withSelf(plan: Draft, { state, staff }: Editor): Draft {
+  const { participants, setup } = plan;
+  const self = state.roster.find((p) => p.id === state.self?.id);
+  if (
+    staff ||
+    !self ||
+    participants.includes(self.id) ||
+    participants.length >= setup.people ||
+    (setup.goalie && !participants.length)
+  )
+    return plan;
+  return { ...plan, participants: [...participants, self.id] };
+}
+
 export function ShareTask({
   title,
   plan,
@@ -62,17 +79,40 @@ export function ShareTask({
   editor: Editor;
   dirty: boolean;
   change: (next: Draft) => void;
-  save: () => void;
+  save: (plan: Draft) => Promise<boolean>;
   onClose: () => void;
 }) {
   const { state, staff, busy, send } = editor;
+  const body = useRef<HTMLDivElement>(null);
+  const [asked, ask] = useState(false);
+  const [saved, kept] = useState(false);
   const existing = ownShare(plan, editor);
   // What the others see is no longer what stands here.
   const changed = !!existing && !samePlan(plan, draftOf(existing));
   const current = existing && !changed;
-  const people = audience(current ? draftOf(existing) : plan, state, staff);
-  const missing = current ? undefined : shareMissing(plan, editor);
+  const shown = current ? plan : withSelf(plan, editor);
+  const people = audience(current ? draftOf(existing) : shown, state, staff);
+  const missing = current ? undefined : shareMissing(shown, editor);
   const words = missing ? "Who is skating?" : sharedWith(people, !!current);
+  // One press saves the plan, then shares it: what is shared is what is saved,
+  // so the second waits until the page has the saved plan.
+  useEffect(() => {
+    if (!saved || dirty || busy) return;
+    kept(false);
+    void send({ op: "share" });
+  }, [saved, dirty, busy, send]);
+  async function share() {
+    if (missing) {
+      ask(true);
+      const hooks = [...(body.current?.querySelectorAll("select") ?? [])];
+      (
+        hooks.find((hook) => !hook.value && !hook.disabled) ?? hooks[0]
+      )?.focus();
+      return;
+    }
+    if (dirty || shown !== plan) kept(await save(shown));
+    else void send({ op: "share" });
+  }
   return (
     <Task
       title={title}
@@ -82,28 +122,18 @@ export function ShareTask({
       unsaved={false}
       footer={
         <>
-          {!current &&
-            (dirty ? (
-              <Button
-                variant="primary"
-                size="big"
-                wide
-                disabled={busy || !canSave(plan)}
-                onClick={save}
-              >
-                Save
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="big"
-                wide
-                disabled={busy || !!missing || !canSave(plan)}
-                onClick={() => void send({ op: "share" })}
-              >
-                {SHARE_PLAN}
-              </Button>
-            ))}
+          {asked && missing && <Refusal>{missing}</Refusal>}
+          {!current && (
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              disabled={busy || saved || !canSave(plan)}
+              onClick={() => void share()}
+            >
+              {SHARE_PLAN}
+            </Button>
+          )}
           {existing && (
             <Button
               size="big"
@@ -117,29 +147,20 @@ export function ShareTask({
         </>
       }
     >
-      <div className="hone-plan__share">
+      <div className="hone-plan__share" ref={body}>
         <div aria-live="polite">
           <Poster as="h3" lines={posterLines(words)} cap={0.2} />
         </div>
-        <PlanNames draft={plan} editor={editor} change={change} />
-        {missing && (
-          <p className="hone-plan__missing">
-            <CircleAlert aria-hidden />
-            {missing}
-          </p>
-        )}
-        <ul className="hone-plan__sees">
-          <li>
-            <Eye aria-hidden />
-            Only the people named see the skaters, the drills and the timing.
-          </li>
-          {!staff && (
-            <li>
-              <Lock aria-hidden />
-              Your training log stays private.
-            </li>
-          )}
-        </ul>
+        <PlanNames
+          draft={shown}
+          editor={editor}
+          change={change}
+          own={staff ? undefined : state.self?.id}
+        />
+        <p className="hone-plan__sees">
+          <Eye aria-hidden />
+          {`${missing ? "Only the people named" : "They"} see the skaters, the drills and the timing${staff ? "" : ", not your training log"}.`}
+        </p>
       </div>
     </Task>
   );
