@@ -1,0 +1,106 @@
+/* A page or a side with one thing to say: the team's field, a line and a sweater. */
+@layer screens {
+  .rally-field {
+    --field-start: var(--layer-start, 18px);
+    --field-end: var(--layer-end, 18px);
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-inline-size: 0;
+    container-type: inline-size;
+  }
+  .rally-field__ground {
+    --rise: calc(100cqi * var(--tan, 0));
+    box-sizing: border-box;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-inline-size: 0;
+    padding: 14px var(--field-end) calc(var(--rise) + 18px) var(--field-start);
+    background: var(--paint, var(--block));
+    color: var(--paint-ink, var(--ink));
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .rally-field .ui-poster {
+    --th-day: none;
+  }
+  .rally-field .ui-sweater {
+    align-self: center;
+    inline-size: min(74cqi, 34dvh);
+    block-size: auto;
+    margin-block: auto;
+  }
+  .rally-field__stand {
+    --on: var(--accent);
+    --on-ink: var(--on-accent);
+    display: grid;
+    gap: 8px;
+    margin-block-start: 20px;
+  }
+  [data-dress]:where(:root[data-worn] *) > .rally-field__stand {
+    --on: var(--paint-on);
+    --on-ink: var(--paint-on-ink);
+  }
+
+  /* In a side it runs from under the head to both edges and down to the buttons. */
+  .layer-body:has(.rally-field) {
+    display: flex;
+    flex-direction: column;
+  }
+  .layer-body :is(.rally-subs, .gd-ask):has(> .rally-field) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .layer-body .rally-field {
+    margin: calc(var(--rise) * -1 - 15px) calc(var(--layer-end) * -1) 0
+      calc(var(--layer-start) * -1);
+  }
+  .layer-body .rally-field:last-child {
+    margin-block-end: -20px;
+  }
+  .layer-body .rally-field:not(:last-child) {
+    flex: none;
+  }
+  .layer-body .rally-field:not(:last-child) .ui-sweater {
+    inline-size: min(52cqi, 24dvh);
+  }
+  .layer-body .rally-field__ground {
+    padding-block-start: calc(var(--rise) + 22px);
+  }
+
+  .rally-field[data-page] {
+    --field-start: var(--pad, 18px);
+    --field-end: var(--pad-r, 18px);
+  }
+  .rally-field[data-page] > .rally-field__ground {
+    min-block-size: calc(100dvh - var(--nav, 0px) - var(--safe-bottom, 0px));
+    padding-block-start: calc(var(--head, 0px) + var(--safe-top, 0px) + 40px);
+  }
+  @media (max-height: 700px) {
+    .rally-field .ui-sweater {
+      inline-size: min(66cqi, 28dvh);
+    }
+  }
+  /* Beside each other where the page is wide: the words and the button, then the sweater. */
+  @container (min-width: 46rem) {
+    .rally-field[data-page] > .rally-field__ground {
+      display: grid;
+      grid-template: 1fr auto auto 1fr / 1fr 1fr;
+      column-gap: 48px;
+    }
+    .rally-field[data-page] .ui-poster {
+      grid-area: 2 / 1;
+    }
+    .rally-field[data-page] .rally-field__stand {
+      grid-area: 3 / 1;
+      max-inline-size: 420px;
+    }
+    .rally-field[data-page] .ui-sweater {
+      grid-area: 1 / 2 / -1 / 3;
+      place-self: center;
+      inline-size: min(38cqi, 72dvh);
+      margin: 0;
+    }
+  }
+}

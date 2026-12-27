@@ -299,6 +299,18 @@ export async function run(h, size) {
     // The poster's slanted letters start a hair off the title's own edge.
     const [fact, head] = [await empty.boundingBox(), await title.boundingBox()];
     assert.ok(Math.abs(fact.x - head.x) <= 4, "No subs stands under the title");
+    // One color from the head of the side to its foot.
+    const paints = await t.page.evaluate(() =>
+      [".layer-heading", ".rally-field__ground"].map(
+        (part) =>
+          getComputedStyle(
+            [...document.querySelectorAll(part)].find((it) =>
+              it.closest(".layer-body, .shell-side, .sheet"),
+            ),
+          ).backgroundColor,
+      ),
+    );
+    assert.equal(paints[0], paints[1], "the field runs from the head");
     await noOverflow(t, "empty subs");
     await shot(t, "subs-empty");
     await add.click();

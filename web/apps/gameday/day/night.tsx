@@ -181,6 +181,7 @@ export function GameNight({
             onClose={finding.close}
             guild={guild}
             team={game.teamId}
+            dress={home.team}
             gameId={game.id}
             lineupEnabled={game.lineupEnabled}
             startsAt={game.startsAt}

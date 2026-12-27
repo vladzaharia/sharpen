@@ -252,6 +252,7 @@ export function GameChanges({ props }: { props: ScreenProps }) {
             onClose={() => setAsking(false)}
             guild={guild}
             team={game.teamId}
+            dress={game.team ?? undefined}
             gameId={game.id}
             lineupEnabled={game.lineupEnabled}
             startsAt={game.startsAt}

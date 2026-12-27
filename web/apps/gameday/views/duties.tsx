@@ -70,6 +70,7 @@ import type { ViewProps } from "../gameday";
 import type { DayGame } from "../jobs";
 import roll from "../roll.css?url";
 import styles from "./duties.css?url";
+import { fieldPaint, TeamField } from "./team-field";
 
 export const title = DUTIES_HEADING;
 
@@ -129,18 +130,11 @@ export default function Duties({ team, guild }: ViewProps) {
     games.find(({ id }) => id === picked) ??
     games.find(({ startsAt }) => startsAt > now) ??
     games[0];
-  if (!game)
-    return (
-      <Page paint="steel" full>
-        <Poster lines={["No games"]} />
-        <NoCrates />
-        <GameDay team={team.id} guild={guild} />
-        <TeamSide team={team.id} guild={guild} />
-      </Page>
-    );
+  if (!game) return <Nothing line="No games" team={team} guild={guild} />;
   return (
     <Band
       key={game.id}
+      side={team}
       home={data}
       guild={guild}
       game={game}
@@ -162,7 +156,6 @@ function Page({
   paint,
   opened = PLAIN,
   waiting,
-  full,
   below,
   children,
 }: {
@@ -170,16 +163,11 @@ function Page({
   opened?: Parameters<typeof OneBlock>[0]["opened"];
   /** The field takes its own paint once the duties are known. */
   waiting?: boolean;
-  full?: boolean;
   below?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div
-      className="rally-duties"
-      data-full={full || undefined}
-      aria-busy={waiting || undefined}
-    >
+    <div className="rally-duties" aria-busy={waiting || undefined}>
       <Styles href={roll} />
       <Styles href={styles} />
       <Place id="duties" title={DUTIES_HEADING} paint={paint} bare>
@@ -234,18 +222,6 @@ function Blank({
   );
 }
 
-/** The slats of a page that has nothing to give out. */
-const NoCrates = () => (
-  <div className="rally-duties__crates" aria-hidden>
-    {["beer", "pucks", "water", "scorekeeper"].map((none) => (
-      <span className="rally-duties__crate" data-state="none" key={none}>
-        <i />
-        {dutySign(none)}
-      </span>
-    ))}
-  </div>
-);
-
 const TEAM_PAGES = [
   { view: "events", name: "Team events", Sign: PartyPopper },
   { view: "discipline", name: "Suspensions", Sign: Ban },
@@ -282,22 +258,39 @@ function TeamSide({ team, guild }: { team: string; guild: string }) {
   );
 }
 
+/** A page without a duty to give: the way back to the game, and beside it the team. */
+function Nothing({
+  line,
+  team,
+  guild,
+}: { line: string } & Pick<ViewProps, "team" | "guild">) {
+  return (
+    <div className="rally-duties">
+      <Place id="duties" title={DUTIES_HEADING} paint={fieldPaint(team)} bare>
+        <TeamField page team={team} line={line}>
+          <GameDay team={team.id} guild={guild} />
+        </TeamField>
+        <TeamSide team={team.id} guild={guild} />
+      </Place>
+    </div>
+  );
+}
+
 const GameDay = ({ team, guild }: { team: string; guild: string }) => {
   const search = useSearch({ strict: false });
   return (
-    <Foot>
-      <Link
-        className={buttonClass({ variant: "primary", size: "big", wide: true })}
-        to="/apps/gameday"
-        search={scopedSearch(search, guild, { team })}
-      >
-        Next
-      </Link>
-    </Foot>
+    <Link
+      className={buttonClass({ variant: "primary", size: "big", wide: true })}
+      to="/apps/gameday"
+      search={scopedSearch(search, guild, { team })}
+    >
+      Next
+    </Link>
   );
 };
 
 function Band({
+  side,
   home,
   guild,
   game,
@@ -308,6 +301,7 @@ function Band({
   close,
   show,
 }: {
+  side: ViewProps["team"];
   home: Home;
   guild: string;
   game: Match;
@@ -355,14 +349,7 @@ function Band({
     );
   }
   if (!duties.length)
-    return (
-      <Page paint="steel" full>
-        <Poster lines={["No duties", "on this team"]} />
-        <NoCrates />
-        <GameDay team={home.team.id} guild={guild} />
-        <TeamSide team={home.team.id} guild={guild} />
-      </Page>
-    );
+    return <Nothing line="No duties" team={side} guild={guild} />;
 
   const open = duties.filter((row) => !row.holder && !row.skipped);
   const waiting = duties.some((row) => row.pending);

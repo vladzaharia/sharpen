@@ -3,6 +3,7 @@ import {
   Check,
   MessageSquare,
   Phone,
+  Plus,
   Send,
   UserPlus,
   X,
@@ -14,7 +15,6 @@ import {
   Group,
   ListRow,
   Plate,
-  Poster,
   RowList,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
@@ -41,6 +41,7 @@ import {
   SAID_YES,
   SOMEONE_ELSE,
   SUB_ACCEPTED,
+  SUB_ADD,
   SUB_ANSWER,
   SUB_ASK_ENDED,
   SUB_NEXT,
@@ -52,6 +53,7 @@ import {
   SUB_WAITLIST,
   subFree,
 } from "../../../../src/copy";
+import { SideLink } from "../../../shell/area";
 import { Task } from "../../../shell/side";
 import { clock } from "../../../team/format";
 import { Badge, Button } from "../../../ui";
@@ -59,6 +61,7 @@ import { firstName } from "../day/words";
 import { useContact } from "../phone";
 import { askingNow, whenWords } from "../sub-parts";
 import type { AskedPerson, AskLine, Candidate } from "../sub-queue";
+import { type Dress, fieldPaint, TeamField } from "./team-field";
 
 export type AskMode = "all" | "order";
 const SOURCE = {
@@ -83,6 +86,8 @@ type Props = {
   setMode: (mode: AskMode) => void;
   guild: string;
   team: string;
+  /** The colors of the team, where they are known. */
+  dress?: Dress;
   /** Who can be asked, first to last, and who wants no requests. */
   askable: readonly Candidate[];
   off: readonly Candidate[];
@@ -122,7 +127,8 @@ export const NO_FACT = "\u00a0";
 export function AskTask(props: Props) {
   const { accepted, asking, closed, until, mode, onClose } = props;
   const shown = accepted ?? asking;
-  const { askable, off, available } = props;
+  const { askable, off, available, dress } = props;
+  const nobody = !shown && askable.length === 0;
   const frozen = props.busy || props.starting;
   const fact = closed || accepted || asking ? NO_FACT : askBy(until);
   const foot = (
@@ -158,7 +164,7 @@ export function AskTask(props: Props) {
               />
             </div>
           )}
-          {askable.length === 0 && <Poster lines={[ASK_NOBODY]} />}
+          {nobody && <TeamField team={dress} line={ASK_NOBODY} />}
           {askable.length > 0 && <Pool {...props} />}
           {!closed &&
             available.length > 0 &&
@@ -198,7 +204,7 @@ export function AskTask(props: Props) {
   return (
     <Task
       title={props.title}
-      paint="trouble"
+      paint={nobody ? fieldPaint(dress) : "trouble"}
       fact={fact}
       onClose={onClose}
       footer={foot}
@@ -445,7 +451,6 @@ function AskFoot({
 }: Props) {
   const other = someoneElse && (
     <Button
-      variant={accepted || again ? undefined : "primary"}
       size="big"
       wide
       disabled={closed || busy}
@@ -492,13 +497,25 @@ function AskFoot({
       ? ASK_CLOSED
       : ended &&
         `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]} · ${askedOf(ended.asked, ended.of, kind, position)}`;
-  if (askable.length === 0 && !closed && !starting && other)
+  if (askable.length === 0 && !starting)
     return (
       <>
         {said && <Facts items={[{ text: said }]} />}
+        <SideLink
+          className={buttonClass({
+            variant: again && !closed ? "secondary" : "primary",
+            size: "big",
+            wide: true,
+          })}
+          side="subs/add"
+          aria-haspopup="dialog"
+        >
+          <Plus aria-hidden />
+          {SUB_ADD}
+        </SideLink>
         <div className="gd-ask-two">
-          {other}
-          {again && (
+          {!closed && other}
+          {!closed && again && (
             <Button
               variant="primary"
               size="big"

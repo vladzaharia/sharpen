@@ -36,7 +36,6 @@ import { Styles } from "../../../shell/styles";
 import {
   Button,
   ConfirmDialog,
-  Empty,
   Failure,
   InFlight,
   Pending,
@@ -45,7 +44,7 @@ import {
 import { usePageDetail } from "../../../use-page-search";
 import { SHARED } from "../../page-actions";
 import { readFailure } from "../data";
-import { firstName, teamPaint } from "../day/words";
+import { firstName } from "../day/words";
 import { useOnline, type ViewProps } from "../gameday";
 import { useContact } from "../phone";
 import { PickMate } from "../pick-mate";
@@ -60,6 +59,7 @@ import {
 import { HeldNotice, UnclaimedSubs, whenWords } from "../sub-parts";
 import { type Mate, useSubGame, useSubsRead } from "../sub-queue";
 import styles from "./subs.css?url";
+import { fieldPaint, TeamField } from "./team-field";
 
 export const title = "Subs";
 
@@ -192,7 +192,7 @@ export default function Subs({
     <Task
       {...SHARED}
       title={SUBS}
-      paint={teamPaint(team.color)}
+      paint={fieldPaint(team)}
       // Beside the page both hear Escape: with something over the list it goes back to it.
       onClose={over ? toList : close}
       footer={footer}
@@ -231,7 +231,7 @@ export default function Subs({
       <p className="sr-only" aria-live="polite">
         {heard}
       </p>
-      {list.length === 0 && <Empty poster>{NO_SUBS}</Empty>}
+      {list.length === 0 && <TeamField team={team} line={NO_SUBS} />}
       {groups.map((group) => (
         <Order
           key={group.position}
