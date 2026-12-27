@@ -10,7 +10,8 @@
     font-size: var(--t-body);
     font-weight: 700;
   }
-  @media (max-width: 767px) {
+  /* By the width of the page itself: a side beside it leaves it as narrow as a phone. */
+  @container (width < 48rem) {
     .rally-roster .parts-season-switch__row > .rally-roster__counts {
       flex-basis: 100%;
       order: 3;
@@ -26,6 +27,12 @@
     }
     .rally-roster:has(.rally-roster__without) .stride-season__hero {
       --without: 44px;
+    }
+  }
+  /* On one line, the way to add a player hangs clear of the ice below it. */
+  @container (width >= 48rem) {
+    .rally-roster .stride-season__hero {
+      --clear: 24px;
     }
   }
   /* The goals say their numbers here too: each puck with what it is held against. */
@@ -130,7 +137,9 @@
     border-radius: 9px 9px 0 0;
   }
   .rally-roster__mark {
+    font-size: max(0.6875rem, min(var(--t-small), calc(92cqi / var(--n) / 5)));
     font-weight: 800;
+    white-space: nowrap;
   }
   /* In the line's own left edge, as the appeal's day on Suspensions. */
   .rally-roster__tag {
@@ -168,7 +177,8 @@
       var(--bar) +
       var(--asked, 0px) +
       var(--counts, 0px) +
-      var(--without, 0px)
+      var(--without, 0px) +
+      var(--clear, 0px)
     );
   }
   /* Who cannot be reached: a press leaves only them on the rail. */
@@ -346,12 +356,41 @@
   .rally-roster.rally-player.stride-season {
     margin: 0;
 
+    /* The field runs from under the head to both edges of the side. */
     .stride-season__hero {
+      --pad: var(--layer-start, 18px);
+      --pad-r: var(--layer-end, 18px);
       min-block-size: 0;
-      padding-block-start: 0;
+      margin-inline: calc(var(--layer-start, 0px) * -1)
+        calc(var(--layer-end, 0px) * -1);
+      margin-block-start: calc(var(--rise) * -1 - 18px);
+      padding-block-start: var(--rise);
+    }
+    /* The season and what keeps them off the ice stand under the field. */
+    &:has(> .rally-roster__season) {
+      display: flex;
+      flex-direction: column;
+    }
+    > .rally-roster__season {
+      order: 1;
+      margin-block: 16px 0;
+    }
+    > .stride-season__hero ~ * {
+      order: 2;
     }
     .stride-season__rest {
       padding: 20px 0 0;
+    }
+    /* The side's head has the name already, and the sweater the number. */
+    .ui-sweater__text[y="64"],
+    .stride-season__card-side:not(:has(.stride-season__card-sums))
+      .stride-season__card-figure
+      > b {
+      display: none;
+    }
+    /* The team stands on the page beside or under the side. */
+    .stride-person__crew {
+      display: none;
     }
     /* The side is narrow: the number and the sweater each keep their own half. */
     .stride-season__card-art {

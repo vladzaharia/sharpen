@@ -132,14 +132,10 @@ export async function run(h, size) {
   await named("Lee").waitFor();
   assert.equal(await rows.count(), full.length, "reload lost the list");
   assert.ok(await lee.getAttribute("aria-current"));
-  // A teammate takes the card's place, and one Close ends at the list.
-  await t.page
-    .locator(".stride-person__crew")
-    .getByRole("link", { name: "Jo" })
-    .click();
-  await named("Jo").waitFor();
+  // The team stands once, on the page; Close leads back to it.
+  assert.ok(!(await t.page.locator(".stride-person__crew").isVisible()));
   await t.page.getByRole("button", { name: "Close", exact: true }).click();
-  await named("Jo").waitFor({ state: "detached" });
+  await named("Lee").waitFor({ state: "detached" });
   assert.equal(await scroll(), kept, "closing moved the list");
   assert.equal(new URL(t.page.url()).searchParams.get("side"), null);
 
