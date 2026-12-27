@@ -106,10 +106,6 @@
     gap: 16px 10px;
     align-items: start;
   }
-  /* A date with its time needs a row to itself on a phone. */
-  .grind-plan__fold .grind-plan__two {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  }
   .grind-plan__post {
     display: flex;
     flex-wrap: wrap;
@@ -210,6 +206,9 @@
   }
   .grind-plan__fold > div {
     padding-block-start: 8px;
+  }
+  .grind-plan__fold > div ~ div {
+    padding-block-start: 16px;
   }
 
   /* The weeks */

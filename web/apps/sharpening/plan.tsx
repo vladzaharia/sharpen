@@ -359,6 +359,9 @@ function PlanForm({
   const errors = Object.values(shown);
   const busy = write.isPending;
   const booking = Boolean(input.priorityRoleId || input.publicAt);
+  const [publicDate = "", publicTime = ""] = input.publicAt.split("T");
+  const opens = (date: string, time: string) =>
+    update({ publicAt: date || time ? `${date}T${time}` : "" });
   const [priority, setPriority] = useState(booking);
 
   // A refused press goes to the first field that has to be put right.
@@ -680,29 +683,26 @@ function PlanForm({
                   <ChevronRight size={20} aria-hidden />
                   Priority booking
                 </summary>
+                <RoleField
+                  value={input.priorityRoleId}
+                  roles={roles}
+                  onChange={(priorityRoleId) => update({ priorityRoleId })}
+                  error={problem("priorityRoleId")}
+                  disabled={busy}
+                />
+                {/* A date and a time as above: empty ones look empty. */}
                 <div className="grind-plan__two">
-                  <RoleField
-                    value={input.priorityRoleId}
-                    roles={roles}
-                    onChange={(priorityRoleId) => update({ priorityRoleId })}
-                    error={problem("priorityRoleId")}
+                  <WhenFields
+                    labels={["Opens to everyone", "At"]}
+                    names={["publicDate", "publicTime"]}
+                    date={publicDate}
+                    time={publicTime}
+                    zone={zone}
+                    onDate={(date) => opens(date, publicTime)}
+                    onTime={(time) => opens(publicDate, time)}
+                    errors={{ date: problem("publicAt") }}
                     disabled={busy}
                   />
-                  <Field
-                    label="Opens to everyone"
-                    suffix={fieldZone(zone, input.publicAt.slice(0, 10))}
-                    error={problem("publicAt")}
-                  >
-                    <input
-                      type="datetime-local"
-                      name="publicAt"
-                      value={input.publicAt}
-                      onChange={(event) =>
-                        update({ publicAt: event.currentTarget.value })
-                      }
-                      disabled={busy}
-                    />
-                  </Field>
                 </div>
               </details>
             </div>

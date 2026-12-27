@@ -1084,8 +1084,9 @@ try {
       .getByRole("radio", { name: `@${fixture.roles[0].name}` })
       .check();
     await books.getByRole("button", { name: "Done", exact: true }).click();
-    await form.locator('[name="publicAt"]').fill("2030-02-01T09:00");
-    await form.locator('[name="publicAt"]').blur();
+    await form.locator('[name="publicDate"]').fill("2030-02-01");
+    await form.locator('[name="publicTime"]').fill("09:00");
+    await form.locator('[name="publicTime"]').blur();
     await screenshot("schedule");
     const scheduled = await written(() =>
       form.getByRole("button", { name: "Schedule", exact: true }).click(),
