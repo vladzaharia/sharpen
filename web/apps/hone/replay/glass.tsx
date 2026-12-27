@@ -173,7 +173,7 @@ export function Stage({
           type="button"
           className="hone-room__pane"
           aria-label={state.playing ? "Pause the picture" : "Play the picture"}
-          aria-keyshortcuts="Space K J L , . PageUp PageDown A S T P H F + - 0 1 2 3 4 5 6"
+          aria-keyshortcuts="Space K J L , . PageUp PageDown A S T P R H F + - 0 1 2 3 4 5 6"
           onClick={desk.toggle}
         />
         {!!desk.session && <Score desk={desk} />}

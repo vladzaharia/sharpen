@@ -15,10 +15,7 @@ export function Knobs({ desk }: { desk: Desk }) {
           label="Speed"
           options={speedNames}
           value={desk.rate}
-          onChange={(rate) => {
-            desk.speed(rate);
-            desk.deck.current?.speed(Number(rate));
-          }}
+          onChange={desk.speed}
         />
         <div className="hone-knobs__nudge">
           <b>Step</b>

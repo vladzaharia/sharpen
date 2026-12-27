@@ -640,6 +640,7 @@ export function Room({
               people && !!place && !place.gone && (() => tap(place)),
             ]),
           ),
+          r: desk.playAgain,
           t: pictures.trails?.mine && (() => pictures.trails?.turn("me")),
           h: played && !desk.clip && turnShifts,
           p: pictures.trails && (() => pictures.trails?.turn("puck")),
@@ -955,6 +956,9 @@ export function Room({
         <p className="sr-only" role="status">
           {reelSaid(reel)}
         </p>
+        <p className="sr-only" role="status">
+          {desk.again && "Again at half speed"}
+        </p>
         {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
         <div
           className="hone-keys__console"
@@ -985,6 +989,7 @@ export function Room({
             {pictures.switch}
           </PictureRow>
           <FilmStrip
+            again={desk.again}
             range={range}
             now={now}
             id={desk.id}

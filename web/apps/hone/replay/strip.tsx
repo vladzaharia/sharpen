@@ -73,9 +73,12 @@ export function FilmStrip({
   hold,
   disabled,
   clip,
+  again,
 }: {
   range: Window;
   now: number;
+  /** What is played once more, slowly. */
+  again?: Window;
   /** The recording, and what is known to have happened in it. */
   id: string;
   log: Pick<Log, "entries" | "shifts">;
@@ -231,6 +234,15 @@ export function FilmStrip({
               {net}
             </i>
           ))}
+        {again && (
+          <i
+            className="hone-keys__tape-again"
+            style={{
+              left: `${part(again.start) * 100}%`,
+              width: `${((again.end - again.start) / span) * 100}%`,
+            }}
+          />
+        )}
         <i className="hone-keys__tape-at" />
       </div>
       {drag.at !== undefined && (

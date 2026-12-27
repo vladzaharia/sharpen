@@ -18,6 +18,7 @@ import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
 import type { ReplayReturn } from "../data";
 import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
+import { againFrom, againSpeed, isAgain } from "./again";
 import { sameExposure } from "./clock";
 import { Deck, type DeckState, rejoin } from "./deck";
 import { nextMoment, readFilter, reviewEvents } from "./event-filter";
@@ -584,6 +585,10 @@ export function useDesk({
     mapSeek.current = undefined;
     land(key);
   }, [points, shirt]);
+  /** The last seconds once more, slowly. It ends by itself. */
+  const [asked, repeat] = useState<Window>();
+  const repeated = asked && isAgain(asked, state) ? asked : undefined;
+  const pace = repeated ? againSpeed : Number(rate);
   const failed = useEffectEvent(unavailable);
   // Film lost to the signal leaves the page standing, and returns with it.
   const [lost, setLost] = useState(false);
@@ -648,7 +653,7 @@ export function useDesk({
     const from = held.current?.lost;
     const then = held.current?.range;
     held.current = undefined;
-    d.speed(Number(rate));
+    d.speed(pace);
     if (from) d.cue(range?.start ?? 0, range?.end, rejoin(from, then, range));
     else if (clip) d.cue(clip.start, clip.end);
     else if (resume)
@@ -683,6 +688,10 @@ export function useDesk({
     passed,
     again,
   ]);
+  useLayoutEffect(() => deck.current?.speed(pace), [pace]);
+  useLayoutEffect(() => {
+    if (!repeated) repeat(undefined);
+  }, [repeated]);
   useLayoutEffect(() => {
     if (active && !moment) {
       deck.current?.pause();
@@ -980,6 +989,19 @@ export function useDesk({
       d?.seek(seekable(windows, state.seconds));
     }
   }
+  const nextAgain = repeated ?? againFrom(state.seconds, first);
+  function playAgain() {
+    const d = deck.current;
+    if (!d || !nextAgain) return;
+    if (reel?.over) roll({ ...reel, over: undefined });
+    mark(undefined);
+    mapSeek.current = undefined;
+    target.current = undefined;
+    unfreeze();
+    repeat(nextAgain);
+    d.seek(seekable(spans, nextAgain.start, true));
+    d.play();
+  }
   function toggle() {
     if (reel?.over) return hopShift(0, true);
     mapSeek.current = undefined;
@@ -1093,7 +1115,7 @@ export function useDesk({
     id,
     netId,
     state,
-    Number(rate),
+    pace,
     spans,
     (t) => go(t, true),
     bookmark?.angle === "pano" ? "rink" : bookmark?.angle,
@@ -1168,6 +1190,8 @@ export function useDesk({
     setQueue,
     running,
     reel,
+    again: repeated,
+    playAgain: nextAgain && playAgain,
     playShifts,
     leaveShifts,
     hopShift,

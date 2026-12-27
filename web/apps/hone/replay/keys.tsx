@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
+import { againLeft, againSpeed } from "./again";
 import { controlLabels } from "./game-log";
 import { replayClock } from "./timeline";
 import { type TrailsChoice, TrailsKey } from "./trails-key";
@@ -52,7 +53,8 @@ export function Keys({
   /** Only where there is a record of the game. */
   trails?: TrailsChoice;
 }) {
-  const { state, first, last, go, rate } = desk;
+  const { state, first, last, go, rate, again, playAgain } = desk;
+  const pace = again ? `${againSpeed}` : rate;
   return (
     <div className="hone-keys">
       <button
@@ -84,8 +86,25 @@ export function Keys({
           <span className="sr-only">of </span>
           {replayClock(desk.index.seconds)}
         </small>
+        {pace !== "1" && (
+          <small className="hone-keys__pace">{speedName(pace)}</small>
+        )}
       </p>
       <span className="hone-keys__room" />
+      <button
+        type="button"
+        className="hone-keys__again"
+        data-running={!!again || undefined}
+        title="Last 5 seconds at half speed"
+        disabled={!playAgain}
+        onClick={playAgain}
+        style={
+          again &&
+          ({ "--left": againLeft(again, state.seconds) } as React.CSSProperties)
+        }
+      >
+        Again
+      </button>
       {trails && (
         <TrailsKey
           trails={trails}
@@ -103,7 +122,7 @@ export function Keys({
         title="Settings"
         onClick={() => set(open === "settings" ? undefined : "settings")}
       >
-        {rate === "1" ? <SlidersHorizontal aria-hidden /> : speedName(rate)}
+        <SlidersHorizontal aria-hidden />
       </button>
     </div>
   );
