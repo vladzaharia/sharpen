@@ -13,7 +13,7 @@ import time
 from array import array
 from bisect import bisect_left, bisect_right
 from collections import deque
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -291,11 +291,7 @@ def probe(
         if nominal != "0/0" and fps <= Fraction(nominal) <= 120:
             fps = float(Fraction(nominal))
         if not (
-            min(w, h) >= 32
-            and 0 < fps <= 120
-            and tb > 0
-            and duration > 0
-            and math.isfinite(start)
+            min(w, h) >= 32 and 0 < fps <= 120 and tb > 0 and duration > 0 and math.isfinite(start)
         ):
             raise VisionError("invalid_video", index)
         for side in stream.get("side_data_list", []):
@@ -527,8 +523,15 @@ class _EndFrames:
         scan.finish()
 
 
+# A place in memory for a picture of this shape. None: it gets one of its own.
+Room = Callable[[tuple[int, ...]], Image | None]
+
+
 def _frames(
-    proc: subprocess.Popen[bytes], src: Source, end_fd: int | None = None
+    proc: subprocess.Popen[bytes],
+    src: Source,
+    end_fd: int | None = None,
+    room: Room | None = None,
 ) -> Iterator[tuple[int, Image]]:
     # Drain each pipe. Pair pixels only with their own checked clock.
     assert proc.stdout and proc.stderr
@@ -579,7 +582,11 @@ def _frames(
                     frame = np.frombuffer(pixels, dtype=np.uint8, count=size)
                     pixels = pixels[size:]
                     if planar:
-                        image = cv.cvtColor(frame.reshape(h * 3 // 2, w), cv.COLOR_YUV2BGR_I420)
+                        image = cv.cvtColor(
+                            frame.reshape(h * 3 // 2, w),
+                            cv.COLOR_YUV2BGR_I420,
+                            room((h, w, 3)) if room else None,
+                        )
                     else:
                         image = frame.reshape(h, w, 3)
                     del frame
@@ -601,7 +608,7 @@ def _frames(
         raise VisionError("decode_failed", src.index)
 
 
-def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
+def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image], None, None]:
     # Select the first actual frame in each 200 ms bin, even on a variable-rate
     # recording. An fps conversion would duplicate frames and manufacture evidence.
     # A search that may slow down takes the first frame of each rate's bins.
@@ -699,7 +706,7 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
             if src.end_scan:
                 write.close()
             try:
-                yield from _frames(proc, src, end_fd)
+                yield from _frames(proc, src, end_fd, room)
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -822,9 +829,7 @@ def _extract(
     raw = folder / "detail.yuv"
     try:
         _render(src, folder, start_pts, end_pts, pts, raw, strip)
-        return closeups.stills(
-            raw, src.panorama.size, (src.width, src.height), pts, layout
-        )
+        return closeups.stills(raw, src.panorama.size, (src.width, src.height), pts, layout)
     except (cv.error, OSError, ValueError):
         raise VisionError("render_failed", src.index) from None
     finally:
