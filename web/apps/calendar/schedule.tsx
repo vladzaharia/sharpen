@@ -11,6 +11,7 @@ import { intoView } from "../../../packages/ui/src/in-view";
 import { Slab } from "../../../packages/ui/src/slab";
 import { dayOfDate } from "../../../src/core/game-clock";
 import type { Search } from "../../router";
+import { useFrame } from "../../shell/frame";
 import { SideInSheet, SideUnder, Touches } from "../../shell/side";
 import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
@@ -259,6 +260,7 @@ export function Calendar({
   useBoardFold(position.ref, open, `${week} ${only} ${pending}`);
   // Narrower than this, the month would squeeze the days: its button opens it.
   const monthBeside = useMedia("(min-width: 80em)");
+  const { pane } = useFrame();
   // What the opened row touches stands under the month, which stays.
   const [under, setUnder] = useState<HTMLElement | null>(null);
   const openedDay = visible.find(({ item }) => item.key === open)?.day;
@@ -331,6 +333,9 @@ export function Calendar({
           <div className="calendar-schedule__top">
             <CalendarHead
               range={range}
+              byDay={byDay}
+              every={!!finds}
+              beside={(monthBeside || !!beside) && !!pane}
               choose={(next) => choose(next)}
               show={(next) => choose(day, next)}
               filters={
@@ -504,6 +509,7 @@ export function Calendar({
                 filters={filters}
                 items={choices.items}
                 opened={openedDay}
+                every={!!finds}
                 under={setUnder}
                 choose={(next) => choose(next)}
                 openItem={(item, on) => {

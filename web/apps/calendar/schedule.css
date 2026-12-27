@@ -75,16 +75,14 @@
     color: inherit;
     text-align: start;
     cursor: pointer;
-    font: 850 var(--t-title) / 1.02 var(--heading);
+    /* One size for every name that may stand here, so turning never shrinks it. */
+    font: 850 min(var(--t-title), 7cqi) / 1.02 var(--heading);
     font-stretch: 74%;
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
-  .calendar-schedule__head-name[data-long] {
-    font-size: var(--t-name);
-    /* A range with both years breaks in two before it runs under Today. */
-    white-space: normal;
-    text-wrap: balance;
+  .calendar-schedule__head-name:is(h2) {
+    cursor: default;
   }
   .calendar-schedule__head-days > button:not(.calendar-schedule__head-name) {
     flex: none;
@@ -729,6 +727,17 @@
     inline-size: 24px;
     block-size: 24px;
   }
+  .calendar-schedule__month-count {
+    position: absolute;
+    inset: auto auto 7px 7px;
+    font: 750 var(--t-small) / 1 var(--body);
+    font-stretch: 100%;
+    letter-spacing: 0;
+  }
+  .calendar-schedule__month-turn {
+    display: flex;
+    margin-block: -6px;
+  }
   .calendar-schedule__month-more {
     position: absolute;
     inset: auto auto 9px 8px;
@@ -751,10 +760,6 @@
     align-content: center;
     justify-items: center;
     font-size: 1.25rem;
-  }
-  .calendar-schedule__month[data-small]
-    :is(.calendar-schedule__month-sign, .calendar-schedule__month-more) {
-    display: none;
   }
 
   /* An open day */
@@ -881,10 +886,6 @@
       .calendar-schedule__month-sign > svg:not(.crest) {
         inline-size: 28px;
         block-size: 28px;
-      }
-      .calendar-schedule__month-more > i {
-        inline-size: 18px;
-        block-size: 7px;
       }
     }
   }
