@@ -55,10 +55,20 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
     height: 52px;
     padding: 0 var(--edge);
   }
+  .hone-ice-row__who > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
   .hone-ice-row__who {
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -177,6 +187,11 @@
     }
   }
   @container (min-width: 660px) {
+    /* The six keep their width whoever stands beside them. */
+    .hone-ice-row,
+    .hone-ice-row__team[data-over] {
+      --six: clamp(300px, 100cqi - 380px, 420px);
+    }
     .hone-ice-row {
       display: flex;
       align-items: center;
@@ -184,16 +199,18 @@
       padding-inline: var(--edge);
     }
     .hone-ice-row__six {
-      flex: 0 1 420px;
+      flex: none;
+      width: var(--six);
       padding-inline: 0;
     }
     .hone-ice-row__line {
       flex: 1;
+      min-width: 0;
       height: 50px;
       padding: 0;
     }
     .hone-ice-row__team[data-over] {
-      left: calc(var(--edge) + 420px);
+      left: calc(var(--edge) + var(--six) + 20px);
       bottom: calc(62px + var(--rows));
     }
   }
