@@ -17,6 +17,7 @@ import {
   type GameRecord,
   openRecord,
 } from "../../../../../src/team/coaching/record/judge";
+import type { ReplayView } from "../../../../../src/team/coaching/replay-format";
 import { ApiError } from "../../../../client";
 import { type Asset, ReadContext, type ReadReplay } from "../context";
 import { layers } from "./layers";
@@ -344,7 +345,13 @@ const nothing = (): Look => ({
 });
 
 /** The record of replay `id` around film time `now`, in seconds. */
-export function useRecord(id: string, now: number, playing = false) {
+export function useRecord(
+  id: string,
+  now: number,
+  playing = false,
+  /** The film's span, where its index names one. */
+  span?: ReplayView,
+) {
   const read = useContext(ReadContext);
   const [game, setGame] = useState<{ id: string; game: Game }>();
   const [loaded, setLoaded] = useState<{
@@ -473,8 +480,9 @@ export function useRecord(id: string, now: number, playing = false) {
         twice: mine.twice,
         cuts: mine.cuts,
         shifts: mine.shifts,
+        view: span,
       }),
-    [mine, ready],
+    [mine, ready, span],
   );
   return {
     /** What the player draws from: trail, on, myShifts, held and puck. */

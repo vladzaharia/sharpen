@@ -3,6 +3,7 @@ import {
   type Head,
   sentHead,
 } from "../../../../../src/team/coaching/record/form";
+import type { ReplayView } from "../../../../../src/team/coaching/replay-format";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { ApiError } from "../../../../client";
 import {
@@ -13,6 +14,7 @@ import {
   open,
   useRecord,
 } from "./load";
+import { onFilm } from "./puck";
 import { trail } from "./seen";
 
 // No DOM here: just enough of React's hooks to run `useRecord`.
@@ -379,9 +381,9 @@ describe("a minute that fails", () => {
       waits.push({ run: () => run(...args), wait });
       return 0;
     }) as typeof setTimeout);
-    const render = (at: number, id = "r") => {
+    const render = (at: number, id = "r", span?: ReplayView) => {
       hooks.next = 0;
-      return useRecord(id, at);
+      return useRecord(id, at, false, span);
     };
     return { render, waits, state, asked: made.asked };
   }
@@ -417,6 +419,22 @@ describe("a minute that fails", () => {
     expect(drawn?.myShifts().length).toBeGreaterThan(0);
     expect(drawn?.on(10).map((p) => p.number)).toContain(18);
     expect(asked.filter((name) => name === "shifts0")).toHaveLength(1);
+  });
+
+  it("lays its places on a film of another span", async () => {
+    const { render } = mount("", () => new Response());
+    const span: ReplayView = [180, 45];
+    await vi.waitFor(() => expect(render(0, "r", span).layers).toBeDefined());
+    const { layers, head } = render(0, "r", span);
+    const [shift] = layers?.myShifts() ?? [];
+    if (!head || !shift) throw new Error("no shift");
+    const points =
+      layers?.trail({ shift: shift.shift }, shift.from, shift.to) ?? [];
+    expect(points.some((point) => point.film)).toBe(true);
+    for (const { ice, film } of points) {
+      const mark = ice && onFilm(head, ice, span);
+      expect(film).toEqual(mark ? [mark.x, mark.y] : null);
+    }
   });
 
   it("leaves my shifts empty when they are refused, and keeps the page", async () => {

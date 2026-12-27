@@ -13,6 +13,7 @@ import { AngleContext, ReadContext } from "../replay/context";
 import { Deck } from "../replay/deck";
 import { NetMovie } from "../replay/net-view";
 import type { NetCut } from "../replay/paired";
+import { lensOf } from "../replay/picture";
 import { ReplaySurface } from "../replay/surface";
 import { ranges, seekable, validIndex } from "../replay/timeline";
 import { type Playhead, troubleOf, useFilmValue } from "./playhead";
@@ -174,7 +175,7 @@ export default function FilmPicture({
         <ReplaySurface
           {...view}
           ref={image}
-          lens={opened?.index.lens}
+          lens={opened && lensOf(opened.index)}
           className="hone-reel__film"
         />
       </div>

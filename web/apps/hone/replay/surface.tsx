@@ -10,7 +10,6 @@ import {
 import { IconButton } from "../../../../packages/ui/src";
 import type { XY } from "../../../../src/team/coaching/record/form";
 import type {
-  ReplayLens,
   ReplaySpot,
   ReplayTick,
 } from "../../../../src/team/coaching/replay-format";
@@ -54,12 +53,14 @@ import {
   camera,
   drawPerspective,
   focusCamera,
+  type Lens,
   type Mark,
   onPano,
   type Point,
   type Pose,
   videoMesh,
 } from "./lens";
+import { share, stretchOf } from "./picture";
 import { measuredPuck } from "./puck-layer";
 import { type OpeningPath, routeTarget } from "./route-open";
 import { onlyPrint, paintShirt } from "./shirts";
@@ -108,7 +109,7 @@ export type ReplayFocus = {
   framing?: "net" | "jersey";
 };
 type Settings = {
-  lens?: ReplayLens;
+  lens?: Lens;
   pano?: boolean;
   overlay?: boolean;
   opening?: OpeningPath;
@@ -162,9 +163,13 @@ function observationStep(
 export function replayFrameAllowed(
   video: HTMLVideoElement,
   seconds: number,
-  lens: ReplayLens | undefined,
+  lens: Lens | undefined,
   tick: ReplayTick | null,
 ) {
+  // A half turn by a quarter is a 2:1 picture. A film that names its own span
+  // has whatever shape it has: its pixels need not be square in degrees.
+  const shaped =
+    (lens?.length ?? 0) > 3 || video.videoWidth === video.videoHeight * 2;
   return (
     Number.isFinite(seconds) &&
     seconds >= 0 &&
@@ -175,7 +180,7 @@ export function replayFrameAllowed(
     video.src === video.currentSrc &&
     video.videoWidth > 0 &&
     video.videoHeight > 0 &&
-    (!lens || (!!tick && video.videoWidth === video.videoHeight * 2))
+    (!lens || (!!tick && shaped))
   );
 }
 
@@ -183,9 +188,7 @@ export function replayFrameAllowed(
 // Only mark a measured contact. Never extrapolate between ticks or show IDs.
 function project({ x, y }: Mark, view: Camera | null): Point | null {
   if (!onPano({ x, y })) return null;
-  const p: Point | null = view
-    ? view.project(x, y)
-    : [(x + 0.5) / 3840, (y + 0.5) / 1920];
+  const p: Point | null = view ? view.project(x, y) : share(x, y);
   return p?.every((n) => n >= 0 && n <= 1) ? p : null;
 }
 
@@ -418,7 +421,12 @@ function observations(
     const wide = width / density;
     paintPuckMark(
       ctx,
-      { at: [dot.at[0] * width, dot.at[1] * height], solid: dot.solid },
+      {
+        // In the letterbox of the whole panorama the picture starts inside
+        // the canvas.
+        at: [left + dot.at[0] * width, top + dot.at[1] * height],
+        solid: dot.solid,
+      },
       Math.min(9, Math.max(6, wide * 0.012)) * density,
       density,
     );
@@ -444,7 +452,7 @@ type Frame = {
 
 function available(
   { video, seconds, tick, source, plain }: Frame,
-  lens?: ReplayLens,
+  lens?: Lens,
 ) {
   return (
     video.currentSrc === source &&
@@ -682,7 +690,8 @@ export function mountSurface(
     const chased = settings.chase && !marks.length ? current.chased : undefined;
     if (!following && !pending) {
       const here = view && chased && settings.chase?.at(seconds);
-      const spot = here && nearest(tick?.[4] ?? [], here);
+      const spot =
+        here && nearest(tick?.[4] ?? [], here, stretchOf(view?.lens));
       tell(spot ? { spot } : undefined);
     }
     if (chased && view && !manual && !following && !pending) view = chased.view;
@@ -758,7 +767,7 @@ export function mountSurface(
       if (!mark) return null;
       const p: Point | null = view
         ? view.project(mark.x, mark.y)
-        : [(mark.x + 0.5) / 3840, (mark.y + 0.5) / 1920];
+        : share(mark.x, mark.y);
       return p && [p[0] * width, p[1] * height];
     };
     const lines =
@@ -1435,7 +1444,7 @@ export function mountSurface(
       const dyed = next.kits !== settings.kits;
       const newLens =
         settings.lens?.some((v, i) => v !== next.lens?.[i]) ||
-        !!next.lens !== !!settings.lens;
+        settings.lens?.length !== next.lens?.length;
       if (changed || selectionChanged || newLens) withdrawNumbers();
       if (current && (changed || newLens || !next.opening)) opening = false;
       settings = next;

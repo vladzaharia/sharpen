@@ -2,8 +2,11 @@
 // video/vision/record/form.py holds the same types, limits and checks. A change
 // goes into both, and into the made-up record both are tested on.
 import { BODIES, bodyFits, bodyMoments, maxBodyMoments } from "./body";
-import { READ_PARTS, type Versions } from "./versions";
 
+export const READ_PARTS = ["places", "puck", "answers", "skeletons"] as const;
+export type ReadPart = (typeof READ_PARTS)[number];
+/** The numbers of a film's reading, a part each. An old record carries none: 0. */
+export type Versions = Record<ReadPart, number>;
 export type Side = "a" | "b" | null;
 /** other: a coach on the ice. */
 export type Kind = "skater" | "goalie" | "official" | "other" | "unknown";

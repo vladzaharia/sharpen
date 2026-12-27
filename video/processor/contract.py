@@ -92,8 +92,14 @@ def _number(value: object, most: float) -> bool:
 
 
 def bodies_order(data: Record) -> Order:
-    require(data.keys() - {"lens"} == {"head", "pieces", "closed"})
+    require(data.keys() - {"lens", "view"} == {"head", "pieces", "closed"})
     pieces, closed = data["pieces"], data["closed"]
+    # The degrees a lensed picture spans where not 180 by 90. Its people are cut by the
+    # map's boxes, which are on the canvas: nothing here turns a pixel into an angle.
+    if "view" in data:
+        view = data["view"]
+        require("lens" in data and isinstance(view, list) and len(view) == 2)
+        require(all(_number(v, m) and v > 0 for v, m in zip(view, (180, 90), strict=True)))
     try:
         head = check_head(data["head"])
     except ValueError:

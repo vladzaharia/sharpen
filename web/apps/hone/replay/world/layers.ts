@@ -12,6 +12,7 @@ import {
   type XY,
 } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
+import type { ReplayView } from "../../../../../src/team/coaching/replay-format";
 import type { Minutes } from "./load";
 import { onFilm } from "./puck";
 
@@ -83,6 +84,7 @@ export function layers({
   twice = [],
   cuts = [],
   shifts,
+  view,
 }: {
   record: Pick<GameRecord, "show" | "movement" | "puck">;
   head: SentHead;
@@ -97,6 +99,8 @@ export function layers({
   cuts?: [path: number, moment: number][];
   /** The shifts the route gives this viewer, for staff the team's; none where they were not read. */
   shifts: Shift[];
+  /** The film's span, where its index names one. */
+  view?: ReplayView;
 }) {
   const own = new Set(mine);
   const two = new Set(twice.map(([color, number]) => `${color} ${number}`));
@@ -145,7 +149,7 @@ export function layers({
     ice: XY,
     speed: number | null = null,
   ): Point => {
-    const mark = onFilm(head, ice);
+    const mark = onFilm(head, ice, view);
     return { at, as, ice, film: mark && [mark.x, mark.y], speed };
   };
 

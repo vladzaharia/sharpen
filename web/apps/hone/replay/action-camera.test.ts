@@ -6,7 +6,7 @@ import type {
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
 import { type PlayCamera, playCamera } from "./action-camera";
 import type { CameraSample, Preview } from "./deck";
-import { type Camera, camera, focusCamera } from "./lens";
+import { type Camera, camera, focusCamera, type Lens } from "./lens";
 
 function wide(field = 72, yaw = -48) {
   const shot = camera([0, 19, 0.5], [yaw, 12, field]);
@@ -277,4 +277,32 @@ describe("Auto follows the play", () => {
         whole?.project(p.x, p.y)?.every((n) => n >= 0.075 && n <= 0.925),
       ).toBe(true);
   });
+});
+
+it("keeps the record's puck in the shot on a 4:1 film", () => {
+  const film: Lens = [-1.099375, 19.887729, 0.726473, 180, 45];
+  const lost: string[] = [];
+  for (const yaw of [-30, -15, 0, 15, 30]) {
+    const base = camera(film, [yaw, 16, 46]);
+    if (!base) throw Error("Uncovered view");
+    for (let lon = -60; lon <= 60; lon += 10)
+      for (const y of [700, 959.5, 1200]) {
+        const own = { x: (0.5 + lon / 180) * 3840 - 0.5, y };
+        let shot: PlayCamera | undefined;
+        for (let i = 0; i <= 40; i++)
+          shot = playCamera(
+            base,
+            [...base.pose, 100, null],
+            i / 5,
+            undefined,
+            shot,
+            undefined,
+            undefined,
+            own,
+          );
+        const p = shot?.view.project(own.x, own.y);
+        if (!p?.every((n) => n >= 0 && n <= 1)) lost.push(`${yaw} ${lon} ${y}`);
+      }
+  }
+  expect(lost).toEqual([]);
 });

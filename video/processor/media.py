@@ -1028,11 +1028,11 @@ def _download(
     return files
 
 
-def _lens(source: Source, pano: bool) -> bool | None:
+def _lens(source: Source, pano: bool) -> tuple[int, int] | None:
     """Which picture of the whole rink a film shows. A panorama must show one."""
     shape = source.panorama if pano else None
     require(not pano or shape, "invalid_video")
-    return shape.projected if shape else None
+    return shape.span if shape else None
 
 
 class Halves:
@@ -1052,7 +1052,7 @@ class Halves:
         self.fetching = False
         self._blocks: list[Record] = []
         self._listed: list[int] = []
-        self._shown: bool | None = None  # The lens of all of them.
+        self._shown: tuple[int, int] | None = None  # The lens of all of them.
         self._threads: list[Thread] = []
         self._error: BaseException | None = None
         self._unwanted = Event()

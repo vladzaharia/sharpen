@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Collection
 from pathlib import Path
 
 from reviewer.contract import Record
@@ -12,13 +13,16 @@ from vision.pucks import Pucks
 from vision.record.build import Reads
 from vision.rinkmap import Rink
 from vision.selection import SCOUT_CONTEXT_SECONDS
+from vision.shape import FULL
 
 from .director import Cloth, Heard, Hints, Observation, direct_replay
 from .media import Halves, RecordingGate
 from .replay import build_replay, grow_replay
 
 
-def cameras(job: Record, inputs: list[Record]) -> tuple[set[int], set[int]]:
+def cameras(
+    job: Record, inputs: list[Record], spans: dict[int, tuple[int, int]] | None = None
+) -> tuple[set[int], set[int]]:
     """Inputs that show the whole rink, and those of them the replay lens fits."""
     # A 2:1 frame alone does not prove a particular projection. A goalie
     # camera or a cropped upload must never inherit another feed's lens.
@@ -26,6 +30,7 @@ def cameras(job: Record, inputs: list[Record]) -> tuple[set[int], set[int]]:
     first = len(job["feeds"])
     provider = (job.get("recording") or {}).get("view") == "pano"
     whole, lens = set(), set()
+    named = None  # The span the index names.
     for i, raw in enumerate(inputs):
         ordered = i >= first and provider
         if raw["angle"] != "rink" or not (
@@ -35,8 +40,12 @@ def cameras(job: Record, inputs: list[Record]) -> tuple[set[int], set[int]]:
         shape = probe(i, raw, panorama=True, ordered=ordered).panorama
         if shape:
             whole.add(i)
-            if shape.projected:
+            # One index names one span: a film of another stays plain.
+            if shape.span and named in (None, shape.span):
+                named = shape.span
                 lens.add(i)
+                if spans is not None:
+                    spans[i] = shape.span
     return whole, lens
 
 
@@ -80,20 +89,33 @@ def _direct(
     heard: Heard,
     reads: Reads,
     cloth: Cloth,
+    whole: Collection[int] = (),
+    view: tuple[int, int] = FULL,
 ) -> Record:
-    if pano.isdisjoint(sources):
+    """whole: the whole-rink films. One that is not 2:1 gets maps too, for the record
+    alone: its parts stay plain and it names no lens, so no viewer reads them."""
+    shown = pano.union(whole)
+    if shown.isdisjoint(sources):
         return index
     # The running master may already be in use. Stage all part metadata
     # separately so even an interrupted map write leaves that index intact.
     parts = [
-        dict(part) if source in pano else {**part, "plain": True}
+        dict(part) if source in shown else {**part, "plain": True}
         for part, source in zip(index["parts"], sources, strict=True)
     ]
     mapped = {**index, "parts": parts}
     samples = _retained(mapped, sources, observations, scout)
     hints.update(
-        direct_replay(mapped, samples, dest, pano=True, heard=heard, reads=reads, cloth=cloth)
+        direct_replay(
+            mapped, samples, dest, pano=True, heard=heard, reads=reads, cloth=cloth, view=view
+        )
     )
+    if pano.isdisjoint(sources):
+        return index
+    mapped["parts"] = [
+        part if source in pano else {**part, "plain": True}
+        for part, source in zip(mapped["parts"], sources, strict=True)
+    ]
     return mapped
 
 
@@ -111,6 +133,8 @@ class OwnArchive:
         self.index: Record | None = None
         self.sources: list[int] = []
         self.planes: frozenset[int] = frozenset()
+        self.whole: set[int] = set()  # Every whole-rink film, with a lens or not.
+        self.view = FULL  # What the films with a lens span.
         self.transits: object = None
         self.pucks: Pucks | None = None
         self.rinks: dict[int, Rink] = {}  # Found for the puck, so the record need not look again.
@@ -185,6 +209,8 @@ class OwnArchive:
                 self.heard,
                 self.reads,
                 self.cloth,
+                self.whole,
+                self.view,
             )
 
 
@@ -199,6 +225,8 @@ def deliver(
     heard: Heard | None = None,
     reads: Reads | None = None,
     cloth: Cloth | None = None,
+    whole: Collection[int] = (),
+    view: tuple[int, int] = FULL,
 ) -> tuple[Record | None, list[int]]:
     sources: list[int] = []
     with times.span("rec"):
@@ -216,5 +244,7 @@ def deliver(
             heard or {},
             {} if reads is None else reads,
             cloth or Cloth(),
+            whole,
+            view,
         )
     return index, sources

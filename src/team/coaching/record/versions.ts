@@ -3,11 +3,8 @@
 // number is how many raises it has there. video/vision/record/form.py reads the
 // same. A new record carries the numbers it was made with.
 import current from "../../../../video/record-versions.json";
+import { READ_PARTS, type ReadPart, type Versions } from "./form";
 
-export const READ_PARTS = ["places", "puck", "answers", "skeletons"] as const;
-export type ReadPart = (typeof READ_PARTS)[number];
-/** An old record carries none: 0 for every part. */
-export type Versions = Record<ReadPart, number>;
 /** Each states what films gain. With a shape, only films of that picture shape gain. */
 export type Raises = Record<ReadPart, { gain: string; shape?: string }[]>;
 

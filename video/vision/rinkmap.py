@@ -115,6 +115,8 @@ class Camera:
     pixel: float  # Radians.
     row: float  # The picture row at the lens's own level.
     column: float
+    # How much taller the picture is than the one the camera was measured on.
+    tall: float = 1.0
 
     def _turn(self) -> Floats:
         a, b, c, d = cos(self.yaw), sin(self.yaw), cos(self.pitch), sin(self.pitch)
@@ -131,11 +133,11 @@ class Camera:
         place = np.stack([x - self.x, under, y - self.y])
         a, b, c = np.tensordot(self._turn().T, place, 1)
         u = np.arctan2(a, c) / self.pixel + self.column
-        return u, np.arctan2(b, np.hypot(a, c)) / self.pixel + self.row
+        return u, (np.arctan2(b, np.hypot(a, c)) / self.pixel + self.row) * self.tall
 
     def feet(self, u: Floats, v: Floats) -> tuple[Floats, Floats]:
         """Not a number where the pixel looks level or up."""
-        a, b = (u - self.column) * self.pixel, (v - self.row) * self.pixel
+        a, b = (u - self.column) * self.pixel, (v / self.tall - self.row) * self.pixel
         look = np.stack([np.sin(a) * np.cos(b), np.sin(b), np.cos(a) * np.cos(b)])
         ray = np.tensordot(self._turn(), look, 1)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -162,6 +164,15 @@ class Rink:
     def go(self) -> bool:
         return self.refused is None
 
+    def onto(self, high: int) -> Rink:
+        """The map of the same picture, stretched or squeezed to this height."""
+        by = high / self.picture[1]
+        if by == 1:
+            return self
+        camera = replace(self.camera, tall=self.camera.tall * by)
+        marks = tuple(replace(m, v=m.v * by) for m in self.marks)
+        return replace(self, picture=(self.picture[0], high), camera=camera, marks=marks)
+
     def place(self, u: Floats, v: Floats) -> tuple[Floats, Floats]:
         """Feet for pixels. Not a number off the ice, or without a go."""
         u, v = np.asarray(u, float), np.asarray(v, float)
@@ -180,6 +191,8 @@ class Rink:
 
     def write(self) -> str:
         raw = asdict(self)
+        if self.camera.tall == 1:  # Said only where it is so, as above.
+            del raw["camera"]["tall"]
         if not self.sheet.metric:  # Said only where it is so.
             del raw["sheet"]["metric"]
         return json.dumps({"kind": "rink-map", **raw}, separators=(",", ":"))
@@ -206,6 +219,7 @@ def read(text: str | bytes) -> Rink:
             raise ValueError
         _number(wide, 640, 8192), _number(high, 320, 8192), _number(raw["version"], 1, 1e6)
         turn = (-pi, pi)
+        tall = _number(raw["camera"].setdefault("tall", 1.0), 0.25, 4)
         ranges = {
             "x": (-200, 200),
             "y": (-200, 200),
@@ -214,8 +228,9 @@ def read(text: str | bytes) -> Rink:
             "pitch": turn,
             "roll": turn,
             "pixel": (1e-5, 0.02),
-            "row": (-high, 2 * high),
+            "row": (-high / tall, 2 * high / tall),
             "column": (0, wide),
+            "tall": (0.25, 4),
         }
         metric = raw["sheet"].pop("metric", False)
         if (
