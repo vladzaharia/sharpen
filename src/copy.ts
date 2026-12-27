@@ -830,6 +830,12 @@ export const WALK_IN_CHANGED = `This ${WALK_IN} changed. Reopen it.`;
 /** A web request that does not match what the server expects. */
 export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
+export const WENT = "Went";
+export const I_WENT = "I went";
+export const IN_GOAL_THEN = "I was in goal";
+export const DIDNT_GO = "Didn’t go";
+/** One saved time in its two tenses: from its beginning on, who goes went. */
+export const goingWord = (begun: boolean) => (begun ? WENT : GOING);
 export const ICE_JERSEY = "Wear your team jersey to make matching easier.";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
@@ -969,6 +975,8 @@ export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_SCORE = "Score from the league";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
 export const STICK_PUCK_UNAVAILABLE = "Ice Times are unavailable";
+export const ICE_NOT_STARTED = "It has not started yet";
+export const ICE_STARTED = "It has started";
 export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */

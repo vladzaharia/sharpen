@@ -11064,7 +11064,7 @@ export class Workshop extends DurableObject<Env> {
     if (this.ctx.storage.kv.get<string>("guild-id")) return;
     await this.bootstrap(guildId);
   }
-  /** `POST` I'm going from the web: one member marks one session; duplicate delivery of a request id replays the stored answer. */
+  /** `POST` I'm going and I went from the web: one member marks one session; duplicate delivery of a request id replays the stored answer. */
   async icePick(
     actor: Actor,
     payload: {
@@ -11075,6 +11075,7 @@ export class Workshop extends DurableObject<Env> {
       key: string;
       going: boolean;
       as?: "skater" | "goalie";
+      went?: boolean;
     },
   ): Promise<
     | { error: string }
@@ -11100,6 +11101,7 @@ export class Workshop extends DurableObject<Env> {
       ...(payload.kind === "drop-in" && payload.going === true
         ? [payload.as]
         : []),
+      ...(payload.going === true && payload.went === true ? ["went"] : []),
     ].join("|");
     try {
       const stored = this.saveAs(
@@ -11115,7 +11117,11 @@ export class Workshop extends DurableObject<Env> {
             ...pickIce(
               this.leagueCore(),
               actor.id,
-              { ...payload, going: payload.going === true },
+              {
+                ...payload,
+                going: payload.going === true,
+                went: payload.went === true,
+              },
               Date.now(),
             ),
           };
