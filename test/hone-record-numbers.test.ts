@@ -2254,6 +2254,7 @@ describe("the sure numbers against the official sheet", () => {
         offStretches: 0,
         sheetNumbers: 6,
         sheetNumbersSeen: 5,
+        sheetWithoutNumber: 0,
         offNumbers: 0,
         offOneDigitOfSheet: 0,
         offOneDigitDifferent: 0,
@@ -2272,6 +2273,15 @@ describe("the sure numbers against the official sheet", () => {
       offNumbers: 3,
       offOneDigitOfSheet: 1,
       offOneDigitDifferent: 1,
+    });
+  });
+
+  it("tells how many on the sheet have no number it may read", async () => {
+    // 30 played, but stands on the sheet without a number.
+    expect(await line(["9", "17", "10", "22", "88", ""])).toMatchObject({
+      offStretches: 1,
+      sheetNumbers: 5,
+      sheetWithoutNumber: 1,
     });
   });
 

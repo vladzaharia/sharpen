@@ -38,17 +38,14 @@ export function checkSheet(
       .toArray();
     if (!found?.game) return;
     const color = ownColor(sql, job);
+    const listed = (
+      jerseyRecords(sql, team, JSON.stringify([found.game])).get(found.game) ??
+      []
+    ).filter((r) => r.sheet);
     const sheet = new Set(
-      (
-        jerseyRecords(sql, team, JSON.stringify([found.game])).get(
-          found.game,
-        ) ?? []
-      ).flatMap((r) =>
-        r.sheet &&
-        r.number !== null &&
-        r.number >= 0 &&
-        !marked(marks, r.number, color ?? null)
-          ? [r.number]
+      listed.flatMap(({ number }) =>
+        number !== null && number >= 0 && !marked(marks, number, color ?? null)
+          ? [number]
           : [],
       ),
     );
@@ -67,11 +64,11 @@ export function checkSheet(
         continue;
       }
       if (worn !== color) continue;
-      const listed = sheet.has(number);
-      const sum = listed ? on : off;
+      const right = sheet.has(number);
+      const sum = right ? on : off;
       sum.ticks += last - first + 1;
       sum.stretches++;
-      (listed ? seen : wrong).add(number);
+      (right ? seen : wrong).add(number);
     }
     const near = (test: (n: number, of: number) => boolean) =>
       [...wrong].filter((n) => [...sheet].some((of) => test(n, of))).length;
@@ -85,6 +82,10 @@ export function checkSheet(
         offStretches: off.stretches,
         sheetNumbers: sheet.size,
         sheetNumbersSeen: seen.size,
+        // Without a number we may read, these players' sweaters count as off.
+        sheetWithoutNumber: listed.filter(
+          ({ number }) => number === null || !sheet.has(number),
+        ).length,
         offNumbers: wrong.size,
         offOneDigitOfSheet: near(oneDigitOf),
         offOneDigitDifferent: near(oneDigitOff),
