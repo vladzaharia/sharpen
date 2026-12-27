@@ -37,6 +37,7 @@ const head = madeUp.head as unknown as SentHead;
 // Two skaters going right at 10 feet a second.
 const record: GameRecord = {
   judge: () => null,
+  puck: () => null,
   movement: () => ({
     speed: 10,
     speedOff: 1,

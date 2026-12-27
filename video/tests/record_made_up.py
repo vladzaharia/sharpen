@@ -156,6 +156,36 @@ def steps(values: list[int | None]) -> list[int]:
     return out
 
 
+def the_puck() -> dict[int, Any]:
+    """Carried by 3 until 20.0, passed along the boards to 1, lost, seen again at the end."""
+    runs = [
+        # First moment, how, the way. Each run stays inside one minute.
+        (100, "s" * 60 + "w" * 20 + "s" * 20, loop(113, 45, 50, 22, 26, 2)),
+        (200, "s" * 8 + "w" * 4 + "s" * 18, lambda t: (60 + 4 * (t - 20), 45 + 13 * (t - 20))),
+        (400, "w" * 30, loop(103, 42, 60, 25, 24)),
+        (610, "s" * 40, loop(103, 42, 60, 25, 24)),
+    ]
+    out: dict[int, Any] = {n: {"runs": [], "who": [], "bends": []} for n in range(FILES)}
+    for first, how, way in runs:
+        n, size = first // MINUTE, len(how)
+        at = [way((first + k) / 10) for k in range(size)]
+        out[n]["runs"].append(
+            {
+                "from": first - n * MINUTE,
+                "x": steps([round(10 * x) for x, _ in at]),
+                "y": steps([round(10 * y) for _, y in at]),
+                "how": how,
+                "sure": [90 if c == "s" else 80 if first < 400 else 40 for c in how],
+                "speed": [136 if c == "s" else None for c in how],
+                "free": [90 if first == 200 else 10] * size,
+            }
+        )
+    out[0]["who"] = [[100, 199, 3, 85], [400, 429, 1, 62], [400, 429, 3, 22]]
+    out[0]["bends"] = [[200, 600, 450, "touch", 3], [215, 660, 645, "board", None]]
+    out[1]["who"] = [[10, 49, 1, 88]]
+    return out
+
+
 def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
     """The head, and every part by minute."""
     places: dict[int, Any] = {n: [] for n in range(FILES)}
@@ -243,6 +273,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
     after("clock", "places", "paths")
     after("plays", "places", "movement", "paths", "clock")
     after("tally", "places", "movement", "paths", "shifts", "clock")
+    after("puck", "places", "paths")
     head = {
         "v": 1,
         "seconds": SECONDS,
@@ -283,6 +314,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
     }
     rest = {"paths": {0: paths}, "shifts": {0: shifts}, "clock": {0: clock}, "plays": {0: plays}}
     rest["tally"] = {0: tally}
+    rest["puck"] = the_puck()
     return head, {"places": places, "movement": movement, **rest}
 
 
@@ -375,6 +407,19 @@ def moves(size: int = 1) -> dict[str, Any]:
     return {"id": 1, "from": 0, **known, "accel": [-50] * size, "accelOff": [30] * size}
 
 
+def puck_run(start: int = 0, size: int = 2) -> dict[str, Any]:
+    zeros = [0] * (size - 1)
+    return {
+        "from": start,
+        "x": [500, *zeros],
+        "y": [400, *zeros],
+        "how": "s" * size,
+        "sure": [90] * size,
+        "speed": [None] * size,
+        "free": [40] * size,
+    }
+
+
 def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
     one = head["parts"]["places"]
     rows: list[tuple[str, bool, tuple, Any]] = [
@@ -416,10 +461,10 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
         if name == "no clock":
             del value["parts"]["clock"], value["parts"]["plays"], value["parts"]["tally"]
         out.append((name, good, json.dumps(value)))
-    for name, more in (("16 parts", 9), ("17 parts", 10)):
+    for name, more in (("16 parts", 8), ("17 parts", 9)):
         value = copy.deepcopy(head)
         value["parts"] |= {f"later{chr(97 + n)}": one for n in range(more)}
-        out.append((name, more == 9, json.dumps(value)))
+        out.append((name, more == 8, json.dumps(value)))
     text = json.dumps(head)
     out += [
         ("whole numbers written as 1.0", True, text.replace('"v": 1', '"v": 1.0')),
@@ -448,6 +493,19 @@ def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, b
     many = [[1 + n // 1800, n // 200 % 9, n % 200] for n in range(40_001)]
     none = [0] * 16
     long = [500] + [1] * 2000
+    puck = {"runs": [puck_run()], "who": [[0, 1, 1, 60]], "bends": [[1, 500, 400, "touch", 1]]}
+
+    def run(**new: Any) -> dict[str, Any]:
+        return {**puck, "runs": [puck_run() | new]}
+
+    def runs(*some: dict[str, Any]) -> dict[str, Any]:
+        return {**puck, "runs": list(some)}
+
+    def bend(*new: Any) -> dict[str, Any]:
+        return {**puck, "bends": [list(new)]}
+
+    def has(*new: Any) -> dict[str, Any]:
+        return {**puck, "who": [list(new)]}
 
     def way(**new: Any) -> list[dict[str, Any]]:
         return [{**path(size=2), **new}]
@@ -611,6 +669,52 @@ def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, b
         ("about somebody else", "plays", False, changed(back, (0, "about"), 4)),
         ("a team's play about one", "plays", False, changed(plays[:1], (0, "about"), 3)),
         ("101 seen", "plays", False, changed(back, (0, "seen"), 101)),
+        ("no puck", "puck", True, {"runs": [], "who": [], "bends": []}),
+        ("a short puck", "puck", True, puck),
+        ("a puck without its bends", "puck", False, {"runs": [], "who": []}),
+        ("a puck's height", "puck", False, run(z=[0, 0])),
+        ("seen and worked out", "puck", True, run(how="sw")),
+        ("a filled-in puck", "puck", False, run(how="sf")),
+        ("a puck in a gap", "puck", False, run(how="s-")),
+        ("a letter too few", "puck", False, run(how="s")),
+        ("a run of nothing", "puck", False, run(x=[], y=[], how="", sure=[], speed=[], free=[])),
+        ("0 and 100 sure", "puck", True, run(sure=[0, 100])),
+        ("101 sure", "puck", False, run(sure=[90, 101])),
+        ("free 101", "puck", False, run(free=[0, 101])),
+        ("too few chances", "puck", False, run(free=[0])),
+        ("a shot of 160 feet a second", "puck", True, run(speed=[1600, None])),
+        ("a faster one", "puck", False, run(speed=[1601, None])),
+        ("a speed under 0", "puck", False, run(speed=[-1, None])),
+        ("a speed of a puck worked out", "puck", False, run(how="ws", speed=[100, None])),
+        ("too few speeds", "puck", False, run(speed=[None])),
+        ("a puck on the end boards", "puck", True, run(x=[2000, 0], y=[850, 0])),
+        ("a puck past the right end", "puck", False, run(x=[2000, 1])),
+        ("a puck past the left end", "puck", False, run(x=[0, -1])),
+        ("a puck past the far boards", "puck", False, run(y=[850, 1])),
+        ("half a step of the puck", "puck", False, run(x=[500, 0.5])),
+        ("a whole minute", "puck", True, runs(puck_run(0, 600))),
+        ("past the minute's end", "puck", False, runs(puck_run(599))),
+        ("one run after the other", "puck", True, runs(puck_run(0), puck_run(2))),
+        ("two pucks at once", "puck", False, runs(puck_run(0), puck_run(1))),
+        ("runs out of order", "puck", False, runs(puck_run(9), puck_run(0))),
+        ("300 runs", "puck", True, runs(*(puck_run(2 * n, 1) for n in range(300)))),
+        ("301 runs", "puck", False, runs(*(puck_run(n, 1) for n in range(301)))),
+        ("2,400 who could have it", "puck", True, {**puck, "who": [[0, 1, 1, 60]] * 2400}),
+        ("2,401 who could have it", "puck", False, {**puck, "who": [[0, 1, 1, 60]] * 2401}),
+        ("a chance of 20 at the end", "puck", True, has(599, 599, 1, 20)),
+        ("a chance of 19", "puck", False, has(0, 1, 1, 19)),
+        ("a chance after the end", "puck", False, has(0, 600, 1, 60)),
+        ("the end before the start", "puck", False, has(2, 1, 1, 60)),
+        ("nobody by number", "puck", False, has(0, 1, 0, 60)),
+        ("a word more", "puck", False, has(0, 1, 1, 60, "x")),
+        ("600 bends", "puck", True, {**puck, "bends": puck["bends"] * 600}),
+        ("601 bends", "puck", False, {**puck, "bends": puck["bends"] * 601}),
+        ("off the boards", "puck", True, bend(5, 500, 0, "board", None)),
+        ("off the boards by somebody", "puck", False, bend(5, 500, 0, "board", 1)),
+        ("a touch by nobody known", "puck", True, bend(5, 500, 0, "touch", None)),
+        ("another reason to bend", "puck", False, bend(5, 500, 0, "wind", None)),
+        ("a bend off the sheet", "puck", False, bend(5, -1, 0, "net", None)),
+        ("a bend after the end", "puck", False, bend(600, 500, 0, "net", None)),
         ("200 keys", "tally", True, {**tally, "keys": tally["keys"] + keys[:195]}),
         ("201 keys", "tally", False, {**tally, "keys": tally["keys"] + keys[:196]}),
         *(

@@ -9,6 +9,7 @@ import {
   PARTS,
   type PathRow,
   type Play,
+  type PuckMinute,
   RATE,
   type Shift,
   sentHead,
@@ -149,6 +150,24 @@ function playsFor(all: Worn | undefined, plays: Play[]) {
   });
 }
 
+/** Who could have the puck, as `playsFor`: a path only to who may see its figures. */
+function puckFor(all: Worn | undefined, puck: PuckMinute, n: number) {
+  const his = (path: number, first: number, last: number) => {
+    if (!all) return false;
+    for (let m = n * MINUTE + first; m <= n * MINUTE + last; m++)
+      if (!all.readers.theirs(path, m / RATE)) return false;
+    return true;
+  };
+  return {
+    runs: puck.runs,
+    who: puck.who.filter(([first, last, path]) => his(path, first, last)),
+    bends: puck.bends.map(([at, x, y, why, path]) => [
+      ...[at, x, y, why],
+      path !== null && his(path, at, at) ? path : null,
+    ]),
+  };
+}
+
 /**
  * What a viewer gets of a game's record: `head`, a minute of `numbers` or `body`, or a file of a part in its packed form.
  * Everything is checked before a place in the storage is worked out, and nothing says how a part was made. `bodies` says
@@ -216,7 +235,12 @@ export async function recordResponse(
     const rows = await movement(bucket, grant, head, n);
     return rows ? packed(rows) : missing();
   }
-  if (name === "head" || name === "shifts" || name === "plays") {
+  if (
+    name === "head" ||
+    name === "shifts" ||
+    name === "plays" ||
+    name === "puck"
+  ) {
     const record = openRecord(head, {});
     const all = await worn(bucket, grant, head, record);
     if (name === "head")
@@ -226,6 +250,10 @@ export async function recordResponse(
         today: all?.readers.today ?? (grant.today === "all" ? "all" : []),
       });
     if (name === "shifts") return all ? packed(ownShifts(all)) : missing();
+    if (name === "puck") {
+      const puck = await recordPart(bucket, prefix, head, "puck", n);
+      return puck ? packed(puckFor(all, puck as PuckMinute, n)) : missing();
+    }
     const plays = await recordPart(bucket, prefix, head, "plays");
     return plays ? packed(playsFor(all, plays as Play[])) : missing();
   }

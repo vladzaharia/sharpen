@@ -9,13 +9,15 @@ import tempfile
 import time
 from collections import Counter
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
 import cv2 as cv
 
-from . import times
+from . import chip, times
 from .closeups import layouts
 from .end_motion import EndScan
 from .index import Coming, Recording, collect, coverage
@@ -23,6 +25,7 @@ from .jersey import palette
 from .media import MAX_FEED_MS, US, Record, Source, VisionError, probe, render
 from .motion_cue import movement
 from .pace import Pace
+from .pucks import Pucks
 from .screen import Frames
 from .selection import Pick, ScreenHint, select
 from .sweater import Color
@@ -134,19 +137,21 @@ def _export(
     clips: list[Record] = []
     size = 0
     try:
-        for pick in picks:
-            clip = _evidence(pick, root, expected, skaters_only)
-            folder = root / clip["id"]
-            size += sum(f.stat().st_size for f in folder.iterdir())
-            if size > MAX_OUTPUT_BYTES:
-                if not clips:
-                    raise VisionError("output_limit")
-                # Never replace a funded pick with a later cut or a cache candidate.
-                shutil.rmtree(folder)
-                break
-            clips.append(clip)
-            if size == MAX_OUTPUT_BYTES:
-                break
+        make = partial(_evidence, root=root, expected=expected, skaters_only=skaters_only)
+        with closing(chip.each(make, picks)) as made:
+            for clip in made:
+                size += sum(f.stat().st_size for f in (root / clip["id"]).iterdir())
+                if size > MAX_OUTPUT_BYTES:
+                    if not clips:
+                        raise VisionError("output_limit")
+                    # Never replace a funded pick with a later cut or a cache candidate.
+                    break
+                clips.append(clip)
+                if size == MAX_OUTPUT_BYTES:
+                    break
+        # The cut that did not fit, and those made beside it.
+        for folder in {f.name for f in root.iterdir()} - {clip["id"] for clip in clips}:
+            shutil.rmtree(root / folder)
         return clips
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
@@ -264,6 +269,7 @@ def process(
     overtime: float = 0,
     recording: Recording | None = None,
     arriving: Iterator[Record] | None = None,
+    pucks: Pucks | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
@@ -296,6 +302,7 @@ def process(
     The last inputs may still be on their way: each has no path yet, is a rink
     camera and says the `seconds` it should hold. `arriving` yields their path and
     offset in their order, and may wait. The search begins with what is there.
+    pucks get every picture of the films they want, from the search's own reading.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
     if observe is not None and not callable(observe):
@@ -362,6 +369,8 @@ def process(
                 source.review_sweaters = True
             if "gameSeconds" in options:
                 source.restrict(inputs[i]["offset"], options["gameSeconds"])
+                if pucks is not None and pucks.wants(source):
+                    source.beside = pucks.begin
                 # Deliberately require an explicit own-game grant here. An
                 # omitted level is enough for legacy review, never for shirts.
                 source.replay_tracking = (

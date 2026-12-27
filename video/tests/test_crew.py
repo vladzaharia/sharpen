@@ -20,7 +20,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 from test_finders import CUT, PICTURES, Session, film
-from vision import crew, detection, index, numbers, times, tracking
+from vision import chip, crew, detection, index, numbers, times, tracking
 from vision.detection import Detector
 from vision.media import Image, Room, Source, VisionError, decode, probe
 
@@ -65,6 +65,11 @@ def begin(*args: object) -> None:
     numbers.reader = reader
     BEGIN(*args)
     crew._helper.detector.net = Mock()
+
+
+def begin_off_the_chip(*args: object) -> None:
+    begin(*args)
+    chip.left(["a network"])
 
 
 def begin_and_get_lost(*args: object) -> None:
@@ -199,6 +204,13 @@ class CrewTests(unittest.TestCase):
         with patch.object(Detector, "apart", return_value=True):
             self.assertEqual(self.search(2, begin_without), one)
         self.assertEqual(self.told, [True] * PICTURES)
+
+    def test_a_helper_says_what_ran_off_the_chip(self) -> None:
+        self.addCleanup(chip.forget)
+        self.search(2)
+        self.assertEqual(chip.off(), set())
+        self.search(2, begin_off_the_chip)
+        self.assertEqual(chip.off(), {"a network"})
 
     def test_after_a_lost_helper_the_search_goes_on_by_itself(self) -> None:
         one = self.search(1)
@@ -399,7 +411,7 @@ class ShelfTests(unittest.TestCase):
 class SizeTests(unittest.TestCase):
     def test_processors_and_memory_say_how_many_help(self) -> None:
         for cpus, memory, limit, helpers in (
-            (8, 64, None, 8),
+            (12, 64, None, 12),
             (4, 64, "max", 4),
             (8, 64, 8, 3),
             (8, 4, None, 1),
@@ -411,6 +423,17 @@ class SizeTests(unittest.TestCase):
                 patch.object(os, "process_cpu_count", return_value=cpus, create=True),
                 patch.object(os, "sysconf", side_effect=[1 << 12, memory << 18]),
                 patch.object(Path, "read_text", return_value=said),
+                patch.object(chip, "HERE", False),
+            ):
+                self.assertEqual(crew.size(), helpers)
+
+    def test_on_the_chips_machine_the_rest_of_the_job_keeps_a_processor(self) -> None:
+        for cpus, helpers in ((12, 5), (4, 3), (1, 1)):
+            with (
+                self.subTest(cpus=cpus),
+                patch.object(os, "process_cpu_count", return_value=cpus, create=True),
+                patch.object(os, "sysconf", side_effect=[1 << 12, 64 << 18]),
+                patch.object(chip, "HERE", True),
             ):
                 self.assertEqual(crew.size(), helpers)
 

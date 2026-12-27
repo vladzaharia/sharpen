@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type Head, MINUTE, RATE } from "../src/team/coaching/record/form";
 import { calm, openRecord } from "../src/team/coaching/record/judge";
 import madeUp from "./fixtures/record/made-up.json";
+import puckCases from "./fixtures/record/puck-there.json";
 
 const head = madeUp.head as unknown as Head;
 
@@ -92,5 +93,66 @@ describe("there", () => {
       letter === "s" ? 1 : 0,
     ]);
     expect(JSON.stringify(said)).toBe(JSON.stringify(raw));
+  });
+});
+
+type PuckCase = {
+  puck: [how: string, sure: number, moments: number][];
+  there: [as: "seen" | "worked" | null, moments: number][];
+};
+
+/** A record with a puck only, its runs cut at gaps and at each minute's end. */
+function withPuck({ puck }: PuckCase) {
+  type Run = { from: number; how: string; sure: number[] };
+  const all = puck.flatMap(([how, sure, n]) =>
+    Array.from({ length: n }, () => [how, sure] as const),
+  );
+  const minutes: Record<number, { runs: Run[] }> = {};
+  let run: Run | undefined;
+  all.forEach(([how, sure], m) => {
+    minutes[Math.floor(m / MINUTE)] ??= { runs: [] };
+    if (how === "-" || m % MINUTE === 0) run = undefined;
+    if (how === "-") return;
+    if (!run) {
+      run = { from: m % MINUTE, how: "", sure: [] };
+      minutes[Math.floor(m / MINUTE)]?.runs.push(run);
+    }
+    run.how += how;
+    run.sure.push(sure);
+  });
+  const files = Object.entries(minutes).map(([n, { runs }]) => [
+    n,
+    {
+      runs: runs.map((one) => {
+        const line = (first: number) => one.sure.map((_, i) => (i ? 0 : first));
+        return {
+          ...one,
+          x: line(500),
+          y: line(400),
+          speed: one.sure.map(() => null),
+          free: one.sure.map(() => 0),
+        };
+      }),
+      who: [],
+      bends: [],
+    },
+  ]);
+  return openRecord(head, { puck: Object.fromEntries(files) });
+}
+
+const cases = puckCases as unknown as (PuckCase & { name: string })[];
+
+describe("the puck's there", () => {
+  it.each(cases)("$name", (one) => {
+    const { there } = one;
+    const record = withPuck(one);
+    const expected = there.flatMap(([as, n]) => Array(n).fill(as));
+    expect(expected.map((_, m) => record.puck(m / RATE)?.as ?? null)).toEqual(
+      expected,
+    );
+  });
+
+  it("is nowhere without a puck", () => {
+    expect(openRecord(head, {}).puck(0)).toBeNull();
   });
 });

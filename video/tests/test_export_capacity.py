@@ -12,6 +12,7 @@ from unittest.mock import patch
 import vision
 from test_vision import COLORS
 from test_vision_evidence import proposal
+from vision import chip
 from vision.index import coverage
 from vision.media import Record, Source
 from vision.selection import select
@@ -20,6 +21,7 @@ from vision.selection import select
 class ExportCapacityTests(unittest.TestCase):
     def setUp(self) -> None:
         self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
+        self.enterContext(patch.object(chip, "TOGETHER", 1))
         self.out = Path(self.enterContext(TemporaryDirectory()))
         self.previous = self.out / "vision-previous" / "clip.mp4"
         self.previous.parent.mkdir()
@@ -87,6 +89,15 @@ class ExportCapacityTests(unittest.TestCase):
                 self.assertIn("this review", " ".join(result["limitations"]))
                 previous.extend(clips)
                 self.check_files(previous)
+
+    def test_several_at_a_time_keep_the_same_prefix_and_no_other_file(self) -> None:
+        alone = self.export(34)["clips"]
+        self.check_files(alone)
+        with patch.object(chip, "TOGETHER", 5):
+            together = self.export(34)["clips"]
+        self.assertEqual(len(together), 3)
+        self.assertEqual([c["id"] for c in together], [c["id"] for c in alone])
+        self.check_files([*alone, *together])
 
     def test_medium_never_promotes_a_cache_candidate_or_reselects_audits(self) -> None:
         funded = select(self.pool, 5, None)

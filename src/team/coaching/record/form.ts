@@ -180,6 +180,31 @@ export type StatList = {
   sums: { key: string; top: string; bottom: string }[];
   stats: Stat[];
 };
+/**
+ * The puck in one minute. A moment in no run has no place. Places are tenths of
+ * a foot: the first whole, then steps. How: s seen, w worked out. Sure is 0 to
+ * 100, speed tenths of a foot a second, free the chance nobody has it.
+ */
+export type PuckMinute = {
+  runs: {
+    from: number;
+    x: number[];
+    y: number[];
+    how: string;
+    sure: number[];
+    speed: (number | null)[];
+    free: number[];
+  }[];
+  /** Who could have it. First and last are moments of the minute. */
+  who: [first: number, last: number, path: number, chance: number][];
+  bends: [
+    at: number,
+    x: number,
+    y: number,
+    why: (typeof BENDS)[number],
+    path: number | null,
+  ][];
+};
 /** Each has a line in PARTS. */
 export type PartName =
   | "places"
@@ -189,7 +214,8 @@ export type PartName =
   | "shifts"
   | "clock"
   | "plays"
-  | "tally";
+  | "tally"
+  | "puck";
 /** A part's files by minute, one file at 0. Unknown on purpose: ask openRecord. */
 export type Loaded = Partial<Record<PartName, Record<number, unknown>>>;
 
@@ -221,12 +247,17 @@ const maxInShift = 1_000;
 // Stretches of one path, and of all.
 const maxOfPath = 400;
 const maxStretches = 20_000;
+// Of the puck in a minute: no more than its moments can make.
+const maxRuns = MINUTE / 2;
+const maxWho = 4 * MINUTE;
+const maxBends = MINUTE;
 /** The largest number a path can have. */
 export const maxId = 2 ** 31 - 1;
 
 const KINDS = ["skater", "goalie", "official", "other", "unknown"] as const;
 const WHY = ["goal", "offside", "icing", "frozen", "period", "other"] as const;
 const YES_NO = ["open", "net_side", "attacked"];
+const BENDS = ["touch", "board", "net"] as const;
 /** The names each kind of play may hold, and the role it judges. */
 export const PLAYS = {
   entry: {
@@ -821,6 +852,91 @@ function body(v: unknown) {
   );
 }
 
+/** As `steps`, and never off the sheet: there is no puck out there. */
+function onIce(v: unknown, size: number, feet: number) {
+  if (!line(v, size, -maxId, maxId)) return false;
+  let at = 0;
+  return (v as number[]).every((n) => {
+    at += n;
+    return at >= 0 && at <= feet * 10;
+  });
+}
+
+function puckRun(v: unknown, head: AnyHead) {
+  if (
+    !fields(v, "from", "x", "y", "how", "sure", "speed", "free") ||
+    !int(v.from, 0, MINUTE - 1) ||
+    !list(v.x, MINUTE - v.from) ||
+    !v.x.length
+  )
+    return false;
+  const { how, speed } = v;
+  const size = v.x.length;
+  return (
+    onIce(v.x, size, head.rink.length) &&
+    onIce(v.y, size, head.rink.width) &&
+    typeof how === "string" &&
+    how.length === size &&
+    /^[sw]+$/.test(how) &&
+    line(v.sure, size, 0, 100) &&
+    line(v.free, size, 0, 100) &&
+    list(speed, size) &&
+    speed.length === size &&
+    // A speed is a number of the game: only what is seen has one.
+    speed.every((n, i) => n === null || (how[i] === "s" && int(n, 0, 1600)))
+  );
+}
+
+function puck(v: unknown, head: AnyHead) {
+  if (
+    !fields(v, "runs", "who", "bends") ||
+    !list(v.runs, maxRuns) ||
+    !list(v.who, maxWho) ||
+    !list(v.bends, maxBends) ||
+    !v.runs.every((run) => puckRun(run, head))
+  )
+    return false;
+  const runs = v.runs as PuckMinute["runs"];
+  const { length, width } = head.rink;
+  return (
+    // One puck: a run starts after the one before.
+    runs.every((run, i) => {
+      const before = runs[i - 1];
+      return !before || before.from + before.x.length <= run.from;
+    }) &&
+    v.who.every(
+      (one) =>
+        list(one, 4) &&
+        one.length === 4 &&
+        int(one[1], 0, MINUTE - 1) &&
+        int(one[0], 0, one[1]) &&
+        int(one[2], 1, maxId) &&
+        int(one[3], 20, 100),
+    ) &&
+    v.bends.every(
+      (one) =>
+        list(one, 5) &&
+        one.length === 5 &&
+        int(one[0], 0, MINUTE - 1) &&
+        int(one[1], 0, length * 10) &&
+        int(one[2], 0, width * 10) &&
+        oneOf(one[3], BENDS) &&
+        (one[4] === null || (one[3] === "touch" && int(one[4], 1, maxId))),
+    )
+  );
+}
+
+/** Whoever could have it is a path there is: nobody who was left out. */
+function puckFits(files: Record<number, unknown>, parts: Loaded) {
+  const rows = (parts.paths?.[0] ?? []) as PathRow[];
+  const ids = new Set(rows.map((one) => one[0]));
+  return Object.values(files as Record<number, PuckMinute>).every(
+    ({ who, bends }) =>
+      who.every((one) => ids.has(one[2])) &&
+      bends.every((one) => one[4] === null || ids.has(one[4])),
+  );
+}
+
 type Part = {
   /** One file a minute, or one for the game. */
   minutes: boolean;
@@ -851,6 +967,7 @@ export const PARTS: Record<PartName, Part> = {
   clock: { minutes: false, good: clock },
   plays: { minutes: false, good: plays },
   tally: { minutes: false, good: tally },
+  puck: { minutes: true, good: puck, fits: puckFits },
 };
 
 export const isPart = (name: unknown): name is PartName =>

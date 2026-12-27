@@ -32,7 +32,10 @@ _KEYS = (
     "rate0",  # Looks a second, at the start and at the end.
     "rate1",
     "cut_at",  # Film second the search ended at, if cut.
+    "puck_open",  # The puck finders: the wait until open, and what they held back.
+    "puck_held",
     "read",
+    "off_chip",  # Networks not on the chip although there is one. None: there is none.
     "waves",
     "wave_mid",
     "wave_max",

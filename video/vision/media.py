@@ -138,6 +138,9 @@ class Source:
     review_prints: bool = False
     check_prints: bool = False
     disputed: set[tuple[str, int]] = field(default_factory=set)
+    # Asked once at each reading of the film: a filter for every picture, and the pipe for
+    # what it makes. The pipe is closed here.
+    beside: Callable[[Source], tuple[str, int] | None] | None = None
 
     @property
     def max_pixels(self) -> int:
@@ -701,9 +704,11 @@ def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image]
         if src.end_scan
         else ""
     )
+    more = src.beside(src) if src.beside else None
+    extra = f"split=2[more][rest];[more]{more[0]}[beside];[rest]" if more else ""
     filters = (
         f"[0:v:0]settb={src.time_base},showinfo@clock=checksum=0,"
-        f"{trim}{opening}{ends}"
+        f"{trim}{opening}{extra}{ends}"
         f"select='isnan(prev_selected_t)+{chosen}',"
         f"{output},showinfo@scan=checksum=0[raw]"
     )
@@ -730,16 +735,18 @@ def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image]
     try:
         with ExitStack() as stack:
             end_fd = None
-            inherit: tuple[int, ...] = ()
+            senders = []
+            if more:
+                senders.append(("[beside]", stack.enter_context(os.fdopen(more[1], "wb"))))
             if src.end_scan:
                 end_fd, sender = os.pipe()
                 stack.callback(os.close, end_fd)
-                write = stack.enter_context(os.fdopen(sender, "wb"))
-                inherit = (sender,)
+                senders.append(("[crops]", stack.enter_context(os.fdopen(sender, "wb"))))
+            for label, write in senders:
                 args.extend(
                     [
                         "-map",
-                        "[crops]",
+                        label,
                         "-an",
                         "-sn",
                         "-dn",
@@ -749,20 +756,20 @@ def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image]
                         "1",
                         "-f",
                         "rawvideo",
-                        f"pipe:{sender}",
+                        f"pipe:{write.fileno()}",
                     ]
                 )
             proc = stack.enter_context(
                 subprocess.Popen(
                     confined(args),
                     env=media_env(),
-                    pass_fds=inherit,
+                    pass_fds=[write.fileno() for _, write in senders],
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                 )
             )
-            if src.end_scan:
+            for _, write in senders:
                 write.close()
             try:
                 yield from _frames(proc, src, end_fd, room)
@@ -1028,6 +1035,8 @@ def _render(
         ],
         src.index,
         "render_failed",
+        # A clip is about eight seconds of film. Five at a time took two seconds each, and
+        # twelve on a machine with ten times the work it could do.
         90,
     )
     if strip and cut:

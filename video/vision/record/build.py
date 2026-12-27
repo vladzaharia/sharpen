@@ -6,19 +6,27 @@ import hashlib
 import json
 import sys
 from collections.abc import Callable, Collection, Sequence
-from math import ceil
+from math import ceil, inf
 from pathlib import Path
+from time import monotonic
 from typing import Any
+
+import numpy as np
 
 from ..media import Record
 from ..rinkmap import Rink
 from ..sweater import Worn, side_colors
 from .carry import NumberRow
 from .clock import clock
+from .everywhere import Track, everywhere
 from .form import (
+    MINUTE,
     RATE,
     Head,
     Made,
+    PathMinute,
+    PathRow,
+    PuckMinute,
     RinkForm,
     check_parts,
     made,
@@ -32,8 +40,10 @@ from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
 from .paths import paths
+from .puck import People, Places, both_had, find, minutes, worth_showing
 from .shifts import shifts
 from .sides import settle
+from .sightings import Checked, Sightings, checked
 from .tally import tally
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
@@ -62,6 +72,96 @@ def _rink(rink: Rink) -> RinkForm:
     }
 
 
+def _tracks(places: list[list[PathMinute]], rows: list[PathRow], seconds: int) -> list[Track]:
+    """Each path's way through the whole film, feet from the left end and the near boards."""
+    ways = {row[0]: np.full((2, seconds * RATE), np.nan) for row in rows}
+    for n, minute in enumerate(places):
+        for one in minute:
+            way = ways.get(one["id"])
+            if way is None:
+                continue
+            start = n * MINUTE + one["from"]
+            real = np.array([how != "-" for how in one["how"]])
+            at = np.cumsum([one["x"], one["y"]], axis=1) / 10
+            way[:, start : start + len(real)] = np.where(real, at, np.nan)
+    out: list[Track] = []
+    for row in rows:
+        there = np.flatnonzero(np.isfinite(ways[row[0]][0]))
+        if len(there):
+            a, b = there[0], there[-1] + 1
+            side = {"a": 0, "b": 1}.get(row[3] or "", -1)
+            out.append(Track(row[0], int(a), *ways[row[0]][:, a:b], side))
+    return out
+
+
+def _looks_of(
+    finder: Checked, rink: Rink, moments: int, blind: Sequence[tuple[float, float]]
+) -> list[Places | None]:
+    """What one finder saw at each moment, in feet; None where it did not look."""
+    at = np.arange(moments) / RATE
+    looked = np.zeros(moments, bool)
+    for a, b in finder.looked:
+        looked |= (at >= a) & (at <= b)
+    for a, b in blind:
+        looked &= (at < a) | (at >= b)
+    # The search weighs the whole list, the places under the finder's bar too.
+    table = np.concatenate([finder.found, finder.under])
+    when, u, v, score = table[np.argsort(table[:, 0], kind="stable")].T
+    x, y = rink.place(u, v)
+    bounds = np.searchsorted(np.floor(when * RATE), np.arange(moments + 1))
+    return [
+        Places(x[a:b], y[a:b], score[a:b]) if look else None
+        for look, a, b in zip(looked, bounds, bounds[1:], strict=False)
+    ]
+
+
+# Seconds the puck may take; then the record has none. 90 minutes take some 90 on one core
+# of the Mac. It ends this long before the record's own end, which the files still need.
+PUCK_SECONDS = 240
+_AFTER_PUCK = 30
+
+
+def _puck(
+    finders: dict[str, Checked],
+    places: list[list[PathMinute]],
+    rows: list[PathRow],
+    rink: Rink,
+    seconds: int,
+    blind: Sequence[tuple[float, float]],
+    judge: bytes,
+    until: float,
+) -> list[PuckMinute]:
+    """The finders' path, then one place for the puck at every moment of play. until: the
+    record's own end, which the puck never reaches."""
+    end = min(monotonic() + PUCK_SECONDS, until - _AFTER_PUCK)
+
+    def in_time() -> None:
+        if monotonic() > end:
+            raise TimeoutError
+
+    length, width = rink.sheet.length, rink.sheet.width
+    tracks = _tracks(places, rows, seconds)
+    moments = seconds * RATE
+    here: list[list[tuple[float, ...]]] = [[] for _ in range(moments)]
+    for track in tracks:
+        x, y = track.x - length / 2, track.y - width / 2
+        vx, vy = (
+            np.nan_to_num(np.gradient(v) * RATE) if len(v) > 1 else np.zeros(len(v)) for v in (x, y)
+        )
+        for k in np.flatnonzero(np.isfinite(x)):
+            here[track.start + k].append((track.id, x[k], y[k], vx[k], vy[k]))
+    people = []
+    for one in here:
+        ids, x, y, vx, vy = np.array(one, float).reshape(-1, 5).T
+        people.append(People(ids.astype(np.int64), x, y, vx, vy))
+    own, two = (_looks_of(finders[name], rink, moments, blind) for name in ("own", "two"))
+    if not both_had(own, two):  # Also where all of a list lay off the ice or unseen.
+        raise ValueError("puck_one_finder")
+    way, bends = find(own, two, people, judge, length, width, in_time)
+    every = everywhere(worth_showing(way), tracks, _rink(rink), in_time)
+    return minutes(every, bends, length, width)
+
+
 def build(
     index: Record,
     folder: Path,
@@ -73,6 +173,8 @@ def build(
     blind: Sequence[tuple[float, float]] = (),
     check: Callable[[], None] = lambda: None,
     worn: Worn | None = None,
+    sightings: Sightings | None = None,
+    until: float = inf,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -83,6 +185,8 @@ def build(
     are the paths of forgotten players: no number may reach them. blind are the
     spans of film with no places. check raises when the time is used up. worn is the
     skaters' trunk cloth, from which each side's color for drawing is taken.
+    sightings are what the puck finders saw; without any there is no puck. until is when
+    check will raise: the puck ends before it, so that a slow one costs only itself.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -121,7 +225,6 @@ def build(
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
     add("paths", [rows], after, told=told)
     add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
-    # puck: write "puck" here, after the clock.
     camera = rink.camera
     head: Head = {
         "v": 1,
@@ -168,6 +271,28 @@ def build(
         parts.pop("tally", None)
         packed.pop("tally", None)
         print("record_no_tally", file=sys.stderr)
+    finders = checked(sightings, index["seconds"], rink.picture)
+    judge = sightings.judge if sightings is not None else None
+    # Both lists and the judge, or no puck: one list alone was never tried.
+    if finders is None or len(finders) < 2 or judge is None:
+        if sightings is not None:
+            print("record_no_puck", file=sys.stderr)
+    else:
+        try:
+            listed = hashlib.sha256(judge)
+            for name, one in finders.items():
+                listed.update(name.encode())
+                for table in one:
+                    listed.update(f"{len(table)}:".encode() + table.tobytes())
+            seen = listed.hexdigest()[:12]
+            puck = _puck(finders, places, rows, rink, seconds, blind, judge, until)
+            add("puck", puck, after | {"paths": parts["paths"]["make"]}, seen=seen)
+            files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
+            check_parts({"paths": written["paths"], "puck": files}, head)
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            parts.pop("puck", None)
+            packed.pop("puck", None)
+            print("record_no_puck", file=sys.stderr)
     for name, blobs in packed.items():
         for n, data in enumerate(blobs):
             check()
