@@ -183,6 +183,30 @@ try {
   assert.deepEqual(t.errors, []);
   await t.context.close();
   console.log("hone views: phone passed, upright and on its side");
+
+  // A borrowed sweater: the film's number stands, not the profile's.
+  const lent = await open(["phone", 390, 844], undefined, {
+    timezoneId: zone,
+  });
+  await mockHone(lent, origin, { tier: "plus", drawn: true, record: 33 });
+  await lent.page.goto(playerUrl(origin, "/hone"));
+  await lent.page.waitForLoadState("networkidle");
+  const game = new URL(lent.page.url());
+  game.searchParams.set("section", "replays");
+  game.searchParams.set("game", gameId);
+  game.searchParams.set("team", "t1");
+  await lent.page.goto(game.href);
+  await lent.page
+    .locator(".hone-ice-row button", { hasText: /^33$/ })
+    .waitFor();
+  await lent.page.getByRole("button", { name: "Follow, 33 You" }).click();
+  await lent.page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^33\s*You$/ })
+    .waitFor();
+  assert.deepEqual(lent.errors, []);
+  await lent.context.close();
+  console.log("hone views: a borrowed sweater passed");
 } finally {
   await browser.close();
 }
