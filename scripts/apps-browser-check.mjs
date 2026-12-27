@@ -439,10 +439,14 @@ try {
           await page.getByRole("link", { name: "Front Office" }).waitFor();
         }
       }
+      // Beside the apps, two empty places would say nothing: the cloth is plain.
       if (name !== "none")
         await page.waitForFunction(
-          () =>
-            document.querySelector("svg.home-apps__back")?.getBBox().width > 0,
+          (drawn) =>
+            document.querySelector("svg.home-apps__back")?.getBBox().width >
+              0 ===
+            drawn,
+          name === "several" || size !== "desktop",
         );
       const overflow = await page.evaluate(
         () =>
