@@ -20,7 +20,7 @@
       border-block-end: 1px solid var(--rule);
       box-shadow: inset 3px 0 var(--warning);
       &[data-open] {
-        background: var(--surface);
+        background: var(--raised);
       }
     }
     & time {

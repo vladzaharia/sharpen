@@ -1,5 +1,6 @@
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import type { ComponentType, ReactNode } from "react";
+import { buttonClass } from "../packages/ui/src/buttons";
 import { MY_PROFILE } from "../src/copy";
 import { moduleOn } from "../src/core/module-registry";
 import { ownProfileDoor } from "./own-profile";
@@ -14,11 +15,10 @@ export function SharpeningGate({ children }: { children: ReactNode }) {
   if (moduleOn(scope, "sharpening")) return <>{children}</>;
   return (
     <SharpeningOff
-      calm
       action={
         scope.manager ? (
           <Link
-            className="button"
+            className={buttonClass({ variant: "primary" })}
             to="/settings"
             search={scopedSearch(search, scope.guild)}
           >
@@ -26,7 +26,7 @@ export function SharpeningGate({ children }: { children: ReactNode }) {
           </Link>
         ) : (
           <Link
-            className="button"
+            className={buttonClass({ variant: "primary" })}
             {...ownProfileDoor(
               undefined,
               scope.guild,

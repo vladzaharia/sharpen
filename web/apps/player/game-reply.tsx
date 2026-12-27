@@ -1,37 +1,16 @@
 import { useState } from "react";
-import { type LateMinutes, LatePick, Refusal } from "../../../packages/ui/src";
-import {
-  LEAVES_EARLY,
-  RUNNING_LATE,
-  runningLateWords,
-  TIMING_CHOICES,
-} from "../../../src/copy";
+import { Refusal } from "../../../packages/ui/src";
+import { LEAVES_EARLY, TIMING_CHOICES } from "../../../src/copy";
 import { Task } from "../../shell/side";
 import { Button, Form, SelectField, Switch, TextArea } from "../../ui";
 import { SHARED } from "../page-actions";
 import { useTeamText } from "../team-text";
 import type { PlayerGameRow, Timing } from "./api";
+import { LateChoice, lateSign, useReturnFocus } from "./late";
 import { useAnswerer, useWrite } from "./shared";
 
 export const timingOf = (late: boolean, early: boolean): Timing =>
   late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
-
-/** How late, picked the same way as on the game itself: a press is the answer. */
-function Minutes({ row }: { row: PlayerGameRow }) {
-  const { row: now, isBusy, runningLate, onTime } = useAnswerer(row);
-  const [pressed, setPressed] = useState<LateMinutes | null>(null);
-  const said = now.mine?.runningLate;
-  return (
-    <LatePick
-      value={said ? ((said.minutes ?? null) as LateMinutes | null) : 0}
-      pending={isBusy("running-late") ? pressed : null}
-      onChange={(next) => {
-        setPressed(next);
-        void (next === 0 ? onTime() : runningLate(next));
-      }}
-    />
-  );
-}
 
 export function NoteModal({
   row,
@@ -47,6 +26,8 @@ export function NoteModal({
   tonight?: boolean;
 }) {
   const { busy, write } = useWrite();
+  const answerer = useAnswerer(row);
+  const back = useReturnFocus();
   const sharing = useTeamText();
   const [note, setNote] = useState(row.mine?.note ?? "");
   const [seen] = useState({
@@ -80,11 +61,7 @@ export function NoteModal({
       busy={busy !== null}
       unsaved={note !== (row.mine?.note ?? "") || timing !== first}
       footer={
-        picking ? (
-          <Button variant="primary" onClick={() => setPicking(false)}>
-            Done
-          </Button>
-        ) : (
+        picking ? undefined : (
           <>
             {failed && <Refusal>{failed}</Refusal>}
             <Button
@@ -100,7 +77,15 @@ export function NoteModal({
         )
       }
     >
-      {picking && <Minutes row={row} />}
+      {picking && (
+        <LateChoice
+          answerer={answerer}
+          close={() => {
+            back.want();
+            setPicking(false);
+          }}
+        />
+      )}
       <Form
         hidden={picking}
         id="pgame-note"
@@ -135,15 +120,14 @@ export function NoteModal({
         {tonight ? (
           <div className="field pgame-note__timing">
             <Button
+              ref={picking ? undefined : back.opener}
               disabled={busy !== null}
               onClick={() => {
                 setPicked(true);
                 setPicking(true);
               }}
             >
-              {late
-                ? runningLateWords(row.mine?.runningLate?.minutes)
-                : RUNNING_LATE}
+              {lateSign(answerer.row)}
             </Button>
             <Switch
               label={LEAVES_EARLY}

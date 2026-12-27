@@ -29,13 +29,8 @@ import {
 } from "../../../workspace";
 import { fetchLeague } from "../league-changes";
 import { OfficePane } from "../parts/office-pane";
-import { FailedRead, LoadingRows } from "../states";
 import css from "./league.css?url";
-import {
-  type LeagueSources,
-  leagueSourcesQuery,
-  sourceName,
-} from "./league-data";
+import { type LeagueSources, sourceName } from "./league-data";
 import { TeamLeague } from "./league-team";
 
 type Default = { choice: string; version: number };
@@ -315,20 +310,4 @@ export function LeagueComes({ level }: { level: string }) {
       </ul>
     </div>
   );
-}
-
-/** The list once it is read, for setup. */
-export function LeagueSourceRead() {
-  const { guild } = useWorkspace();
-  const query = useQuery(leagueSourcesQuery(guild));
-  if (query.isPending) return <LoadingRows what="leagues" />;
-  if (query.error)
-    return (
-      <FailedRead
-        what="leagues"
-        error={query.error}
-        retry={() => void query.refetch()}
-      />
-    );
-  return <LeagueList data={query.data} />;
 }

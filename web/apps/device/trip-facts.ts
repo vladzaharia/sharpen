@@ -77,9 +77,10 @@ export function factsOf({
         ...(plan.arrive === undefined
           ? []
           : [{ icon: Clock3, text: `Arrive ${time(plan.arrive)}` }]),
+        // A phone shows the first four: when I am home again is one of them.
+        ...home,
         ...jersey,
         ...driving,
-        ...home,
       ];
     case "drive":
       return [

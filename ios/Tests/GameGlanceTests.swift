@@ -294,7 +294,7 @@ final class GameGlanceTests: XCTestCase {
         let card = schedule.glance(at: now)
         let stripped = String(decoding: try JSONEncoder().encode(card), as: UTF8.self)
         for value in [
-            "Private player", "Left wing", "Room 402", "Bring pucks", "West rink", "Owls", PhoneFixture.reply,
+            "Private player", "Left wing", "Room 402", "Bring pucks", "Owls", PhoneFixture.reply,
             PhoneFixture.scope,
         ] {
             XCTAssertFalse(stripped.contains(value))
@@ -305,6 +305,10 @@ final class GameGlanceTests: XCTestCase {
         XCTAssertNil(locked.jersey)
         XCTAssertNil(locked.teamID)
         XCTAssertNil(locked.team)
+        // The Home Screen names the rink. A locked phone never gets it.
+        XCTAssertEqual(game.rink, "West rink")
+        XCTAssertNil(locked.rink)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(locked), as: UTF8.self).contains("West rink"))
         XCTAssertEqual(locked.duties, 0)
         XCTAssertEqual(locked.state, game.state)
         let activity = String(decoding: try JSONEncoder().encode(game.state), as: UTF8.self)

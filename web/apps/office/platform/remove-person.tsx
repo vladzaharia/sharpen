@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
-  Badge,
   Button,
   Checkbox,
   ConfirmDialog,
@@ -90,8 +89,8 @@ const goes = (person: Look) => (
   <Facts items={person.counts.map(({ kind, count }) => [KINDS[kind], count])} />
 );
 
-function Badges({ person }: { person: Look }) {
-  const badges = [
+function Roles({ person }: { person: Look }) {
+  const roles = [
     person.captain && "Captain",
     person.alternate && "Alternate",
     person.goalieAt !== null &&
@@ -99,13 +98,7 @@ function Badges({ person }: { person: Look }) {
     person.openSharpening && "Open sharpening",
     person.administrator && "Administrator",
   ].filter((badge): badge is string => !!badge);
-  return badges.length ? (
-    <div className="platform-actions">
-      {badges.map((badge) => (
-        <Badge key={badge}>{badge}</Badge>
-      ))}
-    </div>
-  ) : null;
+  return roles.length ? <p>{roles.join(", ")}</p> : null;
 }
 
 const Stays = ({ title, items }: { title: string; items: string[] }) => (
@@ -308,7 +301,7 @@ export function RemovePerson({
                   />
                 ) : (
                   <>
-                    <Badges person={person} />
+                    <Roles person={person} />
                     {person.counts.length > 0 && (
                       <div className="platform-section">
                         <h4>Goes</h4>

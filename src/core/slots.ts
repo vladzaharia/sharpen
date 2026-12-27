@@ -331,19 +331,6 @@ export function clearStoredChannel(storage: Storage, channelId: string) {
 export const channelOf = (resolved: Resolved) =>
   "channelId" in resolved ? resolved.channelId : "";
 
-/** The channel sessions post to from the settings alone, for a card that shows it (no team or module state). */
-export const sessionsChannel = (settings: Stored) =>
-  channelOf(
-    walkSlot(
-      "sharpening.sessions",
-      (id) => {
-        const path = settingsPath(id);
-        return path ? at(settings, path) : "";
-      },
-      () => true,
-    ),
-  );
-
 /** The one check of a slot's stored value: a channel id, or `""` for unset (null and absent read the same). */
 export function slotValue(slotId: SlotId, value: unknown): string {
   if (value === null || value === undefined || value === "") return "";

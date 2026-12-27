@@ -1,47 +1,5 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { X } from "lucide-react";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useCallback,
-  useRef,
-  useState,
-} from "react";
-import { Popover } from "../../packages/ui/src";
-import { IconButton, Sheet } from "../ui";
-export function moveFocus(event: KeyboardEvent<HTMLElement>) {
-  if (
-    !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) ||
-    event.metaKey ||
-    event.altKey ||
-    event.ctrlKey
-  )
-    return;
-  const links = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>(
-      "a[href],button:not(:disabled)",
-    ),
-  );
-  const i = links.indexOf(event.target as HTMLElement);
-  if (i < 0) return;
-  event.preventDefault();
-  const last = links.length - 1;
-  const next =
-    event.key === "Home"
-      ? 0
-      : event.key === "End"
-        ? last
-        : (i + (event.key === "ArrowUp" ? last : 1)) % links.length;
-  links[next]?.focus();
-}
-
-type HeaderMenuState = {
-  wide: boolean;
-  active?: string;
-  show: (label: string) => void;
-  close: () => void;
-};
+import { useCallback, useRef, useState } from "react";
 
 export function useHeaderMenu() {
   const router = useRouter();
@@ -106,57 +64,4 @@ export function useHeaderMenu() {
       router.history.back();
     },
   };
-}
-export function HeaderMenuPanel({
-  menu,
-  button,
-  title,
-  first,
-  align = "start",
-  children,
-}: {
-  menu: HeaderMenuState;
-  button: RefObject<HTMLButtonElement | null>;
-  title: string;
-  first: RefObject<HTMLAnchorElement | null>;
-  align?: "start" | "end";
-  children: ReactNode;
-}) {
-  const open = menu.active === title;
-  return menu.wide ? (
-    <Popover
-      anchor={button}
-      finalFocus={button}
-      label={title}
-      open={open}
-      onOpenChange={(next) => {
-        if (next) menu.show(title);
-        // Base UI dismisses the previous popover on the same click that
-        // opens the next one. Let that click replace its history entry first.
-        else requestAnimationFrame(menu.close);
-      }}
-      initialFocus={first}
-      align={align}
-      className="office-popup"
-    >
-      <header>
-        <h2>{title}</h2>
-        <IconButton variant="quiet" label="Close" onClick={menu.close}>
-          <X size={18} aria-hidden />
-        </IconButton>
-      </header>
-      {children}
-    </Popover>
-  ) : (
-    open && (
-      <Sheet
-        title={title}
-        onClose={menu.close}
-        initialFocus={first}
-        className="office-menu"
-      >
-        {children}
-      </Sheet>
-    )
-  );
 }

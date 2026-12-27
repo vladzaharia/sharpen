@@ -1,6 +1,8 @@
 @layer screens {
   .grind-reports__by {
     display: grid;
+    /* A field with a width of its own never widens the page in large text. */
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
     gap: 8px;
   }
@@ -158,6 +160,10 @@
   }
 
   /* Front Office: the same report at its calm size. */
+  .grind-reports__period {
+    inline-size: 12rem;
+    max-inline-size: 100%;
+  }
   .grind-reports[data-quiet] .grind-reports__sum {
     margin-block-start: 20px;
   }

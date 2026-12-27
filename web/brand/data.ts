@@ -4,7 +4,6 @@ export type { Headcount } from "./headcount-bar";
 export { HeadcountBar } from "./headcount-bar";
 export { IceSheet } from "./ice-sheet";
 export {
-  countRoll,
   MOTION,
   play,
   prefersReducedMotion,

@@ -38,7 +38,7 @@ struct LockDeadline: Equatable {
                         state, at: date, time: state.start, title: state.title, compact: state.title,
                         next: tip ?? (day.phase == .roll ? "Check arrivals" : nil))
                 } else if day.phase == .bench && date < state.end {
-                    self.init(state, at: date, time: state.end, title: "Scheduled end", compact: "End", next: tip)
+                    self.init(state, at: date, time: state.end, title: "Ends", compact: "End", next: tip)
                 } else {
                     return nil
                 }
@@ -54,7 +54,7 @@ struct LockDeadline: Equatable {
         } else if date >= state.countdown,
             let following = GameDay.remaining(state, at: date).first(where: { $0.time > step.time })
         {
-            let label = following.target.label(practice: state.practice, short: true)
+            let label = following.target.label(practice: state.practice)
             supporting = "\(label) \(state.widgetTime(following.time, relativeTo: step.time))"
         } else {
             supporting = nil
@@ -62,7 +62,7 @@ struct LockDeadline: Equatable {
         self.init(
             state, at: date, time: step.time,
             title: state.sameDay(step.time, date) ? state.widgetTarget(step, at: date) : step.target.label(practice: state.practice),
-            compact: step.target == .end ? "End" : step.target.label(practice: state.practice, short: true),
+            compact: step.target == .end ? "End" : step.target.label(practice: state.practice),
             next: supporting)
     }
 

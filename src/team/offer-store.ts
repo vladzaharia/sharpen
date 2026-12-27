@@ -572,16 +572,6 @@ export function declineOffer(
   return true;
 }
 
-/** Whether an offer is still outstanding, for a pressed offer control ("Offer ended" otherwise). */
-export const offerOpen = (sql: Sql, sessionId: string, userId: string) =>
-  sql
-    .exec(
-      "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
-      sessionId,
-      userId,
-    )
-    .toArray().length > 0;
-
 /** The offer DM (8.10); T38c gives it its game container. */
 export function offerMessage(
   ctx: { guildId: string | undefined },

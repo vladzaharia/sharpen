@@ -77,6 +77,21 @@ final class WidgetFaceTests: XCTestCase {
             let entry = NextGameEntry(at: at.date, kind: .next, card: card(at: at))
             for size in sizes { try picture(entry, size, name: name) }
         }
+        var drills = schedule()
+        for index in (drills.training ?? []).indices {
+            drills.training?[index].ice = nil
+            #if STRIDE
+                drills.training?[index].away = nil
+            #endif
+        }
+        for (name, saved) in [("favorite", true), ("library", false)] {
+            if !saved { for index in (drills.training ?? []).indices { drills.training?[index].favorite = nil } }
+            let entry = NextGameEntry(at: now.date, kind: .training, focus: .favorite, card: drills.glance(at: now))
+            for size in sizes {
+                try picture(entry, size, name: name)
+                try picture(entry, size, type: .accessibility3, name: "\(name)-text")
+            }
+        }
         for kind in kinds {
             var none = PhoneFixture.schedule()
             none.guild = PhoneFixture.guild

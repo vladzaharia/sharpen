@@ -137,14 +137,6 @@ export function activeTeam(
   return team?.id ? team : undefined;
 }
 
-export function activeTeamColor(
-  teams?: readonly TeamColor[],
-  selected?: string | null,
-) {
-  const team = activeTeam(teams, selected);
-  return isColor(team?.color) ? team.color : undefined;
-}
-
 export function themeColor(app: Product, choice: Theme, team?: string) {
   if (isEdition(choice)) return EDITIONS[choice].primary;
   if (choice === "lime") return APP_ACCENT;
@@ -155,16 +147,6 @@ export function themeColor(app: Product, choice: Theme, team?: string) {
 export type ProductPalette = ReturnType<typeof palette> &
   Partial<ReturnType<typeof teamTheme>>;
 
-/** Show the canvas, accent and text of a jersey scheme at picker size.
- * Keep the single-color team label a solid swatch. */
-export function jerseySwatch(colors: ProductPalette) {
-  const background = colors["--ground"];
-  if (!background) return;
-  const primary = colors["--primary-edge"];
-  const ink = colors["--snow"];
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path fill="${background}" d="M0 0h26v26H0z"/><path fill="${primary}" d="M0 21L26 8v18H0z"/><path fill="${ink}" d="M0 17L26 4v2L0 19z"/></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
 export function productPalette(
   app: Product,
   choice: Theme,
