@@ -11,6 +11,7 @@ import { intoView } from "../../../packages/ui/src/in-view";
 import { Slab } from "../../../packages/ui/src/slab";
 import { dayOfDate } from "../../../src/core/game-clock";
 import type { Search } from "../../router";
+import { Failed } from "../../shell/failed";
 import { useFrame } from "../../shell/frame";
 import { SideInSheet, SideUnder, Touches } from "../../shell/side";
 import { useMedia } from "../../shell/standing";
@@ -126,8 +127,9 @@ export function Calendar({
   const { visible, byDay } = finds ?? listing;
   const pending = finds ? finds.pending : listing.pending;
   // Nothing at all could be read: the page is that, with neither a week nor a month of nothing.
-  const lost = !!failed && !finds && !pending && !visible.length;
-  const beside = lost ? undefined : besides;
+  const broken = finds?.broken;
+  const lost = !!broken || (!!failed && !finds && !pending && !visible.length);
+  const beside = besides;
   // Find ice stays on while its days and filters change.
   const kept: Search = finds ? { preference: "ice" } : {};
   // A failed or pending feed cannot tell us which of its filters are still
@@ -270,7 +272,7 @@ export function Calendar({
     `${week} ${only} ${pending} ${!shown.length}`,
   );
   // Narrower than this, the month would squeeze the days: its button opens it.
-  const monthBeside = useMedia("(min-width: 80em)") && !lost;
+  const monthBeside = useMedia("(min-width: 80em)");
   const { pane } = useFrame();
   // What the opened row touches stands under the month, which stays.
   const [under, setUnder] = useState<HTMLElement | null>(null);
@@ -432,7 +434,17 @@ export function Calendar({
               {unfit && <p role="status">That session doesn’t fit</p>}
             </div>
           )}
-          {lost && failed}
+          {broken ? (
+            <Failed
+              under
+              scene="unread"
+              what="ice times"
+              error={undefined}
+              retry={broken}
+            />
+          ) : (
+            lost && failed
+          )}
           {view === "month" && !lost && (
             <CalendarMonth
               range={range}
@@ -525,33 +537,35 @@ export function Calendar({
               beside
               waiting={pending && !visible.length}
             >
-              <CalendarPane
-                range={range}
-                byDay={byDay}
-                now={now}
-                zone={timeZone}
-                filters={filters}
-                items={choices.items}
-                opened={openedDay}
-                every={!!finds}
-                under={setUnder}
-                choose={(next) => choose(next)}
-                openItem={(item, on) => {
-                  if (!openAddress(item.key)) return;
-                  followingToday.current = on === range.today;
-                  if (only) setOnly(dayKept(only, on));
-                  openPlan(item.key, { ...selection, ...kept, day: on });
-                }}
-                askAll={(on) => {
-                  followingToday.current = on === range.today;
-                  onChange(
-                    calendarSearch({ ...range, day: on }, cleared("asks")),
-                    teamId,
-                  );
-                }}
-              >
-                {beside}
-              </CalendarPane>
+              {!lost && (
+                <CalendarPane
+                  range={range}
+                  byDay={byDay}
+                  now={now}
+                  zone={timeZone}
+                  filters={filters}
+                  items={choices.items}
+                  opened={openedDay}
+                  every={!!finds}
+                  under={setUnder}
+                  choose={(next) => choose(next)}
+                  openItem={(item, on) => {
+                    if (!openAddress(item.key)) return;
+                    followingToday.current = on === range.today;
+                    if (only) setOnly(dayKept(only, on));
+                    openPlan(item.key, { ...selection, ...kept, day: on });
+                  }}
+                  askAll={(on) => {
+                    followingToday.current = on === range.today;
+                    onChange(
+                      calendarSearch({ ...range, day: on }, cleared("asks")),
+                      teamId,
+                    );
+                  }}
+                >
+                  {beside}
+                </CalendarPane>
+              )}
             </Touches>
           )}
           {filtering && (
