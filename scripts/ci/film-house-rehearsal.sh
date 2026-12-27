@@ -413,7 +413,7 @@ walls_tests() {
     # The runner's own programs are hurried (nice -10) and the film program only adds to what it
     # inherits, so the tests start at the daemon's ordinary priority.
     (cd "$WORK/video" && PATH="$LIVE/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 \
-        nice -n "$((0 - $(nice)))" "$LIVE/python/bin/python3" -m unittest -v tests.test_walls) >"$SAID" 2>&1 || {
+        nice -n "$((0 - $(ps -o nice= -p $$)))" "$LIVE/python/bin/python3" -m unittest -v tests.test_walls) >"$SAID" 2>&1 || {
         cat "$SAID"
         return 1
     }
