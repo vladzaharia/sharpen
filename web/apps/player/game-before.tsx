@@ -16,15 +16,12 @@ import {
   Stack,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { paintProps } from "../../../packages/ui/src/paint";
-import { media } from "../../../packages/ui/src/tokens";
 import { rinkPositionForSlot } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import { Failed } from "../../shell/failed";
 import { useStage, useTop } from "../../shell/stage";
-import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
 import { Pending } from "../../ui";
 import { usePageChange, usePageDetail } from "../../use-page-search";

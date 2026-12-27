@@ -176,7 +176,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
       lede: day,
       lines,
       // Its letters stand a hair closer than they add up.
-      width: Math.min(1, (0.985 * posterShape(lines).run) / hour.run),
+      width: Math.min(1, (0.978 * posterShape(lines).run) / hour.run),
     };
   }
   if (job.kind === "waitlist" && game.waitlist)

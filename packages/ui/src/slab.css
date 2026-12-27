@@ -457,7 +457,8 @@
       position: absolute;
       z-index: -1;
       inset: 2px calc(var(--lean) * -1);
-      background: color-mix(in srgb, currentcolor 12%, transparent);
+      background: currentcolor;
+      opacity: 0.12;
       clip-path: polygon(
         calc(var(--lean) * 2) 0,
         100% 0,

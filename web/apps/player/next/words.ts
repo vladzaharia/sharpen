@@ -4,14 +4,7 @@ import { daysAway, dayWord } from "../../../../src/core/game-clock";
 import { lateMark } from "../../../../src/core/results";
 import { awayZone } from "../../calendar/dates";
 import type { Hero, PlayerGameRow } from "../api";
-import {
-  clock,
-  dayInWords,
-  dayKey,
-  myLineWords,
-  plural,
-  weekdayLong,
-} from "../shared";
+import { clock, dayInWords, dayKey, myLineWords, plural } from "../shared";
 
 export { dayInWords, dayWord };
 
