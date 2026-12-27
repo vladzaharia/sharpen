@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from itertools import product
 from unittest import TestCase
+from unittest.mock import patch
 
 from app import OPENAI, SOL, TERRA, through
 from reviewer import ReviewError, _candidate, review
@@ -114,7 +115,9 @@ class ConditionalReview(TestCase):
                 v.answers(next(answers), vote(read()))
             return v.send(url, headers, body)
 
-        result = review(clips, v.root, options, ask=through(send))
+        # The answers are given in order, so one play is read at a time.
+        with patch("reviewer.TOGETHER", 1):
+            result = review(clips, v.root, options, ask=through(send))
         v.assert_passes(SOL, SOL, TERRA, SOL)
         self.assertEqual([c["id"] for c in result["clips"]], ["middle"])
         self.assertEqual((result["reviewed"], result["crossChecks"]), (3, 1))

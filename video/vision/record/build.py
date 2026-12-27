@@ -41,6 +41,7 @@ from .movement import move_rows
 from .paths import paths
 from .puck import People, Places, find, minutes, worth_showing
 from .shifts import shifts
+from .sides import settle
 from .sightings import Checked, Sightings, checked
 from .steady import puck_figure
 from .tally import tally
@@ -195,12 +196,16 @@ def build(
     add("places", places, {})
     after = {"places": parts["places"]["make"]}
     add("movement", move_rows(moments), after)
-    add("paths", [rows], after)
     length, width = rink.sheet.length, rink.sheet.width
     whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
-    # Other readings, or somebody forgotten, make other shifts of the same paths.
-    asked = json.dumps([sorted(reads.items()), sorted(closed)])
+    whole, rows = settle(
+        whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
+    )
+    # Other readings, or somebody forgotten, make other shifts, which judge the paths,
+    # and so does other trunk cloth.
+    asked = json.dumps([sorted(reads.items()), sorted(closed), sorted((worn or {}).items())])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
+    add("paths", [rows], after, told=told)
     add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
     camera = rink.camera
     head: Head = {
@@ -249,14 +254,18 @@ def build(
             add("puck", puck, after | {"paths": parts["paths"]["make"]}, seen=seen)
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)
-            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
-            figure = puck_figure(head, written | {"puck": files}, times)
-            if figure:
-                head["puck"] = figure
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
             parts.pop("puck", None)
             packed.pop("puck", None)
             print("record_no_puck", file=sys.stderr)
+        else:
+            try:
+                times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+                figure = puck_figure(head, written | {"puck": files}, times)
+                if figure:
+                    head["puck"] = figure
+            except Exception:  # noqa: BLE001 - the part stands without the head's figure of it
+                print("record_no_puck_figure", file=sys.stderr)
     try:
         record = open_record(head, {k: written[k] for k in ("places", "movement")})
         times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None

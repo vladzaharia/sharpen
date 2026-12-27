@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { ConfirmDialog, ListRow, RowList } from "../../../../packages/ui/src";
-import { tightFilm } from "../../../../src/team/coaching/budget-pricing";
 import { Styles } from "../../../shell/styles";
 import { CostSheet, type CostSheetProps } from "../cost-sheet";
 import styles from "../cost-sheet.css?url";
@@ -86,7 +85,6 @@ export function ReviewAnalysis({
       payer={review.payer}
       action={own ? "Start analysis" : "Start scouting"}
       busy={busy}
-      note={active.some((game) => game.tight) ? tightFilm : undefined}
       onConfirm={run}
       onClose={close}
       {...account}

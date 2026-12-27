@@ -24,6 +24,7 @@ LINES = (
     r"record_no_clock",
     r"record_no_tally",
     r"record_no_puck",
+    r"record_no_puck_figure",
     r"record_no_time",
     r"record_failed",
     r"record_paths_over_limit \d+",
@@ -47,6 +48,7 @@ WRITES = Counter(
         ("vision/record/build.py", 'print("record_no_clock", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_tally", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_puck", file=sys.stderr)'): 2,
+        ("vision/record/build.py", 'print("record_no_puck_figure", file=sys.stderr)'): 1,
         ("vision/times.py", "print(job.line(), file=sys.stderr, flush=True)"): 1,
     }
 )  # fmt: skip
@@ -172,6 +174,31 @@ class Log(unittest.TestCase):
         ):
             done = self.run_program(**env)
             self.assertEqual((done.returncode, done.stderr), (1, word + "\n"))
+
+    def test_a_helper_that_fails_says_nothing(self) -> None:
+        code = """
+import sys
+from pathlib import Path
+from unittest.mock import patch
+import test_crew as t
+if __name__ == "__main__":
+    with t.tempfile.TemporaryDirectory() as tmp:
+        t.CrewTests.path = t.film(Path(tmp) / "film.mp4")
+        one = t.CrewTests()
+        one.setUp()
+        one.search(2, t.begin_and_fail)
+        one.doCleanups()
+        sys.exit(any(one.told) or len(one.told) != t.PICTURES)
+"""
+        done = subprocess.run(
+            [sys.executable, "-c", code],
+            env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
 
     def test_the_model_runtime_prints_nothing_of_a_failed_look(self) -> None:
         with patch("onnxruntime.InferenceSession") as session:

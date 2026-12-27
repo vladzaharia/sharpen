@@ -24,6 +24,7 @@ CHANGE = 400  # The last moment of the first five.
 # Somebody who asked to be left out: on the ice, with no number row and no shift.
 LEFT_OUT = 66
 ME = (1, 2, 3)
+MINE = (1, 20)  # My shifts.
 
 type Way = Callable[[int], tuple[float, float]]
 # id, kind, side, first and last moment, the way, the number read.
@@ -187,12 +188,21 @@ def game() -> dict[str, Any]:
     }
     # As the page is sent it.
     sent = {name: {"files": part["files"]} for name, part in head["parts"].items()}
+    # As stored: each number read on a part of its path only. `numbers` is what the page is
+    # sent of them, carried over the shifts.
+    read = [
+        [id, number, colors[side], 30, 90, first + (last - first) // 4, first + (last - first) // 2]
+        for id, kind, side, first, last, _, number in SKATERS
+        if number is not None and side and kind in ("skater", "goalie")
+    ]
     return {
         "head": {**head, "parts": sent},
         "paths": paths,
         **text,
+        "read": read,
         "numbers": numbers,
-        "shifts": shifts,
+        # As sent to who played: mine are marked.
+        "shifts": [{**s, "mine": True} if s["id"] in MINE else s for s in shifts],
         "figures": list(ME),
         "change": CHANGE,
         "leftOut": LEFT_OUT,

@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import gzip
+import io
 import json
 import shutil
 import tempfile
 import unittest
-from unittest import mock
 from collections.abc import Callable
+from contextlib import redirect_stderr
 from math import pi
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import numpy as np
 
@@ -23,6 +25,7 @@ from vision.record.form import Look, check_head, record_file, unpack
 from vision.record.judge import open_record
 from vision.record.make import places
 from vision.record.movement import movement
+from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Camera, Rink, Sheet
 
 PICTURE = (3840, 1920)
@@ -324,7 +327,7 @@ class FormTests(unittest.TestCase):
                 of = {"map": "drawn.1", "rules": "1"}
                 head, numbers = build(index, folder, _rink(), of, {}, {}, **worn_by)
                 out = folder / "record"
-                files = {f.name: f.read_bytes() for f in out.rglob("*.gz")}
+                files = sorted(f.read_bytes() for f in out.rglob("*.gz"))
                 self.assertEqual(json.loads((out / "head.json").read_bytes()), head)
                 return head, numbers, files
 
@@ -333,7 +336,67 @@ class FormTests(unittest.TestCase):
             self.assertEqual(set(head["sides"].values()), {11, 14})
             colored, same_numbers, same_files = made(worn=worn)
             self.assertEqual(set(colored.pop("kits")), {"a", "b"})
+            # The cloth also judges the paths, so they and all made from them have other names.
+            self.assertNotEqual(colored["parts"]["paths"], head["parts"]["paths"])
+            self.assertEqual(colored["parts"]["places"], head["parts"]["places"])
+            colored["parts"] = head["parts"]
             self.assertEqual((colored, same_numbers, same_files), (head, numbers, files))
+
+    def test_a_puck_figure_that_cannot_be_worked_out_leaves_the_puck(self) -> None:
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in _draw({}, _times(20))]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        found = [(1 + n / 10, 1900.0 + n, 900.0, 0.9) for n in range(20)]
+        seen = Sightings(Finder([(0.0, 20.0)], found))
+        log = io.StringIO()
+        broken = mock.patch("vision.record.build.puck_figure", side_effect=RuntimeError("x"))
+        with tempfile.TemporaryDirectory() as temp, broken, redirect_stderr(log):
+            folder = Path(temp)
+            (folder / "0.json").write_text(json.dumps(ticks))
+            of = {"map": "drawn.1", "rules": "1"}
+            head, _ = build(index, folder, _rink(), of, {}, {}, sightings=seen)
+            self.assertTrue(list((folder / "record").glob("puck-*")))
+        self.assertIn("puck", head["parts"])
+        self.assertNotIn("puck", head)
+        self.assertEqual(log.getvalue(), "record_no_puck_figure\n")
+
+    def test_a_third_color_among_a_sides_shades_gets_that_side(self) -> None:
+        paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(13)}
+        # He, 13, comes on for 12.
+        looks = _draw(
+            paths, _times(90), hidden=lambda i, at: at > 58 if i == 12 else i == 13 and at < 60
+        )
+        color = {i: 5 if i == 13 else 11 if i <= 6 else 14 for i in paths}
+        for _, spots in looks:
+            for spot in spots or ():
+                spot[8] = color[spot[0]]
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 89.9, "parts": [{"start": 0, "seconds": 90}]}
+        rng = np.random.default_rng(3)
+        worn = {}
+        for i in paths:
+            trunk = (0.1, 0.05, 0.2) if i <= 6 else (0.2, 0.4, 0.6)
+            shades = trunk * np.exp(rng.normal(0, 0 if i == 13 else 0.1, (100, 3)))
+            worn[i] = [(color[i], (float(r), float(g), float(b))) for r, g, b in shades]
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "0.json").write_text(json.dumps(ticks))
+            head, _ = build(
+                index, folder, _rink(), {"map": "drawn.1", "rules": "1"}, {}, {}, worn=worn
+            )
+
+            def read(name: str) -> list[Any]:
+                part = head["parts"][name]
+                file = folder / "record" / record_file(name, part["make"], 0, part["files"])
+                return unpack(name, file.read_bytes(), head)
+
+            shifts, rows = read("shifts"), read("paths")
+        [his] = [s for s in shifts if s["parts"][0][0] == 13]
+        [mate] = [s for s in shifts if s["parts"][0][0] == 12]
+        self.assertIsNotNone(his["side"])
+        self.assertEqual((his["kind"], his["side"]), ("skater", mate["side"]))
+        [row] = [r for r in rows if r[0] == 13]
+        self.assertEqual(row[3], mate["side"])
+        self.assertLess(row[4], 90)
 
     def test_build_writes_the_record_beside_the_maps(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(12)}
@@ -365,7 +428,9 @@ class FormTests(unittest.TestCase):
                 (head["v"], head["seconds"], head["rate"], head["looks"]), (1, 120, 10, 5)
             )
             self.assertIn([100, 42.5], head["rink"]["dots"])
-            self.assertEqual(set(head["parts"]), {"places", "movement", "paths", "shifts", "clock", "tally"})
+            self.assertEqual(
+                set(head["parts"]), {"places", "movement", "paths", "shifts", "clock", "tally"}
+            )
             self.assertEqual(head["parts"]["places"]["files"], 2)
             # The form takes every file, and reads them together.
             read: dict[str, dict[int, Any]] = {}
@@ -398,6 +463,7 @@ class FormTests(unittest.TestCase):
             again, numbers = build(index, folder, _rink(), of, {}, reads, closed=[1])
             self.assertEqual(numbers, [])
             self.assertNotEqual(again["parts"]["shifts"], head["parts"]["shifts"])
+            self.assertNotEqual(again["parts"]["paths"], head["parts"]["paths"])
             self.assertEqual(again["parts"]["places"], head["parts"]["places"])
             # Over a limit of the form nothing at all is written.
             shutil.rmtree(out)

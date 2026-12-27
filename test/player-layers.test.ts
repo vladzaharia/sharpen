@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
+import type { NumberRow as ReadRow } from "../src/team/coaching/record/carry";
 import {
   type PathRow,
   type SentHead,
   type Shift,
   validSentHead,
 } from "../src/team/coaching/record/form";
+import {
+  carriedRows,
+  figuresOf,
+  type RecordGrant,
+} from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
 import { layers } from "../web/apps/hone/replay/world/layers";
 import type { Minutes, NumberRow } from "../web/apps/hone/replay/world/load";
@@ -41,9 +47,46 @@ const given = {
 };
 const of = layers(given);
 const me = { shift: 1 };
+/** Every sweater of our color. */
+const ours = [
+  { number: null, color: head.sides.a },
+] as unknown as RecordGrant["ours"];
 const kinds = (from: number, to: number, who: typeof me | "puck" = me) =>
   [...new Set(of.trail(who, from, to).map((p) => p.as))].join();
 const numbers = (at: number) => of.on(at).map((p) => p.number);
+
+const keys = (at: number, from = of) =>
+  from.on(at).map((p) => `${p.key}:${p.number}`);
+const key = (number: number) =>
+  of.on(5).find((p) => p.number === number)?.key as string;
+
+describe("a key", () => {
+  it("follows anybody, also over two paths and somebody else's shifts", () => {
+    expect(key(9)).toBe("a 9 p4");
+    expect(of.trail(key(9), 1, 2).map((p) => p.as)).not.toContain("none");
+    expect(of.trail(key(17), 1, 2)).toEqual(of.trail(me, 1, 2));
+    expect(of.trail(key(17), 28, 29).at(-1)?.as).toBe("there");
+    expect(new Set(of.on(5).map((p) => p.key)).size).toBe(of.on(5).length);
+  });
+
+  it("is the path's where no number is carried", () => {
+    const [unnamed] = of.on(5).filter((p) => p.number === null);
+    expect(unnamed?.key).toBe("p5");
+    expect(of.trail("p5", 5, 6).at(-1)?.as).toBe("there");
+    expect(of.trail("a 99 p99", 5, 6).at(-1)?.as).toBe("none");
+  });
+
+  it("joins two paths only where a shift holds them", () => {
+    // Path 7 and, two seconds on, path 19, both read 23.
+    expect(of.trail("a 23 p7", 13, 13)[0]?.as).toBe("there");
+    const unread = layers({ ...given, shifts: [] });
+    expect(keys(5, unread)).toContain("a 23 p7:23");
+    expect(keys(13, unread)).toContain("a 23 p19:23");
+    expect(unread.trail("a 23 p7", 13, 13)[0]?.as).toBe("none");
+    // Listed through the two seconds all the same, and once.
+    expect(unread.on(11).filter((p) => p.number === 23)).toHaveLength(1);
+  });
+});
 
 describe("a trail", () => {
   it("has ten points a second, all of them, oldest first", () => {
@@ -103,6 +146,24 @@ describe("a trail", () => {
     expect(of.held(0, 59.9)).toBe(true);
     expect(of.held(59, 61)).toBe(false);
     expect(of.held(62, 63)).toBe(false);
+  });
+
+  it("needs no puck for a skater, only for the puck", () => {
+    const { puck: _, ...minute } = held.get(0) as Minutes extends Map<
+      number,
+      infer M
+    >
+      ? M
+      : never;
+    const lost = layers({
+      ...given,
+      held: new Map([[0, minute]]),
+      record: openRecord(head, { places: { 0: drawn.places["0"] } }),
+    });
+    expect(lost.held(0, 59)).toBe(true);
+    expect(lost.trail(me, 5, 5)[0]?.as).toBe("there");
+    expect(lost.trail("a 17 p1", 5, 5)[0]?.as).toBe("there");
+    expect(lost.trail("puck", 1, 1)[0]?.as).toBe("none");
   });
 
   it("gives no speed where movement is not held", () => {
@@ -169,7 +230,14 @@ describe("who is on", () => {
   it("marks me, with my shift, and the goalie", () => {
     const on = of.on(5);
     expect(on.filter((p) => p.mine)).toEqual([
-      { shift: 1, side: "a", kind: "skater", number: 17, mine: true },
+      {
+        key: "a 17 p1",
+        shift: 1,
+        side: "a",
+        kind: "skater",
+        number: 17,
+        mine: true,
+      },
     ]);
     expect(on.find((p) => p.kind === "goalie")?.number).toBe(30);
   });
@@ -193,7 +261,7 @@ describe("who is on", () => {
     expect(later.on(11).map((p) => p.number)).not.toContain(23);
   });
 
-  it("gives a number worn twice at a moment to the surer", () => {
+  it("keeps two under one number at a moment apart", () => {
     const rows: NumberRow[] = [
       ...(drawn.numbers["0"] as NumberRow[]),
       [5, 9, 1, 0, 400, 99],
@@ -204,15 +272,8 @@ describe("who is on", () => {
         [0, { ...held.get(0), places: drawn.places["0"], numbers: rows }],
       ]),
     });
-    expect(twice.on(5).map((p) => p.number)).toEqual([
-      9,
-      17,
-      23,
-      30,
-      44,
-      null,
-      null,
-    ]);
+    const nines = twice.on(5).filter((p) => p.number === 9);
+    expect(nines.map((p) => p.key)).toEqual(["a 9 p4", "a 9 p5"]);
   });
 
   it("never holds a coach or an official", () => {
@@ -253,17 +314,172 @@ describe("my shifts", () => {
   });
 
   it("are nobody's for a viewer who did not play, whatever shifts they read", () => {
-    const coach = layers({ ...given, mine: [] });
+    const unmarked = shifts.map(({ mine: _, ...s }) => s);
+    const coach = layers({ ...given, mine: [], shifts: unmarked });
     expect(coach.myShifts()).toEqual([]);
     expect(coach.on(5).some((p) => p.mine)).toBe(false);
   });
 
-  it("are my own alone among the team's, with their trail", () => {
-    // Everybody's shifts, as a Captain reads them: only those on my paths.
-    const other = { ...(shifts[0] as Shift), id: 99, parts: [] };
-    const captain = layers({ ...given, shifts: [other, ...shifts] });
-    expect(captain.myShifts()).toEqual(of.myShifts());
-    expect(captain.trail({ shift: 1 }, 1, 3)).toEqual(of.trail(me, 1, 3));
+  it("are those the server marks, also where no path is wholly mine", () => {
+    const marked = layers({ ...given, mine: [] });
+    expect(marked.myShifts()).toEqual(of.myShifts());
+    expect(marked.on(5).filter((p) => p.mine)).toEqual(
+      of.on(5).filter((p) => p.mine),
+    );
+  });
+});
+
+describe("a path that changes hands", () => {
+  // As shifts.py `_pieces` leaves two who met at moment 200: both paths cut
+  // there, b - 1 the last moment before, and each shift on the other's after it.
+  const part = (path: number, first: number, last: number) =>
+    [path, first, last] as [number, number, number];
+  const shift = (id: number, parts: Shift["parts"], more = {}): Shift => ({
+    ...(shifts[0] as Shift),
+    mine: undefined,
+    id,
+    on: parts[0]?.[1] ?? 0,
+    off: parts.at(-1)?.[2] ?? 0,
+    parts,
+    fill: [],
+    ...more,
+  });
+  // Without a number read somewhere, no side is ours.
+  const drawnGame = (some: Shift[], rows: ReadRow[] = [read(7, 23)]) => {
+    const cuts = figuresOf(
+      {
+        game: true,
+        ours,
+        numbers: rows,
+        figures: ours,
+        own: ours,
+        today: ours,
+      },
+      record,
+      some,
+      head.sides,
+      given.paths,
+    ).cuts;
+    const carried = carriedRows(
+      { game: true, ours, numbers: rows },
+      record,
+      some,
+      head.sides,
+      given.paths,
+      0,
+      599,
+    ) as NumberRow[];
+    const minute = { places: drawn.places["0"], numbers: carried };
+    const at = new Map([[0, minute]]);
+    return {
+      cuts,
+      of: layers({
+        ...given,
+        mine: [],
+        cuts,
+        shifts: some,
+        held: at,
+      }),
+      held: at,
+    };
+  };
+  const read = (path: number, number: number, from = 20, to = 60): ReadRow => [
+    path,
+    number,
+    head.sides.a as number,
+    30,
+    95,
+    from,
+    to,
+  ];
+
+  it("is mine only while my shift has it", () => {
+    const { of } = drawnGame([
+      shift(1, [part(5, 0, 199), part(6, 200, 400)], { mine: true }),
+      shift(2, [part(6, 0, 199), part(5, 200, 400)]),
+    ]);
+    const mine = (at: number) =>
+      of.on(at).flatMap((p) => (p.mine ? [`${p.key} ${p.shift}`] : []));
+    expect(mine(5)).toEqual(["p5 1"]);
+    // My shift goes on on path 6, under the key it began with.
+    expect(mine(30)).toEqual(["p5 1"]);
+    const [now] = of.trail("p5", 30, 30);
+    const spot = record.show(6, 30);
+    expect(now?.ice).toEqual([spot?.x, spot?.y]);
+  });
+
+  it("ends a path's key, told by the cut alone", () => {
+    const all = [shift(1, [part(5, 0, 199)]), shift(2, [part(5, 200, 400)])];
+    const { cuts, of, held } = drawnGame(all);
+    expect(cuts).toEqual([[5, 200]]);
+    // A player is sent neither shift.
+    const player = layers({ ...given, held, shifts: [], cuts });
+    for (const from of [of, player]) {
+      expect(from.trail("p5", 19.9, 20).map((p) => p.as)).toEqual([
+        "there",
+        "none",
+      ]);
+      expect(keys(30, from).join()).toContain("p5@200:");
+    }
+  });
+
+  it("does not draw a number on another's filled way", () => {
+    const { of } = drawnGame(
+      [
+        shift(1, [part(4, 0, 199)]),
+        shift(2, [part(4, 200, 300), part(6, 320, 400)], {
+          fill: [
+            {
+              from: 301,
+              x: [500, ...Array(18).fill(0)],
+              y: Array(19).fill(300),
+            },
+          ],
+        }),
+      ],
+      [read(4, 9)],
+    );
+    expect(of.trail("a 9 p4", 30.5, 31.5).map((p) => p.as)).toEqual(
+      Array(11).fill("none"),
+    );
+  });
+
+  it("draws the filled way only between two places with the number", () => {
+    const fill = [
+      {
+        from: 200,
+        x: [500, ...Array(19).fill(0)],
+        y: [300, ...Array(19).fill(0)],
+      },
+    ];
+    const gapped = [shift(1, [part(4, 0, 199), part(6, 220, 400)], { fill })];
+    // A shift that carries no one number: a second one is read after the gap.
+    const over = (second: number) => {
+      const color = head.sides.a as number;
+      const numbers: NumberRow[] = [
+        [4, 9, color, 0, 199, 95],
+        [6, second, color, 220, 400, 95],
+      ];
+      const minute = { places: drawn.places["0"], numbers };
+      const of = layers({
+        ...given,
+        shifts: gapped,
+        held: new Map([[0, minute]]),
+      });
+      return new Set(of.trail("a 9 p4", 20, 21.9).map((p) => p.as));
+    };
+    expect(over(17)).toEqual(new Set(["none"]));
+    expect(over(9)).toEqual(new Set(["faint"]));
+  });
+
+  it("does not join two paths read with one number at different times", () => {
+    const { of } = drawnGame(
+      [shift(1, [part(7, 0, 99)]), shift(2, [part(19, 120, 400)])],
+      [read(7, 9), read(19, 9, 150, 190)],
+    );
+    expect(keys(5, of)).toContain("a 9 p7:9");
+    expect(keys(30, of)).toContain("a 9 p19:9");
+    expect(of.trail("a 9 p7", 30, 30)[0]?.as).toBe("none");
   });
 });
 

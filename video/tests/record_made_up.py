@@ -299,7 +299,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
     # Of both sides, as the job sends it: what is not ours goes when it is stored.
     tally = {
         "list": 1,
-        "keys": ["spread", "short", "shift", "shifts", "ice"],
+        "keys": ["spread", "gap", "shift", "shifts", "ice"],
         "rows": [
             [0, 1, 1, 39, 700],
             [-1, 1, 1, 12, 700],
@@ -776,10 +776,10 @@ def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, b
         ("a row twice", "tally", False, {**tally, "rows": tally["rows"][:1] * 2}),
         ("bins twice", "tally", False, {**tally, "bins": tally["bins"][:1] * 2}),
         ("a key twice", "tally", False, changed(tally, ("keys", 1), "spread")),
-        ("a key in capitals", "tally", False, changed(tally, ("keys", 1), "Short")),
+        ("a key in capitals", "tally", False, changed(tally, ("keys", 1), "Gap")),
         ("a key of 32", "tally", True, changed(tally, ("keys", 1), "a" * 32)),
         ("a key of 33", "tally", False, changed(tally, ("keys", 1), "a" * 33)),
-        ("a key with a line's end", "tally", False, changed(tally, ("keys", 1), "short\n")),
+        ("a key with a line's end", "tally", False, changed(tally, ("keys", 1), "gap\n")),
         ("half a top", "tally", False, changed(tally, ("rows", 0, 3), 0.5)),
         ("a top of yes", "tally", False, changed(tally, ("rows", 0, 3), True)),
         ("a row of four", "tally", False, {**tally, "rows": [[0, 1, 0, 1]]}),
