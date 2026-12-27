@@ -61,6 +61,9 @@ export const aimWords = ({
 }: Pick<SeasonGoal, "kind" | "number">) =>
   `${countsUp(kind) ? "of" : GOAL_KINDS[kind].atMost ? "max" : "goal"} ${numberWords(kind, number)}`;
 
+/** One alone stands at the start of the ice, low on its slope, clear of the name above it. */
+const ALONE = -0.2;
+
 /** The way from the players to the goals. Without one it leads a Captain to the first. */
 export function TeamStrip({ guild, team }: { guild: string; team: string }) {
   const search = useSearch({ strict: false });
@@ -90,7 +93,9 @@ export function TeamStrip({ guild, team }: { guild: string; team: string }) {
               <span
                 key={goal.kind}
                 className="rally-roster__goal"
-                style={{ "--i": at } as CSSProperties}
+                style={
+                  { "--i": goals.length > 1 ? at : ALONE } as CSSProperties
+                }
               >
                 <span
                   className="parts-goals__strip-puck"
@@ -106,7 +111,7 @@ export function TeamStrip({ guild, team }: { guild: string; team: string }) {
             {!goals.length && (
               <span
                 className="rally-roster__goal"
-                style={{ "--i": 0 } as CSSProperties}
+                style={{ "--i": ALONE } as CSSProperties}
               >
                 <b>None yet</b>
               </span>
