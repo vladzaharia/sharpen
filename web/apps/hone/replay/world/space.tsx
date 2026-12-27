@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { SpaceProps, Stage, Tag } from "./floor";
+import type { PuckSeen, SpaceProps, Stage, Tag } from "./floor";
 import { step } from "./move";
+import { PuckMark } from "./puck";
 import { nextSeen, note, said, scene, toNet, who } from "./seen";
 
 export type { SpaceProps } from "./floor";
@@ -122,6 +123,7 @@ export function Space(props: SpaceProps) {
   const [tags, setTags] = useState<Tag[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
   const [turned, setTurned] = useState(false);
+  const [puck, setPuck] = useState<PuckSeen | null>(null);
   latest.current = props;
 
   // A stage lives as long as the view of one game: a new minute of the record
@@ -148,10 +150,15 @@ export function Space(props: SpaceProps) {
               JSON.stringify(now) === JSON.stringify(next) ? now : next,
             ),
           turned: setTurned,
+          puck: (next) =>
+            setPuck((now) =>
+              JSON.stringify(now) === JSON.stringify(next) ? now : next,
+            ),
           settled: (high) => latest.current.settled?.(high),
           fail: () => {
             canvas.hidden = true;
             setTags([]);
+            setPuck(null);
             setPlaces([]);
             setTurned(false);
             latest.current.failed?.();
@@ -181,6 +188,11 @@ export function Space(props: SpaceProps) {
       <div className="hone-space__tags">
         <Tags tags={tags} />
       </div>
+      {puck && (
+        <svg className="hone-space__puck" aria-hidden="true">
+          <PuckMark {...puck} />
+        </svg>
+      )}
       <Words
         props={props}
         places={places}

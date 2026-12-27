@@ -87,7 +87,7 @@ describe("keeping a record", () => {
     ).resolves.toBe("done");
     expect(put.mock.calls.at(-1)?.[0]).toBe(headKey(prefix));
     const keys = await stored(prefix);
-    expect(keys).toHaveLength(9);
+    expect(keys).toHaveLength(11);
     expect(keysForRecord(prefix, made)).toEqual(expect.arrayContaining(keys));
     expect(keysForRecord(prefix)).toEqual([headKey(prefix)]);
   });
@@ -275,7 +275,7 @@ describe("keeping a record", () => {
   it("takes no head over its size limit", () => {
     const head = (word: string) => {
       const later = Object.fromEntries(
-        [..."abcdefghij"].map((c) => [
+        [..."abcdefghi"].map((c) => [
           `later${c}`,
           {
             make: "0".repeat(12),
@@ -391,7 +391,7 @@ describe("keeping a record", () => {
       await clearRecord(bucket(), prefix, held);
       vi.restoreAllMocks();
       // A record that is held and whole is left alone.
-      expect(await stored(prefix)).toHaveLength(held ? 10 : 0);
+      expect(await stored(prefix)).toHaveLength(held ? 12 : 0);
     },
   );
 

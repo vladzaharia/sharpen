@@ -85,8 +85,25 @@ function route(change: Partial<Record<string, unknown>> = {}) {
       record === "head" || record === "paths" ? record : `${record}${minute}`,
     );
     if (record in change) return new Response(change[record] as string);
+    // Path 1 is the viewer's: the shifts with it go out marked.
+    if (record === "shifts") {
+      const zip = (data: Uint8Array, way: GenericTransformStream) =>
+        new Response(new Blob([data as BlobPart]).stream().pipeThrough(way));
+      const stored = bytes(files[record]?.["0"] ?? "");
+      const all: { parts: number[][] }[] = await zip(
+        stored,
+        new DecompressionStream("gzip"),
+      ).json();
+      const sent = all.map((s) =>
+        s.parts.some(([path]) => path === 1) ? { ...s, mine: true } : s,
+      );
+      return zip(
+        new TextEncoder().encode(JSON.stringify(sent)),
+        new CompressionStream("gzip"),
+      );
+    }
     if (record === "head")
-      return Response.json({ ...head, figures: [1], today: "all" });
+      return Response.json({ ...head, figures: [1], own: [1], today: "all" });
     if (record === "numbers") return Response.json(numbers[minute] ?? []);
     return new Response(bytes(files[record]?.[String(minute)] ?? ""));
   };
@@ -103,18 +120,37 @@ describe("the record in the page", () => {
       [
         "head",
         "paths",
+        "shifts0",
         "numbers0",
         "numbers1",
         "places0",
         "places1",
         "movement0",
         "movement1",
+        "puck0",
+        "puck1",
       ].sort(),
     );
     expect(game.figures).toEqual([1]);
     expect(game.head).toEqual(head);
     const record = open(game, held);
     expect(record.present(10).ids).toContain(1);
+  });
+
+  it("reads the shifts once, whatever paths are the viewer's own", async () => {
+    const mine = route();
+    const game = await loadGame(mine.read, "r", signal);
+    expect(game.shifts.length).toBeGreaterThan(0);
+    expect(mine.asked.filter((name) => name === "shifts0")).toHaveLength(1);
+    const other = route({ head: JSON.stringify({ ...head, figures: [] }) });
+    await loadGame(other.read, "r", signal);
+    expect(other.asked).toEqual(["head", "paths", "shifts0"]);
+  });
+
+  it("is a record without shifts when they fail", async () => {
+    const { read } = route({ shifts: "not a file of shifts" });
+    const game = await loadGame(read, "r", signal);
+    expect(game.shifts).toEqual([]);
   });
 
   it("asks for no movement when the reader has no figures", async () => {
@@ -264,6 +300,18 @@ describe("the record in the page", () => {
     expect(next.get(0)?.numbers).toEqual(numbers[0]);
   });
 
+  it("holds the puck by minute, and asks again for one that failed", async () => {
+    const bad = route({ puck: "not a file of a puck" });
+    const game = await loadGame(bad.read, "r", signal);
+    const first = await loadMinutes(bad.read, "r", game, 0, new Map(), signal);
+    expect(open(game, first).present(10).ids).toContain(1);
+    expect(open(game, first).puck(12)).toBeNull();
+    const { read, asked } = route();
+    const next = await loadMinutes(read, "r", game, 0, first, signal);
+    expect(asked.sort()).toEqual(["puck0", "puck1"]);
+    expect(open(game, next).puck(12)).toMatchObject({ as: "seen" });
+  });
+
   it("gives a path its number for a stretch and none between two", async () => {
     const { read } = route();
     const game = await loadGame(read, "r", signal);
@@ -362,6 +410,25 @@ describe("a minute that fails", () => {
     },
   );
 
+  it("hands the player its layers, with my shifts from one read", async () => {
+    const { render, asked } = mount("", () => new Response());
+    await vi.waitFor(() => expect(render(0).layers).toBeDefined());
+    const drawn = render(0).layers;
+    expect(drawn?.myShifts().length).toBeGreaterThan(0);
+    expect(drawn?.on(10).map((p) => p.number)).toContain(18);
+    expect(asked.filter((name) => name === "shifts0")).toHaveLength(1);
+  });
+
+  it("leaves my shifts empty when they are refused, and keeps the page", async () => {
+    const { render } = mount(
+      "shifts0",
+      () => new Response(null, { status: 429 }),
+    );
+    await vi.waitFor(() => expect(render(0).layers).toBeDefined());
+    expect(render(0).layers?.myShifts()).toEqual([]);
+    expect(render(0)).toMatchObject({ failed: false, known: true });
+  });
+
   it("shows blank sweaters until a minute's numbers come", async () => {
     const { render, waits, state, asked } = mount(
       "numbers0",
@@ -452,8 +519,9 @@ describe("a minute that fails", () => {
     sent.seconds = 5400;
     sent.parts.places.files = 90;
     if (sent.parts.movement) sent.parts.movement.files = 90;
+    if (sent.parts.puck) sent.parts.puck.files = 90;
     const made = route({
-      head: JSON.stringify({ ...sent, figures: [1], today: "all" }),
+      head: JSON.stringify({ ...sent, figures: [1], own: [1], today: "all" }),
     });
     hooks.read = made.read;
     const render = (at: number, playing = false) => {

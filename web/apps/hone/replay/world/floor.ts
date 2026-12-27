@@ -52,6 +52,7 @@ import {
   type View,
 } from "./camera";
 import { type PlayerFigure, playerFigure, TEAL } from "./player";
+import { type PuckNow, puckAt } from "./puck";
 import { netOf, reached } from "./reached";
 import {
   type Box,
@@ -91,7 +92,10 @@ export type Tag = {
   text: string;
   kind: "speed" | "feet" | "net" | "team";
 };
+/** The puck in the picture's pixels, its size and how flat it lies. */
+export type PuckSeen = { puck: PuckNow<XY>; r: number; flat: number };
 export type Out = {
+  puck?(seen: PuckSeen | null): void;
   tags(tags: Tag[]): void;
   /** Where each player is in the picture, for the keyboard's buttons. */
   places?(at: { id: number; x: number; y: number }[]): void;
@@ -712,6 +716,8 @@ export function open3d(
       ...followed(found.skaters).map((one): XY => [one.x, one.y]),
       ...reached(found),
     ].map(([x, y]) => ofRink([x, rink.width - y], rink));
+    const puck = puckAt(props.record, props.now)?.at;
+    if (puck) spots.push(ofRink(puck, rink));
     if (!spots.length)
       spots.push(ofRink([rink.length / 2, rink.width / 2], rink));
     const view = framed(camPlace(props.head), spots, rink, aspect);
@@ -887,14 +893,29 @@ export function open3d(
   let lifting: { from: View; start: number | null } | null = null;
   let fitted = 0;
 
+  const shows = (view: View, aspect: number, place: V3) => {
+    const p = project(view, aspect, place);
+    return (
+      !!p &&
+      p[0] > 0.02 &&
+      p[0] < 0.98 - safe.x / size.w &&
+      p[1] > 0.02 &&
+      p[1] < 0.98 - safe.y / size.h
+    );
+  };
+
   /** The camera's own view this frame: it follows calmly, or in steps. */
   function base(found: Scene, at: number, aspect: number): View {
     const calm = env.reduced();
     const resized = aspect !== fitted;
     // With reduced motion, a playing film is re-aimed once a second of it.
+    // The puck out of the picture is gone after, faster than the play is.
+    const puck = puckAt(props.record, props.now)?.at;
+    const lost = !!puck && !!held && !shows(held, aspect, ofRink(puck, rink));
     const due =
-      props.now !== aimedAt &&
-      (!calm || !props.playing || Math.abs(props.now - aimedAt) >= 1);
+      (lost && !(goal && shows(goal, aspect, ofRink(puck, rink)))) ||
+      (props.now !== aimedAt &&
+        (!calm || !props.playing || Math.abs(props.now - aimedAt) >= 1));
     // After a move it widens, once the finger has let go.
     const widened = props.moved !== aimedFor && drag?.as !== "player";
     if (!goal || resized || due || widened) {
@@ -914,7 +935,11 @@ export function open3d(
         };
     } else if (resized || calm) held = goal;
     else {
-      const next = toward(held, goal, 1 - Math.exp(-dt / CALM));
+      const next = toward(
+        held,
+        goal,
+        1 - Math.exp((-dt / CALM) * (lost ? 4 : 1)),
+      );
       const near =
         Math.abs(next.fov - goal.fov) < 0.1 &&
         Math.hypot(
@@ -1093,8 +1118,31 @@ export function open3d(
       : { x: ((v.x + 1) / 2) * size.w, y: ((1 - v.y) / 2) * size.h };
   };
 
+  /** The puck as the camera sees it: flat on the ice, never under anybody. */
+  function puckSeen() {
+    const found = puckAt(props.record, props.now, env.reduced());
+    const at = found && screen(found.at, 0);
+    if (!found || !at) return null;
+    const eye = camera.position.clone().sub(world.position);
+    const way = eye.sub(new Vector3(...ofRink(found.at, rink)));
+    const depth = way.length();
+    const point = (p: XY) => {
+      const s = screen(p, 0);
+      return s ? ([s.x, s.y] as XY) : undefined;
+    };
+    return {
+      puck: {
+        at: [at.x, at.y] as XY,
+        solid: found.solid,
+        tail: found.tail.map(point).filter((p) => !!p),
+      },
+      r: clamp(foot(depth, camera.fov) * 0.8, 6.5, 9),
+      flat: clamp(Math.abs(way.y) / depth + lie, 0.5, 1),
+    };
+  }
+
   // A tag stands below, beside or above its place, clear of players and tags.
-  function tags(found: Scene): Tag[] {
+  function tags(found: Scene, dot: ReturnType<typeof puckSeen>): Tag[] {
     if (lie || rising) return [];
     const taken: [number, number, number, number][] = [];
     const big = (id: number) => figures.get(id)?.root.scale.x ?? 1;
@@ -1116,6 +1164,11 @@ export function open3d(
             [r, b] = [Math.max(r, px), Math.max(b, py)];
           }
       taken.push([l, t, r, b]);
+    }
+    if (dot) {
+      const [x, y] = dot.puck.at;
+      const r = dot.r + 3;
+      taken.push([x - r, y - r, x + r, y + r]);
     }
     // The corner of the hidden count.
     if (found.hidden) taken.push([size.w - 110, 0, size.w, safe.y + 44]);
@@ -1268,7 +1321,9 @@ export function open3d(
     for (const f of [...figures.values(), ...ghosts.values()]) f.face(eye);
     lay(found);
     renderer.render(scene, camera);
-    out.tags(tags(found));
+    const dot = puckSeen();
+    out.tags(tags(found, dot));
+    out.puck?.(dot);
     out.places?.(
       [...places].flatMap(([id, p]) => {
         const spot = screen(p, 2.4);

@@ -1,23 +1,12 @@
-import { ChevronRight, LocateFixed, Minus, Plus, X } from "lucide-react";
-import { Options, Switch } from "../../../../packages/ui/src";
+import { LocateFixed, Minus, Plus } from "lucide-react";
 import { Slab } from "../../../../packages/ui/src/slab";
-import { PICK_JERSEY, PUCK_UNSEEN } from "../../../../src/copy";
-import { stamp } from "./clock";
-import { controlLabels } from "./game-log";
 import { speedNames } from "./keys";
 import type { Desk } from "./use-desk";
 
 /** The finer controls. They take the place of what is under the film, so the
  * picture stays in sight while they are turned. */
-export function Knobs({
-  desk,
-  playerView,
-}: {
-  desk: Desk;
-  playerView?: { on: boolean; toggle(): void };
-}) {
-  const { state, first, last, go, image, net, lockedCamera, own, nextPath } =
-    desk;
+export function Knobs({ desk }: { desk: Desk }) {
+  const { state, first, last, go, image, net, lockedCamera } = desk;
   return (
     <section className="hone-room__panel hone-knobs" aria-label="Settings">
       <h3 className="hone-knobs__name">Settings</h3>
@@ -26,10 +15,7 @@ export function Knobs({
           label="Speed"
           options={speedNames}
           value={desk.rate}
-          onChange={(rate) => {
-            desk.speed(rate);
-            desk.deck.current?.speed(Number(rate));
-          }}
+          onChange={desk.speed}
         />
         <div className="hone-knobs__nudge">
           <b>Step</b>
@@ -105,113 +91,7 @@ export function Knobs({
             />
           </div>
         )}
-        {playerView && (
-          <div className="hone-knobs__nudge">
-            <Switch
-              label="Player view"
-              checked={playerView.on}
-              onCheckedChange={playerView.toggle}
-            />
-          </div>
-        )}
-        {desk.index.lens && (
-          <div className="hone-knobs__nudge">
-            <Switch
-              label="Mark skaters"
-              disabled={lockedCamera}
-              checked={!lockedCamera && desk.overlay}
-              onCheckedChange={desk.markSkaters}
-            />
-          </div>
-        )}
-        {own && desk.index.lens && <Follow desk={desk} />}
-        {own && desk.index.lens && (
-          <div className="hone-knobs__nudge">
-            <Switch
-              label="Skater trail"
-              checked={desk.line && desk.overlay}
-              disabled={lockedCamera || (!desk.line && !desk.canPick)}
-              onCheckedChange={(on) => {
-                desk.trail(on);
-                if (on && !desk.following) desk.preparePick();
-              }}
-            />
-          </div>
-        )}
-        {nextPath !== undefined && (
-          <div className="hone-knobs__nudge">
-            <Switch
-              label="Puck trail"
-              disabled={net?.netOnly}
-              checked={desk.puck}
-              onCheckedChange={desk.showPuck}
-            />
-            <button type="button" onClick={() => desk.findPuck(nextPath)}>
-              Next path {stamp(nextPath, 1)}
-            </button>
-          </div>
-        )}
-        {!!desk.log.controls.length && (
-          <div className="hone-knobs__nudge hone-knobs__nudge--puck">
-            <b>Puck</b>
-            <span>
-              {!state.loading && desk.control
-                ? controlLabels[desk.control.control]
-                : PUCK_UNSEEN}
-            </span>
-          </div>
-        )}
       </div>
     </section>
-  );
-}
-
-/** Keeps the picture on one skater, picked by the number on the jersey. */
-export function Follow({ desk }: { desk: Desk }) {
-  const { net, overlay, paused, choices, following, readings, image } = desk;
-  return (
-    <div className="hone-knobs__nudge hone-knobs__nudge--follow">
-      <b>Follow</b>
-      {following && (
-        <button type="button" onClick={() => image.current?.reset()}>
-          <X aria-hidden />
-          Stop
-        </button>
-      )}
-      {overlay && paused ? (
-        <Options
-          // The choices belong to one paused picture.
-          key={desk.state.seconds}
-          ref={desk.picker}
-          aria-label={PICK_JERSEY}
-          title="Estimated jersey numbers and colors"
-          empty={choices.length ? PICK_JERSEY : "No jersey seen"}
-          value=""
-          disabled={net?.netOnly || !choices.length}
-          options={choices}
-          onChange={(event) => {
-            const { value } = event.currentTarget;
-            const choice = choices.find((c) => c.id === value);
-            if (!choice) return;
-            if (choice.at !== undefined)
-              desk.findJersey(choice.number, choice.at);
-            else if (readings)
-              image.current?.selectJersey(readings, choice.number);
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          disabled={net?.netOnly || !desk.canPick}
-          onClick={() => {
-            desk.focusPicker.current = true;
-            desk.preparePick();
-          }}
-        >
-          {PICK_JERSEY}
-          <ChevronRight aria-hidden />
-        </button>
-      )}
-    </div>
   );
 }

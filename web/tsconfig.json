@@ -18,6 +18,7 @@
     "./**/*.ts",
     "./**/*.tsx",
     "../test/queue.test.ts",
+    "../test/player-layers.test.ts",
     "../test/grind-evening.test.ts",
     "../test/grind-places.test.ts",
     "../test/ui-echo.test.ts",

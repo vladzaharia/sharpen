@@ -110,17 +110,20 @@ try {
   for (const one of await page.locator(".hone-world__grab").all()) {
     const box = await one.boundingBox();
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    if (
-      x > stage.x + 40 &&
-      x < stage.x + stage.width - 40 &&
-      y > stage.y + 60 &&
-      y < stage.y + stage.height - 60
-    ) {
+    // Free to be taken hold of, and still in the picture after the move.
+    const free =
+      x + 60 < stage.x + stage.width &&
+      y + 50 < stage.y + stage.height &&
+      (await one.evaluate(
+        (grab, at) => document.elementFromPoint(...at) === grab,
+        [x, y],
+      ));
+    if (free) {
       from = [x, y];
       break;
     }
   }
-  assert(from, "Somebody is in the middle of the picture to drag");
+  assert(from, "Somebody in the picture can be dragged");
   await page.mouse.move(...from);
   await page.mouse.down();
   await page.mouse.move(from[0] + 40, from[1] + 30, { steps: 8 });

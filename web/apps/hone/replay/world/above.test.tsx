@@ -67,6 +67,43 @@ describe("the view from above", () => {
     expect(count(page, /data-id="/)).toBe(record.present(20).ids.length - 1);
   });
 
+  it("draws the lines, dots and nets where the game's own rink has them", () => {
+    const rink: typeof head.rink = {
+      ...head.rink,
+      length: 196,
+      width: 98,
+      goals: [
+        [13, 49],
+        [183, 49],
+      ],
+      blue: [71, 125],
+      dots: [
+        [33, 27],
+        [33, 71],
+        [76, 27],
+        [76, 71],
+        [98, 49],
+        [120, 27],
+        [120, 71],
+        [163, 27],
+        [163, 71],
+      ],
+    };
+    const page = draw({ head: { ...head, rink } });
+    expect(page).toContain('<rect width="196" height="98" rx="28"');
+    expect(page).toContain('d="M71 0V98M125 0V98"');
+    expect(page).toContain('d="M98 0V98"');
+    expect(page).toMatch(/d="M13 4\.35\d*V93\.6\d*M183 4\.35\d*V93\.6\d*"/);
+    for (const net of ["13 49) scale(1 1)", "183 49) scale(-1 1)"])
+      expect(page).toContain(`translate(${net}`);
+    // Four circles in the ends and the blue one in the middle, all round.
+    for (const at of ["33 71", "33 27", "163 71", "163 27"])
+      expect(page).toContain(`<g transform="translate(${at})"><circle r="15"`);
+    expect(page).toContain('<circle cx="98" cy="49" r="15"');
+    expect(count(page, /r="15"/)).toBe(5);
+    expect(count(page, /<circle cx="(76|120)" cy="(27|71)" r="1"/)).toBe(4);
+  });
+
   it("draws a side in the film's true color and writes on it by contrast", () => {
     const worn = { ...head, kits: { a: "#3c3653" } };
     const page = draw({

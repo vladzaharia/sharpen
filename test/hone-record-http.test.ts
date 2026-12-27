@@ -90,6 +90,12 @@ const manifest: ReplayManifest = {
   parts: [0, 20, 40].map((start) => ({ start, seconds: 20 })),
 };
 
+/** A path has a row for each stretch and each sureness: here only whose. */
+const once = <T>(rows: T[]) =>
+  [...new Set(rows.map((r) => JSON.stringify(r)))].map(
+    (r) => JSON.parse(r) as T,
+  );
+
 /** Every answer of a record, the head first. */
 const parts = [
   "head",
@@ -247,7 +253,7 @@ async function missing(reply: Promise<Response>, why = "") {
 }
 const noBodies = () => undefined;
 type Ask = Awaited<ReturnType<typeof setup>>["ask"];
-type SentHead = Head & { figures: unknown; today: unknown };
+type SentHead = Head & { figures: unknown; own: unknown; today: unknown };
 const moving = (rows: MoveMinute[]) =>
   Object.fromEntries(
     rows.map((r) => {
@@ -373,6 +379,80 @@ describe("What each viewer gets of a record", () => {
     expect((await json<SentHead>(ask("record=head"))).figures).toEqual([]);
   });
 
+  it("gives everybody their own sweater apart from what they may see", async () => {
+    const { ask, as, wear } = await setup();
+    const top = async (app = "player") => {
+      const { figures, own } = await json<SentHead>(
+        ask("record=head&more=1", full, "t", app),
+      );
+      return { figures, own };
+    };
+    await wear(22);
+    expect(await top()).toEqual({ figures: [8, 9], own: [8, 9] });
+    as(member, alternate);
+    expect(await top("gameday")).toEqual({
+      figures: [1, 5, 8, 9],
+      own: [8, 9],
+    });
+    // Nobody who is left out has a sweater of their own.
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('p',1)"),
+    );
+    expect((await top("gameday")).own).toEqual([]);
+    as(member);
+    expect((await top()).own).toEqual([]);
+    // A coach who did not play.
+    await db((sql) => {
+      sql.exec("DELETE FROM lineup_excluded");
+      sql.exec("DELETE FROM hone_numbers");
+    });
+    as(member, alternate);
+    expect(await top("gameday")).toMatchObject({ own: [] });
+  });
+
+  it("says where a path of ours is in other hands, and nothing else of it", async () => {
+    const { ask, wear } = await setup();
+    const all = await part<Shift[]>("shifts");
+    const held = (id: number, parts: Shift["parts"]): Shift => {
+      const shift = all.find((s) => s.id === id) as Shift;
+      const [on, off] = [parts[0]?.[1] ?? 0, parts.at(-1)?.[2] ?? 0];
+      const sure: Shift["sure"] = [[90, off - on + 1]];
+      // A shift has a way over every moment between its paths.
+      const fill = parts.slice(1).map(([, first], i) => {
+        const from = (parts[i]?.[2] ?? 0) + 1;
+        const still = Array(first - from - 1).fill(0);
+        return { from, x: [500, ...still], y: [300, ...still] };
+      });
+      return { ...shift, on, off, parts, sure, fill };
+    };
+    // Path 2 of ours and path 3 of theirs pass to a second shift; the end of
+    // path 9 of ours is nobody's before the 300th moment.
+    await putPart("shifts", [
+      ...all.filter((s) => ![2, 3, 8].includes(s.id)),
+      held(2, [[2, 0, 199]]),
+      held(3, [[3, 0, 249]]),
+      held(8, [
+        [8, 0, 250],
+        [9, 300, 460],
+      ]),
+      { ...held(2, [[2, 200, 350]]), id: 10 },
+      { ...held(3, [[3, 250, 500]]), id: 11 },
+    ]);
+    const cuts = async () =>
+      (await json<{ cuts: number[][] }>(ask("record=head&more=1"))).cuts;
+    const ours = [
+      [2, 200],
+      [9, 300],
+    ];
+    await wear(22);
+    expect(await cuts()).toEqual(ours);
+    expect(await json<object>(ask("record=head"))).not.toHaveProperty("cuts");
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('p',1)"),
+    );
+    expect(await cuts()).toEqual(ours);
+  });
+
   it("sends each reader the shifts of their own people alone, counted anew", async () => {
     const { ask, as, wear } = await setup();
     const all = await part<Shift[]>("shifts");
@@ -387,6 +467,19 @@ describe("What each viewer gets of a record", () => {
     await wear(22);
     const own = { ...all.find((s) => s.id === 8), id: 1 };
     expect(await shifts()).toEqual([own]);
+    // A page that asks is told which are the viewer's own.
+    const marked = async (app = "player") =>
+      (
+        await unpacked<Shift[]>(
+          "shifts",
+          ask("record=shifts&more=1", full, "t", app),
+        )
+      ).map((s) => [s.id, s.mine ?? false]);
+    // With Hone+ the lines of our whole side come with them.
+    expect(await marked()).toEqual([
+      [1, false],
+      [2, true],
+    ]);
     // The Captain: our team's, without the shift of 9 and 17 and without the other side's.
     as(member, alternate);
     const team = await shifts("gameday");
@@ -394,7 +487,122 @@ describe("What each viewer gets of a record", () => {
       { ...all.find((s) => s.id === 5), id: 1 },
       { ...own, id: 2 },
     ]);
+    expect(await marked("gameday")).toEqual([
+      [1, false],
+      [2, true],
+    ]);
     expect(await shifts()).toEqual([own]);
+  });
+
+  it("gives a player on a team with Hone+ the line of a teammate, and nothing counted on them", async () => {
+    const { ask, as, wear } = await setup();
+    const all = await part<Shift[]>("shifts");
+    const sent = (query = "record=shifts&more=1") =>
+      unpacked<Shift[]>("shifts", ask(query));
+    // A page that does not ask gets what it got, byte for byte.
+    await wear(22);
+    const old = await good(ask("record=shifts"));
+    expect(new Uint8Array(await old.arrayBuffer())).toEqual(
+      new Uint8Array(await pack([{ ...all.find((s) => s.id === 8), id: 1 }])),
+    );
+    // The goalie's and 22's: not the official's and nothing of the other side's.
+    const mates = [5, 8].map((id, i) => ({
+      ...all.find((s) => s.id === id),
+      id: i + 1,
+      sure: [],
+    }));
+    await wear(99);
+    expect(await sent()).toEqual(mates);
+    expect(await sent("record=shifts")).toEqual([]);
+
+    // Speeds stay their own.
+    expect(
+      await unpacked<MoveMinute[]>("movement", ask("record=movement&minute=0")),
+    ).toEqual([]);
+
+    // Somebody left out is nowhere, also not as a gap in the ids.
+    await db((sql) => {
+      sql.exec("INSERT INTO people(id,name) VALUES ('q','Other')");
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?,22,'q',0)",
+        job,
+      );
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('q',1)");
+    });
+    expect(await sent()).toEqual(mates.slice(0, 1));
+    as(other);
+    await missing(ask("record=shifts&more=1"));
+    // A team without Hone+ has no record to read at all.
+    as(member);
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
+    await missing(ask("record=shifts&more=1"));
+  });
+
+  it("gives a player at a scrimmage the lines of the team's own people in both colors, and no guest's", async () => {
+    const { ask } = await setup({ rows: false });
+    // The goalie of the other side is read as well.
+    await writeRows([...read, [6, 31, 6, 20, 94, 0, 698]]);
+    const all = await part<Shift[]>("shifts");
+    const sent = () => unpacked<Shift[]>("shifts", ask("record=shifts&more=1"));
+    const lines = (...ids: number[]) =>
+      all
+        .filter((s) => ids.includes(s.id))
+        .sort((a, b) => a.on - b.on || a.id - b.id)
+        .map((s, i) => ({ ...s, id: i + 1, sure: [] }));
+    // 22 in color 1 is of the team and 10 in color 6 in both teams. A guest without an account wears 30, and 31 in color 6
+    // is of the other team alone.
+    await db((sql) => {
+      const worn = [
+        ["mate", 22, 1],
+        ["both", 10, 6],
+        ["guest", 30, 1],
+        ["them", 31, 6],
+      ] as const;
+      // A sweater at a scrimmage counts only as the work was asked for it.
+      const numbers = worn.map(([, number, color]) => ({
+        ...{ number, color, goalie: false },
+      }));
+      sql.exec(
+        "UPDATE hone_jobs SET kind='scrimmage',request=? WHERE id=?",
+        ...[JSON.stringify({ assignment: { numbers } }), job],
+      );
+      sql.exec("UPDATE games SET kind='scrimmage' WHERE id='game'");
+      for (const [id, number, color] of worn) {
+        sql.exec("INSERT INTO people(id,name) VALUES (?1,?1)", id);
+        sql.exec(
+          "INSERT INTO hone_numbers(job,number,color,person_id,goalie) VALUES (?,?,?,?,0)",
+          ...[job, number, color, id],
+        );
+      }
+      for (const [id, account, roles] of [
+        ["mate", "100000000000000021", [member]],
+        ["both", "100000000000000022", [member, other]],
+        ["them", "100000000000000023", [other]],
+      ] as const)
+        sql.exec(
+          "INSERT INTO profiles(discord_id,person_id,roles) VALUES (?,?,?)",
+          ...[account, id, JSON.stringify(roles)],
+        );
+    });
+    // Paths 8 and 9 are 22's, path 11 is of the one in both teams. Nothing of 30's path 5 or of 31's path 6, and no name or
+    // number beside a line.
+    expect(await sent()).toEqual(lines(8, 9));
+    // Somebody left out is nowhere, also not as a gap in the ids.
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('both',1)"),
+    );
+    expect(await sent()).toEqual(lines(8));
+    // The guest and the other team's own have lines to give: they come once they are on the team.
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES ('t','guest','test',0)",
+      );
+      sql.exec(
+        "UPDATE profiles SET roles=? WHERE person_id='them'",
+        JSON.stringify([member]),
+      );
+    });
+    expect(await sent()).toEqual(lines(5, 6, 8));
   });
 
   it("gives a play about one player to them and the Captain, and the team's plays without names", async () => {
@@ -616,20 +824,29 @@ describe("A record at its public address", () => {
     const minute = (n: number, app = "player") =>
       json<number[][]>(ask(`record=numbers&minute=${n}`, full, "t", app));
     // 3 and 11 are theirs, and which side 10 is on nobody knows.
+    // Carried: also before and after where each was read, as sure as it is there.
     const first = [
       [1, 9, 1, 60, 200, 94],
       [1, 17, 1, 500, 599, 94],
-      [2, 10, 1, 20, 300, 94],
-      [5, 30, 1, 10, 400, 94],
-      [8, 22, 1, 40, 44, 55],
-      [9, 22, 1, 300, 330, 92],
+      [2, 10, 1, 0, 19, 70],
+      [2, 10, 1, 20, 300, 97],
+      [2, 10, 1, 301, 330, 89],
+      [2, 10, 1, 331, 350, 90],
+      [5, 30, 1, 0, 599, 95],
+      [8, 22, 1, 0, 250, 88],
+      [9, 22, 1, 270, 460, 96],
     ];
     expect(await minute(0)).toEqual(first);
-    expect(await minute(1)).toEqual([[1, 17, 1, 600, 680, 94]]);
+    const thirty = [5, 30, 1, 600, 698, 95];
+    expect(await minute(1)).toEqual([[1, 17, 1, 600, 680, 94], thirty]);
     as(member, alternate);
     expect(await minute(0, "gameday")).toEqual(first);
     await writeRows(read.filter((row) => row[1] !== 17));
-    expect(await minute(1, "gameday")).toEqual([]);
+    // Without the 17, the one number read in the shift is carried to its end.
+    expect(await minute(1, "gameday")).toEqual([
+      [1, 9, 1, 600, 690, 55],
+      thirty,
+    ]);
     // While our color is not known, everybody could be one of theirs.
     await db((sql) =>
       sql.exec("UPDATE hone_studies SET home_color=1,away_color=1"),
@@ -795,15 +1012,18 @@ describe("A record at its public address", () => {
       const shifts = await unpacked<Shift[]>("shifts", get("shifts"));
       return {
         figures: (await json<SentHead>(get("head"))).figures,
+        own: (await json<SentHead>(get("head&more=1"))).own,
         movement: moving(await unpacked("movement", get("movement&minute=0"))),
         shifts: shifts.map((s) => s.parts.map(([path]) => path)),
-        numbers: (await json<number[][]>(get("numbers&minute=0"))).map((r) =>
-          r.slice(0, 3),
+        numbers: once(
+          (await json<number[][]>(get("numbers&minute=0"))).map((r) =>
+            r.slice(0, 3),
+          ),
         ),
       };
     };
     const only = (path: number, color: number, at: number[]) => ({
-      ...{ figures: [path], movement: { [path]: at } },
+      ...{ figures: [path], own: [path], movement: { [path]: at } },
       ...{ shifts: [[path]], numbers: [[path, 9, color]] },
     });
     await writeRows([
@@ -819,7 +1039,7 @@ describe("A record at its public address", () => {
       [1, 9, 6, 40, 94, 201, 440],
     ]);
     const start = {
-      ...{ figures: [], movement: { 1: [67, 193] } },
+      ...{ figures: [], own: [], movement: { 1: [67, 193] } },
       ...{ shifts: [], numbers: [[1, 9, 7]] },
     };
     expect(await seen(7)).toEqual(start);
@@ -837,8 +1057,8 @@ describe("A record at its public address", () => {
         figures: (await json<SentHead>(get("head"))).figures,
         movement: moving(await unpacked("movement", get("movement&minute=0"))),
         shifts: shifts.map((s) => s.parts.map(([path]) => path)),
-        numbers: (await json<number[][]>(get("numbers&minute=0"))).map(
-          (r) => r[0],
+        numbers: once(
+          (await json<number[][]>(get("numbers&minute=0"))).map((r) => r[0]),
         ),
       };
     };
@@ -1040,6 +1260,99 @@ describe("A record at its public address", () => {
         );
       }
     }
+  });
+});
+
+describe("The puck at its public address", () => {
+  type Puck = {
+    runs: unknown[];
+    who: number[][];
+    bends: [number, number, number, string, number | null][];
+  };
+  const run = {
+    from: 0,
+    x: [1000, ...Array(599).fill(0)],
+    y: [400, ...Array(599).fill(0)],
+    how: "s".repeat(600),
+    sure: Array(600).fill(90),
+    speed: Array(600).fill(10),
+    free: Array(600).fill(0),
+  };
+  const paths = [1, 2, 5, 8, 9, 11, 3];
+  const who = paths.map((path) => [310, 320, path, 40]);
+  const early = paths.map((path) => [100, 110, path, 40]);
+  const bends = paths.map((path, i) => [100 + i, 1000, 400, "touch", path]);
+
+  it("names only paths the reader may see", async () => {
+    const { ask, as, wear } = await setup();
+    await putPart("puck", { runs: [run], who: [...early, ...who], bends });
+    const got = async (app = "player") => {
+      const reply = await unpacked<Puck>(
+        "puck",
+        ask("record=puck&minute=0", full, "t", app),
+      );
+      return [
+        reply.runs.length,
+        reply.who.map(([from, , path]) => `${from}:${path}`),
+        reply.bends.map((b) => b[4]),
+      ];
+    };
+    const none = [1, [], Array(7).fill(null)];
+    // Somebody whose number is not known.
+    expect(await got()).toEqual(none);
+    await wear(22);
+    expect((await got())[1]).toEqual(["310:9"]);
+    as(member, alternate);
+    const staff = await got("gameday");
+    expect(JSON.stringify(staff)).not.toMatch(/:(11|3)"/);
+    expect((staff[2] as unknown[]).slice(5)).toEqual([null, null]);
+    // The other team, and nobody's role.
+    as(other);
+    await missing(ask("record=puck&minute=0"));
+    await missing(ask("record=puck&minute=0", full, "u"));
+    await missing(ask("record=head&more=1", full, "u"));
+    as(member);
+    for (const query of [
+      "record=puck",
+      "record=puck&minute=2",
+      "record=puck&minute=-1",
+      "record=puck&minute=00",
+      "record=puck&minute=0&minute=1",
+      "record=puck&minute=0&more=1&more=1",
+      "record=puck&minute=0&own=1",
+      "record=shifts&more=1&minute=0",
+      "record=tally&more=1",
+      "record=__proto__&minute=0",
+      "record=constructor&minute=0",
+    ])
+      await missing(ask(query), query);
+    // Everything new is gone with the person.
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('p',1)"),
+    );
+    expect(await got()).toEqual(none);
+    const top = await json<SentHead>(ask("record=head&more=1"));
+    expect(top.own).toEqual([]);
+    // More stretches than four to a moment are not read.
+    const whole = Array.from({ length: 5 }, () => [0, 599, 5, 100]);
+    await putPart("puck", { runs: [run], who: whole.slice(1), bends: [] });
+    await good(ask("record=puck&minute=0"));
+    await putPart("puck", { runs: [run], who: whole, bends: [] });
+    await missing(ask("record=puck&minute=0"));
+  });
+
+  it("tells a player nothing more of a teammate than the line in the shifts and the head", async () => {
+    const { ask, wear } = await setup();
+    await wear(22);
+    const top = await json<object>(ask("record=head&more=1"));
+    const plain = await json<object>(ask("record=head"));
+    const added = Object.keys(top).filter((k) => !(k in plain));
+    expect(added.sort()).toEqual(["cuts", "own", "twice"]);
+    const some = await unpacked<Shift[]>("shifts", ask("record=shifts&more=1"));
+    expect(some.flatMap((s) => s.parts.map(([p]) => p)).sort()).toEqual([
+      5, 8, 9,
+    ]);
+    expect(some.filter((s) => !s.mine).map((s) => s.sure)).toEqual([[]]);
   });
 });
 

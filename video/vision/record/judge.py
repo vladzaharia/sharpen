@@ -28,6 +28,7 @@ from .form import (
 
 HOLLOW = RATE  # Moments a skater is still shown after their path ends.
 PLAYER = 0.85  # From how sure on a player's place is there. Bodies and the puck give their own.
+PUCK = 0.75  # And the puck's.
 _UNDER = 0.1  # Once there, it stays until it falls this far under the limit.
 
 
@@ -95,6 +96,14 @@ class Shown(NamedTuple):
     as_: Literal["seen", "worked", "hollow"]
 
 
+class Puck(NamedTuple):
+    """There, or worked out and unsure."""
+
+    x: float
+    y: float
+    as_: Literal["seen", "worked"]
+
+
 class Movement(NamedTuple):
     """Feet a second, and feet a second each second. Judge only what was seen."""
 
@@ -147,6 +156,7 @@ class GameRecord:
                 for r in rows
             }
         self._settle()
+        self._puck(parts.get("puck", {}))
         moves: Any = parts.get("movement", {})
         for n, rows in moves.items():
             self._moves[n] = {r["id"]: r for r in rows}
@@ -169,6 +179,19 @@ class GameRecord:
                 for way in ways:
                     way.there.extend(there[i : i + len(way.x)])
                     i += len(way.x)
+
+    def _puck(self, minutes: Any) -> None:
+        """The puck's places by moment of the game, its short changes calmed as a player's."""
+        how, sure = ["-"] * self._end, [0.0] * self._end
+        self._pucks: dict[int, tuple[float, float]] = {}
+        for n, minute in minutes.items():
+            for run in minute["runs"]:
+                places = zip(accumulate(run["x"]), accumulate(run["y"]), strict=True)
+                for i, (x, y) in enumerate(places):
+                    m = n * MINUTE + run["from"] + i
+                    how[m], sure[m] = run["how"][i], run["sure"][i] / 100
+                    self._pucks[m] = (x / 10, y / 10)
+        self._puck_there = calm("".join(how), sure, PUCK)
 
     def _moment(self, at: float) -> int | None:
         if not 0 <= at < self._end:
@@ -234,6 +257,13 @@ class GameRecord:
             return None
         x, y, off = way.spot(len(way.x) - 1)
         return Shown(x, y, off + 1.5 + 6 * ((moment - last) / RATE), "hollow")
+
+    def puck(self, at: float) -> Puck | None:
+        """The puck where it has a place."""
+        moment = self._moment(at)
+        if moment is None or moment not in self._pucks:
+            return None
+        return Puck(*self._pucks[moment], "seen" if self._puck_there[moment] else "worked")
 
     def present(self, at: float) -> Present:
         """Whom to show, and how many of them were seen at this moment."""

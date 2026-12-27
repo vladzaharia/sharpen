@@ -11,9 +11,9 @@ type Sql = Pick<SqlStorage, "exec">;
 type Bucket = Pick<R2Bucket, "list" | "delete">;
 const pageSize = 500;
 // A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights, stills and evidence.
-// Its record has a file of places and of movement for each of 240 minutes, four more parts and a head.
+// Its record has a file of places, of movement and of the puck for each of 240 minutes, five more parts and a head.
 const maxPages = Math.ceil(
-  (2 * replayPartLimit + 7 + evidenceFiles + 2 * 240 + 5) / pageSize,
+  (2 * replayPartLimit + 7 + evidenceFiles + 3 * 240 + 6) / pageSize,
 );
 type Removal = {
   id: number;

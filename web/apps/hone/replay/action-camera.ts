@@ -29,6 +29,8 @@ const center: Point = [0.5, 0.5];
 const wide = { u: 0.5, v: 0.5, zoom: 1 };
 const clamp = (n: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(n, hi));
+/** The widest the shot is ever opened to keep the record's puck in it. */
+const WIDEST = 94;
 
 function maxZoom(field: number) {
   return Math.tan((field * Math.PI) / 360) / Math.tan((40 * Math.PI) / 360);
@@ -188,6 +190,38 @@ function actionWindow(
   return { u: aim(left, right), v: aim(top, bottom), zoom };
 }
 
+/** The shot opened, and then turned, until a place outside the director's
+ * view is in it. `q` is that place in the director's view. */
+function reach(view: Camera, [a, b]: Point): Goal {
+  const span = (n: number) => Math.max(0.9, n) - Math.min(0.1, n);
+  const zoom = clamp(0.8 / Math.max(span(a), span(b)), opened(view), 1);
+  const aim = (n: number) => {
+    const middle = (Math.min(0.1, n) + Math.max(0.9, n)) / 2;
+    return clamp(middle, n - 0.4 / zoom, n + 0.4 / zoom);
+  };
+  // Gone after at once: a pass does not wait for the camera.
+  return { u: aim(a), v: aim(b), zoom, wideIn: 0.2 };
+}
+
+/** The zoom that opens the director's shot as far as it goes. */
+const opened = (view: Camera) =>
+  Math.min(
+    1,
+    Math.tan((view.pose[2] * Math.PI) / 360) /
+      Math.tan((WIDEST * Math.PI) / 360),
+  );
+
+/** The turn toward a place too far round to be measured in this view. */
+function swing(view: Camera, puck: Mark): Goal {
+  const zoom = opened(view);
+  for (const u of [1.2, -0.2, 1.8, -0.8, 2.6, -1.6, 4, -3, 7, -6]) {
+    const turned = camera(view.lens, view.reframe([u, 0.5], center, zoom));
+    if (turned && inside(turned.project(puck.x, puck.y), 0.05))
+      return { u, v: 0.5, zoom, wideIn: 0.2 };
+  }
+  return wide;
+}
+
 // Stabilize only the extra crop. Keep the director's breakout pan intact.
 function settle(
   goal: Goal,
@@ -234,26 +268,55 @@ export function playCamera(
   previous?: PlayCrop,
   preview?: Preview,
   paths?: ReplayPuckPath[],
+  /** The puck as the game's record has it: it is never left out of the shot. */
+  own?: Mark,
 ): PlayCamera {
-  if (!tick[4]?.length || view.pose[2] <= 40) return { ...wide, view, seconds };
+  const shown = own && onPano(own) ? own : undefined;
+  const there = shown ? view.project(shown.x, shown.y) : null;
+  // Behind the lens there is nothing to measure: the shot swings round.
+  const lost = !!shown && !inside(there, 0.1);
+  // With the record's puck, a turned shot comes back calmly all the same.
+  const back = own && previous;
+  if (!lost && !back && (!tick[4]?.length || view.pose[2] <= 40))
+    return { ...wide, view, seconds };
+  puck ??= own;
   const point = puck && onPano(puck) ? view.project(puck.x, puck.y) : null;
   const visible = inside(point);
   const keep: Mark[] = [];
-  const target = actionWindow(
-    view,
-    tick,
-    seconds,
-    keep,
-    visible ? point : undefined,
-    preview,
-    paths,
-  );
+  const target = lost
+    ? there
+      ? reach(view, there)
+      : swing(view, shown)
+    : actionWindow(
+        view,
+        tick,
+        seconds,
+        keep,
+        visible ? point : undefined,
+        preview,
+        paths,
+      );
   const window = { ...settle(target, previous, seconds) };
   // The original lens can tighten faster than the extra crop relaxes.
   window.zoom = Math.min(window.zoom, maxZoom(view.pose[2]));
   // At high frame rates the first step in from wide can be tiny. Keep
   // the velocity so the following pictures can finish the move.
-  if (window.zoom <= 1.000001) return { ...window, view, seconds };
+  if (window.zoom <= 1.000001) {
+    const off = Math.max(
+      Math.abs(window.u - 0.5),
+      Math.abs(window.v - 0.5),
+      1 - window.zoom,
+    );
+    // Opened or turned for the puck, and on the way there or back.
+    const out =
+      off > 0.0005
+        ? camera(
+            view.lens,
+            view.reframe([window.u, window.v], center, window.zoom),
+          )
+        : null;
+    return { ...window, view: out ?? view, seconds };
+  }
   // Turning toward a corner changes the perspective. Check the actual
   // projection before drawing and relax once if a helmet or skate would
   // be cut off. Leave a clear border around the measured puck.

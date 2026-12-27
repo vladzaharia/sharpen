@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
 import { type Camera, camera } from "./lens";
-import { paintShirts } from "./shirts";
+import { paintShirt } from "./shirts";
 
 function mark(
   number: number | null = 37,
@@ -22,7 +22,7 @@ function draw(
   spots: ReplaySpot[],
   {
     view = null,
-    selected,
+    selected = spots[0],
     width = 768,
     density = 1,
     kits,
@@ -63,18 +63,19 @@ function draw(
       tags.push({ text, x, y, color: this.fillStyle });
     },
   };
-  paintShirts(
-    ink as unknown as CanvasRenderingContext2D,
-    spots,
-    view,
-    width * density,
-    height * density,
-    density,
-    "system-ui",
-    accent,
-    selected,
-    kits,
-  );
+  if (selected)
+    paintShirt(
+      ink as unknown as CanvasRenderingContext2D,
+      spots,
+      view,
+      width * density,
+      height * density,
+      density,
+      "system-ui",
+      accent,
+      selected,
+      kits,
+    );
   return { ink, tags, strokes, labels: tags.map((t) => t.text) };
 }
 
@@ -93,12 +94,12 @@ describe("jersey readings", () => {
     const two = mark(0, 2200);
     one[8] = 11;
     two[8] = 14;
-    const result = draw([one, two]);
-    expect(result.labels).toEqual(["#0 Light blue", "#0 Purple"]);
-    expect(result.ink.fills.filter((v) => v !== "black").sort()).toEqual([
-      "#80d9ff",
-      "#9b6ad7",
-    ]);
+    const purple = draw([one, two]);
+    expect(purple.labels).toEqual(["#0 Purple"]);
+    expect(purple.ink.fills).toContain("#9b6ad7");
+    const blue = draw([one, two], { selected: two });
+    expect(blue.labels).toEqual(["#0 Light blue"]);
+    expect(blue.ink.fills).toContain("#80d9ff");
     expect(draw([mark(0)]).ink.fills).toEqual(["black"]);
   });
 
@@ -160,7 +161,7 @@ describe("jersey readings", () => {
 
   it("projects the helmet separately from the skates in a tilted Auto view", () => {
     const view = auto();
-    const s = mark(12, 2640, 1020);
+    const s = mark(12, 2500, 1020);
     const [tag] = draw([s], { view, width: 1280, density: 2 }).tags;
     const head = view.project(s[1], s[2] - s[4]);
     const feet = view.project(s[1], s[2]);
@@ -201,8 +202,8 @@ describe("jersey readings", () => {
     other[0]++;
     const { tags, strokes } = draw([other, s], { selected: s });
     expect(strokes).toEqual(["white", accent]);
+    expect(tags).toHaveLength(1);
     expect(tags[0]).toMatchObject({ text: "#7", color: "white" });
-    expect(tags[1]?.color).not.toEqual(tags[0]?.color);
     expect(draw([s], { selected: mark(7) }).strokes).toEqual([]);
   });
 
@@ -229,7 +230,7 @@ describe("jersey readings", () => {
     expect(draw([s, other]).labels).toEqual([]);
   });
 
-  it("keeps a single centered tag in a tight pair, with selection first", () => {
+  it("names only the selected skater of a tight pair", () => {
     const s = mark(9);
     const beside = mark(23, s[1] + 120);
     beside[0]++;
@@ -237,7 +238,7 @@ describe("jersey readings", () => {
       [s, beside],
       [beside, s],
     ]) {
-      expect(draw(pair).labels).toEqual(["#9"]);
+      expect(draw(pair, { selected: s }).labels).toEqual(["#9"]);
       expect(draw(pair, { selected: beside }).labels).toEqual(["#23"]);
     }
   });
@@ -257,36 +258,5 @@ describe("jersey readings", () => {
     expect(draw([small]).labels).toEqual([]);
     small[4] = 0;
     expect(draw([small]).labels).toEqual([]);
-  });
-
-  it("keeps the stop control clear in Auto", () => {
-    const view = auto();
-    const [u, v] = view.uv(0.9, 0.14);
-    const s = mark(77, u * 3840 - 0.5, v * 1920 - 0.5 + 120);
-    expect(draw([s], { view }).labels).toEqual(["#77"]);
-    expect(draw([s], { view, selected: s }).labels).toEqual([]);
-  });
-
-  it("bounds clutter across screen sizes without reordering the input", () => {
-    for (const [width, count, limit] of [
-      [320, 8, 4],
-      [820, 14, 9],
-      [1280, 14, 12],
-    ] as const) {
-      const spots = Array.from({ length: count }, (_, i) => {
-        const s = mark(i, ((i + 0.5) * 3840) / count);
-        s[0] += i;
-        return s;
-      });
-      const original = structuredClone(spots);
-      const selected = spots[1];
-      const { labels } = draw(spots, { width, selected, density: 2 });
-      expect(labels).toHaveLength(limit);
-      expect(labels[0]).toBe("#1");
-      expect(spots).toEqual(original);
-      expect(
-        draw(spots.toReversed(), { width, selected, density: 2 }).labels,
-      ).toEqual(labels);
-    }
   });
 });

@@ -1,12 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "../../../../../packages/ui/src";
+import type { XY } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
+import { chaseOf } from "../chase";
 import { replayClock } from "../clock";
 import type { Camera } from "../lens";
+import type { Chosen } from "../on-ice";
+import {
+  keepTrails,
+  lineOf,
+  readTrails,
+  type Shown,
+  shownBy,
+  trailsOf,
+  wordOf,
+} from "../trails";
 import { Above } from "./above";
 import { kitsOf, useRecord } from "./load";
 import { moves } from "./move";
+import { filmPuck, onFilm } from "./puck";
 import { nextSeen } from "./seen";
 import type { Space as SpaceView } from "./space";
 import type { Moved } from "./view";
@@ -81,7 +94,7 @@ export function Switch({
 }) {
   const all: Picture[] = three ? ["film", "above", "space"] : ["film", "above"];
   return (
-    <div className="hone-room__pictures">
+    <>
       {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
       <div role="group" aria-label="Picture">
         {all.map((one) => (
@@ -98,13 +111,15 @@ export function Switch({
           </button>
         ))}
       </div>
-      <p aria-live="polite">{line}</p>
-      {again && (
-        <button type="button" disabled={again.waiting} onClick={again.press}>
-          Try again
-        </button>
-      )}
-    </div>
+      <div className="hone-room__pictures-said">
+        <p aria-live="polite">{line}</p>
+        {again && (
+          <button type="button" disabled={again.waiting} onClick={again.press}>
+            Try again
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -114,6 +129,7 @@ export function usePictures({
   now,
   playing,
   wearing,
+  who,
   away,
   leave,
   toggle,
@@ -125,6 +141,8 @@ export function usePictures({
   playing: boolean;
   /** The number the film follows. */
   wearing?: number;
+  /** Whom the page follows. Nobody: the line is mine. */
+  who?: Chosen;
   /** Something that is read on the film is open. */
   away: boolean;
   /** Closes it: a picture is chosen from the film. */
@@ -135,6 +153,7 @@ export function usePictures({
 }) {
   const [start, from] = useState<Camera>();
   const {
+    layers,
     record,
     head,
     look,
@@ -146,6 +165,45 @@ export function usePictures({
     retry,
   } = useRecord(id, now, playing);
   const kits = useMemo(() => head && kitsOf(head), [head]);
+  const puck = useMemo(
+    () => (record && head ? filmPuck(record, head) : undefined),
+    [record, head],
+  );
+  // The two lines on the ice, and which of them this device wants.
+  const [word, setWord] = useState(readTrails);
+  const steady = !!layers?.puck?.steady;
+  const at = useMemo(
+    () => head && ((place: XY) => onFilm(head, place)),
+    [head],
+  );
+  // A teammate's key ends with the shift, and the lines are read anew with the next.
+  const theirs = who && !who.mine ? who.key : undefined;
+  const chase = useMemo(
+    () =>
+      who &&
+      layers &&
+      at &&
+      chaseOf(
+        who.mine ? "me" : `${who.number ?? who.key}`,
+        lineOf(layers, theirs),
+        at,
+      ),
+    [who, layers, at, theirs],
+  );
+  const drawn = useMemo(() => {
+    if (!layers || !at) return;
+    return {
+      laid: trailsOf(layers, lineOf(layers, theirs)),
+      shown: shownBy(word, steady),
+      film: at,
+    };
+  }, [layers, at, word, steady, theirs]);
+  const turn = (one: keyof Shown) => {
+    const now = shownBy(word, steady);
+    const next = wordOf({ ...now, [one]: !now[one] });
+    setWord(next);
+    keepTrails(next);
+  };
   const [wanted, want] = useState<Picture>("film");
   const [had, keep] = useState<string>();
   const [chosen, choose] = useState<number>();
@@ -273,7 +331,8 @@ export function usePictures({
     toggle,
   };
   let over = null;
-  if (seen && shown === "above") over = <Above {...seen} lens={film} />;
+  if (seen && shown === "above")
+    over = <Above {...seen} lens={film} trails={away ? undefined : drawn} />;
   else if (seen && shown === "space" && Space)
     over = (
       <Space
@@ -296,8 +355,20 @@ export function usePictures({
 
   return {
     offered,
+    /** What the record says of the game, minute by minute. */
+    layers,
+    /** Where a place of the ice lies on the film. */
+    film: at,
+    /** Where the one the page follows is. */
+    chase,
     covered: shown !== "film",
     kits,
+    /** The lines on the ice, the same until one of them changes. */
+    lines: drawn,
+    /** What the key and its panel turn on and off. */
+    trails: drawn && { shown: drawn.shown, mine: drawn.laid.mine, turn },
+    /** Where the puck lies on the film, at any time of the record held. */
+    puck,
     over,
     field,
     switch:
