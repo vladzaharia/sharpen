@@ -5,13 +5,14 @@
     container-type: inline-size;
   }
   /* With the games under it the field is as tall as what it holds. */
-  .rally-duties:has(.rally-duties__below) .ui-stack {
+  .rally-duties:not([data-set]):has(.rally-duties__below) .ui-stack {
     min-block-size: 0;
   }
-  .rally-duties:has(.rally-duties__below) .ui-stack__block[data-last] {
+  .rally-duties:not([data-set]):has(.rally-duties__below)
+    .ui-stack__block[data-last] {
     --edge-foot: var(--rise);
   }
-  .rally-duties:has(.rally-duties__below)
+  .rally-duties:not([data-set]):has(.rally-duties__below)
     .ui-stack__block[data-last]
     > .ui-stack__field
     > .ui-stack__inside {

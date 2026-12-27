@@ -154,16 +154,19 @@ export default function Duties({ team, guild }: ViewProps) {
 function Page({
   paint,
   opened,
+  set,
   below,
   children,
 }: {
   paint: Paint;
   opened: Parameters<typeof OneBlock>[0]["opened"];
+  /** Nothing is left to give: the field runs to the foot, and the lists follow it. */
+  set?: boolean;
   below?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="rally-duties">
+    <div className="rally-duties" data-set={set || undefined}>
       <Styles href={roll} />
       <Styles href={styles} />
       <Place id="duties" title={DUTIES_HEADING} paint={paint} bare>
@@ -386,9 +389,10 @@ function Band({
     <>
       <Page
         paint={none || open.length ? "accent" : "snow"}
+        set={!none && !open.length}
         opened={line}
         below={
-          (listed || !beside) && (
+          (listed || (!beside && turns.length > 0)) && (
             <div className="rally-duties__below">
               {listed && (
                 <SeasonTable
