@@ -238,6 +238,8 @@ type RowFacts = {
   spots: Map<string, Spot>;
   mvps: ReturnType<typeof mvpNames>;
   noShows: Set<string>;
+  /** Games where roll call has me. */
+  here: Set<string>;
   clashes: Map<string, CardGame>;
   app: AppFacts;
 };
@@ -271,6 +273,7 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
     spots: new Map(),
     mvps: mvpNames(sql, finalIds),
     noShows: new Set<string>(),
+    here: new Set<string>(),
     clashes: new Map<string, CardGame>(),
     app: appFacts(ctx, rows, finalIds),
   };
@@ -301,6 +304,16 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
             )
             .toArray()
             .map((r) => r.game_id),
+    ),
+    here: new Set(
+      sql
+        .exec<{ game_id: string }>(
+          `SELECT game_id FROM attendance WHERE person_id = ? AND status IN ('here','late') AND game_id IN (${marks(ids)})`,
+          personId,
+          ...ids,
+        )
+        .toArray()
+        .map((r) => r.game_id),
     ),
     clashes: clashingGames(
       sql,
@@ -412,6 +425,7 @@ export function gameRow(
           }
         : null,
     mark: state === "final" && facts.noShows.has(row.id) ? NO_SHOW : null,
+    ...(state === "scheduled" && facts.here.has(row.id) && { here: true }),
     ...appFields(row, facts.app),
   };
 }

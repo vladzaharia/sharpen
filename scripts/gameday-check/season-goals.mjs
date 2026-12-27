@@ -19,8 +19,7 @@ export async function run({ open, shot, noOverflow, url }, size) {
   // Without a goal the sheet has one net and the way to the first goal.
   const t = await start("none");
   const { page } = t;
-  await page.getByText("Nothing to").waitFor();
-  await page.getByText("Game 11 of 18").waitFor();
+  await page.getByText("No season").waitFor();
   assert.equal(await lanes(page).count(), 0);
   await noOverflow(t, "season goals none");
   await shot(t, "season-goals-none");
@@ -58,7 +57,7 @@ export async function run({ open, shot, noOverflow, url }, size) {
     await lanes(page).first().click();
   await button(page, "Edit").click();
   await button(page, "Remove goal").click();
-  await page.getByText("Nothing to").waitFor();
+  await page.getByText("No season").waitFor();
   assert.equal(t.benchWrites.at(-1).action, "goal-remove");
   assert.deepEqual(t.errors, []);
   await t.context.close();

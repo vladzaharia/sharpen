@@ -12,6 +12,7 @@ import {
   WasNow,
 } from "../../../../packages/ui/src";
 import { RUNNING_LATE } from "../../../../src/copy";
+import { roomName } from "../../../../src/core/rink-words";
 import { dutySign } from "../../../duty-sign";
 import { sideOfRink } from "../../../rinks/browse";
 import { placeWords } from "../../../rinks/short";
@@ -24,7 +25,7 @@ import { useDropOut } from "../drop-out";
 import { GameAnswer } from "../game-answer";
 import { Late, LateSign, lateSign, useReturnFocus } from "../late";
 import { Away, DirectionsAction, gameFacts } from "../next/parts";
-import { isPractice, leaveWords } from "../next/words";
+import { isPractice, leaveWords, there } from "../next/words";
 import {
   clock,
   dutyWords,
@@ -90,14 +91,17 @@ export function PlaceFacts({
         ? undefined
         : untilWords(game.startsAt, game.endsAt, game.timeZone),
       room: room
-        ? press(room.label || "Locker room", "room")
+        ? press(roomName(room.label ?? "") || "Locker room", "room")
         : // The schedule's room, where nobody can report another one.
-          !data.room && data.lockerRoom,
+          !data.room && data.lockerRoom && roomName(data.lockerRoom),
       leave:
-        trip && now < game.startsAt
+        trip && now < game.startsAt && !there(game, trip.arrive, now)
           ? `${leaveWords(trip.leave, now)}, ${clock(trip.leave, game.timeZone)}`
           : undefined,
-      arrive: trip ? `Arrive ${clock(trip.arrive, game.timeZone)}` : undefined,
+      arrive:
+        trip && !there(game, trip.arrive, now)
+          ? `Arrive ${clock(trip.arrive, game.timeZone)}`
+          : undefined,
       jersey,
       seat:
         game.guest?.state === "accepted"

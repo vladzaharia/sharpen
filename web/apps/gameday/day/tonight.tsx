@@ -3,6 +3,7 @@ import { MapPin, Rows3, Shirt, StickyNote } from "lucide-react";
 import type { ReactNode } from "react";
 import { Actions, Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { nightWord } from "../../../../src/core/game-clock";
+import { roomName } from "../../../../src/core/rink-words";
 import { Touches } from "../../../shell/side";
 import { clock } from "../../../team/format";
 import { RallyActions } from "../../device/phone";
@@ -84,9 +85,8 @@ function TheGame({ children }: { children: ReactNode }) {
   const { game, acts } = useNight();
   const open = useGameLink(game);
   const jersey = jerseyWords(game);
-  const rink = [game.rink, game.lockerRoom ?? game.room?.label]
-    .filter(Boolean)
-    .join(", ");
+  const room = roomName(String(game.lockerRoom ?? game.room?.label ?? ""));
+  const rink = [game.rink, room].filter(Boolean).join(", ");
   const guide = rallyPlaceLink(String(game.rink ?? ""), rink);
   const note = typeof game.note === "string" ? game.note.trim() : "";
   return (
