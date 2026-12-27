@@ -138,12 +138,15 @@ export function Beside({
   suspension,
   best,
   onRecord,
+  film,
   children,
 }: {
   person: Read<PlayerMe>;
   suspension: ReturnType<typeof useSuspension>;
   best?: SeasonGame;
   onRecord: () => void;
+  /** The season's figures from film, between the record and the teams. */
+  film?: ReactNode;
   children?: ReactNode;
 }) {
   const plus = hasPlus(person);
@@ -154,6 +157,7 @@ export function Beside({
       {night}
       <Claims person={person} />
       <Record person={person} onOpen={onRecord} />
+      {film}
       <Teams person={person} />
       {children}
       {person.personId && (

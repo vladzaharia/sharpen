@@ -89,6 +89,16 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
   else map.set(key, [value]);
 }
 
+/** Spread out only for the shifts that are asked about: few are, and there are thousands. */
+function cached<T>(make: (shift: Shift) => T) {
+  const had = new Map<number, T>();
+  return (shift: Shift) => {
+    const out = had.get(shift.id) ?? make(shift);
+    had.set(shift.id, out);
+    return out;
+  };
+}
+
 /** Sorted. Throws when two stretches of one path share a moment. */
 export function checkRows(rows: readonly NumberRow[]): NumberRow[] {
   const out = [...rows].sort((a, b) => a[0] - b[0] || a[5] - b[5]);
@@ -147,13 +157,10 @@ export function carry(
   const loose = new Map(
     [...alone].map(([path, some]) => [path, { ...worn(some), one: null }]),
   );
-  const sures = new Map(
-    shifts.map((s) => [
-      s.id,
-      s.sure.flatMap(([sure, n]) => new Array<number>(n).fill(sure)),
-    ]),
+  const sures = cached((s) =>
+    s.sure.flatMap(([sure, n]) => new Array<number>(n).fill(sure)),
   );
-  const fills = new Map(shifts.map((s) => [s.id, s.fill.map(way)]));
+  const fills = cached((s) => s.fill.map(way));
 
   const claims = new Map<number | null, Claim[]>();
   for (const s of shifts) {
@@ -215,8 +222,7 @@ export function carry(
     const id = shift?.id ?? null;
     const here = rows.find((r) => r[0] === path && inside(r[5], r[6], m));
     const one = whole ?? here;
-    const sure =
-      whole && shift ? sures.get(shift.id)?.[m - shift.on] : here?.[4];
+    const sure = whole && shift ? sures(shift)[m - shift.on] : here?.[4];
     if (one && one[1] !== null && sure !== undefined)
       return taken(one[1], id, shift ? 0 : (path ?? 0), m)
         ? nobody(id, [one[1]])
@@ -263,7 +269,8 @@ export function carry(
       const path = carried.path(id, at);
       if (path !== null) return record.show(path, at);
       const m = moment(at);
-      for (const { from, x, y } of fills.get(id) ?? []) {
+      const shift = all.get(id);
+      for (const { from, x, y } of shift ? fills(shift) : []) {
         const i = m - from;
         const [u, v] = [x[i], y[i]];
         if (u === undefined || v === undefined) continue;

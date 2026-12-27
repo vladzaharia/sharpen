@@ -716,6 +716,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         staff={staff}
         data={query.data}
         clip={clip}
+        csrf={query.data?.csrf}
       >
         <WatchTraining data={data} staff={staff} send={send} busy={busy}>
           <HonePages.Provider value={nested}>

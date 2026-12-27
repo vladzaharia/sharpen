@@ -405,7 +405,7 @@ import {
   registrationTeams,
   savedRegistration,
 } from "./player/registration";
-import type { PlayerReply, PlayerView } from "./player/views";
+import type { PlayerGames, PlayerReply, PlayerView } from "./player/views";
 import { type ExampleTyped, postExample } from "./post-example";
 import {
   type GuildMember,
@@ -577,8 +577,14 @@ import {
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
-import { filmFigures } from "./team/coaching/record/figures";
+import {
+  figures,
+  filmFigures,
+  gamesOnFilm,
+} from "./team/coaching/record/figures";
+import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
 import { recordGrant } from "./team/coaching/record/grant";
+import { Busy, Places } from "./team/coaching/record/places";
 import {
   drainReplayCleanup,
   replayCleanupWake,
@@ -621,6 +627,7 @@ import { ianaZone } from "./team/league/zone";
 import { refusedPresses } from "./team/refused-presses";
 import { levelSends } from "./team/reminders";
 import { lineupSettings } from "./team/smartmatch/method";
+import { currentSeason } from "./team/stats";
 import { passOver } from "./team/sub-asks";
 import { tellClash } from "./team/sub-messages";
 import { teamMemberIds } from "./team/whos-in";
@@ -1122,6 +1129,8 @@ export class Workshop extends DurableObject<Env> {
   }
   protected async afterMigrations(): Promise<void> {}
   private flushing: Promise<void> | undefined;
+  /** What film figures hold at once: this server's own. */
+  private readonly figurePlaces = new Places();
   private equipmentReplyId: string | null = null;
   private readonly modules: Module[];
   private readonly kinds: Map<string, PostKind>;
@@ -3373,24 +3382,44 @@ export class Workshop extends DurableObject<Env> {
       actor,
     );
   }
+  /**
+   * A read that takes long asks more than once, with one `asked` for all of it. The first question stores the roles
+   * of the request. A later one stores nothing, and roles stored since the first are newer than the request's.
+   */
   private honeActor(
-    actor: Actor,
+    request: Actor,
     surface: HoneSurface,
     team: unknown,
+    asked?: { stored?: string },
   ): CoachingActor {
-    const who = this.teamGamesWho(actor);
     const sql = this.ctx.storage.sql;
+    const stored = () =>
+      sql
+        .exec<{ roles: string }>(
+          "SELECT roles FROM profiles WHERE discord_id=?",
+          request.id,
+        )
+        .toArray()[0]?.roles ?? "[]";
+    const since = asked?.stored === undefined ? undefined : stored();
+    const actor =
+      since === undefined || since === asked?.stored
+        ? request
+        : { ...request, roles: JSON.parse(since) as string[] };
+    const who = this.teamGamesWho(actor);
     const settings = this.settings();
     const { captainRoleId, alternateRoleId } = settings;
     const readOnly = this.suspended();
     // Recipients recheck a session owner's cached rank. Remember a verified
     // loss of roles even when that change denies this request.
-    if (!readOnly)
-      sql.exec(
-        "UPDATE profiles SET roles=?1 WHERE discord_id=?2 AND roles<>?1",
-        JSON.stringify(actor.roles),
-        actor.id,
-      );
+    if (since === undefined) {
+      if (!readOnly)
+        sql.exec(
+          "UPDATE profiles SET roles=?1 WHERE discord_id=?2 AND roles<>?1",
+          JSON.stringify(actor.roles),
+          actor.id,
+        );
+      if (asked) asked.stored = stored();
+    }
     const admin = computeAccess(
       actor,
       settings,
@@ -3552,6 +3581,43 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
+  /**
+   * A Captain's or Alternate's change of a number of a film, or with no body the list of them. Nothing: not theirs to
+   * see, the same for everybody who may not.
+   */
+  async honeNumber(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    id: string,
+    body?: Record<string, unknown>,
+  ) {
+    let denied = true;
+    try {
+      // Asked again after storage was read, as `honeMedia` does.
+      const access = () => {
+        denied = true;
+        this.pauseRefusal();
+        const who = this.honeActor(actor, surface, team);
+        denied = false;
+        return who;
+      };
+      access();
+      const { storage } = this.ctx;
+      const bucket = this.env.HONE_FILM;
+      if (!body)
+        return {
+          result: await numberFixes(storage.sql, bucket, access, id),
+        };
+      const result = await changeNumber(storage, bucket, access, id, body);
+      // The study of the film is due again.
+      if (result) await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message, denied };
+      throw error;
+    }
+  }
   /** One film's counted numbers for this person. Nothing: the film is not theirs to see. */
   async honeFigures(
     actor: Actor,
@@ -3561,21 +3627,83 @@ export class Workshop extends DurableObject<Env> {
     sweater?: { number: number; color: number },
   ) {
     let denied = true;
-    try {
-      this.pauseRefusal();
-      const who = this.honeActor(actor, surface, team);
+    const asked = {};
+    const who = () => {
+      const who = this.honeActor(actor, surface, team, asked);
       denied = false;
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
+      return who;
+    };
+    try {
+      this.pauseRefusal();
+      who();
       const result = await filmFigures(
         this.ctx.storage.sql,
         this.env.HONE_FILM,
+        this.figurePlaces,
         who,
         id,
         sweater,
       );
       return { result } as const;
     } catch (error) {
+      if (error instanceof Busy) return { result: "busy" } as const;
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /** The games on film behind "From film". Nothing: this reader gets no season's figures. */
+  private onFilm(
+    actor: Actor,
+    surface: "player" | "gameday",
+    team: unknown,
+    season?: string,
+    person?: string,
+  ) {
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team);
+      const { sql } = this.ctx.storage;
+      if (who.review || !lineupSettings(sql, who.teamId).honePlusEnabled)
+        return;
+      const of = season || currentSeason(sql, who.teamId);
+      return gamesOnFilm(sql, who, of, person);
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+    }
+  }
+  /** A season's figures. The reader's rank is asked again after the films are read. */
+  async honeSeasonFigures(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    of: { season?: string; person?: string },
+  ) {
+    let denied = true;
+    const asked = {};
+    const who = () => {
+      const who = this.honeActor(actor, surface, team, asked);
+      denied = false;
+      if (who.admin || who.review)
+        throw new InputError("Game film is unavailable.");
+      return who;
+    };
+    try {
+      this.pauseRefusal();
+      who();
+      const result = await figures(
+        this.ctx.storage.sql,
+        this.env.HONE_FILM,
+        this.figurePlaces,
+        actor.id,
+        who,
+        of,
+      );
+      return { result } as const;
+    } catch (error) {
+      if (error instanceof Busy) return { result: "busy" } as const;
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
       throw error;
@@ -3828,7 +3956,7 @@ export class Workshop extends DurableObject<Env> {
       view === "sharpening" && guildId
         ? await this.visibleChannelsIn(guildId, actor)
         : undefined;
-    return playerRead(
+    const reply = playerRead(
       {
         core: this.leagueCore(),
         sql,
@@ -3851,6 +3979,19 @@ export class Workshop extends DurableObject<Env> {
       view,
       params,
     );
+    if (view !== "games" || params.segment !== "results") return reply;
+    // Rally says so: it reads the team's figures. Where it has seasons to choose from and names none, it shows them all,
+    // and all seasons have no figures.
+    const rally = params.surface === "gameday";
+    const { teams, seasons } = reply as PlayerGames;
+    if (rally && !params.season && seasons?.length) return reply;
+    const onFilm = this.onFilm(
+      actor,
+      rally ? "gameday" : "player",
+      params.team ?? (teams.length === 1 ? teams[0]?.id : undefined),
+      params.season,
+    );
+    return onFilm === undefined ? reply : { ...(reply as PlayerGames), onFilm };
   }
   private gamedayCaller(actor: Actor) {
     const who = this.teamGamesWho(actor);
@@ -4698,9 +4839,17 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     input: { team: unknown; person: unknown },
   ) {
-    return this.benchRead(actor, (caller) =>
-      bench.playerReliability(this.ctx.storage.sql, caller, input),
-    );
+    return this.benchRead(actor, (caller) => {
+      const read = bench.playerReliability(this.ctx.storage.sql, caller, input);
+      const onFilm = this.onFilm(
+        actor,
+        "gameday",
+        input.team,
+        undefined,
+        read.personId,
+      );
+      return { ...read, ...(onFilm !== undefined && { onFilm }) };
+    });
   }
   /** The team's events overlapping [from, to), in epoch seconds. */
   async gamedayEvents(
