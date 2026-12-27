@@ -60,6 +60,9 @@ export type ReplayListing = {
   seconds: number;
 };
 export const replayPartLimit = 1024;
+/** The most people in one look. One more makes the whole map unreadable. Keep in
+ * sync with LIMIT in processor/director.py. */
+export const lookPeople = 32;
 export const movieBytes = 64 * 1024 ** 2;
 export const mapBytes = 512 * 1024;
 export const manifestBytes = 128 * 1024;
@@ -205,7 +208,7 @@ export function validReplayMap(
     }
     if (spots === null) cut = sample;
     else {
-      if (!Array.isArray(spots) || spots.length > 24) return false;
+      if (!Array.isArray(spots) || spots.length > lookPeople) return false;
       const ids = new Set<number>();
       for (const s of spots) {
         if (!spot(s) || ids.has(s[0])) return false;

@@ -879,7 +879,7 @@ function consider(
   );
   const likely = likelyRinkFilmMinutes * 60;
   const tight = rinkFilm > likely;
-  const long = rinkFilm > rinkFilmMinutes * 60 || (auto && tight);
+  const long = rinkFilm > rinkFilmMinutes * 60;
   // Here film from every camera counts, and a rink upload need not be marked:
   // it may be the whole rink.
   const limited = duration > likely && filmLimited(sql, a);
