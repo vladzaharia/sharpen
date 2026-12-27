@@ -82,12 +82,11 @@
   .ui-ruler__flag input {
     outline: none;
   }
-  .ui-ruler__flag:focus-within {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .ui-ruler__flag:has(:focus:not(:focus-visible)) {
-    outline-width: 0;
+  /* One ring round the whole tag: its slanted end would cut the ring in two. */
+  .ui-ruler__flag:has(:focus-visible) b {
+    clip-path: none;
+    outline: 3px solid var(--focus);
+    outline-offset: 0;
   }
   .ui-ruler[data-disabled] {
     opacity: 0.5;
