@@ -18,6 +18,16 @@ export const sheetNews = (sql: Sql) =>
 
 /** Makes a job's links what the sheet says, and its reads what the links say. */
 function nameJob(sql: Sql, game: GameRow, job: string, now: number) {
+  // No line counts while the sheet is in review; the decision writes the news.
+  if (
+    sql
+      .exec(
+        "SELECT 1 FROM league_review WHERE kind='sheet' AND subject=? AND decision IS NULL",
+        game.id,
+      )
+      .toArray().length
+  )
+    return;
   // A goalie camera review may disagree with the sheet: leave that player out.
   const cameras = cameraLinks(sql, game.team_id, game.id);
   const agreed = (n: Parameters<typeof agrees>[1]) =>
@@ -32,7 +42,7 @@ function nameJob(sql: Sql, game: GameRow, job: string, now: number) {
     lines.some((r) => r.person === personId) &&
     lines.every((r) =>
       r.person === personId
-        ? r.number === number && r.role !== null
+        ? r.number === number && r.role === (goalie ? "goalie" : "skater")
         : r.number !== number && r.other !== personId,
     ) &&
     agreed({ personId, number, goalie });

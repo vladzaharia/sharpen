@@ -431,6 +431,45 @@ it.each([
     }),
 );
 
+it("leaves names alone while the sheet is in review, and looks again at the decision", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    sql.exec(
+      `INSERT INTO league_review(id,game_id,team_id,kind,subject,detail,created_at,updated_at)
+        VALUES('r','game','t','sheet','game','{}',0,0)`,
+    );
+    sql.exec("DELETE FROM league_roster WHERE player_ref='ref-t-a'");
+    // A link change during the review looks at the game again.
+    sql.exec(
+      "UPDATE player_league_links SET confirmed_at=1 WHERE person_id='t-a'",
+    );
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([{ person_id: "t-a", number: 9 }]);
+    sql.exec("UPDATE league_review SET decision='keep'");
+    expect(news(sql)).toHaveLength(1);
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([{ person_id: "t-a", number: 9 }]);
+  }));
+
+it("names a skater corrected to goalie as a goalie, and his goalie reads", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("DELETE FROM rosters");
+    look(sql, order(storage)?.dispatch?.id as string);
+    sql.exec("UPDATE hone_reads SET role='goalie'");
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    sql.exec("UPDATE game_player_stats SET goalie=1");
+    nameFilms(storage, now);
+    expect(rows(sql, "SELECT person_id,goalie FROM hone_numbers")).toEqual([
+      { person_id: "t-a", goalie: 1 },
+    ]);
+    expect(reads(sql)).toEqual([{ jersey: 9, unnamed: null }]);
+  }));
+
 it("looks again only at the games of the player whose link changed", () =>
   run((storage) => {
     const { sql } = storage;
