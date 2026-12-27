@@ -180,7 +180,8 @@ def _verify(path: Path, part: Part) -> int:
         len(data["streams"]) == 1
         and stream["codec_type"] == "video"
         and stream["codec_name"] == "h264"
-        and stream["pix_fmt"] == "yuv420p"
+        # A rink camera uses the full range of levels. Its recording keeps it, and says so.
+        and stream["pix_fmt"] in ("yuv420p", "yuvj420p")
         and 0 < stream["width"] <= 3840
         and 0 < stream["height"] <= 1920
         and stream["time_base"] == f"1/{US}"

@@ -8,7 +8,6 @@ import {
   checkId,
   checkNumber,
   emptyUsage,
-  legacyFilmHold,
   openaiPacket,
   originalPacket,
   priceBudget,
@@ -215,19 +214,11 @@ export function getBudget(
 }
 
 // The month a team's first debit fell in, which its holds and uploads belong to.
-// Nothing here reads `config`. The release before this one does, after a rollback.
 function openMonth(sql: Sql, teamId: string, month: string) {
   sql.exec(
-    "INSERT OR IGNORE INTO hone_budget_months(team_id,month,config) VALUES(?,?,?)",
+    "INSERT OR IGNORE INTO hone_budget_months(team_id,month) VALUES(?,?)",
     teamId,
     month,
-    JSON.stringify({
-      teamId,
-      month,
-      verified: false,
-      source: "provider",
-      perDownloadMicros: 0,
-    }),
   );
 }
 
@@ -506,7 +497,6 @@ export function settleBudget(
     if (
       !completed ||
       !settlement.actual ||
-      legacyFilmHold(hold) ||
       (!hold.upgrade && hold.screenWindows === undefined)
     )
       throw new BudgetError("invalid");

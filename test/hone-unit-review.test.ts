@@ -652,7 +652,7 @@ describe("current authorization", () => {
     "INSERT INTO server_hone(id,enabled) VALUES(1,0)",
     "INSERT INTO team_lineup_method(team_id,method,set_by,set_at) VALUES('t','traditional','x',0)",
     "INSERT INTO team_lineup_method(team_id,method,set_by,set_at,lineup_enabled) VALUES('t','smartmatch','x',0,0)",
-    "INSERT INTO hone_options(team_id,data,revision,updated,actor) VALUES('t','{\"disabled\":[\"video\"]}',1,0,'x')",
+    "INSERT INTO hone_options(team_id,data,revision,actor) VALUES('t','{\"disabled\":[\"video\"]}',1,'x')",
     "UPDATE teams SET archived_at=1",
     "UPDATE games SET archived_at=1 WHERE id='next'",
     "UPDATE games SET status='final' WHERE id='next'",
