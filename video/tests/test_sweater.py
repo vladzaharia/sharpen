@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
@@ -12,7 +13,7 @@ import numpy as np
 
 from vision.detection import Player
 from vision.media import Image, Source
-from vision.sweater import Color, classify, measure, neutral_frame
+from vision.sweater import Color, classify, measure, neutral_frame, side_colors, trunks
 from vision.tracking import Sample, _session_colors
 from vision.windows import Proposal
 
@@ -136,3 +137,63 @@ class Sweaters(unittest.TestCase):
         self.assertNotIn("sweater", p.evidence(None, True)[0])
         frames[3].players[1].number = "80"
         self.assertNotIn("sweater", p.evidence(None, True)[0])
+
+
+class SideColors(unittest.TestCase):
+    def read(self, hexes: tuple[str, str], per: int = 5) -> tuple[list[int], dict[int, list]]:
+        """Both kits named as main names them, and each look's trunk under its path."""
+        grids = [fabric(h, gain=g) for h in hexes for g in (0.82, 0.9, 1.0) for _ in range(per)]
+        codes = classify(grids)
+        worn: dict[int, list] = {}
+        for i, (code, trunk) in enumerate(zip(codes, trunks(grids, codes), strict=True)):
+            worn.setdefault(i % per + 1 + per * (i // (3 * per)), []).append((code, trunk))
+        return [codes[0], codes[3 * per]], worn
+
+    def rows(self, paths: int, kind: str = "skater") -> list[tuple]:
+        return [(i, kind, 1.0, "a" if i <= 5 else "b", 1.0, 0, 9) for i in range(1, paths + 1)]
+
+    def ice(self, *together: Sequence[int]) -> list[tuple]:
+        return [(float(n), [[i] for i in here]) for n, here in enumerate(together)]
+
+    def test_close_kits_stay_two_sides_each_with_its_own_color(self) -> None:
+        for hexes, names in (
+            (("151718", "1f4d33"), [Color.BLACK, Color.GREEN]),
+            (("151718", "2e2146"), [Color.BLACK, Color.PURPLE]),
+            (("797e84", "74c3e9"), [Color.GRAY, Color.LIGHT_BLUE]),
+        ):
+            codes, worn = self.read(hexes)
+            self.assertEqual(codes, names, hexes)
+            sides = dict(zip("ab", codes))
+            found = side_colors(sides, self.rows(10), self.ice(range(1, 11)), worn)
+            self.assertEqual(set(found), {"a", "b"}, hexes)
+            self.assertNotEqual(found["a"], found["b"], hexes)
+            for value in found.values():
+                self.assertRegex(value, "^#[0-9a-f]{6}$")
+
+    def test_needs_a_moment_with_five_skaters_of_the_side(self) -> None:
+        codes, worn = self.read(("74c3e9", "61428d"))
+        sides = dict(zip("ab", codes))
+        rows, all_on = self.rows(10), self.ice(range(1, 11))
+        both = side_colors(sides, rows, all_on, worn)
+        self.assertEqual(set(both), {"a", "b"})
+        # Five paths, but never more than four at once: maybe fewer than five people.
+        turns = self.ice(range(1, 5), range(2, 6), range(6, 11))
+        self.assertEqual(set(side_colors(sides, rows, turns, worn)), {"b"})
+        # A goalie is not one of the five, and nor is a look of the other name.
+        goalie = [(1, "goalie", *rows[0][2:]), *rows[1:]]
+        self.assertEqual(set(side_colors(sides, goalie, all_on, worn)), {"b"})
+        other = worn | {1: [(codes[1], trunk) for _, trunk in worn[1]]}
+        self.assertEqual(set(side_colors(sides, rows, all_on, other)), {"b"})
+        unsure = {"a": None, "b": codes[1]}
+        self.assertEqual(side_colors(unsure, rows, all_on, worn), {"b": both["b"]})
+
+    def test_one_skater_in_many_paths_weighs_no_more_than_the_others(self) -> None:
+        theirs, odd = (0.07, 0.2, 0.4), (0.3, 0.3, 0.3)
+        rows = [(i, "skater", 1.0, "a", 1.0, 0, 9) for i in range(1, 40)]
+        worn = {i: [(14, odd if i <= 35 else theirs)] for i in range(1, 40)}
+        # One skater, lost and found 35 times, beside the same four.
+        looks = self.ice(*((n, 36, 37, 38, 39) for n in range(1, 36)))
+        alone = {i: [(14, theirs)] for i in range(1, 40)}
+        self.assertEqual(
+            side_colors({"a": 14}, rows, looks, worn), side_colors({"a": 14}, rows, looks, alone)
+        )

@@ -435,6 +435,7 @@ import {
   parseRepeat,
   type RepeatSchedule,
 } from "./recurrence";
+import { crowded } from "./replay-route";
 import { ringStatus } from "./ring-status";
 import {
   continueDeletion,
@@ -585,7 +586,9 @@ import {
 } from "./team/coaching/record/figures";
 import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
 import { recordGrant } from "./team/coaching/record/grant";
+import { readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
+import { recordResponse } from "./team/coaching/record/serve";
 import {
   drainReplayCleanup,
   replayCleanupWake,
@@ -3388,62 +3391,65 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   /**
-   * A read that takes long asks more than once, with one `asked` for all of it. The first question stores the roles
-   * of the request. A later one stores nothing, and roles stored since the first are newer than the request's.
+   * Who this person is to Hone. A call takes one of these and asks it as often as it needs to. The first question
+   * stores the roles of the request. A later one stores nothing, and goes by roles stored since the first: they are
+   * newer than the request's.
    */
   private honeActor(
     request: Actor,
     surface: HoneSurface,
     team: unknown,
-    asked?: { stored?: string },
-  ): CoachingActor {
-    const sql = this.ctx.storage.sql;
-    const stored = () =>
-      sql
-        .exec<{ roles: string }>(
-          "SELECT roles FROM profiles WHERE discord_id=?",
-          request.id,
-        )
-        .toArray()[0]?.roles ?? "[]";
-    const since = asked?.stored === undefined ? undefined : stored();
-    const actor =
-      since === undefined || since === asked?.stored
-        ? request
-        : { ...request, roles: JSON.parse(since) as string[] };
-    const who = this.teamGamesWho(actor);
-    const settings = this.settings();
-    const { captainRoleId, alternateRoleId } = settings;
-    const readOnly = this.suspended();
-    // Recipients recheck a session owner's cached rank. Remember a verified
-    // loss of roles even when that change denies this request.
-    if (since === undefined) {
-      if (!readOnly)
-        sql.exec(
-          "UPDATE profiles SET roles=?1 WHERE discord_id=?2 AND roles<>?1",
-          JSON.stringify(actor.roles),
-          actor.id,
-        );
-      if (asked) asked.stored = stored();
-    }
-    const admin = computeAccess(
-      actor,
-      settings,
-      this.sharpeningOn(),
-    ).administrator;
-    const teamId = coachingAccess(sql, who, surface, team, admin);
-    const guildId = this.serverId();
-    return {
-      guildId,
-      teamId,
-      userId: actor.id,
-      personId: personOf(sql, actor.id) ?? undefined,
-      rankRoles: { captainRoleId, alternateRoleId },
-      roles: actor.roles,
-      readOnly,
-      staff: surface === "gameday",
-      admin: surface === "team",
-      now: Math.floor(Date.now() / 1000),
-      review: isReviewGuild(guildId),
+  ): () => CoachingActor {
+    let first: string | undefined;
+    return () => {
+      const sql = this.ctx.storage.sql;
+      const stored = () =>
+        sql
+          .exec<{ roles: string }>(
+            "SELECT roles FROM profiles WHERE discord_id=?",
+            request.id,
+          )
+          .toArray()[0]?.roles ?? "[]";
+      const since = first === undefined ? undefined : stored();
+      const actor =
+        since === undefined || since === first
+          ? request
+          : { ...request, roles: JSON.parse(since) as string[] };
+      const who = this.teamGamesWho(actor);
+      const settings = this.settings();
+      const { captainRoleId, alternateRoleId } = settings;
+      const readOnly = this.suspended();
+      // Recipients recheck a session owner's cached rank. Remember a verified
+      // loss of roles even when that change denies this request.
+      if (since === undefined) {
+        if (!readOnly)
+          sql.exec(
+            "UPDATE profiles SET roles=?1 WHERE discord_id=?2 AND roles<>?1",
+            JSON.stringify(actor.roles),
+            actor.id,
+          );
+        first = stored();
+      }
+      const admin = computeAccess(
+        actor,
+        settings,
+        this.sharpeningOn(),
+      ).administrator;
+      const teamId = coachingAccess(sql, who, surface, team, admin);
+      const guildId = this.serverId();
+      return {
+        guildId,
+        teamId,
+        userId: actor.id,
+        personId: personOf(sql, actor.id) ?? undefined,
+        rankRoles: { captainRoleId, alternateRoleId },
+        roles: actor.roles,
+        readOnly,
+        staff: surface === "gameday",
+        admin: surface === "team",
+        now: Math.floor(Date.now() / 1000),
+        review: isReviewGuild(guildId),
+      };
     };
   }
   /** A Captain's or Alternate's switch for automatic film, from Rally. */
@@ -3451,7 +3457,7 @@ export class Workshop extends DurableObject<Env> {
     let status = 403;
     try {
       this.pauseRefusal();
-      const who = this.honeActor(actor, "gameday", team);
+      const who = this.honeActor(actor, "gameday", team)();
       const { storage } = this.ctx;
       mediaPermission(storage.sql, who);
       status = 400;
@@ -3480,7 +3486,7 @@ export class Workshop extends DurableObject<Env> {
   ) {
     let status = 403;
     try {
-      const who = this.honeActor(actor, surface, team);
+      const who = this.honeActor(actor, surface, team)();
       if (who.review || who.admin) throw new InputError("Usage unavailable.");
       status = 400;
       const { sql } = this.ctx.storage;
@@ -3511,13 +3517,13 @@ export class Workshop extends DurableObject<Env> {
     let denied = true;
     try {
       if (body) this.pauseRefusal();
-      const who = this.honeActor(actor, surface, team);
+      const who = this.honeActor(actor, surface, team)();
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
       if (body) this.cameBack(actor);
-      // A sent clip queues a message, and a game's map is read again for our color.
-      if (body?.action === "clip-send" || body?.action === "study-colors")
-        await this.schedule();
+      // A sent clip queues a message, a game's map is read again for our color, and a
+      // linked number may queue a study.
+      if (body) await this.schedule();
       if (!body && game && result.plus && "practice" in result) {
         const action = eventAction(this.ctx.storage.sql, who, this.env, game);
         if (action) result.eventAction = action;
@@ -3544,10 +3550,11 @@ export class Workshop extends DurableObject<Env> {
     task: MediaAction,
   ) {
     let denied = true;
+    const ask = this.honeActor(actor, surface, team);
     try {
       const access = () => {
         this.pauseRefusal();
-        const who = this.honeActor(actor, surface, team);
+        const who = ask();
         denied = false;
         return who;
       };
@@ -3572,10 +3579,13 @@ export class Workshop extends DurableObject<Env> {
   }
   /** What this person may see of a full replay's record and numbers. Nothing: none of it. */
   honeRecord(actor: Actor, surface: HoneSurface, team: unknown, id: string) {
+    return this.recordFor(this.honeActor(actor, surface, team), id);
+  }
+  private recordFor(ask: () => CoachingActor, id: string) {
     let denied = true;
     try {
       this.pauseRefusal();
-      const who = this.honeActor(actor, surface, team);
+      const who = ask();
       denied = false;
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
@@ -3583,6 +3593,32 @@ export class Workshop extends DurableObject<Env> {
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /** A file or a minute of a film's record, in one of the places for films. */
+  async honeRecordAnswer(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    id: string,
+    search: string,
+  ) {
+    const ask = this.honeActor(actor, surface, team);
+    // The roles of the request are stored before any wait, and a refusal takes no place.
+    const first = this.recordFor(ask, id);
+    if (first.error !== undefined) return first;
+    try {
+      return await this.figurePlaces.film(() =>
+        // Asked once there is a place: what it grants may have changed while waiting.
+        recordResponse(
+          this.env.HONE_FILM,
+          this.recordFor(ask, id).result,
+          new URLSearchParams(search),
+        ),
+      );
+    } catch (error) {
+      if (error instanceof Busy) return crowded();
       throw error;
     }
   }
@@ -3598,27 +3634,29 @@ export class Workshop extends DurableObject<Env> {
     body?: Record<string, unknown>,
   ) {
     let denied = true;
+    const ask = this.honeActor(actor, surface, team);
     try {
       // Asked again after storage was read, as `honeMedia` does.
       const access = () => {
         denied = true;
         this.pauseRefusal();
-        const who = this.honeActor(actor, surface, team);
+        const who = ask();
         denied = false;
         return who;
       };
       access();
       const { storage } = this.ctx;
       const bucket = this.env.HONE_FILM;
-      if (!body)
-        return {
-          result: await numberFixes(storage.sql, bucket, access, id),
-        };
-      const result = await changeNumber(storage, bucket, access, id, body);
-      // The study of the film is due again.
-      if (result) await this.schedule();
+      const result = await this.figurePlaces.film(async (over) =>
+        body
+          ? changeNumber(storage, bucket, access, id, body, over)
+          : numberFixes(storage.sql, bucket, access, id),
+      );
+      // The study of the film is due again. Not held against the time: it is saved by now.
+      if (body && result) await this.schedule();
       return { result };
     } catch (error) {
+      if (error instanceof Busy) return { result: "busy" } as const;
       if (error instanceof InputError) return { error: error.message, denied };
       throw error;
     }
@@ -3632,9 +3670,9 @@ export class Workshop extends DurableObject<Env> {
     sweater?: { number: number; color: number },
   ) {
     let denied = true;
-    const asked = {};
+    const ask = this.honeActor(actor, surface, team);
     const who = () => {
-      const who = this.honeActor(actor, surface, team, asked);
+      const who = ask();
       denied = false;
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
@@ -3669,7 +3707,7 @@ export class Workshop extends DurableObject<Env> {
   ) {
     try {
       this.pauseRefusal();
-      const who = this.honeActor(actor, surface, team);
+      const who = this.honeActor(actor, surface, team)();
       const { sql } = this.ctx.storage;
       if (who.review || !lineupSettings(sql, who.teamId).honePlusEnabled)
         return;
@@ -3687,9 +3725,9 @@ export class Workshop extends DurableObject<Env> {
     of: { season?: string; person?: string },
   ) {
     let denied = true;
-    const asked = {};
+    const ask = this.honeActor(actor, surface, team);
     const who = () => {
-      const who = this.honeActor(actor, surface, team, asked);
+      const who = ask();
       denied = false;
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
@@ -3742,7 +3780,7 @@ export class Workshop extends DurableObject<Env> {
     let denied = true;
     try {
       this.pauseRefusal();
-      const who = this.honeActor(actor, surface, team);
+      const who = this.honeActor(actor, surface, team)();
       if (who.admin || who.review)
         throw new InputError("Open ice is unavailable.");
       const core = this.leagueCore();
@@ -3752,9 +3790,10 @@ export class Workshop extends DurableObject<Env> {
         iceChange(core, who, body),
       );
       // A committed reservation survives a lost call to the runner. The
-      // existing reservedWake alarm also services native Discord requests.
+      // existing reservedWake alarm also services native Discord requests. A
+      // claimed sweater may queue a study.
+      await this.schedule();
       if (body.action === "run") {
-        await this.schedule();
         if (typeof body.id === "string") {
           const ticket = {
             guildId: who.guildId,
@@ -3792,10 +3831,11 @@ export class Workshop extends DurableObject<Env> {
     count?: number,
   ) {
     let denied = true;
+    const ask = this.honeActor(actor, "gameday", team);
     try {
       const access = () => {
         this.pauseRefusal();
-        const who = this.honeActor(actor, "gameday", team);
+        const who = ask();
         denied = false;
         return who;
       };
@@ -14487,6 +14527,9 @@ export class Workshop extends DurableObject<Env> {
       return this.ctx.storage.deleteAlarm();
     }
     const now = Date.now();
+    // Before the study's wake is read: this may queue one.
+    if (!teamBroken({ storage: this.ctx.storage }))
+      readChanged(this.ctx.storage.sql, Math.floor(now / 1000));
     const times = [
       ...this.absenceWake(now),
       ...this.heldWake(now),

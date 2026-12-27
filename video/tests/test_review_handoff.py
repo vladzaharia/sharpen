@@ -6,6 +6,7 @@ import unittest
 from copy import deepcopy
 from unittest.mock import patch
 
+from app import SOL, TERRA, through
 from processor.contract import JobError
 from processor.report import publish
 from reviewer import review
@@ -13,7 +14,6 @@ from reviewer.contract import Record, settings, topics
 from reviewer.evidence import batch_scope, tracks
 from reviewer.frames import frames
 from reviewer.packet import INPUT_LIMIT, packet
-from reviewer.providers import SOL, TERRA
 from test_control import fixture, session
 from test_reviewer import PAIR_LIMIT, read, vote
 from test_vision_evidence import proposal
@@ -148,7 +148,7 @@ class Handoff(unittest.TestCase):
             self.assertFalse(scope.assigned(0, False, 9))
             self.assertTrue(scope.assigned(0, False, 4))
             self.assertTrue(settings(opts).assigned(0, False, 9))
-            result = review(items, v.root, opts, transport=v.send)
+            result = review(items, v.root, opts, ask=through(v.send))
             self.assertEqual(result["reviewed"], 2)
             for clip in result["clips"]:
                 self.assertNotIn("number", clip["reads"][0])

@@ -276,6 +276,12 @@ export function length(minutes: number) {
   );
 }
 
+/** To somebody who asked too often, with the wait the server named. */
+export const tryIn = (milliseconds = 60_000) =>
+  milliseconds < 60_000
+    ? "Try again in a moment."
+    : `Try again in ${length(Math.ceil(milliseconds / 60_000))}.`;
+
 const zones = new Map<string, Intl.DateTimeFormat>();
 function zoneWord(
   seconds: number,
