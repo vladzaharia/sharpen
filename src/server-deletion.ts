@@ -4,6 +4,7 @@ import type { Env } from "./env";
 import { isSnowflake } from "./protocol";
 import { PACKS } from "./stick-puck/packs/index";
 import { runner } from "./team/coaching/jobs";
+import { bodyRunner } from "./team/coaching/record/bodies";
 import { keyOf } from "./team/coaching/resources";
 import { teamBroken } from "./team/discord-controls";
 import { LEAGUE_SOURCE_IDS } from "./team/league/sources";
@@ -253,6 +254,16 @@ const RUN: Record<Exclude<Step, "store">, (work: Work) => Promise<boolean>> = {
         id: job.id,
       }).stop();
     }
+    for (const row of storage.sql
+      .exec<{ film: string; team_id: string }>(
+        "SELECT film, team_id FROM hone_bodies WHERE state='running'",
+      )
+      .toArray())
+      await bodyRunner(env, {
+        guildId: serverId,
+        teamId: row.team_id,
+        film: row.film,
+      }).stopBody();
     return true;
   },
   film: clearTeamFilm,

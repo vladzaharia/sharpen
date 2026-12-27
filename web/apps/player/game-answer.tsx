@@ -63,7 +63,7 @@ export function GameAnswer({
   /** Names the game where several are answered on one page. */
   label?: string;
 }) {
-  const { value, busy, pending, answer, stillIn, dialog } = answerer;
+  const { value, busy, answering, answer, stillIn, dialog } = answerer;
   const [leaving, setLeaving] = useState<AnswerStatus | null>(null);
   const again = answerer.row.reconfirm;
   const held = answerer.row.mine?.status;
@@ -97,7 +97,7 @@ export function GameAnswer({
               : ANSWER_WORDS[status],
         }))}
         value={again ? null : value}
-        pending={isAnswer(busy) ? busy : pending ? value : null}
+        pending={isAnswer(busy) ? busy : answering ? value : null}
         onChange={say}
       />
       {leaving && (

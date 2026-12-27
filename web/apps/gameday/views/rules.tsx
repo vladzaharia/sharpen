@@ -55,6 +55,7 @@ export default function Rules({ team, guild }: ViewProps) {
       read={read}
       data={data}
       online={online}
+      broken="broke"
       Frame={Frame}
       back={
         from?.label &&

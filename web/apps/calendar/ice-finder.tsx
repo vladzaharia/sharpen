@@ -1,6 +1,7 @@
 import { CalendarX } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Actions, Button } from "../../../packages/ui/src";
+import { monthOf } from "../../../src/core/game-clock";
 import { DetailsPlace } from "../../shell/place";
 import { Failure } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
@@ -322,8 +323,9 @@ export function useIceFinder({
     narrows,
     /** How many a choice of filters would list. */
     count: (of: CalendarFilters, as: IceRole) =>
-      look(chosen(of, as)).filter((s) => s.fits && (!month || s.day === first))
-        .length,
+      look(chosen(of, as)).filter(
+        (s) => s.fits && (!month || monthOf(s.day) === monthOf(first)),
+      ).length,
     visible: month ? listing.filter(({ day }) => day === first) : listing,
     byDay,
     marks: (day: string) => kept.get(day) ?? marksOf(day),

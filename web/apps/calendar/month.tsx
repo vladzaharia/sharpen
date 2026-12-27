@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   type KeyboardEvent,
   useEffect,
@@ -6,22 +7,62 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { drag, move } from "../../../packages/ui/src";
+import { drag, Group, IconButton, move } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { monthAndYear } from "../../../src/core/game-clock";
 import { calendarGrid, dayButtonLabel } from "./dates";
 import type { CalendarItem, CalendarRange } from "./model";
 import { isOwn } from "./selection";
-import { countWords, dayLeader } from "./words";
+import { countWords, dayLeader, monthWords } from "./words";
 
 const LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const TURN = 48;
+
+/** The month that leads to a day: a press on one goes there, and the arrows turn the calendar. */
+export function MonthPicker({
+  range,
+  choose,
+  go = choose,
+  ...month
+}: Pick<
+  Parameters<typeof CalendarMonth>[0],
+  "range" | "byDay" | "choose" | "go" | "marked" | "every"
+>) {
+  const at = Temporal.PlainDate.from(range.day);
+  const turn = (months: number) => choose(at.add({ months }).toString());
+  return (
+    <Group
+      name={monthWords(range.day, range.today)}
+      action={
+        <span className="calendar-schedule__month-turn">
+          <IconButton
+            label="Previous month"
+            variant="quiet"
+            onClick={() => turn(-1)}
+          >
+            <ChevronLeft size={24} aria-hidden />
+          </IconButton>
+          <IconButton
+            label="Next month"
+            variant="quiet"
+            onClick={() => turn(1)}
+          >
+            <ChevronRight size={24} aria-hidden />
+          </IconButton>
+        </span>
+      }
+    >
+      <CalendarMonth {...{ range, choose, go }} {...month} small />
+    </Group>
+  );
+}
 
 /** A month of days: one tone for a day with a plan of mine, one for every other day. */
 export function CalendarMonth({
   range,
   byDay,
   choose,
+  go = choose,
   small,
   marked,
   every,
@@ -30,7 +71,9 @@ export function CalendarMonth({
   range: Pick<CalendarRange, "day" | "today">;
   byDay: Map<string, CalendarItem[]>;
   choose(day: string): void;
-  /** Beside the agenda, without signs. */
+  /** A press on a day, where that does more than the keys. */
+  go?(day: string): void;
+  /** The one that leads to a day, without signs. */
   small?: boolean;
   /** The day shown as chosen, where it is not the range's own. */
   marked?: string;
@@ -50,8 +93,8 @@ export function CalendarMonth({
   const selected = Temporal.PlainDate.from(range.day);
   const shown = calendarGrid(range.day, true);
   const { from } = shown;
-  // Six weeks in a form, so that turning the month moves nothing under it.
-  const weeks = pick ? 6 : shown.weeks;
+  // Six weeks where something stands under it, so that turning the month moves nothing.
+  const weeks = pick || small ? 6 : shown.weeks;
   const grid = useRef<HTMLFieldSetElement>(null);
   const focus = useRef(false);
   const name = useId();
@@ -161,12 +204,7 @@ export function CalendarMonth({
                 { length: Math.min(3, pick.held.get(key) ?? 0) },
                 (_, bar) => String(bar),
               )
-            : items.length > 1
-              ? items
-                  .filter((item) => item !== lead)
-                  .slice(0, 3)
-                  .map((item) => item.key)
-              : [];
+            : [];
           const own =
             on ||
             items.some((item) => !item.look.off && (every || isOwn(item)));
@@ -188,13 +226,18 @@ export function CalendarMonth({
                   : `${dayButtonLabel(date)}${items.length ? `, ${countWords(items.length, "event")}` : ""}`
               }
               tabIndex={picked ? 0 : -1}
-              onClick={() => (pick ? pick.toggle(key) : choose(key))}
+              onClick={() => (pick ? pick.toggle(key) : go(key))}
             >
               <span>{date.day}</span>
               {lead && !small && (
                 <span className="calendar-schedule__month-sign">
                   {lead.look.sign}
                 </span>
+              )}
+              {!pick && !small && items.length > 1 && (
+                <small className="calendar-schedule__month-count" aria-hidden>
+                  +{items.length - 1}
+                </small>
               )}
               {bars.length > 0 && (
                 <span className="calendar-schedule__month-more" aria-hidden>

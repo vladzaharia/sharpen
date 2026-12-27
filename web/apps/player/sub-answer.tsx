@@ -6,6 +6,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Choice, ConfirmDialog, toast } from "../../../packages/ui/src";
+import { clearToasts } from "../../../packages/ui/src/toast";
 import { useCurrentPage } from "../../use-current-page";
 import { useWorkspace } from "../../workspace";
 import {
@@ -22,6 +23,12 @@ import { useNeedsSignal } from "./next/signal";
 import { subDeadline } from "./next/sub-words";
 import { dayInWords } from "./next/words";
 import { dateShort, weekdayLong } from "./shared";
+
+/** A refusal keeps its words. What never got an answer says that it did not go. */
+const notSent = (answer: { message: string; status?: number }) =>
+  answer.status && answer.status < 500
+    ? answer.message
+    : "Your answer was not sent";
 
 /** Until when the spot is mine to take, or is still open to all who were asked. */
 export function Until({
@@ -130,7 +137,7 @@ export function SubAnswer({
         { askId: ask.askId, reply: said },
         scope,
       );
-      if (!answer.ok) return toast(answer.message, "error", scope);
+      if (!answer.ok) return toast(notSent(answer), "error", scope);
       const { state } = answer.data;
       // A passed or lost spot takes the game away with it. A passed one leaves
       // the game's page; a lost one stays readable. Neither reads it again.
@@ -177,15 +184,19 @@ export function SubAnswer({
         blocked={noSignal}
         onChange={(said) => {
           if (busy || passed) return;
-          if (said === "decline") setSure(true);
-          else reply.mutate(said);
+          if (said === "decline") {
+            clearToasts(
+              JSON.stringify(["player", guild, "sub-reply", ask.askId]),
+            );
+            setSure(true);
+          } else reply.mutate(said);
         }}
       />
       {sure && (
         <ConfirmDialog
           title={`Can’t play ${day}?`}
           confirm="Can’t play"
-          cancel="Keep spot"
+          cancel="Go back"
           onClose={() => setSure(false)}
           onConfirm={() => {
             setSure(false);
@@ -231,7 +242,7 @@ export function SubSeatAnswer({
         { askId: seat.askId, reply: said },
         scope,
       );
-      if (!answer.ok) return toast(answer.message, "error", scope);
+      if (!answer.ok) return toast(notSent(answer), "error", scope);
       const { state } = answer.data;
       if (state === "passed") {
         toast("Spot given back", "success", scope);
@@ -261,8 +272,12 @@ export function SubSeatAnswer({
         blocked={noSignal}
         onChange={(said) => {
           if (busy) return;
-          if (said === "decline") setSure(true);
-          else if (!held) reply.mutate(said);
+          if (said === "decline") {
+            clearToasts(
+              JSON.stringify(["player", guild, "sub-reply", seat.askId]),
+            );
+            setSure(true);
+          } else if (!held) reply.mutate(said);
         }}
       />
       {sure && (

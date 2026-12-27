@@ -537,6 +537,10 @@ li.me-row {
   line-height: 1.45;
   text-wrap: pretty;
 }
+/* The last line stands clear of the button it leads to. */
+.me-words + :is(.button, form) {
+  margin-block-start: 8px;
+}
 .me-words p,
 .me-why {
   margin: 0;

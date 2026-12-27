@@ -5,7 +5,6 @@ import {
   Block,
   Facts,
   Foot,
-  Notice,
   Poster,
   Stack,
 } from "../../../packages/ui/src";
@@ -28,6 +27,7 @@ import { minuteAt, nightOf, timeAt } from "./road-map";
 import { factsOf } from "./trip-facts";
 import { tripLine, usePaints, useTripGame } from "./trip-game";
 import { TripPane } from "./trip-night";
+import { Strip } from "./trip-strip";
 import {
   type Answerer,
   OpenGame,
@@ -262,7 +262,7 @@ export function TripStage(props: TripProps) {
                   on={after && (() => look(after))}
                 />
                 {props.trouble}
-                {wrong && <Notice tone="warning">{wrong}</Notice>}
+                {wrong && <Strip>{wrong}</Strip>}
                 <div className="device-trip__facts" key={`${part} facts`}>
                   <Facts
                     items={factsOf({ plan, part, row, hero, parking }).slice(
@@ -341,6 +341,7 @@ export function TripStage(props: TripProps) {
         others={options.filter(({ id }) => id !== plan.id)}
         choose={props.choose}
         times={() => props.open("times")}
+        list={() => props.open("list")}
       />
     </>
   );

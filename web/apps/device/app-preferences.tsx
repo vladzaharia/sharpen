@@ -4,18 +4,20 @@ import {
   CalendarClock,
   CalendarSync,
   type LucideIcon,
-  Navigation,
-  QrCode,
-  Search,
   Smartphone,
-  Timer,
 } from "lucide-react";
-import { useEffect } from "react";
+import { type ComponentProps, useEffect } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
+import { dayLabel } from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
 import { playerPaths } from "../../routes";
 import { Failure, Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
+import {
+  SettingsGroup,
+  SettingsList,
+  SettingsRow,
+} from "../player/settings-panel";
 import { widgetChoices } from "./bridge";
 import type { Phone } from "./context";
 import { menu, type PreferencePage, PreferenceSheet } from "./phone";
@@ -67,6 +69,7 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
   const options =
     snapshot && !phone.failed ? upcoming(snapshot, supports("gameDay")) : [];
   const next = firstTrip(options);
+  const lost = phone.failed || (!phone.loading && !snapshot);
   const destination =
     player &&
     snapshot &&
@@ -91,17 +94,16 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
   // Stride's rows are places of the Trip page, which holds its settings.
   const place = (
     name: string,
-    Icon: LucideIcon,
+    sign: ComponentProps<typeof SettingsRow>["sign"],
     preference: string,
     meta?: string,
     trip?: string,
   ) => (
-    <ListRow
+    <SettingsRow
       key={preference}
-      item={preference}
       name={name}
-      lead={<Icon size={21} aria-hidden />}
-      meta={meta}
+      sign={sign}
+      value={meta}
       open={
         <Link
           to={playerPaths.schedule}
@@ -115,35 +117,36 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
     ? [
         place(
           menu.trips,
-          CalendarClock,
+          "trips",
           "trips",
           next && snapshot
-            ? nextTime(next, snapshot.at)
+            ? dayLabel(
+                (next.leave ?? next.start) / 1000,
+                snapshot.at / 1000,
+                next.zone,
+              )
             : snapshot && !phone.failed
               ? "No upcoming plans"
-              : "Departure and return times",
+              : undefined,
         ),
         destination &&
           place(
             menu.drive,
-            Navigation,
+            "rinks",
             "trips.drive",
             destination.place,
             destination.id,
           ),
         place(
           "Trip settings",
-          Timer,
+          "settings",
           "trips.times",
           drive === returning
             ? `${drive} min each way`
             : `${drive} min to the rink · ${returning} min home`,
         ),
-        native &&
-          kit &&
-          place(menu.kit, QrCode, "trips.tags", "QR codes and NFC links"),
-        moduleOn(workspace, "stick-puck") &&
-          place(menu.ice, Search, "ice", "Sessions that fit your free time"),
+        native && kit && place(menu.kit, "labels", "trips.tags"),
+        moduleOn(workspace, "stick-puck") && place(menu.ice, "openIce", "ice"),
       ].filter((row) => !!row)
     : [];
   type Row = [PreferencePage, LucideIcon, string?];
@@ -168,16 +171,9 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
       {!phone.unavailable && (
         <>
           {trips.length > 0 && (
-            <section className="trip-stack trip-settings">
-              <h2>Trips</h2>
-              <RowList
-                className="preference-links"
-                label="Trips"
-                cells={{ lead: true, last: true }}
-              >
-                {trips}
-              </RowList>
-            </section>
+            <SettingsList>
+              <SettingsGroup label="Trips">{trips}</SettingsGroup>
+            </SettingsList>
           )}
           {local.length > 0 && (
             <section className="trip-stack">
@@ -209,18 +205,16 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
               </RowList>
             </section>
           )}
-          {native &&
+          {(native || lost) &&
             !page &&
             (phone.loading ? (
               <Pending />
-            ) : phone.failed || (phone.status && !phone.status.ok) ? (
+            ) : lost || (phone.status && !phone.status.ok) ? (
               <Failure
                 error={
-                  new Error(
-                    player
-                      ? "Couldn’t refresh trips."
-                      : "Couldn’t refresh schedule.",
-                  )
+                  player
+                    ? "Couldn’t refresh your plans"
+                    : "Couldn’t refresh the schedule"
                 }
                 retry={phone.refresh}
               />
