@@ -5,6 +5,7 @@ import { icon } from "./parts.mjs";
 // way to a press at once. `reset` is the first frame and `end` the last one,
 // which is also the still one; `at` holds what happens when, and `tick` draws
 // frame by frame over `long`. Its small row pauses, plays and replays it.
+// Before it plays its first frame stands, so nothing leaves to come in again.
 const scenes = new Map();
 const NAMES = {
   bench: "the bench",
@@ -23,6 +24,20 @@ const NAMES = {
 let quiet = !!location.hash;
 export const loud = () => {
   quiet = false;
+  for (const s of scenes.values()) s.ready();
+};
+/* The page opened without its sweaters: that ends with the first scene, and by
+   itself where the script is slow (build.mjs). */
+const opening = () => "opening" in document.documentElement.dataset;
+/** Whether a reader sees the scene's picture now. */
+const shown = (el) => {
+  const box = ($(".h-pic", el) ?? el).getBoundingClientRect();
+  return (
+    box.bottom > 0 &&
+    box.top < innerHeight &&
+    box.right > 0 &&
+    box.left < innerWidth
+  );
 };
 /** Ends what is running and what stands above the part that was gone to. */
 export const settle = () => {
@@ -63,7 +78,7 @@ class Scene {
       again = $(".moves__again", this.row);
     const had = this.row.contains(document.activeElement);
     hold.hidden = this.state === "over";
-    again.hidden = this.state === "on";
+    again.hidden = this.state === "on" || (this.state === "held" && !this.seen);
     hold.setAttribute(
       "aria-label",
       `${this.state === "on" ? "Pause" : "Play"} ${this.name}`,
@@ -74,12 +89,29 @@ class Scene {
     if (had && (now === document.body || now?.hidden))
       (hold.hidden ? again : hold).focus({ preventScroll: true });
   }
+  /* The first frame, at once: nothing changes over to it. */
+  first() {
+    this.reset?.();
+    this.t = this.next = 0;
+    void this.el.offsetWidth;
+    for (const a of this.el.getAnimations({ subtree: true }))
+      if (!(a instanceof CSSAnimation)) a.finish();
+  }
+  /* Waits at its first frame, unless a reader has the last one before them. */
+  ready() {
+    if (this.seen || this.state === "held") return;
+    if (shown(this.el) && !(this.el.dataset.scene === "bench" && opening())) {
+      this.seen = true;
+      return;
+    }
+    this.first();
+    this.state = "on";
+    this.hold();
+  }
   play() {
     if (still()) return this.finish();
     this.seen = true;
-    this.reset?.();
-    this.t = this.next = 0;
-    void this.el.offsetWidth; // the first frame stands before anything moves
+    this.first();
     this.go();
   }
   go() {
@@ -144,6 +176,7 @@ const eye = new IntersectionObserver(
     for (const e of list) {
       const s = scenes.get(e.target.dataset.scene);
       if (!s) continue;
+      s.inside = e.isIntersecting;
       if (e.isIntersecting && !s.seen && !document.hidden && !quiet) s.play();
       else if (!e.isIntersecting && s.state === "on") {
         s.hold();
@@ -160,6 +193,19 @@ export const scene = (name, how) => {
   const s = new Scene(el, how);
   scenes.set(name, s);
   if (still()) s.seen = true;
-  else eye.observe(el);
+  else {
+    if (!quiet) s.ready();
+    eye.observe(el);
+  }
+  if (name === "bench") delete document.documentElement.dataset.opening;
   return s;
 };
+// Opened in a tab behind another one: it begins when the tab is looked at.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || quiet) return;
+  for (const s of scenes.values()) if (s.inside && !s.seen) s.play();
+});
+// Paper gets the last frame.
+addEventListener("beforeprint", () => {
+  for (const s of scenes.values()) if (s.state !== "over") s.finish();
+});

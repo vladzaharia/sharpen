@@ -2525,8 +2525,25 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Written and never read.
+    name: "team-0105-unused-film-columns",
+    run(sql) {
+      for (const [table, column] of [
+        ["hone_budget_months", "config"],
+        ["hone_options", "updated"],
+      ])
+        if (
+          sql
+            .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+            .toArray()
+            .some((c) => c.name === column)
+        )
+          sql.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+    },
+  },
+  {
     // Who was left out of a film with changes when it was last studied.
-    name: "team-0105-film-revision",
+    name: "team-0106-film-revision",
     run(sql) {
       if (
         !sql

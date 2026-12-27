@@ -320,138 +320,10 @@
     }
   }
 
-  .hone-stats {
-    display: block;
-    container: hone-stats / inline-size;
-    margin-block-start: var(--space-sm);
-    max-inline-size: 100%;
-    color: var(--ink);
-  }
-  .hone-ratings,
-  .hone-stat,
-  .hone-stat strong,
-  .hone-bars {
-    display: flex;
-    align-items: center;
-    gap: var(--space-xs);
-  }
-  .hone-ratings {
-    flex-wrap: wrap;
-    gap: var(--space-sm) clamp(6px, 4cqi, 24px);
-    font-size: var(--text-xs);
-    line-height: 1.25;
-  }
-  .hone-stat {
-    min-inline-size: 0;
-    color: var(--muted);
-    overflow-wrap: anywhere;
-  }
-  .hone-stat strong {
-    color: var(--ink);
-    min-block-size: 1.25em;
-  }
-  .hone-stat strong > [aria-hidden] {
-    display: none;
-  }
-  .hone-bars {
-    flex: none;
-    gap: 2px;
-    block-size: 15px;
-    align-items: end;
-  }
-  .hone-bars i {
-    background: color-mix(in srgb, var(--ink) 23%, transparent);
-    inline-size: 4px;
-    block-size: 6px;
-    border-radius: 1px;
-  }
-  .hone-bars i:nth-child(2) {
-    block-size: 10px;
-  }
-  .hone-bars i:nth-child(3) {
-    block-size: 14px;
-  }
-  .hone-bars i[data-filled] {
-    background: var(--accent);
-  }
-  .hone-stats[data-detail] .hone-ratings {
-    justify-content: space-between;
-    font-size: var(--text-sm);
-  }
-  .hone-stats[data-detail] .hone-stat {
-    flex-direction: column;
-    align-items: start;
-  }
-  .hone-stats[data-detail] strong {
-    font-size: var(--text-action);
-  }
-  .hone-stats[data-detail] .hone-stat strong > [aria-hidden] {
-    display: inline;
-  }
-  @container hone-stats (inline-size >= 28rem) {
-    .hone-ratings {
-      font-size: var(--text-sm);
-    }
-    .hone-stat strong > [aria-hidden] {
-      display: inline;
-    }
-  }
-  @container hone-stats (inline-size < 17rem) {
-    .hone-ratings {
-      justify-content: space-between;
-      gap: var(--space-xs);
-    }
-    .hone-stat {
-      flex-direction: column;
-      align-items: start;
-    }
-    .hone-stats[data-detail] .hone-ratings {
-      font-size: var(--text-xs);
-    }
-    .hone-stats[data-detail] strong {
-      font-size: var(--text-sm);
-    }
-  }
-
-  @container hone-stats (inline-size < 14rem) {
-    .hone-stats[data-detail] .hone-ratings {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hone-stats[data-detail] .hone-stat {
-      flex-flow: row wrap;
-      align-items: center;
-      justify-content: space-between;
-    }
-  }
-  @container hone-stats (inline-size < 10rem) {
-    .hone-ratings {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hone-stat {
-      flex-direction: row;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .hone-stats[data-detail] .hone-stat {
-      flex-direction: column;
-      align-items: start;
-    }
-  }
-
   @media (forced-colors: active) {
     svg.hone-rink,
-    .hone-legend i,
-    .hone-bars i {
+    .hone-legend i {
       forced-color-adjust: none;
-    }
-    .hone-bars i {
-      border: 1px solid CanvasText;
-      background: Canvas;
-    }
-    .hone-bars i[data-filled] {
-      background: CanvasText;
     }
     .hone-steps .button[aria-current],
     .hone-tools .button[aria-pressed="true"] {
@@ -471,12 +343,10 @@
   @media print {
     .hone-shortcut,
     .hone-references details,
-    .hone-bars,
     .hone-controls,
     .hone-tools {
       display: none;
     }
-    .hone-stat strong > [aria-hidden],
     .hone-reference small,
     .hone-watch {
       display: inline;
