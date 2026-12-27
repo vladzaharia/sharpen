@@ -233,7 +233,30 @@
   .office-discipline__year > h2 {
     margin: 0 0 4px;
     font: inherit;
+    font-size: var(--t-lead);
     font-weight: 700;
+  }
+  /* The two tables share their first columns, and a number never touches the words after it. */
+  @container data-table (width > 40rem) {
+    .office-discipline
+      :is(table[aria-label="Suspensions"], table[aria-label="Last 12 months"])
+      :is(th, td):nth-child(1) {
+      inline-size: 22%;
+    }
+    .office-discipline
+      :is(table[aria-label="Suspensions"], table[aria-label="Last 12 months"])
+      :is(th, td):nth-child(2) {
+      inline-size: 18%;
+    }
+    .office-discipline__year .ui-data-table :is(th, td):nth-child(4) {
+      padding-inline-end: 32px;
+    }
+  }
+  .office-discipline__head > small {
+    font-size: var(--t-body);
+  }
+  .office-discipline__fact .appeal-deadline {
+    white-space: nowrap;
   }
   .office-discipline__under {
     display: block;
