@@ -155,6 +155,36 @@ class Filling(unittest.TestCase):
             miss = np.linalg.norm(body.points - points, axis=2)[2:-2] * 12
             self.assertLess(np.median(miss), 3)
 
+    def test_a_place_too_far_or_too_near_is_put_right(self) -> None:
+        for kind, far in (("goalie", -3.0), ("skater", 2.6), ("skater", 0.0)):
+            spots, way, points = stood(60, kind)
+            looks = looks_at(1, 0, points, spots, way, self.camera)
+            away = spots - (self.camera.x, self.camera.y)
+            away /= np.linalg.norm(away, axis=1)[:, None]
+            told = np.array([kept(look) for look in looks])
+            seen = join(kind, 0, spots + far * away, told, self.camera, USE.seen)
+            body = fill(seen, self.camera, (100, 42.5))
+            assert body is not None
+            middle = (body.points - points)[:, [0, 2, 3, 5], :2].mean(1)
+            self.assertLess(np.median(np.linalg.norm(middle, axis=1)), 0.5)
+
+    def test_a_second_of_somebody_else_does_not_take_the_body_there(self) -> None:
+        spots, way, points = stood(120)
+        away = spots - (self.camera.x, self.camera.y)
+        away /= np.linalg.norm(away, axis=1)[:, None]
+        for feet in (3, 5):
+            front = points.copy()
+            front[50:60, :, :2] -= feet * away[50:60, None]
+            looks = looks_at(1, 0, front, spots, way, self.camera)
+            told = np.array([kept(look) for look in looks])
+            body = fill(
+                join("skater", 0, spots, told, self.camera, USE.seen), self.camera, (100, 42.5)
+            )
+            assert body is not None
+            middle = (body.points - points)[:, [0, 2, 3, 5], :2].mean(1)
+            self.assertLess(np.linalg.norm(middle, axis=1).max(), 2.4)
+            self.assertLess(np.linalg.norm(np.diff(middle, axis=0), axis=1).max(), 0.7)
+
     def test_the_letters_say_where_a_point_comes_from(self) -> None:
         keep = [*range(10), *range(14, 20), *range(40, 60)]  # Away 0.8 s and 4 s.
         body, _ = self.filled(keep)
