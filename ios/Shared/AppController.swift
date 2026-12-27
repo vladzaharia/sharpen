@@ -21,6 +21,9 @@ final class AppController: UIViewController {
     private var signingOut = false
     private var hadCookie = false
     private var readingSession: Task<Void, Never>?
+    private var comparingSession: Task<Void, Never>?
+    /// Nothing loads until the start has compared the session's cookie with what it had.
+    private var starting = false
     private var restoredProcess = false
     private var startRetry = StartRetry()
     private var pendingRetry: Task<Void, Never>?
@@ -79,14 +82,18 @@ final class AppController: UIViewController {
         web.isOpaque = false
         web.backgroundColor = view.backgroundColor
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        // The page paints its own top, so iOS lays no shade of its own behind the clock.
+        if #available(iOS 26.0, *), !reauthentication { web.scrollView.topEdgeEffect.isHidden = true }
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
         edges = AdaptiveEdges(view: view, web: web)
+        if !reauthentication { readAnewOnPull() }
         for event in [UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardDidHideNotification] {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(keyboardChanged(_:)), name: event, object: nil)
         }
         cover.translatesAutoresizingMaskIntoConstraints = false
+        cover.dressClock = { [weak self] in self?.clock = $0 }
         view.addSubview(cover)
 
         // Keep one web view and one document when folding, rotating, or
@@ -107,14 +114,29 @@ final class AppController: UIViewController {
                 barButtonSystemItem: .cancel, target: self, action: #selector(closeSheet)
             )
         }
-        if AppWebSession.owesClear {
+        starting = true
+        comparingSession = Task {
+            await compareSession()
+            // A session that has ended put a fresh controller in this one's place.
+            guard web.navigationDelegate != nil else { return }
             // Nothing loads until the owed clear has had another go.
-            Task {
-                await AppWebSession.wait(for: AppWebSession.clearSiteData())
-                load(retryURL)
-            }
-        } else {
+            if AppWebSession.owesClear { await AppWebSession.wait(for: AppWebSession.clearSiteData()) }
+            starting = false
             load(retryURL)
+        }
+    }
+
+    /// A pull at the top reads the page anew, and what shows above the page while it is pulled
+    /// has the colour of the field there.
+    private func readAnewOnPull() {
+        let pull = UIRefreshControl()
+        pull.addAction(UIAction { [weak self] _ in self?.web.reload() }, for: .valueChanged)
+        web.scrollView.refreshControl = pull
+        edges?.dragBegan = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, let field = await paint(at: "[[1, 1]]").first ?? nil else { return }
+                web.scrollView.backgroundColor = field
+            }
         }
     }
 
@@ -130,30 +152,35 @@ final class AppController: UIViewController {
         Task { @MainActor [weak self] in
             // The page lays itself out for its new height first.
             try? await Task.sleep(for: .milliseconds(150))
-            let paint = """
-                (() => {
-                    const pixel = document.createElement("canvas").getContext("2d");
-                    return [1, innerWidth - 2].map((x) => {
-                        for (let node = document.elementFromPoint(x, innerHeight - 1); node;
-                            node = node.parentElement) {
-                            pixel.clearRect(0, 0, 1, 1);
-                            pixel.fillStyle = getComputedStyle(node).backgroundColor;
-                            pixel.fillRect(0, 0, 1, 1);
-                            const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data;
-                            if (alpha === 255) return [red, green, blue];
-                        }
-                        return null;
-                    });
-                })()
-                """
-            guard let value = try? await self?.web.evaluateJavaScript(paint), let sides = value as? [Any],
-                sides.count == 2
-            else { return }
-            for (side, ground) in zip(sides, [self?.view, self?.rightGround]) {
-                guard let rgb = side as? [Double], rgb.count == 3 else { continue }
-                ground?.backgroundColor = UIColor(
-                    red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255, alpha: 1)
+            guard let self else { return }
+            let sides = await paint(at: "[[1, innerHeight - 1], [innerWidth - 2, innerHeight - 1]]")
+            for (color, ground) in zip(sides, [view, rightGround]) where color != nil {
+                ground?.backgroundColor = color
             }
+        }
+    }
+
+    /// The colour the page paints at each of these points, where it paints one.
+    private func paint(at points: String) async -> [UIColor?] {
+        let script = """
+            (() => {
+                const pixel = document.createElement("canvas").getContext("2d");
+                return \(points).map(([x, y]) => {
+                    for (let node = document.elementFromPoint(x, y); node; node = node.parentElement) {
+                        pixel.clearRect(0, 0, 1, 1);
+                        pixel.fillStyle = getComputedStyle(node).backgroundColor;
+                        pixel.fillRect(0, 0, 1, 1);
+                        const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data;
+                        if (alpha === 255) return [red, green, blue];
+                    }
+                    return null;
+                });
+            })()
+            """
+        let sides = (try? await web.evaluateJavaScript(script)) as? [Any] ?? []
+        return sides.map { side in
+            guard let rgb = side as? [Double], rgb.count == 3 else { return nil }
+            return UIColor(red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255, alpha: 1)
         }
     }
 
@@ -199,6 +226,7 @@ final class AppController: UIViewController {
         pendingRetry?.cancel()
         exchanging = false
         retryURL = url
+        if starting { return }
         if !cover.isHidden { cover.loading() }
         web.load(URLRequest(url: url))
     }
@@ -210,6 +238,7 @@ final class AppController: UIViewController {
 
     private func failure(_ message: String? = nil) {
         startRetry.finish()
+        web.scrollView.refreshControl?.endRefreshing()
         exchanging = false
         signingOut = false
         var home = product.home
@@ -229,7 +258,6 @@ final class AppController: UIViewController {
             reauthentication || !UIApplication.shared.isProtectedDataAvailable
             ? nil
             : OfflinePlan(card: PhoneStore.current.shown(), for: requested, now: Date().milliseconds)
-        clock = .lightContent
         cover.fail(
             message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home,
             offline: offline)
@@ -491,14 +519,19 @@ extension AppController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         startRetry.finish()
+        webView.scrollView.refreshControl?.endRefreshing()
         device.changedDocument()
         var eligible = webView.url.map(product.accepts) == true
         #if DEBUG && targetEnvironment(simulator)
             if SimulatorPreview.enabled { eligible = webView.url.map(SimulatorPreview.accepts) == true }
         #endif
+        // The new page says itself what it paints under the clock.
+        if !cover.isHidden { clock = .lightContent }
         edges?.document(eligible: eligible && !reauthentication)
         edges?.update(force: true)
         inspectSession()
+        comparingSession?.cancel()
+        comparingSession = Task { await compareSession() }
         cover.removeCard()
         cover.isHidden = true
     }
@@ -530,7 +563,7 @@ extension AppController: WKNavigationDelegate {
             }
             return
         }
-        self.failure((error as? URLError)?.code == .notConnectedToInternet ? "You’re offline" : nil)
+        self.failure((error as? URLError)?.code == .notConnectedToInternet ? "No signal" : nil)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -560,14 +593,44 @@ extension AppController: WKHTTPCookieStoreObserver {
             let list = await SessionCookie.read(cookies, for: product.home)
             guard let self, !Task.isCancelled, UIApplication.shared.isProtectedDataAvailable else { return }
             let present = SessionCookie.current(list, for: product.home, at: Date()) != nil
+            // Only a start or a new page reads a missing cookie as a sign-out.
+            if SessionCookie.there(list, for: product.home, at: Date()) {
+                SessionPrivacy.current.compare(cookie: true, readable: true) {}
+            }
             if present {
                 hadCookie = true
             } else if hadCookie || web.url?.secureHost == product.auth {
                 hadCookie = false
                 device.clear(signedOut: signingOut)
                 cover.removeCard()
-                if signingOut { signedOut() }
+                if signingOut {
+                    signedOut()
+                    SessionPrivacy.current.compare(cookie: false, readable: true) {}
+                }
             }
+        }
+    }
+
+    /// The same clearing as a sign-out, however the session ended: also when the app was ended
+    /// before it saw the cookie go.
+    private func compareSession() async {
+        guard !reauthentication else { return }
+        #if DEBUG && targetEnvironment(simulator)
+            if SimulatorPreview.enabled { return }
+        #endif
+        var there = false
+        // A cookie can reach the store a moment late, so a missing one is read again before it counts.
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(300)) }
+            let list = await SessionCookie.read(cookies, for: product.home)
+            there = SessionCookie.there(list, for: product.home, at: Date())
+            if there || !SessionPrivacy.current.hadSession { break }
+        }
+        guard !Task.isCancelled else { return }
+        SessionPrivacy.current.compare(cookie: there, readable: UIApplication.shared.isProtectedDataAvailable) {
+            device.clear(signedOut: true)
+            cover.removeCard()
+            signedOut()
         }
     }
 
@@ -584,6 +647,7 @@ extension AppController: WKHTTPCookieStoreObserver {
     func disconnect() {
         pendingRetry?.cancel()
         readingSession?.cancel()
+        comparingSession?.cancel()
         signIn.cancel()
         cookies.remove(self)
         web.navigationDelegate = nil

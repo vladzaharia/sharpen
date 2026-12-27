@@ -140,6 +140,11 @@ enum SessionCookie {
         }
     }
 
+    /// Whether the session's cookie is there at all. Its value is not looked at.
+    static func there(_ cookies: [HTTPCookie], for endpoint: URL, at now: Date) -> Bool {
+        matching(cookies, for: endpoint).contains { $0.name == signed && $0.expiresDate.map { $0 > now } != false }
+    }
+
     /// Ordinary and reviewer sessions now share a signed format. An old
     /// session, alone or beside a new one, cannot authorize a device refresh.
     static func current(
@@ -154,7 +159,8 @@ enum SessionCookie {
     }
 }
 
-/// Remember only the decision to sign out, never an identity or credential.
+/// Remember only the decision to sign out and whether a session's cookie was there, never an
+/// identity or credential.
 struct SessionPrivacy: Sendable {
     static let current = SessionPrivacy(folder: PhoneStore.current.folder)
     let folder: URL
@@ -162,14 +168,32 @@ struct SessionPrivacy: Sendable {
 
     var preferPrivateSession: Bool { FileManager.default.fileExists(atPath: marker.path) }
 
-    func signedOut() {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? Data().write(to: marker, options: [.atomic, .completeFileProtection])
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        var url = marker
-        try? url.setResourceValues(values)
-    }
+    func signedOut() { mark(marker) }
 
     func signedIn() { try? FileManager.default.removeItem(at: marker) }
+
+    private var session: URL { folder.appending(path: "session") }
+
+    var hadSession: Bool { FileManager.default.fileExists(atPath: session.path) }
+
+    /// Had a session's cookie and has none: `clear` runs. A phone that cannot be read yet says nothing.
+    /// The mark changes last, so that an app ended halfway finds the change again.
+    func compare(cookie there: Bool, readable: Bool, clear: () -> Void) {
+        guard readable, there != hadSession else { return }
+        if there {
+            mark(session)
+        } else {
+            clear()
+            try? FileManager.default.removeItem(at: session)
+        }
+    }
+
+    private func mark(_ file: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? Data().write(to: file, options: [.atomic, .completeFileProtection])
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var url = file
+        try? url.setResourceValues(values)
+    }
 }

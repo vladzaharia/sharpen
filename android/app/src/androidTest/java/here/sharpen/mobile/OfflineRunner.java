@@ -40,6 +40,8 @@ public final class OfflineRunner extends AndroidJUnitRunner {
         final LinkedBlockingQueue<Intent> tabs = new LinkedBlockingQueue<>();
         final LinkedBlockingQueue<Intent> clocks = new LinkedBlockingQueue<>();
         boolean authTab;
+        /** Whether the session's cookie is there, which a test decides. */
+        boolean signedIn = true;
 
         @Override public void startActivity(Intent intent) {
             if (AlarmClock.ACTION_SET_ALARM.equals(intent.getAction())
@@ -54,6 +56,10 @@ public final class OfflineRunner extends AndroidJUnitRunner {
         @Override void flushWebSession() {
             super.flushWebSession();
             sessionWrites.add(Looper.myLooper() != Looper.getMainLooper());
+        }
+
+        @Override boolean signedIn(String url) {
+            return signedIn;
         }
 
         @Override Updates attachUpdates() {

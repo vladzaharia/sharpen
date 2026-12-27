@@ -129,8 +129,18 @@ final class SafeFrame extends FrameLayout {
         View start = findViewById(R.id.start);
         if (start != null) ((LayoutParams) start.getLayoutParams())
                 .setMargins(-space.left(), -space.top(), -space.right(), -space.bottom());
+        // The words of a page that did not come stand on the same colour, clear of the system's signs.
+        View recovery = findViewById(R.id.recovery);
+        if (recovery != null) {
+            ((LayoutParams) recovery.getLayoutParams()).setMargins(-space.left(), -space.top(), -space.right(), 0);
+            pad(findViewById(R.id.problem), space.left(), space.top(), space.right());
+            View actions = findViewById(R.id.recovery_actions);
+            int side = getResources().getDimensionPixelSize(R.dimen.recovery_side);
+            pad(actions, side + space.left(), actions.getPaddingTop(), side + space.right());
+        }
+        boolean colored = recovery != null && recovery.getVisibility() == VISIBLE;
         // With no page under the clock its signs stand on the dark ground.
-        if (under == 0 && underClock > 0)
+        if (under == 0 && underClock > 0 && !colored)
             WindowCompat.getInsetsController(activity.getWindow(), this).setAppearanceLightStatusBars(false);
         if (under != underClock || below != underBar || left != underLeft || right != underRight) {
             underClock = under;
@@ -140,5 +150,10 @@ final class SafeFrame extends FrameLayout {
             post(this::requestApplyInsets);
         }
         super.onMeasure(width, height);
+    }
+
+    private static void pad(View view, int left, int top, int right) {
+        if (view.getPaddingLeft() != left || view.getPaddingTop() != top || view.getPaddingRight() != right)
+            view.setPadding(left, top, right, view.getPaddingBottom());
     }
 }
