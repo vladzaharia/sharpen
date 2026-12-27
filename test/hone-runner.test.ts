@@ -9227,6 +9227,8 @@ describe("Hone+ a game at another place", () => {
       film: [] as number[],
       asked: [] as string[],
       paused: false,
+      /** Its questions were paid here, all but what the test says. */
+      books: true,
       /** The film program answers nothing, while its courier still asks. */
       hangs: false,
       /** Takes no more parts than these, and says nothing about the next. */
@@ -9269,7 +9271,7 @@ describe("Hone+ a game at another place", () => {
             fetch: 1,
           });
         const { openaiMicros } = at.status ?? {};
-        if (typeof openaiMicros === "number")
+        if (at.books && typeof openaiMicros === "number")
           await runInDurableObject(h.stub, (_, { storage: { kv } }) => {
             const asks = kv.get<{ paid: number }>("asks");
             if (asks)
@@ -9550,6 +9552,69 @@ describe("Hone+ a game at another place", () => {
     });
     await endsAtContainer(h);
   });
+
+  it.each(["is lost while it hands in", "gives a lower bill"])(
+    "keeps the bill of a place that %s after a price came late",
+    async (what) => {
+      const h = await setup();
+      await away(h);
+      const at = await place(h);
+      await at.begin();
+      h.host.status = loading(2);
+      await until(at.step, () => at.film.length === 9);
+      const book = (paid: number, held: number) =>
+        runInDurableObject(h.stub, (_, { storage: { kv } }) => {
+          const asks = kv.get<object>("asks");
+          kv.put("asks", { ...asks, passesOver: true, paid, own: paid, held });
+        });
+      const result = complete();
+      const paid = result.openaiMicros + 900;
+      const bill = paid + 23_000;
+      at.books = false;
+      await book(paid, 23_000);
+      at.status = {
+        ...result,
+        openaiMicros: bill,
+        offered: 2,
+        replay: whole,
+        passedOver: {
+          plays: 1,
+          action: 0,
+          wide: 0,
+          lost: { action: 0, wide: 0, read: 2, check: 0 },
+          micros: 23_900,
+          heldMicros: 23_000,
+        },
+      };
+      const clip = `/clip/${result.clips[0]?.id}`;
+      h.host.responses.set(clip, () => new Response(null, { status: 503 }));
+      await until(at.step, async () => "known" in (await kept(h)));
+      expect(await kept(h)).toMatchObject({
+        away: 1,
+        known: { openaiMicros: bill },
+      });
+      await book(paid + 1_500, 0);
+      h.host.responses.delete(clip);
+      if (what === "gives a lower bill") {
+        at.status = { ...complete(), replay: whole };
+        await until(at.step, async () => (await h.snapshot()).closed);
+        expect(await h.job()).toMatchObject({
+          state: "uncertain",
+          heldMicros: h.quote.totalMicros,
+        });
+        return;
+      }
+      await h.stub.drop("own");
+      h.host.paid = paid + 1_500;
+      h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+      await until(h.step, () => runs(h).length === 2);
+      await endsAtContainer(h);
+      expect(await balance()).toMatchObject({
+        heldMicros: 0,
+        spent: { openaiMicros: bill },
+      });
+    },
+  );
 
   it("starts a container once more, in a place of its own, when all film was in R2", async () => {
     const h = await setup();

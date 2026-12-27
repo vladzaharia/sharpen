@@ -239,7 +239,9 @@ type Run = {
   recorded?: number;
   partial?: Debits;
   known?: BudgetUsage;
-  /** The film program's bill fell below one it gave before. */
+  /** The most the budget was told, by any place: it takes nothing below it. */
+  metered?: number;
+  /** A film program's bill fell below one it gave before that was never paid here. */
   sank?: true;
 };
 // The coordinator may hold a place, or a turn in line, for this run. A deadline
@@ -717,6 +719,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   }
   private async checkpoint(run: Run, usage: BudgetUsage) {
     const status = await this.ask(run, { action: "meter", usage });
+    // Also when no answer came: it may have been taken.
+    run.metered = Math.max(run.metered ?? 0, usage.openaiMicros);
     if (status) expectVideo(status.state === "running");
     return !!status;
   }
@@ -733,7 +737,12 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     // No question leaves once its cost can no longer be told.
     this.stopping.abort();
     this.leases.end("done");
-    if (receipt.action === "failed" && receipt.uncertain && run.known)
+    if (
+      receipt.action === "failed" &&
+      receipt.uncertain &&
+      run.known &&
+      !run.sank
+    )
       receipt = {
         action: "failed",
         uncertain: false,
@@ -742,16 +751,12 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       };
     // Lost, but its questions were counted here: no more than this was spent. A bill
     // metered before a price came can be higher, and the budget takes nothing below it.
-    // One that sank, and was never paid here, is left to the operator.
+    // One that sank without a reason is left to the operator.
     const most = run.billed?.settled ?? askedMost(this.ctx.storage);
-    const metered = run.partial?.openaiMicros ?? 0;
     const openaiMicros =
-      most === undefined ||
-      (run.sank &&
-        metered > most &&
-        !askedFor(this.ctx.storage, { openaiMicros: metered }))
+      most === undefined || run.sank
         ? undefined
-        : Math.max(most, metered);
+        : Math.max(most, run.metered ?? 0);
     if (
       receipt.action === "failed" &&
       receipt.uncertain &&
@@ -1215,7 +1220,6 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       "billed",
       "partial",
       "known",
-      "sank",
       "reads",
       "chooseAt",
       "away",
@@ -1370,7 +1374,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     ) {
       const usage = meter(job, {
         downloads: result.downloads,
-        openaiMicros: 0,
+        openaiMicros: run.metered ?? 0,
         anthropicMicros: 0,
       });
       if (!(await this.checkpoint(run, usage))) return this.pause(run);
@@ -1653,9 +1657,18 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
     const certain = result.state === "complete" || result.uncertain === false;
-    // Before a late price lowers it here.
-    const before = run.known ?? run.partial;
-    if (before && result.openaiMicros < before.openaiMicros) run.sank = true;
+    // Before a late price lowers it here. No other place could settle such a job.
+    const before =
+      run.billed?.program ?? (run.known ?? run.partial)?.openaiMicros;
+    if (
+      before !== undefined &&
+      result.openaiMicros < before &&
+      before > (askedMost(this.ctx.storage) ?? 0) &&
+      !askedFor(this.ctx.storage, { openaiMicros: before })
+    ) {
+      run.sank = true;
+      return this.finish(run, unconfirmed);
+    }
     // Whatever failed there, the container reads the film as it always does.
     if (
       (run.away && result.state === "failed") ||
@@ -1708,6 +1721,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         settled: Math.max(
           result.openaiMicros,
           askedMost(this.ctx.storage) ?? 0,
+          run.metered ?? 0,
         ),
       };
       this.ctx.storage.kv.put("run", run);
