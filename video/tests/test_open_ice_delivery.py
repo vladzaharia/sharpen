@@ -118,6 +118,8 @@ class DeliveryTests(Offline):
     def setUp(self) -> None:
         super().setUp()
         self.enterContext(patch("vision.index.Detector", Boxes))
+        # This finder is not in a helper's process.
+        self.enterContext(patch("vision.crew.size", return_value=1))
         nominated = outcome(("rush_to_net", 2))
         self.screen = self.enterContext(
             patch(

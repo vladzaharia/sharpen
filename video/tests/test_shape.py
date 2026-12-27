@@ -245,6 +245,7 @@ class ShapeTests(unittest.TestCase):
             patch.object(Detector, "__init__", lambda self: setattr(self, "net", Mock())),
             patch.object(Detector, "boxes", drawn_boxes),
             patch.object(contacts, "collect", side_effect=note),
+            patch("vision.crew.size", return_value=1),  # Nothing of this is in a helper.
         ):
             vision.process(
                 [{"path": str(path), "angle": "rink", "offset": 0}],
