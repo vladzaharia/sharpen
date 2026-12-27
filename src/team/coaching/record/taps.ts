@@ -6,6 +6,7 @@ import type { NumberRow } from "./carry";
 import { recordHead, recordPart } from "./feet";
 import { type Clock, type Head, type PathRow, RATE, type Shift } from "./form";
 import {
+  answersOf,
   figuresOf,
   namesGrant,
   ownSweaters,
@@ -14,7 +15,7 @@ import {
   sidedRows,
 } from "./grant";
 import { openRecord } from "./judge";
-import { dropTap, filmOf, putTap, tapsOf } from "./numbers";
+import { dropTap, filmOf, putTap } from "./numbers";
 import { Busy } from "./places";
 import type { TapQuestion, TapShift, Taps } from "./tap-types";
 
@@ -23,6 +24,20 @@ const most = 3;
 // How much of a shift is played, and the shortest one that is asked about.
 const clip = 6 * RATE;
 const moved = "Film changed. Try again.";
+const refusals = {
+  read: "Another number was read there",
+  overlap: "Overlaps another of your shifts",
+  shut: "Shift can no longer change",
+};
+
+/** Numbers that do not fit the shifts of a record are those of a film that changed. */
+function fitting<T>(read: () => T): T {
+  try {
+    return read();
+  } catch {
+    throw new InputError(moved);
+  }
+}
 
 type Who = Parameters<typeof recordGrant>[1] &
   Pick<CoachingActor, "userId" | "readOnly">;
@@ -65,7 +80,7 @@ async function files(
 function asked(sql: SqlStorage, access: Access, id: string) {
   const who = access();
   if (who.admin || who.review || who.readOnly || !who.personId) return;
-  const grant = recordGrant(sql, who, id);
+  const grant = fitting(() => recordGrant(sql, who, id));
   // Who is left out has no answers to count by.
   return grant?.taps && { who, grant };
 }
@@ -82,16 +97,23 @@ function look(sql: SqlStorage, access: Access, id: string, read: Files) {
   if (!own.length) return;
   const record = openRecord(head, {});
   const readers = (some: Partial<RecordGrant>) =>
-    figuresOf({ ...grant, ...some }, record, shifts, head.sides, paths);
+    fitting(() =>
+      figuresOf({ ...grant, ...some }, record, shifts, head.sides, paths),
+    );
   const byId = new Map(shifts.map((s) => [s.id, s]));
   const read_ = readers({ figures: grant.own, taps: undefined });
   // By the numbers alone. A goalie is never asked.
   const carried = read_.sweaters.flatMap((s) => s.shifts);
   if (carried.some((n) => byId.get(n)?.kind === "goalie")) return;
   const film = filmOf(read.prefix);
-  const taps = tapsOf(sql, who.teamId, film, who.personId as string);
+  const taps = answersOf(sql, who, id, film);
   if (!taps) return;
-  const theirs = readers({ figures: grant.own }).mine;
+  // Answers are by the shifts as stored with the numbers: the ones read here have to be the same stretches.
+  const stretches = shifts.flatMap((s) => s.parts.map((p) => [s.id, ...p]));
+  if (JSON.stringify(stretches) !== JSON.stringify(taps.parts))
+    throw new InputError(moved);
+  const current = readers({ figures: grant.own });
+  const theirs = current.mine;
   const rows = sidedRows(grant, head.sides, paths);
   const on = (shift: Shift): NumberRow[] =>
     rows.filter(([path, , , , , first, last]) =>
@@ -101,16 +123,27 @@ function look(sql: SqlStorage, access: Access, id: string, read: Files) {
   const played = (s: Shift) =>
     !periods || periods.some((p) => s.on <= p.to && s.off >= p.from);
   const mine = [...theirs].flatMap((n) => byId.get(n) ?? []);
+  // Also a "Me" that counts for nobody keeps the player from being in another shift then.
+  const said = [...taps.given].flatMap(([n, answer]) =>
+    answer === "me" && !taps.shut.has(n) ? (byId.get(n) ?? []) : [],
+  );
+  const barred = (s: Shift) =>
+    current.barred(s.id) ??
+    (said.some((m) => m.id !== s.id && m.on <= s.off && s.on <= m.off)
+      ? "overlap"
+      : undefined);
+  const sweatersOn = (s: Shift) => own.filter((w) => w.color === colorOf(s));
   const candidates = shifts
     .flatMap((s) => {
-      const worn = own.filter((w) => w.color === colorOf(s));
+      const worn = sweatersOn(s);
       if (
         !worn.length ||
         s.kind !== "skater" ||
         !played(s) ||
         s.off - s.on < clip ||
         taps.shut.has(s.id) ||
-        taps.given.has(s.id)
+        taps.given.has(s.id) ||
+        barred(s)
       )
         return [];
       const numbers = on(s);
@@ -118,10 +151,8 @@ function look(sql: SqlStorage, access: Access, id: string, read: Files) {
         worn.some((w) => w.number === r[1] && w.color === r[2]);
       // Somebody else's number was read on it.
       if (numbers.some((r) => !isTheirs(r))) return [];
-      if (theirs.has(s.id)) {
-        // Theirs already, unless somebody else wears the same.
-        if (!worn.some((w) => w.shared)) return [];
-      } else if (mine.some((m) => m.on <= s.off && s.on <= m.off)) return [];
+      // Theirs already, unless somebody else wears the same.
+      if (theirs.has(s.id) && !worn.some((w) => w.shared)) return [];
       return [{ shift: s, read: numbers.length > 0 }];
     })
     // A reading of their number first, then the longest: it settles most.
@@ -132,7 +163,11 @@ function look(sql: SqlStorage, access: Access, id: string, read: Files) {
         a.shift.on - b.shift.on,
     )
     .map((c) => c.shift);
-  return { who, grant, readers, mine, candidates, taps, byId, film, own };
+  const askable = (s: Shift) => s.kind === "skater" && sweatersOn(s).length > 0;
+  return {
+    ...{ who, grant, readers, mine, candidates, taps, byId, film, own },
+    ...{ barred, askable },
+  };
 }
 type Seen = NonNullable<ReturnType<typeof look>>;
 
@@ -150,12 +185,15 @@ function answerFor(sql: SqlStorage, id: string, read: Files, seen: Seen): Taps {
     };
   };
   const named = namesGrant(sql, who, id)?.named ?? [];
-  const everybody = readers({ figures: grant.ours }).sweaters;
+  const all = readers({ figures: grant.ours, taps: undefined });
+  // A number that two wear at once is nobody's name.
+  const twice = new Set(all.twice.map(([color, n]) => `${n}/${color}`));
   const mates = (s: Shift, from: number, to: number) =>
     named.flatMap(({ number, color, name }) =>
       color === (s.side && head.sides[s.side]) &&
       !own.some((o) => o.number === number && o.color === color) &&
-      everybody.some(
+      !twice.has(`${number}/${color}`) &&
+      all.sweaters.some(
         (w) =>
           w.number === number &&
           w.color === color &&
@@ -201,14 +239,15 @@ export async function filmTaps(
   access: Access,
   id: string,
 ): Promise<Taps | undefined> {
-  const read = await files(sql, bucket, access, id);
-  if (!read) return;
   try {
+    const read = await files(sql, bucket, access, id);
+    if (!read) return;
     const seen = look(sql, access, id, read);
     return seen && answerFor(sql, id, read, seen);
-  } catch {
-    // Numbers that do not fit the shifts: nothing to ask.
-    return;
+  } catch (error) {
+    // Nothing to ask where the record and its numbers do not belong together.
+    if (error instanceof InputError && error.message === moved) return;
+    throw error;
   }
 }
 
@@ -231,30 +270,31 @@ export async function pressTap(
     if (over?.()) throw new Busy();
     const seen = look(sql, access, id, read);
     if (!seen) return;
-    const { who, taps, candidates, film, byId } = seen;
-    const named = [...candidates, ...byId.values()].find(
-      (s) =>
-        keyOf(s) === shift && (taps.given.has(s.id) || candidates.includes(s)),
-    );
+    const { who, taps, candidates, film, byId, barred, askable } = seen;
+    const named = [...byId.values()].find((s) => keyOf(s) === shift);
+    const before = named && taps.given.get(named.id);
+    // What is so already, also taking back what was never said, changes nothing.
+    if (answer === (before ?? null)) return answerFor(sql, id, read, seen);
     const [part] = named?.parts ?? [];
-    // Taking back what was never said changes nothing.
-    if (!named || !part) {
-      if (answer === null) return answerFor(sql, id, read, seen);
-      throw new InputError(moved);
-    }
-    const before = taps.given.get(named.id);
+    if (!named || !part) throw new InputError(moved);
     const person = who.personId as string;
-    // A change by hand beats an answer, which then stays as it was.
-    if (!taps.shut.has(named.id) && answer !== (before ?? null)) {
-      if (answer === null)
-        dropTap(sql, who.teamId, film, person, part[0], part[1]);
-      else if (before === undefined && taps.given.size >= most)
+    // Taking back is always open, also where a change by hand has since beaten the answer.
+    if (answer === null)
+      dropTap(sql, who.teamId, film, person, part[0], part[1]);
+    else {
+      const open = before !== undefined || candidates.includes(named);
+      if (before !== undefined && taps.shut.has(named.id))
+        throw new InputError(refusals.shut);
+      const why = answer === "me" && askable(named) && barred(named);
+      if (why) throw new InputError(refusals[why]);
+      if (!open && askable(named) && taps.shut.has(named.id))
+        throw new InputError(refusals.shut);
+      if (!open || (before === undefined && taps.given.size >= most))
         throw new InputError(moved);
-      else
-        putTap(sql, who.teamId, film, {
-          ...{ person_id: person, path: part[0], first: part[1] },
-          ...{ answer, at: who.now },
-        });
+      putTap(sql, who.teamId, film, {
+        ...{ person_id: person, path: part[0], first: part[1] },
+        ...{ answer, at: who.now },
+      });
     }
     const after = look(sql, access, id, read);
     return after && answerFor(sql, id, read, after);

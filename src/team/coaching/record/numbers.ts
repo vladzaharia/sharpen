@@ -232,7 +232,13 @@ function shiftParts(parts: readonly Part[]) {
  * also where it counts for nothing: two who both say Me to a shift. A shift somebody changed by hand, or one that
  * touches a closed path, is in `shut`: nothing is asked or counted there.
  */
-export function tapsOf(sql: Sql, team: string, film: string, person: string) {
+export function tapsOf(
+  sql: Sql,
+  team: string,
+  film: string,
+  person: string,
+  claims: (people: string[]) => Set<string>,
+) {
   const found = stored(sql, team, film);
   if (!found) return;
   const closed = new Set(closedIn(sql, team, film));
@@ -253,8 +259,10 @@ export function tapsOf(sql: Sql, team: string, film: string, person: string) {
   }
   const all = tapsOfFilm(sql, team, film);
   const shiftOf = (tap: Tap) => starts.get(`${tap.path}/${tap.first}`);
+  const mes = all.filter((t) => t.person_id !== person && t.answer === "me");
+  const claiming = claims([...new Set(mes.map((t) => t.person_id))]);
   const others = new Set(
-    all.filter((t) => t.person_id !== person && t.answer === "me").map(shiftOf),
+    mes.filter((t) => claiming.has(t.person_id)).map(shiftOf),
   );
   const given = new Map<number, "me" | "not">();
   for (const tap of all) {
@@ -270,7 +278,8 @@ export function tapsOf(sql: Sql, team: string, film: string, person: string) {
         ? [shift]
         : [],
     );
-  return { me: counts("me"), not: counts("not"), given, shut };
+  const { parts } = found;
+  return { me: counts("me"), not: counts("not"), given, shut, parts };
 }
 
 /** A new set keeps the answers about a shift that is the same stretches in it. */

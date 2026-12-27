@@ -1,8 +1,10 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
+import { InputError } from "../src/errors";
 import { forgetFilm } from "../src/team/coaching/forget";
 import type { NumberRow } from "../src/team/coaching/record/carry";
+import { filmFigures } from "../src/team/coaching/record/figures";
 import {
   type Head,
   headKey,
@@ -22,10 +24,19 @@ import { openRecord } from "../src/team/coaching/record/judge";
 import {
   filmOf,
   numbersOf,
+  putFix,
   putTap,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
+import { Places } from "../src/team/coaching/record/places";
+import { storeTally } from "../src/team/coaching/record/store";
 import { filmTaps, pressTap } from "../src/team/coaching/record/taps";
+import {
+  DEFAULT_CHOICES,
+  joinPlayers,
+  linkAccount,
+  unlinkAccount,
+} from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
@@ -218,6 +229,8 @@ const own = async (who: string, drawn: Drawn) => [
 
 // Nothing read on shifts 1 and 2: either could be 9's or 17's. 8 is 22's.
 const unread = read.filter((r) => r[0] > 2);
+/** A sure reading of a number on the whole of shift 2. */
+const on2 = (number: number): NumberRow => [2, number, 1, 10, 94, 20, 300];
 async function asked() {
   const drawn = await filmed();
   await db((sql) => writeNumbers(sql, "t", "game-first", unread, drawn));
@@ -326,5 +339,293 @@ describe("Is this you?", () => {
     });
     expect((await read_("t-a"))?.ask).toEqual([]);
     await expect(press("t-a", "1.50", "me")).rejects.toThrow("Film changed");
+  });
+
+  it("never counts two shifts of one player at once", async () => {
+    const drawn = await asked();
+    await press("t-a", "2.0", "not");
+    await press("t-a", "1.50", "me");
+    await expect(press("t-a", "2.0", "me")).rejects.toThrow(
+      "Overlaps another of your shifts",
+    );
+    expect(await own("t-a", drawn)).toEqual([1]);
+    await press("t-a", "2.0", null);
+    // A new reading puts 9 on shift 2: what was read stays, the Me on shift 1 does not count.
+    await db((sql) =>
+      writeNumbers(sql, "t", "game-first", [...unread, on2(9)], drawn),
+    );
+    expect(await own("t-a", drawn)).toEqual([2]);
+  });
+
+  it("refuses a Me that would overlap one that another takes back", async () => {
+    const drawn = await asked();
+    await press("t-a", "2.0", "me");
+    await press("t-b", "2.0", "me");
+    // Counted for nobody now, and still theirs to take back.
+    await expect(press("t-a", "1.50", "me")).rejects.toThrow("Overlaps");
+    await press("t-b", "2.0", null);
+    expect(await own("t-a", drawn)).toEqual([2]);
+  });
+
+  it("leaves a shift to whoever it is surely read as", async () => {
+    const drawn = await asked();
+    await press("t-a", "2.0", "me");
+    await db((sql) =>
+      writeNumbers(sql, "t", "game-first", [...unread, on2(17)], drawn),
+    );
+    expect(await own("t-a", drawn)).toEqual([]);
+    expect(await own("t-b", drawn)).toEqual([2]);
+  });
+
+  it("lets only who wears a number now stand in another's way", async () => {
+    const drawn = await asked();
+    await press("t-a", "2.0", "me");
+    await press("t-b", "2.0", "me");
+    await db((sql) => {
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('t-a',1)");
+    });
+    expect(await own("t-b", drawn)).toEqual([2]);
+    await db((sql) => {
+      sql.exec("DELETE FROM lineup_excluded");
+      sql.exec("DELETE FROM hone_numbers WHERE person_id='t-a'");
+    });
+    expect(await own("t-b", drawn)).toEqual([2]);
+  });
+
+  it("asks no goalie by assignment", async () => {
+    await asked();
+    await db((sql) => {
+      sql.exec("UPDATE hone_numbers SET goalie=1 WHERE person_id='t-a'");
+    });
+    expect(await read_("t-a")).toBeUndefined();
+    expect(await press("t-a", "2.0", "me")).toBeUndefined();
+  });
+
+  it("changes nothing of the team's figures with a Captain's own answer", async () => {
+    const drawn = await asked();
+    // 9 is read on shift 2, 22 nowhere: shift 8 overlaps it.
+    const rows = [...unread.filter((r) => r[0] < 8 || r[0] > 9), on2(9)];
+    await db((sql) => writeNumbers(sql, "t", "game-first", rows, drawn));
+    const prefix = await db((sql) => granted(sql, null, true).prefix);
+    await storeTally(
+      film(),
+      prefix,
+      Uint8Array.from(atob(madeUp.tally.file), (c) => c.charCodeAt(0)).buffer,
+      1,
+      madeUp.tally.part,
+    );
+    const figures = () =>
+      runInDurableObject(workshop(), (_, ctx) =>
+        filmFigures(
+          ctx.storage.sql,
+          film(),
+          new Places(),
+          () => viewer("t-c", true),
+          "game-first",
+          { number: 9, color: 1 },
+        ),
+      );
+    const before = await figures();
+    expect(before?.about).toBe("player");
+    await press("t-c", "8.0", "me");
+    expect((await read_("t-c"))?.mine).toEqual([0]);
+    expect(await figures()).toEqual(before);
+  });
+
+  it("names in a question nobody whose number two wear at once", async () => {
+    const drawn = await asked();
+    const mates = async (rows: NumberRow[]) => {
+      await db((sql) => writeNumbers(sql, "t", "game-first", rows, drawn));
+      const all = (await read_("t-a"))?.ask ?? [];
+      return all.find((q) => q.shift === "2.0")?.with;
+    };
+    expect(await mates(unread)).toContain("Player t-c");
+    // Later two more wear 22 at once: a skater on path 1 and the goalie.
+    expect(
+      await mates([
+        ...unread,
+        [1, 4, 1, 31, 94, 60, 200],
+        [1, 22, 1, 28, 94, 500, 680],
+        [5, 22, 1, 20, 94, 550, 650],
+      ]),
+    ).toEqual([]);
+  });
+
+  it("has nothing to ask while the stored record is another than the one read", async () => {
+    const drawn = await asked();
+    const [one, two, ...rest] = drawn.shifts as [Shift, Shift, ...Shift[]];
+    const shifts = [one, { ...two, parts: [[2, 0, 340]] }, ...rest] as Shift[];
+    await db((sql) =>
+      writeNumbers(sql, "t", "game-first", unread, { ...drawn, shifts }),
+    );
+    expect(await read_("t-a")).toBeUndefined();
+    await expect(press("t-a", "2.0", "me")).rejects.toThrow("Film changed");
+  });
+
+  it("refuses a press where the numbers do not fit", async () => {
+    await asked();
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_paths(team_id,film,path,number,color,reads,sure,first,last) SELECT team_id,film,path,number,color,reads,sure,first+1,last FROM hone_paths WHERE path=5",
+      );
+    });
+    expect(await read_("t-a")).toBeUndefined();
+    await expect(press("t-a", "2.0", "me")).rejects.toThrow("Film changed");
+  });
+
+  it("says so where a shift was changed by hand after an answer", async () => {
+    const drawn = await asked();
+    await press("t-a", "2.0", "me");
+    await db((sql) => {
+      const film_ = filmOf(granted(sql, "t-a").prefix);
+      putFix(sql, "t", film_, {
+        ...{ path: 2, first: 0, moment: 100, number: null, by: "t-d", at: 1 },
+      });
+    });
+    expect(await own("t-a", drawn)).toEqual([]);
+    await expect(press("t-a", "2.0", "not")).rejects.toThrow(
+      "Shift can no longer change",
+    );
+    expect((await read_("t-a"))?.answered).toMatchObject([{ answer: "me" }]);
+    expect((await press("t-a", "2.0", null))?.answered).toEqual([]);
+  });
+
+  it("moves an answer with a merged player, and back on unlink", async () => {
+    await asked();
+    await press("t-a", "2.0", "me");
+    // Players with a jersey of their own each cannot be joined.
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_numbers WHERE person_id IN ('t-b','t-d')");
+    });
+    const whose = () =>
+      db((sql) =>
+        sql
+          .exec<{ person_id: string }>("SELECT person_id FROM hone_taps")
+          .toArray()
+          .map((r) => r.person_id),
+      );
+    await runInDurableObject(workshop(), (_, ctx) =>
+      ctx.storage.transactionSync(() => {
+        const { sql } = ctx.storage;
+        sql.exec(
+          "INSERT INTO profiles(discord_id,person_id,roles) VALUES (?,'t-a','[]')",
+          userId,
+        );
+        linkAccount(sql, userId, "t-d", DEFAULT_CHOICES, "x", now);
+      }),
+    );
+    expect(await whose()).toEqual(["t-d"]);
+    await runInDurableObject(workshop(), (_, ctx) =>
+      ctx.storage.transactionSync(() =>
+        unlinkAccount(ctx.storage.sql, userId, "x", now),
+      ),
+    );
+    expect(await whose()).toEqual(["t-a"]);
+    await runInDurableObject(workshop(), (_, ctx) =>
+      ctx.storage.transactionSync(() => {
+        ctx.storage.sql.exec("DELETE FROM profiles");
+        joinPlayers(ctx.storage.sql, "t-b", "t-a", "x", now);
+      }),
+    );
+    expect(await whose()).toEqual(["t-b"]);
+  });
+
+  // Whatever is answered, taken back, put right by hand or read again, and in whatever order.
+  it("keeps each player in one shift at a time, and each shift with one player", async () => {
+    const drawn = await asked();
+    const readings = [
+      unread,
+      read,
+      [...unread, on2(9)],
+      [...unread, on2(17)],
+      [...unread.filter((r) => r[0] !== 8), [8, 9, 1, 20, 94, 40, 200]],
+    ] as NumberRow[][];
+    const keys = drawn.shifts.map(
+      (s) => `${s.parts[0]?.[0]}.${s.parts[0]?.[1]}`,
+    );
+    const people = ["t-a", "t-b", "t-c"];
+    let seed_ = 7;
+    const pick = <T>(all: readonly T[]) => {
+      seed_ = (seed_ * 48271) % 2147483647;
+      return all[seed_ % all.length] as T;
+    };
+    const check = async (after: string) => {
+      const all = await db((sql) =>
+        people.map((who) => {
+          const grant = granted(sql, who);
+          return {
+            now: readers(grant, drawn),
+            read: readers({ ...grant, taps: undefined }, drawn).mine,
+            not: new Set(grant.taps?.not),
+          };
+        }),
+      );
+      for (const [i, { now: some, read: was, not }] of all.entries()) {
+        for (const id of was)
+          if (!not.has(id)) expect(some.mine, after).toContain(id);
+        const mine = drawn.shifts.filter((s) => some.mine.has(s.id));
+        for (const a of mine)
+          for (const b of mine)
+            if (a.id !== b.id)
+              expect(a.on > b.off || b.on > a.off, `${after} ${i}`).toBe(true);
+        for (const other of all.slice(i + 1))
+          for (const id of some.mine)
+            expect(other.now.mine, after).not.toContain(id);
+      }
+      for (let m = 0; m < head.seconds * 10; m += 10) {
+        const whose = new Set<number>();
+        for (const { now: some } of all) {
+          const at = drawn.shifts.filter((s) => some.figure(s.id, m / 10));
+          expect(at.length, `${after} at ${m}`).toBeLessThan(2);
+          for (const { id } of at) {
+            expect(whose, `${after} at ${m}`).not.toContain(id);
+            whose.add(id);
+          }
+        }
+      }
+    };
+    const film_ = await db((sql) => filmOf(granted(sql, "t-a").prefix));
+    const done: string[] = [];
+    for (let step = 0; step < 250; step++) {
+      const what = pick([0, 1, 2, 3, 4, 5, 6, 7]);
+      const who = pick(people);
+      const shift = pick(keys.slice(0, 2).concat(keys.slice(7, 8)));
+      const answer = pick(["me", "me", "not", null] as const);
+      done.push(`${what} ${who} ${shift} ${answer}`);
+      if (what < 4)
+        await press(who, shift, answer).catch((error) => {
+          if (!(error instanceof InputError)) throw error;
+        });
+      // As stored from any order, also one no press would leave behind.
+      else if (what === 4)
+        await db((sql) => {
+          const [path, first] = shift.split(".").map(Number) as [
+            number,
+            number,
+          ];
+          putTap(sql, "t", film_, {
+            ...{ person_id: who, path, first },
+            ...{ answer: answer ?? "me", at: step },
+          });
+        });
+      else if (what === 5)
+        await db((sql) => {
+          sql.exec("DELETE FROM hone_taps WHERE person_id=?", who);
+        });
+      else if (what === 6)
+        await db((sql) => {
+          sql.exec("DELETE FROM hone_number_fixes");
+          if (answer === "not")
+            putFix(sql, "t", film_, {
+              ...{ path: 2, first: 0, moment: 100, number: null },
+              ...{ by: "t-d", at: step },
+            });
+        });
+      else
+        await db((sql) =>
+          writeNumbers(sql, "t", "game-first", pick(readings), drawn),
+        );
+      await check(done.slice(-4).join("; "));
+    }
   });
 });

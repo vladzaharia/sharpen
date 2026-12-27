@@ -230,12 +230,7 @@ export function namesGrant(
     some.who.add(person_id);
     worn.set(key, some);
   }
-  const left = new Set(
-    sql
-      .exec<{ person_id: string }>("SELECT person_id FROM lineup_excluded")
-      .toArray()
-      .map((r) => r.person_id),
-  );
+  const left = excluded(sql);
   const one = [...worn.values()].flatMap(({ number, color, who }) => {
     const [person, second] = who;
     return person &&
@@ -298,19 +293,58 @@ export function grantStands(sql: Sql, viewer: Viewer, id: string) {
     isGame(sql, id),
     figures(sql, { ...viewer, staff: true }, id),
     figures(sql, { ...viewer, staff: false }, id),
-    ownTaps(sql, viewer, film),
+    ownTaps(sql, viewer, id, film),
   ]);
 }
 
-/** Nothing for who is no player here, and for who is left out. */
-function ownTaps(sql: Sql, viewer: Viewer, film: string) {
-  if (viewer.admin || viewer.review || !viewer.personId) return;
-  const left = sql.exec(
-    "SELECT 1 FROM lineup_excluded WHERE person_id=?",
-    viewer.personId,
+const excluded = (sql: Sql) =>
+  new Set(
+    sql
+      .exec<{ person_id: string }>("SELECT person_id FROM lineup_excluded")
+      .toArray()
+      .map((r) => r.person_id),
   );
-  if (left.toArray().length) return;
-  const taps = tapsOf(sql, viewer.teamId, film, viewer.personId);
+
+/** Who is noted as a goalie for a game's film. */
+const goalies = (sql: Sql, id: string) =>
+  new Set(
+    id.startsWith("game-")
+      ? sql
+          .exec<{ person_id: string }>(
+            "SELECT person_id FROM hone_numbers WHERE job=? AND goalie=1",
+            id.slice(5),
+          )
+          .toArray()
+          .map((r) => r.person_id)
+      : [],
+  );
+
+/**
+ * The viewer's answers as they count now. Another's "Me" stands in their way only while that player could say it now:
+ * not left out, no goalie, and in a sweater that may be spoken of.
+ */
+export function answersOf(sql: Sql, viewer: Viewer, id: string, film: string) {
+  return tapsOf(sql, viewer.teamId, film, viewer.personId ?? "", (people) => {
+    const [left, goal] = [excluded(sql), goalies(sql, id)];
+    const marks = hiddenIn(sql, viewer.teamId, film);
+    return new Set(
+      wornIn(sql, viewer.teamId, id, people).flatMap((w) =>
+        left.has(w.person_id) ||
+        goal.has(w.person_id) ||
+        marked(marks, w.number, w.color)
+          ? []
+          : [w.person_id],
+      ),
+    );
+  });
+}
+
+/** Nothing for who is no player here, and for who is left out or a goalie. */
+function ownTaps(sql: Sql, viewer: Viewer, id: string, film: string) {
+  const { admin, review, personId } = viewer;
+  if (admin || review || !personId) return;
+  if (excluded(sql).has(personId) || goalies(sql, id).has(personId)) return;
+  const taps = answersOf(sql, viewer, id, film);
   return taps && { me: taps.me, not: taps.not };
 }
 
@@ -326,7 +360,7 @@ export function recordGrant(
   const game = isGame(sql, id);
   const ours = seal(figures(sql, { ...viewer, staff: true }, id));
   const own = seal(figures(sql, { ...viewer, staff: false }, id));
-  const taps = ownTaps(sql, viewer, film);
+  const taps = ownTaps(sql, viewer, id, film);
   return {
     ...(taps && { taps }),
     prefix: loc.prefix,
@@ -606,6 +640,8 @@ export type Readers = {
   players: number[][];
   /** The same shifts by the sweater. */
   sweaters: { number: number; color: number; shifts: number[] }[];
+  /** Why an answer cannot make a shift the viewer's, if it cannot. */
+  barred: (shift: number) => "read" | "overlap" | undefined;
 };
 
 /** The one way from a grant to somebody's figures. Throws on numbers that do not fit the record. */
@@ -655,26 +691,66 @@ export function figuresOf(
     else if (w.path === null) wholes.add(w.shift);
     else stretches.set(w.path, [...(stretches.get(w.path) ?? []), w]);
 
+  const own = (number: number, color: number) =>
+    among(grant.own, number, color);
   // The viewer's answers, each on their own sweater of the shift's color. A goalie's shifts are never theirs by a tap.
   const answered = new Map<number, [number: number, color: number]>();
-  const denied = new Set<number>();
+  const denied = new Set<number>(grant.taps?.not);
+  const byId = new Map(shifts.map((s) => [s.id, s]));
+  const unmarked = (number: number, color: number) =>
+    !marked(grant.marks ?? [], number, color);
+  // When the viewer is on the ice already, in which shift.
+  const held = all.flatMap(({ number, color, worn }) =>
+    own(number, color) && unmarked(number, color)
+      ? worn.flatMap((w) => {
+          if (out.has(w) || denied.has(w.shift ?? 0)) return [];
+          if (w.path === null)
+            return [{ shift: w.shift, from: w.on, to: w.off }];
+          const sure = byPath
+            .get(w.path)
+            ?.some((r) => r[4] >= him && w.first <= r[6] && r[5] <= w.last);
+          return sure ? [{ shift: w.shift, from: w.first, to: w.last }] : [];
+        })
+      : [],
+  );
+  /** Why no answer can make a shift the viewer's: it is surely somebody else's, or they are on the ice in another. */
+  const barred = (id: number): "read" | "overlap" | undefined => {
+    const shift = byId.get(id);
+    if (!shift) return;
+    const another = shift.parts.some(([path, a, b]) =>
+      byPath
+        .get(path)
+        ?.some(
+          ([, number, color, , sure, first, last]) =>
+            number !== null &&
+            color !== null &&
+            !own(number, color) &&
+            (sure >= him || said.whole(id) === number) &&
+            a <= last &&
+            first <= b,
+        ),
+    );
+    if (another) return "read";
+    const meanwhile = held.some(
+      (h) => h.shift !== id && h.from <= shift.off && shift.on <= h.to,
+    );
+    return meanwhile ? "overlap" : undefined;
+  };
   const tapped = new Set(grant.taps?.me);
-  const refused = new Set(grant.taps?.not);
-  for (const { id, side, kind } of shifts) {
-    if (kind !== "skater") continue;
+  // In the order they were skated, so that of two that overlap always the same one counts.
+  for (const { id, side, kind, on, off } of shifts.toSorted(
+    (a, b) => a.on - b.on,
+  )) {
+    if (kind !== "skater" || !tapped.has(id) || barred(id)) continue;
     const color = side && sides[side];
     const mine = open(grant.own).find(
       (s) =>
-        s.number !== null &&
-        s.color === color &&
-        !marked(grant.marks ?? [], s.number, s.color),
+        s.number !== null && s.color === color && unmarked(s.number, s.color),
     );
-    if (mine && tapped.has(id))
-      answered.set(id, [mine.number as number, mine.color]);
-    if (refused.has(id)) denied.add(id);
+    if (!mine) continue;
+    answered.set(id, [mine.number as number, mine.color]);
+    held.push({ shift: id, from: on, to: off });
   }
-  const own = (number: number, color: number) =>
-    among(grant.own, number, color);
   const onShift = new Map<
     number,
     [first: number, last: number, id: number][]
@@ -783,6 +859,7 @@ export function figuresOf(
   };
 
   return {
+    barred,
     figure(shift, at) {
       const path = said.path(shift, at);
       if (path === null || !seen(path, at)) return null;
