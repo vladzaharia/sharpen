@@ -145,6 +145,10 @@
   background: #000;
   color: var(--snow);
 }
+/* As much more to scroll as the keyboard covers, so that a low field can stand above it. */
+.auth-page {
+  padding-block-end: var(--keys, 0px);
+}
 [data-theme="lime"] .auth {
   --cloth: #1b2023;
   --pipe: var(--primary);

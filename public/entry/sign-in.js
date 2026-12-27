@@ -54,6 +54,46 @@
   });
   addEventListener("pageshow", rest);
 
+  // On an iPhone, Safari moves a field of a posting form to the middle of the whole window,
+  // as if no keyboard covered half of it. Here the field and its button are brought above it.
+  // A page the person has enlarged keeps the place they chose.
+  const view = window.visualViewport;
+  const root = document.documentElement;
+  const typing = () => {
+    const now = document.activeElement;
+    return now?.matches("main :is(input, textarea)") && now.form ? now : null;
+  };
+  let lifting;
+  const lift = () => {
+    const now = typing();
+    const keys = Math.round(root.clientHeight - view.height);
+    if (!now || view.scale > 1.01 || keys < 100) {
+      root.style.removeProperty("--keys");
+      return;
+    }
+    root.style.setProperty("--keys", `${keys}px`);
+    const first = now.closest(".auth-code") ?? now.labels?.[0] ?? now;
+    const last = [...now.form.elements].find((one) => one.type === "submit");
+    // Boxes are counted from the window or from what is seen of it, as the browser does.
+    const from = view.pageTop - scrollY;
+    const top = first.getBoundingClientRect().top - from - 12;
+    const end = (last ?? now).getBoundingClientRect().bottom - from;
+    const low = Math.min(top, Math.max(end + 12 - view.height, 0));
+    const by = top < 0 ? top : low;
+    if (Math.abs(by) > 1)
+      scrollBy({ top: by, behavior: calm.matches ? "instant" : "smooth" });
+  };
+  // Safari moves the page once more after the keyboard stands, and again at a letter.
+  const soon = () => {
+    clearTimeout(lifting);
+    lifting = setTimeout(lift, 120);
+  };
+  if (view) {
+    view.addEventListener("resize", soon);
+    for (const name of ["focusin", "focusout", "input"])
+      document.addEventListener(name, soon);
+  }
+
   const field = document.querySelector(".auth-code");
   const input = field?.querySelector("input");
   if (!input) return;
