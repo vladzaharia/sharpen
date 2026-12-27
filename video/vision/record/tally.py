@@ -385,7 +385,8 @@ def _play(
         _faceoffs(out, team, clock, period)
     if "change" in lim:
         short = ours.on < lim["change"]["skaters"]
-        told = _told(ours, loose, period, play)[0]
+        # Five of ours beside somebody unsure would count and four would not, so neither does.
+        told = _told(ours, loose, period, play)[0] & (loose.on == 0)
         out.by_period(team, period, "short", short, told & (ours.on > 0))
     if "ready" in lim:
         # Who of ours stood in the last moments before play started at a dot. A skater

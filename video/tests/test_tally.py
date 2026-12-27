@@ -308,9 +308,9 @@ class TeamTests(unittest.TestCase):
         out = five(Game()).add(20, still(60, 60, 2), **unsure[3]).tally(listed(*FIRST), ONE)
         self.assertEqual(rows(out)[0, 1, "short"], (0, 550))
 
-    def test_an_unsure_one_beside_five_of_ours_leaves_nothing_out(self) -> None:
+    def test_an_unsure_one_beside_five_of_ours_keeps_the_shape_but_not_the_count(self) -> None:
         out = five(Game()).add(7, still(60, 70, 2), 100, 199, side=None).tally(listed(*FIRST), ONE)  # type: ignore[arg-type]
-        self.assertEqual(rows(out)[0, 1, "short"], (0, 550))
+        self.assertEqual(rows(out)[0, 1, "short"], (0, 450))
         self.assertEqual(rows(out)[0, 1, "spread"], (550, 550))
         self.assertEqual(bins(out)[0, 1, "spread"], {12: 550})
 
