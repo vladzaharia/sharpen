@@ -64,7 +64,7 @@ function Decision({
             {note && <span>{note}</span>}
             {typeof eligible === "number" && (
               <span>
-                {note && " · "}
+                {note && ", "}
                 {eligible} eligible
               </span>
             )}
@@ -136,7 +136,7 @@ function GoalieChange({
     window.left,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   return (
     <Decision
       title={title}
@@ -230,7 +230,7 @@ export function GameChanges({
                 note={
                   sub.unplaced || !from
                     ? "Not placed"
-                    : `${slotTitle(from)} · Lineup update needed`
+                    : `${slotTitle(from)}, lineup update needed`
                 }
               >
                 {place && from && open ? (
