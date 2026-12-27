@@ -34,7 +34,7 @@ from .paths import ContactPoint
 from .replay_tracker import Sight
 
 # Bytes of memory that one helper needs, and that the rest of the job needs beside them.
-_EACH, _REST = 900 << 20, 5 << 30
+_EACH, _REST = 1000 << 20, 5 << 30
 # Pictures read beyond one for each helper: none of them has to wait, and the numbers of
 # a look that is measured can be read before its turn.
 _SPARE = 3
