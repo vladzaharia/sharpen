@@ -412,7 +412,9 @@ export async function run(h, size) {
     const t = await open(size);
     await serve(t, { open: [] });
     await t.page.goto(url("/team/discipline"));
-    await t.page.getByRole("heading", { name: "No open suspensions" }).waitFor();
+    await t.page
+      .getByRole("heading", { name: "No open suspensions" })
+      .waitFor();
     await shot(t, "discipline-none");
     await t.context.close();
   }
