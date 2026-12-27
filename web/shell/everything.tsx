@@ -14,7 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import { drag, Empty, flip, move } from "../../packages/ui/src";
+import { Button, drag, Empty, flip, move } from "../../packages/ui/src";
 import { durations, media } from "../../packages/ui/src/tokens";
 import { wearOf } from "../../packages/ui/src/wear";
 import { ownerOf } from "../../src/hosts";
@@ -669,16 +669,16 @@ export function Everything({
             <Empty
               poster
               action={
-                <button
-                  type="button"
-                  className="shell-everything__again"
+                <Button
+                  variant="primary"
+                  size="big"
                   onClick={() => {
                     type("");
                     field.current?.focus();
                   }}
                 >
-                  Show everything
-                </button>
+                  Clear search
+                </Button>
               }
             >
               Nothing by that name

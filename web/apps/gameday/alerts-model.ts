@@ -67,7 +67,7 @@ export function needsOf(game: Snapshot): Need[] {
       answers: post.retryable
         ? [
             {
-              label: "Retry",
+              label: "Try again",
               payload: { action: "post-retry", gameId: game.id },
               primary: true,
             },
@@ -172,26 +172,23 @@ export const hasNeeds = (game: Snapshot) => needsOf(game).length > 0;
 export const receipt = (need: Need, payload: AlertOp, certain = true) => {
   if (payload.action === "post-retry") return POST_RETRIED;
   if (payload.action === "susp-review")
-    return payload.decision === "apply"
-      ? `${DISC_ADDED}.`
-      : `${DISC_DISMISSED}.`;
+    return payload.decision === "apply" ? DISC_ADDED : DISC_DISMISSED;
   // On the game screen the answer joins the queue and can lose the race, so it says only that it is decided.
   if (!certain) return LEAGUE_DECIDED;
   const label = need.answers.find(
     (answer) => answer.payload === payload,
   )?.label;
-  return label ? `${label}.` : LEAGUE_DECIDED;
+  return label ?? LEAGUE_DECIDED;
 };
 
 /** A settled need says what came of it: a post that went out no longer says it failed. */
 export const settledWords = (need: Need, done: string) => {
-  const said = done.replace(/\.$/, "");
-  if (need.key === "post") return { title: said };
+  if (need.key === "post") return { title: done };
   const what = need.key.startsWith("league:")
     ? /^League (\w+) differs$/.exec(need.title)?.[1]
     : undefined;
-  if (what && said === USE_LEAGUE) return { title: `League ${what} used` };
-  if (what && said === KEEP_OURS) return { title: `Our ${what} kept` };
+  if (what && done === USE_LEAGUE) return { title: `League ${what} used` };
+  if (what && done === KEEP_OURS) return { title: `Our ${what} kept` };
   return { title: need.title, note: done };
 };
 

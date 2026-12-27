@@ -4,6 +4,8 @@
     --side: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
     /* 56px, and taller with the text. */
     --bar: calc(2.5rem + 16px + var(--safe-top));
+    /* Inside an app no bar lies over the page, and there `--bar` is a colour. */
+    --over: var(--bar);
     --screen: calc(100dvh - var(--bar));
     position: relative;
     min-block-size: 100dvh;

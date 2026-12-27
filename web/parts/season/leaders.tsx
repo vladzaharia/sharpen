@@ -83,6 +83,7 @@ const Beside = ({ children }: { children?: ReactNode }) => (
 export function Leaders({
   data,
   field,
+  holds,
   colors,
   failed,
   hold,
@@ -91,6 +92,8 @@ export function Leaders({
   data?: PlayerGames;
   /** The team's, as under its results. */
   field?: Paint;
+  /** The number has its place before it is read. */
+  holds?: boolean;
   /** The dark sweater of the team shown. */
   colors?: { primary: string; secondary: string };
   failed?: ReactNode;
@@ -117,8 +120,12 @@ export function Leaders({
   return (
     <>
       <Styles href={styles} />
-      {top && (
-        <div className="stride-leaders__top" {...(field && paintProps(field))}>
+      {(top || (!data && holds)) && (
+        <div
+          className="stride-leaders__top"
+          aria-busy={!data || undefined}
+          {...(field && paintProps(field))}
+        >
           <div className="stride-leaders__by" data-volume="calm">
             <Slab
               label="Leaders by"
@@ -130,8 +137,19 @@ export function Leaders({
           <div
             className="stride-leaders__art"
             data-tie={tie && Math.min(tied.length, 3)}
+            data-loading={!top || undefined}
           >
-            {stat && (
+            {!top && (
+              <div className="stride-leaders__sweaters">
+                <Sweater
+                  className="stride-leaders__sweater"
+                  number=""
+                  name=""
+                  colors={colors}
+                />
+              </div>
+            )}
+            {stat && top && (
               <>
                 <p key={by} className="stride-leaders__figure">
                   {tie ? (
@@ -238,7 +256,7 @@ export function Leaders({
         </div>
       )}
       {pane
-        ? (data || hold) && (
+        ? (data || hold || holds) && (
             <Beside>
               {goalies.length > 0 && <Goalies goalies={goalies} />}
             </Beside>

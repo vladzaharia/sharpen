@@ -132,7 +132,7 @@ export async function run(h, size) {
       "Captains and Alternates only",
       "Captains and Alternates only",
     ],
-    ["teams-off", 403, "teams-off", "Teams is off.", "Teams is off."],
+    ["teams-off", 403, "teams-off", "Teams is off.", "Rally is off"],
   ]) {
     const t = await open(size, (s) => {
       s.today = (route) =>

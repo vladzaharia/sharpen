@@ -211,7 +211,7 @@ export function HomeDeck() {
     ({ closed, opensAt }) => !closed && opensAt !== null && opensAt > now,
   );
   return (
-    <div className={`stride-skates__deck is-home${noPair ? " is-first" : ""}`}>
+    <div className="stride-skates__deck is-home">
       <Laps />
       {!noPair && (
         <p className="stride-skates__none">

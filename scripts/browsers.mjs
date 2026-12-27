@@ -21,6 +21,8 @@ const mark = years
   .flatMap(windows)
   .map((window) => `${holidayKey(window)}.off`)
   .join("~");
+/** The word that every holiday is off, for a check that opens another site of its own. */
+export const undressed = { name: "sharpen_holiday", value: mark, path: "/" };
 const { hostname } = new URL(
   process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794",
 );
@@ -33,12 +35,7 @@ const plain = [
       ? hostname
       : hostname.replace(/^\.?/, "."),
   ]),
-].map((domain) => ({
-  name: "sharpen_holiday",
-  value: mark,
-  domain,
-  path: "/",
-}));
+].map((domain) => ({ ...undressed, domain }));
 
 /** @template {import("playwright").BrowserContext} C @param {C} context */
 async function undress(context) {

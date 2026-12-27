@@ -463,6 +463,13 @@ function useKit({ game, guild }: ScreenProps) {
   return home.data?.team.jerseyColors?.home;
 }
 
+/** "Win 4–3" with the score first, as it is said. */
+const asSaid = (words: string) =>
+  words.replace(
+    /^(Win|Loss|Tie) (.+)$/,
+    (_, how: string, score: string) => `${score} ${how.toLowerCase()}`,
+  );
+
 /** The league names another score than the bench: which one stands. */
 function LeagueSays({ props }: { props: ScreenProps }) {
   const { game, ops, send } = props;
@@ -488,9 +495,13 @@ function LeagueSays({ props }: { props: ScreenProps }) {
           },
         }))}
       >
-        {league
-          ? `League has ${league}.`
-          : [need.title, need.note].filter(Boolean).join(". ")}
+        {league ? (
+          <>
+            League: <span>{asSaid(league)}</span>
+          </>
+        ) : (
+          [need.title, need.note].filter(Boolean).join(". ")
+        )}
       </Meanwhile>
     );
   });

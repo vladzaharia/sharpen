@@ -1,3 +1,17 @@
+@layer held {
+  /* The person's button stands on the scoreboard itself. */
+  @media (min-width: 68.75em) {
+    .shell-shell:has(.rally-wrap-up__score)
+      > .shell-shell__main[data-scrolled] {
+      clip-path: none;
+    }
+    .shell-shell:has(.rally-wrap-up__score)
+      .shell-header[data-view="corner"]
+      .shell-header__side--right {
+      background: none;
+    }
+  }
+}
 @layer screens {
   .rally-wrap-up {
     display: contents;
@@ -93,6 +107,19 @@
   .rally-wrap-up__sweater[data-ghost] {
     opacity: 0.4;
   }
+  /* The names as at roll call: they shrink and never part inside a word. */
+  .rally-wrap-up__picks .ui-board__slot {
+    container-type: inline-size;
+  }
+  .rally-wrap-up__picks .ui-board__name.ui-board__name {
+    overflow-wrap: break-word;
+    hyphens: manual;
+  }
+  .rally-wrap-up__picks .ui-board__name[data-long] {
+    font-family: var(--heading);
+    font-size: clamp(9px, 100cqi / (var(--long) * 0.44), 1em);
+    font-stretch: 70%;
+  }
   /* By number, in columns: the last row stands under the first. */
   .rally-wrap-up__picks .ui-board__places {
     display: grid;
@@ -100,9 +127,6 @@
   }
   .rally-wrap-up__picks .ui-board__places > * {
     min-inline-size: 0;
-  }
-  .rally-wrap-up__picks .ui-board__name {
-    overflow-wrap: anywhere;
   }
   .rally-wrap-up__picks .ui-board__tick {
     display: none;
@@ -341,7 +365,7 @@
       padding-inline-end: 0;
     }
     .rally-wrap-up__save {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 34rem) minmax(13rem, max-content);
       align-items: center;
     }
     .rally-wrap-up__star {
@@ -364,6 +388,89 @@
       position: static;
       inline-size: min(80%, 32dvh);
       justify-self: center;
+    }
+  }
+  /* With the width of a desk the crest stands beside its number, and both grow with the window. */
+  @media (min-width: 90em) {
+    .rally-wrap-up__score:has(+ .rally-wrap-up__save) {
+      --tall: clamp(320px, 100dvh - 450px, 900px);
+      .ui-score-entry {
+        --tall: clamp(320px, 100dvh - 450px, 900px);
+        --grown: 1;
+      }
+      .ui-score-entry__half {
+        /* What the slopes, the buttons and the gaps leave to the number. */
+        --room: calc(var(--tall) - 200cqi * var(--tan) - 100px);
+        --wide: clamp(96px, min(0.76 * var(--room), 17cqi), 420px);
+        --crest: calc(0.82 * var(--wide));
+        grid-template-columns: auto auto;
+        justify-content: center;
+        align-items: center;
+        column-gap: clamp(20px, 3cqi, 64px);
+      }
+      .ui-score-entry__crest {
+        grid-area: 1 / 1 / span 3;
+      }
+      .ui-score-entry__name {
+        grid-area: 4 / 1;
+        max-inline-size: calc(var(--crest) * 1.5);
+        font-size: clamp(1.375rem, 1.9cqi, 2.25rem);
+      }
+      .ui-score-entry__digits {
+        grid-area: 1 / 2 / span 3;
+        margin: 0;
+      }
+      .ui-score-entry__by {
+        grid-area: 4 / 2;
+      }
+    }
+  }
+  /* A phone on its side: the crest, the number and its two buttons in one row, all of it in sight. */
+  @media (orientation: landscape) and (max-width: 68.74em) and (
+      max-height: 30em
+    ) {
+    @container shell-main (min-width: 34rem) {
+      .rally-wrap-up__score:has(+ .rally-wrap-up__save) {
+        .ui-score-entry {
+          --tall: 206px;
+          --grown: 1;
+        }
+        .ui-score-entry__board {
+          padding-block: calc(var(--rise) + 4px);
+          grid-template-rows: auto auto;
+          row-gap: 2px;
+        }
+        .ui-score-entry__half {
+          --crest: 52px;
+          --wide: 72px;
+          grid-row: span 2;
+          grid-template-columns: auto auto auto;
+          justify-content: center;
+          align-items: center;
+          column-gap: 14px;
+        }
+        .ui-score-entry__crest {
+          grid-area: 1 / 1;
+          align-self: end;
+        }
+        .ui-score-entry__name {
+          grid-area: 2 / 1;
+          align-self: start;
+          max-inline-size: 7rem;
+          font-size: 1rem;
+        }
+        .ui-score-entry__digits {
+          grid-area: 1 / 2 / span 2;
+          margin: 0;
+        }
+        .ui-score-entry__by {
+          grid-area: 1 / 3 / span 2;
+          flex-direction: column-reverse;
+        }
+        .ui-score-entry__step {
+          block-size: 46px;
+        }
+      }
     }
   }
   @media (prefers-reduced-motion: reduce) {

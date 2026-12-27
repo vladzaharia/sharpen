@@ -403,6 +403,29 @@
       white-space: normal;
       grid-column: 2;
     }
+    /* The ice said where each one stands; in a list a word does. */
+    .ui-iced__spot[data-at] {
+      grid-template-columns: 3rem minmax(0, 1fr) auto;
+    }
+    .ui-iced__spot[data-at]::after {
+      grid-area: 1 / 3 / span 2;
+      font: 700 var(--t-small, 0.875rem) / 1.1 var(--heading);
+      font-stretch: 84%;
+      white-space: nowrap;
+      content: attr(data-at);
+    }
+  }
+  @container iced (inline-size < 15rem) {
+    .ui-iced__spot[data-at] {
+      grid-template-columns: 3rem minmax(0, 1fr);
+    }
+    .ui-iced__spot[data-at] .ui-iced__face.ui-iced__face {
+      grid-row: span 3;
+    }
+    .ui-iced__spot[data-at]::after {
+      grid-area: auto / 2;
+      padding-inline-start: 6px;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
