@@ -299,6 +299,18 @@ export async function run(h, size) {
     // The poster's slanted letters start a hair off the title's own edge.
     const [fact, head] = [await empty.boundingBox(), await title.boundingBox()];
     assert.ok(Math.abs(fact.x - head.x) <= 4, "No subs stands under the title");
+    // One color from the head of the side to its foot.
+    const paints = await t.page.evaluate(() =>
+      [".layer-heading", ".rally-field__ground"].map(
+        (part) =>
+          getComputedStyle(
+            [...document.querySelectorAll(part)].find((it) =>
+              it.closest(".layer-body, .shell-side, .sheet"),
+            ),
+          ).backgroundColor,
+      ),
+    );
+    assert.equal(paints[0], paints[1], "the field runs from the head");
     await noOverflow(t, "empty subs");
     await shot(t, "subs-empty");
     await add.click();
@@ -753,8 +765,10 @@ export async function run(h, size) {
       },
     ];
     await t.page.goto(find);
-    await t.page.getByText("Accepted", { exact: true }).waitFor();
-    await t.page.getByText("Not asked").waitFor();
+    await t.page.getByText("Remy is in goal", { exact: true }).waitFor();
+    // Those who said no or were never asked are gone.
+    assert.equal(await t.page.getByText("Not asked").count(), 0);
+    assert.equal(await t.page.locator(".gd-ask .list-row").count(), 0);
     assert.equal(
       await t.page.getByRole("button", { name: "Start asking" }).count(),
       0,
@@ -829,40 +843,36 @@ export async function run(h, size) {
       .locator(".gd-ask")
       .getByRole("listitem")
       .filter({ hasText: fake.who("w2").name });
-    const told = async (next, word) => {
+    const headline = t.page.getByText(
+      `${fake.who("w2").name.split(" ")[0]} is in goal`,
+      { exact: true },
+    );
+    const told = async (next, seen) => {
       fake.state.asks = [next];
       // The finder reads again when the window is looked at.
       await t.page.evaluate(() =>
         window.dispatchEvent(new Event("visibilitychange")),
       );
-      await row.getByText(word, { exact: true }).waitFor();
-      assert.equal(await row.count(), 1, "one row for the sub");
-      return { box: await row.boundingBox(), words: await row.innerText() };
+      await seen.waitFor();
     };
     fake.state.asks = [filled(now - 3600)];
     await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
-    await row.getByText("Accepted", { exact: true }).waitFor();
-    const noted = {
-      box: await row.boundingBox(),
-      words: await row.innerText(),
-    };
+    await headline.waitFor();
+    const noted = await headline.boundingBox();
     await shot(t, "find-sub-noted-yes");
-    const no = await told(refused(now - 1800), "No");
+    await told(refused(now - 1800), row.getByText("No", { exact: true }));
+    assert.equal(await headline.count(), 0, "a no takes the headline away");
+    assert.equal(await row.count(), 1, "one row for the sub");
     await shot(t, "find-sub-own-no");
-    const yes = await told(filled(now - 60), "Accepted");
+    await told(filled(now - 60), headline);
+    assert.equal(await row.count(), 0, "a yes leaves only the headline");
+    const again = await headline.boundingBox();
+    for (const side of ["x", "y", "width", "height"])
+      assert.ok(
+        Math.abs(again[side] - noted[side]) < 1,
+        `the headline moved: ${side} ${noted[side]} to ${again[side]}`,
+      );
     await shot(t, "find-sub-own-yes");
-    for (const after of [no, yes])
-      for (const side of ["x", "y", "width", "height"])
-        assert.ok(
-          Math.abs(after.box[side] - noted.box[side]) < 1,
-          `the sub's row moved: ${side} ${noted.box[side]} to ${after.box[side]}`,
-        );
-    const time = (words) => words.match(/\d+:\d+/)?.[0];
-    assert.equal(
-      new Set([noted, no, yes].map(({ words }) => time(words))).size,
-      3,
-      "each answer shows its own time",
-    );
     await noOverflow(t, "find sub noted answers");
     assert.deepEqual(t.errors, []);
     await t.context.close();

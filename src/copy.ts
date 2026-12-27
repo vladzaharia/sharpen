@@ -1544,6 +1544,9 @@ export const SUB_HELD = "Not saved. Your changes are waiting.";
 export const SUB_DISCARD = "Discard";
 export const SUB_ADD = "Add sub";
 export const SUB_REMOVE = "Remove";
+/** The headline once somebody said yes. */
+export const subIn = (name: string, kind: "skater" | "goalie") =>
+  `${name} is in${kind === "goalie" ? " goal" : ""}`;
 export const SUB_ACCEPTED = "Accepted";
 export const SUB_UP_NOW = "Up now";
 export const SUB_NEXT = "Next";

@@ -7,7 +7,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { daysAway } from "../../../src/core/game-clock";
+import { clock, daysAway } from "../../../src/core/game-clock";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, type CrestTeam, clubCrest } from "../../brand";
 import { ApiError, appsQuery, embedded } from "../../client";
@@ -21,7 +21,7 @@ import { AppFrame, PageTells, usePageFacts } from "../frame";
 import { noticesSide } from "./alerts-sheet";
 import { calendarLink } from "./calendar-search";
 import { useHome, useToday } from "./data";
-import { dayWord, timeParts, titleOf } from "./day/words";
+import { dayWord, titleOf } from "./day/words";
 import { useFound } from "./found";
 import { goalieMissing } from "./jobs";
 import type { Today } from "./ops";
@@ -120,7 +120,7 @@ export function RallyFrame() {
     JSON.stringify({
       id: next.id,
       name: next.opponent ? String(next.opponent) : titleOf(next),
-      when: `${dayWord(next.startsAt, now, day.timeZone)} ${timeParts(next.startsAt, day.timeZone).time}`,
+      when: `${dayWord(next.startsAt, now, day.timeZone)} ${clock(next.startsAt, day.timeZone)}`,
       opponent: !!next.opponent,
       practice: next.kind === "practice",
       lineup: next.lineupEnabled !== false,

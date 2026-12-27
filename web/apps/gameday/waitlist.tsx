@@ -201,7 +201,7 @@ export function WaitlistPanel({
                 key={row.personId}
                 item={row.personId}
                 data-queued={queuedFor.has(row.personId) || undefined}
-                lead={<Plate number={row.numeral} />}
+                lead={<Plate name={row.name} number={row.numeral} />}
                 name={row.name}
                 meta={detail(row)}
                 action={
@@ -237,7 +237,7 @@ export function WaitlistPanel({
                     lead={
                       <span className="gd-order">
                         <b>{row.place ?? 1}</b>
-                        <Plate number={row.numeral} />
+                        <Plate name={row.name} number={row.numeral} />
                       </span>
                     }
                     name={row.name}

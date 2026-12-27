@@ -1,11 +1,18 @@
-import { MessageCircle, MessageSquare, Phone, Smartphone } from "lucide-react";
+import {
+  MessageCircle,
+  MessageSquare,
+  Phone,
+  Plus,
+  Smartphone,
+  TriangleAlert,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { PHONE, PHONE_WHO_THEIRS } from "../../../src/copy";
 import { ApiError, embedded, get, openOutside, post } from "../../client";
 import { showPhone } from "../../profile-phone";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Styles } from "../../shell/styles";
-import { Button, Failure, Form, TextField, toast } from "../../ui";
+import { Button, Form, TextField, toast } from "../../ui";
 import styles from "./contact.css?url";
 
 /**
@@ -58,18 +65,12 @@ function Action({
   icon,
   onPress,
 }: {
-  href: string | null;
+  href: string;
   label: string;
   icon: ReactNode;
   onPress?: () => void;
 }) {
-  const body = (
-    <>
-      {icon}
-      <span>{label}</span>
-    </>
-  );
-  return href ? (
+  return (
     <a
       className="rally-contact__action"
       href={href}
@@ -84,12 +85,9 @@ function Action({
       target={onPress ? "_blank" : undefined}
       rel={onPress ? "noreferrer" : undefined}
     >
-      {body}
+      {icon}
+      <span>{label}</span>
     </a>
-  ) : (
-    <button type="button" className="rally-contact__action" disabled>
-      {body}
-    </button>
   );
 }
 
@@ -144,14 +142,26 @@ export function PhoneRow({
         <>
           <Smartphone aria-hidden />
           <span>
-            {read.phone ? <b>{showPhone(read.phone)}</b> : "No number"}
-            {read.discordName && <small>@{read.discordName}</small>}
+            {read.phone ? (
+              <>
+                <b>{showPhone(read.phone)}</b>
+                {read.discordName && <small>@{read.discordName}</small>}
+              </>
+            ) : (
+              read.discordName && <b>@{read.discordName}</b>
+            )}
           </span>
           <Button
             className="rally-contact__edit"
             onClick={() => setEditing(true)}
           >
-            Edit
+            {read.phone ? (
+              "Edit"
+            ) : (
+              <>
+                <Plus aria-hidden /> Add number
+              </>
+            )}
           </Button>
         </>
       )}
@@ -161,7 +171,11 @@ export function PhoneRow({
     return (
       <div className="rally-contact" data-failed="">
         <Styles href={styles} />
-        <Failure what="contact" retry={readAgain} />
+        <div className="rally-contact__line" role="alert">
+          <TriangleAlert aria-hidden />
+          <span>Couldn’t load contact</span>
+          <Button onClick={readAgain}>Try again</Button>
+        </div>
       </div>
     );
   if (blocked)
@@ -172,28 +186,42 @@ export function PhoneRow({
         {number}
       </div>
     );
+  // Nothing to call, text or write to: the one thing left is to add a number.
+  if (contact && !editing && !read.phone && !discord && !read.discordName)
+    return (
+      <div className="rally-contact" data-ready="" data-none="">
+        <Styles href={styles} />
+        <Button size="big" wide onClick={() => setEditing(true)}>
+          <Plus aria-hidden /> Add number
+        </Button>
+      </div>
+    );
   return (
     <div className="rally-contact" data-ready={contact ? "" : undefined}>
       <Styles href={styles} />
       <div className="rally-contact__actions">
-        <Action
-          href={read.phone ? `tel:${read.phone}` : null}
-          label="Call"
-          icon={<Phone aria-hidden />}
-        />
-        <Action
-          href={read.phone ? `sms:${read.phone}` : null}
-          label="Text"
-          icon={<MessageSquare aria-hidden />}
-        />
-        <Action
-          href={discord}
-          label="Discord"
-          icon={<MessageCircle aria-hidden />}
-          onPress={
-            discord && embedded ? () => void openOutside(discord) : undefined
-          }
-        />
+        {read.phone && (
+          <>
+            <Action
+              href={`tel:${read.phone}`}
+              label="Call"
+              icon={<Phone aria-hidden />}
+            />
+            <Action
+              href={`sms:${read.phone}`}
+              label="Text"
+              icon={<MessageSquare aria-hidden />}
+            />
+          </>
+        )}
+        {discord && (
+          <Action
+            href={discord}
+            label="Discord"
+            icon={<MessageCircle aria-hidden />}
+            onPress={embedded ? () => void openOutside(discord) : undefined}
+          />
+        )}
         {!editing && !mine && read.discordId && (
           <BlockButton
             guild={guild}

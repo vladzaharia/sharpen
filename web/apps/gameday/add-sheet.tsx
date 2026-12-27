@@ -164,10 +164,7 @@ export function AddSheet({
     <EntrySheet
       title="Add to calendar"
       unsaved={
-        event.dirty ||
-        kind !== first ||
-        team !== teamId ||
-        Object.values(entry).some(Boolean)
+        event.dirty || team !== teamId || Object.values(entry).some(Boolean)
       }
       form={id}
       action={near ? "Add anyway" : `Add ${kind}`}
