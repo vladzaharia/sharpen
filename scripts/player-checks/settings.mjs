@@ -813,7 +813,7 @@ export default async function ({ browser, origin, output }) {
   await toPanel(page, origin, "sub-requests");
   await pick(page, "Sub requests", "Your teams");
   await page
-    .getByText(asSaid("Sub requests: my teams."))
+    .getByText(asSaid("Sub requests: your teams."))
     .waitFor({ state: "attached" });
   assert.equal(state.actions.at(-1).subRequests, "teams");
   await page.getByText("Only teams that list you as a sub").waitFor();
