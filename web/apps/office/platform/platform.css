@@ -480,7 +480,7 @@
   .office-platform {
     --list-inset: 0px;
   }
-  .office-platform .staff-records:has(> :nth-child(2)) {
+  .office-platform .staff-records.staff-records {
     padding-inline: 0;
     background: none;
   }
