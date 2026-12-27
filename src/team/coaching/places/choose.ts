@@ -1,6 +1,7 @@
 import type { Dispatch } from "../jobs";
 import type { WorkState } from "./doors";
 import { leaves, limits, offerWait } from "./lease";
+import type { StopWord } from "./report";
 
 const minute = 60_000;
 /** A place that has not asked for this long, three asks, is not there. */
@@ -40,6 +41,7 @@ export class Places {
   /** Forgotten once a runner is named: the `free` that took a job says nothing of the next. */
   #asked?: { at: number; free: boolean };
   #paused = false;
+  #refused = false;
   /** When `own` was let go and has not asked since. */
   #freed?: number;
   constructor(storage: DurableObjectStorage, current: string) {
@@ -54,15 +56,27 @@ export class Places {
       ),
     );
   }
-  work({ state, package: has }: { state: WorkState; package: string | null }) {
+  /** Whose job holds `own`. */
+  holder(): string | undefined {
+    return Object.entries(this.#chosen()).find(([, { own }]) => own)?.[0];
+  }
+  /** Under `none`, and to a courier that is too old, no job goes. */
+  work(
+    { state, package: has }: { state: WorkState; package: string | null },
+    refused = false,
+  ) {
+    this.#refused = refused;
     // A place with another package cannot take a job, so none is kept for it.
-    const free = state === "free" && has === this.#package;
-    const runner =
-      free && Object.entries(this.#chosen()).find(([, { own }]) => own)?.[0];
+    const free = !refused && state === "free" && has === this.#package;
+    const holder = this.holder();
+    const runner = free && holder;
     this.#asked = runner ? undefined : { at: Date.now(), free };
     this.#paused = state === "paused";
     this.#freed = undefined;
-    return { package: this.#package, ...(runner && { runner }) };
+    return {
+      package: this.#package,
+      ...(runner ? { runner } : holder && { holder }),
+    };
   }
   choose(token: string, job: Job, deadline: number): Choice {
     const now = Date.now();
@@ -82,7 +96,11 @@ export class Places {
       // Whether the container could still read the film after `own` failed to, `left` from now.
       const inTime = (left: number) =>
         now + left + offerWait + limits.own.read + atContainer <= deadline;
-      const may = leaves(job) && !this.#paused;
+      const may =
+        leaves(job) &&
+        !this.#paused &&
+        !this.#refused &&
+        this.#storage.kv.get<StopWord>("word") !== "none";
       if (may && holder) {
         const left = holder.film * ownPace - (now - holder.since);
         if (

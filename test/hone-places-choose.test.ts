@@ -12,6 +12,7 @@ import { filmProtocol } from "../src/team/coaching/budget-pricing";
 import type { Choosing } from "../src/team/coaching/places/choose";
 import type { WorkState } from "../src/team/coaching/places/doors";
 import { HoneRunner } from "../src/team/coaching/runner";
+import said from "./fixtures/places-report.json";
 
 const env = bindings as unknown as Env;
 const current = env.HONE_PACKAGE;
@@ -94,7 +95,10 @@ describe("choosing where a job is read", () => {
       ["paused", current],
       ["free", other],
     ] as const)
-      expect(await c.ask(state, has)).toEqual({ package: current });
+      expect(await c.ask(state, has)).toEqual({
+        package: current,
+        holder: "job",
+      });
     expect(await c.ask()).toEqual({ package: current, runner: "job" });
   });
 
@@ -266,32 +270,30 @@ describe("the door for work", () => {
         runners.push(this.ctx.id.toString());
         return handed;
       },
+      drop: () => false,
     });
   });
   afterEach(() => {
     Reflect.deleteProperty(HoneRunner.prototype, "hand");
+    Reflect.deleteProperty(HoneRunner.prototype, "drop");
     runners.length = 0;
   });
   const coordinator = () => env.HONE_COORDINATOR.getByName("installation");
+  const question = JSON.stringify({
+    protocol: filmProtocol,
+    state: "free",
+    package: current,
+    report: said.good[0],
+  });
   const send = (keyHash: string) =>
     worker.fetch(
       new Request("https://sharpen.here/api/film/work", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${key}`,
-          "Content-Length": String(
-            JSON.stringify({
-              protocol: filmProtocol,
-              state: "free",
-              package: current,
-            }).length,
-          ),
+          "Content-Length": String(question.length),
         },
-        body: JSON.stringify({
-          protocol: filmProtocol,
-          state: "free",
-          package: current,
-        }),
+        body: question,
       }),
       { ...env, HONE_OWN_KEY_HASH: keyHash } as typeof env,
       createExecutionContext(),

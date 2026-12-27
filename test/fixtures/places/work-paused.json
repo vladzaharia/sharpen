@@ -7,19 +7,31 @@
     "headers": {
       "Authorization": "Bearer kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkA",
       "Content-Type": "application/json",
-      "Content-Length": "108"
+      "Content-Length": "222"
     },
     "json": {
       "protocol": 3,
       "state": "paused",
-      "package": "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a"
+      "package": "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a",
+      "report": {
+        "courier": 1,
+        "macos": 0,
+        "up": 0,
+        "why": "none",
+        "disk": 40,
+        "memory": 16,
+        "heat": "cool",
+        "left": false,
+        "last": null
+      }
     }
   },
   "answer": {
     "status": 204,
     "headers": {
       "Cache-Control": "no-store",
-      "X-Package": "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a"
+      "X-Package": "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a",
+      "X-Word": "all"
     }
   }
 }

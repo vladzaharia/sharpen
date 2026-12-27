@@ -4,7 +4,9 @@ import { sha256Hex } from "../../sha256";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 import { type Choosing, Places } from "./places/choose";
-import type { WorkState } from "./places/doors";
+import type { LeaseRunner, Said } from "./places/doors";
+import { MachineNotes } from "./places/machine";
+import { oldestCourier, type StopWord } from "./places/report";
 import { within } from "./record/store";
 
 export const processorSlots = 2;
@@ -86,15 +88,45 @@ const untilExpiry = 181 * 86400000;
  * readable team identity. */
 export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   private places: Places;
+  private notes: MachineNotes;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.places = new Places(ctx.storage, env.HONE_PACKAGE);
+    this.notes = new MachineNotes(ctx.storage, env);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS blocks(
       hash TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS blocks_expiry ON blocks(expires)`);
   }
-  work(said: { state: WorkState; package: string | null }) {
-    return this.places.work(said);
+  async work({ report, origin = "", ...said }: Said) {
+    const word = this.notes.word();
+    const old = !!report && report.courier < oldestCourier;
+    const found = this.places.work(said, old || word === "none");
+    await this.notes.note(said.state, report, origin);
+    if ("runner" in found) this.notes.taken();
+    return { ...found, ...(word !== "all" && { word }) };
+  }
+  keyed(hash: string, listed: string[]) {
+    return this.notes.keyed(hash, listed);
+  }
+  lost() {
+    return this.notes.tell("lease");
+  }
+  /** The newest numbers of the place and its last failures, for the operator. */
+  machine() {
+    return this.notes.now();
+  }
+  /** The operator's stop word. Under `none` a game being read ends at once and goes on elsewhere. */
+  async setStopWord(word: StopWord) {
+    this.notes.setWord(word);
+    const holder = this.places.holder();
+    if (word !== "none" || !holder) return;
+    const runners = this.env
+      .HONE_RUNNERS as unknown as DurableObjectNamespace<LeaseRunner>;
+    await runners.get(runners.idFromString(holder)).drop("own", true);
+    this.places.free(holder);
+  }
+  async alarm() {
+    await this.notes.alarm();
   }
   choose(...job: Parameters<Choosing["choose"]>) {
     return this.places.choose(...job);

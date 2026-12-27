@@ -21,10 +21,10 @@ from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
 
-from . import locks, settings
+from . import locks, report, settings
 from .job import Free, Job, Walls, log, packed, parsed, sent_json
 from .link import Full, Gone, Link, Refused, Reply, wait_for
-from .machine import Machine, State
+from .machine import Machine, State, booted, macos
 from .package import Packages
 
 LEASE = re.compile(r"[0-9a-f]{64}\.[1-3]")
@@ -43,6 +43,9 @@ class Courier:
     local: tuple[str, int] = settings.LOCAL
     shared: Path | None = None
     stops: tuple[Path, ...] = ()
+    app_stop: Path | None = None  # One of `stops`: where the app's word is written.
+    macos: int = 0
+    up: int = 0
 
     def __post_init__(self) -> None:
         self.calls = self.home / "calls"
@@ -62,6 +65,8 @@ class Courier:
         self.packages = Packages(self.home, shared, self.link, self.trial, self.now)
         self.dirty = True  # A courier stopped in a job left processes and folders.
         self.failures = 0
+        self.walls_failed = False
+        self.last: dict[str, object] | None = None  # The last job, for the report.
 
     def want(self) -> bool:
         """Holds `game`. False when that cannot be done: then this machine is busy."""
@@ -123,11 +128,54 @@ class Courier:
             log("trial_failed")
         finally:
             clean = self.cleanup()
+        self.walls_failed = not held
         return held and clean
 
-    def work(self, state: State, package: str | None) -> Reply | None:
-        body = packed({"protocol": 3, "state": state, "package": package})
+    def report(self, why: str) -> dict[str, object]:
+        """The numbers of this question. Nothing but what `report.allowed` lets through."""
+        found = self.machine.found if self.machine else {}
+        if self.word() == "none":
+            why = "stopped"
+        elif self.walls_failed:
+            why = "walls"
+        elif why == "none":
+            why = str(found.get("why", "none"))
+        said: dict[str, object] = {
+            "courier": report.number(settings.VERSION, "courier"),
+            "macos": report.number(self.macos, "macos"),
+            "up": report.number(self.up, "up"),
+            "why": why if why in report.WORDS["why"] else "unknown",
+            "disk": report.number(found.get("disk", 0), "disk"),
+            "memory": report.number(found.get("memory", 0), "memory"),
+            "heat": found.get("heat", "unknown"),
+            "left": self.dirty and any(self.jobs.iterdir()),
+            "last": self.last,
+        }
+        return said
+
+    def work(self, state: State, package: str | None, why: str = "none") -> Reply | None:
+        said = {"protocol": 3, "state": state, "package": package, "report": self.report(why)}
+        body = packed(said)
         return self.link.once("POST", "/api/film/work", sent_json(self.key, body), body)
+
+    def heed(self, said: str | None) -> None:
+        """Writes the app's stop word beside its file and renames it. An unknown one is `none`."""
+        if said is None or not self.app_stop:
+            return
+        word = said if said in ("all", "games", "none") else "none"
+        if stop_word(self.app_stop) != word:
+            try:
+                self.app_stop.parent.mkdir(mode=0o755, exist_ok=True)
+                beside = self.app_stop.with_name("next")
+                beside.write_text(word)
+                beside.chmod(0o644)
+                beside.replace(self.app_stop)
+            except OSError:
+                log("stop_word_failed")
+        if self.word() == "all":
+            self.release()
+        else:
+            self.want()
 
     def ask(self) -> float:
         """Asks for work once and does it. The seconds until the next ask."""
@@ -137,21 +185,27 @@ class Courier:
         held = not wanted or self.want()
         clean = not self.dirty or self.cleanup()
         package = self.packages.reported()
-        state = self.machine.state() if held and clean and not self.dirty else "busy"
+        why = "test" if not held else "unclean" if not clean or self.dirty else "none"
+        state = self.machine.state() if why == "none" else "busy"
         if self.word() == "none":
             state = "busy"
         self.release()
-        reply = self.work(state, package)
+        reply = self.work(state, package, why)
         if not reply:
             self.failures += 1
             return wait_for(self.failures - 1)
         self.failures = 0
-        if reply.status == 204:
-            wanted = reply.headers.get("X-Package", "")
+        named = {name.lower(): value for name, value in reply.headers.items()}
+        if reply.status in (200, 204, 426):
+            self.heed(named.get("x-word"))
+        if reply.status == 426:
+            log("too_old")  # No games until a new courier is installed.
+        elif reply.status == 204:
+            wanted = named.get("x-package", "")
             if state == "free" and wanted != package and self.packages.fetch(wanted):
                 log("package_taken")
                 return 0
-        elif reply.status == 200 and state == "free" and package:
+        elif reply.status == 200 and state == "free" and package and self.word() != "none":
             return self.take(parsed(reply.data), package)
         else:
             log("work_refused", reply.status)
@@ -202,6 +256,13 @@ class Courier:
             self.cleanup()
             self.release()
             job.tell_end()
+            film, took, _, others = job.numbers()
+            self.last = {
+                "film": report.number(film, "film", report.LAST),
+                "took": report.number(took, "took", report.LAST),
+                "others": report.number(others, "others", report.LAST),
+                "ended": job.why if job.why in report.WORDS["ended"] else "app",
+            }
             log("job_over", *job.numbers())
         return wait
 
@@ -278,6 +339,9 @@ def main() -> None:
         key_file=settings.KEY_FILE,
         shared=settings.SHARED,
         stops=settings.STOP_FILES,
+        app_stop=settings.APP_STOP,
+        macos=macos(),
+        up=booted(),
     )
     courier.want()  # A courier that died left a film program behind.
     try:
