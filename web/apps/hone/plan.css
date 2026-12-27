@@ -207,7 +207,27 @@
     grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
     gap: 6px 4px;
   }
+  /* The largest text: a name has the whole line, as a drill has it in the library. */
   @container (inline-size < 16rem) {
+    .hone-plan__row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0;
+    }
+    .hone-plan__row > .hone-library__row {
+      display: grid;
+      grid-area: 1 / 1 / 2 / 3;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-content: center;
+      gap: 10px 12px;
+      padding-block: 14px;
+    }
+    .hone-plan__row > :not(.hone-library__row) {
+      z-index: 1;
+      grid-area: 1 / 2;
+      align-self: end;
+      margin-block-end: 28px;
+    }
     .hone-plan__tools > .ui-actions-row {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -599,28 +619,5 @@
     display: grid;
     gap: 8px;
     justify-items: start;
-  }
-
-  /* The largest text: the name has the whole line, as a drill has it in the library. */
-  @container (inline-size < 16rem) {
-    .hone-plan__row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0;
-    }
-    .hone-plan__row > .hone-library__row {
-      display: grid;
-      grid-area: 1 / 1 / 2 / 3;
-      grid-template-columns: auto minmax(0, 1fr);
-      align-content: center;
-      gap: 10px 12px;
-      padding-block: 14px;
-    }
-    .hone-plan__row > :not(.hone-library__row) {
-      z-index: 1;
-      grid-area: 1 / 2;
-      align-self: end;
-      margin-block-end: 28px;
-    }
   }
 }
