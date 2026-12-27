@@ -1,0 +1,181 @@
+// "Is this you?" in Discord. Reading a film and saving an answer wait on storage, so both happen before the press is
+// routed (`Workshop.handle`); the pages here draw what came of it.
+import { clock, dayLabel } from "../../core/game-clock";
+import { atMost } from "../../discord/parts";
+import { escapeMarkdown } from "../../discord-layout";
+import type { MessageRows } from "../../protocol";
+import { parseTeamId } from "../discord-controls";
+import { filmClock } from "../film-facts";
+import { check, row, type Training } from "./discord-controls";
+import type { TapAnswer, TapPress, Taps } from "./record/tap-types";
+import type { Scrimmage } from "./scrimmage-types";
+
+/** What came of the read or the press. `changed`: the shift that was pressed is no longer asked. */
+export type TapsRead =
+  { taps: Taps; changed?: boolean } | { failed: true } | { none: true };
+
+// A shift's name has a dot, which parts a custom id's argument.
+const written = (shift: string) => shift.replace(".", "_");
+const shiftOf = (word = "") => word.replace("_", ".");
+const dated = /^\d{4}-\d\d-\d\d$/;
+
+/** The film a press is about, and the answer it gives. Nothing: a press that shows no "Is this you?". */
+export function tapsPress(custom: string, values: string[] = []) {
+  const target = parseTeamId(custom);
+  const verb =
+    /^train-scrim-(you|me|not|untap|compare|date|jersey|shift)$/.exec(
+      target?.action ?? "",
+    )?.[1];
+  if (target?.scope !== "me" || !verb) return;
+  const path = [...(target.arg ?? "").split("."), ...values];
+  const date = path.findLast((part) => dated.test(part));
+  if (!date || (verb === "date" && path[0] !== "mine")) return;
+  const answer: TapAnswer | null | undefined =
+    verb === "me" || verb === "not"
+      ? verb
+      : verb === "untap"
+        ? null
+        : undefined;
+  const press: TapPress | undefined =
+    answer === undefined ? undefined : { shift: shiftOf(path[1]), answer };
+  return { team: target.subject, film: `scrimmage-${date}`, press };
+}
+
+const myShifts = (c: Training, date: string) =>
+  c.button("scrim-compare", "My shifts", `mine.${date}`);
+
+/** "Is this you?" on its own row of My shifts, while something is asked or answered. */
+export function tapsEntry(c: Training, date: string): MessageRows {
+  const read = c.context.core.honeTaps;
+  if (!read || !("taps" in read)) return [];
+  const { ask, answered } = read.taps;
+  return ask.length || answered.length
+    ? [row(c.button("scrim-you", "Is this you?", date))]
+    : [];
+}
+
+/**
+ * The question in place of the page that was pressed. `skipped` is carried in the buttons alone: nothing is stored.
+ * Nothing: every open shift was skipped, so the caller goes back to My shifts.
+ */
+export function tapsPage(c: Training, s: Scrimmage, action: string) {
+  const read = c.context.core.honeTaps;
+  check(!c.staff && read, "Scrimmage unavailable.");
+  const [, pressed, carried = ""] = c.arg.split(".");
+  const verb = action.slice("scrim-".length);
+  const shift = shiftOf(c.value ?? pressed);
+  const day = `Scrimmage · ${dayLabel(s.startsAt, c.data.now)}`;
+  const page = (title: string, lines: string[], rows: MessageRows) =>
+    c.page(title, lines, rows, true);
+
+  if ("none" in read)
+    return page(
+      "No shifts to check",
+      [day],
+      [row(myShifts(c, s.date), c.home)],
+    );
+  if ("failed" in read) {
+    const saving = verb !== "you";
+    const arg = verb === "untap" ? `${s.date}.${written(shift)}` : c.arg;
+    return page(
+      saving ? "Couldn't save" : "Couldn't load shifts",
+      [day],
+      [row(c.button(action, "Try again", arg, 1), myShifts(c, s.date))],
+    );
+  }
+
+  const { taps, changed } = read;
+  // "1_50-2_0": the shifts skipped in this visit.
+  const skips = (verb === "you" ? (pressed ?? "") : carried)
+    .split("-")
+    .filter(Boolean);
+  const question = taps.ask.find((q) => !skips.includes(written(q.shift)));
+  if (!question && taps.ask.length) return;
+
+  const given = taps.answered.find((a) => a.shift === shift);
+  const status =
+    verb === "you"
+      ? ""
+      : changed
+        ? "Film changed"
+        : verb === "untap"
+          ? "Answer taken back"
+          : given?.answer === "not"
+            ? "Left out of My shifts"
+            : // Two who say Me to one shift count for neither: saved, and in nobody's list.
+              given && taps.mine.includes(given.from)
+              ? "Added to My shifts"
+              : given
+                ? "Answer saved"
+                : "Film changed";
+
+  const rows: MessageRows = [];
+  if (question) {
+    const at = [s.date, written(question.shift), skips.join("-")]
+      .filter(Boolean)
+      .join(".");
+    rows.push(
+      row(
+        c.button("scrim-me", "Me", at),
+        c.button("scrim-not", "Not me", at),
+        c.button(
+          "scrim-you",
+          "Skip",
+          `${s.date}.${[...skips, written(question.shift)].join("-")}`,
+        ),
+      ),
+    );
+  }
+  const takes = taps.answered;
+  if (takes.length > 2)
+    rows.push(
+      c.select(
+        "scrim-untap",
+        "Take back",
+        takes.map((a) => ({
+          label: `${a.answer === "me" ? "Me" : "Not me"}, ${filmClock(a.from)}`,
+          value: written(a.shift),
+        })),
+        s.date,
+      ),
+    );
+  const at = question && Math.floor(question.clip.from);
+  rows.push(
+    row(
+      ...(at !== undefined && at < s.endsAt - s.startsAt
+        ? [
+            c.open("Watch it", {
+              scrimmage: s.date,
+              number: s.myNumber,
+              replay: at,
+            }),
+          ]
+        : []),
+      ...(takes.length > 2
+        ? []
+        : takes.map((a) =>
+            c.button(
+              "scrim-untap",
+              `Take back ${filmClock(a.from)}`,
+              `${s.date}.${written(a.shift)}`,
+            ),
+          )),
+      myShifts(c, s.date),
+    ),
+  );
+
+  return page(
+    question ? "Is this you?" : "Nothing left to check",
+    [
+      question
+        ? `Shift ${question.number} of ${question.of}, ${filmClock(question.from)} into the film. Question ${taps.answered.length + 1} of ${taps.questions}.`
+        : "",
+      question?.with.length
+        ? `On the ice with ${atMost(question.with.map(escapeMarkdown))}`
+        : "",
+      `${day}, ${clock(s.startsAt)}`,
+      status,
+    ],
+    rows,
+  );
+}

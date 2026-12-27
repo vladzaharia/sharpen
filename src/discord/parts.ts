@@ -196,7 +196,7 @@ export const ACTIONS = {
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
   myreview: [REVIEWS, "plain"],
-  notme: ["That's not me", "plain"],
+  notme: ["Not my number", "plain"],
   practiceit: ["Practice it", "main"],
   mismatch: ["Remove it", "danger"],
   watch: ["Watch it", "plain"],

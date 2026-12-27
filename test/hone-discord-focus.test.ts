@@ -1075,7 +1075,7 @@ describe("Discord game cues", () => {
     });
     const review = await click(`${personal}-report`);
     expect(review.text).toContain("My progress");
-    expect(review.has("That's not me")).toBe(false);
+    expect(review.has("Not my number")).toBe(false);
     expect(review.has("Game recap")).toBe(false);
     const saved = await click(review.id("My focus"));
     expect(saved.text).toContain("Team · Skater");
@@ -1101,7 +1101,7 @@ describe("Discord game cues", () => {
     ] as const) {
       const report = await click(`${scope}-report`, id);
       expect(report.has("Game recap")).toBe(true);
-      expect(report.has("That's not me")).toBe(false);
+      expect(report.has("Not my number")).toBe(false);
       expect(report.has("My focus")).toBe(false);
       expect(report.has("Full review")).toBe(false);
       expect(report.text).not.toContain("0 of 1");
@@ -1689,7 +1689,7 @@ describe("The clip screen", () => {
 
   it("asks before taking the film from a player who presses Not me", async () => {
     const page = await screen();
-    const ask = await click(page.id("That's not me"));
+    const ask = await click(page.id("Not my number"));
     expect(ask.text).toContain("Remove this review from you?");
     expect((await click(ask.id("Remove it"))).text).toContain(
       "Removed from your reviews",

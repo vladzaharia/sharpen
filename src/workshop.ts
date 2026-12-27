@@ -558,6 +558,7 @@ import {
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
 import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
+import { type TapsRead, tapsPress } from "./team/coaching/discord-taps";
 import { forgetFilm, samePerson } from "./team/coaching/forget";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
@@ -605,6 +606,7 @@ import {
 import { outdateBodies, readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
 import { recordResponse } from "./team/coaching/record/serve";
+import type { TapPress } from "./team/coaching/record/tap-types";
 import { filmTaps, pressTap } from "./team/coaching/record/taps";
 import {
   drainReplayCleanup,
@@ -3729,6 +3731,33 @@ export class Workshop extends DurableObject<Env> {
       if (error instanceof Busy) return { result: "busy" } as const;
       if (error instanceof InputError) return { error: error.message, denied };
       throw error;
+    }
+  }
+  /** `honeTaps` for a Discord press, with a failed or refused one as something to show. */
+  private async discordTaps(
+    actor: Actor,
+    { team, film, press }: NonNullable<ReturnType<typeof tapsPress>>,
+  ): Promise<TapsRead> {
+    const asked = async (body?: TapPress) => {
+      const reply = await this.honeTaps(actor, "player", team, film, body);
+      if (reply.result === "busy") return { failed: true } as const;
+      return reply.result ? { taps: reply.result } : undefined;
+    };
+    try {
+      const answered = await asked(press);
+      if (answered) return answered;
+      // Refused as asked: the film may have changed under an old button.
+      const now = press && (await asked());
+      if (now && "taps" in now) return { ...now, changed: true };
+      return now ?? { none: true };
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "hone_taps_failed",
+          error: error instanceof Error ? error.message : "unknown",
+        }),
+      );
+      return { failed: true };
     }
   }
   /** One film's counted numbers for this person. Nothing: the film is not theirs to see. */
@@ -8333,6 +8362,16 @@ export class Workshop extends DurableObject<Env> {
         this.config(target[2] ?? "")?.channelId !== interaction.channel_id)
     )
       viewable = await this.visibleChannels(interaction, actor);
+    // "Is this you?" waits on the film's record, and saves an answer, before the synchronous route.
+    const tapped = tapsPress(custom, interaction.data?.values);
+    // A second delivery of a press that is still to be answered saves nothing again.
+    const taps =
+      tapped &&
+      !this.ctx.storage.sql
+        .exec("SELECT 1 FROM replies WHERE id = ?", interaction.id)
+        .toArray().length
+        ? await this.discordTaps(actor, tapped)
+        : undefined;
     // Sync Now from a button needs the day's league counts, read before the synchronous route.
     this.syncStatus = await this.syncStatusFor(custom);
     if (custom.startsWith("tm:join:"))
@@ -8356,7 +8395,7 @@ export class Workshop extends DurableObject<Env> {
         if (late) return late;
         const answer = withWebOrigin(origin, interaction.guild_id, () =>
           this.withEquipmentReply(interaction.id, () =>
-            this.route(interaction, actor, viewable),
+            this.route(interaction, actor, viewable, taps),
           ),
         );
         this.keepForm(interaction, actor, answer);
@@ -8670,6 +8709,7 @@ export class Workshop extends DurableObject<Env> {
     i: Interaction,
     actor: Actor,
     viewable?: ReadonlySet<string>,
+    honeTaps?: TapsRead,
   ): object {
     const owner = this.moduleFor(i);
     if (owner)
@@ -8677,6 +8717,7 @@ export class Workshop extends DurableObject<Env> {
         {
           storage: this.ctx.storage,
           syncStatus: this.syncStatus,
+          honeTaps,
           env: this.env,
           respond: (message) =>
             privateMessage(message, i, (shown) => this.respond(i, shown)),

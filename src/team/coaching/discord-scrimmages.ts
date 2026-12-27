@@ -18,6 +18,7 @@ import { recordingFocus } from "./discord-focus";
 import { lesson } from "./discord-library";
 import { observationAction, observationButtons } from "./discord-observations";
 import { discordFilmFacts } from "./discord-review";
+import { tapsEntry, tapsPage } from "./discord-taps";
 import { shirtColors } from "./replay-print";
 import { reviewHistory } from "./review-summary";
 import { chapterCount, scrimmageResources } from "./scrimmage-resources";
@@ -378,11 +379,12 @@ function skater(
       scope,
       shifts.map((o, i) => ({ ...o, default: i === index })),
     ),
+    ...(mine ? tapsEntry(c, s.date) : []),
     ...study.picker,
     row(
       ...study.more,
       ...(version
-        ? [c.button("mismatch", "That's not me", `${s.date}.${version}`)]
+        ? [c.button("mismatch", "Not my number", `${s.date}.${version}`)]
         : []),
       c.button("scrim-date", "Back to scrimmage", s.date),
       c.home,
@@ -434,6 +436,13 @@ export function scrimmageAction(c: Training, action: string) {
     // A missing match can open the team report, never another wearer's shifts.
     check(action === "scrim-date", unavailable);
     return scrimmage(c, session, sessions);
+  }
+  if (/^scrim-(you|me|not|untap)$/.test(action)) {
+    // Every open shift skipped: back where the question was opened from.
+    const asked = tapsPage(c, session, action);
+    if (asked) return asked;
+    check(session.myNumber !== undefined, unavailable);
+    return skater(c, session, String(session.myNumber));
   }
   if (action === "scrim-study" || action === "scrim-ice") {
     const key = path[3];

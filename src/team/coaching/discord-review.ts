@@ -294,7 +294,7 @@ function clipScreen(c: Training, given: ClipScreen) {
       ? [press("stats", `tm:game:${date.id}:game-stats`)]
       : []),
     ...(version
-      ? [c.button("mismatch", "That's not me", `${game}.${keyOf(version)}`)]
+      ? [c.button("mismatch", "Not my number", `${game}.${keyOf(version)}`)]
       : []),
   ];
   const from = Math.floor(index / 25) * 25;
@@ -722,7 +722,7 @@ function review(c: Training, action: string) {
     nav.push(c.button("review", "Older games", prefix + keyOf(next.id)));
   if (!c.staff && version && (recap || scoped.length))
     nav.push(
-      c.button("mismatch", "That's not me", `${game}.${keyOf(version)}`),
+      c.button("mismatch", "Not my number", `${game}.${keyOf(version)}`),
     );
   rows.push(row(...nav, c.home, c.plan));
   const links = [];
