@@ -7,6 +7,7 @@ import { initClipSends } from "./coaching/clip-sends";
 import { initFilmNames } from "./coaching/film-hints";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
+import { initRatings } from "./coaching/rating-store";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
 import {
   initNumberFixes,
@@ -2582,6 +2583,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0110-hone-taps",
     run(sql) {
       initTaps(sql);
+    },
+  },
+  {
+    // Thumbs up and down on what Hone+ says.
+    name: "team-0113-hone-ratings",
+    run(sql) {
+      initRatings(sql);
     },
   },
 ];
