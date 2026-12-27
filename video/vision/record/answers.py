@@ -248,7 +248,7 @@ def _changes(game: _Game, shifts: Iterable[Shift]) -> Iterator[_Found]:
         took = {"took": t - min(gone, key=lambda o: abs(o["off"] - t))["off"]}
         # Where the play was: the puck, when it is seen. Otherwise the skater of the other side
         # who is nearest this side's net.
-        u = next((u for u in range(t, t + 15) if u in game.left and game.sure(u) >= SURE), None)
+        u = seen_at(game, t)
         seen, u = u is not None, t if u is None else u
         up = game.up(side, u)
         theirs = [v[0] for v in game.ice(u, "b" if side == "a" else "a").values()]
@@ -263,15 +263,25 @@ def _changes(game: _Game, shifts: Iterable[Shift]) -> Iterator[_Found]:
         yield t, path, says, sure, took | {"back": back}
 
 
-def _passes(game: _Game) -> Iterator[_Found]:
-    """The first pass out of the own end: did the side keep the puck? Weak."""
+def seen_at(game: _Game, t: int) -> int | None:
+    """When the puck of a change at t was seen: the first sure moment of play after it."""
+    return next((u for u in range(t, t + 15) if u in game.left and game.sure(u) >= SURE), None)
+
+
+def spells_of(game: _Game) -> list[list[int]]:
+    """Who had the puck, one after the other: path, first and last moment, moments."""
     spells: list[list[int]] = []  # Path, first, last, moments.
     for t, (path, _) in game.has.items():
         if spells and spells[-1][0] == path and t - spells[-1][2] <= 8:
             spells[-1][2:] = t, spells[-1][3] + 1
         else:
             spells.append([path, t, t, 1])
-    spells = [s for s in spells if s[3] >= 4]
+    return [s for s in spells if s[3] >= 4]
+
+
+def _passes(game: _Game) -> Iterator[_Found]:
+    """The first pass out of the own end: did the side keep the puck? Weak."""
+    spells = spells_of(game)
     for i, (path, first, last, _) in enumerate(spells):
         side = game.side(path)
         assert side  # Nobody without one has the puck.
