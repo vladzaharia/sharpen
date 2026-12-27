@@ -83,3 +83,7 @@
     (extension-class "com.apple.app-sandbox.read")
     (subpath (param "JOB"))))
 (allow system-mac-syscall (mac-policy-name "Sandbox"))
+; From macOS 26 on a program asks this before it looks for its own libraries beside itself:
+; refused, Python does not start. It answers for the asking process alone and changes nothing.
+(allow system-mac-syscall
+  (require-all (mac-policy-name "AMFI") (mac-syscall-number 90)))

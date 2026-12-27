@@ -48,9 +48,9 @@ def cpus() -> int:
 TOGETHER = max(1, cpus() // 2) if HERE else 1
 # Seconds that opening all forms together and one answer may take in a process. The puck
 # finders' process has the same, while the others open. Behind walls that forbid Apple's own
-# cache an opening takes twelve. A helper's first look has sixty in all: this and three
-# answers that hang still fit.
-_OPEN, _ANSWER = 20.0, 10.0
+# cache an opening takes eleven on a quiet machine. A helper's first look has sixty in all:
+# this and three answers that hang still fit.
+_OPEN, _ANSWER = 28.0, 10.0
 # Core ML's own numbers for where a network may run and for the kinds of value.
 _GRAPHICS, _NEURAL = 1, 3
 _FLOAT32 = 65568

@@ -111,7 +111,7 @@ class ChipTests(unittest.TestCase):
         self.enterContext(patch.dict(chip._FORMS, {"second": _FORM, "third": _FORM}))
         opened = self.enterContext(patch.object(chip, "within", side_effect=TimeoutError))
         clock = self.enterContext(patch.object(chip, "monotonic"))
-        clock.side_effect = [0, 15, 40, 45]
+        clock.side_effect = [0, 15, 40, 25 + chip._OPEN]  # 15 seconds, then all that is left.
         for name in ("onnx", "second", "third"):
             self.assertIs(chip.net(name, self.processors), self.net)
         given = [call.args[0] for call in opened.call_args_list]

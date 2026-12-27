@@ -187,7 +187,8 @@ jobs:
   film-house:
     needs: changes
     if: fromJSON(needs.changes.outputs.run).film-house
-    runs-on: macos-15
+    # The generation the machine at home runs: from 26 on, walls refuse what 15 let pass.
+    runs-on: macos-26
     timeout-minutes: 25
     permissions:
       contents: read
