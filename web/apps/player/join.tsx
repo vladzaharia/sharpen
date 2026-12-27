@@ -21,7 +21,10 @@ import {
 import { wearOf } from "../../../packages/ui/src/wear";
 import {
   ASK_FOR_ACCESS,
+  JOIN_AGAIN,
   JOIN_ASK,
+  JOIN_ASKED,
+  JOIN_DECIDES,
   JOIN_TAKE_BACK,
   ROLE_REQUESTED,
 } from "../../../src/copy";
@@ -33,6 +36,7 @@ import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { askedWhen } from "../join-requests";
 import type { PlayerHome, PlayerMe } from "./api";
 import { ClaimRows } from "./claim";
 import joinCss from "./join.css?url";
@@ -165,8 +169,10 @@ function Teamless({
   teams: PlayerHome["teams"];
 }) {
   const scope = useWorkspace();
+  const { data } = useHome();
   const join = useJoin();
   const open = join.view?.request;
+  const asked = open?.state === "asked" ? open : undefined;
   const toAsk = join.view?.teams ?? [];
   // The team that said no, while it still cannot be asked again.
   const refused =
@@ -186,7 +192,7 @@ function Teamless({
         <Poster
           lines={
             open?.state === "asked"
-              ? ["Asked"]
+              ? ["Asked", "to join"]
               : refused
                 ? ["Not", "accepted"]
                 : ["No team", "yet"]
@@ -194,21 +200,33 @@ function Teamless({
           cap={toAsk.length ? 0.26 : 0.22}
         />
       )}
+      {!!toAsk.length && <p className="stride-join__for">{JOIN_DECIDES}</p>}
       {!!toAsk.length && (
         <ul className="stride-join__asks" aria-label="Teams">
           {toAsk.map((team) => {
-            const mine = open?.state === "asked" && open.team === team.id;
+            const mine = asked?.team === team.id;
             return (
               <li key={team.id} data-wear={wearOf(team.id)}>
                 <Crest team={clubCrest(team)} size={44} decorative />
-                <b>{team.name}</b>
+                <b>
+                  {team.name}
+                  {mine && (
+                    <small>
+                      {JOIN_ASKED} {askedWhen(asked.askedAt, data.timeZone)}
+                    </small>
+                  )}
+                  {refused && open?.team === team.id && (
+                    <small>{JOIN_AGAIN}</small>
+                  )}
+                </b>
                 {mine ? (
                   <Button
+                    variant="quiet"
                     className="stride-join__back"
                     blocked={noSignal}
                     disabled={join.busy}
                     onClick={() =>
-                      void join.send({ action: "take-back", id: open.id })
+                      void join.send({ action: "take-back", id: asked.id })
                     }
                   >
                     {JOIN_TAKE_BACK}
