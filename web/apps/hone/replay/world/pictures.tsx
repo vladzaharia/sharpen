@@ -127,6 +127,7 @@ export function Switch({
 /** The film page's other two pictures: what is shown, and what they share. */
 export function usePictures({
   id,
+  recorded,
   now,
   playing,
   wearing,
@@ -138,6 +139,8 @@ export function usePictures({
 }: {
   /** Empty: a film without the choice. */
   id: string;
+  /** The film said that it has a record. */
+  recorded?: boolean;
   now: number;
   playing: boolean;
   /** The number the film follows. */
@@ -220,6 +223,11 @@ export function usePictures({
   if (away && wanted !== "film") want("film");
 
   const offered = had === id && !!id;
+  // The first read that fails lets the room go. It is not taken again for the next.
+  const [gone, goes] = useState<string>();
+  if (failed && !offered && id && gone !== id) goes(id);
+  /** The record is still read: its keys stand in their places, and nothing moves when it is here. */
+  const held = !!recorded && !!id && !offered && !failed && gone !== id;
   const gap = offered && known && !record?.present(now).ids.length;
   // Who is shown the film stays on it: nothing opens again unasked.
   if (gap && wanted !== "film") want("film");
@@ -356,6 +364,8 @@ export function usePictures({
 
   return {
     offered,
+    /** Room for the record that is on its way. */
+    held,
     /** What the record says of the game, minute by minute. */
     layers,
     /** Where a place of the ice lies on the film. */
@@ -376,7 +386,8 @@ export function usePictures({
       hidden: boolean,
       paint: (canvas: HTMLCanvasElement | null) => void,
     ) => {
-      if (!head) return null;
+      if (!head)
+        return held ? <div className="hone-world__beside" data-held /> : null;
       const under = hidden || shown !== "film";
       return (
         <Beside
@@ -396,10 +407,10 @@ export function usePictures({
     },
     field,
     switch:
-      offered || shut ? (
+      offered || shut || held ? (
         <Switch
           shown={rising ? "above" : shown}
-          gap={gap || shut}
+          gap={gap || shut || held}
           three={three}
           loading={loading}
           line={shut ? refused : line}

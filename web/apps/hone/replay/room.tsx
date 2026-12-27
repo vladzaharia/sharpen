@@ -379,10 +379,12 @@ export function Room({
   desk,
   heading,
   unmarked,
+  recorded,
 }: {
   desk: Desk;
   heading?: Heading;
   unmarked?: () => void;
+  recorded?: boolean;
 }) {
   const { state, net, log, session, bookmark, own, index, studying } = desk;
   const asked = useAsked(desk);
@@ -406,6 +408,7 @@ export function Room({
   const [who, choose] = useState<Chosen>();
   const pictures = usePictures({
     id: heading ? desk.id : "",
+    recorded,
     now,
     playing: state.playing,
     wearing: who?.number ?? desk.selected,
@@ -1087,8 +1090,14 @@ export function Room({
               close={shut}
             />
           )}
-          <Keys desk={desk} open={open} set={set} trails={trails} />
-          {people && (
+          <Keys
+            desk={desk}
+            open={open}
+            set={set}
+            trails={trails}
+            held={pictures.held}
+          />
+          {(people || pictures.held) && (
             <div className="hone-ice-row">
               <OnTheIce
                 six={ice.six}
@@ -1098,14 +1107,16 @@ export function Room({
                 press={tap}
               />
               <div className="hone-ice-row__line">
-                <WhoKey
-                  chosen={who}
-                  nameOf={nameOf}
-                  out={ice.out}
-                  me={me}
-                  open={open === "follow"}
-                  press={() => set(open === "follow" ? undefined : "follow")}
-                />
+                {people && (
+                  <WhoKey
+                    chosen={who}
+                    nameOf={nameOf}
+                    out={ice.out}
+                    me={me}
+                    open={open === "follow"}
+                    press={() => set(open === "follow" ? undefined : "follow")}
+                  />
+                )}
                 {shiftsKey && (
                   <ShiftsKey name={shiftsName} on={!!reel} press={turnShifts} />
                 )}

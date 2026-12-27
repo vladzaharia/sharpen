@@ -418,7 +418,12 @@ export async function serveReplay(route, data, log, drawn, record) {
     return route.fulfill({
       headers:
         session || id === gameId
-          ? { ...headers, "X-Replay-Highlights": "1", "X-Replay-Puck": "1" }
+          ? {
+              ...headers,
+              "X-Replay-Highlights": "1",
+              "X-Replay-Puck": "1",
+              ...(record && { "X-Replay-Record": "1" }),
+            }
           : headers,
       json: index,
     });

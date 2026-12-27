@@ -1238,9 +1238,11 @@ async function gated(t, traffic, { staff, tier }) {
   assert.deepEqual(traffic.replays, []);
 }
 
-/** @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
+/** HONE_ONLY=<name of a scene's function> runs that one alone.
+ * @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
 async function check(size, options, run) {
   assert.ok(size);
+  if (process.env.HONE_ONLY && run.name !== process.env.HONE_ONLY) return;
   const name = `Hone ${size[0]} ${options.staff ? "Rally" : "Stride"} ${run.name}`;
   if (await parts.run(name, () => scene(size, options, run)))
     console.log(name, "ok");
@@ -1353,6 +1355,46 @@ async function replayControls(t) {
     before,
   );
   await pause.click();
+}
+
+/** The keys of a record stand in their places while it is read, and nothing moves when it is here.
+ * @param {Harness} t */
+async function recordRoom(t) {
+  const { page } = t;
+  let bring = () => {};
+  const held = new Promise((resolve) => {
+    bring = () => resolve(undefined);
+  });
+  await page.route(
+    (url) => url.searchParams.get("record") === "head",
+    async (route) => {
+      await held;
+      await route.fallback();
+    },
+  );
+  await openFilm(t);
+  const above = page.getByRole("button", { name: "From above", exact: true });
+  await above.waitFor();
+  assert.ok(await above.isDisabled(), "from above waits for the record");
+  const six = page.getByRole("group", { name: "On the ice", exact: true });
+  assert.equal(await six.locator("button:disabled").count(), 6);
+  const places = () =>
+    page.evaluate(() =>
+      [
+        ".hone-keys__again",
+        "[data-trails]",
+        "[data-settings]",
+        ".hone-room__modes",
+      ]
+        .map((name) => document.querySelector(name)?.getBoundingClientRect())
+        .map((box) => box && [box.x, box.y].map(Math.round)),
+    );
+  const before = await places();
+  assert.ok(before.every(Boolean), "every key is there from the start");
+  bring();
+  await page.getByRole("button", { name: /^Follow, / }).waitFor();
+  assert.ok(await above.isEnabled());
+  assert.deepEqual(await places(), before);
 }
 
 /** A film with a record: names, the trails, a sweater, the shifts, mine and a
@@ -2664,6 +2706,7 @@ async function runChecks() {
       { tier: "plus", drawn: true, record: true },
       recordPlayer,
     );
+    await check(size, { tier: "plus", drawn: true, record: true }, recordRoom);
     for (const [run, extra] of [
       [checkPictureDrag, {}],
       [checkLostSignal, {}],
