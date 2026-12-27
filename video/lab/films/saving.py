@@ -96,7 +96,8 @@ def _no_room(folder: Folder, quote: Quote) -> str | None:
     return f"needs {need // GIB + 1} GB free on this Mac" if shutil.disk_usage(folder.root).free < need else None
 
 
-def save(lab: Lab, folder: Folder, allowed: Allowed, games: list[Game], barn, say, ask) -> None:
+def save(lab: Lab, folder: Folder, allowed: Allowed, games: list[Game], barn, say, ask, spend: int) -> None:
+    """`spend` is the most the quoted minutes may be. `ask` is only for paying a second time."""
     agreed = []
     left = 0
     for game in games:
@@ -127,8 +128,8 @@ def save(lab: Lab, folder: Folder, allowed: Allowed, games: list[Game], barn, sa
     if total > left:
         raise Stopped(f"{total} min are needed and {left} are left. Nothing was taken.")
     say(f"{total:4} min in all. {left} min are left now, {left - total} after.")
-    if ask("Type yes to save: ").strip() != "yes":
-        raise Stopped("Nothing was taken.")
+    if total > spend:
+        raise Stopped(f"{total} min are needed and {spend} may be spent. Nothing was taken.")
     charged = 0
     for game, minutes in agreed:
         charged += _save_one(lab, folder, allowed, game, minutes, barn, charged)

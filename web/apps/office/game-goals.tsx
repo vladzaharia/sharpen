@@ -37,7 +37,7 @@ export function GameGoals({ data, now }: { data: OpenGame; now: number }) {
                   {time?.replace(/^0(?=\d:)/, "")}
                 </span>
                 {ours ? (
-                  <Plate number={ours.numeral ?? ""} size={36} />
+                  <Plate number={ours.numeral} name={ours.scorer} size={36} />
                 ) : (
                   <Crest team={them} size={36} decorative />
                 )}

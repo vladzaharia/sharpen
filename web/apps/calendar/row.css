@@ -159,9 +159,16 @@
     .calendar-action .button[data-reply]:hover {
       background: var(--selected-hover);
     }
-    .calendar-link > :is(a, button):hover strong {
-      color: var(--accent);
+    .calendar-row:has(> .calendar-body > .calendar-link > :hover) {
+      box-shadow: inset 0 0 0 100vmax var(--wash);
     }
+  }
+  /* The row answers as one: its link has no box of its own to show. */
+  .calendar-row:has(> .calendar-body > .calendar-link > :active) {
+    box-shadow: inset 0 0 0 100vmax var(--wash-press);
+  }
+  .calendar-link > :is(a, button):is(:hover, :active) {
+    box-shadow: none;
   }
   /* A short list beside a page: the whole row opens what it names. */
   .calendar-list--press > .calendar-row {

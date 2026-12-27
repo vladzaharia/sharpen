@@ -2700,7 +2700,10 @@ try {
       });
       await selectPlayers.focus();
       await page.keyboard.press("Space");
-      for (const action of ["Confirm", "Different people", "Hide"])
+      // A list with less than 640 pixels keeps its bar on one line.
+      for (const action of device === "desktop"
+        ? ["Accept", "Different people", "Hide"]
+        : ["Accept", "Hide", "More actions"])
         await page.getByRole("button", { name: action, exact: true }).waitFor();
       await page.getByRole("button", { name: "Clear selection" }).click();
       const playerSearch = page.getByRole("searchbox", {
@@ -2739,7 +2742,7 @@ try {
       assert.equal(await playerRows.count(), playersFixture.players.length);
       await page.getByRole("button", { name: "Review", exact: true }).click();
       // A task is a sheet where the list takes the width, and stands at the side of a desktop.
-      const acceptDialog = task("Confirm 2 matches?");
+      const acceptDialog = task("Accept 2 matches?");
       await acceptDialog.getByText("All teams", { exact: true }).waitFor();
       const matches = acceptDialog.getByRole("list", { name: "Matches" });
       // Team and evidence stand on one line under each name.
@@ -2754,7 +2757,7 @@ try {
       await screenshot("players-confirm");
       const confirmed = await written(() =>
         acceptDialog
-          .getByRole("button", { name: "Confirm 2", exact: true })
+          .getByRole("button", { name: "Accept 2", exact: true })
           .click(),
       );
       assert.equal(confirmed.action, "player-confirm-strong");
@@ -4782,7 +4785,9 @@ try {
           { times: 1 },
         );
         await page.goto(`${origin}/games?guild=${guildId}`);
-        const scheduled = page.locator(".office-games__list tbody tr");
+        const scheduled = page.locator(
+          ".office-games__list tbody tr[data-row]",
+        );
         await scheduled.waitFor();
         const search = page.getByRole("searchbox", { name: "Find a game" });
         await search.fill("Fog");

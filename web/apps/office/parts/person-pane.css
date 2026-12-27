@@ -53,11 +53,14 @@
 }
 
 @layer screens {
-  .office-person-pane .office-letter {
+  /* Each fact is as wide as its words. What does not fit goes to the next line. */
+  .office-person-pane .office-person-pane__card > dl {
     display: flex;
-    flex-direction: column;
-    align-items: end;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+  }
+  .office-person-pane__card > dl > div {
+    max-inline-size: 100%;
   }
   .office-person-pane .office-becomes {
     margin: 0;

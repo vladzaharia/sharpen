@@ -15,11 +15,6 @@
   .office-games__do > button {
     white-space: nowrap;
   }
-  .office-games__change {
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
   .office-games__list:focus {
     outline: none;
   }
@@ -54,6 +49,7 @@
     min-inline-size: 0;
     overflow-x: auto;
     /* Room for the focus ring inside the part that scrolls. */
+    --run-pad: 4px;
     margin: -4px;
     padding: 4px;
     border: 0;
@@ -144,7 +140,7 @@
     inline-size: 96px;
   }
   .office-games__table[data-teams] thead th:nth-child(3) {
-    inline-size: 26%;
+    inline-size: 20%;
   }
   .office-games__table[data-played] thead th:last-child {
     inline-size: 118px;
@@ -156,16 +152,19 @@
     gap: 10px;
     min-inline-size: 0;
   }
-  .office-games__team > span,
-  .office-games__who > span {
-    min-inline-size: 0;
-    /* Not "anywhere": that lets the column shrink until words break. */
-    overflow-wrap: break-word;
+  .office-games__who {
+    line-height: 1.2;
+    white-space: normal;
   }
-  .office-games__who a {
-    color: inherit;
-    font-weight: 700;
-    text-decoration: none;
+  .office-games__who > span {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .office-games__team > span {
+    overflow: hidden;
+    min-inline-size: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .office-games__cone {
     flex: none;
@@ -173,17 +172,24 @@
     block-size: 24px;
     color: var(--muted);
   }
-  /* The room a row without a state has above and below. */
-  .office-games__who {
-    padding-block: 6px;
-    white-space: normal;
-    text-wrap: balance;
-  }
-  /* The link's touch height must not push the state away from the name. */
   .office-games .office-games__who a {
     position: relative;
     min-block-size: 0;
+    color: inherit;
+    font-weight: 700;
+    text-decoration: none;
   }
+  /* The game's own side has the whole of a long name. */
+  .office-games__name > span:first-child,
+  .office-games__place > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: break-word;
+  }
+  /* The link's touch height must not push the state away from the name. */
   .office-games .office-games__who a::after {
     position: absolute;
     inset-inline: 0;
@@ -191,32 +197,39 @@
     block-size: max(44px, 100%);
     content: "";
   }
-  /* Under the name: it grows down only, or it would lie over the name's own corner. */
-  .office-games .office-games__who a.office-games__change::after {
-    inset-block-start: 0;
-    block-size: calc(100% + 8px);
-  }
-  /* The state goes under the name, flush with it, unless the column has room
-     for it beside the name. Every row does the same. */
+  /* The state comes first and in full. What does not fit after it is cut. */
   .office-games__who small {
     display: block;
+    overflow-x: clip;
     color: var(--muted);
     font-size: var(--t-small);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .office-games__road:not(:last-child)::after {
-    content: ", ";
+  .office-games__who small > b {
+    margin-inline-end: 8px;
   }
-  .office-games__who small > b + b::before {
+  .office-games__who small > b + b {
+    margin-inline-start: -8px;
+  }
+  /* The comma belongs to what follows it, so no line ends with one. */
+  .office-games__who small > b + b::before,
+  .office-games__who
+    small
+    > :is(.office-games__road, .office-games__club)
+    + span::before {
     color: var(--muted);
     content: ", ";
     font-weight: 500;
   }
-  .office-games__who small > b {
-    white-space: nowrap;
-  }
-  /* In the line, or the comma after it could begin the next one. */
   .office-games .office-games__who a.office-games__change {
-    display: inline;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* Under the name: it grows down only, or it would lie over the name's own corner. */
+  .office-games .office-games__who a.office-games__change::after {
+    inset-block-start: 0;
+    block-size: calc(100% + 8px);
   }
   .office-games__who small > b,
   .office-games__score b {
@@ -231,6 +244,7 @@
   .office-games__score {
     font-weight: 700;
     white-space: nowrap;
+    overflow-wrap: normal;
   }
   .office-games__off
     :is(.office-day-cell > span, .office-games__team > span, a) {
@@ -255,33 +269,32 @@
   }
   .office-games__place {
     color: var(--muted);
-    overflow-wrap: anywhere;
-  }
-  /* With the rink in its own column the opponent still gets a name's width. */
-  @container office-games (inline-size > 53.75em) {
-    .office-games__who {
-      min-inline-size: 9.5rem;
-    }
+    line-height: 1.2;
+    white-space: normal;
   }
 
-  /* The state stands beside the name where both fit on one line, and under it
-     where they do not. */
-  @container office-games (inline-size >= 64em) {
-    .office-games__table[data-teams] thead th:nth-child(3) {
-      inline-size: 20%;
-    }
-    .office-games__table[data-teams] thead th:nth-child(4),
-    .office-games__table:not([data-teams]) thead th:nth-child(3) {
-      inline-size: 16rem;
-    }
+  /* One line: the state stands beside the name, which gives way to it. */
+  @container office-games (inline-size > 53.75em) {
     .office-games__who > span {
       display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      column-gap: 6px;
+      align-items: center;
+      column-gap: 8px;
     }
-    .office-games__who a {
+    .office-games__name {
       min-inline-size: 0;
+    }
+    .office-games__who small {
+      flex: none;
+      max-inline-size: 60%;
+    }
+    .office-games__who small:empty {
+      display: none;
+    }
+  }
+  @container office-games (inline-size >= 64em) {
+    .office-games__table[data-teams] thead th:nth-child(4),
+    .office-games__table:not([data-teams]) thead th:nth-child(3) {
+      inline-size: 32%;
     }
   }
 
@@ -295,6 +308,14 @@
     .office-games__table[data-teams]
       :is(.office-games__club, .office-games__rink) {
       display: inline;
+    }
+    .office-games__name {
+      display: block;
+    }
+    .office-games__name > span:first-child {
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+      overflow-wrap: anywhere;
     }
   }
   @container office-games (inline-size <= 43.75em) {
@@ -310,31 +331,6 @@
     .office-games__table:not([data-teams]) .office-games__rink {
       display: inline;
     }
-    .office-games__who small > b + b::before {
-      content: none;
-    }
-    .office-games__who small > :not(:last-child)::after {
-      color: var(--muted);
-      font-weight: 500;
-      content: ", ";
-    }
-    /* The state's words stay together. The line may still end after its comma. */
-    .office-games__who small > b::after {
-      white-space: normal;
-    }
-    /* The line breaks between two facts, not inside "Ice Owls" or "Rink 2". */
-    .office-games__table
-      .office-games__who
-      small
-      > :is(.office-games__club, .office-games__rink) {
-      display: inline-block;
-    }
-    .office-games__table
-      .office-games__who
-      small
-      > .office-games__club:not(:last-child)::after {
-      content: ",\00a0";
-    }
     .office-games__table thead th:first-child {
       inline-size: 96px;
     }
@@ -344,8 +340,24 @@
     .office-games__table[data-played] thead th:last-child {
       inline-size: 108px;
     }
+    /* The game takes what the others leave, and a long name stays inside it. */
+    .office-games__table[data-teams] tr[data-row] > :nth-child(4),
+    .office-games__table:not([data-teams]) tr[data-row] > :nth-child(3) {
+      inline-size: 100%;
+      max-inline-size: 0;
+    }
   }
   @container office-games (inline-size <= 27.5em) {
+    /* A phone has the height for a long name. */
+    .office-games__table tbody tr[data-row] > td {
+      block-size: 60px;
+      padding-block: 2px;
+    }
+    .office-games__name > span:first-child {
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow-wrap: break-word;
+    }
     /* A result needs the room more. The open game has the time. */
     .office-games__table[data-played] :is(th, td):nth-child(2) {
       display: none;
@@ -355,13 +367,34 @@
       display: none;
     }
     .office-games__table thead th:first-child {
-      inline-size: 5.25rem;
+      inline-size: 5.5rem;
     }
     .office-games__table[data-played] thead th:last-child {
       inline-size: min(6.75rem, 40%);
     }
     .office-games__score {
       white-space: normal;
+    }
+  }
+  /* With large text the day, the time and the result are one line, the game the next. */
+  @container office-games (inline-size <= 20em) {
+    .office-games__table tbody tr[data-row] {
+      column-gap: 12px;
+    }
+    .office-games__table tbody tr[data-row] > td {
+      block-size: auto;
+    }
+    .office-games__table[data-teams] tr[data-row] > :nth-child(4),
+    .office-games__table:not([data-teams]) tr[data-row] > :nth-child(3) {
+      flex: 1 0 100%;
+      max-inline-size: none;
+      order: 2;
+    }
+    .office-games__table[data-played] tbody td:last-child {
+      margin-inline-start: auto;
+    }
+    .office-games__who {
+      flex: 1;
     }
   }
 

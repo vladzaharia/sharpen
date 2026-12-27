@@ -1,4 +1,4 @@
-import { CircleAlert, Plus, Upload } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { ListRow, Plate, Refusal, RowList } from "../../../packages/ui/src";
 import { JERSEY_SIDES, type JerseyHint } from "../../../src/core/jerseys";
@@ -300,6 +300,7 @@ export function FilmEditor({
           <input
             autoComplete="off"
             pattern="\d{1,3}(:[0-5]\d)?"
+            data-invalid="Use minutes and seconds, like 5:18."
             required
             defaultValue={Number.isFinite(r[key]) ? filmClock(r[key]) : ""}
             onChange={(e) => patch({ [key]: filmSeconds(e.target.value) })}

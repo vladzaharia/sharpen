@@ -386,16 +386,17 @@ function Holders({
           )}`;
           const row = (
             <>
-              {r.player_number ? (
-                <Plate
-                  number={r.player_number}
-                  letter={r.letter}
-                  size={28}
-                  label={wornWords(r.player_number, r.letter)}
-                />
-              ) : (
-                <i className="grind-rings-page__bare" aria-hidden="true" />
-              )}
+              <Plate
+                number={r.player_number}
+                name={r.player_name ?? r.name}
+                letter={r.letter}
+                size={28}
+                label={
+                  r.player_number
+                    ? wornWords(r.player_number, r.letter)
+                    : undefined
+                }
+              />
               <strong>{r.player_name ?? r.name}</strong>
               <span>
                 {gameDay(r.at, now, zone)}, {clock(r.at, zone)}

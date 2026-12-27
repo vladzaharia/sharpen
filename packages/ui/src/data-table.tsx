@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import {
+  Fragment,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -44,8 +45,11 @@ export type DataRow = {
   cells: readonly ReactNode[];
   current?: boolean;
   className?: string;
-  /** Cannot be ticked. */
+  /** Cannot be ticked: it has no box. */
   fixed?: boolean;
+  /** What a stretch of rows shares, such as a month. A heading says it once,
+   * over the first of them. */
+  group?: string;
 };
 
 function Tick({
@@ -119,6 +123,7 @@ export function DataTable({
   none = "None yet.",
   size = 100,
   stackEarly = false,
+  fold = false,
   found = "",
 }: {
   label: string;
@@ -136,6 +141,9 @@ export function DataTable({
   size?: number;
   /** Stack below tablet width, for tables with many columns and none left out. */
   stackEarly?: boolean;
+  /** With large text on a phone a row is what it says, without a head and
+   * without the names of its columns. For rows that need none to be read. */
+  fold?: boolean;
   /** What the rows were searched by. Another search starts at the first page. */
   found?: string;
 }) {
@@ -170,6 +178,7 @@ export function DataTable({
   const onPage = free.filter((id) => ticked.has(id)).length;
   const stop = at !== undefined && ids.includes(at) ? at : ids[0];
   const walks = !!(onOpen || onSelect);
+  const width = columns.length + (onSelect ? 1 : 0);
 
   function tick(id: RowId, on: boolean, extend: boolean) {
     if (!free.includes(id)) return;
@@ -197,7 +206,9 @@ export function DataTable({
           ),
         );
       setAt(other);
-      (body.current?.rows[next] as HTMLElement | undefined)?.focus();
+      body.current
+        ?.querySelectorAll<HTMLElement>(":scope > tr[data-row]")
+        [next]?.focus();
     } else if (event.key === "Enter" && onOpen) {
       event.preventDefault();
       onOpen(id);
@@ -227,6 +238,7 @@ export function DataTable({
       // A table whose rows do nothing is one stop, so keys can scroll to it.
       tabIndex={walks ? undefined : 0}
       data-early={stackEarly || undefined}
+      data-fold={fold || undefined}
       data-walks={walks || undefined}
     >
       <table aria-label={label}>
@@ -282,58 +294,70 @@ export function DataTable({
         </thead>
         <tbody ref={body}>
           {page.map((row, index) => (
-            <tr
-              key={row.id}
-              className={row.className}
-              tabIndex={walks ? (row.id === stop ? 0 : -1) : undefined}
-              data-ticked={ticked.has(row.id) || undefined}
-              data-wear={wearOf(row.id)}
-              aria-current={row.current || undefined}
-              onFocus={walks ? () => setAt(row.id) : undefined}
-              onKeyDown={walks ? (event) => keys(event, index) : undefined}
-              onClick={
-                onOpen
-                  ? (event) => {
-                      const target = event.target as Element;
-                      // A row's menu stands outside it and still sends its presses here.
-                      if (
-                        event.currentTarget.contains(target) &&
-                        !target.closest("a, button, input, label, select")
-                      )
-                        onOpen(row.id);
-                    }
-                  : undefined
-              }
-            >
-              {onSelect && (
-                <td className="ui-data-table__ticks">
-                  <Tick
-                    label={`Select ${row.name ?? row.id}`}
-                    checked={ticked.has(row.id)}
-                    tabbed={false}
-                    disabled={row.fixed}
-                    onClick={(event) =>
-                      tick(row.id, !ticked.has(row.id), event.shiftKey)
-                    }
-                  />
-                </td>
-              )}
-              {columns.map((column, i) =>
-                i === 0 ? (
-                  <th key={column.key} scope="row" className={align(column)}>
-                    {row.cells[i]}
+            <Fragment key={row.id}>
+              {row.group && row.group !== page[index - 1]?.group && (
+                <tr className="ui-data-table__group">
+                  <th scope="colgroup" colSpan={width}>
+                    {row.group}
                   </th>
-                ) : (
-                  <td
-                    key={column.key}
-                    className={align(column)}
-                    data-label={column.label === "Actions" ? "" : column.label}
-                  >
-                    {row.cells[i]}
-                  </td>
-                ),
+                </tr>
               )}
-            </tr>
+              <tr
+                data-row=""
+                className={row.className}
+                tabIndex={walks ? (row.id === stop ? 0 : -1) : undefined}
+                data-ticked={ticked.has(row.id) || undefined}
+                data-wear={wearOf(row.id)}
+                aria-current={row.current || undefined}
+                onFocus={walks ? () => setAt(row.id) : undefined}
+                onKeyDown={walks ? (event) => keys(event, index) : undefined}
+                onClick={
+                  onOpen
+                    ? (event) => {
+                        const target = event.target as Element;
+                        // A row's menu stands outside it and still sends its presses here.
+                        if (
+                          event.currentTarget.contains(target) &&
+                          !target.closest("a, button, input, label, select")
+                        )
+                          onOpen(row.id);
+                      }
+                    : undefined
+                }
+              >
+                {onSelect && (
+                  <td className="ui-data-table__ticks">
+                    {!row.fixed && (
+                      <Tick
+                        label={`Select ${row.name ?? row.id}`}
+                        checked={ticked.has(row.id)}
+                        tabbed={false}
+                        onClick={(event) =>
+                          tick(row.id, !ticked.has(row.id), event.shiftKey)
+                        }
+                      />
+                    )}
+                  </td>
+                )}
+                {columns.map((column, i) =>
+                  i === 0 ? (
+                    <th key={column.key} scope="row" className={align(column)}>
+                      {row.cells[i]}
+                    </th>
+                  ) : (
+                    <td
+                      key={column.key}
+                      className={align(column)}
+                      data-label={
+                        column.label === "Actions" ? "" : column.label
+                      }
+                    >
+                      {row.cells[i]}
+                    </td>
+                  ),
+                )}
+              </tr>
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -359,11 +383,13 @@ export function DataTable({
       )}
       {onSelect && ticked.size > 0 && (
         <div className="ui-data-table__bulk">
-          <b role="status">{ticked.size} selected</b>
-          {bulk}
-          <IconButton label="Clear selection" onClick={() => onSelect([])}>
-            <X aria-hidden size={20} />
-          </IconButton>
+          <div>
+            <b role="status">{ticked.size} selected</b>
+            {bulk}
+            <IconButton label="Clear selection" onClick={() => onSelect([])}>
+              <X aria-hidden size={20} />
+            </IconButton>
+          </div>
         </div>
       )}
     </section>
