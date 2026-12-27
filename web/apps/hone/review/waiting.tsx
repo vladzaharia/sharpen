@@ -133,3 +133,30 @@ export function FindingsUnread({
     </div>
   );
 }
+
+/** A link to a clip that is no longer there. */
+export function ClipGone({
+  act,
+  onBack,
+}: {
+  act: { label: string; go: () => void };
+  onBack: () => void;
+}) {
+  return (
+    <div className="hone-frame">
+      <Back onBack={onBack} />
+      <Band head={CLIPS} paint="plus">
+        <Rink />
+        <Poster lines={["Clip", "unavailable"]} cap={0.16} />
+        <Button
+          variant="primary"
+          size="big"
+          className="hone-frame__act"
+          onClick={act.go}
+        >
+          {act.label}
+        </Button>
+      </Band>
+    </div>
+  );
+}
