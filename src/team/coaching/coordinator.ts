@@ -75,6 +75,8 @@ type Lease = { until: number; recording: boolean; blocks?: string[] };
 type Waiting = { recording: boolean; seen: number };
 /** The one body job of the installation. It takes a place only while no review needs it. */
 type Body = { token: string; until: number };
+/** The one run that saves film. It takes a place and the sign-in, and only while no review needs them. */
+type Save = Body;
 /** Within a runner's wait for its answer. */
 const yieldWait = 8000;
 const untilExpiry = 181 * 86400000;
@@ -102,13 +104,64 @@ export class HoneCoordinator extends DurableObject<Env> {
     const body = this.ctx.storage.kv.get<Body>("body");
     return body && body.until > Date.now() ? body : undefined;
   }
+  private save() {
+    const save = this.ctx.storage.kv.get<Save>("save");
+    return save && save.until > Date.now() ? save : undefined;
+  }
+  /** Only when no body job works, no review waits and none records. */
+  enterSave(token: string, until: number) {
+    const now = Date.now();
+    // Six hours, and a minute for the difference between two clocks.
+    if (
+      !Number.isSafeInteger(until) ||
+      until <= now ||
+      until > now + 6 * 3600000 + 60000
+    )
+      return false;
+    const { kv } = this.ctx.storage;
+    const save = this.save();
+    if (save) return save.token === token;
+    const leases = Object.values(this.leases());
+    if (
+      this.body() ||
+      leases.length >= processorSlots ||
+      leases.some((l) => l.recording) ||
+      Object.values(kv.get<Record<string, Waiting>>("waiting") ?? {}).some(
+        (w) => w.seen > now - 120000,
+      )
+    )
+      return false;
+    // As long as its container may outlive it.
+    kv.put<Save>("save", { token, until: until + 1200000 });
+    return true;
+  }
+  leaveSave(token: string) {
+    const { kv } = this.ctx.storage;
+    if (kv.get<Save>("save")?.token === token) kv.delete("save");
+  }
+  /** The half hour it has paid for is stored first. The review asks again meanwhile. */
+  private async askSave({ token }: Save) {
+    const runners = this.env.HONE_RUNNERS;
+    try {
+      await within(
+        Promise.resolve(runners.get(runners.idFromString(token)).yieldSave()),
+        AbortSignal.timeout(yieldWait),
+      );
+    } catch {
+      // The next question asks it again.
+    }
+    return false;
+  }
   /** A review that has its place still waits while the body job in it ends. */
   enter(
     token: string,
     recording: boolean,
     deadline: number,
   ): boolean | Promise<boolean> {
-    if (!this.place(token, recording, deadline)) return false;
+    if (!this.place(token, recording, deadline)) {
+      const save = this.save();
+      return save ? this.askSave(save) : false;
+    }
     const body = this.body();
     return body && Object.keys(this.leases()).length >= processorSlots
       ? this.evict(body)
@@ -149,6 +202,7 @@ export class HoneCoordinator extends DurableObject<Env> {
     const body = this.body();
     if (body) return body.token === token;
     if (
+      this.save() ||
       Object.keys(this.leases()).length >= processorSlots ||
       Object.values(kv.get<Record<string, Waiting>>("waiting") ?? {}).some(
         (w) => w.seen > now - 120000,
@@ -180,9 +234,10 @@ export class HoneCoordinator extends DurableObject<Env> {
     const waiting = Object.entries(
       kv.get<Record<string, Waiting>>("waiting") ?? {},
     ).filter(([, w]) => w.seen > now - 120000);
+    const save = this.save();
     const blocked = (r: boolean) =>
-      Object.keys(leases).length >= processorSlots ||
-      (r && Object.values(leases).some((l) => l.recording));
+      Object.keys(leases).length + (save ? 1 : 0) >= processorSlots ||
+      (r && (!!save || Object.values(leases).some((l) => l.recording)));
     // Oldest first, but nobody waits behind a job that could not start itself.
     const place = waiting.findIndex(([key]) => key === token);
     const before = place < 0 ? waiting : waiting.slice(0, place);

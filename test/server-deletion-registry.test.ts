@@ -61,6 +61,8 @@ const PLACES: Record<string, Record<string, string>> = {
   // Known by the job's name; stopped, and released by the coordinator.
   HoneRunner: {},
   HoneCoordinator: {},
+  // Known by sheet and start: film of public games, and no server.
+  HoneSaver: {},
 };
 const SERVER_ID =
   /^(?:guild|server|owner_guild|source_guild|target_guild)_?id$/i;
@@ -98,6 +100,7 @@ it("names every table that holds a server's id", async () => {
     AskLedger: env.ASK_LEDGERS.getByName("registry"),
     HoneRunner: env.HONE_RUNNERS.getByName("registry"),
     HoneCoordinator: env.HONE_COORDINATOR.getByName("registry"),
+    HoneSaver: env.HONE_SAVER.getByName("registry"),
   };
   for (const [name, stub] of Object.entries(stubs))
     expect(await placesOf(stub), name).toEqual(

@@ -78,6 +78,7 @@ import {
   validEvidenceList,
   validVersions,
 } from "./run-evidence";
+import { type SaveJob, SaveWork } from "./save-work";
 import { checkedScreening } from "./screening";
 import { maySignIn } from "./sign-in-hold";
 import {
@@ -392,6 +393,14 @@ export class HoneRunner extends DurableObject<Env> {
   }
   stopBody(): Promise<void> {
     return this.bodies.stop();
+  }
+  /** Listed film is saved in an object of its own as well. */
+  private saving = new SaveWork(() => ({ ctx: this.ctx, env: this.env }));
+  startSave(job: SaveJob): Promise<boolean> {
+    return this.saving.start(job);
+  }
+  yieldSave(): void {
+    this.saving.yield();
   }
   async start(ticket: Ticket): Promise<void> {
     const { storage } = this.ctx;
@@ -1521,6 +1530,7 @@ export class HoneRunner extends DurableObject<Env> {
   }
   async alarm(): Promise<void> {
     if (await this.bodies.alarm()) return;
+    if (await this.saving.alarm()) return;
     this.dropTally(true);
     const run = this.ctx.storage.kv.get<Run>("run");
     // A closed job has nothing left but the second clearing. A step that was
