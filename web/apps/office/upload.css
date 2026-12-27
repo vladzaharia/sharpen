@@ -15,13 +15,19 @@
     min-inline-size: 0;
   }
   .office-upload__file {
-    display: grid;
-    justify-items: start;
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    /* The name of the field has a line, and the file has its button beside it. */
     & > span {
+      flex-basis: 100%;
       font-weight: 650;
     }
     & > b {
+      flex: 1;
+      min-inline-size: 0;
       overflow-wrap: anywhere;
       font-weight: 400;
     }

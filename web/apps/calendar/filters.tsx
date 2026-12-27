@@ -31,7 +31,7 @@ import {
   visibleRinks,
 } from "./selection";
 import { Cone, GoalNet, Puck, Stick } from "./signs";
-import { Staff, StaffSwitch } from "./staff-switch";
+import { Staff } from "./staff-switch";
 import { countWords } from "./words";
 
 export { filterCount } from "./kinds";
@@ -62,6 +62,11 @@ const MODES: Record<CalendarMode, string> = {
   mine: "My plans",
   asks: "No reply",
 };
+
+const WHOSE: SlabOption<CalendarMode>[] = [
+  { value: "mine", label: MODES.mine },
+  { value: "all", label: MODES.all },
+];
 
 /** What is set, in words: the list first, then what narrows it. */
 export function filterWords(
@@ -184,11 +189,16 @@ export function CalendarFilter({
       <div className="calendar-schedule__filter" data-landing="" tabIndex={-1}>
         {!finder &&
           (staff ? (
-            <StaffSwitch
-              inFilter={{ ice: ice.types.length > 0 }}
-              filters={filters}
-              apply={update}
-            />
+            // The page's own switch has the rest of what staff look at.
+            ice.types.length > 0 &&
+            held.mode !== "asks" && (
+              <Slab
+                label="Whose"
+                options={WHOSE}
+                value={filters.mode}
+                onChange={(mode) => update({ ...filters, mode })}
+              />
+            )
           ) : (
             <Chips
               label="Reply"

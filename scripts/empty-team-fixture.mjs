@@ -241,6 +241,7 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
       games,
       calledOff: [],
       canPlanTrips: false,
+      rules: false,
       teams: [mark],
     },
     "/api/gameday/home": {

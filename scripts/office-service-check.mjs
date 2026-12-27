@@ -163,7 +163,10 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     );
     await page.goBack();
     // Leaving a changed draft asks first.
-    await button("Discard changes", by("dialog", "Discard changes?")).tap();
+    await button(
+      /^Discard( changes)?$/,
+      by("dialog", "Discard changes?"),
+    ).tap();
     await edit.waitFor({ state: "hidden" });
     await detail.waitFor();
     const channel = await menu("Change channel");
@@ -238,7 +241,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     const discard = by("alertdialog", "Discard changes?").or(
       by("dialog", "Discard changes?"),
     );
-    await button("Cancel", discard).tap();
+    await button("Keep editing", discard).tap();
     await discard.waitFor({ state: "hidden" });
     // A line that cannot be read is listed, and nothing can be sent until it is fixed.
     await button("Fix line 2", importing).waitFor();

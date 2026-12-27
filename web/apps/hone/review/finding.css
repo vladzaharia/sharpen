@@ -422,7 +422,7 @@
   /* Beside the words the black runs down to the foot of the page. */
   @media (min-width: 68.75em) {
     .hone-finding {
-      min-block-size: 100dvh;
+      min-block-size: var(--screen, 100dvh);
       grid-template-rows: auto 1fr;
     }
     .hone-finding__tell {
@@ -437,7 +437,7 @@
     }
     /* The words lie on the field's own paint, from the long cut to the edge. */
     .hone-finding__wing {
-      min-block-size: 100dvh;
+      min-block-size: var(--screen, 100dvh);
       margin: var(--under) calc(var(--layer-end) * -1) -40px
         calc(var(--layer-start) * -1);
       padding: calc(var(--under) * -1) var(--layer-end) 28px var(--layer-start);

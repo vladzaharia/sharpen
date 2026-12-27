@@ -79,9 +79,14 @@
     padding: 0 var(--pad-r) 0 var(--pad);
   }
   .calendar-schedule__head-days {
+    /* What stands beside the name: the signs, "Today" and "Add" in words. */
+    --beside: calc(var(--signs) * 52px + 48px);
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+  .calendar-schedule__head-days[data-act] {
+    --beside: calc(var(--signs) * 52px + 150px);
   }
   .calendar-schedule__head-name {
     display: inline-flex;
@@ -96,8 +101,16 @@
     color: inherit;
     text-align: start;
     cursor: pointer;
-    /* One size for every name that may stand here, so turning never shrinks it. */
-    font: 850 min(var(--t-title), 7cqi) / 1.02 var(--heading);
+    /* One size for every name that may stand here, so turning never shrinks it,
+       and one that ends before the signs. A letter is 0.4 of it wide. */
+    font:
+      850
+      min(
+        var(--t-title),
+        (100cqi - var(--beside) - var(--open, 32px)) /
+        (var(--letters) * 0.4)
+      )
+      / 1.02 var(--heading);
     font-stretch: 74%;
     letter-spacing: -0.01em;
     white-space: nowrap;
@@ -117,16 +130,38 @@
     display: none;
   }
   /* The days keep the row: the way back to today is a sign, and its word is
-     for a screen reader. */
-  @container calendar-head (inline-size < 30rem) {
+     for a screen reader. On another week it has the place of the month, which
+     then opens from the name. */
+  @container calendar-head (inline-size < 36rem) {
+    .calendar-schedule__head-days {
+      --beside: calc(var(--signs) * 52px);
+    }
+    .calendar-schedule__head-days[data-act] {
+      --beside: calc(var(--signs) * 52px + 102px);
+    }
     .calendar-schedule__head-days > .calendar-schedule__today {
       inline-size: 44px;
       padding: 0;
     }
+    .calendar-schedule__head-days[data-week="away"]
+      > .calendar-schedule__head-month {
+      display: none;
+    }
     .calendar-schedule__today > svg {
       display: block;
     }
-    .calendar-schedule__today > span,
+    .calendar-schedule__today > span {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container calendar-head (inline-size < 30rem) {
+    .calendar-schedule__head-days[data-act] {
+      --beside: calc(var(--signs) * 52px + 60px);
+    }
     .calendar-schedule__add-word {
       position: absolute;
       inline-size: 1px;
@@ -148,7 +183,11 @@
   /* Three choices, the hours and the filter in one row, on the narrowest too. */
   @container (inline-size < 26rem) {
     .calendar-schedule__head-days {
+      --beside: calc(var(--signs) * 48px);
       gap: 0;
+    }
+    .calendar-schedule__head-days[data-act] {
+      --beside: calc(var(--signs) * 48px + 56px);
     }
     .calendar-schedule__head-tools {
       flex-wrap: nowrap;
@@ -160,10 +199,13 @@
       letter-spacing: -0.01em;
     }
   }
-  /* The month has one size in both apps, whatever stands beside it. */
+  /* On the smallest phone the days take the room of their chevron. */
   @container calendar-head (inline-size < 22rem) {
-    .calendar-schedule__head-name {
-      font-size: var(--t-name);
+    .calendar-schedule__head-days {
+      --open: 6px;
+    }
+    .calendar-schedule__head-name > svg {
+      display: none;
     }
   }
   /* Too narrow for three words beside two tools: the switch has the row. */
@@ -184,7 +226,9 @@
   /* Large text on a phone: the switch has the row, the filter the next one. */
   @container calendar-head (inline-size < 14rem) {
     /* The days have a line of their own, and the ways to others the next. */
-    .calendar-schedule__head-days {
+    .calendar-schedule__head-days,
+    .calendar-schedule__head-days[data-act] {
+      --beside: 0px;
       flex-wrap: wrap;
       justify-content: flex-end;
     }
@@ -206,9 +250,6 @@
     @container (inline-size < 26rem) {
       .calendar-schedule__head-days {
         flex-wrap: nowrap;
-      }
-      .calendar-schedule__head-days > .calendar-schedule__head-name {
-        font-size: var(--t-name);
       }
     }
   }
@@ -256,6 +297,28 @@
     padding-block: 14px;
     margin-block: -14px;
   }
+  .calendar-schedule button.cal-place {
+    padding-inline: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .calendar-schedule button.cal-place:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  /* The day under a struck start makes the line taller: its sign stays whole below the slant. */
+  .calendar-schedule__days
+    .ui-strip[data-form="open"]:has(.calendar-day__struck)
+    .ui-strip__press {
+    padding-block-start: 14px;
+  }
 
   .calendar-schedule__notices {
     display: grid;
@@ -272,6 +335,38 @@
       .calendar-schedule__days .cal-foot:has(> [data-went] + *) {
         grid-template-columns: minmax(min(100%, 20.75rem), 1.2fr) minmax(0, 1fr);
       }
+    }
+  }
+  /* The ways are one row of whole words. They stand beside the button only where all of them
+     fit, else on a line of their own. */
+  @media (min-width: 68.75em) {
+    .calendar-schedule__days
+      .cal-foot:has(> .ui-actions-row:not(:only-child)):not(
+        :has(> [data-went])
+      ) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 16px;
+    }
+    .calendar-schedule__days
+      .cal-foot:has(> .ui-actions-row:not(:only-child)):not(:has(> [data-went]))
+      > * {
+      flex: 1.2 1 19rem;
+      min-inline-size: 0;
+    }
+    .calendar-schedule__days
+      .cal-foot:has(> .ui-actions-row:not(:only-child)):not(:has(> [data-went]))
+      > .ui-actions-row {
+      flex: 1 1 max-content;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
+    .calendar-schedule__days
+      .cal-foot:not(:has(> [data-went]))
+      > .ui-actions-row
+      > .ui-actions-row__item {
+      flex: 1 0 max-content;
     }
   }
   .calendar-schedule__notices:empty {
@@ -713,12 +808,24 @@
     white-space: nowrap;
     outline-offset: -4px;
   }
+  /* The ends of the months beside it have no tile. */
+  .calendar-schedule__month-day[data-outside]:not([data-plan]) {
+    background: none;
+    opacity: 0.72;
+  }
   .calendar-schedule__month-day[data-plan] {
     background: var(--block);
     color: var(--ink);
   }
   .calendar-schedule__month-day[aria-current]:not([data-plan]) {
     color: var(--accent);
+  }
+  .calendar-schedule__jump {
+    display: grid;
+    gap: 6px;
+  }
+  .calendar-schedule__jump > .calendar-schedule__month-turn {
+    justify-self: end;
   }
   .calendar-schedule__month-day::after {
     content: "";

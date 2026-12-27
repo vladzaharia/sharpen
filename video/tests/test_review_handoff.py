@@ -55,14 +55,14 @@ class Handoff(unittest.TestCase):
         v = self.v
         v.calls.clear()
         result = v.run_review()
-        v.assert_passes(SOL, TERRA)
+        v.assert_passes(TERRA, SOL)
         _, first, _, second = [x[2] for x in v.calls]
         self.assertEqual(first["text"], second["text"])
         primary = first["input"][0]["content"]
         verification = second["input"][0]["content"]
         self.assertEqual(primary[1:], verification[1:])
-        blind = primary[0]["text"]
-        hinted = verification[0]["text"]
+        hinted = primary[0]["text"]
+        blind = verification[0]["text"]
         self.assertNotIn("#0", blind)
         self.assertNotIn("private", hinted)
         self.assertTrue(hinted.startswith(blind))

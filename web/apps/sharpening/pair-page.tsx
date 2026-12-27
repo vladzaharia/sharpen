@@ -10,7 +10,7 @@ import {
   Shirt,
   UserCheck,
   UserMinus,
-  UserRound,
+  Users,
 } from "lucide-react";
 import { type Ref, useEffect, useState } from "react";
 import {
@@ -227,7 +227,7 @@ export function PairPage({
                 },
             {
               text: team?.name ?? profile.team_name,
-              icon: UserRound,
+              icon: Users,
               sign: team ? (
                 <Crest
                   team={clubCrest({

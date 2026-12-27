@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import {
+  CalendarClock,
   ImageUp,
   Keyboard,
-  RefreshCw,
   ScanLine,
   Search,
   X,
@@ -313,7 +313,7 @@ export function WalkInBody({
             By name
           </Action>
           <Action
-            sign={<RefreshCw aria-hidden />}
+            sign={<CalendarClock aria-hidden />}
             data-tour={alone ? "grind-target" : "grind-add-target"}
             onClick={bench.onSwitch}
           >

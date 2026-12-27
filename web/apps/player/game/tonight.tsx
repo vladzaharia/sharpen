@@ -96,7 +96,7 @@ export function PlaceFacts({
           !data.room && data.lockerRoom && roomName(data.lockerRoom),
       leave:
         trip && now < game.startsAt && !there(game, trip.arrive, now)
-          ? `${leaveWords(trip.leave, now)}, ${clock(trip.leave, game.timeZone)}`
+          ? `${leaveWords(trip.leave, now, game.timeZone)}, ${clock(trip.leave, game.timeZone)}`
           : undefined,
       arrive:
         trip && !there(game, trip.arrive, now)

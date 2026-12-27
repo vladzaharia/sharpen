@@ -599,20 +599,27 @@ export const REVIEW_MESSAGES_SAY =
   "Your best clip the morning after, and one reminder";
 export const DISCORD_MESSAGES_SEEN = "Teammates see a Message button.";
 export const MESSAGE_CHOICE = {
-  openDays: "Players get the Who's in card",
-  pingRole: "Mention team roles in the game post",
-  nudge: "Nudge players who haven't answered",
-  gameday: "Players who are in get their ticket",
-  lineup: "Players get the lineup",
+  openDays: "Who’s in card",
+  pingRole: "Mention team roles",
+  nudge: "No-reply nudge",
+  gameday: "Game-day reminder",
+  lineup: "Lineup",
   lineupByHand: "By Captain or Alternate",
+  lineupHand: "By hand",
   minimum: "Players needed to play",
   lineupGroup: "Lineup",
   timedGroup: "Before a game",
   messagesGroup: "Messages",
 } as const;
 
-/** By a choice for all teams: the teams it does not reach. */
-export const OWN_VALUE = "Keep their own";
+/** Who gets each of those messages. */
+export const MESSAGE_FOR = {
+  openDays: "Everyone on the team",
+  nudge: "Players who haven’t answered",
+  gameday: "Players who are in",
+  lineup: "Everyone on the team",
+  lineupByHand: "A Captain or Alternate posts it",
+} as const;
 
 /** Team page: the one rank menu on a member. */
 export const CHANGE_RANK = "Change rank";
@@ -775,6 +782,8 @@ export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
 export const WENT = "Went";
 export const I_WENT = "I went";
+/** A time the club skates while the arena still has a goalie's place. */
+export const GOALIE_NEEDED = "Goalie needed";
 /** Opens the ice of today and before, to say who was there. */
 export const TIMES_I_WENT_TO = "Times I went to";
 /** The way back from there. */
@@ -854,7 +863,7 @@ export const LEAGUE_FIELD = "League";
 export const LEAGUE_TEAM_LINK = "Team link";
 export const LEAGUE_STOP = "Stop syncing";
 export const LEAGUE_SAVE = "Save";
-export const LEAGUE_NO_TEAMS = "No teams";
+export const LEAGUE_NO_TEAMS = "No teams yet";
 export const LEAGUE_STOPPED = "Syncing stopped.";
 export const LEAGUE_SAVED = "League saved.";
 export const LEAGUE_CHOOSE = "Choose a league.";
@@ -1646,6 +1655,8 @@ export const DUTY_OPEN = "Open";
 export const DUTY_SKIPPED = "Skipped";
 export const DUTY_UNSKIP = "Undo skip";
 export const DUTY_NOBODY = "Nobody";
+/** Under the name of whoever a duty is with now. */
+export const DUTY_HAS_IT = "Has it now";
 /** Whoever is given a duty hears of it: "Rae gets a message on Discord". */
 export const dutyTold = (who: string) =>
   `${who} ${who === "They" ? "get" : "gets"} a message on Discord`;
@@ -1656,7 +1667,7 @@ export const dutyTurnsOf = (turns: number, last?: string | 0 | null) =>
 export const dutyFewest = (who: string) => `${who} has had the fewest turns`;
 export const DUTY_SAVING = "Saving…";
 export const DUTY_FAILED = "Couldn't save the duty";
-export const DUTY_NO_ONE_IN = "No one is in yet.";
+export const DUTY_NO_ONE_IN = "No one is in yet";
 export const ANSWERED = "Answered";
 export const NO_SHOWS = "No-shows";
 export const gamesOf = (count: number, of: number) =>
@@ -2028,6 +2039,7 @@ export const OPEN_WHERE_ASKED = "Open the link where you asked to sign in.";
 /** The names round the next post shown beside what sets it. */
 export const POST_EXAMPLE = {
   title: "The post",
+  look: "See the message",
   name: "Example of the post",
   out: "Goes out",
   sample: "Example",

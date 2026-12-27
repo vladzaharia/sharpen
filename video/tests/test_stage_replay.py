@@ -191,7 +191,7 @@ class StageReplayTests(Offline):
             receipt = api.finish()
             self.assertEqual(receipt["state"], "complete", receipt)
             self.assertEqual(
-                (receipt["openaiMicros"], receipt["verificationMicros"]), (5700, 1900)
+                (receipt["openaiMicros"], receipt["verificationMicros"]), (5700, 3800)
             )
             self.assertEqual(api.call("PUT", INPUT, self.film, **OBJECT)[0], 409)
             self.assertEqual(api.run(request()), 202)

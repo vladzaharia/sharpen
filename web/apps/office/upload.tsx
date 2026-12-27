@@ -349,9 +349,9 @@ export function UploadFile({
           )}
           {both && (
             <div className="office-upload__pick">
-              <span aria-hidden>What's in it</span>
+              <span aria-hidden>What’s in it</span>
               <Slab
-                label="What's in it"
+                label="What’s in it"
                 disabled={busy}
                 value={kind}
                 onChange={(value) => {

@@ -8,12 +8,12 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  CalendarClock,
   CalendarPlus,
   Camera,
   DoorOpen,
   History,
   QrCode,
-  RefreshCw,
   ScanLine,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -233,7 +233,7 @@ function FailedBench({
         )}
         {onSwitch && (
           <Glove>
-            <Action sign={<RefreshCw aria-hidden />} onClick={onSwitch}>
+            <Action sign={<CalendarClock aria-hidden />} onClick={onSwitch}>
               Session
             </Action>
           </Glove>
@@ -523,7 +523,8 @@ function WorkSurface({
       });
     }
   }
-  const chooser = sessions && (
+  // With nothing to choose between, the page's own way to Sessions is enough.
+  const chooser = sessions && (available.length > 0 || !!event) && (
     <SessionTask
       sessions={available}
       current={event?.id}

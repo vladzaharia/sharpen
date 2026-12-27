@@ -49,7 +49,7 @@ class DetailPacketTests(unittest.TestCase):
 
     def test_each_interior_hd_frame_survives_without_marking_either_request(self) -> None:
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
-        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (23_000, 46_000))
         for t in TIMES[1:-1]:
             with self.subTest(detail=t):
                 clip = dict(self.clip, detailAt=t)

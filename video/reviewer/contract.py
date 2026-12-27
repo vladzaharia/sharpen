@@ -48,6 +48,14 @@ class ReviewError(Exception):
         self.wideMicros = 0
 
 
+class PassedOver(Exception):
+    """This question gave no answer twice, or there was no time or money to ask again."""
+
+    def __init__(self, failure: ReviewError):
+        super().__init__(failure.code)
+        self.failure = failure
+
+
 def integer(value: object, maximum: int) -> TypeGuard[int]:
     return type(value) is int and 0 <= value <= maximum
 

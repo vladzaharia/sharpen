@@ -52,7 +52,7 @@ class ConditionalReview(TestCase):
                         "verificationMicros": 0,
                     },
                 )
-                v.assert_passes(SOL)
+                v.assert_passes(TERRA)
 
     def test_skip_cannot_change_the_outcome_of_the_independent_checks(self) -> None:
         v = self.v
@@ -94,7 +94,7 @@ class ConditionalReview(TestCase):
         ):
             with self.subTest(reply=reply):
                 v.calls.clear()
-                v.counts[TERRA] = reply
+                v.counts[SOL] = reply
                 with self.assertRaises(ReviewError) as err:
                     v.run_review()
                 self.assertEqual(err.exception.code, code)
@@ -102,7 +102,7 @@ class ConditionalReview(TestCase):
                 self.assertEqual(err.exception.openaiMicros, PRIMARY_MICROS)
                 self.assertEqual(err.exception.verificationMicros, 0)
                 self.assertEqual(len(v.calls), 3)
-                self.assertEqual((v.calls[-1][0], v.calls[-1][2]["model"]), (COUNT, TERRA))
+                self.assertEqual((v.calls[-1][0], v.calls[-1][2]["model"]), (COUNT, SOL))
 
     def test_only_the_middle_of_three_primary_votes_needs_a_check(self) -> None:
         v = self.v
@@ -111,14 +111,14 @@ class ConditionalReview(TestCase):
         answers = iter((vote(), vote(read()), vote(read(), quality=64)))
 
         def send(url: str, headers: dict[str, str], body: Record) -> Record:
-            if url == OPENAI and body["model"] == SOL:
+            if url == OPENAI and body["model"] == TERRA:
                 v.answers(next(answers), vote(read()))
             return v.send(url, headers, body)
 
         # The answers are given in order, so one play is read at a time.
         with patch("reviewer.TOGETHER", 1):
             result = review(clips, v.root, options, ask=through(send))
-        v.assert_passes(SOL, SOL, TERRA, SOL)
+        v.assert_passes(TERRA, TERRA, SOL, TERRA)
         self.assertEqual([c["id"] for c in result["clips"]], ["middle"])
         self.assertEqual((result["reviewed"], result["crossChecks"]), (3, 1))
         self.assertEqual(result["openaiMicros"], 3 * PRIMARY_MICROS + CHECK_MICROS)

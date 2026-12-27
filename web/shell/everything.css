@@ -172,6 +172,12 @@
     .shell-everything__sign {
     color: var(--accent);
   }
+  /* Open beside the page: said, but the page keeps the one colour. */
+  .shell-everything[data-view="pane"]
+    .shell-everything__row[aria-current="true"]
+    :is(.shell-everything__name, .shell-everything__sign) {
+    color: var(--snow);
+  }
   /* No colour of the app beside teal. */
   .shell-everything[data-view="pane"]
     [data-group="training"]
@@ -315,6 +321,17 @@
     .shell-everything__row[aria-selected="true"]
     .shell-everything__name {
     color: var(--accent);
+  }
+
+  /* With the keys up the way back stands over the words, above the keys. */
+  .shell-everything[data-view="page"]:is(:root[data-keyboard] *)
+    .empty--poster {
+    padding-block: 0;
+  }
+  .shell-everything[data-view="page"]:is(:root[data-keyboard] *)
+    .empty--poster
+    > .actions {
+    order: -1;
   }
 
   /* The search across a wide screen. */

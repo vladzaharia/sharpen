@@ -192,12 +192,12 @@ test("a question is read as its parts and sent as our own request", async () => 
   expect(ask).toMatchObject({
     id: 7,
     step: "answer",
-    question: "check",
+    question: "read",
     form,
     text: example.question.text,
     pictures,
   });
-  const model = askModel("check");
+  const model = askModel("read");
   const body = {
     model,
     input: [
@@ -289,8 +289,8 @@ test("a question is counted, then answered, and paid once", async () => {
       // The most it can cost is in storage before the call leaves.
       expect(storage.kv.get("asks")).toMatchObject(
         sent.length === 1
-          ? { asked: { check: 1 }, held: 0 }
-          : { asked: { check: 1 }, held: 23_000 },
+          ? { asked: { read: 1 }, held: 0 }
+          : { asked: { read: 1 }, held: 23_000 },
       );
       return Response.json(
         sent.length === 1 ? { input_tokens: 9 } : paid(String(body.model)),
@@ -303,8 +303,8 @@ test("a question is counted, then answered, and paid once", async () => {
       { id: 7, step: "answer", micros: 1_500, text: '{"phase":"live"}' },
     ]);
     expect(sent).toHaveLength(2);
-    expect(askedFor(storage, 1_500)).toBe(true);
-    expect(askedFor(storage, 1_499)).toBe(false);
+    expect(askedFor(storage, { openaiMicros: 1_500 })).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 1_499 })).toBe(false);
     // Nothing of the answer stays, and a late second delivery is not sent.
     expect(JSON.stringify([...storage.kv.list()])).not.toContain("phase");
     expect(await run(storage, [pack()])).toEqual([
@@ -325,7 +325,7 @@ test("an answer is sent only for the question that was counted", async () => {
     await run(storage, [pack({ step: "count" })]);
     for (const other of [
       pack({}, [...pictures].reverse()),
-      pack({ question: "read" }),
+      pack({ question: "check" }),
       pack({ form: { ...form, event: false } }),
     ])
       expect(await run(storage, [other])).toMatchObject([
@@ -348,7 +348,7 @@ test("one picture counted is not nine pictures bought", async () => {
       return all;
     };
     const step = (id: number, name: string, files: Files) =>
-      pack({ id, step: name, question: "read" }, files);
+      pack({ id, step: name, question: "check" }, files);
     const nine = Array.from({ length: 9 }, () => jpeg);
     openAsks(storage);
     await run(storage, [step(1, "count", [join(...nine)])]);
@@ -363,15 +363,64 @@ test("one picture counted is not nine pictures bought", async () => {
   });
 });
 
+test.each([
+  [true, ["gpt-6.1-terra", "gpt-6.2-sol"], 1_500, 3_000, 23_000],
+  // A film program from before asks the dearer reader first, to its job's end.
+  [false, ["gpt-6.2-sol", "gpt-6.1-terra"], 3_000, 1_500, 46_000],
+])(
+  "cheap first %s asks in its order and the ledger adds up",
+  async (cheapFirst, models, read, check, limit) => {
+    await inObject(async (storage) => {
+      if (cheapFirst) openAsks(storage);
+      else {
+        // As an app from before stored it, without the word.
+        openAsks(storage);
+        const { cheapFirst: _, ...old } =
+          storage.kv.get<Record<string, unknown>>("asks") ?? {};
+        storage.kv.put("asks", old);
+      }
+      const ask = (id: number, step: string, question: Question) =>
+        run(storage, [pack({ id, step, question })]);
+      await ask(1, "count", "read");
+      openai = ({ body }) => {
+        expect(storage.kv.get("asks")).toMatchObject({ held: limit });
+        return Response.json(paid(String(body.model)));
+      };
+      expect(await ask(1, "answer", "read")).toMatchObject([{ micros: read }]);
+      // Where nothing was found no check is asked, and nothing is paid for one.
+      expect(storage.kv.get("asks")).toMatchObject({
+        asked: { read: 1, check: 0 },
+        paid: read,
+        held: 0,
+      });
+      openai = ({ url, body }) =>
+        Response.json(
+          url.endsWith("/input_tokens")
+            ? { input_tokens: 1_000 }
+            : paid(String(body.model)),
+        );
+      await ask(2, "count", "check");
+      expect(await ask(2, "answer", "check")).toMatchObject([
+        { micros: check },
+      ]);
+      expect(sent.map((call) => call.body.model)).toEqual(
+        models.flatMap((model) => [model, model]),
+      );
+      expect(storage.kv.get("asks")).toMatchObject({ paid: 4_500, held: 0 });
+      expect(askedFor(storage, { openaiMicros: 4_500 })).toBe(true);
+    });
+  },
+);
+
 test("one question too many is not sent", async () => {
   await inObject(async (storage) => {
     openAsks(storage);
     const count = (id: number, question: Question, form: AskForm | null) =>
       pack({ id, step: "count", question, form });
     const list = [
-      count(1, "check", form),
-      count(2, "check", form),
-      count(3, "check", form),
+      count(1, "read", form),
+      count(2, "read", form),
+      count(3, "read", form),
       count(4, "wide", null),
       count(5, "wide", null),
       count(6, "wide", null),
@@ -431,7 +480,7 @@ test.each([
       expect(sent).toHaveLength(before + 1);
       expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
       // Unanswered counts as paid at its limit, so no lower bill is believed.
-      expect(askedFor(storage, 0)).toBe(!held);
+      expect(askedFor(storage, { openaiMicros: 0 })).toBe(!held);
       expect(askedMost(storage)).toBe(held);
     });
   },
@@ -511,7 +560,7 @@ test("one play lost among six leaves only its own cost open", async () => {
     const exact = { ...quote, openaiMicros: 6 * 69_000, clips: 6 };
     const wave = (step: string) =>
       Array.from({ length: 6 }, (_, i) =>
-        pack({ id: i + 1, step, question: "read" }),
+        pack({ id: i + 1, step, question: "check" }),
       );
     await run(storage, wave("count"), exact);
     const most = atOnce(5);
@@ -581,7 +630,7 @@ test.each(["count", "answer"] as const)(
       expect(sent).toHaveLength(before + 2);
       expect(again?.body).toEqual(first?.body);
       expect(storage.kv.get("asks")).toMatchObject({
-        asked: { check: 1 },
+        asked: { read: 1 },
         held: 0,
         paid: step === "count" ? 0 : 1_500,
       });
@@ -629,7 +678,7 @@ test.each([
     expect(answers).toMatchObject([{ micros: 1_500 }]);
     expect(ms).toBeGreaterThanOrEqual(1_000);
     expect(ms).toBeLessThanOrEqual(2_000);
-    expect(askedFor(storage, 1_500)).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 1_500 })).toBe(true);
   });
 });
 
@@ -645,7 +694,7 @@ test.each(["count", "answer"] as const)(
       logged(step, 1, 2, 3, 4);
       expect(answers).toEqual([{ id: 7, step, error: "preflight_failed" }]);
       expect(sent).toHaveLength(before + 4);
-      expect(askedFor(storage, 0)).toBe(true);
+      expect(askedFor(storage, { openaiMicros: 0 })).toBe(true);
     });
   },
 );
@@ -688,6 +737,93 @@ test.each<[string, () => Response, number?]>([
   });
 });
 
+test.each([
+  ["a refused key", 401, {}, "key_refused", 23_000],
+  ["a forbidden key", 403, {}, "key_refused", 23_000],
+  ["no credit", 429, { code: "insufficient_quota" }, "credit_spent", 0],
+  ["an overload", 503, {}, "unknown_debit", 23_000],
+] as const)(
+  "%s has its own word for a film program that passes over",
+  async (_, status, why, error, held) => {
+    await inObject(async (storage) => {
+      openAsks(storage, true, true);
+      await run(storage, [pack({ step: "count" })]);
+      openai = () => Response.json({ error: why }, { status });
+      expect(await run(storage, [pack()])).toMatchObject([{ error }]);
+      if (status === 429) logged("answer", 1);
+      expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
+    });
+  },
+);
+
+test("each question can be asked once more, and not a third time", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage, true, true);
+    // Two clips.
+    for (const id of [1, 2, 3, 4])
+      expect(await run(storage, [pack({ id, step: "count" })])).toMatchObject([
+        { tokens: expect.any(Number) },
+      ]);
+    expect(await run(storage, [pack({ id: 5, step: "count" })])).toMatchObject([
+      { error: "insufficient_budget" },
+    ]);
+  });
+});
+
+test("a bill with an unconfirmed question is the ledger's or refused", async () => {
+  await inObject(async (storage) => {
+    const bill = (
+      openaiMicros: number,
+      micros: number,
+      heldMicros: number,
+    ) => ({
+      openaiMicros,
+      passedOver: {
+        plays: 1,
+        action: 0,
+        wide: 0,
+        lost: { action: 0, wide: 0, read: 1, check: 0 },
+        micros,
+        heldMicros,
+      },
+    });
+    const ledger = (paid: number, held: number, passesOver = true) => {
+      openAsks(storage, true, passesOver);
+      storage.kv.put("asks", { ...Object(storage.kv.get("asks")), paid, held });
+    };
+    const exact = bill(24_500, 23_000, 23_000);
+    ledger(1_500, 23_000);
+    expect(askedFor(storage, { openaiMicros: 24_500 })).toBe(false);
+    expect(askedFor(storage, exact)).toBe(true);
+    expect(exact).toEqual(bill(24_500, 23_000, 23_000));
+    // A price that lands after the bill was read leaves it as it was.
+    storage.kv.put("asks", {
+      ...Object(storage.kv.get("asks")),
+      paid: 3_000,
+      held: 0,
+    });
+    expect(askedFor(storage, exact)).toBe(true);
+    expect(exact).toEqual(bill(24_500, 23_000, 23_000));
+    expect(askedFor(storage, bill(24_501, 23_000, 22_999))).toBe(false);
+    // The answer came after the film program had given it up.
+    ledger(3_000, 0);
+    expect(askedFor(storage, exact)).toBe(true);
+    expect(exact).toEqual(bill(3_000, 1_500, 0));
+    ledger(1_500, 23_000);
+    for (const wrong of [
+      bill(24_499, 23_000, 23_000),
+      bill(24_500, 23_000, 22_999),
+      bill(24_501, 23_000, 23_000),
+      bill(24_500, 22_999, 23_000),
+      bill(24_500, 24_501, 23_000),
+      bill(24_500.5, 23_000, 23_000),
+    ])
+      expect(askedFor(storage, wrong)).toBe(false);
+    ledger(1_500, 23_000, false);
+    expect(askedFor(storage, bill(24_500, 23_000, 23_000))).toBe(false);
+  });
+});
+
 test.each(["the job is cancelled", "the question's time ends"])(
   "when %s during a wait nothing is sent again",
   async (why) => {
@@ -716,7 +852,7 @@ test.each(["the job is cancelled", "the question's time ends"])(
       expect(answers).toEqual(
         cancelled ? [] : [{ id: 7, step: "answer", error: "preflight_failed" }],
       );
-      expect(askedFor(storage, 0)).toBe(true);
+      expect(askedFor(storage, { openaiMicros: 0 })).toBe(true);
     });
   },
 );
@@ -769,10 +905,10 @@ test("money given back is taken again only when it is still there", async () => 
     expect(await timed(refused)).toMatchObject({
       answers: [{ id: 1, error: "preflight_failed" }],
     });
-    answer(Response.json(paid(askModel("check"))));
+    answer(Response.json(paid(askModel("read"))));
     expect(await other).toMatchObject([{ id: 2, micros: 1_500 }]);
     expect(sent).toHaveLength(4);
-    expect(askedFor(storage, 1_500)).toBe(true);
+    expect(askedFor(storage, { openaiMicros: 1_500 })).toBe(true);
   });
 });
 
@@ -782,7 +918,7 @@ test("six refused at once come back apart, with the same answers and money", asy
   // Each play has its own number of pictures, and so its own price.
   const wave = (step: string) =>
     Array.from({ length: 6 }, (_, i) =>
-      pack({ id: i + 1, step, question: "read" }, Array(i + 1).fill(jpeg)),
+      pack({ id: i + 1, step, question: "check" }, Array(i + 1).fill(jpeg)),
     );
   const size = ({ body }: Sent) =>
     (body.input as { content: unknown[] }[])[0]?.content.length ?? 0;
@@ -1052,7 +1188,7 @@ test.each<[string, () => Response, string]>([
   ["is no JSON", () => new Response("no"), "unknown_debit"],
   [
     "is over its limit",
-    () => Response.json(paid(askModel("check"), 15_001)),
+    () => Response.json(paid(askModel("read"), 15_001)),
     "usage_exceeded",
   ],
 ])("an answer that %s stays held at its limit", async (_, answer, error) => {
@@ -1086,8 +1222,8 @@ test.each<[unknown, Record<string, unknown>]>([
 });
 
 test("only a receipt that can be checked has a price", () => {
-  const model = askModel("check");
-  const cost = (value: unknown) => askCost(value, "check", model);
+  const model = askModel("read");
+  const cost = (value: unknown) => askCost(value, "read", model);
   const usage = (more: object) => cost(paid(model, 1_000, 100, more));
   expect(cost(paid(model))).toBe(1_500);
   expect(cost(paid(`${model}-2026-10-01`))).toBe(1_500);

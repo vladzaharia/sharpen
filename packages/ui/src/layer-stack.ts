@@ -140,39 +140,67 @@ export function keepFocus(find: Place) {
 /**
  * Call while `nodes` are being taken off the page. Their owner is done at
  * once: focus, history and the page do not wait. What was seen stays for its
- * way out, deaf and mute, in `ghost`.
+ * way out, deaf and mute, in `ghost`. With `holds` the ghost takes every touch
+ * until it is gone, and for at least so many milliseconds, so that nothing
+ * under it is pressed by the second of two taps.
  */
 export function leave(
   nodes: Element[],
   go: () => Motion[],
   ghost: HTMLElement = document.createElement("div"),
+  holds = 0,
 ) {
   const first = nodes[0]?.closest("[data-base-ui-portal]") ?? nodes[0];
   const parent = first?.parentElement;
-  if (!parent || unseen()) return;
+  // Motion that nobody sees is left out, the hold on touches is not.
+  const still = unseen();
+  if (!parent || (still && !holds)) return;
   const next = first.nextSibling;
+  const had = new Set(parent.children);
   const scrolled = nodes
     .flatMap((node) => [node, ...node.querySelectorAll("*")])
     .filter((node) => node.scrollTop || node.scrollLeft)
     .map((node) => [node, node.scrollTop, node.scrollLeft] as const);
   queueMicrotask(() => {
     if (nodes.some((node) => node.isConnected)) return;
-    ghost.inert = true;
+    // What is inert is passed over by a touch: a ghost that holds touches off
+    // is not inert itself, only what it shows.
+    ghost.inert = !holds;
     ghost.ariaHidden = "true";
     ghost.dataset.leaving = "";
-    for (const node of nodes) ghost.appendChild(node);
+    if (!still)
+      for (const node of nodes) {
+        (node as HTMLElement).inert = true;
+        ghost.appendChild(node);
+      }
     for (const node of ghost.querySelectorAll("[role]"))
       node.removeAttribute("role");
-    parent.insertBefore(ghost, next?.parentNode === parent ? next : null);
+    // What took its place in the same turn stays above it.
+    const came = [...parent.children].find(
+      (child) => !had.has(child) && !child.hasAttribute("data-leaving"),
+    );
+    parent.insertBefore(
+      ghost,
+      next?.parentNode === parent ? next : (came ?? null),
+    );
     for (const [node, top, left] of scrolled) {
       node.scrollTop = top;
       node.scrollLeft = left;
     }
+    const began = performance.now();
+    let unwatch: (() => void) | undefined;
+    let ended = false;
     const end = () => {
-      unwatch();
-      ghost.remove();
+      if (ended) return;
+      ended = true;
+      unwatch?.();
+      const rest = holds - (performance.now() - began);
+      if (rest <= 0) return ghost.remove();
+      ghost.replaceChildren();
+      setTimeout(() => ghost.remove(), rest);
     };
-    const unwatch = whileSeen(end);
+    if (still) return end();
+    unwatch = whileSeen(end);
     void Promise.all(go().map((motion) => motion.finished)).then(end);
   });
 }

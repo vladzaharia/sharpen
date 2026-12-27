@@ -68,6 +68,8 @@ export type Today = {
   }[];
   /** The team schedule on a phone requires a Captain or Alternate seat. */
   canPlanTrips: boolean;
+  /** A rulebook is on; absent in a read kept from before. */
+  rules?: boolean;
   timeZone: string;
   csrf: string;
   guildId: string;

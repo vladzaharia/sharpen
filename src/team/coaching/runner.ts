@@ -85,7 +85,12 @@ import {
   replayStillBytes,
   validStills,
 } from "./stills";
-import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
+import type {
+  Coverage,
+  PassedOver,
+  ReviewedClip,
+  ScreenReceipt,
+} from "./video-api";
 import { type Handover, handover, handWeights, liveWeights } from "./weights";
 
 type Debits = {
@@ -99,6 +104,7 @@ type Complete = Debits & {
   screening?: ScreenReceipt;
   reviewed: number;
   offered?: number;
+  passedOver?: PassedOver;
   crossChecks?: number;
   verificationMicros?: number;
   clips: ReviewedClip[];
@@ -115,7 +121,13 @@ type Complete = Debits & {
   numbers?: unknown;
 };
 type Status =
-  | { state: "empty"; protocol?: number; asks?: number }
+  | {
+      state: "empty";
+      protocol?: number;
+      asks?: number;
+      cheapFirst?: boolean;
+      passOver?: boolean;
+    }
   | { state: "running"; downloads?: number; master?: ReplayManifest }
   | RecordingQuote
   | Complete
@@ -971,12 +983,16 @@ export class HoneRunner extends DurableObject<Env> {
       if (remaining < minimumRunSeconds(job.quote))
         return this.finish(run, preflight(run, "expired"));
       run.launched = true;
-      openAsks(this.ctx.storage);
+      const passOver = result.passOver === true;
+      openAsks(this.ctx.storage, result.cheapFirst === true, passOver);
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(envelope(job, this.env, remaining)),
+        body: JSON.stringify({
+          ...envelope(job, this.env, remaining),
+          ...(passOver && { passOver }),
+        }),
       });
       if (accepted.status !== 202) return this.finish(run, unconfirmed);
       this.answer(job, fetch);
@@ -1090,7 +1106,7 @@ export class HoneRunner extends DurableObject<Env> {
     expectVideo(result.state === "complete" || result.state === "failed");
     if (
       (result.state === "complete" || result.uncertain === false) &&
-      !askedFor(this.ctx.storage, result.openaiMicros)
+      !askedFor(this.ctx.storage, result)
     )
       return this.finish(run, unconfirmed);
     // What is finished is not lost to the job's own time. Once only, so that a
@@ -1241,6 +1257,9 @@ export class HoneRunner extends DurableObject<Env> {
           ...(result.offered === undefined
             ? []
             : [{ offered: result.offered }]),
+          ...(result.passedOver === undefined
+            ? []
+            : [{ passedOver: result.passedOver }]),
           ...(result.crossChecks === undefined
             ? []
             : [{ crossChecks: result.crossChecks }]),
@@ -1498,6 +1517,7 @@ export class HoneRunner extends DurableObject<Env> {
         }),
         reviewed: result.reviewed,
         ...(result.offered !== undefined && { offered: result.offered }),
+        ...(result.passedOver && { passedOver: result.passedOver }),
         ...(result.verificationMicros !== undefined && {
           verificationMicros: result.verificationMicros,
         }),

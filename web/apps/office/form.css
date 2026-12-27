@@ -20,14 +20,15 @@
   .office-form__group > h2 {
     margin: 0 0 10px;
   }
-  /* Below the pane, "Details" heads what follows, at its edge. */
+  /* Where there is no pane, the way to what stands in it begins at the page's edge and reads as
+     the one under each message. */
   .office-form > .button[aria-haspopup="dialog"] {
     align-self: flex-start;
-    margin-block-end: -12px;
     padding-inline: 0;
     border-inline-width: 0;
-    font: 800 1.125rem / 1.2 var(--heading);
-    font-stretch: 88%;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.3em;
   }
   .office-form__row {
     position: relative;
@@ -86,19 +87,20 @@
   .office-form__row-control > .field {
     flex: 1 1 auto;
     min-inline-size: 0;
-    max-inline-size: 380px;
   }
   .office-form__row[data-shape="number"] .office-form__row-control > .field {
-    flex: 0 0 196px;
+    flex: 0 1 196px;
     /* WebKit sizes an auto column without the flex basis, which pushed + off a phone. */
     inline-size: 196px;
   }
-  .office-form__row-control > .field:has(input[type="time"]) {
-    max-inline-size: 10rem;
-    min-inline-size: max-content;
+  /* Rows of the same list as the form's: nothing stands between them. */
+  .office-form > .settings-main > .office-extra__links:first-of-type {
+    margin-block-start: -16px;
   }
   .office-form__row-suffix {
+    flex: none;
     color: var(--muted);
+    white-space: nowrap;
   }
   .office-form__row[data-shape="switch"] {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -116,7 +118,6 @@
     justify-content: space-between;
     gap: 10px;
     inline-size: 100%;
-    max-inline-size: 380px;
     min-block-size: var(--control-height);
     padding: 6px 12px;
     border: 1px solid var(--line-strong);
@@ -138,7 +139,7 @@
   }
   /* A row that opens a list: sign, name, the value at the end, all of it pressable. */
   .office-form__row.office-form__row[data-opens] {
-    grid-template-columns: 21px 148px minmax(0, 1fr);
+    grid-template-columns: 21px 167px minmax(0, 1fr);
     gap: 0 14px;
     min-block-size: 46px;
     padding-block: 8px;
@@ -152,12 +153,10 @@
     flex-direction: column;
     align-items: stretch;
     gap: 2px;
-    max-inline-size: none;
     color: var(--muted);
   }
   .office-form__row[data-opens] .office-form__choose {
     justify-content: space-between;
-    max-inline-size: none;
     min-block-size: 0;
     padding: 0;
     border: 0;
@@ -190,6 +189,12 @@
   }
   .office-form__checks .check-row {
     min-block-size: 44px;
+  }
+  /* The second column stands under the controls of the other rows. */
+  @container office-form (inline-size > 480px) {
+    .office-form__checks {
+      grid-template-columns: 200px minmax(0, 1fr);
+    }
   }
   .office-form__row[data-shape="checks"] fieldset {
     flex: 1 1 100%;
@@ -234,12 +239,31 @@
     gap: 8px;
   }
 
-  @container office-form (inline-size <= 560px) {
+  /* Beside "days after sharpening" the number itself had no room, also on a tablet. */
+  @container office-form (inline-size <= 600px) {
+    .office-form__row-suffix {
+      display: none;
+    }
+    .office-form__row-unit {
+      display: inline;
+    }
+    .office-form__row-unit + span::before {
+      content: ", ";
+    }
+    .office-form__row-unit + span {
+      text-transform: lowercase;
+    }
+  }
+
+  @container office-form (inline-size <= 480px) {
     /* A phone sets the value beneath the name. */
     .office-form__row.office-form__row[data-opens] {
       grid-template-columns: 21px minmax(0, 1fr);
       gap: 2px 14px;
       min-block-size: 58px;
+    }
+    .office-form__row[data-opens] > .office-form__row-sign {
+      grid-row: 1 / span 2;
     }
     .office-form__row[data-opens] .office-form__row-control {
       grid-column: 2;
@@ -261,21 +285,13 @@
     .office-form__row[data-shape="number"] {
       grid-template-columns: minmax(0, 1fr) auto;
     }
+    /* "Post time (Pacific time)" keeps one line. */
+    .office-form__row[data-row="postHour"] {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 132px);
+    }
     .office-form__row[data-shape="text"]:not(:has(input[type="time"])) {
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
-    }
-    .office-form__row-suffix {
-      display: none;
-    }
-    .office-form__row-unit {
-      display: inline;
-    }
-    .office-form__row-unit + span::before {
-      content: ", ";
-    }
-    .office-form__row-unit + span {
-      text-transform: lowercase;
     }
     .office-form__row[data-row="dutiesOn"] .office-form__checks {
       grid-template-columns: repeat(auto-fill, minmax(min(9.25rem, 100%), 1fr));
@@ -320,7 +336,7 @@
     flex: 1 1 auto;
     min-inline-size: 0;
   }
-  @container office-form (inline-size < 560px) {
+  @container office-form (inline-size < 480px) {
     .office-form__row:has(.ui-slab) {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -329,42 +345,13 @@
     margin-block-start: 24px;
   }
   /* The equipment source lines up with the rows above it. */
-  @container office-form (inline-size >= 560px) {
+  @container office-form (inline-size >= 480px) {
     .office-form .settings-group .form-grid .field {
       display: grid;
-      grid-template-columns: 200px minmax(0, 380px);
+      grid-template-columns: 200px minmax(0, 1fr);
       grid-column: 1 / -1;
       align-items: center;
       gap: 0 16px;
-    }
-  }
-  .office-form__row.office-form__row[data-row="fetchScope"] {
-    display: block;
-    border: 0;
-    padding-block: 0;
-  }
-  .office-form__row[data-row="fetchScope"] .office-form__row-name {
-    display: block;
-    margin-block-end: 8px;
-  }
-  .office-form__row[data-row="fetchScope"] :is(fieldset, .ui-slab) {
-    inline-size: 100%;
-  }
-  /* The three levels are too long to share a phone's width: one under another. */
-  @container office-form (inline-size <= 560px) {
-    .office-form__row[data-row="fetchScope"] .ui-slab {
-      grid-auto-flow: row;
-      /* The thumb is a third of the track, so each level is, whether or not it wraps. */
-      grid-auto-rows: 1fr;
-    }
-    .office-form__row[data-row="fetchScope"] .ui-slab__thumb {
-      inset: 0 0 auto;
-      inline-size: auto;
-      block-size: calc(100% / var(--n));
-      translate: 0 calc(var(--i) * 100%);
-    }
-    .office-form__row[data-row="fetchScope"] .ui-slab__thumb > i {
-      inset: 3px;
     }
   }
 }

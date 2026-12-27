@@ -5,6 +5,7 @@ import { Foot, Plate, Refusal } from "../../../packages/ui/src";
 import {
   ANSWERED,
   DUTY_FAILED,
+  DUTY_HAS_IT,
   DUTY_NAMES,
   DUTY_NO_ONE_IN,
   DUTY_NOBODY,
@@ -317,7 +318,7 @@ export function useGiving(
   return choose;
 }
 
-/** Who has it: everybody who is in, whose turn it is first and those with a duty that night last. Pressing a name gives it to him. */
+/** Who has it: whoever has it now first, then everybody who may, whose turn it is first and those with a duty that night last. Pressing a name gives it to him. */
 export function GiveDuty({
   duty,
   day,
@@ -340,7 +341,21 @@ export function GiveDuty({
     const turns = new Map(
       all.read.data?.turns.map((one) => [one.personId, one]),
     );
-    return all.eligible
+    const { holder } = duty;
+    // Whoever has it stands in the list also when he may not be given it any more.
+    const seats =
+      holder && !all.eligible.some((seat) => seat.personId === holder)
+        ? [
+            {
+              personId: holder,
+              name: all.nameOf(holder),
+              in: false,
+              told: true,
+            },
+            ...all.eligible,
+          ]
+        : all.eligible;
+    return seats
       .map((seat) => ({
         ...seat,
         turns: turns.get(seat.personId)?.turns ?? 0,
@@ -351,6 +366,7 @@ export function GiveDuty({
       }))
       .sort(
         (a, b) =>
+          Number(b.personId === holder) - Number(a.personId === holder) ||
           Number(!!a.other) - Number(!!b.other) ||
           a.turns - b.turns ||
           Number(b.personId === duty.next) - Number(a.personId === duty.next) ||
@@ -432,21 +448,23 @@ export function GiveDuty({
                   letter={markLetter(person?.mark)}
                 />,
                 seat.name,
-                seat.other
-                  ? `Has ${dutyWord(seat.other)}`
-                  : dutyTurnsOf(
-                      seat.turns,
-                      seat.last &&
-                        zone &&
-                        monthDay(seat.last, Date.now() / 1000, zone),
-                    ),
+                seat.personId === duty.holder
+                  ? DUTY_HAS_IT
+                  : seat.other
+                    ? `Has ${dutyWord(seat.other)}`
+                    : dutyTurnsOf(
+                        seat.turns,
+                        seat.last &&
+                          zone &&
+                          monthDay(seat.last, Date.now() / 1000, zone),
+                      ),
               );
             })}
             {duty.holder && row(null, <Plate state="open" />, DUTY_NOBODY)}
           </ul>
         </>
       ) : (
-        <p className="gd-give__told">{DUTY_NO_ONE_IN.replace(/\.$/, "")}</p>
+        <p className="gd-give__told">{DUTY_NO_ONE_IN}</p>
       )}
     </Task>
   );

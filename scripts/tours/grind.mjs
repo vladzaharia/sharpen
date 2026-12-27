@@ -380,7 +380,8 @@ export async function grind({
     await pairPage("Sam Chen");
     const editor = page.locator(".shell-side--task");
     await editor.waitFor();
-    const passes = editor.locator(".grind-pair__step input");
+    // Beside the bench its own stepper sets the passes; the pair keeps them.
+    const passes = page.locator(".grind-bench__passes input");
     await passes.fill("5");
     await chooseWork("Finish a pair");
     await step("identity", "1 of 3", null);
@@ -437,7 +438,11 @@ export async function grind({
     await step("identity", "1 of 3", null);
     await page.keyboard.press("Escape");
     await cue.waitFor({ state: "detached" });
-    const passes = work.locator(".grind-pair__step input");
+    const passes = page.locator(
+      width <= 600
+        ? ".shell-side--sheet .grind-pair__step input"
+        : ".grind-bench__passes input",
+    );
     await passes.fill("5");
     for (const dismiss of [
       () => page.keyboard.press("Escape"),

@@ -70,7 +70,8 @@ export function Nothing({
               )
             )}
             {all && <Button onClick={all}>All events</Button>}
-            {next && <Button onClick={next}>Next 7 days</Button>}
+            {/* One way on: beside "Clear filters" the line would break under the bar. */}
+            {next && !back && <Button onClick={next}>Next 7 days</Button>}
           </div>
           {place}
         </section>

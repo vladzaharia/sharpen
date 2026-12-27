@@ -17,28 +17,26 @@
     min-block-size: 84px;
   }
   .office-game__score,
-  .office-game__moved {
-    margin: 0;
-    font: 850 2.25rem / 1 var(--heading);
-    font-stretch: 76%;
-    white-space: nowrap;
-  }
-  .office-game__moved {
-    color: var(--warning);
-  }
-  .office-game__moved > * {
-    display: grid;
-    justify-items: center;
-  }
-  .office-game__moved s {
-    color: var(--muted);
-    font-size: 1.375rem;
-  }
   .office-game__clock {
     display: grid;
     justify-items: center;
     gap: 6px;
     font-size: min(2.5rem, 13vw);
+  }
+  .office-game__clock > s {
+    color: var(--muted);
+    font: 750 1.375rem / 1 var(--heading);
+    font-stretch: 76%;
+  }
+  /* In Front Office a lamp clock has one colour. */
+  .office-game__clock .nr-seg {
+    --clock-cut: var(--snow);
+  }
+  /* One fact a line, so that the rows are even. */
+  .office-game__top .facts-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
   }
   .office-game__clock > small {
     color: var(--muted);

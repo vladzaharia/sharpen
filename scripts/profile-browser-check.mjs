@@ -2037,7 +2037,7 @@ try {
           .getByRole("button", { name: `Actions for ${team.name}` })
           .click();
         const gameDay = await page
-          .getByRole("menuitem", { name: "Rally", exact: true })
+          .getByRole("menuitem", { name: "Open in Rally", exact: true })
           .evaluate((link) => link.href);
         const teamGameDay = publicUrl(
           `/apps/gameday?guild=${guildId}&team=${team.id}`,
@@ -2110,11 +2110,17 @@ try {
           name: "Players",
           exact: true,
         });
+        // What has just left the page still takes the touches for a moment, and a
+        // forced click does not wait for that.
+        const free = () =>
+          page.locator(".layer-leaving").waitFor({ state: "detached" });
         // The team's views share one row; the Hone+ one is named by its mark.
         const view = async (name) => {
           const option = teamPane
             .getByRole("radiogroup", { name: "Team sections" })
             .getByRole("radio", { name, exact: true });
+          await option.waitFor();
+          await free();
           await option.click({ force: true });
           await option.and(page.locator(":checked")).waitFor();
         };
@@ -2214,6 +2220,7 @@ try {
           "Traditional",
         ]);
         await screenshot("team-lineup-method");
+        await free();
         const methodSet = await written(() =>
           method
             .getByRole("radio", { name: "Traditional", exact: true })
@@ -2717,14 +2724,14 @@ try {
         await page.getByRole("button", { name: "Review", exact: true }).click();
         const asked = page.getByRole("dialog", { name: "Discard changes?" });
         await asked.waitFor();
-        await asked.getByRole("button", { name: "Cancel" }).click();
+        await asked.getByRole("button", { name: "Keep editing" }).click();
         await asked.waitFor({ state: "detached" });
         assert.equal(await typed.inputValue(), "Kept Name");
         await players
           .getByRole("button", { name: "Jane Doe", exact: true })
           .click();
         await asked
-          .getByRole("button", { name: "Discard changes", exact: true })
+          .getByRole("button", { name: "Discard", exact: true })
           .click();
         await typed.waitFor({ state: "detached" });
         await page.getByRole("button", { name: "Close" }).click();
@@ -2737,7 +2744,7 @@ try {
         .getByRole("button", { name: "Jane Doe", exact: true })
         .waitFor();
       await playerSearch.fill("No matching player");
-      await page.getByRole("button", { name: "Clear filters" }).click();
+      await page.getByRole("button", { name: "Clear search" }).click();
       await playerRows.nth(playersFixture.players.length - 1).waitFor();
       assert.equal(await playerRows.count(), playersFixture.players.length);
       await page.getByRole("button", { name: "Review", exact: true }).click();
@@ -3356,10 +3363,7 @@ try {
         .waitFor();
       await page
         .getByText(
-          asSaid(
-            "The league site doesn’t allow reading game pages. Upload the schedule instead.",
-            true,
-          ),
+          asSaid("The league site doesn’t allow reading game pages.", true),
         )
         .waitFor();
       await screenshot("league-stopped");
@@ -4813,7 +4817,7 @@ try {
         await page.keyboard.press("Escape");
         await page
           .getByRole("dialog", { name: "Discard changes?" })
-          .getByRole("button", { name: "Discard changes", exact: true })
+          .getByRole("button", { name: "Discard", exact: true })
           .click();
         await draft.waitFor({ state: "hidden" });
         assert.equal(await search.inputValue(), "Fog");

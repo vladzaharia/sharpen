@@ -19,7 +19,6 @@ import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Failure, PageHeading } from "../../ui";
-import { Alert } from "./alert";
 import { BrokenWheel } from "./bench/art";
 import bench from "./bench.css?url";
 import { life, type Ring } from "./stock";
@@ -312,7 +311,7 @@ export function Unread({
   );
 }
 
-export const reserved = (count: number) => `${count} reserved`;
+export const reserved = (count: number) => `${counted(count, "pair")} reserved`;
 export const pairsLeft = (count: number) => counted(count, "pair");
 
 /** A number plate read aloud. */

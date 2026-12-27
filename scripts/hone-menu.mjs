@@ -218,6 +218,8 @@ export async function reached(page, state) {
   const size = page.viewportSize();
   const place = await mainPlace(page);
   await page.setViewportSize({ width: 360, height: 640 });
+  // A sheet on its way out still takes every touch for a moment.
+  await page.waitForFunction(() => !document.querySelector(".layer-leaving"));
   const covered = await page.evaluate(() =>
     [
       ...document.querySelectorAll(

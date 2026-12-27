@@ -72,7 +72,7 @@ import {
 const MASK = <PlaceSign sign="glyph:goalie-mask" name={NO_GOALIE} />;
 type Job = JobOf<"goalie">;
 
-export function goalieLook({ game }: Job, { home, night }: Day): Look {
+export function goalieLook({ game }: Job, { home, night, now }: Day): Look {
   const ask = night?.ask;
   return {
     paint: ask?.winner ? "snow" : "trouble",
@@ -82,7 +82,7 @@ export function goalieLook({ game }: Job, { home, night }: Day): Look {
       fact:
         !ask || ask.closed || ask.winner
           ? undefined
-          : `${leftWords(ask.left)} to ask`,
+          : `${leftWords(ask.left, now, home.timeZone)} to ask`,
     },
     opened: gameLine(game, home),
   };
@@ -231,7 +231,8 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
           />
         ) : ask.closed ? (
           <p>
-            <b>{leftWords(game.startsAt - now)}</b>to puck drop
+            <b>{leftWords(game.startsAt - now, now, home.timeZone)}</b>to puck
+            drop
           </p>
         ) : up ? (
           <>
@@ -251,7 +252,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
                     time={`${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, "0")}`}
                   />
                 ) : (
-                  leftWords(wait)
+                  leftWords(wait, now, home.timeZone)
                 )}
               </b>
               to answer
@@ -259,7 +260,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
           </>
         ) : (
           <p>
-            <b>{leftWords(ask.left)}</b>left to ask
+            <b>{leftWords(ask.left, now, home.timeZone)}</b>left to ask
           </p>
         )}
       </Net>

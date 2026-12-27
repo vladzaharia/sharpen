@@ -43,8 +43,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-    min-block-size: 48px;
-    border-block-end: 1px solid var(--rule);
+    /* As high as a row of a list, with its rule above it. */
+    min-block-size: max(56px, var(--control-height) + 8px);
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-states__row:first-of-type {
+    border-block-start: 0;
   }
   .office-states__row i {
     block-size: 12px;
@@ -61,15 +65,29 @@
   .office-states__row:nth-child(3n + 1) i:first-child {
     inline-size: 42%;
   }
-  @media (width >= 68.75em) and (pointer: fine) {
-    .office-states__row {
-      min-block-size: 44px;
-    }
+  /* A part that failed, one form everywhere: the width of its place, its act at the end. */
+  .office-states__strip .failure {
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 0;
   }
-  @media (width <= 40rem) {
-    .office-states__row {
-      min-block-size: 56px;
-    }
+  .office-states__strip .failure::before {
+    content: none;
+  }
+  .office-states__strip .failure__line {
+    min-block-size: 48px;
+    margin-block: 0 12px;
+    padding: 6px 8px 6px 14px;
+    border-block-start: 0;
+    border-inline-start: 3px solid var(--edge);
+    transform: none;
+  }
+  .office-states__strip .failure__line > p {
+    flex: 1 1 12rem;
+  }
+  .office-states__strip .failure .button {
+    margin-inline: auto 0;
+    background: var(--raised);
+    text-decoration: none;
   }
   @media (prefers-reduced-motion: no-preference) {
     .office-states__row i {

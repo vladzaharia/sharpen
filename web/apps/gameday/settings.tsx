@@ -58,6 +58,8 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   const list = useToday(guild);
   const today = list.error ? undefined : list.data;
   const { team } = useTeam(today?.teams, guild, today?.timeZone);
+  // A server without a rulebook has nothing to open here.
+  const book = today?.rules === false ? undefined : team;
   const trips = !!(phone?.native && today?.canPlanTrips);
   const inTeam = moduleOn(scope, "team");
   // Reminders and sub requests are the person's own, the same as in Stride.
@@ -97,10 +99,9 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
       name={name}
       onBack={onBack}
       onClose={onClose}
-      tall={!own}
       fact={name === "blocked" ? blocked : undefined}
     >
-      <PanelBody holds={own && !mine ? name : undefined}>
+      <PanelBody>
         {name === "blocked" ? (
           <BlockedPeople key={guild} guild={guild} />
         ) : name === "trips" ? (
@@ -154,7 +155,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
                 )}
               </SettingsGroup>
             )}
-            {(trips || team || open) && (
+            {(trips || book || open) && (
               <SettingsGroup label="Team">
                 {trips && <SettingsRow panel="trips" />}
                 {open && (
@@ -163,11 +164,11 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
                     value={open.left !== undefined && `${open.left} left`}
                   />
                 )}
-                {team && (
+                {book && (
                   <SettingsRow
                     name={RULEBOOK}
                     sign="rulebook"
-                    open={<RulebookLink team={team.id} />}
+                    open={<RulebookLink team={book.id} />}
                   />
                 )}
               </SettingsGroup>
@@ -270,7 +271,6 @@ export function Settings() {
       <Home />
       <SettingsPanel
         name="account"
-        tall
         onBack={
           state.fromSettings &&
           (() =>

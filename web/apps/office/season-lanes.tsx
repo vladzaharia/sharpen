@@ -281,6 +281,18 @@ export function Lanes({
                   <small className="is-warn">
                     {full.suggestion ? "Not linked" : "Not in season"}
                   </small>
+                ) : own && last !== null && last < now ? (
+                  // A season that is over keeps its games in the list.
+                  <Link
+                    to="/games"
+                    search={{
+                      ...scopedSearch(search, guild),
+                      season: data.key,
+                      range: "past",
+                    }}
+                  >
+                    <b>{count}</b>
+                  </Link>
                 ) : (
                   <b>{count}</b>
                 )}

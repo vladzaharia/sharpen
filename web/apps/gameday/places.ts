@@ -316,14 +316,30 @@ export function standingTeam<T extends { id: string; guildId?: string }>(
 }
 
 /** The team's lineup when a game takes one, else its calendar. Neither while the day's read, which
- * decides it, is still on its way. */
-export function rallyBar(next: string, entries: Entry[], reading = false): Bar {
+ * decides it, is still on its way. `training` is where its third place leads while the team's level
+ * is not yet known: the name waits, the room does not. */
+export function rallyBar(
+  next: string,
+  entries: Entry[],
+  reading = false,
+  training?: string,
+): Bar {
   const named = (id: string) => entries.find((entry) => entry.id === id);
   const main = named("games Lineup") ?? named("games Calendar");
   if (!main) throw new Error("Rally has no calendar");
   return {
     next,
     main: reading ? undefined : main,
-    training: named("training Overview"),
+    training:
+      named("training Overview") ??
+      (training === undefined
+        ? undefined
+        : {
+            id: "training Overview",
+            group: "training",
+            sign: signFor("training"),
+            name: "Overview",
+            to: training,
+          }),
   };
 }

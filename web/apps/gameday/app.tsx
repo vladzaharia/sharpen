@@ -6,7 +6,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { clock, daysAway } from "../../../src/core/game-clock";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, type CrestTeam, clubCrest } from "../../brand";
@@ -195,12 +195,23 @@ export function RallyFrame() {
       level,
     ],
   );
-  const answers = useFound(guild, known?.id, home, link);
+  const [sought, setSought] = useState(false);
+  const seek = useCallback(() => setSought(true), []);
+  const answers = useFound(guild, known?.id, home, link, sought);
   // Every page reads the day, some a moment after the frame. Without a signal nothing comes.
   const reading = !list.data && !list.isError && list.fetchStatus !== "paused";
+  // A player, somebody without a team and a read that failed have no third place to wait for.
+  const levelToCome =
+    !level && coaching && !list.isError && list.data?.teams.length !== 0;
   const bar = useMemo(
-    () => rallyBar(link("/apps/gameday"), entries, reading),
-    [link, entries, reading],
+    () =>
+      rallyBar(
+        link("/apps/gameday"),
+        entries,
+        reading,
+        levelToCome ? link("/apps/gameday/team/hone") : undefined,
+      ),
+    [link, entries, reading, levelToCome],
   );
   const named = loading
     ? undefined
@@ -213,6 +224,7 @@ export function RallyFrame() {
       level={level}
       entries={entries}
       answers={answers}
+      onSeek={seek}
       bar={bar}
       teams={crests}
       jobs={told.todo?.team === known?.id ? told.todo?.jobs : undefined}

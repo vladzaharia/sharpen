@@ -20,7 +20,6 @@ import {
 import {
   Action,
   Actions,
-  AddAction,
   AddButton,
   Badge,
   Band,
@@ -42,7 +41,12 @@ import {
   TEAM_EVENTS,
   UPCOMING,
 } from "../../../src/copy";
-import { clock, nightWord, weekdayOf } from "../../../src/core/game-clock";
+import {
+  clock,
+  monthOf,
+  nightWord,
+  weekdayOf,
+} from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
 import { RinkPlace } from "../../rinks/place";
 import { Failed } from "../../shell/failed";
@@ -77,8 +81,8 @@ const PAST_DAYS = 60;
 const daysBefore = (date: string, days: number) =>
   Temporal.PlainDate.from(date).subtract({ days }).toString();
 
-/** The header stands on the page's own paint. */
-export function TopPaint({ paint }: { paint: Paint }) {
+/** The header stands on the page's own paint. Without one it stands on the ground. */
+export function TopPaint({ paint }: { paint: Paint | null }) {
   useTop(paint);
   return null;
 }
@@ -155,6 +159,14 @@ function Table({
     </div>
   );
 }
+
+/** "December", and "Dec to Jan" for a week over both. */
+const monthsOf = (first: string) => {
+  const last = daysBefore(first, -6);
+  return monthOf(first) === monthOf(last)
+    ? monthOf(first, true)
+    : `${monthOf(first)} to ${monthOf(last)}`;
+};
 
 const shortTime = (at: number, zone: string) => clock(at, zone);
 
@@ -291,6 +303,20 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     if (coming !== undefined) tell({ events: { team: team.id, coming } });
   }, [coming, team.id, tell]);
 
+  /** The page's heading is spoken before this, so only the month is read here. */
+  const head = (
+    <div className="rally-events-page__head">
+      <p>
+        <b aria-hidden>{TEAM_EVENTS}</b>
+        {week && <span>{monthsOf(week.first)}</span>}
+      </p>
+      {!events.busy && (
+        <AddButton variant="quiet" onClick={addEvent}>
+          {EVENT_ADD}
+        </AddButton>
+      )}
+    </div>
+  );
   const page = (
     paint: Paint,
     children: ReactNode,
@@ -298,20 +324,25 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     /** The children are the field themselves. */
     whole = false,
   ) => (
-    <div className="rally-events-page" data-week={week ? "" : undefined}>
-      <TopPaint paint={week ? "black" : paint} />
+    <div className="rally-events-page">
+      <TopPaint paint={whole ? paint : null} />
       <Styles href={styles} />
-      {week && (
+      {!whole && (
         <div className="calendar-week-above rally-events-page__week">
-          <Styles href={boardStyles} />
-          <Styles href={aboveStyles} />
-          <WeekBoard
-            days={week.days}
-            chosen={chosen.value ? `event-${chosen.value}` : null}
-            day={only || null}
-            choose={({ key }) => chosen.open(key.slice("event-".length))}
-            chooseDay={chooseDay}
-          />
+          {head}
+          {week && (
+            <>
+              <Styles href={boardStyles} />
+              <Styles href={aboveStyles} />
+              <WeekBoard
+                days={week.days}
+                chosen={chosen.value ? `event-${chosen.value}` : null}
+                day={only || null}
+                choose={({ key }) => chosen.open(key.slice("event-".length))}
+                chooseDay={chooseDay}
+              />
+            </>
+          )}
         </div>
       )}
       {whole ? (
@@ -363,7 +394,6 @@ export function EventsPage({ team, guild, today }: ViewProps) {
           .filter(({ plan }) => onDay(plan, only, week.first, zone))
           .map(({ row }) => row)
       : [];
-  const add = <AddAction onClick={addEvent}>{EVENT_ADD}</AddAction>;
 
   if (events.failure && !rows.length)
     return (
@@ -381,8 +411,8 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     return page(
       "snow",
       <>
-        <p className="rally-events-page__lede" role="status">
-          Team events
+        <p className="sr-only" role="status">
+          Loading events
         </p>
         <Table
           ghost
@@ -402,7 +432,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   if (!shown)
     return page(
       fieldPaint(team),
-      <TeamField page team={team} as="h2" line="No events">
+      <TeamField page team={team} as="h2" line="No team events">
         <AddButton variant="primary" size="big" wide onClick={addEvent}>
           {EVENT_ADD}
         </AddButton>
@@ -599,7 +629,6 @@ export function EventsPage({ team, guild, today }: ViewProps) {
           </Button>
         )}
         <Actions>
-          {add}
           {!off && !gone && !game && (
             <Action
               sign={<CalendarClock aria-hidden />}

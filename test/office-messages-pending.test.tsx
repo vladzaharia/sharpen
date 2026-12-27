@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MessagesPage } from "../web/apps/office/messages";
 import { workspaceKey } from "../web/client";
+import { FrameContext } from "../web/shell/frame";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.here/messages"));
@@ -33,7 +34,9 @@ describe("messages page", () => {
     } as unknown as Parameters<typeof MessagesPage>[0]["data"];
     const out = renderToStaticMarkup(
       <QueryClientProvider client={client}>
-        <MessagesPage data={data} />
+        <FrameContext value={{ pane: null } as never}>
+          <MessagesPage data={data} />
+        </FrameContext>
       </QueryClientProvider>,
     );
     expect(out).toContain("Ice Owls");

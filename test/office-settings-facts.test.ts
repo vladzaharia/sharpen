@@ -138,7 +138,8 @@ describe("the rulebooks on", () => {
       );
       expect(on()).toBe(1);
     });
-    expect(bookWords(2)).toBe("2 on");
+    expect(bookWords(1)).toBe("1 book on");
+    expect(bookWords(2)).toBe("2 books on");
     expect(bookWords(0)).toBe("None");
   });
 });

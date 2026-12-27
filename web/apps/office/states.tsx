@@ -1,4 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
+import { Link, useSearch } from "@tanstack/react-router";
 import { TriangleAlert, WifiOff } from "lucide-react";
 import { type ReactElement, type ReactNode, useSyncExternalStore } from "react";
 import { Button, Empty } from "../../../packages/ui/src";
@@ -11,7 +12,7 @@ import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { useRecoveryFocus } from "../../ui";
-import { SignIn } from "../../workspace";
+import { SignIn, scopedSearch, useWorkspace } from "../../workspace";
 import css from "./states.css?url";
 
 /** A list with nothing in it yet, where the list will stand: the page's own sign, the fact and the
@@ -150,6 +151,8 @@ export function FailedRead({
 }) {
   const refused = !!error && accessRefused(error);
   const root = useRecoveryFocus(refused && !strip);
+  const { guild, server } = useWorkspace();
+  const search = useSearch({ strict: false });
   const online = useSyncExternalStore(
     onSignal,
     () => navigator.onLine,
@@ -157,17 +160,38 @@ export function FailedRead({
   );
   if (strip)
     return (
-      <QueryFailure
-        error={refused ? error : new Error(couldntLoad(what))}
-        retry={retry}
-        action={action}
-        accessAction={accessAction}
-      />
+      <div className="office-states__strip">
+        <Styles href={css} />
+        <QueryFailure
+          error={refused ? error : new Error(couldntLoad(what))}
+          retry={retry}
+          action={action}
+          accessAction={accessAction}
+        />
+      </div>
     );
+  // "Try again" cannot open what is refused: the way back stands there.
   const way = refused
     ? (accessAction ??
-      (error instanceof ApiError && error.status === 401 ? <SignIn /> : action))
+      (error instanceof ApiError && error.status === 401 ? (
+        <SignIn />
+      ) : (
+        (action ?? (
+          <Link
+            className="button button--secondary"
+            to="/apps"
+            search={scopedSearch(search, guild)}
+          >
+            My apps
+          </Link>
+        ))
+      )))
     : action;
+  /** The server's words, and the club they are about. */
+  const refusal = (words: string) =>
+    server?.name && /\baccess$/.test(words)
+      ? `${words} to ${server.name}`
+      : words;
   const of = SIGNS[what];
   return (
     <div
@@ -179,7 +203,7 @@ export function FailedRead({
         sign={!online ? <WifiOff /> : of ? <Sign of={of} /> : <TriangleAlert />}
         action={
           way ||
-          (retry && (
+          (!refused && retry && (
             <Button variant="primary" onClick={retry}>
               Try again
             </Button>
@@ -188,7 +212,7 @@ export function FailedRead({
       >
         {online
           ? refused
-            ? error.message.replace(/\.$/, "")
+            ? refusal(error.message.replace(/\.$/, ""))
             : couldntLoad(what)
           : "No signal"}
       </EmptyPage>

@@ -488,7 +488,7 @@ try {
         sharpener
           ? r.fulfill({
               status: 403,
-              json: { error: "Operator access required." },
+              json: { error: "Staff access required." },
             })
           : r.fulfill({ json: read() }),
       );
@@ -647,7 +647,8 @@ try {
           await row.click();
           const radio = dialog.getByRole("radio", { name: option });
           await radio.check();
-          await dialog.getByRole("button", { name: "Done" }).click();
+          // A side saves its choice at once.
+          await dialog.getByRole("button", { name: "Save" }).click();
           await dialog.waitFor({ state: "hidden" });
           return;
         }
@@ -821,7 +822,9 @@ try {
           const discard = page.getByRole("dialog", {
             name: "Discard changes?",
           });
-          await discard.getByRole("button", { name: "Cancel" }).click();
+          await discard
+            .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+            .click();
           await discard.waitFor({ state: "hidden" });
           assert.ok(
             await dialog
@@ -963,12 +966,19 @@ try {
         1,
       );
       assert.equal(await save.count(), 0);
-      await pick(panel("Teams"), "Captains", "captains");
-      await pick(panel("Server"), "Announcements", "rink-alerts");
-      saved = await written(() => save.click());
+      saved = await written(() => pick(panel("Teams"), "Captains", "captains"));
       assert.equal(saved.section, "channels");
-      assert.equal(saved.values.captainsChannelId, "100000000000000005");
-      assert.equal(saved.values.announcementsChannelId, "100000000000000004");
+      assert.deepEqual(saved.values, {
+        captainsChannelId: "100000000000000005",
+      });
+      await page.getByText("Captains: #captains", { exact: true }).waitFor();
+      saved = await written(() =>
+        pick(panel("Server"), "Announcements", "rink-alerts"),
+      );
+      assert.deepEqual(saved.values, {
+        announcementsChannelId: "100000000000000004",
+      });
+      assert.equal(await save.count(), 0);
 
       await open("/time");
       const time = panel();
@@ -1229,7 +1239,7 @@ try {
       saved = await written(() =>
         page
           .locator(".office-messages__row")
-          .filter({ hasText: "Players get the Who's in card" })
+          .filter({ hasText: "Who’s in card" })
           .getByRole("radio", { name: "3 days", exact: true })
           .check(),
       );
@@ -1461,16 +1471,14 @@ try {
       );
       await open("/channels");
       await ice.waitFor();
-      await pick(ice, "Drop-in", "rink-alerts");
-      saved = await written(() => save.click());
+      saved = await written(() => pick(ice, "Drop-in", "rink-alerts"));
       assert.equal(saved.section, "ice-times");
       assert.equal(saved.values.dropInChannelId, CHANNELS[1].id);
-      await page.getByText("Channels saved", { exact: true }).waitFor();
+      await page.getByText("Drop-in: #rink-alerts", { exact: true }).waitFor();
       assert.ok(own["ice-times"].dropInChannelId);
-      await pick(ice, "Stick and Puck", "None");
-      saved = await written(() => save.click());
+      saved = await written(() => pick(ice, "Stick and Puck", "None"));
       assert.equal(saved.values.channelId, "");
-      await page.getByText("Channels saved", { exact: true }).waitFor();
+      await page.getByText("Stick and Puck: None", { exact: true }).waitFor();
       await shot("cleared");
       await layout("ice-times cleared");
       await open("/ice-times?part=rinks");
@@ -1720,7 +1728,7 @@ try {
 
     // A channel Discord no longer has shows as unknown and can be replaced.
     await scenario("unknown", { alerts: GONE }, async (t) => {
-      const { page, save, panel, open, pick, written, shot, layout } = t;
+      const { page, panel, open, pick, written, shot, layout } = t;
       await open("/channels");
       const team = panel("Teams");
       await team.waitFor();
@@ -1730,11 +1738,14 @@ try {
         .waitFor();
       await shot("unknown-channel");
       await layout("unknown-channel");
-      await pick(team, "League alerts", "rink-alerts");
-      const saved = await written(() => save.click());
+      const saved = await written(() =>
+        pick(team, "League alerts", "rink-alerts"),
+      );
       assert.deepEqual(saved.values, { alertsChannelId: "100000000000000004" });
       assert.deepEqual(saved.base, { alertsChannelId: GONE });
-      await page.getByText("Channels saved", { exact: true }).waitFor();
+      await page
+        .getByText("League alerts: #rink-alerts", { exact: true })
+        .waitFor();
       assert.equal(await page.getByText("Unknown channel").count(), 0);
     });
 
@@ -1935,7 +1946,7 @@ try {
           .getByRole("switch", { name: "Teams", checked: true })
           .waitFor();
         await control.and(page.locator(":focus")).waitFor();
-        const setup = page.getByRole("link", { name: "Set up Teams" });
+        const setup = page.getByRole("link", { name: "Continue setup" });
         await setup.waitFor();
         const url = new URL(await setup.getAttribute("href"), origin);
         assert.equal(url.pathname, "/setup");
@@ -1997,7 +2008,9 @@ try {
         await layout("multiple");
         // Going back with picks not saved asks, and staying keeps them.
         await page.goBack();
-        await discard.getByRole("button", { name: "Cancel" }).click();
+        await discard
+          .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+          .click();
         assert.equal(await team.isChecked(), true);
         // So does a place beside the page, which a sheet covers.
         if (!(await page.locator(".shell-side--sheet").count())) {
@@ -2011,7 +2024,9 @@ try {
             .locator(".shell-everything a")
             .filter({ has: page.getByText("People", { exact: true }) })
             .click();
-          await discard.getByRole("button", { name: "Cancel" }).click();
+          await discard
+            .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+            .click();
           assert.equal(await team.isChecked(), true);
           assert.equal(new URL(page.url()).pathname, "/settings/roles");
         }
@@ -2038,8 +2053,7 @@ try {
         .locator("a.office-settings__row")
         .filter({ has: page.getByText("Channels", { exact: true }) })
         .click();
-      // The settings index also has Weekly posts. Wait until we have
-      // entered Channels before checking its own links and active rail.
+      // Wait until we have entered Channels before its own links and active rail.
       await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
       // The places beside the page carry none of the page's tour stops.
       assert.equal(
@@ -2049,7 +2063,7 @@ try {
       const weekly = page
         .getByRole("main")
         .locator("a")
-        .filter({ has: page.getByText("Weekly posts", { exact: true }) })
+        .filter({ has: page.getByText("Weekly post time", { exact: true }) })
         .last();
       await weekly.waitFor();
       if (!compact)
@@ -2075,7 +2089,7 @@ try {
       await discard.waitFor();
       await shot("discard");
       await discard
-        .getByRole("button", { name: "Discard changes", exact: true })
+        .getByRole("button", { name: /^Discard( changes)?$/, exact: true })
         .click();
       await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
       await page.goForward();
@@ -2146,9 +2160,8 @@ try {
       async ({ page, open, panel, pick, save, behaviour, writes, shot }) => {
         await open("/channels");
         await panel("Server").waitFor();
-        await pick(panel("Server"), "Announcements", "rink-alerts");
         behaviour.revoke = true;
-        await save.click();
+        await pick(panel("Server"), "Announcements", "rink-alerts");
         await page.locator('[data-tour="office-access-limited"]').waitFor();
         await panel("Server")
           .getByText("Only an administrator can change this", {
@@ -2176,7 +2189,9 @@ try {
           await page
             .getByRole("main")
             .locator("a")
-            .filter({ has: page.getByText("Weekly posts", { exact: true }) })
+            .filter({
+              has: page.getByText("Weekly post time", { exact: true }),
+            })
             .count(),
           0,
         );
@@ -2249,7 +2264,7 @@ try {
             await dialog.waitFor();
             await assertLayerFits(dialog, `Zoom ${width}`);
             await dialog.getByRole("radio", { name: /International/ }).check();
-            for (const name of ["Close", "Done"]) {
+            for (const name of ["Close", "Save"]) {
               const button = await dialog
                 .getByRole("button", { name })
                 .boundingBox();
@@ -2263,7 +2278,9 @@ try {
             }
             await page.screenshot({ path: `${output}/zoom-${width}.png` });
             await dialog.getByRole("button", { name: "Close" }).click();
-            await page.getByRole("button", { name: "Discard changes" }).click();
+            await page
+              .getByRole("button", { name: /^Discard( changes)?$/ })
+              .click();
             await dialog.waitFor({ state: "hidden" });
           }
           assert.equal(writes.length, 0);

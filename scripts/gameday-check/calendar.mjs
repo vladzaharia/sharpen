@@ -460,10 +460,8 @@ export async function run(h, size) {
   );
   await ready(page);
   if (size[1] < 1100) {
-    // The pane beside the days is only there from 1100 px; below it the filter has the choice.
-    await filter.click();
-    await sheet.getByRole("radio", { name: "No reply" }).click();
-    await sheet.getByRole("button", { name: /^Show \d+$/ }).click();
+    // The pane beside the days is only there from 1100 px; below it the page's switch has the choice.
+    await page.getByRole("radio", { name: "No reply" }).click();
   } else await button(page, "All replies").click();
   await page.waitForURL((u) => u.searchParams.get("mode") === "asks");
   if (size[1] >= 1100) {

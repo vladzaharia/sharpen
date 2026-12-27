@@ -162,15 +162,18 @@ export function EditGame({
               <p className="office-tells">{tellsLine(data.told, moved)}</p>
             )
           )}
-          <Button
-            type="submit"
-            form="edit-game"
-            variant="primary"
-            working={write.isPending}
-            disabled={stale || Boolean(closed)}
-          >
-            Save
-          </Button>
+          {/* A game found closed on opening has nothing to save. */}
+          {(!closed || touched) && (
+            <Button
+              type="submit"
+              form="edit-game"
+              variant="primary"
+              working={write.isPending}
+              disabled={stale || Boolean(closed)}
+            >
+              Save
+            </Button>
+          )}
         </>
       }
     >
@@ -239,13 +242,15 @@ export function ScorePane({
   const [score, setScore] = useState(saved.score);
   const [ended, setEnded] = useState(saved.ended);
   const [invalid, setInvalid] = useState<string>();
+  const [bad, setBad] = useState<"goalsFor" | "goalsAgainst">();
   const change = () => {
     setInvalid(undefined);
+    setBad(undefined);
     if (write.error) write.reset();
   };
   const { us, them } = sides(data);
   // The server names the number it refused: that field takes the focus.
-  const refused = (write.error as ScheduleError | null)?.field;
+  const refused = bad ?? (write.error as ScheduleError | null)?.field;
   const wrong =
     refused === "goalsFor"
       ? "home"
@@ -299,7 +304,10 @@ export function ScorePane({
             decidedIn: ended,
           };
           const wrong = resultProblem(next);
-          if (wrong) return setInvalid(wrong.message);
+          if (wrong) {
+            setBad(wrong.field);
+            return setInvalid(wrong.message);
+          }
           write.mutate(
             { action: "result-enter", id: data.id, ...next },
             {
