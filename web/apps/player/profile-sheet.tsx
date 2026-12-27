@@ -154,10 +154,8 @@ function Card({
   const { guild } = useWorkspace();
   const { registration } = person;
   const name = (draft?.name ?? registration.name).trim() || person.name;
-  const number =
-    draft?.number ||
-    (person.registered ? team?.numeral || registration.number : "") ||
-    "";
+  const known = team?.numeral || registration.number;
+  const number = draft?.number || known || "";
   const plays = positionWords(person);
   const custom = teams.length ? "" : registration.customTeam;
   return (
@@ -171,11 +169,11 @@ function Card({
         <div className="stride-season__none stride-me__card">
           <Sweater
             number={number}
-            name={person.registered || draft?.name ? name : undefined}
+            name={person.registered || known || draft?.name ? name : undefined}
             label={[name, number].filter(Boolean).join(", ") || "Your sweater"}
             colors={look.dark}
           />
-          {person.registered && name ? (
+          {(person.registered || known) && name ? (
             <Poster as="h2" lines={posterName(name)} />
           ) : (
             <Poster as="h2" lines={["Pick your", "number"]} />
