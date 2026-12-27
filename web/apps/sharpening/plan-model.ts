@@ -11,6 +11,7 @@ import {
 } from "../../../src/recurrence";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import {
+  lineParts,
   type Preview,
   type ScheduleInput,
   schedulePlan,
@@ -233,8 +234,8 @@ export function readLines(
 }
 
 function lineWords(message: string, text: string, settings: Settings) {
-  const [date = "", time = ""] = text.split("|").map((part) => part.trim());
-  if (message.startsWith("Use date |")) return "Use date | time | name | slots";
+  const [date = "", time = ""] = lineParts(text);
+  if (message.startsWith("Use date,")) return "Use date, time, name, slots";
   if (message.startsWith("Use a name")) return "Give it a name";
   if (message.startsWith("Choose between"))
     return `Slots go from 1 to ${settings.maxSlots}`;

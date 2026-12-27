@@ -165,13 +165,39 @@ describe("a pasted schedule", () => {
       [1, "Winter skills"],
     ]);
     expect(bad.map((x) => [x.line, x.error])).toEqual([
-      [3, "Use date | time | name | slots"],
+      [3, "Use date, time, name, slots"],
       [4, "Slots go from 1 to 20"],
       [5, "No such date"],
       [6, "No such time"],
       [7, "Write the time as 18:00"],
     ]);
     expect(withoutLine(schedule, 3).split("\n")).toHaveLength(6);
+  });
+
+  it("takes commas and bars, and a name keeps its commas", () => {
+    const mixed = [
+      "2030-02-05, 18:00, Winter skills, 8",
+      "2030-02-06,19:45,Skills, shooting, passing,12",
+      "2030-02-07 | 11:00 | Stick, puck and coffee | 6",
+      "2030-02-08, 18:00, 8",
+      "2030-02-09, 6pm, Late, 6",
+      "2030-02-10, 18:00, , 6",
+    ].join("\n");
+    const { good, bad } = readLines(
+      { ...input, schedule: mixed },
+      settings,
+      now,
+    );
+    expect(good.map((x) => [x.sourceLine, x.description, x.slots])).toEqual([
+      [1, "Winter skills", 8],
+      [2, "Skills, shooting, passing", 12],
+      [3, "Stick, puck and coffee", 6],
+    ]);
+    expect(bad.map((x) => [x.line, x.error])).toEqual([
+      [4, "Use date, time, name, slots"],
+      [5, "Write the time as 18:00"],
+      [6, "Give it a name"],
+    ]);
   });
 
   it("takes sixty and no more", () => {
