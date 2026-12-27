@@ -370,7 +370,7 @@
   }
   .hone-credits__price > em {
     min-inline-size: 64px;
-    font: 900 2.25rem / 1 var(--heading);
+    font: 900 calc(2.25 * var(--display-rem)) / 1 var(--heading);
     font-stretch: 66%;
     text-align: end;
   }
@@ -670,7 +670,7 @@
           calc(28px - var(--lean, 36px));
       }
       .hone-credits__key:not(.shell-shell:has(.shell-side--task) *) b {
-        font-size: 2.25rem;
+        font-size: calc(2.25 * var(--display-rem));
       }
       & .ui-frame__page:not(.shell-shell:has(.shell-side--task) *) {
         display: grid;

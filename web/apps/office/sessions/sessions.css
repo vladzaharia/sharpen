@@ -280,7 +280,7 @@
     gap: 4px;
   }
   .office-sessions__side-head .office-sessions__side-clock {
-    font-size: 2.5rem;
+    font-size: calc(2.5 * var(--display-rem));
   }
   .office-sessions__side-head > p {
     display: grid;

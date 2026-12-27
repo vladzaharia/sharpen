@@ -116,7 +116,7 @@
   }
   .stride-me__teams :is(abbr, strong) {
     flex: none;
-    font: 900 2rem / 1 var(--heading);
+    font: 900 calc(2 * var(--display-rem)) / 1 var(--heading);
     font-stretch: 70%;
     text-decoration: none;
   }

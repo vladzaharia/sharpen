@@ -353,7 +353,7 @@
     }
     .stride-game-before__face .ui-face-off__drop {
       padding: 8px 14px 7px;
-      font-size: 2.25rem;
+      font-size: calc(2.25 * var(--display-rem));
     }
     .stride-game-before__tonight:has(> .stride-game-before__foot) {
       grid-template-columns: minmax(0, 11.25rem) minmax(0, 1fr);

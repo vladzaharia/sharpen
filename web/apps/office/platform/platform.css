@@ -236,7 +236,7 @@
   }
   .office-platform .platform-total strong {
     color: var(--ink, inherit);
-    font-size: 2.5rem;
+    font-size: calc(2.5 * var(--display-rem));
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }

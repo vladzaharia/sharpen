@@ -12,7 +12,7 @@
     overflow-wrap: anywhere;
   }
   .ui-cost__price {
-    font: 900 4.5rem / 0.76 var(--heading);
+    font: 900 calc(4.5 * var(--display-rem)) / 0.76 var(--heading);
     font-stretch: 62%;
   }
   .ui-cost__left {

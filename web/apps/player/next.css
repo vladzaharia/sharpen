@@ -575,7 +575,7 @@
       font-size: 1.75rem;
     }
     .stride-next__both > li > span {
-      font-size: 2rem;
+      font-size: calc(2 * var(--display-rem));
     }
   }
   @media (min-width: 48em) and (max-width: 68.74em) {

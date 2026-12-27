@@ -115,7 +115,7 @@
     padding: 10px var(--pad-r) 10px 20px;
     background: var(--film);
     clip-path: polygon(calc(12px * var(--lip)) 0, 100% 0, 100% 100%, 0 100%);
-    font-size: 3.5rem;
+    font-size: calc(3.5 * var(--display-rem));
     --clock: var(--film-ink);
     animation: hone-workout-in 0.16s ease-out;
   }
@@ -261,7 +261,7 @@
     content: none;
   }
   .hone-workout__tiles b {
-    font: 900 2.5rem / 0.8 var(--heading);
+    font: 900 calc(2.5 * var(--display-rem)) / 0.8 var(--heading);
     font-stretch: 62%;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -816,7 +816,7 @@
     .hone-workout__count {
       inset-block-start: 0;
       padding-block: 6px;
-      font-size: 2.25rem;
+      font-size: calc(2.25 * var(--display-rem));
     }
   }
   /* Large text: the movement gives way, and the one button stays at the foot. */
@@ -876,7 +876,7 @@
       flex-basis: 460px;
     }
     .hone-workout__count {
-      font-size: 5.5rem;
+      font-size: calc(5.5 * var(--display-rem));
     }
     .hone-workout__play,
     .hone-workout__turn {
@@ -890,7 +890,7 @@
       min-block-size: 104px;
     }
     .hone-workout__field .hone-workout__tiles b {
-      font-size: 4rem;
+      font-size: calc(4 * var(--display-rem));
     }
   }
 

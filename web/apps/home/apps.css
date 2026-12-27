@@ -389,7 +389,7 @@
   }
   .home-apps__big {
     margin: 0;
-    font: 900 4rem / 0.84 var(--heading);
+    font: 900 calc(4 * var(--display-rem)) / 0.84 var(--heading);
     font-stretch: 62%;
     letter-spacing: -0.014em;
     word-spacing: 0.07em;
@@ -823,7 +823,7 @@
       font-size: calc(4.75rem * var(--up, 1));
     }
     .home-apps__fact {
-      font-size: 2rem;
+      font-size: calc(2 * var(--display-rem));
     }
     .home-apps__fact > small {
       font-size: var(--t-body);
@@ -1162,7 +1162,7 @@
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__in
       > b {
-      font-size: 2rem;
+      font-size: calc(2 * var(--display-rem));
     }
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__fact {

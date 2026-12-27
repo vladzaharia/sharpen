@@ -811,7 +811,7 @@
     }
     .stride-skates__ice {
       padding-block: 16px 17px;
-      font-size: 2.25rem;
+      font-size: calc(2.25 * var(--display-rem));
     }
     .stride-skates__deck {
       gap: 18px;
@@ -837,7 +837,7 @@
       grid-auto-columns: 92px;
     }
     .stride-skates__ticket .ui-segment {
-      font-size: 6.5rem;
+      font-size: calc(6.5 * var(--display-rem));
     }
     .stride-skates__steel.is-reserve {
       --steel-h: 250px;

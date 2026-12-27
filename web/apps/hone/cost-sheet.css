@@ -17,7 +17,7 @@
     gap: 12px;
   }
   .hone-cost-sheet__cost {
-    font: 900 7.5rem / 0.74 var(--heading);
+    font: 900 calc(7.5 * var(--display-rem)) / 0.74 var(--heading);
     font-stretch: 62%;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;

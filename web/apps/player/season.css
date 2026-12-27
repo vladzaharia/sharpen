@@ -699,7 +699,7 @@
   .stride-season__facts dd {
     flex: none;
     margin: 0;
-    font: 900 4rem / 1 var(--heading);
+    font: 900 calc(4 * var(--display-rem)) / 1 var(--heading);
     font-stretch: 72%;
     font-variant-numeric: tabular-nums;
   }

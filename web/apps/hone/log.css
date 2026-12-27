@@ -206,7 +206,7 @@
     font: 600 var(--t-small) / 1.2 var(--body);
   }
   .hone-log__row > em {
-    font: 900 2.25rem / 0.8 var(--heading);
+    font: 900 calc(2.25 * var(--display-rem)) / 0.8 var(--heading);
     font-stretch: 64%;
   }
   .hone-log__row > em small {

@@ -423,7 +423,7 @@
     font-weight: 650;
   }
   .grind-rings-page__one p strong {
-    font: 900 4.75rem / 0.8 var(--heading);
+    font: 900 calc(4.75 * var(--display-rem)) / 0.8 var(--heading);
     font-stretch: 64%;
     margin-block-end: 8px;
     font-variant-numeric: tabular-nums;
@@ -755,7 +755,7 @@
   }
   .grind-rings-page__swap strong {
     margin-block: 10px 6px;
-    font: 900 2.25rem / 0.9 var(--heading);
+    font: 900 calc(2.25 * var(--display-rem)) / 0.9 var(--heading);
     font-stretch: 70%;
   }
   .grind-rings-page__swap span {
@@ -780,7 +780,7 @@
       inline-size: 116px;
     }
     .grind-rings-page__one p strong {
-      font-size: 4rem;
+      font-size: calc(4 * var(--display-rem));
     }
   }
   @media (min-width: 768px) {

@@ -18,7 +18,7 @@
     font-stretch: 82%;
   }
   .grind-reports__sum b {
-    font: 900 4.5rem / 0.8 var(--heading);
+    font: 900 calc(4.5 * var(--display-rem)) / 0.8 var(--heading);
     font-stretch: 64%;
     letter-spacing: -0.02em;
   }
@@ -221,7 +221,7 @@
       inline-size: 300px;
     }
     .grind-reports__sum b {
-      font-size: 6rem;
+      font-size: calc(6 * var(--display-rem));
     }
     .grind-reports__share i {
       block-size: 46px;
@@ -237,7 +237,7 @@
     margin-block-start: 20px;
   }
   .grind-reports[data-quiet] .grind-reports__sum b {
-    font-size: 3rem;
+    font-size: calc(3 * var(--display-rem));
   }
   .grind-reports[data-quiet] .grind-reports__share i {
     block-size: 26px;

@@ -231,7 +231,7 @@
       font-size: 1.75rem;
     }
     .player-game__when {
-      font-size: 2rem;
+      font-size: calc(2 * var(--display-rem));
     }
     .player-game__answer {
       grid-column: 5;

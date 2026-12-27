@@ -32,7 +32,7 @@
     justify-items: end;
   }
   .device-trip__final b {
-    font: 900 2rem / 0.9 var(--heading);
+    font: 900 calc(2 * var(--display-rem)) / 0.9 var(--heading);
     font-stretch: 66%;
   }
   .device-trip__final small {
