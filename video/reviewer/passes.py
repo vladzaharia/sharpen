@@ -12,10 +12,18 @@ from .providers import Paid, said
 # Seconds before a question is asked again.
 PAUSE = 10
 # More than a tenth of at least so many, or so many in a row: the provider is down.
+# Looks at the ice are counted apart: they are many, and would hide the plays.
 _ENOUGH = 20
 _ROW = 10
 # Anything else is no fault of the one question: it ends the review.
 _AGAIN = {"preflight_failed", "unknown_debit", "invalid_response"}
+
+
+@dataclass(slots=True)
+class _Tally:
+    asked: int = 0
+    failed: int = 0
+    row: int = 0
 
 
 @dataclass(slots=True)
@@ -33,9 +41,8 @@ class Passes:
     over: dict[str, int] = field(
         default_factory=lambda: dict.fromkeys(("plays", "action", "wide"), 0)
     )
-    _asked: int = 0
-    _failed: int = 0
-    _row: int = 0
+    _looks: _Tally = field(default_factory=_Tally)
+    _plays: _Tally = field(default_factory=_Tally)
     _lock: Lock = field(default_factory=Lock, compare=False)
 
     def put(
@@ -55,13 +62,16 @@ class Passes:
                     again()
                 paid = attempt()
                 answer = said(paid)
+                with self._lock:
+                    tally = self._tally(name)
+                    tally.asked += 1
+                    tally.row = 0
+                    self.spare += most - paid.micros
                 if answer is not None:
-                    with self._lock:
-                        self._asked += 1
-                        self._row = 0
-                        self.spare += most - paid.micros
                     return paid, answer
-                failure = ReviewError("invalid_response")
+                # Paid, and it would say no more the second time: a refusal, or cut off.
+                self.drop(name, paid)
+                raise PassedOver(ReviewError("invalid_response"))
             except ReviewError as exc:
                 if first and exc.code == "timeout":
                     self.give(most)
@@ -79,21 +89,25 @@ class Passes:
                 raise PassedOver(failure)
             first = failure
 
+    def _tally(self, name: str) -> _Tally:
+        return self._plays if name in ("read", "check") else self._looks
+
     def _lose(self, name: str, cost: int, uncertain: bool) -> bool:
         """Whether too many failed for the review to go on."""
         with self._lock:
-            self._asked += 1
-            self._failed += 1
-            self._row += 1
+            tally = self._tally(name)
+            tally.asked += 1
+            tally.failed += 1
+            tally.row += 1
             if cost:
                 self.lost[name] += 1
                 self.micros += cost
             if uncertain:
                 self.held += cost
-            return self._row >= _ROW or (self._asked >= _ENOUGH and self._failed * 10 > self._asked)
+            return tally.row >= _ROW or (tally.asked >= _ENOUGH and tally.failed * 10 > tally.asked)
 
     def drop(self, name: str, paid: Paid) -> None:
-        """A good answer of a play that is passed over all the same."""
+        """An answer that was paid for and is in no result."""
         with self._lock:
             self.lost[name] += 1
             self.micros += paid.micros

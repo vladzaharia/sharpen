@@ -84,7 +84,10 @@ type Ledger = {
   cheapFirst?: boolean;
   /** The film program asks a failed question once more, and goes on without it. */
   passesOver?: boolean;
+  /** The film program's bill, and what it became here when it was first read. */
+  bill?: { said: Bill; is: Bill };
 };
+type Bill = [openaiMicros: number, micros: number, heldMicros: number];
 type Allowance = Pick<
   BudgetQuote,
   "openaiMicros" | "clips" | "screenWindows" | "profile"
@@ -457,7 +460,8 @@ export function askedMost({ kv }: Storage) {
 
 /** Whether the film program's bill is what was paid here. An answer that came too
  * late for the film program is a hold there and has its price here: the bill then
- * takes what is written here, which is never more. */
+ * takes what is written here, which is never more. Read again, it stays the same,
+ * whatever price has come since. */
 export function askedFor(
   { kv }: Storage,
   bill: { openaiMicros: number; passedOver?: PassedOver },
@@ -474,6 +478,13 @@ export function askedFor(
     !whole(heldMicros, micros)
   )
     return false;
+  const said: Bill = [openaiMicros, micros, heldMicros];
+  const first = ledger.bill;
+  if (first) {
+    if (said.some((n, i) => n !== first.said[i])) return false;
+    [bill.openaiMicros, passedOver.micros, passedOver.heldMicros] = first.is;
+    return true;
+  }
   const { paid, held } = ledger;
   const less = openaiMicros - paid - held;
   if (less < 0 || held > heldMicros || paid < openaiMicros - heldMicros)
@@ -481,6 +492,10 @@ export function askedFor(
   bill.openaiMicros -= less;
   passedOver.micros -= less;
   passedOver.heldMicros = held;
+  kv.put<Ledger>("asks", {
+    ...ledger,
+    bill: { said, is: [bill.openaiMicros, passedOver.micros, held] },
+  });
   return true;
 }
 

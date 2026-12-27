@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from processor.media import Usage
 from processor.screening import Screening
-from reviewer.contract import Record, ReviewError
+from reviewer.contract import PassedOver, Record, ReviewError
 from reviewer.passes import Passes
 from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT, Paid, Question, Step
 from test_read_together import CHECK, NOTHING, READ, SEEN, Desk, Plays
@@ -48,9 +48,9 @@ class Ledger:
             if step == "count" or kind is None:
                 self.paid += price if step == "answer" else 0
                 return None
-            if kind in ("empty", "broken"):
+            if kind in ("silent", "empty", "broken"):
                 self.paid += price
-                return Paid(price, None if kind == "empty" else "{")
+                return Paid(price, {"silent": None, "empty": "", "broken": "{"}[kind])
             self.held += MOST[question.name] if kind != "preflight_failed" else 0
             raise ReviewError(kind, uncertain=kind != "preflight_failed")
 
@@ -170,6 +170,46 @@ class PassedPlays(Plays):
             passes.put("read", 9, _each(paid), lambda: None)
         with self.assertRaises(ReviewError):
             passes.put("read", 9, _each([ReviewError("preflight_failed")]), lambda: None)
+
+    def test_good_looks_do_not_hide_failed_plays(self) -> None:
+        passes = Passes(on=True)
+        for _ in range(200):
+            passes.put("wide", 9, _each([Paid(1, "{}")]), lambda: None)
+        for n in range(19):
+            passes.put("read", 9, _each([Paid(1, "{}")]), lambda: None)
+        for ends in (PassedOver, ReviewError):
+            with self.assertRaises(ends):
+                passes.put("read", 9, _each([ReviewError("preflight_failed")] * 2), lambda: None)
+
+    def test_a_review_that_read_less_than_half_has_failed(self) -> None:
+        for lost in (2, 3):
+            with self.subTest(lost=lost):
+                self.passes = Passes(on=True)
+                faults: dict[Which, str] = {(i, "read", 1): "silent" for i in range(lost)}
+                if lost == 2:
+                    result, _ = self.outcome(faults)
+                    self.assertEqual((result["reviewed"], result["offered"]), (2, 4))
+                    continue
+                desk, ledger = self.desk(*[(SEEN, SEEN)] * 4), Ledger(faults)
+                failure = self.fails(
+                    self.ask(desk, ledger), "invalid_response", False, passes=self.passes
+                )
+                self.assertEqual(failure.openaiMicros, ledger.paid)
+                self.assertGreater(ledger.paid, 3 * READ)
+
+    def test_a_paid_answer_without_a_word_is_not_asked_again(self) -> None:
+        for name in ("read", "check"):
+            with self.subTest(name=name):
+                self.passes = Passes(on=True)
+                result, ledger = self.outcome({(1, name, 1): "silent"})
+                self.assertEqual((result["reviewed"], ledger.tries[(1, name)]), (3, 1))
+                passed = self.passes.receipt()["passedOver"]
+                self.assertEqual((passed["plays"], passed["lost"][name]), (1, 1))
+                self.assertEqual(result["openaiMicros"], 3 * (READ + CHECK) + passed["micros"])
+        passes = Passes(on=True)
+        for _ in range(30):
+            with self.assertRaises(PassedOver):
+                passes.put("read", 9, _each([Paid(1)]), lambda: None)
 
     def test_when_no_play_was_answered_the_review_failed(self) -> None:
         desk = self.desk((SEEN, SEEN))

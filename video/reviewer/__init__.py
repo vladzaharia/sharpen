@@ -92,7 +92,8 @@ def review(
 
     Plays begin and are returned in their original order. The first failure lets
     no play ask anything new, and every answer under way is waited for. With
-    passes, a play whose question fails twice is passed over and counted there.
+    passes, a play whose question fails twice is passed over and counted there, and a review
+    that read less than half of the plays it began has failed.
 
     reviewed counts primary reviews including abstentions. crossChecks, if
     different, counts paid independent reviews. With keepAnswers, answers holds
@@ -222,8 +223,10 @@ def review(
             raise next((f for f in failures if getattr(f, "uncertain", False)), failures[0])
         if passed:
             offered = offered or len(plays)
+            begun = len(plays)
             plays = [play for play in plays if not play.passed]
-            if not plays:
+            # Less than half of what was begun is no review of the game.
+            if len(plays) * 2 < begun:
                 raise passed[-1]
     except ReviewError as failure:
         failure.openaiMicros = meters.openai

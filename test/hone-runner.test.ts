@@ -2759,6 +2759,28 @@ describe("Hone+ timeline screening", () => {
     },
   );
 
+  it("keeps a finished review when a price lands between two looks at it", async () => {
+    const h = await passes();
+    const result = passing();
+    h.host.status = result;
+    h.host.paid = result.openaiMicros - 23_000;
+    h.host.held = 23_000;
+    const clip = `/clip/${result.clips[0]?.id}`;
+    h.host.responses.set(clip, () => new Response(null, { status: 503 }));
+    await h.step();
+    expect((await h.job())?.state).toBe("running");
+    h.host.responses.delete(clip);
+    h.host.paid += 1_500;
+    h.host.held = 0;
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(await balance()).toMatchObject({
+      heldMicros: 0,
+      spent: { openaiMicros: result.openaiMicros },
+    });
+    await closed(h);
+  });
+
   it.each([
     [
       "more than was asked",

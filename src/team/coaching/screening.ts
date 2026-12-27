@@ -182,9 +182,6 @@ function reviewedTime(
   );
 }
 
-// Recheck both at delivery (before authorizing any clip/sidecar) and in the
-// Workshop transaction. Neither screening nor a lone detailed review
-// authorizes publication of a clip.
 /** What questions without an answer cost, bounded by how many there were. A late
  * answer can have cost less than the film program held for it. */
 function lostMicros(
@@ -220,6 +217,9 @@ function lostMicros(
   return p.micros;
 }
 
+// Recheck both at delivery (before authorizing any clip/sidecar) and in the
+// Workshop transaction. Neither screening nor a lone detailed review
+// authorizes publication of a clip.
 export function checkedScreening(
   quote: BudgetQuote,
   seconds: number,

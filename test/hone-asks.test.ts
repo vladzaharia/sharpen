@@ -796,6 +796,15 @@ test("a bill with an unconfirmed question is the ledger's or refused", async () 
     expect(askedFor(storage, { openaiMicros: 24_500 })).toBe(false);
     expect(askedFor(storage, exact)).toBe(true);
     expect(exact).toEqual(bill(24_500, 23_000, 23_000));
+    // A price that lands after the bill was read leaves it as it was.
+    storage.kv.put("asks", {
+      ...Object(storage.kv.get("asks")),
+      paid: 3_000,
+      held: 0,
+    });
+    expect(askedFor(storage, exact)).toBe(true);
+    expect(exact).toEqual(bill(24_500, 23_000, 23_000));
+    expect(askedFor(storage, bill(24_501, 23_000, 22_999))).toBe(false);
     // The answer came after the film program had given it up.
     ledger(3_000, 0);
     expect(askedFor(storage, exact)).toBe(true);
