@@ -224,7 +224,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 </svg>`,
   again: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <g data-p="lock" data-o="140 0">
-<g data-p="shackle"><path class="post-w" style="stroke-width:44" d="M88 -118V-172L116 -202H164L192 -172V-118"/><path class="lk" style="stroke-width:26" d="M88 -118V-172L116 -202H164L192 -172V-118"/></g>
+<g data-p="shackle"><path class="post-w w44" d="M88 -118V-172L116 -202H164L192 -172V-118"/><path class="lk w26" d="M88 -118V-172L116 -202H164L192 -172V-118"/></g>
 <path class="k" d="M48 -112L70 -134H232V-22L210 0H48z"/>
 <path class="a" d="M140 -98L160 -88V-70L149 -58L156 -30H124L131 -58L120 -70V-88z"/>
 <path class="ln w4" d="M62 -104L76 -118H112" opacity=".55"/>

@@ -18,6 +18,7 @@ const step = (at: Parameters<typeof signInPage>[4], next = NEXT) =>
 const read = (html: string) =>
   html
     .replace(/<head>.*?<\/head>/s, "")
+    .replace(/<wbr>/g, "")
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
