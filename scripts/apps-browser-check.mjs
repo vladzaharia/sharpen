@@ -664,8 +664,9 @@ try {
     await page
       .getByRole("heading", { name: "Couldn’t load your apps" })
       .waitFor();
-    await page.getByRole("alert").getByText("Sharpen is unavailable").waitFor();
     await page.getByRole("button", { name: "Try again" }).waitFor();
+    // The server's own words are for a refusal, not for a break.
+    assert.equal(await page.getByText("Sharpen is unavailable").count(), 0);
     await page.screenshot({ path: `${output}/launcher-error-${size}.png` });
     await page.getByRole("button", { name: "Try again" }).click();
     await playerName(page, "Morgan Lee", "00").waitFor();
