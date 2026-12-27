@@ -1013,6 +1013,14 @@
     .hone-room__over:is(.hone-room[data-full] *) {
       bottom: calc(var(--under) + var(--safe-bottom));
     }
+    /* Nor does the film show through the keys beneath another picture. */
+    .hone-room__over:is(.hone-room[data-full] *)::after {
+      content: "";
+      position: absolute;
+      inset: 100% 0 auto;
+      height: calc(var(--under) + var(--safe-bottom));
+      background: var(--black);
+    }
     .hone-room__over:is(.hone-room[data-full] *)
       :is(.hone-world__all, .hone-world__hidden, .hone-space__hidden) {
       top: calc(60px + var(--safe-top));
@@ -1053,6 +1061,9 @@
       position: absolute;
       inset: calc(60px + var(--safe-top)) var(--pad) auto auto;
       background: var(--film-key);
+    }
+    .hone-room__pictures-said p:is(.hone-room[data-full] *) {
+      line-height: 34px;
     }
     .hone-room__missed:is(.hone-room[data-full] *) {
       grid-area: 2 / 1 / 3 / 4;
