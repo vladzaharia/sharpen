@@ -3,10 +3,12 @@ import type { Shown } from "./trails";
 
 export type TrailsChoice = {
   shown: Shown;
-  /** Whether there is a path of mine to draw. */
+  /** Whose line stands beside the puck's, when it is not mine. */
+  name?: string;
+  /** Whether there is a path of theirs to draw. */
   mine: boolean;
-  /** My number, where it is known. */
-  number?: number;
+  /** The number on them, where it is known. */
+  number?: number | null;
   turn(one: keyof Shown): void;
 };
 
@@ -15,7 +17,7 @@ const long = { me: "M4 16C22 16 28 5 68 4", puck: "M4 16 44 10 68 4" };
 
 /** One key: its two strokes are the two lines, thick where one is on. */
 export function TrailsKey({
-  trails: { shown, mine },
+  trails: { shown, mine, number, name },
   open,
   press,
 }: {
@@ -24,7 +26,9 @@ export function TrailsKey({
   press(): void;
 }) {
   const me = mine && shown.me;
-  const on = [me && "Me", shown.puck && "Puck"].filter(Boolean).join(" and ");
+  const on = [me && (name ? (number ?? name) : "Me"), shown.puck && "Puck"]
+    .filter(Boolean)
+    .join(" and ");
   return (
     <button
       type="button"
@@ -46,7 +50,7 @@ export function TrailsKey({
 
 /** The two switches. They stay while one tries them. */
 export function TrailsPanel({
-  trails: { shown, mine, number, turn },
+  trails: { shown, mine, number, name = "Me", turn },
   close,
 }: {
   trails: TrailsChoice;
@@ -62,7 +66,7 @@ export function TrailsPanel({
     return () => document.removeEventListener("pointerdown", press, true);
   }, []);
   const lines = [
-    ...(mine ? [{ line: "me" as const, name: "Me", number }] : []),
+    ...(mine ? [{ line: "me" as const, name, number }] : []),
     { line: "puck" as const, name: "Puck", number: undefined },
   ];
   return (
@@ -76,7 +80,7 @@ export function TrailsPanel({
           aria-pressed={shown[line]}
           onClick={() => turn(line)}
         >
-          {number !== undefined && <b>{number}</b>}
+          {typeof number === "number" && <b>{number}</b>}
           <span>{name}</span>
           <svg viewBox="0 0 72 20" aria-hidden="true">
             <path d={long[line]} data-edge />

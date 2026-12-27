@@ -3,10 +3,13 @@ import { flushSync } from "react-dom";
 import { toast } from "../../../../../packages/ui/src";
 import type { XY } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
+import { chaseOf } from "../chase";
 import { replayClock } from "../clock";
 import type { Camera } from "../lens";
+import type { Chosen } from "../on-ice";
 import {
   keepTrails,
+  lineOf,
   readTrails,
   type Shown,
   shownBy,
@@ -126,6 +129,7 @@ export function usePictures({
   now,
   playing,
   wearing,
+  who,
   away,
   leave,
   toggle,
@@ -137,6 +141,8 @@ export function usePictures({
   playing: boolean;
   /** The number the film follows. */
   wearing?: number;
+  /** Whom the page follows. Nobody: the line is mine. */
+  who?: Chosen;
   /** Something that is read on the film is open. */
   away: boolean;
   /** Closes it: a picture is chosen from the film. */
@@ -166,14 +172,32 @@ export function usePictures({
   // The two lines on the ice, and which of them this device wants.
   const [word, setWord] = useState(readTrails);
   const steady = !!layers?.puck?.steady;
+  const at = useMemo(
+    () => head && ((place: XY) => onFilm(head, place)),
+    [head],
+  );
+  // A teammate's key ends with the shift, and the lines are read anew with the next.
+  const theirs = who && !who.mine ? who.key : undefined;
+  const chase = useMemo(
+    () =>
+      who &&
+      layers &&
+      at &&
+      chaseOf(
+        who.mine ? "me" : `${who.number ?? who.key}`,
+        lineOf(layers, theirs),
+        at,
+      ),
+    [who, layers, at, theirs],
+  );
   const drawn = useMemo(() => {
-    if (!layers || !head) return;
+    if (!layers || !at) return;
     return {
-      laid: trailsOf(layers),
+      laid: trailsOf(layers, lineOf(layers, theirs)),
       shown: shownBy(word, steady),
-      film: (place: XY) => onFilm(head, place),
+      film: at,
     };
-  }, [layers, head, word, steady]);
+  }, [layers, at, word, steady, theirs]);
   const turn = (one: keyof Shown) => {
     const now = shownBy(word, steady);
     const next = wordOf({ ...now, [one]: !now[one] });
@@ -331,6 +355,12 @@ export function usePictures({
 
   return {
     offered,
+    /** What the record says of the game, minute by minute. */
+    layers,
+    /** Where a place of the ice lies on the film. */
+    film: at,
+    /** Where the one the page follows is. */
+    chase,
     covered: shown !== "film",
     kits,
     /** The lines on the ice, the same until one of them changes. */

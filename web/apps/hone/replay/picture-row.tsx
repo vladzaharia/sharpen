@@ -1,5 +1,6 @@
 import { ChevronDown, Maximize, Minimize } from "lucide-react";
 import type { ReactNode } from "react";
+import { OnWhom } from "./ice-row";
 import type { Opened } from "./keys";
 import type { Desk } from "./use-desk";
 
@@ -16,6 +17,7 @@ export function PictureRow({
   open,
   set,
   covered,
+  on,
   children,
 }: {
   desk: Desk;
@@ -23,11 +25,14 @@ export function PictureRow({
   set(open?: Opened): void;
   /** Another picture stands over the film: it has no angle. */
   covered?: boolean;
+  /** Whom the picture stays on. */
+  on?: { number: number | null };
   children?: ReactNode;
 }) {
   const { wide } = desk;
   const full = wide ? "Exit full screen" : "Full screen";
   const name = angleName(desk);
+  const whom = !covered && name === "Auto" ? on : undefined;
   return (
     <div className="hone-room__pictures">
       {children}
@@ -38,10 +43,14 @@ export function PictureRow({
           data-angle
           disabled={covered}
           aria-expanded={open === "angle"}
-          aria-label={`Angle, ${name}`}
+          aria-label={
+            whom
+              ? `Angle, on ${whom.number ?? "a skater without a number"}`
+              : `Angle, ${name}`
+          }
           onClick={() => set(open === "angle" ? undefined : "angle")}
         >
-          {name}
+          {whom ? <OnWhom number={whom.number} /> : name}
           <ChevronDown aria-hidden />
         </button>
       )}

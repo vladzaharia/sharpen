@@ -119,6 +119,9 @@
     pointer-events: auto;
     transition-timing-function: linear, var(--spring-settle);
   }
+  .hone-keys__console:has(.hone-ice-row) {
+    --rows: 102px;
+  }
   .hone-keys__console {
     --ink: var(--film-ink);
     --dim: var(--film-dim);
@@ -281,7 +284,7 @@
     position: absolute;
     z-index: 3;
     inset-inline: var(--edge);
-    bottom: 54px;
+    bottom: calc(54px + var(--rows, 0px));
     display: grid;
     grid-auto-columns: 1fr;
     grid-auto-flow: column;
@@ -351,6 +354,9 @@
     }
   }
   @media (min-width: 48em) {
+    .hone-keys__console:has(.hone-ice-row) {
+      --rows: 56px;
+    }
     .hone-keys__tape {
       --k-play-strip: 56px;
     }
@@ -373,7 +379,7 @@
     }
     .hone-keys__lines {
       inset-inline: auto var(--edge);
-      bottom: 62px;
+      bottom: calc(62px + var(--rows, 0px));
       width: 380px;
     }
   }

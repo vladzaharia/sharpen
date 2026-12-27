@@ -24,6 +24,7 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
 import { type PlayCamera, type PlayCrop, playCamera } from "./action-camera";
+import { type Chase, type Chased, nearest, stay } from "./chase";
 import { sameExposure } from "./clock";
 import {
   beforeSample,
@@ -61,7 +62,7 @@ import {
 } from "./lens";
 import { measuredPuck } from "./puck-layer";
 import { type OpeningPath, routeTarget } from "./route-open";
-import { onlyPrint, paintShirts } from "./shirts";
+import { onlyPrint, paintShirt } from "./shirts";
 import styles from "./surface.css?url";
 import { type Laid, paintShapes, type Shape, type Shown } from "./trails";
 import type { Kits } from "./world/load";
@@ -118,6 +119,8 @@ type Settings = {
   /** The lines on the ice: what they are, which are on, and where a place on
    * the ice is in the panorama's pixels. */
   trails?: FilmTrails;
+  /** Whom the picture stays on, by the record. */
+  chase?: Chase;
   focus?: ReplayFocus;
   kits?: Kits;
   /** The print of the player the stop on screen is about. */
@@ -126,10 +129,11 @@ type Settings = {
   onFollowChange?: (following: boolean) => void;
   /** Whose path is followed, and the number on them in this picture. */
   onFollowed?: (followed: Followed | undefined) => void;
-  onSearching?: (key: number | null | undefined) => void;
   onViewChange?: (view: "auto") => void;
   onJerseys?: (list: JerseyList | undefined) => void;
   onJerseyPick?: (number: number | undefined, local: number) => void;
+  /** Somebody in the picture was pressed. With it the marks follow nobody. */
+  onPress?: (spot: ReplaySpot) => void;
 };
 export type Followed = { path: number; print: number | null };
 type TargetList = { revision: number; targets: PanoTarget[] };
@@ -307,25 +311,12 @@ function observations(
   const feet: Point[] = [];
   const rx = unit * (view ? 9 : 6),
     ry = rx * 0.44;
-  // Once one player is in question, picked or cited by the stop, only that
-  // one is ringed. Until then every ring is somewhere to press.
+  // One player in question, picked or cited by the stop, is ringed.
   const ringed = following ?? cited;
-  for (const spot of spots) {
+  for (const spot of marks.length ? spots : []) {
     const p = contact(spot, view);
-    if (!p) continue;
-    const x = p[0] * width,
-      y = p[1] * height;
-    if (marks.length) feet.push([x, y]);
-    if (ringed) continue;
-    ctx.moveTo(x + rx, y);
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    if (p) feet.push([p[0] * width, p[1] * height]);
   }
-  ctx.strokeStyle = "black";
-  ctx.lineWidth = unit * 3.5;
-  ctx.stroke();
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = unit * 1.8;
-  ctx.stroke();
   const target = ringed && contact(ringed, view);
   if (target) {
     const x = target[0] * width,
@@ -407,8 +398,8 @@ function observations(
       ctx.fillStyle = "white";
       ctx.fillText(String(number), x, y + density * 0.5, 1.65 * radius);
     }
-  } else if (spots.some((s) => s[14] != null)) {
-    paintShirts(
+  } else if (ringed) {
+    paintShirt(
       ctx,
       spots,
       view,
@@ -417,7 +408,7 @@ function observations(
       density,
       font,
       accent,
-      following ?? cited,
+      ringed,
       kits,
     );
   }
@@ -446,6 +437,8 @@ type Frame = {
   auto?: ReturnType<typeof advanceCamera>;
   priorPlay?: PlayCrop;
   play?: PlayCamera;
+  priorChase?: Chased;
+  chased?: Chased;
   preview?: Preview;
 };
 
@@ -515,6 +508,7 @@ export function mountSurface(
   let following: Selection | undefined;
   let opening = true;
   let pendingCrop: PlayCrop | undefined;
+  let pendingChase: Chased | undefined;
   // A late chapter can carry one pending selection, never a video, decoded
   // picture or unvalidated overlay. A cancellation invalidates it immediately.
   let pending:
@@ -562,9 +556,8 @@ export function mountSurface(
   };
   // Undefined means stopped. A selected mark can lose and regain a reading.
   let reported: number | null | undefined;
-  let searching: number | null | undefined;
   let told: string | undefined;
-  const tell = (next?: Selection) => {
+  const tell = (next?: Pick<Selection, "spot" | "hidden">) => {
     const followed: Followed | undefined = next && {
       path: next.spot[0],
       print:
@@ -589,24 +582,15 @@ export function mountSurface(
           ? printKey(next.spot[14], next.spot[8])
           : null
         : null;
-    const sought = next?.search?.key;
-    if (reported === jersey && searching === sought) return;
-    if (searching !== sought) {
-      searching = sought;
-      settings.onSearching?.(sought);
-    }
+    if (reported === jersey) return;
     const changed = (reported !== undefined) !== !!next;
     reported = jersey;
     announce(
       !next
         ? "Stopped following"
-        : sought === null
-          ? "Player out of view"
-          : sought !== undefined
-            ? `Looking for ${sightingLabel(sought)}`
-            : jersey != null
-              ? `Following ${sightingLabel(jersey)}`
-              : "Following mark",
+        : jersey != null
+          ? `Following ${sightingLabel(jersey)}`
+          : "Following mark",
     );
     if (changed) settings.onFollowChange?.(!!next);
   };
@@ -627,6 +611,7 @@ export function mountSurface(
           seconds: crop.seconds,
         }
       : undefined;
+    pendingChase = join ? current?.chased : undefined;
     const keep =
       join && current?.tick?.[4] && following?.spot.length === 15
         ? { track: following, seconds: current.seconds, spots: current.tick[4] }
@@ -684,7 +669,24 @@ export function mountSurface(
         : undefined;
     // Keep a measured puck in shot. Repaints of a paused frame must never
     // advance the crop.
-    if (view && !manual && !following && !pending && tick) {
+    // The record says where they are, so this does not wait for the marks.
+    if (view && settings.chase && !manual && !following && !pending)
+      if (!marks.length)
+        current.chased ??= stay(
+          view,
+          settings.chase,
+          seconds,
+          current.priorChase,
+          !!reduced?.matches,
+        );
+    const chased = settings.chase && !marks.length ? current.chased : undefined;
+    if (!following && !pending) {
+      const here = view && chased && settings.chase?.at(seconds);
+      const spot = here && nearest(tick?.[4] ?? [], here);
+      tell(spot ? { spot } : undefined);
+    }
+    if (chased && view && !manual && !following && !pending) view = chased.view;
+    else if (view && !manual && !following && !pending && tick) {
       if (selected && marks.length) {
         view = focusCamera(view, marks, settings.focus?.framing ?? "play");
       } else {
@@ -713,6 +715,7 @@ export function mountSurface(
         !manual &&
         !following &&
         !pending &&
+        !chased &&
         !settings.focus &&
         Math.round(current.puckFocus * 1e6) === spot[0] &&
         Math.round(seconds * 1e6) === spot[0]
@@ -835,6 +838,7 @@ export function mountSurface(
       !settings.puckPaths?.length &&
       !settings.recordPuck &&
       !settings.trails &&
+      !settings.chase &&
       !((settings.pano || settings.onJerseys) && settings.overlay)
     )
       return;
@@ -1127,6 +1131,9 @@ export function mountSurface(
         : join
           ? (current?.play ?? pendingCrop)
           : previous?.play,
+      priorChase:
+        previous?.chased ??
+        (join ? (current?.chased ?? pendingChase) : undefined),
       preview,
       auto: tick
         ? advanceCamera(
@@ -1139,6 +1146,7 @@ export function mountSurface(
       local: video.currentTime,
     };
     pendingCrop = undefined;
+    pendingChase = undefined;
     requestedPuck = undefined;
     upload();
     // A deferred handoff is visible only after both layers drew successfully.
@@ -1240,6 +1248,7 @@ export function mountSurface(
   const select = (track: Track) => {
     if (!view || !current) return;
     if (!available(current, settings.lens)) return clear();
+    if (settings.onPress) return settings.onPress(track.spot);
     if (track.spot === following?.spot) return reset();
     const { seconds, video } = current;
     const next = followCamera(
@@ -1295,6 +1304,10 @@ export function mountSurface(
       withdraw();
       withdrawNumbers();
       return false;
+    }
+    if (settings.onPress) {
+      settings.onPress(target.spot);
+      return true;
     }
     // Commit the selected contact from this exact exposure with its camera.
     cancel();
@@ -1392,7 +1405,18 @@ export function mountSurface(
         puckChanged ||
         next.recordPuck !== settings.recordPuck ||
         next.trails !== settings.trails ||
+        next.chase !== settings.chase ||
         pathsChanged;
+      const somebody =
+        next.chase?.key !== settings.chase?.key ? next.chase : undefined;
+      if (current && next.chase?.key !== settings.chase?.key) {
+        // From the picture on screen, unless it stands still.
+        current.priorChase =
+          next.chase && view && !current.video.paused
+            ? { view, seconds: current.seconds - 1 / 30, seen: current.seconds }
+            : undefined;
+        current.chased = undefined;
+      }
       const selectionChanged =
         !!settings.onViewChange !== !!next.onViewChange ||
         !!settings.onJerseys !== !!next.onJerseys;
@@ -1424,13 +1448,22 @@ export function mountSurface(
         clear();
         if (manual) reset();
       }
+      if (somebody) {
+        opening = false;
+        follow();
+        if (manual) {
+          manual = undefined;
+          settings.onManualChange?.(false);
+        }
+      }
       if (changed || selectionChanged || lineChanged || dyed) {
         if (
           next.overlay ||
           next.focus ||
           next.puckPaths?.length ||
           next.recordPuck ||
-          next.trails
+          next.trails ||
+          next.chase
         ) {
           const style = getComputedStyle(layer);
           accent = style.color;
@@ -1581,15 +1614,16 @@ export function ReplaySurface({
   puckFocus,
   recordPuck,
   trails,
+  chase,
   focus,
   kits,
   onManualChange,
   onFollowChange,
   onFollowed,
-  onSearching,
   onViewChange,
   onJerseys,
   onJerseyPick,
+  onPress,
   className,
   still,
 }: Props) {
@@ -1631,15 +1665,16 @@ export function ReplaySurface({
       puckFocus,
       recordPuck,
       trails,
+      chase,
       focus,
       kits,
       onManualChange: manualChange,
       onFollowChange,
       onFollowed,
-      onSearching,
       onViewChange,
       onJerseys,
       onJerseyPick,
+      onPress,
     });
     if (handoff.current && !pano) pan.current?.focus({ preventScroll: true });
     handoff.current = false;
@@ -1652,15 +1687,16 @@ export function ReplaySurface({
     puckFocus,
     recordPuck,
     trails,
+    chase,
     focus,
     kits,
     manualChange,
     onFollowChange,
     onFollowed,
-    onSearching,
     onViewChange,
     onJerseys,
     onJerseyPick,
+    onPress,
   ]);
   useImperativeHandle(
     ref,

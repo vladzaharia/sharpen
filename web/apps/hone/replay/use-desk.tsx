@@ -38,7 +38,7 @@ import { closestSample } from "./route-data";
 import { useMotion } from "./route-load";
 import { reviewedRoute } from "./route-open";
 import { canUseShifts, mapReview, pathsInView } from "./scope";
-import { jerseyOptions, useSightings } from "./sightings";
+import { useSightings } from "./sightings";
 import { reviewStops } from "./stops";
 import { Passed } from "./strip";
 import type { Followed, JerseyList, ReplaySurfaceHandle } from "./surface";
@@ -128,9 +128,6 @@ export function useDesk({
     index.lens &&
     (session || id.startsWith("game-"))
   );
-  const [overlay, track] = useState(
-    startMap && (bookmark?.chart?.marks ?? true),
-  );
   const [mode, setMode] = useState<string | undefined>(bookmark?.chart?.mode);
   const [map, showMap] = useState(startMap);
   const [eventFilter, setEventFilter] = useState(
@@ -139,8 +136,6 @@ export function useDesk({
   const [selection, showShirt] = useState<number | null>();
   const mapSeek = useRef<number | undefined>(undefined);
   const [jerseys, setJerseys] = useState<JerseyList>();
-  const picker = useRef<HTMLSelectElement>(null);
-  const focusPicker = useRef(false);
   const [manual, setManual] = useState(false);
   const [framing] = useState(() => olderFraming(() => image.current?.reset()));
   const aim = useCallback(
@@ -154,7 +149,6 @@ export function useDesk({
   const [followed, followPath] = useState<Followed>();
   // Numbers put right by hand are read again, with everything open left as it is.
   const [revision, setRevision] = useState(0);
-  const [searching, search] = useState<number | null>();
   const [wide, expand] = useState(false);
   const [rate, speed] = useState(bookmark?.rate ?? "1");
   const [extended, context] = useState(false);
@@ -354,8 +348,9 @@ export function useDesk({
   }, [index]);
   const fixed = flat(state.seconds);
   const own = !clip && (id.startsWith("game-") || !!session);
-  const canPick = !fixed && !state.loading && !state.ended;
-  const paused = canPick && !state.playing;
+  /** Somebody in the picture can be pressed. */
+  const overlay = own && !!index.lens;
+  const paused = !fixed && !state.loading && !state.ended && !state.playing;
   const readings = own && overlay && paused ? jerseys : undefined;
   // "In view" stays chosen away from the map, so the jersey stays read.
   const showPlayer =
@@ -366,7 +361,7 @@ export function useDesk({
     retry: retryJerseys,
     only,
   } = useSightings(
-    own && !!index.lens && (overlay || showPlayer),
+    own && !!index.lens && (following || !!followed || showPlayer),
     id,
     load,
     index,
@@ -506,7 +501,7 @@ export function useDesk({
     [showPlayer, shirt, log, observations, during, inView, scope],
   );
   const clockLog = inView ? mapLog : log;
-  const selected = picked?.number ?? (map && overlay ? shirt : undefined);
+  const selected = picked?.number ?? (map ? shirt : undefined);
   const allTimes = selected !== undefined ? catalog.get(selected) : undefined;
   const times = useMemo(
     () => allTimes?.filter((t) => first <= t && t < last),
@@ -523,45 +518,6 @@ export function useDesk({
       }
     | undefined
   >(undefined);
-  const choices = useMemo(
-    () =>
-      paused
-        ? jerseyOptions(
-            readings,
-            range
-              ? new Map(
-                  Array.from(catalog, ([key, times]) => [
-                    key,
-                    times.filter((t) => t >= first && t < last),
-                  ]),
-                )
-              : catalog,
-            state.seconds,
-            skater,
-            viewer,
-          )
-        : [],
-    [
-      paused,
-      readings,
-      range,
-      catalog,
-      first,
-      last,
-      state.seconds,
-      skater,
-      viewer,
-    ],
-  );
-  // The pause action is replaced in place by the native number picker.
-  useLayoutEffect(() => {
-    if (!focusPicker.current || !paused) return;
-    const menu = picker.current;
-    if (overlay && !choices.length && loadingJerseys) return;
-    focusPicker.current = false;
-    if (menu && document.activeElement === document.body)
-      menu.focus({ preventScroll: true });
-  }, [paused, overlay, choices.length, loadingJerseys]);
   // A sighting is only a seek destination. Wait for a freshly authorized
   // paused picture, then require the same selection checks as a direct tap.
   useLayoutEffect(() => {
@@ -798,10 +754,6 @@ export function useDesk({
     if (pause) deck.current?.pause();
     deck.current?.seek(seekable(spans, t, t < state.seconds));
   }
-  function preparePick() {
-    track(true);
-    deck.current?.pause();
-  }
   function findPuck(t: number) {
     if (!pathTimes?.includes(t)) return;
     image.current?.reset();
@@ -997,12 +949,6 @@ export function useDesk({
       if (on && !document.hidden) deck.current?.play();
     };
   }
-  function markSkaters(on: boolean) {
-    target.current = undefined;
-    choose(undefined);
-    mapSeek.current = undefined;
-    track(on);
-  }
   /** To any place of the recording, out of a clip or a shift too. */
   function leave(t: number) {
     framing.unhold();
@@ -1052,7 +998,6 @@ export function useDesk({
                 selection === undefined
                   ? bookmark?.chart?.selection
                   : selection,
-              marks: overlay,
             }
           : null
         : undefined;
@@ -1127,21 +1072,17 @@ export function useDesk({
     passed,
     hold,
     leave,
-    markSkaters,
     picture,
     detailPanel,
     view,
     angle,
     overlay,
-    track,
     setMode,
     map,
     showMap,
     eventFilter,
     setEventFilter,
     setJerseys,
-    picker,
-    focusPicker,
     manual,
     aim,
     following,
@@ -1154,8 +1095,6 @@ export function useDesk({
       void deck.current?.remap();
     },
     pause: () => deck.current?.pause(),
-    searching,
-    search,
     wide,
     expand,
     rate,
@@ -1186,7 +1125,6 @@ export function useDesk({
     last,
     fixed,
     own,
-    canPick,
     paused,
     readings,
     catalog,
@@ -1215,10 +1153,8 @@ export function useDesk({
     selected,
     times,
     control,
-    choices,
     fullscreen,
     go,
-    preparePick,
     findPuck,
     chooseMapJersey,
     findJersey,

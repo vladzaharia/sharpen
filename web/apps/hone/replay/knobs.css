@@ -16,17 +16,6 @@
     scrollbar-color: var(--film-off) var(--film);
   }
   /* The paint behind the room would make the track black on this black panel. */
-  .hone-knobs .ui-switch {
-    --switch-on: var(--hone);
-    --switch-thumb-on: var(--hone-ink);
-    --switch-off: var(--film-key);
-    --switch-thumb: var(--film-ink);
-    --switch-edge: var(--film-off);
-    --switch-edge-on: transparent;
-  }
-  .hone-knobs__nudge:is(.hone-knobs *):has(> .switch:not(:disabled)) {
-    cursor: pointer;
-  }
   .hone-knobs {
     --ink: var(--film-ink);
     --dim: var(--film-dim);
@@ -91,7 +80,7 @@
     --icon-size: 22px;
     --icon-stroke: 2.6;
   }
-  .hone-knobs__nudge > button:not(.switch) {
+  .hone-knobs__nudge > button {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -101,7 +90,7 @@
     --icon-stroke: 2.6;
     font-variant-numeric: tabular-nums;
   }
-  .hone-knobs__nudge > button:not(.switch):last-child {
+  .hone-knobs__nudge > button:last-child {
     margin-right: -10px;
   }
   .hone-knobs__nudge > button[hidden] {
@@ -111,25 +100,10 @@
     opacity: 0.36;
   }
   @media (hover: hover) {
-    .hone-knobs__nudge button:not(.switch):hover:not(:disabled),
+    .hone-knobs__nudge button:hover:not(:disabled),
     .hone-knobs__nudge:is(button):hover {
       background: var(--film-key);
     }
-  }
-  /* Name and Stop hold one row; the choice goes under them when short of room. */
-  .hone-knobs__nudge--follow {
-    flex-wrap: wrap;
-  }
-  .hone-knobs__nudge--follow > b {
-    flex: 1 0 auto;
-  }
-  .hone-knobs__nudge--follow > button {
-    white-space: nowrap;
-  }
-  .hone-knobs__nudge--follow > :not(b, button) {
-    flex: 1 1 13rem;
-    min-width: 0;
-    margin-bottom: 6px;
   }
   .hone-knobs:is(.hone-room[data-full] *):not([hidden]) {
     visibility: visible;

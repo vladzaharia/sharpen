@@ -1,11 +1,10 @@
-import { LocateFixed, Search, X } from "lucide-react";
+import { LocateFixed } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { InFlight } from "../../../../packages/ui/src";
-import {
-  printKey,
-  printLabel,
-} from "../../../../src/team/coaching/replay-print";
+import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
+import { printKey } from "../../../../src/team/coaching/replay-print";
 import { useSignal } from "../../../offline/signal";
+import type { Chase } from "./chase";
 import { type FilmTrails, ReplaySurface } from "./surface";
 import type { Desk } from "./use-desk";
 import type { Kits } from "./world/load";
@@ -21,6 +20,8 @@ export function Stage({
   kits,
   puck,
   trails,
+  chase,
+  choose,
 }: {
   desk: Desk;
   kits?: Kits;
@@ -28,11 +29,14 @@ export function Stage({
   puck?: FilmPuck;
   /** The lines on the ice. */
   trails?: FilmTrails;
+  /** Whom the picture stays on. */
+  chase?: Chase;
+  /** Somebody in the picture was pressed. Whether there is somebody to choose. */
+  choose?(spot: ReplaySpot): boolean;
   /** With the settings open a press only says where to look. */
   recenter: boolean;
 }) {
-  const { state, net, image, index, view, fixed, own, following, searching } =
-    desk;
+  const { state, net, image, index, view, fixed, own, following } = desk;
   const [awake, wake] = useState(false);
   const online = useSignal().on;
   const off =
@@ -110,7 +114,6 @@ export function Stage({
           onManualChange={desk.aim}
           onFollowChange={desk.follow}
           onFollowed={own ? desk.followPath : undefined}
-          onSearching={desk.search}
           onViewChange={desk.paused ? desk.angle : undefined}
           onJerseys={own ? desk.setJerseys : undefined}
           onJerseyPick={
@@ -121,11 +124,18 @@ export function Stage({
                 }
               : undefined
           }
+          onPress={
+            choose &&
+            ((spot) => {
+              if (choose(spot)) picked.current = true;
+            })
+          }
           focus={desk.step ?? desk.witness}
           kits={kits}
           recordPuck={puck}
           // An open question has a drawing of its own.
           trails={desk.step || desk.witness ? undefined : trails}
+          chase={desk.step || desk.witness ? undefined : chase}
           cited={
             desk.moment &&
             state.seconds >= desk.moment.start &&
@@ -163,30 +173,11 @@ export function Stage({
           type="button"
           className="hone-room__pane"
           aria-label={state.playing ? "Pause the picture" : "Play the picture"}
-          aria-keyshortcuts="Space K J L , . A M S T P F + - 0"
+          aria-keyshortcuts="Space K J L , . A S T P F + - 0 1 2 3 4 5 6"
           onClick={desk.toggle}
         />
         {!!desk.session && <Score desk={desk} />}
         <div className="hone-glass__foot">
-          <p className="hone-glass__looking" role="status">
-            {follows && searching !== undefined && (
-              <>
-                <Search aria-hidden />
-                {searching === null
-                  ? "Player out of view"
-                  : `Looking for ${printLabel(searching)}`}
-              </>
-            )}
-          </p>
-          <button
-            type="button"
-            className="hone-glass__unfollow hone-glass__face"
-            hidden={!follows}
-            onClick={() => image.current?.reset()}
-          >
-            <X aria-hidden />
-            Stop following
-          </button>
           <button
             type="button"
             className="hone-glass__backto"

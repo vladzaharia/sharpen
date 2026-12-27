@@ -37,7 +37,7 @@ function PlayKey({
 }
 
 /** What stands open over or under the keys. */
-export type Opened = "angle" | "trails" | "settings";
+export type Opened = "angle" | "trails" | "follow" | "settings";
 
 /** Everything the hand needs while the film runs, under the picture. */
 export function Keys({

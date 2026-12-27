@@ -163,7 +163,7 @@ function page(way: Way, selection?: number | null) {
       bookmark={{
         game: "game-example",
         at: 2,
-        chart: { mode: "heat", selection, marks: false },
+        chart: { mode: "heat", selection },
       }}
       index={{
         version: 1,

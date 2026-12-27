@@ -120,7 +120,6 @@ function setup(own = false, reduced = true) {
     lens,
     overlay: true,
     onFollowChange,
-    onSearching: vi.fn(),
     onJerseyPick: own ? vi.fn() : undefined,
   };
   const video = decoder();
@@ -180,7 +179,6 @@ describe("opening a skating example from review", () => {
     const game = "2030-01-06";
     const chart = {
       mode: "line",
-      marks: true,
       selection: 1400,
       followRoute: true,
     } as const;
@@ -340,7 +338,7 @@ describe("following a sweater beyond one local track", () => {
         expect(angle).toBeGreaterThanOrEqual(yaw - 0.0001);
         expect(angle - yaw).toBeLessThan(1);
         if (t >= 0.4 && t < 1) {
-          expect(ctx.ellipse).toHaveBeenCalledTimes(1);
+          expect(ctx.ellipse).not.toHaveBeenCalled();
           expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
         }
         if (i === 28) expect(angle - initial).toBeGreaterThan(3);
@@ -498,7 +496,6 @@ describe("following a sweater beyond one local track", () => {
     reset();
     surface.frame(video, 0.4, skater(2, 19, 14, 85, 0));
     expect(pose()).toEqual(close);
-    expect(settings.onSearching).toHaveBeenCalledWith(1485);
     const first = skater(3, 19);
     surface.frame(video, 0.6, first);
     surface.frame(video, 0.65, first);
@@ -508,7 +505,6 @@ describe("following a sweater beyond one local track", () => {
     expect(pose()).not.toEqual(close);
     expect(pose()[2]).toBeLessThan(40);
     expect(settings.onFollowChange.mock.calls).toEqual([[true]]);
-    expect(settings.onSearching.mock.calls).toEqual([[1485], [undefined]]);
     expect(settings.onJerseyPick).toHaveBeenLastCalledWith(1485, 19);
     surface.dispose();
   });
@@ -528,7 +524,6 @@ describe("following a sweater beyond one local track", () => {
     }
     expect(pose()).not.toEqual(close);
     expect(settings.onFollowChange.mock.calls).toEqual([[true]]);
-    expect(settings.onSearching.mock.calls).toEqual([[985], [undefined]]);
     expect(settings.onJerseyPick?.mock.calls).toEqual([
       [985, 7],
       [985, 21],
@@ -596,7 +591,6 @@ describe("following a sweater beyond one local track", () => {
       surface.frame(video, i / 5, t);
       expect(pose()).toEqual(close);
     }
-    expect(settings.onSearching.mock.calls).toEqual([[1485]]);
     expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
     surface.dispose();
   });
@@ -620,7 +614,6 @@ describe("following a sweater beyond one local track", () => {
     );
     surface.frame(video, 0.2, skater(1, 21));
     surface.frame(video, 0.4, skater(2, 21));
-    expect(settings.onSearching).toHaveBeenCalledWith(1485);
     reset();
     if (kind === "seek") surface.clear();
     if (kind === "unmapped") surface.frame(video, 0.5, [0, 18, 56, 80, null]);
@@ -639,7 +632,6 @@ describe("following a sweater beyond one local track", () => {
       ]);
     surface.configure(settings);
     for (let i = 3; i <= 7; i++) surface.frame(video, i / 5, skater(i, 21));
-    expect(settings.onSearching.mock.calls).toEqual([[1485], [undefined]]);
     expect(settings.onFollowChange.mock.calls).toEqual([[true], [false]]);
     surface.dispose();
   });
@@ -652,7 +644,6 @@ describe("following a sweater beyond one local track", () => {
     reset();
     for (let i = 1; i <= 5; i++) surface.frame(video, i / 5, skater(i, 88));
     expect(pose()).toEqual(close);
-    expect(settings.onSearching.mock.calls).toEqual([[null]]);
     expect(settings.onJerseyPick).toHaveBeenCalledTimes(1);
     surface.dispose();
   });

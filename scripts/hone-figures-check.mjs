@@ -419,8 +419,6 @@ export async function checkNumbers(t, _traffic, { staff = false }) {
   await page.keyboard.press("l");
   await page.keyboard.press(".");
 
-  const gear = page.locator(".hone-keys button[aria-label^=Settings]");
-  const knobs = page.getByRole("region", { name: "Settings", exact: true });
   const wrong = exactly(page, "Wrong number");
   /** Picks a skater out of the whole picture, where each has a button. */
   const follow = async (/** @type {number} */ number) => {
@@ -429,19 +427,16 @@ export async function checkNumbers(t, _traffic, { staff = false }) {
       .getByRole("group", { name: "Angle", exact: true })
       .getByRole("button", { name: /^Pano/ })
       .click();
-    await gear.click();
-    await page.getByRole("switch", { name: "Mark skaters" }).check();
-    await gear.click();
-    await knobs.waitFor({ state: "detached" });
     await page
       .getByRole("button", { name: new RegExp(`^Follow #${number}\\b`) })
       .click();
-    await exactly(page, "Stop following").waitFor();
+    await exactly(page, `Angle, ${number}`).waitFor();
   };
   // Number 30 plays for the other side.
   await follow(30);
   assert.equal(await wrong.count(), 0);
-  await exactly(page, "Stop following").click();
+  await page.keyboard.press("s");
+  await exactly(page, "Angle, Auto").waitFor();
   await follow(7);
 
   if (!staff) {
@@ -491,7 +486,7 @@ export async function checkNumbers(t, _traffic, { staff = false }) {
       .allTextContents(),
     ["Changed numbers", "Wrong number"],
   );
-  await exactly(page, "Stop following").waitFor();
+  await exactly(page, "Angle, 17").waitFor();
   await wrong.waitFor();
   await focused(wrong);
   await wrong.scrollIntoViewIfNeeded();
