@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>here.sharpen.hone-courier</string>
+    <key>UserName</key><string>hone-courier</string>
+    <key>GroupName</key><string>hone-courier</string>
+    <key>WorkingDirectory</key><string>/opt/hone/video</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/hone/python/bin/python3</string>
+        <string>-m</string>
+        <string>places.courier</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HONE_YOLOX_PATH</key><string>/Users/Shared/hone-courier/weights/yolox.onnx</string>
+        <key>ORT_DISABLE_TELEMETRY</key><string>1</string>
+        <key>PYTHONDONTWRITEBYTECODE</key><string>1</string>
+    </dict>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ProcessType</key><string>Interactive</string>
+    <key>ExitTimeOut</key><integer>30</integer>
+    <key>StandardOutPath</key><string>/var/log/hone-courier/courier.log</string>
+    <key>StandardErrorPath</key><string>/var/log/hone-courier/courier.log</string>
+</dict>
+</plist>

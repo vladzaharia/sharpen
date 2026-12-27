@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import multiprocessing
 import os
 import socket
 import subprocess
@@ -15,6 +16,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from multiprocessing.connection import Connection
 from pathlib import Path
 
 
@@ -231,6 +233,26 @@ def _tools(_: dict[str, list]) -> None:
     film.unlink()
 
 
+def _echo(asks: Connection, answer: Connection) -> None:
+    answer.send(asks.recv())
+
+
+def _helpers(_: dict[str, list]) -> None:
+    """One helper, started and spoken to as the program does it: by pipes alone."""
+    context = multiprocessing.get_context("spawn")
+    asks, ask = context.Pipe(duplex=False)
+    answers, answer = context.Pipe(duplex=False)
+    helper = context.Process(target=_echo, args=(asks, answer), daemon=True)
+    with asks, answer:
+        helper.start()
+    try:
+        ask.send("word")
+        assert answers.poll(60) and answers.recv() == "word"
+    finally:
+        helper.kill()
+        helper.join()
+
+
 def needs(about: dict[str, list]) -> list[str]:
     sys.path.insert(0, os.getcwd())
     wrong = []
@@ -240,6 +262,7 @@ def needs(about: dict[str, list]) -> list[str]:
         ("weights", _weights),
         ("chip", _chip),
         ("tools", _tools),
+        ("helpers", _helpers),
     ):
         try:
             attempt(about)

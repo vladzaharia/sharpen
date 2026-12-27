@@ -19,7 +19,8 @@ from pathlib import Path
 FILM_USER = "hone-film"
 SHARED = Path("/Users/Shared/hone-courier")
 HERE = Path(__file__).resolve().parent
-TOOLS = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+# On a Mac only those the set-up brought: whole programs, whose libraries are the system's.
+TOOLS = "/opt/hone/bin" if sys.platform == "darwin" else "/usr/local/bin:/usr/bin:/bin"
 SIGNALS = {"stop": signal.SIGSTOP, "go": signal.SIGCONT, "end": signal.SIGKILL}
 STARTS = ("program", "refusals", "leaves", "needs")
 LOW = 15  # What else the machine does goes first.
