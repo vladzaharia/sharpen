@@ -888,21 +888,31 @@
     font-stretch: 100%;
     letter-spacing: -0.02em;
   }
-  /* On a phone the count and the sign share one narrow cell, and both follow its width. */
+  /* The count and the sign share one narrow cell, inside the frame of the chosen day. */
+  .calendar-schedule__month-day:has(> .calendar-schedule__month-count)
+    > .calendar-schedule__month-sign
+    > :is(svg, .crest) {
+    inline-size: 26px;
+    block-size: 26px;
+  }
   @media (max-width: 47.99em) {
     .calendar-schedule__month-count {
-      inset: auto auto 8px 4px;
-      font-size: min(var(--t-small), max(12px, 3.6cqi));
+      inset: auto auto 8px 5px;
+      font-size: min(var(--t-small), max(12px, 3.4cqi));
     }
     .calendar-schedule__month-day:has(> .calendar-schedule__month-count)
       > .calendar-schedule__month-sign {
+      margin-inline-end: -1px;
+    }
+    .calendar-schedule__month-day[aria-pressed="true"]
+      > .calendar-schedule__month-sign:has(+ .calendar-schedule__month-count) {
       margin-inline-end: -2px;
     }
     .calendar-schedule__month-day:has(> .calendar-schedule__month-count)
       > .calendar-schedule__month-sign
-      > svg {
-      inline-size: clamp(17px, 5.4cqi, 24px);
-      block-size: clamp(17px, 5.4cqi, 24px);
+      > :is(svg, .crest) {
+      inline-size: clamp(16px, 5cqi, 24px);
+      block-size: clamp(16px, 5cqi, 24px);
     }
   }
   .calendar-schedule__month-turn {
