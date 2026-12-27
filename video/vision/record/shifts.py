@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 import random
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -665,18 +665,28 @@ class _Net:
         return [self.chain(k) for k in range(self.size) if self.back[k] < 0]
 
     def parted(self, chain: list[int]) -> list[list[int]]:
-        """A chain in the people its readings name, cut where they part best."""
+        """A chain in the people its readings name, cut where they part best.
+
+        Only where the readings of either side are enough to carry its own number."""
         so_far = np.cumsum(self.raw[chain], 0)
-        gain, k = max(
-            (
-                (-self.name(so_far[k - 1]) - self.name(so_far[-1] - so_far[k - 1]), k)
-                for k in range(1, len(chain))
-            ),
-            default=(-math.inf, 0),
-        )
-        if gain + self.name(so_far[-1]) < _CUT:
-            return [chain]
-        return [*self.parted(chain[:k]), *self.parted(chain[k:])]
+        whole = self.name(so_far[-1])
+        gains = [
+            (whole - self.name(v) - self.name(so_far[-1] - v), k)
+            for k, v in enumerate(so_far[:-1], 1)
+        ]
+        for _, k in sorted((g for g in gains if g[0] >= _CUT), reverse=True):
+            one, two = self._read(chain[:k]), self._read(chain[k:])
+            if None not in (one, two) and one != two:
+                return [*self.parted(chain[:k]), *self.parted(chain[k:])]
+        return [chain]
+
+    def _read(self, chain: list[int]) -> int | None:
+        """The number of these pieces, where their readings are enough to carry it."""
+        number = self.row.ids[int((self.raw[chain].sum(0) + self.row.prior).argmax())][1]
+        if number is None:
+            return None
+        shown = _shown([r for p in chain for r in self.pieces[p].reads], number)
+        return number if enough(v for _, v in shown) else None
 
     def _renew(self, k: int, value: float | None = None) -> None:
         chain = self.chain(k)
@@ -1016,10 +1026,15 @@ class _Drawn:
     shaky: set[int] = field(default_factory=set)  # Moments nobody is judged on.
 
     def doubt(self) -> None:
-        """At a sure look at another number nobody is judged: it may be somebody else there."""
+        """From a sure look at another number to the next reading of their own nobody is judged,
+        nor before it where they had not been read yet: it may be somebody else there."""
+        own = self.proof()[0].tolist()
         for b in bursts(r for p in self.some for r in p.reads):
             if b.number != self.number and b.sure >= _SECOND:
-                self.shaky.update(range(b.first - _CLOSE, b.last + _CLOSE + 1))
+                first = b.first - _CLOSE if own[0] < b.first else min(self.way)
+                after = bisect_right(own, b.last)
+                last = own[after] - 1 if after < len(own) else max(self.way)
+                self.shaky.update(range(first, max(last, b.last + _CLOSE) + 1))
 
     def draw(self, length: float, width: float) -> None:
         for p, chance in zip(self.some, self.chance, strict=True):
@@ -1048,9 +1063,15 @@ class _Drawn:
                 self.way[m] = (float(x[k]), float(y[k]), near, chance)
                 self.own.discard(m)
 
-    def lead(self, doors: Doors, film: Film, busy: list[tuple[int, int]]) -> None:
-        """Met or lost in open ice: the straight way from the likely door, or to it."""
+    def lead(
+        self, doors: Doors, film: Film, busy: list[tuple[int, int]], cut: tuple[bool, bool]
+    ) -> None:
+        """Met or lost in open ice: the straight way from the likely door, or to it.
+
+        Not where the shift was cut there: whoever it is came and went some other way."""
         for p, at, step in ((self.some[0], 0, -1), (self.some[-1], -1, 1)):
+            if cut[at]:
+                continue
             x, y = float(p.x[at]), float(p.y[at])
             m = p.off if at else p.on
             edge = film.ends(m, RATE + 1) if at else film.begins(m, RATE)
@@ -1188,9 +1209,16 @@ def _names(
             side = None  # A guess is not a side.
         me: Name = (side, number)
         runs: list[tuple[list[int], bool]] = []  # And whether the number is theirs.
-        spans = [(p, _free(busy, me, pieces[p].on, pieces[p].off)) for p in chains[k]]
-        for free, some in groupby(spans, key=lambda s: s[1]):
-            run = [p for p, _ in some]
+        spans: list[tuple[list[int], bool]] = []
+        for p in chains[k]:
+            free = _free(busy, me, pieces[p].on, pieces[p].off)
+            if spans and spans[-1][1] == free:
+                before = pieces[spans[-1][0][-1]].on  # Nor may another have it in the gap.
+                if not free or _free(busy, me, before, pieces[p].off):
+                    spans[-1][0].append(p)
+                    continue
+            spans.append(([p], free))
+        for run, free in spans:
             read = _shown([r for p in run for r in pieces[p].reads], number or 0)
             least = ENOUGH / 100 if len(run) == len(chains[k]) else _AFTER
             runs.append((run, free and together(v for _, v in read) >= least))
@@ -1266,12 +1294,14 @@ def solve(
     net = _Net(walks, pieces, row, doors, film, seed)
     chains, who, same = net.solve()
     chains = [part for c in chains for part in _whole(c, pieces, length, width)]
+    ends = {c[0] for c in chains}, {c[-1] for c in chains}
     chains = [part for c in chains for part in net.parted(c)]
     chains, names, busy = _names(chains, net, walks, who)
     out: list[_Drawn] = []
     of: dict[int, _Drawn] = {}
     for c, ((side, number), me) in zip(chains, names, strict=True):
         some = [pieces[k] for k in c]
+        cut = c[0] not in ends[0], c[-1] not in ends[1]
         deep = max(
             doors.boards(x, y)
             for p in some
@@ -1293,7 +1323,7 @@ def solve(
             for s, a, b in (busy[number] if number is not None else ())
             if (s == side or None in (s, side)) and not a <= some[0].on <= b
         ]
-        one.lead(doors, film, others)
+        one.lead(doors, film, others, cut)
         if number is not None:
             busy[number].append((side, min(one.way), max(one.way)))
             one.doubt()
@@ -1435,14 +1465,15 @@ def _rows(
 
     A second number stands beside the shift's own when it was read well enough to
     be somebody and the first does not outweigh it: then neither is carried.
-    The color of the sweater is that of the whole shift: on some paths nobody could tell it.
+    No row runs over a look at another number, carried or not. The color of the
+    sweater is that of the whole shift: on some paths nobody could tell it.
     """
-    colors: dict[int, Counter[int]] = defaultdict(Counter)
-    for _, spots in looks:
+    colors: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for at, spots in looks:
         for s in spots or ():
             color = number_and_color(s)[1]
             if s[0] is not None and color is not None:
-                colors[s[0]][color] += 1
+                colors[s[0]].append((math.floor(at * RATE + 0.5), color))
     out: list[NumberRow] = []
     for shift, number in zip(shifts, numbers, strict=True):
         if number is None:
@@ -1454,24 +1485,34 @@ def _rows(
             for r in _moments(reads.get(path, ()))
             if first <= r[0] <= last
         ]
-        wears = {number} | {
-            b.number
-            for b in bursts(read)
-            if b.sure >= _SECOND and _over(read, number, b.number) < _OVER
-        }
+        seen = bursts(read)
+        others = {b.number for b in seen if b.sure >= _SECOND} - {number}
+        wears = {number} | {n for n in others if _over(read, number, n) < _OVER}
         stays = [
             (wear, some, sure)
             for wear in sorted(wears)
             for some, sure in _shown(read, wear, 0.0 if wear == number else _SECOND)
         ]
-        heard = sorted((r[0], k) for k, (_, some, _) in enumerate(stays) for r in some)
+        heard = [(r[0], k) for k, (_, some, _) in enumerate(stays) for r in some]
+        heard += [
+            (r[0], -1) for b in seen if b.number not in wears and b.sure >= 0.5 for r in b.reads
+        ]
+        heard.sort()
         most = {wear: _most(_shown(read, wear)) for wear in wears}
-        worn = sum((colors[path] for path in {p for p, _, _ in shift["parts"]}), Counter[int]())
+        worn = Counter(
+            color
+            for path, first, last in shift["parts"]
+            for color in _between(colors[path], first, last)
+        )
         color = max(worn, key=lambda c: (worn[c], -c), default=None)
         for path, first, last in shift["parts"]:
             row: list[NumberRow] = []  # The stretch that is still growing.
             here = (h for h in heard if first <= h[0] <= last)
             for k, run in groupby(here, key=lambda h: h[1]):
+                if k < 0:  # A look at another number.
+                    out += row
+                    row = []
+                    continue
                 at = [m for m, _ in run]
                 wear, some, sure = stays[k]
                 # A stay that lies in several rows leaves each its share of the doubt.
@@ -1488,6 +1529,12 @@ def _rows(
                 row = [NumberRow(path, wear, color, len(at), _percent(sure), start, at[-1])]
             out += row
     return sorted(out, key=lambda r: (r.path, r.first))
+
+
+def _between(told: list[tuple[int, int]], first: int, last: int) -> list[int]:
+    """What was told from the first to the last of these moments."""
+    low, high = bisect_left(told, (first,)), bisect_left(told, (last + 1,))
+    return [what for _, what in told[low:high]]
 
 
 def _percent(sure: float) -> int:

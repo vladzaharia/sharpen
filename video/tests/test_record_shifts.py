@@ -5,6 +5,7 @@ import random
 import unittest
 from itertools import pairwise
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import record_made_up
@@ -535,16 +536,82 @@ class ShiftsTest(unittest.TestCase):
         for m in range(80, 230):  # Somebody else may be there all the same.
             self.assertLess(said.at(1, m / 10).sure, HIM)
 
-    def test_a_shift_of_two_numbers_read_again_and_again_is_cut(self):
+    def test_who_was_read_as_another_number_is_doubted_until_read_again(self):
+        way = line((60, 0), (150, 60), 300) + line((150, 60), (60, 0), 300)
+        nine = [(range(m, m + 20, 2), 9) for m in (10, 80)]
+        for reads, doubted in (
+            ([*nine, (range(200, 230, 2), 72)], range(195, 600)),
+            ([*nine, (range(200, 230, 2), 72), (range(400, 420, 2), 9)], range(195, 399)),
+            (
+                [(range(200, 230, 2), 72), *((range(m, m + 20, 2), 9) for m in (400, 500))],
+                range(399),
+            ),
+        ):
+            drawn = Drawn()
+            drawn.path(1, "a", 0, way, reads)
+            made, rows = drawn.solve()
+            said = carry(None, made, rows)
+            self.assertEqual((said.whole(1), len(made)), (9, 1))
+            self.assertLess(max(said.at(1, m / 10).sure or 0 for m in doubted), HIM)
+            self.assertGreaterEqual(max(said.at(1, m / 10).sure or 0 for m in range(600)), HIM)
+
+    def test_a_number_is_read_only_where_it_was_read(self):
+        """Between two looks at nine is one at 72: it is not told as a nine that was read."""
         drawn = Drawn()
-        way = line((60, 0), (150, 60), 250) + line((150, 60), (30, 30), 250)
-        reads = [(range(m, m + 20, 2), 9 if m < 200 else 17) for m in (10, 70, 130, 330, 390, 450)]
-        drawn.path(1, "a", 0, way, reads)
+        good = [(range(m, m + 20, 2), 9) for m in (10, 60, 230)]
+        way = line((60, 0), (150, 60), 300)
+        drawn.path(1, "a", 0, way, [*good, (range(140, 160, 2), 72)])
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        self.assertEqual([(r.first, r.last) for r in rows], [(10, 76), (230, 246)])
+        self.assertEqual((said.at(1, 15).number, said.at(1, 15).read), (9, False))
+
+    def two_on_one_path(self):
+        """Two looks at each of two numbers in open ice, where nobody else is near."""
+        drawn = Drawn()
+        way = line((100, 42), (150, 50), 300) + line((150, 50), (100, 45), 300)
+        some = ((10, 9), (70, 9), (500, 17), (560, 17))
+        drawn.path(1, "a", 0, way, [(range(m, m + 20, 2), n) for m, n in some])
+        return drawn
+
+    def test_a_shift_of_two_numbers_read_again_and_again_is_cut(self):
+        drawn = self.two_on_one_path()
         made, rows = drawn.solve()
         said = carry(None, made, rows)
         self.assertEqual([said.whole(s["id"]) for s in made], [9, 17])
-        self.assertTrue(150 < made[0]["off"] < made[1]["on"] < 330)
         self.assert_hard_rules(drawn, made, rows)
+
+    def test_nobody_is_led_to_the_door_from_a_cut(self):
+        """The path runs on: a way to the door beside it would be one skater too many."""
+        drawn = self.two_on_one_path()
+        for k, (a, b) in enumerate((((60, 0), (60, 30)), ((60, 30), (60, 0))), 2):
+            drawn.path(k, "a", 200 * k - 350, line(a, b, 60))  # The door of this side.
+        made, _ = drawn.solve()
+        one, two = (s for s in made if s["parts"][0][0] == 1)
+        self.assertEqual(one["off"] + 1, two["on"])
+
+    def test_a_shift_is_not_cut_where_one_side_has_no_number_of_its_own(self):
+        """Looks that agree on nobody take no stretch from the player it was read on."""
+        self.assertEqual(self.parted([9, 9], [17, 17]), [[0], [1]])
+        self.assertEqual(self.parted([9, 9], [23, 31, 45, 52, 64]), [[0, 1]])
+
+    def parted(self, *looks):
+        """A chain of two pieces, with the number of every look at them."""
+        flat = np.zeros(400)
+        pieces = [
+            solver.Piece(0, on, on + 399, flat, flat, "s" * 400, reads)
+            for on, some in zip((0, 400), looks, strict=True)
+            for reads in [
+                [(on + 50 * k + m, n, SURE) for k, n in enumerate(some) for m in range(0, 20, 2)]
+            ]
+        ]
+        row = solver.Row(
+            [("a", 9), ("a", 17), ("a", None)], np.log([0.45, 0.45, 0.1]), {"a": {9, 17}}
+        )
+        net = solver._Net.__new__(solver._Net)
+        net.row, net.pieces = row, pieces
+        net.raw = np.array([solver._of_reads(p.reads, False, row) for p in pieces])
+        return net.parted([0, 1])
 
     def test_a_number_read_where_its_path_has_no_place_is_no_trouble(self):
         for reads in (
@@ -557,24 +624,46 @@ class ShiftsTest(unittest.TestCase):
             made, _ = drawn.solve()
             self.assertEqual({p[0] for s in made for p in s["parts"]}, {1, 2})
 
-    def test_who_has_a_number_after_another_one_had_it_is_cut_there(self):
-        """Lost beside the boards, the second path begins with a stretch of somebody else."""
+    def named(self, *stretches):
+        """Chains with their numbers: the first player, and one of stretches, moments and reads."""
         pieces = [
-            solver.Piece(k, on, on + 99, np.full(100, 50.0), np.full(100, 40.0), "s" * 100, reads)
-            for k, on, reads in (
-                (0, 0, [(m, 9, SURE) for m in range(0, 90, 2)]),
-                (1, 50, []),
-                (1, 150, [(m, 9, SURE) for m in [*range(155, 175, 2), *range(220, 240, 2)]]),
+            solver.Piece(
+                min(k, 1),
+                on,
+                off,
+                np.full(off - on + 1, 50.0),
+                np.full(off - on + 1, 40.0),
+                "s" * (off - on + 1),
+                [(m, 9, SURE) for m in reads],
             )
+            for k, (on, off, reads) in enumerate(stretches)
         ]
         walks = [solver.Walk(k, 0, np.zeros(1), np.zeros(1), "s", side="a") for k in (0, 1)]
         row = solver.Row([("a", 9), ("a", None)], np.zeros(2), {"a": {9}, "b": set(), None: {9}})
         raw = np.array([solver._of_reads(p.reads, False, row) for p in pieces])
         net = SimpleNamespace(row=row, pieces=pieces, raw=raw)
-        who = np.array([[1.0, 0], [0.4, 0], [0.4, 0]])
-        parts, names, _ = solver._names([[0], [1, 2]], net, walks, who)
-        self.assertEqual(parts, [[0], [1], [2]])
-        self.assertEqual([number for (_, number), _ in names], [9, None, 9])
+        who = np.array([[1.0, 0], *[[0.1, 0]] * (len(pieces) - 1)])
+        chains = [[0], list(range(1, len(pieces)))]
+        parts, names, _ = solver._names(chains, net, walks, who)
+        return parts, [number for (_, number), _ in names]
+
+    def test_who_has_a_number_after_another_one_had_it_is_cut_there(self):
+        """Lost beside the boards, the second path begins with a stretch of somebody else."""
+        first, lost = (0, 99, range(0, 90, 2)), (50, 149, ())
+        twice = [*range(155, 175, 2), *range(220, 240, 2)]
+        self.assertEqual(
+            self.named(first, lost, (150, 249, twice)), ([[0], [1], [2]], [9, None, 9])
+        )
+        # One look is enough for a whole shift, not for a stretch of one.
+        once = (150, 249, twice[:10])
+        self.assertEqual(self.named(first, lost, once), ([[0], [1, 2]], [9, None]))
+        self.assertEqual(self.named((0, 49, range(0, 40, 2)), lost, once), ([[0], [1, 2]], [9, 9]))
+
+    def test_nobody_keeps_a_number_over_a_gap_in_which_another_has_it(self):
+        twice = [*range(5, 25, 2), *range(65, 85, 2)]
+        before, after = (100, 199, [100 + m for m in twice]), (400, 499, [400 + m for m in twice])
+        parts, numbers = self.named((220, 380, range(230, 370, 2)), before, after)
+        self.assertEqual((parts, numbers), ([[0], [1], [2]], [9, 9, 9]))
 
     def test_a_shift_has_one_color_where_a_path_of_it_has_none(self):
         spots = [
@@ -589,6 +678,29 @@ class ShiftsTest(unittest.TestCase):
         }
         rows = solver._rows(made, [9], reads, looks)
         self.assertEqual([(r.path, r.color) for r in rows], [(1, 11), (2, 11)])
+
+    def test_the_color_is_that_of_the_shift_not_of_the_rest_of_its_paths(self):
+        """Its last moments lie on a long path that goes on with somebody of the other side."""
+        looks = [
+            (m / 10, [[path, 0, 0, 30, 60, *[None] * 3, color, *[None] * 6]])
+            for path, color, moments in ((1, 11, range(0, 90, 2)), (2, 14, range(110, 900, 2)))
+            for m in moments
+        ]
+        made = [{"id": 1, "parts": [[1, 0, 90], [2, 100, 112]]}]
+        rows = solver._rows(made, [9], {1: [(m / 10, 9, SURE) for m in range(10, 40, 2)]}, looks)
+        self.assertEqual([(r.path, r.color) for r in rows], [(1, 11)])
+
+    def test_another_number_is_weighed_once_however_often_it_was_read(self):
+        """A goalie is on all game: weighing it at every look grows with the square of them."""
+        made = [{"id": 1, "parts": [[1, 0, 20000]]}]
+        reads = [
+            (m / 10, 72 if k % 4 == 0 else 9, SURE)
+            for k in range(200)
+            for m in range(100 * k, 100 * k + 20, 2)
+        ]
+        with patch.object(solver, "_over", wraps=solver._over) as over:
+            solver._rows(made, [9], {1: reads}, [])
+        self.assertEqual(over.call_count, 1)
 
     def test_a_path_goes_on_with_its_own_side(self):
         """Two are lost side by side, and each is found nearer to where the other one was."""
