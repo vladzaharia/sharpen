@@ -248,11 +248,30 @@
     font-weight: 750;
   }
 
-  /* A ring that is low or empty is replaced where it stands, under its name. */
+  /* A ring that is low or empty is replaced where it stands, at the end of its last line. */
+  .grind-rings-page__rings li[data-status] {
+    display: grid;
+  }
+  .grind-rings-page__rings li[data-status] > button {
+    grid-area: 1 / 1;
+  }
+  .grind-rings-page__rings li[data-status] > button:first-child {
+    grid-template-areas: "ring name left" "ring bar pairs" "ring held .";
+    grid-template-rows: auto 26px var(--control-height);
+    padding-block-end: 12px;
+  }
+  .grind-rings-page__rings li[data-status] .grind-rings-page__bar {
+    align-self: start;
+  }
+  .grind-rings-page__rings li[data-status] .grind-rings-page__held {
+    align-self: center;
+    margin-block-start: 0;
+  }
   .grind-rings-page__swapit {
+    align-self: end;
+    justify-self: end;
     white-space: nowrap;
-    margin-block: 0 12px;
-    margin-inline-start: 54px;
+    margin-block-end: 12px;
   }
   .grind-rings-page__table-end {
     display: flex;
@@ -264,14 +283,15 @@
 
   /* The other doors */
   .grind-rings-page__doors {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-block-start: 18px;
   }
   .grind-rings-page__doors > * {
-    min-inline-size: 0;
-    text-align: center;
+    flex: 1 0 auto;
+    max-inline-size: 100%;
+    padding-inline: 12px;
   }
   .grind-rings-page__twins {
     display: none;
