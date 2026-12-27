@@ -15,7 +15,7 @@ from test_uprights import _posts, _skater
 
 from vision import panorama
 from vision.contacts import Contact, collect
-from vision.detection import Box, Detector, Found, Player, describe
+from vision.detection import PEOPLE, Box, Detector, Found, Player, describe
 from vision.goal_frame import END_CROPS
 from vision.jersey import palette
 from vision.media import Image
@@ -242,13 +242,14 @@ class ContactsTests(unittest.TestCase):
         self.assertEqual(len(proposals), 96)
         self.net.forward.side_effect = [raw, _output(1920), _output(1920)]
         players, reviewed, found = collect(self.detector, native, _view(native), None, None, 0)
-        self.assertEqual(len(players), 24)
+        self.assertEqual(len(players), PEOPLE)
         self.assertEqual(players, reviewed)
         selected = {p.pano_box for p in players}
         self.assertEqual(len(found), 48)
         self.assertEqual({c.box for c in found if c.primary}, selected)
         self.assertEqual(
-            [c.box for c in found[24:]], sorted(b for b in boxes[4:] if b not in selected)[:24]
+            [c.box for c in found[PEOPLE:]],
+            sorted(b for b in boxes[4:] if b not in selected)[: 48 - PEOPLE],
         )
 
     def test_single_post_observation_vetoes_legacy_and_weak_proposals(self) -> None:
