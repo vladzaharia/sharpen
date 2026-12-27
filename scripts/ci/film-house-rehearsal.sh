@@ -32,6 +32,8 @@ report() {
         echo "--- $log.log"
         sudo cat "/var/log/hone-courier/$log.log"
     done
+    echo "--- diag"
+    sudo cat /tmp/walls-diag
     echo "::endgroup::"
 }
 trap report EXIT
@@ -134,6 +136,9 @@ ready() {
     git -C "$CHECKOUT" archive HEAD video/places video/vision video/livebarn video/processor \
         video/reviewer video/tests/test_walls.py src/team/coaching/topics.json | tar -x -C "$WORK"
     git -C "$WORK" init -q -b main
+    git -C "$WORK" add -A
+    sed -i '' 's/        wrong = \["trial"\]$/&\n        __import__("traceback").print_exc(file=open("\/tmp\/walls-diag", "a"))/' "$WORK/video/places/walls.py"
+    grep -n walls-diag "$WORK/video/places/walls.py"
     git -C "$WORK" add -A
     commit -m one
     ONE=$(git -C "$WORK" rev-parse HEAD)
