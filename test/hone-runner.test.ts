@@ -5840,7 +5840,7 @@ describe("Hone+ replay transfer", () => {
           const h = await waits();
           await db((sql) => {
             sql.exec(
-              "UPDATE games SET kind=? WHERE id=(SELECT game_id FROM hone_jobs WHERE id=?)",
+              "UPDATE games SET kind=?,opponent='' WHERE id=(SELECT game_id FROM hone_jobs WHERE id=?)",
               ...[kind, h.ticket.id],
             );
             sql.exec(
@@ -5857,6 +5857,29 @@ describe("Hone+ replay transfer", () => {
           await done(h);
         },
       );
+
+      it("is stored for our side alone after a scrimmage against another team", async () => {
+        const h = await waits();
+        await db((sql) => {
+          sql.exec(
+            "UPDATE games SET kind='scrimmage' WHERE id=(SELECT game_id FROM hone_jobs WHERE id=?)",
+            h.ticket.id,
+          );
+          sql.exec(
+            "UPDATE hone_jobs SET kind='scrimmage' WHERE id=?",
+            h.ticket.id,
+          );
+        });
+        await h.step();
+        expect(await held(h)).toBeUndefined();
+        const shifts = (await read(h, head.sides.a as number))?.rows.map(
+          ([shift]) => shift,
+        );
+        expect(shifts).toContain(1);
+        expect(shifts).not.toContain(3);
+        expect(await read(h, "both")).toBeUndefined();
+        await done(h);
+      });
 
       it("goes with a review that failed", async () => {
         const h = await failed(true);

@@ -22,6 +22,7 @@ import {
   granted,
   grantStands,
   isGame,
+  isPractice,
   onRows,
   type RecordGrant,
   recordGrant,
@@ -97,6 +98,7 @@ type Film = {
   /** What the counts and shifts gave, held instead of them. */
   kept?: Kept;
   worn: ReturnType<typeof wearers>;
+  practice?: boolean;
   /** A season goes by the steps alone: a middle rest told to the second would be one teammate's exact time. */
   bySteps?: true;
 };
@@ -261,6 +263,7 @@ function film(
       // Staff are given the same, so it is read once.
       mine: viewer.staff ? ours : read(grant.figures),
       periods: clock?.periods,
+      practice: isPractice(sql, id),
       // Nor are the counts of a side that was corrected while they were read.
       tally:
         tally?.list === list.version && countedFor(sql, id) === own
@@ -701,6 +704,7 @@ function answer(
 ): FiguresAnswer {
   const rows = (list as StatList).stats.flatMap((stat): Shown[] => {
     if ((stat.about === "team") !== (about === "team")) return [];
+    if (stat.id === "third" && games.some((game) => game.practice)) return [];
     if (stat.about === "pair") return pair(stat);
     const some = Array.from({ length: several(stat) }, (_, i) =>
       figure(stat, i, games, about),

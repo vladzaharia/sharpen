@@ -18,6 +18,7 @@ import {
   type Tally,
   unpackPart,
 } from "../src/team/coaching/record/form";
+import { countedFor } from "../src/team/coaching/record/grant";
 import { writeNumbers } from "../src/team/coaching/record/numbers";
 import { Busy, Places } from "../src/team/coaching/record/places";
 import list from "../src/team/coaching/record/stats.json";
@@ -1191,11 +1192,15 @@ describe("A film the team plays itself in", () => {
       kind = "scrimmage",
       own = "both" as number | "both",
       counts = everything(),
+      opponent = "",
     } = {},
   ) {
     await (i === 1 ? setup({ sums: null }) : addGame(i, { sums: null }));
     await db((sql) => {
-      sql.exec("UPDATE games SET kind=? WHERE id=?", kind, `g${i}`);
+      sql.exec(
+        "UPDATE games SET kind=?,opponent=? WHERE id=?",
+        ...[kind, kind === "game" ? "Red" : opponent, `g${i}`],
+      );
       sql.exec("UPDATE hone_jobs SET kind=? WHERE id=?", kind, jobOf(i));
       sql.exec(
         "UPDATE hone_studies SET home_color=1,away_color=6 WHERE source=?",
@@ -1347,6 +1352,70 @@ describe("A film the team plays itself in", () => {
     expect([await season(), await captain(), await captain("q")]).toEqual(
       before,
     );
+  });
+
+  const counted = (i: number) =>
+    runInDurableObject(workshop(), (_, state) =>
+      countedFor(state.storage.sql, gameOf(i)),
+    );
+
+  it("counts a scrimmage against another team for our side alone", async () => {
+    await session(1, { opponent: "Red", own: 1 });
+    // Asked for with other sweaters, a film loses its colors.
+    const colors = (home: number, away: number) =>
+      db((sql) =>
+        sql.exec(
+          "UPDATE hone_studies SET home_color=?,away_color=?",
+          home,
+          away,
+        ),
+      );
+    await colors(1, 6);
+    expect(await counted(1)).toBe(1);
+    expect(shiftsOf(await ask(1, [10, 1]))).toBe(400);
+    // One of ours who skated for the others is not counted, nor is a team told.
+    const lent = await ask(1, [10, 6], "q");
+    expect(lent?.figures.filter((f) => f.value !== null)).toEqual([]);
+    expect(await ask(1, [], null)).toEqual(none);
+    // Which color is ours is not known: nobody is counted.
+    await colors(0, 0);
+    expect(await counted(1)).toBeUndefined();
+  });
+
+  it("counts both sides where the other team is of the server too, or nobody is named", async () => {
+    await session(1);
+    expect(await counted(1)).toBe("both");
+    await db((sql) => {
+      sql.exec("INSERT INTO teams(id,name) VALUES ('u','Red')");
+      sql.exec("UPDATE games SET opponent='Red',opponent_team_id='u'");
+    });
+    expect(await counted(1)).toBe("both");
+  });
+
+  it("knows no third period in a practice", async () => {
+    const third = (got: Awaited<ReturnType<typeof ask>>) =>
+      got?.figures.some((f) => f.id === "third");
+    await session(1);
+    expect(third(await ask(1, [10, 1]))).toBe(true);
+    // The practice a replay is open for: ice nobody plays a game on.
+    await db((sql) => {
+      const ice = JSON.stringify(["ice", "0".repeat(32)]);
+      sql.exec(
+        `UPDATE hone_jobs SET kind='practice',game_id=NULL,home_ref=json_array('local',team_id),away_ref=?1,
+          fixture=json_array(?1),request=json_patch(request,json_patch(?2,json_object('sessionStart',starts_at,'sessionEnd',ends_at)))`,
+        ice,
+        JSON.stringify({
+          sessionId: "0".repeat(32),
+          sessionKind: "stick-puck",
+          recording: { view: "pano", venue: "Rink", surface: "1" },
+          assignment: { expectedSide: "home" },
+          feeds: [],
+        }),
+      );
+    });
+    const practice = await ask(1, [10, 1]);
+    expect(shiftsOf(practice)).toBe(400);
+    expect(third(practice)).toBe(false);
   });
 
   it("reads counts of one side for no such film, and of both sides for no game", async () => {
