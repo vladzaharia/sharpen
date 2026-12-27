@@ -289,7 +289,7 @@ const parts = {
     await page.goto(at("/games/g-next"));
     const game = pane(page, "Fog Hawks");
     await game.getByRole("button", { name: /^Skaters/ }).click();
-    const who = pane(page, "Who's in");
+    const who = pane(page, "Who’s in");
     await who.waitFor();
     assert.deepEqual(
       (await who.getByRole("heading", { level: 3 }).allTextContents()).map(
