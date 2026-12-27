@@ -35,7 +35,11 @@ import {
 import { KIT_SHEET } from "../../src/core/kit-tags.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
-import { downloadLinks, platformMark } from "../download-links.ts";
+import {
+  downloadLinks,
+  openInBrowser,
+  platformMark,
+} from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import { icon as lineIcon } from "../site/home/parts.mjs";
 import { buildDevelopment } from "./development/build.mjs";
@@ -625,6 +629,15 @@ function blocks(page, html) {
   html = html
     .replace(/\{\{downloads:(player|gameday)\}\}/g, (_, app) =>
       renderToStaticMarkup(downloadLinks(app)),
+    )
+    // The apps side by side: the phones by their names, the stores further on.
+    .replace(/\{\{get:(player|gameday)\}\}/g, (_, app) =>
+      renderToStaticMarkup(downloadLinks(app, { stores: false })),
+    )
+    .replace(
+      /\{\{get:(sharpening|dashboard)\}\}/g,
+      (_, app) =>
+        `<div class="download-links">${renderToStaticMarkup(openInBrowser(app))}</div>`,
     )
     .replaceAll("{{downloads}}", DOWNLOADS_URL)
     .replaceAll("{{fdroid}}", FDROID_URL)
