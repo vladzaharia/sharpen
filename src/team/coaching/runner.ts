@@ -994,8 +994,9 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         head: jobHead(result.record),
         next: 0,
         fails: 0,
+        // Without plays the record is all there is: it has the job's own time.
         until: Math.min(
-          Date.now() + recordWindow,
+          only ? Number.POSITIVE_INFINITY : Date.now() + recordWindow,
           (run.deadline ?? 0) - publishWindow,
         ),
       };

@@ -11,6 +11,7 @@ from unittest.mock import patch
 from processor import job as processor
 from processor.contract import JobError, validate, whole_film
 from reviewer.contract import Record
+from test_panorama import _movie
 
 ORDER: Record = {
     "level": "medium",
@@ -91,6 +92,32 @@ class RecordOnlyTests(unittest.TestCase):
             result = self.run_job(root, {"numbers": []})
             self.assertEqual((result["state"], result["error"]), ("failed", "no_record"))
             self.assertFalse((root / "out").exists())
+
+    def test_the_record_is_measured_on_the_films_own_ice_plane(self) -> None:
+        planes: list[frozenset[int]] = []
+
+        def acquire(job: Any, raw: Path, *_: Any) -> list[Record]:
+            raw.mkdir(parents=True, exist_ok=True)
+            _movie(raw / "game.mp4", count=10)
+            return [{"path": str(raw / "game.mp4"), "offset": 0, "angle": "rink"}]
+
+        def scan(*_: Any, **__: Any) -> Record:
+            seen = [{"start": 0, "end": 1}]
+            report = {"complete": False, "mode": "clips", "seconds": 1, "intervals": seen}
+            return {"clips": [], "coverage": report | {"sampledFrames": 5}, "icePlanes": [0]}
+
+        def record(job: Any, archive: Any, *_: Any) -> None:
+            planes.append(archive.planes)
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(processor, "acquire", acquire),
+            patch.object(processor.vision, "process", scan),
+            patch.object(processor, "deliver", return_value=({"seconds": 1}, [0])),
+            patch.object(processor, "_record", record),
+        ):
+            result = processor.execute(Path(folder), dict(ORDER))
+        self.assertEqual(planes, [frozenset({0})], result)
 
 
 if __name__ == "__main__":

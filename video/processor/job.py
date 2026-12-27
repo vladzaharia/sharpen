@@ -60,6 +60,9 @@ from .screening import (
 _DELIVERY = 150
 # The finders and the judge of the search.
 _PUCK = "puck-b", "puck-c", "puck-judge"
+# The search of a game read for its record alone picks and cuts plays as any other, or it
+# looks at no film at all. One is the fewest; nothing shows it.
+_RECORD_CLIPS = 1
 # What the runner gives a job that names no window of its own.
 _RUNNER_SECONDS = 6 * 3600
 # Kept after a record made beside the review: room for the stage it may still be in
@@ -322,6 +325,9 @@ def _candidates(
     # The signed offset locates the first video exposure. Only the job's
     # schedule can authorize the interval scanned and sent for review.
     options["gameSeconds"] = job["endsAt"] - job["startsAt"]
+    if job.get("recordOnly"):
+        # Only the search of a team's own film follows its people and reads their numbers.
+        options |= {"level": "own", "maxClips": _RECORD_CLIPS}
     if scope.level == "medium" and job["maxClips"]:
         # The optional upgrade packet must never change which clips are
         # offered to the current review or how many audit slots it gets.
@@ -446,7 +452,7 @@ def _candidates(
         for i, film in enumerate(halves.records(films, needed)):
             films[i].update(film)
         halves.check()
-    if pano and own_replay(job):
+    if pano and whole_film(job):
         planes = proposal.get("icePlanes")
         if isinstance(planes, list):
             archive.planes = frozenset(i for i in planes if type(i) is int and i in pano)
@@ -543,6 +549,7 @@ def _run(
         cutting,
     )
     if job.get("recordOnly"):
+        cutting.stop()  # Its clip is shown to nobody.
         _record_alone(job, archive, inputs, pano, observations, out / "replay", deadline)
         return {
             "state": "complete",

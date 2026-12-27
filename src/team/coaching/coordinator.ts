@@ -73,6 +73,8 @@ export function canonicalBlocks(job: Dispatch, quote: RecordingQuote) {
           Number(quote.surface),
           quote.view,
           at,
+          // Nobody sees a reading without plays: it is in no review's way.
+          ...(job.request.recordOnly ? ["record"] : []),
         ]),
       ),
     ),

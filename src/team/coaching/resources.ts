@@ -48,6 +48,20 @@ export function videoUsage(
 ): VideoUsage {
   const { upload, livebarn } = allowances(sql, a, env);
   const { teamId, month, spent, held } = getBudget(sql, a.teamId, a.now);
+  // A reading of another team's game for its record is none of the team's own.
+  const record = sql
+    .exec<Record<"footageMinutes" | "downloadMinutes" | "downloads", number>>(
+      `SELECT ${["footageMinutes", "downloadMinutes", "downloads"]
+        .map(
+          (k) =>
+            `COALESCE(SUM(json_extract(COALESCE(actual,held),'$.${k}')),0) ${k}`,
+        )
+        .join()} FROM hone_budget_jobs
+      WHERE team_id=? AND month=? AND fixture_id LIKE '["record",%'`,
+      teamId,
+      month,
+    )
+    .one();
   return {
     teamId,
     month,
@@ -55,9 +69,11 @@ export function videoUsage(
     upload,
     livebarn,
     used: {
-      footageMinutes: spent.footageMinutes + held.footageMinutes,
-      downloadMinutes: spent.downloadMinutes + held.downloadMinutes,
-      downloads: spent.downloads + held.downloads,
+      footageMinutes:
+        spent.footageMinutes + held.footageMinutes - record.footageMinutes,
+      downloadMinutes:
+        spent.downloadMinutes + held.downloadMinutes - record.downloadMinutes,
+      downloads: spent.downloads + held.downloads - record.downloads,
     },
   };
 }

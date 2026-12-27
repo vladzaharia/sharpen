@@ -29,6 +29,7 @@ import {
   filmProtocol,
   openaiPacket,
   processingWindow,
+  rinkFilmMinutes,
   screenRates,
   verificationPacket,
 } from "../src/team/coaching/budget-pricing";
@@ -80,10 +81,12 @@ import {
   clipPath,
   type Runtime,
   uploadPath,
+  videoUsage,
 } from "../src/team/coaching/resources";
 import { evidencePrefix } from "../src/team/coaching/run-evidence";
 import type { Stored } from "../src/team/coaching/saver";
 import type { Still } from "../src/team/coaching/stills";
+import { recordOnly } from "../src/team/coaching/storage";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { liveWeights } from "../src/team/coaching/weights";
 import { teamModule } from "../src/team/module";
@@ -7220,14 +7223,14 @@ describe("Recording balance and media delivery", () => {
   );
 
   it("claims a rink half hour for one team at a time, not for every team", () => {
-    const claim = (teamId: string) =>
+    const claim = (teamId: string, recordOnly?: true) =>
       canonicalBlocks(
         {
           guildId,
           teamId,
           startsAt: 1800,
           endsAt: 3000,
-          request: { recording: { view: "auto" } },
+          request: { recording: { view: "auto" }, recordOnly },
           quote: { downloads: 1 },
         } as unknown as Dispatch,
         {
@@ -7242,6 +7245,16 @@ describe("Recording balance and media delivery", () => {
     expect(claim("first")).toHaveLength(1);
     expect(claim("first")).toEqual(claim("first"));
     expect(claim("second")).not.toEqual(claim("first"));
+    // A reading for its record alone is in no review's way, and no review's
+    // claim changed when it came.
+    expect(claim("first", true)).not.toEqual(claim("first"));
+    expect(claim("first")).toEqual([
+      sha256Hex(
+        new TextEncoder().encode(
+          JSON.stringify([guildId, "first", 1, 2, "auto", 1800]),
+        ),
+      ),
+    ]);
   });
 
   it("admits one buyer per subscription, keeps an uncertain half hour across restarts and refunds only confirmed unused blocks", async () => {
@@ -10348,6 +10361,140 @@ describe("a reading of another team's game for its record alone", () => {
         .sort(),
     );
 
+  const driven = async () => {
+    const dispatch = await order();
+    if (!dispatch) throw new Error("Expected an order");
+    const { id } = dispatch;
+    const quote = dispatch.quote as BudgetQuote;
+    return runnerDriver({ guildId, teamId, id }, quote, runtime);
+  };
+  /** The container has read the game and hands over its record. */
+  const handIn = (h: Harness) => {
+    h.host.status = {
+      ...unscreened(0, h.quote.downloads),
+      cache: false,
+      verificationMicros: 0,
+      openaiMicros: 0,
+      record: head,
+      numbers: [],
+    };
+    for (const [path, data] of sent)
+      h.host.responses.set(
+        path,
+        () =>
+          new Response(data, {
+            headers: { "Content-Length": String(data.byteLength) },
+          }),
+      );
+  };
+  const finish = async (h: Harness) => {
+    for (let i = 0; i < 6 && (await row(h.ticket.id))?.state === "running"; i++)
+      await h.step();
+  };
+  const usage = () =>
+    db((sql) => videoUsage(sql, { ...actor, now }, runtime).used);
+  const nothing = { footageMinutes: 0, downloadMinutes: 0, downloads: 0 };
+
+  it("ends and settles a reading whose container is lost, and can order it again", async () => {
+    const h = await driven();
+    await launch(h);
+    // Not a second time while it runs.
+    expect(await order()).toBeUndefined();
+    // The container is lost while it reads, and so is the one begun in its place.
+    h.host.status = { state: "running" };
+    await h.step();
+    for (
+      let i = 0;
+      i < 8 && (await row(h.ticket.id))?.state === "running";
+      i++
+    ) {
+      h.container.running = false;
+      h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+      await h.step();
+    }
+    // Ended, not left open: an open one would keep its team from being deleted.
+    expect(await row(h.ticket.id)).toMatchObject({
+      state: "failed",
+      active: 0,
+    });
+    expect((await billing(h)).actual).toMatchObject({ openaiMicros: 0 });
+    expect(await balance()).toMatchObject({ heldMicros: 0 });
+
+    // What failed is ordered again, and no alias is left behind by asking.
+    const again = await driven();
+    expect(again.ticket.id).not.toBe(h.ticket.id);
+    await launch(again);
+    handIn(again);
+    await finish(again);
+    expect(await row(again.ticket.id)).toMatchObject({ state: "complete" });
+    expect(await order()).toBeUndefined();
+    expect(
+      await db((sql) =>
+        sql.exec("SELECT * FROM hone_budget_aliases").toArray(),
+      ),
+    ).toEqual([]);
+  });
+
+  it("takes none of the team's recording time", async () => {
+    const h = await driven();
+    expect(await usage()).toEqual(nothing);
+    await launch(h);
+    handIn(h);
+    await finish(h);
+    expect(await row(h.ticket.id)).toMatchObject({ state: "complete" });
+    expect(await usage()).toEqual(nothing);
+  });
+
+  it("takes a record that needs longer than a replay would", async () => {
+    const h = await driven();
+    await launch(h);
+    handIn(h);
+    const [first, data] = sent[0] as (typeof sent)[number];
+    h.host.responses.set(first, () => new Response(null, { status: 503 }));
+    await h.step();
+    await h.step();
+    vi.setSystemTime((now + 6 * 60) * 1000);
+    await evictDurableObject(h.stub);
+    h.host.responses.set(
+      first,
+      () =>
+        new Response(data, {
+          headers: { "Content-Length": String(data.byteLength) },
+        }),
+    );
+    await finish(h);
+    expect(await row(h.ticket.id)).toMatchObject({
+      state: "complete",
+      coverage: JSON.stringify({ replay: { record: true } }),
+    });
+  });
+
+  it("orders no game longer than a rink's film", async () => {
+    const long = (minutes: number) =>
+      runInDurableObject(workshop(), (_, { storage }) =>
+        orderRecord(
+          storage,
+          runtime,
+          { guildId, teamId },
+          { ...game, minutes },
+          now,
+        ),
+      );
+    expect(await long(rinkFilmMinutes + 1)).toBeUndefined();
+    expect(await long(rinkFilmMinutes)).toBeDefined();
+  });
+
+  it("reads a request that is no JSON as an ordinary one", async () => {
+    const listed = await db((sql) =>
+      sql
+        .exec<{ listed: number }>(
+          `SELECT NOT (${recordOnly("j")}) AS listed FROM (SELECT 'x' AS request) j`,
+        )
+        .one(),
+    );
+    expect(listed).toEqual({ listed: 1 });
+  });
+
   it("buys it once, without OpenAI, shows it nowhere and removes it after 30 days", async () => {
     const dispatch = await order();
     if (!dispatch) throw new Error("Expected an order");
@@ -10406,11 +10553,7 @@ describe("a reading of another team's game for its record alone", () => {
     ).toBeUndefined();
     // What is stored of it is the order and its bill: no evidence, play,
     // number, path or message that anything could be made from.
-    expect(await holding(id)).toEqual([
-      "hone_budget_aliases",
-      "hone_budget_jobs",
-      "hone_jobs",
-    ]);
+    expect(await holding(id)).toEqual(["hone_budget_jobs", "hone_jobs"]);
 
     vi.setSystemTime((now + 29 * 86400) * 1000);
     await drain();
