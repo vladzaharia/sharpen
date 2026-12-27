@@ -307,7 +307,7 @@ function byPerson(game: Film): Film {
 }
 
 /** The middle of what lies in 16 steps. */
-function middle(counts: number[], steps: number[]) {
+export function middle(counts: number[], steps: number[]) {
   const half = add(counts) / 2;
   let below = 0;
   for (const [i, n] of counts.entries()) {
@@ -700,7 +700,12 @@ function answer(
   times?: (stat: Stat) => [from: number, to: number][],
 ): FiguresAnswer {
   const rows = (list as StatList).stats.flatMap((stat): Shown[] => {
-    if ((stat.about === "team") !== (about === "team")) return [];
+    // `scout.ts` alone reads those of the scouting report.
+    if (
+      stat.about === "scout" ||
+      (stat.about === "team") !== (about === "team")
+    )
+      return [];
     if (stat.about === "pair") return pair(stat);
     const some = Array.from({ length: several(stat) }, (_, i) =>
       figure(stat, i, games, about),
@@ -873,7 +878,7 @@ function reduce(
   const all = [...game.ours];
   const kept: Kept = new Map();
   for (const stat of (list as StatList).stats) {
-    if ((stat.about === "team") !== !asked) continue;
+    if (stat.about === "scout" || (stat.about === "team") !== !asked) continue;
     const whos = !asked
       ? [[theTeam]]
       : stat.about !== "pair"

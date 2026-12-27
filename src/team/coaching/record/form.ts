@@ -167,7 +167,7 @@ export type Stat = {
   /** Keys of a tally. None: read from the shifts, once it is known whose they are. */
   sums: string[];
   unit: string;
-  about: "player" | "pair" | "line" | "goalie" | "team";
+  about: "player" | "pair" | "line" | "goalie" | "team" | "scout";
   /** Moments or chances of each sum, below which nothing is said. */
   least: number;
   needs: PartName[];

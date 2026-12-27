@@ -184,7 +184,7 @@ class Stat(TypedDict):
     kind: Literal["share", "count", "mean", "middle", "ratio", "best"]
     sums: list[str]
     unit: str
-    about: Literal["player", "pair", "line", "goalie", "team"]
+    about: Literal["player", "pair", "line", "goalie", "team", "scout"]
     least: int
     needs: list[PartName]
     limits: dict[str, float]

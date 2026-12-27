@@ -145,6 +145,11 @@
       "key": "goalie",
       "top": "as speed, for a goalie",
       "bottom": "as speed"
+    },
+    {
+      "key": "play",
+      "top": "moments of play with four of a side or more",
+      "bottom": "moments of play"
     }
   ],
   "stats": [
@@ -498,6 +503,35 @@
       "limits": {
         "margin_s": 15
       },
+      "spread": 0.3
+    },
+    {
+      "id": "team_shift",
+      "name": "Shift length of the team",
+      "row": 152,
+      "kind": "middle",
+      "sums": ["shift"],
+      "unit": "seconds",
+      "about": "scout",
+      "least": 20,
+      "needs": ["shifts", "clock"],
+      "limits": { "door_ft": 5 },
+      "spread": 0.3,
+      "steps": [
+        0, 10, 20, 30, 40, 45, 50, 55, 60, 70, 80, 90, 105, 120, 150, 180
+      ]
+    },
+    {
+      "id": "play",
+      "name": "Play",
+      "row": 152,
+      "kind": "share",
+      "sums": ["play"],
+      "unit": "share",
+      "about": "scout",
+      "least": 1,
+      "needs": ["shifts", "clock"],
+      "limits": { "margin_s": 15 },
       "spread": 0.3
     }
   ]
