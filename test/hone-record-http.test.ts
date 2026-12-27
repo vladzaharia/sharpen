@@ -531,6 +531,73 @@ describe("What each viewer gets of a record", () => {
     await missing(ask("record=shifts&more=1"));
   });
 
+  it("gives a player at a scrimmage the lines of the team's own people in both colors, and no guest's", async () => {
+    const { ask } = await setup({ rows: false });
+    // The goalie of the other side is read as well.
+    await writeRows([...read, [6, 31, 6, 20, 94, 0, 698]]);
+    const all = await part<Shift[]>("shifts");
+    const sent = () => unpacked<Shift[]>("shifts", ask("record=shifts&more=1"));
+    const lines = (...ids: number[]) =>
+      all
+        .filter((s) => ids.includes(s.id))
+        .sort((a, b) => a.on - b.on || a.id - b.id)
+        .map((s, i) => ({ ...s, id: i + 1, sure: [] }));
+    // 22 in color 1 is of the team and 10 in color 6 in both teams. A guest without an account wears 30, and 31 in color 6
+    // is of the other team alone.
+    await db((sql) => {
+      const worn = [
+        ["mate", 22, 1],
+        ["both", 10, 6],
+        ["guest", 30, 1],
+        ["them", 31, 6],
+      ] as const;
+      // A sweater at a scrimmage counts only as the work was asked for it.
+      const numbers = worn.map(([, number, color]) => ({
+        ...{ number, color, goalie: false },
+      }));
+      sql.exec(
+        "UPDATE hone_jobs SET kind='scrimmage',request=? WHERE id=?",
+        ...[JSON.stringify({ assignment: { numbers } }), job],
+      );
+      sql.exec("UPDATE games SET kind='scrimmage' WHERE id='game'");
+      for (const [id, number, color] of worn) {
+        sql.exec("INSERT INTO people(id,name) VALUES (?1,?1)", id);
+        sql.exec(
+          "INSERT INTO hone_numbers(job,number,color,person_id,goalie) VALUES (?,?,?,?,0)",
+          ...[job, number, color, id],
+        );
+      }
+      for (const [id, account, roles] of [
+        ["mate", "100000000000000021", [member]],
+        ["both", "100000000000000022", [member, other]],
+        ["them", "100000000000000023", [other]],
+      ] as const)
+        sql.exec(
+          "INSERT INTO profiles(discord_id,person_id,roles) VALUES (?,?,?)",
+          ...[account, id, JSON.stringify(roles)],
+        );
+    });
+    // Paths 8 and 9 are 22's, path 11 is of the one in both teams. Nothing of 30's path 5 or of 31's path 6, and no name or
+    // number beside a line.
+    expect(await sent()).toEqual(lines(8, 9));
+    // Somebody left out is nowhere, also not as a gap in the ids.
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('both',1)"),
+    );
+    expect(await sent()).toEqual(lines(8));
+    // The guest and the other team's own have lines to give: they come once they are on the team.
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES ('t','guest','test',0)",
+      );
+      sql.exec(
+        "UPDATE profiles SET roles=? WHERE person_id='them'",
+        JSON.stringify([member]),
+      );
+    });
+    expect(await sent()).toEqual(lines(5, 6, 8));
+  });
+
   it("gives a play about one player to them and the Captain, and the team's plays without names", async () => {
     const { ask, as, wear } = await setup();
     const [entry, back] = (await part<Play[]>("plays")) as [Play, Play];
