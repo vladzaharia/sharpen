@@ -48,6 +48,8 @@ export type Head = {
   kits?: { a?: string; b?: string };
   parts: Parts;
   prior?: Parts;
+  /** Only with a puck part: the share of play in which it is there, and whether it is drawn unasked. */
+  puck?: { there: number; steady: boolean };
 };
 /** The head as a reader gets it: nothing of how a part was made. */
 export type SentHead = Omit<Head, "parts" | "prior"> & {
@@ -429,6 +431,14 @@ const kits = (v: unknown, sides: Record<string, unknown>) =>
       /^#[0-9a-f]{6}$/.test(c),
   );
 
+/** What is said of the puck, only where there is a puck part. */
+const figure = (v: unknown, parts: unknown) =>
+  fields(v, "there", "steady") &&
+  number(v.there, 0, 1) &&
+  typeof v.steady === "boolean" &&
+  row(parts) &&
+  Object.hasOwn(parts, "puck");
+
 function validBase(v: unknown): v is Row & { seconds: number } {
   return (
     row(v) &&
@@ -437,6 +447,7 @@ function validBase(v: unknown): v is Row & { seconds: number } {
       ...["v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts"],
       ...(Object.hasOwn(v, "prior") ? ["prior"] : []),
       ...(Object.hasOwn(v, "kits") ? ["kits"] : []),
+      ...(Object.hasOwn(v, "puck") ? ["puck"] : []),
     ) &&
     v.v === 1 &&
     v.rate === RATE &&
@@ -446,7 +457,8 @@ function validBase(v: unknown): v is Row & { seconds: number } {
     cam(v.cam) &&
     fields(v.sides, "a", "b") &&
     [v.sides.a, v.sides.b].every((c) => c === null || int(c, 1, 16)) &&
-    (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides))
+    (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides)) &&
+    (!Object.hasOwn(v, "puck") || figure(v.puck, v.parts))
   );
 }
 

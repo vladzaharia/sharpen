@@ -420,9 +420,7 @@ class CameraTests(Offline):
     def test_each_probe_gets_only_the_time_left(self) -> None:
         with patch("processor.game_record.probe", side_effect=OSError) as probed:
             for left, most in ((60, 20), (5, 5)):
-                game_record.find_rinks(
-                    {"feeds": []}, [{}], {0}, frozenset(), monotonic() + left
-                )
+                game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic() + left)
                 self.assertEqual(probed.call_args.kwargs["timeout"], most)
             probed.reset_mock()
             game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic())
@@ -526,14 +524,19 @@ class LongGameTests(Offline):
                         index, [0], folder, {0: _rink()}, {}, {}, {}, monotonic() + 60,
                         sightings=sightings,
                     )  # fmt: skip
+                heads.append(got["record"])
                 return got["record"]["parts"], log.getvalue()
 
+            heads: list[dict] = []
             without, said = made(None)
             self.assertEqual((("puck" in without), said), (False, ""))
             broken, said = made(Sightings(finder, wrong))
             self.assertEqual((broken, said), (without, "record_no_puck\n"))
             parts, said = made(Sightings(finder, finder))
             self.assertEqual(said, "")
+            self.assertEqual(["puck" in head for head in heads], [False, False, True])
+            # There for all of the time the one skater is on the ice.
+            self.assertEqual(heads[-1]["puck"], {"there": 1.0, "steady": True})
             self.assertEqual({k: v for k, v in parts.items() if k != "puck"}, without)
             file = folder / "record" / record_form.record_file("puck", parts["puck"]["make"], 0, 1)
             minute = json.loads(gzip.decompress(file.read_bytes()))

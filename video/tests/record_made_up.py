@@ -454,6 +454,12 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
         ("color 16", True, ("sides", "a"), 16),
         ("color 17", False, ("sides", "a"), 17),
         ("no color", True, ("sides", "a"), None),
+        ("the puck's figure", True, ("puck",), {"there": 0.61, "steady": True}),
+        ("a puck there all of play", True, ("puck",), {"there": 1, "steady": False}),
+        ("a puck there more than play", False, ("puck",), {"there": 1.01, "steady": True}),
+        ("a puck steady as yes", False, ("puck",), {"there": 0.5, "steady": 1}),
+        ("a puck's figure with a field", False, ("puck",), {"there": 0.5, "steady": True, "n": 1}),
+        ("a puck's figure half told", False, ("puck",), {"there": 0.5}),
     ]
     out = [("the made-up head", True, json.dumps(head))]
     for name, good, where, new in rows:
@@ -461,6 +467,9 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
         if name == "no clock":
             del value["parts"]["clock"], value["parts"]["plays"], value["parts"]["tally"]
         out.append((name, good, json.dumps(value)))
+    value = changed(head, ("puck",), {"there": 0.61, "steady": True})
+    del value["parts"]["puck"]
+    out.append(("a puck's figure without a puck", False, json.dumps(value)))
     for name, more in (("16 parts", 8), ("17 parts", 9)):
         value = copy.deepcopy(head)
         value["parts"] |= {f"later{chr(97 + n)}": one for n in range(more)}

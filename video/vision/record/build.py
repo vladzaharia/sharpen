@@ -42,6 +42,7 @@ from .paths import paths
 from .puck import People, Places, find, minutes, worth_showing
 from .shifts import shifts
 from .sightings import Checked, Sightings, checked
+from .steady import puck_figure
 from .tally import tally
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
@@ -248,6 +249,10 @@ def build(
             add("puck", puck, after | {"paths": parts["paths"]["make"]}, seen=seen)
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)
+            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+            figure = puck_figure(head, written | {"puck": files}, times)
+            if figure:
+                head["puck"] = figure
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
             parts.pop("puck", None)
             packed.pop("puck", None)
