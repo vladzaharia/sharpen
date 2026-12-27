@@ -1284,6 +1284,12 @@ class KeyTest(Films):
                 self.assertIn("Stopped.", shown)
                 self.assert_replaced()
 
+    def test_a_question_without_a_keyboard_changes_nothing(self):
+        with mock.patch.object(program, "run", side_effect=EOFError):
+            self.assertEqual(
+                self.main("list"), (1, "Nobody is there to type yes. Nothing was changed.\n")
+            )
+
     def test_a_second_stop_does_not_keep_the_key_from_being_replaced(self):
         def again(number):
             if number == 2:

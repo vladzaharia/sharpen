@@ -342,6 +342,8 @@ def main() -> int:
         print(f"The index refused: {error.code}.", file=sys.stderr)
     except (Stopped, NoKey, ValueError, OSError) as error:
         print(error, file=sys.stderr)
+    except EOFError:
+        print("Nobody is there to type yes. Nothing was changed.", file=sys.stderr)
     except KeyboardInterrupt:
         print("Stopped.", file=sys.stderr)
     else:
