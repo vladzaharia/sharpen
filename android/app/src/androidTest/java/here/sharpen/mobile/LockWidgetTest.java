@@ -215,27 +215,27 @@ public class LockWidgetTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             var first = display(full, at);
             View card = show(first.views());
-            assertEquals(stride ? "Pack at" : "Roll call opens", text(card, R.id.widget_label));
-            assertTrue(text(card, R.id.widget_focus).startsWith(stride ? "Leave by " : "Puck drop "));
+            assertEquals(stride ? "Pack" : "Roll call opens", text(card, R.id.widget_label));
+            assertTrue(safe(card).contains(stride ? "Leave " : "Puck drop "));
             if (stride) assertEquals(START - 75 * MINUTE, first.transition());
             var across = display(full, START - (stride ? 75 : 100) * MINUTE);
             across.views().reapply(context, card);
             assertTrue(date(card).contains("Thu"));
-            assertTrue(text(card, R.id.widget_subline).contains("Fri"));
+            assertTrue(safe(card).contains("Fri"));
             assertEquals(START - (stride ? 60 : 90) * MINUTE, across.transition());
-            assertTrue(text(card, R.id.widget_focus).startsWith(stride ? "Arrive by " : "Puck drop "));
+            assertTrue(safe(card).contains(stride ? "Arrive " : "Puck drop "));
             display(full, START - 60 * MINUTE).views().reapply(context, card);
-            assertEquals(stride ? "Arrive by" : "Puck drop", text(card, R.id.widget_label));
+            assertEquals(stride ? "Arrive" : "Puck drop", text(card, R.id.widget_label));
             assertTrue(date(card).contains("Fri"));
             display(full, START).views().reapply(context, card);
-            assertEquals("Scheduled end", text(card, R.id.widget_label));
+            assertEquals("Ends", text(card, R.id.widget_label));
             assertFalse(safe(card).contains("Puck drop"));
             LockWidget.configure(context, ID, SCOPE, "", WidgetKind.SCHEDULE);
             display(full, at).views().reapply(context, card);
-            assertTrue(text(card, R.id.widget_focus).startsWith("Practice "));
-            assertTrue(text(card, R.id.widget_subline).contains("Sat"));
+            assertTrue(safe(card).contains("Practice "));
+            assertTrue(safe(card).contains("Sat"));
             LockWidget.view(context, ID, full, options(56, 56)).reapply(context, card);
-            assertTrue(text(card, R.id.widget_note).contains("Fri"));
+            assertTrue(safe(card).contains("Fri"));
         });
     }
 
@@ -270,7 +270,7 @@ public class LockWidgetTest {
             assertEquals("3", text(card, R.id.widget_number));
             display(arrivals, arrivals.now()).views().reapply(context, card);
             assertEquals("4 / 12", text(card, R.id.widget_number));
-            assertTrue(text(card, R.id.widget_note).startsWith("As of "));
+            assertTrue(safe(card).contains("As of "));
             for (WidgetKind kind : new WidgetKind[]{WidgetKind.TEAM, WidgetKind.NEXT}) {
                 LockWidget.configure(context, ID, SCOPE, BLUE, kind);
                 var shortfall = display(full, at);
@@ -278,7 +278,7 @@ public class LockWidgetTest {
                 shortfall.views().reapply(context, card);
                 assertEquals("Short to start", text(card, R.id.widget_label));
                 assertEquals("1", text(card, R.id.widget_number));
-                assertTrue(text(card, R.id.widget_note).startsWith("As of "));
+                assertTrue(safe(card).contains("As of "));
                 assertTrue(safe(card).contains("No goalie confirmed"));
                 assertTrue(safe(card).contains("4 of 12 here"));
                 display(full, at + 5 * MINUTE).views().reapply(context, card);

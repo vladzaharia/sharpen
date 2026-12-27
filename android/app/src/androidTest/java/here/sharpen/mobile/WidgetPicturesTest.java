@@ -41,9 +41,10 @@ public class WidgetPicturesTest {
     private static final String SCOPE = HockeyLink.hash("sample");
     private static final String TEAM = HockeyLink.hash("[\"42\",\"blue\"]");
     // Left, top, width and height in dp. One block holds one plan in every size.
-    private static final int[][] SIZES = {{0, 0, 338, 354}, {354, 0, 338, 158}, {354, 174, 240, 110},
-            {610, 174, 110, 78}, {736, 0, 158, 158}, {736, 174, 175, 190}, {927, 0, 56, 56}};
-    private static final int WIDTH = 991, HEIGHT = 384;
+    private static final int[][] SIZES = {{0, 0, 338, 354}, {354, 0, 338, 158}, {354, 172, 240, 110},
+            {610, 172, 110, 78}, {736, 0, 158, 158}, {736, 174, 175, 190}, {927, 0, 56, 56},
+            {354, 298, 338, 78}, {927, 72, 74, 190}};
+    private static final int WIDTH = 1017, HEIGHT = 392;
 
     private record Face(WidgetKind kind, TrainingMode mode, Sample sample) {}
 

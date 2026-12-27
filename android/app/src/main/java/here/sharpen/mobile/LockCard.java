@@ -11,19 +11,22 @@ import here.sharpen.mobile.GameDay.Step;
 import here.sharpen.mobile.WidgetSurface.Action;
 import here.sharpen.mobile.WidgetSurface.Figure;
 import here.sharpen.mobile.WidgetSurface.Page;
-import here.sharpen.mobile.WidgetSurface.Summary;
-import java.util.Collections;
+import here.sharpen.mobile.WidgetSurface.Row;
+import java.util.List;
 
 /** Only public words, clocks and aggregates cross into RemoteViews, including its spoken text. */
-record LockCard(Context context, PendingIntent tap, Figure figure, Summary summary, String smallDate,
+record LockCard(Context context, PendingIntent tap, Figure figure, Facts facts, String smallDate,
                 int task, boolean training) {
+    /** What stands beside the figure: its day, the next clock, and that one's day when it is another. */
+    record Facts(String title, String focus, String detail) {}
+
     private static final boolean STRIDE = BuildConfig.PRODUCT.equals("stride");
 
     private static LockCard launcher(Context context, PendingIntent tap, int label) {
         String app = context.getString(R.string.app_name);
         String action = label == 0 ? context.getString(R.string.widget_lock) : context.getString(label);
         String title = label == 0 ? context.getString(R.string.open_app, app) : app;
-        return new LockCard(context, tap, new Figure("", action, ""), new Summary(title, "", "", ""),
+        return new LockCard(context, tap, new Figure("", action), new Facts(title, "", ""),
                 "", 0, label == R.string.widget_training);
     }
 
@@ -104,8 +107,8 @@ record LockCard(Context context, PendingIntent tap, Figure figure, Summary summa
             if (!otherDate.equals(date)) day = otherDate;
             second = context.getString(next) + " " + GameTime.format(other, then, pattern);
         }
-        return new LockCard(context, tap, new Figure(context.getString(label), value, ""),
-                new Summary(date, second, day, ""), GameTime.format(game, at, "EEE d"), 0, false);
+        return new LockCard(context, tap, new Figure(context.getString(label), value),
+                new Facts(date, second, day), GameTime.format(game, at, "EEE d"), 0, false);
     }
 
     private static LockCard roll(Context context, PendingIntent tap, WidgetFeed feed) {
@@ -132,20 +135,20 @@ record LockCard(Context context, PendingIntent tap, Figure figure, Summary summa
         Figure count;
         String detail = "";
         if (day.shortfall() > 0) {
-            count = new Figure(context.getString(R.string.widget_short), String.valueOf(day.shortfall()), asOf);
+            count = new Figure(context.getString(R.string.widget_short), String.valueOf(day.shortfall()));
             detail = words.getQuantityString(R.plurals.team_here, roll.arrived(), roll.arrived(), roll.expected());
         } else if (arrivals) {
             count = new Figure(context.getString(R.string.widget_here),
-                    WidgetSurface.suffix(roll.arrived(), " / " + roll.expected()), asOf, 0, roll.arrived(), roll.expected());
+                    WidgetSurface.suffix(roll.arrived(), " / " + roll.expected()), 0, roll.arrived(), roll.expected());
             if (roll.missing() > 0) detail = words.getQuantityString(R.plurals.to_reply, roll.missing(), roll.missing());
         } else if (roll.missing() > 0) {
-            count = new Figure(context.getString(R.string.widget_replies), String.valueOf(roll.missing()), asOf);
+            count = new Figure(context.getString(R.string.widget_replies), String.valueOf(roll.missing()));
             detail = words.getQuantityString(R.plurals.team_expected, roll.expected(), roll.expected());
         } else {
-            count = new Figure(context.getString(R.string.widget_expected), String.valueOf(roll.expected()), asOf);
+            count = new Figure(context.getString(R.string.widget_expected), String.valueOf(roll.expected()));
         }
         String title = goalies.isEmpty() ? context.getString(R.string.roll_call) : goalies;
-        return new LockCard(context, tap, count, new Summary(title, detail, "", ""), "", task, false);
+        return new LockCard(context, tap, count, new Facts(asOf, title, detail), "", task, false);
     }
 
     RemoteViews fit(int width, int height) {
@@ -157,25 +160,24 @@ record LockCard(Context context, PendingIntent tap, Figure figure, Summary summa
             return launcher(context, tap, task).fit(width, height);
         }
         Figure main = figure;
-        Summary facts = summary;
+        Facts said = facts;
         if (!smallDate.isEmpty()) {
-            if (!wide && (room < 84 || width < 85 || width < 100 && room < 158)) {
-                main = new Figure(figure.label(), figure.value(), smallDate);
+            // One cell holds the clock alone, so its day goes with its name.
+            if (!wide && (room < 100 || width < 100)) {
+                main = new Figure(figure.label() + " " + smallDate, figure.value());
             }
-            float space = (wide ? width - Math.round((width - 16) * 0.42f) - 33 : width - 24) / scale;
-            String date = WidgetBoard.fitted(summary.title(), 12, space - 23 / scale, true) >= 10
-                    ? summary.title() : smallDate;
+            float space = (wide ? width * 0.5f - 24 : width - 52) / scale;
             // Keep each deadline with its own date, especially on overnight trips.
-            boolean second = summary.detail().isEmpty() || room >= (wide ? 78 : 146)
-                    && WidgetBoard.fitted(summary.detail(), 10, space, false) >= 8;
-            facts = new Summary(date, second ? summary.focus() : "", second ? summary.detail() : "", "");
+            boolean second = facts.detail().isEmpty() || room >= (wide ? 78 : 146);
+            said = new Facts(WidgetBoard.fitted(facts.title(), 12, space, true) >= 10 ? facts.title() : smallDate,
+                    second ? facts.focus() : "", second ? facts.detail() : "");
         }
-        if (tap == null) {
-            facts = new Summary(context.getString(R.string.widget_sample), facts.focus(), facts.title(), "");
-        }
+        List<Row> rows = tap == null
+                ? WidgetSurface.some(new Row(0, context.getString(R.string.widget_sample)), new Row(0, said.title()), new Row(0, said.focus()))
+                : WidgetSurface.some(new Row(0, said.title()), new Row(0, said.focus()), new Row(0, said.detail()));
         // Do not reuse the Home Screen feed. Even the accessibility fallback can only see these facts.
         WidgetFeed blank = WidgetFeed.empty(training ? WidgetKind.TRAINING : WidgetKind.NEXT);
-        Page page = new Page(main, facts, Collections.emptyList(), new Action(0, tap), null);
+        Page page = new Page(main, rows, List.of(), new Action(0, tap), null);
         return new WidgetLayout(context, blank, tap == null, width, height).fit(page, null, null);
     }
 }

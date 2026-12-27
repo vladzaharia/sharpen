@@ -161,12 +161,4 @@
                 android:layout_marginStart="8dp" />
         </LinearLayout>
     </LinearLayout>
-    <TextView
-        android:id="@+id/widget_rail"
-        android:layout_width="64dp" android:layout_height="match_parent"
-        android:layout_gravity="end" android:background="@drawable/widget_rail"
-        android:drawableTop="@drawable/widget_sign_date" android:drawablePadding="4dp"
-        android:fontFamily="sans-serif-medium" android:gravity="center_horizontal"
-        android:includeFontPadding="false" android:maxLines="1"
-        android:textColor="@color/widget_snow" android:visibility="gone" />
 </FrameLayout>

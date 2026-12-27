@@ -152,7 +152,6 @@
     <string name="widget_hone_plus" translatable="false">Hone+</string>
     <string name="widget_auto">Next up</string>
     <string name="widget_ice_plan">Ice plan</string>
-    <string name="widget_first">First · %1$s</string>
     <string name="widget_sample_team">Sample team</string>
     <string name="widget_sample_practice">Sample practice</string>
     <string name="widget_sample_training">Sample plan</string>
@@ -177,23 +176,25 @@
     </plurals>
     <string name="widget_here">Here</string>
     <string name="widget_expected">Expected</string>
-    <string name="widget_of">%1$d of %2$d</string>
     <string name="widget_replies">To reply</string>
     <string name="widget_short">Short to start</string>
     <string name="widget_dark">Dark</string>
     <string name="widget_light">Light</string>
     <string name="widget_jersey">Jersey</string>
-    <string name="widget_rink">Rink</string>
     <string name="widget_sample">Sample game</string>
-    <string name="widget_pack">Pack at</string>
-    <string name="widget_leave">Leave by</string>
-    <string name="widget_arrive">Arrive by</string>
-    <string name="widget_dressed">Dressed by</string>
+    <string name="widget_pack">Pack</string>
+    <string name="widget_leave">Leave</string>
+    <string name="widget_arrive">Arrive</string>
+    <string name="widget_dressed">Dressed</string>
     <string name="widget_game">Puck drop</string>
     <string name="widget_practice">Practice</string>
-    <string name="widget_end">Scheduled end</string>
+    <string name="widget_end">Ends</string>
     <string name="widget_return">Head home</string>
-    <string name="widget_back">Home around</string>
+    <string name="widget_back">Home</string>
+    <string name="widget_opens">Opens</string>
+    <string name="widget_lineup">Lineup</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_tonight">Tonight</string>
     <string name="calendar">Calendar</string>
     <string name="choose_team">Choose team</string>
     <string name="all_teams">All teams</string>
@@ -204,6 +205,7 @@
     <string name="log_skate">Log a skate</string>
     <string name="kit">My kit</string>
     <string name="search_rink_rules">Rinks and rules</string>
+    <string name="widget_no_game">No game</string>
     <string name="no_game">No upcoming game</string>
     <string name="open_game">Open game</string>
     <string name="no_matches">No matches</string>
@@ -242,4 +244,5 @@
     <string name="live_lineup_posted">Lineup posted</string>
     <string name="live_goalie_here">Goalie here</string>
     <item name="web" type="id" />
+    <item name="start" type="id" />
 </resources>
