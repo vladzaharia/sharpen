@@ -5,16 +5,22 @@
     <key>Label</key><string>here.sharpen.hone-courier</string>
     <key>UserName</key><string>hone-courier</string>
     <key>GroupName</key><string>hone-courier</string>
-    <key>WorkingDirectory</key><string>/opt/hone/video</string>
+    <key>WorkingDirectory</key><string>/opt/hone/live/video</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/opt/hone/python/bin/python3</string>
+        <!-- refuse -->
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>c=$(cat /opt/hone/live/commit); grep -qxF "untried:$c" /opt/hone/record; if [ $? = 1 ]; then [ -z "$c" ] || exec "$@"; fi; echo "This code has not passed its trial: nothing is done."; exec sleep 2147483647</string>
+        <string>sh</string>
+        <!-- /refuse -->
+        <string>/opt/hone/live/python/bin/python3</string>
         <string>-m</string>
         <string>places.courier</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>
-        <key>HONE_YOLOX_PATH</key><string>/Users/Shared/hone-courier/weights/yolox.onnx</string>
+        <key>HONE_YOLOX_PATH</key><string>/opt/hone/live/weights/yolox.onnx</string>
         <key>ORT_DISABLE_TELEMETRY</key><string>1</string>
         <key>PYTHONDONTWRITEBYTECODE</key><string>1</string>
     </dict>

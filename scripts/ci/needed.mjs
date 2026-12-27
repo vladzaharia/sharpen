@@ -124,6 +124,17 @@ export function inputs(files, read) {
       ),
     ],
   };
+  // What the set-up of our own machine installs, its rehearsal and the walls' tests.
+  jobs["film-house"] = [
+    ...how,
+    ...files.filter((file) =>
+      /^video\/(places|vision|livebarn|processor|reviewer)\/|^video\/tests\/test_walls\.py$/.test(
+        file,
+      ),
+    ),
+    "src/team/coaching/topics.json",
+    "scripts/ci/film-house-rehearsal.sh",
+  ];
   for (const group of ciGroups) {
     const plan = suitesOf(group);
     const suites = plan.map((suite) => `scripts/${suite.split(" ")[0]}.mjs`);

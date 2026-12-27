@@ -311,6 +311,15 @@ def read_key(path: Path) -> str:
     return key
 
 
+def trim(descriptor: int = 2) -> None:
+    """Empties a long log file in place: launchd holds it open, and would write on in a moved one."""
+    with suppress(OSError):
+        found = os.fstat(descriptor)
+        if stat.S_ISREG(found.st_mode) and found.st_size > settings.LOG_ROOM:
+            os.ftruncate(descriptor, 0)
+            os.lseek(descriptor, 0, os.SEEK_SET)
+
+
 def quiet() -> None:
     """A fault says a fixed word, and being told to end is an interrupt."""
 
@@ -346,6 +355,7 @@ def main() -> None:
     courier.want()  # A courier that died left a film program behind.
     try:
         while True:
+            trim()
             try:
                 wait = courier.ask()
             except (OSError, HTTPException, Refused):

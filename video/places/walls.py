@@ -4,12 +4,12 @@ On a machine of our own (macOS) `sandbox-exec` with `own.sb`; on a rented card (
 courier is root in a container that is thrown away) the filter of `vision/confine.py` and file
 rights. Both come from the courier's own copy, never from a package that was fetched.
 
-On macOS the courier runs from /opt/hone/video with the Python of /opt/hone/python. sudoers lets it
-start `/opt/hone/video/places/film *` as the film's user, nothing else, and keeps HONE_RUN_TOKEN
+On macOS the courier runs from /opt/hone/live/video with the Python of /opt/hone/live/python. sudoers lets it
+start `/opt/hone/live/video/places/film *` as the film's user, nothing else, and keeps HONE_RUN_TOKEN
 and HONE_YOLOX_PATH. All of /opt/hone belongs to root and only root writes it, and so with the
 Python that environment was made from and every library either of them loads (`otool -L`):
 Homebrew's Python will not do, its libraries belong to whoever installed them. The weights lie in
-`weights` beside the packages and the jobs.
+`/opt/hone/live/weights`.
 """
 
 from __future__ import annotations
