@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.format.DateFormat;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ListView;
@@ -152,15 +153,15 @@ public class GameSurfacesTest {
         assertEquals("Dark jersey", GameLabels.jersey(context, "dark"));
         assertEquals("Light jersey", GameLabels.jersey(context, "light"));
         assertEquals("Dark jersey", GameLabels.jersey(context, "Dark jersey"));
-        assertEquals("Jersey · Blue", GameLabels.jersey(context, "Blue"));
+        assertEquals("Blue jersey", GameLabels.jersey(context, "Blue"));
         assertEquals("Locker room 3", GameLabels.room(context, "3"));
         assertEquals("Locker room 3", GameLabels.room(context, "Locker room 3"));
         assertEquals("Room 3", GameLabels.room(context, "Room 3"));
         assertEquals("Locker room A", GameLabels.room(context, "LR #a"));
         assertEquals("Visitors at north end", GameLabels.room(context, "Visitors at north end"));
         assertEquals("", GameLabels.room(context, ""));
-        assertEquals("Duty · Pucks", GameLabels.duties(context, java.util.Collections.singletonList("Pucks")));
-        assertEquals("Duties · Pucks, Water", GameLabels.duties(context, java.util.Arrays.asList("Pucks", "Water")));
+        assertEquals("Duty: Pucks", GameLabels.duties(context, java.util.Collections.singletonList("Pucks")));
+        assertEquals("Duties: Pucks, Water", GameLabels.duties(context, java.util.Arrays.asList("Pucks", "Water")));
     }
 
     @Test public void pickerExampleIsInertAndSeparateFromTheConfiguredWidget() throws Exception {
@@ -264,7 +265,7 @@ public class GameSurfacesTest {
         try (ActivityScenario<GameLookupActivity> scenario = ActivityScenario.launch(shortcut("game"))) {
             drain();
             scenario.onActivity(activity -> {
-                String details = text(activity.getWindow().getDecorView(), R.id.game_details);
+                String details = trip(activity.getWindow().getDecorView());
                 assertTrue(details, details.startsWith("Pack Thu 11:45 PM\nLeave 12:00 AM\nArrive 12:30 AM\nDressed by 12:50 AM"));
                 assertTrue(details.contains("Light jersey"));
             });
@@ -525,5 +526,14 @@ public class GameSurfacesTest {
             search(null);
             assertTrue(documents(session).isEmpty());
         }
+    }
+
+    /** The times and the lines under them, as they are read out. */
+    static String trip(View root) {
+        StringBuilder rows = new StringBuilder();
+        ViewGroup times = root.findViewById(R.id.game_times);
+        for (int index = 0; index < times.getChildCount(); index++)
+            rows.append(times.getChildAt(index).getContentDescription()).append('\n');
+        return rows.append(((TextView) root.findViewById(R.id.game_details)).getText()).toString();
     }
 }

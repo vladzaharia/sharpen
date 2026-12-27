@@ -95,15 +95,14 @@ try {
       }).length;
       return { top: Math.round(box.top), covered };
     });
-  /** Where the title starts and how tall its panel is, as laid out. */
-  const title = () =>
-    page.locator(".hone-room__word").evaluate((word) => ({
-      top: word.offsetTop,
-      panel: word.parentElement.offsetHeight,
-      from: word.parentElement.offsetTop,
+  /** Where the clips start and how tall they are, as laid out. */
+  const clips = () =>
+    page.locator(".hone-room__panel--clips").evaluate((panel) => ({
+      from: panel.offsetTop,
+      tall: panel.offsetHeight,
     }));
   const before = await ways();
-  const titled = await title();
+  const listed = await clips();
 
   const stage = await page.locator(".hone-world").boundingBox();
   let from;
@@ -132,8 +131,12 @@ try {
   await back.waitFor({ timeout: 5000 });
   await page.waitForTimeout(900);
 
-  assert.deepEqual(await ways(), before, "Nothing under the title moves");
-  assert.deepEqual(await title(), titled, "The title stays in its place");
+  assert.deepEqual(
+    await ways(),
+    before,
+    "The ways to watch stay in their place",
+  );
+  assert.deepEqual(await clips(), listed, "The clips stay in their place");
   assert.equal(before.covered, 0, "The ways to watch are clear of the bar");
   await back.focus();
   await page.keyboard.press("Enter");
@@ -143,9 +146,67 @@ try {
     /^hone-world/,
     "The focus stays with the picture",
   );
+
+  // The phone on its side: the keys stand on the film, and go while it plays.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.locator(".hone-room[data-full]").waitFor();
+  const view = page.locator(".hone-room__view");
+  const keys = page.locator(".hone-keys__console button:visible");
+  for (const box of await keys.evaluateAll((all) =>
+    all.map((key) => {
+      const { x, y, width, height, right, bottom } =
+        key.getBoundingClientRect();
+      const name = key.getAttribute("aria-label") ?? key.textContent;
+      return { name, x, y, width, height, right, bottom };
+    }),
+  )) {
+    assert(box.width >= 44 && box.height >= 44, `${box.name} is easy to hit`);
+    assert(
+      box.x >= 0 && box.y >= 0 && box.right <= 844 && box.bottom <= 390,
+      `${box.name} is on the screen`,
+    );
+  }
+  const play = await page.locator(".hone-keys__play:visible").boundingBox();
+  assert(play, "Play stands over the film");
+  const press = () => page.touchscreen.tap(play.x + 30, play.y + 20);
+  await press();
+  await page.locator(".hone-room__view:not([data-awake])").waitFor();
+  await press();
+  await page.locator(".hone-room__view[data-awake]").waitFor();
+  const playing = () => page.locator(".hone-room").getAttribute("data-playing");
+  assert.equal(await playing(), "true", "The first touch only brings the keys");
+  // The press that woke them has gone by.
+  await page.locator(".hone-room__wake").waitFor({ state: "detached" });
+  await press();
+  await page.locator(".hone-room:not([data-playing])").waitFor();
+  assert.equal(await view.getAttribute("data-awake"), "true");
   assert.deepEqual(t.errors, []);
   await t.context.close();
-  console.log("hone views: phone passed");
+  console.log("hone views: phone passed, upright and on its side");
+
+  // A borrowed sweater: the film's number stands, not the profile's.
+  const lent = await open(["phone", 390, 844], undefined, {
+    timezoneId: zone,
+  });
+  await mockHone(lent, origin, { tier: "plus", drawn: true, record: 33 });
+  await lent.page.goto(playerUrl(origin, "/hone"));
+  await lent.page.waitForLoadState("networkidle");
+  const game = new URL(lent.page.url());
+  game.searchParams.set("section", "replays");
+  game.searchParams.set("game", gameId);
+  game.searchParams.set("team", "t1");
+  await lent.page.goto(game.href);
+  await lent.page
+    .locator(".hone-ice-row button", { hasText: /^33$/ })
+    .waitFor();
+  await lent.page.getByRole("button", { name: "Follow, 33 You" }).click();
+  await lent.page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^33\s*You$/ })
+    .waitFor();
+  assert.deepEqual(lent.errors, []);
+  await lent.context.close();
+  console.log("hone views: a borrowed sweater passed");
 } finally {
   await browser.close();
 }

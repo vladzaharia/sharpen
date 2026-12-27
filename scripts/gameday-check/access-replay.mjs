@@ -63,7 +63,7 @@ export async function run(h, size) {
     await wrap.getByRole("textbox", { name: "Blue Team, goals" }).fill("1");
     await wrap.getByRole("textbox", { name: "Wolves, goals" }).fill("0");
     await wrap.getByRole("button", { name: "Save score" }).click();
-    await wrap.getByText(/1 not saved/).waitFor();
+    await t.page.getByText(/1 to send/).waitFor();
     assert.ok(await original.evaluate((node) => node.isConnected));
     assert.equal(t.writes.length, 0);
     await h.shot(t, "access-replay");
@@ -74,7 +74,7 @@ export async function run(h, size) {
     const response = await acknowledged;
     assert.equal((await response.json()).saved, true);
     await wrap.getByRole("button", { name: /Final score.*1–0/ }).waitFor();
-    await wrap.getByText(/not saved/).waitFor({ state: "detached" });
+    await t.page.getByText(/to send/).waitFor({ state: "detached" });
     assert.deepEqual(
       t.writes.map(({ action, gameId }) => [action, gameId]),
       [["result-enter", "g1"]],

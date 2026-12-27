@@ -55,11 +55,11 @@ const shirt =
   "M-6-19Q0-15 6-19L16-15Q18-14 19-11L25 5 17 9 14 2 15 18H-15L-14 2-17 9-25 5-19-11Q-18-14-16-15Z";
 const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
 /** Width of the shirt in the units it is drawn in. */
-const units = 50;
+export const units = 50;
 
 /** The game's own rink, up the drawing instead of up the record: its boards,
  * lines, dots and nets where the record has them. */
-const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
+export const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
   const { length, width, goals, blue } = rink;
   const middle = length / 2;
   return (
@@ -124,11 +124,11 @@ const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
 });
 
 /** A flat piece of a line, up the drawing instead of up the record. */
-const outlined = ({ outline }: Shape, width: number) =>
+export const outlined = ({ outline }: Shape, width: number) =>
   `M${outline.map(([x, y]) => `${x.toFixed(2)} ${(width - y).toFixed(2)}`).join("L")}Z`;
 
 /** One sweater, around the middle of where he is. */
-const Shirt = memo(function Shirt({
+export const Shirt = memo(function Shirt({
   color,
   kit,
   number,
@@ -334,7 +334,7 @@ export type AboveProps = ViewProps & {
   ours?: "a" | "b" | null;
   /** The reader's own path: his speed is in teal. */
   mine?: number;
-  /** "Hollow: not seen" or "Only film until 0:37", for the switch row.
+  /** "Outline: not seen" or "Only film until 0:37", for the switch row.
    * `gap`: nobody is on the record right now. */
   say?(line: string | undefined, gap: boolean): void;
   /** A tap on empty ice. */
@@ -618,7 +618,7 @@ export function Above(props: AboveProps) {
           h: aim.h / k,
         };
       }
-      if (disc && !thin) {
+      if (disc && !thin && measured) {
         const reach = closeness(aim);
         /** As near the wish as leaves the puck clear of the page's edges. */
         const towardsPuck = (
@@ -748,7 +748,10 @@ export function Above(props: AboveProps) {
         const on = film && !measured ? onIce(film, head.rink) : undefined;
         aim = fitted(aim, on ? [on[0], width - on[1]] : [aim.x, aim.y]);
       }
-      const lost = !holds(kept(aim)) || !shows(kept(aim));
+      // On a wide, low stage the nearer view would gain a hand's breadth and
+      // cut the boards off.
+      const lost =
+        (!thin && !measured) || !holds(kept(aim)) || !shows(kept(aim));
       const step = had ? Math.abs(now - had.now) : 0;
       const going = !!had && playing && step < 2;
       // Playing, the view does not come back the moment it can.

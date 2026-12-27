@@ -18,7 +18,7 @@ import { dayInWords } from "../next/words";
 import { clock, dateShort, plural, useWrite } from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
-import { bookable, sessionName, useSkates } from "./context";
+import { bookable, nextOpening, sessionName, useSkates } from "./context";
 import { steelOf, usedOf } from "./cycle";
 import { Elsewhere } from "./deck-parts";
 import { Day } from "./marks";
@@ -153,9 +153,16 @@ export function PageRows() {
 }
 
 function Pairs() {
-  const { data, log, zone, open } = useSkates();
+  const skates = useSkates();
+  const { data, log, zone, open, booked } = skates;
   if (!log.log) return null;
   const { log: own } = log;
+  const none = own.pairs.length === 0;
+  const stickers = data.stickers ?? [];
+  // The page itself says that there is no pair, and adds the first one where nothing else is to do.
+  const first =
+    none && data.registered && !booked.length && !nextOpening(skates);
+  if (first && !stickers.length) return null;
   const linkable = own.pairs.some(
     ({ id }) => suggestions(own, data, id).cuts.length > 0,
   );
@@ -164,17 +171,18 @@ function Pairs() {
       name="Pairs"
       className="stride-skates__pairs"
       action={
-        <AddButton onClick={() => open({ is: "pair" })}>Add pair</AddButton>
+        !first && (
+          <AddButton onClick={() => open({ is: "pair" })}>Add pair</AddButton>
+        )
       }
     >
-      {!!data.stickers?.length && (
+      {!!stickers.length && (
         <p className="stride-skates-rest__stickers">
           <QrCode aria-hidden />
-          {data.stickers.length > 1 ? "Stickers" : "Sticker"}:{" "}
-          {data.stickers.join(", ")}
+          {stickers.length > 1 ? "Stickers" : "Sticker"}: {stickers.join(", ")}
         </p>
       )}
-      {own.pairs.length === 0 && (
+      {none && !first && (
         <p className="stride-skates-rest__empty">No pairs yet</p>
       )}
       <ul className="stride-skates-rest__rows">

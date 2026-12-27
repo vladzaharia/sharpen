@@ -224,7 +224,8 @@ export default function Subs({
   return page(
     <>
       {mine.length > 0 &&
-        (queue.sending && online ? (
+        online &&
+        (queue.sending ? (
           <InFlight>{SUB_NOT_SAVED}</InFlight>
         ) : (
           <span className="rally-subs__pending" role="status">
@@ -240,7 +241,9 @@ export default function Subs({
       <p className="sr-only" aria-live="polite">
         {heard}
       </p>
-      {list.length === 0 && <TeamField team={team} line={NO_SUBS} />}
+      {list.length === 0 && (
+        <TeamField team={team} line={NO_SUBS} art="bench" />
+      )}
       {groups.map((group) => (
         <Order
           key={group.position}

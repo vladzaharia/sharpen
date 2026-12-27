@@ -127,25 +127,25 @@ export async function run(h, size) {
       return [box.x, box.y, box.width, box.height].map(Math.round);
     };
     // Marking everybody asks first, naming the suspended player, before anyone is marked.
-    // Below the desktop width the players are behind List.
+    // Below the desktop width the players, and this button, are behind List.
     const narrow = t.page.viewportSize().width < 1024;
-    if (narrow)
+    if (narrow) {
       await t.page.getByRole("button", { name: "List", exact: true }).click();
-    await t.page
-      .getByRole("button", { name: /^Mark \d+ here and finish$/ })
-      .click();
-    await t.page
-      .getByRole("dialog", { name: /here and finish\?$/ })
-      .getByRole("button", { name: /^Mark \d+ here and finish$/ })
-      .click();
-    const all = t.page.getByRole("dialog", {
-      name: /is suspended|are suspended/,
-    });
-    await all.getByText(/game 1 of 2/i).waitFor();
-    await shot(t, "elig-roll-all-showed");
-    await all.getByRole("button", { name: "Cancel" }).click();
-    if (narrow)
+      await t.page
+        .getByRole("button", { name: /^Mark \d+ here and finish$/ })
+        .click();
+      await t.page
+        .getByRole("dialog", { name: /here and finish\?$/ })
+        .getByRole("button", { name: /^Mark \d+ here and finish$/ })
+        .click();
+      const all = t.page.getByRole("dialog", {
+        name: /is suspended|are suspended/,
+      });
+      await all.getByText(/game 1 of 2/i).waitFor();
+      await shot(t, "elig-roll-all-showed");
+      await all.getByRole("button", { name: "Cancel" }).click();
       await t.page.getByRole("button", { name: "Close" }).first().click();
+    }
     // Read after the players: "List" stands under the row, and reaching it scrolls a phone.
     await t.page.getByRole("dialog").waitFor({ state: "detached" });
     // A dialog on its way out still holds the page where it stood.

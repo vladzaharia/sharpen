@@ -124,7 +124,11 @@ export function Home() {
     teamLoading: list.isLoading,
   });
   const page = () => {
-    if (!on) return <OffGate />;
+    // The server may say it is off before the workspace does: nothing to try again.
+    const off = [list.error, home.error].some(
+      (error) => (error as { code?: string } | null)?.code === "teams-off",
+    );
+    if (!on || off) return <OffGate />;
     if (list.error || (!list.data && list.isPaused))
       return (
         <FailedGate

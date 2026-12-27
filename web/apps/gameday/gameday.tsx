@@ -684,7 +684,7 @@ export function OpenGame({
       {discarding && (
         <ConfirmDialog
           title={`Discard ${plural(count, "change")}`}
-          confirm="Discard all"
+          confirm={`Discard ${plural(count, "change")}`}
           tone="danger"
           onConfirm={() => void dropQueued(null)}
           onClose={() => setDiscarding(false)}
