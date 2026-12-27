@@ -75,7 +75,12 @@ def answer(name: str, words: list[str], state: dict, top: Path) -> int:
                 owner = state["owners"].get(path.removeprefix(root), "root 755")
                 print(owner if form == "%Su %Lp" else owner.split()[0])
         case ["pgrep", "-u", user]:
+            if state["left"] and user == "hone-courier":  # One that comes back.
+                print(4242)
+                return 0
             return 0 if user in state["running"] else 1
+        case ["lsof", *_]:
+            print(f"p4242\nftxt\nn{state['left']}")
         case ["pkill", "-9", "-u", user]:
             if user in state["running"]:
                 state["running"].remove(user)

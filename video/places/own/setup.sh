@@ -250,6 +250,22 @@ stop_daemon() {
     done
 }
 
+# Whether all that still runs as an account are helpers macOS starts for any account. It starts
+# them anew for as long as it likes, however often they are ended. A helper is known by the file
+# that runs, not by the name a process gives itself.
+only_macos() { # account
+    found=$(pgrep -u "$1" 2>/dev/null) || return 1
+    [ -n "$found" ] || return 1
+    for pid in $found; do
+        case $(lsof -a -p "$pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1) in
+        /usr/libexec/lsd | /usr/libexec/secinitd | /usr/libexec/trustd) ;;
+        /usr/sbin/cfprefsd | /usr/sbin/distnoted) ;;
+        /System/Library/Frameworks/CoreServices.framework/*/csnameddatad) ;;
+        *) return 1 ;;
+        esac
+    done
+}
+
 # Every process of our two accounts, so that nothing of theirs changes a folder under root.
 end_ours() {
     for name in "$COURIER_ACCOUNT" "$FILM_ACCOUNT"; do
@@ -262,6 +278,7 @@ end_ours() {
             fi
             pkill -9 -u "$name" >/dev/null 2>&1 || true
             sleep 1
+            ! only_macos "$name" || break
             waited=$((waited + 1))
         done
     done

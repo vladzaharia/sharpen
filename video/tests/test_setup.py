@@ -126,6 +126,7 @@ STOOD_IN = [
     "dscl",
     "git",
     "launchctl",
+    "lsof",
     "otool",
     "pgrep",
     "pkill",
@@ -184,6 +185,7 @@ class MadeUpMac(unittest.TestCase):
             cut=None,
             owners={},
             running=[],
+            left=None,
             lingers=0,
             ending={},
         )
@@ -332,6 +334,16 @@ class InstallTests(MadeUpMac):
 
         self.assertEqual(self.done("remove"), "left: nothing\n")
         self.assertEqual(self.machine(), before)
+
+    def test_a_helper_macos_keeps_starting_stops_nothing_and_another_program_does(self) -> None:
+        self.done("install", ONE)
+        self.tell(left="/usr/libexec/lsd")
+        self.done("install", ONE)
+        (self.top / "stubs/sleep").symlink_to(self.top / "stubs/stand_in")  # Not 90 seconds.
+        self.tell(left="/bin/sh")
+        done = self.run_script("install", ONE)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("Processes of ours do not end.", done.stderr)
 
     def test_remove_ends_what_a_deleted_account_still_runs(self) -> None:
         self.done("install", ONE)
