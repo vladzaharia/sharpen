@@ -531,8 +531,8 @@
       --under: 232px;
       --pic: clamp(
         300px,
-        100dvh - 380px - var(--rise),
-        var(--film-width) * 9 / 16
+        calc(100dvh - 380px - var(--rise)),
+        calc(var(--film-width) * 9 / 16)
       );
     }
     .hone-room__name:is(.hone-room > *) {

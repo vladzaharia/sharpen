@@ -123,7 +123,8 @@
       inset: 0 0 0 auto;
       width: calc(380px + env(safe-area-inset-right, 0px));
       max-height: none;
-      padding: calc(10px + var(--safe-top)) calc(20px + env(safe-area-inset-right, 0px))
+      padding: calc(10px + var(--safe-top))
+        calc(20px + env(safe-area-inset-right, 0px))
         calc(10px + var(--safe-bottom)) 20px;
       background: var(--block);
       box-shadow: none;

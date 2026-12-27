@@ -391,6 +391,7 @@ export function Room({
   const [names, setNames] = useState<HTMLElement | null>(null);
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [stage, setStage] = useState<HTMLElement | null>(null);
+  const [laid, lay] = useState(false);
   const [below, setBelow] = useState<HTMLElement | null>(null);
   const aside = useWide();
   const now = state.seconds;
@@ -790,7 +791,7 @@ export function Room({
             }
             pick={(jump) => pick(jump, true)}
             iceTime={onIce}
-            slots={{ stage, rest: below }}
+            slots={{ stage, rest: below, laid: lay }}
             shifts={way === "line" && <ShiftBar desk={desk} />}
             sightings={
               desk.selected !== undefined &&
@@ -1066,6 +1067,9 @@ export function Room({
         )}
       </div>
       <div className="hone-room__block-body">
+        {aside &&
+          !desk.wide &&
+          pictures.beside(laid && way === "heat", desk.beside)}
         {open === "settings" && <Knobs desk={desk} close={shut} />}
         {/* Upright, the ways to watch stand right under the film. */}
         {!aside && ways}

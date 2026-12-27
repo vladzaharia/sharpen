@@ -17,6 +17,7 @@ import {
   wordOf,
 } from "../trails";
 import { Above } from "./above";
+import { Beside } from "./beside";
 import { kitsOf, useRecord } from "./load";
 import { moves } from "./move";
 import { filmPuck, onFilm } from "./puck";
@@ -370,6 +371,29 @@ export function usePictures({
     /** Where the puck lies on the film, at any time of the record held. */
     puck,
     over,
+    /** The small picture, and the film in it where something covers the film. */
+    beside: (
+      hidden: boolean,
+      paint: (canvas: HTMLCanvasElement | null) => void,
+    ) => {
+      if (!head) return null;
+      const under = hidden || shown !== "film";
+      return (
+        <Beside
+          head={head}
+          view={(known && view) || undefined}
+          trails={drawn}
+          film={under ? paint : undefined}
+          press={
+            under
+              ? () => pick("film")
+              : offered && known && !gap
+                ? () => pick("above")
+                : undefined
+          }
+        />
+      );
+    },
     field,
     switch:
       offered || shut ? (

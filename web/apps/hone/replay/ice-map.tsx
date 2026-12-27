@@ -10,6 +10,7 @@ import {
   type MouseEvent,
   memo,
   type ReactNode,
+  useEffect,
   useId,
   useMemo,
   useState,
@@ -373,6 +374,8 @@ export type RinkSlots = {
   stage?: HTMLElement | null;
   /** What follows the ways to watch on a phone. */
   rest?: HTMLElement | null;
+  /** Said when the rink lies there, and when it is gone. */
+  laid?(there: boolean): void;
 };
 const into = (node: ReactNode, place?: HTMLElement | null) =>
   place ? createPortal(node, place) : node;
@@ -551,6 +554,13 @@ function RoutePanel({
       )}
     </>
   );
+  const { laid } = slots;
+  const there = !!slots.stage && !!dots.length;
+  useEffect(() => {
+    if (!there) return;
+    laid?.(true);
+    return () => laid?.(false);
+  }, [there, laid]);
   const name = who?.(mappedUs > 0 ? duration(mappedUs) : undefined);
   if (!dots.length)
     return (

@@ -55,11 +55,11 @@ const shirt =
   "M-6-19Q0-15 6-19L16-15Q18-14 19-11L25 5 17 9 14 2 15 18H-15L-14 2-17 9-25 5-19-11Q-18-14-16-15Z";
 const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
 /** Width of the shirt in the units it is drawn in. */
-const units = 50;
+export const units = 50;
 
 /** The game's own rink, up the drawing instead of up the record: its boards,
  * lines, dots and nets where the record has them. */
-const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
+export const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
   const { length, width, goals, blue } = rink;
   const middle = length / 2;
   return (
@@ -124,11 +124,11 @@ const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
 });
 
 /** A flat piece of a line, up the drawing instead of up the record. */
-const outlined = ({ outline }: Shape, width: number) =>
+export const outlined = ({ outline }: Shape, width: number) =>
   `M${outline.map(([x, y]) => `${x.toFixed(2)} ${(width - y).toFixed(2)}`).join("L")}Z`;
 
 /** One sweater, around the middle of where he is. */
-const Shirt = memo(function Shirt({
+export const Shirt = memo(function Shirt({
   color,
   kit,
   number,
