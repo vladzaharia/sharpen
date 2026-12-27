@@ -593,6 +593,7 @@ function blocks(page, html) {
     const caption = /<caption>([\s\S]*?)<\/caption>/.exec(inner)?.[1];
     if (!caption) fail(file, "a table needs a <caption>");
     // Each cell carries its column name, shown when the rows stack on a phone.
+    // Its words stay in one element, so that a link in them keeps its sentence.
     const heads = [...inner.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) =>
       esc(m[1].replace(/<[^>]+>/g, "").trim()).replaceAll('"', "&quot;"),
     );
@@ -602,12 +603,12 @@ function blocks(page, html) {
       .replaceAll("<th>", '<th scope="col">')
       .replace(/<tr>(?:(?!<\/tr>)[\s\S])*?<td[\s>][\s\S]*?<\/tr>/g, (row) => {
         let i = 0;
-        return row.replace(/<td>/g, () => {
+        return row.replace(/<td>([\s\S]*?)<\/td>/g, (cell, words) => {
           const label = heads[i];
           i += 1;
           return i > 1 && named && label
-            ? `<td data-label="${label}">`
-            : "<td>";
+            ? `<td data-label="${label}"><div>${words}</div></td>`
+            : cell;
         });
       });
     return `<div class="tbl" role="region" tabindex="0" aria-label="${esc(caption.replace(/<[^>]+>/g, ""))}"><table>${cells}</table></div>`;

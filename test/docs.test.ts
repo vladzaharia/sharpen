@@ -280,6 +280,21 @@ describe("the guides under /docs", () => {
     for (const row of rows) expect(row).toContain('href="/docs/discord');
   });
 
+  it("keeps the words of a labelled cell in one element", () => {
+    // On a phone the label and the words are two columns: a loose link would be a third.
+    let cells = 0;
+    for (const [path, html] of Object.entries(pages)) {
+      if (path.startsWith("/docs/development/")) continue;
+      for (const [, words = ""] of html.matchAll(
+        /<td data-label="[^"]*">(.*?)<\/td>/gs,
+      )) {
+        cells += 1;
+        expect(words, path).toMatch(/^<div>(?:(?!<\/?div).)*<\/div>$/s);
+      }
+    }
+    expect(cells).toBeGreaterThan(50);
+  });
+
   it("serves every page with its own hash policy and no leftover token", async () => {
     expect(paths).toContain("/docs");
     expect(paths).toContain("/docs/kit");
