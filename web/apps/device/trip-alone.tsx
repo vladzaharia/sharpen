@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { CalendarDays } from "lucide-react";
 import type { ReactNode } from "react";
 import { Block, Stack } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { playerPaths } from "../../routes";
 import { useWorkspace } from "../../workspace";
@@ -28,6 +29,20 @@ export function Alone({
         ]}
       </Stack>
     </div>
+  );
+}
+/** The one way on from a page without a trip. */
+export function CalendarWay() {
+  const { guild } = useWorkspace();
+  return (
+    <Link
+      className={buttonClass({ variant: "primary", size: "big", wide: true })}
+      to={playerPaths.schedule}
+      search={clubSearch(guild)}
+    >
+      <CalendarDays aria-hidden />
+      Calendar
+    </Link>
   );
 }
 export function CalendarAction() {

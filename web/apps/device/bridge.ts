@@ -158,7 +158,7 @@ const errors = new Set<FailureCode>([
 export function failureText(reason?: FailureCode, action?: Feature) {
   switch (reason) {
     case "managed":
-      return "Another app or device updates this calendar.";
+      return "Another phone keeps this calendar. Turn it off there first";
     case "denied":
       if (action === "calendar" || action === "conflicts" || action === "save")
         return "Allow calendar access in your device’s settings.";
@@ -172,7 +172,7 @@ export function failureText(reason?: FailureCode, action?: Feature) {
     case "unavailable":
       return "Unavailable on this phone.";
     case "stale":
-      return "Plans changed. Refresh and try again.";
+      return "Plans changed. Try again";
     case "cancelled":
       return "";
     default:

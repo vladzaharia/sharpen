@@ -11,7 +11,17 @@ const rink = sidePart(async () => (await import("./rinks")).RinkBeside);
 const settings = sidePart(
   async () => (await import("./settings")).SettingsSide,
 );
-const kit = sidePart(async () => (await import("../device/bag")).BagSide);
+/** The bag is packed where there may be no signal, so its code comes with the page. */
+const bagPart = () => import("../device/bag");
+const kit = sidePart(async () => {
+  try {
+    return (await bagPart()).BagSide;
+  } catch {
+    // The browser's own words name files.
+    throw new Error("Couldn’t load your bag");
+  }
+});
+export const keepBag = () => void bagPart().catch(() => {});
 const messages = sidePart(
   async () => (await import("./notices-sheet")).NoticesSide,
 );

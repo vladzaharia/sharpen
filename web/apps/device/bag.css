@@ -232,7 +232,8 @@
     stroke-width: 2.2;
   }
 
-  @media (max-width: 47.99em) and (max-height: 780px) {
+  /* The four signs under the big button stay in sight on every phone. */
+  @media (max-width: 47.99em) and (max-height: 880px) {
     .device-bag__slats {
       gap: 2px;
       margin-block-start: 10px;
@@ -259,12 +260,12 @@
       gap: 10px;
     }
     .device-bag__slats > button {
-      min-height: 128px;
+      min-height: 84px;
       font-size: 1rem;
     }
     .device-bag__slats svg:not(.device-bag__tick) {
-      width: 48px;
-      height: 48px;
+      width: 38px;
+      height: 38px;
     }
     .device-bag__zip {
       --tall: 84px;
@@ -293,10 +294,10 @@
       margin-block-start: 12px;
     }
     .device-bag__slats > button {
-      min-height: 80px;
+      min-height: 62px;
     }
     .device-bag__zip {
-      --tall: 56px;
+      --tall: 50px;
       --teeth: 24px;
       --pull: 18px;
     }
@@ -324,6 +325,11 @@
   .device-bag--side.sheet {
     padding-block-end: 0;
   }
+  /* Four tools are one row: under the button, not three beside it and one below. */
+  .device-bag__side .ui-foot:has(> .ui-actions-row:not(:only-child)) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
   .device-bag__side {
     display: flex;
     flex: 1 0 auto;
@@ -340,11 +346,36 @@
   .device-bag__side .ui-stack__block[data-last] > .ui-stack__field {
     padding-block-end: env(safe-area-inset-bottom);
   }
-  /* Nothing stands over it, so it starts under its own edge. */
+  /* Nothing stands over it, so it starts close under the head. */
   .device-bag__side
     .ui-stack__block[data-first]:not([data-cover])
     > .ui-stack__field
     > .ui-stack__inside {
-    padding-block-start: calc(var(--rise) + 8px);
+    padding-block-start: 4px;
+  }
+  /* The side's head and the line of the game share one paint: a hairline says
+     where what is moved goes under. */
+  .device-bag--side > .layer-head {
+    box-shadow: 0 1.5px 0 color-mix(in srgb, var(--ink) 22%, transparent);
+  }
+  .device-bag__game {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+  .device-bag__game > svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .device-bag__alone {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-rows: 1fr auto;
+    gap: 18px;
+    padding: calc(var(--rise) + 8px) var(--layer-end) 24px var(--layer-start);
+    background: var(--block);
+    color: var(--ink);
   }
 }

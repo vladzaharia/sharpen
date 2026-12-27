@@ -205,10 +205,6 @@
     margin: var(--space-xs) 0 0;
     text-wrap: balance;
   }
-  .trip-summary > :where(div:first-child) dd,
-  .drive-comparison strong {
-    color: var(--accent);
-  }
   @container trip (inline-size < 20rem) {
     .trip-summary dd {
       font-size: var(--text-md);

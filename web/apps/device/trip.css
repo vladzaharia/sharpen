@@ -41,31 +41,71 @@
   .device-trip__trouble {
     display: grid;
     gap: 8px;
-    margin-block-start: 14px;
   }
-  /* The notice is dark on whatever paint stands behind it. */
-  .device-trip__trouble button {
+  /* Dark on whatever paint stands behind it, out to both edges. */
+  .device-trip__strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 48px;
+    margin-block: 12px 4px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r, var(--pad)) * -1);
+    padding: 4px var(--pad-r, var(--pad)) 4px var(--pad);
+    background: var(--ground);
+    color: var(--snow);
+    font-weight: 650;
+    line-height: 1.25;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  /* The black ground needs an edge of its own there. */
+  .paint-steel .device-trip__strip {
+    border-block: 1px solid var(--rule);
+  }
+  .device-trip__strip > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--warning);
+  }
+  .device-trip__strip > button {
+    flex: none;
+    min-block-size: 40px;
+    margin-inline-start: auto;
+    padding: 0;
+    border: 0;
+    background: none;
     color: inherit;
+    font: inherit;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 5px;
+    cursor: pointer;
+  }
+  .device-trip__strip > button:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+  /* What comes next is large; giving the trip up stands beside it. */
+  .device-trip__main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .device-trip__main > :only-child {
+    grid-column: 1 / -1;
   }
   .device-trip__choices {
     margin-block: 18px;
   }
 
-  /* The night down the pane, to scale: a minute is 3.1 px. */
-  /* The sheet has this title already; the pane has none. */
+  /* The night down the pane, to scale up to half an hour: a minute is 3.1 px. */
   .device-trip__head {
-    display: none;
     margin: 0 0 6px;
     font: 850 var(--t-title) / 1.1 var(--heading);
     font-stretch: 82%;
     letter-spacing: -0.01em;
     transform: skewY(var(--cut));
     transform-origin: 0 0;
-  }
-  @media (min-width: 68.75em) {
-    .device-trip__head {
-      display: block;
-    }
   }
   .device-trip__night {
     margin: 0;

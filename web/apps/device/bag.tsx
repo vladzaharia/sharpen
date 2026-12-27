@@ -1,11 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   Armchair,
-  Beer,
   Car,
-  ClipboardList,
+  ChevronDown,
   Clock3,
   DoorOpen,
+  Goal,
   MapPin,
   Navigation,
   Package,
@@ -19,12 +19,12 @@ import {
   type Fact,
   Facts,
   Foot,
-  Notice,
   Poster,
   Stack,
   toast,
 } from "../../../packages/ui/src";
 import { Button } from "../../../packages/ui/src/buttons";
+import { paintProps } from "../../../packages/ui/src/paint";
 import { type KitKind, kitLabels } from "../../../src/core/kit-tags";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { nextPlan } from "../../../src/mobile/planner";
@@ -37,6 +37,7 @@ import { useWorkspace } from "../../workspace";
 import { GoalieMask, Skate } from "../calendar/signs";
 import styles from "./bag.css?url";
 import { Games } from "./bag-games";
+import { dutyFact } from "./bag-items";
 import { BagNight } from "./bag-night";
 import { Slats, useBag, usePack } from "./bag-pack";
 import { type Phone, usePhone } from "./context";
@@ -45,10 +46,10 @@ import nightStyles from "./night.css?url";
 import roadStyles from "./road.css?url";
 import { clock } from "./timeline";
 import tripStyles from "./trip.css?url";
-import { Alone } from "./trip-alone";
 import { tripLine, usePaints, useTripGame } from "./trip-game";
 import { Changed } from "./trip-gone";
-import { OpenGame, OtherTrips } from "./trip-tools";
+import { Strip } from "./trip-strip";
+import { OpenGame } from "./trip-tools";
 import { jerseyWords, partsOf, roomOf, waiting } from "./trip-words";
 
 /** The other side of the bag, and the list of games, start under the head. */
@@ -116,9 +117,9 @@ export function BagSide({
   );
   const alone = (children: ReactNode) =>
     task(
-      <Alone paint="steel" name={kitLabels[kind]}>
+      <div className="device-bag__alone" {...paintProps("steel")}>
         {children}
-      </Alone>,
+      </div>,
     );
   if (!phone)
     return alone(
@@ -131,16 +132,8 @@ export function BagSide({
     );
   const { agenda, snapshot, failed, unavailable } = phone;
   if (unavailable)
-    return alone(
-      <>
-        <Poster lines={["No games here"]} />
-        <Notice tone="warning">{unavailable}</Notice>
-      </>,
-    );
-  if (failed)
-    return alone(
-      <Failure error="Couldn’t load your games" retry={phone.refresh} />,
-    );
+    return alone(<BagNight kind={kind} lines={["No games here"]} cap={0.15} />);
+  if (failed) return alone(<Failure what="your games" retry={phone.refresh} />);
   if (!agenda || !snapshot) return alone(<Pending page />);
   const games = snapshot.plans.filter(
     (p) =>
@@ -220,6 +213,18 @@ type Shown = {
   phone: Phone;
 };
 
+/** What comes after the bag, and after the rink's door. */
+const AFTER = {
+  bag: ["drive", "arrive", "playing"],
+  rink: ["dressing", "playing"],
+} as const;
+const AFTER_SIGNS = {
+  drive: <Car />,
+  arrive: <DoorOpen />,
+  dressing: <Shirt />,
+  playing: <Goal />,
+};
+
 function BagStage(props: Shown & { pick: () => void; flip: () => void }) {
   const { kind, plan, games, agenda, phone, pick, flip } = props;
   const navigate = useNavigate();
@@ -238,8 +243,11 @@ function BagStage(props: Shown & { pick: () => void; flip: () => void }) {
     });
   const paint = kind === "bag" ? "snow" : row ? paints.arrive : "accent";
   const line = tripLine(plan, row);
-  const after = kind === "bag" ? "drive" : "dressing";
-  const next = partsOf(plan).includes(after) ? waiting(plan, after) : undefined;
+  const parts = partsOf(plan);
+  // Always one, because it is the way to the trip.
+  const after = AFTER[kind].find((part) => parts.includes(part)) ?? "playing";
+  const next = waiting(plan, after);
+  const several = games.length > 1;
   const bag = useBag(plan, agenda);
   const actions = (
     <Actions>
@@ -274,15 +282,9 @@ function BagStage(props: Shown & { pick: () => void; flip: () => void }) {
       >
         {kitLabels[kind === "bag" ? "rink" : "bag"]}
       </Action>
-      {games.length > 1 && <OtherTrips open={pick} />}
-      <Action sign={<ClipboardList aria-hidden />} onClick={toTrip}>
-        Details
-      </Action>
     </Actions>
   );
-  const unsure = !plan.confirmed && (
-    <Notice tone="warning">Your spot isn’t confirmed.</Notice>
-  );
+  const unsure = !plan.confirmed && <Strip>Your spot isn’t confirmed</Strip>;
   return (
     <div className="shell-next__jobs">
       <Stack
@@ -290,6 +292,8 @@ function BagStage(props: Shown & { pick: () => void; flip: () => void }) {
         open={kind}
         onOpen={(id) => {
           if (id === "next") toTrip();
+          // The line of the open bag names the game, and changes it.
+          else if (several) pick();
         }}
       >
         {[
@@ -298,7 +302,19 @@ function BagStage(props: Shown & { pick: () => void; flip: () => void }) {
             id={kind}
             paint={paint}
             shut={{ sign: line.sign, name: String(line.name) }}
-            opened={line}
+            opened={
+              several
+                ? {
+                    ...line,
+                    name: (
+                      <span className="device-bag__game">
+                        {line.name}
+                        <ChevronDown aria-hidden />
+                      </span>
+                    ),
+                  }
+                : line
+            }
           >
             {kind === "bag" ? (
               <Packing {...props} bag={bag} toTrip={toTrip} actions={actions}>
@@ -310,22 +326,18 @@ function BagStage(props: Shown & { pick: () => void; flip: () => void }) {
               </AtTheRink>
             )}
           </Block>,
-          ...(next
-            ? [
-                <Block
-                  key="next"
-                  id="next"
-                  paint={row ? paints[after] : "steel"}
-                  shut={{
-                    sign: after === "drive" ? <Car /> : <Shirt />,
-                    name: next.name,
-                    fact: clock(plan, next.at),
-                  }}
-                >
-                  {null}
-                </Block>,
-              ]
-            : []),
+          <Block
+            key="next"
+            id="next"
+            paint={row ? paints[after] : "steel"}
+            shut={{
+              sign: AFTER_SIGNS[after],
+              name: next.name,
+              fact: clock(plan, next.at),
+            }}
+          >
+            {null}
+          </Block>,
         ]}
       </Stack>
     </div>
@@ -394,11 +406,7 @@ function AtTheRink({
       : []),
     ...(wear ? [{ icon: Shirt, text: wear }] : []),
     ...(plan.spot ? [{ icon: Armchair, text: plan.spot }] : []),
-    ...(plan.duties ?? []).map((text) =>
-      /^beer$/i.test(text)
-        ? { icon: Beer, text: "Beer is on you" }
-        : { icon: ClipboardList, text },
-    ),
+    ...(plan.duties ?? []).map(dutyFact),
   ];
   const [lede, big] = room
     ? ["Locker room", room]
