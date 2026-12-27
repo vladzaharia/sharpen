@@ -183,7 +183,7 @@ function Panel({
             colors={colors}
             sweater={`${guild} ${team?.id}`}
           >
-            {club?.name && (
+            {club?.name && (clubs.canSwitch || club.name !== team?.name) && (
               <Patch
                 sign={clubSign({ name: club.name, logo: club.icon })}
                 name={club.name}

@@ -488,7 +488,7 @@ export function useAnswerer(
   feedback: "inline" | "toast" = "toast",
   savedAnswer?: () => void,
 ) {
-  const { row, pending } = useWaiting(read);
+  const { row, pending, answering } = useWaiting(read);
   const { busy, isBusy, write } = useWrite();
   const trip = useTripCheck(row);
   const { guild } = useWorkspace();
@@ -667,6 +667,7 @@ export function useAnswerer(
     /** The game with what still waits for a signal. */
     row,
     pending,
+    answering,
     value: answerNow?.status ?? null,
     busy: trip.checking ? "in" : busy,
     isBusy,

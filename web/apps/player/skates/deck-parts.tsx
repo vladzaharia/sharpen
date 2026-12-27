@@ -3,7 +3,7 @@ import { Refusal as Line, SelectField } from "../../../../packages/ui/src";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
 import { Ring } from "../../../hollows/ring";
 import { calendarTime } from "../../calendar/dates";
-import { byDepth, hollowWords, isFire } from "./blade";
+import { byDepth, hollowSize, hollowWords, isFire } from "./blade";
 import { type Refusal, useSkates } from "./context";
 
 /** The shop's own words over the button they are about. */
@@ -109,7 +109,7 @@ export function Curves({
             onClick={() => onChange(hollow.id)}
           >
             <Ring id={hollow.label} />
-            <span>{hollowWords(hollow.label).replace(" FIRE", "")}</span>
+            <span>{hollowSize(hollow.label)}</span>
             {isFire(hollow.label) && <small>FIRE</small>}
           </button>
         ))}

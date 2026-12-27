@@ -196,6 +196,7 @@ export function GamesPage() {
   // With no game played and none ahead the page has said it: no second panel repeats it.
   const beside =
     results &&
+    !unread &&
     (coming.isError ||
       (!!coming.data &&
         (coming.data.games.length > 0 || !!shown?.games.length)));

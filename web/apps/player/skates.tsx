@@ -138,12 +138,15 @@ function CancelSlot({
   slot,
   open,
   zone,
+  last,
   onClose,
 }: {
   slot: SharpeningReservation;
   /** The last read still lets me cancel it. */
   open: boolean;
   zone: string;
+  /** Nothing else can be reserved once it is gone. */
+  last: boolean;
   onClose: () => void;
 }) {
   const { write, isBusy } = useWrite();
@@ -179,6 +182,7 @@ function CancelSlot({
         Slot {slot.slot}, {day}
         {time}
       </p>
+      {last && <p>No other session is open</p>}
       {slot.at !== null && <Elsewhere at={slot.at} zone={zone} />}
       <FormRefused error={error} />
     </ConfirmDialog>
@@ -557,6 +561,16 @@ function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
           slot={mine ?? cancelling}
           open={Boolean(mine?.canCancel)}
           zone={zone}
+          last={
+            !data.sessions.some((session) =>
+              bookable(
+                session.id === (mine ?? cancelling).sessionId
+                  ? { ...session, mine: false, full: false }
+                  : session,
+                now,
+              ),
+            )
+          }
           onClose={() => setCancelling(null)}
         />
       )}

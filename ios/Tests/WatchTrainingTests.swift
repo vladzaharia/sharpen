@@ -179,6 +179,35 @@ final class WatchTrainingTests: XCTestCase {
         XCTAssertTrue(rink.receive(goalie.report, now: time + 40))
     }
 
+    func testStepsStandUnderTheirHeadsAndAnOlderPlanKeepsThemInOne() throws {
+        var card = offer().cards[0]
+        card.steps = ["Set the cones.", "Look first.", "Pass.", "On 4 of 5, stop."]
+        XCTAssertEqual(card.parts, [card.steps])
+        card.starts = [1, 3]
+        XCTAssertTrue(card.valid)
+        XCTAssertEqual(card.parts, [["Set the cones."], ["Look first.", "Pass."], ["On 4 of 5, stop."]])
+        for wrong in [[0, 1], [2, 1], [1, 1], [1, 4], [1, 2, 3], [-1]] {
+            card.starts = wrong
+            XCTAssertFalse(card.valid, "\(wrong)")
+        }
+    }
+
+    func testWhatWaitsIsNamedByItsKindAndThePhoneIsNotToldIt() throws {
+        var (_, watch) = try handoff(offer())
+        try watch.advance(time + 10)
+        try watch.finish(time + 20)
+        XCTAssertEqual(watch.waiting, [.hockey])
+        let saved = try JSONEncoder().encode(watch)
+        XCTAssertEqual(try JSONDecoder().decode(WristSession.self, from: saved).waiting, [.hockey])
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(watch.report), as: UTF8.self).contains("hockey"))
+        // A finish kept by an earlier version has no kind and still counts.
+        var older = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        older["kinds"] = nil
+        let restored = try JSONDecoder().decode(WristSession.self, from: JSONSerialization.data(withJSONObject: older))
+        XCTAssertEqual(restored.pending, watch.pending)
+        XCTAssertEqual(restored.waiting, [.strength])
+    }
+
     func testLargestOfflineBatchFitsOneReport() throws {
         let pauses = (0..<200).map { [time + $0 * 3, time + $0 * 3 + 1] }
         let edits = (0..<144).map { [$0, 3600, 1_000_000] }

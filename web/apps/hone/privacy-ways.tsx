@@ -60,9 +60,12 @@ export function usePrivacyKnown(guild: string, staff: boolean, asks: boolean) {
 export function PrivacyRow({
   guild,
   staff,
+  beside = false,
 }: {
   guild: string;
   staff: boolean;
+  /** Settings opens it beside the page, like its other rows. */
+  beside?: boolean;
 }) {
   // `usePrivacyKnown` has asked: a refusal is not asked for again.
   const { data } = useQuery({
@@ -71,6 +74,7 @@ export function PrivacyRow({
   });
   const current = useSearch({ strict: false });
   if (!data) return null;
+  if (beside) return <SettingsRow panel="hone-privacy" />;
   return (
     <SettingsRow
       name={HONE_PRIVACY}

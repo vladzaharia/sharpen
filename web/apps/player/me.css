@@ -295,6 +295,7 @@
   /* The whole line presses; the word looks like the button it is. */
   .stride-me__row em {
     flex: none;
+    min-inline-size: 4.25em;
     font-style: normal;
   }
   /* Open, it is the band of a task, from edge to edge of its column. */
@@ -343,6 +344,11 @@
   .stride-me__phone {
     display: grid;
     gap: 8px;
+  }
+  .stride-me__phone > .stride-settings__error,
+  .stride-me__phone > .stride-settings__foot,
+  .stride-me__phone > .stride-settings__foot > p {
+    margin: 0;
   }
   /* The only field has its name in the title. It is still read out. */
   .stride-me__only > .field > label {
