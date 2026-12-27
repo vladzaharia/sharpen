@@ -11,14 +11,14 @@ from datetime import UTC, timedelta
 from itertools import count
 from pathlib import Path
 from typing import ClassVar
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from livebarn import Block, Limits, LiveBarn, LiveBarnError, plan_blocks
 from livebarn.catalog import Location, select
 from livebarn.planning import EPOCH, HALF_HOUR, middle_of, milliseconds
 from processor.contract import JobError
 from processor.cut import cut as piece_cut
-from processor.media import _HANDED_APART, Usage, _parted, _placed, _trim
+from processor.media import _HANDED_APART, Usage, _authorize, _parted, _placed, _trim
 from vision.paths import ContactPoint
 from vision.replay_tracker import Segment
 
@@ -282,6 +282,27 @@ class Bought(unittest.TestCase):
                 barn = Barn(self.films, [18, 12], lose=[lose])
                 client, _, _ = self.buy(barn, limits=Limits(waits=(1,)))
                 self.assertEqual((client.charged_minutes, barn.charges), (30, 2))
+
+    def test_a_review_asks_again_between_the_parts_too(self):
+        barn = Barn(self.films, [18, 12], lose=[("account", 5)])
+        job = {
+            "recording": {"view": "pano", "venue": "Arena", "surface": "North"},
+            "startsAt": MIDDLE[0] // 1000,
+            "endsAt": MIDDLE[1] // 1000,
+            "downloads": 1,
+            "livebarnEmail": "mock-account",
+            "livebarnPassword": "mock-password",
+        }
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with (
+            patch("processor.media.sign_in"),
+            patch("livebarn.client.Transport", return_value=barn),
+            patch("livebarn.client.sleep"),
+        ):
+            gate = MagicMock(**{"request_recording.return_value": True})
+            client, quote = _authorize(job, 1 << 30, gate)
+            client.download(quote, folder, max_minutes=30)
+        self.assertEqual((client.charged_minutes, barn.charges), (30, 2))
 
     def test_parts_that_count_time_differently_keep_their_places(self):
         _, (film,), _ = self.buy(Barn([self.films[0], self.finer], [18, 12]))

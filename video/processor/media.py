@@ -17,7 +17,7 @@ from queue import Empty, Queue
 from threading import Event, Thread
 from typing import BinaryIO, Protocol
 
-from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
+from livebarn import Block, Limits, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
 from livebarn.client import MAX_SHORTFALL_MS
 from livebarn.planning import HALF_HOUR, OVERRUN, filmed
 from livebarn.signin import sign_in
@@ -32,6 +32,7 @@ from vision.shape import MAX_PIXELS
 from .contract import JobError, require
 from .pieces import HALF_WAIT, Arrivals, Film, Piece
 from .pieces import Block as Half
+from .saving import LIMITS as SAVERS
 
 CLIP_BYTES = 64 * 1024**2
 # Seconds of the job's window for each second of film that must be shrunk. An estimate for
@@ -956,7 +957,8 @@ def _authorize(
         raise JobError("unauthorized")
     try:
         session = sign_in(email, password)
-        client = LiveBarn(session)
+        # A connection lost between the parts of a half hour must not waste the paid ones.
+        client = LiveBarn(session, limits=Limits(waits=SAVERS.waits))
         quote = client.quote(
             recording["venue"], recording["surface"], start, end, view=recording["view"]
         )
