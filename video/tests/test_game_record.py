@@ -822,7 +822,9 @@ class LongGameTests(Offline):
                     self.assertEqual(made(full, left), (without, "record_no_puck\n"))
             parts, said = made(full)
             self.assertEqual(said, "")
-            self.assertEqual({k: v for k, v in parts.items() if k != "puck"}, without)
+            # The answers come from the puck, so they are there only with it.
+            self.assertEqual(parts.keys() - without.keys(), {"puck", "answers"})
+            self.assertEqual({k: parts[k] for k in without}, without)
             file = folder / "record" / record_form.record_file("puck", parts["puck"]["make"], 0, 1)
             minute = json.loads(gzip.decompress(file.read_bytes()))
             self.assertIn("s", "".join(run["how"] for run in minute["runs"]))
