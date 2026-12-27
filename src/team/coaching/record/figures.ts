@@ -17,12 +17,12 @@ import {
   type Tally,
 } from "./form";
 import {
+  countedFor,
   figuresOf,
   granted,
   grantStands,
   isGame,
   onRows,
-  ownColor,
   type RecordGrant,
   recordGrant,
   sidedRows,
@@ -187,7 +187,7 @@ async function files(sql: Sql, bucket: R2Bucket, viewer: Viewer, id: string) {
   if (!prefix) return;
   const head = await recordHead(bucket, prefix);
   if (!head) return;
-  const own = ownColor(sql, id.slice(5));
+  const own = countedFor(sql, id);
   const [shifts, paths, tally, clock] = await Promise.all([
     recordPart(bucket, prefix, head, "shifts"),
     recordPart(bucket, prefix, head, "paths"),
@@ -263,7 +263,7 @@ function film(
       periods: clock?.periods,
       // Nor are the counts of a side that was corrected while they were read.
       tally:
-        tally?.list === list.version && ownColor(sql, id.slice(5)) === own
+        tally?.list === list.version && countedFor(sql, id) === own
           ? indexed(tally)
           : undefined,
       worn: wearers(sql, viewer, id),
@@ -795,6 +795,8 @@ async function oneFilm(
         return [[key, { number, person }] as const];
       }),
     );
+  // Where the team plays itself no side is its team.
+  if (about === "team" && !isGame(sql, id)) return { about, figures: [] };
   const his = game.mine.get(me);
   return answer(
     [game],

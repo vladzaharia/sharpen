@@ -103,6 +103,11 @@ export function isGame(sql: Sql, id: string) {
   return row?.kind !== "scrimmage" && row?.kind !== "practice";
 }
 
+/** Whom a film is counted for: our color in a game, both sides where the team plays itself. Nothing: not known. */
+export type CountedFor = number | "both" | undefined;
+export const countedFor = (sql: Sql, id: string): CountedFor =>
+  isGame(sql, id) ? ownColor(sql, id.slice(5)) : "both";
+
 /**
  * Whose figures: staff see the whole team's, a player their own. Every sweater has the color noted for this recording:
  * by its number alone it could be somebody else's. In a game only our color is in here, for staff as well, and nothing
