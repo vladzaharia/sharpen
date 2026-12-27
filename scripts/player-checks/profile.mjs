@@ -752,7 +752,7 @@ async function registerRoundTrip(browser, origin, output) {
     await dialog
       .getByRole("button", { name: "Register" })
       .dispatchEvent("click");
-    await page.getByText(asSaid("Registered.")).waitFor();
+    await page.getByText(asSaid("Registered")).first().waitFor();
     await page.waitForFunction(
       () => !document.querySelector(".stride-register__form"),
     );

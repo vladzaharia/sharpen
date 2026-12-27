@@ -7,7 +7,6 @@ import {
   UserPlus,
   UserRound,
 } from "lucide-react";
-import { useState } from "react";
 import {
   Actions,
   Block,
@@ -54,7 +53,16 @@ import { useJoin } from "./use-join";
 const JOB = [{ id: "join", kind: "join" as const, place: "next", rank: 0 }];
 
 /** The first page of somebody the club does not know yet, or who has no team. */
-export function Join({ teams }: { teams: PlayerHome["teams"] }) {
+export function Join({
+  teams,
+  registering,
+  register,
+}: {
+  teams: PlayerHome["teams"];
+  /** The form is open, or shows how it ended. */
+  registering: boolean;
+  register(open: boolean): void;
+}) {
   const { me } = useHome();
   const known = !me || me.registered;
   const name = me?.name || "You";
@@ -81,7 +89,7 @@ export function Join({ teams }: { teams: PlayerHome["teams"] }) {
               }}
             >
               {me && !me.registered ? (
-                <Unregistered me={me} />
+                <Unregistered me={me} onRegister={() => register(true)} />
               ) : (
                 <Teamless me={me} teams={teams} />
               )}
@@ -89,6 +97,9 @@ export function Join({ teams }: { teams: PlayerHome["teams"] }) {
           ),
         }}
       />
+      {registering && me && (
+        <RegisterDialog me={me} onClose={() => register(false)} />
+      )}
     </>
   );
 }
@@ -115,8 +126,13 @@ function Jersey({ me, number }: { me?: PlayerMe; number?: string | null }) {
   );
 }
 
-function Unregistered({ me }: { me: PlayerMe }) {
-  const [registering, setRegistering] = useState(false);
+function Unregistered({
+  me,
+  onRegister,
+}: {
+  me: PlayerMe;
+  onRegister(): void;
+}) {
   const club = useWorkspace().server?.name;
   const mine = me.registration.memberships ?? [];
   const forWhom = [
@@ -138,12 +154,7 @@ function Unregistered({ me }: { me: PlayerMe }) {
       {me.personId && <ClaimRows person={me} />}
       <Jersey me={me} number={given} />
       <Foot className="stride-join__foot">
-        <Button
-          variant="primary"
-          size="big"
-          wide
-          onClick={() => setRegistering(true)}
-        >
+        <Button variant="primary" size="big" wide onClick={onRegister}>
           Register
         </Button>
         <Actions>
@@ -154,9 +165,6 @@ function Unregistered({ me }: { me: PlayerMe }) {
         </Actions>
       </Foot>
       <Ice />
-      {registering && (
-        <RegisterDialog me={me} onClose={() => setRegistering(false)} />
-      )}
     </>
   );
 }
