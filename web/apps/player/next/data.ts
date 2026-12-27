@@ -5,7 +5,7 @@ import { useSessionClock } from "../../../session-clock";
 import { useRemembered } from "../../../shell/memory";
 import { useWorkspace } from "../../../workspace";
 import { awayZone } from "../../calendar/dates";
-import { AnswersContext, withSaid } from "../answers";
+import { AnswersContext, useStanding, withSaid } from "../answers";
 import type { PlayerGameRow, PlayerHome, PlayerMe, Read } from "../api";
 import {
   comingUp,
@@ -33,7 +33,8 @@ export function useJobsRead<Home extends Read<PlayerHome>>(
   data: Home | undefined,
   ops: Parameters<typeof withSaid>[1],
 ) {
-  const read = useMemo(() => data && withSaid(data, ops), [data, ops]);
+  const said = useStanding(data, ops);
+  const read = useMemo(() => data && withSaid(data, said), [data, said]);
   const now = Math.floor(
     useSessionClock(
       read ? deadlines(read).map((startsAt) => ({ startsAt })) : [],
