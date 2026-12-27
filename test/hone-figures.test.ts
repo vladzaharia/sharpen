@@ -187,7 +187,7 @@ async function setup(game: Parameters<typeof addGame>[1] = {}) {
   return addGame(1, game);
 }
 
-type Of = Parameters<typeof figures>[4];
+type Of = Parameters<typeof figures>[5];
 const viewer = (staff: boolean) => ({
   ...{ teamId: "t", guildId, now: Math.floor(Date.now() / 1000) },
   ...{ admin: false, review: false, staff, personId: "p" },
@@ -195,7 +195,14 @@ const viewer = (staff: boolean) => ({
 /** p's own page, or with `staff` a Captain's. */
 const season = (of: Of = {}, { staff = false, from = bucket() } = {}) =>
   runInDurableObject(workshop(), (_, state) =>
-    figures(state.storage.sql, from, new Places(), () => viewer(staff), of),
+    figures(
+      state.storage.sql,
+      from,
+      new Places(),
+      "p",
+      () => viewer(staff),
+      of,
+    ),
   );
 const captain = (person?: string, of: Of = {}) =>
   season({ person, ...of }, { staff: true });
@@ -489,6 +496,7 @@ async function turns(
         sql,
         bucket(),
         new Places(),
+        "p",
         () => viewer(true),
         ask,
       );
@@ -567,7 +575,7 @@ describe("A season that changes while it is read", () => {
     await twice();
     let asked = 0;
     const got = runInDurableObject(workshop(), (_, state) =>
-      figures(state.storage.sql, bucket(), new Places(), () => {
+      figures(state.storage.sql, bucket(), new Places(), "p", () => {
         if (asked++) throw new Error("no longer a Captain");
         return viewer(true);
       }),
@@ -594,8 +602,8 @@ describe("A season that changes while it is read", () => {
     const places = new Places();
     const got = await runInDurableObject(workshop(), (_, state) =>
       Promise.all(
-        [true, false, true].map((staff) =>
-          figures(state.storage.sql, from, places, () => viewer(staff)),
+        [true, false, true].map((staff, i) =>
+          figures(state.storage.sql, from, places, `${i}`, () => viewer(staff)),
         ),
       ),
     );
@@ -665,16 +673,17 @@ describe("What a season tells of a teammate", () => {
   it("counts nobody toward the five who leaves while the films are read", async () => {
     await six();
     expect(row(await season(), "rest")?.low).not.toBeNull();
-    let done = false;
-    const from = watched(async (key) => {
-      if (done || !key.includes(jobOf(2))) return;
-      done = true;
-      await db((sql) => {
-        leave(sql, "r");
-        leave(sql, "s");
-      });
-    });
-    const own = await season({}, { from });
+    let asked = 0;
+    const own = await runInDurableObject(workshop(), (_, state) =>
+      figures(state.storage.sql, bucket(), new Places(), "p", () => {
+        // Asked the second time, every film is read and summed.
+        if (++asked === 2) {
+          leave(state.storage.sql, "r");
+          leave(state.storage.sql, "s");
+        }
+        return viewer(false);
+      }),
+    );
     expect(own.games).toBe(3);
     expect(row(own, "rest")?.value).not.toBeNull();
     expect(row(own, "rest")?.low).toBeNull();
@@ -751,13 +760,32 @@ describe("Places for films", () => {
     const some = held();
     const all = Array.from({ length: 28 }, () => places.film(some.work));
     await expect(places.film(some.work)).rejects.toBeInstanceOf(Busy);
-    await expect(places.season(() => places.film(some.work))).rejects.toThrow(
-      Busy,
-    );
+    await expect(
+      places.season("p", () => places.film(some.work)),
+    ).rejects.toThrow(Busy);
     expect(some.running()).toBe(4);
     await some.end();
     await Promise.all(all);
     expect(some.most()).toBe(4);
+  });
+
+  it("keep one waiting season for a person, the newest", async () => {
+    const places = new Places();
+    const some = held();
+    const done: string[] = [];
+    const ask = (of: string, what: string) =>
+      places.season(of, async () => done.push(what));
+    const running = places.season("p", some.work);
+    const older = Array.from({ length: 30 }, () =>
+      expect(ask("p", "older")).rejects.toBeInstanceOf(Busy),
+    );
+    const other = ask("q", "q");
+    const newest = ask("p", "newest");
+    await Promise.all(older);
+    await some.end();
+    await Promise.all([running, other, newest]);
+    // In the place the first of them took, ahead of who came later.
+    expect(done).toEqual(["newest", "q"]);
   });
 
   it("are not waited for longer than 20 s", async () => {
@@ -827,9 +855,9 @@ describe("Places for films", () => {
     const done: string[] = [];
     await runInDurableObject(workshop(), (_, state) =>
       Promise.all([
-        figures(state.storage.sql, bucket(), places, () => viewer(true)).then(
-          () => done.push("season"),
-        ),
+        figures(state.storage.sql, bucket(), places, "p", () =>
+          viewer(true),
+        ).then(() => done.push("season")),
         filmFigures(
           state.storage.sql,
           bucket(),

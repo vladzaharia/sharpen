@@ -3637,6 +3637,7 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.sql,
         this.env.HONE_FILM,
         this.figurePlaces,
+        actor.id,
         who,
         of,
       );

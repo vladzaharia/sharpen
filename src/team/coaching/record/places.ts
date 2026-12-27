@@ -7,11 +7,13 @@ const atOnce = 4;
 const mostWaiting = 24;
 const longestWait_ms = 20_000;
 
-type Line = { free: number; waiting: (() => void)[] };
+type Turn = { of?: string; come: () => void; giveUp: () => void };
+type Line = { free: number; waiting: Turn[] };
 
 /**
  * Places for films, and one for a season's figures. Whoever finds none waits in order. Each server's object keeps its
- * own: a promise of one object may not be waited for by another.
+ * own: a promise of one object may not be waited for by another. One person holds one waiting season, so that opening
+ * it again and again does not fill the line for everybody else: the newest takes the place of the one before.
  */
 export class Places {
   private readonly films: Line = { free: atOnce, waiting: [] };
@@ -21,35 +23,48 @@ export class Places {
     return this.take(this.films, work);
   }
 
-  season<T>(work: () => Promise<T>) {
-    return this.take(this.seasons, work);
+  season<T>(of: string, work: () => Promise<T>) {
+    return this.take(this.seasons, work, of);
   }
 
-  private async take<T>(line: Line, work: () => Promise<T>): Promise<T> {
+  private async take<T>(
+    line: Line,
+    work: () => Promise<T>,
+    of?: string,
+  ): Promise<T> {
     if (line.free) line.free--;
-    else await this.wait(line);
+    else await this.wait(line, of);
     try {
       return await work();
     } finally {
       const next = line.waiting.shift();
-      if (next) next();
+      if (next) next.come();
       else line.free++;
     }
   }
 
-  private wait(line: Line) {
+  private wait(line: Line, of?: string) {
+    const older = of ? line.waiting.findIndex((turn) => turn.of === of) : -1;
     const ahead = this.films.waiting.length + this.seasons.waiting.length;
-    if (ahead >= mostWaiting) throw new Busy();
+    if (older < 0 && ahead >= mostWaiting) throw new Busy();
     return new Promise<void>((come, giveUp) => {
-      const turn = () => {
-        clearTimeout(timer);
-        come();
+      const turn: Turn = {
+        of,
+        come: () => {
+          clearTimeout(timer);
+          come();
+        },
+        giveUp: () => {
+          clearTimeout(timer);
+          giveUp(new Busy());
+        },
       };
       const timer = setTimeout(() => {
         line.waiting.splice(line.waiting.indexOf(turn), 1);
-        giveUp(new Busy());
+        turn.giveUp();
       }, longestWait_ms);
-      line.waiting.push(turn);
+      if (older < 0) line.waiting.push(turn);
+      else line.waiting.splice(older, 1, turn)[0]?.giveUp();
     });
   }
 }

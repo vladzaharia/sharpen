@@ -1012,8 +1012,9 @@ export function figures(
   sql: Sql,
   bucket: R2Bucket,
   places: Places,
+  asker: string,
   who: () => Viewer,
   ask: { season?: string; person?: string } = {},
 ): Promise<SeasonAnswer> {
-  return places.season(() => season(sql, bucket, places, who, ask));
+  return places.season(asker, () => season(sql, bucket, places, who, ask));
 }
