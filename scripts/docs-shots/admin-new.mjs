@@ -57,39 +57,6 @@ const tour = {
   setup: (p) => mockTours(p, origin, ["teams-manage"]),
   ready: (p) => dialog(p, "Manage teams").waitFor(),
 };
-const promotion = {
-  path: "/platform/promotion",
-  role: "operator",
-  setup: async (p) => {
-    // Use the local app shell and the guide-only edition. Never load a live
-    // operator account, tester link or store listing into a public guide.
-    const shell = await (await fetch(`${origin}/hollows`)).text();
-    await p.route(`${origin}/platform/promotion`, (r) =>
-      r.fulfill({ contentType: "text/html", body: shell }),
-    );
-    await p.route(`${origin}/api/platform/promotion`, (r) =>
-      r.fulfill({ contentType: "application/json", body: "null" }),
-    );
-    await p.setViewportSize({ width: 1280, height: 1300 });
-  },
-  // A piece is opened from the shelf before it has anything to set.
-  ready: (p) => button(p, "App poster").waitFor(),
-  photo: async (p) => {
-    const main = await p.locator("main").boundingBox();
-    const panel = await p.locator(".promotion-page").boundingBox();
-    return { clip: { ...main, height: panel.y + panel.height - main.y + 24 } };
-  },
-};
-async function piece(p, name, teamLabel = "Team name") {
-  await button(p, name).click();
-  if (teamLabel)
-    await p.getByRole("textbox", { name: teamLabel }).fill(team.name);
-}
-const pick = (p, group, option) =>
-  p
-    .getByRole("group", { name: group, exact: true })
-    .getByRole("radio", { name: option, exact: true })
-    .check();
 const screens = [
   {
     name: "complete",
@@ -220,99 +187,6 @@ const screens = [
         });
     },
     photo: panel,
-  },
-  {
-    ...promotion,
-    name: "promotion",
-    act: async (p) => {
-      await piece(p, "Handout cards");
-      await pick(p, "For", "Captains");
-      await p
-        .getByRole("img", {
-          name: /Ice Owls.*Rally.*Captains and Alternates.*guide/i,
-        })
-        .waitFor();
-    },
-  },
-  {
-    ...promotion,
-    name: "promotion-widgets",
-    file: "admin-promotion-widgets",
-    act: async (p) => {
-      await p.setViewportSize({ width: 1280, height: 1600 });
-      await piece(p, "Next game widgets");
-      await pick(p, "Phone", "iPhone");
-      await p
-        .getByRole("img", { name: /widgets/i })
-        .first()
-        .waitFor();
-    },
-    photo: async (p) => {
-      const preview = await p
-        .getByRole("img", { name: /widgets/i })
-        .first()
-        .boundingBox();
-      return {
-        clip: {
-          x: 0,
-          y: 0,
-          width: 1280,
-          height: Math.ceil(preview.y + preview.height + 6),
-        },
-      };
-    },
-  },
-  {
-    ...promotion,
-    name: "widget-video",
-    file: "admin-widget-video",
-    act: async (p) => {
-      await p.setViewportSize({ width: 1440, height: 1500 });
-      await piece(p, "Widget video", "Team in the caption");
-      await pick(p, "Phone", "Android");
-      const film = p.getByLabel("Next game widgets · Android", { exact: true });
-      await film.waitFor();
-      await p.waitForFunction(() => {
-        const video = document.querySelector(".promotion-page__video");
-        return video?.src.startsWith("blob:") && video.readyState >= 1;
-      });
-      await film.evaluate((video) => {
-        video.pause();
-        video.currentTime = 10;
-      });
-      await p.waitForFunction(() => {
-        const video = document.querySelector(".promotion-page__video");
-        return !video.seeking && video.readyState === video.HAVE_ENOUGH_DATA;
-      });
-    },
-    photo: async (p) => {
-      // Choosing the phone scrolled the page; the picture starts at its top.
-      await p.evaluate(() => {
-        for (const el of [
-          document.scrollingElement,
-          ...document.querySelectorAll("*"),
-        ])
-          if (el.scrollTop) el.scrollTop = 0;
-      });
-      await p.waitForTimeout(2500);
-      const film = await p.locator(".promotion-page__video").boundingBox();
-      return {
-        clip: {
-          x: 0,
-          y: 0,
-          width: 1440,
-          height: Math.ceil(film.y + film.height + 6),
-        },
-      };
-    },
-  },
-  {
-    ...promotion,
-    name: "promotion-post",
-    act: async (p) => {
-      await piece(p, "Discord posts", null);
-      await button(p, "Copy post").waitFor();
-    },
   },
   {
     name: "jersey",
