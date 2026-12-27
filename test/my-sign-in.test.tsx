@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
+  ADD,
   ADD_EMAIL,
   CHANGE_NEEDS_DISCORD,
-  LINK_CHOICE,
   METHODS_WHO_SEES,
   REMOVE,
   SIGN_IN_METHODS_HEADING,
@@ -176,7 +176,7 @@ describe("MySignInMethods", () => {
       expect(out).toContain(
         '<input type="hidden" name="next" value="/apps/player/profile?tab=account"/>',
       );
-      expect(buttonOf(out, LINK_CHOICE)).toContain('type="submit"');
+      expect(buttonOf(out, ADD)).toContain('type="submit"');
       // On its own host the post goes to the auth host, with the internal path to return to.
       vi.stubGlobal("location", {
         origin: "https://player.sharpen.here",
@@ -187,7 +187,7 @@ describe("MySignInMethods", () => {
       // the way to link is Auth's account page.
       expect(hosted).not.toContain("<form");
       expect(hosted).toContain(
-        `href="https://auth.sharpen.here/?guild=1#method-${id}" aria-label="${LINK_CHOICE} ${label}">${LINK_CHOICE}</a>`,
+        `href="https://auth.sharpen.here/?guild=1#method-${id}" aria-label="${ADD} ${label}">${ADD}</a>`,
       );
       vi.stubGlobal("location", {
         origin: "https://sharpen.example",
@@ -202,7 +202,7 @@ describe("MySignInMethods", () => {
         [discord, { id, label, removable: true, action: "add" }],
         false,
       );
-      expect(buttonOf(html(), LINK_CHOICE)).toContain("disabled");
+      expect(buttonOf(html(), ADD)).toContain("disabled");
     }
   });
 
@@ -244,7 +244,7 @@ describe("MySignInMethods", () => {
       });
       const current = html();
       expect(current).toContain(">Apple<");
-      expect(current).toContain(LINK_CHOICE);
+      expect(current).toContain(ADD);
       expect(current).not.toContain("<form");
       expect(current).not.toContain("/auth/link/");
       expect(navigate).not.toHaveBeenCalled();
@@ -254,7 +254,7 @@ describe("MySignInMethods", () => {
   it.each([
     ["iOS Stride", "/apps/player/settings"],
     ["iOS Rally", "/apps/gameday/team/settings"],
-  ])("on Home, %s leads Link to the app's own Settings", (client, path) => {
+  ])("on Home, %s leads Add to the app's own Settings", (client, path) => {
     vi.stubGlobal("location", {
       origin: "https://home.sharpen.here",
       href: "https://home.sharpen.here/?guild=1&from=app&side=account",
@@ -271,10 +271,8 @@ describe("MySignInMethods", () => {
     expect(out).toContain(
       `href="https://${host}.sharpen.here${path}?tab=account&amp;guild=1"`,
     );
-    expect(out).toContain(`aria-label="${LINK_CHOICE} Apple"`);
-    expect(out).not.toContain(
-      `<button type="button" aria-label="${LINK_CHOICE}`,
-    );
+    expect(out).toContain(`aria-label="${ADD} Apple"`);
+    expect(out).not.toContain(`<button type="button" aria-label="${ADD}`);
   });
 
   it("renders nothing while pending and for a demo session", () => {

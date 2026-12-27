@@ -427,9 +427,9 @@ export async function linkControls(page, shot) {
   const methods = page.locator(".my-methods");
   let count = 0;
   for (const name of ["Apple", "Google"]) {
-    const action = button(methods, `Link ${name}`);
+    const action = button(methods, `Add ${name}`);
     await action.click();
-    const modal = page.getByRole("dialog", { name: `Link ${name}?` });
+    const modal = page.getByRole("dialog", { name: `Add ${name}?` });
     if (name === "Apple") await button(modal, "Try again").click();
     const proceed = modal.getByRole("link", { name: "Continue", exact: true });
     await proceed.waitFor();

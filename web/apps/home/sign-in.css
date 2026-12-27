@@ -30,7 +30,7 @@
       grid-row: 2;
     }
   }
-  /* Link, Add and Remove end on one line. */
+  /* Add and Remove end on one line. */
   .my-methods :is(.list-row__end, .list-row__action) {
     justify-content: flex-end;
     margin-inline-start: auto;
@@ -54,6 +54,31 @@
   .my-method-add {
     display: grid;
     gap: 16px;
+  }
+  /* A refusal has its line before it comes, so the sheet stands still. */
+  .my-method-add > .field:not(:has(> .field-error))::after,
+  .my-method-add > .field > .field-error {
+    content: "";
+    box-sizing: border-box;
+    min-block-size: 1.4lh;
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  /* The code's line is shared: what was wrong at its start, another code at its end. */
+  .my-method-add > :is(.code-field, .my-code-again) {
+    grid-area: 2 / 1;
+  }
+  .my-method-add > .code-field:not(:has(> .field-error))::after,
+  .my-method-add > .code-field > .field-error {
+    min-block-size: 2.75rem;
+    padding-inline-end: 8.5rem;
+    align-content: center;
+  }
+  .my-method-add > .my-code-again {
+    place-self: end;
+    min-block-size: 2.75rem;
+    margin-inline-end: -14px;
   }
   /* Where the code went, right under the head. */
   .my-code-to {
