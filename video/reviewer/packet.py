@@ -34,13 +34,26 @@ def _enum(*choices: str) -> Record:
     return {"type": "string", "enum": list(choices)}
 
 
-def _schema(metrics: list[str], scope: Scope, angle: str) -> Record:
-    session = scope.session
+def _form(metrics: list[str], scope: Scope, angle: str) -> Record:
+    """What the app needs to write out the same answer form."""
+    return {
+        "metrics": metrics,
+        "session": scope.session,
+        "openIce": scope.open_ice,
+        "rink": angle == "rink",
+        "event": highlights_enabled(scope, angle),
+    }
+
+
+def _schema(form: Record) -> Record:
+    # Only its length is used here. The app sends its own, and both programs'
+    # tests read test/fixtures/asks/example.json.
+    session = form["session"]
     integer = {"type": "integer"}
     indices = {"type": "array", "items": integer}
     read = _object(
         side=_enum("session") if session else _enum(*SIDES),
-        metric=_enum(*metrics),
+        metric=_enum(*form["metrics"]),
         before=integer,
         decision=integer,
         after=integer,
@@ -54,7 +67,7 @@ def _schema(metrics: list[str], scope: Scope, angle: str) -> Record:
             if session
             else {}
         ),
-        **({} if scope.open_ice else {"unit": indices}),
+        **({} if form["openIce"] else {"unit": indices}),
         digits=indices,
         numberConfidence=integer,
     )
@@ -64,7 +77,7 @@ def _schema(metrics: list[str], scope: Scope, angle: str) -> Record:
         "relevance": integer,
         "reads": {"type": "array", "items": read},
     }
-    if angle == "rink":
+    if form["rink"]:
         # Equal-length columns cite every supplied frame by position. Keep even
         # eight views and three reads within the existing output allowance.
         sides = ("session",) if session else SIDES
@@ -76,7 +89,7 @@ def _schema(metrics: list[str], scope: Scope, angle: str) -> Record:
             **({"sweater": indices} if session else {}),
             visible={"type": "array", "items": indices},
         )
-    if highlights_enabled(scope, angle):
+    if form["event"]:
         # Strict schemas require every field. "none" is an explicit abstention.
         fields["event"] = _object(
             kind=_enum("none", *KINDS), frames=indices, confidence=integer
@@ -199,7 +212,7 @@ _STRIP = "\nLast image, never count/cite: one moment at the net in time order, m
 @dataclass(frozen=True, slots=True)
 class Packet:
     prompt: str
-    schema: Record
+    form: Record
     frames: list[Frame]
     checks: str = ""
     strip: Frame | None = None
@@ -207,7 +220,7 @@ class Packet:
     def input_bound(self) -> int:
         # Worst case one token per ASCII byte including the serialized schema.
         # Reserve additional space for provider framing and schema instructions.
-        text = len(encode(self.prompt + self.checks)) + len(encode(self.schema))
+        text = len(encode(self.prompt + self.checks)) + len(encode(_schema(self.form)))
         images = [*self.frames, *([self.strip] if self.strip else [])]
         return text + 1024 + sum(f.patches + 32 for f in images)
 
@@ -251,7 +264,7 @@ def packet(
     }
     if not groups:
         raise ReviewError("invalid_clip")
-    schema = _schema(list(groups), scope, angle)
+    form = _form(list(groups), scope, angle)
     prompt = _prompt(scope, angle, groups)
     if scope.level == "own" and angle == "rink" and clip.get("closeups") is True:
         if highlights_enabled(scope, angle):
@@ -292,7 +305,7 @@ def packet(
     def build(subset: list[Frame] | None = None) -> Packet:
         ordered = sorted(views if subset is None else subset, key=lambda f: f.at)
         times = [round((f.at - clip["at"]) * 1000) for f in ordered]
-        return Packet(f"{prompt}\nFrame offsets in ms {times}", schema, ordered)
+        return Packet(f"{prompt}\nFrame offsets in ms {times}", form, ordered)
 
     result = build()
     if result.input_bound() > INPUT_LIMIT:

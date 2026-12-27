@@ -4,7 +4,6 @@ import {
   pick,
   untilOthersInGame,
   untilOwn,
-  untilSession,
   withoutIds,
 } from "./policy";
 import { read } from "./read";
@@ -41,12 +40,11 @@ describe("a read's answer to how it is kept", () => {
     expect(read({ ...base, keep: "never" }).persister).toBeUndefined();
   });
 
-  it("ends the reader's own data, others' and a session's at their own time", () => {
+  it("ends the reader's own data, and others' at their own time", () => {
     const day = 86_400_000;
     expect(untilOwn(0)).toBe(14 * day);
     expect(untilOwn(0, "rally")).toBe(7 * day);
     expect(untilOthersInGame(1000)).toBe(1_000_000 + day);
-    expect(untilSession(1000)).toBe(1_000_000 + day / 2);
   });
 
   it("takes only named fields, and no id out of a text", () => {

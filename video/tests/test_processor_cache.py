@@ -65,7 +65,6 @@ class PacketTests(Offline):
         def scan(inputs: list[Record], root: Path, options: Record) -> Record:
             self.assertEqual(options["maxClips"], 41)
             self.assertEqual(options["reviewClips"], 1)
-            self.assertNotIn("openaiKey", options)
             data = process(inputs, root, options)
             first = data["clips"][0]
             source = root / first["path"]

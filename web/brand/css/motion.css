@@ -4,14 +4,10 @@
   /* A skate edge follows the new choice. Start it on an existing control
      changing state, never on mount. Keep the underline reserved for today. */
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    :is(.segmented > .button, .calendar-days button, .schedule-days .button) {
+    :is(.segmented > .button, .calendar-days button) {
       position: relative;
     }
-    :is(
-      .segmented > .button,
-      .calendar-days button,
-      .schedule-days .button
-    )::before {
+    :is(.segmented > .button, .calendar-days button)::before {
       content: "";
       position: absolute;
       inset: 2px 0 auto;
@@ -26,8 +22,7 @@
     }
     :is(
       .segmented > .button,
-      .calendar-days button,
-      .schedule-days .button
+      .calendar-days button
     )[aria-pressed="true"]::before {
       background: currentColor;
       scale: 1 1;
@@ -35,12 +30,6 @@
       transition:
         scale var(--motion-enter) var(--motion-ease),
         opacity var(--motion-count) ease-in;
-    }
-  }
-
-  @keyframes nr-receipt {
-    from {
-      translate: 0 -3px;
     }
   }
 }

@@ -3,11 +3,6 @@ import { useRosterDenial } from "../office-roster";
 import type { Search } from "../router";
 import { useWrite } from "../use-write";
 import { scopedSearch } from "../workspace";
-import styles from "./schedule.css?url";
-
-export function ScheduleStyles() {
-  return <link rel="stylesheet" href={styles} precedence="office-schedule" />;
-}
 
 export function gamePage(value?: string) {
   const number = Number(value);

@@ -385,8 +385,6 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     ],
   },
 ];
-/** Fields edited on the web only: every other field has a Discord component, so parity covers it. */
-export const WEB_ONLY: readonly string[] = ["messages"];
 export const SECTION_REGISTRY = Object.fromEntries(
   SECTIONS.map((section) => [section.id, section]),
 ) as Record<SectionId, SectionDescriptor>;

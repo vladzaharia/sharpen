@@ -14,7 +14,7 @@ import { EDITOR_REFUSED } from "../../../src/copy";
 import type { SectionDescriptor } from "../../../src/core/sections";
 import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, type PageData } from "../../settings/data";
-import { valueOfDraft } from "../../settings/fields";
+import { fieldSummary, valueOfDraft } from "../../settings/fields";
 import {
   Changes,
   type Diff,
@@ -29,7 +29,7 @@ import { useWorkspace } from "../../workspace";
 import css from "./form.css?url";
 import { problemOf, SettingRow, Stale } from "./form-fields";
 import { type Edit, type Edits, forget, keep, keptOn } from "./form-kept";
-import { type GroupView, rowsOf } from "./form-rows";
+import { type FormRow, type GroupView, rowsOf, same } from "./form-rows";
 import { Beside, BesideStyles, type Picture } from "./settings-sections/beside";
 import {
   ConnectedServers,
@@ -57,6 +57,22 @@ const TOUR_CONTROL = {
   rinks: ".office-extra__rinks",
   schedule: '[role="combobox"]',
   restricted: undefined,
+};
+
+/** A list of ticks asks about what was added and taken away, not all of it twice. */
+const namedBy = (rows: readonly FormRow[]) => (diff: Diff) => {
+  const row = rows.find(({ field }) => field.id === diff.field);
+  if (!row || !Array.isArray(row.saved) || !Array.isArray(row.props.draft))
+    return diff;
+  const without = (from: unknown[], other: unknown[]) =>
+    from.filter((item) => !other.some((one) => same(one, item)));
+  const gone = without(row.saved, row.props.draft);
+  const come = without(row.props.draft, row.saved);
+  const words = (draft: unknown[]) =>
+    draft.length ? fieldSummary({ ...row.props, draft }) : "";
+  return gone.length || come.length
+    ? { ...diff, was: words(gone), now: words(come) }
+    : diff;
 };
 
 export function SettingsForm({
@@ -464,7 +480,7 @@ export function SettingsForm({
             blocked.proceed();
           }}
         >
-          <Changes diffs={diffs} />
+          <Changes diffs={diffs.map(namedBy(changed))} />
         </ConfirmDialog>
       )}
       {area && !stale && moving === area.props.draft && (

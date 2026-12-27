@@ -42,9 +42,6 @@ export type KeptPart<Data, Part, Fields = unknown> = Stored<Data, Fields> & {
   opens?: undefined;
 };
 
-/** Whether a write waits for a signal. "waits": through the queue; "needs": the control is disabled without one. */
-export type WriteMode = "waits" | "needs";
-
 const HOUR = 3_600_000;
 const OWN_DAYS = { stride: 14, rally: 7 } as const;
 
@@ -55,8 +52,6 @@ export const untilOwn = (
 ) => confirmed + OWN_DAYS[app] * 24 * HOUR;
 /** What names others in a game, from the game's end in epoch seconds. */
 export const untilOthersInGame = (end: number) => end * 1000 + 24 * HOUR;
-/** A sharpening session's queue and names, from the session's end in epoch seconds. */
-export const untilSession = (end: number) => end * 1000 + 12 * HOUR;
 
 /** The named fields and nothing else. */
 export function pick<Value extends object, Key extends keyof Value>(

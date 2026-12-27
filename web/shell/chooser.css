@@ -17,7 +17,6 @@
      wide screen, and above the device's safe area at the foot of a phone. */
   .choice-dialog {
     container: chooser / inline-size;
-    --choice-pin: bottom;
     /* Keep the content width responsive when text grows in an open sheet.
        Chromium rechecks its container layout when this width changes. */
     --choice-gap: max(12px, var(--space-sm) + 0.25rem);
@@ -353,7 +352,6 @@
   }
   @media (min-width: 44rem) and (height > 29rem) {
     .choice-dialog {
-      --choice-pin: top;
       --choice-row: 60px;
       --size: min(23rem, 100dvw - 2 * var(--choice-gap));
       --top: clamp(

@@ -53,7 +53,6 @@ export function createSignal() {
     },
   };
 }
-export type Signal = ReturnType<typeof createSignal>;
 
 export function useSignal(): SignalState & {
   /** Asks again for what is on the screen. True when the network answered. */

@@ -528,7 +528,7 @@ async function replies(browser, origin, output) {
   await drop.waitFor();
   assert.equal(await drop.getByText(/Waitlist/).count(), 0);
   body = await openLine(page, /Drop-in.*Full/s);
-  await body.getByText("20 going").waitFor();
+  await body.getByText(/^\d+ skaters, \d+ goalies?$/).waitFor();
   assert.ok(await button(body, "Skater").isDisabled());
   await assertTouchLink(body.getByRole("link", { name: /Rink site/ }));
   const rinkGuide = body.getByRole("button", { name: /Rink guide/ });

@@ -70,17 +70,6 @@ export const HOLLOW_CATALOG = [
     },
   })),
 ];
-export function hollowGuideLines(id: string): string[] {
-  const hollow = HOLLOW_CATALOG.find((entry) => entry.id === id);
-  if (!hollow) return [];
-  const guide = hollow.guide;
-  return hollow.kind === "FIRE"
-    ? [`Bite **${guide.bite}** · Glide **${guide.glide}**`, guide.summary]
-    : [
-        `Bite ${radii.length - guide.position} of ${radii.length}`,
-        guide.summary,
-      ];
-}
 export const INITIAL_HOLLOWS = [
   "fire-3_8",
   "radius-1_2",

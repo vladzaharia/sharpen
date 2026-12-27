@@ -1,14 +1,9 @@
-import type { ReactNode } from "react";
-import { YOUR_CREDITS } from "../src/copy";
 import {
-  type CreditBalance,
   type CreditEntry,
   type CreditStatement,
   creditMonthName,
-  creditWords,
   entryAmount,
   entryName,
-  plans,
 } from "../src/credits/catalog";
 import { ListRow, RowList } from "./list";
 import { Button, Empty, SelectField, when } from "./ui";
@@ -21,50 +16,6 @@ export function nextCreditPage(
 ) {
   const before = entries.at(-1)?.id;
   return more && before ? { team, month, before } : undefined;
-}
-
-export function CreditSummary({
-  balance,
-  personal,
-  children,
-}: {
-  balance: CreditBalance;
-  personal: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="credit-summary">
-      <div className="credit-line">
-        <strong>{personal ? YOUR_CREDITS : "Team credits"}</strong>
-        <span>
-          {plans[balance.plan].name} · {creditMonthName(balance.month)}
-        </span>
-      </div>
-      <dl className="credit-counts">
-        <div>
-          <dt>Available</dt>
-          <dd>{balance.available.toLocaleString("en-US")}</dd>
-        </div>
-        <div>
-          <dt>Monthly</dt>
-          <dd>{balance.included}</dd>
-        </div>
-        <div>
-          <dt>Used</dt>
-          <dd>{balance.used.toLocaleString("en-US")}</dd>
-        </div>
-        <div>
-          <dt>Reserved</dt>
-          <dd>{balance.reserved.toLocaleString("en-US")}</dd>
-        </div>
-        <div>
-          <dt>From grants</dt>
-          <dd>{balance.grantBalance.toLocaleString("en-US")}</dd>
-        </div>
-      </dl>
-      {children}
-    </div>
-  );
 }
 
 export function CreditMonth({
@@ -126,11 +77,3 @@ export function CreditActivity<T extends CreditEntry>({
     </>
   );
 }
-
-export const creditBalanceLine = (b: CreditBalance) =>
-  [
-    `${creditWords(b.available)} left`,
-    `${b.used} used`,
-    `${b.reserved} reserved`,
-    `${b.grantBalance} from grants`,
-  ].join(" · ");

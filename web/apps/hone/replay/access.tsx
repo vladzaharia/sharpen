@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import { nativeClient } from "../../../../src/core/native-client";
 import type { HoneData } from "../../../../src/team/coaching/view";
-import { embedded, endpoint, post, request } from "../../../client";
+import { ApiError, embedded, endpoint, post, request } from "../../../client";
 import { StillsContext, useStillBook } from "../film";
 import {
   AngleContext,
@@ -12,6 +12,28 @@ import {
 import { type LoadNet, privateAngles } from "./paired";
 
 export type { Asset, ReadReplay } from "./context";
+
+/** Asks again by itself, without a word, when told to wait a short while. */
+export async function patiently<T>(
+  ask: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  for (let tried = 0; ; tried++)
+    try {
+      return await ask();
+    } catch (error) {
+      if (
+        !(error instanceof ApiError && error.status === 429) ||
+        tried === 3 ||
+        !error.retryAfter ||
+        error.retryAfter > 30_000
+      )
+        throw error;
+      const wait = error.retryAfter;
+      await new Promise((done) => setTimeout(done, wait));
+      signal?.throwIfAborted();
+    }
+}
 
 export function ReplayAccess({
   guild,
@@ -41,30 +63,32 @@ export function ReplayAccess({
         ...asset,
         ...(asset.map && { tracks: 1 }),
       });
-    const read: ReadReplay = (id, asset, signal) =>
-      request(url(id, asset), { signal }, guild);
+    const get = (address: URL, signal?: AbortSignal) =>
+      patiently(() => request(address, { signal }, guild), signal);
+    const read: ReadReplay = (id, asset, signal) => get(url(id, asset), signal);
     read.figures = (id, jersey, signal) =>
-      request(
+      get(
         endpoint(route.replace(/replay$/, "figures"), guild, {
           team,
           id,
           ...jersey,
         }),
-        { signal },
-        guild,
+        signal,
       );
     if (staff && csrf) {
       const address = (id: string) =>
         endpoint("/api/gameday/hone/number", guild, { team, id });
       read.numbers = {
-        list: async (id, signal) =>
-          (await request(address(id), { signal }, guild)).json(),
+        list: async (id, signal) => (await get(address(id), signal)).json(),
+        // Told to wait, nothing was changed yet.
         change: (id, change) =>
-          post(
-            `${address(id).pathname}${address(id).search}`,
-            guild,
-            csrf,
-            change,
+          patiently(() =>
+            post(
+              `${address(id).pathname}${address(id).search}`,
+              guild,
+              csrf,
+              change,
+            ),
           ),
       };
     }

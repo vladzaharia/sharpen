@@ -82,7 +82,7 @@ class ChargeTests(Offline):
             recording(openaiMicros=68_999),
             recording(openaiMicros=True),
             recording(screenWindows=1, profile="other", openaiMicros=99_000),
-            recording(openaiKey="bad key"),
+            recording(openaiKey="fixture"),
             recording(upgrade=True),
             recording(kind="scrimmage", numbers=[{"number": 1, "goalie": True}]),
             recording(kind="scrimmage", feeds=[{**FEED, "angle": "goalie"}]),

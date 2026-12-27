@@ -67,6 +67,38 @@ describe("the view from above", () => {
     expect(count(page, /data-id="/)).toBe(record.present(20).ids.length - 1);
   });
 
+  it("draws a side in the film's true color and writes on it by contrast", () => {
+    const worn = { ...head, kits: { a: "#3c3653" } };
+    const page = draw({
+      head: worn,
+      look: looks({ head: worn, paths: loaded.paths?.[0] }, [
+        [1, 18, 1, 0, 699, 99],
+      ]),
+    });
+    expect(page).toContain('fill="#3c3653"');
+    expect(page).toContain('fill="#ffffff">18</text>');
+  });
+
+  it("lines a pale side in gray where nobody was seen, by the film's color", () => {
+    const hollow = (color: number, kit?: string) => {
+      const sides = { ...head.sides, a: color };
+      const worn = { ...head, sides, ...(kit && { kits: { a: kit } }) };
+      const rows: Parameters<typeof looks>[1] = [[1, 18, color, 0, 699, 99]];
+      const page = draw({
+        head: worn,
+        look: looks({ head: worn, paths: loaded.paths?.[0] }, rows),
+        now: 41.5,
+      });
+      return page.match(/stroke="(#\w+)"[^>]*data-hollow/)?.[1];
+    };
+    // Pale gray and pale yellow have other codes than white and would vanish.
+    expect(hollow(3, "#d1d1d1")).toBe("#4a5560");
+    expect(hollow(6, "#d6ca84")).toBe("#4a5560");
+    expect(hollow(14, "#5190c0")).toBe("#5190c0");
+    expect(hollow(1, "#3c3653")).toBe("#3c3653");
+    expect(hollow(1)).toBe("#4a5560");
+  });
+
   it("offers nothing to drag while the film plays", () => {
     expect(draw({ playing: true })).not.toContain("hone-world__grab");
   });
@@ -80,7 +112,7 @@ describe("the view from above", () => {
   });
 
   it("draws a player hollow who was not seen", () => {
-    const at = 30.5;
+    const at = 41.5;
     expect(record.show(1, at)?.as).toBe("hollow");
     expect(draw({ now: at })).toContain('data-hollow="true"');
     expect(draw({ now: 20 })).not.toContain("data-hollow");

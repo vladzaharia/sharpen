@@ -14,8 +14,6 @@ import { reminderLevel } from "./reminders";
 
 /** Two games this close are a clash (design 8.6). */
 export const CLASH = 3 * 60 * 60;
-/** My Games lists this many games; the Skip Games select offers five times as many. */
-export const MY_GAMES = 5;
 export const SKIP_GAMES = 25;
 
 type Sql = SqlStorage;

@@ -48,13 +48,13 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(change.content.title, "Rink changed")
         XCTAssertEqual(lines.count, 3)
         XCTAssertEqual(lines.first, "\(moved.plans[0].noticeWhen(moved.plans[0].start)), East rink")
-        XCTAssertEqual(lines[1], "Was West rink")
+        XCTAssertEqual(lines.last, "Was West rink")
         XCTAssertFalse(change.content.body.contains("·"))
         #if STRIDE
-            XCTAssertTrue(lines.contains(where: { $0.hasPrefix("Leave ") }))
+            XCTAssertTrue(lines[1].hasPrefix("Leave "))
         #else
             XCTAssertFalse(change.content.body.contains("Leave "))
-            XCTAssertTrue(lines.contains(where: { $0.hasPrefix("Dressed by ") }))
+            XCTAssertTrue(lines[1].hasPrefix("Dressed by "))
             XCTAssertEqual(change.content.categoryIdentifier, PlanNotice.directions)
         #endif
         XCTAssertFalse(change.content.body.contains("Owls"))
@@ -105,7 +105,7 @@ final class NotificationTests: XCTestCase {
         let lines = change.body.components(separatedBy: "\n")
         XCTAssertEqual(change.title, "Game end changed")
         XCTAssertTrue(lines.first?.contains("ends \(plan.noticeClock(plan.end))") == true)
-        XCTAssertEqual(lines.dropFirst().first, "Was \(plan.noticeClock(original.plans[0].end))")
+        XCTAssertEqual(lines.last, "Was \(plan.noticeClock(original.plans[0].end))")
         XCTAssertFalse(change.body.contains(plan.title))
         XCTAssertFalse(queue(later, previous: later).notices.contains { $0.kind == .change })
     }

@@ -9,7 +9,7 @@ import type { Rank } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { playerFacts } from "../web/apps/office/player-facts";
 import { lacksGoalie } from "../web/apps/office/short";
-import { bookingsLost, teamDeleteWords } from "../web/apps/office/takes";
+import { teamDeleteWords } from "../web/apps/office/takes";
 import { namespace } from "./helpers";
 
 const ZONE = "America/Los_Angeles";
@@ -207,30 +207,6 @@ describe("what a delete takes with it", () => {
     expect(teamDeleteWords("blue", undefined, undefined)).toBe(
       "This deletes the team’s games.",
     );
-  });
-
-  it("counts the bookings a cancelled session or series loses", () => {
-    const session = (
-      id: string,
-      startsAt: number,
-      booked: number,
-      seriesId?: string,
-    ) => ({
-      id,
-      startsAt,
-      seriesId,
-      reservations: Array.from({ length: booked }, () => ({})),
-    });
-    const all = [
-      session("past", 1, 4, "s"),
-      session("one", 2, 2, "s"),
-      session("two", 3, 1, "s"),
-      session("other", 4, 5),
-    ];
-    const one = all[1] as (typeof all)[number];
-    expect(bookingsLost(all, one, false)).toBe(2);
-    expect(bookingsLost(all, one, true)).toBe(3);
-    expect(bookingsLost(all, session("none", 9, 0), false)).toBe(0);
   });
 
   it("counts the games with nobody in net, and only from seats it was given", () => {

@@ -28,12 +28,13 @@ import { DirectionsAction } from "../player/next/parts";
 import { useNeedsSignal } from "../player/next/signal";
 import { dayWord } from "../player/next/words";
 import { clock } from "../player/shared";
-import { clockFrom } from "./dates";
+import { clockFrom, oneZone } from "./dates";
 import { IceBeside } from "./ice-beside";
 import beside from "./ice-beside.css?url";
 import { iceExpired, useIceChoice, useIceOnline } from "./ice-choice";
 import {
   iceClock,
+  iceCount,
   iceLabels,
   icePlace,
   iceRole,
@@ -187,7 +188,7 @@ export function IceDay({
       ]}
       who={
         session.goingCount > 0
-          ? [{ icon: Users, text: `${session.goingCount} going` }]
+          ? [{ icon: Users, text: iceCount(session).replaceAll(" · ", ", ") }]
           : []
       }
       facts={[
@@ -195,7 +196,7 @@ export function IceDay({
           .filter(Boolean)
           .map((text) => ({ icon: Info, text })),
         ...(gear ? [{ icon: Shirt, text: gear }] : []),
-        ...(visitor ? [{ icon: Info, text: visitor }] : []),
+        ...(visitor ? [{ icon: Info, text: oneZone(visitor) }] : []),
       ]}
       mine={
         !mine &&

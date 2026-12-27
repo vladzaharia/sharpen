@@ -775,6 +775,25 @@ describe("Places for films", () => {
     expect(some.most()).toBe(4);
   });
 
+  it("tell work that goes on past 30 s that its answer was given up", async () => {
+    const places = new Places();
+    let go = () => {};
+    let over = () => false;
+    const late = expect(
+      places.film((asked) => {
+        over = asked;
+        return new Promise<void>((done) => {
+          go = done;
+        });
+      }),
+    ).rejects.toBeInstanceOf(Busy);
+    expect(over()).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await late;
+    expect(over()).toBe(true);
+    go();
+  });
+
   it("let the running season wait behind a full line, and no other season", async () => {
     const places = new Places();
     const some = held();
@@ -829,6 +848,40 @@ describe("Places for films", () => {
     expect(some.running()).toBe(1);
     await some.end();
     await after;
+  });
+
+  it("are given back by a read that never ends", async () => {
+    const places = new Places();
+    const never = () => new Promise<void>(() => {});
+    const stuck = Array.from({ length: 4 }, () =>
+      expect(places.film(never)).rejects.toBeInstanceOf(Busy),
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    await Promise.all(stuck);
+    const some = held();
+    const after = Array.from({ length: 4 }, () => places.film(some.work));
+    expect(some.running()).toBe(4);
+    await some.end();
+    await Promise.all(after);
+  });
+
+  it("are given back by a season's read that never ends", async () => {
+    const places = new Places();
+    const never = () => new Promise<void>(() => {});
+    const stuck = places.season("a", (own) =>
+      Promise.all(
+        Array.from({ length: 4 }, () =>
+          expect(own.film(never)).rejects.toBeInstanceOf(Busy),
+        ),
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    await stuck;
+    const some = held();
+    const after = Array.from({ length: 4 }, () => places.film(some.work));
+    expect(some.running()).toBe(4);
+    await some.end();
+    await Promise.all(after);
   });
 
   it("are freed by one who fails", async () => {

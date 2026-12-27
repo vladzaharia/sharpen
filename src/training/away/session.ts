@@ -185,7 +185,6 @@ export function currentSet(state?: StrengthState) {
 }
 
 export type Routine = NonNullable<ReturnType<typeof routine>>;
-export type SetInfo = NonNullable<ReturnType<typeof currentSet>>;
 
 export function workload(x: Exercise) {
   return `${x.sets} × ${x.reps}`;

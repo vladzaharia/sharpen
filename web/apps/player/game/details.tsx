@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Clock3, Globe, MapIcon, StickyNote } from "lucide-react";
 import { Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { timingWords } from "../../../../src/copy";
 import { findInMaps, sideOfRink } from "../../../rinks/browse";
+import { BlockButton } from "../../../shell/account/block";
 import { SideLink } from "../../../shell/area";
 import { Task } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
@@ -13,10 +14,9 @@ import { PlayerCoach } from "../../hone/entry";
 import { SHARED } from "../../page-actions";
 import { RulebookLink } from "../../rulebook-link";
 import { AfterEvent } from "../after";
-import { meQuery } from "../api";
+import { playerKey } from "../api";
 import { Duties } from "../duties";
 import { timingOf } from "../game-reply";
-import { kitOf } from "../next/parts";
 import { ROW } from "../rows";
 import { currentOffer, dateShort, OfferRow } from "../shared";
 import { News } from "./news";
@@ -42,8 +42,7 @@ export function Details({
   const { data, now, state, team } = view;
   const { game } = data;
   const { guild } = useWorkspace();
-  // What the app already holds about me has the team's kit; nothing is read for it.
-  const me = useQuery({ ...meQuery(guild), enabled: false }).data;
+  const client = useQueryClient();
   const active = state === "scheduled" || state === "started";
   const events = eventsOf(view);
   const offer =
@@ -80,8 +79,6 @@ export function Details({
         <Duties
           gameId={game.id}
           count={game.dutyCount}
-          places
-          colors={kitOf(game, me)}
           // Nothing is passed on once the puck has dropped.
           rows={data.duties.map((row) => ({
             ...row,
@@ -124,6 +121,15 @@ export function Details({
             />
           )}
           {team && <RulebookLink game className={buttonClass({})} />}
+          {data.ask && (
+            <BlockButton
+              guild={guild}
+              target={{ source: "ask", askId: data.ask.askId }}
+              onBlocked={() =>
+                void client.invalidateQueries({ queryKey: playerKey(guild) })
+              }
+            />
+          )}
         </div>
       </Group>
     </Task>

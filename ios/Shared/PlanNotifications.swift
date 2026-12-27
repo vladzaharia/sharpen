@@ -292,10 +292,11 @@ extension PhonePlan {
         let moved = start != old.start || zone != old.zone
         if moved || place != old.place || end != old.end {
             var lines = movedWords(from: old)
+            // The time to act on stands before what the game was, so a short notice never cuts it.
             #if STRIDE
-                if let leave { lines.append("Leave \(noticeStep(leave))") }
+                if let leave { lines.insert("Leave \(noticeStep(leave))", at: min(1, lines.count)) }
             #else
-                if let dress { lines.append("Dressed by \(noticeStep(dress))") }
+                if let dress { lines.insert("Dressed by \(noticeStep(dress))", at: min(1, lines.count)) }
             #endif
             return PlanNotice(
                 key: key, kind: .change,
