@@ -39,22 +39,52 @@ METRIC = Layout(196.85, 98.43, 27.9, 23.95, 85.3, 22.97, 65.6, 18.5, 14.76)
 
 
 @dataclass(frozen=True, slots=True)
+class Waves:
+    """What the seams of a picture made of several lenses leave: slow waves, in pixels."""
+
+    size: float
+    turns: tuple[float, float, float, float]
+    starts: tuple[float, float, float, float]
+
+
+@dataclass(frozen=True, slots=True)
 class Drawn:
     image: Image
     camera: Camera
     layout: Layout
     kind: str
     bend: float  # Pixels the lens is off its own rule at the picture's edge.
+    waves: Waves | None = None
 
     def pixels(self, x: Floats, y: Floats) -> tuple[Floats, Floats]:
         """Where a place on the ice is in the picture, the lens's fault included."""
         u, v = self.camera.picture(np.asarray(x, float), np.asarray(y, float))
-        return bent(u, v, self.bend, self.camera)
+        return waved(*bent(u, v, self.bend, self.camera), self.waves)
 
 
 def bent(u: Floats, v: Floats, bend: float, camera: Camera) -> tuple[Floats, Floats]:
     side = (u - camera.column) / camera.column
     return u + bend * side**3, v + 0.5 * bend * side**2
+
+
+def waved(u: Floats, v: Floats, waves: Waves | None) -> tuple[Floats, Floats]:
+    if waves is None:
+        return u, v
+    wide, high = SIZE
+    a, b, c, d = (
+        np.sin(2 * pi * turn * at / size + start).astype(np.float32)
+        for turn, start, at, size in zip(
+            waves.turns, waves.starts, (u, v, u, v), (wide, high, wide, high), strict=True
+        )
+    )
+    return u + waves.size * a * b, v + waves.size * c * d
+
+
+def _waves(rng: np.random.Generator, size: float) -> Waves | None:
+    if not size:
+        return None
+    turns, starts = rng.uniform(0.7, 2.5, 4), rng.uniform(0, 2 * pi, 4)
+    return Waves(size, tuple(map(float, turns)), tuple(map(float, starts)))  # type: ignore[arg-type]
 
 
 def _layout(rng: np.random.Generator, kind: str) -> Layout:
@@ -135,11 +165,13 @@ def draw(
     *,
     snow: bool = False,
     off: dict[str, float] | None = None,
+    waves: float = 0,
 ) -> Drawn:
     """One sheet. trap: a picture that must give no map ("odd", "half", "bare", "worn").
 
     "harsh" is no trap: a third of the paint, three times the lens's fault.
     off: feet by which one of the sheet's places is painted off its book.
+    waves: pixels the picture is off any one lens's rule.
     snow: what real film showed. A twentieth to a sixth of the paint is left, the hall is
     nearly as bright and as gray as the ice, and glass stands in front of its near part.
     """
@@ -156,7 +188,8 @@ def draw(
     bend = float(rng.uniform(-6, 6)) * (3 if trap == "harsh" else 1)
     v, u = np.mgrid[0:high, 0:wide].astype(np.float32)
     # What the lens's fault put here comes from a little beside it.
-    du, dv = bent(u, v, bend, camera)
+    seams = _waves(np.random.default_rng([seed, 2]), waves)
+    du, dv = waved(*bent(u, v, bend, camera), seams)
     u, v = 2 * u - du, 2 * v - dv
     a, b = (u - camera.column) * camera.pixel, (v - camera.row) * camera.pixel
     look = np.stack([np.sin(a) * np.cos(b), np.sin(b), np.cos(a) * np.cos(b)])
@@ -197,7 +230,7 @@ def draw(
         _glass(hall, out, camera, sheet)
     else:
         _ghosts(rng, out, camera, sheet)
-    return Drawn(_light(rng, out), camera, sheet, trap or kind, bend)
+    return Drawn(_light(rng, out), camera, sheet, trap or kind, bend, seams)
 
 
 def _ice(

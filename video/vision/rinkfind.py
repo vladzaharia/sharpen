@@ -674,7 +674,10 @@ SIZES = {"length": (183.0, 207.0), "width": (78.0, 104.0), "blue": (22.5, 28.5)}
 # The international book leaves only the width free. Else a sheet in feet passes for a large one.
 METRIC_SIZES = {"length": (193.5, 200.0), "width": (80.0, 102.0), "blue": (23.45, 24.45)}
 # From there on the circles alone no longer tell a lens that is off from paint that is off.
-CLOSE_FT, BOOK_FT, TALL = 0.15, 0.6, 0.6
+CLOSE_FT, TALL = 0.15, 0.6
+# A picture made of several lenses moves the goal lines most, they lie farthest out. More than
+# this lets paint a foot off its book through.
+BOOK_FT = {"goal": 0.8, "end_dot": 0.6, "neutral_dot": 0.6, "across": 0.6}
 # What the marks cannot tell of their own error, more where the sheet's sizes are its own.
 _LEAST_FT, _OPEN_FT = {"middle": 0.03, "ends": 0.03}, {"middle": 0.18, "ends": 0.28}
 CLEAR = 1.3  # The next best must be this much worse.
@@ -766,7 +769,7 @@ def choose(found: Sequence[Found]) -> tuple[Rink | None, str | None]:
             continue
         # The goal lines and end dots hang together with the lens, the others are sure.
         ask = _PLACES if one.circle_ft > CLOSE_FT else ("neutral_dot", "across")
-        if one.book is None or any(one.book[k] > BOOK_FT for k in ask) or one.tall < TALL:
+        if one.book is None or any(one.book[k] > BOOK_FT[k] for k in ask) or one.tall < TALL:
             continue
         if any((one.rink.errors[part] or np.inf) > most for part, most in LIMITS.items()):
             continue

@@ -8,7 +8,7 @@ from time import process_time
 
 import numpy as np
 from rink_drawn import Drawn, draw
-from vision.rinkfind import Found, alike, choose, discover
+from vision.rinkfind import BOOK_FT, Found, alike, choose, discover
 from vision.rinkmap import METRIC, Camera, Rink, Sheet, read
 
 HERE = Camera(0, -50, 20, 0, -0.3, 0, 0.0008, 960, 1919.5)
@@ -57,6 +57,12 @@ class RinkFindTests(unittest.TestCase):
                 drawn = draw(seed, kind="standard", off=off)
                 self.assertIsNone(discover(drawn.image, "new")[0])
 
+    def test_waves_of_several_lenses_leave_a_map_right(self) -> None:
+        drawn = draw(9001, snow=True, waves=2)
+        rink = discover(drawn.image, "new")[0]
+        assert rink is not None
+        self.assertLess(_off(drawn, rink), 1)
+
     def test_the_search_can_be_stopped_every_few_seconds(self) -> None:
         picture = draw(3000, "odd").image
         asked = [process_time()]
@@ -89,9 +95,11 @@ class RinkFindTests(unittest.TestCase):
         self.assertIsNone(choose([])[0])
         self.assertIsNone(choose([_found(0.05, tall=0.4)])[0])
         # Circles a little off are a lens off its rule, or paint off its book.
-        for place in ("goal", "end_dot", "neutral_dot", "across"):
-            moved = {**(_found(0.05).book or {}), place: 0.7}
-            self.assertIsNone(choose([_found(0.05, circle_ft=0.2, book=moved)])[0])
+        for place, most in BOOK_FT.items():
+            for feet, good in ((most - 0.05, True), (most + 0.05, False)):
+                moved = {**(_found(0.05).book or {}), place: feet}
+                rink = choose([_found(0.05, circle_ft=0.2, book=moved)])[0]
+                self.assertEqual(rink is not None, good, place)
         lens = _found(0.05, circle_ft=0.2)
         self.assertIs(choose([lens])[0], lens.rink)
 
