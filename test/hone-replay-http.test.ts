@@ -1874,7 +1874,11 @@ describe("Replay highlights", () => {
         new URLSearchParams(`id=${full}${selector}`),
       );
     await read(load(grant, ""), true);
-    expect(get.mock.calls).toEqual([[`${prefix}index.json`]]);
+    // And whether it has a record, which the page keeps room for.
+    expect(get.mock.calls).toEqual([
+      [`${prefix}index.json`],
+      [`${prefix}record/head.json`],
+    ]);
     get.mockClear();
     const reply = load(grant);
     expect((await reply).headers.get("Cache-Control")).toBe(
