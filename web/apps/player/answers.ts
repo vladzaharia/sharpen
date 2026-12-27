@@ -251,7 +251,9 @@ export function useAnswers(
     [ops, queue, stopped, resend],
   );
 }
-export type Answers = ReturnType<typeof useAnswers>;
+export type Answers = Omit<ReturnType<typeof useAnswers>, "ops"> & {
+  ops: readonly Op[];
+};
 
 const NONE: Answers = {
   ops: [],
@@ -259,6 +261,17 @@ const NONE: Answers = {
   send: () => Promise.reject(new Error("Couldn’t save that.")),
 };
 export const AnswersContext = createContext<Answers>(NONE);
+
+/** A card that leaves keeps the game it was drawn with, so it also keeps the answer that sent it
+ * away. A card that stays gets the game anew with that answer in it. */
+export function useAnswersOf(data: unknown): Answers {
+  const answers = useContext(AnswersContext);
+  const ops = useStanding(data, answers.ops);
+  return useMemo(
+    () => (ops === answers.ops ? answers : { ...answers, ops }),
+    [answers, ops],
+  );
+}
 
 /** The game with what the person has said since, and whether that still waits. */
 export function useWaiting(row: PlayerGameRow) {

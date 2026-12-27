@@ -18,6 +18,7 @@ import { dutySign } from "../../../duty-sign";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { useWorkspace } from "../../../workspace";
+import { AnswersContext, useAnswersOf } from "../answers";
 import { gameQuery, type PlayerGameRow } from "../api";
 import { GameAnswer } from "../game-answer";
 
@@ -283,7 +284,15 @@ function MovedUp({ mark }: { mark: string }) {
   ) : null;
 }
 
-export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
+export function GameBody(props: { job: GameJob; turn: Turn }) {
+  return (
+    <AnswersContext.Provider value={useAnswersOf(props.job.game)}>
+      <GameCard {...props} />
+    </AnswersContext.Provider>
+  );
+}
+
+function GameCard({ job, turn }: { job: GameJob; turn: Turn }) {
   const home = useHome();
   const { game, hero } = job;
   const answerer = useAnswerer(game, "heard");
