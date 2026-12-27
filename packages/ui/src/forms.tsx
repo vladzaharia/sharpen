@@ -1,5 +1,5 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { Check, ChevronDown, CircleAlert } from "lucide-react";
+import { Calendar, Check, ChevronDown, CircleAlert, Clock } from "lucide-react";
 import {
   type ComponentProps,
   cloneElement,
@@ -49,6 +49,14 @@ function validityMessage(control: NativeField) {
     return "Invalid format.";
   return control.validationMessage;
 }
+
+/** What an empty date or time asks for. */
+const WANTS: Record<string, { word: string; Sign: typeof Clock } | undefined> =
+  {
+    date: { word: "Date", Sign: Calendar },
+    time: { word: "Time", Sign: Clock },
+    "datetime-local": { word: "Date and time", Sign: Calendar },
+  };
 
 /** A labelled control with an optional unit suffix and an inline error. */
 export function Field({
@@ -155,24 +163,52 @@ export function Field({
     "aria-invalid": message ? true : children.props["aria-invalid"],
     "aria-describedby": describedBy,
   });
+  // Safari on a phone draws an empty date or time as a blank box.
+  const wants = WANTS[(children.props as { type?: string }).type ?? ""];
+  const [empty, setEmpty] = useState(() => {
+    const { value, defaultValue } = children.props as ComponentProps<"input">;
+    return !(value ?? defaultValue);
+  });
+  // A picker, a caller or a reset can change what the input holds.
+  useLayoutEffect(() => {
+    if (!wants) return;
+    const input = field.current?.querySelector("input");
+    if (!input) return;
+    setEmpty(!input.value);
+    return onFormReset(input.form, () => setEmpty(true));
+  });
+  const held = wants ? (
+    <div className="field-inside" data-empty={empty || undefined}>
+      {control}
+      <span className="field-wants" aria-hidden>
+        <wants.Sign size={16} />
+        {wants.word}
+      </span>
+    </div>
+  ) : (
+    control
+  );
   return (
     <div
       ref={field}
       className={`field ${className}`}
       onInvalidCapture={report}
-      onInput={refresh}
+      onInput={(event) => {
+        if (wants) setEmpty(!(event.target as HTMLInputElement).value);
+        refresh(event);
+      }}
       onChange={refresh}
     >
       <label htmlFor={id}>{label}</label>
       {suffix ? (
         <div className="field-control">
-          {control}
+          {held}
           <span className="field-suffix" id={`${id}-suffix`}>
             {suffix}
           </span>
         </div>
       ) : (
-        control
+        held
       )}
       {hint && (
         <p className="field-hint" id={`${id}-hint`}>

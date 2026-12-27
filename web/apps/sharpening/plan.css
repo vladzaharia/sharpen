@@ -352,6 +352,10 @@
   .grind-plan__foot:is(:root:is([data-keys], :has([data-keys])) *) {
     inset-block-end: 0;
   }
+  /* A phone's keyboard is up: the foot leaves the edge and ends the form. */
+  .grind-plan__foot:is(:root[data-keyboard] *) {
+    position: static;
+  }
   /* The foot never covers the field that has the focus. */
   .grind-plan__form :is(input, select, textarea, button) {
     scroll-margin-block: 80px 110px;

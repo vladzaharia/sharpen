@@ -207,6 +207,43 @@
     overflow: visible;
   }
 
+  /* A phone's keyboard is up: the act leaves and the strip above gives way, so
+     that the field one types in has the room. A foot that holds a field or says
+     what went wrong stays, and so do the two answers of a question. */
+  :root[data-keyboard] :is(.modal-viewport, .sheet-viewport) {
+    padding-block-start: clamp(0px, var(--screen) - 300px, 8px);
+  }
+  :root[data-keyboard] :is(.modal, .sheet):not(.modal--confirm) {
+    padding-block-end: 0;
+  }
+  :root[data-keyboard]
+    :is(.modal, .sheet):not(.modal--confirm)
+    > .layer-footer:not(:has(input, textarea, select, [role="alert"])) {
+    display: none;
+  }
+  /* Turned, little is left: the head keeps to one low line, and nothing is
+     cut off the top. */
+  @container layer-screen (max-height: 300px) {
+    :root[data-keyboard] .layer-heading {
+      min-block-size: 44px;
+      padding-block: 0;
+    }
+    :root[data-keyboard] :is(.modal, .sheet) {
+      --rise: 0px;
+      clip-path: none;
+      scroll-padding-block: 0;
+    }
+  }
+  /* Turned, the strip is the field's own height. The keyboard's tick
+     brings the head back. */
+  @container layer-screen (max-height: 150px) {
+    :root[data-keyboard]
+      :is(.modal, .sheet):not(.modal--confirm)
+      > .layer-heading {
+      display: none;
+    }
+  }
+
   /* A question: one field, cut above and below, in the middle of the screen. */
   .modal-viewport:has(> .modal--confirm) {
     padding-block: 12px;
