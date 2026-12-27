@@ -109,6 +109,18 @@ absent() {
     not sudo test -L "$1"
 }
 
+# What `remove` killed, or a helper of macOS's own, may take a moment to be gone.
+gone_within() { # seconds, the number of a user
+    local left=$1 seen
+    while pgrep -U "$2" >/dev/null; do
+        seen=$(ps -o pid=,ppid=,state=,command= -U "$2" | paste -sd ';' -)
+        echo "still running for $2: $seen"
+        [ "$left" -gt 0 ] || return 1
+        sleep 1
+        left=$((left - 1))
+    done
+}
+
 nothing_left() {
     local name path
     for name in hone-courier hone-film; do
@@ -125,10 +137,7 @@ nothing_left() {
     # By their numbers: a deleted account has no name left, but its processes would go on.
     local uid
     for uid in $UIDS; do
-        if pgrep -U "$uid" >/dev/null; then
-            echo "left running for $uid: $(ps -o pid=,ppid=,lstart=,command= -U "$uid" | paste -sd ';' -)" >&2
-            return 1
-        fi
+        gone_within 15 "$uid"
     done
     not pgrep -f /opt/hone
     pmset -g custom | diff - "$TMP/power.before"
