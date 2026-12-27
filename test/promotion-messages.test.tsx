@@ -76,7 +76,7 @@ describe("Club posts to copy into Discord", () => {
     );
     expect(copy["wrap-up"]).toContain("**Confirm attendance**");
     expect(copy["short-bench"]).toContain("30 minutes before puck drop");
-    expect(copy["short-bench"]).toContain("**Start asking**");
+    expect(copy["short-bench"]).toContain("**All at once**");
     expect(copy["short-bench"]).toContain("**Find sub**");
     expect(copy["captain-tips"]).toContain("guest subs");
     expect(copy.invite).toContain("**Add to Discord**");

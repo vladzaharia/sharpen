@@ -10,8 +10,7 @@
   /* What stands behind the bar's slope at the end of the page can be scrolled clear of it. */
   @media (width < 68.75em) {
     .rally-board > .rally-board__people {
-      padding-block: calc(var(--push, 0px) + 18px)
-        calc(var(--rise) + 24px + var(--toast, 0px));
+      padding-block-end: calc(var(--rise) + 24px + var(--toast, 0px));
     }
   }
   .rally-board {

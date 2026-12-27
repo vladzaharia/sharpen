@@ -538,6 +538,13 @@
   .rally-day__few.rally-day__grown > .ui-board .ui-board__places {
     grid-template-columns: repeat(auto-fit, minmax(max(6rem, 30%), 1fr));
   }
+  /* A full bench stands four across where there is room, so that all of it is seen at once. */
+  .rally-day__few.rally-day__grown:not([data-few]) > .ui-board .ui-board__line,
+  .rally-day__few.rally-day__grown:not([data-few])
+    > .ui-board
+    .ui-board__places {
+    grid-template-columns: repeat(auto-fit, minmax(max(5.5rem, 22%), 1fr));
+  }
   @media (min-width: 48em) {
     .rally-day__grown[data-few] > .ui-board {
       --plate: 6.5rem;

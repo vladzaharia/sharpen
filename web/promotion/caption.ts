@@ -25,7 +25,7 @@ export function caption(
     gameday:
       kind === "story"
         ? `Who’s in? Captains and Alternates, open ${game} in the Rally app and tap Follow team. Check replies and goalie coverage. At the rink, mark arrivals in Roll call.`
-        : `Need a goalie? Captains and Alternates, open ${game} in Rally. Tap Find goalie on the Goalie out alert. Check the names and tap Start asking. Requests close 30 minutes before puck drop.`,
+        : `Need a goalie? Captains and Alternates, open ${game} in Rally. Tap Find goalie on the Goalie out alert. Check the names, then ask. Requests close 30 minutes before puck drop.`,
     sharpen:
       kind === "story"
         ? `Playing and captaining? Stride for your trip. Rally for your team.\n\nOpen ${game} in both apps. Tap Follow trip in Stride to see when to leave and Follow team in Rally to check replies and arrivals.`

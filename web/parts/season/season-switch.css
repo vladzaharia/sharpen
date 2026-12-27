@@ -23,10 +23,6 @@
     background: none;
     color: var(--ink);
   }
-  /* Beside a side pane they end inside the field. */
-  .shell-shell[data-wing="beside"] .parts-season-switch--across {
-    margin-inline-end: max(0px, var(--wing) - 12rem);
-  }
   .parts-season-switch__row {
     display: flex;
     align-items: center;
