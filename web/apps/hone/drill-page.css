@@ -46,7 +46,7 @@
     margin-block-start: 4px;
   }
   /* Who is who follows the slope of the time above it. */
-  .hone-drill-page__film > .hone-legend {
+  .hone-drill-page__rink > .hone-legend {
     --muted: currentColor;
     --text-sm: var(--t-small);
     margin-block: 8px 0;
@@ -277,9 +277,13 @@
       --reel: calc(100dvh - 13.5rem);
       display: grid;
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      grid-template-rows: auto 1fr;
       column-gap: 20px;
       align-items: start;
+    }
+    /* The ice stays while the moments beside it are read. */
+    .hone-drill-page__film > .hone-drill-page__rink {
+      position: sticky;
+      inset-block-start: 0;
     }
     .hone-drill-page__film[data-bleed] .hone-reel,
     .hone-drill-page__film[data-bleed] .hone-ruler {
@@ -292,7 +296,6 @@
       display: flex;
       flex-direction: column;
       grid-column: 2;
-      grid-row: 1 / span 2;
       gap: 8px;
       align-items: stretch;
     }
@@ -306,12 +309,24 @@
     .hone-drill-page__film .hone-drill-page__way {
       align-self: stretch;
     }
+    .hone-drill-page__film .hone-drill-page__beats button {
+      padding: 8px 0 8px 36px;
+    }
+    .hone-drill-page__film .hone-drill-page__beats button::before {
+      inset-block-start: 7px;
+    }
     .hone-drill-page__film .hone-drill-page__what {
       font-size: var(--t-body);
     }
     .hone-drill-page__film .hone-drill-page__start {
       margin-inline: 0;
       padding: 6px 0 10px;
+    }
+  }
+  @media screen and (orientation: landscape) and (max-width: 40rem) {
+    .hone-drill-page__film {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 14px;
     }
   }
   /* On paper the controls go, the ice takes the width of the sheet and

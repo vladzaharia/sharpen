@@ -384,6 +384,8 @@ export function checkKeyboard(capture) {
 
     await press(button("Start session"));
     await title(/^Drill 1 of/);
+    // Only a drill that was skated for half its time is one to log.
+    await t.context.clock.fastForward("05:00");
     await press(button("Next"));
     await title(/^Drill 2 of/);
     assert.deepEqual(

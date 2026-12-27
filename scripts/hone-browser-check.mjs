@@ -602,14 +602,12 @@ async function practice(t, traffic) {
   await button(page, "Start drill").click();
   const focus = page.locator('.hone-rink [data-jersey="focus"] text');
   assert.equal(await focus.textContent(), "19");
+  const mate = page.locator('.hone-rink [data-jersey="teammate"] text');
+  assert.equal(await mate.textContent(), "B");
   await button(page, "Switch roles").click();
-  assert.equal(await focus.textContent(), "A");
-  assert.equal(
-    await page
-      .locator('.hone-rink [data-jersey="teammate"] text')
-      .textContent(),
-    "19",
-  );
+  // The reader keeps the color and takes the other's place.
+  assert.equal(await focus.textContent(), "19");
+  assert.equal(await mate.textContent(), "A");
   await t.context.clock.fastForward("01:00");
   await button(page, "Done").click();
   await page.getByText("In the log", { exact: true }).waitFor();

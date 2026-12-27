@@ -71,8 +71,8 @@ export function DrillFilm({
           label={`${name}, time`}
           bleed={bleed}
         />
+        <Legend scene={scene} />
       </div>
-      <Legend scene={scene} />
       <div className="hone-drill-page__act">
         <h2 className="hone-drill-page__point">
           {wrong ? (
