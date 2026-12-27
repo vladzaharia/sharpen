@@ -103,6 +103,38 @@ export function withSaid<Home extends Pick<PlayerHome, "hero" | "stream">>(
   };
 }
 
+type Standing = { data: unknown; ops: readonly Op[]; held: readonly Op[] };
+const saved = new Set<string>();
+
+/** A saved change leaves the queue before Home is read again. It stands until that read, or the
+ * question it answered would come back for a moment. A refused one goes at once. */
+export function standing(
+  before: Standing,
+  data: unknown,
+  ops: readonly Op[],
+  isSaved = (op: Op) => saved.has(op.opId),
+): Standing {
+  if (before.data !== data) return { data, ops, held: [] };
+  const left = before.ops.filter(
+    (op) => isSaved(op) && !ops.some(({ opId }) => opId === op.opId),
+  );
+  return { data, ops, held: [...before.held, ...left] };
+}
+
+/** What waits, after what was saved since the last read. */
+export function useStanding(data: unknown, ops: readonly Op[]) {
+  const [before, setBefore] = useState<Standing>({ data, ops, held: [] });
+  let now = before;
+  if (before.data !== data || before.ops !== ops) {
+    now = standing(before, data, ops);
+    setBefore(now);
+  }
+  return useMemo(
+    () => (now.held.length ? [...now.held, ...ops] : ops),
+    [now, ops],
+  );
+}
+
 /** A second change of a game follows the first one, whose version nobody knows yet. The time the
  * person saw still goes along, so a moved game refuses both. */
 export function followed(change: Said, ops: readonly Op[]): Said {
@@ -169,7 +201,8 @@ export function useAnswers(
       onHold(_op, error) {
         setStopped(error as Error);
       },
-      onResult(_op, result, awaited) {
+      onResult(op, result, awaited) {
+        saved.add(op.opId);
         setStopped(undefined);
         // A second answer waits behind the first: its "In" lands here.
         const said = (result as Partial<Actions["answer"]["result"]> | null)
@@ -218,7 +251,9 @@ export function useAnswers(
     [ops, queue, stopped, resend],
   );
 }
-export type Answers = ReturnType<typeof useAnswers>;
+export type Answers = Omit<ReturnType<typeof useAnswers>, "ops"> & {
+  ops: readonly Op[];
+};
 
 const NONE: Answers = {
   ops: [],
@@ -226,6 +261,17 @@ const NONE: Answers = {
   send: () => Promise.reject(new Error("Couldn’t save that.")),
 };
 export const AnswersContext = createContext<Answers>(NONE);
+
+/** A card that leaves keeps the game it was drawn with, so it also keeps the answer that sent it
+ * away. A card that stays gets the game anew with that answer in it. */
+export function useAnswersOf(data: unknown): Answers {
+  const answers = useContext(AnswersContext);
+  const ops = useStanding(data, answers.ops);
+  return useMemo(
+    () => (ops === answers.ops ? answers : { ...answers, ops }),
+    [answers, ops],
+  );
+}
 
 /** The game with what the person has said since, and whether that still waits. */
 export function useWaiting(row: PlayerGameRow) {
