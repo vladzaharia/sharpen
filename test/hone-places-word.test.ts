@@ -33,6 +33,8 @@ describe("what the courier says and hears", () => {
   let begun = false;
   beforeEach(() => {
     sent.length = dropped.length = 0;
+    // Far ahead, so that no alarm comes by itself.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2100, 0) });
     handedOut = false;
     begun = true;
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -95,6 +97,13 @@ describe("what the courier says and hears", () => {
       job,
       Date.now() + 360 * 60_000,
     );
+  const deliver = () => runDurableObjectAlarm(coordinator());
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+  const alarmIn = () =>
+    runInDurableObject(coordinator(), async (_, { storage }) => {
+      const at = await storage.getAlarm();
+      return at === null ? null : (at - Date.now()) / 60_000;
+    });
   const told = async () =>
     (await coordinator().machine()).failures.map(({ what }) => what);
 
@@ -117,7 +126,6 @@ describe("what the courier says and hears", () => {
   });
 
   it("refuses the old key an hour after the new one is first used", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     const both = `${hashes[0]} ${hashes[1]}`;
     await ask(good, keys[0], both);
     vi.setSystemTime(Date.now() + 5 * 3600_000);
@@ -125,6 +133,14 @@ describe("what the courier says and hears", () => {
     vi.setSystemTime(Date.now() + 3600_000 - 1);
     expect((await ask(good, keys[0], both)).status).toBe(204);
     vi.setSystemTime(Date.now() + 1);
+    expect((await ask(good, keys[0], both)).status).toBe(404);
+    expect((await ask(good, keys[1], both)).status).toBe(204);
+  });
+
+  it("takes the order of the list for which key is new", async () => {
+    const both = `${hashes[0]} ${hashes[1]}`;
+    await ask(good, keys[1], both);
+    later(2 * 3600_000);
     expect((await ask(good, keys[0], both)).status).toBe(404);
     expect((await ask(good, keys[1], both)).status).toBe(204);
   });
@@ -154,13 +170,13 @@ describe("what the courier says and hears", () => {
   });
 
   it("tells of walls once for each job", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     const ended = (took: number) => ({
       ...good,
       why: "walls",
       last: { film: 1, took, others: 0, ended: "walls" },
     });
     await ask(ended(1));
+    await deliver();
     vi.setSystemTime(Date.now() + 3600_000);
     await ask(ended(1));
     expect(await told()).toEqual(["walls"]);
@@ -168,25 +184,33 @@ describe("what the courier says and hears", () => {
     expect(await told()).toEqual(["walls", "walls"]);
   });
 
-  it("tries a message that did not go out again at the next question", async () => {
+  it("sends by the alarm alone, with growing pauses, and gives up after a day", async () => {
     expectLogs("film_tell_failed");
-    let down = true;
-    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-      if (down) return Response.json({}, { status: 403 });
-      sent.push({ url: String(url), body: String(init?.body) });
-      return Response.json({ id: "channel" });
+    let tries = 0;
+    vi.stubGlobal("fetch", async () => {
+      tries++;
+      return Response.json({}, { status: 403 });
     });
     const left = { ...good, left: true };
-    const posts = () =>
-      sent.filter(({ url }) => url.endsWith("/messages")).length;
     await ask(left);
-    expect(posts()).toBe(0);
-    down = false;
+    await ask(left);
+    expect(tries).toBe(0);
+    for (const minutes of [1, 5, 30, 60, 60]) {
+      await deliver();
+      expect(await alarmIn()).toBe(minutes);
+      later(minutes * 60_000);
+    }
+    const before = tries;
     await ask(good);
-    const once = posts();
-    expect(once).toBeGreaterThan(0);
-    await ask(left);
-    expect(posts()).toBe(once);
+    expect(tries).toBe(before);
+    later(24 * 3600_000);
+    await deliver();
+    // Given up, and the 12 hours since the last question are told in the same alarm.
+    expect((await told()).at(-1)).toBe("away");
+    const owed = await runInDurableObject(coordinator(), (_, { storage }) =>
+      storage.kv.get<{ what: string }[]>("owed"),
+    );
+    expect(owed?.map(({ what }) => what)).toEqual(["away"]);
   });
 
   it("tells a courier that is too old, and gives it no game", async () => {
@@ -217,13 +241,13 @@ describe("what the courier says and hears", () => {
   });
 
   it("ends a lease at a question for work, and tells the operator once an hour", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     await ask();
     await queue();
     await ask();
     expect((await ask()).status).toBe(204);
     expect(dropped).toEqual([false]);
     expect(await told()).toEqual(["lease"]);
+    await deliver();
     const posts = sent.filter(({ url }) => url.endsWith("/messages"));
     expect(posts.length).toBeGreaterThan(0);
     expect(posts[0]?.body).toContain(
@@ -232,16 +256,16 @@ describe("what the courier says and hears", () => {
   });
 
   it("tells of walls, film left and 12 hours away, each once an hour", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     const bad = { ...good, why: "walls", left: true };
     await ask(bad);
     await ask(bad);
+    await deliver();
     expect(await told()).toEqual(["walls", "film"]);
     vi.setSystemTime(Date.now() + 3600_000);
     await ask(bad);
     expect(await told()).toEqual(["walls", "film", "film"]);
     vi.setSystemTime(Date.now() + 12 * 3600_000);
-    await runDurableObjectAlarm(coordinator());
+    await deliver();
     expect((await told()).at(-1)).toBe("away");
   });
 });

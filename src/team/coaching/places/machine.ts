@@ -11,6 +11,9 @@ export const awayAfter = 12 * hour;
 const failuresKept = 10;
 /** How long the old key opens once the new one is used. */
 const changing = hour;
+/** Between the tries of a message that did not go out, the last one from then on. */
+const pauses = [1, 5, 30, 60].map((minutes) => minutes * 60_000);
+const givenUp = 24 * hour;
 
 const messages = {
   walls: "Film walls do not hold. Games go elsewhere.",
@@ -19,6 +22,7 @@ const messages = {
   lease: "A film job ended early: a restart, or a copied key.",
 };
 export type Trouble = keyof typeof messages;
+type Owed = { what: Trouble; since: number; tries: number; next: number };
 type Last = {
   at: number;
   state: string;
@@ -37,7 +41,6 @@ export type MachineNow = {
 export class MachineNotes {
   #storage: DurableObjectStorage;
   #env: Env;
-  #sending = new Set<Trouble>();
   constructor(storage: DurableObjectStorage, env: Env) {
     this.#storage = storage;
     this.#env = env;
@@ -48,16 +51,16 @@ export class MachineNotes {
   setWord(word: StopWord) {
     this.#storage.kv.put("word", word);
   }
-  /** Of the listed hashes, the one first used last is the new one; an hour later the others are refused. */
+  /** The last hash listed is the new one; an hour after its first use the one before it is refused. */
   keyed(hash: string, listed: string[]): boolean {
-    const at = Date.now();
-    const used = this.#storage.kv.get<Record<string, number>>("keys") ?? {};
-    if (used[hash] === undefined) {
-      used[hash] = at;
-      this.#storage.kv.put("keys", used);
-    }
-    const newest = Math.max(...listed.map((one) => used[one] ?? 0));
-    return used[hash] === newest || at - newest < changing;
+    const newest = listed.at(-1);
+    const first = this.#storage.kv.get<{ hash: string; at: number }>("newest");
+    const since = first?.hash === newest ? first?.at : undefined;
+    if (hash !== newest)
+      return since === undefined || Date.now() - since < changing;
+    if (since === undefined)
+      this.#storage.kv.put("newest", { hash, at: Date.now() });
+    return true;
   }
   /** A game is handed: what is said of walls after it is of another job. */
   taken() {
@@ -80,8 +83,6 @@ export class MachineNotes {
   async note(state: string, report: Report | undefined, origin: string) {
     const at = Date.now();
     this.#storage.kv.put<Last>("machine", { at, state, origin, report });
-    if ((await this.#storage.getAlarm()) === null)
-      await this.#storage.setAlarm(at + awayAfter);
     if (report?.why === "walls" || report?.last?.ended === "walls") {
       const job = JSON.stringify(report.last);
       if (this.#storage.kv.get<string>("walled") !== job) {
@@ -90,30 +91,49 @@ export class MachineNotes {
       }
     } else if (report) this.taken();
     if (report?.left) this.#owe("film");
-    await this.#send();
+    await this.#schedule();
   }
-  /** Due 12 hours after a question: told when none came since. */
+  /** The one sender: no question waits for Discord. It also finds the place away, 12 hours after a question. */
   async alarm() {
     const last = this.#storage.kv.get<Last>("machine");
-    if (!last) return;
-    if (Date.now() - last.at < awayAfter)
-      return this.#storage.setAlarm(last.at + awayAfter);
-    // Once: the next question sets the next alarm. One that did not go out is tried again.
-    await this.tell("away");
-    if (this.#owed().includes("away"))
-      await this.#storage.setAlarm(Date.now() + hour);
+    // Once: the next question starts the 12 hours anew.
+    if (last && Date.now() >= this.#awayAt()) {
+      this.#storage.kv.put("away", last.at);
+      this.#owe("away");
+    }
+    await this.#send();
+    await this.#schedule();
+  }
+  #awayAt() {
+    const last = this.#storage.kv.get<Last>("machine");
+    return last && this.#storage.kv.get<number>("away") !== last.at
+      ? last.at + awayAfter
+      : Number.POSITIVE_INFINITY;
+  }
+  /** The alarm stands at whichever comes first. */
+  async #schedule() {
+    const next = Math.min(
+      this.#awayAt(),
+      ...this.#owed().map(({ next }) => next),
+    );
+    const set = await this.#storage.getAlarm();
+    if (Number.isFinite(next) && (set === null || set > next))
+      await this.#storage.setAlarm(next);
   }
   #told() {
     return this.#storage.kv.get<Partial<Record<Trouble, number>>>("told") ?? {};
   }
   #owed() {
-    return this.#storage.kv.get<Trouble[]>("owed") ?? [];
+    return this.#storage.kv.get<Owed[]>("owed") ?? [];
   }
   #owe(what: Trouble) {
     const now = Date.now();
-    if (this.#owed().includes(what)) return;
+    if (this.#owed().some((one) => one.what === what)) return;
     if (now - (this.#told()[what] ?? -hour) < hour) return;
-    this.#storage.kv.put("owed", [...this.#owed(), what]);
+    this.#storage.kv.put("owed", [
+      ...this.#owed(),
+      { what, since: now, tries: 0, next: now },
+    ]);
     this.#storage.kv.put(
       "failures",
       [...this.now().failures, { at: now, what }].slice(-failuresKept),
@@ -122,17 +142,16 @@ export class MachineNotes {
   /** Tells the operators, each kind at most once an hour after it went out. */
   async tell(what: Trouble) {
     this.#owe(what);
-    await this.#send();
+    await this.#schedule();
   }
-  /** Sends what is owed. What reaches no operator stays owed. */
+  /** Sends what is due. What reaches no operator waits longer each time, for a day. */
   async #send() {
     const origin = this.#storage.kv.get<Last>("machine")?.origin;
     if (!origin) return;
     const link = press("dashboard", publicUrl("/platform", origin));
     const token = this.#env.DISCORD_BOT_TOKEN;
-    for (const what of this.#owed()) {
-      if (this.#sending.has(what)) continue;
-      this.#sending.add(what);
+    for (const { what, next } of this.#owed()) {
+      if (next > Date.now()) continue;
       const message = outgoing(
         sentence({ say: messages[what], buttons: [link] }),
         false,
@@ -156,12 +175,17 @@ export class MachineNotes {
         } catch {
           console.error(JSON.stringify({ event: "film_tell_failed", what }));
         }
-      this.#sending.delete(what);
-      if (!sent) continue;
-      this.#storage.kv.put("told", { ...this.#told(), [what]: Date.now() });
+      const now = Date.now();
+      if (sent) this.#storage.kv.put("told", { ...this.#told(), [what]: now });
+      // Read again: a question may have added one meanwhile.
       this.#storage.kv.put(
         "owed",
-        this.#owed().filter((kind) => kind !== what),
+        this.#owed().flatMap((one) => {
+          if (one.what !== what) return [one];
+          if (sent || now - one.since >= givenUp) return [];
+          const pause = pauses[one.tries] ?? (pauses.at(-1) as number);
+          return [{ ...one, tries: one.tries + 1, next: now + pause }];
+        }),
       );
     }
   }
