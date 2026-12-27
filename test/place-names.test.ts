@@ -86,6 +86,7 @@ describe("the name of a page that is on its way", () => {
     ["dashboard", "/platform/servers/100/credits", "Credits"],
     ["dashboard", "/platform/accounts", "Accounts"],
     ["dashboard", "/platform/accounts/100", "Account"],
+    ["dashboard", "/platform/film", "Film"],
     ["dashboard", "/platform/audit", "Audit"],
     ["dashboard", "/platform/promotion", "Promotions"],
     ["sharpening", "/s/0123456789AB", "Label"],

@@ -193,6 +193,8 @@ for (const [platform, unknown] of [
   ["/platform/audit", "/nothing-here"],
   ["/platform/apps", "/nothing-here"],
   ["/api/platform/apps", "/api/nothing-here"],
+  ["/platform/film", "/nothing-here"],
+  ["/api/platform/film", "/api/nothing-here"],
   ["/platform/promotion", "/nothing-here"],
   ["/api/platform/promotion?country=US", "/api/nothing-here"],
   ["/platform/accounts", "/nothing-here"],
@@ -718,6 +720,8 @@ try {
       "Accounts",
       "Complaints",
       "Deletion requests",
+      "App versions",
+      "Film",
       "Audit",
       "Promotions",
     ];
@@ -1778,7 +1782,7 @@ try {
     }
     if (runs("inboxes")) {
       await checkInboxes(page, { origin, output, name, noOverflow });
-      // Every page of the operator's is one of six places: one icon each, one marked.
+      // Every page of the operator's is one of eight places: one icon each, one marked.
       if (name === "desktop" || name === "tablet")
         for (const [path, here] of [
           ["/platform", "Servers"],
@@ -1787,6 +1791,7 @@ try {
           ["/platform/reports", "Complaints"],
           ["/platform/deletions", "Deletion requests"],
           ["/platform/apps", "App versions"],
+          ["/platform/film", "Film"],
           ["/platform/audit", "Audit"],
           ["/platform/promotion", "Promotions"],
         ]) {
@@ -1812,6 +1817,7 @@ try {
               "Complaints",
               "Deletion requests",
               "App versions",
+              "Film",
               "Audit",
               "Promotions",
             ].map((label) => [label, 1, label === here ? "page" : null]),

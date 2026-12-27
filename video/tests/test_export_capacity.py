@@ -70,7 +70,9 @@ class ExportCapacityTests(unittest.TestCase):
             patch("vision.MAX_OUTPUT_BYTES", quota),
         ):
             return vision.process(
-                [{"offset": 0}], self.out, {"maxClips": 8, "coverage": "full", **options}
+                [{"path": "film", "offset": 0}],
+                self.out,
+                {"maxClips": 8, "coverage": "full", **options},
             )
 
     def check_files(self, clips: list[Record]) -> None:
@@ -120,7 +122,7 @@ class ExportCapacityTests(unittest.TestCase):
             vision.Cutting() as cutting,
         ):
             options = {"maxClips": 4, "context": "scout", "side": "home", "colors": COLORS}
-            result = vision.process([{}], self.out, options, cutting=cutting)
+            result = vision.process([{"path": "film"}], self.out, options, cutting=cutting)
             use(cutting, result["clips"])
         self.assertIsNotNone(cutting._thread)
         self.assertFalse(cutting._thread.is_alive())

@@ -1632,6 +1632,17 @@ export async function operatorReads(page) {
       },
     ],
     [
+      /\/platform\/film$/,
+      {
+        machine: {
+          word: "all",
+          tooOld: false,
+          failures: [],
+          reading: now - 3600 * 1000,
+        },
+      },
+    ],
+    [
       /\/deletions$/,
       {
         more: false,
