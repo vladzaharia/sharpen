@@ -6,6 +6,7 @@ film, no real rink. The drawing shares only the lens with the program it examine
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from math import atan2, hypot, pi
@@ -251,21 +252,40 @@ def _ice(
     pale = _pick(rng, (235, 205, 150), (240, 215, 175))
 
     def put(color: Floats, share: Floats, full: bool = False) -> None:
-        share = np.where(ice, (share if full else share * strong) * left, 0)[..., None]
-        np.copyto(out, out * (1 - share) + color * share)
+        # Only the box this paint lies in: the rest of the picture stays as it is.
+        there = (share != 0) & ice
+        rows, columns = np.nonzero(there.any(1))[0], np.nonzero(there.any(0))[0]
+        if not len(rows):
+            return
+        box = slice(rows[0], rows[-1] + 1), slice(columns[0], columns[-1] + 1)
+        share = share[box] if full else share[box] * strong[box]
+        share = np.where(ice[box], share * left, 0)[..., None]
+        out[box] = out[box] * (1 - share) + color * share
 
     def band(s: Floats, half: float, f: Floats) -> Floats:
         return np.clip(0.5 + (s + half) / f, 0, 1) - np.clip(0.5 + (s - half) / f, 0, 1)
 
+    # A round thing fades out within half a pixel's feet of its edge.
+    fade = np.maximum(fx, fy) / 2 + 0.2
+
+    def round_(x0: float, y0: float, r: float, share: Callable[[Floats, Floats], Floats]) -> Floats:
+        """A share of paint told by how far from a middle each pixel is and how many feet it
+        covers that way, worked out only in the box where there can be any."""
+        there = ice & (np.abs(x - x0) < r + fade) & (np.abs(y - y0) < r + fade)
+        out = np.zeros_like(x)
+        rows, columns = np.nonzero(there.any(1))[0], np.nonzero(there.any(0))[0]
+        if len(rows):
+            box = slice(rows[0], rows[-1] + 1), slice(columns[0], columns[-1] + 1)
+            dx, dy = x[box] - x0, y[box] - y0
+            d = np.hypot(dx, dy) + 1e-4
+            out[box] = share(d, np.hypot(dx * fx[box], dy * fy[box]) / d + 1e-4)
+        return out
+
     def ring(x0: float, y0: float, r: float, half: float = 1 / 12) -> Floats:
-        dx, dy = x - x0, y - y0
-        d = np.hypot(dx, dy) + 1e-4
-        return band(d - r, half, np.hypot(dx * fx, dy * fy) / d + 1e-4)
+        return round_(x0, y0, r, lambda d, f: band(d - r, half, f))
 
     def disk(x0: float, y0: float, r: float) -> Floats:
-        dx, dy = x - x0, y - y0
-        d = np.hypot(dx, dy) + 1e-4
-        return np.clip(0.5 + (r - d) / (np.hypot(dx * fx, dy * fy) / d + 1e-4), 0, 1)
+        return round_(x0, y0, r, lambda d, f: np.clip(0.5 + (r - d) / f, 0, 1))
 
     if trap == "bare":
         return out

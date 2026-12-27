@@ -180,24 +180,61 @@ _SHAKE = np.array([1.5, 4, 3, 0.02, 0.06, 0.01, 0.05, 0.03, 3, 3, 0.7])
 _SCALE = np.array([1, 1, 1, 0.01, 0.01, 0.01, 0.01, 0.01, 1, 1, 0.5])
 
 
-def _project(p: Floats, points: _Points, size: tuple[int, int]) -> tuple[Floats, Floats]:
-    """Pixels of every point for every camera: k by n."""
-    p = p.astype(np.float32)
-    wide, high = size
+def _seen(p: Floats, points: _Points) -> tuple[Floats, ...]:
+    """Every point as every camera has it, k by n: to its right, down and ahead, then the
+    same before the roll, and how far along the ice it is."""
     x = points.x.astype(np.float32) @ np.stack([np.ones(len(p)), p[:, 8] / 2, p[:, 10]])
     y = points.y.astype(np.float32) @ np.stack([np.ones(len(p)), p[:, 9] / 2])
     dx = x.T.astype(np.float32) - p[:, :1]
     dz = y.T.astype(np.float32) - p[:, 1:2]
     down = p[:, 2:3]
-    a, b, c, d, e, f = (
-        fn(p[:, i : i + 1]) for i in (3, 4, 5) for fn in (np.cos, np.sin)
-    )  # As Camera._turn, written out.
+    a, b, c, d, e, f = _turns(p)
     far = b * dx + a * dz
     s, t, w = a * dx - b * dz, c * down + d * far, -d * down + c * far
-    s, t = e * s + f * t, -f * s + e * t
+    return e * s + f * t, -f * s + e * t, w, s, t, far
+
+
+def _turns(p: Floats) -> tuple[Floats, ...]:
+    """The cosine and sine of yaw, pitch and roll, as Camera._turn has them."""
+    return tuple(fn(p[:, i : i + 1]) for i in (3, 4, 5) for fn in (np.cos, np.sin))
+
+
+def _project(p: Floats, points: _Points, size: tuple[int, int]) -> tuple[Floats, Floats]:
+    """Pixels of every point for every camera: k by n."""
+    p = p.astype(np.float32)
+    wide, high = size
+    s, t, w, *_ = _seen(p, points)
     pixel = p[:, 6:7] * pi / wide
     u = np.arctan2(s, w) / pixel + (wide - 1) / 2
     return u, np.arctan2(t, np.hypot(s, w)) / pixel + p[:, 7:8] * high
+
+
+def _slopes(p: Floats, points: _Points, size: tuple[int, int], gu: Floats, gv: Floats) -> Floats:
+    """How a value that changes by gu and gv a pixel changes with each of the 11 numbers of
+    its camera, in steps of _SCALE: the chain rule through _project, backwards."""
+    p, gu, gv = (a.astype(np.float32) for a in (p, gu, gv))
+    wide, high = size
+    s, t, w, s0, t0, far = _seen(p, points)
+    a, b, c, d, e, f = _turns(p)
+    flat = np.maximum(s * s + w * w, 1e-6)
+    r, whole = np.sqrt(flat), flat + t * t
+    pixel = p[:, 6:7] * pi / wide
+    hu, hv = gu / pixel, gv / pixel
+    side, ahead = hu / flat, hv * t / (r * whole)
+    by_s, by_t, by_w = side * w - ahead * s, hv * r / whole, -side * s - ahead * w
+    by_s0, by_t0 = e * by_s - f * by_t, f * by_s + e * by_t
+    by_far, by_down = d * by_t0 + c * by_w, c * by_t0 - d * by_w
+    by_x, by_z = a * by_s0 + b * by_far, -b * by_s0 + a * by_far
+    x, y = points.x.astype(np.float32), points.y.astype(np.float32)
+    out = np.empty((*gu.shape, 11), np.float32)
+    out[..., 0], out[..., 1], out[..., 2] = -by_x, -by_z, by_down
+    out[..., 3] = s0 * by_far - far * by_s0
+    out[..., 4] = w * by_t0 - t0 * by_w
+    out[..., 5] = t * by_s - s * by_t
+    out[..., 6] = -(hu * np.arctan2(s, w) + hv * np.arctan2(t, r)) / p[:, 6:7]
+    out[..., 7] = gv * high
+    out[..., 8], out[..., 9], out[..., 10] = by_x * x[:, 1] / 2, by_z * y[:, 1] / 2, by_x * x[:, 2]
+    return out * _SCALE.astype(np.float32)
 
 
 def _look(
@@ -284,15 +321,9 @@ def _pull(
             w = share / (1 + (d / reach) ** 2) / reach
             gu = _look(slope_u, points.color, u, v, 0.0) * w
             gv = _look(slope_v, points.color, u, v, 0.0) * w
-            j = np.empty((len(p), len(points.color), 11), np.float32)
-            for i in range(11):
-                step = np.zeros(11)
-                step[i] = _SCALE[i] * 0.05
-                a = _project(p + step, points, size)
-                b = _project(p - step, points, size)
-                j[:, :, i] = (gu * (a[0] - b[0]) + gv * (a[1] - b[1])) / 0.1
+            j = _slopes(p, points, size, gu, gv)
             loose = _LOOSE / _SCALE
-            normal = np.einsum("kni,knj->kij", j, j).astype(float) + np.diag(0.02 / loose**2)
+            normal = (j.transpose(0, 2, 1) @ j).astype(float) + np.diag(0.02 / loose**2)
             pull = np.einsum("kni,kn->ki", j, d * w).astype(float)
             pull += 0.02 * (p - _USUAL) / _SCALE / loose**2
             normal += damp[:, None, None] * (normal * np.eye(11) + 1e-6 * np.eye(11))
@@ -717,13 +748,18 @@ def proposals(
     away = _away(less, 36)
     out = []
     best = p[_apart(p, 5)]
-    for book in (Sheet(), METRIC):
-        points = _points(book, 1.5)
+    # The books differ by a few feet, so one can come home where the other stops short, a
+    # circle on a goal line. Where one ends the other begins once more.
+    books = [(book, _points(book, 1.5)) for book in (Sheet(), METRIC)]
+    ends = [_pull(best, points, away, size, (16.0, 7.0, 3.0), check) for _, points in books]
+    for (book, points), own, others in zip(books, ends, ends[::-1], strict=True):
         some = points.color < _ICE
         paint_only = _Points(points.x[some], points.y[some], points.color[some], points.group[some])
-        q = _pull(best.copy(), points, away, size, (16.0, 7.0, 3.0), check)
+        q = np.concatenate([own, _pull(others, points, away, size, (16.0, 7.0, 3.0), check)])
         layers = np.exp(-((away / 1.5) ** 2) / 2)
         good = _score(q, paint_only, layers, size)
+        order = np.argsort(-good, kind="stable")
+        q, good = q[order], good[order]
         for i in _apart(q, len(q)):
             check()
             out.append(_propose(q[i], float(good[i]), book, picture, red, blue, sheet_id, faint))

@@ -46,9 +46,21 @@ class RinkFindTests(unittest.TestCase):
         assert rink is not None
         self.assertLess(_off(drawn, rink), 0.5)
 
-    def test_paint_of_no_book_gives_no_map(self) -> None:
+    def test_paint_of_no_book_gives_no_map_and_the_search_can_be_stopped(self) -> None:
+        def stop() -> None:
+            raise TimeoutError
+
         for snow in (False, True):
-            self.assertIsNone(discover(draw(3000, "odd", snow=snow).image, "new")[0])
+            picture = draw(3000, "odd", snow=snow).image
+            asked = [process_time()]
+            found = discover(picture, "new", lambda to=asked: to.append(process_time()))[0]
+            asked.append(process_time())
+            self.assertIsNone(found)
+            # Every few seconds.
+            self.assertGreater(len(asked), 10)
+            self.assertLess(max(np.diff(asked)), 4)
+        with self.assertRaises(TimeoutError):
+            discover(picture, "new", stop)
 
     def test_paint_a_foot_off_the_book_gives_no_map(self) -> None:
         # Cameras that bend to such paint were up to 1.9 feet wrong and said 0.3 and less.
@@ -62,20 +74,6 @@ class RinkFindTests(unittest.TestCase):
         rink = discover(drawn.image, "new")[0]
         assert rink is not None
         self.assertLess(_off(drawn, rink), 1)
-
-    def test_the_search_can_be_stopped_every_few_seconds(self) -> None:
-        picture = draw(3000, "odd").image
-        asked = [process_time()]
-        discover(picture, "new", lambda: asked.append(process_time()))
-        asked.append(process_time())
-        self.assertGreater(len(asked), 10)
-        self.assertLess(max(np.diff(asked)), 4)
-
-        def stop() -> None:
-            raise TimeoutError
-
-        with self.assertRaises(TimeoutError):
-            discover(picture, "new", stop)
 
     def test_a_picture_without_ice_gives_no_map(self) -> None:
         for picture in (np.zeros((480, 960, 3), np.uint8), np.full((480, 960, 3), 230, np.uint8)):
