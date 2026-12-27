@@ -162,9 +162,6 @@
   }
 
   :root[data-app="gameday"] {
-    --gd-ease: var(--motion-ease);
-    --gd-fast: var(--motion-enter);
-    --gd-slow: var(--motion-count);
     overflow-wrap: anywhere;
   }
   :root[data-app="gameday"] [data-tour="gd-alerts"] {
@@ -244,19 +241,6 @@
   ) {
     color: var(--warning);
   }
-  :root[data-app="gameday"] .app-dock .scan-footer {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-  }
-  :root[data-app="gameday"] .app-dock .scan-footer > .icon-button {
-    flex: none;
-  }
-  :root[data-app="gameday"] .app-dock .scan-primary {
-    flex: 1;
-    display: grid;
-    min-inline-size: 0;
-  }
   /* Keep the lineup and its actions in reach on a landscape phone. */
   @media (33rem <= width < 46rem) and (max-height: 28rem) {
     :root[data-app="gameday"]:has([data-step="lineup"][aria-current])
@@ -265,11 +249,6 @@
       ) {
       flex-wrap: nowrap;
       gap: var(--space);
-
-      & .scan-footer {
-        flex: 0 0 auto;
-        max-inline-size: 56%;
-      }
     }
   }
   @media (min-width: 46rem) {
@@ -277,22 +256,6 @@
       flex-wrap: nowrap;
       gap: var(--space);
     }
-    :root[data-app="gameday"] .app-dock .scan-footer {
-      flex: 0 0 auto;
-      inline-size: auto;
-      max-inline-size: 56%;
-    }
-    :root[data-app="gameday"] .app-dock .scan-primary {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-sm);
-    }
-    :root[data-app="gameday"] .app-dock .scan-primary:empty {
-      display: none;
-    }
-  }
-  .app-dock .scan-primary > .button {
-    min-inline-size: 0;
   }
   .gd-jersey-gap {
     flex: none;

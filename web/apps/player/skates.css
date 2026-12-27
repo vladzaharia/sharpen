@@ -1030,12 +1030,6 @@
       opacity: 1;
     }
   }
-  @keyframes stride-skates-no {
-    from {
-      translate: -28px 0;
-      opacity: 0;
-    }
-  }
   @keyframes stride-skates-cut {
     from {
       translate: 0 -14px;

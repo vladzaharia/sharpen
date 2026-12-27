@@ -106,6 +106,7 @@ export function SubAnswer({
   const act = useAct(guild);
   const noSignal = useNeedsSignal("Your answer needs a signal");
   const [sure, setSure] = useState(false);
+  const day = dayInWords(game.startsAt, now, game.timeZone);
   const mutationKey = replyKey(guild, ask.askId);
   const busy = useReplying(ask.askId);
   const won = useRef<string>(undefined);
@@ -131,7 +132,6 @@ export function SubAnswer({
       );
       if (!answer.ok) return toast(answer.message, "error", scope);
       const { state } = answer.data;
-      const day = weekdayLong(game.startsAt, game.timeZone);
       // A passed or lost spot takes the game away with it. A passed one leaves
       // the game's page; a lost one stays readable. Neither reads it again.
       const { queryKey } = gameQuery(guild, game.id);
@@ -145,7 +145,7 @@ export function SubAnswer({
           await joined?.();
         }
         toast(
-          state === "subbing" ? `You’re in for ${day}.` : `${day} passed on.`,
+          state === "subbing" ? `You’re in for ${day}.` : `Passed on ${day}.`,
           "success",
           scope,
         );
@@ -161,7 +161,6 @@ export function SubAnswer({
       });
     },
   });
-  const day = dayInWords(game.startsAt, now, game.timeZone);
   return (
     <div data-tour="player-invite">
       <Choice
@@ -182,7 +181,7 @@ export function SubAnswer({
       />
       {sure && (
         <ConfirmDialog
-          title={`Can’t play ${dateShort(game.startsAt, game.timeZone)}?`}
+          title={`Can’t play ${day}?`}
           confirm="Can’t play"
           cancel="Keep spot"
           onClose={() => setSure(false)}
@@ -237,7 +236,7 @@ export function SubSeatAnswer({
         if (await left()) return;
       } else if (state === "subbing")
         toast(
-          `You’re in for ${weekdayLong(game.startsAt, game.timeZone)}.`,
+          `You’re in for ${dayInWords(game.startsAt, now, game.timeZone)}.`,
           "success",
           scope,
         );

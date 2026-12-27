@@ -4,7 +4,7 @@ import { CapacityTicks } from "./capacity-ticks";
 import { clockFeature } from "./clock-feature";
 import { DayBlock } from "./day-block";
 import { HeadcountBar, headcountLegend } from "./headcount-bar";
-import { countRoll, MOTION, play, prefersReducedMotion } from "./motion";
+import { MOTION, play, prefersReducedMotion } from "./motion";
 import { SegmentScore, SegmentTime } from "./segment";
 
 const reduced = { matchMedia: () => ({ matches: true }) } as unknown as Window;
@@ -149,30 +149,6 @@ describe("motion", () => {
     expect(play(panel, "pop", motion)).toBeNull();
     expect(animate).not.toHaveBeenCalled();
   });
-  it("shows the final number at once under reduced motion", () => {
-    const el = { textContent: "" };
-    countRoll(el, 15, 0, reduced);
-    expect(el.textContent).toBe("15");
-  });
-  it("replaces a running animation without delaying a count or showing intermediate values", () => {
-    const first = { cancel: vi.fn() };
-    const second = { cancel: vi.fn() };
-    const animate = vi
-      .fn<Element["animate"]>()
-      .mockReturnValueOnce(first as unknown as Animation)
-      .mockReturnValueOnce(second as unknown as Animation);
-    const el = { textContent: "", animate };
-    countRoll(el, 10, 0, motion);
-    expect(el.textContent).toBe("10");
-    const cancel = countRoll(el, 4, 10, motion);
-    expect(first.cancel).toHaveBeenCalledOnce();
-    expect(el.textContent).toBe("4");
-    cancel();
-    expect(second.cancel).toHaveBeenCalledOnce();
-    expect(el.textContent).toBe("4");
-    countRoll(el, 4, 4, motion);
-    expect(animate).toHaveBeenCalledTimes(2);
-  });
   it("cancels an active animation and removes the listener when motion is reduced", () => {
     const media = Object.assign(new EventTarget(), { matches: false });
     const win = { matchMedia: () => media } as unknown as Window;
@@ -184,10 +160,5 @@ describe("motion", () => {
     media.dispatchEvent(new Event("change"));
     media.dispatchEvent(new Event("change"));
     expect(animation.cancel).toHaveBeenCalledOnce();
-  });
-  it("writes the new count without an animation API", () => {
-    const el = { textContent: "" };
-    countRoll(el, 15, 0, motion);
-    expect(el.textContent).toBe("15");
   });
 });

@@ -134,6 +134,10 @@ function rangeLabel(
   return `${first}${left}${changed ? named(start, "exact") : ""}${separator}${b}${named(end, changed ? "exact" : zone)}`;
 }
 
+/** A zone written as an offset, "GMT+13", never breaks at its sign. */
+export const oneZone = (words: string) =>
+  words.replace(/GMT([+\u2212-])/gu, "GMT\u2060$1\u2060");
+
 /** The event clock is always first, with its zone only for a reader in another.
  * Compare offsets at both endpoints, not time-zone names or today's offset,
  * especially over a daylight-saving change. */

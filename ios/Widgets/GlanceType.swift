@@ -80,8 +80,12 @@ struct Lettering: View {
     private let spoken: String
     @Environment(\.redactionReasons) private var redaction
 
-    init(_ phrase: Phrase, size: CGFloat, weight: Int = 900, width: Int = 62, tracking: CGFloat = -0.005) {
-        shape = Outline(phrase.parts, size: size, weight: weight, width: width, tracking: tracking)
+    /// `minor` is the size of the small part of a phrase beside the rest of it.
+    init(
+        _ phrase: Phrase, size: CGFloat, weight: Int = 900, width: Int = 62, tracking: CGFloat = -0.005,
+        minor: CGFloat = 0.36
+    ) {
+        shape = Outline(phrase.parts, size: size, weight: weight, width: width, tracking: tracking, minor: minor)
         spoken = phrase.spoken
     }
 
@@ -120,13 +124,13 @@ private struct Outline: Shape {
     private let text: Path
     private let short: Path?
 
-    init(_ parts: [Phrase.Part], size: CGFloat, weight: Int, width axis: Int, tracking: CGFloat) {
+    init(_ parts: [Phrase.Part], size: CGFloat, weight: Int, width axis: Int, tracking: CGFloat, minor: CGFloat) {
         self.size = size
         let string = NSMutableAttributedString()
         for part in parts {
             string.append(NSAttributedString(string: part.text, attributes: [
                 NSAttributedString.Key(kCTFontAttributeName as String): Archivo.font(
-                    part.small ? size * 0.36 : size, weight: part.small ? 800 : weight, width: part.small ? 75 : axis),
+                    part.small ? size * minor : size, weight: part.small ? 800 : weight, width: part.small ? 75 : axis),
                 NSAttributedString.Key(kCTKernAttributeName as String): tracking * size,
             ]))
         }

@@ -1468,19 +1468,6 @@ export const openPlace = (t, key) =>
     .getByRole("link", { name: PLACES[key], exact: true })
     .and(t.page.locator('[aria-current="page"]'))
     .filter({ visible: true });
-/** Goes to a step of the game by its place: beside the page, or in
- * Everything on a phone. */
-export async function goPlace(t, key) {
-  const link = t.page
-    .getByRole("link", { name: PLACES[key], exact: true })
-    .filter({ visible: true });
-  if (!(await link.count()))
-    await t.page
-      .getByRole("link", { name: "Everything", exact: true })
-      .or(t.page.getByRole("button", { name: "Everything", exact: true }))
-      .click();
-  await link.first().click();
-}
 export const row = (t, name) =>
   t.page.locator(".player-row-label", { hasText: name });
 

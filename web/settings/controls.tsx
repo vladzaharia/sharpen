@@ -1,10 +1,9 @@
-import { ChevronRight, Radius, Shield, Snowflake } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import {
   CHANNEL_FOLLOWS,
   FORUM_KIND,
   FORUM_POSTS,
-  MODULE_NAMES,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
   SLOT_COPY,
@@ -12,50 +11,12 @@ import {
   UNKNOWN_ROLE,
 } from "../../src/copy";
 import {
-  type ModuleId,
   ROLE_REGISTRY,
   type RoleSlotId,
   type SlotId,
 } from "../../src/core/module-registry";
 import { ServerPick } from "../shell/pick-server";
-import { Switch } from "../ui";
 import type { ControlProps } from "./fields";
-
-const symbols = { team: Shield, sharpening: Radius, "stick-puck": Snowflake };
-
-/** The whole row toggles the control. The caller owns the committed value. */
-export function ModuleToggle({
-  id,
-  on,
-  disabled,
-  pending,
-  onChange,
-}: {
-  id: ModuleId;
-  on: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-  pending?: boolean;
-}) {
-  const Icon = symbols[id];
-  return (
-    <div className="module-toggle">
-      <Switch
-        name={id}
-        label={
-          <>
-            <Icon size={22} aria-hidden />
-            <strong>{MODULE_NAMES[id]}</strong>
-          </>
-        }
-        checked={on}
-        disabled={disabled}
-        pending={pending}
-        onCheckedChange={onChange}
-      />
-    </div>
-  );
-}
 
 export function ValueRow({
   label,

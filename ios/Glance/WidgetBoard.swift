@@ -266,7 +266,7 @@ struct WidgetBoard: Equatable, Sendable {
         case .arrive:
             caption = state.dress.flatMap { dress in
                 dress > step.time && dress < state.start
-                    ? "Dressed by \(state.widgetTime(dress, relativeTo: step.time))" : nil
+                    ? "Dressed \(state.widgetTime(dress, relativeTo: step.time))" : nil
             }
         case .start:
             caption = state.dress.map { $0 <= date } == true ? "Warm up" : day

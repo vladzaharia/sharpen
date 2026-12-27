@@ -79,11 +79,6 @@ export function groupFit(
   return !!d && d.id === drills[i]?.id && validSetup(i, n, goalie);
 }
 
-export function trainingLabel(i: number) {
-  const d = drillAt(i);
-  return minimum(i) < d.min ? "2–3 skaters" : d.players;
-}
-
 export function peopleRange(i: number) {
   const min = minimum(i);
   const max = i === 8 || i === 9 ? 3 : drillAt(i).max;
@@ -92,14 +87,6 @@ export function peopleRange(i: number) {
 
 export function variantsFor(i: number) {
   return Object.keys(variants).filter((id) => Number(id.slice(1)) === i);
-}
-
-export function variantName(key: string) {
-  if (key.startsWith("s")) return "Solo";
-  if (key.startsWith("t") || Number(key.slice(1)) === 39) return "Trio";
-  if (key === "g7") return "Solo goalie";
-  if (key.startsWith("g") || key.startsWith("h")) return "Goalie and skater";
-  return "Pair";
 }
 
 const roles: Record<number, string[]> = {

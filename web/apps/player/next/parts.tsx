@@ -34,9 +34,10 @@ import { mapDirections } from "../../../rinks/navigation";
 import { placeWords } from "../../../rinks/short";
 import { SideLink } from "../../../shell/area";
 import type { Turn } from "../../../shell/next";
-import { calendarTime } from "../../calendar/dates";
+import { calendarTime, oneZone } from "../../calendar/dates";
 import type { PlayerGameRow, PlayerInvitation, PlayerMe } from "../api";
 import { rinkOf } from "../game/state";
+import { askedBench } from "../game/who-words";
 import type { Night } from "../jobs";
 import { clock, opponentTeam, ownTeam } from "../shared";
 import {
@@ -113,9 +114,19 @@ export function Face({
 export const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
 /** An open game: who plays, and when the puck drops. */
-export const gameLine = (game: PlayerGameRow, fact?: ReactNode) => ({
+export const gameLine = (
+  game: PlayerGameRow,
+  fact?: ReactNode,
+  me?: PlayerMe,
+) => ({
   sign: isPractice(game) ? crestOf(game) : both(game),
-  name: isPractice(game) ? "Practice" : `vs ${opponentOf(game)}`,
+  // Somebody on several teams reads which of them plays.
+  name: [
+    (me?.teams.length ?? 0) > 1 && game.teamName,
+    isPractice(game) ? "Practice" : `vs ${opponentOf(game)}`,
+  ]
+    .filter(Boolean)
+    .join(" "),
   fact: fact ?? (
     <Face
       at={game.startsAt}
@@ -206,9 +217,9 @@ export const whoFact = ({ hero }: Night): Fact[] => {
   const words = whoWords(hero?.counts ?? null);
   return words ? [{ icon: Users, text: words }] : [];
 };
-/** How many are in, for someone asked to sub: the count the game page says. */
-export function askedWho({ counts }: PlayerInvitation): Fact[] {
-  const words = whoWords(counts ?? null);
+/** How many are in, for someone asked to sub. The bench is not full while it asks. */
+export function askedWho({ counts, seat }: PlayerInvitation): Fact[] {
+  const words = askedBench(counts, seat);
   return words ? [{ icon: Users, text: words }] : [];
 }
 export const spotFact = (game: PlayerGameRow): Fact[] =>
@@ -267,7 +278,7 @@ export function Away({ game }: { game: PlayerGameRow }) {
   if (!visitor) return null;
   return (
     <Climb>
-      {visitor}
+      {oneZone(visitor)}
       <small>{local} at the rink</small>
     </Climb>
   );

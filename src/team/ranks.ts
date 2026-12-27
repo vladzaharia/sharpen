@@ -272,31 +272,3 @@ export function setOverride(
     Date.now(),
   );
 }
-
-const HOUR = 60 * 60 * 1000;
-type MemberSync = {
-  after: string;
-  count: number;
-  next: number;
-  completedAt: number | null;
-  error: string | null;
-};
-type Kv = {
-  get<T>(key: string): T | undefined;
-  put(key: string, value: unknown): void;
-};
-
-/**
- * Background audiences read cached roles. When a Who's in open or nudge batch
- * is due within 60 minutes and the last completed member sync is over an hour
- * old, asks `syncMemberPage` to run now. Returns true when it did, so the
- * caller reschedules.
- */
-export function requestMemberSync(kv: Kv, dueAt: number, now = Date.now()) {
-  const job = kv.get<MemberSync>("member-sync");
-  if (!job || job.next <= now || job.after !== "0") return false;
-  if (dueAt - now > HOUR) return false;
-  if (job.completedAt !== null && now - job.completedAt < HOUR) return false;
-  kv.put("member-sync", { ...job, count: 0, next: now });
-  return true;
-}
