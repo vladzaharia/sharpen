@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from fractions import Fraction
 from typing import NamedTuple
@@ -25,12 +26,14 @@ from .media import (
 from .numbers import Numbers
 from .pace import Pace
 from .screen import Capture, Frames
-from .selection import similar
+from .selection import differs, similar
 from .tracking import Ended, Observer, Sample, scan
 from .windows import WINDOW_MS, Proposal, propose
 
 # Starts the recording beside the search, and calls what it is given once it is made.
 Recording = Callable[[Callable[[], None]], object]
+# A half hour that comes later begins at most so many seconds before its planned start.
+_EARLY = 2
 
 
 def _index(
@@ -43,8 +46,10 @@ def _index(
     *,
     ended: Ended | None = None,
     screen: Capture | None = None,
+    alike: Sequence[bytes] = (),
     searched: Callable[[float], None] | None = None,
 ) -> tuple[int, bytes]:
+    """`alike`: the marks of the earlier sources that this one can be a copy of."""
     window: list[Sample] = []
     begin = src.offset_ms * 1000
     first = src.offset_ms
@@ -75,6 +80,8 @@ def _index(
             # This catches shifted re-encodes even when metadata and digests differ.
             if len(marks) < 7 and sample.ms - first >= (len(marks) + 0.5) * duration / 7:
                 marks.append(sample.signature)
+                if screen is not None and not screen.alone:
+                    screen.alone = all(differs(b"".join(marks), prior) for prior in alike)
             if window:
                 last = window[-1]
                 gap = src.gaps.get(sample.pts)
@@ -111,7 +118,7 @@ def _coverage_us(spans: list[tuple[int, int]], full: bool, count: int) -> Record
         elif end > start:
             intervals.append((start, end))
     # The receiving evidence ledger accepts at most 32 disjoint intervals.
-    # Never bridge a gap to fit it, or spend review fees on an unusable report.
+    # Never bridge a gap to fit it. What was ranked beside the search is paid by then, and counted.
     elapsed = sum(end - start for start, end in intervals)
     if len(intervals) > 32 or elapsed > MAX_FEED_MS * 1000:
         raise VisionError("coverage_limit")
@@ -156,10 +163,12 @@ def _scan_order(
 
 
 class Coming(NamedTuple):
-    """Cameras not here yet: the film each should hold, and its source once it is."""
+    """Cameras not here yet: the film each should hold, its source once it is here, and
+    the second of the game each should begin at."""
 
     seconds: list[float]
     sources: Iterator[Source]
+    starts: Sequence[float] = ()
 
 
 def collect(
@@ -222,6 +231,18 @@ def collect(
             pace.cut = True
             unseen.append((False, max((end for _, end in spans), default=0)))
 
+    def untouched_us(screen: Frames) -> int:
+        """Until when in the game no camera still to be searched changes a ranked picture."""
+        starts = [
+            src.measured_us(src.origin + src.window.first)
+            for src in sources
+            if src.index not in begun and src.window and src.window.first < src.window.stop
+        ]
+        if coming is not None and expected:
+            first = min(coming.starts[-len(expected) :], default=0)
+            starts.append(math.floor((first - _EARLY) * US))
+        return min(starts, default=screen.seconds * US)
+
     context = Context()
 
     def record(index: int, at: float, rows: list[list[int]], cut: bool) -> None:
@@ -235,6 +256,7 @@ def collect(
     proposals: list[Proposal] = []
     count = 0
     seen = set()
+    begun: set[int] = set()
     sequences: list[tuple[int, bytes]] = []
     reading = numbers.reader()
     looked = 0.0
@@ -255,6 +277,7 @@ def collect(
     times.looked(0, pace is not None and pace.beside, pace and pace.rate)
     for digest, src in in_turn():
         src.pace = pace
+        begun.add(src.index)
         if many:
             # Conflicting clocks are not additional footage. Keep the first
             # clock with actual samples and never transplant observations.
@@ -280,12 +303,21 @@ def collect(
             hook["ended"] = ended
         if screen is not None and src.window is not None and src.angle in ("rink", "goalie"):
             provider = screen.provider_start if provider_start is None else provider_start
-            hook["screen"] = Capture(screen, src, master_priority(src, provider))
-        if reading is not None or pace is not None:
+            alike = [m for ms, m in sequences if abs(src.duration_ms - ms) <= 200]
+            capture = Capture(
+                screen, src, master_priority(src, provider), untouched_us(screen)
+            )
+            capture.alone = not alike
+            hook |= {"screen": capture, "alike": alike}
+        if reading is not None or pace is not None or screen is not None:
 
             def searched(
                 seconds: float, before: float = looked, one: Numbers | None = reading
             ) -> None:
+                if screen is not None:
+                    screen.looked()
+                    if pace is not None:
+                        pace.asked = screen.asked
                 if one is not None:
                     # The pace goes down before numbers are given up, and film searched
                     # beside the recording says nothing of the rest.

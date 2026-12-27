@@ -176,6 +176,9 @@ class ScreenClockTests(TestCase):
     ) -> tuple[list[object], float | None]:
         """An archive-first job whose recording ends when `released` happens: what the
         search saw of the recording, and until when its ranking may run.
+
+        `self.kept`: whether windows could be ranked beside the search, before the recording,
+        during it and after it.
         """
         events = {name: Event() for name in ("awaited", "ranked", "made")}
         seen: list[object] = []
@@ -199,10 +202,13 @@ class ScreenClockTests(TestCase):
             **_: object,
         ) -> Record:
             seen.append("timed")
+            self.kept = [screening.kept()]
             recording(events["made"].set)
             ends.append(screening.ready())
+            self.kept.append(screening.kept())
             events["ranked"].set()
             seen.append(events["made"].wait(30))
+            self.kept.append(screening.kept())
             raise JobError("invalid_coverage")
 
         with (
@@ -324,6 +330,7 @@ class ScreenClockTests(TestCase):
         order = {**screened("own", 40, seconds=304), "windowSeconds": 600}
         seen, end = self.searched_beside(order, "ranked")
         self.assertEqual(seen, ["timed", "started", True, True])
+        self.assertEqual(self.kept, [False, False, True])
         # The record has its 120 s beside the review. Delivery comes off the window, and one
         # clip: a wave that ends a pair before this end still leaves both their time.
         self.assertEqual(end, ORIGIN + 600 - 150 - 9)

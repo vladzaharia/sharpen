@@ -40,6 +40,14 @@ def similar(a: bytes, b: bytes) -> bool:
     return bool(diff.max() < 24 and diff.mean() < 2)
 
 
+def differs(begun: bytes, whole: bytes) -> bool:
+    """Marks that begin like this are never `similar` to `whole`, whatever follows them."""
+    if len(begun) > len(whole):
+        return True
+    pairs = zip(begun, whole[: len(begun)], strict=True)
+    return any(abs(a - b) >= 24 for a, b in pairs)
+
+
 def _duplicates(a: Proposal, b: Proposal, routing: dict[str, View] | None = None) -> bool:
     if routing and routing[a.token].repeats(routing[b.token]):
         return True
