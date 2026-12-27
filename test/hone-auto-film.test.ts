@@ -1,6 +1,14 @@
-import { runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { env as bindings, env } from "cloudflare:workers";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Core } from "../src/core/module";
 import { creditBalance } from "../src/credits/ledger";
 import type { Env } from "../src/env";
@@ -13,6 +21,7 @@ import {
 } from "../src/team/coaching/budget-pricing";
 import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
+import { nextSignIn } from "../src/team/coaching/sign-in-hold";
 import type { RunRequest } from "../src/team/coaching/video-api";
 import { filmView } from "../src/team/film";
 import { setTeamHone } from "../src/team/hone";
@@ -97,38 +106,37 @@ afterEach(() => {
   expect(outbound).not.toHaveBeenCalled();
 });
 // A home league game against a club on this server, ended 26 hours ago.
-beforeEach(() =>
-  run(({ sql }) => {
-    seedTeam(sql, "t");
-    seedTeam(sql, "u");
-    seedGame(sql, "t", "game", 1, {});
-    sql.exec("UPDATE teams SET jerseys=? WHERE id='t'", jerseys(ours));
-    sql.exec("UPDATE teams SET jerseys=? WHERE id='u'", jerseys(theirs));
-    sql.exec(
-      `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
+beforeEach(() => run(({ sql }) => seed(sql)));
+function seed(sql: SqlStorage) {
+  seedTeam(sql, "t");
+  seedTeam(sql, "u");
+  seedGame(sql, "t", "game", 1, {});
+  sql.exec("UPDATE teams SET jerseys=? WHERE id='t'", jerseys(ours));
+  sql.exec("UPDATE teams SET jerseys=? WHERE id='u'", jerseys(theirs));
+  sql.exec(
+    `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
       opponent='Team u',opponent_team_id='u',starts_at=?,ends_at=?`,
-      now - 26 * HOUR - GAME,
-      now - 26 * HOUR,
-    );
+    now - 26 * HOUR - GAME,
+    now - 26 * HOUR,
+  );
+  sql.exec(
+    "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('t',1,1,1)",
+  );
+  sql.exec(
+    "INSERT INTO profiles(discord_id,person_id) VALUES('account-a','t-a'),('account-b','t-b'),(?,'t-d')",
+    userId,
+  );
+  for (const [who, number] of [
+    ["a", "9"],
+    ["b", "31"],
+  ])
     sql.exec(
-      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('t',1,1,1)",
-    );
-    sql.exec(
-      "INSERT INTO profiles(discord_id,person_id) VALUES('account-a','t-a'),('account-b','t-b'),(?,'t-d')",
-      userId,
-    );
-    for (const [who, number] of [
-      ["a", "9"],
-      ["b", "31"],
-    ])
-      sql.exec(
-        `INSERT INTO league_roster(provider,league_ref,season_ref,league_team_ref,player_ref,roster_number,first_seen,last_seen)
+      `INSERT INTO league_roster(provider,league_ref,season_ref,league_team_ref,player_ref,roster_number,first_seen,last_seen)
         VALUES('p','l','s','mine-t',?,?,1,1)`,
-        `ref-t-${who}`,
-        number,
-      );
-  }),
-);
+      `ref-t-${who}`,
+      number,
+    );
+}
 
 it("orders one review with the registered sheet, both kits and the team's credits", () =>
   run((storage) => {
@@ -704,6 +712,7 @@ function served(storage: DurableObjectStorage, env = runtime, fail = false) {
     league: { guildId },
     env: {
       ...env,
+      HONE_COORDINATOR: (bindings as unknown as Env).HONE_COORDINATOR,
       HONE_RUNNERS: {
         getByName: () => ({
           start: async ({ id }: { id: string }) => {
@@ -1385,3 +1394,84 @@ it("orders a waiting game as soon as the pause is cleared by its sheet", () =>
     ]);
     expect(autoFilmWake(sql, now, undefined)).toEqual([now * 1000]);
   }));
+
+it("ends an order a refused sign-in stopped as if never made, and refuses one by hand in words", () =>
+  run((storage) => {
+    const { sql } = storage;
+    ended(sql, HOUR);
+    for (const error of ["sign_in_refused", "login_held"]) {
+      forget(sql);
+      const id = started(storage);
+      expect(failed(storage, id, error)).toEqual({ state: "cancelled" });
+      expect(spent(sql)).toBe(0);
+      expect(auto(sql)).toEqual([{ job: null, reason: null, attempts: 1 }]);
+    }
+    forget(sql);
+    const id = byHand(storage).dispatch?.id as string;
+    end(storage, id, { action: "begin" });
+    expect(failed(storage, id, "login_held")).toEqual({ state: "failed" });
+    expect(rows(sql, "SELECT error FROM hone_jobs")).toEqual([
+      { error: "LiveBarn is unavailable." },
+    ]);
+    expect(spent(sql)).toBe(0);
+  }));
+
+it("orders nothing for any server after a refusal, then each game once the next morning", async () => {
+  // 11 PM in Los Angeles: the games ended 26 hours before.
+  const night = now + 19 * HOUR;
+  const morning = nextSignIn(night * 1000) / 1000;
+  expect(morning).toBe(night + 7 * HOUR);
+  const elsewhere = () =>
+    (bindings as unknown as Env).WORKSHOPS.getByName("900000000000000002");
+  const other = <T>(fn: (storage: DurableObjectStorage) => T) =>
+    runInDurableObject(elsewhere(), (_, { storage }) => fn(storage));
+  const coordinator = () =>
+    (bindings as unknown as Env).HONE_COORDINATOR.getByName("installation");
+  await run(({ sql }) => {
+    ended(sql, 7 * HOUR);
+    another(sql, "second", 2, 10);
+  });
+  await other(({ sql }) => {
+    seed(sql);
+    ended(sql, 7 * HOUR);
+  });
+  const signIns: string[] = [];
+  const pass = (on: typeof run, at: number) =>
+    on(async (storage) => {
+      const { core, started } = served(storage);
+      await runAutoFilm(core, at);
+      for (const id of started) end(storage, id, { action: "begin" });
+      signIns.push(...started);
+      return started;
+    });
+  expectLogs("livebarn_sign_in_refused");
+  vi.setSystemTime(night * 1000);
+  try {
+    const [first] = await pass(run, night);
+    await coordinator().refuseSignIn();
+    await run((storage) => {
+      failed(storage, first as string, "sign_in_refused", idle, night);
+    });
+    // A second report the same day is not logged again.
+    await coordinator().refuseSignIn();
+    for (const minutes of [10, 20, 300]) {
+      vi.setSystemTime((night + minutes * MINUTE) * 1000);
+      await pass(run, night + minutes * MINUTE);
+      await pass(other as typeof run, night + minutes * MINUTE);
+    }
+    await evictDurableObject(coordinator());
+    vi.setSystemTime((morning - 1) * 1000);
+    await pass(run, morning - 1);
+    await pass(other as typeof run, morning - 1);
+    expect(signIns).toEqual([first]);
+    expect(await run(({ sql }) => spent(sql))).toBe(0);
+    vi.setSystemTime(morning * 1000);
+    for (let n = 0; n < 4; n++) {
+      await pass(run, morning + n);
+      await pass(other as typeof run, morning + n);
+    }
+    expect(signIns).toHaveLength(4);
+  } finally {
+    vi.useRealTimers();
+  }
+});

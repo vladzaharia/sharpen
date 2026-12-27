@@ -27,6 +27,10 @@ ErrorCode = Literal[
     "location_not_found",
     "unsupported",
     "unauthorized",
+    # LiveBarn itself said wrong login or blocked: nobody signs in again today.
+    "sign_in_refused",
+    # The password went out and nothing said yes or no. Only a few of these a day.
+    "sign_in_unanswered",
     "restricted",
     "allowance_unknown",
     "insufficient_allowance",
@@ -44,7 +48,7 @@ ErrorCode = Literal[
 
 
 # Where LiveBarn stopped letting us in. For the container log, beside the code.
-Step = Literal["sign_in_page", "password", "token", "account"]
+Step = Literal["sign_in_page", "password", "unanswered", "token", "account"]
 
 
 class LiveBarnError(Exception):

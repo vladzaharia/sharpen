@@ -32,6 +32,13 @@ const returning = (request) =>
   request.frame() === request.frame().page().mainFrame() &&
   new URL(request.url()).origin === back;
 
+/** LiveBarn's login saying wrong login or blocked: its answer to the form itself.
+ * A server error, a bot check's status or a page that is missing says neither. */
+const turnedDown = (answer) =>
+  new URL(answer.url()).origin === login &&
+  answer.request().method() === "POST" &&
+  [400, 401, 403, 429].includes(answer.status());
+
 /** The one-use code, only from the web app's exact return address. */
 function codeFrom(request) {
   const url = new URL(request.url());
@@ -95,7 +102,7 @@ export async function signIn(email, password, cookies, browserType) {
     }
     if (!(await ours())) throw new Error("account");
     await field.fill(password);
-    step = "password";
+    step = "unanswered";
     const [request] = await Promise.all([
       Promise.race([
         page.waitForEvent("request", returning),
@@ -105,7 +112,10 @@ export async function signIn(email, password, cookies, browserType) {
             (answer) =>
               answer.status() >= 400 && answer.request().isNavigationRequest(),
           )
-          .then(() => Promise.reject(new Error("refused"))),
+          .then((answer) => {
+            if (turnedDown(answer)) step = "password";
+            throw new Error(step);
+          }),
       ]),
       page
         .locator('button[type="submit"]:visible')

@@ -5,6 +5,7 @@ import { admitGame, FILM_DELAY, FILM_KEPT, FILM_RETRY } from "./admission";
 import { rinkFilmMinutes } from "./budget-pricing";
 import { askAgain, recordedBy, unbought } from "./film-standing";
 import { lifecycle, runner } from "./jobs";
+import { maySignIn } from "./sign-in-hold";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -87,6 +88,12 @@ export async function runAutoFilm(core: Core, now: number) {
         storage,
       ),
     );
+  // While sign-in is held nothing is ordered: no credits and no tries are used.
+  if (
+    open(storage.sql, now).some((g) => g.due <= now) &&
+    !(await maySignIn(env))
+  )
+    return;
   // Nothing is awaited from this check to the order, so two passes cannot both order.
   if (
     storage.sql

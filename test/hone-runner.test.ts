@@ -87,7 +87,7 @@ import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -8546,5 +8546,102 @@ describe("Open ice runner", () => {
       clips: 1,
       openaiMicros: report.openaiMicros,
     });
+  });
+});
+
+describe("a refused LiveBarn sign-in", () => {
+  const coordinator = () =>
+    (env as Env).HONE_COORDINATOR.getByName("installation");
+  const clear = () =>
+    runInDurableObject(coordinator(), (_, { storage }) => {
+      storage.kv.delete("sign-in-held");
+      storage.kv.delete("sign-in-unanswered");
+      storage.kv.delete("leases");
+    });
+  beforeEach(clear);
+  afterEach(clear);
+
+  async function refusedBy(error: string) {
+    const h = await setup();
+    await h.start();
+    await h.step();
+    await h.step();
+    expect(h.posts()).toHaveLength(1);
+    h.host.status = { ...failedReview(), error, downloads: 0, openaiMicros: 0 };
+    await h.step();
+    return h;
+  }
+
+  it("starts no other recording that day, uncharged, while an upload goes through", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const first = await refusedBy("sign_in_refused");
+    expect(await first.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    expect(await coordinator().maySignIn()).toBe(false);
+
+    const next = await setup();
+    await next.start();
+    await next.step();
+    expect(next.container.start).not.toHaveBeenCalled();
+    expect(await next.job()).toMatchObject({
+      state: "failed",
+      heldMicros: 0,
+      error: "LiveBarn is unavailable.",
+    });
+    expect((await balance()).spentMicros).toBe(0);
+
+    const req = { ...request(), recording: undefined };
+    await upload(req, "rink");
+    const own = await setup(req);
+    await own.start();
+    await own.step();
+    expect(own.container.start).toHaveBeenCalledOnce();
+  });
+
+  it("takes an older container's word as before and holds nothing", async () => {
+    const h = await refusedBy("unauthorized");
+    expect(await h.job()).toMatchObject({
+      state: "failed",
+      error: "Recording access failed.",
+    });
+    expect(await coordinator().maySignIn()).toBe(true);
+  });
+
+  it("allows a few unanswered passwords a day, and then none", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const h = await refusedBy("sign_in_unanswered");
+    expect(await h.job()).toMatchObject({
+      state: "failed",
+      heldMicros: 0,
+      error: "LiveBarn is unavailable.",
+    });
+    // The same job heard again is not a second password.
+    await coordinator().unansweredSignIn("again");
+    await coordinator().unansweredSignIn("again");
+    expect(await coordinator().maySignIn()).toBe(true);
+    await coordinator().unansweredSignIn("third");
+    expect(await coordinator().maySignIn()).toBe(false);
+  });
+
+  it("counts unanswered passwords anew each day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-01T20:00:00Z"));
+      await coordinator().unansweredSignIn("one");
+      await coordinator().unansweredSignIn("two");
+      vi.setSystemTime(new Date("2026-12-02T20:00:00Z"));
+      await coordinator().unansweredSignIn("three");
+      expect(await coordinator().maySignIn()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is over once a container has signed in", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    await coordinator().refuseSignIn();
+    const token = "job";
+    await coordinator().enter(token, true, Date.now() + 60_000);
+    await coordinator().authorize(token, ["a".repeat(64)]);
+    expect(await coordinator().maySignIn()).toBe(true);
   });
 });
