@@ -14,10 +14,10 @@ The settings below were chosen on drawn skaters with known truth, never on film.
 from __future__ import annotations
 
 import math
-import random
+import sys
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from itertools import accumulate, groupby, pairwise, product
 from typing import NamedTuple
@@ -58,7 +58,12 @@ _KEEP, _TRADE, _OTHER, _VEER = 2.2, 2.7, 4.5, 2.0
 # Leaving in open ice; stepping on there or at a door, a square foot and second.
 _LOST, _GUESS, _DOOR = 0.01, 1e-6, 3e-4
 _MOST, _WIDE = 12, 14.0  # Ways kept for an end, and how much worse than the best.
-_SWEEPS, _LOOKS, _ROUNDS = 60, 60, 3
+_SWEEPS, _LOOKS, _BURN, _ROUNDS = 30, 20, 6, 3
+# Searches with links and dice of their own. What each finds of who is elsewhere is
+# averaged for all of them.
+_RUNS = 4
+# Links asked for one film, twice those of 75 minutes. Counted, so all machines cut alike.
+_LIMIT = 150_000_000
 _ALONE, _APART = 0.6, 100.0  # How much a number seen elsewhere at that moment counts.
 _BARE = 0.01  # A player whose side nobody could tell for long.
 _STRANGER, _ODD = (
@@ -519,6 +524,22 @@ def _pieces(walks: list[Walk], meetings: Iterable[Meeting], film: Film) -> list[
 type _Plan = tuple[float, float, float, tuple[int, int] | None]
 
 
+def _mix(v: NDArray[np.uint64]) -> NDArray[np.uint64]:
+    """Whole numbers scattered evenly (splitmix64): the same dice on every machine."""
+    v = v + np.uint64(0x9E3779B97F4A7C15)
+    v = (v ^ (v >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+    v = (v ^ (v >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+    return v ^ (v >> np.uint64(31))
+
+
+def _top(group: list[int], k: int) -> int:
+    """The one that stands for all of k's group."""
+    while group[k] != k:
+        group[k] = group[group[k]]
+        k = group[k]
+    return k
+
+
 class _Net:
     """Every way the pieces may follow each other, each with its cost.
 
@@ -526,6 +547,8 @@ class _Net:
     begins and ends, and of one person having the sides and numbers read in it.
     The cheapest chains are looked for by changing one link at a time; then the
     same changes, made as often as they are likely, tell how sure each piece is.
+    One such search stays near the answer it fell into and is sure of it, so there
+    are several, and how sure a piece is comes from all of them together.
     """
 
     def __init__(
@@ -538,8 +561,6 @@ class _Net:
         seed: int,
     ) -> None:
         self.pieces, self.row, self.size = pieces, row, len(pieces)
-        self.random = random.Random(seed)
-        self.dice = np.random.default_rng(seed)
         size = self.size
         sides = [_of_side(w, row) for w in walks]
         if all(w.side is None for w in walks):  # Nobody told us any, so it means nothing.
@@ -570,7 +591,12 @@ class _Net:
         self.known: dict[tuple[int, int, int], tuple[object, object, float, _Plan | None]] = {}
         self.links = [(i, j) for i in range(size) for j in self.cost[i]]
         self.last = np.zeros(len(self.links))
-        self.turn = 0
+        self.turn, self.hurried = 0, False
+        # Each link has dice of its own, so a change in one place moves no throw in another.
+        own = np.array([(walks[p.walk].id, p.on) for p in pieces], np.uint64).reshape(size, 2)
+        one = _mix(_mix(own[:, 0]) + own[:, 1])
+        ends = np.array(self.links, np.int64).reshape(-1, 2)
+        self.dice = _mix(_mix(one[ends[:, 0]] + np.uint64(seed)) + one[ends[:, 1]])
         for i, p in enumerate(pieces):  # To begin with, every path as it stands.
             for j in sorted(self.cost[i]):
                 if pieces[j].walk == p.walk and self.next[i] < 0 and self.back[j] < 0:
@@ -705,15 +731,15 @@ class _Net:
             if self.back[k] < 0:
                 self._renew(k)
 
-    def _move(self, i: int, j: int, heat: float) -> float:
+    def _move(self, i: int, j: int, heat: float, choice: float, luck: float) -> float:
         """Tie the end i to the start j, or let them go. Whoever they leave may take each other."""
         after, before = self.next, self.back
         if after[i] == j:
             way = 0
-        elif after[i] < 0 or before[j] < 0 or self.random.random() < 0.08:
+        elif after[i] < 0 or before[j] < 0 or choice < 0.08:
             way = 1
         else:  # Trade, or trade and trade back at their next meeting.
-            way = 2 if self.random.random() < 0.6 else 3
+            way = 2 if choice < 0.632 else 3
         known = self.known.get((i, j, way))
         if known and known[0] is self.mark[i] and known[1] is self.mark[j]:
             more, plan = known[2], known[3]
@@ -722,7 +748,7 @@ class _Net:
             self.known[i, j, way] = (self.mark[i], self.mark[j], more, plan)
         if plan is None:
             return 99.0
-        if more > 0 and self.random.random() >= math.exp(-more / heat):
+        if more > 0 and luck >= math.exp(-more / heat):
             return more
         a, b = after[i], before[j]
         first, second, third, again = plan
@@ -799,34 +825,32 @@ class _Net:
         k = np.arange(len(self.links))
         if self.turn % 6 != 1:
             k = np.flatnonzero(self.last < 7 * heat + 2)
-        for q in k[np.argsort(k + self.dice.random(len(k)) * 200)].tolist():
+        order, choice, luck = (
+            (_mix(self.dice[k] + np.uint64(3 * self.turn + n)) >> np.uint64(11)) * 2.0**-53
+            for n in range(3)
+        )
+        first = np.argsort(k + order * 200, kind="stable")
+        some = zip(*(v[first].tolist() for v in (k, choice, luck)), strict=True)
+        for q, way, fate in some:
             i, j = self.links[q]
-            self.last[q] = self._move(i, j, heat)
+            self.last[q] = self._move(i, j, heat, way, fate)
 
     def _cool(self, sweeps: int, hot: float) -> None:
         for s in range(sweeps):
             self._sweep(max(0.15, hot * (1 - s / (0.85 * sweeps))))
 
-    def _look(self, looks: int, anchor: NDArray[np.int64] | None = None) -> tuple[Floats, Floats]:
-        """How often each piece is each person, and in one chain with its anchor."""
-        who, same, times = np.zeros_like(self.evidence), np.zeros(self.size), 0
-        now, held = np.array(self.back), np.zeros(self.size)
-        for s in range(looks + 10):
+    def _look(self, looks: int, burn: int) -> tuple[Floats, list[NDArray[np.int64]]]:
+        """How often each piece is each person, and the links at every look."""
+        who, backs = np.zeros_like(self.evidence), []
+        for s in range(looks + burn):
             self._sweep(1.0)
-            if s < 10 or s % 2:
+            if s < burn or (s - burn) % 2:
                 continue
             full = self.head + self.tail - self.evidence + self.row.prior
             q = np.exp(full - full.max(1, keepdims=True))
             who += q / q.sum(1, keepdims=True)
-            times += 1
-            held += np.array(self.back) == now
-            if anchor is not None:
-                first = np.empty(self.size, np.int64)
-                for k in range(self.size):  # Links only go forward in time.
-                    first[k] = k if self.back[k] < 0 else first[self.back[k]]
-                same += first == first[anchor]
-        self.held = held / times  # How often each piece had the one before it that it has now.
-        return who / times, same / times
+            backs.append(np.array(self.back))
+        return who / len(backs), backs
 
     def _apart(self) -> list[list[tuple[int, float]]]:
         """For each piece the others on the ice at the same time, and how much of two seconds."""
@@ -842,32 +866,94 @@ class _Net:
             live.append(k)
         return out
 
+    def _costs(self) -> tuple[list[int], list[float]]:
+        """For each piece the first one of its chain, and what the chains cost that begin here."""
+        first, cost = list(range(self.size)), [0.0] * self.size
+        for k in range(self.size):  # Links only go forward in time.
+            i, j = self.back[k], self.next[k]
+            first[k] = k if i < 0 else first[i]
+            cost[first[k]] += self.begin[k] + self.value[k] if i < 0 else self.cost[i][k]
+            cost[first[k]] += self.end[k] if j < 0 else 0.0
+        return first, cost
+
+    def _best(self, found: list[tuple[list[int], list[int]]]) -> None:
+        """Of several answers the cheaper one, place by place.
+
+        Chains that share pieces are compared together: what one group costs says
+        nothing of another. Of two that cost the same the earlier answer stays."""
+        self.next, self.back = map(list, found[0])
+        self._refresh()
+        for after, before in found[1:]:
+            mine, (one, was) = (self.next, self.back), self._costs()
+            self.next, self.back = list(after), list(before)
+            self._refresh()
+            two, now = self._costs()
+            group = list(range(2 * self.size))  # The chains of the one, then of the other.
+
+            for a, b in zip(one, two, strict=True):
+                group[_top(group, a)] = _top(group, b + self.size)
+            more: dict[int, float] = defaultdict(float)
+            for k in range(self.size):
+                more[_top(group, k)] -= was[k]
+                more[_top(group, k + self.size)] += now[k]
+            for k in range(self.size):
+                if more[_top(group, one[k])] >= -1e-6:
+                    self.next[k], self.back[k] = mine[0][k], mine[1][k]
+            self._refresh()
+
     def solve(self) -> tuple[list[list[int]], Floats, Floats]:
         """The chains, how sure each piece is of each name, and of its own chain."""
         if not self.size:
             return [], self.raw, np.zeros(0)
         apart = self._apart()
         real = np.array([n is not None for _, n in self.row.ids])
-        self._cool(_SWEEPS, 2.5)
+        sweeps = _SWEEPS + _SWEEPS // 2 + _ROUNDS * (_LOOKS // 3) + _LOOKS + (_ROUNDS + 1) * _BURN
+        pace = min(1.0, _LIMIT / max(1, _RUNS * sweeps * len(self.links)))
+        self.hurried = pace < 1  # Then the chains stand, and none of their numbers is sure.
+        cool, last, short, long, burn = (
+            max(1, int(n * pace)) for n in (_SWEEPS, _SWEEPS // 2, _LOOKS // 3, _LOOKS, _BURN)
+        )
+        runs = [(self.next, self.back, self.last)] * _RUNS
+
+        def each[T](work: Callable[[], T]) -> list[T]:
+            """The same work in every search, each from where it stood and with other dice."""
+            out = []
+            for n, (after, before, asked) in enumerate(runs):
+                self.next, self.back, self.last = list(after), list(before), asked.copy()
+                self._refresh()
+                out.append(work())
+                runs[n] = self.next, self.back, self.last
+            return out
+
+        each(lambda: self._cool(cool, 2.5))
         for _ in range(_ROUNDS):
             # Nobody is in two places: a number seen elsewhere then is less likely here.
-            who, _ = self._look(_LOOKS // 3)
+            who = np.mean([w for w, _ in each(lambda: self._look(short, burn))], 0)
             less = np.zeros_like(self.raw)
             for k, others in enumerate(apart):
                 if others:
                     part = np.array([both for _, both in others])[:, None]
                     most = (who[[q for q, _ in others]] * part).max(0)
-                    long = min(1.0, len(self.pieces[k].x) / _APART)
-                    less[k] = np.log(np.maximum(0.03, 1 - most)) * real * long * _ALONE
+                    much = min(1.0, len(self.pieces[k].x) / _APART) * _ALONE
+                    less[k] = np.log(np.maximum(0.03, 1 - most)) * real * much
             self.evidence = self.raw + less
-            self._refresh()
-        self._cool(_SWEEPS // 2, 1.5)
+        each(lambda: self._cool(last, 1.5))
+        self._best([(a, b) for a, b, _ in runs])
         chains = self.chains()
+        now = np.array(self.back)
+        looks = each(lambda: self._look(long, burn))
+        backs = [b for _, some in looks for b in some]
+        self.held = np.mean([b == now for b in backs], 0)
         anchor = np.empty(self.size, np.int64)
         for chain in chains:
             anchor[chain] = max(chain, key=lambda k: len(self.pieces[k].x))
-        who, same = self._look(_LOOKS, anchor)
-        return chains, who, same
+        same = np.zeros(self.size)
+        for back in backs:
+            first = np.arange(self.size)
+            for k in np.flatnonzero(back >= 0).tolist():  # Links only go forward in time.
+                first[k] = first[back[k]]
+            same += first == first[anchor]
+        return chains, np.mean([w for w, _ in looks], 0), same / len(backs)
 
 
 # ---- From chains to shifts -----------------------------------------------------
@@ -1293,6 +1379,8 @@ def solve(
     pieces = _pieces(walks, [*meetings, *unseen], film)
     net = _Net(walks, pieces, row, doors, film, seed)
     chains, who, same = net.solve()
+    if net.hurried:
+        print("record_shifts_hurried", file=sys.stderr)
     chains = [part for c in chains for part in _whole(c, pieces, length, width)]
     ends = {c[0] for c in chains}, {c[-1] for c in chains}
     chains = [part for c in chains for part in net.parted(c)]
@@ -1327,6 +1415,8 @@ def solve(
         if number is not None:
             busy[number].append((side, min(one.way), max(one.way)))
             one.doubt()
+            if net.hurried:
+                one.shaky |= set(one.way)
         out.append(one)
     _doubt(of, pieces, changes)
     _crowded(out, end)
