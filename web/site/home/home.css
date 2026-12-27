@@ -5491,9 +5491,13 @@ html:has(.site) {
   .run__row .half {
     align-content: center;
   }
-  /* What is short lets its picture stand on the lower edge. */
+  /* What is short shares its room out above and below the picture. */
   .run__row > :is(.locker, .h-where, .h-lines) {
-    align-content: space-between;
+    grid-template-rows: auto 1fr;
+    align-content: stretch;
+  }
+  .run__row :is(.locker__plan, .h-where__ice, .h-lines__ice) {
+    align-self: center;
   }
   .run__row > .h-ring {
     grid-template-rows: 1fr auto;
