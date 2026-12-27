@@ -252,7 +252,7 @@ function fields(session: Session, zone: string) {
   };
 }
 
-const NO_CHANNEL = "Choose a Discord channel.";
+export const NO_CHANNEL = "Choose a Discord channel.";
 
 export function EditPane({
   data,

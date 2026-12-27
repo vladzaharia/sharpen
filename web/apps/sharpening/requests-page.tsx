@@ -341,17 +341,17 @@ function List({
   );
 }
 
-/** The number the player wears, beside their name, or their initials. */
+/** The number the player wears, beside their name. Without one there is no plate: an empty one
+ * reads as a box to tick. */
 function Worn({ request }: { request: HollowRequest }) {
+  if (!request.number) return null;
   return (
     <Plate
       number={request.number}
       name={request.name}
       letter={request.letter}
       size={28}
-      label={
-        request.number ? wornWords(request.number, request.letter) : undefined
-      }
+      label={wornWords(request.number, request.letter)}
     />
   );
 }
