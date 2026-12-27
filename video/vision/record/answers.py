@@ -145,6 +145,25 @@ class _Game:
             return None
         return first, last
 
+    def brings(self, side: str, t: int) -> tuple[int, int] | None:
+        """As `carries`, for a puck the side puts in and nobody has soon after: from the last
+        moment to t at which it clearly has it, past the middle, to two seconds after t. In
+        play and seen all the while, and nobody else within reach of it."""
+        first = next((u for u in range(t, t - _WAIT - 1, -1) if u in self.clear), None)
+        if first is None or self.touched(side, first, t + _WAIT):
+            return None
+        if self.up(side, t) * (self.puck[first][0] - self.length / 2) < 0:
+            return None
+        for u in range(first, t + _WAIT + 1):
+            if u not in self.puck or u not in self.left:
+                return None
+            for p, v in self.pos.get(u, {}).items():
+                if self.side(p) != side and _far(v, self.puck[u]) < _NEAR:
+                    r = self.paths.get(p)
+                    if not r or counts_as(r[1], r[2]) != "official":
+                        return None
+        return first, t + _WAIT
+
     def touched(self, side: str, first: int, last: int) -> bool:
         """Did anybody but a skater of this side have the puck, or perhaps have it?"""
         return any(
@@ -198,7 +217,8 @@ _Found = tuple[int, int, int | None, int, dict[str, int]]
 
 
 def _entries(game: _Game, shifts: _Shifts) -> Iterator[_Found]:
-    """On time: behind the blue line as the puck crosses it into the attacked end.
+    """On time: behind the blue line as the puck crosses it into the attacked end, brought in
+    by his side: it has it before and after, or puts it in and nobody else is at it soon.
 
     Early is only who is still inside when his side has the puck there: whoever goes back
     out before that was let off, and a puck the other side gets was no entry."""
@@ -208,7 +228,8 @@ def _entries(game: _Game, shifts: _Shifts) -> Iterator[_Found]:
         for side in "ab":
             up, line = game.up(side, t), game.line(side, t)
             sure = game.over(t, up, line)
-            had = game.carries(side, t) if sure else None
+            kept = game.carries(side, t) if sure else None
+            had = kept or (game.brings(side, t) if sure else None)
             if had is None:
                 continue
             for path, now in game.ice(t, side).items():
@@ -218,8 +239,8 @@ def _entries(game: _Game, shifts: _Shifts) -> Iterator[_Found]:
                 over = [up * (v[0] - line) for v in moments if v]
                 clear = now[2] and all(v[3] <= _OFF for v in moments if v)
                 clear = clear and shifts.on(path, t - 5, max(t + 2, had[1]))
-                still = game.pos[had[1]].get(path)
-                early = still and still[3] <= _OFF and up * (still[0] - line) >= _LINE
+                still = game.pos.get(had[1], {}).get(path)
+                early = kept and still and still[3] <= _OFF and up * (still[0] - line) >= _LINE
                 # The man with the puck may skate backwards over the line ahead of it.
                 early = early and _far(now, game.puck[t]) >= 8
                 if clear and early and min(over) >= _LINE:
@@ -265,8 +286,10 @@ def _recoveries(game: _Game, shifts: _Shifts) -> Iterator[_Found]:
                 ]
                 if not late:
                     continue
-                seen.add((path, t // 40))
-                yield _back(game, shifts, t, path, late, sure)
+                found = _back(game, shifts, t, path, late, sure)
+                if found[2] is not None:
+                    seen.add((path, t // 40))
+                yield found
 
 
 def _back(
