@@ -43,7 +43,7 @@ const take = async (
     container(from),
     prefix,
     head,
-    new Set(shut),
+    (path) => shut.includes(path),
     0,
     never,
   );
@@ -144,7 +144,7 @@ describe("the bodies of a game in the store", () => {
       await bucket().put(recordKey(prefix, "body", body.make, n, 90), filled);
     const fetch = container({ "80": empty, "81": empty });
     await expect(
-      transferBody(bucket(), fetch, prefix, many, new Set(), 80, never),
+      transferBody(bucket(), fetch, prefix, many, () => false, 80, never),
     ).resolves.toBe("refused");
     expect(fetch).toHaveBeenCalledTimes(2);
   });

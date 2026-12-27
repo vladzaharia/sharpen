@@ -2,10 +2,11 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
-import { initBudget } from "./coaching/budget";
+import { initBodyBudget, initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
+import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
 import { initNumbers } from "./coaching/record/numbers";
 import {
   chartNumber,
@@ -2515,6 +2516,15 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     run(sql) {
       marksOfGames(sql);
       initNumbers(sql);
+    },
+  },
+  {
+    // Whether a film's bodies are made, and who said yes to theirs.
+    name: "team-0106-hone-bodies",
+    run(sql) {
+      initBodyBudget(sql);
+      initBodies(sql);
+      awaitOldBodies(sql);
     },
   },
 ];

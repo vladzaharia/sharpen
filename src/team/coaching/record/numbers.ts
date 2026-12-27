@@ -73,6 +73,41 @@ export function initNumbers(sql: Sql) {
   END`);
 }
 
+type BodyRow = {
+  state: string;
+  tries: number;
+  next_at: number;
+  cut: string;
+  run: string | null;
+};
+/** Taken before the film's row is written again: what is under way goes on, and finds the change by itself. */
+const bodyRow = (sql: Sql, team: string, film: string) =>
+  sql
+    .exec<BodyRow>(
+      "SELECT state,tries,next_at,cut,run FROM hone_bodies WHERE team_id=? AND film=?",
+      team,
+      film,
+    )
+    .toArray()[0];
+
+/** A record that was written again has lost its bodies, so they begin anew. No earlier than an hour from now. */
+function awaitBodies(sql: Sql, team: string, film: string, before?: BodyRow) {
+  const kept =
+    before?.state === "waiting" || before?.state === "running"
+      ? before
+      : undefined;
+  sql.exec(
+    "INSERT INTO hone_bodies(team_id,film,state,tries,next_at,cut,run) VALUES(?,?,?,?,?,?,?)",
+    team,
+    film,
+    kept?.state ?? "waiting",
+    kept?.tries ?? 0,
+    kept?.next_at ?? Math.floor(Date.now() / 1000) + 3600,
+    before?.cut ?? "[]",
+    kept?.run ?? null,
+  );
+}
+
 /** The key of a film in every table here: its folder, never its date. */
 // Not `= filmFolder`: forgotten.ts and this module import each other.
 export const filmOf = (prefix: string) => filmFolder(prefix);
@@ -271,6 +306,7 @@ export function writeNumbers(
     parts,
     hiddenIn(sql, team, film, true),
   );
+  const bodies = bodyRow(sql, team, film);
   sql.exec(
     "DELETE FROM hone_path_films WHERE team_id=? AND film=?",
     team,
@@ -285,6 +321,7 @@ export function writeNumbers(
     JSON.stringify(parts),
   );
   insert(sql, team, film, kept);
+  if (record) awaitBodies(sql, team, film, bodies);
   return true;
 }
 
@@ -301,6 +338,25 @@ export function numbersForMaking(
   return (
     found && close(found.rows, found.parts, hiddenIn(sql, team, film, true))
   );
+}
+
+/** The paths with a number that stay open when these sweaters are closed as well, one by one over their whole length. */
+export function openPaths(
+  sql: Sql,
+  team: string,
+  film: string,
+  marks: (rows: readonly NumberRow[]) => Mark[],
+): number[] {
+  const found = stored(sql, team, film);
+  if (!found) return [];
+  const rows = close(found.rows, found.parts, hiddenIn(sql, team, film, true));
+  return [
+    ...new Set(
+      close(rows, found.parts, marks(rows))
+        .filter((row) => row[1] !== null)
+        .map((row) => row[0]),
+    ),
+  ];
 }
 
 /**

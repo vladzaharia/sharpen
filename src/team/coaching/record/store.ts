@@ -481,7 +481,7 @@ export function withBody(head: Head, body: Made): Head | undefined {
 
 /**
  * One step of a game's bodies, from file `at`, each checked against the places it stands on. A number: where to go on.
- * "refused": out of form, or somebody in `shut` is in it. What was stored stays, named by nothing, until `tidyBodies`.
+ * "refused": out of form, or a path in `shut` is in it. What was stored stays, named by nothing, until `tidyBodies`.
  * It throws when the container or the bucket did not answer: the same step may be tried again, with the same files.
  */
 export async function transferBody(
@@ -490,7 +490,7 @@ export async function transferBody(
   prefix: string,
   /** With the bodies in it, as `withBody` gives it. */
   head: Head,
-  shut: ReadonlySet<number>,
+  shut: (path: number) => boolean,
   at: number,
   limit: AbortSignal,
 ): Promise<number | "done" | "refused"> {
@@ -529,7 +529,7 @@ export async function transferBody(
     const ground = await read("places", f.n, places);
     try {
       const value = await unpackPart("body", data, head);
-      if ((value as BodyFile).rows.some((row) => shut.has(row.id)))
+      if ((value as BodyFile).rows.some((row) => shut(row.id)))
         return "refused";
       const parts: Loaded = {
         paths: { 0: ways },

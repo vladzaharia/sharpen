@@ -9,6 +9,7 @@ import {
   debitStaging,
   getBudget,
   holdBudget,
+  initBodyBudget,
   initBudget,
   quoteBudget,
   recordBudgetUsage,
@@ -26,6 +27,7 @@ const run = <T>(fn: (sql: SqlStorage) => T, name?: string) =>
   runInDurableObject(workshop(name), (_, state) =>
     state.storage.transactionSync(() => {
       initBudget(state.storage.sql);
+      initBodyBudget(state.storage.sql);
       return fn(state.storage.sql);
     }),
   );
@@ -350,6 +352,7 @@ describe("Workshop budget ledger", () => {
     await runInDurableObject(workshop(), (_, state) => {
       const { sql } = state.storage;
       initBudget(sql);
+      initBodyBudget(sql);
       expect(() =>
         state.storage.transactionSync(() => {
           holdBudget(sql, job, now, true);

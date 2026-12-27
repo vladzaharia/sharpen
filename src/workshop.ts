@@ -577,6 +577,13 @@ import {
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
+import {
+  asksNobody,
+  type BodyTicket,
+  type BodyUpdate,
+  bodiesWake,
+  commitBodies,
+} from "./team/coaching/record/bodies";
 import { filmFigures } from "./team/coaching/record/figures";
 import { recordGrant } from "./team/coaching/record/grant";
 import {
@@ -3708,7 +3715,8 @@ export class Workshop extends DurableObject<Env> {
     );
     if (
       (result.state === "complete" &&
-        studyAlarm(this.ctx.storage.sql) !== undefined) ||
+        (studyAlarm(this.ctx.storage.sql) !== undefined ||
+          bodiesWake(this.ctx.storage.sql).length)) ||
       ((result.state === "complete" ||
         result.state === "failed" ||
         result.state === "uncertain" ||
@@ -3717,6 +3725,21 @@ export class Workshop extends DurableObject<Env> {
     )
       await this.schedule();
     return result;
+  }
+  /** Only the runner that makes a film's bodies asks. A server that is gone takes its last word all the same. */
+  async honeBodies(ticket: BodyTicket, update: BodyUpdate): Promise<boolean> {
+    if (this.review || ticket.guildId !== this.serverIdOrNull())
+      return update.action === "end";
+    const held = commitBodies(
+      this.ctx.storage,
+      !asksNobody(this.env, ticket.guildId, ticket.teamId),
+      !this.teamOff() && !this.suspended(),
+      ticket,
+      update,
+      Math.floor(Date.now() / 1000),
+    );
+    if (update.action !== "check") await this.schedule();
+    return held;
   }
   /** `/api/team/me`: only the caller's own teams, games and answers. */
   async teamMe(actor: Actor) {
