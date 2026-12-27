@@ -3810,8 +3810,10 @@ html:has(.site) {
 }
 .h-rink__sheet {
   position: relative;
-  width: max(108%, 860px);
-  margin-left: -4%;
+  width: 860px;
+  margin-inline: 10px;
+  /* A phone sees the end where the play stops. */
+  translate: calc(100cqi - 100% - 20px);
 }
 .h-rink__sheet > s-ice {
   --s-boards: #7c8a93;
@@ -3834,17 +3836,37 @@ html:has(.site) {
   background: #000;
   outline: 2px solid #f8fbfc;
 }
+/* The light behind the net, on once the puck is in. */
+.h-rink__lamp {
+  position: absolute;
+  left: 97.9%;
+  top: 50%;
+  width: 2.2%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: #c3ced4;
+}
+[data-goal] > .h-rink__sheet > .h-rink__lamp {
+  background: #e3202f;
+  outline: 3px solid #e3202f;
+  outline-offset: 3px;
+}
 .faceoff {
   padding: 0;
 }
+/* The ice leans with its band, so it reaches both edges of it. */
 .faceoff .h-rink {
-  padding-top: calc(var(--rise) * 0.55);
+  margin-top: var(--rise);
+  padding-block: 14px;
+  transform: skewY(var(--cut));
+  transform-origin: 0 0;
 }
 .faceoff__say {
   position: relative;
   display: grid;
   gap: 12px;
-  margin-top: calc(var(--rise) * -0.2);
+  margin-top: calc(var(--rise) * -1);
   padding: calc(var(--rise) + 14px) var(--side) calc(var(--rise) + 26px);
   background: #12355f;
   color: #fff;
@@ -3858,33 +3880,94 @@ html:has(.site) {
 }
 .zam {
   --rise: calc(100cqi * var(--tan));
-  --h: 88px;
-  --ride: 70px;
+  --ride: 196px;
+  /* What the machine stands on, and the row of its buttons. */
+  --floor: calc(var(--row) + 14px);
+  --h: calc(var(--ride) * 0.68 + 18px + var(--floor));
   position: relative;
   z-index: 1;
   height: calc(var(--rise) + var(--h));
-  margin-top: calc(var(--rise) * -1);
+  margin-top: calc(var(--gap) - var(--rise));
   clip-path: polygon(0 var(--rise), 100% 0, 100% var(--h), 0 100%);
-  background: #aebfc9;
+}
+.zam__ice {
+  position: absolute;
+  inset: var(--rise) 0 0;
+  background: #dbe7ed;
+  transform: skewY(var(--cut));
+  transform-origin: 0 0;
+}
+.zam__boards {
+  position: absolute;
+  inset: 0 0 calc(var(--floor) + 10px);
+  background: #f8fbfc;
+  border-bottom: 12px solid #ffc94a;
 }
 .zam__wet {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: auto auto 0 0;
+  height: calc(var(--floor) + 10px);
   /* The new ice begins behind the machine. */
-  width: calc(var(--go) * 116% - 8% - var(--ride) * 0.42);
-  background: #f3f9fc;
+  width: calc(
+    var(--side) +
+    var(--go) *
+    (100cqi - var(--ride) - 2 * var(--side)) +
+    var(--ride) *
+    0.08
+  );
+  background: #f8fbfc;
+  border-top: 4px solid #7fd6f7;
 }
 .zam__ride {
   position: absolute;
-  left: 0;
-  top: calc(var(--rise) * 1.08 + 8px);
-  color: #04182e;
-  translate: calc(var(--go) * 116cqi - 8cqi - 50%)
-    calc(var(--go) * -1.16 * var(--rise));
-  rotate: var(--cut);
+  left: var(--side);
+  bottom: var(--floor);
+  width: var(--ride);
+  translate: calc(var(--go) * (100cqi - var(--ride) - 2 * var(--side)));
 }
-.zam__ride s-glyph {
-  --s-size: var(--ride);
+.zam__ride svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.zam .k {
+  fill: #000;
+}
+.zam .lk {
+  fill: none;
+  stroke: #000;
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+.zam .w4 {
+  stroke-width: 4;
+}
+.zam .g {
+  fill: #5d676d;
+}
+.zam .st {
+  fill: #aebfc9;
+}
+.zam .s {
+  fill: #f3f7f8;
+}
+.zam .a {
+  fill: #c9fa3d;
+}
+.zam .amber {
+  fill: #ffb454;
+}
+.zam [data-p="w1"],
+.zam [data-p="w2"] {
+  transform-box: fill-box;
+  transform-origin: center;
+  rotate: calc(var(--go) * 1100deg);
+}
+.zam > .moves {
+  position: absolute;
+  right: var(--side);
+  bottom: calc(var(--rise) + 5px);
+  margin: 0;
 }
 .h-ring {
   display: grid;
@@ -4331,9 +4414,20 @@ html:has(.site) {
     justify-items: start;
     height: 92px;
   }
+  .faceoff {
+    padding: 0;
+  }
+  .faceoff .h-rink {
+    padding-block: 26px;
+  }
+  /* All of it, with both ends. */
+  .h-rink__sheet {
+    width: auto;
+    margin-inline: var(--side);
+    translate: 0;
+  }
   .zam {
-    --h: 118px;
-    --ride: 100px;
+    --ride: 260px;
   }
   .h-rink__man {
     width: 6.6%;
@@ -4680,10 +4774,6 @@ html:has(.site) {
   .h-out__net {
     max-width: 640px;
   }
-  .h-rink__sheet {
-    width: 106%;
-    margin-left: -3%;
-  }
   .h-rink__man {
     width: 5.4%;
   }
@@ -4692,12 +4782,8 @@ html:has(.site) {
     height: 20px;
     margin: -10px;
   }
-  .faceoff .h-rink {
-    margin-bottom: calc(var(--rise) * -0.9);
-  }
   .zam {
-    --h: 150px;
-    --ride: 128px;
+    --ride: 300px;
   }
   .h-ring {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);

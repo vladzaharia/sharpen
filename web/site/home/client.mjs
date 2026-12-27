@@ -385,6 +385,12 @@ scene("faceoff", {
   reset: () => faceoff.draw(0),
   end: () => faceoff.draw(faceoff.long),
   tick: faceoff.draw,
+  at: [
+    [
+      faceoff.goal,
+      () => celly($(".h-rink__lamp"), { kind: "goal", colors: OWLS }),
+    ],
+  ],
 });
 /* ---------- the way to a server's manager ---------- */
 const setup = $("#setup-link").href;
