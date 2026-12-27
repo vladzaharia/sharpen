@@ -7,6 +7,7 @@ import type { NumberRow } from "../src/team/coaching/record/carry";
 import { type Shift, unpackPart } from "../src/team/coaching/record/form";
 import { putFix, writeNumbers } from "../src/team/coaching/record/numbers";
 import { teamModule } from "../src/team/module";
+import example from "./fixtures/advice/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
 import { userId, workshop } from "./helpers";
 import { seedTeam } from "./smartmatch-golden";
@@ -233,5 +234,14 @@ describe("advice from the tracking", () => {
       expect(onTime).toMatchObject({ hits: 1, seen: 2 });
       expect(onTime?.games.map((g) => g.id)).toEqual(["first", "old"]);
     });
+  });
+
+  it("takes the moments the film side sends, as agreed", async () => {
+    const sent = example.status.advice as AdviceMoment[];
+    await reviewed((sql) => {
+      expect(
+        sql.exec("SELECT COUNT(*) n FROM hone_clips WHERE job='first'").one().n,
+      ).toBe(sent.filter((m) => m.published).length);
+    }, sent);
   });
 });

@@ -721,6 +721,23 @@ describe("Hone+ video admission", () => {
       expect(reservedWake(sql)).toEqual([(now + 60) * 1000]);
     }));
 
+  it("settles a review that gave advice, with its second answers counted", () =>
+    run(({ reserve, begin, update, budget }) => {
+      const q = reserve(recorded()).quote;
+      begin(q.jobId);
+      const result = {
+        ...report(q, undefined, 0),
+        advice: [],
+        verificationMicros: pair / 2,
+        crossChecks: 1,
+      };
+      result.usage.openaiMicros = pair;
+      expect(
+        update(q.jobId, { action: "complete", result, cache: false }),
+      ).toEqual({ state: "complete" });
+      expect(budget().heldMicros).toBe(0);
+    }));
+
   it("accepts the whole rink up to its limit and refuses more before anything is held", () =>
     run(({ storage }) => {
       const { sql, estimate, commit, budget } = harness(storage);

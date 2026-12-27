@@ -896,7 +896,9 @@ export function lifecycle(
       actual: result.usage,
       completed: usable,
       clips: usable ? result.reviewed : 0,
+      // Advice counts its second answers, but reads no clips to hold them against.
       ...(usable &&
+        !quote.advice &&
         result.crossChecks !== undefined && {
           crossChecks: result.crossChecks,
         }),
