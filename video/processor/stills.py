@@ -132,12 +132,12 @@ def _probe(movie: Path, entries: str, timeout: float) -> Record:
     return data
 
 
-def _any_of(frames: list[int]) -> str:
+def _any_of(stamps: list[int]) -> str:
     """A select expression nested as a tree: FFmpeg refuses a sum deeper than 100 terms."""
-    if len(frames) == 1:
-        return f"eq(n\\,{frames[0]})"
-    half = len(frames) // 2
-    return f"({_any_of(frames[:half])}+{_any_of(frames[half:])})"
+    if len(stamps) == 1:
+        return f"eq(pts\\,{stamps[0]})"
+    half = len(stamps) // 2
+    return f"({_any_of(stamps[:half])}+{_any_of(stamps[half:])})"
 
 
 def _picture(pipe: IO[bytes]) -> Image | None:
@@ -159,19 +159,24 @@ def _picture(pipe: IO[bytes]) -> Image | None:
 def _frames(movie: Path, seeks: list[float], until: float) -> Iterator[tuple[list[float], Image]]:
     """One decode of a movie, giving each frame on screen with the times that show it.
 
-    Only the frame just given is held, and nothing is written to disk.
+    It starts at the key picture before the first of them, so frames are picked by their
+    stamps and not by their number. Only the frame just given is held, and nothing is written to disk.
     """
-    rows = _probe(movie, "packet=pts_time", until - monotonic())["packets"]
-    times = sorted(float(r["pts_time"]) for r in rows)
+    packets = _probe(movie, "packet=pts,pts_time", until - monotonic())["packets"]
+    rows = sorted((int(r["pts"]), float(r["pts_time"])) for r in packets)
+    times = [at for _, at in rows]
     shown: dict[int, list[float]] = {}
     for seek in seeks:
         index = max(0, bisect_right(times, times[0] + seek + 1e-6) - 1)
         shown.setdefault(index, []).append(seek)
     picked = sorted(shown)
+    # A seek counts from the file's start, which is no later than the first picture.
+    seek = times[picked[0]] - times[0] - 0.001
     child = subprocess.Popen(
         confined(
-            ["ffmpeg", "-nostdin", "-v", "error", *_LOCAL, "-i", str(movie), "-an"]
-            + ["-vf", "select=" + _any_of(picked)]
+            ["ffmpeg", "-nostdin", "-v", "error", *_LOCAL, "-copyts"]
+            + (["-ss", f"{seek:.6f}"] if seek > 0 else [])
+            + ["-i", str(movie), "-an", "-vf", "select=" + _any_of([rows[i][0] for i in picked])]
             + ["-fps_mode", "passthrough", "-frames:v", str(len(picked))]
             + ["-c:v", "bmp", "-pix_fmt", "bgr24", "-f", "image2pipe", "pipe:1"]
         ),

@@ -290,6 +290,28 @@ class FrameTests(unittest.TestCase):
         self.assertEqual(len(pack.entries), 200)
         self.assertLess(peak, 8 * 1920 * 960 * 3, f"peak {peak}")
 
+    def test_a_later_start_gives_the_pictures_of_a_read_from_the_beginning(self) -> None:
+        film = footage(self.root / "keys.mp4", 60, "320x180", "-g", "8", "-bf", "2")
+        for name, start in (("keys.mp4", None), ("late.mp4", "7.5")):
+            movie = self.root / name
+            if start:  # A film whose clock does not begin at zero.
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-i", str(film), "-c", "copy"]
+                    + ["-output_ts_offset", start, str(movie)],
+                    check=True,
+                )
+            every = [i / 10 for i in range(60)]
+            whole = {
+                seeks[0]: frame
+                for seeks, frame in stills._frames(movie, every, stills.monotonic() + 600)
+            }
+            self.assertEqual(len(whole), 60)
+            for seeks in ([4.5, 5.9], [2.3], [0.0, 3.1]):
+                got = list(stills._frames(movie, seeks, stills.monotonic() + 600))
+                self.assertEqual([s for s, _ in got], [[s] for s in seeks], name)
+                for (at,), frame in got:
+                    np.testing.assert_array_equal(frame, whole[at], f"{name} {at}")
+
     def test_each_time_gets_its_own_frame_and_two_wants_may_share_one(self) -> None:
         film = footage(self.root / "film.mp4", 30)
         pack = self.pack()
