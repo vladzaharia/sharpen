@@ -23,7 +23,7 @@ import { type Look, lookOf } from "../../parts/season/look";
 import { SeasonNone } from "../../parts/season/season-none";
 import { CardWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
-import { Failed, useFailedPaint } from "../../shell/failed";
+import { Failed, useFailedPaint, useNoSignal } from "../../shell/failed";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { usePlayerIdentity } from "./identity";
 import { dayWord } from "./next/words";
@@ -103,6 +103,7 @@ function Ready({
   const place = useSeasonPlace();
   const { guild } = place;
   const lost = useFailedPaint();
+  const silent = useNoSignal();
   const season = useMySeason(person, place);
   const suspension = useSuspension(person);
   const navigate = useNavigate();
@@ -288,7 +289,7 @@ function Ready({
           )
         ) : (
           <>
-            {retry ? (
+            {retry && !silent ? (
               <Failure what="your season" retry={retry} />
             ) : (
               <SuspendedStrip mine={suspension} />

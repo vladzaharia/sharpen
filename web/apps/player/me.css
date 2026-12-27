@@ -44,6 +44,14 @@
     min-block-size: 0;
     padding-block-start: var(--bar);
   }
+  /* What could not be read takes the whole page, as in the season tabs. */
+  .stride-me__hero:has(> .er) {
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav, 0px) -
+      var(--safe-bottom, 0px)
+    );
+  }
   .stride-me__card {
     padding-block-end: calc(var(--rise) + 12px);
   }
@@ -236,11 +244,8 @@
   .stride-me__hero:not([data-paint]) .stride-me__outline path {
     fill: var(--black);
   }
-  .stride-me__held {
-    visibility: hidden;
-  }
   @media (min-width: 1100px) {
-    .stride-me__card > :is(.stride-me__held, .stride-me__said) {
+    .stride-me__card > .stride-me__said {
       grid-area: 2 / 1;
     }
   }

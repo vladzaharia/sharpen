@@ -7,6 +7,7 @@ import styles from "../../apps/calendar/results.css?url";
 import strips from "../../apps/calendar/schedule.css?url";
 import type { PlayerGames } from "../../apps/player/api";
 import { PlayerLoading } from "../../apps/player/shared";
+import { useNoSignal } from "../../shell/failed";
 import { usePane } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -116,7 +117,8 @@ export function SeasonGames<V extends string>({
   // Nothing older stands in it: the leaders are of one read.
   const lost =
     !!failed && !!read.error && !waiting && (leaders || !(shown || read.data));
-  const failure = read.error && (
+  const silent = useNoSignal();
+  const failure = read.error && !(silent && (shown || read.data)) && (
     <Failure error={read.error} retry={read.retry} />
   );
   return (
@@ -192,7 +194,7 @@ export function SeasonGames<V extends string>({
           <Leaders
             hold={hold}
             field={field}
-            data={waiting || read.error ? undefined : read.data}
+            data={waiting || failure ? undefined : read.data}
             colors={colors}
             failed={!waiting && failure}
           />
@@ -219,7 +221,9 @@ export function NextPane({
   waiting?: boolean;
   children?: ReactNode;
 }) {
-  if (!read.data && !read.error && !hold) return null;
+  const silent = useNoSignal();
+  const error = silent ? undefined : read.error;
+  if (!read.data && !error && !hold) return null;
   return (
     <Touches of="results" title="Games" paint="black" waiting={waiting}>
       {read.data ? (
@@ -231,11 +235,11 @@ export function NextPane({
           {children}
         </ComingGames>
       ) : (
-        read.error && (
+        error && (
           // The way to the calendar stays when the games cannot be read.
           <div className="calendar-results__pane">
             <Group name="Next" action={action}>
-              <Failure error={read.error} retry={read.retry} />
+              <Failure error={error} retry={read.retry} />
             </Group>
           </div>
         )

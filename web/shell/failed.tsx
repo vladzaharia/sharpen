@@ -1,10 +1,18 @@
 import { SCENES } from "../../src/copy";
 import { ApiError } from "../client";
+import { useSignal } from "../offline/signal";
 import { useOnline } from "./online";
 import { Scene } from "./scene";
 
+/** No signal, as the strip has it: the device says so, or a read had no answer. What stands
+ * under the strip then leaves the saying, and the way to ask again, to it. */
+export function useNoSignal() {
+  const { on } = useSignal();
+  return !useOnline() || !on;
+}
+
 /** The field that a page's own top takes on over `Failed`, so that both are one. */
-export const useFailedPaint = () => (useOnline() ? "accent" : "black");
+export const useFailedPaint = () => (useNoSignal() ? "black" : "accent");
 
 /** What the server says of a read that it refuses. When it breaks, there is only the fact. */
 export const refusal = (error: unknown) =>
@@ -38,8 +46,8 @@ export function Failed({
   /** Where the page follows the signal itself. */
   online?: boolean;
 }) {
-  const signal = useOnline();
-  const online = known ?? signal;
+  const lost = useNoSignal();
+  const online = known ?? !lost;
   const shown = online ? scene : "offline";
   return (
     <Scene

@@ -1,14 +1,20 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { Button, Poster } from "../../../packages/ui/src";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
+import { Button, Poster, Sweater } from "../../../packages/ui/src";
 import { PLACE } from "../../../packages/ui/src/numerals";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { SHIRT, SLEEVE } from "../../../packages/ui/src/sweater";
 import { ApiError } from "../../client";
 import { useSignal } from "../../offline/signal";
 import { lookOf } from "../../parts/season/look";
-
-/** The field of a person who has no team, and of one who could not be read. */
-export const BARE = lookOf(undefined, true).hero;
+import { WordsWait } from "../../parts/season/waits";
+import { Failed } from "../../shell/failed";
+import { usePlayerIdentity } from "./identity";
 
 /** The back of the sweater as Home draws it: the page is its cloth, and name and number are sewn on. */
 export type Sewn = {
@@ -24,8 +30,8 @@ type Answer = {
   refetch(): unknown;
 };
 
-/** My profile without its person: the sweater is only marked out. It keeps the frame of the page
- * while it waits, and says in the name's place that it did not load. */
+/** My profile without its person. It keeps the frame of the page while it waits. In Stride it
+ * fails as every page there does; on Home the sweater says that it did not load. */
 export function Unread({
   read,
   sewn,
@@ -49,75 +55,105 @@ export function Unread({
   const [last, setLast] = useState(now);
   if (now && now !== last) setLast(now);
   const state = now ?? last;
-  const paint = state && !sewn ? BARE : undefined;
+  const { ownTeam } = usePlayerIdentity();
+  const look = lookOf(ownTeam, true);
+  const key = sewn
+    ? undefined
+    : JSON.stringify(
+        state ? (state === "lost" ? "black" : "accent") : look.hero,
+      );
+  const paint = useMemo(
+    () => (key ? (JSON.parse(key) as Paint) : undefined),
+    [key],
+  );
+  useLayoutEffect(() => onPaint?.(paint), [paint, onPaint]);
   useEffect(() => {
-    onPaint?.(paint);
     if (!state) return;
     onUnread?.(true);
     return () => onUnread?.(false);
-  }, [state, paint, onPaint, onUnread]);
+  }, [state, onUnread]);
   const refused =
     read.error instanceof ApiError &&
     read.error.status < 500 &&
     !read.error.foreign
       ? read.error.message
       : undefined;
-  let words: ReactNode = (
-    // The room of a name in two lines, so that nothing under it moves.
-    <div className="stride-me__held" aria-hidden="true">
-      <Poster lines={["My", "profile"]} />
-    </div>
-  );
-  if (state)
-    words = (
-      <div role="alert" className="stride-me__said">
-        <Poster
-          as="h2"
-          lines={
-            state === "lost"
-              ? ["No", "signal"]
-              : ["Couldn’t load", "your profile"]
-          }
-        />
-        {refused && <p className="stride-me__plays">{refused}</p>}
+  if (!sewn)
+    return (
+      <div
+        className="stride-season__hero stride-me__hero"
+        {...(paint && paintProps(paint))}
+        data-unread={state ?? "wait"}
+        aria-busy={!state}
+      >
+        {state ? (
+          <Failed
+            under
+            scene="unread"
+            what="your profile"
+            error={read.error}
+            online={state !== "lost"}
+            retry={() => void read.refetch()}
+          />
+        ) : (
+          <>
+            <div className="stride-season__none stride-me__card">
+              <Sweater number="" colors={look.dark} />
+              <WordsWait lines={["First", "Lastname"]} />
+            </div>
+            <span className="sr-only" role="status">
+              Loading
+            </span>
+          </>
+        )}
       </div>
     );
   return (
     <div
       className="stride-season__hero stride-me__hero"
-      {...(paint && paintProps(paint))}
       data-unread={state ?? "wait"}
-      data-sewn={sewn && ""}
+      data-sewn=""
       aria-busy={!state}
     >
-      {sewn?.cloth(!state)}
-      {sewn && !state ? (
-        <div className="stride-me__back">{sewn.back()}</div>
-      ) : (
-        <div className="stride-season__none stride-me__card">
-          <Outline />
-          {words}
-        </div>
-      )}
+      {sewn.cloth(!state)}
       {state ? (
-        <div
-          className="stride-season__card-foot stride-me__teams"
-          {...paintProps("black")}
-        >
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            disabled={read.isFetching && !read.isPaused}
-            onClick={() => void read.refetch()}
+        <>
+          <div className="stride-season__none stride-me__card">
+            <Outline />
+            <div role="alert" className="stride-me__said">
+              <Poster
+                as="h2"
+                lines={
+                  state === "lost"
+                    ? ["No", "signal"]
+                    : ["Couldn’t load", "your profile"]
+                }
+              />
+              {refused && <p className="stride-me__plays">{refused}</p>}
+            </div>
+          </div>
+          <div
+            className="stride-season__card-foot stride-me__teams"
+            {...paintProps("black")}
           >
-            Try again
-          </Button>
-        </div>
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              disabled={read.isFetching && !read.isPaused}
+              onClick={() => void read.refetch()}
+            >
+              Try again
+            </Button>
+          </div>
+        </>
       ) : (
-        <span className="sr-only" role="status">
-          Loading
-        </span>
+        <>
+          <div className="stride-me__back">{sewn.back()}</div>
+          <span className="sr-only" role="status">
+            Loading
+          </span>
+        </>
       )}
     </div>
   );
