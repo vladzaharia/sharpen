@@ -259,11 +259,20 @@
     max-inline-size: none;
   }
   @media (max-width: 47.99em) {
+    /* As tall as the name, one line or two; the button's room to press lies over it. */
     .home-apps[data-long="two"] .shell-door__server {
-      block-size: 2.3em;
+      block-size: auto;
     }
     .home-apps[data-long="two"] .shell-door__server > button {
-      margin-block: calc(1.15em - 22px);
+      position: relative;
+      block-size: auto;
+      min-block-size: 0;
+      margin-block: 0;
+    }
+    .home-apps[data-long="two"] .shell-door__server > button::before {
+      content: "";
+      position: absolute;
+      inset: -14px 0;
     }
     .home-apps[data-long="two"] .server-current > :last-child {
       display: -webkit-box;
@@ -304,7 +313,7 @@
   }
   /* The two places hang under the yoke, where a name would push them. */
   .home-apps__back:not(:has(.home-apps__plate-in)) {
-    padding-block-start: 46px;
+    padding-block-start: 74px;
   }
   .home-apps__face,
   .home-apps__plate-in {
@@ -687,10 +696,10 @@
     z-index: 4;
     display: grid;
     gap: 6px;
-    padding-inline: var(--pad);
+    padding: 12px var(--pad) 0;
   }
   .home-apps__why {
-    margin: 0;
+    margin: 0 0 6px;
     color: var(--soft);
     font-size: 0.9375rem;
     line-height: 1.45;
@@ -843,7 +852,7 @@
   /* The collar has the middle of the header, so its actions stay in the menu. */
   @media (min-width: 768px) and (max-width: 1099.98px) {
     .home-apps__back:not(:has(.home-apps__plate-in)) {
-      padding-block-start: 86px;
+      padding-block-start: 110px;
     }
     .home-apps .shell-door__more {
       display: grid;
@@ -1123,6 +1132,19 @@
         max(62px, 3rem) +
         var(--room)
       );
+    }
+    /* Nothing to open: the words and what to do about it are the whole view. */
+    .home-apps :is(.home-apps__blank, .home-apps__hem[data-bare]) {
+      display: none;
+    }
+    .home-apps:has(.home-apps__blank) .shell-door {
+      min-block-size: 100dvh;
+    }
+    .home-apps .home-apps__plane:has(> .home-apps__blank) {
+      grid-template-rows: auto auto;
+    }
+    .home-apps .home-apps__says {
+      padding-block: 60px 30px;
     }
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__back {

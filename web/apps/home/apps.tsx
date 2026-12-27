@@ -99,7 +99,7 @@ const POSTERS: Partial<
   none: { lines: ["No apps for", "this account"], cap: 0.24 },
   unavailable: { lines: ["Server", "unavailable"], cap: 0.27 },
   error: { lines: ["Couldn’t load", "your apps"], cap: 0.27 },
-  lost: { lines: ["No", "signal"], cap: 0.27 },
+  lost: { lines: ["No", "signal"], cap: 0.23 },
   wait: { lines: ["Couldn’t load", "your apps"], cap: 0.27 },
 };
 
@@ -464,6 +464,7 @@ function Page({
         root.current?.querySelector<HTMLElement>(
           ".home-apps__foot > :is(a, button:enabled)",
         ) ?? null,
+      { preventScroll: true },
     );
   }, [poster, root]);
   const again = () => {
@@ -568,10 +569,13 @@ function Poster({ lines, cap }: { lines: [string, string]; cap: number }) {
       const widest = Math.max(
         ...[...big.children].map((line) => (line as HTMLElement).offsetWidth),
       );
-      // At a desk the collar rises to the right: a long line stays under it.
+      // At a desk the collar rises to the right: a long line stays under it. On a turned phone
+      // the button has to stand in the same view.
       const share =
-        (innerWidth >= 1100 ? Math.min(cap, 0.235) : cap) *
-        (innerWidth >= 768 ? 1.3 : 1);
+        innerHeight <= 480 && innerWidth > innerHeight
+          ? 0.24
+          : (innerWidth >= 1100 ? Math.min(cap, 0.235) : cap) *
+            (innerWidth >= 768 ? 1.3 : 1);
       const tallest = (innerHeight * share) / (0.8 * lines.length);
       big.style.fontSize = `${Math.floor(Math.min((room / widest) * 100, tallest) * 10) / 10}px`;
     };

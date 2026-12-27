@@ -79,7 +79,7 @@ export const accountMethods = {
 };
 
 /** The words of a read that did not arrive. */
-export const METHODS_LOST = "Couldn’t load sign-in methods";
+const METHODS_LOST = "Couldn’t load sign-in methods";
 
 const HELD = [
   ["discord", "Discord"],
@@ -128,7 +128,10 @@ export function MySignInMethods() {
     return (
       <section className="staff-section">
         <h2>{SIGN_IN_METHODS_HEADING}</h2>
-        <Failure error={METHODS_LOST} retry={() => void read.refetch()} />
+        <Failure
+          error={read.error instanceof TypeError ? "No signal" : METHODS_LOST}
+          retry={() => void read.refetch()}
+        />
       </section>
     );
   if (read.isPending || !read.data.methods.length) return null;
