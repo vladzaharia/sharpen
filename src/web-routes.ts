@@ -447,9 +447,9 @@ const methodAction = (
   sheet?: string,
 ) =>
   `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}${sheet ? `&amp;sheet=${encodeURIComponent(sheet)}` : ""}">${method.button.mark}${label ?? method.button.text}</a>`;
-/** One address on one line: it shortens with an ellipsis and its full value is the title. */
+/** One address, whole: too long for its line, it breaks before the "@". The mark is put in after escaping. */
 export const addressLine = (address: string, before = "") =>
-  `<p class="auth-said" role="status">${sign("mail")}<span class="address-line">${before ? `<span>${before}</span> ` : ""}<bdi title="${escapeHtml(address)}">${escapeHtml(address)}</bdi></span></p>`;
+  `<p class="auth-said" role="status">${sign("mail")}<span class="address-line">${before ? `<span>${before}</span> ` : ""}<bdi title="${escapeHtml(address)}">${escapeHtml(address).replace(/@(?=[^@]*$)/, "<wbr>@")}</bdi></span></p>`;
 /** Google on the left, Apple on the right, whatever the registry's order. */
 const PROVIDER_ROW = ["google", "apple"];
 const providerButton = (method: SignInMethod, next: string, sheet?: string) =>
@@ -729,7 +729,7 @@ export function emailLinkPage(
     },
     elsewhere: {
       heading: LINK_ELSEWHERE,
-      lines: ["Enter the code", "where you asked"],
+      lines: ["Enter the code", "on the device", "you started on"],
       emblem: { sign: "mail" },
     },
     expired: {

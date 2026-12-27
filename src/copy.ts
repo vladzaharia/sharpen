@@ -1940,7 +1940,7 @@ export const PASSWORD_LABEL = "Password";
 export const PASSWORD_WRONG = "Incorrect email or password.";
 export const linkContinueTitle = (app: string) => `Sign in to ${app}`;
 export const LINK_IN_APP = "Enter the code in the app";
-export const LINK_ELSEWHERE = "Enter the code where you asked";
+export const LINK_ELSEWHERE = "Enter the code on the device you started on";
 export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
 export const LINK_WITH_DISCORD = "Link with Discord";
 export const linkEmailTitle = (address: string, name: string) =>
