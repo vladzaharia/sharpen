@@ -40,3 +40,4 @@ WEIGHTS_KEPT = 24
 MAX_LOAD = 8.0
 MIN_MEMORY = 6 * 1024**3
 MIN_DISK = 26 * 1024**3
+MIN_ROOM = 8 * 1024**3  # Below this a job under way ends.

@@ -178,6 +178,9 @@ class Case(unittest.TestCase):
         tick = mock.patch.object(settings, "TICK", 0.005)
         tick.start()
         self.addCleanup(tick.stop)
+        room = mock.patch.object(settings, "MIN_ROOM", 0)  # Whatever this disk holds.
+        room.start()
+        self.addCleanup(room.stop)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name) / "home"
@@ -672,6 +675,44 @@ class Jobs(Case):
         self.assertEqual(self.ends(), ["program"])
         self.assert_clean()
 
+    def test_a_disk_that_fills_while_a_job_runs(self) -> None:
+        self.calls = []
+
+        def filled() -> None:
+            settings.MIN_ROOM = 2**62
+
+        self.on_calls = filled
+        self.courier.ask()
+        self.assertEqual(self.ends(), ["busy"])
+        self.assert_clean()
+
+    def test_pausing_looks_at_the_disk(self) -> None:
+        job = self.job()
+        self.assertFalse(job.crowded())
+        with mock.patch.object(settings, "MIN_ROOM", 2**62):
+            job.pausing()
+        self.assertEqual((job.why, job.stopped.is_set()), ("busy", True))
+
+    def test_a_content_type_that_is_not_one_line(self) -> None:
+        for kind in ("text/plain\r\n more", "text/\x00plain", "a" * 129):
+            with self.subTest(kind):
+                listening = socket.create_server(("127.0.0.1", 0))
+                program = Program(
+                    listening, lambda _, kind=kind: (200, {"Content-Type": kind}, b"ok")
+                )
+                listening.close()
+                self.addCleanup(program.die)
+                call = relay.Call(VALUES["call"], "GET", "/status", "", 0)
+                said = relay.forward(
+                    program.server.server_address,
+                    program.token,
+                    call,
+                    None,
+                    self.courier.calls / "answer",
+                    lambda: False,
+                )
+                self.assertEqual((said.status, said.type, said.size), (200, "", 2))
+
     def test_told_to_stop(self) -> None:
         def stop() -> None:
             raise KeyboardInterrupt
@@ -1141,6 +1182,15 @@ class Unpacking(Case):
         self.app.route = lambda seen: (200, {}, data)
         with mock.patch.object(package, "unpack", side_effect=RecursionError):
             self.assertFalse(self.courier.packages.fetch(hashlib.sha256(data).hexdigest()))
+
+    def test_a_file_with_holes(self) -> None:
+        raw = io.BytesIO()
+        with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
+            member = tarfile.TarInfo("holes")
+            member.size = 1
+            member.pax_headers = {"GNU.sparse.map": "0,1", "GNU.sparse.size": str(10**13)}
+            tar.addfile(member, io.BytesIO(b"x"))
+        self.refused(raw.getvalue())
 
     def test_tried_again_later(self) -> None:
         data = tarball({"a": b"1"})
