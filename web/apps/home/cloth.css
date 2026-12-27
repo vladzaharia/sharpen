@@ -3,11 +3,6 @@
    The page says the colors. Before it knows them come those that the browser kept
    (`public/asset-guard.js`), those of a special theme, and nobody's. */
 @layer screens {
-  /* Past its end the page goes on as its foot does, which is black in every theme. */
-  :root:has(.home-apps),
-  :root[data-app="launcher"]:not([data-rinks]):has(.first-frame) {
-    background: #000;
-  }
   .home-cloth {
     --yoke-h: 134px;
     --high: calc(var(--yoke-h) + var(--room, 0px));

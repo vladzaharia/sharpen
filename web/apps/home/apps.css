@@ -1240,13 +1240,19 @@
         min-block-size: 48px;
       }
       .stride-me__hero ~ .stride-season__rest {
+        --rest-back: var(--black);
+
         position: relative;
         z-index: 1;
         grid-area: 2 / 2;
         padding: 0 var(--pad-r) 16px 24px;
-        background: var(--black);
       }
     }
+  }
+
+  /* The rows go over the back only where the two stand side by side. */
+  .home-apps .stride-season__rest {
+    background: var(--rest-back, transparent);
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -4,7 +4,7 @@
   .shell-door__page {
     --head-own: var(--head);
 
-    background: var(--ground);
+    background: var(--page-end, var(--ground));
   }
   .shell-door {
     --nav: 0px;

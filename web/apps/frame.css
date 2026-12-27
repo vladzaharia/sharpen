@@ -39,6 +39,13 @@
   [data-app="launcher"] .first-frame .shell-header__app {
     display: block !important;
   }
+  /* Past its end a page of Home goes on as its foot does, which is black in every theme. */
+  :root:has(.home-apps),
+  :root[data-app="launcher"]:not([data-rinks]):has(.first-frame) {
+    --page-end: var(--black);
+
+    background: var(--page-end);
+  }
   /* My apps hangs its sweater up at once, where the page has it (`home/cloth.css`). The rink guides
      are Sharpen's too, and wear none. */
   .first-frame__sweater {

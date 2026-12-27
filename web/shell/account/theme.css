@@ -5,7 +5,7 @@
     padding-bottom: 14px;
   }
   /* The dialog keeps the sides, so the tiles stand under its title. */
-  .theme-form .shell-theme {
+  .shell-theme:is(.theme-form *) {
     --start-at: 0px;
     --end-at: 0px;
   }
