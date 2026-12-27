@@ -12,7 +12,7 @@ import { useTop } from "../../../shell/stage";
 import { useMedia } from "../../../shell/standing";
 import type { PlayerGameRow } from "../api";
 import { iso } from "../next/parts";
-import { isPractice, timeParts } from "../next/words";
+import { isPractice, rinkParts } from "../next/words";
 import { opponentTeam, ownTeam } from "../shared";
 
 /** The ice of the page: it is the same in every theme. */
@@ -91,7 +91,7 @@ export function SeamClock({
       data-tour="player-game-time"
     >
       <Clock
-        {...timeParts(game.startsAt, game.timeZone)}
+        {...rinkParts(game.startsAt, game.timeZone)}
         dateTime={iso(game.startsAt)}
       />
       {off && <span className="sr-only">, not played</span>}

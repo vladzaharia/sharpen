@@ -2,6 +2,7 @@ import type { Paint } from "../../../../packages/ui/src/paint";
 import { OPPONENT_FALLBACK } from "../../../../src/copy";
 import { daysAway, dayWord } from "../../../../src/core/game-clock";
 import { lateMark } from "../../../../src/core/results";
+import { awayZone } from "../../calendar/dates";
 import type { Hero, PlayerGameRow } from "../api";
 import {
   clock,
@@ -19,6 +20,15 @@ export function timeParts(seconds: number, zone: string) {
   const [time = "", suffix] = clock(seconds, zone).split(/\s+/u);
   return { time, suffix: suffix as "AM" | "PM" | undefined };
 }
+
+/** The parts of an hour at the rink, with its zone when the reader's is another. */
+export const rinkParts = (seconds: number, zone: string) => ({
+  ...timeParts(seconds, zone),
+  zone: awayZone(seconds, zone),
+});
+/** "7:15 PM", and "7:15 PM PT" for a reader in another zone. */
+export const rinkClock = (seconds: number, zone: string) =>
+  [clock(seconds, zone), awayZone(seconds, zone)].filter(Boolean).join(" ");
 
 /** "2 h 45 min", "12 min", "3 days". Rounded up, so it never says 0. From two days on, the days
  * are those of the calendar where the thing happens: Tuesday is three days from Saturday. */

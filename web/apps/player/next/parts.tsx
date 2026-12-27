@@ -44,8 +44,8 @@ import { clock, opponentTeam, ownTeam } from "../shared";
 import {
   isPractice,
   opponentOf,
+  rinkParts,
   teamPaint,
-  timeParts,
   whoWords,
 } from "./words";
 
@@ -107,7 +107,7 @@ export function Face({
 }) {
   return (
     <>
-      <Clock {...timeParts(at, zone)} dateTime={iso(at)} />
+      <Clock {...rinkParts(at, zone)} dateTime={iso(at)} />
       {word && <small>{word}</small>}
     </>
   );

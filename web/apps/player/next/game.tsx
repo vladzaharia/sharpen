@@ -46,6 +46,7 @@ import { NightPane } from "./night";
 import { NoGoalie } from "./no-goalie";
 import {
   ACTION,
+  Away,
   crestOf,
   DirectionsAction,
   gameLine,
@@ -67,12 +68,23 @@ import {
   leftWords,
   nameOf,
   openNet,
+  rinkParts,
   teamPaint,
   there,
   timeParts,
 } from "./words";
 
 const tonight = ({ hero }: GameJob) => !!hero && hero.stage === "day";
+
+/** Whether the hour at poster size is the puck drop, which then needs no clock above it. */
+function hourLeads(job: GameJob, row: PlayerGameRow, home: Home) {
+  if (!tonight(job) || row.mine?.status === "out") return false;
+  if (job.kind === "moved" || (job.kind === "waitlist" && job.game.waitlist))
+    return false;
+  if (!row.mine && !row.guest) return true;
+  const trip = home.tripOf(row);
+  return !trip || (there(row, trip.arrive, home.now) && !roomOf(job));
+}
 
 /** The lines of a game that is ahead, in each of its moments. */
 export function gameLook(job: GameJob, home: Home): Look {
@@ -95,7 +107,9 @@ export function gameLook(job: GameJob, home: Home): Look {
   // The tour's "Game time" is the puck drop, not the hour to leave under it.
   const opened = {
     ...line,
-    fact: <span data-tour="player-game-time">{line.fact}</span>,
+    fact: hourLeads(job, game, home) ? undefined : (
+      <span data-tour="player-game-time">{line.fact}</span>
+    ),
   };
   // My own game stands under my own crest once it is answered.
   const sign =
@@ -147,7 +161,9 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
   const { game } = job;
   const { startsAt, timeZone } = game;
   const day = dayWord(startsAt, home.now, timeZone);
-  const { time } = timeParts(startsAt, timeZone);
+  const { time, suffix, zone } = rinkParts(startsAt, timeZone);
+  const away = zone ?? undefined;
+  const half = [suffix, zone].filter(Boolean).join(" ");
   if (row.mine?.status === "out") {
     // As tall as the hour it stands for, so the answer under it keeps its place.
     const lines = ["Out"];
@@ -177,10 +193,11 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
       ),
       // A moved time says which half of the day it is.
       lines: [clock(startsAt, timeZone)],
+      unit: away,
     };
   if (!row.mine && !game.guest)
     return tonight(job)
-      ? { lede: "In or out?", lines: [time] }
+      ? { lede: "In or out?", lines: [time], unit: half }
       : { lede: "In or out?", lines: [day] };
   const trip = home.tripOf(row);
   const arrived = !!trip && there(row, trip.arrive, home.now);
@@ -191,6 +208,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
         ? `Leave, ${shortLateWords(lateBy(row))}`
         : leaveWords(trip.leave, home.now, game.timeZone),
       lines: [timeParts(trip.leave, timeZone).time],
+      unit: away,
     };
   return {
     lede: (
@@ -206,6 +224,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
     ),
     // Once I am there, the room is where to go.
     lines: [(arrived && roomOf(job)) || (tonight(job) ? time : day)],
+    unit: hourLeads(job, row, home) ? half : undefined,
   };
 }
 
@@ -320,6 +339,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
         data-tour="player-game-time"
       >
         <Poster cap={lowered(job, row)} {...lead(job, row, home)} />
+        <Away game={game} />
       </div>
       {row.waitlist && !out && <Waiting game={game} waitlist={row.waitlist} />}
       {!!row.mine?.movedUpAt && game.state === "scheduled" && (

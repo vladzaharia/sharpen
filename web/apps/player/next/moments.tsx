@@ -65,6 +65,7 @@ import {
   finalWords,
   isPractice,
   opponentOf,
+  rinkClock,
   scoreOf,
   teamPaint,
   timeParts,
@@ -72,7 +73,7 @@ import {
 
 /* The puck has dropped. */
 
-export const liveLook = ({ game }: GameJob): Look => ({
+export const liveLook = ({ game }: GameJob, { data }: Home): Look => ({
   paint: "accent",
   shut: {
     sign: crestOf(game),
@@ -81,7 +82,8 @@ export const liveLook = ({ game }: GameJob): Look => ({
   },
   opened: gameLine(
     game,
-    `Started ${timeParts(game.startsAt, game.timeZone).time}`,
+    `Started ${rinkClock(game.startsAt, game.timeZone)}`,
+    data.teams,
   ),
 });
 
@@ -154,7 +156,7 @@ export const finalLook = ({ game }: GameJob, { now, me }: Home): Look => {
       game.result?.unofficial ? (
         <span className="stride-next__stamp">{finalMark(game.result)}</span>
       ) : isPractice(game) ? (
-        `Ended ${timeParts(game.endsAt, game.timeZone).time}`
+        `Ended ${rinkClock(game.endsAt, game.timeZone)}`
       ) : scoreOf(game) ? (
         finalMark(game.result ?? {})
       ) : (
