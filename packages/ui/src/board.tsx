@@ -99,6 +99,7 @@ type Board = {
   aim: string | null;
   refusal(id: string): string | undefined;
   movable: boolean;
+  big: boolean;
 };
 const Context = createContext<Board | null>(null);
 
@@ -134,13 +135,17 @@ export function BoardSlot(place: BoardPlace) {
   const said = place.said ?? (state && states[state]);
   const slot = useBoardSlot(place);
   const open = name === null;
+  // With the room of a poster the letter stands beside the number and its word on its own line.
+  const big = useContext(Context)?.big;
+  const added =
+    !open && state && state !== "here" && state !== "unmarked" ? said : null;
   const plate = useChangeMotion<HTMLSpanElement>(state ?? "none", "pop");
   return (
     <button {...slot} className="ui-board__slot" aria-label={placeWords(place)}>
       <span ref={plate} className="ui-board__plate" data-face="">
         <Plate
           number={number}
-          letter={letter}
+          letter={big ? undefined : letter}
           me={me}
           position={position}
           state={
@@ -156,13 +161,21 @@ export function BoardSlot(place: BoardPlace) {
             <Check aria-hidden />
           </span>
         )}
+        {big && !open && letter && (
+          <span className="ui-board__letter" aria-hidden="true">
+            {letter}
+          </span>
+        )}
       </span>
       <span className="ui-board__name" aria-hidden="true">
         {open ? (word ?? "Open") : name}
-        {!open && state && state !== "here" && state !== "unmarked"
-          ? `, ${said}`
-          : ""}
+        {added && !big ? `, ${added}` : ""}
       </span>
+      {added && big && (
+        <span className="ui-board__said" aria-hidden="true">
+          {added}
+        </span>
+      )}
     </button>
   );
 }
@@ -437,6 +450,7 @@ export function Board({
         held,
         aim,
         movable: !!onMove,
+        big: size === "big",
         refusal: (id) => (held === null ? undefined : refuse?.(held, id)),
       }}
     >
