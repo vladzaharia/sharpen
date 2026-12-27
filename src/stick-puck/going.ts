@@ -6,6 +6,8 @@ import {
   GOING_NO_SESSIONS,
   GOING_NOT_OFFERED,
   GOING_WEEK_ENDED,
+  ICE_NOT_STARTED,
+  ICE_STARTED,
   iceRestriction,
   REQUEST_OUT_OF_DATE,
   SCHEDULE_NOT_AVAILABLE,
@@ -17,6 +19,7 @@ import { InputError } from "../errors";
 import {
   type ArenaWeek,
   availableRoles,
+  canSayWent,
   compareSessions,
   listedSessions,
   loaded,
@@ -34,7 +37,12 @@ import {
 } from "./render";
 import { kindChannel, spSettings } from "./settings";
 import { localDate, weekBounds } from "./time";
-import { SESSION_KINDS, type SessionKind, sessionKey } from "./types";
+import {
+  SESSION_KINDS,
+  type Session,
+  type SessionKind,
+  sessionKey,
+} from "./types";
 
 export type SessionOption = {
   key: string;
@@ -49,10 +57,28 @@ const LONGEST = 100;
 
 const clock = (epoch: number, zone: string) => clockOf(epoch, zone, "context");
 
+const EVERY_ROLE: Record<SessionKind, GoingRole[]> = {
+  "stick-puck": ["skater"],
+  "drop-in": ["skater", "goalie"],
+};
+
 /** The arena's unstarted sessions this week, in time order; [] when the arena is stale or not loaded.
  *  "Mon Dec 14 · 6:00 AM to 7:15 AM", with the sheet when it distinguishes a time or entrance.
  *  A drop-in adds " · Novice" and carries its spots in the description. */
 export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
+  return optionsOf(week, (s) => pickState(s, now) !== "started");
+}
+
+/** The sessions that have begun and can still be marked "I went". Spots no longer matter. */
+export const wentOptions = (week: ArenaWeek, now: number): SessionOption[] =>
+  optionsOf(week, (s) => canSayWent(s.startsAt, week.pack.timeZone, now)).map(
+    (option) => ({ ...option, roles: EVERY_ROLE[week.kind] }),
+  );
+
+function optionsOf(
+  week: ArenaWeek,
+  on: (session: Session) => boolean,
+): SessionOption[] {
   if (!loaded(week)) return [];
   const zone = week.pack.timeZone;
   const sheets = new Map<string, Set<string>>();
@@ -66,7 +92,7 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
   const ordered = mine.sort(compareSessions);
   for (const s of ordered) {
     const key = sessionKey(s);
-    if (pickState(s, now) === "started" || seen.has(key)) continue;
+    if (!on(s) || seen.has(key)) continue;
     seen.add(key);
     const date = localDate(s.startsAt, zone);
     const surface =
@@ -241,10 +267,10 @@ const isMonday = (date: string) => {
   }
 };
 
-/** What a going control may act on: the arena's week and its sessions on offer, or the words that refuse it
+/** What a going control may act on: the arena's week, its sessions on offer and those that have begun (`past`), or the words that refuse it
  *  (`rinkId` only when the rink is the pack's). Shared by the Discord controls and the web. */
 export type GoingGate =
-  | { week: ArenaWeek; options: SessionOption[] }
+  | { week: ArenaWeek; options: SessionOption[]; past: SessionOption[] }
   | { refusal: string; rinkId?: string };
 export function goingGate(
   core: Core,
@@ -264,14 +290,19 @@ export function goingGate(
     !kindChannel(core, kind)
   )
     return { refusal: GOING_EXPIRED, rinkId: known ? rinkId : undefined };
-  if (now >= weekBounds(monday, pack.timeZone).end * 1000)
+  const { end } = weekBounds(monday, pack.timeZone);
+  const over = now >= end * 1000;
+  // Its last time began before the week was over.
+  if (over && !canSayWent(end - 1, pack.timeZone, now))
     return { refusal: GOING_WEEK_ENDED, rinkId };
   const week = arenaWeekOf(core, pack.id, monday, rinkId, now, kind);
   if (!week || !loaded(week))
     return { refusal: SCHEDULE_NOT_AVAILABLE, rinkId };
   const options = arenaOptions(week, now);
-  if (!options.length) return { refusal: GOING_NO_SESSIONS, rinkId };
-  return { week, options };
+  const past = wentOptions(week, now);
+  if (!options.length && !past.length)
+    return { refusal: over ? GOING_WEEK_ENDED : GOING_NO_SESSIONS, rinkId };
+  return { week, options, past };
 }
 
 /** The rink may fill after someone shared a plan. Keep that exact pick
@@ -303,11 +334,12 @@ export type IcePick = {
   key: string;
   going: boolean;
   as?: GoingRole; // required for a drop-in pick that is going; ignored otherwise
+  went?: boolean; // said of a time that has begun: "I went", not "I'm going"
 };
 
-/** The web's I'm going: marks one session picked or not for the member, through setPicks, so the arena's Discord message follows.
- *  InputError with the gate's words, or the expired message when the session is not on offer (started, unknown, or in a
- *  group that is off). Caller's transaction, after the pause and module checks; returns the session's going list. */
+/** The web's I'm going and I went: marks one session picked or not for the member, through setPicks, so the arena's Discord message follows.
+ *  InputError with the gate's words, when the tense is not the one of the server's clock, or the expired message when the session is
+ *  not on offer (unknown, more than seven days ago, or in a group that is off). Caller's transaction, after the pause and module checks; returns the session's going list. */
 export function icePick(
   core: Core,
   userId: string,
@@ -319,8 +351,12 @@ export function icePick(
     throw new InputError(GOING_EXPIRED);
   const gate = goingGate(core, monday, rinkId, kind, now);
   if ("refusal" in gate) throw new InputError(gate.refusal);
-  const option = gate.options.find((o) => o.key === key);
+  const ahead = gate.options.find((o) => o.key === key);
+  const option = ahead ?? gate.past.find((o) => o.key === key);
   if (!option) throw new InputError(GOING_EXPIRED);
+  // Taking it back is the same in both tenses.
+  if (pick.going && !!ahead === !!pick.went)
+    throw new InputError(ahead ? ICE_NOT_STARTED : ICE_STARTED);
   if (
     kind === "drop-in" &&
     pick.going &&

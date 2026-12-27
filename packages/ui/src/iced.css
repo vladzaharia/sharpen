@@ -330,6 +330,9 @@
   .ui-iced__spot[data-aim="open"] .ui-iced__face {
     scale: 1.12;
   }
+  .ui-iced__spot[data-aim="open"] .ui-iced__who {
+    opacity: 0;
+  }
   .ui-iced__spot[data-aim="refused"] {
     outline: 3px dashed var(--ink);
     outline-offset: 2px;

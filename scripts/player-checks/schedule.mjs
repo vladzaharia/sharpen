@@ -568,6 +568,39 @@ async function replies(browser, origin, output) {
   await end();
 }
 
+/** Yesterday's drop-in: who was there says so, and takes it back. */
+async function went(browser, origin, output) {
+  const { page, state, visit, end } = await openCalendar(browser, origin, 390);
+  await visit("&mode=all&view=agenda&day=2026-12-09");
+  // An open line has its place below: it is found by its name alone.
+  const open = async (name) => {
+    await line(page, name).getByRole("button").click();
+    await days(page)
+      .getByRole("button", { name: /Drop-in/, expanded: true })
+      .waitFor();
+    await opened(page).nth(1).waitFor({ state: "detached" });
+    return opened(page);
+  };
+  let body = await open(/Drop-in.*Kraken/s);
+  await body.getByText(/^\d+ skaters?, \d+ goalies? went$/).waitFor();
+  assert.equal(await body.getByText(/going/i).count(), 0);
+  await reply(page, button(body, "I was in goal"));
+  const said = state.actions.at(-1);
+  assert.equal(said.action, "ice-pick");
+  assert.equal(said.went, true);
+  assert.equal(said.as, "goalie");
+  await shot(page, output, "went");
+  await shutLine(page);
+  await line(page, /Drop-in.*Went, goalie/s).waitFor();
+  await mode(page, "My plans");
+  await line(page, /Drop-in.*Went, goalie/s).waitFor();
+  body = await open(/Drop-in.*Went, goalie/s);
+  await button(body, "Didn’t go").click();
+  await line(page, /Drop-in/).waitFor({ state: "detached" });
+  assert.equal(state.actions.at(-1).going, false);
+  await end();
+}
+
 async function publicIce(browser, origin, output) {
   const slot = (name, offset, options) =>
     iceSession(PINNED_NOW, {
@@ -590,7 +623,8 @@ async function publicIce(browser, origin, output) {
     // An open ice time reads the shop for its skates.
     sharpening: sharpeningPayload(PINNED_NOW),
     iceSessions: [
-      slot("Community Rink", -3600, everett),
+      // A week later nobody says any more that they went.
+      slot("Community Rink", -3600, { ...everett, wentUntil: PINNED_NOW }),
       slot("Main Rink", -1800, {
         ...everett,
         kind: "stick-puck",
@@ -691,6 +725,8 @@ async function publicIce(browser, origin, output) {
   let body = await open(/^Stick and Puck 11:30AM PT In progress/);
   await rinkLink(body, "Everett, Main").waitFor();
   await exact(body, "In progress");
+  await button(body, "I went").waitFor();
+  assert.equal(await button(body, "I’m going").count(), 0);
   assert.equal(await body.locator("fieldset").count(), 0);
   assert.equal(await answers(body).count(), 0);
   let more = await details(page);
@@ -1492,5 +1528,6 @@ export default async function calendar({ browser, origin, output }) {
   for (const width of [390, 820, 1440])
     await agenda(browser, origin, output, width);
   await gameOverview(browser, origin, output);
+  await went(browser, origin, output);
   await publicIce(browser, origin, output);
 }

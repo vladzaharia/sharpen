@@ -687,7 +687,8 @@ async function nobody(browser, origin) {
     mock: { meFail: true },
   });
   const failure = main.getByRole("alert");
-  await failure.getByText(asSaid("Couldn’t load that.")).waitFor();
+  // A broken server's words are not for a person.
+  await failure.getByText("Couldn’t load", { exact: true }).waitFor();
   await main.getByText("Running late", { exact: true }).waitFor();
   await assertFits(page, "person unread");
   state.meFail = false;

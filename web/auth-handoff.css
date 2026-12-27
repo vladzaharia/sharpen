@@ -6,8 +6,13 @@
   border-radius: var(--radius-control);
 }
 .request-check[open] > summary,
-.request-check > summary:is(:hover, :focus-visible) {
+.request-check > summary:focus-visible {
   color: var(--ink);
+}
+@media (hover: hover) {
+  .request-check > summary:hover {
+    color: var(--ink);
+  }
 }
 .request-check > form {
   margin-block-start: var(--space-sm);

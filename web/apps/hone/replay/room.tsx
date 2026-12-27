@@ -663,9 +663,7 @@ export function Room({
     )
       ? filmClock(desk.report.seconds)
       : undefined;
-  // Under the film, what was asked for comes before the other ways to watch.
   const mapped = (way === "line" || way === "heat") && desk.showPlayer;
-  const first = !aside && (way === "question" || mapped);
   const ways = heading && (
     <Ways
       key="ways"
@@ -945,6 +943,8 @@ export function Room({
       </div>
       <div className="hone-room__block-body">
         {open === "settings" && <Knobs desk={desk} playerView={playerView} />}
+        {/* Upright, the ways to watch stand right under the film. */}
+        {!aside && ways}
         <section
           className="hone-room__panel hone-room__panel--live"
           aria-label="On the film now"
@@ -980,7 +980,8 @@ export function Room({
             </>
           )}
         </section>
-        {first ? [panel, ways] : [ways, panel]}
+        {aside && ways}
+        {panel}
         {!aside && mapped && (
           <div
             className={`hone-room__panel hone-room__panel--${panels[way]} hone-rink__rest`}

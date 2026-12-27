@@ -377,7 +377,7 @@ describe("icePick", () => {
       (s) => s.startsAt * 1000 < Date.now(),
     ) as Session;
     expect(await pick(MAYA, started, true)).toEqual({
-      error: "This has expired",
+      error: "It has started",
     });
     expect(await rows()).toEqual([]);
   });

@@ -271,7 +271,7 @@ export function CancelGame({
         void op.run({ action: "game-cancel", gameId: game.id }, () => {
           onClose();
           toast(
-            `${dayLabel(game.startsAt, Date.now() / 1000, game.timeZone || zone)} cancelled. Players told.`,
+            `${dayLabel(game.startsAt, Date.now() / 1000, game.timeZone || zone)} cancelled${game.standing?.in ? ". Players told." : ""}`,
           );
         })
       }

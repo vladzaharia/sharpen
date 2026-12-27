@@ -138,6 +138,14 @@ export const drawn = {
         me.number = 8;
         me.shiftStarts = [2, 30, 70, 120];
         me.shiftSeconds = [22, 18, 25, 20];
+        // The totals are those of the shifts above and of the goals in them.
+        Object.assign(me, {
+          shifts: 4,
+          seconds: 85,
+          longest: 25,
+          goalsFor: 4,
+          goalsAgainst: 1,
+        });
       }
     }
   },

@@ -55,6 +55,7 @@ export const onTheWayWords = (late: OnTheWay[]) =>
 export function useClocks(
   board: RefObject<HTMLDivElement | null>,
   ids: string[],
+  sign: "data-clock" | "data-waits" = "data-clock",
 ) {
   const key = ids.join(" ");
   useLayoutEffect(() => {
@@ -66,11 +67,11 @@ export function useClocks(
             board.current?.querySelector(`[data-slot="${CSS.escape(id)}"]`)) ||
           [],
       );
-    for (const plate of plates) plate.setAttribute("data-clock", "");
+    for (const plate of plates) plate.setAttribute(sign, "");
     return () => {
-      for (const plate of plates) plate.removeAttribute("data-clock");
+      for (const plate of plates) plate.removeAttribute(sign);
     };
-  }, [board, key]);
+  }, [board, key, sign]);
 }
 
 /** How large a short bench may stand: a few numbers do not lie lost in the field. */

@@ -774,6 +774,12 @@ export const WALK_IN_CHANGED = `This ${WALK_IN} changed. Reopen it.`;
 /** A web request that does not match what the server expects. */
 export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
+export const WENT = "Went";
+export const I_WENT = "I went";
+export const IN_GOAL_THEN = "I was in goal";
+export const DIDNT_GO = "Didn’t go";
+/** One saved time in its two tenses: from its beginning on, who goes went. */
+export const goingWord = (begun: boolean) => (begun ? WENT : GOING);
 export const ICE_JERSEY = "Wear your team jersey to make matching easier.";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
@@ -909,6 +915,8 @@ export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_SCORE = "Score from the league";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
 export const STICK_PUCK_UNAVAILABLE = "Ice Times are unavailable";
+export const ICE_NOT_STARTED = "It has not started yet";
+export const ICE_STARTED = "It has started";
 export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
@@ -1544,6 +1552,9 @@ export const SUB_HELD = "Not saved. Your changes are waiting.";
 export const SUB_DISCARD = "Discard";
 export const SUB_ADD = "Add sub";
 export const SUB_REMOVE = "Remove";
+/** The headline once somebody said yes. */
+export const subIn = (name: string, kind: "skater" | "goalie") =>
+  `${name} is in${kind === "goalie" ? " goal" : ""}`;
 export const SUB_ACCEPTED = "Accepted";
 export const SUB_UP_NOW = "Up now";
 export const SUB_NEXT = "Next";
@@ -1940,7 +1951,7 @@ export const PASSWORD_LABEL = "Password";
 export const PASSWORD_WRONG = "Incorrect email or password.";
 export const linkContinueTitle = (app: string) => `Sign in to ${app}`;
 export const LINK_IN_APP = "Enter the code in the app";
-export const LINK_ELSEWHERE = "Enter the code where you asked";
+export const LINK_ELSEWHERE = "Enter the code on the device you started on";
 export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
 export const LINK_WITH_DISCORD = "Link with Discord";
 export const linkEmailTitle = (address: string, name: string) =>
@@ -1998,8 +2009,10 @@ export const REMOVE_EMAIL_TITLE = "Remove email?";
 /** What removing any way to sign in means. */
 export const REMOVE_BODY = "You can’t sign in this way until you add it again.";
 export const removeProviderBody = (_label: string) => REMOVE_BODY;
-export const removeEmailBody = (address: string) =>
-  `You can’t sign in with ${address} until you add it again.`;
+export const REMOVE_EMAIL_BODY = [
+  "You can’t sign in with ",
+  " until you add it again.",
+] as const;
 export const EMAIL_REMOVED = "Email removed.";
 export const removeProviderTitle = (label: string) => `Remove ${label}?`;
 export const providerRemoved = (label: string) => `${label} removed.`;
@@ -2075,6 +2088,8 @@ export type SceneName =
   | "denied"
   | "label"
   | "expired"
+  | "again"
+  | "link"
   | "old";
 export type SceneWords = {
   title: readonly [string, string];
@@ -2083,7 +2098,10 @@ export type SceneWords = {
   press: string; // what a press on the picture does
 };
 const DUST_OFF = "Blow the dust off";
-export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
+export const SCENES: Record<
+  Exclude<SceneName, "old" | "again" | "link">,
+  SceneWords
+> = {
   missing: {
     title: ["Page not", "found"],
     line: "Wide of the net.",
@@ -2145,12 +2163,12 @@ export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
     press: "Sound the horn",
   },
 };
-/** Each failed sign-in step has its own drawing: the door, the old film and the label that fell off. */
+/** Each failed sign-in step has its own drawing: the lock, the old film and the seam that tears. */
 export const SIGN_IN_AGAIN_SCENE: SceneWords = {
   title: ["Sign in", "again"],
   line: "",
   action: SIGN_IN,
-  press: SCENES.denied.press,
+  press: "Try the key",
 };
 export const OUT_OF_DATE_SCENE: SceneWords = {
   title: ["This page is", "out of date"],
@@ -2162,7 +2180,7 @@ export const linkFailedScene = (label: string): SceneWords => ({
   title: ["Couldn’t", `link ${label}`],
   line: "",
   action: BACK_TO_ACCOUNT,
-  press: SCENES.label.press,
+  press: "Sew it again",
 });
 // A part of a page that the server did not answer, on its card.
 export const PART_DOWN: SceneWords = {
@@ -2184,6 +2202,7 @@ export const SCAN_STICKER = "Sharpeners scan this sticker.";
 
 /** A read that failed, by what it was to bring. */
 export const couldntLoad = (what: string) => `Couldn’t load ${what}`;
+export const COULDNT_SAVE = "Couldn’t save";
 
 /** Front Office: many sessions at once, from pasted lines or a file. */
 export const ADD_SESSIONS_FROM_FILE = "Add sessions from a file";

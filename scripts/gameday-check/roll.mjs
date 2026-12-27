@@ -24,6 +24,10 @@ export async function run(h, size) {
   const { open, shot, noOverflow, samMarkedKim, url, now, game, people } = h;
   const roll = `${url("/g1")}&tab=roll`;
   const disc = h.sweater;
+  const meanwhile = (t) => t.page.locator(".rally-roll__meanwhile");
+  /** The numbers whose mark is not with the server yet. */
+  const waiting = (t) => t.page.locator(".rally-roll__board [data-waits]");
+  const none = (t) => waiting(t).first().waitFor({ state: "detached" });
   // Marking one, then everybody left.
   {
     const t = await open(size);
@@ -36,7 +40,7 @@ export async function run(h, size) {
       ".rally-roll__board .ui-plate",
       "attendance jersey number",
     );
-    // The lines stand beside the roll call on a desktop, behind "Details" below.
+    // The lines stand beside the roll call on a desktop, behind "List" below.
     assert.equal(
       await p.getByRole("region", { name: "Lineup" }).isVisible(),
       size[0] === "desktop",
@@ -133,9 +137,7 @@ export async function run(h, size) {
     await h.closeList(t);
     // An Out player who shows up is asked first.
     const comes = async () =>
-      (await h.findPlayer(t, "Max Hill"))
-        .getByRole("button", { name: "Here", exact: true })
-        .click();
+      h.markAs(await h.findPlayer(t, "Max Hill"), "Here");
     await comes();
     const anyway = p.getByRole("dialog", { name: "Here anyway?" });
     await anyway.waitFor();
@@ -186,7 +188,6 @@ export async function run(h, size) {
       ["Excused", null],
     ]) {
       await mode(t.page, chosen);
-      // The mode falls back to Here after a press, so choosing it again replaces.
       const sent = await t.written(() => sam.click());
       assert.equal(sent.status, status);
       still(
@@ -225,9 +226,11 @@ export async function run(h, size) {
     // Rapid taps on one sweater are one change carrying the latest value.
     for (let i = 0; i < 3; i++) await disc(t, "Kim Lee").click();
     await disc(t, "Sam Ortiz").click();
-    await t.page.getByText("Offline · 2 not saved").waitFor();
-    // A mark that is not saved yet says so, in words.
-    await t.page.getByText("2 marks wait for a signal").waitFor();
+    // The app says it once, and each number that waits has its sign.
+    await t.page.getByText("2 to send.").first().waitFor();
+    await waiting(t).nth(1).waitFor();
+    assert.equal(await waiting(t).count(), 2);
+    assert.equal(await t.page.locator(".rally-roll__meanwhile").count(), 0);
     await h.openList(t);
     for (const name of ["Kim Lee", "Sam Ortiz"])
       await line(t.page, name)
@@ -251,9 +254,7 @@ export async function run(h, size) {
       ],
     );
     assert.equal(new Set(seen.map((p) => p.opId)).size, 2);
-    await t.page
-      .getByText(/^(2 marks wait|Sending)/)
-      .waitFor({ state: "detached" });
+    await none(t);
     await t.context.close();
   }
 
@@ -274,40 +275,46 @@ export async function run(h, size) {
     await t.page.goto(roll);
     // The sender only sends a mark once it is stored.
     await t.written(() => disc(t, "Kim Lee").click());
-    await t.page.getByText(/^(1 mark waits|Sending 1)/).waitFor();
+    await waiting(t).waitFor();
     await t.page.reload();
-    await t.page.getByText(/^(1 mark waits|Sending 1)/).waitFor();
+    await waiting(t).waitFor();
     fail = false;
     await t.page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await t.page
-      .getByText(/^(1 mark waits|Sending 1)/)
-      .waitFor({ state: "detached" });
+    await none(t);
     assert.ok(ids.length >= 2);
     assert.equal(new Set(ids).size, 1, "a retry keeps its opId");
     await t.context.close();
   }
 
-  // A refused save is held: the row says so, and Discard asks first.
+  // A refused save is held: Reload sends it again, and Discard says how many and asks first.
   {
+    let refuse = true;
     const t = await open(size, (s) => {
       s.action = (route) =>
-        route.fulfill({
-          status: 403,
-          json: { error: "Not allowed.", code: "not-captain" },
-        });
+        refuse
+          ? route.fulfill({
+              status: 403,
+              json: { error: "Not allowed.", code: "not-captain" },
+            })
+          : undefined;
     });
     await t.page.goto(roll);
     await disc(t, "Kim Lee").click();
     await (await h.openList(t)).getByText(/Couldn’t save/).waitFor();
     await h.closeList(t);
     await shot(t, "rollcall-held");
-    await t.page.getByRole("button", { name: "Discard" }).click();
+    refuse = false;
+    const again = await t.written(() => button(t.page, "Reload").click());
+    assert.deepEqual([again.personId, again.status], ["p1", "here"]);
+    await meanwhile(t).waitFor({ state: "detached" });
+    await none(t);
+    refuse = true;
+    await disc(t, "Sam Ortiz").click();
+    await button(t.page, "Discard 1 mark").click();
     await t.page.getByRole("button", { name: "Discard all" }).waitFor();
     await shot(t, "rollcall-held-discard");
     await t.page.getByRole("button", { name: "Discard all" }).click();
-    await t.page
-      .getByText(/^(1 mark waits|Sending 1)/)
-      .waitFor({ state: "detached" });
+    await none(t);
     await t.page
       .getByRole("button", { name: "Discard all" })
       .waitFor({ state: "detached" });
@@ -315,8 +322,31 @@ export async function run(h, size) {
     await t.context.close();
   }
 
+  // A press on what somebody else just changed lets it stand, sends nothing and says what it is.
+  {
+    const t = await open(size);
+    await t.page.goto(roll);
+    const kim = disc(t, "Kim Lee");
+    await kim.waitFor();
+    samMarkedKim(t.server);
+    t.server.unseen.clear();
+    await t.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await t.page.waitForFunction(
+      () =>
+        document.querySelector(
+          '.rally-roll__board [aria-label="Lee, 19, late"]',
+        ),
+      undefined,
+      { polling: 50, timeout: 20_000 },
+    );
+    await kim.click();
+    await t.page.getByText(/^Lee late, by /).waitFor();
+    assert.equal(t.writes.length, 0, "the press sends nothing");
+    assert.equal(await kim.getAttribute("aria-label"), "Lee, 19, late");
+    await t.context.close();
+  }
+
   // A conflict is one line with both marks: keep theirs, or use mine.
-  const meanwhile = (t) => t.page.locator(".rally-roll__meanwhile");
   {
     const t = await open(size, samMarkedKim);
     await t.page.goto(roll);
@@ -354,9 +384,7 @@ export async function run(h, size) {
       (p) => p.personId === "p1" && ++attempts === 2,
     );
     await t.page.getByText("Lee here", { exact: true }).waitFor();
-    await t.page
-      .getByText(/^(1 mark waits|Sending 1)/)
-      .waitFor({ state: "detached" });
+    await none(t);
     assert.equal(t.server.refused, 1);
     assert.equal(t.server.attendance.get("p1").status, "here");
     const sent = t.writes.filter((p) => p.personId === "p1");

@@ -55,6 +55,8 @@ const Replay = lazy(async () => ({
 type FetchClip = ReviewProps["clip"];
 
 class PlaybackError extends Error {
+  /** Its message is a sentence for a person. */
+  readonly written = true;
   constructor(readonly code: "load" | "format") {
     super(
       code === "load"

@@ -213,6 +213,9 @@ export async function assertToastClear(page, label) {
       const away = "[inert], [data-base-ui-inert], [aria-hidden=true]";
       if (toast.contains(control) || control.closest(away)) continue;
       if (!control.checkVisibility({ visibilityProperty: true })) continue;
+      // Nor what is only drawn once it has the focus, like the way past the menu.
+      const drawn = getComputedStyle(control);
+      if (drawn.opacity === "0" && drawn.pointerEvents === "none") continue;
       control.scrollIntoView({ block: "center", behavior: "instant" });
       // The notice finds its new place in the frame after a scroll.
       await new Promise((done) =>

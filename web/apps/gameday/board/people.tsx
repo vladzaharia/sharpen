@@ -121,6 +121,7 @@ export function LineupPeople({
         lead={
           <Plate
             number={person.number}
+            name={person.name}
             letter={markLetter(person.mark)}
             me={
               !!person.discordId && person.discordId === game.viewer.discordId

@@ -272,6 +272,14 @@ export type SelectOption = {
   content?: ReactNode;
 };
 
+/** Where the head of the sheet around a field ends: an open list stays below. */
+function headEnd(trigger: Element | null) {
+  const head = trigger
+    ?.closest(".sheet, .modal")
+    ?.querySelector(".layer-heading");
+  return head ? Math.ceil(head.getBoundingClientRect().bottom) + 4 : 8;
+}
+
 /**
  * One custom select: a real label, a trigger the height of every control,
  * and a list that opens below the trigger, aligned to its start.
@@ -302,6 +310,7 @@ export function SelectField({
   className?: string;
 }) {
   const id = useId();
+  const [head, setHead] = useState(8);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
@@ -325,6 +334,7 @@ export function SelectField({
           event.preventDefault();
           if (disabled) return;
           trigger.current?.focus();
+          setHead(headEnd(trigger.current));
           setOpen(true);
         }}
       >
@@ -337,7 +347,10 @@ export function SelectField({
           onValueChange(next ?? "");
         }}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          if (next) setHead(headEnd(trigger.current));
+          setOpen(next);
+        }}
         name={name}
         required={required}
         disabled={disabled}
@@ -372,6 +385,7 @@ export function SelectField({
             align="start"
             alignItemWithTrigger={false}
             sideOffset={4}
+            collisionPadding={{ top: head, right: 8, bottom: 8, left: 8 }}
           >
             <BaseSelect.Popup
               className="select-popup"
