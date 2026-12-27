@@ -301,6 +301,10 @@ const INTERACTIONS: Record<string, Owner> = {
     "sp:dropin-day",
     "sp:dropin-pick",
     "sp:dropin-goalie",
+    "sp:going-went",
+    "sp:dropin-past",
+    "sp:dropin-went",
+    "sp:dropin-wentgoal",
   ]),
   ...owned("team", [
     "/team",

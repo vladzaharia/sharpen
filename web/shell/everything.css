@@ -235,8 +235,10 @@
     block-size: 20px;
     object-fit: contain;
   }
-  .shell-everything__fold:hover .shell-everything__signs {
-    color: var(--snow);
+  @media (hover: hover) {
+    .shell-everything__fold:hover .shell-everything__signs {
+      color: var(--snow);
+    }
   }
   .shell-everything__words {
     flex: 1;

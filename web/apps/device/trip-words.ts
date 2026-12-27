@@ -85,10 +85,10 @@ export function changedLine(said: {
 /** What is wrong with a trip under way: its game moved, or the spot is not held. */
 export function spotWords(confirmed: boolean, was: string) {
   const words = [
-    was && `Time changed, was ${was}.`,
-    !confirmed && "Your spot isn’t confirmed.",
+    was && `Time changed, was ${was}`,
+    !confirmed && "Your spot isn’t confirmed",
   ].filter(Boolean);
-  return words.join(" ") || undefined;
+  return words.join(". ") || undefined;
 }
 
 const plays = (plan: Plan) => plan.kind === "game" || plan.kind === "practice";

@@ -1,5 +1,5 @@
 import { useLocation, useRouter, useRouterState } from "@tanstack/react-router";
-import { CheckCheck } from "lucide-react";
+import { ListTodo } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -553,7 +553,7 @@ export function Everything({
                 onClick={(event) => pick({ to: bar.next }, event)}
               >
                 <span className="shell-everything__sign">
-                  <CheckCheck aria-hidden="true" />
+                  <ListTodo aria-hidden="true" />
                 </span>
                 <span className="shell-everything__name">Next</span>
                 {waiting > 0 && (

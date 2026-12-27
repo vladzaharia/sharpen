@@ -27,7 +27,7 @@ describe("the name over the calendar", () => {
     expect(rangeWords(range("2026-12-01", "month"))).toBe("December");
   });
   it("says the year when it is another one", () => {
-    expect(rangeWords(range("2027-01-01", "month"))).toBe("January 2027");
+    expect(rangeWords(range("2027-01-01", "month"))).toBe("Jan 2027");
   });
   it("is the days of another week", () => {
     expect(rangeWords(range("2026-12-10", "agenda"))).toBe("Dec 10 to Dec 16");

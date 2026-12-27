@@ -220,6 +220,9 @@ export function themeVariables(
   } satisfies Record<keyof Neutrals | keyof typeof colors, string | undefined> &
     Record<string, string | undefined>;
   return {
+    ...(choice === "team-light" && {
+      "--theme-own": APP_DEFAULT_ACCENTS[app],
+    }),
     // Only tokens-old.css reads these.
     "--theme-primary": tokens["--primary"],
     "--theme-primary-ink": accentColors(tokens["--primary"]).ink,

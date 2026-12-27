@@ -127,9 +127,10 @@ export async function run(h, size) {
       return [box.x, box.y, box.width, box.height].map(Math.round);
     };
     // Marking everybody asks first, naming the suspended player, before anyone is marked.
-    // Below the desktop width the players are behind Details.
+    // Below the desktop width the players are behind List.
     const narrow = t.page.viewportSize().width < 1024;
-    if (narrow) await t.page.getByRole("button", { name: "Details" }).click();
+    if (narrow)
+      await t.page.getByRole("button", { name: "List", exact: true }).click();
     await t.page
       .getByRole("button", { name: /^Mark \d+ here and finish$/ })
       .click();
@@ -145,7 +146,7 @@ export async function run(h, size) {
     await all.getByRole("button", { name: "Cancel" }).click();
     if (narrow)
       await t.page.getByRole("button", { name: "Close" }).first().click();
-    // Read after the players: "Details" stands under the row, and reaching it scrolls a phone.
+    // Read after the players: "List" stands under the row, and reaching it scrolls a phone.
     await t.page.getByRole("dialog").waitFor({ state: "detached" });
     const top = await seen();
     await t.page.getByRole("button", { name: /^Ortiz, 7, not marked/ }).click();

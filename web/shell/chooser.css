@@ -463,8 +463,13 @@
     max-width: 100%;
     margin-inline-start: auto;
   }
-  .tour-app-row .tour-entry.button:is(:hover, :focus-visible) {
+  .tour-app-row .tour-entry.button:focus-visible {
     background: color-mix(in srgb, currentColor 16%, transparent);
+  }
+  @media (hover: hover) {
+    .tour-app-row .tour-entry.button:hover {
+      background: color-mix(in srgb, currentColor 16%, transparent);
+    }
   }
   .tour-app-row :is(svg, img) {
     flex: none;

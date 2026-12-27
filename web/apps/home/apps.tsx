@@ -61,7 +61,9 @@ import { ServerChoice } from "../../shell/apps";
 import { SideArea, useSide } from "../../shell/area";
 import { Door } from "../../shell/door";
 import door from "../../shell/door.css?url";
+import { refusal } from "../../shell/failed";
 import { leave } from "../../shell/history";
+import { useOnline } from "../../shell/online";
 import { useArrival } from "../../shell/place";
 import place from "../../shell/place.css?url";
 import signalStyle from "../../shell/signal.css?url";
@@ -96,9 +98,9 @@ const POSTERS: Partial<
 > = {
   none: { lines: ["No apps for", "this account"], cap: 0.24 },
   unavailable: { lines: ["Server", "unavailable"], cap: 0.27 },
-  error: { lines: ["Your apps", "didn’t load"], cap: 0.27 },
+  error: { lines: ["Couldn’t load", "your apps"], cap: 0.27 },
   lost: { lines: ["No", "signal"], cap: 0.27 },
-  wait: { lines: ["Your apps", "didn’t load"], cap: 0.27 },
+  wait: { lines: ["Couldn’t load", "your apps"], cap: 0.27 },
 };
 
 const meSearch = (guild: string) => (now: Search) =>
@@ -159,10 +161,14 @@ export function MyApps() {
   const kit = backKit(theme.choice, known?.identity?.jersey);
   // My profile is not the list of apps, so it carries the way to them that the apps have.
   const chooser = useAppChooser(undefined, theme, guild ?? "");
-  // Without a list and without a signal there is nothing to wait for.
-  const lost = !signal.on && !target && !list && status === undefined;
-  const state: State = lost
-    ? "lost"
+  // Without a list and without a signal there is nothing to wait for. A slow answer is no lost
+  // signal: only the browser knows that there is none.
+  const silent = !signal.on && !target && !list && status === undefined;
+  const online = useOnline();
+  const state: State = silent
+    ? online
+      ? "error"
+      : "lost"
     : target || signedOut || (!list && !error)
       ? "loading"
       : error
@@ -179,15 +185,16 @@ export function MyApps() {
     if (state === "apps") announceHoliday();
   }, [state]);
   const { look, style } = kit;
+  // Past 14 letters a name needs the collar's room, past 24 a phone gives it a second line.
+  const long = known?.name.length ?? 0;
+  // A special theme and Lime are the same on everybody: they need no team to be known.
+  const sewn =
+    !!known || state !== "loading" || look === "edition" || look === "lime";
   useEffect(() => {
     if (state === "apps") keepCloth(theme.choice, look, style);
   }, [state, theme.choice, look, style]);
 
-  // Sharpen's own words about what went wrong, never a network page's.
-  const said =
-    state === "error" && error instanceof ApiError && !error.foreign
-      ? error.message
-      : undefined;
+  const said = state === "error" ? refusal(error) || undefined : undefined;
 
   // What did not load for want of a signal loads when there is one.
   const failed = !!error && status !== 429;
@@ -228,11 +235,12 @@ export function MyApps() {
       className="home-apps"
       data-no-bar=""
       // Until somebody knows the sweater it is the one the page arrived with (`cloth.css`).
-      data-look={known || state !== "loading" ? kit.look : undefined}
+      data-look={sewn ? kit.look : undefined}
       data-state={state}
       // The pane's room is held while the list loads, so nothing moves when the side arrives.
       data-pane-held={beside ? "" : undefined}
-      style={known || state !== "loading" ? kit.style : undefined}
+      style={sewn ? kit.style : undefined}
+      data-long={long > 14 ? (long > 24 ? "two" : "") : undefined}
     >
       <Styles href={signalStyle} />
       <Styles href={place} />
@@ -265,11 +273,11 @@ export function MyApps() {
         }
         signal={
           // Said once: the page itself says that it has no signal.
-          unread || lost ? { ...strip, on: true, savedAt: undefined } : strip
+          unread || !list ? { ...strip, on: true, savedAt: undefined } : strip
         }
         server={
           // The line is held while the list loads, so the name does not move when it arrives.
-          !list && !error && !lost ? (
+          !list && !error && !silent ? (
             <span />
           ) : (
             clubs.length > 0 && (
@@ -332,7 +340,7 @@ export function MyApps() {
         {/* The slot is held while the list loads, so the header does not move when it arrives. */}
         {!embedded && !target && (
           <div className="home-apps__me">
-            {(list || error || lost) && (
+            {(list || error || silent) && (
               <HomeAccount
                 clubs={clubs}
                 selected={selected}
@@ -355,6 +363,7 @@ export function MyApps() {
         ) : (
           <Page
             state={state}
+            silent={silent}
             said={said}
             club={selected}
             outline={outline}
@@ -362,7 +371,7 @@ export function MyApps() {
             requested={requested}
             choice={clubs.length > 0}
             installUrl={list?.installUrl}
-            retry={lost ? signal.retry : refresh}
+            retry={silent ? signal.retry : refresh}
           />
         )}
         {/* Nothing is dropped from the address before the list has answered. */}
@@ -398,6 +407,7 @@ function useKeptStrip(signal: ReturnType<typeof useSignal>) {
 
 function Page({
   state,
+  silent,
   said,
   club,
   outline,
@@ -408,6 +418,8 @@ function Page({
   retry,
 }: {
   state: State;
+  /** No answer came, and none may come: the first request can still be out. */
+  silent: boolean;
   said?: string;
   club?: Club;
   /** While the list loads: the club as it was kept. Nothing of it is said. */
@@ -420,9 +432,9 @@ function Page({
 }) {
   const root: { current: HTMLDivElement | null } = useArrival("apps", MY_APPS);
   const asking = useIsFetching({ queryKey: ["apps"] }) > 0;
-  // Without a signal the first request can still be out: only what was pressed counts.
+  // Then only what was pressed counts.
   const [pressed, setPressed] = useState(false);
-  const busy = state === "lost" ? pressed : asking;
+  const busy = silent ? pressed : asking;
   const poster = POSTERS[state];
   // The answer to "Try again" is where the reader goes on: the first app, or the words that stayed.
   const asked = useRef<"pressed" | "sent">(undefined);
@@ -446,7 +458,7 @@ function Page({
     return focusAfterDialog(
       () =>
         root.current?.querySelector<HTMLElement>(
-          ".home-apps__foot button:enabled",
+          ".home-apps__foot > :is(a, button:enabled)",
         ) ?? null,
     );
   }, [poster, root]);
@@ -552,7 +564,10 @@ function Poster({ lines, cap }: { lines: [string, string]; cap: number }) {
       const widest = Math.max(
         ...[...big.children].map((line) => (line as HTMLElement).offsetWidth),
       );
-      const share = cap * (innerWidth >= 768 ? 1.3 : 1);
+      // At a desk the collar rises to the right: a long line stays under it.
+      const share =
+        (innerWidth >= 1100 ? Math.min(cap, 0.235) : cap) *
+        (innerWidth >= 768 ? 1.3 : 1);
       const tallest = (innerHeight * share) / (0.8 * lines.length);
       big.style.fontSize = `${Math.floor(Math.min((room / widest) * 100, tallest) * 10) / 10}px`;
     };
@@ -726,6 +741,8 @@ function Waiting({ context }: { context: string }) {
   );
 }
 
+const ADDING = "Adding Sharpen needs a signal";
+
 /** What can be done when there is no app to open. */
 function Foot({
   state,
@@ -747,6 +764,7 @@ function Foot({
   const waiting = useMinute(state === "wait" && !busy);
   const lost = state === "unavailable";
   const pick = lost && choice;
+  const add = !pick && (state === "none" || lost);
   const install = !embedded && installUrl ? new URL(installUrl) : undefined;
   if (install && requested && isSnowflake(requested)) {
     install.searchParams.set("guild_id", requested);
@@ -785,6 +803,19 @@ function Foot({
           Choose a server
           <ChevronDown aria-hidden />
         </Button>
+      ) : install && add ? (
+        <ExternalLink
+          className={buttonClass({
+            variant: "primary",
+            size: "big",
+            wide: true,
+          })}
+          href={install.href}
+          onClick={needsSignal(ADDING)}
+        >
+          <Plus aria-hidden />
+          Add Sharpen
+        </ExternalLink>
       ) : (
         <Button
           variant="primary"
@@ -798,18 +829,15 @@ function Foot({
         </Button>
       )}
       <div className="home-apps__acts">
-        {install && (state === "none" || lost) && (
-          <ExternalLink
-            href={install.href}
-            onClick={needsSignal("Adding Sharpen needs a signal")}
-          >
+        {install && pick && (
+          <ExternalLink href={install.href} onClick={needsSignal(ADDING)}>
             <Sign>
               <Plus />
             </Sign>
             Add Sharpen
           </ExternalLink>
         )}
-        {pick && (
+        {(pick || (install && add)) && (
           <button type="button" disabled={busy} onClick={again}>
             <Sign>
               <RefreshCw />

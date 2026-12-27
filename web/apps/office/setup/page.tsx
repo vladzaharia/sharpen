@@ -19,6 +19,7 @@ import {
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ACCESS_ERRORS,
+  COULDNT_SAVE,
   hourName,
   MODULE_NAMES,
   WEEKDAY_NAMES,
@@ -749,7 +750,9 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
             </div>
           </div>
         ))}
-        {error && !conflicts.length ? <Failure error={error as Error} /> : null}
+        {error && !conflicts.length ? (
+          <Failure error={error as Error} fallback={COULDNT_SAVE} />
+        ) : null}
         <Deck>
           {index > 0 ? (
             <Button

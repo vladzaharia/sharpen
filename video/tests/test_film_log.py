@@ -32,7 +32,7 @@ LINES = (
     r"media_tools_unavailable",
     r"film_fault",
     r"film_times \{.*\}",  # Its keys and values are checked below.
-    r"bodies_done pieces=\d+ looks=\d+ files=\d+ seconds=\d+",
+    r"bodies_done pieces=\d+ skipped=\d+ looks=\d+ files=\d+ seconds=\d+",
     r"bodies_failed [a-z_]+ seconds=\d+",
 )
 # Every place in the program that can write to the log, as its source line stands.
@@ -173,6 +173,31 @@ class Log(unittest.TestCase):
         ):
             done = self.run_program(**env)
             self.assertEqual((done.returncode, done.stderr), (1, word + "\n"))
+
+    def test_a_helper_that_fails_says_nothing(self) -> None:
+        code = """
+import sys
+from pathlib import Path
+from unittest.mock import patch
+import test_crew as t
+if __name__ == "__main__":
+    with t.tempfile.TemporaryDirectory() as tmp:
+        t.CrewTests.path = t.film(Path(tmp) / "film.mp4")
+        one = t.CrewTests()
+        one.setUp()
+        one.search(2, t.begin_and_fail)
+        one.doCleanups()
+        sys.exit(any(one.told) or len(one.told) != t.PICTURES)
+"""
+        done = subprocess.run(
+            [sys.executable, "-c", code],
+            env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
 
     def test_the_model_runtime_prints_nothing_of_a_failed_look(self) -> None:
         with patch("onnxruntime.InferenceSession") as session:

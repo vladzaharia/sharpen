@@ -30,7 +30,11 @@ it("shows what was said while it waits", () => {
       mine: { status: "in", note: "Tape", runningLate: { minutes: 10 } },
     },
   });
-  expect(withWaiting(row, [])).toEqual({ row, pending: false });
+  expect(withWaiting(row, [])).toEqual({
+    row,
+    pending: false,
+    answering: false,
+  });
 });
 
 it("lets a second change of a game follow the first", () => {

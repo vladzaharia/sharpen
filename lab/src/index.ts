@@ -10,6 +10,9 @@ export interface Env {
   LAB_KEY: string;
 }
 
+/** The git hash of this folder, put in by the build: which of its versions is online. */
+declare const LAB_VERSION: string;
+
 /** What the app calls when it deletes a server. A binding to this can delete and nothing else: it reads no film. */
 export class ServerRemoval extends WorkerEntrypoint<Env> {
   async remove(server: string): Promise<ServerRemoved> {
@@ -86,7 +89,10 @@ async function answer(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request, env): Promise<Response> {
     if (!(await allowed(request, env)))
-      return new Response(null, { status: 401 });
+      return new Response(null, {
+        status: 401,
+        headers: { "Lab-Version": LAB_VERSION },
+      });
     try {
       return await answer(request, env);
     } catch (error) {

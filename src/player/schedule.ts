@@ -3,7 +3,7 @@ import { scheduleRange } from "../core/calendar-range";
 import type { Core } from "../core/module";
 import { scheduleRinkName } from "../core/rink-guides";
 import { InputError } from "../errors";
-import { availableRoles } from "../stick-puck/arena-week";
+import { availableRoles, wentUntil } from "../stick-puck/arena-week";
 import {
   type IceTimes,
   type IceTimesSession,
@@ -60,6 +60,7 @@ export function iceSession(
   // Stick and Puck has one attendance choice. A goalie still needs goalie
   // changing time when the phone works out departure and return.
   const goingAs = s.kind === "drop-in" ? roles : [];
+  const pack = area ? PACKS[area] : undefined;
   return {
     key: s.key,
     kind: s.kind,
@@ -74,7 +75,7 @@ export function iceSession(
     ...(s.lockerRooms && { lockerRooms: s.lockerRooms }),
     ...(gear && { gear }),
     name: s.name,
-    group: iceAudience(area ? PACKS[area] : undefined, s),
+    group: iceAudience(pack, s),
     spots: s.kind === "drop-in" ? dropInSpotsLabel(left) : spotsLabel(left),
     goingCount: s.going.length,
     goingSkaters: s.going.length - s.goingGoalies.length,
@@ -83,6 +84,7 @@ export function iceSession(
     as: s.as,
     state: s.state,
     canGo: roles.length > 0,
+    ...(pack && { wentUntil: wentUntil(s.startsAt, pack.timeZone) }),
     goingAs,
     defaultAs: goingAs.includes(defaultAs)
       ? defaultAs

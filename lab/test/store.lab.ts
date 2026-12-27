@@ -1,5 +1,6 @@
 import {
   env as bound,
+  evictDurableObject,
   reset,
   runDurableObjectAlarm,
   runInDurableObject,
@@ -125,6 +126,8 @@ describe("the way in", () => {
     ]) {
       expect(response.status).toBe(401);
       expect(await response.text()).toBe("");
+      // By this alone a run knows that the store online is the one that was checked.
+      expect(response.headers.get("Lab-Version")).toBe("the-version-online");
     }
     const page = await SELF.fetch("https://lab.test/", {
       headers: { Authorization: `Bearer ${KEY}` },
@@ -137,7 +140,6 @@ describe("the way in", () => {
       { game: game(1, { player: "a name" }) },
       { game: game(1, { start: "2026-02-30T20:00:00" }) },
       { game: game(1, { purpose: "both" }) },
-      { game: game(1, { purpose: "scouting" }) },
       { game: game(1, { purpose: undefined }) },
       { game: game(1, { sheet: "1" }) },
       { game: game(1), note: "x" },
@@ -158,6 +160,11 @@ describe("the allow-list", () => {
     );
     for (const { bornBy } of list.divisions)
       expect(bornBy <= "2008-09-20").toBe(true);
+    // A session's latest birthday is 18 years before its first day.
+    expect(list.sessions.map(({ bornBy }) => bornBy)).toEqual([
+      "2008-09-27",
+      "2009-01-10",
+    ]);
   });
 
   it("refuses anything that is not on it", async () => {
@@ -245,10 +252,12 @@ describe("the index", () => {
 
   it("changes a purpose only when that is asked for, and writes it down", async () => {
     const { film, file } = await saved(1, { purpose: "test" });
-    for (const purpose of [undefined, "scouting"])
-      expect(await call("change", { film, purpose })).toMatchObject({
-        error: "bad_request",
-      });
+    for (const [purpose, error] of [
+      [undefined, "bad_request"],
+      ["both", "bad_request"],
+      ["scouting", "not_allowed"],
+    ])
+      expect(await call("change", { film, purpose })).toMatchObject({ error });
     expect(await call("change", { film, purpose: "test" })).toMatchObject({
       error: "same_purpose",
     });
@@ -792,7 +801,8 @@ describe("files on the Mac", () => {
       expiresAt: NOW + KEEP_DAYS * DAY,
     });
     expect(await usable(1, "training")).toEqual(no);
-    expect(await usable(1, "scouting")).toMatchObject({ status: 400 });
+    expect(await usable(1, "scouting")).toEqual(no);
+    expect(await usable(1, "both")).toMatchObject({ status: 400 });
     expect(await call("usable", { game: "kraken-1" })).toEqual({
       status: 400,
       error: "bad_request",
@@ -858,9 +868,9 @@ describe("files on the Mac", () => {
     expect(await check.json()).toEqual(["left_out"]);
   });
 
-  it("holds a film without one of the two purposes for nobody", async () => {
+  it("holds a film without one of the three purposes for nobody", async () => {
     const { film } = await saved(1);
-    for (const purpose of ["'scouting'", "''", "NULL"])
+    for (const purpose of ["'both'", "''", "NULL"])
       await runInDurableObject(lab(), (_, state) => {
         expect(() =>
           state.storage.sql.exec(
@@ -869,5 +879,188 @@ describe("files on the Mac", () => {
           ),
         ).toThrow(/constraint/);
       });
+  });
+});
+
+describe("film for scouting", () => {
+  const listed = (number: number) => {
+    const film = list.scouting.find((one) => one.game === number);
+    if (!film) throw new Error(`${number} is not on the list.`);
+    const { type, sheet, start, end, home, away } = film;
+    return {
+      calendar: "kraken",
+      game: number,
+      type,
+      sheet,
+      start,
+      end,
+      home,
+      away,
+      purpose: "scouting",
+    };
+  };
+  const GAME = 399135;
+  const SESSION = 375395;
+  const keep = async (number: number, more: object = {}) => {
+    const { film, status } = await call("begin", {
+      game: { ...listed(number), ...more },
+    });
+    expect(status).toBe(200);
+    const { file } = await put(film, "film");
+    return { film: film as string, file: file as string };
+  };
+
+  it("lists each game once, in the order in which they leave LiveBarn", () => {
+    const numbers = list.scouting.map((film) => film.game);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    const starts = list.scouting.map(({ start }) => start);
+    expect(starts).toEqual([...starts].sort());
+  });
+
+  it("lists no moment of a session's sheet that is the children's", () => {
+    const sessions = list.scouting.filter(({ type }) => type === "c");
+    expect(sessions).toHaveLength(6);
+    const windows = sessions.map(({ sheet, start, end }) => [
+      sheet,
+      start.slice(11),
+      end.slice(11),
+    ]);
+    for (const window of windows)
+      expect([
+        [3, "16:20:00", "17:32:00"],
+        [3, "17:32:00", "18:38:00"],
+      ]).toContainEqual(window);
+  });
+
+  it("takes every film on the list, as it stands there", async () => {
+    const games = list.scouting.map((film) => listed(film.game));
+    const response = await send("check", JSON.stringify({ games }));
+    expect(await response.json()).toEqual(games.map(() => null));
+  });
+
+  it("refuses a film that is not on the list, or not as it stands there", async () => {
+    const session = listed(SESSION);
+    const other = listed(GAME);
+    const wrong = [
+      game(1, { purpose: "scouting" }),
+      { ...session, start: "2026-11-29T16:00:00" },
+      { ...session, end: "2026-11-29T18:38:00" },
+      { ...session, sheet: 1 },
+      { ...session, type: "g" },
+      { ...session, game: 375396 },
+      { ...session, home: { ...session.home, name: "Shoresy's Six" } },
+      { ...session, away: { ...session.away, division: 3239 } },
+      { ...other, sheet: other.sheet === 1 ? 2 : 1 },
+      { ...other, away: { ...other.away, id: 1 } },
+      // A session is asked for as scouting or not at all.
+      { ...session, purpose: "training" },
+      { ...session, purpose: "test" },
+    ];
+    const response = await send("check", JSON.stringify({ games: wrong }));
+    expect(await response.json()).toEqual(wrong.map(() => "not_allowed"));
+    for (const one of wrong)
+      expect(await call("begin", { game: one })).toMatchObject({
+        status: 409,
+        error: "not_allowed",
+      });
+    expect(await rows("films")).toEqual([]);
+  });
+
+  it("is opened to scout and never to teach, to test or to label", async () => {
+    const film = await keep(SESSION);
+    expect(await rows("films")).toMatchObject([
+      { purpose: "scouting", division: "3082", season: "771" },
+    ]);
+    const open = (reason: string, purpose: string) =>
+      send("open", JSON.stringify({ ...film, reason, purpose }));
+    for (const purpose of ["training", "test", "scouting"])
+      for (const reason of ["label", "train", "test"]) {
+        const refused = await open(reason, purpose);
+        expect([refused.status, await refused.json()]).toEqual([
+          409,
+          { error: "wrong_purpose" },
+        ]);
+      }
+    for (const purpose of ["training", "test"]) {
+      expect((await open("check", purpose)).status).toBe(409);
+      expect((await open("scout", purpose)).status).toBe(409);
+      expect(
+        await call("usable", { game: `kraken-${SESSION}`, purpose }),
+      ).toEqual({ status: 200, usable: false });
+    }
+    expect(await rows("log")).toEqual([]);
+    for (const reason of ["check", "scout"]) {
+      const opened = await open(reason, "scouting");
+      expect(opened.status).toBe(200);
+      await opened.text();
+    }
+    expect(
+      await call("usable", { game: `kraken-${SESSION}`, purpose: "scouting" }),
+    ).toMatchObject({ usable: true });
+  });
+
+  it("never becomes training or test, also when it is asked for again", async () => {
+    const { film } = await keep(GAME);
+    for (const purpose of ["training", "test"]) {
+      expect(await call("change", { film, purpose })).toMatchObject({
+        status: 409,
+        error: "wrong_purpose",
+      });
+      expect(
+        await call("begin", { game: { ...listed(GAME), purpose } }),
+      ).toMatchObject({ status: 409, error: "saved" });
+    }
+    expect((await call("status")).films).toMatchObject([
+      { purpose: "scouting" },
+    ]);
+  });
+
+  it("is made of a film for training only when that film is on the list", async () => {
+    const other = await saved(1);
+    expect(
+      await call("change", { film: other.film, purpose: "scouting" }),
+    ).toMatchObject({ status: 409, error: "not_allowed" });
+    const { film } = await keep(GAME, { purpose: "training" });
+    expect((await call("change", { film, purpose: "scouting" })).status).toBe(
+      200,
+    );
+    expect(await call("change", { film, purpose: "training" })).toMatchObject({
+      error: "wrong_purpose",
+    });
+  });
+
+  it("finds its place in a store made before it, with every film kept", async () => {
+    const { film, file } = await saved(1, { purpose: "test" });
+    const before = [await rows("films"), await rows("files")];
+    await runInDurableObject(lab(), (_, state) => {
+      const { sql } = state.storage;
+      const [made] = sql
+        .exec<{ sql: string }>(
+          "SELECT sql FROM sqlite_schema WHERE name = 'films'",
+        )
+        .toArray();
+      const old = made?.sql.replace(", 'scouting'", "") ?? "";
+      expect(old).toContain("IN ('training', 'test'))");
+      state.storage.transactionSync(() => {
+        sql.exec(`
+          PRAGMA defer_foreign_keys = ON;
+          CREATE TABLE kept AS SELECT * FROM films;
+          DROP TABLE films;
+          ${old};
+          INSERT INTO films SELECT * FROM kept;
+          DROP TABLE kept;
+        `);
+      });
+      expect(() => sql.exec("UPDATE films SET purpose = 'scouting'")).toThrow(
+        /constraint/,
+      );
+    });
+    await evictDurableObject(lab());
+    expect([await rows("films"), await rows("files")]).toEqual(before);
+    await keep(SESSION);
+    const opened = { film, file, reason: "test", purpose: "test" };
+    const answer = await send("open", JSON.stringify(opened));
+    expect(answer.status).toBe(200);
+    await answer.text();
   });
 });

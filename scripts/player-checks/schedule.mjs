@@ -168,9 +168,7 @@ async function only(dialog, ...names) {
 }
 async function apply(page) {
   const dialog = filterPane(page);
-  await dialog
-    .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
-    .click();
+  await dialog.getByRole("button", { name: /^Show \d+$/ }).click();
   await dialog.waitFor({ state: "hidden" });
 }
 /** My plans and All events stand under the head at every width. */
@@ -214,7 +212,19 @@ async function agenda(browser, origin, output, width) {
   );
   assert.equal(query(page).get("mode"), "mine");
   assert.equal(query(page).get("day"), "2026-12-10");
-  await button(page, "December, go to date").waitFor();
+  // The month stands beside the days of a desktop; elsewhere their name opens it.
+  if (width >= 1280)
+    await page.getByRole("heading", { name: "Dec 10 to Dec 16" }).waitFor();
+  else {
+    // The month opens over the days, and a press on one goes there and closes it.
+    await button(page, "December, go to date").click();
+    const jump = page.getByRole("dialog", { name: "Go to date" });
+    await jump.locator('[data-day="2026-12-18"]').click();
+    await jump.waitFor({ state: "detached" });
+    await expectDay(page, "2026-12-18");
+    await button(page, "Today").click();
+    await expectDay(page, "2026-12-10");
+  }
   assert.equal(await button(page, "Today").count(), 0);
   if (width >= 1100) {
     // The small month stands beside the days.
@@ -341,7 +351,7 @@ async function agenda(browser, origin, output, width) {
   ]);
   await only(dialog, "Games");
   await shot(page, output, "types");
-  await dialog.getByLabel("Blue Team").check();
+  await button(dialog, "Blue Team").click();
   await apply(page);
   await button(page, "Filter, All events, Games, Blue Team").waitFor();
   assert.equal(query(page).get("teams"), "t1");
@@ -361,7 +371,12 @@ async function agenda(browser, origin, output, width) {
   }
   dialog = await filters(page);
   await only(dialog, "Practices");
-  await button(dialog, "Nothing to show").click();
+  // It is said before the press, and may still be carried into another month.
+  assert.ok(await button(dialog, "Show 0").isEnabled(), "Show 0 is shut");
+  // A saved link can still ask for what no longer stands.
+  const none = new URL(page.url());
+  none.searchParams.set("include", "practice");
+  await page.goto(none.href);
   await days(page).getByText("No match").waitFor();
   await button(days(page), "Clear filters").click();
   await line(page, /Team dinner/).waitFor();
@@ -568,6 +583,39 @@ async function replies(browser, origin, output) {
   await end();
 }
 
+/** Yesterday's drop-in: who was there says so, and takes it back. */
+async function went(browser, origin, output) {
+  const { page, state, visit, end } = await openCalendar(browser, origin, 390);
+  await visit("&mode=all&view=agenda&day=2026-12-09");
+  // An open line has its place below: it is found by its name alone.
+  const open = async (name) => {
+    await line(page, name).getByRole("button").click();
+    await days(page)
+      .getByRole("button", { name: /Drop-in/, expanded: true })
+      .waitFor();
+    await opened(page).nth(1).waitFor({ state: "detached" });
+    return opened(page);
+  };
+  let body = await open(/Drop-in.*Kraken/s);
+  await body.getByText(/^\d+ skaters?, \d+ goalies? went$/).waitFor();
+  assert.equal(await body.getByText(/going/i).count(), 0);
+  await reply(page, button(body, "I was in goal"));
+  const said = state.actions.at(-1);
+  assert.equal(said.action, "ice-pick");
+  assert.equal(said.went, true);
+  assert.equal(said.as, "goalie");
+  await shot(page, output, "went");
+  await shutLine(page);
+  await line(page, /Drop-in.*Went, goalie/s).waitFor();
+  await mode(page, "My plans");
+  await line(page, /Drop-in.*Went, goalie/s).waitFor();
+  body = await open(/Drop-in.*Went, goalie/s);
+  await button(body, "Didn’t go").click();
+  await line(page, /Drop-in/).waitFor({ state: "detached" });
+  assert.equal(state.actions.at(-1).going, false);
+  await end();
+}
+
 async function publicIce(browser, origin, output) {
   const slot = (name, offset, options) =>
     iceSession(PINNED_NOW, {
@@ -590,7 +638,8 @@ async function publicIce(browser, origin, output) {
     // An open ice time reads the shop for its skates.
     sharpening: sharpeningPayload(PINNED_NOW),
     iceSessions: [
-      slot("Community Rink", -3600, everett),
+      // A week later nobody says any more that they went.
+      slot("Community Rink", -3600, { ...everett, wentUntil: PINNED_NOW }),
       slot("Main Rink", -1800, {
         ...everett,
         kind: "stick-puck",
@@ -691,6 +740,8 @@ async function publicIce(browser, origin, output) {
   let body = await open(/^Stick and Puck 11:30AM PT In progress/);
   await rinkLink(body, "Everett, Main").waitFor();
   await exact(body, "In progress");
+  await button(body, "I went").waitFor();
+  assert.equal(await button(body, "I’m going").count(), 0);
   assert.equal(await body.locator("fieldset").count(), 0);
   assert.equal(await answers(body).count(), 0);
   let more = await details(page);
@@ -1203,16 +1254,12 @@ async function keyboard(browser, origin, output) {
     await swipe(50, 230);
     await expectDay(page, "2027-01-19");
   }
-  await page
-    .getByRole("button", { name: /, go to date$/ })
-    .first()
-    .click();
-  // A sheet on a phone, a side beside the calendar on a desktop.
-  const jump = page
-    .getByRole("dialog", { name: "Go to date" })
-    .or(page.getByRole("region", { name: "Go to date" }));
-  await jump.getByLabel("Date", { exact: true }).fill("2027-03-14");
-  await button(jump, "Go to date").click();
+  // The month is the way to any day: its arrows, then a press on the day.
+  await button(page, "Next month").click();
+  await expectDay(page, "2027-02-19");
+  await button(page, "Next month").click();
+  await expectDay(page, "2027-03-19");
+  await page.locator('main [data-day="2027-03-14"]').click();
   await expectDay(page, "2027-03-14");
   assert.ok(
     state.reads.some(
@@ -1492,5 +1539,6 @@ export default async function calendar({ browser, origin, output }) {
   for (const width of [390, 820, 1440])
     await agenda(browser, origin, output, width);
   await gameOverview(browser, origin, output);
+  await went(browser, origin, output);
   await publicIce(browser, origin, output);
 }

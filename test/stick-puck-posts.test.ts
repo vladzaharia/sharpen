@@ -1273,7 +1273,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     // As the version with the large picture left them.
     await sql((db) =>
       db.exec(
-        "UPDATE posts SET published_phase = replace(published_phase, 'strip:', 'ticket:'), sent_hash = 'large'",
+        "UPDATE posts SET published_phase = replace(published_phase, 'small:', 'strip:'), sent_hash = 'large'",
       ),
     );
     calls.length = 0;
@@ -1522,6 +1522,10 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
               .one().n,
         ),
       );
+    // Who went last week is kept while it can still be said.
+    expect(await left()).toEqual([1, 1, 1]);
+    now("2026-12-14T08:00:00Z");
+    await pass();
     expect(await left()).toEqual([1, 0, 0]);
     // November 30 is still the eighth prior Monday until midnight in Seattle.
     now("2027-02-01T07:59:59Z");

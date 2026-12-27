@@ -20,6 +20,7 @@ from contextlib import contextmanager, suppress
 _KEYS = (
     "film",  # Film minutes.
     "cpus",
+    "helpers",  # The fewest that measured the film. 0: they were lost. None: not asked for.
     "download",
     "cut",
     "joined",  # 1: cut joined to the block's start. 0: encoded whole.

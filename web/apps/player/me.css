@@ -295,6 +295,7 @@
   /* The whole line presses; the word looks like the button it is. */
   .stride-me__row em {
     flex: none;
+    min-inline-size: 4.25em;
     font-style: normal;
   }
   /* Open, it is the band of a task, from edge to edge of its column. */
@@ -344,8 +345,48 @@
     display: grid;
     gap: 8px;
   }
+  .stride-me__phone > .stride-settings__error,
+  .stride-me__phone > .stride-settings__foot,
+  .stride-me__phone > .stride-settings__foot > p {
+    margin: 0;
+  }
+  /* The only field has its name in the title. It is still read out. */
+  .stride-me__only > .field > label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Beside the page Save follows what it saves; a phone keeps it at the foot of the sheet. */
+  @media (min-width: 68.75em) {
+    .stride-me__edit > .layer-body {
+      flex: 0 1 auto;
+    }
+  }
 
   @media (min-width: 1100px) {
+    /* The desk is shared: the rows are as tall as the sweater beside them allows, and the teams
+       stand next to each other, so the field under the name is no taller than they are. */
+    .stride-me__row > button {
+      min-block-size: min(6.5rem, 14dvh);
+    }
+    .stride-me__row b {
+      font: 800 var(--t-lead) / 1.15 var(--heading);
+      font-stretch: 80%;
+    }
+    .stride-me__row small {
+      font-size: var(--t-body);
+    }
+    .stride-me__hero[data-sewn] > .stride-me__teams ul {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+      column-gap: 40px;
+    }
+    .stride-me__hero[data-sewn] > .stride-me__teams li {
+      min-block-size: 72px;
+      border-block-start: 0;
+    }
     .stride-me__hero {
       min-block-size: 100dvh;
       padding-block-start: 88px;

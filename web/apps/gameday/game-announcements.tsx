@@ -17,7 +17,7 @@ import { useRallyQueues } from "./queues";
 const authorSign = (game: Game, by: string | null) => {
   const named = game.people.filter(({ name }) => name === by);
   return named.length === 1 ? (
-    <Plate number={named[0]?.number} />
+    <Plate name={named[0]?.name} number={named[0]?.number} />
   ) : (
     <Megaphone aria-hidden />
   );

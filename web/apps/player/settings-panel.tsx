@@ -1,3 +1,4 @@
+import { useLocation, useRouter } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import {
   type ComponentProps,
@@ -21,16 +22,29 @@ import { useReturnFocus } from "./side-return";
 /** The row a person left Settings by, until the list stands again. */
 let left: PanelName | undefined;
 
+/** The entries of the history that hold a panel opened from Settings: who left one for a page
+ * and comes back finds the arrow where it was. */
+const within = new Set<string>();
+
 /** The way back to Settings, for a panel that one of its rows opened. */
 export function useBackToSettings(name: PanelName) {
   const side = useSide();
-  const [step, setStep] = useState({ name, inside: false });
+  const { history } = useRouter();
+  const entry = useLocation({ select: ({ state }) => state.__TSR_key });
+  const [step, setStep] = useState(() => ({
+    name,
+    inside: !!entry && within.has(entry),
+  }));
   if (step.name !== name) setStep({ name, inside: step.name === "settings" });
   const inside = step.name === name ? step.inside : step.name === "settings";
+  useEffect(() => {
+    if (inside && entry) within.add(entry);
+  }, [inside, entry]);
   if (!inside || name === "settings") return undefined;
   return () => {
     left = name;
-    side.replace("settings");
+    // Its row added a step, so the arrow and the phone's own swipe end at the same place.
+    history.back();
   };
 }
 
@@ -135,7 +149,7 @@ export function SettingsRow({
   sign = panel && PANELS[panel].sign,
   name = panel && PANELS[panel].title,
   value,
-  open = panel && <SideLink side={panel} replace />,
+  open = panel && <SideLink side={panel} />,
 }: {
   panel?: PanelName;
   sign?: ComponentProps<typeof Sign>["of"];

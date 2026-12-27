@@ -7,7 +7,6 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from vision.media import VisionError
 from vision.record.bodies.fill import Body
 from vision.record.bodies.join import Ints
 from vision.record.bodies.space import Bools, Floats
@@ -58,14 +57,17 @@ def _threes(turns: Floats) -> Ints:
     return 3 * np.round(np.degrees(turns) / 3).astype(np.int64)
 
 
-def write(first: int, spots: Floats, there: Bools, kind: str, body: Body) -> Written:
-    """first is the moment of the first spot, from the film's start. there: it has a place."""
+def write(first: int, spots: Floats, there: Bools, kind: str, body: Body) -> Written | None:
+    """first is the moment of the first spot, from the film's start. there: it has a place.
+
+    None for a path whose bodies would show a size of their own: it goes without.
+    """
     n = len(spots)
     at = np.arange(first % 2, n, 2)
     level = np.column_stack((spots, np.zeros(n)))[:, None]
     steps = np.round((body.points - level)[at] * STEP_A_FOOT).astype(np.int64)
     if len(at) and abs(_lengths(steps[:, :14], USUAL).sum(1).mean() - _TOTAL) > _OFF:
-        raise VisionError("invalid_body_size")
+        return None
     gone = ~there[at] | ~_fits(steps[:, :14], _BODY, _BONES)
     bones = _STICK_BONES[kind == "goalie"]
     lost = gone | (not body.stick) | ~_fits(steps[:, 14:], _STICK, bones)

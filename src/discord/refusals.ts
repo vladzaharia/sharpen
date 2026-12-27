@@ -26,6 +26,12 @@ type Reason = {
   next: Next;
 };
 
+/** "Sno-King Kirkland's times can't be read right now", where it fits a first line. */
+const unread = (rink: string) => {
+  const line = `${rink}'s times can't be read right now`;
+  return line.length <= 60 ? line : undefined;
+};
+
 export const REASONS = {
   // Too late
   started: {
@@ -163,14 +169,12 @@ export const REASONS = {
     note: () => "The arena may still have a waitlist",
     next: ["another", "site"],
   },
-  ice_started: {
-    say: (f: { when: string; at: string }) =>
-      `${f.when}'s ice started at ${f.at}. You were not added`,
-    next: ["another"],
-  },
   ice_unread: {
     say: (f: { rink: string }) =>
-      `${f.rink.length <= 10 ? `${f.rink}'s` : "The arena's"} times can't be read right now. Nothing was saved`,
+      unread(f.rink) ?? "The times can't be read right now",
+    // A name too long for the first line stands under it.
+    note: (f: { rink: string }) =>
+      `${unread(f.rink) ? "" : `${f.rink}. `}Nothing was saved`,
     next: ["again", "site"],
   },
   outdated_button: {

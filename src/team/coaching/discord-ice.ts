@@ -1,6 +1,6 @@
 import {
   counted,
-  GOING,
+  goingWord,
   KIND_NAMES,
   UPLOAD_GOALIE_CLIP,
   YOUR_CREDITS,
@@ -13,11 +13,7 @@ import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
 import { filmClock } from "../film-facts";
-import {
-  likelyRinkFilmMinutes,
-  longSession,
-  tightFilm,
-} from "./budget-pricing";
+import { longSession } from "./budget-pricing";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import { label } from "./discord-sessions";
 import {
@@ -45,7 +41,9 @@ function details(c: Training, s: IceSession) {
   return [
     `${textEmoji("rink")} ${escapeMarkdown(s.venue)} · ${escapeMarkdown(s.surface)}`,
     `${KIND_NAMES[s.kind]} · ${c.when(s.startsAt)} to ${clock(s.endsAt, c.zone(s.startsAt), "context")}`,
-    s.going ? `${textEmoji("answer_in")} ${GOING}` : "",
+    s.going
+      ? `${textEmoji("answer_in")} ${goingWord(s.startsAt * 1000 <= Date.now())}`
+      : "",
   ];
 }
 
@@ -56,7 +54,7 @@ function picker(c: Training, events: IceSession[]) {
   const options = events.slice(page, page + pageSize).map((s) => ({
     label: `${KIND_NAMES[s.kind]} · ${dayLabel(s.startsAt, Date.now() / 1000)} · ${clock(s.startsAt)}–${clock(s.endsAt)} PT`,
     description: [
-      s.going && GOING,
+      s.going && goingWord(s.startsAt * 1000 <= Date.now()),
       s.status && outcome(s.status, s),
       s.venue,
       s.surface,
@@ -443,7 +441,6 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
         ? creditWords(request.credits)
         : `${creditWords(request.credits)} · ${payerName(request.payer)}`,
       `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
-      ...(request.minutes > likelyRinkFilmMinutes ? [tightFilm] : []),
       "The whole team can watch the recording and see the shared review.",
       "Only you, Captains and Alternates see it",
     ],

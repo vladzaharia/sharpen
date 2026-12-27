@@ -687,7 +687,8 @@ async function nobody(browser, origin) {
     mock: { meFail: true },
   });
   const failure = main.getByRole("alert");
-  await failure.getByText(asSaid("Couldn’t load that.")).waitFor();
+  // A broken server's words are not for a person.
+  await failure.getByText("Couldn’t load", { exact: true }).waitFor();
   await main.getByText("Running late", { exact: true }).waitFor();
   await assertFits(page, "person unread");
   state.meFail = false;
@@ -761,7 +762,7 @@ async function subAvailability(browser, origin, output) {
   assert.deepEqual(state.actions, []);
   const controls = await openAccount(page);
   assert.equal(await signal.isChecked(), false);
-  const cutoff = controls.getByRole("button", { name: /^Puck drop before/ });
+  const cutoff = controls.getByRole("button", { name: /^Until/ });
   // The cutoff belongs to the switch, so it stands only while that is on.
   assert.equal(await cutoff.count(), 0);
   const saves = async (act) => {

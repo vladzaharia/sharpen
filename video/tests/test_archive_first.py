@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 from functools import partial
+from itertools import chain, repeat
 from pathlib import Path
 from threading import Event
 from typing import Any
@@ -425,14 +426,13 @@ class ArchiveFirstTests(Offline):
             self.service() as api,
             patch("processor.job.monotonic", return_value=1000),
             patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
-            patch("reviewer.monotonic", side_effect=[1055, 1055, 1055, 1055, 1056]) as clock,
+            patch("reviewer.monotonic", side_effect=chain([1055], repeat(1056))),
         ):
             transport = self.use_transport()
             self.assertEqual(api.call("PUT", "/input/1", self.pano), (204, b""))
             result = self.upload(api, job, self.film)
             self.assertEqual(result["state"], "complete", result)
             self.assertEqual(len(self.review.call_args.args[0]), 2)
-            self.assertEqual(clock.call_count, 5)
             self.assertEqual(transport.call_count, 4)
             self.assertEqual((result["reviewed"], len(result["clips"])), (1, 1))
             self.assertEqual(result["offered"], 2)

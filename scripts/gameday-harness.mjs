@@ -76,7 +76,16 @@ export async function open(
   });
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  // A style that a lost signal cuts off on its way is reported by React as an error without words.
+  let lost = false;
+  const setOffline = context.setOffline.bind(context);
+  context.setOffline = (offline) => {
+    lost ||= offline;
+    return setOffline(offline);
+  };
+  page.on("pageerror", ({ message }) => {
+    if (!lost || message !== "Event") errors.push(message);
+  });
   await fixtureMedia(page);
   await seenEditions(page);
   const writes = [];
@@ -1482,10 +1491,10 @@ export const sweater = (t, name) =>
   t.page.getByRole("group", { name: "Roll call" }).getByRole("button", {
     name: new RegExp(`^${name.split(" ").at(-1)}, \\d+, `),
   });
-/** The list of players: beside the page on a desktop, behind "Details" below. */
+/** The list of players: beside the page on a desktop, behind "List" below, "Details" on Wrap-up. */
 export const openList = async (t) => {
   const list = t.page.getByRole("list", { name: "Players" });
-  const details = t.page.getByRole("button", { name: "Details", exact: true });
+  const details = t.page.getByRole("button", { name: /^(List|Details)$/ });
   await list.or(details).first().waitFor();
   if (!(await list.isVisible())) await details.click();
   await list.waitFor();
@@ -1497,6 +1506,9 @@ export const closeList = async (t) => {
   await sheet.getByRole("button", { name: "Close" }).click();
   await sheet.waitFor({ state: "detached" });
 };
+/** One mark of a person's sheet. The sheet closes on it, so it is never seen chosen. */
+export const markAs = (sheet, name) =>
+  sheet.getByRole("radio", { name, exact: true }).click();
 /** One person's sheet with every mark, by "Find player". */
 export const findPlayer = async (t, name) => {
   await t.page.getByRole("button", { name: "Find player" }).click();

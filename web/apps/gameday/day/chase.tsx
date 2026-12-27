@@ -135,7 +135,7 @@ export function replyLook(job: Reply, { home }: Day): Look {
     paint: ourPaint(home),
     shut: {
       sign: one ? (
-        <Plate number={one.number} size={32} />
+        <Plate name={one.name} number={one.number} size={32} />
       ) : (
         <Bell aria-hidden />
       ),

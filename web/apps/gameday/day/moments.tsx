@@ -26,10 +26,10 @@ import { serverNowMs } from "../../../session-clock";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
-import { plural } from "../../../team/format";
 import { gameOutcome, skatersWords } from "../game-facts";
 import { inGoal, openGoal, skatersIn } from "../jobs";
 import { lineupBlocked } from "../lineup-send";
+import { rollWords } from "../roll-bar";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import { Faceoff } from "./glyphs";
 import { TonightLine } from "./line";
@@ -238,9 +238,7 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
         items={[
           {
             icon: Users,
-            text: roll.here
-              ? `${plural(roll.here, "player")} here`
-              : skatersWords(game.standing),
+            text: roll.here ? rollWords(roll) : skatersWords(game.standing),
           },
           ...(under
             ? []

@@ -13,7 +13,8 @@ import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { NOBODY_NAMED, RESULT_SAVE } from "../../../src/copy";
 import type { JerseyPair } from "../../../src/core/jerseys";
 import { Task } from "../../shell/side";
-import { Button } from "../../ui";
+import { plural } from "../../team/format";
+import { Button, ConfirmDialog } from "../../ui";
 import { Queue } from "./bench";
 import { firstName } from "./day/words";
 import type { ScreenProps } from "./frame";
@@ -155,6 +156,7 @@ function NameGoals({
   const [before, setBefore] = useState<{ at: number; draft: Draft }[]>([]);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState("");
+  const [leaving, setLeaving] = useState(false);
   const board = useRef<HTMLOListElement>(null);
   const live = game.nightGoals;
   const draft = edit?.draft ?? stored;
@@ -271,16 +273,23 @@ function NameGoals({
       setRefused((error as Error).message);
     } finally {
       setBusy(false);
+      setLeaving(false);
     }
   };
+  const named = draft.filter(
+    (one, index) =>
+      one && JSON.stringify(one) !== JSON.stringify(stored[index]),
+  ).length;
+  const keep = named ? `Save ${plural(named, "goal")}` : RESULT_SAVE;
   const on = helpers ? goal?.assistIds : goal && [goal.scorerId];
   return (
     <Task
       title={helpers ? "Assists" : WHO}
       fact={`${goalName(at)} of ${draft.length}`}
       back={helpers ? { to: WHO, onClick: () => setHelpers(false) } : undefined}
-      onClose={onClose}
-      unsaved={edit !== null}
+      onClose={() => (edit ? setLeaving(true) : onClose())}
+      // It asks itself: what was named is kept with one press.
+      unsaved={false}
       busy={busy}
       footer={
         <>
@@ -364,6 +373,20 @@ function NameGoals({
       >
         {helpers ? "No assists" : NOBODY_NAMED}
       </Button>
+      {leaving && (
+        <ConfirmDialog
+          title={`${keep}?`}
+          confirm={keep}
+          busy={busy}
+          disabled={!online}
+          onConfirm={() => void save()}
+          onClose={() => setLeaving(false)}
+        >
+          <Button disabled={busy} onClick={onClose}>
+            Discard
+          </Button>
+        </ConfirmDialog>
+      )}
     </Task>
   );
 }

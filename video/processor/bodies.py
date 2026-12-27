@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 # The runner tries a step again for some minutes. After that nobody is coming.
 PIECE_WAIT = 300
 _CHUNK = 256 * 1024
+# A piece that is broken fails the same way every time: the game is made without it.
+_BROKEN = ("decode_failed", "invalid_map", "invalid_video")
 
 
 class BodiesJob:
@@ -150,22 +152,28 @@ class BodiesJob:
             raise VisionError("invalid_model")
         parts = self._loaded(order.head)
         processors = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-        looks = 0
+        looks = skipped = 0
         with Bodies(model, order.head, parts, order.closed, processors) as bodies:
             for n, start in order.pieces:
-                looks += self._piece(bodies, n, start)
+                read = self._piece(bodies, n, start)
+                looks += read or 0
+                skipped += read is None
             self._go_on()
             files, made = bodies.finish()
         self._go_on()
         self.files = files
-        said = f"bodies_done pieces={len(order.pieces)} looks={looks} files={len(files)}"
+        said = (
+            f"bodies_done pieces={len(order.pieces)} skipped={skipped} looks={looks}"
+            f" files={len(files)}"
+        )
         return {"state": "done", "body": made}, said
 
     def _go_on(self) -> None:
         if self.server.closing:
             raise VisionError("stopped")
 
-    def _piece(self, bodies: Bodies, n: int, start: float) -> int:
+    def _piece(self, bodies: Bodies, n: int, start: float) -> int | None:
+        """How many looks, or None for a piece that is broken."""
         with self.server.lock:
             self._go_on()
             self._wanted = n
@@ -182,5 +190,9 @@ class BodiesJob:
             self._arrived = False
         try:
             return bodies.look(n, start, self.film, data)
+        except VisionError as error:
+            if error.code not in _BROKEN:
+                raise
+            return None
         finally:
             self.film.unlink(missing_ok=True)

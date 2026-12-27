@@ -191,6 +191,11 @@ export async function run(h, size) {
   const field = add.getByRole("textbox", { name: "Message" });
   await add.getByText("Visible to Blue Team members").waitFor();
   assert.equal(await field.inputValue(), "");
+  assert.equal(
+    await field.evaluate((node) => node === document.activeElement),
+    true,
+    "the field has the keyboard",
+  );
   assert.equal(await field.getAttribute("maxlength"), "300");
   await h.noOverflow(captain, "Announce");
   await h.shot(captain, "announcement-add");

@@ -21,6 +21,7 @@ import {
   lazy,
   type ReactElement,
   Suspense,
+  useEffect,
   useMemo,
 } from "react";
 import { POSITION_NAMES } from "../../../src/copy";
@@ -64,7 +65,7 @@ import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { usePreferredTeam } from "./preferred-team";
 import { opponentTeam } from "./shared";
-import { strideSides } from "./sides";
+import { keepBag, strideSides } from "./sides";
 
 const TripPage = lazy(() => import("../device/trip"));
 
@@ -109,6 +110,7 @@ export function StrideFrame() {
   const teamOn = moduleOn(scope, "team");
   const profile = useQuery({ ...profileQuery(guild), enabled: false }).data;
   const timeZone = profile?.timeZone;
+  useEffect(keepBag, []);
   useFill((get) =>
     playerPlan(
       guild,

@@ -16,7 +16,12 @@ import {
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { editionWords, NO_RULEBOOK, ROLE_UNSET } from "../../../src/copy";
+import {
+  COULDNT_SAVE,
+  editionWords,
+  NO_RULEBOOK,
+  ROLE_UNSET,
+} from "../../../src/copy";
 import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
@@ -443,7 +448,9 @@ function Chooser({
           { value: "none", label: NO_RULEBOOK, content: <b>{NO_RULEBOOK}</b> },
         ]}
       />
-      {write.error && !stale && <Failure error={write.error} />}
+      {write.error && !stale && (
+        <Failure error={write.error} fallback={COULDNT_SAVE} />
+      )}
       {confirming && (
         <ConfirmDialog
           title={`Change the books of ${whose}?`}

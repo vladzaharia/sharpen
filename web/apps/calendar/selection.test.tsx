@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { calendarRange } from "./dates";
 import type { CalendarItem } from "./model";
-import { CalendarEntry, CalendarRow, CalendarTime } from "./row";
+import { CalendarTime } from "./row";
 import {
   type Choices,
   calendarFilters,
@@ -221,31 +221,13 @@ it("retires stale categories and searches authorized rink names and regions loca
   expect(visibleRinks(options.ice, "nw", "Rink")).toEqual([]);
 });
 
-it("keeps the date, title, mark and controls separate, including the travel clock", () => {
+it("says only the reader’s own clock when asked for it", () => {
   const clock = {
     startsAt: overnight.startsAt,
     endsAt: overnight.endsAt,
     timeZone: zone,
     deviceZone: "America/New_York",
   };
-  const row = renderToStaticMarkup(
-    <CalendarEntry
-      value={{ key: overnight.key, day: "2026-12-22", today: range.today }}
-    >
-      <CalendarRow
-        {...clock}
-        title="Harbor"
-        marker={{ logoUrl: "/logo.png", name: "Harbor" }}
-        team="Owls"
-        action={<button type="button">Reply</button>}
-        link={(content) => <a href="#game">{content}</a>}
-      />
-    </CalendarEntry>,
-  );
-  expect(row).toContain('dateTime="2026-12-22"');
-  expect(row).toContain("<strong>Harbor<img");
-  expect(row).toContain(" · Owls");
-  expect(row.indexOf("Reply")).toBeGreaterThan(row.indexOf("</a>"));
   const travel = renderToStaticMarkup(<CalendarTime {...clock} visitorOnly />);
   expect(travel).toContain("EST");
   expect(travel).not.toContain("PT");

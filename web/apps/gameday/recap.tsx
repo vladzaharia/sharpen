@@ -36,7 +36,10 @@ export function GoalStrip({
           <li key={key} data-theirs={ours ? undefined : ""}>
             <span className="rally-wrap-up__puck" aria-hidden>
               {ours ? (
-                <Plate number={ours.numeral ?? null} />
+                <Plate
+                  name={isNamed(ours.scorer) ? ours.scorer : undefined}
+                  number={ours.numeral ?? null}
+                />
               ) : (
                 <Crest team={team} size={32} decorative />
               )}

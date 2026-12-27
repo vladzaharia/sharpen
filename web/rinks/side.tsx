@@ -88,7 +88,12 @@ export function RinkSide({
   const room = here?.context.room;
   const { day, ...look } = here?.look ?? {};
   return (
-    <Task title={guide.name} paint="accent" onClose={onClose}>
+    <Task
+      title={guide.name}
+      paint="accent"
+      className="rinks-guide__pane"
+      onClose={onClose}
+    >
       {waiting ? (
         <Pending />
       ) : (

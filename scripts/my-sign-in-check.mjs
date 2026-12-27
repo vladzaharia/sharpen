@@ -207,7 +207,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     assert.ok(box && box.x >= 0 && box.x + box.width <= width + 0.5);
     await shot("code");
 
-    // The address: one, one line; a long address shortens and nothing moves.
+    // The address: one, and whole, however long it is.
     const noticeAt = async (value) => {
       const notices = dialog.locator(".my-code-to");
       assert.equal(await notices.count(), 1, `${surface} ${width}: one notice`);
@@ -226,22 +226,17 @@ export async function checkMySignIn(page, state, { surface, open }) {
       );
       const found = await notice.evaluate((node) => {
         const bdi = node.querySelector("bdi");
-        const tops = [...node.querySelectorAll(".address-line > *")].map((el) =>
-          Math.round(el.getBoundingClientRect().top),
-        );
         return {
           role: node.getAttribute("role"),
-          oneLine: new Set(tops).size === 1,
-          title: bdi.getAttribute("title"),
-          cut: bdi.scrollWidth > bdi.clientWidth,
+          cut:
+            getComputedStyle(bdi).overflowX !== "visible" ||
+            node.scrollWidth > node.clientWidth + 1,
           text: node.textContent,
-          height: node.getBoundingClientRect().height,
         };
       });
       const where = `${surface} ${width}`;
       assert.equal(found.role, "status", `${where}: notice is a status`);
-      assert.ok(found.oneLine, `${where}: notice on one line`);
-      assert.equal(found.title, value, `${where}: full address in the title`);
+      assert.ok(!found.cut, `${where}: the address is whole`);
       assert.equal(
         found.text,
         `Check ${value} for a code.`,
@@ -249,12 +244,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
       );
       const dialogBox = await dialog.boundingBox();
       const field = await code.boundingBox();
-      return {
-        found,
-        offset: field.y - dialogBox.y,
-        left: field.x - dialogBox.x,
-        size: dialogBox.height,
-      };
+      return field.x - dialogBox.x;
     };
     const shortNotice = await noticeAt("skater@example.com");
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -268,32 +258,11 @@ export async function checkMySignIn(page, state, { surface, open }) {
       .waitFor();
     const longNotice = await noticeAt(longAddress);
     assert.equal(
-      longNotice.found.height,
-      shortNotice.found.height,
-      `${surface} ${width}: notice height changed with a long address`,
-    );
-    assert.equal(
-      longNotice.offset,
-      shortNotice.offset,
-      `${surface} ${width}: Code field moved with a long address`,
-    );
-    assert.equal(
-      longNotice.left,
-      shortNotice.left,
+      longNotice,
+      shortNotice,
       `${surface} ${width}: Code field moved sideways`,
     );
-    assert.equal(
-      longNotice.size,
-      shortNotice.size,
-      `${surface} ${width}: dialog height changed`,
-    );
     await shot("code-long");
-    if (width === 390)
-      assert.ok(
-        longNotice.found.cut,
-        "The long address is cut with an ellipsis",
-      );
-
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
     await add.click();
@@ -476,7 +445,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
       { path: "/api/account/methods/remove", body: { method: "apple" } },
     ]);
 
-    // A long address stays on one line beside a Remove button that does not move.
+    // A long address is whole beside a Remove button that stays at its place in the line.
     assert.equal(LONG.length, 40);
     const measure = async (email) => {
       await fresh({ email });
@@ -496,10 +465,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
           return {
             line: box(discord.querySelector(".method-value"))[3],
             value: box(value),
-            title: value.getAttribute("title"),
+            whole: value.scrollWidth <= value.clientWidth,
             text: value.textContent,
             button: box(mail.querySelector("button")),
-            row: box(mail),
           };
         });
     };
@@ -507,27 +475,17 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await shot("short-address");
     const long = await measure(LONG);
     await shot("long-address");
-    for (const [name, got] of [
-      ["short", short],
-      ["long", long],
-    ]) {
-      assert.equal(
-        got.value[3],
-        got.line,
-        `${surface} ${width}: ${name} address is not on one line (${got.value[3]} vs ${got.line})`,
-      );
-    }
-    assert.equal(long.text, LONG);
-    assert.equal(long.title, LONG);
-    assert.deepEqual(
-      long.button,
-      short.button,
-      `${surface} ${width}: Remove moved between a short and a long address`,
-    );
     assert.equal(
-      long.row[3],
-      short.row[3],
-      `${surface} ${width}: row height changed`,
+      short.value[3],
+      short.line,
+      `${surface} ${width}: a short address is not on one line`,
+    );
+    assert.equal(long.text, LONG);
+    assert.ok(long.whole, `${surface} ${width}: a long address is cut`);
+    assert.deepEqual(
+      [long.button[0], long.button[2]],
+      [short.button[0], short.button[2]],
+      `${surface} ${width}: Remove moved between a short and a long address`,
     );
 
     // A session that did not start with Discord reads only: same labels, disabled, the reason in place of the line.

@@ -107,12 +107,30 @@ function onSignal(change: () => void) {
   };
 }
 
+/** A sentence written for a person: a fixed one, or what the server says of
+ * what it refuses. What the browser or a broken server says is not. */
+function wordsOf(error: unknown): string | undefined {
+  if (typeof error === "string") return error;
+  if (!(error instanceof Error)) return;
+  const { status, foreign, written } = error as {
+    status?: number;
+    foreign?: boolean;
+    written?: boolean;
+  };
+  if (status !== undefined)
+    return status > 0 && status < 500 && !foreign ? error.message : undefined;
+  // The app's own sentences are plain errors, or of a kind that says it was written for a
+  // person. The browser's and a library's have kinds of their own.
+  if (written || error.constructor === Error) return error.message;
+}
+
 /** One line above what is there, never in its place. Without a signal it says
  * that instead of the error. `poster` is for a page of which nothing could be
  * read: the words climb, with `art` beside them and one large way on. */
 export function Failure({
   error,
   what,
+  fallback = "Couldn’t load",
   retry,
   action,
   since,
@@ -124,6 +142,8 @@ export function Failure({
   /** The thing a read was for, such as "settings". It says "Couldn’t load
    * settings" in place of `error`. */
   what?: string;
+  /** What it says when the error has no words for a person: "Couldn’t save" for a write. */
+  fallback?: string;
   retry?: () => void;
   action?: ReactNode;
   /** When what is on the screen was last read, such as "5:20 PM". */
@@ -137,11 +157,7 @@ export function Failure({
     () => navigator.onLine,
     () => true,
   );
-  const said = what
-    ? `Couldn’t load ${what}`
-    : typeof error === "string"
-      ? error
-      : (error?.message ?? "Couldn’t load");
+  const said = what ? `Couldn’t load ${what}` : (wordsOf(error) ?? fallback);
   const message = online ? said : "No signal";
   useInlineFailure(said);
   const Sign = online ? TriangleAlert : WifiOff;
@@ -170,12 +186,7 @@ export function Failure({
             <span className="failure__since">Last updated {since}</span>
           )}
         </p>
-        {action ??
-          (retry && (
-            <Button variant="quiet" onClick={retry}>
-              Try again
-            </Button>
-          ))}
+        {action ?? (retry && <Button onClick={retry}>Try again</Button>)}
       </div>
     </div>
   );

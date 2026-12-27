@@ -142,7 +142,7 @@ export async function run(h, size) {
     const find = (id) =>
       `${url("/team/find-sub")}&team=t1&game=${id}&kind=skater&position=C`;
     await page.goto(find("g1"));
-    await page.getByRole("button", { name: "Start asking" }).waitFor();
+    await page.getByRole("link", { name: "Add sub", exact: true }).waitFor();
     // Below the side's width the asking covers the header: it is closed before the team changes.
     if (page.viewportSize().width < 1100) {
       await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -157,7 +157,7 @@ export async function run(h, size) {
     // Home is a bounded sample. A linked game must belong to the selected team.
     t.server.shown.set("far", game("far"));
     await page.goto(find("far"));
-    await page.getByRole("button", { name: "Start asking" }).waitFor();
+    await page.getByRole("link", { name: "Add sub", exact: true }).waitFor();
     assert.deepEqual(seats.at(-1), ["t1", "far"]);
     await page.goto(find("g2"));
     await page.getByText(asSaid("Game not found.")).waitFor();
@@ -190,11 +190,13 @@ export async function run(h, size) {
     );
     await page.goto(`${url("/team/games")}&team=t1`);
     const failurePanel = page.locator(".failure");
-    await failurePanel.getByText("Couldn’t load games").waitFor();
+    // Without games there is no calendar: the page is what failed.
+    const lost = page.getByRole("heading", { name: "Couldn’t load games" });
+    await lost.waitFor();
     await noOverflow(t, "games unavailable");
     await shot(t, "scope-games-unavailable");
     failure = "";
-    await failurePanel.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
     await days(page)
       .getByRole("heading", { level: 2, name: /Wolves/ })
       .waitFor();
@@ -215,11 +217,8 @@ export async function run(h, size) {
       .getByRole("radio", { name: "Event", exact: true })
       .check({ force: true });
     await page.getByRole("button", { name: "Add event" }).waitFor();
-    // The kind picked is an unsaved choice, so closing asks first.
+    // Nothing is typed yet, so the kind alone asks no question.
     await page.keyboard.press("Escape");
-    await page
-      .getByRole("button", { name: "Discard changes", exact: true })
-      .click();
     await page
       .getByRole("dialog", { name: "Add to calendar" })
       .waitFor({ state: "hidden" });

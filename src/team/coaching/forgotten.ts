@@ -2,7 +2,7 @@ import { InputError } from "../../errors";
 import { localDate } from "../../local-time";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { ownColorSet } from "./record/grant";
-import { closeForgotten } from "./record/numbers";
+import { closeForgotten, outdateBodies } from "./record/numbers";
 import { historyPrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
 import type { ScrimmageReport } from "./scrimmage-types";
@@ -408,4 +408,5 @@ export function forgetOtherSide(
   now: number,
 ) {
   markForgotten(sql, { ...film, color: OTHER_SIDE }, now);
+  outdateBodies(sql, now);
 }

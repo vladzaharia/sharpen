@@ -40,28 +40,6 @@ export const maxBodyMoments = 7_500;
 /** A step is 0.05 ft. */
 export const stepsAFoot = 20;
 
-export const POINTS = [
-  ...["r_ankle", "r_knee", "r_hip", "l_hip", "l_knee", "l_ankle"],
-  ...["neck", "head", "r_wrist", "r_elbow", "r_shoulder"],
-  ...["l_shoulder", "l_elbow", "l_wrist"],
-] as const;
-export const LINES: readonly (readonly [number, number])[] = [
-  [0, 1],
-  [1, 2],
-  [2, 3],
-  [3, 4],
-  [4, 5],
-  [8, 9],
-  [9, 10],
-  [10, 11],
-  [11, 12],
-  [12, 13],
-  [10, 2],
-  [11, 3],
-  [6, 7],
-];
-export const STICK = ["butt", "heel", "toe"] as const;
-
 // Where the lengths come from: our own drawn figure at size 1 (run/body/src/draw.py),
 // set by hand by us, no person and no outside data, so no outside licence. In meters
 // there, times FT here. Constants: never a stretch of anybody's movement.
@@ -75,9 +53,6 @@ const FORE = 0.27 * FT;
 const HEAD = 0.29 * FT;
 // The neck stands 0.10 above the trunk, the shoulders 0.20 aside and 0.02 below it.
 const NECK_SHOULDER = Math.sqrt(0.2 * 0.2 + 0.12 * 0.12) * FT;
-/** Above the ice. */
-export const ANKLE = 0.12 * FT;
-export const BLADE = 0.29 * FT;
 /** The usual ones, butt to heel. */
 export const STICKS = { skater: 4.73, goalie: 4.26 } as const;
 
