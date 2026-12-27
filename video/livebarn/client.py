@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -109,6 +110,39 @@ def _verify(probe: str, path: Path, block: Block) -> None:
         raise LiveBarnError("incomplete") from None
 
 
+def _join(tool: str, parts: list[tuple[Path, Block]], target: Path) -> None:
+    """One file for a half hour whose camera restarted. Each part begins at its own time in it,
+    so the hole stays a hole and nothing after it moves. No picture is encoded."""
+    lines = ["ffconcat version 1.0"]
+    for i, (path, block) in enumerate(parts):
+        lines.append(f"file {path.name}")
+        if i + 1 < len(parts):
+            lines.append(f"duration {(parts[i + 1][1].start_ms - block.start_ms) / 1000:.3f}")
+    names = target.with_suffix(".ffconcat")
+    names.write_text("\n".join(lines) + "\n")
+    try:
+        subprocess.run(
+            confined(
+                [tool, "-v", "error", "-protocol_whitelist", "file", "-codec_whitelist", CODECS,
+                 "-max_alloc", str(128 * 1024**2), "-format_whitelist", "concat,mov,mp4,m4a,3gp,3g2,mj2",
+                 "-f", "concat", "-safe", "1", "-i", str(names.absolute()), "-map", "0:v:0", "-c", "copy",
+                 "-map_metadata", "-1", str(target.absolute())]
+            ),
+            env={},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=900,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise LiveBarnError("storage") from None
+    target.chmod(0o600)
+    names.unlink()
+    for path, _ in parts:
+        path.unlink()
+
+
 class LiveBarn:
     """Use one client per authorized job. The caller owns the cross-job reservation."""
 
@@ -200,7 +234,8 @@ class LiveBarn:
         it has had stays on the disk if a later one fails. Nothing more is bought once
         `wanted` says no. The first `skip` half hours of the quote are here already: they
         are neither asked for nor paid, and not among the files returned.
-        `charged` is told each debit as soon as it is confirmed, before any of the file is loaded.
+        `charged` is told what a half hour cost as soon as all of it is confirmed, before the last
+        of it is loaded. A half hour in parts is paid part by part and comes as one file.
         """
         with self._lock:
             self.charged_minutes = 0
@@ -223,7 +258,7 @@ class LiveBarn:
             if type(max_bytes) is not int or not 0 < max_bytes <= self._limits.total_bytes:
                 raise LiveBarnError("too_large")
             probe = shutil.which("ffprobe")
-            if not probe:
+            if not probe or not shutil.which("ffmpeg"):
                 raise LiveBarnError("unsupported")
             # LiveBarn names a recording anew in every answer. The same half hours are the same
             # recordings, and the names of this answer are the ones to ask with.
@@ -251,6 +286,24 @@ class LiveBarn:
                     shutil.rmtree(folder, ignore_errors=True)
                 raise
 
+    def _load(self, path: str, link: str, file, remaining_bytes: int) -> tuple[int, str]:
+        """A paid file, tried again as long as this caller allows."""
+        unread = [link]
+        total = self._limits.paid_seconds
+        until = None if total is None else monotonic() + total
+
+        def fetch() -> tuple[int, str]:
+            file.seek(0)
+            file.truncate()
+            current = unread.pop() if unread else self._http.link(path)
+            limits = self._limits
+            if until is not None:
+                left = max(0, int(until - monotonic()))
+                limits = replace(limits, file_seconds=left)
+            return self._http.save(current, file, remaining_bytes, limits)
+
+        return self._patiently(fetch, until)
+
     def _transfer(
         self,
         offer: _Offer,
@@ -268,62 +321,69 @@ class LiveBarn:
                 raise LiveBarnError("insufficient_allowance")
             # Verify every download option first, before charging for the first
             # file. Watch renews its links once per minute while the dialog is open.
-            paths = [f"/media/download/mediaid/{m.media_id}/feedmodeid/{feed}" for m in offer.media]
+            paths = [
+                f"/media/download/mediaid/{key}/feedmodeid/{feed}"
+                for m in offer.media
+                for _, key in m.parts
+            ]
             links = [(monotonic(), self._http.link(path)) for path in paths]
             if len({link for _, link in links}) != len(links):
                 raise LiveBarnError("ambiguous_media")
+            number = 0
+            digests: set[str] = set()
             for index, item in enumerate(offer.media):
                 if remaining_bytes <= 0:
                     raise LiveBarnError("too_large")
                 if wanted is not None and not wanted():
                     raise LiveBarnError("unavailable")
-                remaining = self._remaining()
-                if remaining < (len(offer.media) - index) * 30:
-                    raise LiveBarnError("insufficient_allowance")
-                path = paths[index]
-                issued, link = links[index]
-                if monotonic() - issued >= 45:
-                    link = self._http.link(path)
-                    if any(other == link and i != index for i, (_, other) in enumerate(links)):
+                whole = folder / f"{index + 1}.mp4"
+                loaded: list[tuple[Path, Block]] = []
+                size = cost = 0
+                for part, (block, _) in enumerate(item.parts):
+                    remaining = self._remaining()
+                    if remaining < (len(offer.media) - index) * 30 - cost:
+                        raise LiveBarnError("insufficient_allowance")
+                    path = paths[number]
+                    issued, link = links[number]
+                    if monotonic() - issued >= 45:
+                        link = self._http.link(path)
+                        if any(other == link and i != number for i, (_, other) in enumerate(links)):
+                            raise LiveBarnError("ambiguous_media")
+                        links[number] = (issued, link)
+                    number += 1
+                    target = whole if len(item.parts) == 1 else folder / f"{index + 1}-{part}.mp4"
+                    with target.open("xb") as file:
+                        target.chmod(0o600)
+                        # Watch GETs the download link and PUTs the same resource
+                        # on selection. Confirm the debit before consuming any bytes.
+                        self.uncertain = True
+                        self._http.api(path, charge=True)
+                        debit = remaining - self._patiently(self._remaining)
+                        duration = block.end_ms - block.start_ms
+                        # A listed half hour is 29.99 or 30.01 minutes long, and LiveBarn may
+                        # round either way.
+                        if not duration // MINUTE <= debit <= (duration + MINUTE - 1) // MINUTE:
+                            raise LiveBarnError("charge_unconfirmed")
+                        self.charged_minutes += debit
+                        cost += debit
+                        self.uncertain = False
+                        if charged and part + 1 == len(item.parts):
+                            charged(cost)
+                        got, digest = self._load(path, link, file, remaining_bytes)
+                    remaining_bytes -= got
+                    size += got
+                    if digest in digests:
                         raise LiveBarnError("ambiguous_media")
-                    links[index] = (issued, link)
-                target = folder / f"{index + 1}.mp4"
-                with target.open("xb") as file:
-                    target.chmod(0o600)
-                    # Watch GETs the download link and PUTs the same resource
-                    # on selection. Confirm the debit before consuming any bytes.
-                    self.uncertain = True
-                    self._http.api(path, charge=True)
-                    debit = remaining - self._patiently(self._remaining)
-                    duration = item.block.end_ms - item.block.start_ms
-                    # A listed half hour is 29.99 or 30.01 minutes long, and LiveBarn may round
-                    # either way.
-                    if not duration // MINUTE <= debit <= (duration + MINUTE - 1) // MINUTE:
-                        raise LiveBarnError("charge_unconfirmed")
-                    self.charged_minutes += debit
-                    self.uncertain = False
-                    if charged:
-                        charged(debit)
-                    unread = [link]
-                    total = self._limits.paid_seconds
-                    until = None if total is None else monotonic() + total
-
-                    def fetch() -> tuple[int, str]:
-                        file.seek(0)
-                        file.truncate()
-                        current = unread.pop() if unread else self._http.link(path)
-                        limits = self._limits
-                        if until is not None:
-                            left = max(0, int(until - monotonic()))
-                            limits = replace(limits, file_seconds=left)
-                        return self._http.save(current, file, remaining_bytes, limits)
-
-                    size, digest = self._patiently(fetch, until)
-                remaining_bytes -= size
-                if any(previous.sha256 == digest for previous in files):
-                    raise LiveBarnError("ambiguous_media")
-                _verify(probe, target, item.block)
-                files.append(Recording(target, item.block, size, digest, debit))
+                    digests.add(digest)
+                    _verify(probe, target, block)
+                    loaded.append((target, block))
+                if len(loaded) > 1:
+                    _join(shutil.which("ffmpeg"), loaded, whole)
+                    _verify(probe, whole, item.block)
+                    with whole.open("rb") as file:
+                        digest = hashlib.file_digest(file, "sha256").hexdigest()
+                    size = whole.stat().st_size
+                files.append(Recording(whole, item.block, size, digest, cost))
                 hand(files[-1])
         except OSError:
             error = LiveBarnError("storage")

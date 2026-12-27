@@ -20,6 +20,11 @@ HALF_HOUR = 30 * MINUTE
 # half hour began 4 to 15 seconds before the full one, and the longest was 5.4 seconds over.
 OVERRUN = 30_000
 MAX_BLOCKS = 12
+# A camera that restarts leaves a hole in its half hour, which is then two or three recordings.
+MAX_HOLE = MINUTE
+MAX_PARTS = 3
+# LiveBarn may round each part's minutes up.
+MOST_MINUTES = 31
 
 ErrorCode = Literal[
     "invalid_interval",

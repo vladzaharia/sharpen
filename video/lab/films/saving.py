@@ -429,7 +429,7 @@ class _Run:
         try:
             (recording,) = barn.download(quote, self.now, max_minutes=quote.required_minutes)
         except _ENDS:
-            charged = barn.charged_minutes or (quote.required_minutes if barn.uncertain else 0)
+            charged = quote.required_minutes if barn.uncertain else barn.charged_minutes
             self.folder.pay(_key(half), before + charged)
             raise
         finally:
