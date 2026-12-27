@@ -1489,9 +1489,11 @@ async function practiceDraft(t, traffic) {
   // The first Back stays in the practice editor. Leaving it asks once.
   await page.evaluate(() => history.back());
   const discard = page.getByRole("dialog", {
-    name: "Discard unsaved changes?",
+    name: "Discard changes?",
   });
-  await discard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard
+    .getByRole("button", { name: "Keep editing", exact: true })
+    .click();
   await discard.waitFor({ state: "detached" });
   await page.waitForURL(training);
   // The question took a history entry of its own, so nothing lies ahead: the
@@ -1504,9 +1506,7 @@ async function practiceDraft(t, traffic) {
   await mine.waitFor();
   await sessions();
   await page.evaluate(() => history.back());
-  await discard
-    .getByRole("button", { name: "Discard changes", exact: true })
-    .click();
+  await discard.getByRole("button", { name: "Discard", exact: true }).click();
   await page.waitForURL(origin);
   await discard.waitFor({ state: "detached" });
   assert.deepEqual(traffic.writes, []);
@@ -1534,9 +1534,11 @@ async function draftKeepsTeam(t) {
   const other = team.getByRole("button", { name: /Other Team/ });
   await other.click();
   const discard = page.getByRole("dialog", {
-    name: "Discard unsaved changes?",
+    name: "Discard changes?",
   });
-  await discard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard
+    .getByRole("button", { name: "Keep editing", exact: true })
+    .click();
   await discard.waitFor({ state: "detached" });
   assert.equal(page.url(), before);
   assert.equal(await other.getAttribute("aria-pressed"), "false");

@@ -673,7 +673,7 @@
   }
   /* The sheet keeps one height from the first frame: its title never moves. */
   .hone-credits[data-beside]:where(.shell-side--sheet *) {
-    min-block-size: 100dvh;
+    min-block-size: var(--screen, 100dvh);
   }
   .hone-credits[data-beside] .hone-credits__band {
     --band-top: 0px;

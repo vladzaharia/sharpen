@@ -279,7 +279,8 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
   };
   if (!personId || rows.length === 0) return none;
   const answers = answersOf(sql, personId, rows);
-  const marks = (list: readonly string[]) => list.map(() => "?").join(",");
+  const ahead = rows.filter((row) => stateOf(row, now) === "scheduled");
+  const marks = (list: readonly unknown[]) => list.map(() => "?").join(",");
   const spots = publishedSpots(
     sql,
     ids.filter((id) => confirmedIn(answers.get(id))),
@@ -306,22 +307,18 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
             .map((r) => r.game_id),
     ),
     here: new Set(
-      sql
-        .exec<{ game_id: string }>(
-          `SELECT game_id FROM attendance WHERE person_id = ? AND status IN ('here','late') AND game_id IN (${marks(ids)})`,
-          personId,
-          ...ids,
-        )
-        .toArray()
-        .map((r) => r.game_id),
+      ahead.length === 0
+        ? []
+        : sql
+            .exec<{ game_id: string }>(
+              `SELECT game_id FROM attendance WHERE person_id = ? AND status IN ('here','late') AND game_id IN (${marks(ahead)})`,
+              personId,
+              ...ahead.map(({ id }) => id),
+            )
+            .toArray()
+            .map((r) => r.game_id),
     ),
-    clashes: clashingGames(
-      sql,
-      personId,
-      rows.filter((row) => stateOf(row, now) === "scheduled"),
-      now,
-      ctx.rank,
-    ),
+    clashes: clashingGames(sql, personId, ahead, now, ctx.rank),
   };
 }
 

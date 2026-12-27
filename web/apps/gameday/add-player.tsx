@@ -16,15 +16,7 @@ import {
 } from "../../../src/copy";
 import { ApiError, post } from "../../client";
 import { Task } from "../../shell/side";
-import {
-  Button,
-  Form,
-  Notice,
-  Refusal,
-  Sheet,
-  TextField,
-  toast,
-} from "../../ui";
+import { Button, Form, Notice, Refusal, TextField, toast } from "../../ui";
 import { useTeamText } from "../team-text";
 import { todayKey } from "./game-actions";
 
@@ -113,7 +105,7 @@ export function AddPlayer({
   const typed = !!(name.trim() || jersey || phone);
   return (
     <Task
-      sheet={Sheet}
+      unshared
       title={PLAYER_ADD}
       paint="accent"
       busy={busy}

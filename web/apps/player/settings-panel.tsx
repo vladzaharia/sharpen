@@ -59,12 +59,13 @@ export function SettingsPanel({
   name: PanelName;
   onBack?: () => void;
   children: ReactNode;
-} & Pick<TaskProps, "onClose" | "fact" | "sheet">) {
+} & Pick<TaskProps, "onClose" | "fact">) {
   const { title, sign } = PANELS[name];
   useReturnFocus();
   return (
     <SteppedTask
       {...task}
+      unshared
       title={title}
       sign={<Sign of={sign} />}
       back={

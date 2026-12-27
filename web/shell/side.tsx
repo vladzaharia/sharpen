@@ -265,6 +265,16 @@ export function Touches({
   const details = useLayer("details");
   const at = useMoving(wide ? "pane" : details.open ? "sheet" : null);
   const [scrolled, setScrolled] = useState(false);
+  // A stop of Tab only while there is something to scroll to.
+  const [scrolls, setScrolls] = useState(false);
+  const column = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const watch = new ResizeObserver(() =>
+      setScrolls(node.scrollHeight > node.clientHeight + 1),
+    );
+    for (const part of [node, ...node.children]) watch.observe(part);
+    return () => watch.disconnect();
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another thing starts afresh
   useLayoutEffect(() => {
@@ -346,8 +356,8 @@ export function Touches({
           >
             <div
               className="shell-side__rest stack"
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: a pane that scrolls is reached by keys
-              tabIndex={0}
+              ref={column}
+              tabIndex={scrolls ? 0 : undefined}
               data-scrolled={scrolled || undefined}
               onScroll={(event) =>
                 setScrolled(event.currentTarget.scrollTop > 6)
@@ -410,6 +420,8 @@ export type TaskProps = {
   over?: ReactNode;
   /** What draws the sheet. A task in the address has Share link in it without a word. */
   sheet?: typeof Sheet;
+  /** A form or Settings: it stands in the address, but is nothing to share. */
+  unshared?: boolean;
   /** Stands before Close in the pane. A `sheet` of its own brings the same to the sheet. */
   tools?: ReactNode;
   children: ReactNode;
@@ -482,6 +494,7 @@ function TaskFrame({
   className,
   over,
   sheet,
+  unshared,
   tools,
   children,
 }: TaskProps) {
@@ -530,7 +543,7 @@ function TaskFrame({
   };
   // While busy it stays, and Back keeps its place.
   const addressed = useContext(Addressed);
-  const Layer = sheet ?? (addressed ? PageSheet : Sheet);
+  const Layer = sheet ?? (addressed && !unshared ? PageSheet : Sheet);
   useBackCloses(inPane && !addressed && !unasked, () =>
     busy ? false : leave(),
   );
@@ -565,7 +578,8 @@ function TaskFrame({
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
-      confirm="Discard changes"
+      confirm="Discard"
+      cancel="Keep editing"
       onClose={() => {
         setAsking(undefined);
         settle(true);

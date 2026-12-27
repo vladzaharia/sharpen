@@ -19,7 +19,7 @@ import { BlockedPeople, useBlockedCount } from "../../shell/account/block";
 import { needsSignal } from "../../shell/account/phone";
 import type { SideProps } from "../../shell/area";
 import { useLinking } from "../../shell/linking";
-import { Pending, Sheet } from "../../ui";
+import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
 import { tripsSide } from "../device/preference";
@@ -97,8 +97,6 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
       name={name}
       onBack={onBack}
       onClose={onClose}
-      // Settings are not a thing to share, though they stand in the address.
-      sheet={Sheet}
       fact={name === "blocked" ? blocked : undefined}
     >
       <PanelBody>
@@ -271,7 +269,6 @@ export function Settings() {
       <Home />
       <SettingsPanel
         name="account"
-        sheet={Sheet}
         onBack={
           state.fromSettings &&
           (() =>

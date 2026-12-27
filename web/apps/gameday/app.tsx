@@ -200,9 +200,18 @@ export function RallyFrame() {
   const answers = useFound(guild, known?.id, home, link, sought);
   // Every page reads the day, some a moment after the frame. Without a signal nothing comes.
   const reading = !list.data && !list.isError && list.fetchStatus !== "paused";
+  // A player, somebody without a team and a read that failed have no third place to wait for.
+  const levelToCome =
+    !level && coaching && !list.isError && list.data?.teams.length !== 0;
   const bar = useMemo(
-    () => rallyBar(link("/apps/gameday"), entries, reading),
-    [link, entries, reading],
+    () =>
+      rallyBar(
+        link("/apps/gameday"),
+        entries,
+        reading,
+        levelToCome ? link("/apps/gameday/team/hone") : undefined,
+      ),
+    [link, entries, reading, levelToCome],
   );
   const named = loading
     ? undefined

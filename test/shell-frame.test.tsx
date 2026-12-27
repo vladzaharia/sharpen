@@ -1,5 +1,5 @@
 import { renderToStaticMarkup as html } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Bar } from "../web/shell/bar";
 import { signalWords } from "../web/shell/signal-words";
 import { tally } from "../web/shell/stage";
@@ -91,6 +91,21 @@ describe("the bar", () => {
     expect(draw("basic")).not.toContain("Hone");
     expect(draw(undefined)).not.toMatch(/Hone|Training/);
     expect(draw("plus", false)).not.toContain("Hone");
+  });
+
+  it.each([
+    ["plus", /Hone\+/],
+    ["training", />Training</],
+    [undefined, undefined],
+    ["rubbish", undefined],
+  ])("says what was here last (%s) before the team is known", (kept, word) => {
+    vi.stubGlobal("document", {
+      documentElement: { dataset: { training: kept } },
+    });
+    const bar = draw(undefined);
+    vi.unstubAllGlobals();
+    if (word) expect(bar).toMatch(word);
+    else expect(bar).not.toMatch(/Hone|Training/);
   });
 
   it("marks one place, and says what is left in words", () => {

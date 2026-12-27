@@ -167,6 +167,6 @@
     inline-size: 100%;
   }
   .stride-settings__hold:where(.shell-side--sheet *) {
-    min-block-size: 100dvh;
+    min-block-size: var(--screen, 100dvh);
   }
 }

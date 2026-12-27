@@ -995,6 +995,38 @@ describe("Player API reads", () => {
     expect(rows.find((g) => g.id === played)?.mark).toBeNull();
   });
 
+  it("a game ahead says that roll call has me, late or not", async () => {
+    await seed();
+    const [here, late, excused, open] = await Promise.all(
+      ["here", "late", "excused", null].map(async (status, day) => {
+        const id = await addGame(la(`2026-12-2${day}`, "19:00"), "t1");
+        await answerIn(id);
+        if (status)
+          await inServer((sql) =>
+            sql.exec(
+              "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at) VALUES (?, 'me', ?, 'roll-call', 'x', 0)",
+              id,
+              status,
+            ),
+          );
+        return id;
+      }),
+    );
+    const { games } = (await read(
+      "games",
+      la("2026-12-15", "09:00"),
+      undefined,
+      {},
+    )) as PlayerGames;
+    const has = (id?: string) => games.find((g) => g.id === id)?.here;
+    expect([here, late, excused, open].map(has)).toEqual([
+      true,
+      true,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("lists a game that was called off among the results once its night is over", async () => {
     await seed();
     const NOW = la("2026-12-15", "09:00");

@@ -349,8 +349,8 @@
   }
   .modal--confirm > .layer-footer > .button:disabled {
     border-color: transparent;
-    background: var(--off);
-    color: var(--dim);
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: color-mix(in srgb, var(--ink) 50%, transparent);
   }
   /* Where the answer is shut in a trouble, the way out is the thing to press. */
   .modal--confirm[data-paint="trouble"]
