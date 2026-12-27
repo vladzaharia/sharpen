@@ -37,6 +37,12 @@ const fabric = [
 ];
 export const cloth = (color: number | null) => fabric[color ?? 0] || "#9ba2ac";
 
+/** The film's true color of the side that wears a code, where there is one. */
+export const kitOf = (
+  kits: Partial<Record<number, string>>,
+  color: number | null,
+) => (color ? kits[color] : undefined);
+
 /** Black or white, whichever reads on the shirt. */
 export function inkOn(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) =>

@@ -15,6 +15,7 @@ import {
   openRecord,
 } from "../../../../../src/team/coaching/record/judge";
 import { type Asset, ReadContext, type ReadReplay } from "../context";
+import { kitOf } from "./seen";
 import type { Look, Whose } from "./view";
 
 /** A stretch of a path under one number: tenths of a second, both included. */
@@ -259,7 +260,7 @@ export function looks(
       kind: path?.[1] ?? "unknown",
       kindSure: path?.[2] ?? 0,
       color,
-      kit: color ? kits[color] : undefined,
+      kit: kitOf(kits, color),
       number: worn?.[1] ?? null,
       sure: worn?.[5] ?? 0,
     };
