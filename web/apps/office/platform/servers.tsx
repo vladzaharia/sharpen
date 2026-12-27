@@ -269,7 +269,7 @@ function Confirmation({
     <ConfirmDialog
       title={`${text.title} ${server.name ?? "this server"}?`}
       confirm={text.confirm}
-      tone={action === "remove" ? "danger" : "primary"}
+      tone={action === "resume" ? "primary" : "danger"}
       busy={busy}
       disabled={!matches}
       error={error}
