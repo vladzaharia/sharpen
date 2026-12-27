@@ -56,6 +56,11 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
+  /* An answer keeps to one line: "By hand" at 390. */
+  .office-messages__row .ui-slab__words {
+    padding-inline: 2px;
+    white-space: nowrap;
+  }
   .office-messages__when {
     grid-area: when;
     min-inline-size: 0;
@@ -94,12 +99,13 @@
     margin-block-start: 0;
   }
   /* From a tablet on the choice stands at the right of its message, and every message is as tall
-     as the next: the way to its look and what a team does otherwise share one line. */
+     as the next: the way to its look stands under it. What a team does otherwise has a line of its own. */
   @container office-messages (inline-size >= 34rem) {
     .office-messages__row:not([data-shape="switch"]) {
       grid-template:
-        "sign name when when" var(--control-height)
-        ". name look note" 32px / 21px 12.75rem auto minmax(0, 1fr);
+        "sign name when" var(--control-height)
+        ". name look" 32px
+        ". . note" auto / 21px 12.75rem minmax(0, 1fr);
     }
     .office-messages__row:not([data-shape="switch"]) .office-messages__name {
       align-self: start;
@@ -107,6 +113,9 @@
     }
     .office-messages__when {
       margin-block-start: 0;
+    }
+    .office-messages__look {
+      justify-self: start;
     }
     .office-messages__look,
     .office-messages__row > .office-messages__note button {
@@ -124,7 +133,6 @@
   .office-messages__count > fieldset {
     flex: 1 1 auto;
     min-inline-size: 0;
-    max-inline-size: 380px;
   }
   .office-messages__count > .office-messages__note {
     flex: 1 0 100%;

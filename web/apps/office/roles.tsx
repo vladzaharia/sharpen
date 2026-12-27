@@ -1,7 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { ROLE_SLOT_COPY, ROLE_UNSET, UNKNOWN_ROLE } from "../../../src/copy";
+import {
+  counted,
+  ROLE_SLOT_COPY,
+  ROLE_UNSET,
+  UNKNOWN_ROLE,
+} from "../../../src/copy";
 import {
   ROLE_REGISTRY,
   type RoleSlotId,
@@ -19,6 +24,7 @@ import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
 import { OfficePane } from "./parts/office-pane";
 import css from "./roles.css?url";
+import { iconOf } from "./setup/fields";
 
 const idsOf = (value: unknown): string[] =>
   Array.isArray(value)
@@ -83,7 +89,7 @@ export function RolesPage({
       paint="snow"
       low
       sign={<Sign of="roles" />}
-      fact={set > 0 && `${set} set`}
+      fact={set > 0 && `${counted(set, "role")} set`}
       wide
     >
       <Styles href={css} />
@@ -93,7 +99,8 @@ export function RolesPage({
           {rows.map((row) => {
             const body = (
               <>
-                <b>{row.label}</b>
+                <i>{iconOf(row.field.id)}</i>
+                <strong>{row.label}</strong>
                 <span data-unset={!row.ids.length || undefined}>
                   {value(row.field, row.ids)}
                 </span>
