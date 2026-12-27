@@ -382,12 +382,6 @@ describe("What each viewer gets of a record", () => {
     };
     await wear(22);
     expect(await top()).toEqual({ figures: [8, 9], own: [8, 9] });
-    // Where a path is in other hands: path and moment only, for who asks.
-    const { cuts } = await json<{ cuts: number[][] }>(
-      ask("record=head&more=1"),
-    );
-    expect(cuts.every((cut) => cut.length === 2)).toBe(true);
-    expect(await json<object>(ask("record=head"))).not.toHaveProperty("cuts");
     as(member, alternate);
     expect(await top("gameday")).toEqual({
       figures: [1, 5, 8, 9],
@@ -407,6 +401,43 @@ describe("What each viewer gets of a record", () => {
     });
     as(member, alternate);
     expect(await top("gameday")).toMatchObject({ own: [] });
+  });
+
+  it("says where a path of ours is in other hands, and nothing else of it", async () => {
+    const { ask, wear } = await setup();
+    const all = await part<Shift[]>("shifts");
+    const held = (id: number, parts: Shift["parts"]): Shift => {
+      const shift = all.find((s) => s.id === id) as Shift;
+      const [on, off] = [parts[0]?.[1] ?? 0, parts.at(-1)?.[2] ?? 0];
+      const sure: Shift["sure"] = [[90, off - on + 1]];
+      return { ...shift, on, off, parts, sure, fill: [] };
+    };
+    // Path 2 of ours and path 3 of theirs pass to a second shift; the end of
+    // path 9 of ours is nobody's before the 300th moment.
+    await putPart("shifts", [
+      ...all.filter((s) => ![2, 3, 8].includes(s.id)),
+      held(2, [[2, 0, 199]]),
+      held(3, [[3, 0, 249]]),
+      held(8, [
+        [8, 0, 250],
+        [9, 300, 460],
+      ]),
+      { ...held(2, [[2, 200, 350]]), id: 10 },
+      { ...held(3, [[3, 250, 500]]), id: 11 },
+    ]);
+    const cuts = async () =>
+      (await json<{ cuts: number[][] }>(ask("record=head&more=1"))).cuts;
+    const ours = [
+      [2, 200],
+      [9, 300],
+    ];
+    await wear(22);
+    expect(await cuts()).toEqual(ours);
+    expect(await json<object>(ask("record=head"))).not.toHaveProperty("cuts");
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('p',1)"),
+    );
+    expect(await cuts()).toEqual(ours);
   });
 
   it("sends each reader the shifts of their own people alone, counted anew", async () => {

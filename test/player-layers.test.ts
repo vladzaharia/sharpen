@@ -444,6 +444,34 @@ describe("a path that changes hands", () => {
     );
   });
 
+  it("draws the filled way only between two places with the number", () => {
+    const fill = [
+      {
+        from: 200,
+        x: [500, ...Array(19).fill(0)],
+        y: [300, ...Array(19).fill(0)],
+      },
+    ];
+    const gapped = [shift(1, [part(4, 0, 199), part(6, 220, 400)], { fill })];
+    // A shift that carries no one number: a second one is read after the gap.
+    const over = (second: number) => {
+      const color = head.sides.a as number;
+      const numbers: NumberRow[] = [
+        [4, 9, color, 0, 199, 95],
+        [6, second, color, 220, 400, 95],
+      ];
+      const minute = { places: drawn.places["0"], numbers };
+      const of = layers({
+        ...given,
+        shifts: gapped,
+        held: new Map([[0, minute]]),
+      });
+      return new Set(of.trail("a 9 p4", 20, 21.9).map((p) => p.as));
+    };
+    expect(over(17)).toEqual(new Set(["none"]));
+    expect(over(9)).toEqual(new Set(["faint"]));
+  });
+
   it("does not join two paths read with one number at different times", () => {
     const { of } = drawnGame(
       [shift(1, [part(7, 0, 99)]), shift(2, [part(19, 120, 400)])],

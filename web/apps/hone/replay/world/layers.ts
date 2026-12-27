@@ -115,6 +115,13 @@ export function layers({
     ordered.flatMap((s) => s.parts.map(([p, first]) => [piece(p, first), s])),
   );
 
+  const rows = [...held.values()].flatMap((one) => one.numbers ?? []);
+  /** The number a held minute says over a path at a moment; null: none. */
+  const worn = (path: number, moment: number) =>
+    rows.find(
+      ([id, , , a, b]) => id === path && moment >= a && moment <= b,
+    )?.[1] ?? null;
+
   /** The game's last moment counts to the last minute. */
   const minute = (moment: number) =>
     Math.max(
@@ -178,7 +185,6 @@ export function layers({
   /** Everybody of our side with a place in the held minutes. Our side is the
    * one the number rows are on: the other side's are never sent. */
   const everybody = () => {
-    const rows = [...held.values()].flatMap((one) => one.numbers ?? []);
     const numbered = new Set(rows.map((row) => row[0]));
     const ours = new Set(
       paths.flatMap(([id, , , side]) => (numbered.has(id) ? [side] : [])),
@@ -187,7 +193,7 @@ export function layers({
     for (const [id, kind, , side, , first, last] of paths) {
       if (!side || !ours.has(side)) continue;
       if (kind === "official" || kind === "other") continue;
-      const worn = rows.filter((row) => row[0] === id);
+      const said = rows.filter((row) => row[0] === id);
       for (const n of held.keys())
         for (
           let m = Math.max(first, n * MINUTE);
@@ -195,7 +201,7 @@ export function layers({
           m++
         ) {
           if (!record.show(id, m / RATE)) continue;
-          const row = worn.find(([, , , a, b]) => m >= a && m <= b);
+          const row = said.find(([, , , a, b]) => m >= a && m <= b);
           const number = row?.[1] ?? null;
           const stretch = piece(id, m);
           const shift = holds.get(stretch);
@@ -244,7 +250,7 @@ export function layers({
     const here = at.get(moment);
     if (here) return { ...here, when: moment, gap: false };
     const before = moments[from(moments, moment) - 1];
-    if (before === undefined) return;
+    if (before === undefined || moment - before > GAP) return;
     const after = Math.min(
       ...(known ?? []).flatMap((o) =>
         o.as === as ? [o.moments[from(o.moments, moment)] ?? Infinity] : [],
@@ -271,8 +277,14 @@ export function layers({
     if (!one || !isHeld(minute(moment))) return gap(at);
     const here = one.at.get(moment);
     if (here) return ofPath(here.path, moment);
-    const { shift } = one;
-    if (!shift || moment < shift.on || moment > shift.off) return gap(at);
+    const { shift, number } = one;
+    if (!shift) return gap(at);
+    // The way is drawn only between two places that carry the key's number.
+    const before = shift.parts.findLast(([, , last]) => last < moment);
+    const after = shift.parts.find(([, first]) => first > moment);
+    if (!before || !after) return gap(at);
+    if (worn(before[0], before[2]) !== number) return gap(at);
+    if (worn(after[0], after[1]) !== number) return gap(at);
     const spot = filled(shift, moment);
     return spot ? point(at, "faint", spot) : gap(at);
   };
