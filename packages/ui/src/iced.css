@@ -45,7 +45,8 @@
   }
   .ui-iced__field {
     position: relative;
-    block-size: calc(100cqi * 76 / 85);
+    /* So deep that the slope of the lower edge passes under the goal line. */
+    block-size: calc(100cqi * 79.4 / 85);
   }
   .ui-iced__rink {
     position: absolute;
@@ -102,19 +103,19 @@
     --y: 21;
   }
   .ui-iced__place[data-place="LD"] {
-    --x: 29;
+    --x: 32.8;
     --y: 46.8;
-    --wide: 23cqi;
+    --wide: 21cqi;
   }
   .ui-iced__place[data-place="RD"] {
-    --x: 75;
+    --x: 69;
     --y: 46.8;
-    --wide: 23cqi;
+    --wide: 21cqi;
   }
   .ui-iced__place[data-place="G"] {
     --x: 52;
-    --y: 51;
-    --wide: 23cqi;
+    --y: 53.5;
+    --wide: 21cqi;
   }
 
   /* A line of words under a wing pushes the others back. */

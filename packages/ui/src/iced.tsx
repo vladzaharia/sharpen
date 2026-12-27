@@ -74,7 +74,7 @@ function Ends({ boards }: { boards?: boolean }) {
   return (
     <svg
       className="ui-iced__rink"
-      viewBox={boards ? "-42.5 24.5 85 75.5" : "-37.95 26.07 75.89 67.86"}
+      viewBox={boards ? "-42.5 24.5 85 75.5" : "-37.95 26.07 75.89 70.88"}
       aria-hidden="true"
       focusable="false"
     >
@@ -90,7 +90,7 @@ function Ends({ boards }: { boards?: boolean }) {
           />
         )}
         <path d="M89-4H84.5A6 6 0 0 0 84.5 4H89Z" {...line} fill={ICE.crease} />
-        <path d="M89-36.8V36.8" {...line} />
+        <path d={boards ? "M89-36.8V36.8" : "M89-38V38"} {...line} />
         <path
           d="M89-3H91.4Q92.6-3 92.6-1.8V1.8Q92.6 3 91.4 3H89"
           fill="none"
