@@ -411,8 +411,6 @@ const groups = GROUPS.map(([key, name]) => ({
 })).filter((g) => g.pages.length);
 const unlisted = listed(UNLISTED);
 const unlistedNavigation = [{ key: UNLISTED, name: "Hone+", pages: unlisted }];
-/** Reading order for previous and next: the home, then each guide in sidebar order. */
-const sequence = [byPath.get("/docs"), ...groups.flatMap((g) => g.pages)];
 // The two source documents are direct links, outside the article sequence and sitemap.
 const navigation = groups.map((group) =>
   group.key === "discord"
@@ -432,6 +430,13 @@ const navigation = groups.map((group) =>
           ],
         },
 );
+/** Reading order for previous and next: the home, then each guide as the rail
+ * lists it. The developers' pages follow each other and end no player's way. */
+const development = listed("development");
+const sequence = [
+  byPath.get("/docs"),
+  ...navigation.flatMap((g) => (g.key === "development" ? [] : g.pages)),
+];
 
 // The Guide home links to the component directory. Individual chapters
 // remain available from that directory, the sidebar and search.
@@ -811,7 +816,7 @@ for (const page of pages) {
       path: page.path,
       parts: headings(body, [page.aliases, page.words].join()),
     });
-  const order = hidden ? unlisted : sequence;
+  const order = hidden ? unlisted : dev ? development : sequence;
   const at = order.indexOf(page);
   const shell = (
     home

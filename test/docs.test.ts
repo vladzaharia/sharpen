@@ -918,6 +918,21 @@ describe("the guides under /docs", () => {
   });
 });
 
+describe("the way on and the dates", () => {
+  it("leads no player from the last guide to a developers' page", () => {
+    for (const [path, html] of Object.entries(pages)) {
+      if (path.startsWith("/docs/development")) continue;
+      const next = /rel="?next"? href="?([^" >]+)/.exec(html)?.[1] ?? "";
+      expect(next, path).not.toContain("/development");
+    }
+  });
+
+  it("writes the date above every message as the apps do", () => {
+    for (const [path, html] of Object.entries(pages))
+      expect(html, path).not.toMatch(/class="?when"?>\d+\/\d+\/\d{4}/);
+  });
+});
+
 describe("the guides' search", () => {
   const attr = (tag: string, name: string) =>
     new RegExp(`data-${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
