@@ -302,7 +302,13 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sp:went": () => undefined,
   "sp:wasgoal": () => undefined,
   "sp:going": () => undefined,
+  "sp:ice-going": () => undefined,
+  "sp:ice-went": () => undefined,
   // The day and session selects carry no emoji of their own.
+  "sp:ice-going-rink": () => undefined,
+  "sp:ice-going-rink2": () => undefined,
+  "sp:ice-went-rink": () => undefined,
+  "sp:ice-went-rink2": () => undefined,
   "sp:going-day": () => undefined,
   "sp:going-pick": () => undefined,
   "sp:dropin": () => undefined,
