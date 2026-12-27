@@ -202,7 +202,7 @@ export const NoPlayers = ({
   colors?: { primary: string; secondary: string };
   onAdd: () => void;
 }) => (
-  <div className="stride-season__none">
+  <div className="stride-season__none" data-foot="">
     <Poster as="h2" lines={["No players"]} cap={0.2} />
     <Sweater colors={colors} />
     {/* The slab is dark in the light look too, so its button keeps the light accent. */}

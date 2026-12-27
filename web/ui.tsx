@@ -56,7 +56,7 @@ function useFelt(waits: boolean) {
 }
 /** The banner of a page says the place of the address, in the words of the menus. */
 /** Rally's pages that head themselves without their name: they wait under no banner either. */
-const BARE = /^\/apps\/gameday\/team\/(calendar|duties|events|players)(\?|$)/;
+const BARE = /^\/apps\/gameday\/team\/(calendar|players)(\?|$)/;
 
 export function Pending({ page }: { page?: boolean }) {
   const frame = useContext(FrameContext);

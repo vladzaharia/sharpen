@@ -264,9 +264,15 @@ function TeamView({ view }: { view: string }) {
   // These run to the edges and carry the first words themselves. Without a team there is no field to
   // stand on, and the words keep their margin.
   const field =
-    ["players", "goals", "rules", "season", "discipline", "events"].includes(
-      view,
-    ) &&
+    [
+      "players",
+      "goals",
+      "rules",
+      "season",
+      "duties",
+      "discipline",
+      "events",
+    ].includes(view) &&
     !list.error &&
     (!today || !!team);
   // The picture of a page that could not be read takes the page and names it.

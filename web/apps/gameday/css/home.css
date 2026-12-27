@@ -1,84 +1,43 @@
 /* Game Day Home: the game day grid, the team chooser and the Games rows. */
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .gd-decisions {
-    background: var(--raised);
-    border-radius: var(--radius-panel);
-  }
+  /* The fact, one line of facts, and what answers it. */
   .gd-decision {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    padding: 12px clamp(12px, 2dvw, 18px);
-    gap: var(--space);
+    gap: 14px;
+    padding-block: 12px;
   }
-  .gd-decision + .gd-decision {
+  .gd-decision + .gd-decision:not([data-paint]) {
     border-block-start: 1px solid var(--rule);
   }
-  .gd-decision > svg {
-    color: var(--warning);
-  }
-  .gd-decision-title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: var(--space-sm);
-    margin-block-end: 3px;
-  }
-  /* Reserve the count even before the list arrives, including when it wraps. */
-  .gd-decision-title > span {
-    min-inline-size: min(6em, 100%);
+  /* The count comes later: its line is there before it. */
+  .gd-decision p {
     min-block-size: 1lh;
+    margin: 8px 0 0;
+    font: 600 1rem / 1.35 var(--body);
     font-variant-numeric: tabular-nums;
   }
-  .gd-decision h2 {
-    margin: 0;
-    font-size: var(--text-xl);
-  }
-  .gd-decision span {
-    font-size: var(--text-sm);
-    color: var(--muted);
-  }
-  .gd-decision > div > span {
-    display: block;
-    text-wrap: balance;
-  }
   .gd-decision > .button {
-    min-inline-size: 11rem;
+    max-inline-size: 26rem;
   }
-  @container rally (inline-size < 38rem) {
-    .gd-decision {
-      gap: var(--space-sm);
-    }
-    .gd-decision > svg {
-      inline-size: 20px;
-    }
-    .gd-decision > .button {
-      min-inline-size: 0;
-      max-inline-size: 8.25rem;
-      font-size: var(--text-sm);
-      padding-inline: 10px;
-    }
-    .gd-decision h2 {
-      font-size: var(--text-lg);
-    }
-    .gd-decision span {
-      font-size: var(--text-xs);
-    }
+  /* From edge to edge of the side, cut as every block is. */
+  .gd-decision[data-paint] {
+    --rise: calc(100cqi * var(--tan, 0));
+    margin-inline: calc(var(--layer-start, 0px) * -1)
+      calc(var(--layer-end, 0px) * -1);
+    padding: calc(var(--rise) + 10px) var(--layer-end, 18px)
+      calc(var(--rise) + 14px) var(--layer-start, 18px);
+    background: var(--paint);
+    color: var(--paint-ink);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
   }
-  @container rally (inline-size < 22rem) {
-    .gd-decision > .button svg {
-      display: none;
-    }
-  }
-  @container rally (inline-size < 19rem) {
-    .gd-decision {
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-    .gd-decision > .button {
-      max-inline-size: none;
-      grid-column: 1 / -1;
-    }
+  .gd-decision[data-paint] + .gd-decision[data-paint] {
+    margin-block-start: calc(var(--rise) * -1 + 4px);
   }
   .gd-need-rows {
     list-style: none;
