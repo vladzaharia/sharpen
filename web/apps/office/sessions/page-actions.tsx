@@ -12,7 +12,6 @@ import paneCss from "../../sharpening/sessions.css?url";
 import gameCss from "../game.css?url";
 import { GameLine } from "../game-row";
 import { useSessionActions } from "./actions";
-import css from "./sessions.css?url";
 
 /** The session's own page: what can be done with it, a line each, cancelling last. */
 export function SessionActions({ id }: { id: string }) {
@@ -39,7 +38,6 @@ function Lines({ data, id }: { data: Dashboard; id: string }) {
     <>
       <Styles href={paneCss} />
       <Styles href={gameCss} />
-      <Styles href={css} />
       {(free || movable || failed || stop) && (
         <ul
           className="office-game office-game__lines grind-session-page__lines"

@@ -351,29 +351,4 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  /* The calendar of Schedule: each number under its letter. */
-  .office-frame .grind-plan__cal .calendar-schedule__month-day {
-    justify-items: center;
-  }
-  .office-frame
-    .grind-plan__cal
-    .calendar-schedule__month-day[aria-pressed="true"] {
-    padding-inline: 7px;
-  }
-  .office-frame
-    .grind-plan__cal
-    .calendar-schedule__month-day
-    > span:first-child {
-    transform-origin: top center;
-  }
-  .office-frame .grind-plan__month b {
-    word-spacing: 0.15em;
-  }
-  /* A rack of up to ten slots is one line, scrolled where it does not fit. */
-  .office-frame .grind-sessions__rack:not(:has(> li:nth-child(11))) {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(44px, 1fr);
-    grid-template-columns: none;
-    overflow-x: auto;
-  }
 }

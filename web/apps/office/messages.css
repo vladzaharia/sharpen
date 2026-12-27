@@ -182,23 +182,42 @@
     overflow-x: auto;
   }
   /* The team views and the week fade where more lies past an edge, as the chips do. */
-  @supports (animation-timeline: scroll()) {
-    .office-messages__teams .ui-slab,
-    .office-messages__scroll {
-      mask-image: linear-gradient(
-        to right,
-        transparent,
-        #000 var(--office-cut-start),
-        #000 calc(100% - var(--office-cut-end)),
-        transparent
-      );
-      animation:
-        office-cut-start linear both,
-        office-cut-end linear both;
-      animation-timeline: scroll(self inline), scroll(self inline);
-      animation-range:
-        0 28px,
-        calc(100% - 28px) 100%;
+  .office-messages__teams,
+  .office-messages__cut {
+    position: relative;
+    timeline-scope: --office-cut;
+  }
+  .office-messages__teams > .ui-slab,
+  .office-messages__cut > .office-messages__scroll {
+    scroll-timeline: --office-cut inline;
+  }
+  @supports (timeline-scope: --a) {
+    .office-messages__teams::before,
+    .office-messages__teams::after,
+    .office-messages__cut::before,
+    .office-messages__cut::after {
+      content: "";
+      position: absolute;
+      z-index: 2;
+      inset-block: 0;
+      inline-size: 28px;
+      opacity: 0;
+      pointer-events: none;
+      animation: office-messages-cut linear both;
+      animation-timeline: --office-cut;
+    }
+    .office-messages__teams::before,
+    .office-messages__cut::before {
+      inset-inline-start: 0;
+      background: linear-gradient(to right, var(--ground), transparent);
+      animation-range: 0 28px;
+    }
+    .office-messages__teams::after,
+    .office-messages__cut::after {
+      inset-inline-end: 0;
+      background: linear-gradient(to left, var(--ground), transparent);
+      animation-direction: reverse;
+      animation-range: calc(100% - 28px) 100%;
     }
   }
   .office-messages__lanes {
@@ -309,29 +328,11 @@
     }
   }
 }
-@property --office-cut-start {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --office-cut-end {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes office-cut-start {
+@keyframes office-messages-cut {
   from {
-    --office-cut-start: 0px;
+    opacity: 0;
   }
   to {
-    --office-cut-start: 28px;
-  }
-}
-@keyframes office-cut-end {
-  from {
-    --office-cut-end: 28px;
-  }
-  to {
-    --office-cut-end: 0px;
+    opacity: 1;
   }
 }

@@ -154,7 +154,7 @@ export function SuspensionsPage() {
   const beside = !!side || !!detail.value;
   const add = (
     <AddButton
-      className="office-suspensions__add"
+      className="office-discipline__add"
       variant={beside ? "secondary" : "primary"}
       disabled={!data || !teams.length}
       onClick={() => {
