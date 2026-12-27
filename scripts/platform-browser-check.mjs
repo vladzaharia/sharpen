@@ -1178,14 +1178,12 @@ try {
       refused = null;
       await openRemoving("sam reed");
       await choose();
-      await removing.getByText("Goalie on Friday").waitFor();
-      for (const badge of [
-        "Captain",
-        "Alternate",
-        "Open sharpening",
-        "Administrator",
-      ])
-        await removing.getByText(badge, { exact: true }).waitFor();
+      await removing
+        .getByText(
+          "Captain, Alternate, Goalie on Friday, Open sharpening, Administrator",
+          { exact: true },
+        )
+        .waitFor();
       assert.ok(await press.isDisabled(), "film is not ticked");
       await removeShot("chosen");
       await removing.getByText("Also leave out their league record").click();
