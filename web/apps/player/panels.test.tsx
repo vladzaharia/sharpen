@@ -20,6 +20,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useSearch: () => ({}),
   useLocation: () => true,
   useRouterState: () => undefined,
+  useRouter: () => ({ history: { back: () => undefined } }),
   Link: ({ children }: { children: React.ReactNode }) => (
     <a href="/">{children}</a>
   ),

@@ -107,6 +107,15 @@ function onSignal(change: () => void) {
   };
 }
 
+/** What the browser throws, in words of its own. */
+const FOREIGN = [
+  DOMException,
+  TypeError,
+  SyntaxError,
+  RangeError,
+  ReferenceError,
+];
+
 /** A sentence written for a person: a fixed one, or what the server says of
  * what it refuses. What the browser or a broken server says is not. */
 function wordsOf(error: unknown): string | undefined {
@@ -115,8 +124,7 @@ function wordsOf(error: unknown): string | undefined {
   const { status, foreign } = error as { status?: number; foreign?: boolean };
   if (status !== undefined)
     return status > 0 && status < 500 && !foreign ? error.message : undefined;
-  // The app's own sentences are plain errors; the browser's have kinds of their own.
-  if (error.constructor === Error) return error.message;
+  if (!FOREIGN.some((kind) => error instanceof kind)) return error.message;
 }
 
 /** One line above what is there, never in its place. Without a signal it says
