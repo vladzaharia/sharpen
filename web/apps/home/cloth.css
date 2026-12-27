@@ -4,8 +4,7 @@
    (`public/asset-guard.js`), those of a special theme, and nobody's. */
 @layer screens {
   .home-cloth {
-    /* Larger text takes the yoke down with it. */
-    --yoke-h: max(134px, 7.4rem);
+    --yoke-h: 134px;
     --high: calc(var(--yoke-h) + var(--room, 0px));
     /* The collar hangs from the top edge over the number, and gives way to the name in the bar. */
     --axis: 50cqi;
@@ -92,6 +91,12 @@
     stroke: var(--black);
     stroke-width: 1.6;
     opacity: 0.35;
+  }
+  /* The name of My profile stands on the yoke: larger text takes the yoke down with it. */
+  @media (max-width: 47.99em) {
+    .home-apps:has(.home-me) .home-cloth {
+      --yoke-h: max(134px, 7.4rem);
+    }
   }
   /* What the browser kept is an ordinary theme's: a special one that came since says its own. */
   [data-worn] .home-cloth {

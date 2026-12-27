@@ -100,6 +100,13 @@
   .home-apps:where(:root[data-worn] *) .stride-me__line {
     color: var(--ink);
   }
+  /* The page's name stands on the yoke, like the header. */
+  .home-apps[data-look="light"]
+    .home-me:has(.stride-me__hero[data-sewn])
+    .stride-me__line {
+    --ink: var(--plate-ink);
+    color: var(--plate-ink);
+  }
   .home-apps h1:focus {
     outline: none;
   }
@@ -452,12 +459,12 @@
     color: var(--stripe-ink, var(--ink));
   }
   .home-apps[data-look="light"] .home-apps__stripe:nth-child(odd) {
-    --paint: var(--deep);
-    --dye: var(--deep-ink);
+    --paint: var(--deep, var(--own));
+    --dye: var(--deep-ink, var(--black));
   }
   .home-apps[data-look="light"] .home-apps__stripe:nth-child(even) {
-    --paint: var(--team);
-    --dye: var(--team-ink);
+    --paint: var(--team, var(--own));
+    --dye: var(--team-ink, var(--black));
   }
   /* One row whatever is said in it: a stripe keeps its height, and long words are cut inside it. */
   .home-apps__in {
@@ -727,8 +734,18 @@
     margin-inline-end: -8px;
   }
 
+  /* The foot is dark under a light sweater too. */
+  @media (max-width: 1099.98px) {
+    .home-apps[data-look="light"] .home-apps__acts > * {
+      color: var(--soft);
+    }
+  }
+
   /* ---------- Tablet ---------- */
   @media (min-width: 768px) {
+    .home-apps__says {
+      padding-block-end: 56px;
+    }
     .home-apps:has(.shell-door[data-strip]) {
       --room: 88px;
     }

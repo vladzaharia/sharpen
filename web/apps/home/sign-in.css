@@ -17,6 +17,19 @@
     min-block-size: calc(max(var(--control-height), 2.75rem) + 17px);
     padding-inline: var(--list-inset);
   }
+  /* With large text the sign still stands beside its name, and the control under it. */
+  @container list-rows (max-width: 14rem) {
+    .list-rows .my-methods {
+      grid-auto-rows: auto;
+    }
+    .list-rows .my-methods > .list-row:has(.list-row__lead) .list-row__text {
+      grid-column: 2 / -1;
+      grid-row: 1;
+    }
+    .list-rows .my-methods > .list-row:has(.list-row__lead) .list-row__end {
+      grid-row: 2;
+    }
+  }
   /* Link, Add and Remove end on one line. */
   .my-methods :is(.list-row__end, .list-row__action) {
     justify-content: flex-end;
