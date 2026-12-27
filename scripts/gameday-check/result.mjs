@@ -211,7 +211,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
     await wrap(t)
-      .getByText(/Win 4–3/)
+      .getByText(/4–3 win/)
       .waitFor();
     assert.equal(
       await block(t, /Edit result/).count(),
