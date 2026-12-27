@@ -356,18 +356,6 @@ function View({
             <Route key={String(trace)} trace={trace} turn={drawing.transform} />
           )}
         </svg>
-        {together && (
-          <button
-            type="button"
-            className="rinks-plan__pin"
-            data-kind="rooms"
-            style={together.style}
-            onClick={onRooms}
-          >
-            <RinkSign name="room" />
-            <span>{together.name}</span>
-          </button>
-        )}
         {pins.map((pin) => (
           <button
             key={`${pin.id} ${pin.x} ${pin.y}`}
@@ -399,6 +387,18 @@ function View({
             <Words pin={pin} text={scene.words?.[pin.id] ?? pin.text} />
           </button>
         ))}
+        {together && (
+          <button
+            type="button"
+            className="rinks-plan__pin"
+            data-kind="rooms"
+            style={together.style}
+            onClick={onRooms}
+          >
+            <RinkSign name="room" />
+            <span>{together.name}</span>
+          </button>
+        )}
         {typeof trace === "string" && (
           <span className="rinks-plan__walker" hidden>
             {walker}
