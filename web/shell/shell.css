@@ -306,14 +306,6 @@
         0 100%
       );
     }
-    /* A table keeps its headings, so in a level app the whole line stays clear of it. */
-    .shell-shell:is([data-volume="calm"] *):not(
-        [data-wing="beside"],
-        [data-wing="over"]
-      ):not(:has(> .shell-shell__views > *))
-      > .shell-shell__main[data-scrolled]:has(.ui-data-table) {
-      clip-path: inset(var(--under) 0 0);
-    }
     /* What scrolls under something that stays is cut twice, each to a part of a pixel: along
        the cut it would show as a hair of light. */
     .shell-shell[data-wing="beside"]::after {
