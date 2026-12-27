@@ -41,7 +41,7 @@
   }
   /* Upright, the switch heads its answer, above the app's bar. */
   @media (max-width: 68.74em) {
-    .hone-room .hone-answer__switch {
+    .hone-answer__switch:is(.hone-room *) {
       order: -1;
     }
   }

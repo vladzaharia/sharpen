@@ -64,13 +64,35 @@
     --hone-ink: #ffffff;
     --hone-tint: #d8efeb;
   }
-  /* The replay's keys and settings are film black inside a Hone+ room. */
-  [data-paint="plus"] :is(.hone-keys, .hone-knobs) {
+  /* The replay's dark grounds inside a Hone+ room: the film, its keys and
+     settings, and the whole room once it turns quiet. */
+  .hone-room[data-paint="plus"][data-quiet],
+  [data-paint="plus"]
+    :is(
+      .hone-replay-surface,
+      .hone-keys,
+      .hone-keys__console,
+      .hone-keys__tape,
+      .hone-knobs,
+      .hone-game-line
+    ) {
     --hone: #12e8ca;
     --hone-ink: #000000;
     --hone-tint: #0d2f2b;
     --accent: var(--hone);
     --on-accent: var(--hone-ink);
+  }
+  /* A light theme's darker accent is for light grounds only. */
+  [data-scheme="light"]
+    .hone-room
+    :is(
+      .hone-replay-surface,
+      .hone-keys__console,
+      .hone-keys__tape,
+      .hone-game-line
+    ),
+  [data-scheme="light"] .hone-room[data-quiet] {
+    --hone-accent: #12e8ca;
   }
 
   /* A page or a block that is all Hone+. */
