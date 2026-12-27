@@ -507,6 +507,10 @@
     .hone-keys {
       padding-right: calc(var(--from-cut) + 6px + var(--edge));
     }
+    .hone-keys__lines:is(.hone-room:not([data-full]) *) {
+      right: calc(var(--from-cut) + 6px + var(--edge));
+      max-width: calc(100% - var(--from-cut) - 6px - 2 * var(--edge));
+    }
     .hone-keys__tape:is(.hone-room[data-full] *),
     .hone-keys:is(.hone-room[data-full] *) {
       padding-right: var(--edge);
