@@ -1,17 +1,26 @@
 import { DurableObject } from "cloudflare:workers";
+import { Temporal } from "@js-temporal/polyfill";
 import {
+  type CalendarFilm,
   type Game,
+  halfHours,
+  instantOf,
   isListed,
   mayBeSaved,
   PURPOSES,
   type Purpose,
   SAVES_FROM,
   seasonOf,
+  WANTED_FROM,
+  wantedFilm,
 } from "./allowed";
+import { type Ask, MAX_BYTES as MAX_ANSWER, readDay } from "./calendar";
 import type { Env } from "./index";
 import {
   day,
+  type FilmAt,
   fields,
+  filmAt,
   game,
   hash,
   id,
@@ -20,7 +29,9 @@ import {
   OPEN_REASONS,
   OPENS_FOR,
   oneOf,
+  type Piece,
   PLACES,
+  piece as pieceOf,
   REMOVE_REASONS,
   Refusal,
   several,
@@ -38,6 +49,34 @@ export const SAVING_DAYS = 7;
 // A copy on the Mac ends sooner than its film, because the bucket's rule does not reach it.
 export const MAC_DAYS = 30;
 const SOON = 60_000;
+/** Every part of a piece but its last is exactly this long. */
+export const MAX_PART = 64 * 1024 * 1024;
+/** Cut pictures do not end on the second. */
+const SLACK = 1;
+const ZONE = "America/Los_Angeles";
+
+/** The store's own look at the calendar: the caller's word does not count. */
+const askCalendar: Ask = async (url) => {
+  const answer = await fetch(url, {
+    headers: {
+      Accept: "application/vnd.api+json",
+      "User-Agent": "sharpen-hone-lab",
+    },
+    redirect: "manual",
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!answer.ok) {
+    await answer.body?.cancel();
+    return null;
+  }
+  const body = await answer.text();
+  return body.length > MAX_ANSWER ? null : body;
+};
+
+/** An event the list wants, as the store read it at `begin`. */
+type Event = CalendarFilm & { home: string; away: string };
+type Refused = { state: "refused"; why: string };
+const refused = (why: string): Refused => ({ state: "refused", why });
 
 type State = "saving" | "saved" | "withdrawn" | "expired";
 type FilmRow = {
@@ -60,6 +99,9 @@ type FileRow = {
   upload_id: string | null;
   stored_at: number | null;
   gone_by: number | null;
+  piece_at: number | null;
+  piece_offset: number | null;
+  piece_length: number | null;
 };
 type LeftOut = {
   team: string;
@@ -145,6 +187,12 @@ export class HoneLab extends DurableObject<Env> {
         gone_by INTEGER CHECK ((gone_by IS NULL) = (place = 'bucket'))
       ) STRICT;
       CREATE INDEX IF NOT EXISTS files_by_film ON files (film_id);
+      CREATE TABLE IF NOT EXISTS wanted (
+        film_id TEXT PRIMARY KEY,
+        sheet INTEGER NOT NULL,
+        start INTEGER NOT NULL,
+        event TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS left_out (
         team TEXT NOT NULL,
         number TEXT NOT NULL,
@@ -161,6 +209,16 @@ export class HoneLab extends DurableObject<Env> {
         files INTEGER
       ) STRICT;
     `);
+    // A film from before pieces is one file, and has none of these.
+    const columns = this.sql.exec(`PRAGMA table_info(files)`).toArray();
+    if (!columns.some(({ name }) => name === "piece_at"))
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`
+          ALTER TABLE files ADD COLUMN piece_at INTEGER;
+          ALTER TABLE files ADD COLUMN piece_offset REAL;
+          ALTER TABLE files ADD COLUMN piece_length REAL;
+        `);
+      });
   }
 
   private makeFilms() {
@@ -373,6 +431,346 @@ export class HoneLab extends DurableObject<Env> {
     return { film, expiresAt };
   }
 
+  // What the app's binding calls (`Saving` in index.ts). None of it is at the public address. A refusal is a word.
+
+  /** The stored pieces of a film, in the order they were played. */
+  private pieces(film: string): FileRow[] {
+    return this.sql
+      .exec<FileRow>(
+        `SELECT * FROM files WHERE film_id = ? AND kind = 'film' AND place = 'bucket' AND stored_at IS NOT NULL
+         ORDER BY piece_at`,
+        film,
+      )
+      .toArray();
+  }
+
+  /** The film on this sheet at this start, saved by the app or by the program on the Mac. */
+  private filmOn({ sheet, start }: FilmAt) {
+    const local = Temporal.Instant.fromEpochMilliseconds(start * 1000)
+      .toZonedDateTimeISO(ZONE)
+      .toPlainDateTime()
+      .toString({ smallestUnit: "second" });
+    const [row] = this.sql
+      .exec<FilmRow & { event: string | null }>(
+        `SELECT ${FILM}, event FROM films LEFT JOIN wanted ON film_id = id
+         WHERE films.sheet = ?1 AND (wanted.start = ?2 OR (wanted.start IS NULL AND starts_at = ?3))`,
+        sheet,
+        start,
+        local,
+      )
+      .toArray();
+    return row;
+  }
+
+  /** What a film the store knows answers to being begun. */
+  private begun(row: FilmRow & { event: string | null }) {
+    if (this.isLeftOut(row.home, row.away, row.starts_at))
+      return refused("left_out");
+    if (row.state === "withdrawn" || row.state === "expired")
+      return refused(row.state);
+    if (row.expires_at <= Date.now()) return refused("expired");
+    if (row.purpose !== "scouting") return refused("other_purpose");
+    if (row.state === "saved") return { state: "saved" as const };
+    // A saving of the program on the Mac is its own.
+    return row.event ? { state: "open" as const } : refused("taken");
+  }
+
+  async beginPieces(input: unknown) {
+    const film = filmAt(input);
+    const known = this.filmOn(film);
+    if (known) return this.begun(known);
+    const day = Temporal.Instant.fromEpochMilliseconds(film.start * 1000)
+      .toZonedDateTimeISO(ZONE)
+      .toPlainDate();
+    const found = await readDay(day, askCalendar, WANTED_FROM);
+    if (!found) return refused("no_calendar");
+    // Asked again in between.
+    const since = this.filmOn(film);
+    if (since) return this.begun(since);
+    const onSheet = (one: { start: string }) => {
+      try {
+        return instantOf(one.start) === film.start * 1000;
+      } catch {
+        return false;
+      }
+    };
+    const wanted = found.films.find(
+      (one) => one.sheet === film.sheet && onSheet(one),
+    );
+    if (!wanted) return refused(found.refused.find(onSheet)?.why ?? "unlisted");
+    // A session's two sides are its colors, as the program on the Mac names them.
+    const sides =
+      wanted.colors ?? wanted.teams.map(({ id }) => found.names.get(id));
+    const [home, away] = sides.map((name) => {
+      try {
+        return name === undefined ? null : teamName(name);
+      } catch {
+        return null;
+      }
+    });
+    // Without both names nobody who is left out could be found in it.
+    if (!home || !away) return refused("no_names");
+    if (this.isLeftOut(home, away, wanted.start)) return refused("left_out");
+    const game = `${wanted.calendar}-${wanted.game}`;
+    if (this.sql.exec(`SELECT 1 FROM films WHERE game = ?`, game).toArray()[0])
+      return refused("taken");
+    const { kept: _kept, colors: _colors, endsAt: _endsAt, ...judged } = wanted;
+    const event: Event = { ...judged, home, away };
+    const id = crypto.randomUUID();
+    const [first, second = first] = event.teams;
+    const leagues = new Set(
+      event.teams.map((team) => team.league ?? event.league),
+    );
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        `INSERT INTO films (id, game, league, division, season, sheet, starts_at, ends_at, home_id, home, away_id, away,
+           purpose, asked_at, basis, adult, state, saved_at, expires_at)
+         VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'scouting', ?, 'allow-list', 1, 'saving', NULL, ?)`,
+        id,
+        game,
+        event.calendar,
+        [...leagues].join(","),
+        event.sheet,
+        event.start,
+        event.end,
+        first?.id ?? 0,
+        event.home,
+        second?.id ?? 0,
+        event.away,
+        Date.now(),
+        Date.now() + SAVING_DAYS * DAY,
+      );
+      this.sql.exec(
+        `INSERT INTO wanted (film_id, sheet, start, event) VALUES (?, ?, ?, ?)`,
+        id,
+        film.sheet,
+        film.start,
+        JSON.stringify(event),
+      );
+    });
+    await this.schedule();
+    return { state: "open" as const };
+  }
+
+  /** The list's rules and the people left out, again. A film that no longer passes goes with all its pieces. */
+  private async still(at: FilmAt) {
+    const row = this.filmOn(at);
+    if (!row?.event) return refused(row ? "taken" : "not_begun");
+    const event = JSON.parse(row.event) as Event;
+    const judged = wantedFilm(event);
+    const leftOut = this.isLeftOut(event.home, event.away, event.start);
+    if (leftOut || !judged.ok) {
+      if (row.state !== "withdrawn")
+        await this.withdraw(row, leftOut ? "person_asked" : "wrong_game");
+      return refused(
+        leftOut ? "left_out" : judged.ok ? "unlisted" : judged.why,
+      );
+    }
+    const answer = this.begun(row);
+    return answer.state === "refused"
+      ? answer
+      : { state: answer.state, row, kept: judged.kept };
+  }
+
+  async piece(input: unknown, given: unknown) {
+    const film = filmAt(input);
+    const wanted = pieceOf(given);
+    const found = await this.still(film);
+    if (found.state === "refused") return found;
+    const { row, kept } = found;
+    const from = instantOf(kept.start) / 1000 + wanted.offset;
+    const until = Math.min(instantOf(kept.end) / 1000, wanted.at + 1800);
+    // Nothing before the kept start, after its end or outside this half hour.
+    if (
+      !halfHours(film.sheet, kept).some(({ at }) => at === wanted.at * 1000) ||
+      wanted.length <= 0 ||
+      from < wanted.at - SLACK ||
+      from + wanted.length > until + SLACK
+    )
+      return refused("outside");
+    const stored = this.pieces(row.id).find(
+      (one) => one.piece_at === wanted.at,
+    );
+    if (stored)
+      return stored.sha256 === wanted.sha256 && stored.bytes === wanted.bytes
+        ? { state: "have" as const }
+        : refused("differs");
+    if (found.state === "saved") return refused("saved");
+    // An upload of this half hour that broke off is replaced.
+    for (const old of this.sql
+      .exec<FileRow>(
+        `SELECT * FROM files WHERE film_id = ? AND piece_at = ? AND stored_at IS NULL`,
+        row.id,
+        wanted.at,
+      )
+      .toArray())
+      await this.discard(old);
+    this.live(row.id);
+    const token = crypto.randomUUID();
+    this.sql.exec(
+      `INSERT INTO files (id, film_id, kind, place, bytes, sha256, piece_at, piece_offset, piece_length)
+       VALUES (?, ?, 'film', 'bucket', ?, ?, ?, ?, ?)`,
+      token,
+      row.id,
+      wanted.bytes,
+      wanted.sha256,
+      wanted.at,
+      wanted.offset,
+      wanted.length,
+    );
+    const { uploadId } = await this.env.FILMS.createMultipartUpload(
+      `${row.id}/${token}`,
+    );
+    const listed = this.sql.exec(
+      `UPDATE files SET upload_id = ? WHERE id = ? RETURNING id`,
+      uploadId,
+      token,
+    );
+    if (!listed.toArray().length) {
+      await this.abort(row.id, token, uploadId);
+      return refused("replaced");
+    }
+    return { state: "upload" as const, token };
+  }
+
+  private async discard(row: FileRow) {
+    if (row.upload_id) await this.abort(row.film_id, row.id, row.upload_id);
+    await this.env.FILMS.delete(`${row.film_id}/${row.id}`);
+    this.sql.exec(`DELETE FROM files WHERE id = ?`, row.id);
+  }
+
+  private tokenRow(token: unknown): FileRow | undefined {
+    return this.sql
+      .exec<FileRow>(
+        `SELECT * FROM files WHERE id = ? AND piece_at IS NOT NULL`,
+        id(token),
+      )
+      .toArray()[0];
+  }
+
+  /** Where one part of a piece goes, and how long it has to be. */
+  partOf(token: unknown, number: unknown) {
+    const row = this.tokenRow(token);
+    if (!row) return refused("not_found");
+    try {
+      this.live(row.film_id);
+    } catch (error) {
+      if (error instanceof Refusal) return refused(error.code);
+      throw error;
+    }
+    if (!row.upload_id || row.stored_at) return refused("wrong_state");
+    const part = whole(number, 1, Math.ceil(row.bytes / MAX_PART));
+    return {
+      state: "upload" as const,
+      key: `${row.film_id}/${row.id}`,
+      upload: row.upload_id,
+      length: Math.min(MAX_PART, row.bytes - (part - 1) * MAX_PART),
+    };
+  }
+
+  async finishPiece(token: unknown, etags: unknown) {
+    const row = this.tokenRow(token);
+    if (!row) return { state: "again" as const };
+    try {
+      await this.finish({
+        film: row.film_id,
+        file: row.id,
+        parts: several(etags, 1000).map((etag, at) => ({
+          partNumber: at + 1,
+          etag,
+        })),
+      });
+      return { state: "have" as const };
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      // The copy is not the piece, or its upload is gone: it is offered again.
+      return ["bad_copy", "not_joined", "not_found"].includes(error.code)
+        ? { state: "again" as const }
+        : refused(error.code);
+    }
+  }
+
+  /** Saved once every half hour of the kept time is stored and read back. */
+  async done(input: unknown) {
+    const film = filmAt(input);
+    const found = await this.still(film);
+    if (found.state === "refused") return found;
+    const { row, kept } = found;
+    if (found.state === "saved") return { state: "saved" as const };
+    const stored = this.pieces(row.id);
+    const missing = halfHours(film.sheet, kept).some(
+      ({ at }) => !stored.some((one) => one.piece_at === at / 1000),
+    );
+    if (missing) return refused("incomplete");
+    for (const open of this.sql
+      .exec<FileRow>(
+        `SELECT * FROM files WHERE film_id = ? AND stored_at IS NULL`,
+        row.id,
+      )
+      .toArray())
+      await this.discard(open);
+    this.live(row.id);
+    // The bucket counts from each object's own day, so the film ends with its oldest piece.
+    this.sql.exec(
+      `UPDATE films SET state = 'saved', saved_at = ?1,
+         expires_at = (SELECT min(stored_at) FROM files WHERE film_id = ?2) + ?3
+       WHERE id = ?2`,
+      Date.now(),
+      row.id,
+      KEEP_DAYS * DAY,
+    );
+    await this.schedule();
+    return { state: "saved" as const };
+  }
+
+  /** The film a review may see: for scouting, not ended, and nobody in it left out. */
+  private shown(input: unknown) {
+    const at = filmAt(input);
+    const row = this.filmOn(at);
+    if (
+      row?.purpose !== "scouting" ||
+      (row.state !== "saved" && row.state !== "saving") ||
+      row.expires_at <= Date.now() ||
+      this.isLeftOut(row.home, row.away, row.starts_at)
+    )
+      return null;
+    return { at, row };
+  }
+
+  look(input: unknown) {
+    const found = this.shown(input);
+    if (!found) return { state: "no" as const, pieces: [] as Piece[] };
+    const { at, row } = found;
+    const { ends_at } = this.sql
+      .exec<{ ends_at: string }>(
+        `SELECT ends_at FROM films WHERE id = ?`,
+        row.id,
+      )
+      .one();
+    const pieces: Piece[] = this.pieces(row.id).map((one) => ({
+      // A film from before pieces is one piece, from its start to its end.
+      at: one.piece_at ?? at.start,
+      offset: one.piece_offset ?? 0,
+      length: one.piece_length ?? instantOf(ends_at) / 1000 - at.start,
+      bytes: one.bytes,
+      sha256: one.sha256,
+    }));
+    return { state: row.state as "saved" | "saving", pieces };
+  }
+
+  /** The object of one piece of a saved film, written down when it is read from its first byte. */
+  readable(input: unknown, at: unknown, fromStart: boolean) {
+    const found = this.shown(input);
+    if (found?.row.state !== "saved") return refused("not_saved");
+    const wanted = whole(at, 1, 1e11);
+    const row = this.pieces(found.row.id).find(
+      (one) => (one.piece_at ?? found.at.start) === wanted,
+    );
+    if (!row) return refused("not_found");
+    if (fromStart) this.write("open", "scout", found.row.id, row.id);
+    return { state: "read" as const, key: `${found.row.id}/${row.id}` };
+  }
+
   private film(film: string): FilmRow {
     const [row] = this.sql
       .exec<FilmRow>(`SELECT ${FILM} FROM films WHERE id = ?`, film)
@@ -501,14 +899,21 @@ export class HoneLab extends DurableObject<Env> {
           row.id,
         )
         .toArray();
+      // A half hour is stored once.
+      const twin =
+        row.piece_at !== null &&
+        this.pieces(film.id).some(
+          (one) => one.piece_at === row.piece_at && one.id !== row.id,
+        );
       const wanted = listed?.state === "saving" || listed?.state === "saved";
-      if (!same || !wanted) return false;
+      if (!same || !wanted || twin) return false;
       this.sql.exec(
         `UPDATE files SET upload_id = NULL, stored_at = ? WHERE id = ?`,
         now,
         row.id,
       );
-      if (listed.state === "saving")
+      // A film in pieces is saved by `done`.
+      if (listed.state === "saving" && row.piece_at === null)
         this.sql.exec(
           `UPDATE films SET state = 'saved', saved_at = ?, expires_at = ? WHERE id = ?`,
           now,
@@ -621,6 +1026,7 @@ export class HoneLab extends DurableObject<Env> {
     if (!empty) throw new Refusal("not_empty");
     this.sql.exec(`DELETE FROM files WHERE film_id = ?`, film);
     this.sql.exec(`DELETE FROM films WHERE id = ?`, film);
+    this.sql.exec(`DELETE FROM wanted WHERE film_id = ?`, film);
     this.write("drop", "broke_off", film, null, removed.length);
     await this.schedule();
   }
