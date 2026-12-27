@@ -357,20 +357,20 @@ function rinkWords(
 const rinkName = (week: ArenaWeek) =>
   `**[${plain(week.rink.name)}](${siteOf(week)})**`;
 
-/** Why a rink has no card: read, and nothing is ahead; or nothing is known of it. */
+const OVER = "Over for this week";
+const NOTHING = "Nothing this week";
+/** Why a rink has no card. */
 function quiet(week: ArenaWeek, times: IceTime[]) {
   if (!loaded(week)) return "Couldn't be read";
+  if (times.some(({ started }) => !started)) return FULL;
   const { listedTo } = week.status;
   const end = addDays(week.monday, 6);
-  if (
-    week.today <= end &&
-    horizonOf(week.status, week.monday, week.today).state !== "listed"
-  ) {
-    if (times.length && listedTo !== undefined && listedTo >= week.monday)
-      return `Listed through ${dayLabel(listedTo)}`;
-    if (!times.length) return "Not listed yet";
-  }
-  return times.length ? "Over for this week" : "Nothing this week";
+  // Part of the week is listed and none of that is ahead: the rest may still come.
+  if (week.today <= end && listedTo !== undefined && listedTo < end)
+    return listedTo < week.monday
+      ? "Not listed yet"
+      : `Listed through ${dayLabel(listedTo)}`;
+  return times.length ? OVER : NOTHING;
 }
 
 /** Every rink's week of one kind as one post: a card for each rink that still has ice, one line for the others, and the two presses. */
@@ -383,7 +383,7 @@ export function iceMessage(
   const name = kindName(kind);
   const all = weeks.map((week) => {
     const times = timesOf(week);
-    return { week, times, live: aheadOf(times) };
+    return { week, times, live: loaded(week) ? aheadOf(times) : [] };
   });
   const open = all.filter(({ live }) => live.length);
   const went = all.some(({ week, times }) => wentTimes(week, times).length);
@@ -399,21 +399,19 @@ export function iceMessage(
     why: quiet(week, times),
   }));
   if (!open.length) {
-    const over = shutAll.every(
-      ({ why }) => why === "Over for this week" || why === "Nothing this week",
-    );
-    const some = all.some(({ times }) => times.length);
-    const site = weeks.length === 1 && press("site", siteOf(first));
+    const done = shutAll.every(({ why }) => why === OVER || why === NOTHING);
+    const some = shutAll.some(({ why }) => why === OVER);
+    const range = weekRange(monday, today);
     return sentence({
-      say: over
-        ? some
+      say: !done
+        ? `${name}, ${range}`
+        : some
           ? `All ${name} is done for the week`
-          : `No ${name} for ${weekRange(monday, today)}`
-        : `No ${name} listed for ${weekRange(monday, today)} right now`,
-      note: over ? undefined : quietLines(shutAll),
-      buttons: (buttons.length
+          : `No ${name} for ${range}`,
+      note: done ? undefined : quietLines(shutAll),
+      buttons: buttons.length
         ? buttons
-        : [site || press("site", siteOf(first))]) as Buttons,
+        : ([press("site", siteOf(first))] as unknown as Buttons),
     });
   }
   // With more rinks than cards, those the club goes to and the soonest have one.

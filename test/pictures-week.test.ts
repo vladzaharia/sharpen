@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 import { week } from "../src/pictures/faces/week";
 import type { WeekPicture } from "../src/pictures/spec";
 
-const us = { name: "Ice Owls", short: "IO", primary: "#14532d" };
 const size = (svg: string) =>
   /viewBox="0 0 (\d+) (\d+)"/.exec(svg)?.slice(1).map(Number) as [
     number,
@@ -11,12 +10,12 @@ const size = (svg: string) =>
 const strip = (ice: WeekPicture["days"][number]["ice"]) =>
   week(
     {
-      us,
       kind: "drop-in",
       days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, i) => ({
         day,
         date: String(14 + i),
         ice: i === 2 ? ice : "none",
+        parts: i === 2 && ice !== "over" && ice !== "none" ? ["evening"] : [],
       })),
     },
     "Drop-in",
@@ -28,8 +27,8 @@ it("draws a week no higher than a quarter of its width", () => {
 });
 
 it("tells the days apart by their ice", () => {
-  const all = (["none", "open", "club", "hole", "full", "over"] as const).map(
-    (ice) => strip(ice),
+  const all = (["none", "open", "next", "over"] as const).map((ice) =>
+    strip(ice),
   );
   expect(new Set(all).size).toBe(all.length);
 });
