@@ -6,11 +6,20 @@ import {
 } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./errors";
-import { figuresResponse, movieResponse, replayResponse } from "./replay-route";
+import {
+  figuresResponse,
+  missing,
+  movieResponse,
+  replayResponse,
+  seasonResponse,
+} from "./replay-route";
 import { jsonObject } from "./request-body";
 import { sessionWorkshop } from "./review/access";
 import { stillsResponse } from "./stills-route";
-import type { FiguresAnswer } from "./team/coaching/record/figures";
+import type {
+  FiguresAnswer,
+  SeasonAnswer,
+} from "./team/coaching/record/figures";
 import type { RecordGrant } from "./team/coaching/record/grant";
 import { recordResponse } from "./team/coaching/record/serve";
 import type { HoneSurface } from "./team/coaching/service";
@@ -31,7 +40,7 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures|stills|goalie|ice|privacy))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures(?:\/season)?|stills|goalie|ice|privacy|number))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
@@ -41,6 +50,7 @@ export async function coachingRoute(
     resource === "clip" ||
     resource === "replay" ||
     resource === "figures" ||
+    resource === "figures/season" ||
     resource === "stills";
   const camera = resource === "goalie";
   const upload = camera || resource === "upload";
@@ -97,7 +107,9 @@ export async function coachingRoute(
     }
     if (upload && body.action === "part") return bad("Choose a recording.");
   }
-  const team = body ? body.team : url.searchParams.get("team");
+  // A number's address says whose film it is, also for a change: its body is the change alone.
+  const team =
+    body && resource !== "number" ? body.team : url.searchParams.get("team");
   const workshop = sessionWorkshop(env, session, guildId);
   await workshop.bootstrap(guildId);
   // Private movies expose no validators, so an If-Range cannot match.
@@ -134,6 +146,16 @@ export async function coachingRoute(
       grant?.prefix === loc?.prefix ? grant : undefined,
     );
   }
+  if (resource === "figures/season") {
+    return seasonResponse(
+      url.searchParams,
+      async (of) =>
+        (await workshop.honeSeasonFigures(actor, surface, team, of)).result as
+          | SeasonAnswer
+          | "busy"
+          | undefined,
+    );
+  }
   if (resource === "figures") {
     const id = url.searchParams.get("id") ?? "";
     return figuresResponse(
@@ -141,8 +163,16 @@ export async function coachingRoute(
       // The call's own types widen a pair to a plain list.
       async (sweater) =>
         (await workshop.honeFigures(actor, surface, team, id, sweater))
-          .result as FiguresAnswer | undefined,
+          .result as FiguresAnswer | "busy" | undefined,
     );
+  }
+  if (resource === "number") {
+    const id = url.searchParams.get("id") ?? "";
+    const reply = await workshop.honeNumber(actor, surface, team, id, body);
+    // Someone who may not ask is answered as if there were nothing there.
+    if (reply.denied) return missing();
+    if (reply.error) return bad(reply.error);
+    return reply.result ? success(reply.result) : missing();
   }
   if (resource === "stills") {
     const lists = url.searchParams.getAll("ids");

@@ -138,6 +138,48 @@ describe("the steps that build a server's tables", () => {
     );
   });
 
+  it("drops the unused film columns and keeps the rows", async () => {
+    const step = "team-0105-unused-film-columns";
+    const server = namespace().getByName("before-unused-film-columns");
+    const rows = (sql: SqlStorage) => [
+      sql.exec("SELECT * FROM hone_budget_months").toArray(),
+      sql.exec("SELECT * FROM hone_budget_staging").toArray(),
+      sql.exec("SELECT * FROM hone_options").toArray(),
+    ];
+    await runInDurableObject(server, async (_, { storage }) => {
+      await storage.deleteAll();
+      for (const [module, steps] of LISTS)
+        runMigrations(
+          storage,
+          steps.filter((s) => s.name !== step),
+          module,
+        );
+      storage.sql.exec("INSERT INTO teams(id,name) VALUES('t','T')");
+      storage.sql.exec(
+        `INSERT INTO hone_budget_months VALUES('t','2030-06','{"verified":false}');
+        INSERT INTO hone_budget_staging VALUES('file','t','2030-06','request','own',123,'open');
+        INSERT INTO hone_options(team_id,data,revision,updated,actor) VALUES('t','{"disabled":[]}',2,1,'x')`,
+      );
+    });
+    const kept = [
+      [{ team_id: "t", month: "2030-06" }],
+      [expect.objectContaining({ id: "file", micros: 123 })],
+      [{ team_id: "t", data: '{"disabled":[]}', revision: 2, actor: "x" }],
+    ];
+    await evictDurableObject(server);
+    await runInDurableObject(server, (_, { storage }) =>
+      expect(rows(storage.sql)).toEqual(kept),
+    );
+    // Run again after a restart, as when its mark was lost.
+    await runInDurableObject(server, (_, { storage }) => {
+      storage.sql.exec("DELETE FROM _migrations WHERE name=?", step);
+    });
+    await evictDurableObject(server);
+    await runInDurableObject(server, (_, { storage }) =>
+      expect(rows(storage.sql)).toEqual(kept),
+    );
+  });
+
   it("brings a server from before the film numbers to a new server's tables", async () => {
     const fresh = await runInDurableObject(
       namespace().getByName("new-server"),
@@ -149,7 +191,13 @@ describe("the steps that build a server's tables", () => {
       for (const [module, steps] of LISTS)
         runMigrations(
           storage,
-          steps.filter((step) => step.name !== "team-0103-film-numbers"),
+          // The later step rebuilds a table of this one.
+          steps.filter(
+            (step) =>
+              !["team-0103-film-numbers", "team-0104-number-fixes"].includes(
+                step.name,
+              ),
+          ),
           module,
         );
       expect([...shape(storage.sql)].sort()).not.toEqual(fresh);

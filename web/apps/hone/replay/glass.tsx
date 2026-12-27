@@ -104,6 +104,7 @@ export function Stage({
           puckFocus={desk.puck ? desk.puckFocus : undefined}
           onManualChange={desk.aim}
           onFollowChange={desk.follow}
+          onFollowed={own ? desk.followPath : undefined}
           onSearching={desk.search}
           onViewChange={desk.paused ? desk.angle : undefined}
           onJerseys={own ? desk.setJerseys : undefined}

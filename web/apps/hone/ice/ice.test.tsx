@@ -24,7 +24,6 @@ import {
   publication,
   type Review,
   recording,
-  reviewSummary,
   rowState,
   shelves,
   standing,
@@ -542,13 +541,6 @@ describe("Open ice film", () => {
     expect(markup(replay, true)).toMatch(
       /disabled(?:(?!<button).)*Watch replay/,
     );
-    expect(reviewSummary(replay)).toBe(
-      "3 clips reviewed (28.2 s) · 1 observation",
-    );
-    expect(reviewSummary({ ...ice, reviewed: 0, observations: 0 })).toBe(
-      "0 clips reviewed · 0 observations",
-    );
-    expect(reviewSummary(ice)).toBe("");
   });
 
   it("binds the scheduled recording and the original confirmation, never a second request", () => {

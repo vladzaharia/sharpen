@@ -387,6 +387,37 @@ describe("Dated links and analyzed scrimmages", () => {
       expect(assigned(sql)).toEqual(["t-a", "t-c", "t-d"]);
     }));
 
+  it("studies changed films again when a left-out player takes a chart number", () =>
+    run((sql) => {
+      sql.exec("DELETE FROM hone_scrimmage_links");
+      analysis(sql, []);
+      sql.exec(
+        "INSERT INTO hone_path_films(team_id,film,job,parts) VALUES('t','game-job','job','[]')",
+      );
+      sql.exec(
+        "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES('t','game-job',1,0,0,22,'x',0)",
+      );
+      sql.exec(
+        "INSERT OR REPLACE INTO hone_studies(team_id,source,status) VALUES('t','game-job','ready')",
+      );
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-d',1)");
+      // Only they may put themself on a number.
+      sql.exec(
+        "INSERT OR REPLACE INTO profiles(discord_id,person_id) VALUES('t-d','t-d')",
+      );
+      linkScrimmage(sql, captain, {
+        version: scrimmageHistory(sql, captain)?.version,
+        dates: [session.date],
+        number: 8,
+        person: "t-d",
+      });
+      expect(
+        sql
+          .exec("SELECT status FROM hone_studies WHERE source='game-job'")
+          .one().status,
+      ).toBe("queued");
+    }));
+
   it("does not borrow the report owner's confirmation from another job", () =>
     run((sql) => {
       analysis(sql, [blue]);
