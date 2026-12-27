@@ -81,13 +81,6 @@ class Film:
             for place in (game.puck.get(t), game.pos.get(t, {}).get(moment.path)):
                 if place:
                     points += [self.pixel(place[0], place[1]), self.pixel(place[0], place[1], 6)]
-        if not points:
-            everyone = [
-                self.pixel(v[0], v[1], 3)
-                for t in moment.times
-                for v in game.pos.get(t, {}).values()
-            ]
-            points = [tuple(np.median(np.array(everyone), 0))]
         found = np.array(points, float)
         (x0, y0), (x1, y1) = found.min(0), found.max(0)
         wide = min(_MOST, max(_LEAST, x1 - x0 + 260, (y1 - y0 + 260) * 16 / 9))
@@ -96,15 +89,27 @@ class Film:
         y = min(max(0, (y0 + y1) / 2 - high / 2), CANVAS[1] - high)
         return round(x), round(y), round(wide), round(high)
 
+    def shows(self, moment: Moment) -> bool:
+        """Whether every picture is in the replay, with all of the skater inside the cut."""
+        if not all(
+            any(0 <= t / 10 - p["start"] < p["seconds"] for _, p in self.parts)
+            for t in moment.times
+        ):
+            return False
+        x, y, wide, high = self.window(moment)
+        for t in moment.times:
+            place = self.record.game.pos[t][moment.path]
+            for z in (0.0, _HEAD):
+                u, v = self.pixel(place[0], place[1], z)
+                if not (x <= u < x + wide and y <= v < y + high):
+                    return False
+        return True
+
     def mark(
         self, image: Image, moment: Moment, t: int, corner: tuple[int, int], scale: float
     ) -> None:
         """A yellow wedge over the head and two corners at the feet. Nothing on the body."""
-        near = [t, *(u for d in (1, 2, 3) for u in (t - d, t + d))]
-        places = (self.record.game.pos.get(u, {}).get(moment.path) for u in near)
-        place = next((p for p in places if p), None)
-        if place is None:
-            return
+        place = self.record.game.pos[t][moment.path]
 
         def at(z: float) -> tuple[int, int]:
             x, y = self.pixel(place[0], place[1], z)
@@ -175,10 +180,12 @@ def advise(
         record = Moments(head, folder / "record", made.get("numbers", []))
         moments = record.moments()
         film = Film(head, record, folder, replay, sources, pano, rinks)
+        chosen = choose(
+            [m for m in moments if m.kind != "change" and film.shows(m)], job["maxClips"]
+        )
     except Exception:  # noqa: BLE001 - the replay and record stand without advice
         print("advice_failed", file=sys.stderr)
         return []
-    chosen = choose(moments, job["maxClips"])
 
     def pictures(moment: Moment) -> list[bytes] | None:
         try:

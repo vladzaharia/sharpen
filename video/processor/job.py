@@ -106,6 +106,11 @@ def _record_room(job: Record, puck: int) -> float:
     return max(pace.CLIP_SECONDS, made - STRONG_SECONDS) if job.get("archiveFirst") else made
 
 
+def _advice_room(job: Record, puck: int) -> float:
+    """What the questions take after the record. Without the puck it has no moments."""
+    return _ADVICE if job.get("advice") and puck else 0
+
+
 def _record(
     job: Record,
     archive: OwnArchive,
@@ -342,7 +347,8 @@ def _candidates(
         end = _review_until(job, deadline, archive, job["maxClips"])
         # The record begins after the screening and the clips, beside the review.
         if end is not None and (late or archive.index) and pano:
-            end -= _record_room(job, puck if pucks is not None else 0)
+            found = puck if pucks is not None else 0
+            end -= _record_room(job, found) + _advice_room(job, found)
         return end
 
     def is_kept() -> bool:
@@ -476,7 +482,7 @@ def _run(
         # The puck is the first to give way: it is looked for only beside a whole search.
         if last - _record_room(job, puck) < monotonic() + job["endsAt"] - job["startsAt"]:
             puck = 0
-        room = _record_room(job, puck)
+        room = _record_room(job, puck) + _advice_room(job, puck)
         # A window with little room: the record gives way, then the search, never
         # the review's pair, nor the ranking's room before it.
         latest = until - (MINIMUM_SECONDS + room if screened else STRONG_SECONDS)
@@ -570,7 +576,6 @@ def _run(
     made: dict[str, Record] = {}
     drawn: dict[str, list[list[Any]]] = {}
     drawing = stills.Allowance(deadline)
-    held = _AFTER_RECORD + (_ADVICE if advice else 0)
     originals = {clip["id"]: clip for clip in offered}
     if index := archive.index:
         batch, registry = batch_scope(scope, offered), topics()
@@ -588,7 +593,7 @@ def _run(
                     inputs,
                     pano,
                     deadline,
-                    held,
+                    _AFTER_RECORD,
                 )
             except Exception:  # noqa: BLE001 - the review is paid for, the replay stands
                 archive.record = {}
@@ -654,9 +659,7 @@ def _run(
             archive.cloth,
         )
         if replay is not None:
-            _record(
-                job, archive, replay, sources, inputs, pano, deadline, held - _AFTER_RECORD
-            )
+            _record(job, archive, replay, sources, inputs, pano, deadline)
     moments: list[Record] = []
     paths: list[PuckPath] = []
     if replay is not None:
@@ -664,29 +667,6 @@ def _run(
         if archive.planes:
             paths = puck_paths(archive.transits, replay, sources, archive.planes, observations)
         annotate(clips, offered, scope, replay, sources, pano, out / "replay")
-    told: list[Record] = []
-    if advice and replay is not None:
-        spent = Spent()
-        usage.asking = True
-        try:
-            told = closeups.advise(
-                job,
-                archive.record,
-                archive.dest,
-                replay,
-                sources,
-                pano,
-                list(archive.rinks.values()),
-                ask,
-                usage.passes,
-                None if deadline is None else deadline - _DELIVERY,
-                spent,
-            )
-        except reviewer.ReviewError as exc:
-            usage.add_models(job, spent.micros, exc.uncertain)
-            raise
-        usage.add_models(job, spent.micros)
-        result["verificationMicros"], result["crossChecks"] = spent.check, spent.checks
     shutil.rmtree(raw)
     pending = (
         cache.retained_candidates(candidates[limit:], clips, offered, replay, sources=sources)
@@ -704,6 +684,26 @@ def _run(
     # A handed-over file that ran takes the place of the image's hash for its part.
     if "versions" in kept and not job["upgrade"]:
         kept["versions"].update(weights.ran())
+    told: list[Record] = []
+    if advice and replay is not None:
+        # Asked last: nothing that can fail the job follows an answer that was paid for.
+        spent = Spent()
+        usage.asking = True
+        told = closeups.advise(
+            job,
+            archive.record,
+            archive.dest,
+            replay,
+            sources,
+            pano,
+            list(archive.rinks.values()),
+            ask,
+            usage.passes,
+            None if deadline is None else deadline - _DELIVERY,
+            spent,
+        )
+        usage.add_models(job, spent.micros)
+        result["verificationMicros"], result["crossChecks"] = spent.check, spent.checks
     return {
         "state": "complete",
         "coverage": report,

@@ -129,7 +129,7 @@ def validate(job: Record) -> Scope:
     if scope.open_ice:
         require(
             job.get("archiveFirst") is True
-            and "screenWindows" in job
+            and ("screenWindows" in job or "advice" in job)
             and job.get("feeds") == []
             and isinstance(recording, dict)
             and recording.get("view") == "pano"

@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from threading import Lock
+from threading import Event, Lock
 from time import monotonic
 from typing import TYPE_CHECKING, Literal
 
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 _SURE = 80
 _TOGETHER = 6
 # The seconds a question still needs when it is begun.
-_SECONDS = 130
+_SECONDS = 195
 _FORM: Record = {"moment": True}
 _ASK = {
     "onTime": (
@@ -73,19 +73,31 @@ def published(says: int, readers: list[Record | None]) -> bool:
     )
 
 
-def _reading(value: Record | None) -> Record | None:
+def _reading(value: Record | None, pictures: int) -> Record | None:
+    """One reader's word, None where it cannot be read. It is unknown unless the mark stayed on
+    one skater, the sureness is one, and three pictures in time order show it."""
     if value is None:
         return None
     answer, confidence = value.get("answer"), value.get("confidence")
     if answer not in ("yes", "no", "unknown") or type(confidence) is not int:
-        raise ReviewError("invalid_response")
-    return {"answer": answer, "confidence": max(0, min(100, confidence))}
+        return None
+    cited = [value.get(k) for k in ("before", "decision", "after")]
+    trusted = (
+        value.get("follow") is True
+        and 0 <= confidence <= 100
+        and all(type(n) is int for n in cited)
+        and 0 < cited[0] < cited[1] < cited[2] <= pictures
+    )
+    return {
+        "answer": answer if trusted else "unknown",
+        "confidence": max(0, min(100, confidence)),
+    }
 
 
 @dataclass(slots=True)
 class Spent:
-    micros: int = 0  # Of both readers.
-    check: int = 0  # Of the second one.
+    micros: int = 0  # All that is billed: the answers, and what nobody confirmed.
+    check: int = 0  # Of the second reader's answers that are told.
     checks: int = 0
 
 
@@ -99,27 +111,31 @@ def ask_moments(
     spent: Spent,
 ) -> list[list[Record | None] | None]:
     """Both readers' answers for each moment, None where it was not asked. No question is
-    begun without its money or its time. spent is right also where this raises."""
+    begun without its money or its time. Nothing that fails here is raised: no more is asked,
+    and what was paid for stays."""
     most = OPENAI_LIMIT + VERIFICATION_LIMIT
-    lock, held, failed = Lock(), [0], []
+    # Each moment's share is set aside before the first is asked, so only what finished
+    # questions leave pays for a second try.
+    funded = min(len(moments), micros // most)
+    passes.spare = micros - funded * most
+    held = passes.held
+    lock, stopped = Lock(), Event()
 
     def late() -> bool:
         return until is not None and monotonic() + _SECONDS > until
 
     def again() -> None:
-        if failed or late():
+        if stopped.is_set() or late():
             raise ReviewError("timeout")
 
-    def one(moment: Moment) -> list[Record | None] | None:
-        with lock:
-            if failed or late() or spent.micros + held[0] + most > micros:
-                return None
-            held[0] += most
+    def one(place: int, moment: Moment) -> list[Record | None] | None:
+        if place >= funded or stopped.is_set() or late():
+            return None
+        readers: list[Record | None] = [None, None]
         try:
             images = pictures(moment)
             if images is None:
                 return None
-            readers: list[Record | None] = [None, None]
             names: tuple[tuple[Literal["read", "check"], int], ...] = (
                 ("read", OPENAI_LIMIT),
                 ("check", VERIFICATION_LIMIT),
@@ -132,35 +148,36 @@ def ask_moments(
                     paid = ask(question, "answer", until)
                     with lock:
                         spent.micros += paid.micros
-                        if name == "check":
-                            spent.check += paid.micros
-                            spent.checks += 1
                     return paid
 
                 try:
-                    readers[i] = _reading(passes.put(name, limit, attempt, again)[1])
+                    paid, value = passes.put(name, limit, attempt, again)
                 except PassedOver:
                     break
+                except ReviewError as exc:
+                    passes.unheard(name, limit, exc)
+                    # Without passing over, words that cannot be read arrive here.
+                    if passes.on or exc.code != "invalid_response":
+                        raise
+                    break
+                readers[i] = _reading(value, len(moment.times))
+                if readers[i] is None:
+                    # Paid, and in no result.
+                    if value is not None and passes.on:
+                        passes.drop(name, paid)
+                elif name == "check":
+                    with lock:
+                        spent.check += paid.micros
+                        spent.checks += 1
                 # What one answers nothing about, the other cannot publish.
-                if readers[0] is None:
+                if readers[0] is None or stopped.is_set():
                     break
             return readers
-        except ReviewError as exc:
-            with lock:
-                failed.append(exc)
-            return None
-        finally:
-            with lock:
-                held[0] -= most
+        except Exception:  # noqa: BLE001 - no more is asked, and what was paid for stays
+            stopped.set()
+            return readers if any(readers) else None
 
     with ThreadPoolExecutor(_TOGETHER) as pool:
-        answers = list(pool.map(one, moments))
-    for failure in failed:
-        if failure.uncertain:
-            failure.openaiMicros = spent.micros
-            raise failure
-    for failure in failed:
-        if failure.code not in ("timeout", "insufficient_budget", "cancelled"):
-            failure.openaiMicros = spent.micros
-            raise failure
+        answers = list(pool.map(one, range(len(moments)), moments))
+    spent.micros += passes.held - held
     return answers

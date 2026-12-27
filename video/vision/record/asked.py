@@ -83,9 +83,9 @@ class Record:
                 times, key, start = (at - 10, at, at + 20), 2, at
             if start not in self.game.left or times[0] < 0 or times[-1] >= self.game.end:
                 continue
+            # Nobody is asked about a skater whose place in a picture is not known.
             if kind != "change" and (
-                len(times) < 5
-                or sum(path in self.game.pos.get(t, {}) for t in times) < len(times) - 1
+                len(times) < 5 or any(path not in self.game.pos.get(t, {}) for t in times)
             ):
                 continue
             shift = a["shift"]
@@ -96,15 +96,16 @@ class Record:
 
 
 def choose(moments: list[Moment], most: int = MOST) -> list[Moment]:
-    """Spread over the players first, then the surest: nobody waits for a second question
-    while somebody has none."""
+    """Spread over the players first, those with a name before shifts without one, then the
+    surest: nobody waits for a second question while somebody has none. In the order they are
+    to be asked, so that time which ends leaves out second questions, not late players."""
     of: dict[tuple[object, ...], list[Moment]] = defaultdict(list)
     for m in sorted(moments, key=lambda m: (-m.sure, m.at, m.path, m.kind)):
         if m.kind != "change":
             of[m.player].append(m)
     turns = [
-        (turn, -m.sure, m.at, m.path, m.kind, m)
-        for mine in of.values()
+        (turn, player[0] == "shift", -m.sure, m.at, m.path, m.kind, m)
+        for player, mine in of.items()
         for turn, m in enumerate(mine)
     ]
-    return sorted((row[-1] for row in sorted(turns)[:most]), key=lambda m: (m.at, m.path, m.kind))
+    return [row[-1] for row in sorted(turns)[:most]]
