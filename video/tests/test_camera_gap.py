@@ -298,7 +298,9 @@ class Whole(unittest.TestCase):
         quote = client.quote("Arena", "North", *game, view="pano")
         which = shutil.which
         # No ffmpeg is needed: nothing is joined.
-        with patch("shutil.which", lambda name: None if name == "ffmpeg" else which(name)):
+        with patch(
+            "shutil.which", lambda name, **how: None if name == "ffmpeg" else which(name, **how)
+        ):
             (file,) = client.download(quote, root, max_minutes=30)
         self.assertEqual(file.path.read_bytes(), film)
         self.assertEqual((file.holes, file.filmed(file.block)), ((), file.block))
