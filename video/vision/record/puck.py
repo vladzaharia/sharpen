@@ -34,7 +34,6 @@ _MOST = 0.9
 # this many of the looks this far around. Under this the judge takes a lone list, or two
 # very weak ones, more surely than stronger ones.
 _AGREE_FT, _AGREE_IN, _AROUND = 3.0, 2, 5
-_AGREE_LOGIT = -1.3863  # A chance of 0.2.
 # No skater this near, and the way no farther than this from itself this far around.
 _ALONE_FT, _STILL_FT, _STILL = 8.0, 2.0, 10
 _LEAD_FT = 2.8  # A skater who moves holds the puck this far ahead.
@@ -199,6 +198,11 @@ def _logits(p: Places) -> Floats:
     return np.stack([p.x, p.y, np.log(s / (1 - s))], 1)
 
 
+def both_had(own: Sequence[Places | None], two: Sequence[Places | None]) -> bool:
+    """Whether each finder had a place at all. Without both there is no puck."""
+    return all(any(p is not None and len(_finite(p).x) for p in one) for one in (own, two))
+
+
 def find(
     own: Sequence[Places | None],
     two: Sequence[Places | None],
@@ -213,6 +217,8 @@ def find(
     None only where the search itself is tried out. check raises when the time is up."""
     if not len(own) == len(two) == len(people):
         raise ValueError("One list of skaters for each moment")
+    if not both_had(own, two):
+        return [None] * len(own), []
     people = [_finite(q) for q in people]
     looks: list[Floats | None] = []
     for t, (a, b) in enumerate(zip(own, two, strict=True)):
@@ -278,7 +284,7 @@ def _agreed(looks: Sequence[Floats | None], x: Floats, y: Floats) -> NDArray[np.
     for t, q in enumerate(looks):
         if q is not None and len(q):
             near = np.hypot(q[:, 0] - x[t], q[:, 1] - y[t]) <= _AGREE_FT
-            had[t] = (q[near, 2:] >= _AGREE_LOGIT).any(0)
+            had[t] = (q[near, 2:] >= search.WEAK).any(0)
     total = np.concatenate([np.zeros((1, 2)), had.cumsum(0)])
     t = np.arange(len(looks))
     around = total[np.minimum(t + _AROUND + 1, len(looks))] - total[np.maximum(t - _AROUND, 0)]

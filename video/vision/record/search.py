@@ -37,6 +37,9 @@ _AREA = 16000.0  # Square feet of ice.
 _PIECE, _LAP = 600, 60  # Looks solved as one, and the overlap on both sides.
 _TOGETHER = 4  # Pieces solved side by side: memory goes with it, the result does not.
 _SAME_FT = 1.5  # The two finders say one place.
+# A chance of 0.2. Under it a place counts for no more than its finder says: the judge
+# takes very weak places far too surely (puck-judge-again.md).
+WEAK = -1.3863
 _JUDGED, _AROUND = 400, 10  # Looks the judge takes at once, and what it needs beside them.
 # Stands for no place: far off the ice, and no chance.
 _NOWHERE, _NOTHING = 999.0, -99.0
@@ -154,9 +157,9 @@ def chances(
     judge: InferenceSession | None,
     check: Callable[[], None] = lambda: None,
     stretches: Sequence[tuple[int, int]] | None = None,
-) -> tuple[Floats, Floats, Floats]:
-    """x, y and log-odds of the places kept of each look, surest first by their plain
-    chance. judge: None only where the search itself is tried out. stretches (from, to):
+) -> tuple[Floats, Floats, Floats, Floats]:
+    """x, y, log-odds and the finders' own log-odds of the places kept of each look,
+    surest first by their plain chance. judge: None only where the search itself is tried out. stretches (from, to):
     the film between its breaks, the whole of it by default."""
     weights, _, _ = _numbers()
     moments = len(looks)
@@ -172,9 +175,11 @@ def chances(
     x = np.full((moments, _KEPT), _NOWHERE, np.float32)
     y = x.copy()
     s = np.full((moments, _KEPT), _NOTHING, np.float32)
+    top = s.copy()
     z = np.zeros((moments, _KEPT, len(weights)), np.float32)
     x[row, rank], y[row, rank] = at[order, 0], at[order, 1]
     s[row, rank], z[row, rank] = plain[order], features[order]
+    top[row, rank] = np.fmax(at[order, 2], at[order, 3])
     if judge is not None:
         said = s.copy()
         for first, end in stretches:
@@ -185,8 +190,9 @@ def chances(
                 out: Any = judge.run(None, fed)[0]
                 size = min(_JUDGED, end - a)
                 said[a : a + size] = out[a - u : a - u + size]
+        said = np.where(top < WEAK, np.minimum(said, top), said)
         s = np.where(s > -90, said, s)
-    return x.astype(float), y.astype(float), s.astype(float)
+    return x.astype(float), y.astype(float), s.astype(float), top.astype(float)
 
 
 def _bell(d2: Any, spread: Any) -> Any:
@@ -315,7 +321,12 @@ def _search(x: Floats, y: Floats, gain: Floats, check: Callable[[], None]) -> Fl
 
 
 def _path(
-    x: Floats, y: Floats, s: Floats, check: Callable[[], None], piece: int = _PIECE
+    x: Floats,
+    y: Floats,
+    s: Floats,
+    check: Callable[[], None],
+    piece: int = _PIECE,
+    top: Floats | None = None,
 ) -> tuple[Floats, Floats, Floats, NDArray[np.str_]]:
     """One stretch without a break, solved in overlapping pieces. For each look: the
     place, the raw chance that the puck is within 3 ft of it, and s seen there, w on the
@@ -337,6 +348,10 @@ def _path(
             mass[u:v] = said[u - a : v - a, i - h]
     apart = np.hypot(x[:, :, None] - x[:, None], y[:, :, None] - y[:, None])
     near = ((apart < 3) * mass[:, None]).sum(2) * (gain > 0)
+    if top is not None:  # Where all that was found there is weak, so is the place.
+        strong = np.where((apart < 3) & (gain > 0)[:, None], top[:, None], _NOTHING).max(2)
+        said = 1 / (1 + np.exp(-np.maximum(strong, -30)))
+        near = np.where(strong < WEAK, np.minimum(near, said), near)
     best, row = near.argmax(1), np.arange(moments)
     chance = near[row, best]
     px, py = x[row, best].copy(), y[row, best].copy()
@@ -363,11 +378,11 @@ def solve(
 ) -> tuple[Floats, Floats, Floats, NDArray[np.str_]]:
     """The place of each look of each stretch (from, to), and its honest chance. looks:
     joined lists, None where a finder did not look. men: the skaters' places."""
-    x, y, s = chances(looks, men, judge, check, stretches)
+    x, y, s, top = chances(looks, men, judge, check, stretches)
     raw, honest = _numbers()[2]
     px, py, chance = np.zeros(len(looks)), np.zeros(len(looks)), np.zeros(len(looks))
     how = np.full(len(looks), "-", "<U1")
     for a, b in stretches:
-        px[a:b], py[a:b], c, how[a:b] = _path(x[a:b], y[a:b], s[a:b], check)
+        px[a:b], py[a:b], c, how[a:b] = _path(x[a:b], y[a:b], s[a:b], check, top=top[a:b])
         chance[a:b] = np.interp(c, raw, honest)
     return px, py, np.where(how == "-", 0.0, chance), how
