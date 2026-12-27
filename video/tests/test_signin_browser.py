@@ -122,6 +122,11 @@ class SignInBrowserTests(unittest.TestCase):
         self.assertEqual(result["error"], "unanswered")
         self.assertEqual(str(result["seen"]).count(" password"), 1)
 
+    def test_a_block_that_is_not_the_logins_own_is_no_refusal(self) -> None:
+        result = self.attempt("walled")
+        self.assertEqual(result["error"], "unanswered")
+        self.assertEqual(str(result["seen"]).count(" password"), 1)
+
     def test_a_token_or_code_from_another_address_is_not_taken(self) -> None:
         for name in ("own_token", "other_path", "other_host", "no_code"):
             with self.subTest(name=name):

@@ -31,7 +31,9 @@ import { filmPlans } from "./film-limits";
 import {
   askAgain,
   filmLimited,
+  keptUntil,
   recordedBy,
+  type Span,
   sheetReview,
   unbought,
 } from "./film-standing";
@@ -494,12 +496,12 @@ export function admitGame(
          JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
          WHERE g.team_id=? AND g.id=? AND g.archived_at IS NULL AND g.status IN ('scheduled','final')
          AND g.kind IN ('game','playoff','scrimmage') AND g.ends_at>h.film_from
-         AND g.ends_at BETWEEN ? AND ?
+         AND g.ends_at<=? AND ${keptUntil("g", storage.kv.get<Span>("film-hold"))}>=?
          AND ${recordedBy("g")}<=? AND ${askAgain("g")}<=?`,
         teamId,
         gameId,
-        now - FILM_KEPT,
         now - FILM_DELAY,
+        now,
         now,
         now,
       )

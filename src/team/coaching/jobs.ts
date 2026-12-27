@@ -19,6 +19,7 @@ import {
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { filmLimits } from "./film-limits";
+import { askedLast, type Span } from "./film-standing";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
 import { settleIcePrints } from "./ice-prints";
 import { iceRink } from "./ice-rinks";
@@ -763,12 +764,27 @@ export function lifecycle(
     settle(false, !unfinishedSearch && (uncertain || paidWork(update.usage)));
     // LiveBarn does not have the whole recording yet, or will not let us sign
     // in: the automatic order ends as if never made, without using one of its
-    // attempts, and asks again.
+    // attempts, and asks again. The last time a recording is still not there,
+    // it ends as one that was never found.
+    const lost =
+      j.owner === "auto" &&
+      update.error === "not_ready" &&
+      j.game_id !== null &&
+      askedLast(
+        sql,
+        { teamId: t.teamId, gameId: j.game_id },
+        now,
+        storage?.kv.get<Span>("film-hold"),
+      );
     const early =
       !uncertain &&
-      ["not_ready", "sign_in_refused", "login_held"].includes(
-        update.error ?? "",
-      ) &&
+      !lost &&
+      [
+        "not_ready",
+        "sign_in_refused",
+        "sign_in_unanswered",
+        "login_held",
+      ].includes(update.error ?? "") &&
       j.owner === "auto";
     if (early)
       sql.exec(
@@ -793,7 +809,7 @@ export function lifecycle(
           ? (update.error ?? null)
           : unfinishedSearch
             ? unfinished(sessionId !== undefined)
-            : failure(update.error, !!recording),
+            : failure(lost ? "no_recording" : update.error, !!recording),
       now,
       j.id,
     );

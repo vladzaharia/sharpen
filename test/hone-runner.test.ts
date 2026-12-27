@@ -8597,6 +8597,30 @@ describe("a refused LiveBarn sign-in", () => {
     expect(own.container.start).toHaveBeenCalledOnce();
   });
 
+  it("does not end a job whose film is stored when it begins again", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    await coordinator().refuseSignIn();
+    const h = await setup();
+    await h.start();
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<object>("run");
+      storage.kv.put("run", { ...run, master: { published: true } });
+    });
+    await h.step();
+    expect(h.container.start).toHaveBeenCalledOnce();
+    expect(await h.job()).not.toMatchObject({ state: "failed" });
+  });
+
+  it("keeps a hold when an older claim is heard again", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const blocks = ["b".repeat(64)];
+    await coordinator().enter("older", true, Date.now() + 60_000);
+    await coordinator().authorize("older", blocks);
+    await coordinator().refuseSignIn();
+    expect(await coordinator().authorize("older", blocks)).toBe(true);
+    expect(await coordinator().maySignIn()).toBe(false);
+  });
+
   it("takes an older container's word as before and holds nothing", async () => {
     const h = await refusedBy("unauthorized");
     expect(await h.job()).toMatchObject({

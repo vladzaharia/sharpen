@@ -1,11 +1,17 @@
 /** Orders each finished game's film by itself: one game at a time, the oldest
  * first. `admitGame` decides and writes; this only picks and delivers. */
 import type { Core } from "../../core/module";
-import { admitGame, FILM_DELAY, FILM_KEPT, FILM_RETRY } from "./admission";
+import { admitGame, FILM_DELAY, FILM_RETRY } from "./admission";
 import { rinkFilmMinutes } from "./budget-pricing";
-import { askAgain, recordedBy, unbought } from "./film-standing";
+import {
+  askAgain,
+  keptUntil,
+  recordedBy,
+  type Span,
+  unbought,
+} from "./film-standing";
 import { lifecycle, runner } from "./jobs";
-import { maySignIn } from "./sign-in-hold";
+import { signInHold } from "./sign-in-hold";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -19,10 +25,10 @@ const ready = (sql: Sql) =>
     .toArray().length > 0;
 
 /** Games that may still be ordered, and the earliest time each one may. */
-const open = (sql: Sql, now: number) =>
+const open = (sql: Sql, now: number, held?: Span) =>
   sql
-    .exec<{ teamId: string; gameId: string; due: number; ends: number }>(
-      `SELECT g.team_id teamId,g.id gameId,g.ends_at ends,
+    .exec<{ teamId: string; gameId: string; due: number; kept: number }>(
+      `SELECT g.team_id teamId,g.id gameId,${keptUntil("g", held)} kept,
        max(g.ends_at+?1,${recordedBy("g")},${askAgain("g")},
          coalesce(CASE WHEN a.reason IS NOT NULL THEN a.at+?2 END,0)) due
        FROM games g JOIN team_hone h ON h.team_id=g.team_id
@@ -33,8 +39,8 @@ const open = (sql: Sql, now: number) =>
        AND NOT EXISTS(SELECT 1 FROM server_hone WHERE id=1 AND enabled=0)
        AND h.film_auto=1 AND g.archived_at IS NULL
        AND g.status IN ('scheduled','final') AND g.kind IN ('game','playoff','scrimmage')
-       AND g.ends_at>h.film_from AND g.ends_at>=?4-?3
-       AND NOT (coalesce(a.reason,'')='long' AND g.ends_at-g.starts_at>?5)
+       AND g.ends_at>h.film_from AND ${keptUntil("g", held)}>=?3
+       AND NOT (coalesce(a.reason,'')='long' AND g.ends_at-g.starts_at>?4)
        AND (a.job IS NULL OR (${unbought("j")} AND a.attempts<3))
        AND NOT EXISTS(SELECT 1 FROM hone_jobs o WHERE o.team_id=g.team_id AND o.game_id=g.id
          AND o.request->>'$.goalieCamera' IS NULL
@@ -42,17 +48,21 @@ const open = (sql: Sql, now: number) =>
        ORDER BY g.ends_at,g.id`,
       FILM_DELAY,
       FILM_RETRY,
-      FILM_KEPT,
       now,
       rinkFilmMinutes * 60,
     )
     .toArray()
-    .filter((g) => g.due <= g.ends + FILM_KEPT);
+    .filter((g) => g.due <= g.kept);
 
 /** The next pass, in milliseconds. `ran` is when the last one was. */
-export function autoFilmWake(sql: Sql, now: number, ran = 0): number[] {
+export function autoFilmWake(
+  sql: Sql,
+  now: number,
+  ran = 0,
+  held?: Span,
+): number[] {
   if (!ready(sql)) return [];
-  const due = open(sql, now).map((g) => g.due);
+  const due = open(sql, now, held).map((g) => g.due);
   if (!due.length) return [];
   const next = Math.min(...due);
   return [(next > now ? next : Math.max(now, ran + PASS)) * 1000];
@@ -89,11 +99,18 @@ export async function runAutoFilm(core: Core, now: number) {
       ),
     );
   // While sign-in is held nothing is ordered: no credits and no tries are used.
-  if (
-    open(storage.sql, now).some((g) => g.due <= now) &&
-    !(await maySignIn(env))
-  )
-    return;
+  // The hold is noted, so that no wait for film runs out meanwhile.
+  let held = storage.kv.get<Span>("film-hold");
+  if (!open(storage.sql, now, held).some((g) => g.due <= now)) return;
+  const hold = await signInHold(env);
+  if (hold) {
+    held = {
+      from: Math.floor(hold.from / 1000),
+      until: Math.ceil(hold.until / 1000),
+    };
+    storage.kv.put("film-hold", held);
+    if (hold.until > Date.now()) return;
+  }
   // Nothing is awaited from this check to the order, so two passes cannot both order.
   if (
     storage.sql
@@ -106,7 +123,7 @@ export async function runAutoFilm(core: Core, now: number) {
     return;
   // One game that fails must not hold back the rest; the step still backs off.
   let failure: unknown;
-  for (const { teamId, gameId, due } of open(storage.sql, now)) {
+  for (const { teamId, gameId, due } of open(storage.sql, now, held)) {
     if (due > now) continue;
     let order: ReturnType<typeof admitGame>;
     try {

@@ -14680,6 +14680,7 @@ export class Workshop extends DurableObject<Env> {
           this.ctx.storage.sql,
           Math.floor(now / 1000),
           this.ctx.storage.kv.get<number>("film-ran"),
+          this.ctx.storage.kv.get("film-hold"),
         );
       } catch (error) {
         console.error(

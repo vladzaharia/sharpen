@@ -24,6 +24,10 @@ export const nextSignIn = (at: number) => {
     .toZonedDateTime({ timeZone: zone, plainTime: "06:00" }).epochMilliseconds;
 };
 
+/** The last hold, so that a wait for film does not run out while it lasts. */
+export const signInHold = (env: Pick<Env, "HONE_COORDINATOR">) =>
+  env.HONE_COORDINATOR.getByName("installation").signInHold();
+
 /** May we sign in to LiveBarn now? Ask before anything that would. */
 export const maySignIn = (env: Pick<Env, "HONE_COORDINATOR">) =>
   env.HONE_COORDINATOR.getByName("installation").maySignIn();

@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
+import type { Span } from "./film-standing";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 import { within } from "./record/store";
@@ -218,9 +219,6 @@ export class HoneCoordinator extends DurableObject<Env> {
       blocks.some((h) => !/^[a-f0-9]{64}$/.test(h))
     )
       return false;
-    // A container asks for its recording only after it has signed in.
-    this.ctx.storage.kv.delete("sign-in-held");
-    this.ctx.storage.kv.delete("sign-in-unanswered");
     if (slot.blocks)
       return JSON.stringify(slot.blocks) === JSON.stringify(blocks);
     const { storage } = this.ctx;
@@ -244,6 +242,9 @@ export class HoneCoordinator extends DurableObject<Env> {
       slot.blocks = blocks;
       storage.kv.put("leases", leases);
     });
+    // A new claim: a container asks for its recording only after it has signed
+    // in. A claim heard again says nothing about now.
+    this.signedIn();
     return true;
   }
   /** Only an explicit, confirmed unbilled suffix may be reused. A lost
@@ -291,12 +292,22 @@ export class HoneCoordinator extends DurableObject<Env> {
       storage.kv.put("leases", leases);
     });
   }
+  /** A sign-in that worked ends a hold at once. */
+  private signedIn() {
+    const { kv } = this.ctx.storage;
+    const held = kv.get<Span>("sign-in-held");
+    if (held && held.until > Date.now())
+      kv.put("sign-in-held", { from: held.from, until: Date.now() });
+    kv.delete("sign-in-unanswered");
+  }
+  /** When sign-in was last held, in milliseconds. */
+  signInHold() {
+    return this.ctx.storage.kv.get<Span>("sign-in-held") ?? null;
+  }
   /** False while a refused sign-in still holds. */
   maySignIn() {
-    const until = this.ctx.storage.kv.get<number>("sign-in-held") ?? 0;
-    return until <= Date.now();
+    return (this.signInHold()?.until ?? 0) <= Date.now();
   }
-  /** LiveBarn refused our sign-in. The operator reads of it once, not per job. */
   /** A password that got neither yes nor no. Each job counts once. */
   unansweredSignIn(job: string) {
     this.ctx.storage.transactionSync(() => {
@@ -309,13 +320,18 @@ export class HoneCoordinator extends DurableObject<Env> {
       if (jobs.size >= unansweredLimit) this.refuseSignIn();
     });
   }
-
+  /** LiveBarn refused our sign-in. The operator reads of it once, not per job. */
   refuseSignIn() {
     const { storage } = this.ctx;
     storage.transactionSync(() => {
-      if (this.maySignIn())
+      const now = Date.now();
+      const held = this.maySignIn() ? null : this.signInHold();
+      if (!held)
         console.error(JSON.stringify({ event: "livebarn_sign_in_refused" }));
-      storage.kv.put("sign-in-held", nextSignIn(Date.now()));
+      storage.kv.put("sign-in-held", {
+        from: held?.from ?? now,
+        until: nextSignIn(now),
+      });
     });
   }
 }

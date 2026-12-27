@@ -1594,10 +1594,12 @@ export class HoneRunner extends DurableObject<Env> {
       );
     // Ensure the persisted watchdog survives an eviction during staging.
     await this.next(run, 30000);
-    // No container is started for a recording while sign-in is held.
+    // No container is started for a recording while sign-in is held. Film that is
+    // already stored is paid for and needs no sign-in.
     if (
       !container.running &&
       !run.started &&
+      !run.master?.published &&
       run.job.quote.downloads > 0 &&
       !(await this.answered(maySignIn(this.env)))
     )
