@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APP_MARK_ACCENTS } from "../src/core/app-names";
 import {
-  activeTeamColor,
   contrast,
   isTheme,
   palette,
@@ -56,22 +55,8 @@ describe("product colors", () => {
       "#abcdex",
     ]) {
       expect(() => palette(color)).toThrow(TypeError);
-      expect(activeTeamColor([{ id: "a", color }])).toBeUndefined();
       expect(themeColor("player", "team", color)).toBe("#14d6ff");
     }
-  });
-  it("forgets a prior team on a club switch, ambiguous view, or access change", () => {
-    const navy = { id: "a", color: "#123664" };
-    const peach = { id: "b", color: "#FFBC64" };
-    expect(activeTeamColor([navy])).toBe(navy.color);
-    expect(activeTeamColor([navy, peach])).toBeUndefined();
-    expect(activeTeamColor([navy, peach], "a")).toBe(navy.color);
-    expect(activeTeamColor([navy, peach], "b")).toBe(peach.color);
-    expect(activeTeamColor([navy], null)).toBeUndefined();
-    expect(activeTeamColor([navy, navy], "a")).toBeUndefined();
-    expect(activeTeamColor([peach], "a")).toBeUndefined();
-    expect(activeTeamColor([{ id: "a", color: null }], "a")).toBeUndefined();
-    expect(activeTeamColor(undefined, "a")).toBeUndefined();
   });
   it("keeps actual fills with legible labels, hover, focus, edges and selected surfaces", () => {
     const gray = Array.from(

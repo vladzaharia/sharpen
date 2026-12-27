@@ -257,25 +257,6 @@ export const playerTarget = (
 const CURRENT_LINK =
   "l.conflict IS NULL AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM available_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)";
 
-export type CurrentLink = {
-  team_id: string;
-  provider: string;
-  league_ref: string;
-  season_ref: string;
-  league_team_ref: string;
-};
-/** Each team's current league link: the latest confirmed season without a conflict. */
-export function currentLinks(sql: Sql): CurrentLink[] {
-  return sql
-    .exec<CurrentLink>(
-      `SELECT l.team_id, l.provider, l.league_ref, l.season_ref, l.league_team_ref FROM available_league_links l
-       JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
-       WHERE ${CURRENT_LINK}
-       ORDER BY t.name, l.team_id`,
-    )
-    .toArray();
-}
-
 export type RosterRow = {
   team_id: string;
   provider: string;

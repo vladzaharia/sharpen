@@ -69,10 +69,7 @@
   }
   .preference-links .list-row__meta,
   .trip-explanation,
-  .trip-dates span,
   .trip-event span,
-  .trip-allowance,
-  .trip-result-count span,
   .drive-comparison span {
     color: var(--muted);
     font-size: var(--text-sm);
@@ -88,8 +85,6 @@
   .trip-place,
   .trip-event,
   .trip-timeline,
-  .trip-dates,
-  .trip-window,
   .drive-comparison {
     display: grid;
     min-inline-size: 0;
@@ -97,8 +92,6 @@
     gap: var(--space-sm);
     overflow-wrap: anywhere;
   }
-  .trip-row,
-  .trip-result-count,
   .trip-actions {
     display: flex;
     flex-wrap: wrap;
@@ -114,7 +107,6 @@
     min-inline-size: 0;
   }
   .trip-event,
-  .trip-dates,
   .drive-comparison {
     gap: 2px;
   }
@@ -286,37 +278,6 @@
     .trip-minutes .field-error {
       grid-column: 1 / -1;
     }
-  }
-  @container trip (inline-size >= 17rem) {
-    .trip-window {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  .trip-row > :first-child {
-    flex: 1 1 8rem;
-  }
-  .trip-allowance {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space-sm);
-  }
-  .trip-allowance .button {
-    padding-inline: var(--space-sm);
-    color: var(--accent);
-  }
-  .trip-narrow {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(8.75rem, 100%), 1fr));
-    gap: var(--space-sm);
-  }
-  .trip-narrow:empty {
-    display: none;
-  }
-  .trip-narrow .select-trigger {
-    padding-inline: var(--space-sm);
-    font-size: var(--text-action);
-  }
-  .trip-result-count {
-    margin-block-start: var(--space-sm);
   }
   /* One choice a line, as Trip settings lists them. */
   .trip-filters {

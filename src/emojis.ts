@@ -206,19 +206,7 @@ export function textEmoji(key: EmojiName) {
 export function hollowRingEmoji(id: string) {
   return componentEmoji(id.startsWith("fire-") ? "fire_ring" : "radius_ring");
 }
-export function textHollowEmoji(id: string) {
-  const ring = textEmoji(id.startsWith("fire-") ? "fire_ring" : "radius_ring");
-  const size = textEmoji(
-    `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
-  );
-  return [ring, size].filter(Boolean).join(" ");
-}
-/** A hollow's emojis with its size in words: the emoji pair alone does not carry the size on every theme. */
-export function hollowWords(id: string) {
-  return [textHollowEmoji(id), hollowSize(id)].filter(Boolean).join(" ");
-}
 
-export const hollowTextEmoji = textHollowEmoji;
 /** A jersey number: the two-digit emoji (7 is `number_07`), or `#7` in text when there is none. Never a score digit. */
 export function jerseyEmoji(number: string) {
   const text = number.trim();
@@ -233,9 +221,6 @@ export function jerseyChoiceEmoji(number: string) {
     ? componentEmoji(`number_${text.padStart(2, "0")}` as EmojiName)
     : undefined;
 }
-/** A score: one digit emoji per digit. */
-export const scoreEmoji = (score: number) =>
-  Array.from(String(score), (digit) => textEmoji(`number_${digit}`)).join("");
 
 const position = /^(?:c|w|d|g)$/;
 export const positionEmoji = (position_: string, lower = false): EmojiName => {
@@ -251,10 +236,3 @@ export const pairEmoji = (pair: number): EmojiName => `pair_${pair}`;
 export const answerEmoji = (
   answer: "in" | "maybe" | "out" | "none" | "late" | "early",
 ): EmojiName => `answer_${answer}` as EmojiName;
-export const rollEmoji = (
-  state: "here" | "late" | "noshow" | "excused" | "unmarked",
-): EmojiName => `roll_${state}` as EmojiName;
-export const resultEmoji = (
-  result: "win" | "loss" | "tie" | "otw" | "otl",
-): EmojiName => `result_${result}`;
-export const rankEmoji = (rank: "c" | "a"): EmojiName => `rank_${rank}`;

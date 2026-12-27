@@ -1,11 +1,8 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { Link, type LinkComponentProps } from "@tanstack/react-router";
 import {
   Component,
   type ComponentProps,
-  cloneElement,
   type FormEvent,
-  type ReactElement,
   type ReactNode,
   useContext,
   useEffect,
@@ -29,7 +26,6 @@ import {
   SCENES,
   TRAINING,
 } from "../src/copy";
-import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { awayZone, dayAndTime } from "../src/core/game-clock";
 import { entryApp } from "../src/core/sweater";
 import { hollowLabel } from "../src/hollows";
@@ -39,7 +35,6 @@ import { placeBeside, placeName } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
 import { Onward } from "./onward";
-import { ProductIcon } from "./product-icon";
 import { FrameContext } from "./shell/frame";
 import { onSignalBack, useOnline } from "./shell/online";
 import { Scene } from "./shell/scene";
@@ -47,20 +42,6 @@ import { useTop } from "./shell/stage";
 import { useMedia } from "./shell/standing";
 
 export * from "../packages/ui/src";
-
-/** The linked mark and wordmark in an app shell's menu. */
-export function Brand({
-  app,
-  className,
-  ...link
-}: LinkComponentProps<"a"> & { app?: AppId }) {
-  return (
-    <Link className={className ? `brand ${className}` : "brand"} {...link}>
-      <ProductIcon app={app} width="30" height="30" alt="" />
-      <strong>{app ? APP_NAMES[app] : "Sharpen"}</strong>
-    </Link>
-  );
-}
 
 /** The header turns as the banner comes up, and not for a wait that nobody sees. */
 function useFelt(waits: boolean) {
@@ -260,11 +241,6 @@ const BADGE_TONE: Record<BadgeState, Tone> = {
   "not-in-discord": "warning",
 };
 
-/** The one function that maps a state to a badge tone (list standard rule 4). A quantity ("2 overlaps", "10 passes") is a neutral badge or plain text, never a state. */
-export function badgeTone(state: BadgeState): Tone {
-  return BADGE_TONE[state];
-}
-
 /** The states in one list, for tests and pickers. */
 export const BADGE_STATES = Object.keys(BADGE_TONE) as BadgeState[];
 
@@ -287,52 +263,6 @@ export function StatusBadge({
   return (
     <Badge tone={STATUS[status].tone}>{children ?? STATUS[status].label}</Badge>
   );
-}
-
-export function ReservationRow({
-  slot,
-  name,
-  meta,
-  hollow,
-  status,
-  render,
-  onClick,
-}: {
-  slot?: ReactNode;
-  name: ReactNode;
-  meta?: ReactNode;
-  hollow?: ReactNode;
-  status?: Status | ReactNode;
-  render?: ReactElement<{ className?: string; children?: ReactNode }>;
-  onClick?: () => void;
-}) {
-  const content = (
-    <>
-      <span className="slot-number">{slot}</span>
-      <span className="reservation-row-label">
-        <strong>{name}</strong>
-        {meta && <span>{meta}</span>}
-      </span>
-      {hollow ?? <span />}
-      {typeof status === "string" && status in STATUS ? (
-        <StatusBadge status={status as Status} />
-      ) : (
-        (status ?? <span />)
-      )}
-    </>
-  );
-  if (render)
-    return cloneElement(render, {
-      className: `reservation-row ${render.props.className ?? ""}`,
-      children: content,
-    });
-  if (onClick)
-    return (
-      <button type="button" className="reservation-row" onClick={onClick}>
-        {content}
-      </button>
-    );
-  return <div className="reservation-row">{content}</div>;
 }
 
 export function RingImage({

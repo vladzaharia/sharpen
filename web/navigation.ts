@@ -309,12 +309,3 @@ export function isCurrent(to: string, pathname: string): boolean {
 /** A chosen team belongs to the work list, never to server-wide Home or settings. */
 export const teamScoped = (pathname: string) =>
   pathname === games.to || pathname === people.to;
-
-export type ScopeTeam = { id: string };
-
-export function resolveTeamScope(
-  param: string | undefined,
-  teams: readonly ScopeTeam[] | undefined,
-): "all" | string {
-  return param && teams?.some((team) => team.id === param) ? param : "all";
-}
