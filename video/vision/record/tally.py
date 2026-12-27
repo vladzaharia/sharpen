@@ -313,8 +313,8 @@ def _player(
         out.by_period(r.id, when, "apart", near > apart, told)
 
 
-def _told(ours: _Side, loose: _Side, period: Ints, play: Bools) -> tuple[Bools, Ints, Ints]:
-    """The moments of play that tell of a side, and by period how many there are of how many.
+def _told(ours: _Side, loose: _Side, period: Ints, play: Bools) -> Bools:
+    """The moments of play that tell of a side.
 
     Somebody on no side may be one of a side that has fewer than five. A period with
     too many such moments tells nothing.
@@ -323,16 +323,13 @@ def _told(ours: _Side, loose: _Side, period: Ints, play: Bools) -> tuple[Bools, 
     sure = there & ((loose.on == 0) | (ours.on >= FULL))
     size = int(period.max()) + 1
     some, whole = (np.bincount(period[m], minlength=size) for m in (sure, there))
-    return sure & (some >= (1 - UNSURE) * whole)[period], some, whole
+    return sure & (some >= (1 - UNSURE) * whole)[period]
 
 
 def _shape(
     out: _Sums, team: int, ours: _Side, loose: _Side, period: Ints, live: Bools, lim: Limits
 ) -> None:
-    told, some, whole = _told(ours, loose, period, live)
-    if "spread" in lim:
-        for p in np.unique(period[told]).tolist():
-            out.add(team, p, "spread", int(some[p]), int(whole[p]))
+    told = _told(ours, loose, period, live)
     seen = np.isfinite(ours.x).sum(1)
     for id in ("spread", "long_wide", "lines"):
         if id not in lim:
@@ -374,19 +371,13 @@ def _play(
     out: _Sums,
     team: int,
     ours: _Side,
-    loose: _Side,
     clock: Clock,
     period: Ints,
-    play: Bools,
     lim: Limits,
 ) -> None:
-    """What a side's live play and faceoffs give."""
+    """What a side's faceoffs give."""
     if "faceoffs" in lim:
         _faceoffs(out, team, clock, period)
-    if "change" in lim:
-        short = ours.on < lim["change"]["skaters"]
-        told = _told(ours, loose, period, play)[0]
-        out.by_period(team, period, "short", short, told & (ours.on > 0))
     if "ready" in lim:
         # Who of ours stood in the last moments before play started at a dot. A skater
         # counts only where every one of those moments has a speed.
@@ -473,7 +464,7 @@ def tally(
         shaped = play if clock else np.ones(moments, bool)
         _shape(out, shift, sides[side], loose, period, shaped, lim)
         if clock:
-            _play(out, shift, sides[side], loose, clock, period, play, lim)
+            _play(out, shift, sides[side], clock, period, lim)
 
     at = {key: n for n, key in enumerate(out.keys)}
     made = [[s, p, at[k], *out.rows[s, p, k]] for s, p, k in sorted(out.rows)]

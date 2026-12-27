@@ -4,8 +4,8 @@ A path alone often says too little: another shade of a sweater, looks that name 
 color. A stay on the ice says more: every look at it, the measured shade beside the
 side's own people, how many each side has without him, where he stood and how long.
 What stays open has no side, and nobody is called staff on a color alone. Whoever
-lives at a net is no staff: a goalie wears any color, and his side is the one that
-defends his end.
+lives at a net is no staff: a goalie wears any color, and has a side only where the
+goalie across from him wears one.
 """
 
 from __future__ import annotations
@@ -64,8 +64,8 @@ _JOINED = 88  # How sure a side is told at most that a path does not wear itself
 _IN = 0.8  # The part of a path that lies in the stay which judges it.
 _FEW_THEIRS = 0.05  # Somebody else for less of a stay of staff leaves it one.
 _AT_NET = 0.5  # This much of a stay at a net, and he is no staff.
+_ACROSS = 0.5  # This much of a goalie's stay with another at the other net tells his side.
 _GOALIE = 0.85  # And this much of a long one is a goalie.
-_BLOCK = 100  # Moments over which the sides' places are one independent thing.
 
 
 class _Stay(NamedTuple):
@@ -136,18 +136,24 @@ def _by_count(shift: Shift, on: Floats, usual: Floats) -> Floats:
 
 
 def _by_stay(stay: _Stay, shift: Shift, long: Floats, length: float, width: float) -> Floats:
-    """Staff stands at the boards, stays long, and has no number."""
+    """Staff stands at the boards, stays long, and has no number.
+
+    A long stay alone says nothing: a side one short has a skater who stays on.
+    """
     out = np.zeros(3)
     size = shift["off"] + 1 - shift["on"]
+    striped = _striped(stay.hints, 3, 0.4)
     if size >= _LONG and len(stay.xy):
         x, y = stay.xy.T
         edge = np.minimum.reduce([x, length - x, y, width - y]) <= BOARDS_FT
-        if edge.mean() >= _AT_BOARDS:
+        stands = edge.mean() >= _AT_BOARDS
+        if stands:
             out[2] += math.log(_STANDS)
-        # Half of staff stays longer than any player does.
-        out[2] += math.log(0.5 * (len(long) + 2) / (float((long >= size).sum()) + 1))
+        if stands or striped:
+            # Half of staff stays longer than any player does.
+            out[2] += math.log(0.5 * (len(long) + 2) / (float((long >= size).sum()) + 1))
         out[2] = min(out[2], math.log(_STANDS) + _COUNT_MOST)
-    if _striped(stay.hints, 3, 0.4):
+    if striped:
         out[2] += math.log(_STRIPED)
     if stay.numbered:
         out[2] -= math.log(_NUMBERED)
@@ -165,17 +171,6 @@ def _stranger(colors: Counter[int], hints: list[int], stay: _Stay, codes: tuple[
     color, most = colors.most_common(1)[0]
     odd = color in codes or color != stay.colors.most_common(1)[0][0]
     return odd and most >= COLOR_SHARE * colors.total()
-
-
-def _guards(x: Floats, lean: Floats, length: float) -> float:
-    """The chance that a goalie is of side a: whose skaters stand nearer his end."""
-    nearer = np.where(x < length / 2, -lean, lean)
-    blocks = [nearer[i : i + _BLOCK] for i in range(0, len(nearer), _BLOCK)]
-    seen = [float(np.nanmean(b)) for b in blocks if np.isfinite(b).sum() >= _BLOCK / 2]
-    if len(seen) < _LONG / _BLOCK:
-        return 0.5
-    error = max(float(np.std(seen, ddof=1)), 1e-6) / math.sqrt(len(seen))
-    return 0.5 * (1 + math.erf(float(np.mean(seen)) / error / math.sqrt(2)))
 
 
 def settle(
@@ -241,15 +236,21 @@ def settle(
             xy.append(np.concatenate(ways[path].xy)[here])
         return np.concatenate(t), np.concatenate(xy)
 
-    # How much farther along the ice side a's skaters stand than side b's.
-    stood = np.zeros((2, 2, end))
-    for s in known:
-        t, xy = walked(s)
-        np.add.at(stood["ab".index(s["side"] or ""), 0], t.astype(int), xy[:, 0])
-        np.add.at(stood["ab".index(s["side"] or ""), 1], t.astype(int), 1)
-    with np.errstate(invalid="ignore"):
-        mean = stood[:, 0] / stood[:, 1]
-    lean = mean[0] - mean[1]
+    # Where along the ice the goalie in each side's color stood.
+    kept = np.full((2, end), np.nan)
+    for s in shifts:
+        if s["kind"] == "goalie" and s["side"]:
+            t, xy = walked(s)
+            kept["ab".index(s["side"]), t.astype(int)] = xy[:, 0]
+
+    def faced(t: Floats, x: Floats) -> Side:
+        """The side of a goalie, by the one who kept the other net most of his time."""
+        there = kept[:, t.astype(int)]
+        half = length / 2
+        a, b = (np.isfinite(there) & ((there < half) != (x < half))).sum(1).tolist()
+        if min(a, b) or max(a, b) <= _ACROSS * len(t):
+            return None
+        return "b" if a else "a"
 
     def stay(s: Shift) -> _Stay:
         seen = Counter[int]()
@@ -337,10 +338,7 @@ def settle(
         if s["kind"] == "goalie" or (at_net >= _GOALIE and size >= _LONG and not striped):
             kind = "goalie"
             t, xy = walked(s)
-            first = _guards(xy[:, 0], lean[t.astype(int)], length)
-            best, chance = int(first < 0.5), min(max(first, 1 - first), _JOINED / 100)
-            if chance >= PLAYER:
-                side = ("a", "b")[best]
+            side, chance = faced(t, xy[:, 0]), _JOINED / 100
         elif at_net < _AT_NET and striped:
             kind = "official"
         elif best < 2:
@@ -349,7 +347,8 @@ def settle(
             skates = gets and crease(one.xy, HINTED_FT, length, width) < 0
             if p[best] >= (PLAYER if wears else _ODD) and (skates or kind == "skater"):
                 side, kind = ("a", "b")[best], "skater"
-                if one.colors.total() and one.colors.most_common(1)[0][0] != codes[best]:
+                his = one.colors[codes[best]]
+                if his < max(MIN_COLORED, COLOR_SHARE * one.colors.total()):
                     chance = min(chance, _JOINED / 100)
         elif at_net < _AT_NET and p[2] >= _STAFF and stands[2] > 0:
             kind = "official" if _striped(one.hints, 3, 0.4) else "other"

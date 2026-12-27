@@ -3,8 +3,8 @@
   "sums": [
     {
       "key": "spread",
-      "top": "counts: feet, one value a look; row: live moments with nobody in doubt who could be on this side",
-      "bottom": "live moments with somebody on the ice"
+      "top": "counts only: feet, one value a look",
+      "bottom": "counts only"
     },
     {
       "key": "length",
@@ -20,11 +20,6 @@
       "key": "gap",
       "top": "counts only: feet, one value a look",
       "bottom": "counts only"
-    },
-    {
-      "key": "short",
-      "top": "live moments with fewer of our skaters on the ice than the limit",
-      "bottom": "live moments"
     },
     {
       "key": "dot0",
@@ -208,22 +203,6 @@
       },
       "spread": 0.3,
       "steps": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75]
-    },
-    {
-      "id": "change",
-      "name": "Under five skaters",
-      "row": 157,
-      "kind": "count",
-      "sums": ["short"],
-      "unit": "moments",
-      "about": "team",
-      "least": 600,
-      "needs": ["places", "shifts", "clock"],
-      "limits": {
-        "skaters": 5,
-        "margin_s": 15
-      },
-      "spread": 0.3
     },
     {
       "id": "faceoffs",

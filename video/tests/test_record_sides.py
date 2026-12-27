@@ -126,6 +126,13 @@ class Sides(unittest.TestCase):
         game.settled()
         self.assertEqual(game.told[99][1], "unknown")
 
+    def test_a_side_told_without_a_color_that_was_read_is_below_90(self) -> None:
+        for off in (299, 599):
+            with self.subTest(off=off):
+                game = Game(lacks=1).add(99, None, None, 0, off)
+                self.assertEqual(game.settled()[99], ("skater", "b"))
+                self.assertLess(game.told[99][4], 90)
+
     def test_the_measured_shade_beside_a_sides_own_tells(self) -> None:
         def drawn(cloth: tuple[float, float, float]) -> tuple[str, Any]:
             game = Game(lacks=1)
@@ -149,6 +156,16 @@ class Staff(unittest.TestCase):
     def test_a_color_alone_makes_nobody_staff(self) -> None:
         told = Game().add(99, None, GREEN, 0, 599).settled()
         self.assertEqual(told[99], ("skater", None))
+
+    def test_a_skater_who_stays_on_all_over_the_ice_is_no_staff(self) -> None:
+        # Side b is one short, and he wears a third color for minutes.
+        game = Game(b=3).add(99, None, GREEN, x=60)
+        for some in game.places:
+            for row in (r for r in some if r["id"] == 99):
+                row["x"][1:] = [(8 if m // 150 % 2 else -8) for m in range(1, len(row["x"]))]
+                row["x"][0] = 1600
+        self.assertEqual(game.settled()[99], ("skater", None))
+        self.assertNotIn(game.told[99][1], ("official", "other"))
 
     def test_a_number_that_was_surely_read_speaks_against_staff(self) -> None:
         read = NumberRow(99, 12, GREEN, 30, 99, 0, LONG - 1)
@@ -183,21 +200,26 @@ class Staff(unittest.TestCase):
 
 
 class Goalies(unittest.TestCase):
-    def test_a_goalie_in_a_third_color_is_of_the_side_that_defends_his_end(self) -> None:
-        for x, side in ((13, "a"), (187, "b")):
+    def test_the_end_he_guards_tells_no_side(self) -> None:
+        for x in (13, 187):
             for kind in ("goalie", "unknown"):
-                with self.subTest(side=side, kind=kind):
+                with self.subTest(x=x, kind=kind):
                     game = Game(apart=10).add(99, None, GREEN, x=x, kind=kind, moves=False)
-                    self.assertEqual(game.settled()[99], ("goalie", side))
-                    self.assertLess(game.told[99][4], 90)
+                    self.assertEqual(game.settled()[99], ("goalie", None))
 
-    def test_he_stays_open_where_both_sides_stand_alike_or_he_was_seen_shortly(self) -> None:
-        for apart, off in ((0, LONG - 1), (10, 599)):
-            with self.subTest(apart=apart):
-                game = Game(apart=apart).add(
-                    99, None, GREEN, 0, off, x=13, kind="goalie", moves=False
-                )
-                self.assertEqual(game.settled()[99], ("goalie", None))
+    def test_he_is_of_the_side_the_goalie_across_from_him_is_not(self) -> None:
+        # The other: his side and color, where, until when, and what this one is then.
+        for side, color, x, off, told in (
+            ("a", WHITE, 187, LONG - 1, "b"),
+            ("b", RED, 187, LONG - 1, "a"),
+            ("a", WHITE, 187, LONG // 3, None),
+            ("a", WHITE, 13, LONG - 1, None),
+        ):
+            with self.subTest(side=side, x=x, off=off):
+                game = Game(apart=10).add(99, None, GREEN, x=13, kind="goalie", moves=False)
+                game.add(98, side, color, 0, off, x=x, kind="goalie", moves=False)
+                self.assertEqual(game.settled()[99], ("goalie", told))
+                self.assertLess(game.told[99][4], 90)
 
     def test_nobody_who_lives_at_a_net_is_staff(self) -> None:
         game = Game().add(99, None, GREEN, x=13, kind="unknown", moves=False)

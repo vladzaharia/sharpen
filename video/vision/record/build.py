@@ -115,10 +115,10 @@ def build(
     whole, rows = settle(
         whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
     )
-    add("paths", [rows], after)
-    # Other readings, or somebody forgotten, make other shifts of the same paths.
+    # Other readings, or somebody forgotten, make other shifts, which judge the paths.
     asked = json.dumps([sorted(reads.items()), sorted(closed)])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
+    add("paths", [rows], after, told=told)
     add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
     # puck: write "puck" here, after the clock.
     camera = rink.camera

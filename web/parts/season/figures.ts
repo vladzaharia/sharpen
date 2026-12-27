@@ -196,7 +196,6 @@ const SKATER = [
 const GOALIE = ["goalie", "still", "third", "ice", "shifts", "top"];
 const TEAM = [
   "ready", // be set for the faceoff
-  "change", // stay at full strength
   "spread", // stay close enough to support
   "long_wide", // use the width, close the gaps
   "lines", // keep the three lines
