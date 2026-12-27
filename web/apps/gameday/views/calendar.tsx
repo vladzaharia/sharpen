@@ -201,12 +201,7 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
                 />
               )
             }
-            actions={
-              <Add
-                disabled={denied || !online}
-                onClick={() => setLayer("add")}
-              />
-            }
+            actions={<Add disabled={denied} onClick={() => setLayer("add")} />}
           />
         </PracticeTeam>
       </Staff>
