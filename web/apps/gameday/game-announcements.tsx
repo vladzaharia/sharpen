@@ -43,11 +43,19 @@ export function RallyNotice({
   now: number;
   home?: boolean;
 }) {
+  // Who wrote it has read it: no strip tells them their own words.
+  const me = game.people.find(({ id }) => id === game.viewer.personId)?.name;
+  const mine =
+    !!me && game.people.filter(({ name }) => name === me).length === 1;
   return (
     <AnnouncementNotice
       gameId={game.id}
       reader={readerOf(game, home)}
-      announcements={game.announcements}
+      announcements={
+        mine
+          ? game.announcements?.filter(({ by }) => by !== me)
+          : game.announcements
+      }
       now={now}
       timeZone={game.timeZone}
     />

@@ -8,7 +8,6 @@ import {
   ListRow,
   RowList,
 } from "../../../../packages/ui/src";
-import { paintProps } from "../../../../packages/ui/src/paint";
 import { comparePlays } from "../../../../src/team/coaching/scrimmage-review";
 import {
   type Scrimmage,
@@ -19,6 +18,7 @@ import { useTop } from "../../../shell/stage";
 import { Styles } from "../../../shell/styles";
 import { plural } from "../../../team/format";
 import { clubDay } from "../club-zone";
+import { plusPaint } from "../film";
 import { PlusMark } from "../mark";
 import { CompareObservations } from "../observations";
 import { useHonePages } from "../pages";
@@ -46,7 +46,7 @@ export function TeamFilm({
   const { data, staff, busy, filters, change, go, jump, onBack } = props;
   const pages = useHonePages();
   const ref = useOrigin(props.origin);
-  useTop("snow");
+  useTop(plusPaint);
   const sessions = [...(data.scrimmages?.sessions ?? [])].sort(
     (a, b) => b.startsAt - a.startsAt,
   );
@@ -111,7 +111,7 @@ export function TeamFilm({
           last && (
             <Block
               id="film"
-              paint="snow"
+              paint={plusPaint}
               shut={{
                 sign: <PlusMark label="Hone+" />,
                 name: title,
@@ -140,7 +140,7 @@ export function TeamFilm({
             </Block>
           )
         )}
-        <section {...paintProps("snow")} className="hone-prep__list">
+        <section className="hone-prep__list">
           {sessions.length > 0 && (
             <section className="hone-prep__clips">
               <Climb as="h2">

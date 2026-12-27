@@ -40,8 +40,8 @@ import { outcome } from "../../../../src/team/coaching/video-status";
 import { clubCrest } from "../../../brand/crest";
 import { get } from "../../../client";
 import { Task } from "../../../shell/side";
-import { plural, stamp } from "../../../team/format";
-import { Failure } from "../../../ui";
+import { plural } from "../../../team/format";
+import { Failure, when } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { GoalieMask } from "../../calendar/signs";
 import { calendarLink } from "../../gameday/calendar-search";
@@ -58,7 +58,7 @@ import {
   selectedGame,
 } from "./model";
 import { type Depth, SavedReports, ScoutDepth } from "./scout-depth";
-import { Table } from "./table";
+import { Reel, Table } from "./table";
 import { FixtureVenue } from "./venue";
 
 const polls = 8;
@@ -151,7 +151,7 @@ function Recent({
   const choices = games.map((g) => {
     const match = `${g.homeName} vs ${g.awayName}`;
     const facts = [
-      `${stamp(g.startsAt, Date.now() / 1000)} PT`,
+      when(g.startsAt),
       [g.rink, g.surface].filter(Boolean).join("\u00a0· "),
       `${g.minutes} min`,
     ]
@@ -264,11 +264,20 @@ function Scout({
   const minutes = chosen.reduce((sum, game) => sum + game.minutes, 0);
   const block: BlockProps = {
     id: "scout",
-    paint: "plus",
+    paint: "black",
     shut: { sign: <Eye />, name: "Scouting", fact: team },
-    opened: { sign: <PlusMark tag />, name: change("Scouting"), fact: team },
+    opened: { sign: <PlusMark />, name: change("Scouting"), fact: team },
     children: (
       <>
+        {!quick && !typed && (
+          <Reel
+            games={chosen.map((g) => ({
+              key: g.key,
+              name: shortDay(g.startsAt),
+              seconds: g.minutes * 60,
+            }))}
+          />
+        )}
         <div className="hv-form hone-scout">
           <ScoutDepth
             desk={desk}
@@ -399,7 +408,7 @@ function GamesTask({
   return (
     <Task
       title="Game film"
-      paint="plus"
+      paint="black"
       sign={<PlusMark />}
       onClose={onClose}
       className="hone-desk hv-pick-game"
@@ -499,9 +508,9 @@ function Bare({
       blocks={[
         {
           id: "film",
-          paint: "steel",
+          paint: "black",
           shut: { sign: <Film />, name, fact },
-          opened: { sign: <PlusMark tag />, name: title, fact },
+          opened: { sign: <PlusMark />, name: title, fact },
           children: (
             <>
               <Table

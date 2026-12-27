@@ -8,10 +8,11 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -19,7 +20,7 @@ import android.webkit.WebBackForwardList;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
-import android.widget.ProgressBar;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.ComponentActivity;
@@ -101,7 +102,7 @@ public class MainActivity extends ComponentActivity {
     private SharedPreferences browserMode;
     SafeFrame frame;
     private WebView web;
-    private ProgressBar progress;
+    private StartPage starting;
     private View recovery;
     private final StartRetry startRetry = new StartRetry();
     private Runnable again;
@@ -127,17 +128,15 @@ public class MainActivity extends ComponentActivity {
         EdgeToEdge.enable(this, dark, dark);
         frame = new SafeFrame(this);
         setContentView(frame);
-        progress = new ProgressBar(this);
-        progress.setContentDescription(getString(R.string.loading, getString(R.string.app_name)));
-        frame.addView(progress, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        getWindow().setBackgroundDrawableResource(R.color.ground);
+        starting = new StartPage(this);
         recovery = getLayoutInflater().inflate(R.layout.recovery, frame, false);
         type(R.id.problem, 800);
         type(R.id.retry, 700);
         type(R.id.home, 700);
         // The offline plan card stands in the same place, in the same type.
         type(R.id.game_title, 800);
-        type(R.id.game_start, 700);
+        type(R.id.game_start, 800);
         type(R.id.directions, 700);
         type(R.id.game_place, 500);
         type(R.id.game_details, 500);
@@ -146,6 +145,9 @@ public class MainActivity extends ComponentActivity {
         recovery.findViewById(R.id.retry).setOnClickListener(v -> open(calendarLink == null ? destination : calendarLink));
         recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
         frame.addView(recovery);
+        frame.addView(starting, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        darkClock(true);
         if (state == null) WidgetPreview.offer(this);
         device = new DeviceBridge(this);
         offline = new OfflineGame(this, recovery);
@@ -249,7 +251,8 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void dressClock() {
-        darkClock(lightTop && web != null && web.getVisibility() == View.VISIBLE);
+        darkClock(starting.getVisibility() == View.VISIBLE
+                || lightTop && web != null && web.getVisibility() == View.VISIBLE);
     }
 
     private void darkClock(boolean dark) {
@@ -498,10 +501,10 @@ public class MainActivity extends ComponentActivity {
         offline.hide();
         cancelRetry();
         recovery.setVisibility(View.GONE);
-        progress.setVisibility(View.VISIBLE);
+        starting.arrive();
         web.setVisibility(View.INVISIBLE);
         lightTop = false;
-        darkClock(false);
+        darkClock(true);
         frame.removeCallbacks(timeout);
         frame.postDelayed(timeout, 30000);
     }
@@ -549,9 +552,13 @@ public class MainActivity extends ComponentActivity {
         visited(url);
         calendarLink = null;
         frame.removeCallbacks(timeout);
-        progress.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
-        dressClock();
+        // A finished page is not drawn yet. The start page stays over it until it is.
+        web.postVisualStateCallback(navigation, new WebView.VisualStateCallback() {
+            @Override public void onComplete(long drawn) {
+                if (web == current && recovery.getVisibility() != View.VISIBLE) starting.leave(MainActivity.this::dressClock);
+            }
+        });
     }
 
     void problem(int message) {
@@ -582,10 +589,15 @@ public class MainActivity extends ComponentActivity {
         boolean app = message == R.string.cant_open && routes.app(Routes.https(failed));
         if (app) destination = failed;
         frame.removeCallbacks(timeout);
-        progress.setVisibility(View.GONE);
+        starting.drop();
         if (web != null) web.setVisibility(View.INVISIBLE);
         TextView reason = recovery.findViewById(R.id.problem);
-        reason.setText(getString(message, getString(R.string.app_name)));
+        boolean silent = message == R.string.cant_open && !signal();
+        reason.setText(silent ? getString(R.string.no_signal) : getString(message, getString(R.string.app_name)));
+        ((ImageView) recovery.findViewById(R.id.recovery_mark))
+                .setImageResource(silent ? R.drawable.no_signal : R.drawable.app_mark);
+        // Looking for an update needs the same signal the page did not get.
+        recovery.findViewById(R.id.recovery_more).setVisibility(silent ? View.GONE : View.VISIBLE);
         boolean home = !routes.home.equals(destination);
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
         darkClock(false);
@@ -593,6 +605,12 @@ public class MainActivity extends ComponentActivity {
         if (app) offline.load(calendarLink == null ? failed : calendarLink);
         else offline.hide();
         back.setEnabled(home);
+    }
+
+    private boolean signal() {
+        ConnectivityManager networks = getSystemService(ConnectivityManager.class);
+        NetworkCapabilities now = networks.getNetworkCapabilities(networks.getActiveNetwork());
+        return now != null && now.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
     void rendererGone(WebView view) {

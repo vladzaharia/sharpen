@@ -111,6 +111,7 @@ type DeviceCommand =
   | { action: "sync"; snapshot: Snapshot }
   | ({ action: "clear" } & ClearOptions)
   | { action: "confirmed" }
+  | { action: "share"; url: string }
   | {
       action: Feature;
       scope: string;
@@ -289,7 +290,9 @@ export function send(command: DeviceCommand): Promise<Reply> {
               : 1500
             : command.action === "icon"
               ? 8000
-              : 120000,
+              : command.action === "share"
+                ? 1500
+                : 120000,
         );
     waiting.set(id, done);
     try {
@@ -306,6 +309,16 @@ export function send(command: DeviceCommand): Promise<Reply> {
       fail();
     }
   });
+}
+
+/** Android's web view cannot share by itself, so its app opens the share sheet. Only the
+ * page's address goes over, without what somebody typed into a search. */
+export async function sharePage(page: string) {
+  const target = channel();
+  if (!target || target.ios) return false;
+  const link = new URL(page);
+  link.searchParams.delete("q");
+  return (await send({ action: "share", url: link.href })).ok;
 }
 
 /** Nothing waits for a touch, and an app that never offered it is not asked. */

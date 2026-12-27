@@ -137,12 +137,15 @@ export async function run(h, size) {
       (p) => p.action === "post-retry",
     );
     assert.equal(retried.gameId, "g1");
-    await post.getByText(asSaid("Post sent again.")).waitFor();
+    // It says what came of it and no longer that it failed.
+    const sent = item(t, "Post sent again");
+    await sent.waitFor();
+    assert.equal(await post.count(), 0);
     assert.equal(
-      await post.getByRole("button", { name: "Retry" }).isVisible(),
+      await sent.getByRole("button", { name: "Retry" }).isVisible(),
       false,
     );
-    assert.equal(await height(post), before, "post alert jumped");
+    assert.equal(await height(sent), before, "post alert jumped");
     await shot(t, "alerts-post-sent");
     const change = item(t, "League result");
     const heightBefore = await height(change);
@@ -166,8 +169,8 @@ export async function run(h, size) {
     assert.equal(kept.decision, "keep");
     await shot(t, "alerts-decided");
     // A receipt can be put away; the count is of what still needs someone.
-    await post.getByRole("button", { name: /^Put away, / }).click();
-    await post.waitFor({ state: "detached" });
+    await sent.getByRole("button", { name: /^Put away, / }).click();
+    await sent.waitFor({ state: "detached" });
     await t.context.close();
   }
   {
@@ -266,7 +269,7 @@ export async function run(h, size) {
       (p) => p.action === "post-retry",
     );
     assert.equal(sent.gameId, "g1");
-    await post.getByText(asSaid("Post sent again.")).waitFor();
+    await item(t, "Post sent again").waitFor();
     await t.context.close();
   }
   {
@@ -324,8 +327,11 @@ export async function run(h, size) {
       (p) => p.action === "post-retry",
     );
     assert.equal(retried.gameId, "g1");
-    await row.getByText(asSaid("Post sent again.")).waitFor();
-    assert.equal(await height(row), before, "row jumped");
+    const sent = panel.locator(".rally-alerts-sheet__row", {
+      hasText: "Post sent again",
+    });
+    await sent.waitFor();
+    assert.equal(await height(sent), before, "row jumped");
     const decided = await t.written(
       () => panel.getByRole("button", { name: "Use league" }).click(),
       (p) => p.action === "league-decide",

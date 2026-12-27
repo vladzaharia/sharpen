@@ -95,7 +95,7 @@
   /* The name of My profile stands on the yoke: larger text takes the yoke down with it. */
   @media (max-width: 47.99em) {
     .home-cloth:is(.home-apps:has(.home-me) *) {
-      --yoke-h: max(134px, 7.4rem);
+      --yoke-h: max(152px, 8.6rem);
     }
   }
   /* What the browser kept is an ordinary theme's: a special one that came since says its own. */
@@ -196,7 +196,21 @@
   }
   @media (orientation: landscape) and (max-height: 480px) {
     .home-cloth {
-      --yoke-h: 134px;
+      /* A shallow yoke that ends under the controls, on both sides. */
+      --yoke-h: 100px;
+      --collar-w: 112px;
+      --collar-y: 14px;
+    }
+    .home-cloth:is(.home-apps__plane *) {
+      --collar-y: calc(14px + var(--axis) * var(--tan));
+    }
+    .home-cloth:is(.home-apps:has(.home-me) *) {
+      --yoke-h: max(128px, 7.6rem);
+    }
+    /* The apps' cut would lift its right end into the menu. */
+    .home-cloth__yoke:is(.home-apps__plane *) {
+      transform: skewY(calc(var(--cut) * -1));
+      transform-origin: 0 0;
     }
   }
 }

@@ -13,17 +13,21 @@ import type { TourDescriptor } from "../../src/core/tours";
 import { Button } from "../ui";
 import { DIALOG, interrupted, returnFocus, shown } from "./anchors";
 import { follow } from "./follow";
-import { footing, pageEnv } from "./page-env";
+import { clearOf, footing, pageEnv } from "./page-env";
 
 type Stand = {
   /** From the window's lower edge. */
   floor: number;
-  /** The width of the menu it stands in, or none: then it goes from side to side. */
-  corner?: number;
+  /** Where the page begins, beside a menu or a rail that stays. */
+  left: number;
+  /** It stands in the corner of a wide page. Else it goes from side to side. */
+  corner: boolean;
   low: boolean;
 };
 
 const MENU = '.shell-everything[aria-label="Places"]';
+/** What it takes of a wide page, as its styles have it. */
+const CORNER = 400;
 
 /** The page's own buttons that the slope would cut and a level strip would not. */
 function cut(floor: number, height: number, rise: number) {
@@ -107,11 +111,24 @@ export default function Offer({
       const anchor = shown(step);
       if (!anchor || interrupted(anchor)) return latest.current(false);
       const menu = document.querySelector(MENU)?.getBoundingClientRect();
-      const corner = innerWidth >= 768 ? menu?.right || undefined : undefined;
+      const corner = innerWidth >= 768 && !!menu?.right;
       const dialog = anchor.closest(DIALOG);
+      let left = corner
+        ? menu.right
+        : clearOf({
+            left: 0,
+            top: 0,
+            width: innerWidth,
+            height: innerHeight,
+          }).left;
       let floor = innerHeight;
       let low = false;
-      if (!corner) {
+      if (corner) {
+        // A dialog over the page keeps its own buttons: there it stands beside it.
+        if (dialog && dialog.getBoundingClientRect().left < left + CORNER)
+          left = 0;
+        else floor = footing(panel, null, left);
+      } else {
         const height = panel.offsetHeight;
         const above = dialog?.getBoundingClientRect().top ?? 0;
         // On the upper edge of a sheet, where there is room: its own buttons stay free.
@@ -143,7 +160,7 @@ export default function Offer({
         }
         low = level.low;
       }
-      const next: Stand = { floor: innerHeight - floor, corner, low };
+      const next: Stand = { floor: innerHeight - floor, left, corner, low };
       setPlace((old) =>
         JSON.stringify(old) === JSON.stringify(next) ? old : next,
       );
@@ -229,7 +246,7 @@ export default function Offer({
           (place
             ? {
                 "--floor": `calc(${place.floor}px + ${stands ? "8px" : "0px"})`,
-                "--corner": place.corner && `${place.corner}px`,
+                "--left": `${place.left}px`,
               }
             : { visibility: "hidden" }) as CSSProperties
         }

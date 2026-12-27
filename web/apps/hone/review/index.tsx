@@ -210,7 +210,22 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
   const [reported, setReported] = useState<string>();
   const { page } = view;
-  const reports = allowed && page.name === "review" ? props.reports : undefined;
+  const reports =
+    allowed && (page.name === "review" || page.name === "team")
+      ? props.reports
+      : undefined;
+  /** Reviews that were opened by a choice of team or player stay under it. */
+  const linkOf = (next: Page) =>
+    reports && next.name === "team"
+      ? {
+          page: "findings" as const,
+          filters: {
+            subject: "team",
+            game: next.game,
+            topic: next.key ?? undefined,
+          },
+        }
+      : reviewLink(next);
 
   useLayoutEffect(() => {
     const element = root.current;
@@ -260,7 +275,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     const page =
       next.name === "opponent" && next.key ? { ...next, lead: next.key } : next;
     pages?.open(
-      reviewLink(page),
+      linkOf(page),
       { review: { page, top: 0 } },
       { review: capture() },
     );
@@ -418,7 +433,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
                 game: next.game,
               },
             }
-          : reviewLink(next);
+          : linkOf(next);
       pages?.open(
         choice ? { ...link, filters: { ...link.filters, ...choice } } : link,
         { review: { page: next, top: -1, choice } },

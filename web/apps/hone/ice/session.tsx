@@ -48,10 +48,10 @@ import {
 import { sampleTime } from "../../../../src/team/coaching/time";
 import { useRinkBrowser } from "../../../rinks/browse";
 import { eventVenue } from "../../../rinks/place";
-import { plural } from "../../../team/format";
 import { Choose, CostSheet, type CostSheetProps } from "../cost-sheet";
 import { FilmStill, plusPaint } from "../film";
 import { PlusMark } from "../mark";
+import { broken } from "../replay/answer";
 import { replayClock } from "../replay/clock";
 import {
   approval,
@@ -253,8 +253,8 @@ function Figures({ event, staff }: Pick<Details, "event" | "staff">) {
       "Reviewed",
       reviewedSeconds !== undefined && sampleTime(reviewedSeconds * 1000),
     ],
-    ["Observations", observations],
-    ["Of you", !staff && jerseys(event).some((p) => p.mine) && personal],
+    ["Plays", observations],
+    ["Yours", !staff && jerseys(event).some((p) => p.mine) && personal],
   ].filter(([, value]) => value !== undefined && value !== false);
   if (!figures.length) return null;
   return (
@@ -293,6 +293,7 @@ export function Session(props: Details) {
   const matchable =
     !mine && !!event.version && prints.some((p) => !p.taken) && shown;
   const highlights = already ? [] : iceHighlights(event);
+  const best = state === "done" ? highlights[0] : undefined;
   const attended = went(event, now);
   const price = features[event.kind === "drop-in" ? "dropIn" : "stickPuck"];
 
@@ -337,15 +338,14 @@ export function Session(props: Details) {
       <div className="hone-ice__body">
         <div className="hone-ice__state" key={lines.join()}>
           <Poster
-            lines={lines}
-            cap={caps[stands.state]}
+            lines={best ? broken(best.name) : lines}
+            cap={best ? 0.2 : caps[stands.state]}
             width={lines.length > 1 ? 1 : 0.86}
           />
         </div>
-        {state === "done" && highlights[0] && (
+        {best && (
           <p className="hone-ice__topic">
-            {highlights[0].name}
-            {!highlights[0].example && <span>Session</span>}
+            {best.example?.total ?? `Session ${lines[0]}`}
           </p>
         )}
         {asks && sweaters}
@@ -417,12 +417,11 @@ export function Session(props: Details) {
               <div>
                 <b>{jerseyName(mine)}</b>
                 {event.personal !== undefined && (
-                  <span>{plural(event.personal, "personal observation")}</span>
+                  <span>{`${event.personal} of your plays`}</span>
                 )}
               </div>
               {event.version && (
                 <Button
-                  variant="quiet"
                   disabled={busy}
                   aria-haspopup="dialog"
                   onClick={() => props.match(mine)}

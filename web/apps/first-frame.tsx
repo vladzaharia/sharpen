@@ -7,7 +7,7 @@ import {
   Search,
 } from "lucide-react";
 import { HONE_PLUS, TRAINING } from "../../src/copy";
-import { recalledTraining } from "../shell/bar";
+import { recalledTraining } from "../shell/recalled";
 import { Sign } from "../shell/sign";
 import { Pending, sideHere } from "../ui";
 import { Cloth } from "./home/cloth";

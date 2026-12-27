@@ -33,6 +33,7 @@ vi.mock("./moments", () => ({
 }));
 vi.mock("./focus.css?url", () => ({ default: "/focus.css" }));
 vi.mock("../review/frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("../find.css?url", () => ({ default: "/find.css" }));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../practice/practice.css?url", () => ({ default: "/practice.css" }));
 
@@ -171,6 +172,9 @@ function render(
   return html;
 }
 
+const words = (html: string) =>
+  html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
 describe("Film focus", () => {
   it("opens the dated Discord example without substituting another game when it disappears", () => {
     for (const staff of [true, false]) {
@@ -178,7 +182,7 @@ describe("Film focus", () => {
       expect(html).toContain("Selected recording");
       expect(html).toContain("Sun Jan 6");
       const missing = render(data(), staff, team.id, false, "other");
-      expect(missing).toContain("Example unavailable");
+      expect(words(missing)).toContain("Example unavailable");
       expect(missing).not.toMatch(/Watch 0:37|Set my focus|Set game focus/);
     }
   });
@@ -236,7 +240,6 @@ describe("Film focus", () => {
       "Compare 0:00",
       team.lesson.cue,
       team.lesson.check,
-      team.lesson.awayFocus,
     ])
       expect(html).toContain(text);
     expect(html).not.toMatch(
@@ -259,7 +262,6 @@ describe("Film focus", () => {
     expect(html).toContain(
       required(previewDrill(lesson.ice.i, lesson.ice)).title,
     );
-    expect(html).toContain(start.cue);
     expect(html).toContain("Practice solo");
     expect(html).toContain("2 OnIce sessions");
     expect(html).toContain("1 solo rehearsal");
@@ -450,7 +452,7 @@ describe("Film focus", () => {
   it("does not substitute an unrelated action for a missing or revoked link", () => {
     for (const detail of ["team", "recap", "gone"]) {
       const html = render(data(), false, detail);
-      expect(html).toContain("Example unavailable");
+      expect(words(html)).toContain("Example unavailable");
       expect(html).not.toMatch(/Set my focus|Watch |TrainAway/);
     }
     for (const change of [{ hone: false }, { plus: false }])

@@ -4,6 +4,11 @@
     --end-at: var(--pad, 4px);
     padding-bottom: 14px;
   }
+  /* The dialog keeps the sides, so the tiles stand under its title. */
+  .shell-theme:is(.theme-form *) {
+    --start-at: 0px;
+    --end-at: 0px;
+  }
   .shell-theme__kind {
     margin: 2px var(--end-at) 12px var(--start-at);
   }

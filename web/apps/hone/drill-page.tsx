@@ -1,4 +1,4 @@
-import { Check, ClipboardList, Gauge, Play, Plus, Route } from "lucide-react";
+import { Check, Gauge, ListChecks, Play, Plus, Route } from "lucide-react";
 import { useState } from "react";
 import {
   Action,
@@ -136,7 +136,7 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
               editor.send({ op: "favorite", drill: i, save: !saved })
             }
           />
-          <Action sign={<ClipboardList />} disabled={busy} onClick={viewPlan}>
+          <Action sign={<ListChecks />} disabled={busy} onClick={viewPlan}>
             View plan
           </Action>
         </Actions>
@@ -193,7 +193,7 @@ export function DrillPeek({
     <div className="hone-drill-page__peek">
       <Styles href={css} />
       <Button variant="quiet" onClick={plan}>
-        <ClipboardList aria-hidden />
+        <ListChecks aria-hidden />
         {editor.staff ? "Group plan" : "My plan"}
       </Button>
       <h2>{x.title}</h2>

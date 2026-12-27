@@ -11,7 +11,7 @@ import { internalPath } from "../../src/hosts.ts";
 import {
   namedFrame,
   placeBeside,
-  placeName,
+  waitName,
 } from "../../src/shell/place-names.ts";
 import {
   CACHE_PREFIX,
@@ -309,7 +309,7 @@ async function named(page: Response, address: string) {
   const url = new URL(address);
   const id = app === "admin" ? "dashboard" : app;
   const path = internalPath(url) + url.search;
-  const name = placeName(id, path);
+  const name = waitName(id, path);
   return new Response(
     namedFrame(await page.text(), name, runStep(name), placeBeside(id, path)),
   );

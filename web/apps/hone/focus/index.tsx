@@ -1,15 +1,15 @@
-import { Search, Target, Undo2, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { Search, Target } from "lucide-react";
+import { useContext, useRef, useState } from "react";
 import {
-  Action,
-  Actions,
   Button,
   ConfirmDialog,
-  Foot,
+  ListRow,
   Poster,
+  RowList,
   toast,
 } from "../../../../packages/ui/src";
-import { paintProps } from "../../../../packages/ui/src/paint";
+import { Slab } from "../../../../packages/ui/src/slab";
+import { MANAGE_FILM, TRAINING_TITLES } from "../../../../src/copy";
 import { canShareFocus } from "../../../../src/team/coaching/focus-cues";
 import type {
   FocusChange,
@@ -19,23 +19,30 @@ import type {
 import { count } from "../../../../src/team/coaching/reads";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { positionName } from "../../../../src/training/platform";
-import { previewDrill } from "../../../../src/training/practice";
 import { useSignal } from "../../../offline/signal";
+import { PageBack } from "../../../shell/back";
+import { PaneContext } from "../../../shell/frame";
 import { Task, Touches } from "../../../shell/side";
 import { stamp } from "../../../team/format";
 import { clubDay } from "../club-zone";
 import type { Screen } from "../data";
 import { plusPaint } from "../film";
 import { iceStyle } from "../lesson/ice";
+import { broken } from "../replay/answer";
 import { replayClock } from "../replay/clock";
-import { useWide } from "../replay/use-wide";
 import { useOrigin } from "../return";
 import { Band, Rink } from "../review/band";
 import { Finder, type Scope } from "./chooser";
 import styles from "./focus.css?url";
-import { Evidence, Practice } from "./follow-up";
+import { Counts, Evidence, Practice } from "./follow-up";
 import { confirmed, type Filters, focusView, sources } from "./model";
 import { ChosenPlay, moments, Still } from "./moments";
+
+const scopes: Record<Scope, string> = {
+  personal: "Mine",
+  team: "Team",
+  recap: "Recap",
+};
 
 type Props = {
   data: HoneData;
@@ -74,7 +81,7 @@ function Workspace({
   onBack,
 }: Props) {
   const root = useOrigin();
-  const wide = useWide();
+  const wide = !!useContext(PaneContext)?.pane;
   const online = useSignal().on;
   const [finding, find] = useState(false);
   const [selectedFilters, filter] = useState<Filters>({});
@@ -128,8 +135,8 @@ function Workspace({
   }
   const apply = (body: FocusChange) => (staff ? ask(body) : void commit(body));
   const current = staff ? team : personal;
-  // The habit that is set, then the next ones, and the chosen one.
-  const habits = [
+  // The one that is set and the next ones, without the one on the page.
+  const others = [
     ...new Set(
       [
         current,
@@ -140,37 +147,76 @@ function Workspace({
               (staff ? canShareFocus(data.next, c) : c.source === "personal"),
           )
           .slice(0, 3),
-        scope === "recap" ? undefined : card,
-      ].filter((c): c is Opportunity => !!c),
+        ...cards.slice(0, 3),
+      ].filter((c): c is Opportunity => !!c && c.id !== card?.id),
     ),
-  ];
+  ].slice(0, 3);
   const views: Scope[] = [
     ...(personal ? (["personal"] as const) : []),
     ...(team ? (["team"] as const) : []),
     ...(recap ? (["recap"] as const) : []),
   ];
-  const finder = !!cards.length && (
-    <Finder
-      cards={cards}
-      current={scope === "recap" ? undefined : card?.id}
-      initial={filters}
-      views={views}
-      view={scope && scope !== "example" ? scope : null}
-      busy={blocked}
-      still={(c, game) => moments(data, c, game)[0]}
-      onView={(view) => pick(view === "personal" ? (personal?.id ?? "") : view)}
-      onPick={pick}
-    />
-  );
   const name = staff ? "Game focus" : "My focus";
   const tonight =
     !!data.next &&
     clubDay(data.next.startsAt) === clubDay(Math.floor(Date.now() / 1000));
-  const drill = card && previewDrill(card.lesson.ice.i, card.lesson.ice);
+  const sets = !!change && change.id !== null;
   const seen =
     staff || scope === "team" || scope === "recap"
       ? `${data.name} see it`
       : "Only you see it";
+  const side = selected && card && (
+    <div className="hone-frame__side" style={iceStyle}>
+      <Practice
+        staff={staff}
+        selection={selected}
+        busy={blocked}
+        main={!sets}
+        go={go}
+      />
+      <Counts card={card} />
+      <section className="hf-others">
+        <header>
+          <h2>Other plays</h2>
+          <Button
+            variant="quiet"
+            aria-haspopup="dialog"
+            onClick={() => find(true)}
+          >
+            <Search size={18} aria-hidden /> Find a play
+          </Button>
+        </header>
+        {others.length > 0 && (
+          <RowList label="Other plays" cells={{ lead: true, fact: true }}>
+            {others.map((c) => {
+              const lead = c.samples[0];
+              return (
+                <ListRow
+                  key={c.id}
+                  item={c.id}
+                  lead={
+                    <span className="hf-still">
+                      <Still card={c} moment={moments(data, c)[0]} />
+                    </span>
+                  }
+                  name={c.title}
+                  meta={c === current ? `${name} now` : sources[c.source]}
+                  fact={lead?.count && count(lead.count)}
+                  open={
+                    <button
+                      type="button"
+                      disabled={blocked}
+                      onClick={() => pick(c.id)}
+                    />
+                  }
+                />
+              );
+            })}
+          </RowList>
+        )}
+      </section>
+    </div>
+  );
   return (
     <div
       ref={root}
@@ -181,124 +227,76 @@ function Workspace({
       {styles && (
         <link rel="stylesheet" href={styles} precedence="hone-film-focus" />
       )}
+      <PageBack onBack={onBack} disabled={blocked} />
       <Band head={{ id: "hone.focus", title: name }} paint="plus" fact={seen}>
         {selected && card ? (
-          <ChosenPlay
-            key={`${card.id}:${filters.recording}`}
-            card={card}
-            list={moments(data, card, filters.recording)}
-            jump={(source) => jump(source, card.id)}
-            busy={blocked}
-          />
-        ) : (
           <>
-            <Rink />
-            <Poster
-              lines={[detail ? "Example unavailable" : "No examples yet"]}
-              cap={0.16}
-            />
-          </>
-        )}
-        <div className="hf-pick">
-          {selected && card && (
-            <div className="hf-habits" role="radiogroup" aria-label={name}>
-              {habits.map((c) => {
-                const lead = c.samples[0];
-                const own = previewDrill(c.lesson.ice.i, c.lesson.ice);
-                return (
-                  <label className="hf-habit" key={c.id}>
-                    <input
-                      type="radio"
-                      name="hone-focus"
-                      checked={c.id === card.id}
-                      disabled={blocked}
-                      onChange={() => pick(c.id)}
-                    />
-                    <span className="hf-still">
-                      <Still card={c} moment={moments(data, c)[0]} />
-                    </span>
-                    <span className="hf-habit__words">
-                      <b>{c.title}</b>
-                      <small>
-                        {c === current
-                          ? `${name} now`
-                          : own && `${own.title}, ${own.minutes} min`}
-                      </small>
-                    </span>
-                    {lead?.count && <em>{count(lead.count)}</em>}
-                  </label>
-                );
-              })}
-            </div>
-          )}
-          <div className="hf-stand">
-            {game && (
-              <span className="hf-meta">
-                {game.title} · {stamp(game.startsAt, Date.now() / 1000)}
-              </span>
-            )}
-            {change ? (
-              <Button
-                variant="primary"
-                size="big"
-                aria-haspopup={staff ? "dialog" : undefined}
-                disabled={blocked || !online || change.id === null}
-                onClick={() => apply(change)}
-              >
-                <Target aria-hidden />{" "}
-                {tonight && change.id !== null
-                  ? "Set for tonight"
-                  : staff
-                    ? "Set game focus"
-                    : "Set my focus"}
-              </Button>
-            ) : (
-              card &&
-              drill && (
-                <Button
-                  variant="primary"
-                  size="big"
+            {views.length > 1 && (
+              <div className="hone-frame__games">
+                <Slab
+                  label="Focus"
+                  buttons
+                  views
+                  options={views.map((value) => ({
+                    value,
+                    label: scopes[value],
+                  }))}
+                  value={scope && scope !== "example" ? scope : null}
                   disabled={blocked}
-                  onClick={() => go(card.lesson.ice.i, card.lesson.ice.detail)}
-                >
-                  Start {drill.title}
-                </Button>
-              )
+                  onChange={(view) =>
+                    pick(view === "personal" ? (personal?.id ?? "") : view)
+                  }
+                />
+              </div>
             )}
-            <Foot>
-              <Actions>
-                {!wide && !!cards.length && (
-                  <Action sign={<Search />} onClick={() => find(true)}>
-                    Find a play
-                  </Action>
-                )}
-                {change?.id === null && (
-                  <Action
-                    sign={<X />}
+            <ChosenPlay
+              key={`${card.id}:${filters.recording}`}
+              card={card}
+              list={moments(data, card, filters.recording)}
+              jump={(source) => jump(source, card.id)}
+              busy={blocked}
+            />
+            <div className="hf-lead" aria-live="polite" aria-atomic="true">
+              <Poster as="h2" lines={broken(card.title)} cap={0.13} />
+              <p>{card.lesson.cue}</p>
+              <span className="hf-meta">
+                {sources[card.source]} · {positionName(card.role)}
+              </span>
+            </div>
+            {change && (
+              <div className="hf-stand">
+                {sets ? (
+                  <Button
+                    variant="primary"
+                    size="big"
+                    aria-haspopup={staff ? "dialog" : undefined}
+                    disabled={blocked || !online}
+                    onClick={() => apply(change)}
+                  >
+                    <Target aria-hidden />{" "}
+                    {tonight
+                      ? "Set for tonight"
+                      : staff
+                        ? "Set game focus"
+                        : "Set my focus"}
+                  </Button>
+                ) : (
+                  <Button
+                    size="big"
+                    aria-haspopup={staff ? "dialog" : undefined}
                     disabled={blocked || !online}
                     onClick={() => apply(change)}
                   >
                     Clear focus
-                  </Action>
+                  </Button>
                 )}
-                <Action sign={<Undo2 />} disabled={blocked} onClick={onBack}>
-                  Back
-                </Action>
-              </Actions>
-            </Foot>
-          </div>
-        </div>
-      </Band>
-      {selected && card && (
-        <div {...paintProps("black")} className="hf-below">
-          <div className="hf-study">
-            <div className="hf-lead" aria-live="polite" aria-atomic="true">
-              <h2>{card.title}</h2>
-              <span className="hf-meta">
-                {sources[card.source]} · {positionName(card.role)}
-              </span>
-              <p>{card.lesson.cue}</p>
-            </div>
+                {game && (
+                  <span className="hf-meta">
+                    {game.title} · {stamp(game.startsAt, Date.now() / 1000)}
+                  </span>
+                )}
+              </div>
+            )}
             <Evidence
               key={JSON.stringify([scope, card.id])}
               selection={selected}
@@ -307,24 +305,59 @@ function Workspace({
               jump={(source) => jump(source, card.id)}
               recording={filters.recording}
             />
-          </div>
-          <Practice
-            staff={staff}
-            selection={selected}
-            busy={blocked}
-            main={!!change}
-            go={go}
-          />
-        </div>
-      )}
-      {wide && finder && (
-        <Touches beside of="hone.focus" title="Find a play" paint={plusPaint}>
-          {finder}
-        </Touches>
-      )}
-      {!wide && finding && finder && (
+          </>
+        ) : (
+          <>
+            <Rink />
+            <Poster
+              lines={broken(detail ? "Example unavailable" : "No examples yet")}
+              cap={0.16}
+            />
+            <Button
+              variant="primary"
+              size="big"
+              className="hone-frame__act"
+              disabled={blocked}
+              onClick={() =>
+                cards[0]
+                  ? find(true)
+                  : staff
+                    ? go("video")
+                    : go("onice", "skills")
+              }
+            >
+              {cards[0] ? (
+                <>
+                  <Search aria-hidden /> Find a play
+                </>
+              ) : staff ? (
+                MANAGE_FILM
+              ) : (
+                TRAINING_TITLES.onice
+              )}
+            </Button>
+          </>
+        )}
+      </Band>
+      {selected &&
+        card &&
+        (wide ? (
+          <Touches beside of="hone.focus" title={name} paint={plusPaint}>
+            {side}
+          </Touches>
+        ) : (
+          <div className="hone-frame__below">{side}</div>
+        ))}
+      {finding && (
         <Task title="Find a play" onClose={() => find(false)} paint={plusPaint}>
-          {finder}
+          <Finder
+            cards={cards}
+            current={scope === "recap" ? undefined : card?.id}
+            initial={filters}
+            busy={blocked}
+            still={(c, game) => moments(data, c, game)[0]}
+            onPick={pick}
+          />
         </Task>
       )}
       {pending && (

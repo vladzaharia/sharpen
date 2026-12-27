@@ -247,7 +247,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
       return field.x - dialogBox.x;
     };
     const shortNotice = await noticeAt("skater@example.com");
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
     await add.click();
     const longAddress = `${"long".repeat(15)}@example.com`;
@@ -263,7 +263,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
       `${surface} ${width}: Code field moved sideways`,
     );
     await shot("code-long");
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
     await add.click();
     await address.fill("skater@example.com");
@@ -312,9 +312,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     const sent = state.writes.length;
     await submit.click();
     await submit.and(page.locator(":disabled")).waitFor();
-    assert.ok(
-      await dialog.getByRole("button", { name: "Cancel" }).isDisabled(),
-    );
+    assert.ok(await dialog.getByRole("button", { name: "Close" }).isDisabled());
     await submit.click({ force: true });
     await code.press("Enter");
     await shot("code-busy");
@@ -414,7 +412,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
       assert.ok(
         await form
           .getByRole("button", {
-            name: id === "apple" ? "Link Apple" : "Link Google",
+            name: id === "apple" ? "Add Apple" : "Add Google",
             exact: true,
           })
           .isEnabled(),

@@ -30,6 +30,17 @@
     --thumb-fill: var(--solid-ink);
     --thumb-ink: var(--solid);
   }
+  /* On snow a lit piece of a black bar is the snow itself, and reads as a gap: in
+     a form the bar is a tint there, and what is chosen is black. */
+  .ui-slab:where([data-paint="snow"] *):where(
+    :not([data-answer], [data-views])
+  ) {
+    --slab: color-mix(in srgb, var(--ink) 13%, var(--block));
+    --slab-ink: var(--ink);
+    --slab-edge: var(--slab);
+    --thumb-fill: var(--ink);
+    --thumb-ink: var(--block);
+  }
   /* Only where the whole app is calm. A calm panel in a loud one has the fill of its app. */
   .ui-slab:where(:root[data-volume="calm"] *) {
     --slab: var(--raised);

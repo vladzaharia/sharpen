@@ -7,7 +7,10 @@ import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -24,6 +27,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -41,9 +45,10 @@ public class WidgetPicturesTest {
     private static final String SCOPE = HockeyLink.hash("sample");
     private static final String TEAM = HockeyLink.hash("[\"42\",\"blue\"]");
     // Left, top, width and height in dp. One block holds one plan in every size.
-    private static final int[][] SIZES = {{0, 0, 338, 354}, {354, 0, 338, 158}, {354, 174, 240, 110},
-            {610, 174, 110, 78}, {736, 0, 158, 158}, {736, 174, 175, 190}, {927, 0, 56, 56}};
-    private static final int WIDTH = 991, HEIGHT = 384;
+    private static final int[][] SIZES = {{0, 0, 338, 354}, {354, 0, 338, 158}, {354, 172, 240, 110},
+            {610, 172, 110, 78}, {736, 0, 158, 158}, {736, 174, 175, 190}, {927, 0, 56, 56},
+            {354, 298, 338, 78}, {927, 72, 74, 190}};
+    private static final int WIDTH = 1017, HEIGHT = 392;
 
     private record Face(WidgetKind kind, TrainingMode mode, Sample sample) {}
 
@@ -221,6 +226,50 @@ public class WidgetPicturesTest {
                 draw("long-names", look(true, 1), extended);
                 draw("states", look(true, 1), states);
                 draw("states-large-text", look(true, 2), states);
+            } catch (Exception problem) {
+                failed[0] = problem;
+            }
+        });
+        if (failed[0] != null) throw failed[0];
+    }
+
+    /** The pictures in drawable-nodpi, which a launcher shows before the app first starts. */
+    private void packaged(String name, int width, int height, GameWidget.Renderer face) throws Exception {
+        Configuration look = new Configuration(look(true, 1).getResources().getConfiguration());
+        look.densityDpi = 400;
+        Context context = app.createConfigurationContext(look);
+        View view = face.fit(width, height).apply(context, new FrameLayout(context));
+        int wide = width * 5 / 2, high = height * 5 / 2;
+        view.measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(high, View.MeasureSpec.EXACTLY));
+        view.layout(0, 0, wide, high);
+        Bitmap drawn = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888);
+        view.draw(new Canvas(drawn));
+        Bitmap picture = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new BitmapShader(drawn, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        new Canvas(picture).drawRoundRect(0, 0, wide, high, 60, 60, paint);
+        File folder = new File(app.getFilesDir(), "widget-pictures");
+        assertTrue(folder.isDirectory() || folder.mkdirs());
+        try (FileOutputStream file = new FileOutputStream(new File(folder, name + ".png"))) {
+            assertTrue(picture.compress(Bitmap.CompressFormat.PNG, 100, file));
+        }
+    }
+
+    @Test public void packagedSamples() throws Exception {
+        Configuration look = look(true, 1).getResources().getConfiguration();
+        look.densityDpi = 400;
+        Context context = app.createConfigurationContext(look);
+        Exception[] failed = new Exception[1];
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            try {
+                for (WidgetKind kind : WidgetKind.values()) {
+                    boolean large = kind == WidgetKind.SCHEDULE || kind == WidgetKind.TRAINING;
+                    packaged(kind == WidgetKind.NEXT ? "widget_sample" : "widget_" + kind.name().toLowerCase(Locale.ROOT) + "_sample",
+                            large ? 336 : 290, large ? 260 : 212,
+                            new WidgetSurface(context, 0, WidgetPreview.sample(context, kind), true)::fit);
+                }
+                packaged("widget_lock_sample", 336, 200, (w, h) -> LockWidget.preview(context, w, h));
             } catch (Exception problem) {
                 failed[0] = problem;
             }

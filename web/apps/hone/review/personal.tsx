@@ -442,7 +442,7 @@ export function PlayerReview({
         act={act ?? back}
         ways={act ? [back] : []}
       >
-        <AlsoRows rows={rows} own={false} busy={surface.busy} />
+        <AlsoRows rows={rows} title="Also from film" busy={surface.busy} />
       </Quiet>
     </>
   );
@@ -523,7 +523,7 @@ export function PlayerReview({
           {...frame}
           fact={reviewRange(reviewed)}
           findings={all}
-          empty={["No clear", "observations"]}
+          empty={["Nothing yet"]}
           act={act}
           also={also}
           lead={lead}
@@ -545,7 +545,7 @@ export function PlayerReview({
               ? ["No film", "yet"]
               : game && game === surface.reported
                 ? ["Jersey", "reported"]
-                : ["Recording", "unavailable"]
+                : ["Film", "not found"]
           }
           act={
             gone
@@ -765,7 +765,7 @@ export function PlayerReview({
         lead={(focus) => lead(focus, date.id)}
         fact={clubDay(date.at)}
         findings={reads}
-        empty={["No clear", "observations"]}
+        empty={["Nothing from", "this game yet"]}
         act={watchReplay}
         also={also}
       />

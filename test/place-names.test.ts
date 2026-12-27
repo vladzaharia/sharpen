@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Product } from "../src/core/app-names";
-import { namedFrame, placeBeside, placeName } from "../src/shell/place-names";
+import {
+  namedFrame,
+  placeBeside,
+  placeName,
+  waitName,
+} from "../src/shell/place-names";
 import { rallyPlaces } from "../web/apps/gameday/places";
 import { homeSides } from "../web/apps/home/sides";
 import { officePlaces } from "../web/apps/office/places";
@@ -113,6 +118,11 @@ describe("the name of a page that is on its way", () => {
       expect(placeName("sharpening", `/apps/sharpening${word}`)).toBe("Grind");
     },
   );
+
+  it("is left out of the wait for training, which not every team calls the same", () => {
+    expect(waitName("player", "/apps/player/hone")).toBe("");
+    expect(waitName("player", "/apps/player/schedule")).toBe("Calendar");
+  });
 
   it("goes into the saved frame", () => {
     expect(

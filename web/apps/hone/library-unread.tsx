@@ -1,10 +1,10 @@
 import {
   Dumbbell,
-  Film,
   Layers,
+  ListChecks,
   Route,
   Target,
-  TrafficCone,
+  Tv,
   Users,
 } from "lucide-react";
 import type { ReactElement } from "react";
@@ -60,14 +60,14 @@ function headOf({ page, detail }: Visit, staff: boolean, product: string) {
     case "plan":
     case "skate":
       return staff
-        ? at(<TrafficCone />, "Group plan", "the group plan")
-        : at(<TrafficCone />, "My plan", "your plan");
+        ? at(<ListChecks />, "Group plan", "the group plan")
+        : at(<ListChecks />, "My plan", "your plan");
     case "shared":
       return at(<Users />, SHARED_PLANS, "shared plans");
     case "away":
       return at(<Dumbbell />, TRAINING_TITLES.away, "workouts");
     case "replays":
-      return at(<Film />, "Replays", "replays");
+      return at(<Tv />, "Game replays", "replays");
     default:
       return at(<Target />, product, product);
   }

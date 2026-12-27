@@ -15,9 +15,6 @@ const now = () => Number(document.timeline?.currentTime ?? 0);
 const movesOf = (banner: Element) =>
   banner.getAnimations?.({ subtree: true }) ?? [];
 
-/** The words of the wait that is under way. */
-export const waitSays = () => wait?.said;
-
 /** How long the banner of the wait that is under way still goes unseen. */
 export const unseenFor = () =>
   Math.max(0, UNSEEN_MS - (wait ? now() - wait.since : 0));

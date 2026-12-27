@@ -89,6 +89,11 @@ final class DeviceBridge {
                         return;
                     }
                     int document = page;
+                    String link = DeviceMessage.share(text, routes);
+                    if (link != null) {
+                        share(document, reply, text, link);
+                        return;
+                    }
                     PlanStore.SERIAL.execute(() -> receive(document, reply, text));
                 });
     }
@@ -119,6 +124,23 @@ final class DeviceBridge {
     void signedOut() {
         SiteData.clear(activity);
         PlanStore.SERIAL.execute(() -> device.clear(true, false, ""));
+    }
+
+    /** The sheet names the app over the address. The page gives no words of its own. */
+    private void share(int document, JavaScriptReplyProxy reply, String text, String link) {
+        String error = "failed", id = "";
+        try {
+            id = DeviceMessage.requestId(DeviceMessage.read(text));
+            if (activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+                        .putExtra(Intent.EXTRA_TITLE, activity.getString(R.string.app_name));
+                activity.startActivity(Intent.createChooser(send, null));
+                error = null;
+            }
+        } catch (JSONException | RuntimeException unavailable) {
+            // The page copies its address instead.
+        }
+        send(document, reply, id, error, new HashMap<>());
     }
 
     private void receive(int document, JavaScriptReplyProxy reply, String text) {

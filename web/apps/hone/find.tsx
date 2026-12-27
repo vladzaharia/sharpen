@@ -12,13 +12,15 @@ export type Pick = {
   set: (value?: string) => void;
 };
 
-function Choose({ label, options, value, set }: Pick) {
+/** One narrowing as a row of chips. */
+export function Choose({ label, options, value, set }: Pick) {
   const all = options.map((option) =>
     typeof option === "string" ? { value: option, label: option } : option,
   );
   const any = all[0]?.value ?? "";
   return (
     <section className="hone-find__pick">
+      <Styles href={css} />
       <p aria-hidden>{label}</p>
       <Chips
         label={label}
@@ -75,7 +77,6 @@ export function FilterTask({
         </div>
       }
     >
-      <Styles href={css} />
       <div className="hone-find__picks">
         {picks.map((pick) => (
           <Choose key={pick.label} {...pick} />

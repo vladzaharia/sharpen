@@ -1,11 +1,11 @@
 import {
   History,
+  ListChecks,
   Play,
   Plus,
   Route,
   Share2,
   SlidersHorizontal,
-  TrafficCone,
   Users,
   Volume2,
 } from "lucide-react";
@@ -209,7 +209,7 @@ export function PlanPage({
       <Band
         paint={empty ? "steel" : "accent"}
         className="hone-library__top"
-        sign={<TrafficCone />}
+        sign={<ListChecks />}
         name={name}
         action={
           timed && !empty && free ? (

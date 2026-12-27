@@ -81,9 +81,10 @@ final class SafeFrame extends FrameLayout {
 
     private void layoutChanged(WindowLayoutInfo info) {
         WindowSpace.Hinge next = null;
+        // A flexible screen shows through its fold, so half open it keeps the whole window.
         for (DisplayFeature feature : info.getDisplayFeatures()) {
-            if (feature instanceof FoldingFeature fold && (fold.isSeparating()
-                    || fold.getOcclusionType() == FoldingFeature.OcclusionType.FULL)) {
+            if (feature instanceof FoldingFeature fold
+                    && fold.getOcclusionType() == FoldingFeature.OcclusionType.FULL) {
                 Rect rect = fold.getBounds();
                 next = fold.getOrientation() == FoldingFeature.Orientation.VERTICAL
                         ? new WindowSpace.Hinge(rect.left, rect.right, true)
@@ -124,6 +125,10 @@ final class SafeFrame extends FrameLayout {
             ((LayoutParams) web.getLayoutParams()).leftMargin = -left;
             ((LayoutParams) web.getLayoutParams()).rightMargin = -right;
         }
+        // The start page has nothing to read and fills the window, as the system's own does before it.
+        View start = findViewById(R.id.start);
+        if (start != null) ((LayoutParams) start.getLayoutParams())
+                .setMargins(-space.left(), -space.top(), -space.right(), -space.bottom());
         // With no page under the clock its signs stand on the dark ground.
         if (under == 0 && underClock > 0)
             WindowCompat.getInsetsController(activity.getWindow(), this).setAppearanceLightStatusBars(false);

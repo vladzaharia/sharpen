@@ -31,7 +31,6 @@ import {
   EMAIL_LIMITED,
   EMAIL_TAKEN,
   LINK_CANCEL,
-  LINK_CHOICE,
   LINK_ELSEWHERE,
   LINK_EXPIRED,
   LINK_IN_APP,
@@ -947,13 +946,13 @@ export function linkProviderPage(
   return confirmPage(
     linkProviderTitle(label, name),
     {
-      lines: [`Link ${label}`, ...breakLines(`to ${name}?`)],
+      lines: [`Add ${label}`, ...breakLines(`to ${name}?`)],
       emblem: joined(
         SIGN_IN_METHODS.find((method) => method.label === label)?.id ?? "auth",
         "auth",
       ),
     },
-    LINK_CHOICE,
+    ADD,
     csrf,
     next,
     origin,

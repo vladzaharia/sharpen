@@ -7,7 +7,7 @@ import here.sharpen.mobile.GameTarget.Destination;
 
 /** The launcher keeps a task and an opaque key. Resolve private data after the tap. */
 enum WidgetLink {
-    GAME, BAG, RINK, ROLL, SCHEDULE, ON_ICE, SESSIONS, PLAN, FAVORITE, WORKOUT, AWAY;
+    GAME, BAG, RINK, ROLL, LINEUP, SCHEDULE, ON_ICE, SESSIONS, PLAN, FAVORITE, WORKOUT, AWAY;
 
     String key(Snapshot snapshot, Training training) {
         String identity = training == null ? "" : training.teamId();
@@ -31,7 +31,7 @@ enum WidgetLink {
         }
         // An installed old widget may still hold a personal action after an app upgrade.
         if (!routes.product.equals("stride") && (link == AWAY || link == WORKOUT || link == SESSIONS)) return null;
-        if (link == GAME || link == BAG || link == RINK || link == ROLL) {
+        if (link == GAME || link == BAG || link == RINK || link == ROLL || link == LINEUP) {
             Plan plan = GameTarget.active(snapshot, key, now);
             if (plan == null || plan.finished() || !(plan.kind().equals("game") || plan.kind().equals("practice"))) {
                 return null;
@@ -41,6 +41,10 @@ enum WidgetLink {
                 if (!routes.product.equals("rally") || plan.roll() == null || !plan.roll().active()) return null;
                 long cutoff = TeamDay.freshUntil(snapshot.at(), now, plan.start());
                 return cutoff == 0 ? null : new Destination(plan.path() + "&tab=roll", "", cutoff);
+            }
+            if (link == LINEUP) {
+                if (!routes.product.equals("rally") || !plan.captain()) return null;
+                return new Destination(plan.path() + "&tab=lineup", "", plan.end());
             }
             if (!routes.product.equals("stride") || !plan.confirmed()) return null;
             String kit = GameTarget.kit(routes, snapshot, plan, link == BAG ? GameDay.Task.BAG : GameDay.Task.RINK);

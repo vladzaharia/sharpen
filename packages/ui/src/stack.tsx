@@ -318,12 +318,16 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     if (!root) return;
     this.fit();
     let seen = "";
+    let size = "";
     this.release = onResize(root, () => {
       // A strip under the header takes room without a change of width.
       const head = getComputedStyle(root).getPropertyValue("--head");
-      const now = `${root.offsetWidth} ${innerHeight} ${head}`;
-      if (seen && seen !== now) this.fit();
+      const window = `${root.offsetWidth} ${innerHeight}`;
+      const now = `${window} ${head}`;
+      // Another window, a phone folded open or turned: nothing of the last one counts.
+      if (seen && seen !== now) this.fit(size !== window);
       seen = now;
+      size = window;
     });
     void document.fonts?.ready.then(() => this.root.current && this.fit());
     this.sighted = this.props.inView?.left ?? null;
@@ -526,12 +530,12 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   }
 
   /** A poster gives way a little when the last line would leave the screen. */
-  private fit() {
+  private fit(anew = false) {
     const root = this.root.current;
     const { open } = this.state;
     const item = root && open !== null && block(root, open);
     if (!root || !item) return;
-    const gave = posterGave(item);
+    const gave = !anew && posterGave(item);
     givePosters(item, 0);
     const over =
       root.offsetHeight - Number.parseFloat(getComputedStyle(root).minHeight);

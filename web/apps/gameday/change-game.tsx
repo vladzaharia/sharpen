@@ -36,6 +36,7 @@ import {
 } from "./game-actions";
 import { gameTitle } from "./gameday";
 import type { Game } from "./ops";
+import { RinkField } from "./rink-field";
 
 const draftOf = (game: Game): GameDraft => ({
   kind: String(game.kind),
@@ -153,14 +154,14 @@ function GameForm({
             onChange={(pick) => setNow({ ...now, pick })}
           />
         )}
+        <RinkField
+          label="Rink"
+          guild={guild}
+          max={RINK_MAX}
+          value={now.rink}
+          onValue={(rink) => setNow({ ...now, rink })}
+        />
         <Pair>
-          <TextField
-            label="Rink"
-            maxLength={RINK_MAX}
-            autoComplete="off"
-            value={now.rink}
-            onChange={set("rink")}
-          />
           <TextField
             label="Locker room"
             maxLength={LOCKER_ROOM_MAX}
@@ -168,8 +169,6 @@ function GameForm({
             value={now.lockerRoom}
             onChange={set("lockerRoom")}
           />
-        </Pair>
-        <Pair>
           {own && (
             <MinutesField
               label="Length"

@@ -1,12 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 
-const wait = vi.hoisted(() => ({ says: undefined as string | undefined }));
-vi.mock("../packages/ui/src/wait", async (load) => ({
-  ...(await load<object>()),
-  waitSays: () => wait.says,
-}));
-
 import type { Level } from "../src/shell/level";
 import { FrameContext } from "../web/shell/frame";
 import { Pending } from "../web/ui";
@@ -24,7 +18,6 @@ const banner = (level?: Level, path = "/apps/player/hone") => {
 };
 
 afterEach(() => {
-  wait.says = undefined;
   vi.unstubAllGlobals();
 });
 
@@ -34,8 +27,11 @@ it("calls a wait that begins inside the app what the menu calls the place", () =
   expect(banner("plus", "/apps/player/rules")).toBe("Rulebook");
 });
 
-it("never tells the team's plan before it is known, nor changes the name of a wait", () => {
-  expect(banner()).toBe("Training");
-  wait.says = "Loading Training";
-  expect(banner("plus")).toBe("Training");
+it("goes without a name until the team is known, unless it is what was here last", () => {
+  expect(banner()).toBeUndefined();
+  vi.stubGlobal("document", {
+    documentElement: { dataset: { training: "plus" } },
+  });
+  expect(banner()).toBe("Hone+");
+  expect(banner("basic")).toBe("Training");
 });

@@ -10,8 +10,6 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Action,
-  Actions,
   type BlockProps,
   Button,
   IconButton,
@@ -104,7 +102,6 @@ function Workspace({
 
   const wide = useWide();
   const land = useCallback(() => heading.current?.focus(), []);
-  const refreshing = busy || query.isFetching;
   const ready = allowed && !query.error && query.isFetchedAfterMount && options;
   const desk = ready && {
     guild,
@@ -124,20 +121,19 @@ function Workspace({
         <ReplayColors data={data} save={save} busy={busy} fallback={heading} />
         <History desk={desk} />
       </div>
-      <Actions>
-        <Action sign={<RotateCw />} disabled={refreshing} onClick={reload}>
-          Refresh
-        </Action>
-      </Actions>
     </div>
   );
   const under: BlockProps | undefined =
     !wide && rest
       ? {
           id: "history",
-          paint: "steel",
+          paint: "black",
           shut: { sign: <HistoryIcon />, name: "Analysis history", fact },
-          children: rest,
+          children: (
+            <div className="hv-night" data-night="">
+              {rest}
+            </div>
+          ),
         }
       : undefined;
   return (
@@ -196,19 +192,7 @@ function Workspace({
           fact={fact}
           beside
         >
-          {rest || (
-            <div className="hone-desk hv-side" data-beside>
-              <Actions>
-                <Action
-                  sign={<RotateCw />}
-                  disabled={!allowed || refreshing}
-                  onClick={reload}
-                >
-                  Refresh
-                </Action>
-              </Actions>
-            </div>
-          )}
+          {rest}
         </Touches>
       )}
     </div>
@@ -233,9 +217,9 @@ function Waiting({
       blocks={[
         {
           id: "film",
-          paint: out ? "steel" : "plus",
+          paint: "black",
           shut: { sign: <Film />, name: "Game film" },
-          opened: { sign: <PlusMark tag />, name: "Game film" },
+          opened: { sign: <PlusMark />, name: "Game film" },
           children: (
             <>
               <Table form={error ? "torn" : closed ? undefined : "ghost"} />
@@ -282,7 +266,7 @@ function Waiting({
               { id: "send", sign: <Clapperboard />, name: "Check video" },
             ].map(({ id, ...shut }) => ({
               id,
-              paint: "snow" as const,
+              paint: "black" as const,
               shut,
               children: null,
             }))),

@@ -551,7 +551,7 @@ export async function run(h, size) {
       await button(web.page, "Add email").waitFor();
       assert.equal(await button(web.page, "Team schedule").count(), 0);
       assert.equal(await button(web.page, "Upcoming trips").count(), 0);
-      await button(web.page, "Link Apple").waitFor();
+      await button(web.page, "Add Apple").waitFor();
       assert.equal(await button(web.page, "Calendar sync").count(), 0);
       const webControls = await openPhoneRows(await openAccount(web.page));
       assert.equal(

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ChevronDown, Crosshair } from "lucide-react";
+import { ArrowLeftRight, Binoculars, ChevronDown } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import {
   Block,
@@ -272,7 +272,7 @@ export function Match({
       </div>
       {items.length > 0 && (
         <Board
-          empty={["No clear", "observations"]}
+          empty={["Nothing yet"]}
           surface={surface}
           paint={paintOf(theirs)}
           start="rink"
@@ -290,7 +290,7 @@ export function Match({
       {opponent && (
         <Strip
           paint="black"
-          sign={<Crosshair />}
+          sign={<Binoculars />}
           name="Scouting report"
           fact={plural(opponent.findings.length, "habit")}
           onPress={() => open({ name: "opponent", id, game })}

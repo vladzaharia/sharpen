@@ -11,12 +11,7 @@ import { Styles } from "../../shell/styles";
 import staffCss from "../../staff-profile.css?url";
 import { useSignOut } from "../../workspace";
 import { forgetForDeletion } from "../device/privacy";
-import {
-  accountMethods,
-  HeldMethods,
-  METHODS_LOST,
-  MySignInMethods,
-} from "./sign-in";
+import { accountMethods, HeldMethods, MySignInMethods } from "./sign-in";
 import signInCss from "./sign-in.css?url";
 
 /** The account beside Home. It is the same whichever server Home has chosen. */
@@ -25,7 +20,7 @@ export function AccountSide({ onClose }: SideProps) {
   const { pending, signOut } = useSignOut();
   const lost = read.isPending && read.isPaused;
   return (
-    <Task title="Account" paint="steel" onClose={onClose}>
+    <Task title="Account" paint="snow" onClose={onClose}>
       <Styles href={staffCss} />
       <Styles href={signInCss} />
       {read.isPending && !lost ? (
@@ -33,7 +28,7 @@ export function AccountSide({ onClose }: SideProps) {
       ) : lost ? (
         <section className="staff-section">
           <h2>{SIGN_IN_METHODS_HEADING}</h2>
-          <Failure error={METHODS_LOST} retry={() => void read.refetch()} />
+          <Failure error="No signal" retry={() => void read.refetch()} />
         </section>
       ) : (
         <MySignInMethods />

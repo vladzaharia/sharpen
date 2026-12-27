@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { move } from "../../packages/ui/src";
 import { leave } from "../../packages/ui/src/layer-stack";
+import { type Paint, paintProps } from "../../packages/ui/src/paint";
 import { useBackCloses } from "../shell/layers";
 import { focusAfterDialog, IconButton } from "../ui";
 
@@ -16,6 +17,7 @@ import { focusAfterDialog, IconButton } from "../ui";
 export function ChoiceDialog({
   title,
   heading,
+  paint,
   anchor,
   end,
   onClose,
@@ -24,6 +26,8 @@ export function ChoiceDialog({
 }: {
   title: string;
   heading?: ReactNode;
+  /** The head is the strip that every sheet has. */
+  paint?: Paint;
   anchor: RefObject<HTMLElement | null>;
   end?: boolean;
   /** `false` says that the dialog is busy and stays. */
@@ -165,7 +169,10 @@ export function ChoiceDialog({
         rows[next]?.focus();
       }}
     >
-      <header className="choice-heading">
+      <header
+        className={`choice-heading${paint ? " layer-heading" : ""}`}
+        {...(paint && paintProps(paint))}
+      >
         {heading ?? <h1>{title}</h1>}
         <IconButton
           type="button"
@@ -173,7 +180,7 @@ export function ChoiceDialog({
           variant="quiet"
           onClick={onClose}
         >
-          <X size={19} aria-hidden />
+          <X size={paint ? 21 : 19} aria-hidden />
         </IconButton>
       </header>
       {children}

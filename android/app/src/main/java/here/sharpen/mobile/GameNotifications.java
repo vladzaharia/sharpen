@@ -30,6 +30,7 @@ import java.util.stream.Collectors;
 
 /** All team actions open the authenticated product. A tap never submits an RSVP. */
 class GameNotifications {
+    private static final int SLAT = 100;
     static final int GAME = 21, LEAVE = 22, DUTY = 23, FOLLOW = 24, SKATES = 25;
     private static final String CHANGES = "game-changes", ROUTINE = "reminders", LIVE = "following";
     private static final String TAG = "hockey-";
@@ -133,6 +134,12 @@ class GameNotifications {
         return Arrays.stream(words).filter(word -> !word.isEmpty()).collect(Collectors.joining(", "));
     }
 
+    /** Who the game is against, or what an event is called. It follows what the notice is about. */
+    private static String named(Plan plan) {
+        String opponent = plan.kind().equals("game") ? plan.opponent().trim() : "";
+        return opponent.isEmpty() ? plan.title().trim() : opponent;
+    }
+
     private static String whenAndWhere(Plan plan) {
         return listed(GameTime.noticeWhen(plan, plan.start()), rink(plan));
     }
@@ -232,10 +239,12 @@ class GameNotifications {
                 }
             }
         }
+        Plan game = plan.cancelled() && previous != null ? previous : plan;
+        String[] told = (expanded == null ? body : expanded).split("\n", 2);
         NotificationCompat.BigTextStyle style = new NotificationCompat.BigTextStyle();
-        style.bigText(expanded == null ? body : expanded);
+        style.bigText(told[0] + "\n" + named(game) + (told.length > 1 ? "\n" + told[1] : ""));
         // A collapsed notification runs lines together, so it gets the first alone: the new time, whole.
-        body = body.split("\n", 2)[0];
+        body = listed(body.split("\n", 2)[0], named(game));
         NotificationCompat.Builder builder = base(previous == null ? ROUTINE : CHANGES, key, plan, timeout)
                 .setContentTitle(title).setContentText(body).setStyle(style);
         if (ask) {
@@ -252,7 +261,7 @@ class GameNotifications {
     void departure(String key, Plan plan, long timeout) {
         NotificationCompat.Builder builder = base(ROUTINE, key, plan, timeout)
                 .setContentTitle(context.getString(R.string.leave_now))
-                .setContentText(leaveBy(plan));
+                .setContentText(listed(leaveBy(plan), named(plan)));
         directions(builder, plan, key);
         post(key, LEAVE, builder);
     }
@@ -270,7 +279,7 @@ class GameNotifications {
     }
 
     void duty(String key, Plan plan, String ticket, long timeout) {
-        String body = String.join(", ", plan.duties());
+        String body = listed(String.join(", ", plan.duties()), named(plan) + " " + GameTime.noticeClock(plan, plan.start()));
         NotificationCompat.Builder builder = base(ROUTINE, key, plan, timeout)
                 .setContentTitle(context.getString(R.string.pack_now)).setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body));
@@ -304,13 +313,15 @@ class GameNotifications {
         return context.getString(label, GameTime.timeline(plan, step.time(), use24));
     }
 
-    private ProgressStyle milestones(int completed, int count) {
-        int color = context.getColor(R.color.accent);
-        // Discrete steps, never simulated location or elapsed drive distance.
-        ProgressStyle style = new ProgressStyle().setProgress(completed)
-                .addProgressSegment(new ProgressStyle.Segment(count).setColor(color))
-                .setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.app_mark));
-        for (int i = 1; i < count; i++) style.addProgressPoint(new ProgressStyle.Point(i).setId(i).setColor(color));
+    /** One slat for each step to puck drop: done, next, to come. Never a simulated location or a driven distance. */
+    private ProgressStyle milestones(GameDay day) {
+        ProgressStyle style = new ProgressStyle().setStyledByProgress(false).setProgress(day.completed() * SLAT)
+                .setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.live_mark))
+                .setProgressEndIcon(IconCompat.createWithResource(context, R.drawable.live_puck));
+        for (int i = 0; i < day.milestones(); i++) {
+            int color = i < day.completed() ? R.color.live_done : i == day.completed() ? R.color.accent : R.color.live_ahead;
+            style.addProgressSegment(new ProgressStyle.Segment(SLAT).setId(i + 1).setColor(context.getColor(color)));
+        }
         return style;
     }
 
@@ -363,18 +374,23 @@ class GameNotifications {
         String body = supporting(plan, day, use24);
         LiveNotice notice = LiveNotice.player(context, plan, day, night, snapshot.skates());
         String text = notice.text().isEmpty() ? body : notice.text();
+        boolean bar = Build.VERSION.SDK_INT >= 36 && day.showProgress();
+        if (bar && day.target().stage() != GameDay.Stage.START) {
+            // The bar ends at puck drop, and a bar has no words of its own.
+            String drop = time(plan, day.steps().get(day.milestones() - 1), use24, false);
+            text = notice.text().isEmpty() ? drop : lines(text, drop);
+        }
         // Inexact alarms can be late in Doze. Keep absolute targets instead of a negative timer.
         builder.setContentTitle(notice.title()).setContentText(text).setShowWhen(false)
                 .setContentIntent(trip(key, GameDay.Task.GAME))
                 .setShortCriticalText(GameTime.chip(plan, day.target().time(), use24))
-                .setColor(context.getColor(R.color.accent))
+                .setColor(context.getColor(R.color.widget_ground))
                 // A locked phone keeps the times alone: no opponent, room, jersey or beer.
                 .setPublicVersion(new NotificationCompat.Builder(context, LIVE).setSmallIcon(R.drawable.app_mark)
                         .setContentTitle(title).setContentText(body).setShowWhen(false)
                         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build());
-        // The legacy progress bar replaces the next deadlines on a collapsed Lock Screen.
-        if (Build.VERSION.SDK_INT >= 36 && day.showProgress()) {
-            builder.setStyle(milestones(day.completed(), day.milestones()));
+        if (bar) {
+            builder.setStyle(milestones(day));
         } else {
             builder.setStyle(new NotificationCompat.BigTextStyle().bigText(lines(text, body)));
         }
@@ -456,10 +472,10 @@ class GameNotifications {
                 .setContentTitle(notice.title()).setContentText(text).setShowWhen(false)
                 .setContentIntent(trip(key, GameDay.Task.GAME))
                 .setShortCriticalText(card.chip())
-                .setColor(context.getColor(R.color.accent))
-                .setStyle(Build.VERSION.SDK_INT >= 36 ? milestones(day.phase().ordinal(), TeamDay.Phase.values().length)
-                        : new NotificationCompat.BigTextStyle().bigText(
-                                notice.title().equals(card.schedule()) ? text : lines(text, card.schedule())))
+                .setColor(context.getColor(R.color.widget_ground))
+                // No bar: under a count it would be read as the count.
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(
+                        notice.title().equals(card.schedule()) ? text : lines(text, card.schedule())))
                 .setPublicVersion(new NotificationCompat.Builder(context, LIVE).setSmallIcon(R.drawable.app_mark)
                         .setContentTitle(card.title()).setContentText(body).setShowWhen(false)
                         .setStyle(new NotificationCompat.BigTextStyle().bigText(expanded))

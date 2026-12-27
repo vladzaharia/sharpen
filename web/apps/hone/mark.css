@@ -12,12 +12,8 @@
     :root[data-scheme="light"] {
       --hone-accent: #00685b;
     }
-    :root[data-team-accent] {
-      --hone-accent: var(--accent);
-    }
     /* The menu stays black on a light page. */
-    :root[data-scheme="light"]:not([data-team-accent])
-      :is([data-night], .shell-everything) {
+    :root[data-scheme="light"] :is([data-night], .shell-everything) {
       --hone-accent: #12e8ca;
     }
     .hone-plus {

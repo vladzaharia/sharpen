@@ -3,6 +3,26 @@
   .home-apps {
     --room: 0px;
     --bar: max(56px, 2.7rem);
+    position: relative;
+  }
+  /* Safari paints what is above the page like what sticks to its top. That is a piece of the yoke,
+     for as long as the head is there. */
+  .home-apps__sky {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    block-size: 48px;
+    pointer-events: none;
+  }
+  .home-apps__sky > i {
+    position: sticky;
+    top: 0;
+    display: block;
+    block-size: 6px;
+    background: var(--yoke, var(--kept-yoke, var(--th-yoke, var(--ground))));
+  }
+  .home-apps:not(:has(.home-cloth)) .home-apps__sky {
+    display: none;
   }
   .home-apps .shell-door {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -55,6 +75,12 @@
     color: var(--plate-ink, var(--snow));
     /* The sweater hangs on the page's axis. */
     --sewn: 50cqi;
+  }
+  /* Under the sweater the rows lie on the rack's black, in every theme. */
+  @media (max-width: 1099.98px) {
+    .home-apps .home-me .stride-me__row small {
+      color: var(--soft);
+    }
   }
   .home-apps .home-me .stride-season {
     margin-block-start: 0;
@@ -233,11 +259,20 @@
     max-inline-size: none;
   }
   @media (max-width: 47.99em) {
+    /* As tall as the name, one line or two; the button's room to press lies over it. */
     .home-apps[data-long="two"] .shell-door__server {
-      block-size: 2.3em;
+      block-size: auto;
     }
     .home-apps[data-long="two"] .shell-door__server > button {
-      margin-block: calc(1.15em - 22px);
+      position: relative;
+      block-size: auto;
+      min-block-size: 0;
+      margin-block: 0;
+    }
+    .home-apps[data-long="two"] .shell-door__server > button::before {
+      content: "";
+      position: absolute;
+      inset: -14px 0;
     }
     .home-apps[data-long="two"] .server-current > :last-child {
       display: -webkit-box;
@@ -278,7 +313,7 @@
   }
   /* The two places hang under the yoke, where a name would push them. */
   .home-apps__back:not(:has(.home-apps__plate-in)) {
-    padding-block-start: 46px;
+    padding-block-start: 74px;
   }
   .home-apps__face,
   .home-apps__plate-in {
@@ -661,10 +696,10 @@
     z-index: 4;
     display: grid;
     gap: 6px;
-    padding-inline: var(--pad);
+    padding: 12px var(--pad) 0;
   }
   .home-apps__why {
-    margin: 0;
+    margin: 0 0 6px;
     color: var(--soft);
     font-size: 0.9375rem;
     line-height: 1.45;
@@ -764,10 +799,11 @@
       );
     }
     .home-apps__me {
-      inset-inline-end: 14px;
+      inset-inline-end: max(14px, env(safe-area-inset-right));
     }
     .home-apps:has(.home-apps__me) .shell-door__head {
-      padding-inline: 24px calc(14px + max(48px, 2.4rem));
+      padding-inline: max(24px, env(safe-area-inset-left))
+        calc(max(14px, env(safe-area-inset-right)) + max(48px, 2.4rem));
     }
     .home-apps__hem {
       --h: 112px;
@@ -816,7 +852,7 @@
   /* The collar has the middle of the header, so its actions stay in the menu. */
   @media (min-width: 768px) and (max-width: 1099.98px) {
     .home-apps__back:not(:has(.home-apps__plate-in)) {
-      padding-block-start: 86px;
+      padding-block-start: 110px;
     }
     .home-apps .shell-door__more {
       display: grid;
@@ -1097,13 +1133,26 @@
         var(--room)
       );
     }
+    /* Nothing to open: the words and what to do about it are the whole view. */
+    .home-apps :is(.home-apps__blank, .home-apps__hem[data-bare]) {
+      display: none;
+    }
+    .home-apps:has(.home-apps__blank) .shell-door {
+      min-block-size: 100dvh;
+    }
+    .home-apps .home-apps__plane:has(> .home-apps__blank) {
+      grid-template-rows: auto auto;
+    }
+    .home-apps .home-apps__says {
+      padding-block: 60px 30px;
+    }
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__back {
-      padding: 4px 16px 20px;
+      padding: 4px 16px 20px max(16px, env(safe-area-inset-left));
     }
     .home-apps:is([data-state="apps"], [data-state="loading"]) .home-apps__in {
       gap: 0 12px;
-      padding-inline: 16px;
+      padding-inline: 16px max(16px, env(safe-area-inset-right));
     }
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__mark {
@@ -1149,6 +1198,61 @@
       .home-apps__join {
       grid-area: 2 / 2;
     }
+
+    /* My profile: the number stands beside the rows, and stays while they pass. */
+    .home-apps
+      .home-me:has(
+        .stride-me__hero[data-sewn] .stride-me__teams:not([data-registering])
+      ) {
+      --pad: max(24px, env(safe-area-inset-left));
+      --pad-r: max(24px, env(safe-area-inset-right));
+
+      .stride-season {
+        --rise: calc(56cqi * var(--tan));
+        --bar: calc(var(--head) + var(--safe-top) + 34px);
+
+        display: grid;
+        grid-template: auto 1fr / 44fr 56fr;
+      }
+      .stride-me__line {
+        margin-block-start: -8px;
+      }
+      .stride-me__hero {
+        display: contents;
+      }
+      .stride-me__back {
+        position: sticky;
+        inset-block-start: 0;
+        grid-area: 1 / 1 / -1 / 2;
+        align-self: start;
+        block-size: max(172px, 100dvh - var(--bar));
+        margin-block-start: var(--bar);
+      }
+      .stride-me__back > .home-apps__back {
+        padding: 12px 20px 4px var(--pad);
+      }
+      .stride-me__hero > .stride-me__teams {
+        grid-area: 1 / 2;
+        margin-block-start: calc(var(--head) + var(--safe-top) + 4px);
+        padding: calc(var(--rise) + 2px) var(--pad-r) 6px 24px;
+      }
+      .stride-me__teams li {
+        min-block-size: 48px;
+      }
+      .stride-me__hero ~ .stride-season__rest {
+        --rest-back: var(--black);
+
+        position: relative;
+        z-index: 1;
+        grid-area: 2 / 2;
+        padding: 0 var(--pad-r) 16px 24px;
+      }
+    }
+  }
+
+  /* The rows go over the back only where the two stand side by side. */
+  .home-apps .stride-season__rest {
+    background: var(--rest-back, transparent);
   }
 
   @media (prefers-reduced-motion: reduce) {

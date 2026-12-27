@@ -1,12 +1,13 @@
 @layer screens {
-  /* A strip that offers a tour: over the bar of a phone, in the corner of the menu elsewhere. */
+  /* A strip that offers a tour: over the bar of a phone, in the corner of a wide page. */
   .tour-offer {
     --rise: 0px;
     position: fixed;
     z-index: 19;
     inset-block: auto var(--floor, 0px);
-    inset-inline-start: 0;
-    inline-size: calc(var(--corner) - 8px);
+    inset-inline-start: var(--left, 0px);
+    inline-size: min(24rem, 100vw - var(--left, 0px) - 8px);
+    max-inline-size: 392px;
     padding: 6px 16px 6px 20px;
     background: var(--block);
     color: var(--ink);
@@ -59,9 +60,11 @@
   }
 
   .tour-offer[data-wide] {
-    --across: 100vw;
+    --across: calc(100vw - var(--left, 0px));
     --rise: calc(var(--across) * var(--tan));
-    inline-size: 100%;
+    inline-size: auto;
+    max-inline-size: none;
+    inset-inline-end: 0;
     padding: 0;
     background: var(--black);
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
@@ -143,8 +146,8 @@
 
   /* Front Office: a level panel, as its other overlays. */
   .tour-offer:is([data-volume="calm"] *) {
-    inset-inline-start: 12px;
-    inline-size: calc(var(--corner) - 24px);
+    inset-inline-start: calc(var(--left, 0px) + 12px);
+    inline-size: min(24rem, 100vw - var(--left, 0px) - 24px);
     padding: 6px 8px 6px 16px;
     background: var(--raised);
     border-radius: 10px;
@@ -160,8 +163,8 @@
     font-stretch: 88%;
   }
   .tour-offer[data-wide]:is([data-volume="calm"] *) {
-    inset-inline-start: 8px;
-    inline-size: calc(100% - 16px);
+    inset-inline: calc(var(--left, 0px) + 8px) 8px;
+    inline-size: auto;
     padding: 0;
   }
   .tour-offer[data-wide]:is([data-volume="calm"] *) .tour-offer__in {

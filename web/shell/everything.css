@@ -517,6 +517,41 @@
       min-block-size: 44px;
     }
   }
+  /* A game is one line. The name has the room it needs up to the time, and the
+     day stands before the time only where both are whole: else it is the second
+     line of its box, which shows one. */
+  @container shell-everything (min-width: 15.01rem) {
+    .shell-everything:is([data-view="pane"], [data-view="page"])
+      li[data-game]
+      .shell-everything__row:has([data-when]) {
+      grid-template-columns:
+        var(--sign, 28px) minmax(0, max-content)
+        minmax(min-content, 1fr);
+    }
+    .shell-everything[data-view="page"] li[data-game] {
+      --sign: 32px;
+    }
+    .shell-everything li[data-game] .shell-everything__name:has(~ [data-when]) {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .shell-everything[data-view]
+      li[data-game]
+      .shell-everything__fact[data-when] {
+      display: flex;
+      flex-flow: row-reverse wrap;
+      column-gap: 0.28em;
+      block-size: 1lh;
+      min-inline-size: 0;
+      max-inline-size: none;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .shell-everything__fact[data-when] > :last-child {
+      order: -1;
+    }
+  }
   /* With large text on a small screen the fact stands under the name. */
   @container shell-everything (max-width: 15rem) {
     .shell-everything[data-view][data-app] .shell-everything__row {

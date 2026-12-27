@@ -48,7 +48,51 @@
     color: var(--muted);
     font-weight: 600;
   }
+  /* The rinks the team knows, joined to the field they fill. */
+  .rally-entry .rally-entry__where > ul {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-entry .rally-entry__where li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .rally-entry .rally-entry__where li > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 44px;
+    margin: 0;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: 650 var(--t-body) / 1.2 var(--body);
+    text-align: start;
+    cursor: pointer;
+  }
+  .rally-entry .rally-entry__where li > button:hover {
+    background: var(--raised);
+  }
+  .rally-entry .rally-entry__where li > button[aria-pressed="true"] {
+    font-weight: 800;
+  }
+  .rally-entry .rally-entry__where li > button:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: -3px;
+  }
+  .rally-entry .rally-entry__where li svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 2.6;
+  }
+  /* On the line of the field beside it, whose name stands above. */
   .rally-entry .rally-entry__more {
+    align-self: end;
     justify-self: start;
     border: 2px solid var(--edge-strong, currentColor);
   }
