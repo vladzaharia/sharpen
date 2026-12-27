@@ -135,6 +135,8 @@ export function SectionContent({
           group(byId("postDay", "postHour"), undefined, "schedule"),
           group(byId("groups")),
         ];
+      case "time":
+        return [group(byId("timeZone")), group(byId("quietStart", "quietEnd"))];
       default:
         return [group(visible)];
     }
@@ -210,7 +212,7 @@ export function SectionContent({
             data.access.administrator &&
             moduleOn(data, "stick-puck") && (
               <div className="settings-main">
-                <IceLink data={data} to="posts" />
+                <IceLink data={data} to="posts" label="Weekly post time" />
               </div>
             )}
           {ice && part === "posts" && (

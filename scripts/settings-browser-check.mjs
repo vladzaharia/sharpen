@@ -1944,7 +1944,7 @@ try {
           .getByRole("switch", { name: "Teams", checked: true })
           .waitFor();
         await control.and(page.locator(":focus")).waitFor();
-        const setup = page.getByRole("link", { name: "Set up Teams" });
+        const setup = page.getByRole("link", { name: "Continue setup" });
         await setup.waitFor();
         const url = new URL(await setup.getAttribute("href"), origin);
         assert.equal(url.pathname, "/setup");
@@ -2047,8 +2047,7 @@ try {
         .locator("a.office-settings__row")
         .filter({ has: page.getByText("Channels", { exact: true }) })
         .click();
-      // The settings index also has Weekly posts. Wait until we have
-      // entered Channels before checking its own links and active rail.
+      // Wait until we have entered Channels before its own links and active rail.
       await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
       // The places beside the page carry none of the page's tour stops.
       assert.equal(
@@ -2058,7 +2057,7 @@ try {
       const weekly = page
         .getByRole("main")
         .locator("a")
-        .filter({ has: page.getByText("Weekly posts", { exact: true }) })
+        .filter({ has: page.getByText("Weekly post time", { exact: true }) })
         .last();
       await weekly.waitFor();
       if (!compact)
@@ -2184,7 +2183,9 @@ try {
           await page
             .getByRole("main")
             .locator("a")
-            .filter({ has: page.getByText("Weekly posts", { exact: true }) })
+            .filter({
+              has: page.getByText("Weekly post time", { exact: true }),
+            })
             .count(),
           0,
         );
