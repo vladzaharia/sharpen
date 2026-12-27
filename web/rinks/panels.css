@@ -302,6 +302,23 @@
     .rinks-panels__photo:is(.shell-side__rest *) > img {
       block-size: 250px;
     }
+    /* Both edges are cut here, so the ring runs along the cut. */
+    .rinks-panels__photo:is(.shell-side__rest *) {
+      position: relative;
+    }
+    .rinks-panels__photo:is(.shell-side__rest *):focus-visible {
+      outline-color: transparent;
+    }
+    .rinks-panels__photo:is(.shell-side__rest *):focus-visible::after {
+      content: "";
+      position: absolute;
+      inset: calc(50cqi * var(--tan) + 12px) 12px
+        calc(50cqi * var(--tan) + 12px) 40px;
+      border: 3px solid var(--snow, #f3f7f8);
+      /* A dark line beside the white one, for a white building. */
+      outline: 3px solid #000;
+      transform: skewY(calc(atan(var(--tan)) * -1));
+    }
   }
 }
 
