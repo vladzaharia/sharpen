@@ -232,8 +232,18 @@ async function checkSearchHistory(page) {
     const url = page.url();
     const defaults = await visibleGuides();
     await search.fill(query);
+    // The headings come with the first search and list the hits once more.
+    await page.waitForFunction(() =>
+      performance
+        .getEntriesByType("resource")
+        .some((read) => read.name.endsWith("/search.json") && read.responseEnd),
+    );
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => done(null))),
+    );
     await drawer.locator(".hits a", { hasText: title }).press("Enter");
-    await page.waitForURL(guideUrl(path));
+    // A hit leads to the heading that answers.
+    await page.waitForURL((at) => at.href.split("#")[0] === guideUrl(path));
     return { url, query, title, defaults };
   };
   const check = async ({ url, query, title, defaults }) => {
