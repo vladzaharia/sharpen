@@ -176,7 +176,13 @@ export const downloads = (app: "player" | "gameday") => {
   const row = drawn
     .replace(
       /<svg[^>]*platform-mark--ios.*?<\/svg>/,
-      renderToStaticMarkup(<Smartphone size="1.4em" aria-hidden />),
+      renderToStaticMarkup(
+        <Smartphone
+          className="platform-mark platform-mark--ios"
+          size="1.4em"
+          aria-hidden
+        />,
+      ),
     )
     .replace("<span>Open in browser</span>", "<span>Browser</span>");
   if (!row.includes("lucide-smartphone") || !row.includes("<span>Browser<"))
