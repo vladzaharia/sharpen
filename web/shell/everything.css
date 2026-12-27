@@ -113,16 +113,6 @@
   .shell-everything__none {
     padding-block: 24px;
   }
-  .shell-everything__again {
-    min-block-size: 48px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--snow);
-    font-weight: 650;
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
 
   /* Beside the work the list only whispers, and one group is open. */
   .shell-everything[data-view="pane"] {
