@@ -139,6 +139,8 @@ const NAMES: Record<
   film: "Film",
   undo: "Undo",
   phone: "Phone",
+  helpful: "Helpful",
+  not_helpful: "Not helpful",
 };
 
 /** "1 1/2 hollow" for `hollow_1_1_2`, "#7" for `number_07`, else the name in the table. */
