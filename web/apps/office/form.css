@@ -109,7 +109,7 @@
     > .office-form__row
     .office-form__row-suffix {
     display: block;
-    flex: 0 1 5.5rem;
+    inline-size: 5.5rem;
     line-height: 1.2;
     white-space: normal;
   }
