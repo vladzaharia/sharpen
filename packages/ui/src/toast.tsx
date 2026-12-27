@@ -357,6 +357,19 @@ function onRowUsed(box: {
   );
 }
 
+/** The strip a page keeps at its foot for the receipts. One that lies in it is
+ * clear of everything, whatever slides past behind it on the way to the next job. */
+function inKeptStrip({ top, bottom, height }: DOMRect) {
+  return [...document.querySelectorAll("[data-receipts]")].some((strip) => {
+    const kept = strip.getBoundingClientRect();
+    return (
+      kept.height > 0 &&
+      Math.abs(kept.bottom - bottom) < 2 &&
+      kept.top < top + height / 2
+    );
+  });
+}
+
 /** One place for every receipt. With a sheet or dialog in that place it stands
  * right on top of it, or above its buttons where there is no room. */
 function seat(viewport: HTMLElement) {
@@ -414,7 +427,7 @@ function seat(viewport: HTMLElement) {
     }
   }
   reserve(layer, reserved);
-  if (!layer) {
+  if (!layer && !inKeptStrip(rest)) {
     bottom = clearOfFoot(viewport, rest, bottom);
     const top = bottom - rest.height;
     const { left, right } = rest;

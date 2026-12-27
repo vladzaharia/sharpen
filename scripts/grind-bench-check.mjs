@@ -329,6 +329,35 @@ const checks = {
     await t.front.getByText("Priya Shah").first().waitFor();
     assert.deepEqual(await t.page.evaluate(() => window.said), []);
   },
+  async "what was just recorded comes in at the foot and stays there"(t) {
+    if (t.page.viewportSize().width > 390) return;
+    const rest = await t.page.evaluate(() => {
+      window.places = [];
+      const look = () => {
+        const strip = document.querySelector(".toast-viewport");
+        if (strip?.querySelector(".toast"))
+          window.places.push(Math.round(strip.getBoundingClientRect().bottom));
+        requestAnimationFrame(look);
+      };
+      look();
+      return Math.round(
+        document.querySelector("[data-receipts]").getBoundingClientRect()
+          .bottom,
+      );
+    });
+    await t.click("Sharpened", t.front);
+    await t.front.getByText("Priya Shah").first().waitFor();
+    // The pair that left is gone from the page, so the change is over.
+    await t.page
+      .locator(".grind-bench__pair")
+      .nth(1)
+      .waitFor({ state: "detached" });
+    await t.page.locator(".toast-undo").waitFor();
+    assert.deepEqual(
+      [...new Set(await t.page.evaluate(() => window.places))],
+      [rest],
+    );
+  },
   async "a reservation moved before the press is said"(t) {
     t.state.behind = { ...t.state.skaters[0] };
     t.state.skaters[0].starts_at += 300;
