@@ -755,6 +755,18 @@
       inline-size: 22px;
       block-size: 22px;
     }
+    /* Large text grows as far as its strip does. */
+    .grind-bench .ui-strip {
+      .ui-plate {
+        --plate: min(2.5rem, 40px);
+      }
+      .ui-strip__press {
+        font-size: min(var(--size), 20px);
+      }
+      .ui-segment small {
+        font-size: min(0.875rem, 14px);
+      }
+    }
     .grind-bench [data-job^="pair-"] .ui-strip[data-form="open"] {
       .ui-strip__press {
         margin-block-start: 18px;
@@ -1078,7 +1090,7 @@
       }
       .ui-strip__name {
         flex: 1 1 0;
-        font-size: 4.8vw;
+        font-size: 4.5vw;
       }
     }
     /* The time stays on the line of the name. */

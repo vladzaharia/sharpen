@@ -123,6 +123,9 @@
       font-size: min(var(--t-body), 4.2vw);
       line-height: 1.05;
     }
+    :root:has([data-receipts]) .toast-undo {
+      font-size: min(var(--t-lead), 5.6vw);
+    }
   }
   .toast-undo {
     flex: none;
