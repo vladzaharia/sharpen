@@ -190,6 +190,15 @@
       inline-size: min(100%, 38px);
     }
   }
+  /* A foldable, open and turned: the games stand beside the record, and the list begins in sight. */
+  @media (min-width: 48em) and (max-width: 68.74em) and (max-height: 48em) {
+    .calendar-results__kept:has(> .calendar-results__margins) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 28px;
+      align-items: center;
+    }
+  }
   /* Beside a pane the page can be as narrow as a phone. */
   @container (min-width: 30rem) {
     .calendar-results__tile {

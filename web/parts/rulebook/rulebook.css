@@ -518,10 +518,21 @@
     }
   }
 
-  @media (min-width: 768px) {
-    .parts-rulebook__find {
-      max-inline-size: 567px;
+  /* A foldable, open and turned: the sweater stands beside the name, and the topics begin in sight. */
+  @media (min-width: 48em) and (max-width: 68.74em) and (max-height: 48em) {
+    .parts-rulebook[data-view="topics"] .stride-season__hero {
+      min-block-size: 0;
     }
+    .parts-rulebook__name {
+      grid-template: auto / minmax(0, 1.3fr) minmax(0, 1fr);
+      align-items: center;
+    }
+    .parts-rulebook__name > svg {
+      block-size: 34dvh;
+      max-inline-size: 100%;
+    }
+  }
+  @media (min-width: 768px) {
     .parts-rulebook__text {
       font-size: 1.5rem;
     }
