@@ -21,7 +21,7 @@ from vision import times
 from vision.media import _FFMPEG, Image, Source, _run, probe
 from vision.record.build import Reads, build
 from vision.record.form import check_head, record_file
-from vision.rinkfind import differ, discover
+from vision.rinkfind import alike, discover
 from vision.rinkmap import Rink, clear_picture, moments
 from vision.rinks import find, maps
 from vision.shape import CANVAS
@@ -41,11 +41,13 @@ _SAME_TURN = 0.004  # Radians, about 5 pixels.
 
 
 def rink_of(
-    source: Source, until: float, plane: bool = False, made: Collection[Rink] = ()
-) -> Rink | None:
+    source: Source, until: float, plane: bool = False, made: Collection[Rink] = (),
+    stop: float | None = None,
+) -> Rink | None:  # fmt: skip
     """The map of the sheet this film shows, from a few frames, or None.
 
-    plane: the film passes the fixed ice plane. made: the maps found in this job.
+    plane: the film passes the fixed ice plane. made: the maps found in this job so far.
+    stop: when a new sheet is given up, so that the record keeps time for itself.
     """
     # Only a 2:1 picture has map points, and they lie on the canvas.
     if source.panorama is None or not source.panorama.projected:
@@ -78,7 +80,9 @@ def rink_of(
         rink = find(picture)
         if rink is None and not plane:
             frames.clear()
-            rink = _new_rink(picture, until, made)
+            own = [m for m in made if m.sheet_id.startswith(_FOUND)]
+            rink = find(picture, own) if own else None
+            rink = rink or _new_rink(picture, until if stop is None else stop, made)
     except Exception:  # noqa: BLE001, S110 - a film without a rink still gets its review
         pass
     # The fixed ice plane passes only for the camera r1 was surveyed
@@ -90,9 +94,8 @@ def rink_of(
     return rink
 
 
-def _new_rink(picture: Image, until: float, made: Collection[Rink]) -> Rink | None:
-    """A sheet met for the first time, mapped from its paint. Half the time left is the record's."""
-    stop = (monotonic() + until) / 2
+def _new_rink(picture: Image, stop: float, made: Collection[Rink]) -> Rink | None:
+    """A sheet met for the first time, mapped from its paint."""
 
     def check() -> None:
         if monotonic() > stop:
@@ -103,7 +106,7 @@ def _new_rink(picture: Image, until: float, made: Collection[Rink]) -> Rink | No
         return None
     # The same camera in another part of the film keeps its first map.
     for other in made:
-        if not differ(rink, other):
+        if alike(rink, other):
             return other
     name = hashlib.sha256(rink.write().encode()).hexdigest()[:12]
     return replace(rink, sheet_id=_FOUND + name)
@@ -114,6 +117,8 @@ def find_rinks(
 ) -> dict[int, Rink]:
     """The rink of each camera that has one, by its source."""
     found: dict[int, Rink] = {}
+    # All searches for new sheets together: half the time there is. The rest is the record's.
+    stop = (monotonic() + until) / 2
     for i in sorted(wanted):
         left = until - monotonic()
         if left <= 0:
@@ -126,13 +131,19 @@ def find_rinks(
                 ordered=i >= len(job["feeds"]),
                 timeout=min(20, ceil(left)),
             )
-            made = [r for r in found.values() if r.sheet_id.startswith(_FOUND)]
-            rink = rink_of(source, until, i in planes, made)
+            rink = rink_of(source, until, i in planes, tuple(found.values()), stop)
         except Exception:  # noqa: BLE001, S112 - the search never ends a review
             continue
         if rink is not None:
             found[i] = rink
-    return found
+    # A camera the search met first and a known map told later is one camera, by its known map.
+    known = [r for r in found.values() if not r.sheet_id.startswith(_FOUND)]
+    return {
+        i: next((k for k in known if alike(rink, k)), rink)
+        if rink.sheet_id.startswith(_FOUND)
+        else rink
+        for i, rink in found.items()
+    }
 
 
 def _same(a: Rink, b: Rink) -> bool:

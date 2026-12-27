@@ -18,7 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .media import Image
-from .rinkmap import METRIC, SPOTS, Camera, Mark, Rink, Sheet, _fit, _snap, survey
+from .rinkmap import LIMITS, METRIC, SPOTS, Camera, Mark, Rink, Sheet, _fit, _misses, _snap, survey
 
 Floats = NDArray[np.floating]
 
@@ -234,12 +234,20 @@ def _starts(rng: np.random.Generator, count: int, size: tuple[int, int]) -> Floa
     return p
 
 
-def _score(p: Floats, points: _Points, layers: Floats, size: tuple[int, int]) -> Floats:
+def _go_on() -> None:
+    """Nothing stops a search that has no limit."""
+
+
+def _score(
+    p: Floats, points: _Points, layers: Floats, size: tuple[int, int],
+    check: Callable[[], None] = _go_on,
+) -> Floats:  # fmt: skip
     """The mean over the painted things of how much of each lies on its paint."""
     out = np.zeros(len(p))
     for i, (low, high) in _BOUNDS.items():
         out -= (p[:, i] < low) | (p[:, i] > high)
     for top in range(0, len(p), 4000):
+        check()
         part = slice(top, top + 4000)
         beyond = (points.color == _OUT).astype(np.float32)
         got = _look(layers, points.color, *_project(p[part], points, size), beyond)
@@ -250,8 +258,9 @@ def _score(p: Floats, points: _Points, layers: Floats, size: tuple[int, int]) ->
 
 
 def _pull(
-    p: Floats, points: _Points, away: Floats, size: tuple[int, int], reaches: Sequence[float]
-) -> Floats:
+    p: Floats, points: _Points, away: Floats, size: tuple[int, int], reaches: Sequence[float],
+    check: Callable[[], None] = _go_on,
+) -> Floats:  # fmt: skip
     """Move each camera until its paint lies on the picture's: least squares, damped."""
     slope_v, slope_u = np.gradient(away[:3], axis=(1, 2))
     some = points.color < _ICE
@@ -271,6 +280,7 @@ def _pull(
         damp = np.full(len(p), 1e-2)
         u, v, d, best = cost(p, reach)
         for _ in range(12):
+            check()
             w = share / (1 + (d / reach) ** 2) / reach
             gu = _look(slope_u, points.color, u, v, 0.0) * w
             gv = _look(slope_v, points.color, u, v, 0.0) * w
@@ -304,8 +314,9 @@ def _away(layers: Sequence[Image], least: int) -> Floats:
 
 
 def cameras(
-    picture: Image, paints: Sequence[Image], seed: int = 0, faint: bool = False
-) -> tuple[Floats, Image]:
+    picture: Image, paints: Sequence[Image], seed: int = 0, faint: bool = False,
+    check: Callable[[], None] = _go_on,
+) -> tuple[Floats, Image]:  # fmt: skip
     """The cameras that explain the paint best, best first, and where the ice is."""
     size = _SMALL, round(picture.shape[0] * _SMALL / picture.shape[1])
     small = cv.resize(picture, size, interpolation=cv.INTER_AREA)
@@ -326,8 +337,8 @@ def cameras(
     rough, fine = _points(Sheet(), 11.0), _points(Sheet(), 3.0)
     for points, near, keep in ((rough, 10.0, 6000), (fine, 7.0, _KEPT)):
         layers = np.concatenate([np.exp(-((away / near) ** 2) / 2), plain])
-        p = p[np.argsort(-_score(p, points, layers, size))[:keep]]
-    p = _pull(p, _points(Sheet(), 2.5), away, size, (25.0, 10.0, 4.0))
+        p = p[np.argsort(-_score(p, points, layers, size, check))[:keep]]
+    p = _pull(p, _points(Sheet(), 2.5), away, size, (25.0, 10.0, 4.0), check)
     layers = np.concatenate([np.exp(-((away / 1.5) ** 2) / 2), plain])
     # Some stop short, a circle on a goal line. The best few are shaken and pulled again.
     for shake in (1.0, 0.5):
@@ -336,7 +347,7 @@ def cameras(
         p[np.arange(len(p)) % 9 > 0] += (rng.normal(0, shake, (len(p), 11)) * _SHAKE)[
             np.arange(len(p)) % 9 > 0
         ]
-        p = _pull(p, _points(Sheet(), 2.5), away, size, (12.0, 5.0, 2.0))
+        p = _pull(p, _points(Sheet(), 2.5), away, size, (12.0, 5.0, 2.0), check)
     return p[np.argsort(-_score(p, fine, layers, size))], room
 
 
@@ -523,7 +534,8 @@ def _marks(
         if off is not None:
             u, v = camera.picture(np.array([x + off]), np.array([float(np.median(y))]))
             found.append(Mark(name, float(u[0]), float(v[0]), True))
-    return found, side
+    wide, high = picture.shape[1], picture.shape[0]
+    return [m for m in found if 0 <= m.u <= wide - 1 and 0 <= m.v <= high - 1], side
 
 
 def _witness(picture: Image, camera: Camera, sheet: Sheet) -> tuple[int, float]:
@@ -561,6 +573,55 @@ class Found:
     circles: int = 0
     circle_ft: float = np.inf
     why: str | None = None
+    book: dict[str, float] | None = None  # Feet each place lies from where the book has it.
+    tall: float = 0.0  # What a stretched picture would leave of its misses.
+    own: dict[str, float | None] | None = None  # What its held-out marks say alone.
+
+
+@dataclass(frozen=True, slots=True)
+class _Painted:
+    """A sheet that holds to no book: every place along and across it is its own."""
+
+    length: float
+    width: float
+    blue: float
+    metric: bool
+    goal: float
+    end_dot: float
+    neutral_dot: float
+    across: float
+    radius: float
+
+
+_PLACES = ("goal", "end_dot", "neutral_dot", "across")
+
+
+def _by_the_book(rink: Rink) -> dict[str, float]:
+    """How far each painted place lies from where the book has it, told by the same marks.
+
+    A camera can bend itself to paint a foot off the book, and marks held out then agree
+    with it. Measured from the blue lines, the paint says so."""
+    s = rink.sheet
+    book = _Painted(
+        s.length, s.width, s.blue, s.metric, *(getattr(s, k) for k in _PLACES), s.radius
+    )
+    near = rink.camera, book
+    _, own = _fit(rink.marks, rink.picture, _PLACES, near)  # type: ignore[arg-type]
+    return {k: abs(getattr(own, k) - getattr(book, k)) for k in _PLACES}
+
+
+def _stretched(rink: Rink) -> float:
+    """What is left of the marks' misses when the picture is taken for a twentieth taller or
+    lower than it was filmed. Little: it is such a picture."""
+
+    def left(height: float) -> float:
+        middle = rink.picture[1] / 2
+        marks = [replace(m, v=(m.v - middle) / height + middle) for m in rink.marks]
+        found = _fit(marks, rink.picture, rink.freed, (rink.camera, rink.sheet))
+        return float(np.sqrt((_misses(*found, marks) ** 2).sum(0).mean()))
+
+    # A tenth of a pixel is nothing to go by.
+    return min(left(0.95), left(1.05)) / max(left(1.0), 0.1)
 
 
 def _propose(
@@ -590,7 +651,14 @@ def _propose(
     if rink is None:
         return Found(None, score, why="too few marks")
     circles, off = _witness(picture, camera, sheet)
-    return Found(rink, score, circles, off, rink.refused)
+    if rink.refused or circles < CIRCLES or off > CIRCLE_FT:
+        return Found(rink, score, circles, off, why=rink.refused)
+    book, tall = _by_the_book(rink), _stretched(rink)
+    # Marks held out think too well of a map: the circles' miss counts on top, and what
+    # sizes that are the sheet's own leave open.
+    more = _OPEN_FT if "blue" in rink.freed else _LEAST_FT
+    said = {k: None if e is None else round(e + off + more[k], 3) for k, e in rink.errors.items()}
+    return Found(replace(rink, errors=said), score, circles, off, None, book, tall, rink.errors)
 
 
 # ---- The answer --------------------------------------------------------------------
@@ -602,7 +670,13 @@ MOST = {"middle": 0.25, "ends": 0.45}
 # A real lens is a little off its own rule: on film the circles of a right map lie 0.18 off.
 CIRCLES, CIRCLE_FT = 3, 0.25
 # Paint of another book, laid a tenth larger, can look like this one. No full sheet is so.
-SIZES = {"length": (183.0, 207.0), "width": (78.0, 104.0)}
+SIZES = {"length": (183.0, 207.0), "width": (78.0, 104.0), "blue": (22.5, 28.5)}
+# The international book leaves only the width free. Else a sheet in feet passes for a large one.
+METRIC_SIZES = {"length": (193.5, 200.0), "width": (80.0, 102.0), "blue": (23.45, 24.45)}
+# From there on the circles alone no longer tell a lens that is off from paint that is off.
+CLOSE_FT, BOOK_FT, TALL = 0.15, 0.6, 0.6
+# What the marks cannot tell of their own error, more where the sheet's sizes are its own.
+_LEAST_FT, _OPEN_FT = {"middle": 0.03, "ends": 0.03}, {"middle": 0.18, "ends": 0.28}
 CLEAR = 1.3  # The next best must be this much worse.
 
 
@@ -621,15 +695,15 @@ def _apart(p: Floats, count: int) -> list[int]:
 
 def proposals(
     picture: Image, sheet_id: str = "new", seed: int = 0, faint: bool = False,
-    check: Callable[[], None] = lambda: None,
+    check: Callable[[], None] = _go_on,
 ) -> list[Found]:  # fmt: skip
     """Every different way to lay a sheet on this picture that was worth measuring.
 
-    check may raise: it is asked between the steps, each a second or two."""
+    check may raise: it is asked many times, at most a second or two apart."""
     if picture.ndim != 3 or min(picture.shape[:2]) < 320:
         raise ValueError("Needs a color picture")
     paints = red, blue, _ = paint(picture, faint)
-    p, room = cameras(picture, paints, seed, faint)
+    p, room = cameras(picture, paints, seed, faint, check)
     check()
     size = _MIDDLE, round(picture.shape[0] * _MIDDLE / picture.shape[1])
     room = cv.resize(room, size, interpolation=cv.INTER_NEAREST)
@@ -644,7 +718,7 @@ def proposals(
         points = _points(book, 1.5)
         some = points.color < _ICE
         paint_only = _Points(points.x[some], points.y[some], points.color[some], points.group[some])
-        q = _pull(best.copy(), points, away, size, (16.0, 7.0, 3.0))
+        q = _pull(best.copy(), points, away, size, (16.0, 7.0, 3.0), check)
         layers = np.exp(-((away / 1.5) ** 2) / 2)
         good = _score(q, paint_only, layers, size)
         for i in _apart(q, len(q)):
@@ -656,7 +730,8 @@ def proposals(
 def _worth(one: Found) -> float:
     """Its errors on marks held out, each against its limit, and the circles' with them."""
     assert one.rink is not None
-    errors = [(one.rink.errors[part] or 0) / most for part, most in MOST.items()]
+    own = one.own or one.rink.errors
+    errors = [(own[part] or 0) / most for part, most in MOST.items()]
     return float(np.mean([*errors, one.circle_ft / CIRCLE_FT]))
 
 
@@ -668,17 +743,32 @@ def differ(one: Rink | None, other: Rink | None) -> bool:
     return not float(np.hypot(a - x, b - y).max()) < 0.5
 
 
+def alike(one: Rink, other: Rink) -> bool:
+    """Whether two maps are of one camera: each is a little off, and so they are from each other."""
+    x, y = (a.ravel() for a in np.meshgrid(np.arange(-85.0, 86, 17), np.arange(-20.0, 41, 12)))
+    a, b = other.camera.feet(*one.camera.picture(x, y))
+    off = np.nan_to_num(np.hypot(a - x, b - y), nan=np.inf)
+    return bool(np.median(off) <= 0.4 and off.max() <= 1.2)
+
+
 def choose(found: Sequence[Found]) -> tuple[Rink | None, str | None]:
     """The one map that holds, or none and why."""
     held = []
     for one in found:
         if one.rink is None or not one.rink.go:
             continue
-        errors = one.rink.errors
+        errors = one.own or one.rink.errors
         if any((errors[part] or np.inf) > most for part, most in MOST.items()):
             continue
         sheet = one.rink.sheet
-        if any(not low <= getattr(sheet, k) <= high for k, (low, high) in SIZES.items()):
+        sizes = METRIC_SIZES if sheet.metric else SIZES
+        if any(not low <= getattr(sheet, k) <= high for k, (low, high) in sizes.items()):
+            continue
+        # The goal lines and end dots hang together with the lens, the others are sure.
+        ask = _PLACES if one.circle_ft > CLOSE_FT else ("neutral_dot", "across")
+        if one.book is None or any(one.book[k] > BOOK_FT for k in ask) or one.tall < TALL:
+            continue
+        if any((one.rink.errors[part] or np.inf) > most for part, most in LIMITS.items()):
             continue
         if one.circles >= CIRCLES and one.circle_ft <= CIRCLE_FT:
             held.append(one)
@@ -693,7 +783,7 @@ def choose(found: Sequence[Found]) -> tuple[Rink | None, str | None]:
 
 
 def discover(
-    picture: Image, sheet_id: str, check: Callable[[], None] = lambda: None
+    picture: Image, sheet_id: str, check: Callable[[], None] = _go_on
 ) -> tuple[Rink | None, str | None]:
     """The map of a sheet met for the first time, or none and why."""
     found = proposals(picture, sheet_id, check=check)

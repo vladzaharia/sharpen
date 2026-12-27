@@ -129,11 +129,17 @@ def _pick(rng: np.random.Generator, *colors: tuple[int, int, int]) -> Floats:
 
 
 def draw(
-    seed: int, trap: str | None = None, kind: str | None = None, *, snow: bool = False
+    seed: int,
+    trap: str | None = None,
+    kind: str | None = None,
+    *,
+    snow: bool = False,
+    off: dict[str, float] | None = None,
 ) -> Drawn:
     """One sheet. trap: a picture that must give no map ("odd", "half", "bare", "worn").
 
     "harsh" is no trap: a third of the paint, three times the lens's fault.
+    off: feet by which one of the sheet's places is painted off its book.
     snow: what real film showed. A twentieth to a sixth of the paint is left, the hall is
     nearly as bright and as gray as the ice, and glass stands in front of its near part.
     """
@@ -142,6 +148,7 @@ def draw(
     drawn = ("standard", "standard", "between", "between", "metric")[rng.integers(5)]
     kind = kind or drawn
     sheet = _layout(rng, trap if trap == "odd" else kind)
+    sheet = replace(sheet, **{k: getattr(sheet, k) + feet for k, feet in (off or {}).items()})
     camera = _camera(rng, sheet)
     wide, high = SIZE
     if trap == "half":  # Turned so far that one end is out of the picture.
