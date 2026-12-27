@@ -87,16 +87,15 @@ function Shared({
       <ul className="hone-scrim__shared">
         {shown.map(({ number, time, percent }) => (
           <li key={number}>
-            <button
-              type="button"
-              disabled={busy || !known.has(number)}
-              aria-label={`#${number}${number === session.myNumber ? ", you" : ""}, ${time}`}
-              onClick={() => choose(number)}
+            <Mate
+              label={`#${number}${number === session.myNumber ? ", you" : ""}, ${time}`}
+              busy={busy}
+              go={known.has(number) ? () => choose(number) : undefined}
             >
               <Sweater number={String(number)} colors={colors} />
               <i style={{ "--share": percent / most } as CSSProperties} />
               <span>{time}</span>
-            </button>
+            </Mate>
           </li>
         ))}
       </ul>
@@ -106,6 +105,29 @@ function Shared({
         </Button>
       )}
     </section>
+  );
+}
+
+/** Leads to a jersey's own page. One that has none is only told. */
+function Mate({
+  label,
+  busy,
+  go,
+  children,
+}: {
+  label: string;
+  busy: boolean;
+  go?: () => void;
+  children: ReactNode;
+}) {
+  return go ? (
+    <button type="button" disabled={busy} aria-label={label} onClick={go}>
+      {children}
+    </button>
+  ) : (
+    <div role="img" aria-label={label}>
+      {children}
+    </div>
   );
 }
 
