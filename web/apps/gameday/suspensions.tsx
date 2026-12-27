@@ -47,6 +47,7 @@ import type { rulesView } from "../../../src/team/rules/api";
 import { Crest, clubCrest } from "../../brand";
 import { get } from "../../client";
 import { useRinkDay } from "../../session-clock";
+import { Failed } from "../../shell/failed";
 import { useFrame } from "../../shell/frame";
 import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -59,7 +60,6 @@ import { timeParts } from "../player/next/words";
 import {
   disciplineQuery,
   type Home,
-  readFailure,
   retryRead,
   type TeamDiscipline,
   todayKey,
@@ -203,7 +203,6 @@ export function Suspensions({ team, guild }: ViewProps) {
 
   const failed = read.error || (!read.data && read.isPaused);
   if (failed) {
-    const error = readFailure(read.error, online, "Couldn’t load suspensions");
     const status = (read.error as { status?: number } | null)?.status;
     if (status === 401 || status === 403)
       return (
@@ -213,41 +212,14 @@ export function Suspensions({ team, guild }: ViewProps) {
           retry={() => void read.refetch()}
         />
       );
-    return page(
-      <>
-        <div className="rally-suspensions__zero" aria-hidden>
-          <Clock time={null} />
-        </div>
-        <div
-          {...snow}
-          className="rally-suspensions__boards rally-suspensions__boards--none"
-          role="alert"
-        >
-          <i
-            className="rally-suspensions__kick"
-            data-paint="warning"
-            aria-hidden
-          />
-          <Poster
-            as="h2"
-            lines={
-              /load suspensions/.test(error.message)
-                ? ["Couldn’t load", "suspensions"]
-                : [error.message.replace(/\.$/, "")]
-            }
-            cap={0.2}
-          />
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            className="rally-suspensions__main"
-            onClick={() => void read.refetch()}
-          >
-            Try again
-          </Button>
-        </div>
-      </>,
+    return (
+      <Failed
+        scene="broke"
+        what="suspensions"
+        error={read.error}
+        online={online}
+        retry={() => void read.refetch()}
+      />
     );
   }
   if (!read.data) return <Pending page />;
