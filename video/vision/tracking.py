@@ -256,7 +256,9 @@ def scan(
 
     with (
         ExitStack() as stack,
-        crew.Crew(looks, (w, h), colors, helpers, detector, reading) as measured,
+        crew.Crew(
+            looks, (w, h), colors, helpers, detector, reading, pace.up if pace else None
+        ) as measured,
         Ahead(iter(measured), detector) as frames,
     ):
         for pts, native in frames:

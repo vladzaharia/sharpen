@@ -4,19 +4,23 @@ from __future__ import annotations
 
 import multiprocessing
 import os
+import signal
 import subprocess
 import sys
 import tempfile
 import unittest
 from collections.abc import Iterator
+from concurrent.futures import Future
 from contextlib import closing
 from functools import cache
+from multiprocessing import heap, util
+from multiprocessing.connection import Connection
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
 from test_finders import CUT, PICTURES, Session, film
-from vision import crew, detection, index, numbers, tracking
+from vision import crew, detection, index, numbers, times, tracking
 from vision.detection import Detector
 from vision.media import Image, Room, Source, VisionError, decode, probe
 
@@ -66,6 +70,35 @@ def begin(*args: object) -> None:
 def begin_and_get_lost(*args: object) -> None:
     begin(*args)
     detection._whole_rink = finder({LOST: EOFError()})
+
+
+def stops_at(number: signal.Signals) -> object:
+    """In the middle of its third look's answer, which is more than a pipe holds."""
+    send, sent = Connection._send, []
+
+    def part(self: Connection, buf: bytes, write: object = os.write) -> None:
+        if len(buf) > 1 << 16:
+            sent.append(buf)
+            if len(sent) == 3:
+                os.write(self.fileno(), bytes(buf[:4000]))
+                os.kill(os.getpid(), number)
+        send(self, buf)
+
+    return patch.object(Connection, "_send", part)
+
+
+def begin_and_die_answering(*args: object) -> None:
+    begin(*args)
+    stops_at(signal.SIGKILL).start()
+
+
+def begin_and_freeze_answering(*args: object) -> None:
+    begin(*args)
+    stops_at(signal.SIGSTOP).start()
+
+
+def begin_and_fail(*_: object) -> None:
+    raise MemoryError("MARKER_rink7")
 
 
 def begin_without(*args: object) -> None:
@@ -171,6 +204,49 @@ class CrewTests(unittest.TestCase):
         self.assertIn(self.told.index(False), range(LOST - 2, LOST + 1))
         self.assertFalse(any(self.told[LOST:]))
 
+    def test_a_helper_lost_or_frozen_in_the_middle_of_an_answer_holds_nobody_up(self) -> None:
+        # Its picture, and all that were read already, are measured again by the search.
+        one = self.search(1)
+        for begin_bad, limit in ((begin_and_die_answering, 60.0), (begin_and_freeze_answering, 5)):
+            with self.subTest(begin=begin_bad.__name__), patch.object(crew, "_LIMIT", limit):
+                self.assertEqual(self.search(2, begin_bad), one)
+                self.assertEqual(len(self.told), PICTURES)
+                self.assertIn(True, self.told)
+                self.assertFalse(any(self.told[self.told.index(False) :]))
+
+    def test_nobody_waits_for_a_helper_once_the_time_is_up(self) -> None:
+        up = Mock(return_value=True)
+        asked: Future[object] = Future()
+        with (
+            patch.object(crew, "_ASK", 0),
+            crew.Crew(lambda _: iter(()), (2, 2), None, 2, self.detector, None, up) as one,
+        ):
+            self.assertIsNone(one._told(asked))
+            self.assertTrue(one._lost)
+        up.assert_called_once_with()
+
+    def test_without_room_or_processes_the_search_goes_on_alone(self) -> None:
+        one = self.search(1)
+        spawn = util.spawnv_passfds
+
+        def refused(path: str, args: list[str], fds: list[int]) -> int:
+            if any("spawn_main" in str(arg) for arg in args):
+                raise BlockingIOError
+            return spawn(path, args, fds)
+
+        for where, what, fails in (
+            (util, "spawnv_passfds", refused),
+            (heap, "Arena", Mock(side_effect=OSError)),
+        ):
+            with self.subTest(what=what), patch.object(where, what, fails):
+                times.forget()
+                self.assertEqual(self.search(2), one)
+                self.assertEqual(self.told, [False] * PICTURES)
+                self.assertIn('"helpers":0', times._job.line())
+        times.forget()
+        self.search(2)
+        self.assertIn('"helpers":2', times._job.line())
+
     def test_without_a_finder_of_the_whole_rink_nobody_helps(self) -> None:
         one = self.search(1)
         self.assertEqual(self.search(2, begin_without), one)
@@ -260,6 +336,20 @@ class ShelfTests(unittest.TestCase):
         self.assertIsNone(shelf.room((4, 6, 3)))
         del part
         self.assertIsNotNone(shelf.room((4, 6, 3)))
+
+    def test_with_less_shared_memory_fewer_help(self) -> None:
+        picture = np.zeros((4, 6, 3), np.uint8)
+        for helpers in (8, 4, 2, 1, -8):
+            places = helpers + crew._SPARE + crew._HELD
+            free = Mock(f_frsize=1, f_bavail=(1 << 20) + places * picture.size)
+            with (
+                self.subTest(helpers=helpers),
+                patch.object(sys, "platform", "linux"),
+                patch.object(os, "statvfs", return_value=free),
+                crew.Crew(lambda _: iter([(0, picture)]), (6, 4), None, 8, Mock(), None) as one,
+            ):
+                one._next()
+                self.assertEqual((one._count, one._lost), (helpers, helpers < 2))
 
 
 class SizeTests(unittest.TestCase):

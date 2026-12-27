@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import math
 import multiprocessing
 import os
+import sys
 import threading
 import time
 import weakref
 from collections import deque
 from collections.abc import Callable, Iterator
-from concurrent.futures import BrokenExecutor, Future, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from copy import copy
 from dataclasses import dataclass
 from functools import partial
+from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any, Self
 
@@ -23,7 +26,7 @@ import numpy as np
 from numpy.typing import NDArray
 from processor import weights
 
-from . import contacts, garment, numbers, panorama
+from . import contacts, garment, numbers, panorama, times
 from .confine import private
 from .contacts import Contact
 from .detection import FINDERS, Box, Detector, Found, Player, Point, dark_points
@@ -41,6 +44,11 @@ _SPARE = 3
 # Pictures beside those: the one that is followed, the one whose turn is next, the one
 # before that the measured rink is compared with, and two while a slower rate is chosen.
 _HELD = 5
+# Seconds that one answer may take, the start of the helpers with it. Every so many of
+# them the search's own time is asked.
+_LIMIT, _ASK = 60.0, 5.0
+# Where shared memory is kept on Linux. A shelf it has no room for would be a file on disk.
+_SHARED = Path("/dev/shm")
 
 
 @dataclass(slots=True)
@@ -99,12 +107,11 @@ class _Shelf:
     def room(self, shape: tuple[int, ...]) -> Image | None:
         """For the next picture. None: there is no place for it."""
         size = math.prod(shape)
+        if self.memory is None and not self._closed:
+            self._build(size)
+            self.shape = shape
         if self._closed:
             return None
-        if self.memory is None:
-            context = multiprocessing.get_context("spawn")
-            self.memory, self.shape = context.RawArray("B", self.places * size), shape
-            self._free.extend(range(self.places))
         if shape != self.shape or not self._free:
             return None
         at = self._free.popleft()
@@ -112,6 +119,21 @@ class _Shelf:
         # Every part of the picture that anybody holds keeps this array.
         weakref.finalize(place, self._free.append, at)
         return place.reshape(shape)
+
+    def _build(self, size: int) -> None:
+        """As many places as there is room for."""
+        try:
+            if sys.platform == "linux":
+                shared = os.statvfs(_SHARED)
+                free = shared.f_bavail * shared.f_frsize - (1 << 20)
+                self.places = min(self.places, free // size)
+            if self.places > 0:
+                memory = multiprocessing.get_context("spawn").RawArray("B", self.places * size)
+                self.memory = memory
+                self._free.extend(range(self.places))
+        except OSError:
+            pass
+        self._closed = self.memory is None
 
     def keep(self, image: Image) -> tuple[Image, int] | None:
         """The picture in its place, and which that is. It is copied only if it has none."""
@@ -222,12 +244,73 @@ def _read(cuts: list[Image]) -> tuple[NDArray[np.float32] | None, float]:
     return _helper.reader.read(cuts), time.monotonic() - began
 
 
+def _help(
+    asks: Connection, answers: Connection, begin: Callable[..., None], args: tuple[Any, ...]
+) -> None:
+    """One helper's life. Whatever goes wrong ends it, and that closes its pipes."""
+    # The container's log is kept, and an exception's words can name a file or an address.
+    sys.excepthook = threading.excepthook = sys.unraisablehook = lambda *_: None
+    logging.disable(logging.CRITICAL)
+    try:
+        begin(*args)
+        while True:
+            work, asked = asks.recv()
+            answers.send(work(*asked))
+    except BaseException:  # noqa: BLE001 - its traceback would be printed
+        os._exit(1)
+
+
+class _Pool:
+    """The helpers, each at the end of two pipes that nobody else holds. So whoever waits
+    for one that is gone gets an error, also in the middle of an answer.
+    """
+
+    def __init__(self, count: int, *args: Any) -> None:
+        context = multiprocessing.get_context("spawn")
+        self._threads = ThreadPoolExecutor(count, "helper")  # Each waits for one helper.
+        self._pipes: deque[tuple[Connection, Connection]] = deque()
+        self._helpers: list[Any] = []
+        try:
+            for _ in range(count):
+                asks, ask = context.Pipe(duplex=False)
+                answers, answer = context.Pipe(duplex=False)
+                with asks, answer:
+                    ends = asks, answer, _begin, args
+                    helper = context.Process(target=_help, args=ends, daemon=True)
+                    helper.start()
+                self._pipes.append((ask, answers))
+                self._helpers.append(helper)
+        except OSError:
+            self.stop()
+            raise
+
+    def submit(self, work: Callable[..., Any], *args: Any) -> Future[Any]:
+        """For whichever helper is free next."""
+        return self._threads.submit(self._ask, work, args)
+
+    def _ask(self, work: Callable[..., Any], args: tuple[Any, ...]) -> Any:
+        ask, answers = self._pipes.popleft()  # A lost helper's are not put back.
+        ask.send((work, args))
+        told = answers.recv()
+        self._pipes.append((ask, answers))
+        return told
+
+    def stop(self) -> None:
+        """No helper is left when this returns, also none that hangs."""
+        for helper in self._helpers:
+            helper.kill()
+        self._threads.shutdown(wait=False, cancel_futures=True)
+        for helper in self._helpers:
+            helper.join(_ASK)
+
+
 class Crew:
     """A film's pictures in their order. `told` is what a helper measured in the last one.
 
     None: whoever follows the film measures the picture. It stays None once a helper was
-    lost or has no finder of the whole rink. An error in reading a picture comes out only
-    at that picture's turn. A finder on a chip or a card looks from here, for all helpers.
+    lost, took too long or has no finder of the whole rink. An error in reading a picture
+    comes out only at that picture's turn. A finder on a chip or a card looks from here, for
+    all helpers.
     """
 
     def __init__(
@@ -238,12 +321,14 @@ class Crew:
         count: int,
         detector: Detector,
         reader: Numbers | None,
+        up: Callable[[], bool] | None = None,
     ) -> None:
         self.told: Look | None = None
         self._small, self._colors, self._count = small, colors, count
         self._reader, self._detector = reader, copy(detector)
+        self._up = up  # Whether the search's time is up.
         self._late: Exception | None = None
-        self._pool: ProcessPoolExecutor | None = None
+        self._pool: _Pool | None = None
         self._finder: ThreadPoolExecutor | None = None
         self._lost = count < 2
         self._shelf = _Shelf(count + _SPARE + _HELD)
@@ -282,7 +367,7 @@ class Crew:
         """The next looks that are measured already."""
         looks = []
         for (pts, _), (asked, _) in zip(self._waiting, self._asked, strict=False):
-            if not _done(asked) or (look := _result(asked)) is None:
+            if not _done(asked, 0) or (look := _result(asked)) is None:
                 break
             looks.append((pts, look))
         return looks
@@ -301,8 +386,9 @@ class Crew:
         pts, image = one
         if not self._lost:
             kept = self._shelf.keep(image)
-            if kept is None:
-                self.stop()
+            self._count = self._shelf.places - _SPARE - _HELD
+            if kept is None or self._count < 2:
+                self._lose()
             else:
                 image = kept[0]
                 if self._last:
@@ -311,15 +397,10 @@ class Crew:
         self._waiting.append((pts, image))
         return True
 
-    def _open(self) -> ProcessPoolExecutor:
-        context, reads = multiprocessing.get_context("spawn"), self._reader is not None
-        shelf = self._shelf
-        self._pool = ProcessPoolExecutor(
-            self._count,
-            context,
-            _begin,
-            (shelf.memory, shelf.shape, self._small, self._colors, reads),
-        )
+    def _open(self) -> _Pool:
+        shelf, reads = self._shelf, self._reader is not None
+        self._pool = _Pool(self._count, shelf.memory, shelf.shape, self._small, self._colors, reads)
+        times.low("helpers", self._count)
         if self._reader:
             self._reader.helper, self._reader.beside = self._hand, self._count
         if self._detector.apart():
@@ -329,7 +410,11 @@ class Crew:
     def _ask(self, after: tuple[Image, int] | None) -> None:
         if self._lost:
             return
-        pool = self._pool or self._open()
+        try:
+            pool = self._pool or self._open()
+        except OSError:
+            self._lose()
+            return
         (image, now), before = self._last[-1], self._last[0] if len(self._last) > 1 else None
         beside = before and before[1], after and after[1]
 
@@ -337,78 +422,80 @@ class Crew:
             seen = self._detector.rink(image)
             return None if seen is None else pool.submit(_look, now, *beside, seen)
 
-        try:
-            asked: Future[Any] = (
-                self._finder.submit(found)
-                if self._finder
-                else pool.submit(_look, now, *beside, None)
-            )
-        except BrokenExecutor:
-            self.stop()
-        else:
-            self._asked.append((asked, [one and one[0] for one in (before, (image, now), after)]))
+        asked: Future[Any] = (
+            self._finder.submit(found) if self._finder else pool.submit(_look, now, *beside, None)
+        )
+        self._asked.append((asked, [one and one[0] for one in (before, (image, now), after)]))
 
     def _answer(self) -> Look | None:
         if self._lost:
             return None
-        told = _result(self._asked.popleft()[0])
+        told = self._told(self._asked.popleft()[0])
         if told is None:
-            self.stop()
             return None
         for name, sha in told.ran.items():
             weights.opened(name, sha)
+        return told
+
+    def _told(self, asked: Future[Any]) -> Any:
+        """What a helper says. None: it is lost, or takes too long, and nobody helps on."""
+        until = time.monotonic() + _LIMIT
+        while not (done := _done(asked, _ASK)) and time.monotonic() < until:
+            if self._up and self._up():
+                break
+        told = _result(asked) if done else None
+        if told is None:
+            self._lose()
         return told
 
     def _hand(self, crops: list[Crop]) -> None:
         """Eight sweaters at most, for whichever helper is free next."""
         if self._pool is None or self._reader is None:
             return
-        try:
-            asked = self._pool.submit(_read, [crop.cut for crop in crops])
-        except BrokenExecutor:
-            return
+        asked = self._pool.submit(_read, [crop.cut for crop in crops])
         for i, crop in enumerate(crops):
-            crop.said = partial(_said, self._reader, asked, i, len(crops))
+            crop.said = partial(self._said, asked, i, len(crops))
+
+    def _said(self, asked: Future[Any], at: int, count: int) -> NDArray[np.float32] | None:
+        rows, seconds = self._told(asked) or (None, 0.0)
+        if rows is None or self._reader is None:
+            return None
+        self._reader.took(seconds / count)
+        return np.asarray(rows[at], np.float32)
+
+    def _lose(self) -> None:
+        """Whoever follows the film goes on alone, with the picture whose turn it is."""
+        if not self._lost:
+            times.low("helpers", 0)
+            self.stop()
 
     def stop(self) -> None:
-        """No helper is left when this returns: each ends the look it is at."""
+        """No helper is left when this returns."""
         self._lost = True
         if self._reader:
             self._reader.helper, self._reader.beside, self._reader.told = None, FINDERS, {}
-        for pool in (self._finder, self._pool):
-            if pool:
-                pool.shutdown(cancel_futures=True)
+        if self._pool:
+            self._pool.stop()
+        if self._finder:
+            self._finder.shutdown(cancel_futures=True)
         self._finder = self._pool = None
         self._asked.clear()
         self._last.clear()
         self._shelf.close()
 
 
-def _done(asked: Future[Any]) -> bool:
-    """With a finder apart, what it returns is the helper's look."""
-    if not asked.done():
+def _done(asked: Future[Any], seconds: float) -> bool:
+    """After so long at most. With a finder apart, what it returns is the helper's look."""
+    if not wait([asked], seconds).done:
         return False
-    return (
-        asked.exception() is not None
-        or not isinstance(asked.result(), Future)
-        or (asked.result().done())
-    )
+    if asked.cancelled() or asked.exception() or not isinstance(one := asked.result(), Future):
+        return True
+    return bool(wait([one], seconds).done)
 
 
-def _result(asked: Future[Any]) -> Look | None:
+def _result(asked: Future[Any]) -> Any:
     try:
         one = asked.result()
         return one.result() if isinstance(one, Future) else one
     except Exception:  # noqa: BLE001 - whatever a helper met, the follower looks itself
         return None
-
-
-def _said(reader: Numbers, asked: Future[Any], at: int, count: int) -> NDArray[np.float32] | None:
-    try:
-        rows, seconds = asked.result()
-    except Exception:  # noqa: BLE001 - as above
-        return None
-    if rows is None:
-        return None
-    reader.took(seconds / count)
-    return np.asarray(rows[at], np.float32)
