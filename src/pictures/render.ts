@@ -16,7 +16,7 @@ import { season } from "./faces/season";
 import { pair, rack, ring, swap, tallied } from "./faces/sharpening";
 import { crest, sweaterBack } from "./faces/sweater";
 import { doneWorkout, drill, exerciseSet, play } from "./faces/training";
-import { day, week } from "./faces/week";
+import { week } from "./faces/week";
 import { yours } from "./faces/yours";
 import { type Frame, gif, TEAR_FRAMES } from "./gif";
 import type { PictureClub, PictureSpec } from "./spec";
@@ -138,8 +138,6 @@ function drawn(
   switch (spec.face) {
     case "week":
       return week({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
-    case "day":
-      return day({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
     case "rack":
       return rack(spec.data, spec.alt);
     case "pair":

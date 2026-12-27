@@ -64,18 +64,27 @@ const total = () => followed.length * SESSION_KINDS.length;
 const packOrder = () => followed.map((id) => Number(id.slice(1)));
 
 const followedRinks = () => SCALE.rinks.filter((r) => followed.includes(r.id));
-const sessionsOf = (spots: Record<string, number> = {}): Session[] =>
+/** Three days with one time each: few enough for a post without a picture. */
+const TIMES = [1, 2, 3].map((day) => ({ day, clock: "19:00:00" }));
+/** Enough times ahead for the week's own picture. */
+const FULL = [3, 4, 5, 6].flatMap((day) =>
+  ["18:00:00", "20:00:00"].map((clock) => ({ day, clock })),
+);
+const sessionsOf = (
+  spots: Record<string, number> = {},
+  times = TIMES,
+): Session[] =>
   followedRinks().flatMap((rink) =>
     SESSION_KINDS.flatMap((kind) =>
-      [1, 2, 3].map((day) => {
+      times.map(({ day, clock }) => {
         const startsAt = zonedEpoch(
           addDays(WEEK, day),
-          "19:00:00",
+          clock,
           SCALE.timeZone,
         ) as number;
         return {
           rinkId: rink.id,
-          ref: `${rink.id}-${kind}-${day}`,
+          ref: `${rink.id}-${kind}-${day}-${clock.slice(0, 2)}`,
           kind,
           startsAt,
           endsAt: startsAt + 90 * 60,
@@ -88,11 +97,15 @@ const sessionsOf = (spots: Record<string, number> = {}): Session[] =>
       }),
     ),
   );
-const snapshotOf = (version: string, spots?: Record<string, number>) =>
+const snapshotOf = (
+  version: string,
+  spots?: Record<string, number>,
+  times = TIMES,
+) =>
   ({
     from: WEEK,
     version,
-    sessions: sessionsOf(spots),
+    sessions: sessionsOf(spots, times),
     rinks: followedRinks().flatMap((rink) =>
       SESSION_KINDS.map((kind) => ({
         id: rink.id,
@@ -452,6 +465,7 @@ describe("a server following many rinks", () => {
 
   it("draws at most eight pictures a pass", async () => {
     await follow(firstRinks(MANY));
+    feed.snapshot = snapshotOf("v1", undefined, FULL);
     discord.limit = false;
     await start();
     await settle();
