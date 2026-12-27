@@ -769,7 +769,12 @@ struct LiveHead: View {
             Image(.mark).renderingMode(.original).resizable().scaledToFit()
                 .frame(width: 34, height: 34).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                Text(moment.redacted(redaction).heading).font(.caption.weight(.semibold)).opacity(0.85)
+                // The Island asks for the least width first, which would shrink words that have room.
+                ViewThatFits(in: .horizontal) {
+                    Text(moment.redacted(redaction).heading).fixedSize()
+                    Text(moment.redacted(redaction).heading)
+                }
+                .font(.caption.weight(.semibold)).opacity(0.85)
                 LiveWord(moment: moment.redacted(redaction), size: Self.size)
                     .foregroundStyle(moment.paint == .warning ? moment.paint.color : FaceStyle.words)
                     .padding(.bottom, Self.size * LiveWord.feet)
