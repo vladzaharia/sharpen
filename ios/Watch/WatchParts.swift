@@ -130,7 +130,7 @@ struct ClimbingField: View {
                         WristField(face: leaving)
                             // As tall as the place, so a taller field beneath comes with the sweep and not before it.
                             .background(alignment: .topLeading) {
-                                Color.black.frame(width: room.size.width, height: room.size.height)
+                                Color.black.frame(width: room.size.width + 6 * Wrist.unit, height: room.size.height)
                                     .offset(x: -6 * Wrist.unit)
                             }
                             .offset(x: room.size.width * motion.away,
@@ -313,6 +313,20 @@ struct WristRow<Label: View>: View {
     }
 }
 
+/// A name beside its number in a row. A long word gets smaller before it would break.
+struct WristRowName: View {
+    let name: String
+    private static let room = 98 * Wrist.unit
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let size = Wrist.text(15, type)
+        let widest = name.split(separator: " ")
+            .map { Wrist.width(String($0), size, .semibold, tracking: -0.3) }.max() ?? 0
+        Text(name).font(.system(size: size * min(1, Self.room / max(1, widest)), weight: .semibold))
+    }
+}
+
 /// One short line that climbs along the field above it.
 struct CueLine: View {
     let text: String
@@ -328,7 +342,7 @@ struct CueLine: View {
             .wrist(Self.size, .bold)
             .foregroundStyle(FaceStyle.words)
             .lineLimit(2)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8 * Wrist.unit)
             .sloped()

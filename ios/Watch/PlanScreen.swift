@@ -55,7 +55,7 @@ struct PlanScreen: View {
                         Lettering("\(n + 1)", size: 21 * Wrist.unit, width: 66)
                             .foregroundStyle(plan.kind == .hockey ? Color.team : FacePaint.workout.color)
                             .frame(width: WristRowSign.width)
-                        Text(plan.cards[n].title)
+                        WristRowName(name: plan.cards[n].title)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityValue(opened == n ? "Expanded" : "Collapsed")
