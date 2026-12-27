@@ -2022,14 +2022,17 @@ describe("the Kraken Hockey League's jobs", () => {
       "reads a sheet first whole at %i h once more at 12 hours",
       (whole) =>
         inServer((core, sql) => {
-          const game = ended(sql, 1);
+          const short = ended(sql, 1);
+          // As long as a real id, which SQLite's pattern limit once refused.
+          const game = { ...short, id: crypto.randomUUID() };
           sql.exec(
-            "UPDATE games SET status = 'final', goals_for = 1, goals_against = 0, result_source = 'league' WHERE id = ?",
+            "UPDATE games SET id = ?, status = 'final', goals_for = 1, goals_against = 0, result_source = 'league' WHERE id = ?",
             game.id,
+            short.id,
           );
           for (let hours = 1; hours <= whole; hours++)
             plan(core, game.ends + hours * HOUR);
-          stage(core, refOf(game), ["summary", "scoresheet", "team-stats"]);
+          stage(core, refOf(short), ["summary", "scoresheet", "team-stats"]);
           for (const hours of [whole + 1, 3])
             plan(core, game.ends + hours * HOUR);
           expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([]);

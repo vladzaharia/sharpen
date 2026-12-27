@@ -138,9 +138,11 @@ function missingParts(
 const onlyEarly = (sql: Planner["sql"], gameId: string) =>
   sql
     .exec<{ early: number | null; later: number | null }>(
-      "SELECT max(id GLOB ?) early,max(id GLOB ?) later FROM league_jobs WHERE kind='game-sheet'",
-      `game-sheet:${gameId}:h[12]:*`,
-      `game-sheet:${gameId}:h3:*`,
+      // Not GLOB: the pattern limit is 50 bytes and a league game id is longer.
+      "SELECT max(instr(id, ?) = 1 OR instr(id, ?) = 1) early,max(instr(id, ?) = 1) later FROM league_jobs WHERE kind='game-sheet'",
+      `game-sheet:${gameId}:h1:`,
+      `game-sheet:${gameId}:h2:`,
+      `game-sheet:${gameId}:h3:`,
     )
     .toArray()
     .some((read) => read.early === 1 && !read.later);
