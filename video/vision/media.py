@@ -606,7 +606,11 @@ def _frames(
     clock = _Clock(src)
     pending = clock.pending
     emitted = 0
-    pixels = bytearray()
+    # Each picture is read straight into its own memory: its place for the helpers
+    # where it needs no conversion. A 4:2:0 one is converted, so its memory serves again.
+    full: deque[Image] = deque()
+    spare: list[Image] = []
+    part, filled = None, 0
     last_ms = src.at(src.origin) - 1
     deadline = time.monotonic() + 60 + 2 * src.duration_ms / 1000
     with selectors.DefaultSelector() as selector:
@@ -621,35 +625,49 @@ def _frames(
             if not ready or time.monotonic() > deadline:
                 raise VisionError("time_limit", src.index)
             for key, _ in ready:
-                chunk = os.read(key.fd, 65536)
-                if not chunk:
-                    selector.unregister(key.fd)
-                    continue
                 if key.fileobj is proc.stdout:
-                    pixels.extend(chunk)
-                elif ends and key.fd == end_fd:
-                    ends.feed(chunk)
+                    if part is None:
+                        part = spare.pop() if spare else None
+                        if part is None and room and not planar:
+                            part = room((h, w, 3))
+                        if part is None:
+                            part = np.empty(size, np.uint8)
+                    read = os.readv(key.fd, [part.reshape(-1)[filled:]])
+                    if not read:
+                        selector.unregister(key.fd)
+                        continue
+                    filled += read
+                    if filled == size:
+                        full.append(part)
+                        part, filled = None, 0
                 else:
-                    clock.read(chunk)
-                    if ends:
-                        ends.feed(b"")
-                if len(pixels) > size * 3 + 65536:
+                    chunk = os.read(key.fd, 65536)
+                    if not chunk:
+                        selector.unregister(key.fd)
+                        continue
+                    if ends and key.fd == end_fd:
+                        ends.feed(chunk)
+                    else:
+                        clock.read(chunk)
+                        if ends:
+                            ends.feed(b"")
+                if len(full) * size + filled > size * 3 + 65536:
                     raise VisionError("decode_limit", src.index)
-                while pending and len(pixels) >= size:
+                while pending and full:
                     pts = pending.popleft()
                     at = src.at(pts)
                     if at <= last_ms or at > src.offset_ms + src.duration_ms + 500:
                         raise VisionError("invalid_timestamps", src.index)
                     last_ms = at
                     emitted += 1
-                    frame = np.frombuffer(pixels, dtype=np.uint8, count=size)
-                    pixels = pixels[size:]
+                    frame = full.popleft()
                     if planar:
                         image = cv.cvtColor(
                             frame.reshape(h * 3 // 2, w),
                             cv.COLOR_YUV2BGR_I420,
                             room((h, w, 3)) if room else None,
                         )
+                        spare.append(frame)
                     else:
                         image = frame.reshape(h, w, 3)
                     del frame
@@ -664,7 +682,8 @@ def _frames(
     empty = src.window and not src.window.pts and clock.last is not None
     if (
         (not empty and (not emitted or src.end_pts is None))
-        or pixels
+        or filled
+        or full
         or pending
         or proc.wait(timeout=10)
     ):
