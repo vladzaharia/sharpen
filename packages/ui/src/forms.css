@@ -1,4 +1,37 @@
 @layer components {
+  .field-inside {
+    position: relative;
+    display: grid;
+    min-inline-size: 0;
+  }
+  /* One left edge for every value: Safari sets a time further in. */
+  .field-inside > input::-webkit-date-and-time-value {
+    margin: 0;
+  }
+  /* Desktop browsers show the shape of a date themselves. */
+  .field-wants {
+    display: none;
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    gap: 8px;
+    padding: var(--control-padding);
+    overflow: hidden;
+    border: 1px solid transparent;
+    color: var(--muted);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  @media (pointer: coarse) {
+    .field-inside[data-empty] > input:not(:focus) + .field-wants {
+      display: flex;
+    }
+    .field-inside[data-empty] > input:not(:focus)::-webkit-datetime-edit,
+    .field-inside[data-empty]
+      > input:not(:focus)::-webkit-calendar-picker-indicator {
+      opacity: 0;
+    }
+  }
   .select-trigger {
     display: flex;
     align-items: center;
