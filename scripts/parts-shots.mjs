@@ -78,12 +78,17 @@ function focusProblem() {
   const node = document.activeElement;
   if (!node?.closest("main")) return null;
   const label = `${node.localName} "${node.textContent.trim().slice(0, 40)}"`;
-  const ring = [node, ...node.querySelectorAll("*"), node.parentElement].find(
-    (item) => {
-      const { outlineStyle, outlineWidth } = getComputedStyle(item);
-      return outlineStyle !== "none" && Number.parseFloat(outlineWidth) > 0;
-    },
-  );
+  // An input that is hidden in its label gives the ring to the words beside it.
+  const beside = node.localName === "input" ? node.parentElement.children : [];
+  const ring = [
+    node,
+    ...node.querySelectorAll("*"),
+    node.parentElement,
+    ...beside,
+  ].find((item) => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(item);
+    return outlineStyle !== "none" && Number.parseFloat(outlineWidth) > 0;
+  });
   if (!ring) return `${label} shows no focus`;
   const style = getComputedStyle(ring);
   const out =

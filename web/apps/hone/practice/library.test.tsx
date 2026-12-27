@@ -39,9 +39,7 @@ describe("Drill library", () => {
     expect(find({ query: "Catch and release" }, plan)[0]?.x.idKey).toBe("d6");
     expect(find({ query: "Low sweep shot", size: "Pair" })).toEqual([]);
     expect(find({ query: "Pass to a cone" })[0]?.x.idKey).toBe("s7");
-    expect(find({ query: "Shoot on the goalie's signal" })[0]?.x.idKey).toBe(
-      "g6",
-    );
+    expect(find({ query: "Set and call for the shot" })[0]?.x.idKey).toBe("g6");
     expect(find({ collection: "In plan", size: "Pair" }, plan)).toEqual([]);
     expect(find({ collection: "In plan" }, plan)[0]?.x.idKey).toBe("s6");
   });

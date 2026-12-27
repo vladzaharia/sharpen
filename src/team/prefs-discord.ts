@@ -248,7 +248,7 @@ const ASKERS: Record<SubRequests, { say: string; label: string }> = {
   },
   teams: {
     say: "Captains of your teams may ask you to sub",
-    label: "Captains of my teams may ask",
+    label: "Captains of your teams may ask",
   },
   off: { say: "Nobody asks you to sub", label: "Nobody may ask" },
 };

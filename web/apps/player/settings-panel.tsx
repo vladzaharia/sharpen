@@ -61,12 +61,13 @@ export function SettingsPanel({
   /** Its content fills a phone: the sheet has its full height before it is read. */
   tall?: boolean;
   children: ReactNode;
-} & Pick<TaskProps, "onClose" | "fact" | "sheet">) {
+} & Pick<TaskProps, "onClose" | "fact">) {
   const { title, sign } = PANELS[name];
   useReturnFocus();
   return (
     <SteppedTask
       {...task}
+      unshared
       title={title}
       sign={<Sign of={sign} />}
       back={

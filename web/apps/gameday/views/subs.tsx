@@ -32,6 +32,7 @@ import {
   subMoved,
   subRemove,
 } from "../../../../src/copy";
+import { APP_NAMES } from "../../../../src/core/app-names";
 import { type Look, lookOf } from "../../../parts/season/look";
 import { Task } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
@@ -42,11 +43,10 @@ import {
   Failure,
   InFlight,
   Pending,
-  Sheet,
   toast,
 } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
-import { SHARE_LINK, SHARED, useSharePage } from "../../page-actions";
+import { SHARED, useSharePage } from "../../page-actions";
 import { readFailure } from "../data";
 import { firstName } from "../day/words";
 import { useOnline, type ViewProps } from "../gameday";
@@ -398,7 +398,7 @@ function AddSub({
   const invite = useSharePage("/apps/player");
   return (
     <Task
-      sheet={Sheet}
+      unshared
       title={picked ? picked.name : SUB_ADD}
       onClose={onClose}
       unsaved={false}
@@ -439,7 +439,7 @@ function AddSub({
               invite && (
                 <Button variant="primary" size="big" onClick={invite.share}>
                   <Share2 aria-hidden />
-                  {SHARE_LINK}
+                  {`Share ${APP_NAMES.player}`}
                 </Button>
               )
             }
