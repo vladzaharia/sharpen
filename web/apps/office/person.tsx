@@ -28,10 +28,10 @@ import {
   REMOVE_PLAYER_NOTE,
   removePlayerTitle,
   SUSPENSIONS,
-  UNDO_MERGE,
+  UNDO_JOIN,
   UNLINK_LEAGUE,
-  undoMergeBody,
-  undoMergeTitle,
+  undoJoinBody,
+  undoJoinTitle,
 } from "../../../src/copy";
 import { jerseySettings } from "../../../src/core/jerseys";
 import type { PeopleState } from "../../../src/people/index";
@@ -446,9 +446,9 @@ export function PersonPane({
           <ConfirmDialog
             {...confirmProps}
             onClose={() => ask({ kind: "history" })}
-            title={undoMergeTitle(row.merge.name || "the account")}
-            confirm={UNDO_MERGE}
-            cancel="Keep merged"
+            title={undoJoinTitle(row.merge.name || "the account")}
+            confirm={UNDO_JOIN}
+            cancel="Keep joined"
             onConfirm={() =>
               run(
                 {
@@ -459,7 +459,7 @@ export function PersonPane({
               )
             }
           >
-            <p>{undoMergeBody(row.merge.name || "The account")}</p>
+            <p>{undoJoinBody(row.merge.name || "The account")}</p>
           </ConfirmDialog>
         )}
       </>

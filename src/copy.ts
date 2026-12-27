@@ -627,12 +627,12 @@ export const USE_ROLES = "Use roles";
 export const DISCORD_ROLES_SAY = (rank: string) => `Discord roles say ${rank}`;
 export const CLEAR_RANK = "Clear rank";
 
-/** Players page: removing a league link and undoing a merge are two different actions. */
+/** Players page: removing a league link and undoing a join are two different actions. */
 export const UNLINK_LEAGUE = "Unlink";
-export const UNDO_MERGE = "Undo merge";
-export const undoMergeTitle = (account: string) =>
-  `Undo merge with ${account}?`;
-export const undoMergeBody = (account: string) =>
+export const UNDO_JOIN = "Undo join";
+export const undoJoinTitle = (account: string) =>
+  `Undo join with ${account}?`;
+export const undoJoinBody = (account: string) =>
   `${account} gets back their own answers and lineup spots.`;
 export const linkAccountTitle = (account: string, player: string) =>
   `Link ${account} to ${player}?`;

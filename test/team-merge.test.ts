@@ -389,7 +389,7 @@ describe("merging an account into a player", () => {
         "Only a manager can do this.",
       );
       expect(() => act(sql, manager, unlink)).toThrow(
-        "That account is not merged.",
+        "That account is not joined.",
       );
       act(sql, manager, merge());
       expect(() => act(sql, manager, merge())).toThrow(
@@ -1080,7 +1080,7 @@ describe("Hone+ identities", () => {
       expect(rows(sql, "SELECT owner FROM hone_skates")).toEqual([
         { owner: MANAGER },
       ]);
-      expect(() => act(sql, manager, unlink)).toThrow(/not merged/);
+      expect(() => act(sql, manager, unlink)).toThrow(/not joined/);
     }));
 });
 

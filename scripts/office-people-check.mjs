@@ -238,9 +238,9 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
       .getByRole("button", { name: /^Jamie H/ })
       .click({ timeout: 5000 });
     await button("Link account").click();
-    await heading("Merge profiles").waitFor();
+    await heading("Review join").waitFor();
     await screenshot("link");
-    await button("Merge").click();
+    await button("Join").click();
     await wrote("player-merge", {
       personId: "px",
       discordId: "100000000000000407",

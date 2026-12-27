@@ -2970,7 +2970,7 @@ try {
         await page.keyboard.press("Escape");
         await player.waitFor({ state: "detached" });
       }
-      // Link account on a league-only player: the Merge profiles choice, then Unlink.
+      // Link account on a league-only player: the Review join choice, then Unlink.
       const openJamie = () =>
         players.getByRole("button", { name: "Jamie Holt" }).first().click();
       const sheet = task("Jamie Holt");
@@ -2996,27 +2996,27 @@ try {
       await accountPart(sheet);
       await sheet.getByRole("button", { name: "Link account" }).click();
       await pickAccount("Jamie H");
-      const mergeDialog = task("Merge profiles");
-      await mergeDialog.waitFor();
-      assert.equal(await mergeDialog.locator("fieldset").count(), 2);
+      const joinDialog = task("Review join");
+      await joinDialog.waitFor();
+      assert.equal(await joinDialog.locator("fieldset").count(), 2);
       assert.equal(
-        await mergeDialog
+        await joinDialog
           .getByRole("radio", { name: "Jamie H", exact: true })
           .isChecked(),
         true,
       );
       assert.equal(
-        await mergeDialog
+        await joinDialog
           .getByRole("radio", { name: "Red Team", exact: true })
           .isChecked(),
         true,
       );
-      await mergeDialog
+      await joinDialog
         .getByRole("radio", { name: "Jamie Holt", exact: true })
         .check();
       await screenshot("players-merge");
       const merged = await written(() =>
-        mergeDialog.getByRole("button", { name: "Merge", exact: true }).click(),
+        joinDialog.getByRole("button", { name: "Join", exact: true }).click(),
       );
       assert.deepEqual(merged, {
         ...merged,
@@ -3025,7 +3025,7 @@ try {
         discordId: "100000000000000407",
         fields: { name: "player", team: "account" },
       });
-      await mergeDialog.waitFor({ state: "detached" });
+      await joinDialog.waitFor({ state: "detached" });
       // The record joins the account's, and the side follows it.
       await page.waitForURL(
         (url) => url.searchParams.get("side") === "person/100000000000000407",
@@ -3044,13 +3044,13 @@ try {
       );
       await sheet.getByRole("button", { name: "Record history" }).click();
       const record = task("Jamie Holt's record");
-      await record.getByText("Merged with Jamie H", { exact: true }).waitFor();
+      await record.getByText("Joined with Jamie H", { exact: true }).waitFor();
       await screenshot("players-merged");
       await record
-        .getByRole("button", { name: "Undo merge", exact: true })
+        .getByRole("button", { name: "Undo join", exact: true })
         .click();
       const unlinkDialog = page.getByRole("dialog", {
-        name: "Undo merge with Jamie H?",
+        name: "Undo join with Jamie H?",
       });
       await unlinkDialog
         .getByText(
@@ -3060,7 +3060,7 @@ try {
       await screenshot("players-account-unlink");
       const unlinked = await written(() =>
         unlinkDialog
-          .getByRole("button", { name: "Undo merge", exact: true })
+          .getByRole("button", { name: "Undo join", exact: true })
           .click(),
       );
       assert.deepEqual(unlinked, {
