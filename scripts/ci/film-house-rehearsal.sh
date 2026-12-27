@@ -406,6 +406,34 @@ remove() {
     said "left: nothing"
 }
 
+# Cut once the programs' folder has begun to go; the record has to be there for the next run.
+cut_remove() {
+    local run
+    cat >"$TMP/cut.sh" <<'CUT'
+left=60000
+while [ -e /opt/hone/live/commit ]; do
+    [ "$left" -gt 0 ] || exit 1
+    left=$((left - 1))
+    sleep 0.005
+done
+pkill -9 -f '[s]etup.sh remove'
+pkill -9 -f '[/]opt/hone'
+true
+CUT
+    sudo sh "$TMP/cut.sh" &
+    local watch=$!
+    (cd / && exec sudo sh "$TMP/setup.sh" remove) </dev/null >"$SAID" 2>&1 &
+    run=$!
+    wait "$watch"
+    not wait "$run"
+    not said "left: nothing"
+    sudo test -f /opt/hone/record
+    echo "left by the cut: $(sudo ls /opt/hone | paste -sd ' ' -)"
+    remove
+    nothing_left
+    NOTE="the record was still there; the second run left nothing"
+}
+
 # One file that root cannot delete: `remove` names it, keeps its record, and ends when it can.
 refused_deletion() {
     sudo chflags schg /usr/local/bin/hone
@@ -417,12 +445,60 @@ refused_deletion() {
     NOTE="said 'left: word', then removed all"
 }
 
+# What a power cut leaves: every process of the set-up and of what it started gone at once.
+cut() { # the set-up's word
+    sudo pkill -9 -f "[s]etup.sh $1" || true
+    sudo pkill -9 -f '[/]opt/hone' || true
+    sudo launchctl bootout "system/$LABEL.trial" 2>/dev/null || true
+}
+
+# Cut as soon as the new code is in place and before its trial; then the machine starts again.
+cut_after_swap() {
+    local run left=900 pid
+    git -C "$WORK" checkout -q main
+    git -C "$WORK" checkout -q "$TWO" -- video
+    commit --allow-empty -m three
+    THREE=$(git -C "$WORK" rev-parse HEAD)
+    publish
+    (cd / && exec sudo sh "$TMP/setup.sh" update "$THREE") </dev/null >"$SAID" 2>&1 &
+    run=$!
+    until [ "$(installed 2>/dev/null)" = "$THREE" ]; do
+        kill -0 "$run"
+        [ "$left" -gt 0 ]
+        sleep 0.2
+        left=$((left - 1))
+    done
+    cut update
+    not wait "$run"
+    not said "updated to $THREE"
+    sudo grep -qx "untried:$THREE" /opt/hone/record
+    # As at the next start of the machine: launchd loads the daemon that is there.
+    sudo launchctl bootout "system/$LABEL" 2>/dev/null || true
+    sudo launchctl bootstrap system "/Library/LaunchDaemons/$LABEL.plist"
+    runs_within 30
+    sleep 10
+    pid=$(sudo launchctl print "system/$LABEL" | awk '$1 == "pid" { print $3; exit }')
+    [[ $(ps -o command= -p "$pid") == "sleep "* ]]
+    not pgrep -f places.courier
+    sudo grep -q 'This code has not passed its trial' /var/log/hone-courier/courier.log
+    echo "the daemon on the untried code: $(ps -o user=,command= -p "$pid")"
+    setup update "$THREE"
+    said "what was there before is back"
+    said "updated to $THREE"
+    [ "$(installed)" = "$THREE" ]
+    not sudo grep -qE '^(untried|old):' /opt/hone/record
+    runs_within 30
+    sleep 5
+    pgrep -f places.courier >/dev/null
+    NOTE="the daemon started nothing; update again put the old code back, then updated"
+}
+
 # Killed with no chance to take anything back, while the trial's daemon is loaded.
 cut_run() {
     local run left=600
-    (cd / && exec sudo sh "$TMP/setup.sh" install "$TWO") </dev/null >"$SAID" 2>&1 &
+    (cd / && exec sudo sh "$TMP/setup.sh" install "$THREE") </dev/null >"$SAID" 2>&1 &
     run=$!
-    until sudo test -e "/Library/LaunchDaemons/$LABEL.trial.plist"; do
+    until sudo test -e "/opt/hone/new/$LABEL.trial.plist"; do
         kill -0 "$run"
         [ "$left" -gt 0 ]
         sleep 1
@@ -430,9 +506,9 @@ cut_run() {
     done
     sudo pkill -9 -f "sh $TMP/setup.sh install"
     not wait "$run"
-    not said "installed $TWO"
-    setup install "$TWO"
-    said "installed $TWO"
+    not said "installed $THREE"
+    setup install "$THREE"
+    said "installed $THREE"
     not sudo launchctl print "system/$LABEL.trial" >/dev/null 2>&1
     UIDS="$UIDS $(id -u hone-courier) $(id -u hone-film)"
     NOTE="the second run finished it"
@@ -463,7 +539,8 @@ step "stop and go" stop_and_go
 step "a game being read" game_being_read
 step "a folder turned into a link" folder_as_link
 step "the walls' tests" walls_tests
+step "a run cut after the swap" cut_after_swap
 step "a refused deletion" refused_deletion
 step "a run cut in the middle, begun again" cut_run
-step "remove" remove
+step "remove, cut in the middle and begun again" cut_remove
 step "nothing is left" gone
