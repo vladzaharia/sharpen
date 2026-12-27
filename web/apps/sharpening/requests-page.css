@@ -78,9 +78,12 @@
   }
   .grind-requests-page__lanes li {
     display: flex;
+    flex-wrap: wrap;
+    align-content: center;
     align-items: center;
-    gap: 14px;
+    gap: 8px 14px;
     min-block-size: 84px;
+    padding-block: 8px;
     border-block-end: 1px solid var(--rule);
   }
   .grind-requests-page__lanes li:last-child {
@@ -91,7 +94,7 @@
   }
   .grind-requests-page__lanes p {
     display: grid;
-    flex: 1;
+    flex: 1 1 auto;
     gap: 6px;
     margin: 0;
   }
@@ -120,16 +123,16 @@
     color: var(--muted);
     font-weight: 600;
   }
-  .grind-requests-page__asks td {
-    block-size: 64px;
-  }
   .grind-requests-page__asks .grind-rings-page__cut {
     font-size: var(--t-lead);
+  }
+  .grind-requests-page__asks .grind-rings-page__cut small {
+    display: inline;
+    color: inherit;
   }
   /* A name folds between its words; only one longer than this breaks inside. */
   .grind-requests-page__asks-player {
     display: block;
-    min-inline-size: 13ch;
   }
   .grind-requests-page__asks-player strong {
     display: inline-flex;
@@ -143,24 +146,38 @@
     font-size: var(--t-small);
     font-weight: 600;
   }
-  /* Folds between words; one word too long for the line ends in an ellipsis. */
-  .grind-requests-page__asks-player strong span[title] {
+  .grind-requests-page__asks-player strong span {
     min-inline-size: 0;
-    /* A phone has room for about a first name beside the other columns. */
-    max-inline-size: clamp(9ch, 100vw - 285px, 22ch);
-    overflow: clip;
-    overflow-wrap: normal;
-    text-overflow: ellipsis;
   }
   .grind-requests-page__asks :is(td, th):nth-child(n + 3) {
     color: var(--muted);
   }
+  .grind-requests-page__asks td:last-child {
+    justify-content: flex-end;
+  }
   /* Below this the shared table stacks its rows. */
   @container data-table (min-width: 20.01em) {
-    .grind-requests-page__asks :is(td, th):nth-child(n + 4) {
-      inline-size: 1%;
+    .grind-requests-page__asks td {
+      block-size: 64px;
+    }
+    .grind-requests-page__asks td:nth-child(3) {
+      white-space: normal;
+    }
+    /* The columns are set, so a long name or note folds and pushes nothing out. */
+    .grind-requests-page__asks table {
+      table-layout: fixed;
+    }
+    .grind-requests-page__asks :is(td, th):nth-child(2) {
+      inline-size: 7.5rem;
+    }
+    .grind-requests-page__asks :is(td, th):nth-child(4) {
+      inline-size: 6rem;
       text-align: end;
       white-space: nowrap;
+    }
+    .grind-requests-page__asks :is(td, th):nth-child(5) {
+      inline-size: 3.75rem;
+      text-align: end;
     }
   }
 
@@ -218,6 +235,12 @@
     }
   }
   @container data-table (min-width: 36em) {
+    .grind-requests-page__asks :is(td, th):first-child {
+      inline-size: 30%;
+    }
+    .grind-requests-page__asks :is(td, th):nth-child(2) {
+      inline-size: 10rem;
+    }
     .grind-requests-page__asks-player small {
       display: none;
     }
@@ -271,6 +294,12 @@
     .grind-requests-page__want .hollows-ring.hollows-ring {
       animation: none;
     }
+  }
+  /* The inch mark is drawn as in every other name of a hollow. */
+  .grind-requests-page__lanes .button,
+  .grind-requests-page__asks .ui-chips__chip {
+    font-family: var(--heading);
+    font-stretch: 88%;
   }
   .grind-requests-page__ringed {
     display: inline-flex;
