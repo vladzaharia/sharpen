@@ -334,6 +334,18 @@ class InstallTests(MadeUpMac):
         self.assertEqual(self.done("remove"), "left: nothing\n")
         self.assertEqual(self.machine(), before)
 
+    def test_remove_ends_what_a_deleted_account_still_runs(self) -> None:
+        self.done("install", ONE)
+        uids = [
+            self.state()["accounts"][f"/Users/{name}"]["UniqueID"]
+            for name in ("hone-courier", "hone-film")
+        ]
+        self.done("remove")
+        calls = self.calls()
+        for name, uid in zip(("hone-courier", "hone-film"), uids, strict=True):
+            after = calls[calls.index(f"dscl . -delete /Users/{name}") :]
+            self.assertIn(f"pkill -9 -U {uid}", after)
+
     def test_sudo_becomes_the_film_program_and_does_not_stay_above_it(self) -> None:
         self.done("install", ONE)
         (rule,) = (self.root / "etc/sudoers.d").iterdir()

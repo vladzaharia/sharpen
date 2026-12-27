@@ -321,8 +321,11 @@ undo() {
     live) rm -f "$LIVE/commit" && rm -rf "${LIVE:?}" ;;
     group:*) dscl . -delete "/Groups/${1#group:}" >/dev/null 2>&1 ;;
     user:*)
+        uid=$(dscl . -read "/Users/${1#user:}" UniqueID 2>/dev/null | awk '{ print $2 }')
         pkill -9 -u "${1#user:}" >/dev/null 2>&1
         dscl . -delete "/Users/${1#user:}" >/dev/null 2>&1
+        # macOS starts helpers of its own (lsd) for an account for as long as there is one.
+        case $uid in '' | *[!0-9]*) ;; *) pkill -9 -U "$uid" >/dev/null 2>&1 || true ;; esac
         ;;
     shared) rm -rf "$ROOT$SHARED" ;;
     exclusion) as "$COURIER_ACCOUNT" tmutil removeexclusion "$ROOT$SHARED" >/dev/null 2>&1 ;;
