@@ -2594,6 +2594,7 @@ export const SCOUT_FIGURES = {
   length: "Length",
   width: "Width",
   gap: "Gap between lines",
+  ready: "Set at the faceoff",
   faceoffsOwn: "Defensive-zone faceoffs",
   faceoffsNeutral: "Neutral-zone faceoffs",
   faceoffsAttack: "Offensive-zone faceoffs",

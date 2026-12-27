@@ -37,7 +37,7 @@ function row(
   return { id, name: SCOUT_FIGURES[id], value: value || NOT_TOLD, rests };
 }
 
-/** The team rows of the tally: shift length and shape. */
+/** The team rows of the tally: shift length, shape and who was set at the faceoffs. */
 function counts(tally: Tally, side: "a" | "b"): ScoutRow[] {
   const team = side === "a" ? 0 : -1;
   const sum = (key: string) => {
@@ -73,6 +73,7 @@ function counts(tally: Tally, side: "a" | "b"): ScoutRow[] {
       ofPlay(share(moments)),
     );
   };
+  const ready = sum("ready");
   return [
     row(
       "shift",
@@ -85,6 +86,13 @@ function counts(tally: Tally, side: "a" | "b"): ScoutRow[] {
     shape("length", "long_wide"),
     shape("width", "long_wide"),
     shape("gap", "lines"),
+    row(
+      "ready",
+      seen &&
+        ready.bottom >= least("ready") &&
+        say("share", ready.top / ready.bottom),
+      `${counted(ready.bottom, "skater")} at faceoffs`,
+    ),
   ];
 }
 

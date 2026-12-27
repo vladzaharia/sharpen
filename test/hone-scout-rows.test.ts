@@ -15,14 +15,17 @@ const clock: Clock = {
     sure: 90,
   })),
 };
-const keys = ["shift", "spread", "length", "width", "gap", "play"];
+const keys = ["shift", "spread", "length", "width", "gap", "play", "ready"];
 const key = (name: string) => keys.indexOf(name);
 const steps = (at: number, n: number) =>
   Array.from({ length: 16 }, (_, i) => (i === at ? n : 0));
 
 /** What one side was counted: its team rows. */
 const team = (shift: number): Pick<Tally, "rows" | "bins"> => ({
-  rows: [[shift, 1, key("play"), 3000, 4000]],
+  rows: [
+    [shift, 1, key("play"), 3000, 4000],
+    [shift, 1, key("ready"), 18, 30],
+  ],
   bins: [
     [shift, 1, key("shift"), steps(5, 30)],
     ...["spread", "length", "width", "gap"].map(
@@ -56,6 +59,7 @@ describe("the figures of a whole team", () => {
     }
     expect(values(game)).toMatchObject({
       shift: "48 s",
+      ready: "60%",
       faceoffsOwn: "25%",
       faceoffsNeutral: "38%",
       faceoffsAttack: "38%",
@@ -63,6 +67,7 @@ describe("the figures of a whole team", () => {
     const rests = Object.fromEntries(rows.map((r) => [r.id, r.rests]));
     expect(rests).toMatchObject({
       shift: "30 shifts",
+      ready: "30 skaters at faceoffs",
       faceoffsOwn: "8 faceoffs",
     });
   });
@@ -83,7 +88,7 @@ describe("the figures of a whole team", () => {
     expect(scout({ ...game, tally: tally(team(0)) }, "a")).toEqual(answer);
     // And from the shifts of players alone nothing is told of the team.
     const alone = scout({ ...game, tally: tally(players) }, "a");
-    const fromTally = ["shift", "spread", "length", "width", "gap"];
+    const fromTally = ["shift", "spread", "length", "width", "gap", "ready"];
     for (const r of alone.filter((r) => fromTally.includes(r.id)))
       expect(r.value).toBe(NOT_TOLD);
     // Every string in the whole answer.
@@ -97,7 +102,7 @@ describe("the figures of a whole team", () => {
     const thin = team(0);
     thin.rows[0] = [0, 1, key("play"), 900, 4000];
     const told = values({ ...game, tally: tally(thin) });
-    for (const id of ["shift", "spread", "length", "width", "gap"])
+    for (const id of ["shift", "spread", "length", "width", "gap", "ready"])
       expect(told[id]).toBe(NOT_TOLD);
   });
 

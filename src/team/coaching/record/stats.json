@@ -243,7 +243,7 @@
       "least": 25,
       "needs": ["movement", "shifts", "clock"],
       "limits": {
-        "speed_ft_s": 3,
+        "speed_ft_s": 4,
         "before_s": 1,
         "skaters": 5
       },
