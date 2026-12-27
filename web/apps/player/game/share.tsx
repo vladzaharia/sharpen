@@ -17,7 +17,9 @@ export function ShareSheet({ onClose }: { onClose: () => void }) {
       <SharePane
         facts={facts}
         list={sharedOf(facts)}
-        words={sharedWords(finalLine(data.game), facts)}
+        words={sharedWords(finalLine(data.game), {
+          unofficial: facts.unofficial,
+        })}
         url={gameUrl(new URL(location.href), guild, embedded)}
         posted={data.resultUrl}
         onClose={onClose}

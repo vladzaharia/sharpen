@@ -390,7 +390,9 @@ export async function rally({
 
     server.current = final();
     await show("after");
-    await start("Enter the result");
+    // The board is what is pressed now: the tour waits in the menu, without an offer.
+    assert.equal(await offer(page).count(), 0);
+    await button(await chooseTour(page), "Enter the result").click();
     // The board stands on the page, so the tour walks it and saves nothing itself.
     await cue("gd-score-fields", "1 of 3");
     const goals = (team) =>

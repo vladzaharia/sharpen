@@ -33,6 +33,7 @@ import { untilWords } from "../../calendar/dates";
 import { useSharePage } from "../../page-actions";
 import type { PlayerGameRow } from "../api";
 import { useDropOut } from "../drop-out";
+import { finalMark, wonWords } from "../game/final";
 import { GameDetailsLink } from "../game-link";
 import type { GameJob } from "../jobs";
 import {
@@ -151,11 +152,11 @@ export const finalLook = ({ game }: GameJob, { now, me }: Home): Look => {
     opened: gameLine(
       game,
       game.result?.unofficial ? (
-        <span className="stride-next__stamp">Unofficial</span>
+        <span className="stride-next__stamp">{finalMark(game.result)}</span>
       ) : isPractice(game) ? (
         `Ended ${timeParts(game.endsAt, game.timeZone).time}`
       ) : scoreOf(game) ? (
-        "Final"
+        finalMark(game.result ?? {})
       ) : (
         day
       ),
@@ -169,6 +170,7 @@ export function FinalBody({ job }: { job: GameJob }) {
   const { game } = job;
   const score = scoreOf(game);
   const { lede, lines, say } = finalWords(game, now);
+  const mine = lines[0] === "Final" ? undefined : lines.join(", ");
   const mvp = game.guest ? null : game.result?.mvp;
   const best =
     !!mvp && !!me?.personId && game.result?.mvpPersonId === me.personId;
@@ -193,7 +195,11 @@ export function FinalBody({ job }: { job: GameJob }) {
       )}
       <Poster
         lede={lede}
-        lines={best ? ["MVP"] : lines}
+        lines={
+          score
+            ? [wonWords(ownTeam(game).name, opponentOf(game), score)]
+            : lines
+        }
         cap={score ? 0.105 : undefined}
         aside={
           score && number ? (
@@ -208,9 +214,11 @@ export function FinalBody({ job }: { job: GameJob }) {
           ) : undefined
         }
       />
-      {(best ? lines[0] !== "Final" : say) && (
+      {(score ? best || mine : say) && (
         <div className="stride-next__say">
-          <Climb>{best ? lines.join(", ") : say}</Climb>
+          <Climb>
+            {score ? [best && "MVP", mine].filter(Boolean).join(", ") : say}
+          </Climb>
         </div>
       )}
       {!score && !isPractice(game) && (
@@ -242,7 +250,10 @@ export function FinalBody({ job }: { job: GameJob }) {
           origin="home"
           gameId={game.id}
         >
-          {inAction(crestOf(game), isPractice(game) ? "Practice" : "Game")}
+          {inAction(
+            crestOf(game),
+            isPractice(game) ? "Open practice" : "Open recap",
+          )}
         </GameDetailsLink>
         <Actions>
           {sharing && !isPractice(game) && (

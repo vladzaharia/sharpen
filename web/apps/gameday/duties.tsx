@@ -352,8 +352,8 @@ export function GiveDuty({
       .sort(
         (a, b) =>
           Number(!!a.other) - Number(!!b.other) ||
-          Number(b.personId === duty.next) - Number(a.personId === duty.next) ||
           a.turns - b.turns ||
+          Number(b.personId === duty.next) - Number(a.personId === duty.next) ||
           (a.last ?? 0) - (b.last ?? 0) ||
           a.name.localeCompare(b.name),
       );

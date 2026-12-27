@@ -104,6 +104,18 @@
   .stride-game-after__score .ui-score-entry__by {
     display: none;
   }
+  /* The narrow half holds a long name between the line and the edge. */
+  .stride-game-after__score
+    [data-won="home"]
+    [data-side="away"]
+    > .ui-score-entry__name,
+  .stride-game-after__score
+    [data-won="away"]
+    [data-side="home"]
+    > .ui-score-entry__name {
+    max-inline-size: 26cqi;
+    font-size: min(1.375rem, 4.6cqi);
+  }
   .stride-game-after__mine {
     background: var(--block);
     color: var(--ink);

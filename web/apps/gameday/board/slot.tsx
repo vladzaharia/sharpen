@@ -72,10 +72,9 @@ export function FillSlot({
                   open={
                     <button
                       type="button"
-                      onClick={() => {
-                        move(row.slot, fill);
-                        onClose();
-                      }}
+                      // The move closes this side itself: closing it twice
+                      // would step the page back as well.
+                      onClick={() => move(row.slot, fill)}
                     />
                   }
                 />
