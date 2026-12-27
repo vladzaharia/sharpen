@@ -258,3 +258,13 @@ jobs:
           done
           echo "::error::/health did not report ok for $SHA before the verification deadline on: ${pending[*]}"
           exit 1
+      # The app is out by now. A red run is how a missing film package gets seen.
+      - name: Require a film package
+        if: steps.current.outputs.action == 'deploy'
+        run: |
+          set -euo pipefail
+          [ -f scripts/ci/film-package.sh ] || exit 0
+          if [ -z "$(jq -r '.env.HONE_PACKAGE.value // ""' .cloudflare/output/v1/workers/default/worker.config.json)" ]; then
+            echo "::error::The app is live, but without a film package, so our own place gets no job."
+            exit 1
+          fi

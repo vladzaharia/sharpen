@@ -25,7 +25,7 @@ const patience = 30_000;
 // A form for the chip has time of its own: its size at 40 Mbit/s, and a start.
 const perMs = 5_000;
 const start = 5_000;
-export type Handover = { until: number; tried: string[] };
+export type Handover = { until: number; spent: number; tried: string[] };
 
 export function liveWeights(
   of: Job,
@@ -45,7 +45,8 @@ export function liveWeights(
  */
 export function handover(spare: number): Handover {
   const allowed = Math.max(0, Math.min(patience, spare / 2));
-  return { until: Date.now() + allowed, tried: [] };
+  const now = Date.now();
+  return { until: now + allowed, spent: now + Math.max(0, spare), tried: [] };
 }
 
 async function send(
@@ -123,14 +124,18 @@ export async function handWeights(
 ): Promise<boolean> {
   const left = state.until - Date.now();
   const all = own ? [...list, ...forms(list)] : list;
-  // With the networks' time used up, the forms still have theirs.
+  // With the networks' time used up, the forms still have theirs, for as long
+  // as the job has to spare.
+  const spare = state.spent - Date.now();
   const next = all.find(
-    (w) => !state.tried.includes(sent(w)) && (isForm(w) || left > 0),
+    (w) => !state.tried.includes(sent(w)) && (isForm(w) ? spare : left) > 0,
   );
   if (!bucket || !next) return false;
   state.tried.push(sent(next));
   await save();
-  const time = isForm(next) ? start + Math.ceil(next.bytes / perMs) : left;
+  const time = isForm(next)
+    ? Math.min(spare, start + Math.ceil(next.bytes / perMs))
+    : left;
   let arrived = false;
   try {
     arrived = await send(bucket, fetch, next, AbortSignal.timeout(time), own);

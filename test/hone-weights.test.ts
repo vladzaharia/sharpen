@@ -206,8 +206,13 @@ describe("handing model files to the container", () => {
     // Every opening reads the store again.
     for (let n = 0; n < 2; n++)
       expect(await new Response(await put?.open()).text()).toBe("chip");
-    // The forms keep their own time when the networks' is used up.
-    const late = handover(-1);
+    // The forms keep their own time when the networks' is used up, but none
+    // once the job has nothing to spare.
+    const none = handover(-1);
+    expect(await handWeights(bucket(), place, none, saved, list, true)).toBe(
+      false,
+    );
+    const late = { ...handover(3_600_000), until: 0 };
     while (await handWeights(bucket(), place, late, saved, list, true));
     expect(late.tried).toEqual(["numbers.coreml", "finder.coreml"]);
     // One that is missing is said in fixed words.
