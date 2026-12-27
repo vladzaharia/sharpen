@@ -9,7 +9,7 @@ import {
   mix,
 } from "../../../../packages/ui/src/palette";
 import { SweaterBack } from "../../../../packages/ui/src/sweater";
-import { clothOf } from "./flow";
+import { clothOf } from "../shared";
 import type { GoalStep } from "./goals";
 import { leadOf } from "./lead";
 

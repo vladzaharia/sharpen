@@ -2,7 +2,7 @@ import { RotateCcw } from "lucide-react";
 import { type CSSProperties, type ReactNode, type Ref, useState } from "react";
 import { Crest, IconButton, Plate, Sweater } from "../../../../packages/ui/src";
 import { Styles } from "../../../shell/styles";
-import { opponentTeam, ownTeam } from "../shared";
+import { clothOf, opponentTeam, ownTeam } from "../shared";
 import { iceColors } from "./card-parts";
 import styles from "./flow.css?url";
 import {
@@ -17,10 +17,6 @@ import type { useReplay } from "./replay";
 import { useView } from "./view";
 
 type Replay = ReturnType<typeof useReplay>;
-
-/** A team keeps one color; the numbers and the trim are white. */
-export const clothOf = (color?: string) =>
-  color ? { primary: color, secondary: "#ffffff" } : undefined;
 
 const whenOf = (step: GoalStep) =>
   [periodWords(step), step.time].filter(Boolean).join(" ");

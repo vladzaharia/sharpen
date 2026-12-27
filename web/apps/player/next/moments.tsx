@@ -38,6 +38,7 @@ import { GameDetailsLink } from "../game-link";
 import type { GameJob } from "../jobs";
 import {
   clock,
+  clothOf,
   clubSearch,
   NoShowBadge,
   opponentTeam,
@@ -49,9 +50,9 @@ import { ComingUp, LastGame, MyLine, NightPane } from "./night";
 import {
   ACTION,
   crestOf,
+  Face,
   gameLine,
   inAction,
-  kitOf,
   LaterAction,
   myPaint,
   numberOf,
@@ -82,7 +83,7 @@ export const liveLook = ({ game }: GameJob, { data }: Home): Look => ({
   },
   opened: gameLine(
     game,
-    `Started ${rinkClock(game.startsAt, game.timeZone)}`,
+    <Face at={game.startsAt} zone={game.timeZone} word="Started" />,
     data.teams,
   ),
 });
@@ -210,7 +211,7 @@ export function FinalBody({ job }: { job: GameJob }) {
                 side="back"
                 number={number}
                 name={me?.name}
-                colors={kitOf(game, me)}
+                colors={clothOf(game.teamColor)}
               />
             </span>
           ) : undefined

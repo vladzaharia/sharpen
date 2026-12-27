@@ -53,7 +53,8 @@ export function forfeitWords(
 ) {
   const { goalsFor: ours, goalsAgainst: theirs } = result ?? {};
   if (ours == null || theirs == null || ours === theirs) return "By forfeit";
-  return resultWords(ours, theirs, { status: "forfeit" });
+  // "Forfeit" stands over it already.
+  return resultWords(ours, theirs);
 }
 
 /** What heads a report that has no score to show. */

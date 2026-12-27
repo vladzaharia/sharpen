@@ -142,6 +142,9 @@ export function PlayerEmpty({
 const dateOf = (seconds: number, timeZone: string) =>
   gameDateTime(seconds, timeZone).toPlainDate();
 /** "10:15 PM". */
+/** What a team wears wherever its sweater is drawn: its color, with the numbers and the trim white. */
+export const clothOf = (color?: string) =>
+  color ? { primary: color, secondary: "#ffffff" } : undefined;
 export const clock = (seconds: number, timeZone: string) =>
   clockWords(seconds, timeZone);
 /** "Thu". */

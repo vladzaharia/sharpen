@@ -98,7 +98,6 @@ export function finalWords(game: PlayerGameRow, now: number) {
   }
   if (!scored)
     return {
-      lede: weekdayLong(startsAt, timeZone),
       lines: ["Final"],
       say: "No score reported",
     };

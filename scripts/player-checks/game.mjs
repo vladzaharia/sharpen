@@ -1328,7 +1328,7 @@ async function assertOthers(browser, origin) {
 
   // A cancelled game: struck time, no countdown, no replies, lineup or part of mine.
   const off = await visit("cancelled");
-  await off.main.getByText(asSaid("Cancelled. No ice that night.")).waitFor();
+  await off.main.getByText("Cancelled", { exact: true }).first().waitFor();
   // The struck time says so after its numbers.
   await off.main.getByText(", not played", { exact: true }).first().waitFor();
   assert.equal(

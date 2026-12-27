@@ -85,11 +85,6 @@ export function myPaint(game: PlayerGameRow, me?: PlayerMe): Paint {
   return { ...paint, second };
 }
 
-/** What my team wears in this game. A team without a kit gets plain cloth. */
-export const kitOf = (game: PlayerGameRow, me?: PlayerMe) =>
-  me?.teams.find(({ id }) => id === game.teamId)?.jerseyColors?.[
-    game.home === false ? "away" : "home"
-  ];
 export const numberOf = (game: PlayerGameRow, me?: PlayerMe) =>
   me?.teams.find(({ id }) => id === game.teamId)?.numeral ||
   me?.numeral ||

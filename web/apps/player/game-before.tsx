@@ -417,7 +417,9 @@ function calledOff(view: GameView): Part {
         {view.wrong}
         <Climb>
           {off
-            ? `${state === "postponed" ? "Postponed" : "Cancelled"}. No ice that night.`
+            ? state === "postponed"
+              ? "Postponed"
+              : "Cancelled"
             : forfeit
               ? forfeitWords(game.result)
               : practice

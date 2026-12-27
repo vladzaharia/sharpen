@@ -17,9 +17,9 @@ import { usePlayerIdentity } from "../player/app";
 import { isAhead } from "../player/calendar-look";
 import { GameAnswer } from "../player/game-answer";
 import { Late } from "../player/late";
-import { kitOf, numberOf } from "../player/next/parts";
+import { numberOf } from "../player/next/parts";
 import { dayWord, scoreOf, timeParts } from "../player/next/words";
-import { opponentTeam, ownTeam, previousTime } from "../player/shared";
+import { clothOf, opponentTeam, ownTeam, previousTime } from "../player/shared";
 import { feel } from "./feel";
 import { canFollow } from "./plans";
 import { Road } from "./road";
@@ -160,7 +160,7 @@ export function TripStage(props: TripProps) {
       : "accent";
   const { wear } = props;
   useLayoutEffect(() => wear(paint), [paint, wear]);
-  const kit = row && kitOf(row, me);
+  const kit = row && clothOf(row.teamColor);
   const score = part === "home" && row?.state === "final" && scoreOf(row);
   const line = tripLine(plan, row, !!score);
   // Where the big button is not the bag, the bag has its own row; never both.
