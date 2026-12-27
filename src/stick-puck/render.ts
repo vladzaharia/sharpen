@@ -4,7 +4,6 @@ import {
   GOALIE_NEEDED,
   GOALIES_FULL,
   goalieSpotsLeft,
-  I_WENT,
   iceRoomHeading,
   SKATERS_FULL,
   skaterSpotsLeft,
@@ -30,10 +29,8 @@ import {
   name as named,
   press,
   sentence,
-  ticket,
 } from "../discord/parts";
 import { escapeMarkdown as plain } from "../discord-layout";
-import { clubLetters } from "../pictures/club";
 import type { DayPart, PictureSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
 import { type ArenaWeek, horizonOf, loaded } from "./arena-week";
@@ -47,16 +44,15 @@ import {
   kindName,
   noGoalie,
   plural,
-  pressAt,
   type Skating,
   shut,
   tied,
   timesOf,
   upper,
   weekday,
-  wentLine,
   wentTimes,
   whenOf,
+  whoWent,
 } from "./times";
 import type { Session, SessionKind } from "./types";
 
@@ -185,7 +181,6 @@ export const timeId = (
 /** The one value of all, or nothing when they differ. */
 const same = <T>(values: readonly T[]) =>
   new Set(values).size === 1 ? values[0] : undefined;
-const FIRST = 60;
 /** The edge of a card, so that the two kinds are told apart in one channel. */
 const EDGE = { "stick-puck": 0x1f5eff, "drop-in": 0x7fd6ff } as const;
 /** Rinks with a card and a strip of their own. The rest share the last card: Discord takes 40 parts, 10 files and 4,000 characters. */
@@ -359,6 +354,7 @@ const rinkName = (week: ArenaWeek) =>
 
 const OVER = "Over for this week";
 const NOTHING = "Nothing this week";
+const WENT_HERE = "Went this week";
 /** Why a rink has no card. */
 function quiet(week: ArenaWeek, times: IceTime[]) {
   if (!loaded(week)) return "Couldn't be read";
@@ -398,6 +394,12 @@ export function iceMessage(
     week,
     why: quiet(week, times),
   }));
+  const were = whoWent(all.flatMap(({ times }) => times));
+  const wentLine = (most: number) =>
+    were.length > 0 &&
+    `-# ${WENT_HERE}: ${few(called(were, skating, named), most)}`;
+  const under = (...lines: (string | false)[]) =>
+    lines.filter(Boolean).join("\n") || undefined;
   if (!open.length) {
     const done = shutAll.every(({ why }) => why === OVER || why === NOTHING);
     const some = shutAll.some(({ why }) => why === OVER);
@@ -408,7 +410,7 @@ export function iceMessage(
         : some
           ? `All ${name} is done for the week`
           : `No ${name} for ${range}`,
-      note: done ? undefined : quietLines(shutAll),
+      note: under(!done && quietLines(shutAll), wentLine(NAMED)),
       buttons: buttons.length
         ? buttons
         : ([press("site", siteOf(first))] as unknown as Buttons),
@@ -442,23 +444,24 @@ export function iceMessage(
             `**${plain(week.rink.name)}**: ${timesLine(week, live, false, false, 1)}`,
         )
         .join("\n"),
+      after: under(rest, wentLine(most)),
     };
   };
   // Too long for Discord: first fewer names, then fewer cards.
   const drafts = [CARDS, 6, 3].flatMap((count) =>
     [NAMED, 3, 1].map((most) => [count, most] as const),
   );
-  const fits = ({ cards, others }: ReturnType<typeof draft>) =>
-    [...cards.map(({ words }) => words), others, rest].join("\n").length <=
+  const fits = ({ cards, others, after }: ReturnType<typeof draft>) =>
+    [...cards.map(({ words }) => words), others, after].join("\n").length <=
     TEXT;
   const [count, most] =
     drafts.find((one) => fits(draft(...one))) ?? ([3, 1] as const);
-  const { cards, others } = draft(count, most);
+  const { cards, others, after } = draft(count, most);
   return cardsOf({
     say: `${name}, ${weekRange(monday, today)}`,
     edge: EDGE[kind],
     cards: [...cards, ...(others ? [{ words: others }] : [])],
-    after: rest,
+    after,
     buttons,
   });
 }

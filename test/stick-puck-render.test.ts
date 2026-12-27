@@ -237,6 +237,40 @@ describe("one arena's post", () => {
     );
   });
 
+  it("names who went once for all rinks, without a ping, also when the week is done", () => {
+    const [pat, jonesy] = goerIds(2) as [string, string];
+    const skating = known("Pat", "Jonesy");
+    const weeks = ["lynnwood", "kraken"].map((id) => {
+      const week = arenaWeek(id, 0);
+      const [first, second] = timesOf(week);
+      if (!first || !second) throw new Error("fixture");
+      return {
+        ...week,
+        going: new Map([
+          [first.key, id === "lynnwood" ? [pat] : [pat, jonesy]],
+          [second.key, [jonesy]],
+        ]),
+      };
+    });
+    const at = (now: number) =>
+      texts(
+        iceMessage(
+          weeks.map((week) => ({ ...week, now })),
+          skating,
+        ),
+      ).join("\n");
+    const starts = weeks.flatMap((week) =>
+      timesOf(week).map(({ session }) => session.startsAt * 1000),
+    );
+    expect(at(Math.min(...starts) - 1)).not.toContain("Went");
+    const over = at(Math.max(...starts) + 1);
+    expect(over).toBe(
+      "**All Stick and Puck is done for the week**\n-# Went this week: Pat and Jonesy",
+    );
+    const started = Math.min(...starts);
+    expect(at(started).match(/^-# Went this week: .+$/gm)).toHaveLength(1);
+  });
+
   it("gives each rink that has ice a card and names the others in one line", () => {
     const [one, two, over, none] = [
       "lynnwood",
