@@ -1,14 +1,17 @@
-"""The lab's index and bucket, over one host with one credential from the keychain."""
+"""The lab's index and bucket, over one host. Each run has its own key, and none lasts."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
 import secrets
+import signal
 import subprocess
+import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 HOST = "hone-lab.sharpen.here"
@@ -19,6 +22,14 @@ MAX_ANSWER = 16 * 1024**2
 WAITS = (5, 15, 30, 60, 120, 240)
 # With these answers an upload is over, and a new one can take its place.
 OVER = ("not_joined", "bad_copy", "wrong_state", "not_found")
+# A new key is not everywhere at once. For this many seconds a 401 may come from a place that has the old one.
+SWITCH = 120
+# So often in a row the new key is taken and a made-up one refused, before anything is asked with it.
+IN_A_ROW = 5
+# Seconds the store has for that at most.
+PROOF = 300
+# Ctrl-C, kill, and a closed terminal. None of them may keep a key alive.
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 class Unreachable(Exception):
@@ -33,36 +44,64 @@ class LabError(Exception):
         self.code = code
 
 
-def _keychain(action: str, *options: str, **also) -> subprocess.CompletedProcess:
+class NoKey(Exception):
+    """One sentence for the owner."""
+
+
+def _cf(cf: str, *words: str, **also) -> subprocess.CompletedProcess:
+    """What cf prints is kept from the screen. In a session of its own Ctrl-C does not reach it."""
+    # cf reads the .env and the config of the folder it starts in. Only root can put one in "/".
+    command = [cf, *words]
+    return subprocess.run(
+        command, check=False, capture_output=True, text=True, timeout=120, cwd="/", start_new_session=True, **also
+    )
+
+
+def _logged_out(cf: str) -> bool:
     try:
-        return subprocess.run(
-            ["/usr/bin/security", action, *options], capture_output=True, text=True, timeout=300, **also
-        )
-    except subprocess.TimeoutExpired:
-        raise OSError("macOS got no answer about the credential.") from None
+        who = json.loads(_cf(cf, "auth", "whoami", "--json", stdin=subprocess.DEVNULL).stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+    return isinstance(who, dict) and False in (who.get("authenticated"), who.get("tokenValid"))
 
 
-def has_key() -> bool:
-    """Only whether there is one. macOS does not ask for that."""
-    return _keychain("find-generic-password", "-s", SERVICE, "-a", "lab").returncode == 0
+def set_key(cf: str, key: str) -> None:
+    """Gives the store this key and changes nothing else. The key goes to cf on stdin."""
+    words = ("workers", "secrets", "update", "LAB_KEY", "--worker", SERVICE, "--type", "secret_text")
+    try:
+        done = _cf(cf, *words, input=key)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        raise NoKey("cf did not run to its end.") from None
+    if done.returncode == 0:
+        return
+    if _logged_out(cf):
+        raise NoKey("The cf login has run out. Run npx cf auth login, then start again.")
+    raise NoKey("cf did not change the store's key.")
 
 
-def read_key() -> str | None:
-    """macOS asks the owner each time."""
-    found = _keychain("find-generic-password", "-s", SERVICE, "-a", "lab", "-w")
-    return found.stdout.strip() if found.returncode == 0 else None
-
-
-def make_key() -> None:
-    """A new credential, kept only in the keychain and never shown or put on a command line."""
-    key = secrets.token_urlsafe(32)
-    # Changing an item keeps the programs it trusts, so an earlier one goes first.
-    if has_key():
-        _keychain("delete-generic-password", "-s", SERVICE, "-a", "lab")
-    # -T "" trusts no program, not even this one: macOS asks the owner at every use.
-    _keychain("-i", input=f'add-generic-password -s {SERVICE} -a lab -T "" -w "{key}"\n')
-    if read_key() != key:
-        raise OSError("The keychain did not keep the credential.")
+@contextlib.contextmanager
+def one_key(give: Callable[[str], None], make_lab: Callable[[str], Lab], say) -> Iterator[Lab]:
+    """The store with a key made for this run. At the end it gets another one, which nobody keeps."""
+    try:
+        key = secrets.token_urlsafe(32)
+        give(key)
+        lab = make_lab(key)
+        lab.prove(make_lab(secrets.token_urlsafe(32)))
+        yield lab
+    finally:
+        running = sys.exception()
+        # A second Ctrl-C or kill must not end this half way.
+        before = {stop: signal.signal(stop, signal.SIG_IGN) for stop in STOPS}
+        try:
+            give(secrets.token_urlsafe(32))
+        except NoKey as error:
+            said = f"{error} The key of this run was not replaced; the next run replaces it."
+            if running is None:
+                raise NoKey(said) from None
+            say(said)
+        finally:
+            for stop, handler in before.items():
+                signal.signal(stop, handler)
 
 
 def digest(path: Path) -> str:
@@ -71,12 +110,55 @@ def digest(path: Path) -> str:
 
 
 class Lab:
-    def __init__(self, key: str, connect=None, wait=time.sleep):
+    def __init__(self, key: str, connect=None, wait=time.sleep, clock=time.monotonic):
         self._key = key
         self._wait = wait
+        self._clock = clock
+        # Until then a 401 is asked again.
+        self._switching = float("-inf")
         self._connect = connect or (lambda: http.client.HTTPSConnection(HOST, timeout=600))
 
+    def _takes(self) -> bool:
+        """Whether the store takes this key."""
+        try:
+            self.call("status")
+        except LabError as error:
+            if error.code != "wrong_credential":
+                raise
+            return False
+        return True
+
+    def prove(self, other: Lab) -> None:
+        """Waits until the store takes this key and refuses the other one, several times in a row."""
+        start = self._clock()
+        good = 0
+        while True:
+            try:
+                taken = self._takes()
+                good = good + 1 if taken and not other._takes() else 0
+            except Unreachable:
+                taken, good = None, 0
+            if good == IN_A_ROW:
+                break
+            late = self._clock() - start
+            if late >= PROOF or (taken is False and late >= SWITCH):
+                if taken is None:
+                    raise Unreachable
+                raise NoKey("The store did not answer to the new key as it should. Nothing was done.")
+            self._wait(1)
+        self._switching = start + SWITCH
+
     def _request(self, method: str, path: str, body: bytes, keep=None):
+        """A request the store answered with 401 did nothing, so it can be asked again."""
+        while True:
+            try:
+                return self._once(method, path, body, keep)
+            except LabError as error:
+                if error.code != "wrong_credential" or self._clock() >= self._switching:
+                    raise
+                self._wait(1)
+
+    def _once(self, method: str, path: str, body: bytes, keep):
         """One request. `keep` takes the answer's bytes when they are a file."""
         connection = self._connect()
         try:

@@ -208,7 +208,23 @@ describe("error pages", () => {
       "https://stride.sharpen.here",
     ).text();
     expect(html).toContain(
-      '<a class="er__btn" href="https://stride.sharpen.here/">Stride</a><div class="er__more"><a href="https://home.sharpen.here/">My apps</a>',
+      '<a class="er__btn" href="https://stride.sharpen.here/">Next</a><div class="er__more"><a href="https://home.sharpen.here/">My apps</a>',
+    );
+  });
+
+  it("leads somebody lost inside Stride to its Next", async () => {
+    const html = await accessError(
+      "missing",
+      404,
+      undefined,
+      undefined,
+      "https://sharpen.here",
+      undefined,
+      undefined,
+      "Mozilla/5.0 SharpenNative/1 iOS Stride",
+    ).text();
+    expect(html).toContain(
+      '<a class="er__btn" href="https://stride.sharpen.here/">Next</a>',
     );
   });
 

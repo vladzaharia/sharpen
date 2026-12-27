@@ -227,11 +227,6 @@
     font: 850 var(--t-lead) / 1.2 var(--heading);
     font-stretch: 80%;
   }
-  @media (hover: hover) {
-    .grind-plan__days button:not([aria-pressed="true"]):hover {
-      background: var(--steel);
-    }
-  }
 
   /* What it makes */
   .grind-plan__dates {

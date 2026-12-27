@@ -55,8 +55,8 @@ const Sparks = ({ hollow }: { hollow: string }) => (
         key={x}
         style={
           {
-            insetInlineStart: `${x}%`,
-            insetBlockStart: `${y}%`,
+            "--x": `${x}%`,
+            "--y": `${y}%`,
             inlineSize: 14 + ((i * 17) % 34),
             animationDelay: `${x * 2}ms`,
             "--fly": `${-30 - ((i * 31) % 90)}px ${-60 - ((i * 43) % 120)}px`,
@@ -70,7 +70,34 @@ const Sparks = ({ hollow }: { hollow: string }) => (
   </div>
 );
 
-/** The skate blade seen from its end. Its arch is the hollow, and what is done stands in it. */
+/** The blade's edge and all the steel behind it, lying or upright. */
+const Edge = ({ hollow, upright }: { hollow: string; upright?: boolean }) => {
+  const edge = arch(hollow);
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      data-upright={upright || undefined}
+      aria-hidden="true"
+    >
+      <g transform={upright ? "matrix(0 1 1 0 0 0)" : undefined}>
+        <g
+          className="grind-bench__arch"
+          style={{ transform: `scaleY(${depthOf(hollow)})` }}
+        >
+          <path className="grind-bench__blade" d={`${edge}V9000H0Z`} />
+          <path className="grind-bench__edge" d={edge} />
+          <path className="grind-bench__flash" d={edge} />
+        </g>
+      </g>
+    </svg>
+  );
+};
+
+/**
+ * The skate blade seen from its end. Its arch is the hollow, and what is done
+ * stands in it. Where the hollow has its place at the left, the blade is upright.
+ */
 export function Blade({
   hollow,
   struck,
@@ -81,19 +108,10 @@ export function Blade({
   struck?: boolean;
   children: ReactNode;
 }) {
-  const edge = arch(hollow);
   return (
     <div className="grind-bench__steel">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <g
-          className="grind-bench__arch"
-          style={{ transform: `scaleY(${depthOf(hollow)})` }}
-        >
-          <path className="grind-bench__blade" d={`${edge}V9000H0Z`} />
-          <path className="grind-bench__edge" d={edge} />
-          <path className="grind-bench__flash" d={edge} />
-        </g>
-      </svg>
+      <Edge hollow={hollow} />
+      <Edge hollow={hollow} upright />
       <div className="grind-bench__work">{children}</div>
       {struck && <Sparks hollow={hollow} />}
     </div>

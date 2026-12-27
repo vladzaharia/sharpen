@@ -158,9 +158,24 @@ export default function Offer({
       event.preventDefault();
       latest.current(true);
     };
-    const outside = (event: Event) => {
-      if (event.target instanceof Node && !panel.contains(event.target))
-        latest.current(false);
+    // The strip leaves only after a tap has landed: a page that changes under a finger
+    // takes that first tap for a hover on a phone, and no click follows.
+    let pressed = false;
+    const isOutside = (event: Event) =>
+      event.target instanceof Node && !panel.contains(event.target);
+    const press = (event: Event) => {
+      pressed = isOutside(event);
+    };
+    const tapped = (event: Event) => {
+      if (isOutside(event)) setTimeout(() => latest.current(false));
+    };
+    const scrolled = () => {
+      if (pressed) latest.current(false);
+      pressed = false;
+    };
+    const released = () => setTimeout(() => (pressed = false));
+    const focused = (event: Event) => {
+      if (!pressed && isOutside(event)) latest.current(false);
     };
     const watch = follow(measure, pageEnv());
     watch.observe(panel);
@@ -168,13 +183,20 @@ export default function Offer({
     if (anchor) watch.observe(anchor);
     measure();
     document.addEventListener("keydown", dismissOnEscape);
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("focusin", outside, true);
+    const heard = [
+      ["pointerdown", press],
+      ["pointerup", released],
+      ["pointercancel", scrolled],
+      ["click", tapped],
+      ["focusin", focused],
+    ] as const;
+    for (const [type, listener] of heard)
+      document.addEventListener(type, listener, true);
     return () => {
       watch.stop();
       document.removeEventListener("keydown", dismissOnEscape);
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("focusin", outside, true);
+      for (const [type, listener] of heard)
+        document.removeEventListener(type, listener, true);
     };
   }, [step]);
   // Inside the dialog that holds its anchor, so that it can be seen and pressed there.

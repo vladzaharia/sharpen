@@ -174,6 +174,7 @@ function Who({
               <li key={player.personId} data-wear={wearOf(player.personId)}>
                 <Plate
                   number={player.numeral}
+                  name={player.name}
                   letter={player.key === "goalies" ? "G" : undefined}
                   me={player.personId === me?.personId}
                   state={player.late ? "late" : undefined}

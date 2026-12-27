@@ -144,7 +144,7 @@ export function PeopleFilters({
       />
       {/* A chip says a count: the line is drawn once, with the list. */}
       {data && (
-        <fieldset aria-label="Show">
+        <fieldset aria-label="Show" className="ui-chips__run">
           {chip("all", "All", !show && !known && !team, {}, data?.everybody)}
           {!manager ? (
             showChip("registered", "Registered")

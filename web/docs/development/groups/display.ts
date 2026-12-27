@@ -94,14 +94,15 @@ export const examples = [
       "Arrows walk the rows, Space ticks, Shift with an arrow ticks a stretch, Enter opens and Escape lets go.",
     api: {
       DataTable:
-        "Pass label, columns and rows with cells in column order. Sorting is yours: pass sort and onSort. Add selected and onSelect for ticks, bulk for actions on them, onOpen for rows that open, and none for an empty table.",
+        "Pass label, columns and rows with cells in column order. Sorting is yours: pass sort and onSort. Add selected and onSelect for ticks, bulk for actions on them, onOpen for rows that open, none for an empty table, and fold for rows that read without column names in large text.",
       Toolbar: "Pass label. Buttons in ToolbarItem share one tab stop.",
       ToolbarItem: "Wrap one button.",
     },
     types: {
       DataColumn:
         "Set key and label. num sets figures to the end, sort makes the heading press, extra leaves the column out on a phone.",
-      DataRow: "Set id and cells. name labels the row's checkbox.",
+      DataRow:
+        "Set id and cells. name labels the row's checkbox, fixed leaves it out, and group names a stretch of rows once above it.",
       RowId: "A string or a number.",
       Sort: "A column key and ascending or descending.",
     },

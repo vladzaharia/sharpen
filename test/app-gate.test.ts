@@ -1,4 +1,8 @@
-import { createExecutionContext, env } from "cloudflare:test";
+import {
+  createExecutionContext,
+  env,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { nativeClient } from "../src/core/native-client";
 import { oldestBuild } from "../src/core/oldest-build";
@@ -33,16 +37,21 @@ const agent = (
   `Mozilla/5.0${build === undefined ? "" : ` SharpenBuild/${build}`} SharpenAuth/2 SharpenNative/1 ${platform} ${product}${tail}`;
 const OLD = agent("Stride", SYSTEMS[0], "424241");
 
-const send = (url: string, ua: string, init: RequestInit = {}) =>
-  worker.fetch(
+async function send(url: string, ua: string, init: RequestInit = {}) {
+  const ctx = createExecutionContext();
+  const response = await worker.fetch(
     new Request(url, {
       ...init,
       redirect: "manual",
       headers: { "User-Agent": ua, ...(init.headers as object) },
     }),
     env as Env,
-    createExecutionContext(),
+    ctx,
   );
+  // What a request leaves running would meet the next test's empty storage.
+  await waitOnExecutionContext(ctx);
+  return response;
+}
 const gated = async (response: Response) =>
   response.status === 426 ||
   response.status === 303 ||

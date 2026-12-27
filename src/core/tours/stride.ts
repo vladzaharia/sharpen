@@ -144,7 +144,7 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
         anchor: "player-game-details",
         kind: "do",
         title: "Who’s playing",
-        body: "Open details to see team replies.",
+        body: "Open the game details to see team replies.",
       },
       ...replies(details),
       {

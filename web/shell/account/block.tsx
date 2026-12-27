@@ -154,7 +154,8 @@ function tell(
     "success",
     {
       scope: "people-blocks",
-      sign: <Ban aria-hidden />,
+      // The bar over the person says they are shut out. Being let back in needs no sign.
+      sign: choice.action === "block" ? <Ban aria-hidden /> : undefined,
       undo:
         back &&
         (() =>
@@ -213,7 +214,7 @@ function Confirm({
       title={`${confirm} ${name}?`}
       confirm={confirm}
       cancel={block ? "Cancel" : "Keep blocked"}
-      tone={block ? "primary" : "danger"}
+      tone={block ? "danger" : "primary"}
       onConfirm={() => void submit()}
       onClose={onClose}
       busy={saving}

@@ -96,7 +96,9 @@ export function SignalStrip({
       ref={root}
       className={shown ? "shell-signal" : "sr-only"}
       data-where={shown ? where : undefined}
-      data-night={where === "head" ? "" : undefined}
+      // Slanted beside a level app too, so it is one thing everywhere.
+      data-volume={shown && where === "side" ? "loud" : undefined}
+      data-night={shown ? "" : undefined}
       data-raised={(shown && raised) || undefined}
       data-back={(shown && back) || undefined}
       data-trying={(shown && trying) || undefined}

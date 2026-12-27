@@ -326,7 +326,6 @@ export function WalkInBody({
           ) : (
             <Menu
               label="Code"
-              side="top"
               trigger={<Action sign={<Keyboard aria-hidden />}>Code</Action>}
             >
               <MenuItem onClick={bench.onCode}>
