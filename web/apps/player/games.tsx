@@ -10,7 +10,7 @@ import { ApiError, embedded, endpoint } from "../../client";
 import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
 import { Stall } from "../../parts/season/pictures";
 import { teamField } from "../../parts/season/results";
-import { playedSeasons, SeasonPick } from "../../parts/season/top";
+import { playedSeasons, SeasonPick, thisNamed } from "../../parts/season/top";
 import { LeadWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
@@ -273,7 +273,14 @@ export function GamesPage() {
           <>
             <SeasonPick
               seasons={
-                results ? playedSeasons(seasons, apart, ALL_SEASONS) : seasons
+                // Two leagues' own names stay, under the one entry for both.
+                results
+                  ? playedSeasons(
+                      apart ? seasons : thisNamed(seasons),
+                      apart,
+                      ALL_SEASONS,
+                    )
+                  : thisNamed(seasons)
               }
               all={false}
               season={pickedSeason}

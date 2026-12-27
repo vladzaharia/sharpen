@@ -360,7 +360,7 @@ function Ready({
       )}
       {task === "share" && line && person.personId && (
         <ShareSeason
-          season={season.name}
+          season={season.ownName}
           numeral={numeral}
           person={{ ...person, personId: person.personId }}
           team={team}

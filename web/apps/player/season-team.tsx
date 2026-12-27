@@ -51,7 +51,7 @@ export function useMates(team: string | undefined) {
       });
   return {
     read,
-    season: read.data?.seasons?.[0]?.name,
+    season: thisNamed(read.data?.seasons ?? [])[0]?.name,
     mates: [...mates.values()].sort(bySweater),
   };
 }
