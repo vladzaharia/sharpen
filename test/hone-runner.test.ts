@@ -9553,8 +9553,13 @@ describe("Hone+ a game at another place", () => {
       h.host.status = loading(1);
       await until(h.step, () => !here.length);
       held = false;
-      await vi.waitFor(() => expect(answers).toHaveLength(2));
+      await until(
+        () => scheduler.wait(1),
+        () => answers.length === 2,
+      );
       expect(answers[1]).toMatchObject({ id: 1, text });
+      // Left in the middle, the job's work reaches into the next test.
+      await endsAtContainer(h);
       expect(sent()).toHaveLength(1);
     } finally {
       vi.unstubAllGlobals();
