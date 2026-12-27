@@ -1070,11 +1070,7 @@ function WorkspaceScope() {
             action={
               settingsOpen ? (
                 <Link
-                  className={buttonClass({
-                    variant: "primary",
-                    size: "big",
-                    wide: true,
-                  })}
+                  className={buttonClass({ variant: "primary" })}
                   to="/settings"
                   search={scopedSearch(search, guild)}
                 >
@@ -1082,11 +1078,7 @@ function WorkspaceScope() {
                 </Link>
               ) : (
                 <Link
-                  className={buttonClass({
-                    variant: "primary",
-                    size: "big",
-                    wide: true,
-                  })}
+                  className={buttonClass({ variant: "primary" })}
                   {...ownProfileDoor(
                     own.data?.player,
                     guild,

@@ -48,6 +48,7 @@ import { Pending } from "../../ui";
 import { useDraftPage } from "../../use-current-page";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { FailedRead } from "../office/states";
 import { useWorkDialog } from "./dialog";
 import {
   batchWords,
@@ -340,6 +341,13 @@ function Inventory({ guild }: { guild: string }) {
       Add batch
     </AddButton>
   );
+  // Grind's page fails on steel, Front Office's in the form of its empty pages.
+  const failed = (what: "labels" | "this player", retry: () => void) =>
+    grind ? (
+      <Unread page said={`Couldn’t load ${what}`} retry={retry} />
+    ) : (
+      <FailedRead what={what} retry={retry} />
+    );
   const everyone = (label: string) => (
     <Link
       className={buttonClass({ variant: "secondary" })}
@@ -369,19 +377,11 @@ function Inventory({ guild }: { guild: string }) {
       </Empty>
     </div>
   ) : inventory.error && !data ? (
-    <Unread
-      page
-      said="Couldn’t load labels"
-      retry={() => void inventory.refetch()}
-    />
+    failed("labels", () => void inventory.refetch())
   ) : missing &&
     !(target.error instanceof ApiError && target.error.status < 500) &&
     target.error ? (
-    <Unread
-      page
-      said="Couldn’t load this player"
-      retry={() => void target.refetch()}
-    />
+    failed("this player", () => void target.refetch())
   ) : missing ? (
     <Empty poster action={everyone("Show all labels")}>
       Player not found

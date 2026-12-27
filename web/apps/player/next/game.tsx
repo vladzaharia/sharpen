@@ -86,7 +86,7 @@ export function gameLook(job: GameJob, home: Home): Look {
           : tonight(job)
             ? "accent"
             : teamPaint(game.opponentColor);
-  const line = gameLine(game, undefined, home.me);
+  const line = gameLine(game, undefined, home.data.teams);
   // The tour's "Game time" is the puck drop, not the hour to leave under it.
   const opened = {
     ...line,
@@ -104,7 +104,7 @@ export function gameLook(job: GameJob, home: Home): Look {
     return {
       paint,
       shut: { sign, ...askWords(game, home.now, "moved") },
-      opened: gameLine(game, day, home.me),
+      opened: gameLine(game, day, home.data.teams),
     };
   if (job.kind === "waitlist" && game.waitlist)
     return {
