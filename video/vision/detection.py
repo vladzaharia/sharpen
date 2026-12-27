@@ -168,7 +168,7 @@ class Detector:
 
     def apart(self) -> bool:
         """Its finder of the whole rink runs beside the processors, on a chip or a card."""
-        if self.net is None or not _chips():
+        if self.net is None or not _runtime()[1]:
             return False
         self.rink(np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
         session = self._wholes.get("finder")
@@ -311,20 +311,18 @@ def _whole_rink(part: str) -> InferenceSession | None:
     return session
 
 
-def _chips() -> list[Any]:
-    """Where this machine's runtime can look faster than on its processors."""
+def _runtime() -> tuple[Any, list[Any]]:
+    """The runtime, and where it can look faster here than on the processors."""
     # The image sets it too. It has to stand before the runtime is first loaded.
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"
     import onnxruntime as ort
 
-    return [one for one in _CHIPS if one[0] in ort.get_available_providers()]
+    return ort, [one for one in _CHIPS if one[0] in ort.get_available_providers()]
 
 
 def _open(data: bytes) -> InferenceSession:
     """The checked bytes, never a path."""
-    chips = _chips()
-    import onnxruntime as ort
-
+    ort, chips = _runtime()
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1  # There is a finder for each processor.
     options.inter_op_num_threads = 1

@@ -118,7 +118,7 @@ class CrewTests(unittest.TestCase):
         self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
         self.enterContext(patch.dict(os.environ, HONE_YOLOX_PATH="", HONE_MODELS=""))
         self.enterContext(patch.object(detection, "_whole_rink", finder()))
-        self.enterContext(patch.object(detection, "_chips", return_value=[]))
+        self.enterContext(patch.object(detection, "_runtime", return_value=(None, [])))
         self.detector = Detector()
         self.detector.net = Mock()
         self.told: list[bool] = []
@@ -305,7 +305,7 @@ class ApartTests(unittest.TestCase):
             with (
                 self.subTest(chips=chips, runs_on=runs_on),
                 patch.dict(os.environ, HONE_YOLOX_PATH=""),
-                patch.object(detection, "_chips", return_value=chips),
+                patch.object(detection, "_runtime", return_value=(None, chips)),
                 patch.object(detection, "_find_whole", return_value=[]),
                 patch.object(
                     detection,
