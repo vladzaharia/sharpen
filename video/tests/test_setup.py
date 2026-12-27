@@ -6,6 +6,8 @@ import fcntl
 import hashlib
 import json
 import os
+import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -289,6 +291,20 @@ class MadeUpMac(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
 class InstallTests(MadeUpMac):
+    def test_every_path_that_is_started_is_there_once_installed(self) -> None:
+        self.installed()
+        files = (
+            "opt/hone/live/video/places/film",
+            "opt/hone/live/video/places/film.py",
+            "Library/LaunchDaemons/here.sharpen.hone-courier.plist",
+            "etc/sudoers.d/hone-courier",
+        )
+        for file in files:
+            named = re.findall(r"/opt/hone/[\w./-]*\w", (self.root / file).read_text())
+            for path in named:
+                self.assertTrue((self.root / path.lstrip("/")).exists(), f"{file}: {path}")
+            self.assertTrue(named or file.endswith(".py"), file)
+
     def test_install_twice_then_key_then_remove_leaves_all_as_before(self) -> None:
         before = self.machine()
         self.assertIn("the courier is not started", self.done("install", ONE))
@@ -545,6 +561,72 @@ class UpdateTests(MadeUpMac):
                 self.whole(ONE, (VIDEO / "places/settings.py").read_text())
                 self.assertEqual(self.done("remove"), "left: nothing\n")
                 self.assertEqual(self.machine()[0], before[0])
+
+    def refuses(self) -> bool:
+        """What launchd would start, run here: whether it does nothing but wait."""
+        plist = self.root / "Library/LaunchDaemons/here.sharpen.hone-courier.plist"
+        words = plistlib.loads(plist.read_bytes())["ProgramArguments"]
+        self.assertEqual(words[-2:], ["-m", "places.courier"])
+        script = words[2].replace("/opt/hone", str(self.root / "opt/hone"))
+        (self.top / "stubs/sleep").write_text("#!/bin/sh\necho waits\n")
+        (self.top / "stubs/sleep").chmod(0o755)
+        env = {"PATH": f"{self.top}/stubs:/usr/bin:/bin"}
+        said = subprocess.check_output(
+            ["/bin/sh", "-c", script, "sh", "/bin/echo", "started"], env=env, text=True
+        )
+        if said == "started\n":
+            return False
+        self.assertEqual(said, "This code has not passed its trial: nothing is done.\nwaits\n")
+        return True
+
+    def cut_after_the_swap(self) -> str:
+        """A power cut in the trial of an update. The old text of the file that changed."""
+        self.installed()
+        _, old = self.newer()
+        self.assertFalse(self.refuses())
+        self.tell(cut="trial.plist")
+        self.assertLess(self.run_script("update", TWO).returncode, 0)
+        self.whole(TWO, old + "# newer\n")
+        self.assertTrue(self.refuses())
+        return old
+
+    def test_after_a_cut_the_next_run_puts_the_tried_code_back_first(self) -> None:
+        old = self.cut_after_the_swap()
+        # The new one fails its trial: the one before stays, and not the one that was cut off.
+        self.tell(walls=False)
+        self.assertNotEqual(self.run_script("update", TWO).returncode, 0)
+        self.whole(ONE, old)
+        self.assertFalse(self.refuses())
+        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
+        self.assertNotIn("untried", (self.root / "opt/hone/record").read_text())
+
+    def test_after_a_cut_install_puts_the_tried_code_back(self) -> None:
+        old = self.cut_after_the_swap()
+        self.assertIn("is back", self.done("install", ONE))
+        self.whole(ONE, old)
+        self.assertFalse(self.refuses())
+
+    def test_a_new_python_that_cannot_swap_is_still_swapped_back(self) -> None:
+        self.installed()
+        _, old = self.newer()
+        parts = self.top / "parts"
+        before = hashlib.sha256((parts / "python.tar.gz").read_bytes()).hexdigest()
+        (parts / "python/bin/python3").write_text("#!/bin/sh\nexit 1\n")
+        subprocess.run(["tar", "-czf", "python.tar.gz", "python"], cwd=parts, check=True)
+        after = hashlib.sha256((parts / "python.tar.gz").read_bytes()).hexdigest()
+        listed = self.top / "tree/video/places/own/parts.txt"
+        listed.write_text(listed.read_text().replace(before, after))
+        self.tell(walls=False)
+        self.assertNotEqual(self.run_script("update", TWO).returncode, 0)
+        self.whole(ONE, old)
+        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
+
+    def test_a_half_deleted_program_folder_is_made_anew(self) -> None:
+        self.installed()
+        (self.root / "opt/hone/live/commit").unlink()
+        self.done("install", ONE)
+        self.whole(ONE, (VIDEO / "places/settings.py").read_text())
+        self.assertFalse((self.root / "opt/hone/live/live").exists())
 
 
 if __name__ == "__main__":

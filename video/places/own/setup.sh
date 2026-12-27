@@ -219,7 +219,8 @@ KEPT=$HOME_DIR/.hone-courier
 LOGS=/var/log/hone-courier
 SUDOERS=/etc/sudoers.d/hone-courier
 PLIST=/Library/LaunchDaemons/$LABEL.plist
-TRIAL_PLIST=/Library/LaunchDaemons/$TRIAL_LABEL.plist
+# Not among the daemons of the machine: a trial that was cut off does not start again at boot.
+TRIAL_PLIST=$PROGRAMS/new/$TRIAL_LABEL.plist
 STOP_APP="/Applications/Stop Hone.app"
 TRIAL_SECONDS=900
 STOP_SECONDS=90
@@ -236,6 +237,7 @@ has() { grep -qxF -- "$1" "$RECORD" 2>/dev/null; }
 note() {
     has "$1" && return 0
     echo "$1" >>"$RECORD"
+    sync
     RUN="$1 $RUN"
 }
 
@@ -243,8 +245,8 @@ forget() {
     [ -f "$RECORD" ] || return 0
     grep -vxF -- "$1" "$RECORD" >"$RECORD.new" || true
     mv -f "$RECORD.new" "$RECORD"
+    sync
 }
-
 
 as() {
     who=$1
@@ -289,17 +291,18 @@ game_under_way() {
     lock=$ROOT$SHARED/locks/game
     has "user:$COURIER_ACCOUNT" && [ -f "$lock" ] && [ ! -L "$lock" ] || return 1
     ! as "$COURIER_ACCOUNT" lockf -s -t 0 -k "$lock" true || return 1
-    [ -z "$(as "$COURIER_ACCOUNT" ls -A "$ROOT$SHARED/jobs" 2>/dev/null)" ] || return 0
+    words=
     for word in "$ROOT$OWN/stop-here/word" "$ROOT$OWN/stop-app/word"; do
-        case $(as "$COURIER_ACCOUNT" cat "$word" 2>/dev/null || true) in
-        '' | all) ;;
-        *) return 1 ;;
-        esac
+        words="$words $(as "$COURIER_ACCOUNT" cat "$word" 2>/dev/null || true)"
     done
+    # `none` ends a game: what still lies in `jobs` then is left over.
+    case "$words " in *" none "*) return 1 ;; esac
+    [ -z "$(as "$COURIER_ACCOUNT" ls -A "$ROOT$SHARED/jobs" 2>/dev/null)" ] || return 0
+    case $words in *games*) return 1 ;; esac
 }
 
 idle() {
-    ! game_under_way || die "A game is being read: nothing changed. Try again when it is done."
+    ! game_under_way || die "A game is being read: nothing changed. Try again when it is done, or first: hone stop"
 }
 
 refused() {
@@ -309,8 +312,13 @@ refused() {
 undo() {
     case $1 in
     opt) rmdir "$ROOT/opt" 2>/dev/null ;;
-    programs) rm -rf "$HERE_PROGRAMS" ;;
-    live) rm -rf "${LIVE:?}" ;;
+    programs)
+        # The record goes last: with it gone, nothing here would be known as ours.
+        rm -f "$LIVE/commit" &&
+            find "$HERE_PROGRAMS" -mindepth 1 -maxdepth 1 ! -name record -exec rm -rf {} + &&
+            rm -f "$RECORD" && rmdir "$HERE_PROGRAMS"
+        ;;
+    live) rm -f "$LIVE/commit" && rm -rf "${LIVE:?}" ;;
     group:*) dscl . -delete "/Groups/${1#group:}" >/dev/null 2>&1 ;;
     user:*)
         pkill -9 -u "${1#user:}" >/dev/null 2>&1
@@ -475,7 +483,6 @@ nothing_foreign() {
     mine sudoers "$SUDOERS"
     mine logs "$LOGS"
     mine daemon "$PLIST"
-    mine trialdaemon "$TRIAL_PLIST"
     mine word "$WORD"
     mine app "$STOP_APP"
     roots_own /opt
@@ -654,11 +661,30 @@ build() {
 }
 
 # The two folders change places in one step: `mv` cannot, and two renames have a gap between.
-swap() {
-    "$LIVE/python/bin/python3" -I -B -c 'import ctypes, os, sys
+swap() { # the folder whose Python does it: always the one that has passed its trial
+    "$1/python/bin/python3" -I -B -c 'import ctypes, os, sys
 here, there = map(os.fsencode, sys.argv[1:])
 sys.exit(1 if ctypes.CDLL(None).renamex_np(here, there, 2) else 0)  # RENAME_SWAP
-' "$NEW/live" "$LIVE" || die "The new code could not be put in place."
+' "$NEW/live" "$LIVE"
+}
+
+# A commit marked `untried` is never started (`courier.plist`); `old` names the one that had passed
+# and lies in `new/live`. A run that was cut off leaves them, and the next one puts that one back.
+recover() {
+    [ -f "$RECORD" ] && grep -q -e '^untried:' -e '^old:' "$RECORD" || return 0
+    if has "untried:$(installed)" && [ -f "$NEW/live/commit" ] && has "old:$(cat "$NEW/live/commit")"; then
+        stop_ours
+        swap "$NEW/live" || die "What was there before could not be put back: the courier stays off."
+        supplies
+        echo "The last update did not finish: what was there before is back."
+    fi
+    # shellcheck disable=SC2013 # Each line is one word.
+    for line in $(grep -e '^untried:' -e '^old:' "$RECORD"); do
+        [ "$line" = "untried:$(installed)" ] || forget "$line"
+    done
+    STOPPED=1
+    restart
+    STOPPED=
 }
 
 free_number() {
@@ -766,8 +792,8 @@ logs_and_words() {
         mkdir -p "$ROOT/usr/local/bin"
     fi
     note word
-    # Made anew under a name nobody can have laid a link at.
-    word=$(mktemp "$ROOT$WORD.XXXXXX")
+    # Made where only root writes: nobody can have laid a link there.
+    word=$(mktemp "$NEW/word.XXXXXX")
     cat >"$word" <<EOF
 #!/bin/sh
 # Stops the courier's work on this machine, holds back games only, or lets it go on.
@@ -826,7 +852,7 @@ trial() {
     note trialdaemon
     sed -e "s|>$LABEL<|>$TRIAL_LABEL<|" \
         -e "s|<string>places.courier</string>|<string>places.own.first_trial</string><string>$SHARED/packages/trial</string>|" \
-        -e '/<key>KeepAlive<\/key>/d' -e "s|$LOGS/courier.log|$LOGS/trial.log|g" \
+        -e '/<key>KeepAlive<\/key>/d' -e '/<!-- refuse -->/,/<!-- \/refuse -->/d' -e "s|$LOGS/courier.log|$LOGS/trial.log|g" \
         "$LIVE/video/places/own/courier.plist" >"$ROOT$TRIAL_PLIST"
     chmod 644 "$ROOT$TRIAL_PLIST"
     stop_daemon "$TRIAL_LABEL" || die "The trial before this one does not end."
@@ -879,15 +905,18 @@ install() {
     everyday
     no_copies
     nothing_foreign
+    idle
+    recover
     before=$(installed)
     [ -z "$before" ] || [ "$before" = "$1" ] || die "Another commit is installed: use update."
-    idle
     trap back EXIT
     trap 'exit 1' INT TERM HUP
     make_programs
     if [ -z "$before" ]; then
         build "$1"
         note live
+        note "untried:$1"
+        rm -rf "${LIVE:?}" # What is left of one that was half deleted.
         mv "$NEW/live" "$LIVE"
     fi
     stop_ours
@@ -902,6 +931,7 @@ install() {
     power_setting autorestart 1
     logs_and_words
     trial
+    forget "untried:$1"
     if has_key; then
         start_courier
     else
@@ -919,9 +949,14 @@ swap_back() {
     set +e
     ! has trialdaemon || { undo trialdaemon && forget trialdaemon; }
     if [ "$(installed)" != "$before" ]; then
-        swap
+        if ! swap "$NEW/live"; then
+            echo "What was there before could not be put back: the courier stays off. Run again." >&2
+            exit "$status"
+        fi
         supplies
     fi
+    forget "old:$before"
+    forget "untried:$newer"
     rm -rf "$NEW"
     restart
     exit "$status"
@@ -935,16 +970,23 @@ update() {
     no_copies
     nothing_foreign
     idle
+    recover
     before=$(installed)
+    newer=$1
+    [ "$before" != "$newer" ] || die "That commit is installed: nothing changed."
     trap swap_back EXIT
     trap 'exit 1' INT TERM HUP
-    build "$1"
+    build "$newer"
     # A game under way goes back to the app and is read elsewhere.
     stop_ours
-    swap
+    has "untried:$before" || note "old:$before"
+    note "untried:$newer"
+    swap "$LIVE" || die "The new code could not be put in place."
     supplies
     logs_and_words
     trial
+    forget "untried:$newer"
+    forget "old:$before"
     ! has_key || start_courier
     rm -rf "$NEW"
     echo "updated to $1"
