@@ -367,7 +367,7 @@ export function SessionList({ data }: { data: Dashboard }) {
                   key={session.id}
                   tone="error"
                   sign={<Megaphone size={20} />}
-                  name={`${gameDay(session.startsAt, now, zone)} isn’t posted`}
+                  name={`${session.description}, ${gameDay(session.startsAt, now, zone)}, isn’t posted`}
                   since={
                     refusal(session) ||
                     (channel(session)

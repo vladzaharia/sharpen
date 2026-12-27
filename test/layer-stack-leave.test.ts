@@ -68,7 +68,8 @@ describe("what leaves the page", () => {
     vi.unstubAllGlobals();
   });
   const page = () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // The hold is measured too: on a busy computer its one millisecond was over at once.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     // Nobody sees it move: only its place and its hold on touches remain.
     vi.stubGlobal("document", { visibilityState: "hidden", hidden: true });
     vi.stubGlobal("matchMedia", () => ({ matches: true }));

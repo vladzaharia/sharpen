@@ -408,7 +408,7 @@ export function iceMessage(
       say: !done
         ? `${name}, ${range}`
         : some
-          ? `All ${name} is done for the week`
+          ? `All ${name} times are done for the week`
           : `No ${name} for ${range}`,
       note: under(!done && quietLines(shutAll), wentLine(NAMED)),
       buttons: buttons.length

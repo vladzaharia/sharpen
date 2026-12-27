@@ -54,62 +54,159 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .grind-reports__table :is(thead, thead tr, thead th) {
-    background: none;
-  }
-  /* Very large text scrolls the table itself, never the page. */
-  .grind-reports__scroll {
-    overflow-x: auto;
+  /* The room the rows have decides their form, also with a side open. */
+  .grind-reports__counts {
+    container: grind-counts / inline-size;
   }
   .grind-reports__table {
+    --sign: min(2.5rem, 12cqi);
+    --plate: var(--sign);
     inline-size: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     font: 750 var(--t-body) / 1.2 var(--heading);
     font-variant-numeric: tabular-nums;
   }
+  .grind-reports__table :is(thead, thead tr, thead th) {
+    background: none;
+  }
   .grind-reports__table :is(th, td) {
-    block-size: 56px;
-    padding: 0 0 0 10px;
+    block-size: 64px;
+    padding: 0;
     border-block-start: 1px solid var(--line);
     text-align: end;
+    vertical-align: middle;
+  }
+  .grind-reports__table tr > :first-child {
+    text-align: start;
+  }
+  .grind-reports__table tr > :last-child {
+    inline-size: min(4.5rem, 30cqi);
+    padding-inline-start: 10px;
   }
   .grind-reports__table thead th {
     block-size: 34px;
     border: 0;
     color: var(--muted);
-    font: 600 var(--t-small) / 1.15 var(--heading);
+    /* In large text the word still fits over its narrow column. */
+    font: 600 min(var(--t-small), 5.5cqi) / 1.15 var(--heading);
   }
-  .grind-reports__table tr > :first-child {
+  .grind-reports__table thead tr > :last-child {
     padding: 0;
-    text-align: start;
-    overflow-wrap: anywhere;
   }
-  .grind-reports__table th > :is(span, a) {
+  .grind-reports__table tbody th > :is(span, a) {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-block-size: 44px;
+    min-block-size: 48px;
+    padding-block: 6px;
     color: inherit;
-    font: 800 1.0625rem / 1.2 var(--heading);
-    font-stretch: 88%;
     text-decoration: none;
   }
-  .grind-reports__table th svg,
-  .grind-reports__table th img {
+  .grind-reports__table tbody th > span > svg {
     flex: none;
-    inline-size: 40px;
-    block-size: 40px;
+    inline-size: var(--sign);
+    block-size: var(--sign);
+  }
+  .grind-reports__name {
+    min-inline-size: 0;
+    overflow-wrap: break-word;
+  }
+  .grind-reports__name b {
+    display: block;
+    font: 800 1.0625rem / 1.15 var(--heading);
+    font-stretch: 82%;
+  }
+  .grind-reports__name small {
+    display: block;
+    margin-block-start: 3px;
+    color: var(--muted);
+    font: 500 var(--t-small) / 1.2 var(--body);
   }
   .grind-reports__table [data-none] {
     color: var(--muted);
   }
-  .grind-reports__table td i,
-  .grind-reports__table td small {
+  /* The count stands over its bar. */
+  .grind-reports__table td > span {
+    display: grid;
+    gap: 7px;
+  }
+  .grind-reports__table td b {
+    order: -1;
+    font: 900 1.75rem / 0.8 var(--heading);
+    font-stretch: 72%;
+  }
+  .grind-reports__table td i {
+    display: block;
+    block-size: 5px;
+    background: var(--raised);
+  }
+  .grind-reports__table td i::before {
+    display: block;
+    inline-size: calc(var(--part) * 100%);
+    block-size: 100%;
+    background: var(--snow);
+    content: "";
+  }
+  .grind-reports__table td small,
+  .grind-reports__table tr > :is(:nth-child(2), :nth-child(3)) {
     display: none;
   }
   @media (hover: hover) {
-    .grind-reports__table a:hover {
+    .grind-reports__table a:hover b {
       text-decoration: underline;
+    }
+  }
+  @container grind-counts (min-width: 28rem) {
+    .grind-reports__table :is(th, td) {
+      block-size: 56px;
+    }
+    .grind-reports__table thead th {
+      block-size: 34px;
+    }
+    .grind-reports__table tr > :is(:nth-child(2), :nth-child(3)) {
+      display: table-cell;
+      inline-size: clamp(4.375rem, 15cqi, 8rem);
+    }
+    .grind-reports__table tr > :last-child {
+      inline-size: clamp(7rem, 28cqi, 18rem);
+      padding-inline-start: clamp(16px, 4cqi, 48px);
+    }
+    .grind-reports__table[data-by="hollow"] tr > :nth-child(n + 2) {
+      inline-size: clamp(5rem, 15cqi, 8rem);
+    }
+    .grind-reports__table[data-by="hollow"] tr > :last-child {
+      inline-size: clamp(11.5rem, 32cqi, 22rem);
+    }
+    .grind-reports__name small {
+      display: none;
+    }
+    .grind-reports__table td > span {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .grind-reports__table td i {
+      flex: 1;
+      block-size: 10px;
+    }
+    .grind-reports__table td b {
+      order: 0;
+      min-inline-size: calc(var(--digits) * 1ch);
+      font: 850 1.125rem / 1 var(--heading);
+      font-stretch: 84%;
+    }
+    .grind-reports__table td small {
+      display: block;
+      margin-inline-start: -5px;
+      color: var(--muted);
+      font-size: var(--t-small);
+      white-space: nowrap;
+    }
+  }
+  @container grind-counts (min-width: 40rem) {
+    .grind-reports__name b {
+      font-stretch: 88%;
     }
   }
   @media (min-width: 768px) {
@@ -129,34 +226,6 @@
     .grind-reports__share i {
       block-size: 46px;
     }
-    .grind-reports__table td > span {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 6px;
-    }
-    .grind-reports__table td small {
-      display: inline;
-      color: var(--muted);
-      font-size: var(--t-small);
-    }
-    .grind-reports__table :is(th, td small) {
-      white-space: nowrap;
-    }
-    .grind-reports__table td i {
-      display: block;
-      inline-size: clamp(48px, 8vw, 120px);
-      block-size: 10px;
-      margin-inline-end: 10px;
-      background: var(--raised);
-    }
-    .grind-reports__table td i::before {
-      display: block;
-      inline-size: calc(var(--part) * 100%);
-      block-size: 100%;
-      background: var(--snow);
-      content: "";
-    }
   }
 
   /* Front Office: the same report at its calm size. */
@@ -173,17 +242,10 @@
   .grind-reports[data-quiet] .grind-reports__share i {
     block-size: 26px;
   }
-  .grind-reports[data-quiet] th svg,
-  .grind-reports[data-quiet] th img {
-    inline-size: 36px;
-    block-size: 36px;
+  .grind-reports[data-quiet] .grind-reports__table {
+    --sign: min(2.25rem, 12cqi);
   }
   .grind-reports[data-quiet] td i::before {
     background: var(--accent);
-  }
-  @media (min-width: 768px) {
-    .grind-reports[data-quiet] td small {
-      font-size: var(--t-body);
-    }
   }
 }

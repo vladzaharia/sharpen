@@ -83,7 +83,7 @@ import {
   nativeClient,
   nativeUpdateHref,
 } from "./core/native-client.ts";
-import { footLinks, homeLinks } from "./core/site-links.ts";
+import { footLinks, homeLinks, PLACES } from "./core/site-links.ts";
 import { chooseJersey, entryApp, plateName } from "./core/sweater.ts";
 import {
   type Appearance,
@@ -399,6 +399,27 @@ const signOutForm = (token?: string) =>
     ? `<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button type="submit">Sign out</button></form>`
     : "";
 
+/** What the bar of the website holds for this reader. */
+interface SiteBar {
+  signedIn: boolean;
+  install: string | undefined;
+}
+/** The website's own bar, for a page that is drawn here (web/site/home/page.html). It works without a script. */
+function siteBar({ signedIn, install }: SiteBar, origin: string) {
+  const at = (path: string) => escapeHtml(publicUrl(path, origin));
+  const places = (kind: string) =>
+    PLACES.map(
+      ({ path, label }) =>
+        `<a class="${kind}" href="${at(path)}">${escapeHtml(label)}</a>`,
+    ).join("");
+  const account = (kind: string) =>
+    `<a class="${kind}" href="${signedIn ? at("/apps?from=app") : at("/signin")}">${signedIn ? "My apps" : "Sign in"}</a>`;
+  const add = install
+    ? `<a class="site-bar__add" href="${escapeHtml(install)}">Add to Discord</a>`
+    : "";
+  return `<header class="site-bar"><div class="site-bar__in"><a class="site-bar__logo" href="${at("/")}"><svg viewBox="0 0 16 16" aria-hidden="true">${markPaths("launcher", "currentColor", "#c9fa3d")}</svg>Sharpen</a><nav class="site-bar__places" aria-label="Places">${places("site-bar__link")}</nav>${account("site-bar__link site-bar__account")}${add}<button class="site-bar__more" type="button" popovertarget="site-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/></svg></button></div><nav class="site-menu" id="site-menu" popover aria-label="Menu">${places("site-menu__row")}${account("site-menu__row site-menu__account")}${add}</nav></header>`;
+}
+
 /** A page for a failure: public/scenes.css dresses it and public/scenes.js moves it, and it reads without either. */
 function scenePage({
   title,
@@ -407,6 +428,7 @@ function scenePage({
   app,
   brand = "auth",
   origin,
+  site,
   ...scene
 }: ScenePage & {
   origin: string | undefined;
@@ -415,6 +437,8 @@ function scenePage({
   theme?: Shown;
   app?: Parameters<typeof pageLook>[0] | null;
   brand?: "auth" | "launcher";
+  /** Given for a page of the website: it stands under the website's bar. */
+  site?: SiteBar | undefined;
 }) {
   const { attributes, ground } = pageLook(app ?? brand, "loud", shown, null);
   return new Response(
@@ -430,7 +454,7 @@ function scenePage({
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/scenes.css">${themeLink(attributes["data-worn"])}<script defer src="/scenes.js"></script></head>
-    <body class="er-body"><main>${sceneMarkup(scene)}</main><footer class="er-legal">${legalLinks((path) => (origin ? publicUrl(path, origin) : path))}</footer></body></html>`,
+    <body class="er-body${site ? " er-body--site" : ""}">${site && origin ? siteBar(site, origin) : ""}<main>${sceneMarkup(scene)}</main><footer class="er-legal">${legalLinks((path) => (origin ? publicUrl(path, origin) : path))}</footer></body></html>`,
     {
       status,
       headers: {
@@ -1069,6 +1093,14 @@ function lostWays(origin = "", rink = false, guide = false, userAgent = "") {
     ] as const;
   return [apps, home] as const;
 }
+/** The website, the guides and the rinks in a browser. An app's lost page keeps its own frame. */
+const onSite = (kind: AccessError, origin?: string, userAgent = "") =>
+  origin !== undefined &&
+  !nativeClient(userAgent) &&
+  (kind !== "missing" ||
+    ["apex", "docs", "rinks"].includes(
+      hostRole(new URL(origin).hostname) ?? "",
+    ));
 const lostAct = ({ href, label }: { href: string; label: string }) =>
   `<a href="${escapeHtml(href)}">${label}</a>`;
 
@@ -1101,6 +1133,7 @@ export function accessError(
   appearance?: Appearance,
   methodId?: string,
   userAgent?: string,
+  install?: string,
 ) {
   // The way that was being signed in with, so that it is the one named and offered again.
   const method =
@@ -1136,6 +1169,10 @@ export function accessError(
       ...appearance,
       status,
       brand: lost ? errorBrand(origin) : "auth",
+      site:
+        lost && onSite(kind, origin, userAgent)
+          ? { signedIn: Boolean(signOutToken), install }
+          : undefined,
       app: entryApp(next),
       scene,
       words,

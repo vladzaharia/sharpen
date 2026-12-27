@@ -85,10 +85,12 @@ function Rail({
   const { id, survey, layer } = way;
   const levels = id === "iceplex";
   const inRooms =
-    way.chosen && (!!roomNumber(way.dest) || way.dest === "corridor");
+    way.chosen &&
+    !way.upstairs &&
+    (!!roomNumber(way.dest) || way.dest === "corridor");
   const [near, rest] = railPlaces(id, survey.places);
   const sign = (place: { id: string; label: string }) => {
-    const on = way.chosen && way.dest === place.id;
+    const on = way.chosen && !way.upstairs && way.dest === place.id;
     return (
       <button
         key={place.id}

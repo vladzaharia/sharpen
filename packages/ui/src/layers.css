@@ -292,8 +292,14 @@
     );
   }
   .modal--confirm[data-paint="trouble"] {
-    /* Lifted off the dimmed page, lit along its top and its foot. */
+    /* Lifted off the dimmed page, lit along its top and its foot. The lifted ground is light in a
+       light look, so its words come from the page as well. */
     --block: var(--raised);
+    --ink: var(--snow);
+    --dim: var(--muted);
+    --off: var(--steel);
+    --off-ink: var(--snow);
+    --focus: var(--snow);
   }
   .modal--confirm > .layer-heading {
     min-block-size: 0;

@@ -44,6 +44,7 @@ import {
   PASSES_PER_BLADE,
   WALK_IN,
 } from "../../../../src/copy";
+import { clock } from "../../../../src/core/game-clock";
 import { reservationArrival } from "../../../../src/session-state";
 import { DEFAULT_SETTINGS } from "../../../../src/settings";
 import { ringCycles } from "../../../../src/sharpening/work";
@@ -104,7 +105,9 @@ export function pairLook(event: EventRoster, pair: Waiting) {
   const sign = (
     <Plate number={pair.number} name={pair.name} letter={pair.letter} />
   );
-  const at =
+  // The time of the slot, as everywhere; when the player comes is said in words.
+  const at = pair.booked && event.startsAt + pair.slot * event.slotMinutes * 60;
+  const arrival =
     pair.booked && reservationArrival(event.startsAt, pair, event.slotMinutes);
   const face = at ? clockParts(at, event.timeZone) : undefined;
   return {
@@ -149,6 +152,9 @@ export function pairLook(event: EventRoster, pair: Waiting) {
           }
         >
           {face ? <Clock time={face.time} suffix={face.suffix} /> : WALK_IN}
+          {arrival && arrival !== at && (
+            <small>{`Arrives ${clock(arrival, event.timeZone)}`}</small>
+          )}
         </span>
       ),
     },
@@ -576,7 +582,6 @@ export function PairBody({
         )}
       </div>
       <Blade hollow={hollow} struck={saved === "success"}>
-        {!phone && stop}
         {notes(pair).map((note) => (
           <Jot key={note}>{note}</Jot>
         ))}
@@ -625,29 +630,18 @@ export function PairBody({
                 <Plus aria-hidden />
               </IconButton>
             </div>
-            {phone ? (
-              // One place for whatever must be said before the button is
-              // pressed, so that the button never moves.
-              <div className="grind-bench__slot">
-                {stop || spent || (
-                  <>
-                    {after}
-                    {needs && (
-                      <p className="grind-bench__left">{HOLLOW_CHANGE_NEEDS}</p>
-                    )}
-                  </>
-                )}
-              </div>
-            ) : (
-              <>
-                {spent || after}
-                {isChange && (
-                  <p className="grind-bench__left">
-                    {needs ? HOLLOW_CHANGE_NEEDS : "\u00a0"}
-                  </p>
-                )}
-              </>
-            )}
+            {/* One place for whatever must be said before the button is
+                pressed, so that the button never moves. */}
+            <div className="grind-bench__slot">
+              {stop || (
+                <>
+                  {spent || after}
+                  {needs && !(phone && spent) && (
+                    <p className="grind-bench__left">{HOLLOW_CHANGE_NEEDS}</p>
+                  )}
+                </>
+              )}
+            </div>
             {unconfirmed ? (
               <Button
                 variant="primary"
@@ -697,17 +691,17 @@ export function PairBody({
             )}
           </div>
           {rings.length > 0 && (
-            <Picks
-              className="grind-bench__picks"
-              fold={false}
-              tour="grind-actual"
-              catalog={rings}
-              rings={context?.equipment?.rings}
-              booked={pair.hollow_id}
-              value={hollow}
-              disabled={locked}
-              onPick={choose}
-            />
+            <div className="grind-bench__picks">
+              <Picks
+                tour="grind-actual"
+                catalog={rings}
+                rings={context?.equipment?.rings}
+                booked={pair.hollow_id}
+                value={hollow}
+                disabled={locked}
+                onPick={choose}
+              />
+            </div>
           )}
           <Glove>
             <Action
@@ -886,8 +880,8 @@ export const Glove = ({ children }: { children: ReactNode }) => (
 );
 
 /**
- * The one ring picker: the rings this server owns, and the rest of the catalog
- * behind a fold. A hollow that was asked for and is not owned stands with them,
+ * The one ring picker: the hollows on offer, and the rest of the catalog behind
+ * a fold. A hollow that was asked for and is not on offer stands with the first,
  * marked.
  */
 export function Picks({
@@ -898,7 +892,6 @@ export function Picks({
   disabled,
   onPick,
   className = "",
-  fold = true,
   tour,
   legend = "Hollow",
 }: {
@@ -909,7 +902,6 @@ export function Picks({
   disabled?: boolean;
   onPick: (id: string) => void;
   className?: string;
-  fold?: boolean;
   tour?: string;
   legend?: string;
 }): ReactElement {
@@ -931,7 +923,7 @@ export function Picks({
       >
         <Ring id={item.id} left={own && own.left / own.full} />
         {inches(item.id)}
-        {rest.includes(item) && <small>{NOT_ON_OFFER}</small>}
+        {extra.includes(item) && <small>{NOT_ON_OFFER}</small>}
         {own?.status && (
           <Badge fill={own.status === "empty" ? "danger" : "warning"}>
             {own.status === "empty" ? "Empty" : "Low"}
@@ -951,17 +943,17 @@ export function Picks({
         </legend>
         {[...owned, ...extra].map(tile)}
       </fieldset>
-      {fold && others.length > 0 && (
+      {others.length > 0 && (
         <details className="grind-pair__other">
           <summary className={buttonClass({ wide: true })}>
-            Other hollows
+            {NOT_ON_OFFER}
             <ChevronDown aria-hidden />
           </summary>
           <fieldset
             className={`grind-bench__tiles ${className}`}
             disabled={disabled}
           >
-            <legend className="sr-only">Other hollows</legend>
+            <legend className="sr-only">{NOT_ON_OFFER}</legend>
             {others.map(tile)}
           </fieldset>
         </details>

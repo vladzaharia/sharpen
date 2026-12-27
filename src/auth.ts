@@ -6,6 +6,7 @@ import {
   type SignedIn,
 } from "./accounts/session";
 import { base64url } from "./bytes";
+import { installUrl } from "./channel-permissions.ts";
 import { ACCESS_ERRORS } from "./copy";
 import { type StaffGrants, staffGrants } from "./core/access";
 import { DELETE_ACCOUNT, REPORT_ABUSE } from "./core/app-head";
@@ -796,6 +797,9 @@ export async function accessPage(
     readAppearance(request),
     method,
     request.headers.get("User-Agent") ?? "",
+    env.DISCORD_APPLICATION_ID
+      ? installUrl(env.DISCORD_APPLICATION_ID)
+      : undefined,
   );
 }
 export function validJsonWrite(request: Request, env: Env, csrf: string) {

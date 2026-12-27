@@ -66,6 +66,7 @@ export function SessionBody({
         variant="primary"
         size="big"
         wide
+        className="grind-bench__done"
         onClick={() => onChoose(session.id)}
       >
         {GO_TO_BENCH}

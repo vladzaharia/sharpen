@@ -106,6 +106,27 @@ const ways = [
   ["fdroid", "Android", "F-Droid", () => FDROID_URL],
 ] as const;
 
+/** Every app opens in a browser; Grind and Front Office have no other way. */
+export function openInBrowser(
+  app: keyof typeof APP_NAMES,
+  {
+    button = "button",
+    at = (path) => publicUrl(path, CANONICAL_ORIGIN),
+  }: { button?: string; at?: (path: string) => string } = {},
+) {
+  return h(
+    "a",
+    {
+      key: "browser",
+      className: button,
+      href: at(`/apps/${app}`),
+      "aria-label": `Open in browser, ${APP_NAMES[app]}`,
+    },
+    h(Globe, { size: "1.4em", "aria-hidden": true, focusable: false }),
+    h("span", null, "Open in browser"),
+  );
+}
+
 /**
  * The ways to get an app, the same on the home page and in the guides.
  * `button` is the class of a button there, `outside` what a link to a store
@@ -147,15 +168,6 @@ export function downloadLinks(
           : h("span", null, device),
       ),
     ),
-    h(
-      "a",
-      {
-        className: button,
-        href: at(`/apps/${app}`),
-        "aria-label": `Open in browser, ${name}`,
-      },
-      h(Globe, { size: "1.4em", "aria-hidden": true, focusable: false }),
-      h("span", null, "Open in browser"),
-    ),
+    openInBrowser(app, { button, at }),
   );
 }

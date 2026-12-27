@@ -537,7 +537,7 @@ function PlanForm({
                   rows={7}
                   value={input.schedule}
                   spellCheck={false}
-                  placeholder="2027-01-05 | 18:00 | Winter skills | 8"
+                  placeholder="2027-01-05, 18:00, Winter skills, 8"
                   aria-invalid={lines.bad.length > 0 || undefined}
                   onChange={(event) =>
                     update({ schedule: event.currentTarget.value })

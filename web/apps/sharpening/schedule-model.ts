@@ -8,6 +8,17 @@ import {
 } from "../../../src/recurrence";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 
+/** The parts of a pasted line. One with a bar is split at its bars. Else its first, second and
+ * last parts are the date, the time and the slots, and the name between them keeps its commas. */
+export function lineParts(line: string): string[] {
+  const parts = line.split(line.includes("|") ? "|" : ",");
+  return (
+    line.includes("|") || parts.length < 4
+      ? parts
+      : [...parts.slice(0, 2), parts.slice(2, -1).join(","), ...parts.slice(-1)]
+  ).map((part) => part.trim());
+}
+
 export type ScheduleInput = {
   description: string;
   date: string;
@@ -154,9 +165,8 @@ export function schedulePlan(
       try {
         if (sessions.length >= 60)
           throw new Error("Schedule up to 60 sessions at once.");
-        const parts = line.split("|").map((part) => part.trim());
-        if (parts.length !== 4)
-          throw new Error("Use date | time | name | slots.");
+        const parts = lineParts(line);
+        if (parts.length !== 4) throw new Error("Use date, time, name, slots.");
         const [date = "", time = "", description = "", slots = ""] = parts;
         add(
           {

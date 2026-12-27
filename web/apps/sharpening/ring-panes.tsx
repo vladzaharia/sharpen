@@ -19,7 +19,7 @@ import {
   NOT_ON_OFFER,
 } from "../../../src/copy";
 import { clock, gameDay, monthDay } from "../../../src/core/game-clock";
-import { reservationArrival, workEndsAt } from "../../../src/session-state";
+import { workEndsAt } from "../../../src/session-state";
 import { ringCycles } from "../../../src/sharpening/work";
 import { ApiError, appHref, type Dashboard } from "../../client";
 import { Ring as Drawn } from "../../hollows/ring";
@@ -368,7 +368,7 @@ function Holders({
         .map((r) => ({
           ...r,
           session: session.id,
-          at: reservationArrival(session.startsAt, r, session.slotMinutes),
+          at: session.startsAt + r.slot * (session.slotMinutes ?? 5) * 60,
         })),
     )
     .sort((a, b) => a.at - b.at);

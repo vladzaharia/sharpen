@@ -236,10 +236,10 @@
     block-size: 18px;
   }
   @container session-head (width < 30rem) {
-    .grind-session-page__head h1 {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    /* A long name folds beside its sign, as it does on Sessions. */
+    .grind-session-page__head .ui-climb {
+      flex: 1 1 0;
+      text-wrap: balance;
     }
   }
 }

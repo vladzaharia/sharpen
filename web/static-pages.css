@@ -58,8 +58,7 @@
 
 /* One focus ring and one place for "Skip to content" on the public pages. Unlayered, over the rinks' own frame. */
 .rinks-alone :focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  outline-width: 3px;
 }
 .rinks-alone .rinks-alone__skip {
   inset-block-start: calc(var(--safe-top) + 6px);

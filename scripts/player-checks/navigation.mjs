@@ -560,6 +560,11 @@ async function deadEnds(browser, origin) {
     await onward.click();
     await page.waitForURL((url) => url.pathname === "/apps/player");
   }
+  // An old or mistyped rink says so and leads to the list. It sent the page round without an end once.
+  await page.goto(playerUrl(origin, "/rink-guides/nowhere"));
+  await main.getByRole("heading", { name: "Rink not found" }).waitFor();
+  await main.getByRole("link", { name: "All rinks", exact: true }).click();
+  await page.waitForURL((url) => url.pathname === "/apps/player/rink-guides");
   await page.goto(`${playerUrl(origin, "/hone")}&team=gone`);
   await main.getByRole("heading", { name: "Pick a team" }).waitFor();
   await page.context().close();

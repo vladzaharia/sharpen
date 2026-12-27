@@ -379,6 +379,7 @@
     color: var(--warning);
   }
   .grind-sessions__row > span[data-count] {
+    margin-inline-end: 8px;
     font-size: var(--t-lead);
     font-stretch: 74%;
   }

@@ -145,6 +145,8 @@
 .p-say--film {
   right: auto;
   left: 0;
+  /* Its words break before the cut, also at twice the size. */
+  max-width: var(--edge);
   padding: 12px 16px 12px var(--side);
   background: #000;
   color: #fff;
@@ -163,6 +165,8 @@
   left: var(--side);
   bottom: 14px;
   background: #000;
+  --focus: #fff;
+  outline-offset: -5px;
 }
 .p-again s-icon {
   --icon-size: 20px;

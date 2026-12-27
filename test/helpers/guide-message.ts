@@ -2,6 +2,7 @@ import type {
   APIComponentInContainer,
   APIContainerComponent,
 } from "discord-api-types/v10";
+import { dayAndTime } from "../../src/core/game-clock";
 import emoji from "../../src/discord-emoji-ids.json" with { type: "json" };
 import hollowImages from "../../src/hollow-images.json" with { type: "json" };
 import type { Message } from "../../src/protocol";
@@ -142,7 +143,7 @@ export function guideMessage(
   const result = {
     accent,
     ...(hollow ? { hollow } : {}),
-    sent: at(String(now), "f"),
+    sent: dayAndTime(now, null),
     lines,
     rows,
   };

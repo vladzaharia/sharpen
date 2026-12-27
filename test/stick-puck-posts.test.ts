@@ -196,8 +196,8 @@ const deletedIds = () =>
     .map((c) => c.url.split("/").pop() as string)
     .sort();
 /** Alarm passes: the tick pulls and writes the rows, the next pass publishes them. */
-// Eight pictures are drawn a pass: enough passes for both kinds of two weeks.
-const pass = async (times = 5) => {
+// Eight pictures are drawn a pass, one for each rink: a pass for either kind after the pull.
+const pass = async (times = 3) => {
   for (let i = 0; i < times; i++) {
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.setAlarm(Date.now()),
