@@ -1075,11 +1075,9 @@ it("says what an automatic order lacked until there is a review or the switch is
   run((storage) => {
     const { sql } = storage;
     const missing = () => {
-      const [game] = rows<Parameters<typeof filmView>[1] & SqlRow>(
-        sql,
-        "SELECT * FROM games WHERE id='game'",
-      );
-      return filmView(sql, game!, now, []).missing;
+      type Game = Parameters<typeof filmView>[1] & SqlRow;
+      const game = rows<Game>(sql, "SELECT * FROM games WHERE id='game'")[0];
+      return filmView(sql, game as Game, now, []).missing;
     };
     expect(missing()).toBeUndefined();
     sql.exec("UPDATE teams SET jerseys=NULL WHERE id='t'");
