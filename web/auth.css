@@ -867,12 +867,22 @@
 }
 .auth-panel .button:disabled {
   background: #20282d;
+  box-shadow: none;
   color: #9aa6ad;
   opacity: 1;
+}
+/* What sends the address can always be pressed, and never looks like what cannot. */
+.auth-panel .sign-in-form > .button--secondary {
+  background: var(--snow);
+  box-shadow: none;
+  color: #000;
 }
 @media (hover: hover) {
   .auth-panel .button--secondary:hover:not(:disabled) {
     background: var(--steel);
+  }
+  .auth-panel .sign-in-form > .button--secondary:hover {
+    background: color-mix(in srgb, var(--snow) 84%, #000);
   }
   .auth-panel .button--discord:hover {
     background: #4752c4;

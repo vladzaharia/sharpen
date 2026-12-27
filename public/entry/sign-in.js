@@ -122,6 +122,15 @@
       : node.animate(frames, { easing: EASE, ...options });
   const shown = Array(slots.length).fill("");
   let wrong = false;
+  // The last digit sends the code, as the button does, and once for the same eight:
+  // a code that was refused waits for another digit or for the button.
+  let sent = field.dataset.wrong;
+  const send = () => {
+    const code = input.value;
+    if (going || !submit || code.length < slots.length || code === sent) return;
+    sent = code;
+    input.form.requestSubmit(submit);
+  };
 
   const sew = (slot, digit, at, delay) => {
     const loose = svg("g", { class: "slot-loose" });
@@ -232,6 +241,7 @@
       input.setSelectionRange(caret - 1, caret - 1);
       at();
     }
+    send();
   });
   // A code copied from the email may have a space in the middle, one more than the field takes.
   input.addEventListener("paste", (event) => {
@@ -248,6 +258,7 @@
     const end = Math.min(from + digits.length, input.value.length);
     input.setSelectionRange(end, end);
     at();
+    send();
   });
   document.addEventListener("selectionchange", at);
   addEventListener("pageshow", draw);

@@ -204,16 +204,25 @@ try {
       0,
       "The code is the one thing on its page",
     );
+    const sent = [];
+    const count = (request) => {
+      if (request.method() === "POST" && request.postData()?.includes("code="))
+        sent.push(request);
+    };
+    page.on("request", count);
     const text = await delivered(address, 1);
     const digits = /Your code is (\d{8})/.exec(text)?.[1];
     assert.ok(digits, "No code in the mail");
     const link = /(http\S*\/auth\/email\?token=[\w-]+)/.exec(text)?.[1];
     assert.ok(link, "No link in the mail");
 
-    // A wrong code keeps the step and says so.
-    await page.keyboard.type(digits === "00000000" ? "00000001" : "00000000");
-    await signIn.click();
+    // The eighth digit sends the code. A wrong one keeps the step and says so.
+    const refused = digits === "00000000" ? "00000001" : "00000000";
+    const again = page.waitForEvent("load");
+    await page.keyboard.type(refused);
+    await again;
     await failed(CODE_WRONG, code, `wrong code at ${width}`);
+    assert.equal(sent.length, 1, `The eighth digit sends once at ${width}`);
     assert.equal(
       (await layout("wrong code", undefined, signIn)).y,
       atCode.y,
@@ -221,14 +230,28 @@ try {
     );
     await shot("error");
 
-    // The digits that did not work are chosen, so typing replaces them. Enter signs in.
+    // The same digits are not sent again by themselves, only by the button.
+    await code.press("End");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type(refused.at(-1));
+    assert.equal(await code.inputValue(), refused);
+    // A post that had begun would show its button busy.
+    assert.equal(await signIn.getAttribute("aria-busy"), null);
+    assert.equal(sent.length, 1, `A refused code was sent again at ${width}`);
+    const pressed = page.waitForEvent("load");
+    await signIn.click();
+    await pressed;
+    await failed(CODE_WRONG, code, `wrong code, pressed at ${width}`);
+    assert.equal(sent.length, 2, `Sign in sends the code at ${width}`);
+
+    // The digits that did not work are chosen, so typing replaces them, and the last one signs in.
     await page.keyboard.type(digits);
-    assert.equal(await code.inputValue(), digits);
-    await page.keyboard.press("Enter");
     await page.waitForURL(
       (url) => !url.pathname.startsWith("/signin") && url.pathname !== "/",
       { waitUntil: "commit" },
     );
+    assert.equal(sent.length, 3, `The right code was sent once at ${width}`);
+    page.off("request", count);
     const held = (await context.cookies()).some((c) =>
       c.name.includes("session_token"),
     );
@@ -566,7 +589,6 @@ try {
   await walk.getByRole("button", { name: "Continue", exact: true }).click();
   const walkCode = /\b\d{8}\b/.exec(await delivered(walker, 1))[0];
   await walk.getByRole("textbox", { name: "Code" }).fill(walkCode);
-  await walk.getByRole("textbox", { name: "Code" }).press("Enter");
   await walk.waitForURL((url) => !url.pathname.startsWith("/signin"), {
     waitUntil: "commit",
   });
