@@ -42,7 +42,15 @@ import { usePlayer } from "../workouts/demo";
 import { linesOf, type Room, short } from "../workouts/model";
 import { Pic, Place } from "../workouts/parts";
 import { MovingStage, type StageHandle } from "./moving";
-import { type Apply, type Changes, Dial, setState, Tiles } from "./sets";
+import {
+  type Apply,
+  bare,
+  type Changes,
+  Dial,
+  setState,
+  Tiles,
+  weighted,
+} from "./sets";
 import { clock } from "./tools";
 
 const signal = (heard: () => void) => {
@@ -186,6 +194,8 @@ export function RunningWorkout({
   more,
   setup,
   finish,
+  picked,
+  pick,
 }: Pick<Room, "back" | "browse"> & {
   active: ActiveWorkout;
   sheet: Workout;
@@ -202,6 +212,9 @@ export function RunningWorkout({
   more: (id?: ExerciseId) => void;
   setup: (id: ExerciseId) => void;
   finish: () => void;
+  /** The exercise somebody chose, and nothing where the workout says what is next. */
+  picked?: ExerciseId;
+  pick: (id?: ExerciseId) => void;
 }) {
   const online = useSignal();
   const off = busy || !online;
@@ -209,7 +222,6 @@ export function RunningWorkout({
   const { elapsed, left } = useWorkoutClock(active, now, receivedAt);
   const resting = !!active.rest && left > 0;
   const next = nextSet(sheet);
-  const [picked, pick] = useState<ExerciseId>();
   const line: Movement | undefined =
     sheet.lines.find((l) => l.id === picked) ??
     next?.line ??
@@ -393,6 +405,12 @@ function Exercise({
   const previous = previousSet(log, x.id, set ?? 0);
   const name = `Set ${(set ?? 0) + 1} · ${x.title}`;
   const seconds = Number(state?.fields.value);
+  const gear =
+    x.equipment !== "None"
+      ? equipmentLabel(x.equipment)
+      : /bodyweight/i.test(x.title)
+        ? x.muscles
+        : bare(x);
   const said = hold
     ? hold.side === "change"
       ? "Change sides"
@@ -419,6 +437,7 @@ function Exercise({
           time={player.time}
           playing={player.playing && !paused && !resting && !hold}
           other={hold?.side === "two"}
+          stands={resting}
           move={player.move}
           press={() => player.play(!player.playing)}
         />
@@ -448,6 +467,7 @@ function Exercise({
           aria-label={
             player.playing ? "Pause the movement" : "Play the movement"
           }
+          disabled={resting}
           onClick={() => player.play(!player.playing)}
         >
           {player.playing ? <Pause aria-hidden /> : <Play aria-hidden />}
@@ -478,11 +498,7 @@ function Exercise({
             <b role="status">{said}</b>
           ) : (
             <b>
-              {[
-                equipmentLabel(x.equipment),
-                sides && "Each side",
-                paired && "Superset",
-              ]
+              {[gear, sides && "Each side", paired && "Superset"]
                 .filter(Boolean)
                 .join(" · ")}
             </b>
@@ -515,15 +531,18 @@ function Exercise({
               disabled={off || !!hold}
               change={(value) => state.patch({ value })}
             />
-            <Dial
-              label={`${name} · ${unit}`}
-              says="load"
-              unit={unit}
-              step={unit === "lb" ? 5 : 2.5}
-              value={state.fields.load}
-              disabled={off || !!hold}
-              change={(load) => state.patch({ load })}
-            />
+            {(weighted(x) || state.fields.load) && (
+              <Dial
+                label={`${name} · ${unit}`}
+                says="load"
+                unit={unit}
+                none={bare(x)}
+                step={unit === "lb" ? 5 : 2.5}
+                value={state.fields.load}
+                disabled={off || !!hold}
+                change={(load) => state.patch({ load })}
+              />
+            )}
           </div>
         )}
         {state?.invalid && (
@@ -619,18 +638,21 @@ function Exercise({
               Set done
             </Button>
           )}
-          <Button
-            variant="quiet"
-            disabled={off || paused || !resting || extend}
-            onClick={() => void apply({ move: "extend-rest" })}
-          >
-            <Plus aria-hidden />
-            15 s rest
-          </Button>
-          <Button variant="quiet" disabled={off} onClick={() => setup(x.id)}>
-            <Timer aria-hidden />
-            Rest {line.rest}s
-          </Button>
+          {resting ? (
+            <Button
+              variant="quiet"
+              disabled={off || paused || extend}
+              onClick={() => void apply({ move: "extend-rest" })}
+            >
+              <Plus aria-hidden />
+              15 s rest
+            </Button>
+          ) : (
+            <Button variant="quiet" disabled={off} onClick={() => setup(x.id)}>
+              <Timer aria-hidden />
+              Rest {line.rest} s
+            </Button>
+          )}
           <Button variant="quiet" onClick={more}>
             <Ellipsis aria-hidden />
             More

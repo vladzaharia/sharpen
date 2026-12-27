@@ -15,10 +15,11 @@ import { PlanRows } from "./plan-rows";
 import {
   canSave,
   type Draft,
-  duration,
   type Editor,
   type PlanActions,
+  planned,
   type Skate,
+  WARM_UP,
 } from "./practice/session";
 
 /** Whether the frame has its third pane. */
@@ -40,11 +41,15 @@ export function DimRink() {
   );
 }
 
-/** How much of the ice time is planned: each piece as wide as its drill is long. */
+/** How much of the ice time is planned: the warm-up, then each drill, as wide as it is
+ * long. */
 export function PlanBar({ plan }: { plan: Draft }) {
-  const free = plan.setup.minutes - duration(plan.drills);
+  const free = plan.setup.minutes - planned(plan.drills);
   return (
     <span className="hone-library__bar" aria-hidden>
+      {plan.drills.length > 0 && (
+        <i data-rest style={{ "--m": WARM_UP } as CSSProperties} />
+      )}
       {drillsOf(plan.drills, plan.setup).map(({ i, x }) => (
         <i key={i} style={{ "--m": x.minutes } as CSSProperties} />
       ))}
@@ -80,7 +85,6 @@ export function PlanSide({
   const { setup, participants } = plan;
   const drills = drillsOf(plan.drills, setup);
   const last = editor.staff || !log ? [] : editor.state.log.slice(0, 3);
-  const used = duration(plan.drills);
   const rows = drills.map((drill) => ({
     id: String(drill.i),
     label: drill.x.title,
@@ -100,9 +104,7 @@ export function PlanSide({
         <h2>
           {name}{" "}
           <small>
-            {used < setup.minutes
-              ? `${used} min`
-              : `${used} of ${setup.minutes} min`}
+            {planned(plan.drills)} of {setup.minutes} min
           </small>
         </h2>
         <PlanBar plan={plan} />

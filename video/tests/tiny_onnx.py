@@ -79,9 +79,9 @@ def node(
     )
 
 
-def info(name: str, kind: int, shape: list[int]) -> bytes:
-    """An input or output of a graph: its name, element type and shape."""
-    dims = b"".join(field(1, field(1, d)) for d in shape)
+def info(name: str, kind: int, shape: list[int | str]) -> bytes:
+    """An input or output of a graph: its name, element type and shape. A name is any size."""
+    dims = b"".join(field(1, field(2 if isinstance(d, str) else 1, d)) for d in shape)
     return field(1, name) + field(2, field(1, field(1, kind) + field(2, dims)))
 
 

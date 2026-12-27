@@ -357,29 +357,33 @@ function Band({
   const may = before && duties.some((row) => row.mayEdit);
   const none = before && eligible.length === 0;
   const next = open.find((row) => row.mayEdit);
+  // Always one short line, so the main button does not move when a duty is given.
   const lines = none
     ? ["Nobody", "in yet"]
-    : open.length > 1
+    : open.length
       ? [`${open.length} open`]
-      : open[0]
-        ? [`${dutyName(open[0].duty)} is`, "open"]
-        : ["All set"];
+      : ["All set"];
   const chosen = may && duties.find((row) => row.duty === duty && row.mayEdit);
   const { turns = NOBODY, season = NOBODY } = read.data ?? {};
-  // Whose turn it is, as the server says; a duty just given may still be theirs until the next read.
-  const upId = next?.next ?? null;
-  const up =
-    upId && !duties.some((row) => row.holder === upId)
-      ? eligible.find((seat) => seat.personId === upId)
-      : undefined;
   const had = (id: string) =>
     turns.find(({ personId }) => personId === id)?.turns ?? 0;
+  const free = eligible.filter(
+    ({ personId }) => !duties.some((row) => row.holder === personId),
+  );
+  // Who had the fewest turns comes first; among equals, whom the server names.
+  const up = next
+    ? free.toSorted(
+        (a, b) =>
+          had(a.personId) - had(b.personId) ||
+          Number(b.personId === next.next) - Number(a.personId === next.next),
+      )[0]
+    : undefined;
+  // Said only of somebody who is alone with the fewest.
   const fewest =
     !!up &&
-    eligible.every(
+    free.every(
       ({ personId }) =>
-        duties.some((row) => row.holder === personId) ||
-        had(personId) >= had(up.personId),
+        personId === up.personId || had(personId) > had(up.personId),
     );
   const listed = games.length > 1 || season.length > 0;
   const team = <Turns turns={turns} people={people} />;

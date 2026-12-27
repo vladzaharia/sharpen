@@ -12,6 +12,7 @@ import { useReducedMotion } from "../../../../packages/ui/src";
 import { ICE } from "../../../../packages/ui/src/ice";
 import type { Scene } from "../../../../src/training/motion";
 import { useSignal } from "../../../offline/signal";
+import { iceStyle } from "../lesson/ice";
 import type { usePlayback } from "../lesson/playback";
 import { Rink } from "../lesson/rink";
 import { LessonStyles } from "../lesson/styles";
@@ -178,6 +179,7 @@ export function DrillReel({
   scene,
   playback,
   path,
+  wrong,
   bleed,
   plays,
 }: Frame & {
@@ -186,6 +188,8 @@ export function DrillReel({
   playback: ReturnType<typeof usePlayback>;
   /** The whole way of the skater and the puck. */
   path?: boolean;
+  /** The mistake: its way is broken and crossed out. */
+  wrong?: boolean;
   /** Plays once by itself when it is in view. */
   plays?: boolean;
 }) {
@@ -215,7 +219,7 @@ export function DrillReel({
       ref={stage}
       className={frame(bleed, " hone-reel--drill")}
       aria-label={scene.title}
-      style={{ "--sheet": ICE.sheet } as CSSProperties}
+      style={{ ...iceStyle, "--sheet": ICE.sheet } as CSSProperties}
     >
       <LessonStyles />
       <FilmStyles href={href} />
@@ -225,6 +229,7 @@ export function DrillReel({
           time={time}
           path={!!path || (time === 0 && !playing)}
           calls
+          wrong={wrong}
         />
       </div>
     </fieldset>

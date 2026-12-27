@@ -435,8 +435,13 @@
     line-height: 0;
     transition: scale 160ms var(--ease);
   }
+  /* A finger that goes up or down on a sweater moves the page; one that stays on it, or goes
+     across, carries the player (board/use-hold.ts). */
+  .rally-board__ice .ui-iced__spot[data-slot],
   .rally-board__seat[data-slot] {
-    touch-action: none;
+    touch-action: pan-y;
+  }
+  .rally-board__seat[data-slot] {
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
@@ -453,6 +458,13 @@
   }
   .rally-board__seat:is([data-held], [data-returns]) > * {
     opacity: 0.22;
+  }
+  /* Held long enough: whoever is under the finger comes up to it. */
+  .rally-board__seat[data-lifted] > span {
+    scale: 1.12;
+  }
+  .rally-board__ice .ui-iced__spot[data-lifted] .ui-iced__face {
+    scale: 1.08;
   }
   .rally-board__seat[data-aim="open"] {
     outline: 3px solid var(--accent);
@@ -494,26 +506,9 @@
   .rally-board__who > b {
     flex: none;
     margin-inline-end: 6px;
-    font-weight: 700;
-  }
-  /* The name beside the sweater, so its number is not read as a count. Under it, the
-   * slant of the bench would cut the name. */
-  .rally-board__seat:has(> small) {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    inline-size: auto;
-    block-size: auto;
-    min-inline-size: 44px;
-    min-block-size: 46px;
-  }
-  .rally-board__seat > small {
-    font-size: var(--t-small);
-    line-height: 1;
-  }
-  /* In large type the name goes under its word instead of off the screen. */
-  .rally-board__who:has(> .rally-board__seat > small) {
-    flex-wrap: wrap;
+    /* The hand of the lines above it. */
+    font-weight: 800;
+    font-stretch: 88%;
   }
   .rally-board__who:last-child {
     margin-inline-end: -4px;
@@ -567,8 +562,11 @@
   }
   /* The one thing to do now stays under the thumb. */
   .rally-board__bar {
+    /* The ground goes on under it, to the menu or to the end of the screen. */
+    --under: calc(var(--safe-bottom) + min(2px, var(--nav)));
     position: sticky;
-    z-index: 5;
+    /* Over the page, under Everything and whatever else covers the page. */
+    z-index: 3;
     inset-block-end: calc(var(--nav) + var(--safe-bottom));
     display: flex;
     flex-wrap: wrap;
@@ -576,17 +574,15 @@
     gap: 0 8px;
     margin-block-start: auto;
     padding: 0 var(--pad-r) 10px var(--pad);
-    background: var(--ground);
   }
-  /* Its upper edge climbs like the benches above it. */
+  /* Its upper edge climbs like the benches above it, its lower one is level. */
   .rally-board__bar::before {
     content: "";
     position: absolute;
     z-index: -1;
-    inset: 0;
-    background: inherit;
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
+    inset: calc(var(--rise) * -1) 0 calc(var(--under) * -1);
+    background: var(--ground);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
     pointer-events: none;
   }
   /* The ways share the row with the main action: the ice gives up no height. */
@@ -664,7 +660,7 @@
   }
 
   .rally-board__people {
-    padding: 56px var(--pad-r) 24px var(--pad);
+    padding: 24px var(--pad-r) 24px var(--pad);
   }
   .rally-board__list {
     display: grid;
@@ -909,7 +905,8 @@
         0.12 +
         var(--more, 0) *
         54px +
-        var(--told, 0px)
+        var(--told, 0px) +
+        var(--safe-bottom)
       );
       --inset: 0px;
       --w: max(
@@ -998,6 +995,41 @@
       }
     }
   }
+  /* An iPad on its side: the column is narrow and the screen low, so the sweaters
+     give the benches the room to end above the foot. */
+  @media (min-width: 68.75em) {
+    @container rally-board (max-width: 520px) {
+      .rally-board__rink {
+        --w: max(
+          300px,
+          min(
+            100% -
+            var(--lean) *
+            0.75,
+            (
+              var(--screen, 100dvh) -
+              var(--safe-bottom) -
+              441px -
+              var(--told, 0px)
+            ) *
+            1.126
+          )
+        );
+      }
+    }
+  }
+  /* Whom roll call missed: his sweater turns gray and his word stands under it. */
+  .rally-board__ice .ui-iced__spot:has(.ui-iced__note) .ui-iced__face {
+    filter: grayscale(1) contrast(0.28) brightness(1.5);
+  }
+  /* On small ice the names are set closer, so the longest one keeps its last letters. */
+  @container (max-width: 335px) {
+    .rally-board__ice .ui-iced__who {
+      gap: 3px;
+      padding-inline: 4px;
+      font-stretch: 68%;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .rally-board__bar,
     .rally-board__seat > span {
@@ -1015,8 +1047,7 @@
     }
   }
   /* A phone on its side: one line of head, the whole rink, and beside it the
-     lines with the bar at their foot. A finger that goes up or down moves the
-     page, one that goes across to the lines carries a player. */
+     lines with the bar at their foot. */
   @media (min-width: 37.5em) and (max-width: 68.74em) and (max-height: 30em) {
     .rally-board {
       --side: 228px;
@@ -1127,10 +1158,6 @@
     .rally-board__more {
       font-size: 1rem;
     }
-    .rally-board__ice .ui-iced__spot[data-slot],
-    .rally-board__seat[data-slot] {
-      touch-action: pan-y;
-    }
     .rally-board > .rally-board__people {
       grid-area: 2 / 1;
       padding-block-start: 24px;
@@ -1139,6 +1166,7 @@
       grid-area: 1 / 2 / -1 / 3;
       align-self: end;
       inset-block-end: 0;
+      --under: 0px;
       margin: 0;
       padding: 0 max(8px, var(--safe-right, 0px))
         calc(10px + var(--safe-bottom)) 8px;
@@ -1175,8 +1203,8 @@
       --tall: 0.054;
     }
   }
-  /* A small phone: the head in one line gives the whole rink and the next line their room.
-     With lineups off the title keeps its size, and the game stands in one line under it. */
+  /* A small phone with lineups off: the title keeps its size, and the game stands in one line
+     under it. */
   @media (max-width: 37.49em) and (max-height: 43.75em) {
     .rally-board__all[data-off] .ui-poster {
       --tall: 0.1;
@@ -1194,14 +1222,29 @@
       overflow-wrap: normal;
       text-align: start;
     }
+  }
+  /* A phone, and one that unfolds: the head in one line gives the rink and the next lines
+     their room, so two lines and the first row of the others stand on the screen. */
+  @media (max-width: 37.49em), (max-width: 47.99em) and (min-height: 30.01em) {
     .rally-board__all:not([data-off]) > .rally-board__rink {
+      --rest: calc(
+        var(--head) +
+        178px +
+        var(--rise) +
+        (2 + var(--more, 0)) *
+        var(--band) +
+        var(--told, 0px) +
+        var(--safe-top) +
+        var(--safe-bottom) +
+        var(--nav)
+      );
       padding-block-start: calc(var(--head) + var(--safe-top) + 14px);
     }
     .rally-board__all:not([data-off]) .rally-board__say {
       margin-block-end: 4px;
     }
     .rally-board__all:not([data-off]) .rally-board__say .ui-poster {
-      --tall: 0.07;
+      --tall: 0.056;
     }
     .rally-board__all:not([data-off])
       .rally-board__say
@@ -1243,6 +1286,14 @@
       max-inline-size: 7rem;
       text-align: start;
       overflow-wrap: normal;
+    }
+  }
+  @media (max-width: 37.49em) and (max-height: 43.75em) {
+    .rally-board__all:not([data-off]) > .rally-board__rink {
+      padding-block-end: var(--rise);
+    }
+    .rally-board__all:not([data-off]) .rally-board__say .ui-poster {
+      --tall: 0.062;
     }
   }
 }

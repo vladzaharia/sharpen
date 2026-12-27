@@ -92,10 +92,11 @@ export function RallyFrame() {
       : {},
   );
   const now = serverNowMs(day?.serverClock) / 1000;
-  const next = teamGame(day?.games, known?.id);
   const { roll } = told;
   // The menu counts the same on every page, so the frame reads Home itself.
   const home = useHome(guild, known?.id).data;
+  // Next, Lineup and Wrap-up speak of one game: the one Next opens on, while there is one.
+  const next = home?.today ?? teamGame(day?.games, known?.id);
   const players = home?.players;
   const subs = home?.subs;
   const week = home?.weekGames;

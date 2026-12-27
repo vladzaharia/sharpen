@@ -1113,7 +1113,7 @@ async function assertWrites(browser, origin, output) {
   await page.goto(url(origin), { waitUntil: "domcontentloaded" });
   const main = page.getByRole("main");
   await main
-    .getByText(/Locker room 3/)
+    .getByText(/Room 3/)
     .first()
     .waitFor();
   // The shell carries the Rally link; the page adds none of its own.
