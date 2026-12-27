@@ -5,7 +5,6 @@ Nothing here may end a paid review, and nothing is logged but a fixed word.
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import shutil
 import sys
@@ -37,7 +36,6 @@ MAX_FILM = 90 * 60
 _PICTURES = 12  # A clear picture needs nine.
 _PICTURE_SECONDS = 15
 _FOUND = "found-"  # The names of sheets the program mapped itself.
-_FOUND_FILE = "rink.json.gz"
 _SAME_TURN = 0.004  # Radians, about 5 pixels.
 
 
@@ -201,9 +199,6 @@ def write(
             index, dest, rink, of, hints, reads, blind=blind, check=check, worn=worn
         )
         check_head(head)
-        if rink.sheet_id.startswith(_FOUND):
-            text = gzip.compress(rink.write().encode(), mtime=0)
-            (dest / "record" / _FOUND_FILE).write_bytes(text)
         return {"record": head, "numbers": [list(row) for row in numbers]}
     except Exception as exc:  # noqa: BLE001 - the review is paid for, the replay stands
         shutil.rmtree(dest / "record", ignore_errors=True)
@@ -239,8 +234,6 @@ def record_path(status: Record, part: str, n: int) -> str | None:
     head = status.get("record")
     if status.get("state") not in ("complete", "failed") or not head:
         return None
-    if part == "rink":  # The map the program made of a sheet it had not met.
-        return _FOUND_FILE if n == 0 and head["rink"]["id"].startswith(_FOUND) else None
     made = head["parts"].get(part)
     if made is None:
         return None

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import io
 import json
 import shutil
@@ -36,7 +35,7 @@ from vision.record import make as record_make
 from vision.record.build import _rink as _sheet_form
 from vision.record.form import check_head, unpack
 from vision.record.make import solve
-from vision.rinkmap import METRIC, Rink, Sheet, read, survey
+from vision.rinkmap import METRIC, Rink, Sheet, survey
 from vision.rinks import find
 from vision.shape import CANVAS
 
@@ -191,18 +190,12 @@ class JobRecordTests(Offline):
                     self.assertEqual(api.call("GET", path), (404, b""))
             self.assertEqual(api.call("GET", "/record/places/0", auth="Bearer no")[0], 401)
 
-    def test_a_map_the_program_made_is_kept_with_the_record(self) -> None:
-        rink = replace(_rink(), sheet_id="found-0123456789ab")
-        for found, code in ((rink, 200), (_rink(), 404)):
-            self.find.return_value = found
-            with self.service() as api:
-                status = self.reviewed(api)
-                self.assertEqual(status["record"]["rink"]["id"], found.sheet_id)
-                got, data = api.call("GET", "/record/rink/0")
-                self.assertEqual(got, code)
-                self.assertEqual(api.call("GET", "/record/rink/1"), (404, b""))
-            if code == 200:
-                self.assertEqual(read(gzip.decompress(data)), rink)
+    def test_a_map_the_program_made_names_the_record(self) -> None:
+        found = replace(_rink(), sheet_id="found-0123456789ab")
+        self.find.return_value = found
+        with self.service() as api:
+            status = self.reviewed(api)
+        self.assertEqual(status["record"]["rink"]["id"], found.sheet_id)
 
     def test_without_a_map_there_are_only_numbers(self) -> None:
         self.find.return_value = None
