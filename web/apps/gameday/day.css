@@ -496,7 +496,7 @@
     justify-content: center;
     gap: 14px;
   }
-  .rally-day__few[data-few] > .ui-board {
+  .rally-day__few.rally-day__grown > .ui-board {
     display: grid;
   }
   .rally-day__few .rally-day__few-slot {
