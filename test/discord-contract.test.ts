@@ -231,6 +231,7 @@ describe("emoji carry meaning", () => {
         "sp:off",
         "sp:going",
         "sp:going-day",
+        "sp:going-past",
         "sp:going-pick",
         "sp:going-went",
         "sp:ice-going",
