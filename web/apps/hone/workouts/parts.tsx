@@ -97,7 +97,7 @@ export function Place({
   /** Nothing is read yet: the lists cannot be chosen. */
   waiting?: boolean;
   /** Another paint says another state, as a stopped clock does. */
-  paint?: "plus" | "steel";
+  paint?: "plus" | "steel" | "snow";
   /** A list of one's own: a low head, and the page starts right under it. */
   low?: boolean;
   /** The one thing to do with the whole list. */
@@ -308,37 +308,44 @@ export function Lineup({
   const key = idsOf(sheet).join();
   const ids = useMemo(() => key.split(",") as ExerciseId[], [key]);
   return (
-    <>
-      <MovingLine
-        key={key}
-        ids={ids}
-        className={open ? "" : "hone-workouts__line--bare"}
-      >
-        {open &&
-          ((laid, moving, again) => (
-            <Names
-              laid={laid as Laid & { spots: LineSpot[] }}
-              moving={moving}
-              again={again}
-              sheet={sheet}
-              open={open}
-            />
-          ))}
-      </MovingLine>
-      {/* Only at large text, where no name has room under its body. */}
-      {open && (
-        <ol className="hone-workouts__roll">
-          {sheet.lines.map((l) => (
-            <li key={l.id}>
-              <button type="button" onClick={() => open(l.id)}>
-                <span>{movementFor(l.id).title}</span>
-                <span>{short(l)}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-    </>
+    <MovingLine
+      key={key}
+      ids={ids}
+      className={open ? "" : "hone-workouts__line--bare"}
+    >
+      {open &&
+        ((laid, moving, again) => (
+          <Names
+            laid={laid as Laid & { spots: LineSpot[] }}
+            moving={moving}
+            again={again}
+            sheet={sheet}
+            open={open}
+          />
+        ))}
+    </MovingLine>
+  );
+}
+
+/** The names of the lineup, only at large text, where none has room under its body. */
+export function Roll({
+  sheet,
+  open,
+}: {
+  sheet: Workout;
+  open: (key: string) => void;
+}) {
+  return (
+    <ol className="hone-workouts__roll">
+      {sheet.lines.map((l) => (
+        <li key={l.id}>
+          <button type="button" onClick={() => open(l.id)}>
+            <span>{movementFor(l.id).title}</span>
+            <span>{short(l)}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
   );
 }
 

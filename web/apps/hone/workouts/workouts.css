@@ -1081,6 +1081,11 @@
       --stage: 250px;
     }
   }
+  @media (max-width: 767px) and (max-height: 680px) {
+    .hone-workouts__line {
+      --stage: 176px;
+    }
+  }
   @media (max-width: 380px) {
     .hone-workouts__deck-row button {
       padding-inline: 6px;
@@ -1209,7 +1214,7 @@
       font-size: min(var(--t-lead), 12cqi);
     }
     .hone-workouts__line {
-      --stage: 180px;
+      --stage: 150px;
       --more: 60px;
       --room-foot: 24;
       min-block-size: 0;
@@ -1219,7 +1224,7 @@
     }
     .hone-workouts__roll {
       display: grid;
-      margin: 0 0 12px;
+      margin: 12px 0 0;
       padding: 0;
       list-style: none;
     }

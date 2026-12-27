@@ -100,7 +100,7 @@ export function checkPlan(capture) {
     await edit("Glute bridge", "Remove");
     await list.getByRole("listitem").nth(3).waitFor({ state: "detached" });
     await button("Add exercises").click();
-    await page.getByText("Press a muscle", { exact: true }).waitFor();
+    await page.getByText("Any muscle", { exact: true }).waitFor();
     await counted(page, "Exercises", 84);
     await page
       .getByRole("searchbox", { name: "Find an exercise" })
@@ -891,7 +891,7 @@ export function checkAway(capture) {
     await counted(page, "All skills", 13);
     assert.equal(await radio("Skills").isChecked(), true);
     await radio("Exercises").click();
-    await page.getByText("Press a muscle", { exact: true }).waitFor();
+    await page.getByText("Any muscle", { exact: true }).waitFor();
     await counted(page, "Exercises", 84);
     await capture(t, `${name}-exercises`);
     assert.equal(await button("Goalie").count(), 0);
@@ -1184,6 +1184,7 @@ export function checkWorkout(capture) {
     assert.deepEqual(moves, [
       "empty",
       "insert",
+      "update",
       "check",
       "extend-rest",
       "skip-rest",

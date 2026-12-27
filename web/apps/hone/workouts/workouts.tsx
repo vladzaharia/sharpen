@@ -58,7 +58,15 @@ import {
   strong,
   type Work,
 } from "./model";
-import { Beside, LineRow, Lineup, Place, Start, WorkoutRow } from "./parts";
+import {
+  Beside,
+  LineRow,
+  Lineup,
+  Place,
+  Roll,
+  Start,
+  WorkoutRow,
+} from "./parts";
 
 export type Browse = Room & {
   filters: Filters;
@@ -266,6 +274,7 @@ export function Workouts(room: Browse) {
               </Button>
             )}
           </Foot>
+          <Roll sheet={work.sheet} open={open} />
         </>
       }
     >

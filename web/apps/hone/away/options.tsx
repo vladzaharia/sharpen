@@ -82,7 +82,13 @@ export function PickExercise({
       fact={`${sheet.lines.length} of ${limits.exercises}`}
       onClose={close}
     >
-      <div className="hone-workout__form">
+      <div
+        className={
+          aside
+            ? "hone-workout__form hone-workout__form--answers"
+            : "hone-workout__form"
+        }
+      >
         <SearchField
           label="Find an exercise"
           hideLabel
@@ -132,9 +138,12 @@ export function PickExercise({
                 name={x.title}
                 lead={<Pic id={x.id} />}
                 meta={[
-                  exerciseLabel(forPosition(x, role) ?? x),
+                  // Only what is for one position says for which.
+                  ...(forPosition(x, "skater") && forPosition(x, "goalie")
+                    ? []
+                    : [exerciseLabel(x)]),
                   whole(workload(x)),
-                  equipmentLabel(x.equipment),
+                  whole(equipmentLabel(x.equipment)),
                 ].join(" · ")}
                 action={
                   <Button

@@ -10,7 +10,6 @@ import {
   type Workout,
   weightText,
 } from "../../../../src/training/away/workout";
-import { useTop } from "../../../shell/stage";
 import { focusAfterDialog } from "../../../ui";
 import { FilmStyles } from "../film/styles";
 import type { Room } from "../workouts/model";
@@ -61,7 +60,6 @@ export function Finished({
   ending: Ending;
   done: () => void;
 }) {
-  useTop("snow");
   const [kept, keep] = useState(false);
   // The action that finished the workout is gone: the keyboard goes on to the next one.
   const foot = useRef<HTMLDivElement>(null);
@@ -81,6 +79,7 @@ export function Finished({
         title={sheet.name || "Workout"}
         className="hone-workout hone-workout--done"
         fact="In the log"
+        paint="snow"
         {...{ back, browse, busy }}
         field={
           <div className="hone-workout__over">

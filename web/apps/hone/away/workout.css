@@ -516,6 +516,11 @@
     --accent: var(--hone);
     --on-accent: var(--hone-ink);
   }
+  /* The answers keep one height, so the field stays where it is while one types. */
+  .hone-workout__form--answers {
+    align-content: start;
+    min-block-size: calc(var(--layer-height, 100svh) * 0.66);
+  }
   /* What is chosen in Hone+ is teal, whatever the theme. */
   .hone-workout__form,
   .hone-workout--routine {
@@ -663,18 +668,19 @@
 
   /* Done: the light is on. */
   .hone-workout--done > .ui-band > .ui-band__field {
-    --block: var(--film-ink);
-    --ink: var(--film);
-    --on: var(--film);
-    --on-ink: var(--film-ink);
-    --button-ink: var(--film-ink);
-    --focus: var(--film);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     min-block-size: calc(100svh - var(--dock, 64px) - var(--safe-bottom, 0px));
     padding-block-end: 16px;
     clip-path: none;
+  }
+  /* The page is light in every theme, and so its black button has light words. */
+  .hone-workout--done .hone-workout__foot .button.button--primary {
+    --button-ink: var(--on-ink);
+  }
+  .hone-workout--done > .ui-band .ui-band__sign {
+    color: var(--hone);
   }
   .hone-workout--done .hone-workout__over {
     grid-template-rows: auto auto 1fr auto;
@@ -775,6 +781,10 @@
     .hone-workout__dial input {
       min-inline-size: 2ch;
     }
+    .hone-workout__dial input:placeholder-shown {
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+    }
     .hone-workout__tiles button {
       gap: 2px;
       min-block-size: 58px;
@@ -795,6 +805,16 @@
   @container hone-workouts (max-width: 17rem) {
     .hone-workout__stage {
       flex: 0 0 132px;
+    }
+    .hone-workout__count {
+      inset-block-start: 0;
+      padding-block: 4px;
+      padding-inline-end: 72px;
+      font-size: 40px;
+    }
+    .hone-workout__dial label,
+    .hone-workout__dial input {
+      font-size: 1.1875rem;
     }
     .hone-workout__field .hone-workout__dials {
       grid-template-columns: minmax(0, 1fr);
@@ -827,6 +847,13 @@
     }
   }
   @media (min-width: 768px) {
+    /* No bar stands under the page here. */
+    .hone-workout--done > .ui-band > .ui-band__field {
+      min-block-size: 100svh;
+    }
+    .hone-workout__foot {
+      inset-block-end: 0;
+    }
     .hone-workout__stage {
       flex-basis: 460px;
     }
