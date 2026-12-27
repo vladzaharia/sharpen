@@ -140,6 +140,7 @@ export function BoardSlot(place: BoardPlace) {
       <span ref={plate} className="ui-board__plate" data-face="">
         <Plate
           number={number}
+          name={name}
           letter={letter}
           me={me}
           position={position}

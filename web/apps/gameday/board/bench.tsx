@@ -157,6 +157,7 @@ export function RestBench({
                 >
                   <Plate
                     number={person.number}
+                    name={person.name}
                     letter={markLetter(person.mark)}
                     state={word === "Out" ? "out" : undefined}
                   />

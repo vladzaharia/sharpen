@@ -65,6 +65,7 @@ export function Seat({
       <span data-face="">
         <Plate
           number={person?.number}
+          name={person?.name}
           letter={markLetter(person?.mark)}
           me={isMe(game, person)}
           position={position}
