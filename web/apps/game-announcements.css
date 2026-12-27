@@ -34,8 +34,8 @@
   }
   .game-notice > svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
   }
   .game-notice__body {
     flex: 1 1 8em;

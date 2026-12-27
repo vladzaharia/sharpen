@@ -23,9 +23,10 @@ const onePage = async (response: Response, status: number, scene: string) => {
   expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
   expect(html).toContain(`data-scene="${scene}"`);
   expect(html).toContain('<meta name="robots" content="noindex">');
-  // Nothing inline: no style, no handler, and only the one script by its address.
+  // Nothing inline: no style, no handler, and only these two scripts by their address.
   expect(html).not.toMatch(/<style|\sstyle=|\son[a-z]+=/);
   expect(html.match(/<script[^>]*>/g)).toEqual([
+    '<script src="/text-size.js">',
     '<script defer src="/scenes.js">',
   ]);
   return html;

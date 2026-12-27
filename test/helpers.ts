@@ -11,6 +11,12 @@ import { checkInteraction } from "./setup";
 export const guildId = "100000000000000002";
 export const channelId = "100000000000000003";
 export const userId = "100000000000000004";
+/** Every script on a sign-in page. Its forms post by themselves; these only add to them. */
+export const ENTRY_SCRIPTS = [
+  '<script src="/text-size.js">',
+  '<script defer src="/entry/sign-in.js">',
+  '<script defer src="/entry/theme.js">',
+];
 let sequence = 1000n;
 /** A snowflake as Discord makes them: its time in the high bits, so an id made later is later. */
 export const nextId = () =>

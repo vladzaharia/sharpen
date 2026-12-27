@@ -349,8 +349,8 @@
     );
   }
   .hone-finding__cuts-time svg {
-    inline-size: 15px;
-    block-size: 15px;
+    inline-size: calc(15 * var(--icon));
+    block-size: calc(15 * var(--icon));
     stroke-width: 4;
   }
   .hone-finding__cuts-time[data-missed] svg {

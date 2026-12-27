@@ -176,6 +176,15 @@
     min-height: 50px;
     border-bottom: 1px solid color-mix(in srgb, currentcolor 22%, transparent);
   }
+  /* Large text: the saves under the name. */
+  @container (max-width: 15rem) {
+    .stride-game-after__goalies li {
+      padding-block: 8px;
+    }
+    .stride-game-after__goalies b {
+      grid-column: 2 / -1;
+    }
+  }
   .stride-game-after__played svg[role="img"] {
     width: 18px;
     height: 18px;

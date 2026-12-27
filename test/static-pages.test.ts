@@ -10,6 +10,7 @@ import emojis from "../web/generated/emojis.html?raw";
 import privacy from "../web/generated/privacy.html?raw";
 import terms from "../web/generated/terms.html?raw";
 import styles from "../web/static-pages.css?raw";
+import { ENTRY_SCRIPTS } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 
 const origin = "https://sharpen.example";
@@ -96,7 +97,8 @@ describe("static and access pages", () => {
     const html = await response.text();
     expect(html).toContain('action="/auth/logout"');
     expect(html).toContain('value="t&#34;ok"');
-    expect(html).not.toContain("<script src");
+    // The form posts by itself; the scripts only add to it.
+    expect(html.match(/<script[^>]*>/g)).toEqual(ENTRY_SCRIPTS);
   });
   it("shares one header and footer across the static pages and sign-in", async () => {
     const signIn = await signInPage().text();
@@ -161,10 +163,7 @@ describe("demo account sign-in", () => {
       const next = `${path}?view=all&filter=">`;
       const html = await signInPage(next, undefined, host).text();
       // The form posts by itself; the scripts only add to it.
-      expect(html.match(/<script[^>]*>/g)).toEqual([
-        '<script defer src="/entry/sign-in.js">',
-        '<script defer src="/entry/theme.js">',
-      ]);
+      expect(html.match(/<script[^>]*>/g)).toEqual(ENTRY_SCRIPTS);
       expect(html).toMatch(
         /Continue with Discord[\s\S]+<form class="stack sign-in-form"/,
       );

@@ -1044,7 +1044,7 @@
       }
       .hone-scrim__go > :is(:first-child, *) {
         padding-inline: 8px;
-        font-size: 17px;
+        font-size: 1.0625rem;
       }
     }
   }

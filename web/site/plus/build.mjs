@@ -8,6 +8,7 @@ import { publicUrl } from "../../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../../src/origin.ts";
 import { expand, scriptOf } from "../home/build.mjs";
 import { renderModule, root } from "../ice/compile.mjs";
+import { textSize } from "../text-size.mjs";
 
 const file = (name) =>
   readFileSync(join(import.meta.dirname, name), "utf8").trim();
@@ -204,7 +205,7 @@ export async function buildPlus() {
 ${metadata}
 ${["archivo-latin", "inter-latin"].map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
 <style>${code.trim()}</style>
-<script>document.documentElement.removeAttribute("data-noscript")</script>
+<script>${textSize}document.documentElement.removeAttribute("data-noscript")</script>
 ${asset.tag}</head><body>${html}</body></html>`;
   const leftover = page.match(/\{\{[^}]*\}\}/g);
   if (leftover) throw new Error(`Unexpanded tokens: ${leftover.join(", ")}`);

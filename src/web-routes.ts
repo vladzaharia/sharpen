@@ -299,7 +299,7 @@ export function shell({
         " ",
       )}><head><meta charset="utf-8"><meta name="referrer" content="${onward ? "no-referrer" : "same-origin"}">
     ${onward ? `<noscript><meta http-equiv="refresh" content="0;url=${onward}"></noscript><script defer src="/entry/handoff.js"></script>` : ""}
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script src="/text-size.js"></script>
     <meta name="color-scheme" content="${scheme ?? "dark"}">
     <meta name="theme-color" content="${ground}"><title>${title} · Sharpen</title>
     ${tabs}
@@ -447,7 +447,7 @@ function scenePage({
       .join(
         " ",
       )}><head><meta charset="utf-8"><meta name="referrer" content="same-origin"><meta name="robots" content="noindex">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script src="/text-size.js"></script>
     <meta name="color-scheme" content="${attributes["data-scheme"] ?? "dark"}">
     <meta name="theme-color" content="${ground}"><title>${escapeHtml(title)} · Sharpen</title>
     ${productHead(brand, undefined)}

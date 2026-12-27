@@ -129,6 +129,17 @@
     font-stretch: 76%;
     letter-spacing: -0.018em;
   }
+  /* Large text: the fact has a line under the title. */
+  @container (max-width: 17rem) {
+    .layer-heading:has(.layer-fact) {
+      flex-wrap: wrap;
+    }
+    .layer-heading > .layer-fact {
+      order: 1;
+      flex-basis: 100%;
+      max-inline-size: none;
+    }
+  }
   .layer-heading > h2.sr-only {
     flex: none;
   }

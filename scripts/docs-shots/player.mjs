@@ -332,7 +332,7 @@ export async function run(browser, kinds) {
       );
       const selector = '.player-games__list > li:has-text("Wolves")';
       await focus(page, selector);
-      await shot("moved", { selector, pad: 0 });
+      await shot("moved", { selector, pad: 8 });
       await button(page, "Skip games").click();
       const modal = dialog(page);
       await modal.getByLabel("From", { exact: true }).fill("2026-12-17");

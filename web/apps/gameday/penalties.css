@@ -96,7 +96,7 @@
     color: var(--on-accent);
     clip-path: polygon(0 7px, 100% 0, 100% calc(100% - 7px), 0 100%);
     > b {
-      font: 900 2.75rem / 0.95 var(--heading);
+      font: 900 calc(2.75 * var(--display-rem)) / 0.95 var(--heading);
       font-stretch: 78%;
       font-variant-numeric: tabular-nums;
     }
@@ -243,7 +243,7 @@
       font-weight: inherit;
     }
     strong {
-      font: 900 2.25rem / 0.95 var(--heading);
+      font: 900 calc(2.25 * var(--display-rem)) / 0.95 var(--heading);
       font-stretch: 78%;
     }
     button[aria-pressed="true"] {
@@ -283,7 +283,7 @@
       > .rally-penalties__who {
         font-size: 1.375rem;
         > strong {
-          font-size: 2.125rem;
+          font-size: calc(2.125 * var(--display-rem));
         }
         > small {
           font-size: 1.125rem;
@@ -293,7 +293,7 @@
         grid-column: 4;
         min-inline-size: 7rem;
         > b {
-          font-size: 4rem;
+          font-size: calc(4 * var(--display-rem));
         }
         > small {
           font-size: 1rem;

@@ -95,9 +95,16 @@
   .grind-bench__picks .hollows-ring {
     inline-size: 58px;
   }
+  /* Large text on a wide screen: the hollow and the passes are no taller than
+     lets "Sharpened" stand on the screen with them. */
+  @media (min-width: 68.75em) {
+    .grind-bench__pair {
+      --display-rem: min(1rem, max(16px, 5.5cqi), max(16px, 2.2dvh));
+    }
+  }
   /* The player of the open pair, beside the number. */
   .grind-bench [data-job^="pair-"] .ui-strip[data-form="open"] .ui-strip__name {
-    font-size: 2.25rem;
+    font-size: calc(2.25 * var(--display-rem));
     font-stretch: 72%;
     font-weight: 900;
     line-height: 0.95;
@@ -246,7 +253,7 @@
     border-radius: 4px;
     background: transparent;
     color: var(--ground);
-    font: 900 4rem / 0.8 var(--heading);
+    font: 900 calc(4 * var(--display-rem)) / 0.8 var(--heading);
     font-stretch: 66%;
     text-align: center;
   }
@@ -367,8 +374,8 @@
     font-stretch: 74%;
   }
   .grind-bench__evening svg {
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   /* A phone has Scan in the bar under the thumb. */
   @media (max-width: 47.99em) {
@@ -1510,11 +1517,11 @@
       grid-template-columns: 120px minmax(0, 1fr) 120px;
     }
     .grind-bench__passes input {
-      font-size: 5rem;
+      font-size: calc(5 * var(--display-rem));
     }
     .grind-bench .grind-bench__done {
       min-block-size: 68px;
-      font-size: 2.25rem;
+      font-size: calc(2.25 * var(--display-rem));
     }
     .grind-bench__glove > * {
       min-block-size: 56px;
@@ -1634,7 +1641,7 @@
     }
     .grind-bench__keys .ui-keypad__key {
       min-block-size: 72px;
-      font-size: 2.5rem;
+      font-size: calc(2.5 * var(--display-rem));
     }
   }
 

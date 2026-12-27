@@ -219,7 +219,7 @@
     min-block-size: 6rem;
     margin: 4px 0 0;
     font-family: var(--heading);
-    font-size: 2rem;
+    font-size: calc(2 * var(--display-rem));
     font-stretch: 66%;
     font-weight: 900;
     line-height: 1;
@@ -344,7 +344,7 @@
       padding-inline-end: 132px;
     }
     .hone-runner__strip > .ui-climb {
-      font-size: 2.5rem;
+      font-size: calc(2.5 * var(--display-rem));
       font-stretch: 72%;
     }
     .hone-runner[data-rest] .ui-poster {
@@ -368,7 +368,7 @@
     .hone-runner__now {
       min-block-size: 9.75rem;
       margin-block-start: 8px;
-      font-size: 3.25rem;
+      font-size: calc(3.25 * var(--display-rem));
     }
     .hone-runner__who > li {
       --plate: 60px;
@@ -385,7 +385,7 @@
       font-size: 1.5rem;
     }
     .hone-runner__gloves > button[data-main] {
-      font-size: 2.25rem;
+      font-size: calc(2.25 * var(--display-rem));
     }
     .hone-runner__gloves[data-water] > button:first-child {
       flex-basis: 170px;
@@ -454,7 +454,7 @@
       grid-row: 4;
       min-block-size: 0;
       margin-block-start: calc(47cqi * var(--tan));
-      font-size: 2.75rem;
+      font-size: calc(2.75 * var(--display-rem));
     }
     .hone-runner[data-rest] .ui-poster {
       grid-row: 4;
@@ -501,7 +501,7 @@
       font-size: min(15cqi, 24dvh);
     }
     .hone-runner__now {
-      font-size: 2.25rem;
+      font-size: calc(2.25 * var(--display-rem));
     }
     .hone-runner__who > li {
       --plate: 44px;

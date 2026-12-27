@@ -20,8 +20,8 @@
   }
   .hone-clips__name > svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
     transition: translate 180ms var(--ease);
   }
 
@@ -279,8 +279,8 @@
       color 160ms;
   }
   .hone-clips__cuts svg {
-    inline-size: 15px;
-    block-size: 15px;
+    inline-size: calc(15 * var(--icon));
+    block-size: calc(15 * var(--icon));
     stroke-width: 4;
   }
   .hone-clips__cuts [data-bad] {
@@ -355,8 +355,8 @@
   }
   .hone-clips__said svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     stroke-width: 3.4;
   }
   .hone-clips__said > span {
@@ -439,8 +439,8 @@
     color: var(--danger);
   }
   .hone-clips__ok svg {
-    inline-size: 21px;
-    block-size: 21px;
+    inline-size: calc(21 * var(--icon));
+    block-size: calc(21 * var(--icon));
     stroke-width: 3.2;
   }
   /* So many times out of so many, one slat for each. */
@@ -644,8 +644,8 @@
       font-size: min(0.9375rem, 2.6cqi);
     }
     .hone-clips__cuts svg {
-      inline-size: 13px;
-      block-size: 13px;
+      inline-size: calc(13 * var(--icon));
+      block-size: calc(13 * var(--icon));
     }
   }
   @media (max-width: 68.74em) {

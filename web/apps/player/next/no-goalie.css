@@ -15,8 +15,8 @@
   }
   .stride-no-goalie svg {
     flex: none;
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
   }
   /* A short phone keeps the answer above the bar. */
   @media (max-height: 600px) {

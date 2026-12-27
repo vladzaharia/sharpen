@@ -447,7 +447,7 @@ describe("the guides under /docs", () => {
   it("serves exactly the screenshots used by the guides", () => {
     const shown = new Set(
       Object.values(pages).flatMap((html) =>
-        [...html.matchAll(/(?:src|href)="(\/docs\/img\/[^"]+)"/g)].map(
+        [...html.matchAll(/(?:src|href|srcset)="(\/docs\/img\/[^"]+)"/g)].map(
           (m) => m[1],
         ),
       ),
