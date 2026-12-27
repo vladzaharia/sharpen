@@ -28,15 +28,20 @@ declare module "@tanstack/react-router" {
 
 // Both browser Back and the header link can return to a page whose controls
 // mount after a read. Only the matching visit may take back keyboard focus.
-let returning: string | undefined;
-function rulebookTarget(node: HTMLElement | null) {
-  if (!node || returning !== location.href) return;
+let returning: { href: string; game: boolean } | undefined;
+function takeBack(node: HTMLElement | null, game: boolean) {
+  // Next holds the link of its game under the Settings that open over it.
+  if (!node || returning?.href !== location.href || returning.game !== game)
+    return;
   returning = undefined;
   // A task or a sheet around it gives the focus later, and looks for this.
   node.setAttribute("data-landing", "");
   // The frame gives an arriving page to its heading; the way back still wins.
   if (document.activeElement?.matches("body, h1")) node.focus();
 }
+
+const gameTarget = (node: HTMLElement | null) => takeBack(node, true);
+const settingsTarget = (node: HTMLElement | null) => takeBack(node, false);
 
 /** The private game context belongs to this visit, never the shared link.
  * A team denotes Rally. Stride's published books are server-wide. */
@@ -84,7 +89,7 @@ export function RulebookLink({
     <Link
       {...props}
       {...destination}
-      ref={rulebookTarget}
+      ref={game ? gameTarget : settingsTarget}
       state={{ rulebookFrom: from }}
       search={scopedSearch(current, guild, team ? { team } : {})}
       className={className}
@@ -110,7 +115,8 @@ export function useRulebookBack(
     if (!from) return;
     returning = undefined;
     return () => {
-      if (location.pathname === from.path) returning = location.href;
+      if (location.pathname === from.path)
+        returning = { href: location.href, game: from.game };
     };
   }, [from]);
   if (!from) return;
