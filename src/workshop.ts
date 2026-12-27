@@ -304,7 +304,13 @@ import {
   refused,
   says,
 } from "./discord/refusals";
-import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
+import {
+  type Clock,
+  isSilent,
+  type NoticeRing,
+  rung,
+  waitsUntil,
+} from "./discord/rings";
 import { readDay } from "./discord/views/calendar";
 import {
   escapeMarkdown,
@@ -911,6 +917,8 @@ const LISTS_KEPT_MS = 60_000;
 /** A settings save that names a seat maximum: seats settle in its transaction. */
 const changesSeats = (patch: Record<string, unknown>) =>
   "max_skaters" in patch || "max_goalies" in patch;
+/** Discord's type of the line "pinned a message to this channel". */
+const PIN_LINE = 6;
 // A completed session's final post is published once and never needs another pass.
 const LIVE_POSTS =
   "(COALESCE(published_phase, '') <> 'complete' OR revision IS NOT published_revision OR pin = 1)";
@@ -14296,6 +14304,8 @@ export class Workshop extends DurableObject<Env> {
             "UPDATE posts SET pin = 2 WHERE id = ?",
             post.id,
           );
+          if (isSilent(ring))
+            await this.hushPin(post.id, post.channel_id, messageId);
         } catch (error) {
           // 400 is a full pin list (code 30003): the post itself is fine.
           if (
@@ -14430,6 +14440,44 @@ export class Workshop extends DurableObject<Env> {
           post.id,
         );
       }
+    }
+  }
+  /** Takes down the line Discord writes under a new pin, which would mark the channel unread for a message that came without a sound. Only our own line is ever ours to delete. */
+  private async hushPin(postId: string, channelId: string, messageId: string) {
+    try {
+      const latest = await discordRequest<
+        {
+          id: string;
+          type: number;
+          author?: { id: string };
+          message_reference?: { message_id?: string };
+        }[]
+      >(
+        "GET",
+        `/channels/${channelId}/messages?limit=10`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+      );
+      for (const line of Array.isArray(latest) ? latest : [])
+        if (
+          line.type === PIN_LINE &&
+          line.author?.id === this.env.DISCORD_APPLICATION_ID &&
+          line.message_reference?.message_id === messageId
+        )
+          this.ctx.storage.sql.exec(
+            "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
+            line.id,
+            channelId,
+            postId,
+          );
+    } catch (error) {
+      // The post stands and is pinned: a line that stays is no fault of it.
+      console.error(
+        JSON.stringify({
+          event: "pin_line_unread",
+          status: error instanceof DiscordError ? error.status : 0,
+        }),
+      );
     }
   }
   /** Opens the forum post a new message starts; one whose answer was lost is found, not opened again. */

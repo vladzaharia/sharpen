@@ -449,6 +449,9 @@ export class Bench {
     if (method === "DELETE") return new Response(null, { status: 204 });
     if (method === "PUT" && /\/pins\/\d+$/.test(path))
       return new Response(null, { status: 204 });
+    // The read of Discord's line under a new pin; the scenes show none.
+    if (method === "GET" && /^\/channels\/\d+\/messages\?/.test(path))
+      return Response.json([]);
     throw new Error(`The bench has no answer for ${method} ${path}`);
   }
 

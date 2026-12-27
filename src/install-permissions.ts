@@ -28,12 +28,13 @@ export const KNOWN_PERMISSIONS =
 
 /** What a server has on that needs more than the install set. */
 export type RightsOn = {
-  panel: boolean;
+  /** A post that is pinned: the panel, a week of ice times. */
+  pins: boolean;
   captains: boolean;
   forum: boolean;
 };
 
 export const rightsFor = (on: RightsOn) =>
-  (on.panel ? PIN_MESSAGES : 0n) |
+  (on.pins ? PIN_MESSAGES : 0n) |
   (on.captains ? CREATE_PRIVATE_THREADS | SEND_IN_THREADS : 0n) |
   (on.forum ? SEND_IN_THREADS : 0n);
