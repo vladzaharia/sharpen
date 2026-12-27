@@ -125,6 +125,7 @@ function Taught({
       controls={asked.play}
       onPlaying={asked.setDrawing}
       self={desk.self}
+      heads
       {...slots}
     />
   );
@@ -202,6 +203,7 @@ function Ask({
             self={desk.self}
             play={asked.play}
             onPlaying={asked.setDrawing}
+            heads
             {...slots}
           />
           <Next

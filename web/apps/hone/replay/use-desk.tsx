@@ -66,6 +66,26 @@ export function freezeStep(
   image?.reset();
 }
 
+/** A framing kept from an older visit holds until the next play, unless the
+ * picture has been put back in between. */
+export function olderFraming(reset: () => void) {
+  let older = false;
+  return {
+    /** The framing on the screen is the older visit's. */
+    kept() {
+      older = true;
+    },
+    aimed(manual: boolean) {
+      if (!manual) older = false;
+    },
+    unhold() {
+      if (!older) return;
+      older = false;
+      reset();
+    },
+  };
+}
+
 /** Everything the film page knows and can do; nothing here is drawn. */
 export function useDesk({
   id,
@@ -131,14 +151,15 @@ export function useDesk({
   const [jerseys, setJerseys] = useState<JerseyList>();
   const picker = useRef<HTMLSelectElement>(null);
   const focusPicker = useRef(false);
-  const [manual, aim] = useState(false);
-  // A framing kept from an older visit holds until the next play.
-  const older = useRef(false);
-  const unhold = () => {
-    if (!older.current) return;
-    older.current = false;
-    image.current?.reset();
-  };
+  const [manual, setManual] = useState(false);
+  const [framing] = useState(() => olderFraming(() => image.current?.reset()));
+  const aim = useCallback(
+    (on: boolean) => {
+      framing.aimed(on);
+      setManual(on);
+    },
+    [framing],
+  );
   const [following, follow] = useState(false);
   const [followed, followPath] = useState<Followed>();
   // Numbers put right by hand are read again, with everything open left as it is.
@@ -687,7 +708,7 @@ export function useDesk({
     else d.seek(seekable(ranges(index), at));
     if (!from && bookmark?.zoom) {
       image.current?.hold?.(bookmark.zoom);
-      older.current = true;
+      framing.kept();
     }
     if ((from?.playing ?? autoplay) && !document.hidden) d.play();
     const suspend = () => {
@@ -788,7 +809,7 @@ export function useDesk({
     if (study?.step !== undefined) open({ play: study.play });
   }
   function go(t: number, pause = false) {
-    unhold();
+    framing.unhold();
     mark(undefined);
     mapSeek.current = undefined;
     target.current = undefined;
@@ -1005,7 +1026,7 @@ export function useDesk({
   }
   /** To any place of the recording, out of a clip or a shift too. */
   function leave(t: number) {
-    unhold();
+    framing.unhold();
     if (!clip && range) {
       select(undefined);
       showPiece(undefined);
