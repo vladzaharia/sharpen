@@ -243,11 +243,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   // Credits have a frame of their own once they are read.
   const Body = credits && me && !waits ? Fragment : PanelBody;
   return (
-    <SettingsPanel
-      name={name}
-      onBack={onBack}
-      onClose={onClose}
-    >
+    <SettingsPanel name={name} onBack={onBack} onClose={onClose}>
       <Body>
         {name === "trips" && phone ? (
           <TripsBody phone={phone} player />
