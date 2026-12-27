@@ -16,6 +16,7 @@ import { type RefObject, useEffect, useState } from "react";
 import { PUCK_UNSEEN } from "../../../../src/copy";
 import { controlLabels } from "./game-log";
 import { replayClock } from "./timeline";
+import { type TrailsChoice, TrailsKey } from "./trails-key";
 import type { Desk } from "./use-desk";
 
 export function angleName({ net, view, fixed }: Desk) {
@@ -47,18 +48,23 @@ function PlayKey({
   );
 }
 
+/** What stands open over or under the keys. */
+export type Opened = "angle" | "trails" | "settings";
+
 /** Everything the hand needs while the film runs, under the picture. */
 export function Keys({
   desk,
   open,
   set,
+  trails,
   covered,
   playerView,
 }: {
   desk: Desk;
-  open?: "angle" | "settings";
-  set(open?: "angle" | "settings"): void;
-  /** The ice from above, where the film can show it. */
+  open?: Opened;
+  set(open?: Opened): void;
+  /** Only where there is a record of the game. */
+  trails?: TrailsChoice;
   /** Another picture stands over the film. */
   covered?: boolean;
   playerView?: { on: boolean; toggle(): void };
@@ -130,6 +136,13 @@ export function Keys({
           <MapIcon aria-hidden />
           <span>Player view</span>
         </button>
+      )}
+      {trails && (
+        <TrailsKey
+          trails={trails}
+          open={open === "trails"}
+          press={() => set(open === "trails" ? undefined : "trails")}
+        />
       )}
       <button
         type="button"

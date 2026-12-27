@@ -1,0 +1,89 @@
+import { useEffect, useEffectEvent } from "react";
+import type { Shown } from "./trails";
+
+export type TrailsChoice = {
+  shown: Shown;
+  /** Whether there is a path of mine to draw. */
+  mine: boolean;
+  /** My number, where it is known. */
+  number?: number;
+  turn(one: keyof Shown): void;
+};
+
+const short = { me: "M2 14C10 14 13 5 28 4", puck: "M2 21 17 18 28 13" };
+const long = { me: "M4 16C22 16 28 5 68 4", puck: "M4 16 44 10 68 4" };
+
+/** One key: its two strokes are the two lines, thick where one is on. */
+export function TrailsKey({
+  trails: { shown, mine },
+  open,
+  press,
+}: {
+  trails: TrailsChoice;
+  open: boolean;
+  press(): void;
+}) {
+  const me = mine && shown.me;
+  const on = [me && "Me", shown.puck && "Puck"].filter(Boolean).join(" and ");
+  return (
+    <button
+      type="button"
+      className="hone-keys__trails"
+      data-trails
+      aria-expanded={open}
+      aria-label={`Trails, ${on || "off"}`}
+      title="Trails"
+      onClick={press}
+    >
+      <svg viewBox="0 0 30 24" aria-hidden="true">
+        {mine && <path d={short.me} data-line="me" data-on={me} />}
+        <path d={short.puck} data-line="puck" data-on={shown.puck} />
+      </svg>
+      <span>Trails</span>
+    </button>
+  );
+}
+
+/** The two switches. They stay while one tries them. */
+export function TrailsPanel({
+  trails: { shown, mine, number, turn },
+  close,
+}: {
+  trails: TrailsChoice;
+  close(): void;
+}) {
+  const away = useEffectEvent(close);
+  useEffect(() => {
+    const press = ({ target }: Event) => {
+      if (!(target instanceof Element)) return;
+      if (!target.closest(".hone-keys__lines, [data-trails]")) away();
+    };
+    document.addEventListener("pointerdown", press, true);
+    return () => document.removeEventListener("pointerdown", press, true);
+  }, []);
+  const lines = [
+    ...(mine ? [{ line: "me" as const, name: "Me", number }] : []),
+    { line: "puck" as const, name: "Puck", number: undefined },
+  ];
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: buttons, not a form
+    <div className="hone-keys__lines" role="group" aria-label="Trails">
+      {lines.map(({ line, name, number }) => (
+        <button
+          key={line}
+          type="button"
+          data-line={line}
+          aria-pressed={shown[line]}
+          onClick={() => turn(line)}
+        >
+          {number !== undefined && <b>{number}</b>}
+          <span>{name}</span>
+          <svg viewBox="0 0 72 20" aria-hidden="true">
+            <path d={long[line]} data-edge />
+            <path d={long[line]} />
+          </svg>
+        </button>
+      ))}
+    </div>
+  );
+}

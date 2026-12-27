@@ -1,13 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "../../../../../packages/ui/src";
+import type { XY } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import { replayClock } from "../clock";
 import type { Camera } from "../lens";
+import {
+  keepTrails,
+  readTrails,
+  type Shown,
+  shownBy,
+  trailsOf,
+  wordOf,
+} from "../trails";
 import { Above } from "./above";
 import { kitsOf, useRecord } from "./load";
 import { moves } from "./move";
-import { filmPuck } from "./puck";
+import { filmPuck, onFilm } from "./puck";
 import { nextSeen } from "./seen";
 import type { Space as SpaceView } from "./space";
 import type { Moved } from "./view";
@@ -136,6 +145,7 @@ export function usePictures({
 }) {
   const [start, from] = useState<Camera>();
   const {
+    layers,
     record,
     head,
     look,
@@ -151,6 +161,23 @@ export function usePictures({
     () => (record && head ? filmPuck(record, head) : undefined),
     [record, head],
   );
+  // The two lines on the ice, and which of them this device wants.
+  const [word, setWord] = useState(readTrails);
+  const steady = !!layers?.puck?.steady;
+  const drawn = useMemo(() => {
+    if (!layers || !head) return;
+    return {
+      laid: trailsOf(layers),
+      shown: shownBy(word, steady),
+      film: (place: XY) => onFilm(head, place),
+    };
+  }, [layers, head, word, steady]);
+  const turn = (one: keyof Shown) => {
+    const now = shownBy(word, steady);
+    const next = wordOf({ ...now, [one]: !now[one] });
+    setWord(next);
+    keepTrails(next);
+  };
   const [wanted, want] = useState<Picture>("film");
   const [had, keep] = useState<string>();
   const [chosen, choose] = useState<number>();
@@ -278,7 +305,8 @@ export function usePictures({
     toggle,
   };
   let over = null;
-  if (seen && shown === "above") over = <Above {...seen} lens={film} />;
+  if (seen && shown === "above")
+    over = <Above {...seen} lens={film} trails={away ? undefined : drawn} />;
   else if (seen && shown === "space" && Space)
     over = (
       <Space
@@ -303,6 +331,10 @@ export function usePictures({
     offered,
     covered: shown !== "film",
     kits,
+    /** The lines on the ice, the same until one of them changes. */
+    lines: drawn,
+    /** What the key and its panel turn on and off. */
+    trails: drawn && { shown: drawn.shown, mine: drawn.laid.mine, turn },
     /** Where the puck lies on the film, at any time of the record held. */
     puck,
     over,

@@ -44,7 +44,7 @@ import glassStyles from "./glass.css?url";
 import { IceMap, Missed } from "./ice-map";
 import { JerseyFrames } from "./jersey-frames";
 import jerseyStyles from "./jersey-frames.css?url";
-import { angleName, Keys, MiniBar } from "./keys";
+import { angleName, Keys, MiniBar, type Opened } from "./keys";
 import keysStyles from "./keys.css?url";
 import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
@@ -62,6 +62,7 @@ import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
 import { FilmStrip } from "./strip";
 import { replayClock } from "./timeline";
+import { TrailsPanel } from "./trails-key";
 import type { Desk } from "./use-desk";
 import { useWide } from "./use-wide";
 import {
@@ -184,7 +185,7 @@ export function Frame({
   children: ReactNode;
   room?: RefObject<HTMLElement | null>;
   desk?: Desk;
-  open?: "angle" | "settings";
+  open?: Opened;
   onKeyDown?: (event: React.KeyboardEvent) => void;
 }) {
   const [paint, quiet] = paintOf(view, side);
@@ -412,7 +413,11 @@ export function Room({
     toggle: desk.toggle,
     film: () => desk.image.current?.shown?.(),
   });
-  const [open, set] = useState<"angle" | "settings">();
+  const trails = pictures.trails && {
+    ...pictures.trails,
+    number: desk.skater?.number ?? desk.report?.number,
+  };
+  const [open, set] = useState<Opened>();
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
   const key = stopKey(desk.moment, desk.study?.play, desk.highlight);
@@ -489,9 +494,9 @@ export function Room({
       desk.angle(name === "Pano" ? "pano" : "auto");
     }
   };
-  /** Puts away Angle or Settings, and hands the focus to the key that opened it. */
+  /** Puts away what stands open, and hands the focus to the key that opened it. */
   function shut() {
-    const key = open === "angle" ? "[data-angle]" : "[data-settings]";
+    const key = `[data-${open}]`;
     set(undefined);
     document
       .querySelector<HTMLElement>(`.hone-keys ${key}`)
@@ -574,6 +579,8 @@ export function Room({
                     menu.focus({ preventScroll: true });
                   }
                 }),
+          t: pictures.trails?.mine && (() => pictures.trails?.turn("me")),
+          p: pictures.trails && (() => pictures.trails?.turn("puck")),
           f: desk.fullscreen,
           Escape: open
             ? shut
@@ -851,6 +858,7 @@ export function Room({
               recenter={open === "settings"}
               kits={pictures.kits}
               puck={pictures.puck}
+              trails={pictures.lines}
             />
           </div>
           {pictures.over && (
@@ -916,10 +924,14 @@ export function Room({
             />
           )}
           {open === "angle" && <Angles desk={desk} close={shut} />}
+          {open === "trails" && trails && (
+            <TrailsPanel trails={trails} close={() => set(undefined)} />
+          )}
           <Keys
             desk={desk}
             open={open}
             set={set}
+            trails={trails}
             playerView={playerView}
             covered={pictures.covered}
           />

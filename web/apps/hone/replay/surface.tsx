@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { IconButton } from "../../../../packages/ui/src";
+import type { XY } from "../../../../src/team/coaching/record/form";
 import type {
   ReplayLens,
   ReplaySpot,
@@ -63,6 +64,7 @@ import { type OpeningPath, routeTarget } from "./route-open";
 import { onlyPrint, paintShirts } from "./shirts";
 import styles from "./surface.css?url";
 import { extendTrail, paintTrail, type SkateTrail } from "./trail";
+import { type Laid, paintShapes, type Shape, type Shown } from "./trails";
 import type { Kits } from "./world/load";
 import { type FilmPuck, type PuckNow, paintPuckMark } from "./world/puck";
 
@@ -94,6 +96,12 @@ export type ReplaySurfaceHandle = {
   hold?(pose: Pose): void;
 };
 
+export type FilmTrails = {
+  laid: Laid;
+  shown: Shown;
+  film(place: XY): Mark | null;
+};
+
 export type ReplayFocus = {
   seconds: number;
   marks: readonly Mark[];
@@ -110,6 +118,9 @@ type Settings = {
   puckFocus?: number;
   /** The puck of the game's record, where this film shows it. */
   recordPuck?: FilmPuck;
+  /** The lines on the ice: what they are, which are on, and where a place on
+   * the ice is in the panorama's pixels. */
+  trails?: FilmTrails;
   focus?: ReplayFocus;
   kits?: Kits;
   /** The print of the player the stop on screen is about. */
@@ -302,6 +313,7 @@ function observations(
   cited?: ReplaySpot,
   kits?: Kits,
   dot?: PuckNow<Point>,
+  lie?: (ctx: CanvasRenderingContext2D) => void,
 ) {
   const unit = Math.max(1, Math.min(1.6 * density, ctx.canvas.width / 720));
   const left = (ctx.canvas.width - width) / 2,
@@ -311,6 +323,7 @@ function observations(
   ctx.rect(left, top, width, height);
   ctx.clip();
   ctx.translate(left, top);
+  lie?.(ctx);
   if (view && following && trail?.at(-1)?.spot === following)
     paintTrail(ctx, trail, view, width, height, unit, accent);
   if (puck?.length)
@@ -551,6 +564,13 @@ export function mountSurface(
     | undefined;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let accent = "";
+  let inks: Record<Shape["paint"], string> = {
+    me: "",
+    "me-edge": "",
+    puck: "",
+    "puck-edge": "",
+    guess: "",
+  };
   let font = "sans-serif";
   let density = 1;
   let selected = false;
@@ -776,7 +796,36 @@ export function mountSurface(
       settings.showPuck !== false && trail?.length
         ? puckDots(trail, (mark) => project(mark, view))
         : undefined;
-    marked = !!spots?.length || !!marks.length || !!puck?.length || !!dot;
+    // Laid out for this very picture, so they stay put on the ice while the
+    // camera moves over it.
+    const { trails } = settings;
+    const at = (place: XY): Point | null => {
+      const mark = trails?.film(place);
+      if (!mark) return null;
+      const p: Point | null = view
+        ? view.project(mark.x, mark.y)
+        : [(mark.x + 0.5) / 3840, (mark.y + 0.5) / 1920];
+      return p && [p[0] * width, p[1] * height];
+    };
+    const lines =
+      trails && lens && !video.ended
+        ? trails.laid.lay({
+            at: seconds,
+            shown: trails.shown,
+            still: !!reduced?.matches,
+            fine: (x, y, [ax, ay]) => {
+              const [a, b] = [at([x, y]), at([x + ax, y + ay])];
+              const long = a && b && Math.hypot(b[0] - a[0], b[1] - a[1]);
+              return long ? density / long : 0;
+            },
+          })
+        : [];
+    marked =
+      !!spots?.length ||
+      !!marks.length ||
+      !!puck?.length ||
+      !!dot ||
+      !!lines.length;
     if (marked)
       observations(
         ctx,
@@ -796,6 +845,7 @@ export function mountSurface(
         about,
         settings.kits,
         dot,
+        lines.length ? (ctx) => paintShapes(ctx, lines, at, inks) : undefined,
       );
     const paused =
       settings.onViewChange &&
@@ -840,6 +890,7 @@ export function mountSurface(
       !settings.focus &&
       !settings.puckPaths?.length &&
       !settings.recordPuck &&
+      !settings.trails &&
       !((settings.pano || settings.onJerseys) && settings.overlay)
     )
       return;
@@ -1410,6 +1461,7 @@ export function mountSurface(
         next.skateLine !== settings.skateLine ||
         next.showPuck !== settings.showPuck ||
         next.recordPuck !== settings.recordPuck ||
+        next.trails !== settings.trails ||
         pathsChanged;
       const selectionChanged =
         !!settings.onViewChange !== !!next.onViewChange ||
@@ -1448,10 +1500,24 @@ export function mountSurface(
           next.overlay ||
           next.focus ||
           next.puckPaths?.length ||
-          next.recordPuck
+          next.recordPuck ||
+          next.trails
         ) {
           const style = getComputedStyle(layer);
           accent = style.color;
+          const ink = (name: string) => style.getPropertyValue(name).trim();
+          const [me, ice, white] = [
+            ink("--hone"),
+            ink("--film-ice"),
+            ink("--film-ink"),
+          ];
+          inks = {
+            me,
+            "me-edge": ice,
+            puck: ice,
+            "puck-edge": white,
+            guess: ice,
+          };
           font = style.fontFamily;
         }
         paint();
@@ -1586,6 +1652,7 @@ export function ReplaySurface({
   showPuck,
   puckFocus,
   recordPuck,
+  trails,
   focus,
   kits,
   onManualChange,
@@ -1637,6 +1704,7 @@ export function ReplaySurface({
       showPuck,
       puckFocus,
       recordPuck,
+      trails,
       focus,
       kits,
       onManualChange: manualChange,
@@ -1659,6 +1727,7 @@ export function ReplaySurface({
     showPuck,
     puckFocus,
     recordPuck,
+    trails,
     focus,
     kits,
     manualChange,

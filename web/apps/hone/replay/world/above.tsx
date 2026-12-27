@@ -18,6 +18,7 @@ import type {
   XY,
 } from "../../../../../src/team/coaching/record/form";
 import type { Camera as Lens } from "../lens";
+import type { Laid, Shape, Shown } from "../trails";
 import { filmView, ofRink, onIce, project } from "./camera";
 import { crease, Spots } from "./markings";
 import { fingers, step } from "./move";
@@ -117,6 +118,10 @@ const Rink = memo(function Rink({
     </g>
   );
 });
+
+/** A flat piece of a line, up the drawing instead of up the record. */
+const outlined = ({ outline }: Shape, width: number) =>
+  `M${outline.map(([x, y]) => `${x.toFixed(2)} ${(width - y).toFixed(2)}`).join("L")}Z`;
 
 /** One sweater, around the middle of where he is. */
 const Shirt = memo(function Shirt({
@@ -334,6 +339,8 @@ export type AboveProps = ViewProps & {
   size?: { w: number; h: number };
   /** Where the film's picture looks, if it looks anywhere. */
   lens?(): Lens | null | undefined;
+  /** The lines on the ice: mine, and the puck's. */
+  trails?: { laid: Laid; shown: Shown };
 };
 
 /** The shape of the film's picture. */
@@ -498,6 +505,7 @@ export function Above(props: AboveProps) {
   const thin = width * roomy < (h * 5) / 6;
   // Who has to be in the picture: whoever a line goes to, and whoever the film
   // shows of those playing. Without the film's own camera, everybody playing.
+  const { trails } = props;
   const lens = props.lens?.();
   const film = lens ? filmView(head, lens, FILM) : null;
   const sent = new Set(found.lanes.map((lane) => lane.to));
@@ -967,12 +975,33 @@ export function Above(props: AboveProps) {
     ...(found.hidden ? [{ x: w - 110, y: safe.y, w: 110, h: 44 }] : []),
   ];
   const boxes: Box[] = [];
+  // My line ends at a ring a little wider than the sweater.
+  const ring = (sweater * 0.62) / ppf;
+  const me = trails?.shown.me ? trails.laid.me(now, true) : undefined;
+  const lines =
+    trails?.laid.lay({
+      at: now,
+      shown: trails.shown,
+      still: stillness(),
+      fine: () => 1 / ppf,
+      above: ring,
+    }) ?? [];
+  // One line for one player: the chosen one's own gives way to mine.
+  const older =
+    me &&
+    there.some(
+      (one) =>
+        one.chosen && Math.hypot(one.x - me[0], one.y - width + me[1]) < 2,
+    )
+      ? []
+      : found.trail;
   const puck = puckAt(record, now, stillness());
   const flip = ([x, y]: XY) => screen(x, width - y);
   const drawn = puck && {
     at: flip(puck.at),
     solid: puck.solid,
-    tail: puck.tail.map(flip),
+    // Where it came from is the line on the ice.
+    tail: [],
   };
   const dot = Math.min(9, Math.max(6.5, ppf * 0.8));
   if (drawn)
@@ -1054,7 +1083,24 @@ export function Above(props: AboveProps) {
         </defs>
         <g transform={`translate(${ox} ${oy}) scale(${ppf})`}>
           <Rink length={length} width={width} />
-          {found.trail.map((piece, i) => (
+          {lines.map((shape, i) => (
+            <path
+              // biome-ignore lint/suspicious/noArrayIndexKey: the pieces are laid out anew each moment
+              key={i}
+              className="hone-world__line"
+              data-line={shape.paint}
+              opacity={shape.alpha}
+              d={outlined(shape, width)}
+            />
+          ))}
+          {me && (
+            <g className="hone-world__me">
+              {[0, 1].map((over) => (
+                <circle key={over} cx={me[0]} cy={width - me[1]} r={ring} />
+              ))}
+            </g>
+          )}
+          {older.map((piece, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a player standing still gives two stretches the same points
             <g key={i} className="hone-world__trail">
               <polyline data-age={piece.age} points={piece.points.join(" ")} />

@@ -6,7 +6,7 @@ import {
   printLabel,
 } from "../../../../src/team/coaching/replay-print";
 import { useSignal } from "../../../offline/signal";
-import { ReplaySurface } from "./surface";
+import { type FilmTrails, ReplaySurface } from "./surface";
 import type { Desk } from "./use-desk";
 import type { Kits } from "./world/load";
 import type { FilmPuck } from "./world/puck";
@@ -20,11 +20,14 @@ export function Stage({
   recenter,
   kits,
   puck,
+  trails,
 }: {
   desk: Desk;
   kits?: Kits;
   /** The puck of the game's record, where the film shows it. */
   puck?: FilmPuck;
+  /** The lines on the ice. */
+  trails?: FilmTrails;
   /** With the settings open a press only says where to look. */
   recenter: boolean;
 }) {
@@ -124,6 +127,8 @@ export function Stage({
           kits={kits}
           // One puck: the trail that was asked for draws its own.
           recordPuck={desk.showTrail ? undefined : puck}
+          // An open question has a drawing of its own.
+          trails={desk.step || desk.witness ? undefined : trails}
           cited={
             desk.moment &&
             state.seconds >= desk.moment.start &&
@@ -161,7 +166,7 @@ export function Stage({
           type="button"
           className="hone-room__pane"
           aria-label={state.playing ? "Pause the picture" : "Play the picture"}
-          aria-keyshortcuts="Space K J L , . A M S F + - 0"
+          aria-keyshortcuts="Space K J L , . A M S T P F + - 0"
           onClick={desk.toggle}
         />
         {!!desk.session && <Score desk={desk} />}
