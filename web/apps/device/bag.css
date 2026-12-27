@@ -302,6 +302,36 @@
       --pull: 18px;
     }
   }
+  /* Low and wide, a foldable or a tablet lying down: everything fits over the foot. */
+  @media (min-width: 48em) and (max-height: 860px) {
+    .device-bag__side .ui-poster {
+      --screen: 42svh;
+    }
+    .device-bag__slats {
+      gap: 5px 8px;
+      margin-block-start: 10px;
+    }
+    .device-bag__slats > button,
+    .device-bag__slats[data-many] > button {
+      min-height: 58px;
+      gap: 3px;
+    }
+    .device-bag__slats svg:not(.device-bag__tick) {
+      width: 28px;
+      height: 28px;
+    }
+    .device-bag__zip {
+      --tall: 44px;
+      --teeth: 15px;
+      --pull: 9px;
+    }
+  }
+  /* The turned foldable: the buttons at the foot would cut the zip in two. */
+  @media (min-width: 48em) and (max-height: 760px) {
+    .device-bag__side .device-bag__zip {
+      display: none;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .device-bag *,
     .device-bag *::before,
@@ -335,6 +365,17 @@
   .device-bag__side .ui-foot:has(> .ui-actions-row:not(:only-child)) {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+  }
+  /* The button and the tools stay at the foot in every shape, and what is
+     packed goes under them. */
+  .device-bag__side .ui-foot {
+    position: sticky;
+    z-index: 2;
+    inset-block-end: 0;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding: 10px var(--pad-r) calc(8px + env(safe-area-inset-bottom))
+      var(--pad);
+    background: var(--block);
   }
   .device-bag__side {
     display: flex;
