@@ -131,15 +131,6 @@
     min-width: 0;
     margin-bottom: 6px;
   }
-  .hone-knobs__nudge--puck span {
-    font-weight: 700;
-  }
-  .hone-knobs__nudge--puck em {
-    margin-left: 10px;
-    font-style: normal;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
   .hone-knobs:is(.hone-room[data-full] *):not([hidden]) {
     visibility: visible;
     position: fixed;

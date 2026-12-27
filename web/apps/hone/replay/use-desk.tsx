@@ -131,16 +131,6 @@ export function useDesk({
   const [overlay, track] = useState(
     startMap && (bookmark?.chart?.marks ?? true),
   );
-  const [puck, showPuck] = useState(false);
-  const [line, setLine] = useState(startMap && !!bookmark?.chart?.trail);
-  // Turned off by hand, the line stays off when Skate line is opened again.
-  const [untrailed, setUntrailed] = useState(
-    bookmark?.chart?.mode === "line" && !bookmark.chart.trail,
-  );
-  function trail(on: boolean) {
-    setLine(on);
-    setUntrailed(!on);
-  }
   const [mode, setMode] = useState<string | undefined>(bookmark?.chart?.mode);
   const [map, showMap] = useState(startMap);
   const [eventFilter, setEventFilter] = useState(
@@ -500,19 +490,10 @@ export function useDesk({
       observations,
     ],
   );
-  const puckWindows = useMemo(
-    () => (during ? shiftSpans(log.shifts) : spans),
-    [during, log.shifts, spans],
-  );
-  const showTrail =
-    puck &&
-    puckWindows.some((w) => state.seconds >= w.start && state.seconds < w.end);
   const pathTimes = useMemo(
     () => paths?.flatMap((path) => (path[0] ? [path[0][0] / 1e6] : [])),
     [paths],
   );
-  const nextPath =
-    pathTimes?.find((t) => t > state.seconds + 0.000001) ?? pathTimes?.[0];
   const puckFocus =
     typeof current === "string" && current.startsWith("puck-")
       ? Number(current.slice(5)) / 1e6
@@ -823,7 +804,6 @@ export function useDesk({
   }
   function findPuck(t: number) {
     if (!pathTimes?.includes(t)) return;
-    showPuck(true);
     image.current?.reset();
     go(t, true);
     mark(`puck-${Math.round(t * 1e6)}`);
@@ -1021,7 +1001,6 @@ export function useDesk({
     target.current = undefined;
     choose(undefined);
     mapSeek.current = undefined;
-    if (!on) setLine(false);
     track(on);
   }
   /** To any place of the recording, out of a clip or a shift too. */
@@ -1074,7 +1053,6 @@ export function useDesk({
                   ? bookmark?.chart?.selection
                   : selection,
               marks: overlay,
-              trail: line,
             }
           : null
         : undefined;
@@ -1156,11 +1134,6 @@ export function useDesk({
     angle,
     overlay,
     track,
-    puck,
-    showPuck,
-    line,
-    trail,
-    untrailed,
     setMode,
     map,
     showMap,
@@ -1235,8 +1208,6 @@ export function useDesk({
     observations,
     next,
     paths,
-    showTrail,
-    nextPath,
     puckFocus,
     points,
     mapLog,

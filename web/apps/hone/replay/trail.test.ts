@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
-import { camera, type Point } from "./lens";
-import { extendTrail, paintTrail, type SkateTrail } from "./trail";
+import { extendTrail, type SkateTrail } from "./trail";
 
 type Spot = Extract<ReplaySpot, { length: 15 }>;
 function mark(x = 1920, jersey: number | null = null, color = 0): Spot {
@@ -93,96 +92,5 @@ describe("skate measurements", () => {
       expect(extendTrail(restart, [...changed], 400_000)).toHaveLength(2);
     }
     expect(extendTrail(first, mark(1940, 0, 14), 200_000)).toHaveLength(2);
-  });
-});
-
-function pen() {
-  const segments: { ink: string; weight: number; start: Point; end: Point }[] =
-    [];
-  let start: Point = [0, 0],
-    end: Point = [0, 0];
-  const ctx = {
-    strokeStyle: "",
-    lineWidth: 0,
-    save: vi.fn(),
-    restore: vi.fn(),
-    clip: vi.fn(),
-    beginPath() {},
-    rect() {},
-    ellipse() {},
-    moveTo(x: number, y: number) {
-      start = [x, y];
-    },
-    lineTo(x: number, y: number) {
-      end = [x, y];
-    },
-    stroke() {
-      segments.push({
-        ink: ctx.strokeStyle,
-        weight: ctx.lineWidth,
-        start,
-        end,
-      });
-    },
-  };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, segments };
-}
-
-describe("camera-relative skate line", () => {
-  const trail = [1810, 1850, 1920, 1990].map((x, i) => ({
-    at: i * 200_000,
-    spot: mark(x),
-  }));
-  const accent = "#12e8ca";
-  it.each([-4, 0, 5])(
-    "reprojects every contact at yaw %i with a tapered keyline below the rings",
-    (yaw) => {
-      const view = camera([0, 18, 0], [yaw, 18, 46]);
-      if (!view) throw new Error("Test camera unavailable");
-      const { ctx, segments } = pen();
-      paintTrail(ctx, trail, view, 960, 540, 1, accent);
-      expect(segments.map((s) => s.ink)).toEqual([
-        "black",
-        "black",
-        "black",
-        accent,
-        accent,
-        accent,
-      ]);
-      const strokes = segments.slice(3);
-      const projected = trail.map(({ spot }) => {
-        const p = view.project(spot[1], spot[2]);
-        if (!p) throw new Error("Expected visible mark");
-        return [960 * p[0], 540 * p[1]];
-      });
-      expect(strokes.map((s) => s.start)).toEqual(projected.slice(0, -1));
-      expect(strokes.map((s) => s.end)).toEqual(projected.slice(1));
-      expect(strokes[0]?.weight).toBeLessThan(strokes.at(-1)?.weight ?? 0);
-      expect(ctx.clip).toHaveBeenCalledTimes(2);
-      expect(ctx.clip).toHaveBeenCalledWith("evenodd");
-      expect(ctx.restore).toHaveBeenCalledOnce();
-    },
-  );
-
-  it("never rejoins earlier visible runs across the edge or camera horizon", () => {
-    const view = camera([0, 18, 0], [0, 18, 46]);
-    if (!view) throw new Error("Test camera unavailable");
-    for (const edge of [null, [-0.01, 0.5], [Infinity, 0.5]] as const) {
-      const { ctx, segments } = pen();
-      paintTrail(
-        ctx,
-        trail,
-        {
-          ...view,
-          project: (x, y) =>
-            x === 1920 ? edge && [...edge] : view.project(x, y),
-        },
-        960,
-        540,
-        1,
-        accent,
-      );
-      expect(segments).toHaveLength(edge?.[0] === -0.01 ? 2 : 0);
-    }
   });
 });

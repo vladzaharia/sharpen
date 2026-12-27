@@ -93,25 +93,21 @@ export function onFilm(head: SentHead, place: XY): Mark | null {
     : null;
 }
 
+/** The puck alone, without the way it came. */
+export type PuckSpot<P> = Omit<PuckNow<P>, "tail">;
+
 /** The puck on the film at a time, in the panorama's pixels. */
 export type FilmPuck = (
   seconds: number,
   still: boolean,
-) => PuckNow<Mark> | null;
+) => PuckSpot<Mark> | null;
 
 export const filmPuck =
   (record: GameRecord, head: SentHead): FilmPuck =>
   (seconds, still) => {
     const found = puckAt(record, seconds, still);
     const at = found && onFilm(head, found.at);
-    if (!found || !at) return null;
-    const tail: Mark[] = [];
-    for (const place of found.tail) {
-      const mark = onFilm(head, place);
-      if (!mark) break;
-      tail.push(mark);
-    }
-    return { at, solid: found.solid, tail };
+    return at && { at, solid: found.solid };
   };
 
 const INK = "#05080a";
@@ -179,7 +175,7 @@ export function PuckMark({
 /** The same on the film's canvas, `unit` canvas pixels to one of the page. */
 export function paintPuckMark(
   ctx: CanvasRenderingContext2D,
-  puck: PuckNow<Point>,
+  puck: PuckSpot<Point>,
   r: number,
   unit: number,
 ) {
@@ -187,20 +183,6 @@ export function paintPuckMark(
   const flat = 0.75;
   const whole = strength(puck.solid);
   ctx.save();
-  ctx.lineCap = "round";
-  for (const [color, more] of [
-    [RIM, 2 * unit],
-    [INK, 0],
-  ] as const)
-    for (const { from, to, width, alpha } of stretches(puck, r)) {
-      ctx.globalAlpha = whole * alpha;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width + more;
-      ctx.beginPath();
-      ctx.moveTo(...from);
-      ctx.lineTo(...to);
-      ctx.stroke();
-    }
   ctx.globalAlpha = whole;
   for (const [color, out] of [
     [INK, 3 * unit],

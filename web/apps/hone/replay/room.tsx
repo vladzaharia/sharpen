@@ -449,7 +449,6 @@ export function Room({
         desk.showMap(true);
         desk.track(true);
       }
-      if (next === "line" && !desk.untrailed) desk.trail(true);
     } else if (next === "film") {
       desk.showMap(false);
       if (stop) desk.back();
@@ -721,7 +720,11 @@ export function Room({
             scope={desk.range}
             log={desk.mapLog}
             paths={desk.paths}
-            showPuck={desk.showTrail && !state.loading && !state.ended}
+            showPuck={
+              (pictures.trails?.shown.puck ?? true) &&
+              !state.loading &&
+              !state.ended
+            }
             findPuck={desk.findPuck}
             shirt={desk.shirt}
             viewer={desk.viewer}

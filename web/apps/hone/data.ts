@@ -53,7 +53,6 @@ export type ReplayReturn = {
     mode?: "heat" | "line";
     selection?: number | null;
     marks: boolean;
-    trail: boolean;
     followRoute?: true;
   } | null;
   step?: number;

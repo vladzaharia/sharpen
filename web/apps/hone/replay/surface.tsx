@@ -59,14 +59,13 @@ import {
   type Pose,
   videoMesh,
 } from "./lens";
-import { measuredPuck, paintPuck, puckDots } from "./puck-layer";
+import { measuredPuck } from "./puck-layer";
 import { type OpeningPath, routeTarget } from "./route-open";
 import { onlyPrint, paintShirts } from "./shirts";
 import styles from "./surface.css?url";
-import { extendTrail, paintTrail, type SkateTrail } from "./trail";
 import { type Laid, paintShapes, type Shape, type Shown } from "./trails";
 import type { Kits } from "./world/load";
-import { type FilmPuck, type PuckNow, paintPuckMark } from "./world/puck";
+import { type FilmPuck, type PuckSpot, paintPuckMark } from "./world/puck";
 
 // Values are per-replay number and sweater-colour keys, including #0.
 export type JerseyList = { revision: number; numbers: number[] };
@@ -111,10 +110,8 @@ type Settings = {
   lens?: ReplayLens;
   pano?: boolean;
   overlay?: boolean;
-  skateLine?: boolean;
   opening?: OpeningPath;
   puckPaths?: ReplayPuckPath[];
-  showPuck?: boolean;
   puckFocus?: number;
   /** The puck of the game's record, where this film shows it. */
   recordPuck?: FilmPuck;
@@ -142,22 +139,6 @@ type Props = Settings & {
   /** A picture inside something to press has no camera of its own. */
   still?: boolean;
 };
-
-// A trace belongs to the current selection, never the video or jersey.
-// Only the deck can supply game-relative timestamps for its measurements.
-function trace(
-  selection: Follow | undefined,
-  spots: ReplaySpot[] | null | undefined,
-  seconds: number,
-  trail: SkateTrail = [],
-): Selection | undefined {
-  if (!selection) return;
-  if (selection.hidden || !spots) return { ...selection, trail: undefined };
-  return {
-    ...selection,
-    trail: extendTrail(trail, selection.spot, observationUs(spots), seconds),
-  };
-}
 
 const center: Point = [0.5, 0.5];
 
@@ -308,11 +289,9 @@ function observations(
   net: boolean,
   jersey: boolean,
   following?: ReplaySpot,
-  trail?: SkateTrail,
-  puck?: Point[],
   cited?: ReplaySpot,
   kits?: Kits,
-  dot?: PuckNow<Point>,
+  dot?: PuckSpot<Point>,
   lie?: (ctx: CanvasRenderingContext2D) => void,
 ) {
   const unit = Math.max(1, Math.min(1.6 * density, ctx.canvas.width / 720));
@@ -324,10 +303,6 @@ function observations(
   ctx.clip();
   ctx.translate(left, top);
   lie?.(ctx);
-  if (view && following && trail?.at(-1)?.spot === following)
-    paintTrail(ctx, trail, view, width, height, unit, accent);
-  if (puck?.length)
-    paintPuck(ctx, puck, width, height, Math.max(unit, density * 0.85), accent);
   ctx.beginPath();
   const feet: Point[] = [];
   const rx = unit * (view ? 9 : 6),
@@ -452,11 +427,7 @@ function observations(
     const wide = width / density;
     paintPuckMark(
       ctx,
-      {
-        at: [dot.at[0] * width, dot.at[1] * height],
-        solid: dot.solid,
-        tail: dot.tail.map(([x, y]) => [x * width, y * height]),
-      },
+      { at: [dot.at[0] * width, dot.at[1] * height], solid: dot.solid },
       Math.min(9, Math.max(6, wide * 0.012)) * density,
       density,
     );
@@ -469,7 +440,6 @@ type Frame = {
   local: number;
   pausedAt?: number;
   puckFocus?: number;
-  puckSince?: number;
   seconds: number;
   tick: ReplayTick | null;
   plain: boolean;
@@ -706,19 +676,14 @@ export function mountSurface(
       tick?.[4]?.length &&
       !video.ended &&
       (!video.paused || current.pausedAt === video.currentTime)
-        ? measuredPuck(
-            puckPaths,
-            seconds,
-            observationUs(tick[4]),
-            current.puckSince,
-          )
+        ? measuredPuck(puckPaths, seconds, observationUs(tick[4]))
         : undefined;
     const found =
       lens && !video.ended
         ? settings.recordPuck?.(seconds, !!reduced?.matches)
         : undefined;
-    // Keep a measured puck in shot even when the viewer has hidden the
-    // trail. Repaints of a paused frame must never advance the crop.
+    // Keep a measured puck in shot. Repaints of a paused frame must never
+    // advance the crop.
     if (view && !manual && !following && !pending && tick) {
       if (selected && marks.length) {
         view = focusCamera(view, marks, settings.focus?.framing ?? "play");
@@ -781,21 +746,7 @@ export function mountSurface(
     const spots =
       !jersey && lens ? (overlay ? tick?.[4] : about ? [about] : null) : null;
     const spot = found && project(found.at, view);
-    let dot: PuckNow<Point> | undefined;
-    if (found && spot) {
-      // The tail stops where it leaves the picture.
-      const tail: Point[] = [];
-      for (const mark of found.tail) {
-        const point = project(mark, view);
-        if (!point) break;
-        tail.push(point);
-      }
-      dot = { at: spot, solid: found.solid, tail };
-    }
-    const puck =
-      settings.showPuck !== false && trail?.length
-        ? puckDots(trail, (mark) => project(mark, view))
-        : undefined;
+    const dot = found && spot ? { at: spot, solid: found.solid } : undefined;
     // Laid out for this very picture, so they stay put on the ice while the
     // camera moves over it.
     const { trails } = settings;
@@ -820,12 +771,7 @@ export function mountSurface(
             },
           })
         : [];
-    marked =
-      !!spots?.length ||
-      !!marks.length ||
-      !!puck?.length ||
-      !!dot ||
-      !!lines.length;
+    marked = !!spots?.length || !!marks.length || !!dot || !!lines.length;
     if (marked)
       observations(
         ctx,
@@ -840,8 +786,6 @@ export function mountSurface(
         net,
         jersey,
         following?.hidden ? undefined : following?.spot,
-        settings.skateLine ? following?.trail : undefined,
-        puck,
         about,
         settings.kits,
         dot,
@@ -993,7 +937,6 @@ export function mountSurface(
       pending = { track: active, seconds: start, spots: before };
     } else if (active || gesture?.hit) {
       const elapsed = start === undefined ? -1 : seconds - start;
-      let trail = active?.trail ?? [];
       const displayStep = elapsed / ((skipped?.length ?? 0) + 1);
       const next = (
         selected: Track,
@@ -1033,12 +976,6 @@ export function mountSurface(
             observationStep(row, sample[4], displayStep),
           );
           if (!update || (pressing && update.hidden)) return null;
-          if (!pressing)
-            trail = extendTrail(
-              trail,
-              update.hidden ? undefined : update.spot,
-              observationUs(sample[4]),
-            );
           // Skipped readings can contradict a selection. They cannot become
           // a jersey the viewer deliberately chose on screen.
           point = { ...update, print: selected.print };
@@ -1098,10 +1035,8 @@ export function mountSurface(
                 !!skipped?.length,
               )
             : next;
-        const selection = trace(nextFollow, spots, seconds, trail);
-        if (selection) {
-          selection.pinned = active.pinned;
-          follow(guide(selection), !!held);
+        if (nextFollow) {
+          follow(guide({ ...nextFollow, pinned: active.pinned }), !!held);
         } else if (
           settings.onJerseyPick &&
           settings.overlay &&
@@ -1141,7 +1076,6 @@ export function mountSurface(
         plain ||
         settings.pano ||
         !settings.overlay ||
-        !settings.skateLine ||
         !settings.onJerseyPick ||
         !settings.lens ||
         settings.focus ||
@@ -1158,10 +1092,9 @@ export function mountSurface(
           observationUs(spots),
           seconds,
         );
-        resumed = trace(target, spots, seconds);
-        if (resumed) {
+        if (target) {
           opening = false;
-          resumed.pinned = resumed.print;
+          resumed = { ...target, pinned: target.print };
           follow(resumed, true);
         }
       }
@@ -1185,7 +1118,6 @@ export function mountSurface(
       seconds,
       tick,
       plain,
-      puckSince: cut && tick?.[4] ? observationUs(tick[4]) : current?.puckSince,
       puckFocus:
         previous && sameExposure(previous.seconds, seconds)
           ? previous.puckFocus
@@ -1322,7 +1254,7 @@ export function mountSurface(
       manual = undefined;
       settings.onManualChange?.(false);
     }
-    follow(trace(next, current.tick?.[4], current.seconds));
+    follow(next);
     selectHistory(next);
     paint();
   };
@@ -1375,7 +1307,7 @@ export function mountSurface(
     // Reframing the very same observation must retain even tentative vetoes.
     if (following?.spot === target.spot)
       follow({ ...following, view: target.view });
-    else follow(trace(target, current.tick?.[4], current.seconds));
+    else follow(target);
     selectHistory(following ?? target);
     paint();
     return true;
@@ -1458,8 +1390,6 @@ export function mountSurface(
       }
       const lineChanged =
         puckChanged ||
-        next.skateLine !== settings.skateLine ||
-        next.showPuck !== settings.showPuck ||
         next.recordPuck !== settings.recordPuck ||
         next.trails !== settings.trails ||
         pathsChanged;
@@ -1483,8 +1413,7 @@ export function mountSurface(
         settings.lens?.some((v, i) => v !== next.lens?.[i]) ||
         !!next.lens !== !!settings.lens;
       if (changed || selectionChanged || newLens) withdrawNumbers();
-      if (current && (changed || newLens || !next.skateLine || !next.opening))
-        opening = false;
+      if (current && (changed || newLens || !next.opening)) opening = false;
       settings = next;
       if (changed) {
         cancel();
@@ -1505,19 +1434,20 @@ export function mountSurface(
         ) {
           const style = getComputedStyle(layer);
           accent = style.color;
-          const ink = (name: string) => style.getPropertyValue(name).trim();
-          const [me, ice, white] = [
-            ink("--hone"),
-            ink("--film-ice"),
-            ink("--film-ink"),
-          ];
-          inks = {
-            me,
-            "me-edge": ice,
-            puck: ice,
-            "puck-edge": white,
-            guess: ice,
-          };
+          if (next.trails) {
+            const [me = "", ice = "", white = ""] = [
+              "--hone",
+              "--film-ice",
+              "--film-ink",
+            ].map((name) => style.getPropertyValue(name).trim());
+            inks = {
+              me,
+              "me-edge": ice,
+              puck: ice,
+              "puck-edge": white,
+              guess: ice,
+            };
+          }
           font = style.fontFamily;
         }
         paint();
@@ -1646,10 +1576,8 @@ export function ReplaySurface({
   lens,
   pano,
   overlay,
-  skateLine,
   opening,
   puckPaths,
-  showPuck,
   puckFocus,
   recordPuck,
   trails,
@@ -1698,10 +1626,8 @@ export function ReplaySurface({
       lens,
       pano,
       overlay,
-      skateLine,
       opening,
       puckPaths,
-      showPuck,
       puckFocus,
       recordPuck,
       trails,
@@ -1721,10 +1647,8 @@ export function ReplaySurface({
     lens,
     pano,
     overlay,
-    skateLine,
     opening,
     puckPaths,
-    showPuck,
     puckFocus,
     recordPuck,
     trails,

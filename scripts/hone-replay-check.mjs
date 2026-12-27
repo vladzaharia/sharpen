@@ -991,9 +991,6 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     state: "attached",
   });
   near(await seconds(page), 29.6);
-  await settings(page);
-  await page.getByRole("switch", { name: "Skater trail" }).check();
-  await settings(page, false);
   await capture?.(t, staff ? "rally-line" : "stride-line");
   await wear(page, "Purple");
   await page.getByRole("button", { name: /line, 50 positions$/ }).waitFor();
@@ -1003,10 +1000,6 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   assert.ok(landed >= 30 && landed < 40, `Landed at ${landed}`);
   const chart = page.getByRole("region", { name: "Jersey timeline" });
   const paths = button(chart, "Puck paths");
-  const trail = page.getByRole("switch", { name: "Puck trail" });
-  await settings(page);
-  assert.equal(await trail.isChecked(), false);
-  await settings(page, false);
   await button(page, "On film").click();
   await paths.press("Home");
   await paths.press("Enter");
@@ -1023,13 +1016,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   }
   await settings(page);
   await chart.waitFor({ state: "hidden" });
-  assert.equal(await trail.isChecked(), true);
-  await button(page, "Next path 0:34.2").click();
-  await button(page, "Next path 0:30.4").waitFor();
-  near(await seconds(page), 34.2);
-  await trail.uncheck();
   await settings(page, false);
-  assert.equal(await page.locator(".hone-rink__puck").count(), 0);
   await button(page, "On film").click();
   const fit = button(chart, "Fit marks");
   assert.equal(await fit.getAttribute("aria-pressed"), "true");
@@ -1097,14 +1084,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await chart.waitFor({ state: "hidden" });
   await way(page, "Film");
   await privateScreen(page);
-  // A narrow console has no room for the key: the switch is in settings.
-  const key = button(page, "Player view");
-  // The key is drawn once the game's map is read, and hidden by width.
-  await page.locator("[data-playerview]").waitFor({ state: "attached" });
-  const inKeys = await key.isVisible();
-  if (inKeys) await key.click();
   await settings(page);
-  if (!inKeys) await page.getByRole("switch", { name: "Player view" }).check();
   await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
   await settings(page, false);
   await way(page, "Events");

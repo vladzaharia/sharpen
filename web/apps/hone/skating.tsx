@@ -35,7 +35,6 @@ export function skatingVisit({
         mode: "line",
         selection: printKey(number, color),
         marks: true,
-        trail: true,
         followRoute: true,
       },
     },

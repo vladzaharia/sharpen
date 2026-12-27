@@ -104,11 +104,9 @@ export function Stage({
           lens={index.lens}
           pano={fixed || view === "pano"}
           overlay={desk.overlay}
-          skateLine={desk.line && desk.overlay}
           opening={desk.opening}
           puckPaths={desk.paths}
-          showPuck={desk.showTrail}
-          puckFocus={desk.puck ? desk.puckFocus : undefined}
+          puckFocus={desk.puckFocus}
           onManualChange={desk.aim}
           onFollowChange={desk.follow}
           onFollowed={own ? desk.followPath : undefined}
@@ -125,8 +123,7 @@ export function Stage({
           }
           focus={desk.step ?? desk.witness}
           kits={kits}
-          // One puck: the trail that was asked for draws its own.
-          recordPuck={desk.showTrail ? undefined : puck}
+          recordPuck={puck}
           // An open question has a drawing of its own.
           trails={desk.step || desk.witness ? undefined : trails}
           cited={

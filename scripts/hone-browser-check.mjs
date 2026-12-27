@@ -928,7 +928,7 @@ async function finalReview(t, traffic) {
       .getAttribute("aria-pressed"),
     "true",
   );
-  const onIce = page.getByRole("region", { name: "Player view", exact: true });
+  const onIce = page.getByRole("region", { name: "Rink", exact: true });
   await onIce.waitFor();
   // The map is the region; its choices stand in the side pane, or under it.
   const through = page.getByRole("radiogroup", { name: "Step through" });

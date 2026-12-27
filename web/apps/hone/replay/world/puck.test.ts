@@ -86,10 +86,9 @@ describe("the puck of a record", () => {
     }
   });
 
-  it("hands the film the puck and its tail in the panorama's pixels", async () => {
+  it("hands the film the puck in the panorama's pixels", async () => {
     const game = await record();
     const found = filmPuck(game, head)(12, false);
-    expect(found?.tail.length).toBeGreaterThan(0);
     expect(found?.at.x).toBeGreaterThan(0);
     expect(filmPuck(game, head)(5, false)).toBeNull();
   });

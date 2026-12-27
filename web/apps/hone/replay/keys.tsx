@@ -8,7 +8,6 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
-import { PUCK_UNSEEN } from "../../../../src/copy";
 import { controlLabels } from "./game-log";
 import { replayClock } from "./timeline";
 import { type TrailsChoice, TrailsKey } from "./trails-key";
@@ -167,12 +166,10 @@ export function MiniBar({
       {desk.running && !desk.control && desk.shift !== undefined && (
         <strong>Shift {desk.shift + 1}</strong>
       )}
-      {!!desk.log.controls.length && (
+      {!desk.state.loading && desk.control && (
         <strong>
           <span className="sr-only">Puck control </span>
-          {!desk.state.loading && desk.control
-            ? controlLabels[desk.control.control]
-            : PUCK_UNSEEN}
+          {controlLabels[desk.control.control]}
         </strong>
       )}
       <button

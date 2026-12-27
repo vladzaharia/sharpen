@@ -940,7 +940,7 @@ export function IceMap({
     );
   };
   return (
-    <section className="hone-rink" aria-label="Player view">
+    <section className="hone-rink" aria-label="Rink">
       {shirt !== undefined && points ? (
         <RoutePanel
           side={side}

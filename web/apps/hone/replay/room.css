@@ -1121,6 +1121,28 @@
   .hone-room__pictures-angle[aria-expanded="true"] svg {
     scale: 1 -1;
   }
+  @media (max-width: 24em) {
+    .hone-room__pictures button {
+      min-width: 44px;
+      padding: 0 9px;
+    }
+    .hone-room__pictures button.hone-room__pictures-angle {
+      padding: 0 4px;
+    }
+  }
+  @media (max-width: 21.9em) {
+    .hone-room__pictures {
+      padding: 0;
+    }
+    .hone-room__pictures button {
+      padding: 0 7px;
+      font-size: 1rem;
+    }
+    .hone-room__pictures button.hone-room__pictures-angle {
+      gap: 1px;
+      padding: 0 1px;
+    }
+  }
   .hone-room__pictures button.hone-room__pictures-full {
     width: 44px;
     min-width: 44px;
