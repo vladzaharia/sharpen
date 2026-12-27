@@ -400,7 +400,7 @@ public class GameSurfacesTest {
         int home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN;
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             View wide = widgetViews(WidgetKind.TEAM, fresh, 190, home, 600).apply(context, new FrameLayout(context));
-            assertEquals("10 / 12", text(wide, R.id.widget_number));
+            assertEquals("10 of 12", text(wide, R.id.widget_number));
             assertEquals("Here", text(wide, R.id.widget_label));
             assertTrue(spoken(wide), spoken(wide).contains("Goalie unmarked"));
             assertTrue(spoken(wide), spoken(wide).contains("As of "));
@@ -409,14 +409,14 @@ public class GameSurfacesTest {
             assertNotNull(bar.getDrawable());
             assertEquals("Roll call", text(wide, R.id.widget_primary));
             View small = widgetViews(WidgetKind.TEAM, fresh, 78, home, 150).apply(context, new FrameLayout(context));
-            assertEquals("10 / 12", text(small, R.id.widget_number));
+            assertEquals("10 of 12", text(small, R.id.widget_number));
             assertTrue(spoken(small).contains("As of "));
             widgetViews(WidgetKind.TEAM, stale, 190, home, 600).reapply(context, wide);
             assertEquals("Check arrivals", text(wide, R.id.widget_number).replace('\n', ' '));
             assertNull(bar.getDrawable());
             assertFalse(spoken(wide).contains("As of "));
             assertEquals(View.GONE, wide.findViewById(R.id.widget_meter).getVisibility());
-            assertFalse(spoken(wide).contains("10 / 12"));
+            assertFalse(spoken(wide).contains("10 of 12"));
             assertEquals("Roll call", text(wide, R.id.widget_primary));
             // The next game's own widget leads with the game, and still opens roll call.
             View next = widget(fresh, 190, home, 600);

@@ -131,7 +131,7 @@ public class LockWidgetTest {
                 .getInstalledProvidersForPackage(context.getPackageName(), Process.myUserHandle());
         AppWidgetProviderInfo lock = installed.stream().filter(info -> info.provider.equals(LockWidget.component(context)))
                 .findFirst().orElseThrow(AssertionError::new);
-        assertEquals("Lock Screen", lock.loadLabel(context.getPackageManager()));
+        assertEquals("Lock screen", lock.loadLabel(context.getPackageManager()));
         assertEquals(WIDGET_CATEGORY_KEYGUARD | WIDGET_CATEGORY_HOME_SCREEN, lock.widgetCategory);
         assertEquals(WidgetTeam.class.getName(), lock.configure.getClassName());
         assertEquals(R.layout.widget_initial, lock.initialLayout);
@@ -269,7 +269,7 @@ public class LockWidgetTest {
             assertEquals("To reply", text(card, R.id.widget_label));
             assertEquals("3", text(card, R.id.widget_number));
             display(arrivals, arrivals.now()).views().reapply(context, card);
-            assertEquals("4 / 12", text(card, R.id.widget_number));
+            assertEquals("4 of 12", text(card, R.id.widget_number));
             assertTrue(safe(card).contains("As of "));
             for (WidgetKind kind : new WidgetKind[]{WidgetKind.TEAM, WidgetKind.NEXT}) {
                 LockWidget.configure(context, ID, SCOPE, BLUE, kind);

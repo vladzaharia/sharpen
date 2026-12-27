@@ -367,7 +367,7 @@ public class WidgetIntegrationTest {
             card.measure(spec, spec);
             card.layout(0, 0, side, side);
             ImageView main = card.findViewById(R.id.widget_number);
-            assertEquals(stride ? "Midnight blue" : "4 / 12", text(card, R.id.widget_number).replace('\n', ' '));
+            assertEquals(stride ? "Midnight blue" : "4 of 12", text(card, R.id.widget_number).replace('\n', ' '));
             // The letters are cut to their own size, so the view must hold them whole.
             assertTrue(main.getDrawable().getIntrinsicWidth() + main.getPaddingLeft() <= side);
             assertTrue(main.getDrawable().getIntrinsicHeight() + main.getPaddingBottom() <= side);

@@ -139,7 +139,7 @@ record LockCard(Context context, PendingIntent tap, Figure figure, Facts facts, 
             detail = words.getQuantityString(R.plurals.team_here, roll.arrived(), roll.arrived(), roll.expected());
         } else if (arrivals) {
             count = new Figure(context.getString(R.string.widget_here),
-                    WidgetSurface.suffix(roll.arrived(), " / " + roll.expected()), 0, roll.arrived(), roll.expected());
+                    WidgetSurface.suffix(roll.arrived(), " of " + roll.expected()), 0, roll.arrived(), roll.expected());
             if (roll.missing() > 0) detail = words.getQuantityString(R.plurals.to_reply, roll.missing(), roll.missing());
         } else if (roll.missing() > 0) {
             count = new Figure(context.getString(R.string.widget_replies), String.valueOf(roll.missing()));

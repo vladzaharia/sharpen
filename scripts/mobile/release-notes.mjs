@@ -37,7 +37,7 @@ function sizes(app) {
       : "Add Roll call. Check replies, arrivals and goalie coverage against your team. Leave attendance unchanged.";
   const lock =
     app === "Stride"
-      ? "Check Pack at, Leave by and Dressed by against your plan. Tap My kit before leaving and again at the rink."
+      ? "Check Pack, Leave by and Dressed by against your plan. Tap My kit before leaving and again at the rink."
       : "Put Next game beside Roll call. Check the deadline on one and the time of the count on the other. Compare the goalie warning with the team.";
   return `Try a second widget
 

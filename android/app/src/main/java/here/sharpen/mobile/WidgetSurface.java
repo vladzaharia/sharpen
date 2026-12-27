@@ -382,7 +382,7 @@ final class WidgetSurface {
                 rows.add(0, new Row(word(R.string.widget_expected), String.valueOf(roll.expected())));
             }
         } else if (day.fresh() && day.phase() == TeamDay.Phase.ROLL) {
-            figure = new Figure(word(R.string.widget_here), suffix(roll.arrived(), " / " + roll.expected()),
+            figure = new Figure(word(R.string.widget_here), suffix(roll.arrived(), " of " + roll.expected()),
                     0, roll.arrived(), roll.expected());
             first = new Row(R.drawable.widget_sign_goalie, goalies(roll, true));
             arrivals = count(roll.arrived(), roll.expected());
@@ -456,7 +456,7 @@ final class WidgetSurface {
                         ice.durations().isEmpty() ? "" : word(R.string.widget_minutes, ice.durations().get(i)), null));
             }
             Row drills = new Row(R.drawable.widget_sign_list, plural(R.plurals.widget_drills, ice.drills().size()));
-            look = paint(R.color.widget_plan, plan(ice), plan.tap(), drills);
+            look = paint(R.color.accent, plan(ice), plan.tap(), drills);
             Figure figure = new Figure(word(R.string.widget_plan), suffix(ice.minutes(), " " + word(R.string.widget_min)));
             return new Page(figure, some(name, drills, new Row(ice.goalie() ? R.drawable.widget_sign_goalie
                     : R.drawable.widget_sign_people, partners(ice)), new Row(R.drawable.widget_sign_puck, ice.pace())), rows,
