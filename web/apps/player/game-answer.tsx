@@ -14,14 +14,22 @@ const isAnswer = (value: string | null): value is AnswerStatus =>
   VALUES.some((one) => one === value);
 
 /** What an answer brings can stand above it (a place on the waitlist). Where the page scrolls,
- * the answer stays under the finger that pressed it, until the person moves on. */
-function useStaysPut() {
+ * the answer stays under the finger that pressed it, until the person moves on. Nothing else
+ * that is drawn anew moves the page: only what the answer itself changed (`brought`). */
+function useStaysPut(brought: string) {
   const place = useRef<HTMLDivElement>(null);
   const top = useRef<number | null>(null);
+  const said = useRef(brought);
   useLayoutEffect(() => {
-    if (top.current === null || !place.current) return;
-    const by = place.current.getBoundingClientRect().top - top.current;
-    if (by) window.scrollBy({ top: by, behavior: "instant" });
+    if (top.current === null || brought === said.current) return;
+    said.current = brought;
+    // The words above it find their size in this same drawing, after this.
+    queueMicrotask(() => {
+      if (top.current === null || !place.current) return;
+      const by = place.current.getBoundingClientRect().top - top.current;
+      // A word's own height differs by a hair.
+      if (Math.abs(by) > 4) window.scrollBy({ top: by, behavior: "instant" });
+    });
   });
   useEffect(() => {
     const moveOn = () => {
@@ -37,6 +45,7 @@ function useStaysPut() {
   }, []);
   const hold = () => {
     top.current = place.current?.getBoundingClientRect().top ?? null;
+    said.current = brought;
   };
   return { place, hold };
 }
@@ -67,7 +76,9 @@ export function GameAnswer({
   const [leaving, setLeaving] = useState<AnswerStatus | null>(null);
   const again = answerer.row.reconfirm;
   const held = answerer.row.mine?.status;
-  const stays = useStaysPut();
+  const stays = useStaysPut(
+    [value, again, answerer.row.waitlist?.place, full].join(),
+  );
   const day = dayInWords(row.startsAt, now, row.timeZone);
   const say = (status: AnswerStatus) => {
     stays.hold();

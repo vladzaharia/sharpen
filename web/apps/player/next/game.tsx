@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlarmClock, SquarePen, Users } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Action,
   Actions,
@@ -12,6 +12,7 @@ import {
   Poster,
   WasNow,
 } from "../../../../packages/ui/src";
+import { posterShape } from "../../../../packages/ui/src/poster-shape";
 import { shortLateWords, waitlistLine } from "../../../../src/copy";
 import { dutySign } from "../../../duty-sign";
 import type { Turn } from "../../../shell/next";
@@ -146,7 +147,21 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
   const { startsAt, timeZone } = game;
   const day = dayWord(startsAt, home.now, timeZone);
   const { time } = timeParts(startsAt, timeZone);
-  if (row.mine?.status === "out") return { lede: day, lines: ["Out"] };
+  if (row.mine?.status === "out") {
+    // As tall as the hour it stands for, so the answer under it keeps its place.
+    const lines = ["Out"];
+    const hour = posterShape([
+      tonight(job)
+        ? timeParts(home.tripOf(job.game)?.leave ?? startsAt, timeZone).time
+        : day,
+    ]);
+    return {
+      lede: day,
+      lines,
+      // Its letters stand a hair closer than they add up.
+      width: Math.min(1, (0.985 * posterShape(lines).run) / hour.run),
+    };
+  }
   if (job.kind === "waitlist" && game.waitlist)
     return {
       lede: game.waitlist.seat === "goalie" ? "Goalie waitlist" : "Waitlist",
@@ -195,7 +210,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
 
 /** The share of the screen that the numeral may take, where more than the facts stands under it. */
 function lowered(job: GameJob, row: PlayerGameRow) {
-  if (row.mine?.status === "out") return 0.24;
+  if (row.mine?.status === "out") return undefined;
   if (job.kind === "waitlist") return 0.15;
   if (job.kind === "moved") return 0.22;
   if (job.hero?.lineup?.label.startsWith("G")) return 0.15;
@@ -263,32 +278,38 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
     home.me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;
   const noGoalie = !!hero && !out && !isPractice(game) && openNet(hero);
   const full = !!seat?.max && seat.in >= seat.max && answer !== "in";
-  const duties = out
-    ? []
-    : row.duties.map((duty) => ({
-        sign: dutySign(duty),
-        text: dutyWords(duty),
-      }));
-  const spot = out || goalie ? [] : spotFact(row);
-  const shown = sixFacts(
-    [
-      ...(goalie ? netFacts(job) : []),
-      ...placeFacts(job, {
-        arrive:
-          out || !trip || there(row, trip.arrive, home.now)
-            ? undefined
-            : trip.arrive,
-        jersey: !out,
-        // At poster size already.
-        room: !(trip && there(row, trip.arrive, home.now)),
-      }),
-    ],
-    spot,
-    duties,
-    row.waitlist && seat?.max
-      ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
-      : whoFact(job),
-  );
+  const factsOf = (out: boolean) =>
+    sixFacts(
+      [
+        ...(goalie ? netFacts(job) : []),
+        ...placeFacts(job, {
+          arrive:
+            out || !trip || there(row, trip.arrive, home.now)
+              ? undefined
+              : trip.arrive,
+          jersey: !out,
+          // At poster size already.
+          room: !(trip && there(row, trip.arrive, home.now)),
+        }),
+      ],
+      out || goalie ? [] : spotFact(row),
+      out
+        ? []
+        : row.duties.map((duty) => ({
+            sign: dutySign(duty),
+            text: dutyWords(duty),
+          })),
+      row.waitlist && seat?.max
+        ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
+        : whoFact(job),
+    );
+  const shown = factsOf(out);
+  // What an Out takes away leaves its lines free: the answer keeps its place.
+  const most = useRef(0);
+  most.current = Math.max(most.current, factsOf(false).length);
+  const free = Array.from({ length: most.current - shown.length }, () => ({
+    text: <span />,
+  }));
   return (
     <>
       {noGoalie && <NoGoalie />}
@@ -306,7 +327,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
           mark={`sharpen:moved-up:${game.id}:${row.mine.movedUpAt}`}
         />
       )}
-      <Facts items={paired(shown)} />
+      <Facts items={[...paired(shown), ...free]} />
       {goalie && <MyCrease job={job} />}
       {row.waitlist && !out && <Gate game={game} place={row.waitlist.place} />}
       {panel === "late" ? (
