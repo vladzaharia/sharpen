@@ -492,12 +492,12 @@ class ReachTests(unittest.TestCase):
             film.reach(signal.SIGSTOP)
 
     def test_a_program_has_started_once_the_films_user_has_it(self) -> None:
-        own, process = os.getuid(), Mock(pid=1, **{"poll.return_value": None})
+        own, process = 7, Mock(pid=1, **{"poll.return_value": None})
         root, half, whole = [0] * 16, [0] * 16, [own] * 16
         half[9] = own
         seen = [None, root, half, whole]
         with (
-            patch.object(walls, "FILM_USER", pwd.getpwuid(own).pw_name),
+            patch.object(walls.pwd, "getpwnam", return_value=Mock(pw_uid=own)),
             patch.object(walls, "_about", side_effect=seen) as about,
             patch.object(walls.time, "sleep"),
         ):
