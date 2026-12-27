@@ -213,6 +213,21 @@
   .field-control > input[type="time"] + .field-suffix {
     padding-inline: 0.5rem;
   }
+  /* WebKit writes a time of its own into an empty field. It is no value, so it
+     is dimmed like any hint. */
+  input[type="time"][value=""]:not(:focus) {
+    color: var(--muted);
+  }
+  input[type="time"][value=""]:not(:focus)::-webkit-datetime-edit {
+    color: var(--muted);
+  }
+  /* Only WebKit answers both. It shows an empty field empty. */
+  @supports (hanging-punctuation: first) and (font: -apple-system-body) {
+    input[type="time"][value=""]:not(:focus)::-webkit-datetime-edit,
+    input[type="time"][value=""]:not(:focus)::-webkit-date-and-time-value {
+      opacity: 0;
+    }
+  }
   .field-hint {
     margin: 0;
     color: var(--muted);

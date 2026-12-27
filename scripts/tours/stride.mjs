@@ -260,8 +260,8 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await start(page, "Join your team");
   const cue = await checkCue(page, "player-register", "1 of 3");
   await shot("register");
-  await button(cue, "Focus").click();
-  await page.keyboard.press("Enter");
+  // The card's button does the step's act and is named after it.
+  await cue.locator(".tour-card__act--go").click();
   await checkCue(page, "player-jersey", "2 of 3");
   const form = page.locator(".stride-register");
   // The form stands on My profile, a page: the card stands beside it.
@@ -422,6 +422,19 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
     return route.fulfill({ json: { csrf: "csrf", guildId, ...game } });
   });
   select("g-hero", "t1");
+  if (width === 390) {
+    // The first tap beside the offer's strip does what it says: the strip stays until the
+    // click has landed, since a phone drops the click of a press that changes the page.
+    await open("", "strideAnswer");
+    await offer(page).waitFor();
+    await target(page, "player-game-details").hover();
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    assert.equal(await offer(page).count(), 1);
+    await page.mouse.up();
+    await page.getByRole("dialog", { name: /^(Tonight|Today)/ }).waitFor();
+    await offer(page).waitFor({ state: "detached" });
+  }
   await open("", "strideAnswer");
   await start(page, "Answer a game");
   const cue = await checkCue(page, "player-game-time", "1 of 5");
@@ -436,18 +449,32 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
   await shot("late");
   await next("player-game-details", "4 of 5");
   // Below 1100 px the answered game's details are behind "Details", in its sheet.
-  const openDetails = async () => {
+  const openDetails = async (byCard = false) => {
     const way = target(page, "player-game-details");
     const through = (await way.getAttribute("data-tour-through")) !== null;
     await way.click();
-    if (through)
-      await page
-        .locator('[role="dialog"] [data-tour="player-game-details"]')
-        .click();
+    if (!through) return;
+    // The sheet must bring the step's own control into sight, and the card must lead on to it:
+    // a row below the fold with a button that only moved the keyboard left the tour stuck.
+    const row = page.locator(
+      '[role="dialog"] [data-tour="player-game-details"]',
+    );
+    await page.waitForFunction(() => {
+      const node = document.querySelector(
+        '[role="dialog"] [data-tour="player-game-details"]',
+      );
+      const box = node?.getBoundingClientRect();
+      return !!box && box.top >= 0 && box.bottom <= innerHeight;
+    });
+    if (byCard) await cue.getByRole("button", { name: "Game details" }).click();
+    else await row.click();
   };
-  await openDetails();
+  const tall = page.viewportSize();
+  if (width === 390) await page.setViewportSize({ width, height: 600 });
+  await openDetails(true);
   await checkCue(page, "player-game-replies", "5 of 5");
   assert.equal(new URL(page.url()).pathname, "/apps/player/games/g-hero");
+  await page.setViewportSize(tall);
   await shot("replies");
   if (width === 390) {
     await button(cue, "Back").click();

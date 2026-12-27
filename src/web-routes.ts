@@ -280,7 +280,7 @@ export function shell({
       ? !!origin && hostMode(new URL(origin).hostname) !== "single"
       : undefined,
   );
-  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}">${stageLock}<span>Sharpen${person?.club ? `<small>${escapeHtml(person.club)}</small>` : ""}</span></a>${settings ? (onward ? waitingThemeButton : themeButton) : ""}${person ? ownPlate(person, site("/signin")) : ""}</header>`;
+  const header = `<header class="site-top"><i class="site-top__clock" aria-hidden="true"></i><a class="site-lockup" href="${site("/")}">${stageLock}<span>Sharpen${person?.club ? `<small>${escapeHtml(person.club)}</small>` : ""}</span></a>${settings ? (onward ? waitingThemeButton : themeButton) : ""}${person ? ownPlate(person, site("/signin")) : ""}</header>`;
   const footer = `<footer class="entry-footer">${legalLinks(site)}</footer>`;
   const skip = `<a class="skip-link" href="#main">Skip to content</a>`;
   const body = `<body class="access-page auth-page">${skip}
@@ -1023,8 +1023,17 @@ export { signedInPage } from "./accounts/account-page.ts";
 const errorBrand = (origin?: string) =>
   origin && hostRole(new URL(origin).hostname) === "auth" ? "auth" : "launcher";
 
-/** Where somebody lost on a host goes first: the front of that host. */
-function lostWays(origin = "", rink = false, guide = false) {
+/** An app's own first page, named as its menu does (web/onward.tsx). */
+const APP_STARTS: Partial<Record<string, string>> = {
+  player: "Next",
+  gameday: "Next",
+  sharpening: "Next",
+  dashboard: "This week",
+};
+
+/** Where somebody lost on a host goes first: the front of that host. Inside
+ * Stride or Rally it is that app's own start, whatever host the page is on. */
+function lostWays(origin = "", rink = false, guide = false, userAgent = "") {
   const role = origin ? hostRole(new URL(origin).hostname) : "apex";
   const at = (path: string) => (origin ? publicUrl(path, origin) : path);
   const home = { href: at("/"), label: "Home" };
@@ -1033,11 +1042,22 @@ function lostWays(origin = "", rink = false, guide = false) {
     return [{ href: at("/docs"), label: "All guides" }, home] as const;
   if (rink || role === "rinks")
     return [{ href: at("/rinks"), label: "All rinks" }, home] as const;
+  const product = nativeClient(userAgent)?.product;
+  if (product) {
+    const own = product === APP_NAMES.player ? "player" : "gameday";
+    return [
+      { href: at(`/apps/${own}`), label: APP_STARTS[own] as string },
+      apps,
+    ] as const;
+  }
   if (role === "apex") return [home, apps] as const;
   const app = role === "admin" ? "dashboard" : role;
   if (app && Object.hasOwn(APP_NAMES, app))
     return [
-      { href: `${origin}/`, label: APP_NAMES[app as keyof typeof APP_NAMES] },
+      {
+        href: `${origin}/`,
+        label: APP_STARTS[app] ?? APP_NAMES[app as keyof typeof APP_NAMES],
+      },
       apps,
     ] as const;
   return [apps, home] as const;
@@ -1073,6 +1093,7 @@ export function accessError(
   origin?: string,
   appearance?: Appearance,
   methodId?: string,
+  userAgent?: string,
 ) {
   // The way that was being signed in with, so that it is the one named and offered again.
   const method =
@@ -1095,7 +1116,12 @@ export function accessError(
       expired: { scene: "denied", words: SIGN_IN_AGAIN_SCENE },
       link: { scene: "label", words: linkFailedScene(method.label) },
     }[kind] as Pick<ScenePage, "scene" | "words">;
-    const [front, other] = lostWays(origin, kind === "rink", kind === "guide");
+    const [front, other] = lostWays(
+      origin,
+      kind === "rink",
+      kind === "guide",
+      userAgent,
+    );
     const again = `/signin?next=${encodeURIComponent(next)}`;
     return scenePage({
       origin,
