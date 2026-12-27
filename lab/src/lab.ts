@@ -7,6 +7,7 @@ import {
   halfHours,
   instantOf,
   isListed,
+  type Kept,
   mayBeSaved,
   PURPOSES,
   type Purpose,
@@ -52,9 +53,30 @@ export const MAC_DAYS = 30;
 const SOON = 60_000;
 /** Every part of a piece but its last is exactly this long. */
 export const MAX_PART = 64 * 1024 * 1024;
-/** Cut pictures do not end on the second. */
+/** Seconds a piece may reach past the kept time: cut pictures do not end on the second. */
 const SLACK = 1;
+/** Seconds a piece may miss of its half hour, or reach into the next: whole pictures and the rink's clock. */
+const GAP = 5;
 const ZONE = "America/Los_Angeles";
+
+type Cut = Pick<Piece, "at" | "offset" | "length">;
+
+/** When a piece begins and ends, and when the kept time does, in seconds. */
+function timesOf(kept: Kept, piece: Cut) {
+  const first = instantOf(kept.start) / 1000;
+  const last = instantOf(kept.end) / 1000;
+  const from = first + piece.offset;
+  return { first, last, from, until: from + piece.length };
+}
+
+/** Whether a piece has what is kept of its half hour. */
+function covers(kept: Kept, piece: Cut): boolean {
+  const { first, last, from, until } = timesOf(kept, piece);
+  return (
+    from <= Math.max(first, piece.at) + GAP &&
+    until >= Math.min(last, piece.at + 1800) - GAP
+  );
+}
 
 /** The store's own look at the calendar: the caller's word does not count. */
 const askCalendar: Ask = async (url) => {
@@ -586,24 +608,20 @@ export class HoneLab extends DurableObject<Env> {
     const found = await this.still(film);
     if (found.state === "refused") return found;
     const { row, kept } = found;
-    const from = instantOf(kept.start) / 1000 + wanted.offset;
-    const until = Math.min(instantOf(kept.end) / 1000, wanted.at + 1800);
-    // Nothing before the kept start, after its end or outside this half hour.
+    const { from, until, first, last } = timesOf(kept, wanted);
+    // Nothing from before or after the kept time, and little from outside this half hour.
     if (
       !halfHours(film.sheet, kept).some(({ at }) => at === wanted.at * 1000) ||
       wanted.length <= 0 ||
-      from < wanted.at - SLACK ||
-      from + wanted.length > until + SLACK
+      from < Math.max(first - SLACK, wanted.at - GAP) ||
+      until > Math.min(last + SLACK, wanted.at + 1800 + GAP)
     )
       return refused("outside");
-    const stored = this.pieces(row.id).find(
-      (one) => one.piece_at === wanted.at,
-    );
-    if (stored)
-      return stored.sha256 === wanted.sha256 && stored.bytes === wanted.bytes
-        ? { state: "have" as const }
-        : refused("differs");
+    // What is stored covers its half hour, so a second copy of it is not needed.
+    if (this.pieces(row.id).some((one) => one.piece_at === wanted.at))
+      return { state: "have" as const };
     if (found.state === "saved") return refused("saved");
+    if (!covers(kept, wanted)) return refused("short");
     // An upload of this half hour that broke off is replaced.
     for (const old of this.sql
       .exec<FileRow>(
@@ -700,14 +718,7 @@ export class HoneLab extends DurableObject<Env> {
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       // Another upload of this half hour was stored first.
-      if (error.code === "twin") {
-        const other = this.pieces(row.film_id).find(
-          (one) => one.piece_at === row.piece_at,
-        );
-        return other?.sha256 === row.sha256 && other.bytes === row.bytes
-          ? { state: "have" as const }
-          : refused("differs");
-      }
+      if (error.code === "twin") return { state: "have" as const };
       // The copy is not the piece, or its upload is gone: it is offered again.
       return ["bad_copy", "not_joined", "not_found", "replaced"].includes(
         error.code,
@@ -725,18 +736,18 @@ export class HoneLab extends DurableObject<Env> {
     const { row, kept } = found;
     if (found.state === "saved") return { state: "saved" as const };
     const stored = this.pieces(row.id);
-    const first = instantOf(kept.start) / 1000;
-    const last = instantOf(kept.end) / 1000;
-    const missing = halfHours(film.sheet, kept).some(({ at }) => {
-      const half = at / 1000;
-      const one = stored.find((piece) => piece.piece_at === half);
-      if (!one) return true;
-      const from = first + (one.piece_offset ?? 0);
-      return (
-        from > Math.max(first, half) + SLACK ||
-        from + (one.piece_length ?? 0) < Math.min(last, half + 1800) - SLACK
-      );
-    });
+    const missing = halfHours(film.sheet, kept).some(
+      ({ at }) =>
+        !stored.some(
+          (one) =>
+            one.piece_at === at / 1000 &&
+            covers(kept, {
+              at: one.piece_at,
+              offset: one.piece_offset ?? 0,
+              length: one.piece_length ?? 0,
+            }),
+        ),
+    );
     if (missing) return refused("incomplete");
     for (const open of this.sql
       .exec<FileRow>(

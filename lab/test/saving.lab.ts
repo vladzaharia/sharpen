@@ -219,9 +219,10 @@ describe("saving a film in pieces", () => {
     expect(await saving().finish(one.token ?? "", [one.etag ?? ""])).toEqual({
       state: "have",
     });
+    // A half hour bought again cuts to other bytes. It is there already.
     expect(
       await saving().piece(film, { ...one.piece, sha256: "0".repeat(64) }),
-    ).toEqual({ state: "refused", why: "differs" });
+    ).toEqual({ state: "have" });
     await expect(
       (async () =>
         await saving().part(one.token ?? "", 1, stream(new Uint8Array(1))))(),
@@ -320,20 +321,19 @@ describe("saving a film in pieces", () => {
     expect(await saving().begin(early)).toEqual({ state: "open" });
     expect(await films()).toMatchObject([{ home: "Blue", away: "Purple" }]);
     const at = instantOf("2027-01-10T16:00:00") / 1000;
-    const { piece } = await pieceOf({ at, offset: 0, length: 601 + 1 });
+    const { piece } = await pieceOf({ at, offset: 0, length: 600 });
     for (const wrong of [
-      piece,
-      { ...piece, length: 600, at: at - 1800 },
+      // Six seconds into the next half hour.
+      { ...piece, length: 606 },
+      { ...piece, at: at - 1800 },
       // 16:30's half hour with film from before it.
-      { ...piece, length: 600, at: at + 1800 },
+      { ...piece, at: at + 1800 },
     ])
       expect(await saving().piece(early, wrong)).toEqual({
         state: "refused",
         why: "outside",
       });
-    expect((await saving().piece(early, { ...piece, length: 600 })).state).toBe(
-      "upload",
-    );
+    expect((await saving().piece(early, piece)).state).toBe("upload");
   });
 
   it("believes nothing the caller says about the sheet", async () => {
@@ -495,7 +495,7 @@ describe("two uploads of one half hour", () => {
 
   it.each([
     ["the same bytes", undefined, { state: "have" }],
-    ["other bytes", "other ice", { state: "refused", why: "differs" }],
+    ["other bytes", "other ice", { state: "have" }],
   ])("answers the second with %s by what is stored", async (_, other, said) => {
     const film = filmOf(GAME);
     await saving().begin(film);
@@ -532,19 +532,46 @@ describe("when a film is begun and done", () => {
     expect(await saving().begin(filmOf(GAME))).toEqual({ state: "open" });
   });
 
-  it("is not done while a piece covers less than its half hour", async () => {
+  // Offsets count from 22:30; the second half hour is 1800 to 3600.
+  it.each([
+    [
+      "whole pictures, late at the start and early at the end",
+      1801.07,
+      1796.93,
+    ],
+    ["the rink's clock 2 s early", 1798, 1801],
+    ["the rink's clock 2 s late, and 1 s over", 1802, 1799],
+  ])("takes a piece cut from real film: %s", async (_, offset, length) => {
     const film = filmOf(GAME);
     await saving().begin(film);
     const [first, second] = GAME_HALVES as [
       (typeof GAME_HALVES)[number],
       (typeof GAME_HALVES)[number],
     ];
-    await upload(film, first);
-    await upload(film, { ...second, length: 1700 });
-    expect(await saving().done(film)).toEqual({
-      state: "refused",
-      why: "incomplete",
+    expect((await upload(film, first)).answer).toEqual({ state: "have" });
+    expect((await upload(film, { ...second, offset, length })).answer).toEqual({
+      state: "have",
     });
+    expect(await saving().done(film)).toEqual({ state: "saved" });
+  });
+
+  it("refuses a piece that misses 6 s, and stores nothing", async () => {
+    const film = filmOf(GAME);
+    await saving().begin(film);
+    const [first, second] = GAME_HALVES as [
+      (typeof GAME_HALVES)[number],
+      (typeof GAME_HALVES)[number],
+    ];
+    for (const cut of [
+      { ...first, length: 1794 },
+      { ...second, offset: 1806, length: 1794 },
+    ])
+      expect((await upload(film, cut)).answer).toEqual({
+        state: "refused",
+        why: "short",
+      });
+    expect(await inBucket()).toEqual([]);
+    expect(await sql(`SELECT * FROM files`)).toEqual([]);
   });
 });
 
