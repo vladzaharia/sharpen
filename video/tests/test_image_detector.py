@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import os
 import unittest
-from pathlib import Path
 from time import perf_counter
 from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
+from numpy.typing import NDArray
+from onnxruntime import InferenceSession
 from vision.detection import Detector
+from vision.media import Image
 from vision.panorama import players
 
 
@@ -18,34 +20,27 @@ class ImageDetectorTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("HONE_YOLOX_PATH"), "No local detector configured")
     def test_native_panorama(self) -> None:
         # Observe the production settings and tensors without replacing inference.
-        enable = cv.dnn.Net.enableWinograd
-        forward = cv.dnn.Net.forward
-        configured: cv.dnn.Net | None = None
+        run = InferenceSession.run
         scores: list[float] = []
 
-        def observe_winograd(net: cv.dnn.Net, enabled: bool) -> None:
-            nonlocal configured
-            enable(net, enabled)
-            configured = net if enabled else None
-
-        def observe_forward(net: cv.dnn.Net) -> cv.typing.MatLike:
-            self.assertIs(net, configured)
-            raw = forward(net)
+        def observe_run(
+            session: InferenceSession, names: list[str], feed: dict[str, Image]
+        ) -> list[NDArray[np.float32]]:
+            self.assertIs(session, detector.net)
+            (raw,) = run(session, names, feed)
             self.assertEqual(raw.shape, (1, 8400, 85))
             self.assertTrue(np.isfinite(raw).all())
             scores.append(float(np.max(raw[0, :, 4])))
-            return raw
+            return [raw]
 
         with (
             patch("socket.socket", side_effect=AssertionError("network")),
-            patch.object(cv.dnn, "readNetFromONNX", wraps=cv.dnn.readNetFromONNX) as load,
-            patch.object(cv.dnn.Net, "enableWinograd", observe_winograd),
-            patch.object(cv.dnn.Net, "forward", observe_forward),
+            patch.object(InferenceSession, "run", observe_run),
         ):
             detector = Detector()
-            model = Path(os.environ["HONE_YOLOX_PATH"])
-            load.assert_called_once_with(str(model), cv.dnn.ENGINE_CLASSIC)
-            self.assertIsNotNone(detector.net)
+            assert detector.net is not None
+            self.assertEqual(detector.net.get_providers(), ["CPUExecutionProvider"])
+            self.assertEqual(detector.net.get_session_options().intra_op_num_threads, 1)
             elapsed = 0.0
             for i in range(4):
                 image = np.full((1920, 3840, 3), 222, np.uint8)
