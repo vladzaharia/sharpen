@@ -67,6 +67,13 @@ export async function run(h, size) {
     );
   const t = await open(size);
   await serve(t, read(full));
+  // Find anything knows the team's players before their page was ever opened.
+  if (size[0] < 768) {
+    await t.page.goto(url(""));
+    await t.page.getByRole("button", { name: "Everything" }).click();
+    await t.page.getByRole("combobox", { name: "Find anything" }).fill("wes");
+    await t.page.getByRole("option", { name: /Wes/ }).waitFor();
+  }
   await t.page.goto(url("/team/players"));
   // The team stands on its rail: how many, then each position's share.
   await t.page.getByText(`${full.length} players`).waitFor();
