@@ -1,4 +1,11 @@
-import { CheckCheck, Search } from "lucide-react";
+import {
+  CalendarCheck,
+  CalendarDays,
+  CheckCheck,
+  ContactRound,
+  ScanLine,
+  Search,
+} from "lucide-react";
 import { Pending, sideHere } from "../ui";
 import { Cloth } from "./home/cloth";
 
@@ -23,14 +30,42 @@ export function FirstFrame({
           </div>
         </div>
         <div className="shell-bar" aria-hidden="true">
-          <span className="shell-bar__place">
+          {/* Each app's own places; `frame.css` shows the ones of this app. */}
+          <span
+            className="shell-bar__place"
+            data-for="player gameday sharpening"
+          >
             <span className="shell-bar__sign">
               <CheckCheck />
             </span>
             <span>Next</span>
           </span>
-          <span className="shell-bar__place" />
-          <span className="shell-bar__place" />
+          <span className="shell-bar__place" data-for="dashboard">
+            <span className="shell-bar__sign">
+              <CalendarCheck />
+            </span>
+            <span>This week</span>
+          </span>
+          <span className="shell-bar__place" data-for="dashboard">
+            <span className="shell-bar__sign">
+              <ContactRound />
+            </span>
+            <span>People</span>
+          </span>
+          <span className="shell-bar__place" data-for="sharpening">
+            <span className="shell-bar__sign">
+              <ScanLine />
+            </span>
+            <span>Scan</span>
+          </span>
+          <span className="shell-bar__place" data-for="player">
+            <span className="shell-bar__sign">
+              <CalendarDays />
+            </span>
+            <span>Calendar</span>
+          </span>
+          <span className="shell-bar__place" data-for="player gameday" />
+          <span className="shell-bar__place" data-for="gameday" />
           <span className="shell-bar__place">
             <span className="shell-bar__sign">
               <Search />

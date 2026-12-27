@@ -85,19 +85,22 @@ function dressed(choice: Choice, jersey: Jersey, home?: SweaterKit) {
       },
     };
   }
-  if (!home) return { look: "app", style: BLANK };
   if (choice === "team-light") {
     const away = teamSweater(jersey, true);
     const light = sweaterKit(
       jersey?.jerseyColors
         ? away
-        : { primary: "#eef3f5", secondary: home.body },
+        : { primary: "#eef3f5", secondary: home?.body ?? BLANK["--cloth"] },
     );
     return {
       look: "light",
-      style: { ...sewn(light), ...stripes(home), "--rib": home.stripe },
+      style: {
+        ...sewn(light),
+        ...(home && { ...stripes(home), "--rib": home.stripe }),
+      },
     };
   }
+  if (!home) return { look: "app", style: BLANK };
   const look =
     choice === "team" ? "team" : choice === "team-dark" ? "dark" : "app";
   return { look, style: { ...sewn(home), ...stripes(home) } };

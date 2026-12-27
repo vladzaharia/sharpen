@@ -120,7 +120,7 @@ export async function run(h, size) {
     );
     await shot(t, `dock-${key}`);
   };
-  const line = (t, key) => t.page.locator(`.gd-dock-line[data-line="${key}"]`);
+  const waits = (t) => t.page.locator(".rally-roll__board [data-waits]");
   const kim = (t) => h.sweater(t, "Kim Lee");
   {
     const t = await open(size);
@@ -138,7 +138,7 @@ export async function run(h, size) {
     await kim(t).waitFor();
     await t.context.setOffline(true);
     await kim(t).click();
-    await measure(t, "offline", line(t, "offline"));
+    await measure(t, "offline", waits(t));
     await t.context.close();
   }
   {
@@ -147,11 +147,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url("/g1"));
     await kim(t).click();
-    await measure(
-      t,
-      "saving",
-      t.page.getByText(/^(1 mark waits for a signal|Sending 1 mark)$/),
-    );
+    await measure(t, "saving", waits(t));
     await t.context.close();
   }
   {
@@ -164,7 +160,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url("/g1"));
     await kim(t).click();
-    await measure(t, "held", line(t, "held"));
+    await measure(t, "held", t.page.locator(".rally-roll__meanwhile"));
     await t.context.close();
   }
   {

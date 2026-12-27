@@ -20,6 +20,8 @@ PART = 64 * 1024**2
 MAX_ANSWER = 16 * 1024**2
 # Seconds before each further try: about eight minutes without a connection lose nothing.
 WAITS = (5, 15, 30, 60, 120, 240)
+# The same for all that is no upload.
+PAUSES = (5, 15, 30)
 # With these answers an upload is over, and a new one can take its place.
 OVER = ("not_joined", "bad_copy", "wrong_state", "not_found")
 # A new key is not everywhere at once. For this many seconds a 401 may come from a place that has the old one.
@@ -112,7 +114,7 @@ def digest(path: Path) -> str:
 class Lab:
     def __init__(self, key: str, connect=None, wait=time.sleep, clock=time.monotonic):
         self._key = key
-        self._wait = wait
+        self.wait = wait
         self._clock = clock
         # Until then a 401 is asked again.
         self._switching = float("-inf")
@@ -145,7 +147,7 @@ class Lab:
                 if taken is None:
                     raise Unreachable
                 raise NoKey("The store did not answer to the new key as it should. Nothing was done.")
-            self._wait(1)
+            self.wait(1)
         self._switching = start + SWITCH
 
     def _request(self, method: str, path: str, body: bytes, keep=None):
@@ -156,7 +158,7 @@ class Lab:
             except LabError as error:
                 if error.code != "wrong_credential" or self._clock() >= self._switching:
                     raise
-                self._wait(1)
+                self.wait(1)
 
     def _once(self, method: str, path: str, body: bytes, keep):
         """One request. `keep` takes the answer's bytes when they are a file."""
@@ -189,14 +191,17 @@ class Lab:
             raise LabError(code if isinstance(code, str) and code.isidentifier() else "failed")
         return data
 
-    def _again(self, method: str, path: str, body: bytes):
-        """For requests that do the same when they arrive twice."""
-        for wait in WAITS:
+    def again(self, ask: Callable, lost: type[Exception] = Unreachable, waits: tuple = PAUSES):
+        """For what does the same when it is asked twice."""
+        for wait in waits:
             try:
-                return self._request(method, path, body)
-            except Unreachable:
-                self._wait(wait)
-        return self._request(method, path, body)
+                return ask()
+            except lost:
+                self.wait(wait)
+        return ask()
+
+    def _again(self, method: str, path: str, body: bytes):
+        return self.again(lambda: self._request(method, path, body), waits=WAITS)
 
     def call(self, action: str, **body: object):
         return self._request("POST", f"/{action}", json.dumps(body).encode())

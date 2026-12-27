@@ -230,6 +230,7 @@ export const SideUnder = createContext<HTMLElement | null>(null);
 export function Touches({
   of,
   title,
+  opener = "Details",
   paint = "accent",
   fact,
   news = false,
@@ -240,6 +241,8 @@ export function Touches({
 }: {
   of: string;
   title: string;
+  /** The word on what opens it below the width of the pane. */
+  opener?: string;
   paint?: Paint;
   fact?: ReactNode;
   /** What stands above "Details" is not read yet and would push it down. */
@@ -292,7 +295,7 @@ export function Touches({
       aria-haspopup="dialog"
       onClick={details.show}
     >
-      Details
+      {opener}
     </Button>
   );
   return (
@@ -314,12 +317,12 @@ export function Touches({
                 data-news={news || undefined}
                 data-tour={tour}
                 data-tour-through={tour && ""}
-                aria-label={news ? "Details, new announcement" : undefined}
+                aria-label={news ? `${opener}, new announcement` : undefined}
                 sign={<List aria-hidden="true" />}
                 aria-haspopup="dialog"
                 onClick={details.show}
               >
-                Details
+                {opener}
               </Action>,
               quiet,
             )

@@ -209,7 +209,7 @@ export function Back({
         : at.map((x) => (
             <path
               key={x}
-              className="home-apps__place"
+              className="home-apps__place home-apps__empty"
               transform={`translate(${x} 52)`}
               d={PLACE}
             />

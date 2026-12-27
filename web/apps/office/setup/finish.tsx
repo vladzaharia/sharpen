@@ -15,6 +15,7 @@ import {
   ALLOW_IN_DISCORD,
   CHECK_AGAIN,
   CHECK_AGAIN_FAILED,
+  COULDNT_SAVE,
   cantRing,
   ROLE_SLOT_COPY,
   readsToo,
@@ -631,7 +632,9 @@ export function Finish({
           </nav>
         )}
         <Wired />
-        {write.error && !repair && <Failure error={write.error} />}
+        {write.error && !repair && (
+          <Failure error={write.error} fallback={COULDNT_SAVE} />
+        )}
         <Deck>
           {onBack && !complete && !running && (
             <Button onClick={onBack}>Back</Button>
@@ -667,7 +670,11 @@ export function Finish({
           busy={write.isPending}
           close={close}
           action="Save"
-          error={write.error && <Failure error={write.error} />}
+          error={
+            write.error && (
+              <Failure error={write.error} fallback={COULDNT_SAVE} />
+            )
+          }
           commit={(value) =>
             send(
               {

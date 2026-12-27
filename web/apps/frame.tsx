@@ -41,8 +41,6 @@ import {
   useAppTheme,
 } from "./shell";
 
-const NOBODY: Job[] = [];
-
 /** What a page tells the frame it stands in. */
 type PageFacts = {
   /** The team of the page, for the header. */
@@ -92,7 +90,7 @@ export function useTell(facts: PageFacts) {
 const NO_SIDES: Sides = {};
 
 export function AppFrame({
-  jobs = NOBODY,
+  jobs,
   themeTeams,
   themeTeamId,
   account,

@@ -1,13 +1,17 @@
 /* The contact block of a player sheet: Call, Text and Discord, one dim line, and the number's own small form. */
 @layer screens {
+  /* It keeps its height while the contact is read, whatever comes. */
   .rally-contact {
     display: grid;
+    align-content: center;
     gap: 8px;
+    min-block-size: 120px;
   }
   .rally-contact__actions {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    min-block-size: 56px;
   }
   .rally-contact__action,
   .rally-contact__actions > .ui-actions-row__item {
@@ -46,16 +50,12 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .rally-contact__action:disabled {
-    color: var(--muted);
-    cursor: not-allowed;
-  }
   .rally-contact__action svg,
   .rally-contact__actions > .ui-actions-row__item svg {
     inline-size: 1.25rem;
     block-size: 1.25rem;
   }
-  .rally-contact__action:not(:disabled):hover {
+  .rally-contact__action:hover {
     background: var(--raised);
   }
   .rally-contact__line {

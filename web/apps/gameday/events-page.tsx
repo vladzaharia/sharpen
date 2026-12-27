@@ -70,6 +70,7 @@ import { REPLY_GROUPS, ReplyGroups } from "./reply-tiles";
 import { halves, seating } from "./suspension-words";
 import { TeamEventRow } from "./team-event-row";
 import { RallyTells } from "./tells";
+import { fieldPaint, TeamField } from "./views/team-field";
 
 type Colors = NonNullable<ViewProps["team"]["jerseyColors"]>["home"];
 const PAST_DAYS = 60;
@@ -151,32 +152,6 @@ function Table({
               })}
       </div>
       <span aria-hidden>{side(near, "near")}</span>
-    </div>
-  );
-}
-
-/** Nobody is asked yet: a table laid for the whole team. */
-function EmptyTable({ players }: { players?: number }) {
-  const chairs = (where: "far" | "near") => (
-    <span className="rally-events-page__table-side" data-side={where}>
-      {["a", "b", "c", "d", "e"].map((key) => (
-        <span key={key} className="rally-events-page__table-chair">
-          <i className="rally-events-page__table-free" />
-        </span>
-      ))}
-    </span>
-  );
-  return (
-    <div
-      className="rally-events-page__table"
-      data-empty=""
-      style={{ "--seats": 5 } as CSSProperties}
-    >
-      <span aria-hidden>{chairs("far")}</span>
-      <div className="rally-events-page__table-top">
-        {players ? <span>Table for {players}</span> : <span aria-hidden />}
-      </div>
-      <span aria-hidden>{chairs("near")}</span>
     </div>
   );
 }
@@ -316,7 +291,13 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     if (coming !== undefined) tell({ events: { team: team.id, coming } });
   }, [coming, team.id, tell]);
 
-  const page = (paint: Paint, children: ReactNode, below?: ReactNode) => (
+  const page = (
+    paint: Paint,
+    children: ReactNode,
+    below?: ReactNode,
+    /** The children are the field themselves. */
+    whole = false,
+  ) => (
     <div className="rally-events-page" data-week={week ? "" : undefined}>
       <TopPaint paint={week ? "black" : paint} />
       <Styles href={styles} />
@@ -333,9 +314,13 @@ export function EventsPage({ team, guild, today }: ViewProps) {
           />
         </div>
       )}
-      <Band paint={paint} className="rally-events-page__band">
-        {children}
-      </Band>
+      {whole ? (
+        children
+      ) : (
+        <Band paint={paint} className="rally-events-page__band">
+          {children}
+        </Band>
+      )}
       {below &&
         (pane ? (
           <Touches
@@ -416,18 +401,14 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     );
   if (!shown)
     return page(
-      "steel",
-      <>
-        <p className="rally-events-page__lede">Team events</p>
-        <Poster as="h2" lines={["No events", "yet"]} cap={0.19} />
-        <EmptyTable players={players.data?.count} />
-        <div className="rally-events-page__stand">
-          <AddButton variant="primary" size="big" wide onClick={addEvent}>
-            {EVENT_ADD}
-          </AddButton>
-        </div>
-      </>,
+      fieldPaint(team),
+      <TeamField page team={team} as="h2" line="No events">
+        <AddButton variant="primary" size="big" wide onClick={addEvent}>
+          {EVENT_ADD}
+        </AddButton>
+      </TeamField>,
       list("Past", ended, true) || undefined,
+      true,
     );
 
   const { event, pending } = shown;
