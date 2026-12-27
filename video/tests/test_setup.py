@@ -686,6 +686,21 @@ class UpdateTests(MadeUpMac):
         self.whole(ONE, old)
         self.assertFalse(self.refuses())
 
+    def test_after_a_cut_the_sudo_rule_from_before_is_back_too(self) -> None:
+        self.installed()
+        (rule,) = (self.root / "etc/sudoers.d").iterdir()
+        before = "".join(line for line in rule.read_text().splitlines(True) if "!use_pty" not in line)
+        rule.chmod(0o600)
+        rule.write_text(before)
+        _, old = self.newer()
+        self.tell(cut="trial.plist")
+        self.assertLess(self.run_script("update", TWO).returncode, 0)
+        self.assertNotEqual(rule.read_text(), before)
+        # A mistyped commit: nothing is built, and the old code and its rule are what stays.
+        self.assertNotEqual(self.run_script("update", "3" * 40).returncode, 0)
+        self.whole(ONE, old)
+        self.assertEqual(rule.read_text(), before)
+
     def test_a_new_python_that_cannot_swap_is_still_swapped_back(self) -> None:
         self.installed()
         _, old = self.newer()

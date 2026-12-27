@@ -676,6 +676,13 @@ sys.exit(1 if ctypes.CDLL(None).renamex_np(here, there, 2) else 0)  # RENAME_SWA
 ' "$NEW/live" "$LIVE"
 }
 
+# The rule for sudo that was there before the update, put back whole. Where there is no copy,
+# the rule in place was never changed.
+rule_back() {
+    [ -f "$NEW/sudoers.before" ] || return 0
+    visudo -c -q -f "$NEW/sudoers.before" && mv -f "$NEW/sudoers.before" "$ROOT$SUDOERS"
+}
+
 # A commit marked `untried` is never started (`courier.plist`); `old` names the one that had passed
 # and lies in `new/live`. A run that was cut off leaves them, and the next one puts that one back.
 recover() {
@@ -685,6 +692,10 @@ recover() {
         swap "$NEW/live" || die "What was there before could not be put back: the courier stays off."
         supplies
         echo "The last update did not finish: what was there before is back."
+    fi
+    # The code from before is in use: its rule belongs to it.
+    if has "old:$(installed)"; then
+        rule_back || die "The rule for sudo from before could not be put back."
     fi
     # shellcheck disable=SC2013 # Each line is one word.
     for line in $(grep -e '^untried:' -e '^old:' "$RECORD"); do
@@ -974,7 +985,10 @@ swap_back() {
         fi
         supplies
     fi
-    [ ! -f "$NEW/sudoers.before" ] || mv -f "$NEW/sudoers.before" "$ROOT$SUDOERS"
+    if ! rule_back; then
+        echo "The rule for sudo from before could not be put back. Run again." >&2
+        exit "$status"
+    fi
     forget "old:$before"
     forget "untried:$newer"
     rm -rf "$NEW"
