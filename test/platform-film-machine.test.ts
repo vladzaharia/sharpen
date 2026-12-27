@@ -97,13 +97,13 @@ describe("the operator's film page", () => {
     expect(await audited()).toHaveLength(1);
   });
 
-  it("refuses a stale page in the platform's words", async () => {
+  it("refuses a stale page, which then shows the new value", async () => {
     const session = await person(operator);
     await write(session, "games");
     const stale = await write(session, "none");
     expect([stale.status, await stale.json()]).toEqual([
       409,
-      { error: "This changed since you opened it. Look again." },
+      { error: "This changed since you opened it." },
     ]);
     expect((await coordinator().machine()).word).toBe("games");
   });

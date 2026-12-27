@@ -500,7 +500,10 @@ export async function platformRoute(
       "installation",
     ).setStopWord(word, seen, session.id);
     if (result === "changed")
-      return Response.json({ error: APP_REFUSED.changed }, { status: 409 });
+      return Response.json(
+        { error: "This changed since you opened it." },
+        { status: 409 },
+      );
     console.log(
       JSON.stringify({
         event: "platform_action",

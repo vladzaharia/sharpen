@@ -52,9 +52,8 @@ const FAILED: Record<
   away: "No word for 12 hours",
   lease: "A game ended early. If the machine didn’t restart, make a new key",
 };
-/** How a game ended, where it did not simply finish. */
+/** How a game ended, where it did not simply finish. A failed safety check stands in the list below. */
 const ENDED: Record<string, string> = {
-  walls: "safety check failed",
   busy: "gave way",
   program: "the program failed",
   stopped: "stopped",
