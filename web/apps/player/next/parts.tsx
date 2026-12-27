@@ -14,10 +14,12 @@ import {
 } from "lucide-react";
 import {
   type ComponentProps,
+  type ComponentType,
   lazy,
   type ReactElement,
   type ReactNode,
   Suspense,
+  useState,
 } from "react";
 import {
   Action,
@@ -52,11 +54,24 @@ import {
 } from "./words";
 
 const Door = lazy(() => import("./rink-door"));
-export const RinkDoor = (place: ComponentProps<typeof Door>) => (
-  <Suspense fallback={null}>
-    <Door {...place} />
-  </Suspense>
-);
+let read: ComponentType<ComponentProps<typeof Door>> | undefined;
+/** Reads the door before the side that opens with it, so it pushes nothing down there. */
+export const readRinkDoor = () =>
+  void import("./rink-door").then(
+    (door) => {
+      read = door.default;
+    },
+    // No signal: the door itself asks again.
+    () => {},
+  );
+export function RinkDoor(place: ComponentProps<typeof Door>) {
+  const [Here] = useState(() => read ?? Door);
+  return (
+    <Suspense fallback={null}>
+      <Here {...place} />
+    </Suspense>
+  );
+}
 
 export const crestOf = (game: PlayerGameRow) =>
   isPractice(game) ? (
