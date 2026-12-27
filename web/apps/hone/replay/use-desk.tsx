@@ -41,7 +41,7 @@ import { canUseShifts, mapReview, pathsInView } from "./scope";
 import { jerseyOptions, useSightings } from "./sightings";
 import { reviewStops } from "./stops";
 import { Passed } from "./strip";
-import type { JerseyList, ReplaySurfaceHandle } from "./surface";
+import type { Followed, JerseyList, ReplaySurfaceHandle } from "./surface";
 import { events, type Jump, ranges, seekable } from "./timeline";
 import type { ViewProps } from "./viewer";
 import { firstWay } from "./way";
@@ -133,6 +133,9 @@ export function useDesk({
   const focusPicker = useRef(false);
   const [manual, aim] = useState(false);
   const [following, follow] = useState(false);
+  const [followed, followPath] = useState<Followed>();
+  // Numbers put right by hand are read again, with everything open left as it is.
+  const [revision, setRevision] = useState(0);
   const [searching, search] = useState<number | null>();
   const [wide, expand] = useState(false);
   const [rate, speed] = useState(bookmark?.rate ?? "1");
@@ -350,6 +353,7 @@ export function useDesk({
     load,
     index,
     unavailable,
+    revision,
   );
   const skater = session?.skaters.find((s) => String(s.number) === number);
   const mine = own
@@ -421,6 +425,7 @@ export function useDesk({
     index,
     showPlayer && !loadingJerseys ? shirt : undefined,
     unavailable,
+    revision,
   );
   const next = useMemo(
     () =>
@@ -1135,6 +1140,14 @@ export function useDesk({
     aim,
     following,
     follow,
+    followed,
+    followPath,
+    revision,
+    reread() {
+      setRevision((n) => n + 1);
+      void deck.current?.remap();
+    },
+    pause: () => deck.current?.pause(),
     searching,
     search,
     wide,

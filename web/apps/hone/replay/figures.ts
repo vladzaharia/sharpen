@@ -39,8 +39,9 @@ const MPH = 3600 / 5280;
 const tidy = (n: number) => String(Math.round(n * 10) / 10);
 
 /**
- * A time, rounded to the second before its unit is taken: minutes from `from` seconds on, which is 180 for the
- * length of a shift or a rest and 60 for time added up. `by` settles the unit for both ends of a range.
+ * A time, rounded to the second before its unit is taken: minutes from `from` seconds on, which is over a minute
+ * and a half for the length of a shift or a rest and 60 for time added up. `by` settles the unit for both ends
+ * of a range.
  */
 const time = (seconds: number, from: number, by = seconds): [string, string] =>
   Math.round(by) >= from
@@ -53,7 +54,7 @@ function written(unit: string, value: number, by = value): [string, string] {
     case "moments":
       return time(value / RATE, 60, by / RATE);
     case "seconds":
-      return time(value, 180, by);
+      return time(value, 91, by);
     case "share":
       return [String(Math.round(value * 100)), "%"];
     case "feet":
