@@ -13,10 +13,10 @@ const reviews = [
   { id: "w1", personId: "p3", name: "Max Hill", minimum: 2, openEnded: false },
 ];
 
-/** The needs are with Who's in: in the side pane, or behind "Details" where there is no pane. */
+/** The needs are with Who's in: in the side pane, or behind "Details", on roll call "List", where there is no pane. */
 async function needs(page) {
   const panel = page.locator(".gd-need-rows");
-  const details = page.getByRole("button", { name: "Details", exact: true });
+  const details = page.getByRole("button", { name: /^(Details|List)$/ });
   await panel.or(details).first().waitFor();
   if (await details.isVisible()) await details.click();
   return panel;

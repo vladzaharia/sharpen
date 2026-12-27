@@ -21,7 +21,11 @@ export const issuesOf = (people: Person[]) =>
   });
 
 const Side = ({ person }: { person?: Person }) => (
-  <Plate number={person?.number} state={person ? undefined : "open"} />
+  <Plate
+    number={person?.number}
+    name={person?.name}
+    state={person ? undefined : "open"}
+  />
 );
 
 /** Where publishing posts: a stand-in has to know before he presses. */
@@ -173,7 +177,7 @@ export function PublishSheet({
                 key={person.id}
                 onClick={() => onPick(person)}
               >
-                <Plate number={person.number} />
+                <Plate number={person.number} name={person.name} />
                 <b>{person.name}</b>
                 <span>{text}</span>
               </button>

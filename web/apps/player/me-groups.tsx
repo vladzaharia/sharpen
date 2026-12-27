@@ -35,7 +35,7 @@ import { useWorkspace } from "../../workspace";
 import type { PlayerMe, Read } from "./api";
 import { Claims } from "./claim";
 import { useNeedsSignal } from "./next/signal";
-import { Positions } from "./positions";
+import { usePositions } from "./positions";
 import registerCss from "./register.css?url";
 import { FORM, RegistrationFoot, useRegistration } from "./registration";
 import { RecordFacts } from "./season-tasks";
@@ -60,6 +60,8 @@ type Tool = {
 type Named = "identity" | "positions" | "phone" | "hollow";
 
 const LINKS = { lead: true };
+/** The four forms are one: what it asks, who sees it, and Save at the same place. */
+const EDIT = "stride-me__edit";
 
 function Discard({
   onConfirm,
@@ -175,6 +177,7 @@ function Identity({
       {...task}
       title={title}
       paint="accent"
+      className={EDIT}
       busy={form.working}
       unsaved={form.unsaved}
       footer={<RegistrationFoot form={form} label="Save" />}
@@ -202,7 +205,7 @@ function Identity({
           </div>
         )}
         {part === "hollow" && (
-          <div>
+          <div className="stride-me__only">
             {form.hollow}
             <p className="field-hint">Sharpeners see your hollow.</p>
           </div>
@@ -229,6 +232,7 @@ function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
       {...task}
       title="Phone"
       paint="accent"
+      className={EDIT}
       busy={phone.busy}
       unsaved={phone.unsaved}
       footer={
@@ -257,7 +261,7 @@ function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
           if (phone.check(() => void send())) void send();
         }}
       >
-        <div className="stride-me__phone">
+        <div className="stride-me__phone stride-me__only">
           {phone.field}
           {phone.problem}
           {phone.foot}
@@ -268,13 +272,50 @@ function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
   );
 }
 
-/** Each choice is saved as it is made. Only one that lacks a 1st choice waits. */
-function Plays({ me, onUnsaved, onDraft: _, done: __, ...task }: Tool) {
-  const [choosing, setChoosing] = useState(false);
-  useUnsaved(choosing, onUnsaved);
+function Plays({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
+  const positions = usePositions(me);
+  const noSignal = useNeedsSignal("Saving needs a signal");
+  const form = useId();
+  useUnsaved(positions.unsaved && !positions.busy, onUnsaved);
   return (
-    <Task {...task} title="Positions" paint="accent" unsaved={choosing}>
-      <Positions data={me} onUnsaved={setChoosing} />
+    <Task
+      {...task}
+      title="Positions"
+      paint="accent"
+      className={EDIT}
+      busy={positions.busy}
+      unsaved={positions.unsaved}
+      footer={
+        <Button
+          type="submit"
+          form={form}
+          variant="primary"
+          size="big"
+          wide
+          blocked={noSignal}
+          disabled={positions.busy}
+        >
+          Save
+        </Button>
+      }
+    >
+      <Form
+        id={form}
+        aria-label="Positions"
+        className="stride-register__form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (positions.busy) return;
+          if (!positions.unsaved) return done();
+          void positions.save().then((said) => {
+            if (!said) return;
+            said();
+            done();
+          });
+        }}
+      >
+        <div>{positions.field}</div>
+      </Form>
     </Task>
   );
 }

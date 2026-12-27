@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { settled as still } from "../calendar-lines.mjs";
 
 const held = (goalsFor, goalsAgainst, over = {}) => ({
   goalsFor,
@@ -270,13 +271,4 @@ export async function run(h, size) {
   }
 }
 
-/** Every finite animation of the page has ended. */
-const settled = (t) =>
-  t.page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => {})),
-    ),
-  );
+const settled = (t) => still(t.page);

@@ -47,6 +47,7 @@ export function AnywayDialog({
   return (
     <ConfirmDialog
       title={ask.title}
+      tone={ask.ineligible ? "danger" : undefined}
       confirm={ANYWAY_LABEL[ask.payload.action] ?? "Go ahead"}
       onClose={onClose}
       onConfirm={() =>

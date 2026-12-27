@@ -144,20 +144,6 @@
   .rally-duties__bar + .rally-duties__bar {
     inline-size: 64%;
   }
-  /* A team without duties: the empty slats fill the page. */
-  .rally-duties[data-full] .rally-duties__crates {
-    margin-block: auto;
-    padding-inline: calc(17dvh * var(--tan) * 1.2 + 9px);
-  }
-  .rally-duties[data-full] .rally-duties__crate {
-    grid-template-rows: 1fr;
-    min-block-size: 34dvh;
-  }
-  .rally-duties[data-full] .rally-duties__crate > svg {
-    inline-size: 40px;
-    block-size: 40px;
-    stroke-width: 2;
-  }
   .rally-duties__below {
     padding: 8px var(--pad-r, 16px) calc(var(--nav) + var(--safe-bottom) + 20px)
       var(--pad, 16px);

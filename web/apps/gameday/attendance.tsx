@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
+import { Slab } from "../../../packages/ui/src/slab";
 import {
   issueWords,
   MARK_HERE_ANYWAY,
@@ -10,7 +10,6 @@ import { stamp } from "../../team/format";
 import { Button, ConfirmDialog } from "../../ui";
 import { ApprovedControl } from "./approval";
 import { paintOf } from "./bench";
-import type { DockLine } from "./dock";
 import { FindPlayer } from "./find-player";
 import type { ScreenProps } from "./frame";
 import { answerPhrase } from "./lineup-model";
@@ -19,7 +18,6 @@ import {
   lineupIds,
   MARK_WORDS,
   type Mark,
-  markPhrase,
   type RollRow,
   rollGroups,
 } from "./ops";
@@ -32,15 +30,20 @@ type Request =
       id: string;
       status: Mark;
       settle?: boolean;
-      undo?: boolean;
+      /** Said together with others, or an Undo itself. */
+      quiet?: boolean;
     };
 
-type Receipt = {
+/** One mark the server took, and what stood there before it. */
+export type Receipt = {
   id: string;
   deviceAt: number;
   status: Mark;
   undo: Mark;
 };
+const ANSWERS = (["here", "late", "no_show", "excused"] as const).map(
+  (value) => ({ value, label: MARK_WORDS[value] }),
+);
 
 /** Everybody left is here, and the roll call is done with that. */
 export const allHereWords = (count: number) => `Mark ${count} here and finish`;
@@ -151,7 +154,7 @@ export function useAttendance(props: ScreenProps) {
     )
       return setPending(change);
     const deviceAt = Date.now();
-    setLast(change.undo ? null : { id, deviceAt, status, undo: before });
+    setLast(change.quiet ? null : { id, deviceAt, status, undo: before });
     void send(
       {
         action: "attendance-mark",
@@ -169,12 +172,17 @@ export function useAttendance(props: ScreenProps) {
     return deviceAt;
   };
 
-  const request = (row: RollRow, status: Mark, settle = false) => {
+  const request = (
+    row: RollRow,
+    status: Mark,
+    settle = false,
+    quiet = false,
+  ) => {
     setEditing(null);
-    return submit({ kind: "mark", id: row.person.id, status, settle });
+    return submit({ kind: "mark", id: row.person.id, status, settle, quiet });
   };
   // A queued mark changes the disc immediately. Only the matching server row enables Undo.
-  const saved =
+  const receipt =
     last &&
     !closed &&
     marks.get(last.id)?.state === "saved" &&
@@ -187,38 +195,6 @@ export function useAttendance(props: ScreenProps) {
     )
       ? last
       : null;
-  useEffect(() => {
-    if (!saved) return;
-    const timer = setTimeout(() => setLast(null), 6000);
-    return () => clearTimeout(timer);
-  }, [saved]);
-  const person = saved && rowFor(saved.id)?.person;
-  const receipt: DockLine | undefined =
-    saved && person
-      ? {
-          now: true,
-          text: `${sweaterNameAmong(
-            person.name,
-            rows.map((row) => row.person.name),
-          )} ${saved.status ? markPhrase(saved.status) : "cleared"}`,
-          action: (
-            <Button
-              variant="quiet"
-              onClick={() => {
-                setLast(null);
-                submit({
-                  kind: "mark",
-                  id: saved.id,
-                  status: saved.undo,
-                  undo: true,
-                });
-              }}
-            >
-              Undo
-            </Button>
-          ),
-        }
-      : undefined;
   const barred = pending ? warnings(pending) : [];
   const requested =
     pending?.kind === "mark" && pending.status === "here" && rowFor(pending.id);
@@ -257,19 +233,12 @@ export function useAttendance(props: ScreenProps) {
             }
           }
         >
-          <div className="more-actions more-actions--row">
-            {(["here", "late", "no_show", "excused"] as const).map((value) => (
-              <Button
-                key={value}
-                variant={
-                  statusOf(more.person.id) === value ? "primary" : "secondary"
-                }
-                onClick={() => request(more, value)}
-              >
-                {MARK_WORDS[value]}
-              </Button>
-            ))}
-          </div>
+          <Slab
+            label="Mark as"
+            options={ANSWERS}
+            value={statusOf(more.person.id)}
+            onChange={(value) => request(more, value)}
+          />
           <div className="more-actions__foot">
             {step === "roll" && (
               <ApprovedControl
@@ -292,6 +261,8 @@ export function useAttendance(props: ScreenProps) {
         <FindPlayer
           marks={marks}
           rows={rows}
+          ids={ids}
+          paint={paintOf(props)}
           text={sought}
           onText={setSought}
           onClose={() => setFinding(false)}

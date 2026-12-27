@@ -269,9 +269,11 @@
     color: var(--muted);
     text-decoration: none;
   }
-  .shell-door__foot a:hover {
-    color: var(--snow);
-    text-decoration: underline;
+  @media (hover: hover) {
+    .shell-door__foot a:hover {
+      color: var(--snow);
+      text-decoration: underline;
+    }
   }
   @media (min-width: 48em) {
     .shell-door__more {

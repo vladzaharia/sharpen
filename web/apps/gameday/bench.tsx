@@ -1,7 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   CalendarDays,
-  CloudOff,
   Ellipsis,
   Info,
   List,
@@ -33,7 +32,7 @@ import { shortDay } from "../../../src/core/game-clock";
 import { DetailsPlace, Place } from "../../shell/place";
 import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { plural, stamp } from "../../team/format";
+import { stamp } from "../../team/format";
 import { Button } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { useTell } from "../frame";
@@ -223,6 +222,7 @@ export function BenchPage({
   paint,
   side,
   sideTitle = "Details",
+  opener,
   fact,
   layers,
   full = false,
@@ -235,6 +235,8 @@ export function BenchPage({
   paint: Paint;
   side?: ReactNode;
   sideTitle?: string;
+  /** What opens the side below its own width, where it is no "Details". */
+  opener?: string;
   fact?: ReactNode;
   layers?: ReactNode;
   full?: boolean;
@@ -282,6 +284,7 @@ export function BenchPage({
         <Touches
           of={`${title} ${game.id}`}
           title={sideTitle}
+          opener={opener}
           paint="black"
           fact={fact}
         >
@@ -423,18 +426,6 @@ export function Queue({ props }: { props: ScreenProps }) {
 /** Who took the roll call. */
 export const rollCallBy = (by?: string | null) =>
   by ? `Roll call by ${by}` : "Roll call done";
-
-/** Marks that are still on this device only. */
-export const Unsent = ({ count, online }: { count: number; online: boolean }) =>
-  count > 0 && (
-    // With a signal it is gone in a moment: only a slow one is worth a line.
-    <span className="rally-roll__unsent" data-online={online || undefined}>
-      {!online && <CloudOff aria-hidden />}
-      {online
-        ? `Sending ${plural(count, "mark")}`
-        : `${plural(count, "mark")} ${count === 1 ? "waits" : "wait"} for a signal`}
-    </span>
-  );
 
 /** One open block and nothing else to open. */
 export function OneBlock({

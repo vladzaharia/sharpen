@@ -36,7 +36,7 @@ export function JoinAsks({
               ) : (
                 <>
                   <Button
-                    variant="primary"
+                    variant="ink"
                     blocked={noSignal}
                     disabled={asks.busy === ask.id}
                     onClick={() => void asks.answer(ask, true)}

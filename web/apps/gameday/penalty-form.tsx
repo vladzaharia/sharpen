@@ -184,6 +184,7 @@ export function AddPenalty({
               >
                 {one === "who" && person ? (
                   <Plate
+                    name={person.name}
                     number={person.number}
                     letter={markLetter(person.mark)}
                   />

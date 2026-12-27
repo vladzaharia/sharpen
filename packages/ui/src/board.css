@@ -110,6 +110,24 @@
     line-height: 0;
     pointer-events: none;
   }
+  /* Who it is goes along with the number; the name underneath makes way. */
+  .ui-board__hand[data-name]::after {
+    content: attr(data-name);
+    position: absolute;
+    inset-block-start: calc(100% + 3px);
+    inset-inline-start: 50%;
+    translate: -50% 0;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--block);
+    color: var(--ink);
+    font: 800 var(--t-body, 1rem) / 1.1 var(--heading);
+    font-stretch: 78%;
+    white-space: nowrap;
+  }
+  .ui-board__slot[data-aim="open"] .ui-board__name {
+    opacity: 0;
+  }
   /* The board as the poster itself. */
   .ui-board[data-size="big"] {
     --plate: 3.375rem;
@@ -126,6 +144,22 @@
   .ui-board[data-size="big"] .ui-board__name {
     /* Two lines and the room under them for the tails. */
     min-block-size: 2.35em;
+  }
+  .ui-board[data-size="big"] .ui-board__name:has(+ .ui-board__said) {
+    -webkit-line-clamp: 1;
+    min-block-size: 0;
+  }
+  .ui-board__said {
+    min-block-size: 1.1em;
+    margin-block-start: -5px;
+    white-space: nowrap;
+  }
+  /* A letter leaves the number where it is, on a plain plate and on a filled one. */
+  .ui-board__letter {
+    position: absolute;
+    inset-inline-start: calc(100% + 4px);
+    inset-block-start: 0;
+    font: 850 calc(var(--plate) * 0.3) / 1 var(--heading);
   }
   @media (min-width: 48em) {
     .ui-board[data-size="big"] {

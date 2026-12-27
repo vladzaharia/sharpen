@@ -190,6 +190,13 @@ export async function run(h, size) {
     await show(t);
     await wrap(t).getByRole("button", { name: "Name goals" }).click();
     await press(t, /Ortiz/);
+    // Closing now offers to keep what was named.
+    await task(t, "Assists").getByRole("button", { name: "Close" }).click();
+    const ask = t.page.getByRole("dialog", { name: "Save 1 goal?" });
+    await ask.getByRole("button", { name: "Save 1 goal" }).waitFor();
+    await ask.getByRole("button", { name: "Discard" }).waitFor();
+    await shot(t, "goals-leave");
+    await ask.getByRole("button", { name: "Cancel" }).click();
     await foot(t, "Save").click();
     await t.page
       .locator(".layer-footer")
