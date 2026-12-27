@@ -140,7 +140,7 @@ export async function run(h, size) {
   assert.equal(await rows.count(), full.length, "reload lost the list");
   assert.ok(await lee.getAttribute("aria-current"));
   // The team stands once, on the page; Close leads back to it.
-  assert.ok(!(await t.page.locator(".stride-person__crew").isVisible()));
+  assert.equal(await t.page.locator(".stride-person__crew").count(), 0);
   // A touch while the card is going reaches nothing under it: asked as it starts to go.
   if (size[1] < 1100)
     await t.page.evaluate(() => {

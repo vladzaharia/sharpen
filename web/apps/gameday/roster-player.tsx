@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, useRef } from "react";
 import { Failure, Group } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
@@ -12,7 +11,6 @@ import { FilmSeason, type OnFilm } from "../../parts/season/film";
 import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
 import type { Look } from "../../parts/season/look";
 import {
-  Crew,
   LastGames,
   NextRow,
   togetherWords,
@@ -27,8 +25,7 @@ import { AlternateSwitch } from "./alternate";
 import { disciplineQuery, retryRead, todayKey } from "./data";
 import { ReliabilityRows } from "./duties";
 import { PhoneRow } from "./phone";
-import { usePlayerLink } from "./roster";
-import { positionWords, rankWord, stripName } from "./roster-words";
+import { positionWords, rankWord } from "./roster-words";
 import { SuspensionRows } from "./suspension-row";
 import { RemovePlayer } from "./team-ops";
 
@@ -61,7 +58,6 @@ export function PlayerCard({
   const id = player.personId;
   const card = useRef<HTMLDivElement>(null);
   useArrival(card, id);
-  const to = usePlayerLink();
   const read = useQuery({ ...personQuery(guild, id), retry: retryRead });
   const profile = read.data;
   const line = profile ? lineOf(profile.stats, team) : null;
@@ -170,7 +166,7 @@ export function PlayerCard({
                     ? figureOf(line, goalie)
                     : waits
                       ? undefined
-                      : { number: player.number, of: first }
+                      : { of: first }
                 }
                 person={{ name: player.name, numeral: player.number }}
                 colors={look.light}
@@ -197,18 +193,6 @@ export function PlayerCard({
                     mine={mine}
                   />
                 </div>
-                <Crew
-                  mates={players.map((mate) => ({
-                    personId: mate.personId,
-                    name:
-                      mate.personId === me ? "You" : stripName(mate, players),
-                    numeral: mate.number,
-                  }))}
-                  current={id}
-                  link={(personId, rest) => (
-                    <Link {...rest} {...to(personId)} resetScroll={false} />
-                  )}
-                />
               </Foot>
             </div>
           </div>
