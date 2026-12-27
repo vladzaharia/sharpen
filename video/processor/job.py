@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import closing, suppress
@@ -18,8 +19,10 @@ from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
 from reviewer.providers import Ask, unasked
-from vision import numbers, pace, times
+from vision import chip, numbers, pace, times
 from vision.joins import End
+from vision.pucks import Pucks
+from vision.record.sightings import Sightings
 
 from . import cache, evidence, game_record, stills, weights
 from .citations import annotate
@@ -48,6 +51,8 @@ from .screening import (
 )
 
 _DELIVERY = 150
+# The finders and the judge of the search: all of them, or the record has no puck.
+_PUCK = "puck-b", "puck-c", "puck-judge"
 # What the runner gives a job that names no window of its own.
 _RUNNER_SECONDS = 6 * 3600
 # What a record made before the review leaves it: one pair, and room for the
@@ -101,6 +106,7 @@ def _record(
         until = min(until, deadline - _DELIVERY - keep)
     if until <= monotonic():
         return
+    sightings = _sightings(archive, replay, sources)
     try:
         of = {**evidence.versions(True), **weights.ran()}
     except Exception:  # noqa: BLE001 - the replay and review stand without them
@@ -122,7 +128,52 @@ def _record(
         archive.reads,
         until,
         worn=archive.cloth.worn,
+        sightings=sightings,
     )
+
+
+def _finders(
+    job: Record, inputs: list[Record], pano: set[int], seconds: int, until: float
+) -> Pucks | None:
+    """The puck finders beside the search, where they cost it nothing.
+
+    That is Apple's chip. On processors they take longer than all the rest of the job, so
+    there the record has no puck. A window shorter than the film has no room for them.
+    """
+    left = until - monotonic()
+    if not chip.HERE or not own_replay(job) or not pano or left < seconds:
+        return None
+    root = Path(os.environ["HONE_MODELS"]).parent
+    own, two, judge = (weights.ready(root, part) for part in _PUCK)
+    if own is None or two is None or judge is None:
+        return None
+    finders = None
+    try:
+        with times.span("puck_open"):
+            found = monotonic() + game_record.SECONDS
+            rinks = game_record.find_rinks(job, inputs, pano, frozenset(), found)
+            finders = Pucks(own.data, two.data, rinks, seconds)
+    except Exception:  # noqa: BLE001 - the review and the record stand without them
+        print("puck_finders_failed", file=sys.stderr)
+    if finders is None or not finders.up:
+        return None
+    for part, model in zip(_PUCK, (own, two, judge), strict=True):
+        weights.opened(part, model.sha)
+    return finders
+
+
+def _sightings(archive: OwnArchive, replay: Record, sources: list[int]) -> Sightings | None:
+    if archive.pucks is None:
+        return None
+    try:
+        judge = weights.ready(Path(os.environ["HONE_MODELS"]).parent, _PUCK[2])
+        seen = archive.pucks.seen(replay["parts"], sources, replay["seconds"])
+    except Exception:  # noqa: BLE001 - the rest of the record stands without the puck
+        seen = None
+    if seen is None or judge is None:
+        print("record_no_puck", file=sys.stderr)
+        return None
+    return Sightings(*seen, judge.data)
 
 
 def _candidates(
@@ -218,6 +269,9 @@ def _candidates(
             # The search starts it, once it has timed its blank looks.
             hooks["recording"] = record
     receipt = None
+    pucks = _finders(job, inputs, pano, options["gameSeconds"], export_by)
+    if pucks is not None:
+        hooks["pucks"] = archive.pucks = pucks
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:
         if "recording" not in hooks:
@@ -236,6 +290,9 @@ def _candidates(
             else:
                 proposal = vision.process(inputs, work, options, **hooks)
         finally:
+            if pucks is not None:
+                pucks.end()
+                times.put("puck_held", pucks.held.value)
             record()  # A search that failed before it started the recording leaves one too.
         record().result()
     if pano and own_replay(job):

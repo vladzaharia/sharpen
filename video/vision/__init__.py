@@ -24,6 +24,7 @@ from .jersey import palette
 from .media import MAX_FEED_MS, US, Record, VisionError, probe, render
 from .motion_cue import movement
 from .pace import Pace
+from .pucks import Pucks
 from .screen import Frames
 from .selection import Pick, ScreenHint, select
 from .sweater import Color
@@ -266,6 +267,7 @@ def process(
     export_in: float | None = None,
     overtime: float = 0,
     recording: Recording | None = None,
+    pucks: Pucks | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
@@ -295,6 +297,7 @@ def process(
     search looks less often when it must, renders fewer clips, gives up numbers and,
     last, ends early with coverage["cut"]. observe can come minutes of film later,
     or never. overtime is what the clips may take beyond it once all is ranked.
+    pucks get every picture of the films they want, from the search's own reading.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
     if observe is not None and not callable(observe):
@@ -349,6 +352,8 @@ def process(
         if "gameSeconds" in options:
             for source in sources:
                 source.restrict(inputs[source.index]["offset"], options["gameSeconds"])
+                if pucks is not None and pucks.wants(source):
+                    source.beside = pucks.begin
                 # Deliberately require an explicit own-game grant here. An
                 # omitted level is enough for legacy review, never for shirts.
                 source.replay_tracking = (

@@ -32,6 +32,8 @@ _KEYS = (
     "rate0",  # Looks a second, at the start and at the end.
     "rate1",
     "cut_at",  # Film second the search ended at, if cut.
+    "puck_open",  # The puck finders: opened, and what they held the search back.
+    "puck_held",
     "read",
     "waves",
     "wave_mid",

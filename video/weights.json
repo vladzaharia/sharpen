@@ -62,6 +62,20 @@
       }
     }
   },
+  "puck-c": {
+    "job": "review",
+    "live": null,
+    "previous": null,
+    "versions": {
+      "ad0f85f897551552891608d4616ee90c6164ff49e218c5d066e3c04515a92846": {
+        "format": "onnx",
+        "bytes": 3141885,
+        "file": "puck-c-float.onnx",
+        "reads": "1x5xhxw gray, 0 to 255, two pictures apart; sides are multiples of 16",
+        "writes": "3 x h/4 x w/4: log-odds of the puck, and where in the cell"
+      }
+    }
+  },
   "puck-judge": {
     "job": "review",
     "live": null,
