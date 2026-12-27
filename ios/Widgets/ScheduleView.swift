@@ -151,12 +151,15 @@ struct ScheduleView: View {
         }
     }
 
+    /// The puck drop stands over the day already.
     private func times(_ game: GlanceGame) -> some View {
         let state = game.state
-        return ClockRow(clocks: [
-            Clock(label: state.practice ? "Practice" : "Puck drop", value: Phrase(state, state.start, period: false)),
-            Clock(label: "Ends", value: Phrase(state, state.end, period: false)),
-        ], scale: layout.scale)
+        let shown: [GameDay.Target] = [.leave, .arrive, .end]
+        let steps = GameDay.remaining(state, at: entry.displayDate).filter { shown.contains($0.target) }
+        return ClockRow(
+            clocks: steps.map {
+                Clock(label: $0.target.label(practice: state.practice), value: Phrase(state, $0.time, period: false))
+            }, scale: layout.scale)
         .padding(.top, 6 * unit)
     }
 }
