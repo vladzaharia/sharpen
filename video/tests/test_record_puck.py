@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from pathlib import Path
 
 import numpy as np
 import tiny_onnx
@@ -11,6 +12,7 @@ from vision.record import search
 from vision.record.puck import Moment, People, Places, find, worth_showing
 
 LOOKS = 120
+REAL = Path.home() / "hone-measure" / "weights" / "puck-judge.onnx"
 
 
 def judge(answer: str = "Identity") -> bytes:
@@ -111,7 +113,7 @@ class PuckPath(unittest.TestCase):
         looks = [
             search.joined(*(np.array([p.x, p.y, p.score]).T for _ in range(2))) for p in lists(xs)
         ]
-        x, y, s = search.chances(looks, [np.zeros((0, 2))] * 400, None)
+        x, y, s, _ = search.chances(looks, [np.zeros((0, 2))] * 400, None)
         whole = search._path(x, y, s, lambda: None)
         cut = search._path(x, y, s, lambda: None, piece=90)
         np.testing.assert_allclose(cut[0], whole[0], atol=0.01)
@@ -132,13 +134,34 @@ class PuckPath(unittest.TestCase):
         both, empty = lists(xs), [places()] * LOOKS
         for one, other in ((both, empty), (empty, both)):
             way, _ = find(one, other, beside(xs), judge())
-            self.assertEqual([m for m in way if m and m.how == "s"], [])
+            self.assertEqual(way, [None] * LOOKS)
 
     def test_a_very_weak_find_is_not_seen(self) -> None:
         xs = slide()
         weak = [places((x, 0.0, 0.05)) for x in xs]
         way, _ = find(weak, weak, beside(xs), judge("Neg"))  # A judge that takes it gladly.
         self.assertEqual([m for m in way if m and m.how == "s"], [])
+
+    def test_a_weak_false_track_is_not_followed(self) -> None:
+        self.follows_the_puck(judge("Neg"))  # A judge that takes the weak one more surely.
+
+    @unittest.skipUnless(REAL.is_file(), "no model files")
+    def test_a_weak_false_track_is_not_followed_by_the_real_judge(self) -> None:
+        self.follows_the_puck(REAL.read_bytes())
+
+    def follows_the_puck(self, data: bytes) -> None:
+        xs = slide()
+        one = [places((x, 0.0, 0.9), (-x, 20.0, 0.05)) for x in xs]
+        way, _ = find(one, one, beside(xs), data)
+        false = [m for m, x in zip(way, xs) if m and math.hypot(m.x + x, m.y - 20) < 3]
+        right = [m for m, x in zip(way, xs) if m and math.hypot(m.x - x, m.y) < 3]
+        self.assertEqual(false, [])
+        self.assertGreater(len(right), 0.9 * LOOKS)
+        # Alone, after a cut, the weak one is not named at all.
+        after = [places((-x, 20.0, 0.05)) if t >= 60 else one[t] for t, x in enumerate(xs)]
+        after[50:60] = [None] * 10
+        way, _ = find(after, after, beside(xs), data)
+        self.assertEqual(way[60:], [None] * (LOOKS - 60))
 
     def test_a_spot_with_nobody_near_is_no_puck(self) -> None:
         spot = [places((30.0, 30.0, 0.99))] * LOOKS

@@ -93,4 +93,5 @@ def checked(
             )
     except (ValueError, TypeError, OverflowError):
         return None
-    return out if any(len(finder.found) for finder in out.values()) else None
+    had = [len(finder.found) + len(finder.under) for finder in out.values()]
+    return out if had and all(had) else None

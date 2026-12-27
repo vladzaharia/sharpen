@@ -40,7 +40,7 @@ from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
 from .paths import paths
-from .puck import People, Places, find, minutes, worth_showing
+from .puck import People, Places, both_had, find, minutes, worth_showing
 from .shifts import shifts
 from .sides import settle
 from .sightings import Checked, Sightings, checked
@@ -155,6 +155,8 @@ def _puck(
         ids, x, y, vx, vy = np.array(one, float).reshape(-1, 5).T
         people.append(People(ids.astype(np.int64), x, y, vx, vy))
     own, two = (_looks_of(finders[name], rink, moments, blind) for name in ("own", "two"))
+    if not both_had(own, two):  # Also where all of a list lay off the ice or unseen.
+        raise ValueError("puck_one_finder")
     way, bends = find(own, two, people, judge, length, width, in_time)
     every = everywhere(worth_showing(way), tracks, _rink(rink), in_time)
     return minutes(every, bends, length, width)
