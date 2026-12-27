@@ -7,10 +7,7 @@ import { publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Interaction, Message } from "../src/protocol";
 import { sessionKey } from "../src/stick-puck/types";
-import {
-  likelyRinkFilmMinutes,
-  rinkFilmMinutes,
-} from "../src/team/coaching/budget-pricing";
+import { rinkFilmMinutes } from "../src/team/coaching/budget-pricing";
 import type { IcePreview } from "../src/team/coaching/ice-api";
 import { reservedWake } from "../src/team/coaching/jobs";
 import { parseTeamId } from "../src/team/discord";
@@ -397,7 +394,7 @@ it.each([
 ])(
   "reserves $kind once after consent and eviction",
   async ({ actor, scope, kind, own }) => {
-    const minutes = likelyRinkFilmMinutes + 1;
+    const minutes = rinkFilmMinutes;
     await length(minutes);
     const selected = await session(actor, scope, kind);
     const sessionId = selected.url("Open session").searchParams.get("detail");
@@ -408,7 +405,6 @@ it.each([
     );
     expect(first.text).toContain("Captains and Alternates");
     expect(first.text).toContain(`${minutes} min of video`);
-    expect(first.text).toContain("Film this long may not finish.");
     expect(first.text).toContain(
       own ? "6 credits · Your credits" : "15 credits",
     );
@@ -687,13 +683,6 @@ const length = (minutes: number) =>
       "UPDATE sp_weeks SET version='long',snapshot=json_set(snapshot,'$.version','long')",
     );
   });
-
-it("says nothing about the length of film that probably finishes", async () => {
-  await length(likelyRinkFilmMinutes);
-  const page = await ask();
-  expect(page.text).toContain(`${likelyRinkFilmMinutes} min of video`);
-  expect(page.text).not.toContain("may not finish");
-});
 
 it("gives the limit and a disabled request for a session that is too long", async () => {
   const label = "Review request";

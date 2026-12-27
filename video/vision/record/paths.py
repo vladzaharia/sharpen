@@ -20,26 +20,26 @@ from .form import MINUTE, RATE, Kind, Look, PathMinute, PathRow, Side, number_an
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
 
-_GOAL_LINE = 11.0  # Feet from the end boards.
+GOAL_LINE = 11.0  # Feet from the end boards.
 _CREASE_FT = 10.0  # A goalie's ground: this near the middle of one goal.
-_HINTED_FT = 16.0  # The same, where his gear was seen too.
+HINTED_FT = 16.0  # The same, where his gear was seen too.
 _GOALIE_SHARE = 0.85
 _GOALIE_MOMENTS = 200  # Seen moments by place alone: a skater screens for less.
 _HINTED_MOMENTS = 50
 _STRETCH = 300  # Moments judged by themselves: a path may change person.
 _SHORT_STRETCH = 100  # Fewer seen moments than this join the stretch before.
 _MIN_HINTS = 10  # Looks that must have said something before they count.
-_MIN_STRIPED = 10  # Striped looks an official needs, however clear they are.
-_STRIPED_SHARE = 0.6  # And this share of the looks that said something.
+MIN_STRIPED = 10  # Striped looks an official needs, however clear they are.
+STRIPED_SHARE = 0.6  # And this share of the looks that said something.
 _SOME = 0.1  # Stripes or gear this often, and he is not told as a skater.
 _PLAIN_SHARE = 0.6
 _GEAR_SHARE = 0.4
 _STILL_MOMENTS = 900  # Standing on one spot near the boards this long: not playing.
 _STILL_FT = 5.0
-_BOARDS_FT = 8.0
-_MOVING_FT = 25.0  # How far a skater gets who is told without a team to match.
-_MIN_COLORED = 5  # Looks with a readable color before a path has one.
-_COLOR_SHARE = 0.75
+BOARDS_FT = 8.0
+MOVING_FT = 25.0  # How far a skater gets who is told without a team to match.
+MIN_COLORED = 5  # Looks with a readable color before a path has one.
+COLOR_SHARE = 0.75
 _SECOND_TEAM = 0.25  # The other side wears its color at least this much as often.
 _THIRD_COLOR = 0.5  # A third color this much as worn as the second: no sides.
 # How sure, out of 100. None of these was measured, so none is high.
@@ -50,7 +50,7 @@ _SKATER_SURE = 70  # Plain looks and a team's color.
 _UNCHECKED_SURE = 40  # No looks, or no teams to match: an official may pass for him.
 _OTHER_SURE = 50
 # Colors the follower mistakes for one another: two such teams cannot be told apart.
-_ALIKE = {
+ALIKE = {
     frozenset(pair)
     for pair in (
         (Color.WHITE, Color.GRAY),
@@ -85,7 +85,7 @@ class _Path:
     reach: float = 0.0  # Feet across the ground he covered.
 
 
-def _tracks(places: list[list[PathMinute]]) -> dict[int, _Path]:
+def tracks(places: list[list[PathMinute]]) -> dict[int, _Path]:
     out: dict[int, _Path] = {}
     for minute, rows in enumerate(places):
         for row in rows:
@@ -111,19 +111,19 @@ def _stretches(path: _Path, xy: NDArray[np.float64]) -> list[NDArray[np.float64]
     return out
 
 
-def _spread(xy: NDArray[np.float64]) -> float:
+def spread(xy: NDArray[np.float64]) -> float:
     low, high = np.percentile(xy, [5, 95], axis=0)
     return float(np.hypot(*(high - low)))
 
 
 def _still(xy: NDArray[np.float64], length: float, width: float) -> bool:
     x, y = np.median(xy, axis=0)
-    return _spread(xy) <= _STILL_FT and min(x, length - x, y, width - y) <= _BOARDS_FT
+    return spread(xy) <= _STILL_FT and min(x, length - x, y, width - y) <= BOARDS_FT
 
 
-def _crease(xy: NDArray[np.float64], reach_ft: float, length: float, width: float) -> int:
+def crease(xy: NDArray[np.float64], reach_ft: float, length: float, width: float) -> int:
     """The goal these places keep to, or -1."""
-    for end, x in enumerate((_GOAL_LINE, length - _GOAL_LINE)):
+    for end, x in enumerate((GOAL_LINE, length - GOAL_LINE)):
         if np.mean(np.hypot(xy[:, 0] - x, xy[:, 1] - width / 2) <= reach_ft) >= _GOALIE_SHARE:
             return end
     return -1
@@ -141,14 +141,14 @@ def _tell(path: _Path, hints: list[int], length: float, width: float) -> None:
     counts = hints or [0] * 4
     said = counts[STRIPED] + counts[GEAR] + counts[PLAIN]
     share = [n / said if said >= _MIN_HINTS else 0.0 for n in counts]
-    path.reach = _spread(xy)
-    if counts[STRIPED] >= _MIN_STRIPED and share[STRIPED] >= _STRIPED_SHARE:
+    path.reach = spread(xy)
+    if counts[STRIPED] >= MIN_STRIPED and share[STRIPED] >= STRIPED_SHARE:
         path.kind, path.sure = "official", _OFFICIAL_SURE
         return
 
     geared = share[GEAR] >= _GEAR_SHARE
     parts = _stretches(path, xy)
-    ends = {_crease(p, _HINTED_FT if geared else _CREASE_FT, length, width) for p in parts}
+    ends = {crease(p, HINTED_FT if geared else _CREASE_FT, length, width) for p in parts}
     if ends != {-1}:
         # A goalie keeps to one net all along. Looks that say otherwise beat his place.
         least = _HINTED_MOMENTS if geared else _GOALIE_MOMENTS
@@ -192,7 +192,7 @@ def _colors(looks: list[Look]) -> dict[int, dict[int, Counter[int]]]:
 
 def _changes(stretches: dict[int, Counter[int]]) -> bool:
     """Whether the shirt is one color in one stretch and another later."""
-    worn = {c.most_common(1)[0][0] for c in stretches.values() if c.total() >= _MIN_COLORED}
+    worn = {c.most_common(1)[0][0] for c in stretches.values() if c.total() >= MIN_COLORED}
     return len(worn) > 1
 
 
@@ -203,7 +203,7 @@ def _teams(
     time: Counter[int] = Counter()
     for ident, (color, _) in worn.items():
         path = tracks[ident]
-        if path.kind == "skater" and path.reach >= _MOVING_FT:
+        if path.kind == "skater" and path.reach >= MOVING_FT:
             time[color] += path.last - path.first + 1
     top = time.most_common(3)
     main = {color for color, _ in top[:2]}
@@ -212,7 +212,7 @@ def _teams(
     if len(top) > 2 and top[2][1] >= _THIRD_COLOR * top[1][1]:
         return main, []
     colors = sorted(main)
-    return main, [] if frozenset(colors) in _ALIKE else colors
+    return main, [] if frozenset(colors) in ALIKE else colors
 
 
 def paths(
@@ -226,27 +226,27 @@ def paths(
 
     Without hints nobody is an official, and a skater is told only with low sureness.
     """
-    tracks = _tracks(places)
-    for ident, path in tracks.items():
+    found = tracks(places)
+    for ident, path in found.items():
         _tell(path, hints.get(ident, []), length, width)
-    _one_goalie_a_net(tracks)
+    _one_goalie_a_net(found)
 
     worn: dict[int, tuple[int, float]] = {}
     changed: set[int] = set()
     for ident, stretches in _colors(looks).items():
-        if ident not in tracks:
+        if ident not in found:
             continue
         if _changes(stretches):
             changed.add(ident)
             continue
         count = sum(stretches.values(), Counter())
         color, n = count.most_common(1)[0]
-        if count.total() >= _MIN_COLORED and n >= _COLOR_SHARE * count.total():
+        if count.total() >= MIN_COLORED and n >= COLOR_SHARE * count.total():
             worn[ident] = color, n / count.total()
-    main, teams = _teams(tracks, worn)
+    main, teams = _teams(found, worn)
 
     rows: list[PathRow] = []
-    for ident, path in sorted(tracks.items()):
+    for ident, path in sorted(found.items()):
         color, share = worn.get(ident, (0, 0.0))
         kind, sure = path.kind, path.sure
         if ident in changed:
@@ -256,7 +256,7 @@ def paths(
             if len(main) == 2 and color not in main:
                 kind, sure = "unknown", 0
             elif not teams:
-                moving = path.reach >= _MOVING_FT
+                moving = path.reach >= MOVING_FT
                 kind, sure = ("skater", _UNCHECKED_SURE) if moving else ("unknown", 0)
             elif color not in teams:
                 kind, sure = "unknown", 0

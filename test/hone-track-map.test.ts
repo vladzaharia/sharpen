@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  lookPeople,
   type ReplaySpot,
   type ReplayTick,
   validReplayMap,
@@ -54,6 +55,18 @@ const timed = (us: number, spots: ReplaySpot[] | null): ReplayTick => [
 ];
 
 describe("Replay track maps", () => {
+  it("holds as many people in a look as the film program writes", () => {
+    const look = (people: number) =>
+      Array.from({ length: people }, (_, id) => {
+        const spot = mark();
+        spot[0] = id + 1;
+        return spot;
+      });
+    expect(lookPeople).toBe(32);
+    expect(valid(look(lookPeople))).toBe(true);
+    expect(valid(look(lookPeople + 1))).toBe(false);
+  });
+
   it("preserves legacy fields, empty scans and unmeasured ticks", () => {
     const original: ReplaySpot = [0, 500, 700, 0, 0, 10, 20, 0, -1, 1, 1, -1];
     expect(valid([original], null, [original])).toBe(true);
@@ -119,11 +132,11 @@ describe("Replay track maps", () => {
       expect(valid([mark().with(i, n)])).toBe(false);
     expect(valid([legacy, mark()])).toBe(false);
     expect(valid([mark(), mark(0, 0, 9)])).toBe(false);
-    const contacts = Array.from({ length: 24 }, (_, i) =>
+    const contacts = Array.from({ length: lookPeople }, (_, i) =>
       mark().with(0, i + 1),
     );
     expect(valid(contacts)).toBe(true);
-    expect(valid([...contacts, mark().with(0, 25)])).toBe(false);
+    expect(valid([...contacts, mark().with(0, lookPeople + 1)])).toBe(false);
   });
 
   it("rejects a reused track after a cut or contradictory return", () => {

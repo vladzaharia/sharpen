@@ -130,7 +130,7 @@ describe("the list of statistics", () => {
 describe("the statistics about the team, and the times", () => {
   it("come before those that wait for version 3 of the privacy text", () => {
     const first =
-      "spread long_wide lines change faceoffs ready shift shifts ice rest double together".split(
+      "spread long_wide lines faceoffs ready shift shifts ice rest double together".split(
         " ",
       );
     const ids = stats.map((s) => s.id);

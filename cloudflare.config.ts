@@ -4,7 +4,7 @@ const video = defineContainer({
   name: "sharpen-hone-video",
   image: { dockerfile: "./video/Dockerfile", buildContext: "." },
   maxInstances: 2,
-  instanceType: "standard-4",
+  instanceType: { vcpu: 8, memoryMib: 24576, diskMb: 40000 },
   // A deploy replaces running containers. Leave one alone for longer than the
   // longest job, or every merge would end the game being reviewed.
   rollout: { activeGracePeriod: 7 * 3600 },
