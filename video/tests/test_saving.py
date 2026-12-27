@@ -218,6 +218,8 @@ class Job(unittest.TestCase):
         return [row["state"] for row in status["halves"]]
 
     def test_no_picture_of_the_ice_before_the_allowed_time_leaves(self) -> None:
+        # What is bought does hold the other ice: the 1200 pictures before 16:20.
+        self.assertEqual(red_pictures(Barn.films["early"]), (1200, 1800))
         taken: list[tuple[Record, bytes]] = []
 
         def take(status: Record) -> None:
@@ -338,15 +340,84 @@ class Job(unittest.TestCase):
         self.assertEqual(self.barn.bought, [at("20:00")])
 
     def test_a_refused_sign_in_has_its_own_word(self) -> None:
-        refused = LiveBarnError("unauthorized")
-        refused.step = "password"
-        self.login.side_effect = refused
-        with redirect_stderr(io.StringIO()) as said:
-            result = self.run_job(TWO)
+        for step, word in (
+            ("password", "sign_in_refused"),
+            ("sign_in_page", "sign_in_failed"),
+            ("token", "sign_in_failed"),
+        ):
+            with self.subTest(step):
+                # A container runs one job.
+                self.server.saving, self.server.worker = saving.SaveJob(self.server), None
+                refused = LiveBarnError("unauthorized")
+                refused.step = step
+                self.login.side_effect = refused
+                with redirect_stderr(io.StringIO()) as said:
+                    result = self.run_job(TWO)
+                self.assertEqual((result["error"], self.states(result)), (word, ["due", "due"]))
+                self.assertEqual(said.getvalue(), f"livebarn_refused_{step}\n")
+        self.assertEqual(self.barn.quoted, [])
+
+    def test_two_paid_half_hours_lost_in_a_row_end_the_job(self) -> None:
+        def die() -> None:
+            error = LiveBarnError("unsupported")
+            error.charged_minutes = 30
+            raise error
+
+        self.barn.after = die
+        halves = [half(f"{hour}:00", film("20:00", "20:00", "23:00")) for hour in (20, 21, 22)]
+        result = self.run_job(order(*halves))
         self.assertEqual(
-            (result["error"], self.states(result)), ("sign_in_refused", ["due", "due"])
+            (result["error"], self.states(result)), ("lost_twice", ["lost", "lost", "due"])
         )
-        self.assertEqual((said.getvalue(), self.barn.quoted), ("livebarn_refused_password\n", []))
+        self.assertEqual(len(self.barn.bought), 2)
+
+    def test_a_stored_half_hour_starts_the_count_of_losses_again(self) -> None:
+        def die() -> None:
+            if len(self.barn.bought) != 2:
+                error = LiveBarnError("incomplete")
+                error.charged_minutes = 30
+                raise error
+
+        self.barn.after = die
+        halves = [half(f"{hour}:00", film("20:00", "20:00", "23:00")) for hour in (20, 21, 22)]
+        result = self.run_job(order(*halves))
+        self.assertEqual(
+            (result["state"], self.states(result)), ("complete", ["lost", "stored", "lost"])
+        )
+
+    def test_a_film_that_cannot_be_cut_is_named_and_the_others_go_on(self) -> None:
+        real = saving.cut
+
+        def one(recording: Path, block: Block, path: Path) -> tuple[float, float]:
+            if path.stem == str(at("17:30")):
+                raise saving.CutError("no")
+            return real(recording, block, path)
+
+        with patch.object(saving, "cut", one):
+            result = self.run_job(order(half("17:30", FIRST, SECOND)))
+        self.assertEqual((result["state"], self.states(result)), ("complete", ["stored"]))
+        self.assertEqual(result["halves"][0]["uncut"], [{"sheet": 3, "start": at("17:30")}])
+
+    def test_a_deletion_that_fails_after_the_store_leaves_it_stored(self) -> None:
+        real = shutil.rmtree
+
+        def stuck(path, ignore_errors=False):
+            if Path(path).name == "pieces" and not ignore_errors:
+                raise OSError("busy")
+            real(path, ignore_errors=ignore_errors)
+
+        with patch("shutil.rmtree", stuck):
+            result = self.run_job(TWO)
+        self.assertEqual((result["error"], self.states(result)), ("storage", ["stored", "due"]))
+
+    def test_only_the_same_order_is_taken_twice(self) -> None:
+        self.assertEqual(self.post("/save", TWO), 202)
+        self.next()
+        self.assertEqual(self.post("/save", TWO), 202)
+        self.assertEqual(self.post("/save", order(half("20:00", GAME))), 409)
+        self.assertEqual(self.post("/save/word", {"word": "stop"}), 204)
+        self.next()
+        self.over()
 
     def test_stop_at_a_claim_buys_nothing(self) -> None:
         self.assertEqual(self.post("/save", TWO), 202)

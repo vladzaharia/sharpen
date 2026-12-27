@@ -31,11 +31,18 @@ if TYPE_CHECKING:
     from .server import Server
 
 GIB = 1024**3
-# The largest sheet makes about 2.7 GB in a half hour. There is no whole time for a file: 20 seconds
-# without a byte end a try, and a file that is paid for is tried again.
+# The largest sheet makes about 2.7 GB in a half hour.
+FILE_BYTES = 4 * GIB
+# One try at a file has the time the largest takes on a line of 2 MiB a second, about 34 minutes,
+# so that a slow drip ends too. A file that is paid for is tried again.
 LIMITS = Limits(
-    file_bytes=4 * GIB, total_bytes=4 * GIB, file_seconds=None, waits=(5, 15, 30, 60, 120, 240)
+    file_bytes=FILE_BYTES,
+    total_bytes=FILE_BYTES,
+    file_seconds=FILE_BYTES // (2 * 1024**2),
+    waits=(5, 15, 30, 60, 120, 240),
 )
+# This many paid half hours lost one after the other end the job: the next would likely be lost too.
+LOSSES = 2
 # LiveBarn lists half hours that begin up to a second off. More than this, and its clock is wrong.
 CLOCK_MS = 2_000
 # How long the runner may take to write a claim down, and to move the pieces into the store.
@@ -66,15 +73,19 @@ class SaveJob:
         self._word: str | None = None
         self._answered: tuple[str, str] | None = None
         self._stop = False
+        self._order: list[Half] = []
+        # Paid half hours lost since the last one that was stored.
+        self._losses = 0
 
     def start(self, body: Record) -> int:
         with self.server.lock:
-            if self.started:
-                return 202
             try:
                 order = save_order(body)
             except JobError:
                 return 400
+            if self.started:
+                # The same order again, after a lost reply.
+                return 202 if order == self._order else 409
             server = self.server
             if (
                 server.worker
@@ -84,7 +95,7 @@ class SaveJob:
                 or server.closing
             ):
                 return 409
-            self.started = True
+            self.started, self._order = True, order
             self._rows = [{"sheet": h.sheet, "at": h.at, "state": "due"} for h in order]
             self._say()
             server.worker = Thread(target=self._run, args=(order, body))
@@ -200,7 +211,10 @@ class SaveJob:
         except LiveBarnError as error:
             if error.step:
                 print(f"livebarn_refused_{error.step}", file=sys.stderr)
-            raise JobError("sign_in_refused") from None
+            # Refused only when LiveBarn itself turned the password down. Anything else, a page that
+            # is down or a token not issued, may be tried again.
+            code = "sign_in_refused" if error.step == "password" else "sign_in_failed"
+            raise JobError(code) from None
         return LiveBarn(session, limits=LIMITS)
 
     def _quote(self, client: LiveBarn, half: Half, row: Record, folder: Path) -> Quote | None:
@@ -256,10 +270,13 @@ class SaveJob:
         )
         with self.server.lock:
             self._pieces = []
+        # Said first: a deletion that fails must not have the half hour bought again.
+        if word == "stored":
+            self._losses = 0
+            self._set(row, "stored")
         shutil.rmtree(pieces)
         require(word is not None, "no_word")
         require(word == "stored", "dropped")
-        self._set(row, "stored")
 
     def _buy_and_cut(
         self, client: LiveBarn, quote: Quote, half: Half, row: Record, raw: Path, pieces: Path
@@ -283,6 +300,9 @@ class SaveJob:
                     self._set(row, "skipped", error=error.code)
                 if error.code in OVER:
                     raise
+                if error.charged_minutes:
+                    self._losses += 1
+                    require(self._losses < LOSSES, "lost_twice")
                 return None
             made: list[tuple[Path, Record]] = []
             uncut = []
