@@ -1,6 +1,9 @@
 // My shifts, back to back: which one plays, where it lies on the game line, and how
 // long they are together.
+import { iceTime } from "../../../../src/team/film-facts";
 import type { Window } from "./timeline";
+
+export { iceTime, shiftFilm } from "../../../../src/team/film-facts";
 
 export type Reel = {
   shifts: readonly Window[];
@@ -11,19 +14,6 @@ export type Reel = {
   /** Where the game was left for them. */
   back: { seconds: number; playing: boolean };
 };
-
-type Span = { from: number; to: number };
-
-/** The shifts as film: none ends after it, and none is empty. */
-export const shiftFilm = (spans: readonly Span[], end: number): Window[] =>
-  spans.flatMap(({ from, to }) => {
-    const shift = { start: Math.max(0, from), end: Math.min(to, end) };
-    return shift.end > shift.start ? [shift] : [];
-  });
-
-/** Seconds on the ice, for every place that says them. */
-export const iceTime = (shifts: readonly Window[]) =>
-  shifts.reduce((sum, { start, end }) => sum + end - start, 0);
 
 /** Where each shift lies when the line is nothing but shifts: parts of its width. */
 export function endToEnd(shifts: readonly Window[]) {

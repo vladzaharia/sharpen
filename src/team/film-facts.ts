@@ -7,6 +7,19 @@ export function filmClock(seconds: number) {
   return `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`;
 }
 
+type Span = { from: number; to: number };
+
+/** Shifts as film: none ends after it, and none is empty. */
+export const shiftFilm = (spans: readonly Span[], end: number) =>
+  spans.flatMap(({ from, to }) => {
+    const shift = { start: Math.max(0, from), end: Math.min(to, end) };
+    return shift.end > shift.start ? [shift] : [];
+  });
+
+/** Seconds on the ice, for every place that says them. */
+export const iceTime = (shifts: readonly { start: number; end: number }[]) =>
+  shifts.reduce((sum, { start, end }) => sum + end - start, 0);
+
 function chart(review: Film) {
   const match =
     /^https:\/\/skyblue-hockey\.pages\.dev\/(\d{4}-\d\d-\d\d)\/(\d{1,2})\/$/.exec(

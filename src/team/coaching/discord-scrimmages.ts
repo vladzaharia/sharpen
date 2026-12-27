@@ -6,7 +6,7 @@ import type { MessageRows } from "../../protocol";
 import { exerciseIds } from "../../training/away/catalog";
 import { exercise } from "../../training/away/session";
 import { previewDrill } from "../../training/practice";
-import { filmClock } from "../film-facts";
+import { filmClock, iceTime, shiftFilm } from "../film-facts";
 import {
   check,
   keyOf,
@@ -35,6 +35,13 @@ const SUPPRESS_EMBEDS = 1 << 2;
 const unavailable = "Scrimmage unavailable.";
 const day = (s: Scrimmage) =>
   `${dayLabel(s.startsAt, null)}, ${s.date.slice(0, 4)}`;
+/** The player's shifts as the web's "My shifts" plays them. Nothing: the film's record has none, and the report's stand. */
+function recordShifts(c: Training, s: Scrimmage) {
+  const own = c.context.core.honeTaps?.own;
+  if (c.staff || !Array.isArray(own)) return;
+  const shifts = shiftFilm(own, s.endsAt - s.startsAt);
+  return shifts.length ? shifts : undefined;
+}
 const menus = {
   date: ["Pick a scrimmage", "Newer dates", "Older dates"],
   compare: ["Compare dates", "Newer dates", "Older dates"],
@@ -179,15 +186,21 @@ function resources(
         : c.button("scrim-date", "Back to scrimmage", s.date);
   // Team examples play on the full recording, never under a jersey filter.
   // A reported shift only places the viewer on the ice at that time.
-  const during =
-    !c.staff &&
-    shift !== undefined &&
-    (jersey === undefined || jersey === String(s.myNumber));
+  const own =
+    !c.staff && (jersey === undefined || jersey === String(s.myNumber));
+  const recorded = own ? recordShifts(c, s) : undefined;
+  const on =
+    recorded?.findIndex(
+      ({ start, end }) => start <= jump.at && jump.at < end,
+    ) ?? -1;
+  const during = recorded
+    ? on >= 0 && `During your shift ${on + 1} of ${recorded.length}`
+    : own && shift !== undefined && `During your reported shift ${shift}`;
   const panel = c.page(
     `Team resources · ${day(s)}`,
     [
       `**${escapeMarkdown(card.title)}** · ${option.description}`,
-      during ? `During your reported shift ${shift}` : "",
+      during || "",
       card.scene ? escapeMarkdown(card.scene.read) : "",
       `**Cue** ${escapeMarkdown(cue)}`,
       card.scene ? escapeMarkdown(card.scene.limit) : "",
@@ -306,12 +319,27 @@ function skater(
   const p = s.skaters.find((skater) => String(skater.number) === number);
   check(p, unavailable);
   const scope = `${s.date}.${number}`;
-  const shifts = p.shiftStarts.map((at, i) => {
-    const seconds = p.shiftSeconds[i];
+  const mine = !c.staff && s.myNumber === p.number;
+  if (mine && c.context.core.honeTaps?.own === "failed")
+    return c.page(
+      "Couldn't load shifts",
+      [day(s)],
+      [row(c.button("scrim-compare", "Try again", `mine.${s.date}`), c.home)],
+      true,
+    );
+  const recorded = mine ? recordShifts(c, s) : undefined;
+  const starts =
+    recorded?.map(({ start }) => Math.floor(start)) ?? p.shiftStarts;
+  const lengths = recorded?.map(({ start, end }) => end - start);
+  const shifts = starts.map((at, i) => {
+    const seconds = (lengths ?? p.shiftSeconds)[i];
     check(seconds !== undefined, unavailable);
+    const word = lengths
+      ? `Shift ${i + 1} of ${starts.length}`
+      : `Shift ${i + 1}`;
     return {
-      label: `Shift ${i + 1} · ${filmClock(at)} from faceoff`,
-      description: `${filmClock(seconds)} on ice`,
+      label: `${word} · ${filmClock(at)} from faceoff`,
+      description: `${filmClock(seconds)} ${lengths ? "on the ice" : "on ice"}`,
       value: keyOf([scope, i, at, seconds]),
     };
   });
@@ -319,7 +347,7 @@ function skater(
     pick?.index ??
     (shift === undefined ? 0 : shifts.findIndex((o) => o.value === shift));
   const selected = shifts[index];
-  const at = p.shiftStarts[index];
+  const at = starts[index];
   check(selected && at !== undefined, unavailable);
   const study = resources(c, s, index, selected.value, number, pick);
   if (study.panel) return study.panel;
@@ -330,7 +358,6 @@ function skater(
     s.links?.find((l) => !l.withheld && l.number === p.number)?.personId;
   const name =
     person && c.data.scrimmages?.roster?.find((r) => r.id === person)?.name;
-  const mine = !c.staff && s.myNumber === p.number;
   const review =
     mine &&
     reviewHistory(c.data, false)?.find(
@@ -339,7 +366,7 @@ function skater(
     );
   const version = mine && c.data.reviewVersions?.[scrimmageKey(s.date)];
   const color = mine && s.myColor !== undefined && shirtColors[s.myColor];
-  const facts = discordFilmFacts(p, undefined, s.myNumber);
+  const facts = discordFilmFacts(p, undefined, s.myNumber, lengths);
   const lines = [
     name
       ? `Confirmed for ${escapeMarkdown(name)}`
@@ -363,7 +390,10 @@ function skater(
         ? [
             {
               label: mine ? `${day(session)} · #${match.number}` : day(session),
-              description: ice(match),
+              description:
+                recorded && session === s
+                  ? `${filmClock(iceTime(recorded))} on the ice · ${counted(recorded.length, "shift")}`
+                  : ice(match),
               value: session.date,
               default: session === s,
             },

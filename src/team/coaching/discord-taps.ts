@@ -10,20 +10,26 @@ import { check, row, type Training } from "./discord-controls";
 import type { TapAnswer, TapPress, Taps } from "./record/tap-types";
 import type { Scrimmage } from "./scrimmage-types";
 
-/** What came of the read or the press. `changed`: the shift that was pressed is no longer asked. */
-export type TapsRead =
-  { taps: Taps; changed?: boolean } | { failed: true } | { none: true };
+/**
+ * What came of the read or the press. `refused`: why the press saved nothing. `own`: the player's shifts as the film's
+ * record tells them.
+ */
+export type TapsRead = (
+  | { taps: Taps; refused?: string }
+  | { failed: true }
+  | { none: true }
+) & { own?: { from: number; to: number }[] | "failed" };
 
 // A shift's name has a dot, which parts a custom id's argument.
 const written = (shift: string) => shift.replace(".", "_");
 const shiftOf = (word = "") => word.replace("_", ".");
 const dated = /^\d{4}-\d\d-\d\d$/;
 
-/** The film a press is about, and the answer it gives. Nothing: a press that shows no "Is this you?". */
+/** The film a press is about, and the answer it gives. Nothing: a press that shows none of the player's shifts. */
 export function tapsPress(custom: string, values: string[] = []) {
   const target = parseTeamId(custom);
   const verb =
-    /^train-scrim-(you|me|not|untap|compare|date|jersey|shift)$/.exec(
+    /^train-scrim-(you|me|not|untap|compare|date|jersey|shift|study|ice)$/.exec(
       target?.action ?? "",
     )?.[1];
   if (target?.scope !== "me" || !verb) return;
@@ -84,7 +90,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
     );
   }
 
-  const { taps, changed } = read;
+  const { taps, refused } = read;
   // "1_50-2_0": the shifts skipped in this visit.
   const skips = (verb === "you" ? (pressed ?? "") : carried)
     .split("-")
@@ -96,8 +102,8 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
   const status =
     verb === "you"
       ? ""
-      : changed
-        ? "Film changed"
+      : refused
+        ? refused
         : verb === "untap"
           ? "Answer taken back"
           : given?.answer === "not"
@@ -109,6 +115,8 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
                 ? "Answer saved"
                 : "Film changed";
 
+  // The moment that is asked about: said here, and where "Watch it" opens.
+  const moment = question && Math.floor(question.clip.from);
   const rows: MessageRows = [];
   if (question) {
     const at = [s.date, written(question.shift), skips.join("-")]
@@ -139,15 +147,14 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
         s.date,
       ),
     );
-  const at = question && Math.floor(question.clip.from);
   rows.push(
     row(
-      ...(at !== undefined && at < s.endsAt - s.startsAt
+      ...(moment !== undefined && moment < s.endsAt - s.startsAt
         ? [
             c.open("Watch it", {
               scrimmage: s.date,
               number: s.myNumber,
-              replay: at,
+              replay: moment,
             }),
           ]
         : []),
@@ -168,7 +175,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
     question ? "Is this you?" : "Nothing left to check",
     [
       question
-        ? `Shift ${question.number} of ${question.of}, ${filmClock(question.from)} into the film. Question ${taps.answered.length + 1} of ${taps.questions}.`
+        ? `Shift ${question.number} of ${question.of}, ${filmClock(Math.floor(question.clip.from))} into the film. Question ${taps.answered.length + 1} of ${taps.questions}.`
         : "",
       question?.with.length
         ? `On the ice with ${atMost(question.with.map(escapeMarkdown))}`

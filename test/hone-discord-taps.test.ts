@@ -10,17 +10,19 @@ import {
   it,
   vi,
 } from "vitest";
+import { counted } from "../src/copy";
 import type { Env } from "../src/env";
 import type { Interaction, Message } from "../src/protocol";
 import { headKey } from "../src/team/coaching/record/form";
-import { openRecord } from "../src/team/coaching/record/judge";
 import {
   filmOf,
   putTap,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
+import type { Taps } from "../src/team/coaching/record/tap-types";
 import { historyPrefix } from "../src/team/coaching/replays";
 import { parseTeamId } from "../src/team/discord";
+import { filmClock } from "../src/team/film-facts";
 import { teamModule } from "../src/team/module";
 import type { Workshop } from "../src/workshop";
 import {
@@ -313,10 +315,85 @@ describe("Is this you? in Discord", () => {
     expect(busy.labels).toEqual(["Try again", "My shifts"]);
   });
 
+  /** What the server told the last press that asked it. */
+  const spyTaps = async () => {
+    let spy!: { mock: { results: { value: unknown }[] } };
+    await instance((object) => {
+      spy = vi.spyOn(object, "honeTaps");
+    });
+    return async () => {
+      const reply = (await spy.mock.results.at(-1)?.value) as { result: Taps };
+      return reply.result;
+    };
+  };
+
+  it("says and opens the very moment that is asked about", async () => {
+    const told = await spyTaps();
+    const asked = await question();
+    const [first] = (await told()).ask;
+    expect.assert(first);
+    const moment = Math.floor(first.clip.from);
+    // Not where the shift starts: the clip lies inside it.
+    expect(moment).not.toBe(Math.floor(first.from));
+    expect(asked.text).toContain(`, ${filmClock(moment)} into the film.`);
+    expect(Number(asked.url("Watch it").searchParams.get("replay"))).toBe(
+      moment,
+    );
+  });
+
+  it.each([
+    "Overlaps another of your shifts",
+    "Another number was read there",
+    "Shift can no longer change",
+  ])("says why a press saved nothing, in place: %s", async (words) => {
+    const asked = await question();
+    await instance((object) => {
+      vi.spyOn(object, "honeTaps").mockResolvedValueOnce({
+        error: words,
+        denied: false,
+      });
+    });
+    const page = await asked.click("Me");
+    expect(page.text).toContain(words);
+    expect(page.text).not.toContain("Film changed");
+    expect(page.labels).toEqual(asked.labels);
+    expect(await taps()).toEqual([]);
+  });
+
+  it("lists and counts the shifts of the film's record, with the answer in them", async () => {
+    const told = await spyTaps();
+    const asked = await question();
+    const before = (await told()).mine;
+    const done = await asked.click("Me");
+    const { mine } = await told();
+    expect(mine).toHaveLength(before.length + 1);
+    const page = await done.click("My shifts");
+    expect(page.text).toContain(counted(mine.length, "shift"));
+    expect(page.text).toContain(
+      `**Shift 1 of ${mine.length} · ${filmClock(Math.floor(mine[0] ?? -1))} from faceoff**`,
+    );
+    expect(page.text).toContain("on the ice");
+  });
+
+  it("says the shifts could not be read, and reads them on Try again", async () => {
+    await instance((object) => {
+      vi.spyOn(
+        object as unknown as { discordShifts: () => Promise<string> },
+        "discordShifts",
+      ).mockResolvedValueOnce("failed");
+    });
+    const page = await myShifts();
+    expect(page.text).toContain("Couldn't load shifts");
+    expect((await page.click("Try again")).labels).toContain("Not my number");
+  });
+
   it("keeps My shifts without the button when there is nothing to ask", async () => {
     await (env as Env).HONE_FILM.delete(headKey(prefix()));
     const page = await myShifts();
     expect(page.labels).not.toContain("Is this you?");
+    // No record: the report's shifts stand.
+    expect(page.text).toContain(`${filmClock(nine.seconds)} on ice`);
+    expect(page.text).toContain("**Shift 1 · ");
     const old = await send(
       press(userId, `tm:me:${team}:train-scrim-you:${date}`),
     );

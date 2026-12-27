@@ -605,7 +605,7 @@ import {
 } from "./team/coaching/record/grant";
 import { outdateBodies, readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
-import { recordResponse } from "./team/coaching/record/serve";
+import { ownShifts, recordResponse } from "./team/coaching/record/serve";
 import type { TapPress } from "./team/coaching/record/tap-types";
 import { filmTaps, pressTap } from "./team/coaching/record/taps";
 import {
@@ -3738,18 +3738,26 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     { team, film, press }: NonNullable<ReturnType<typeof tapsPress>>,
   ): Promise<TapsRead> {
-    const asked = async (body?: TapPress) => {
+    const asked = async (
+      body?: TapPress,
+    ): Promise<TapsRead | { refused: string | undefined }> => {
       const reply = await this.honeTaps(actor, "player", team, film, body);
       if (reply.result === "busy") return { failed: true } as const;
-      return reply.result ? { taps: reply.result } : undefined;
+      if (reply.result) return { taps: reply.result };
+      return { refused: reply.error };
     };
     try {
       const answered = await asked(press);
-      if (answered) return answered;
-      // Refused as asked: the film may have changed under an old button.
-      const now = press && (await asked());
-      if (now && "taps" in now) return { ...now, changed: true };
-      return now ?? { none: true };
+      if (!("refused" in answered)) return answered;
+      // Asked again, to say why on what is open now. No reason: the film changed under an old button.
+      const now = press ? await asked() : answered;
+      if ("taps" in now)
+        return {
+          ...now,
+          refused:
+            answered.refused?.replace(". Try again.", "") ?? "Film changed",
+        };
+      return "failed" in now ? now : { none: true };
     } catch (error) {
       console.error(
         JSON.stringify({
@@ -3758,6 +3766,26 @@ export class Workshop extends DurableObject<Env> {
         }),
       );
       return { failed: true };
+    }
+  }
+  /** The player's own shifts of a film, read as the web's "My shifts" reads them, for a Discord press. */
+  private async discordShifts(
+    actor: Actor,
+    { team, film }: NonNullable<ReturnType<typeof tapsPress>>,
+  ): Promise<TapsRead["own"]> {
+    try {
+      const ask = this.honeActor(actor, "player", team);
+      return await this.figurePlaces.film(() =>
+        ownShifts(this.env.HONE_FILM, this.recordFor(ask, film).result),
+      );
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "hone_shifts_failed",
+          error: error instanceof Error ? error.message : "unknown",
+        }),
+      );
+      return "failed";
     }
   }
   /** One film's counted numbers for this person. Nothing: the film is not theirs to see. */
@@ -8370,7 +8398,11 @@ export class Workshop extends DurableObject<Env> {
       !this.ctx.storage.sql
         .exec("SELECT 1 FROM replies WHERE id = ?", interaction.id)
         .toArray().length
-        ? await this.discordTaps(actor, tapped)
+        ? {
+            ...(await this.discordTaps(actor, tapped)),
+            // After the press, so that they include its answer.
+            own: await this.discordShifts(actor, tapped),
+          }
         : undefined;
     // Sync Now from a button needs the day's league counts, read before the synchronous route.
     this.syncStatus = await this.syncStatusFor(custom);
