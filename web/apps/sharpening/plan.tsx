@@ -108,7 +108,7 @@ import { ChannelField, RoleField, WhenFields } from "./session-fields";
 import { NO_CHANNEL, split12 } from "./session-panes";
 import { Shelf } from "./session-parts";
 import sessions from "./sessions.css?url";
-import { Count, StockPlace, Unread } from "./stock-parts";
+import { Count, NoAccess, StockPlace, Unread } from "./stock-parts";
 
 const FREQUENCIES = [
   { value: "once", label: "Once" },
@@ -188,7 +188,27 @@ export function Plan({ quiet = false }: { quiet?: boolean }) {
       sign={importing ? <Upload /> : <CalendarPlus />}
     >
       <Sheets />
-      {settled ? (
+      {!quiet ? (
+        !settled ? (
+          <Unread
+            page
+            said="Couldn’t load the schedule"
+            retry={() => void query.refetch()}
+          />
+        ) : !scheduler || allowed ? (
+          <NoAccess what="Scheduling">
+            <Link
+              className="er__btn"
+              to={home}
+              search={scopedSearch(search, guild, { view: undefined })}
+            >
+              Sessions
+            </Link>
+          </NoAccess>
+        ) : (
+          <NoAccess what="Sharpening" />
+        )
+      ) : settled ? (
         <Empty
           poster
           action={
