@@ -15,6 +15,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useRef,
 } from "react";
 import { Failure } from "../../packages/ui/src";
 import type { Paint } from "../../packages/ui/src/paint";
@@ -65,10 +66,24 @@ export function sidePart(load: () => Promise<ComponentType<SideProps>>) {
   });
 }
 
-/** A side that could not be drawn. Code lost with the signal is asked for again when the signal
- * returns, as a paused read is. */
-function SideLost({ error, retry }: { error: Error; retry: () => void }) {
-  useEffect(() => onSignalBack(retry), [retry]);
+type Held = { current: (() => void) | null };
+
+/** A side that could not be drawn. It leaves its retry with the area, which hears the signal. */
+function SideLost({
+  error,
+  retry,
+  held,
+}: {
+  error: Error;
+  retry: () => void;
+  held: Held;
+}) {
+  useEffect(() => {
+    held.current = retry;
+    return () => {
+      held.current = null;
+    };
+  });
   return <Failure error={error} retry={retry} />;
 }
 
@@ -205,6 +220,11 @@ export function SideArea({ sides, place }: { sides: Sides; place?: string }) {
   useEffect(() => {
     if (stray) replace(undefined);
   }, [stray, replace]);
+  // Code lost with the signal is asked for again when the signal returns, as a paused read is.
+  // The area listens, not the lost side: that one is drawn anew each time the area is, and one
+  // drawn anew while the browser is saying "online" never hears it.
+  const lost = useRef<(() => void) | null>(null);
+  useEffect(() => onSignalBack(() => lost.current?.()), []);
   useLayoutEffect(() => {
     if (!shown || wide) return;
     covering = true;
@@ -229,6 +249,7 @@ export function SideArea({ sides, place }: { sides: Sides; place?: string }) {
         errorComponent={({ error, reset }) => (
           <Task title={title} paint={paint} onClose={side.close}>
             <SideLost
+              held={lost}
               error={error as Error}
               retry={() => {
                 Side.renew?.();

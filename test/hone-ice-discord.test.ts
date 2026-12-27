@@ -233,7 +233,7 @@ const noHold = () =>
     );
   });
 
-it("keeps Going private and optional across both recent session kinds and both app links", async () => {
+it("keeps who went private and optional across both recent session kinds and both app links", async () => {
   const initial = await click(`${train}-ice`, me, undefined, 0);
   expect(initial.type).toBe(4);
   const options = initial.options("Pick a session");
@@ -247,13 +247,13 @@ it("keeps Going private and optional across both recent session kinds and both a
     expect(o.description).toContain("Kraken Community Iceplex");
     expect(o.description).toContain("Rink 2");
   }
-  expect(options[0]?.description).not.toContain("Going");
-  expect(options[1]?.description).toContain("Going");
+  expect(options[0]?.description).not.toContain("Went");
+  expect(options[1]?.description).toContain("Went");
   const theirs = await list(peer);
   expect(
     theirs
       .options("Pick a session")
-      .some((o) => o.description?.includes("Going")),
+      .some((o) => o.description?.includes("Went")),
   ).toBe(false);
   for (const [actor, staff] of [
     [peer, false],
@@ -269,7 +269,7 @@ it("keeps Going private and optional across both recent session kinds and both a
     expect(page.text).toContain(
       `${dayAndTime(iceNow - 16200, iceNow, undefined, "context")} to ${clock(iceNow - 15000, undefined, "context")}`,
     );
-    expect(page.text.includes("Going")).toBe(staff);
+    expect(page.text.includes("Went")).toBe(staff);
     expect(page.has("Review request")).toBe(true);
     link(page, "Open session", staff, {
       section: "ice",

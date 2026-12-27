@@ -114,13 +114,18 @@
   }
   .app-nav
     > :is(a, button):is(
-      :hover,
       [aria-current="page"],
       [data-active],
       [data-status="active"]
     ) {
     color: var(--accent);
     background: transparent;
+  }
+  @media (hover: hover) {
+    .app-nav > :is(a, button):hover {
+      color: var(--accent);
+      background: transparent;
+    }
   }
   .app-nav
     > :is(a, button):is(
@@ -193,12 +198,16 @@
     }
     .app-nav
       > :is(a, button):is(
-        :hover,
         [data-active],
         [aria-current="page"],
         [data-status="active"]
       ) {
       color: var(--accent);
+    }
+    @media (hover: hover) {
+      .app-nav > :is(a, button):hover {
+        color: var(--accent);
+      }
     }
     .app-nav
       > :is(a, button):is(

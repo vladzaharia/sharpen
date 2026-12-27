@@ -115,7 +115,7 @@ export function MyProfile({
       {!failed && pane && (
         <Touches of={guild} title={MY_PROFILE} paint="black">
           <header className="stride-me__details">
-            {person?.registered && <h2>Details</h2>}
+            {person?.registered && <h2 className="sr-only">Details</h2>}
           </header>
           <div ref={slot} />
         </Touches>

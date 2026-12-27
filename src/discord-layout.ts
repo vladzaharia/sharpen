@@ -299,6 +299,8 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sp:go": () => undefined,
   "sp:goal": () => undefined,
   "sp:off": () => undefined,
+  "sp:went": () => undefined,
+  "sp:wasgoal": () => undefined,
   "sp:going": () => undefined,
   // The day and session selects carry no emoji of their own.
   "sp:going-day": () => undefined,
@@ -307,6 +309,9 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sp:dropin-day": () => undefined,
   "sp:dropin-pick": () => undefined,
   "sp:dropin-goalie": () => undefined,
+  "sp:going-went": () => undefined,
+  "sp:dropin-went": () => undefined,
+  "sp:dropin-wentgoal": () => undefined,
   "sharpen:reserve": "reserved",
   "sharpen:new": "calendar",
   "sharpen:view": "calendar",

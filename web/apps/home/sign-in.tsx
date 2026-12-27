@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Mail } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { MethodRow } from "../../../src/accounts/directory";
@@ -30,8 +30,8 @@ import {
   METHODS_WHO_SEES,
   providerRemoved,
   REMOVE,
+  REMOVE_EMAIL_BODY,
   REMOVE_EMAIL_TITLE,
-  removeEmailBody,
   removeProviderBody,
   removeProviderTitle,
   SEND_AGAIN,
@@ -169,8 +169,8 @@ export function Panel({ data }: { data: OwnMethods }) {
             lead={<MethodMark id={method.id} />}
             meta={
               method.identity && (
-                <span className="method-value" title={method.identity}>
-                  {method.identity}
+                <span className="method-value">
+                  <Address of={method.identity} />
                 </span>
               )
             }
@@ -510,6 +510,7 @@ export function RemoveEmail({
   onClose: () => void;
 }) {
   const client = useQueryClient();
+  const [before, after] = REMOVE_EMAIL_BODY;
   const remove = useMutation({
     mutationFn: () =>
       post("/api/account/methods/remove", "", csrf, { method: "email" }),
@@ -529,8 +530,26 @@ export function RemoveEmail({
       onConfirm={() => remove.mutate()}
       onClose={onClose}
     >
-      <p>{removeEmailBody(address)}</p>
+      <p className="my-address">
+        {before}
+        <Address of={address} />
+        {after}
+      </p>
     </ConfirmDialog>
+  );
+}
+
+/** An address is read whole. It breaks before its "@", if it has to. */
+function Address({ of }: { of: string }) {
+  const at = of.lastIndexOf("@");
+  return at < 1 ? (
+    of
+  ) : (
+    <>
+      {of.slice(0, at)}
+      <wbr />
+      {of.slice(at)}
+    </>
   );
 }
 
@@ -550,6 +569,8 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
       setCode("");
     },
   });
+  // The first place is chosen when the code is asked for, and after one that was wrong.
+  const place = useRef<HTMLInputElement>(null);
   const verify = useMutation({
     mutationFn: (id: string) =>
       post("/api/account/email/verify", "", csrf, { request: id, code }),
@@ -558,9 +579,13 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
       toast(EMAIL_ADDED);
       await client.invalidateQueries({ queryKey: ACCOUNT_METHODS_KEY });
     },
+    onError: () => setCode(""),
   });
   const busy = send.isPending || verify.isPending;
   const codeStep = request !== null;
+  useEffect(() => {
+    if (codeStep && !busy) place.current?.focus();
+  }, [codeStep, busy]);
   const submit = () => {
     if (busy) return;
     if (codeStep) verify.mutate(request);
@@ -570,7 +595,7 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
     <Task
       title={ADD_EMAIL}
       back={{ to: "Account", onClick: onClose }}
-      className="shell-side--tall my-email-side"
+      className="my-email-side"
       onClose={onClose}
       busy={busy}
       footer={
@@ -599,7 +624,9 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
               <Mail size={20} strokeWidth={2.4} aria-hidden />
               <span className="address-line">
                 <span>{CODE_SENT_BEFORE}</span>
-                <bdi title={address.trim()}>{address.trim()}</bdi>
+                <bdi>
+                  <Address of={address.trim()} />
+                </bdi>
                 <span>{CODE_SENT_AFTER}</span>
               </span>
             </p>
@@ -609,6 +636,7 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
               error={(verify.error ?? send.error)?.message}
             >
               <CodePlaces
+                ref={place}
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -627,7 +655,6 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
               />
             </Field>
             <Button
-              variant="quiet"
               disabled={busy}
               onClick={() => {
                 verify.reset();

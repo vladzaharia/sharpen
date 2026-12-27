@@ -38,7 +38,7 @@ function PenaltyParts({
   const rest = restOf(row);
   return (
     <>
-      <Plate number={number ?? undefined} letter={letter} />
+      <Plate name={name} number={number ?? undefined} letter={letter} />
       <div className="rally-penalties__who">
         <strong>{name}</strong>
         {call && <span>{call}</span>}

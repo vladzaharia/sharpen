@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useContext } from "react";
 import { Group, ListRow, RowList } from "../../../packages/ui/src";
-import { iceRoomHeading, POSTED_BY_RINK } from "../../../src/copy";
+import { goingWord, iceRoomHeading, POSTED_BY_RINK } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { gameSheet } from "../../../src/core/rink-guides";
 import { useRinkBrowser } from "../../rinks/browse";
@@ -107,7 +107,7 @@ export function IceBeside({
               <ListRow
                 lead={<Users aria-hidden />}
                 name={iceCount(session)}
-                meta="Going"
+                meta={goingWord(!!over)}
               />
             )}
           </RowList>

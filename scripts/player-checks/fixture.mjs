@@ -247,6 +247,7 @@ export const iceSession = (now, o = {}) => ({
   monday: "2026-12-07",
   startsAt: now + 3 * DAY,
   endsAt: now + 3 * DAY + HOUR,
+  wentUntil: (o.startsAt ?? now + 3 * DAY) + 7 * DAY,
   surface: null,
   name: "Rink 1",
   group: null,

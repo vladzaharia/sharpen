@@ -56,7 +56,7 @@ export async function run(h, size) {
     if (tab === "after") await button(p, /^Who played\?/).click();
     const kim = await h.findPlayer(t, "Kim Lee");
     const clear = t.answered((body) => body.action === "attendance-mark");
-    await button(kim, "Here").click();
+    await h.markAs(kim, "Here");
     assert.deepEqual(
       (await clear).request().postDataJSON().checkedSuspensions,
       [],
@@ -80,7 +80,7 @@ export async function run(h, size) {
     change(2);
     await t.advance(11_000);
     const sam = h.layer(t, "Sam Ortiz Jr");
-    await button(sam, "Here").click();
+    await h.markAs(sam, "Here");
     const warning = dialog(p, "Sam Ortiz Jr is suspended");
     await warning.getByText(/Game 1 of 2/i).waitFor();
     change(3);
@@ -103,7 +103,7 @@ export async function run(h, size) {
     await h.closeList(t);
     await p.getByText(/^Roll call by Vlad/).waitFor();
     await h.findPlayer(t, "Sam Ortiz Jr");
-    await button(sam, "Late").click();
+    await h.markAs(sam, "Late");
     await warning.getByText(/Game 1 of 3/i).waitFor();
     const late = t.answered((body) => body.action === "attendance-mark");
     await button(warning, "Mark late").click();
@@ -156,7 +156,7 @@ export async function run(h, size) {
     await button(p, "Find player").click();
     await button(p, /Kim Lee/).click();
     const chosen = h.layer(t, "Kim Lee");
-    await button(chosen, "Here").click();
+    await h.markAs(chosen, "Here");
     await p.getByText("Lee here", { exact: true }).waitFor();
     await filters(h, t, "All 1", "Here 1");
     await h.closeList(t);
@@ -193,8 +193,13 @@ export async function run(h, size) {
     if (tab === "after") await button(p, /^Who played\?/).click();
     const kim = await h.findPlayer(t, "Kim Lee");
     const result = t.answered((body) => body.action === "attendance-mark");
-    await button(kim, "Here").click();
-    await p.getByText("Sending 1 mark").waitFor();
+    await h.markAs(kim, "Here");
+    // What goes out says so on its own number, never in a line of its own.
+    if (tab === "roll")
+      await p
+        .locator(".rally-roll__board [data-waits]")
+        .first()
+        .waitFor({ state: "attached" });
     assert.equal(await button(p, "Undo").count(), 0);
     release();
     assert.equal((await result).status(), 400);
@@ -207,7 +212,7 @@ export async function run(h, size) {
     const refuse = t.server.action;
     t.server.action = null;
     const retry = await h.findPlayer(t, "Kim Lee");
-    await button(retry, "Here").click();
+    await h.markAs(retry, "Here");
     await p.getByText("Lee here", { exact: true }).waitFor();
     await p
       .locator(".toast", { hasText: "Eligibility changed" })
@@ -225,7 +230,7 @@ export async function run(h, size) {
 
     // A refused Undo leaves the acknowledged mark in place without offering a second Undo.
     const late = await h.findPlayer(t, "Kim Lee");
-    await button(late, "Late").click();
+    await h.markAs(late, "Late");
     await p.getByText("Lee late").waitFor();
     t.server.action = refuse;
     const refused = t.answered(

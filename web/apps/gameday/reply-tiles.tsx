@@ -61,6 +61,7 @@ export function ReplyGroups({
                   const tile = (
                     <>
                       <Plate
+                        name={guest.name}
                         number={guest.numeral}
                         size={42}
                         letter={LETTERS[player?.rank ?? ""]}

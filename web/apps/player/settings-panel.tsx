@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import {
   type ComponentProps,
@@ -24,13 +25,15 @@ let left: PanelName | undefined;
 /** The way back to Settings, for a panel that one of its rows opened. */
 export function useBackToSettings(name: PanelName) {
   const side = useSide();
+  const { history } = useRouter();
   const [step, setStep] = useState({ name, inside: false });
   if (step.name !== name) setStep({ name, inside: step.name === "settings" });
   const inside = step.name === name ? step.inside : step.name === "settings";
   if (!inside || name === "settings") return undefined;
   return () => {
     left = name;
-    side.replace("settings");
+    // Its row added a step, so the arrow and the phone's own swipe end at the same place.
+    history.back();
   };
 }
 
@@ -135,7 +138,7 @@ export function SettingsRow({
   sign = panel && PANELS[panel].sign,
   name = panel && PANELS[panel].title,
   value,
-  open = panel && <SideLink side={panel} replace />,
+  open = panel && <SideLink side={panel} />,
 }: {
   panel?: PanelName;
   sign?: ComponentProps<typeof Sign>["of"];

@@ -85,7 +85,7 @@ function Loose({
     return null;
   return (
     <span className="rally-board__who">
-      <b>{word}</b>
+      {rows.length > 0 && <b>{word}</b>}
       {rows.map((row) => (
         <Seat
           key={row.slot}
@@ -103,6 +103,7 @@ function Loose({
           slot={empty}
           personId={null}
           place={word}
+          free={word}
         />
       )}
     </span>
@@ -157,6 +158,7 @@ export function RestBench({
                 >
                   <Plate
                     number={person.number}
+                    name={person.name}
                     letter={markLetter(person.mark)}
                     state={word === "Out" ? "out" : undefined}
                   />

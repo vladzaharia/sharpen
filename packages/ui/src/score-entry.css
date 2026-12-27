@@ -123,6 +123,7 @@
     display: block;
     inline-size: var(--wide);
     margin-block-start: 4px;
+    font-variant-numeric: tabular-nums;
     transform-origin: 50% 0;
     transition: scale var(--time-enter) var(--spring-settle);
   }

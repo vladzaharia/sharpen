@@ -7,10 +7,12 @@ import { Scene } from "./scene";
 export const useFailedPaint = () => (useOnline() ? "accent" : "black");
 
 /** What the server says of a read that it refuses. When it breaks, there is only the fact. */
-const refusal = (error: unknown) =>
+export const refusal = (error: unknown) =>
   error instanceof ApiError &&
   error.status > 0 &&
   error.status < 500 &&
+  // The client's own word for no answer. Nobody refused anything.
+  error.status !== 408 &&
   !error.foreign
     ? error.message
     : "";
