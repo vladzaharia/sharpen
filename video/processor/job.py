@@ -331,7 +331,7 @@ def _candidates(
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
     hooks["cutting"] = cutting
     if deadline is not None:
-        hooks["export_in"], hooks["overtime"] = export_by - monotonic(), overtime
+        hooks["overtime"] = overtime
         if job.get("archiveFirst"):
             # The search starts it, once it has timed its blank looks.
             hooks["recording"] = record
@@ -357,6 +357,9 @@ def _candidates(
             record()
         if halves.fetch:
             _stand_by(gate, record(), deadline)
+        if deadline is not None:
+            # It counts from the start of the search, which the stand-by can put off.
+            hooks["export_in"] = export_by - monotonic()
         try:
             if "screenWindows" in job:
                 screening = Screening(
@@ -523,7 +526,7 @@ def _run(
     def read() -> Record:
         # An unexpected adapter crash between dispatch and the final meter must
         # leave the reservation held, even if the process can still answer /status.
-        usage.uncertain = True
+        usage.asking = True
         try:
             with times.span("reading"):
                 result = reviewer.review(offered, work, options, ask=ask)
@@ -684,7 +687,7 @@ def execute(
         halves.stop(JobError("incomplete"))
         # Nothing is counted or deleted while a half hour is still being bought or cut.
         if not halves.close():
-            usage.uncertain = True
+            usage.buying = True
         times.end()
         job.clear()
         for folder in ("raw", "work", "film"):

@@ -154,7 +154,7 @@ class Screening:
         # view that fails is asked once more, and then the other one decides.
         passes = self.usage.passes
         lost = passes.micros
-        self.usage.uncertain = True
+        self.usage.asking = True
         profile = self.job.get("profile", "focused")
         action_limit, wide_limit = limits(profile)
         options = {

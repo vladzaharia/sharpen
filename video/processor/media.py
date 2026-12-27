@@ -83,8 +83,14 @@ class Usage:
     handed: int = 0  # Of them, those that were brought here and cost nothing.
     openai: int = 0
     committed: bool = False
-    uncertain: bool = False
+    # Film is bought beside the questions, so each has its own doubt.
+    buying: bool = False
+    asking: bool = False
     passes: Passes = field(default_factory=Passes)
+
+    @property
+    def uncertain(self) -> bool:
+        return self.buying or self.asking
 
     def counters(self) -> Record:
         return {
@@ -103,14 +109,14 @@ class Usage:
             "charge_unconfirmed",
         )
         self.downloads = self.handed + files
-        self.uncertain = uncertain
+        self.buying = uncertain
 
     def add_models(self, job: Record, amount: int, uncertain: bool = False) -> None:
         # A failed later stage cannot erase any earlier provider receipts.
         require(integer(amount, job["openaiMicros"] - self.openai), "usage_exceeded")
         self.openai += amount
         self.committed |= bool(amount)
-        self.uncertain = uncertain
+        self.asking = uncertain
 
 
 def _local(args: list[str], timeout: int) -> bytes:
@@ -983,7 +989,7 @@ def _download(
     limit = job["downloads"]
     client, quote = _authorize(job, available, gate)
     assert gate is not None
-    usage.uncertain = True
+    usage.buying = True
     try:
         with times.span("download"):
             files = client.download(quote, raw, max_minutes=limit * 30, max_bytes=available)
@@ -1135,7 +1141,7 @@ class Halves:
             bought.put(item)
 
         def download() -> None:
-            usage.uncertain = True
+            usage.buying = True
             try:
                 try:
                     with times.span("download"):

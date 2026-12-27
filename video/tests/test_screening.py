@@ -139,6 +139,19 @@ class RoutingTests(TestCase):
             self.assertEqual(usage.openai, 51 + 91)
             self.assertIsNone(screen.receipt)
 
+    def test_film_bought_and_questions_keep_their_own_doubt(self) -> None:
+        for first, last in (("asked", "bought"), ("bought", "asked")):
+            usage = Usage()
+            told = {
+                "asked": lambda doubt, usage=usage: usage.add_models(order(), 0, doubt),
+                "bought": lambda doubt, usage=usage: usage.debited(30, 1, doubt),
+            }
+            told[first](True)
+            told[last](False)
+            self.assertTrue(usage.uncertain)
+            told[first](False)
+            self.assertFalse(usage.uncertain)
+
     def test_no_time_left_after_the_search_ends_it_before_any_paid_reading(self) -> None:
         usage = Usage()
         batch = [picture(0)]

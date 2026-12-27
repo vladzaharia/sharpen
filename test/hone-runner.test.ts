@@ -6727,6 +6727,7 @@ describe("Hone+ interrupted submissions", () => {
     "lost response",
     "rejected",
     "unknown debit",
+    "unknown debit with a higher bill",
     "over OpenAI ceiling",
     "unexpected second provider debit",
     "missing combined debit",
@@ -6739,6 +6740,8 @@ describe("Hone+ interrupted submissions", () => {
       if (reason === "rejected") h.host.postStatus = 503;
       // Neither asked anything yet.
       const early = reason === "lost response" || reason === "rejected";
+      // The film program counted a question's hold, and its lower price came here later.
+      const higher = reason === "unknown debit with a higher bill";
       h.host.paid = 700;
       h.host.held = 300;
       await launch(h);
@@ -6751,13 +6754,13 @@ describe("Hone+ interrupted submissions", () => {
         if (reason === "stopped") h.container.running = false;
         if (reason === "empty") h.host.status = { state: "empty" };
         if (reason === "deadline") vi.setSystemTime((now + 7 * 3600) * 1000);
-        if (reason === "unknown debit")
+        if (reason.startsWith("unknown debit"))
           h.host.status = {
             state: "failed",
             uncertain: true,
             error: "no_recording",
             downloads: 1,
-            openaiMicros: 0,
+            openaiMicros: higher ? 1500 : 0,
           };
         if (reason === "over OpenAI ceiling")
           h.host.status = {
@@ -6777,7 +6780,7 @@ describe("Hone+ interrupted submissions", () => {
       }
       expect(h.container.start).toHaveBeenCalledTimes(1);
       expect(h.posts()).toHaveLength(1);
-      const openaiMicros = early ? 0 : 1000;
+      const openaiMicros = early ? 0 : higher ? 1500 : 1000;
       const { downloads } = h.quote;
       expect(h.updates.at(-1)).toMatchObject({
         action: "failed",

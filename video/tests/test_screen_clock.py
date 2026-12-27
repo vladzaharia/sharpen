@@ -14,6 +14,7 @@ import reviewer
 from app import OPENAI, SOL, TERRA, asking, through
 from processor import job
 from processor.contract import JobError
+from processor.media import Halves
 from processor.replay_delivery import OwnArchive
 from processor.screening import Screening
 from reviewer.contract import Record, ReviewError
@@ -217,6 +218,38 @@ class ScreenClockTests(TestCase):
             (root / "raw").mkdir()
             job.execute(root, {**order, "archiveFirst": True})
         return seen, ends[0]
+
+    def test_a_stand_by_leaves_the_clips_their_end(self) -> None:
+        order = {**screened("own", 40, seconds=28 * 60), "windowSeconds": 3600}
+        ends = []
+        for waited in (0, 20):
+            now = [ORIGIN]
+
+            def stand_by(*_: object, now: list[int] = now, waited: int = waited) -> bool:
+                now[0] += waited
+                return True
+
+            def scan(*_: object, export_in: float, now: list[int] = now, **__: object) -> Record:
+                ends.append(now[0] + export_in)
+                raise JobError("invalid_coverage")
+
+            with (
+                self.subTest(waited=waited),
+                TemporaryDirectory() as folder,
+                patch("processor.job.monotonic", lambda now=now: now[0]),
+                patch("processor.job.acquire", return_value=[]),
+                patch("processor.job.cameras", return_value=(set(), {0})),
+                patch.object(OwnArchive, "prepare"),
+                patch("vision.process", side_effect=scan),
+            ):
+                root = Path(folder).resolve()
+                (root / "raw").mkdir()
+                gate = Mock(stand_by=Mock(side_effect=stand_by))
+                halves = Halves(fetch=True)
+                job.execute(root, {**order, "archiveFirst": True}, gate, halves=halves)
+                gate.stand_by.assert_called_once()
+        self.assertEqual(len(ends), 2)
+        self.assertEqual(ends[0], ends[1])
 
     def test_reading_numbers_leaves_the_clips_and_the_ranking_their_time(self) -> None:
         order = screened("own", 40, seconds=28 * 60)

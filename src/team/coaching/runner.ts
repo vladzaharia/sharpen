@@ -738,8 +738,13 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         usage: run.known,
         error: "delivery",
       };
-    // Lost, but its questions were counted here: no more than this was spent.
-    const openaiMicros = run.billed?.settled ?? askedMost(this.ctx.storage);
+    // Lost, but its questions were counted here: no more than this was spent. A bill
+    // metered before a price came can be higher, and the budget takes nothing below it.
+    const most = run.billed?.settled ?? askedMost(this.ctx.storage);
+    const openaiMicros =
+      most === undefined
+        ? undefined
+        : Math.max(most, run.partial?.openaiMicros ?? 0);
     if (
       receipt.action === "failed" &&
       receipt.uncertain &&
