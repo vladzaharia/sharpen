@@ -33,7 +33,7 @@
     inline-size: 60px;
     padding: 0;
     border: 0;
-    background: var(--film-key);
+    background: var(--go, var(--film-key));
     color: inherit;
     cursor: pointer;
     outline-offset: -7px;
@@ -46,14 +46,14 @@
   }
   @media (hover: hover) {
     .hone-ruler__go:hover {
-      background: color-mix(in oklab, var(--film-key), var(--film-ink) 22%);
+      --go: color-mix(in oklab, var(--film-key), var(--film-ink) 22%);
     }
     .hone-ruler__slider:hover .ui-ruler__track > svg {
       stroke: var(--film-ink);
     }
   }
   .hone-ruler__go:active {
-    background: color-mix(in oklab, var(--film-key), var(--film-ink) 38%);
+    --go: color-mix(in oklab, var(--film-key), var(--film-ink) 38%);
   }
   /* The strip is this one's, `Ruler` lies in it. */
   .hone-ruler__slider {

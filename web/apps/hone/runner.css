@@ -174,12 +174,12 @@
     inline-size: 48px;
     block-size: 48px;
     border-radius: 50%;
-    background: #05080a;
-    color: #fff;
+    background: var(--black);
+    color: var(--white);
     cursor: pointer;
   }
   .hone-runner__play:focus-visible {
-    outline: 3px solid #05080a;
+    outline: 3px solid var(--black);
     outline-offset: 3px;
   }
   .hone-runner__play:active {
@@ -189,7 +189,7 @@
   .hone-runner__steps > .layer-body {
     padding-block-start: 0;
   }
-  .hone-runner__steps [data-paint]:has(> .hone-drill-page__film) {
+  .hone-runner__film {
     --pad: var(--layer-start);
     --pad-r: var(--layer-end);
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
@@ -197,7 +197,7 @@
     background: var(--paint);
     color: var(--paint-ink);
   }
-  .hone-library__foot.hone-runner-done__foot {
+  .hone-runner__foot.hone-library__foot {
     position: static;
   }
 

@@ -115,7 +115,7 @@ export function RunnerDone({
         </div>
         {entry && <HowFields how={how} />}
         {noting && <PlanNoteField of={note} />}
-        <div className="hone-library__foot hone-runner-done__foot">
+        <div className="hone-library__foot hone-runner__foot">
           <HowFailed how={how} />
           <Button
             size="big"

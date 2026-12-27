@@ -170,7 +170,7 @@ function Steps({
       className="hone-runner__steps"
       onClose={onClose}
     >
-      <div {...paintProps(paint)}>
+      <div {...paintProps(paint)} className="hone-runner__film">
         <DrillFilm film={film} name={x.title} bleed />
       </div>
       <DrillNotes i={i} x={x} />
