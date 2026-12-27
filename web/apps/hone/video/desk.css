@@ -21,6 +21,10 @@
       --on: var(--hone);
       --on-ink: var(--hone-ink);
     }
+    /* What is read on the black keeps its light inks in a light theme. */
+    .hv-night {
+      display: contents;
+    }
     .hv-fixtures .ui-strip__name > svg {
       inline-size: 1.25em;
       block-size: 1.25em;

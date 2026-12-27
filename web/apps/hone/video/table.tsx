@@ -105,7 +105,7 @@ export function Reel({
   games: { key: string; name: string; seconds: number }[];
 }) {
   return (
-    <div className="lt lt--reel" aria-hidden>
+    <div className="lt lt--reel" data-night="" aria-hidden>
       <div className="lt__in">
         {games.length ? (
           <ul className="lt__reel">
@@ -191,6 +191,7 @@ export function Table({
   return (
     <div
       className="lt"
+      data-night=""
       data-form={form}
       data-near={view ? true : undefined}
       data-running={running || undefined}

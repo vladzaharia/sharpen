@@ -137,7 +137,11 @@ function Workspace({
           id: "history",
           paint: "black",
           shut: { sign: <HistoryIcon />, name: "Analysis history", fact },
-          children: rest,
+          children: (
+            <div className="hv-night" data-night="">
+              {rest}
+            </div>
+          ),
         }
       : undefined;
   return (
