@@ -45,6 +45,13 @@ export default async function feedback({ browser, origin }) {
     const choose = async (title) => {
       const press = strip(title);
       await press.waitFor();
+      // The notice finds its new place in the frame after a scroll: a press on
+      // its way to the line would land on the notice.
+      await press.evaluate(async (line) => {
+        line.scrollIntoView({ block: "center" });
+        for (let frame = 0; frame < 3; frame++)
+          await new Promise(requestAnimationFrame);
+      });
       if ((await press.getAttribute("aria-expanded")) !== "true")
         await press.tap();
       return page
@@ -72,15 +79,16 @@ export default async function feedback({ browser, origin }) {
     await settled();
 
     await open("");
-    const ice = page.getByRole("region", { name: /^vs Ice Hogs/ });
+    const ice = page.getByRole("region", { name: /vs Ice Hogs/ });
     const button = (where, name) =>
       where.getByRole("button", { name, exact: true });
     const dialog = page.getByRole("dialog");
     await button(ice, "Running late").tap();
-    const delay = page.getByText("10", { exact: true });
+    const delay = page.getByText("10 min", { exact: true });
     await reject(delay);
+    // A press closes the minutes, also when it is refused.
+    await button(ice, "Running late").tap();
     await delay.tap();
-    await button(page.getByRole("main"), "Done").tap();
     await button(ice, /10 min/).waitFor();
     await settled();
 

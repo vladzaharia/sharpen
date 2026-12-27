@@ -420,7 +420,7 @@ export function CreditsPage({ guild }: { guild: string }) {
                             num: true,
                             extra: true,
                           },
-                          { key: "grant", label: "" },
+                          { key: "grant", label: "", num: true },
                         ]}
                         rows={report.players.map((player) => ({
                           id: player.userId,

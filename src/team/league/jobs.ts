@@ -1635,8 +1635,6 @@ export function checkedToday(
   );
 }
 
-export type UploadKind = "schedule" | "roster" | "sheet";
-
 /**
  * Applies an uploaded schedule (the KHL export or the schedule template) or
  * roster template to a linked team, through the same parser and apply

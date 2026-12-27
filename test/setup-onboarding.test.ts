@@ -16,7 +16,6 @@ import {
   INIT_STEPS,
   MODULE_IDS,
   ONBOARDING,
-  stepsOf,
 } from "../src/core/module-registry";
 import { SECTIONS } from "../src/core/sections";
 import type { Actor } from "../src/settings";
@@ -223,12 +222,11 @@ describe("onboarding steps", () => {
           ).length,
           `${entry.module}.${entry.id}.${id}`,
         ).toBe(1);
-    expect(stepsOf("team").map((entry) => entry.id)).toEqual([
-      "roles",
-      "teams",
-      "channels",
-      "league",
-    ]);
+    expect(
+      ONBOARDING.filter(({ module }) => module === "team").map(
+        (entry) => entry.id,
+      ),
+    ).toEqual(["roles", "teams", "channels", "league"]);
   });
 
   it("offers every step of a fresh server, all modules on", async () => {
@@ -647,7 +645,9 @@ describe("a module turned on later", () => {
     const later = await view();
     expect(later.offered).toBe(false);
     expect(later.steps.map((entry) => `${entry.module}.${entry.id}`)).toEqual(
-      stepsOf("stick-puck").map((entry) => `stick-puck.${entry.id}`),
+      ONBOARDING.filter(({ module }) => module === "stick-puck").map(
+        (entry) => `stick-puck.${entry.id}`,
+      ),
     );
     expect(
       later.modules.filter((entry) => entry.offered).map((entry) => entry.id),

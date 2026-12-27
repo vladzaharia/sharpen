@@ -1,17 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Link,
-  useLocation,
-  useRouter,
-  useSearch,
-} from "@tanstack/react-router";
-import {
-  ChevronDown,
-  ChevronLeft,
-  Compass,
-  LogOut,
-  RefreshCw,
-} from "lucide-react";
+import { useLocation, useRouter } from "@tanstack/react-router";
+import { Compass, LogOut, RefreshCw } from "lucide-react";
 import {
   type CSSProperties,
   createContext,
@@ -20,41 +9,31 @@ import {
   type RefObject,
   Suspense,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import {
-  Frame,
-  FrameHeader,
-  ListRow,
-  Portal,
-  RowList,
-} from "../../packages/ui/src";
+import { ListRow, RowList } from "../../packages/ui/src";
 import { TOUR_COPY } from "../../src/copy";
 import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeam, type TeamColor } from "../../src/core/theme";
 import { DeleteAccount } from "../account-actions";
-import { Crest, clubCrest } from "../brand";
 import { appsQuery, embedded } from "../client";
 import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
 import { accessRefused } from "../query-client";
 import type { playerPaths } from "../routes";
-import { AccountTheme } from "../shell/account/context";
 import { ThemeButton } from "../shell/account/theme-button";
 import { ServerChoice, ServerLabel } from "../shell/apps";
 import { useLayer } from "../shell/layers";
 import { announceHoliday, type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
-import { Button, Empty, Failure, Pending, Sheet } from "../ui";
+import { Button, Empty, Failure, Pending } from "../ui";
 import {
   MembershipActions,
-  scopedSearch,
   useMembershipRefresh,
   useSignOut,
   useWorkspace,
@@ -65,12 +44,10 @@ import {
   AppLinks,
   ClubProfileLink,
   MyAppsLink,
-  plainClick,
   useAppDirectory,
 } from "./directory";
 import { FirstFrame } from "./first-frame";
-import { IconUnlock } from "./icon-unlock";
-import { OpenInApp, SharePage } from "./page-actions";
+import { OpenInApp } from "./page-actions";
 
 const Guides = lazy(() => import("../tour/picker"));
 
@@ -119,21 +96,6 @@ export { AppNav } from "../../packages/ui/src";
 
 const appName = (app: Interface) =>
   app === "launcher" ? "Sharpen" : APP_NAMES[app];
-
-export function AppMark({ app }: { app: Interface }) {
-  return (
-    <>
-      <ProductIcon
-        className="app-header-mark"
-        app={app}
-        width="28"
-        height="28"
-        alt=""
-      />
-      <strong>{appName(app)}</strong>
-    </>
-  );
-}
 
 /** The app's own picture, before anything of anybody may be shown. */
 export function AppStart({
@@ -379,68 +341,6 @@ export function useAppChooser(
 export const staysInApp = (app: AppId) =>
   (app === "player" || app === "gameday") && appWindow();
 
-function AppSwitcher({
-  app,
-  theme,
-  granted,
-}: {
-  app: AppId;
-  theme: ProductTheme;
-  granted: boolean;
-}) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const { button, open, show, dialog } = useAppChooser(app, theme);
-  const anchor = button as RefObject<HTMLAnchorElement | null>;
-  if (staysInApp(app))
-    return (
-      <div className="app-switcher">
-        <Link
-          ref={anchor}
-          className="app-wordmark"
-          aria-label={appName(app)}
-          to={app === "player" ? "/apps/player" : "/apps/gameday"}
-          search={scopedSearch(
-            search,
-            guild,
-            app === "gameday" ? { team: search.team } : {},
-          )}
-        >
-          <AppMark app={app} />
-        </Link>
-        {!embedded && granted && <SharePage />}
-        {!embedded && granted && theme.canChangeIcon && (
-          <IconUnlock key={app} anchor={anchor} theme={theme} enabled={!open} />
-        )}
-      </div>
-    );
-  return (
-    <div className="app-switcher">
-      <Link
-        ref={anchor}
-        className="app-wordmark"
-        aria-label={`${appName(app)}, ${SWITCH_APPS}`}
-        title={SWITCH_APPS}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        to="/apps"
-        search={scopedSearch(search, guild, { from: "app" })}
-        preload={false}
-        onClick={(event) => {
-          if (!plainClick(event)) return;
-          event.preventDefault();
-          show();
-        }}
-      >
-        <AppMark app={app} />
-        <ChevronDown size={15} aria-hidden />
-      </Link>
-      {!embedded && appWindow() && <SharePage />}
-      {dialog}
-    </div>
-  );
-}
-
 // Keep the theme preview owned by the header that resolved the active team.
 export const SettingsTarget = createContext<{
   slot: HTMLFieldSetElement | null;
@@ -506,19 +406,6 @@ export function GeneralTools({
   );
 }
 
-export function SettingsTools({ children }: { children?: ReactNode }) {
-  const target = useContext(SettingsTarget);
-  return (
-    <fieldset
-      className="settings-tools"
-      aria-label="General"
-      ref={target?.attach}
-    >
-      {children}
-    </fieldset>
-  );
-}
-
 /** Leaving the account. Blocked people and Report abuse stand in Settings. */
 export function AccountSettings() {
   if (embedded) return null;
@@ -569,7 +456,9 @@ export function useAppTheme({
         )
       : (themeTeams ?? teams);
   // Until the grants and the teams are read nobody knows whose page this is.
-  const waiting = grants.isPending || (!staff && !themeTeams);
+  // A frame that names no team and has none to choose from has its answer: the app's own light.
+  const none = themeTeamId === null && themeTeams?.length === 0;
+  const waiting = !none && (grants.isPending || (!staff && !themeTeams));
   const theme = useProductTheme(
     app,
     (grant && activeTeam(eligible, themeTeamId)) ??
@@ -590,150 +479,4 @@ export function useAppTheme({
     };
   }, [theme.choice, theme.team]);
   return { theme, granted: !!grant, teams };
-}
-
-export function AppHeader({
-  app,
-  title: fallback,
-  team: selected,
-  themeTeams,
-  themeTeamId,
-  back,
-  children,
-  utility,
-  nav,
-  context,
-  identity,
-}: {
-  app: AppId;
-  title?: string;
-  team?: HeaderTeam;
-  themeTeams?: readonly TeamColor[];
-  themeTeamId?: string | null;
-  back?: GameBack;
-  children?: ReactNode;
-  utility?: boolean;
-  nav?: ReactNode;
-  context?: ReactNode;
-  identity?: ReactNode;
-}) {
-  const target = useContext(SettingsTarget);
-  const chooser = useLocation({ select: ({ state }) => state.appChooser });
-  const { theme, granted, teams } = useAppTheme({
-    app,
-    themeTeams,
-    themeTeamId,
-    grants: !selected && context === undefined,
-  });
-  const team = selected ?? (teams?.length === 1 ? teams[0] : undefined);
-  const title = team?.name ?? (teams && teams.length > 1 ? "Home" : fallback);
-  const Heading = utility ? "span" : "h1";
-  return (
-    <FrameHeader className={utility ? "utility" : undefined} data-tour-clear>
-      {back && (
-        <Link
-          className="button button--quiet icon-button"
-          aria-label={back.label ? `Back to ${back.label}` : "Back"}
-          title={back.label ? `Back to ${back.label}` : "Back"}
-          to={back.to}
-          params={back.params}
-          search={back.search}
-          replace={back.replace}
-        >
-          <ChevronLeft size={20} aria-hidden />
-        </Link>
-      )}
-      <AppSwitcher app={app} theme={theme} granted={granted} />
-      {target?.slot && !chooser && (
-        <Portal container={target.slot}>
-          <GeneralTools app={app} theme={theme} />
-        </Portal>
-      )}
-      {nav}
-      {context !== undefined ? (
-        context && <div className="app-context">{context}</div>
-      ) : (
-        <>
-          {team && <Crest team={clubCrest(team)} size={22} decorative />}
-          {title && (
-            <Heading
-              className={
-                title === APP_NAMES[app] ? "sr-only" : "app-header-title"
-              }
-            >
-              {title}
-            </Heading>
-          )}
-        </>
-      )}
-      {children}
-      {identity && (
-        <AccountTheme.Provider value={theme}>
-          <div className="app-identity">{identity}</div>
-        </AccountTheme.Provider>
-      )}
-    </FrameHeader>
-  );
-}
-
-export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
-  return (
-    <div className="app-sheet-title">
-      <ProductIcon app={app} width="28" height="28" alt={APP_NAMES[app]} />
-      <strong>{title}</strong>
-    </div>
-  );
-}
-
-/** The app frame. The dock is for screens with a dedicated action in place of navigation. */
-export function AppShell({
-  app,
-  title,
-  label,
-  header,
-  dock,
-  options,
-  children,
-}: {
-  app: Interface;
-  title: string;
-  label: string;
-  header?: ReactNode;
-  dock?: ReactNode;
-  options?: { title: string; onClose: () => void; children: ReactNode };
-  children?: ReactNode;
-}) {
-  const { guild } = useWorkspace();
-  const [slot, attach] = useState<HTMLFieldSetElement | null>(null);
-  return (
-    <SettingsTarget.Provider value={{ slot, attach }}>
-      <Frame
-        id="main"
-        data-app={app}
-        label={label}
-        skipTo={app === "launcher" ? null : "app-content"}
-        header={
-          header ??
-          (app !== "launcher" && <AppHeader app={app} title={title} />)
-        }
-        dock={dock}
-      >
-        {children}
-        {options && (
-          <Sheet
-            title={options.title}
-            onClose={options.onClose}
-            titleContent={
-              app !== "launcher" && (
-                <AppSheetTitle app={app} title={options.title} />
-              )
-            }
-          >
-            {options.children}
-            <MyAppsLink guild={guild} />
-          </Sheet>
-        )}
-      </Frame>
-    </SettingsTarget.Provider>
-  );
 }

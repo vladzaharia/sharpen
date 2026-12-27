@@ -11,7 +11,6 @@ import {
   managerLands,
   type NavItem,
   officeNavigation,
-  resolveTeamScope,
   teamScoped,
 } from "../web/navigation";
 
@@ -235,23 +234,6 @@ describe("Front Office destinations", () => {
     }
   });
 });
-describe("team scope", () => {
-  const teams = [{ id: "a" }, { id: "b" }];
-
-  it("is all teams without a team parameter", () => {
-    expect(resolveTeamScope(undefined, teams)).toBe("all");
-  });
-
-  it("is the team the parameter names", () => {
-    expect(resolveTeamScope("b", teams)).toBe("b");
-  });
-
-  it("is all teams for a team the server does not have, or before teams load", () => {
-    expect(resolveTeamScope("z", teams)).toBe("all");
-    expect(resolveTeamScope("a", undefined)).toBe("all");
-  });
-});
-
 describe("current destination", () => {
   it("marks a page and every page under it", () => {
     expect(isCurrent("/games", "/games")).toBe(true);

@@ -17,6 +17,12 @@ struct OpenCalendar: AppIntent {
 }
 
 struct HockeyShortcuts: AppShortcutsProvider {
+    #if STRIDE
+        static let shortcutTileColor = ShortcutTileColor.lightBlue
+    #else
+        static let shortcutTileColor = ShortcutTileColor.red
+    #endif
+
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: OpenCalendar(),
@@ -55,7 +61,7 @@ struct HockeyShortcuts: AppShortcutsProvider {
         #else
             AppShortcut(
                 intent: GoalieCount(), phrases: ["How many goalies do we have in \(.applicationName)"],
-                shortTitle: "Goalie count", systemImageName: "number"
+                shortTitle: "Goalie count", systemImageName: "figure.hockey"
             )
         #endif
     }

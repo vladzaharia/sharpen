@@ -39,14 +39,6 @@ export function logoEmoji(id: unknown, name: unknown) {
   return { id, name: String(name) };
 }
 
-/** A pasted custom emoji (`<:name:id>`) as the stored fields; empty means no emoji. */
-export function parseLogoEmoji(raw: string) {
-  if (!raw) return null;
-  const found = /^<a?:(\w{2,32}):(\d{17,20})>$/.exec(raw);
-  if (!found) throw new InputError(LOGO_EMOJI_REFUSAL);
-  return logoEmoji(found[2], found[1]);
-}
-
 export type LogoSource = "upload" | "league";
 export type LogoMime = "image/png" | "image/jpeg" | "image/gif";
 export type Emoji = { id: string; name: string; animated?: boolean };
@@ -149,16 +141,6 @@ export function parseDataUrl(image: unknown): {
 
 export async function imageHash(bytes: Uint8Array<ArrayBuffer>) {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
-}
-
-/** The image of the selected source: the effective logo. */
-export function effectiveLogo(state: LogoState) {
-  return {
-    source: state.source,
-    hash: state.source === "upload" ? state.upload : state.league,
-    emojiId: state.emojiId,
-    emojiName: state.emojiName,
-  };
 }
 
 /**

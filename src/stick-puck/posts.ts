@@ -46,8 +46,6 @@ export const arenaPostId = (
   monday: string,
   rinkId: string,
 ) => `${ID_PREFIX[kind]}:${monday}:${rinkId}`;
-export const spPostId = (monday: string, rinkId: string) =>
-  arenaPostId("stick-puck", monday, rinkId);
 // An older week could continue in a second message, `${id}:2`; it is taken down.
 const POST_ID = /^(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d+))?$/;
 const LATE_MS = 15 * 60_000;

@@ -57,6 +57,7 @@ export function After() {
   const steps = team && !!played && goalSteps(played).length > 0;
   // Without the goals, what can be done with the score stands on my own field.
   const apart = mine && !steps && !!scoreOf(game);
+  const settled = !!scoreOf(game) || game.result?.forfeit;
   return (
     <div className="stride-game-after" style={ON_ICE}>
       <Styles href={styles} />
@@ -73,12 +74,9 @@ export function After() {
       <section className="stride-game-after__more" aria-label="The rink">
         <PlaceFacts who={false} />
         <Foot>
-          {scoreOf(game) || game.result?.forfeit ? (
-            <ToResults />
-          ) : (
-            <ToCalendar main />
-          )}
+          {!settled && <ToCalendar main />}
           <Actions>
+            {settled && <ToResults />}
             <DetailsAction />
           </Actions>
         </Foot>
@@ -111,15 +109,14 @@ function Score({ apart }: { apart: boolean }) {
   const board = useRef<HTMLDivElement>(null);
   const [cheered, setCheered] = useRemembered("game.cheered", NONE);
   const { decidedIn, unofficial } = game.result ?? {};
+  const line = team && myLineWords(game.myLine);
   const steps = team && played ? goalSteps(played) : [];
   const whole = !!score && isWhole(steps, score, !!beyond(decidedIn));
   const first = team && !!score && !cheered.includes(game.id);
   const cheer = () => {
     if (!score || score.home <= score.away || !board.current) return;
-    celly(board.current, {
-      kind: "win",
-      colors: game.teamColor ? [game.teamColor] : undefined,
-    });
+    // Not in the team's color: the pieces fly over the team's own field.
+    celly(board.current, { kind: "win" });
   };
   const replay = useReplay({
     steps: whole ? steps : [],
@@ -169,6 +166,7 @@ function Score({ apart }: { apart: boolean }) {
           home={side(ownTeam(game))}
           away={side(opponentTeam(game))}
         />
+        {line && <p className="stride-game-after__line">{line}</p>}
       </div>
       {!apart && (
         <Flow steps={steps} whole={whole} replay={replay}>
@@ -205,6 +203,7 @@ function Doing() {
   const detail = usePageDetail("detail");
   return (
     <>
+      {team && <StoryButton />}
       <Actions>
         <Action
           sign={<Share2 aria-hidden />}
@@ -213,7 +212,6 @@ function Doing() {
           Share
         </Action>
       </Actions>
-      {team && <StoryButton />}
     </>
   );
 }
