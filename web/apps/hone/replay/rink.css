@@ -623,7 +623,8 @@
       justify-items: center;
       padding: 8px 0 2px;
       gap: 7px;
-      font-size: min(1.125rem, 20px);
+      /* "Middle" has the narrowest place, between the two lines. */
+      font-size: min(1.125rem, 20px, var(--w) * 0.075);
       white-space: nowrap;
     }
     .hone-rink__stage .hone-rink__zones button + button::before {
