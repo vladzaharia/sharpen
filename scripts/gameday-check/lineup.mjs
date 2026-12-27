@@ -300,10 +300,7 @@ export async function run(h, size) {
     await shot(t, "after");
     await t.page.getByRole("button", { name: "Mark, Kim Lee" }).click();
     const here = await t.written(
-      () =>
-        layer(t, "Kim Lee")
-          .getByRole("button", { name: "Here", exact: true })
-          .click(),
+      () => h.markAs(layer(t, "Kim Lee"), "Here"),
       (p) => p.action === "attendance-mark",
     );
     assert.equal(here.status, "here");

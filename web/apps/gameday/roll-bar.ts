@@ -46,7 +46,7 @@ export const shortBy = (
 /** A press this soon after somebody else's change was aimed at what stood before it. */
 export const MOMENT_MS = 4000;
 /** Told of it, he may mean the next press: only a double tap is still the same one. */
-const TOLD_MS = 800;
+export const TOLD_MS = 800;
 
 export type Changes = Map<string, { version: number; at: number }>;
 
