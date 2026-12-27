@@ -28,12 +28,12 @@ function Line({
   sign,
   failed,
   children,
-  answers,
+  answers = [],
 }: {
   sign: ReactNode;
   failed?: boolean;
   children: ReactNode;
-  answers: { label: string; onClick: () => void }[];
+  answers?: { label: string; onClick: () => void }[];
 }) {
   return (
     <div
@@ -300,11 +300,8 @@ export function Composer({
           </Line>
         ) : (
           failure && (
-            <Line
-              failed
-              sign={<TriangleAlert aria-hidden />}
-              answers={[{ label: "Try again", onClick: () => void submit() }]}
-            >
+            // What is refused goes again with the button, once the words are changed.
+            <Line failed sign={<TriangleAlert aria-hidden />}>
               {adding ? "Not sent" : "Not saved"}
               <small>{failure.message}</small>
             </Line>
