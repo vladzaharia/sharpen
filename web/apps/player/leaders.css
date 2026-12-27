@@ -179,9 +179,14 @@
       padding-block-end: 10px;
     }
   }
+  /* Whole, so that its dark words never run past it. */
   .stride-leaders__skaters tr[data-mine] > th::before {
+    inline-size: 100%;
     background: var(--accent);
-    opacity: 0.38;
+    opacity: 1;
+  }
+  .stride-leaders__skaters tr[data-mine] > :is(th, td) {
+    color: var(--on-accent);
   }
   .stride-leaders__skaters tr[data-first] > th::before {
     background: var(--snow);
