@@ -21,7 +21,8 @@ const G = player(SUB_GOALIES, "Gaffney").number;
 // a puck goes straight.
 const PLAYS = {
   faceoff: {
-    long: 6200,
+    long: 7600,
+    goal: 6250,
     view: [22, 178],
     us: {
       [C]: [
@@ -29,35 +30,40 @@ const PLAYS = {
         [1000, 97, 42.5],
         [1700, 92, 40],
         [3400, 122, 37],
-        [6200, 160, 40],
+        [6200, 156, 40],
+        [7600, 160, 43],
       ],
       [LW]: [
         [0, 96, 20],
         [1300, 96, 20],
         [3400, 121, 17],
-        [6200, 169, 21],
+        [6200, 166, 18],
+        [7600, 170, 15],
       ],
       [RW]: [
         [0, 96, 65],
         [1300, 96, 65],
         [3300, 122, 66],
         [4400, 145, 65],
-        [6200, 157, 63],
+        [5900, 160, 61],
+        [7600, 158, 62],
       ],
       [LD]: [
         [0, 78, 33],
         [1500, 77, 38],
         [2300, 80, 46],
         [6200, 118, 32],
+        [7600, 121, 32],
       ],
       [RD]: [
         [0, 78, 54],
         [2300, 82, 58],
-        [6200, 122, 58],
+        [6200, 122, 60],
+        [7600, 124, 60],
       ],
       [G]: [
         [0, 24, 42.5],
-        [6200, 33, 42.5],
+        [7600, 33, 42.5],
       ],
     },
     them: {
@@ -65,34 +71,41 @@ const PLAYS = {
         [0, 103, 42.5],
         [1000, 103, 42.5],
         [3000, 108, 46],
-        [6200, 145, 47],
+        [6200, 142, 47],
+        [7600, 144, 47],
       ],
       [them("Haas")]: [
         [0, 104, 20],
         [1500, 104, 20],
-        [6200, 148, 26],
+        [6200, 147, 26],
+        [7600, 150, 26],
       ],
       [them("Hunter")]: [
         [0, 104, 65],
         [1700, 102, 64],
         [3200, 112, 58],
-        [6200, 139, 60],
+        [6200, 138, 64],
+        [7600, 140, 65],
       ],
       [them("Boiziau")]: [
         [0, 128, 31],
         [2600, 134, 34],
-        [6200, 173, 33],
+        [6200, 174, 33],
+        [7600, 178, 31],
       ],
       [them("Dykstra")]: [
         [0, 128, 55],
         [2600, 138, 58],
-        [6200, 173, 57],
+        [5800, 171, 66],
+        [7600, 175, 68],
       ],
       [them("Hayes")]: [
         [0, 186, 42.5],
         [2850, 185.5, 43],
         [4400, 184.5, 46],
-        [6200, 185, 45.5],
+        [5900, 184, 47],
+        [6300, 182, 51],
+        [7600, 180, 51],
       ],
     },
     puck: [
@@ -103,7 +116,9 @@ const PLAYS = {
       [2350, 84, 48, 1],
       [3300, 124, 68.5, 1],
       [4400, 149, 67.5, 1],
-      [6200, 161, 65, 1],
+      [5900, 165, 62, 1],
+      [6250, 191, 41, 1],
+      [7600, 191, 41, 1],
     ],
   },
 };
@@ -148,8 +163,9 @@ export function rink(box, name) {
     const [right, down] = away(play.puck, x, y);
     puck.style.translate = `${right}px ${down}px`;
     puck.style.opacity = on;
+    box.toggleAttribute("data-goal", t >= play.goal);
     // Wide, the whole sheet is there. On a phone the camera follows the puck.
-    const free = Math.max(0, width - box.clientWidth);
+    const free = Math.max(0, width + 2 * sheet.offsetLeft - box.clientWidth);
     const [low, high] = play.view;
     const want =
       (Math.min(high, Math.max(low, x + 6)) / 200) * width -
@@ -157,5 +173,5 @@ export function rink(box, name) {
     sheet.style.translate = `${-Math.min(free, Math.max(0, want))}px 0`;
   };
   new ResizeObserver(() => draw(shown)).observe(box);
-  return { draw, long: play.long };
+  return { draw, long: play.long, goal: play.goal };
 }
