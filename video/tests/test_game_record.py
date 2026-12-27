@@ -215,7 +215,7 @@ class JobRecordTests(Offline):
         passed, real = self.clock(), game_record.build
 
         def late(*args: Any, **kwargs: Any) -> Any:
-            passed[0] += 121
+            passed[0] += 196
             return real(*args, **kwargs)
 
         with patch("processor.game_record.build", late), self.service() as api:
@@ -397,9 +397,9 @@ class JobRecordTests(Offline):
             ):
                 self.reviewed(api, archiveFirst=True, **order)
         self.assertEqual(
-            # Beside one pair of 195 s, only the longer record needs more.
+            # Beside one pair of 195 s, only the longer record needs more than a clip's time.
             [round(until - now) for until in left],
-            [10_000 - 150, 10_000 - 150 - (480 - 195)],
+            [10_000 - 150 - 9, 10_000 - 150 - (480 - 195)],
         )
 
     def test_a_replay_without_a_lens_gets_none(self) -> None:
@@ -429,6 +429,15 @@ class JobRecordTests(Offline):
             made.reset_mock()
             job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 100)
             made.assert_not_called()
+
+    def test_a_record_beside_the_review_gets_at_least_the_time_of_a_pair(self) -> None:
+        index = {"version": 1, "seconds": 1, "parts": [], "lens": {}}
+        job = {**OWN, "endsAt": 45 * 60, "windowSeconds": 45 * 60}
+        with patch("processor.game_record.record", return_value={}) as made:
+            for more, seconds in (({}, 135), ({"archiveFirst": True}, 195)):
+                archive = OwnArchive(Path("unused"))
+                job_module._record({**job, **more}, archive, index, [], [], {0}, None)
+                self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), seconds, delta=5)
 
     def test_a_longer_game_gets_more_time_unless_its_window_is_short(self) -> None:
         for minutes, window, seconds in (
@@ -736,6 +745,15 @@ class LongGameTests(Offline):
                     # Rows of numbers, even none, would have the digits cleared.
                     self.assertEqual((made, log), ({}, "record_no_time\n"))
                     self.assertFalse((Path(directory) / "record").exists())
+
+    def test_a_record_too_late_for_its_shifts_is_not_begun(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(record_build, "solve", side_effect=AssertionError) as solved,
+        ):
+            made = self.made_slowly(Path(directory), "read_maps", 475.5)
+            self.assertEqual(made, ({}, "record_no_time\n"))
+            solved.assert_not_called()
 
     def test_shifts_that_stand_when_the_time_is_over_are_written_and_served(self) -> None:
         every = {"places", "movement", "paths", "shifts", "clock", "tally"}

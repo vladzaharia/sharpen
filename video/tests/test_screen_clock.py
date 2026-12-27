@@ -223,8 +223,8 @@ class ScreenClockTests(TestCase):
         with patch("processor.job.numbers.finish_by") as until:
             self.searched_beside(order, "awaited")
         # Off the window: delivery, a pair with the record beside it, the room the last wave
-        # needs, 12 clips of 9 s and the 18 waves of 28 minutes.
-        after = 150 + 195 + 330 + 12 * 9 + 18 * 40
+        # needs, 12 clips of 9 s and one more after it, and the 18 waves of 28 minutes.
+        after = 150 + 195 + 330 + 13 * 9 + 18 * 40
         until.assert_any_call(ORIGIN + 10800 - after)
 
     def test_the_clips_can_use_the_room_of_the_last_wave(self) -> None:
@@ -237,8 +237,8 @@ class ScreenClockTests(TestCase):
             (root / "raw").mkdir()
             job.execute(root, {**screened("own", 40, seconds=28 * 60), "archiveFirst": True})
         export_by, overtime = run.call_args.args[-4:-2]
-        # A pair and ten seconds follow the clips, and the record beside them.
-        self.assertEqual(export_by + overtime, ORIGIN + 10800 - 150 - 205)
+        # A pair, the time of a clip and ten seconds follow, and the record beside them.
+        self.assertEqual(export_by + overtime, ORIGIN + 10800 - 150 - 205 - 9)
         self.assertEqual(overtime, 320)
 
     def test_the_puck_has_its_room_only_beside_a_whole_search(self) -> None:
@@ -259,7 +259,7 @@ class ScreenClockTests(TestCase):
 
         _, without = room(False, 10800)
         # With the puck the record needs more than the pair it is made beside.
-        more = 120 + PUCK_SECONDS - 195
+        more = 120 + PUCK_SECONDS - 195 - 9
         self.assertEqual(room(True, 10800), (PUCK_SECONDS, without - more))
         # A window too short for the whole search and the puck.
         self.assertEqual(room(True, 2400), room(False, 2400))
@@ -287,8 +287,9 @@ class ScreenClockTests(TestCase):
         order = {**screened("own", 40, seconds=304), "windowSeconds": 600}
         seen, end = self.searched_beside(order, "ranked")
         self.assertEqual(seen, ["timed", "started", True, True])
-        # The record has its 120 s beside the review: only delivery comes off the window.
-        self.assertEqual(end, ORIGIN + 600 - 150)
+        # The record has its 120 s beside the review. Delivery comes off the window, and one
+        # clip: a wave that ends a pair before this end still leaves both their time.
+        self.assertEqual(end, ORIGIN + 600 - 150 - 9)
 
     def test_ninety_minute_scan_and_strong_pairs_share_one_deadline(self) -> None:
         times = tuple(i * 1_000_000 + 500_000 for i in range(5400))

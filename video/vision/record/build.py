@@ -207,7 +207,7 @@ def build(
         (at, None if any(a <= at < b for a, b in blind) else spots)
         for at, spots in read_maps(index, folder)
     ]
-    check(0)
+    check(seconds * _SHIFTS)  # Without time for the shifts, none of it is worth beginning.
     moments = solve(looks, rink, seconds, blind)
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)

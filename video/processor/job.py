@@ -94,9 +94,10 @@ def _scout_until(
 
 def _record_room(job: Record, puck: int) -> float:
     """What the record needs after the clips beyond the time kept for one review pair:
-    an archive-first job makes it beside the review, any other after it."""
+    an archive-first job makes it beside the review, any other after it. Beside it there
+    is still a clip to render between the last wave of the ranking and the pair."""
     made = game_record.seconds(job) + puck
-    return max(0, made - STRONG_SECONDS) if job.get("archiveFirst") else made
+    return max(pace.CLIP_SECONDS, made - STRONG_SECONDS) if job.get("archiveFirst") else made
 
 
 def _record(
@@ -114,7 +115,10 @@ def _record(
         return
     # Never time that delivery, or keep seconds of later work, will need.
     puck = build.PUCK_SECONDS if archive.pucks is not None else 0
-    until = monotonic() + game_record.seconds(job) + puck
+    made = game_record.seconds(job) + puck
+    if job.get("archiveFirst"):
+        made = max(made, STRONG_SECONDS)  # The review beside it takes as long.
+    until = monotonic() + made
     if deadline is not None:
         until = min(until, deadline - _DELIVERY - keep)
     if until <= monotonic():
