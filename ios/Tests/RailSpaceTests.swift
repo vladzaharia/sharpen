@@ -98,7 +98,11 @@ final class RailSpaceTests: XCTestCase {
         let owner = AppController(start: try XCTUnwrap(URL(string: "about:blank")))
         window.rootViewController = owner
         window.isHidden = false
-        defer { window.isHidden = true }
+        // A read of the cookies that is answered after the test must not act in the next one.
+        defer {
+            owner.disconnect()
+            window.isHidden = true
+        }
         window.layoutIfNeeded()
         let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
         XCTAssertGreaterThan(owner.view.safeAreaInsets.top, 0)

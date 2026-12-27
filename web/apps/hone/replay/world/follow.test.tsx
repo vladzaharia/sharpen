@@ -91,13 +91,13 @@ function played(size: { w: number; h: number }) {
 }
 
 describe("the view while the film plays", () => {
-  it("goes out to the whole rink once and comes back once", () => {
-    // Wide enough for the whole rink, too narrow to hold both ends near.
+  it("stands still on the whole rink where the stage is wide and low", () => {
     const size = { w: 600, h: 280 };
-    const near = size.h / (head.rink.width + 4);
-    const out = played(size).map((scale) => scale < near * 0.95);
-    expect(out).toContain(true);
-    expect(out.filter((one, n) => n && one !== out[n - 1]).length).toBe(2);
+    const scales = new Set(played(size));
+    expect(scales.size).toBe(1);
+    const [scale = Number.NaN] = scales;
+    expect(scale * head.rink.length).toBeLessThanOrEqual(size.w);
+    expect(scale * head.rink.width).toBeLessThanOrEqual(size.h);
   });
 
   it("never rests on a thin rink where the stage is nearly square", () => {

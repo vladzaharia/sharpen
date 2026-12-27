@@ -4,12 +4,16 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
 import android.text.SpannableString;
 import android.text.format.DateFormat;
+import android.text.style.ForegroundColorSpan;
 import android.text.style.ImageSpan;
 import android.text.style.RelativeSizeSpan;
 import android.view.View;
+import android.widget.GridLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import here.sharpen.mobile.DeviceMessage.Plan;
@@ -18,8 +22,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** An expiring, read-only fallback inside the existing recovery view. */
+/** An expiring, read-only game under the words of the recovery view. */
 final class OfflineGame {
+    /** Above this text size two things no longer fit beside each other. */
+    private static final float LARGE = 1.3f;
     private final Activity activity;
     private final PlanStore store;
     private final View recovery;
@@ -40,18 +46,27 @@ final class OfflineGame {
         this.recovery = recovery;
         this.glance = glance;
         store = new PlanStore(activity);
+        for (int id : new int[] {R.id.retry, R.id.home, R.id.directions}) type(id, 700);
+        for (int id : new int[] {R.id.game_start, R.id.game_place, R.id.game_details, R.id.game_updated}) type(id, 500);
+        type(R.id.game_title, 800);
     }
 
     void hide() {
         request++;
         store.watch(changed, false);
-        if (glance != null) glance.accept(null);
         recovery.removeCallbacks(expires);
+        clear();
+    }
+
+    private void clear() {
+        if (glance != null) glance.accept(null);
+        SignalField.of(recovery).low(false);
         recovery.findViewById(R.id.offline_game).setVisibility(View.GONE);
-        recovery.findViewById(R.id.problem).setVisibility(View.VISIBLE);
-        recovery.findViewById(R.id.recovery_mark).setVisibility(View.VISIBLE);
-        recovery.findViewById(R.id.directions).setOnClickListener(null);
-        for (int id : new int[]{R.id.game_title, R.id.game_start, R.id.game_place,
+        View map = recovery.findViewById(R.id.directions);
+        map.setVisibility(View.GONE);
+        map.setOnClickListener(null);
+        ((GridLayout) recovery.findViewById(R.id.game_times)).removeAllViews();
+        for (int id : new int[] {R.id.game_title, R.id.game_start, R.id.game_place,
                 R.id.game_details, R.id.game_updated}) text(id, "");
     }
 
@@ -61,20 +76,21 @@ final class OfflineGame {
     }
 
     void load() {
-        hide();
+        // A game that already stands stays while its copy is read again.
+        if (recovery.findViewById(R.id.offline_game).getVisibility() != View.VISIBLE) clear();
+        recovery.removeCallbacks(expires);
         store.watch(changed, true);
-        int pending = request;
+        int pending = ++request;
         String target = requested;
         PlanStore.SERIAL.execute(() -> {
             Sample copy = store.shown();
-            if (copy == null) return;
-            Plan game = glance != null ? copy.snapshot().next(copy.now())
+            Plan game = copy == null ? null : glance != null ? copy.snapshot().next(copy.now())
                     : GameTarget.resolve(new Routes(BuildConfig.PRODUCT), target, copy.snapshot(), copy.now());
-            if (game == null) return;
             activity.runOnUiThread(() -> {
-                if (pending != request || activity.isDestroyed() || activity.isFinishing()
-                        || recovery.getVisibility() != View.VISIBLE || !copy.valid() || !game.active(copy.now())) return;
-                render(copy, game);
+                if (pending != request || activity.isDestroyed() || activity.isFinishing()) return;
+                if (recovery.getVisibility() == View.VISIBLE && game != null && copy.valid() && game.active(copy.now()))
+                    render(copy, game);
+                else clear();
             });
         });
     }
@@ -82,16 +98,12 @@ final class OfflineGame {
     private void render(Sample copy, Plan game) {
         if (glance != null) glance.accept(game);
         text(R.id.game_title, game.title());
-        SpannableString start = new SpannableString(GameTime.day(game, game.start()) + "\n"
-                + GameTime.clock(game, game.start(), DateFormat.is24HourFormat(activity)));
-        start.setSpan(new RelativeSizeSpan(2.6f), start.toString().indexOf('\n') + 1, start.length(), 0);
-        text(R.id.game_start, start);
+        text(R.id.game_start, GameTime.day(game, game.start()));
         text(R.id.game_place, game.place());
-        text(R.id.game_updated, activity.getString(glance == null ? R.string.game_offline : R.string.updated_at,
+        text(R.id.game_updated, activity.getString(R.string.game_saved,
                 GameTime.sameDay(game, copy.snapshot().at(), copy.now()) ? GameTime.noticeClock(game, copy.snapshot().at())
                         : GameTime.noticeWhen(game, copy.snapshot().at())));
-        ((TextView) recovery.findViewById(R.id.game_updated)).setCompoundDrawablesRelativeWithIntrinsicBounds(
-                glance == null ? R.drawable.no_signal : 0, 0, 0, 0);
+        times(game);
         long until = Math.min(game.end(), copy.snapshot().expires());
         List<String> rows = new ArrayList<>();
         if (game.captain()) {
@@ -111,12 +123,6 @@ final class OfflineGame {
             if (roll.active() && roll.shortfall() > 0) rows.add(activity.getString(R.string.roll_short, roll.shortfall()));
             if (roll.missing() > 0) rows.add(activity.getString(R.string.missing_replies, roll.missing()));
         }
-        if (GameLabels.hasPack(game)) rows.add(activity.getString(R.string.game_pack, GameTime.timeline(game, game.pack())));
-        if (BuildConfig.PRODUCT.equals("stride")) {
-            if (game.leave() > 0) rows.add(activity.getString(R.string.game_leave, GameTime.timeline(game, game.leave())));
-            if (game.arrive() > 0) rows.add(activity.getString(R.string.game_arrive, GameTime.timeline(game, game.arrive())));
-        }
-        if (game.dress() > 0) rows.add(activity.getString(R.string.game_dress, GameTime.timeline(game, game.dress())));
         String room = GameLabels.room(activity, game.room());
         if (!room.isEmpty()) rows.add(room);
         String jersey = GameLabels.jersey(activity, game.jersey());
@@ -138,6 +144,7 @@ final class OfflineGame {
         map.setContentDescription(activity.getString(R.string.directions));
         Intent directions = GameTime.directions(game);
         map.setVisibility(directions == null ? View.GONE : View.VISIBLE);
+        arrange();
         map.setOnClickListener(view -> {
             if (copy.valid() && game.active(copy.now()) && directions != null) {
                 try {
@@ -147,10 +154,67 @@ final class OfflineGame {
                 }
             }
         });
-        recovery.findViewById(R.id.recovery_mark).setVisibility(View.GONE);
-        recovery.findViewById(R.id.problem).setVisibility(View.GONE);
+        SignalField.of(recovery).low(true);
         recovery.findViewById(R.id.offline_game).setVisibility(View.VISIBLE);
         recovery.postDelayed(expires, Math.max(1, until - copy.now()));
+    }
+
+    /** The times one leaves and dresses by, the next one first and in the app's colour. */
+    private void times(Plan game) {
+        GridLayout grid = recovery.findViewById(R.id.game_times);
+        grid.removeAllViews();
+        Configuration now = activity.getResources().getConfiguration();
+        grid.setColumnCount(now.fontScale > LARGE ? 1 : now.screenWidthDp >= 600 ? 3 : 2);
+        if (GameLabels.hasPack(game)) time(grid, game, R.string.game_pack, game.pack());
+        if (BuildConfig.PRODUCT.equals("stride")) {
+            if (game.leave() > 0) time(grid, game, R.string.game_leave, game.leave());
+            if (game.arrive() > 0) time(grid, game, R.string.game_arrive, game.arrive());
+        }
+        if (game.dress() > 0) time(grid, game, R.string.game_dress, game.dress());
+        // A glance already has the start in the largest letters.
+        if (glance == null) time(grid, game, game.kind().equals("game") ? R.string.puck_drop : R.string.game_starts, game.start());
+    }
+
+    private void time(GridLayout grid, Plan game, int label, long at) {
+        String clock = GameTime.timeline(game, at, DateFormat.is24HourFormat(activity));
+        String name = activity.getString(label, "").trim();
+        SpannableString words = new SpannableString(name + "\n" + clock);
+        words.setSpan(new RelativeSizeSpan(0.52f), 0, name.length(), 0);
+        words.setSpan(new ForegroundColorSpan(activity.getColor(R.color.muted)), 0, name.length(), 0);
+        TextView cell = new TextView(activity);
+        cell.setText(words);
+        cell.setContentDescription(activity.getString(label, clock));
+        cell.setTypeface(SignalField.face(activity, 800, 82));
+        cell.setTextSize(27);
+        cell.setTextColor(activity.getColor(grid.getChildCount() == 0 ? R.color.accent : R.color.snow));
+        GridLayout.LayoutParams place = new GridLayout.LayoutParams();
+        place.width = 0;
+        place.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
+        place.topMargin = Math.round(12 * activity.getResources().getDisplayMetrics().density);
+        grid.addView(cell, place);
+    }
+
+    /** Two buttons beside each other, or one under the other when their words are large. */
+    private void arrange() {
+        LinearLayout buttons = recovery.findViewById(R.id.recovery_buttons);
+        boolean tall = activity.getResources().getConfiguration().fontScale > LARGE;
+        int gap = Math.round(12 * activity.getResources().getDisplayMetrics().density);
+        buttons.setOrientation(tall ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        for (int index = 0; index < buttons.getChildCount(); index++) {
+            View button = buttons.getChildAt(index);
+            LinearLayout.LayoutParams place = (LinearLayout.LayoutParams) button.getLayoutParams();
+            place.width = tall ? LinearLayout.LayoutParams.MATCH_PARENT : 0;
+            place.height = tall ? LinearLayout.LayoutParams.WRAP_CONTENT : LinearLayout.LayoutParams.MATCH_PARENT;
+            place.weight = tall ? 0 : 1;
+            boolean first = button.getId() == R.id.directions;
+            place.setMarginEnd(first && !tall ? gap : 0);
+            place.bottomMargin = first && tall ? gap : 0;
+            button.setLayoutParams(place);
+        }
+    }
+
+    private void type(int id, int weight) {
+        ((TextView) recovery.findViewById(id)).setTypeface(SignalField.face(activity, weight, 88));
     }
 
     private void text(int id, CharSequence value) {

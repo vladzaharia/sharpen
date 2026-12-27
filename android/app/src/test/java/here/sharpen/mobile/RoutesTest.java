@@ -221,9 +221,13 @@ public class RoutesTest {
             }
             assertTrue(Routes.logout(Routes.https(auth + "/auth/logout")));
             assertFalse(Routes.logout(Routes.https(product.home + "auth/logout")));
-            assertTrue(Routes.accountHome(Routes.https(auth + "/")));
-            assertFalse(Routes.accountHome(Routes.https(auth + "/?guild=100000000000000002")));
-            assertFalse(Routes.accountHome(Routes.https(product.home)));
         }
+    }
+
+    @Test public void onlyTheNamedSessionCookieIsASession() {
+        assertTrue(Routes.hasSession("sharpen_marker=m; __Secure-sharpen.session_token=x"));
+        assertFalse(Routes.hasSession(null));
+        assertFalse(Routes.hasSession("sharpen_marker=m; __Secure-sharpen.session_data=x"));
+        assertFalse(Routes.hasSession("old__Secure-sharpen.session_token=x"));
     }
 }

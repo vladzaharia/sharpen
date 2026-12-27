@@ -285,7 +285,7 @@ describe("Practice from an authorized replay", () => {
     };
     const { practice, learn, click, html } = render(position, data(skates));
     expect(html).toContain(play.rep);
-    expect(html).toContain(">Film<");
+    expect(html).toContain('aria-label="Film"');
     expect(html.match(/Practice from film/g)).toHaveLength(1);
     click("Low outlet");
     click("Practice from film");
@@ -322,7 +322,7 @@ describe("Practice from an authorized replay", () => {
       data(competition),
     );
     expect(html).toContain("Watch highlight");
-    expect(html).toContain(">Film<");
+    expect(html).toContain('aria-label="Film"');
     expect(html).not.toContain("Catch and release");
     click("Low sweep shot");
     click("Practice from film");

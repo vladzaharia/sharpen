@@ -73,7 +73,7 @@ export type SpaceProps = ViewProps & {
   ours?: "a" | "b" | null;
   /** The reader's own path: his speed is in teal. */
   mine?: number;
-  /** "Hollow: not seen" or "Only film until 0:37", for the switch row. */
+  /** "Outline: not seen" or "Only film until 0:37", for the switch row. */
   say?(line: string | undefined, gap: boolean): void;
   /** A tap on empty ice. */
   toggle?(): void;

@@ -235,6 +235,60 @@ final class SessionPrivacyTests: XCTestCase {
         }
     }
 
+    func testOnlyACookieThatWasThereAndIsGoneClears() {
+        let privacy = SessionPrivacy(folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: privacy.folder) }
+        var clears = 0
+        privacy.compare(cookie: false, readable: true) { clears += 1 }
+        XCTAssertFalse(privacy.hadSession)
+        XCTAssertEqual(clears, 0, "Never had one")
+        privacy.compare(cookie: true, readable: true) { clears += 1 }
+        privacy.compare(cookie: true, readable: true) { clears += 1 }
+        XCTAssertTrue(privacy.hadSession)
+        XCTAssertEqual(clears, 0, "Had one and has it")
+        privacy.compare(cookie: false, readable: false) { clears += 1 }
+        XCTAssertTrue(privacy.hadSession)
+        XCTAssertEqual(clears, 0, "Protected data is not available")
+        privacy.compare(cookie: false, readable: true) { clears += 1 }
+        privacy.compare(cookie: false, readable: true) { clears += 1 }
+        XCTAssertFalse(privacy.hadSession)
+        XCTAssertEqual(clears, 1, "Had one, has none")
+    }
+
+    func testAStopDuringTheClearFindsTheChangeAgain() {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        SessionPrivacy(folder: folder).compare(cookie: true, readable: true) {}
+        var clears = 0
+        SessionPrivacy(folder: folder).compare(cookie: false, readable: true) {
+            // What a start after an app ended here would read.
+            XCTAssertTrue(SessionPrivacy(folder: folder).hadSession)
+            SessionPrivacy(folder: folder).signedOut()
+            XCTAssertTrue(SessionPrivacy(folder: folder).hadSession)
+            clears += 1
+        }
+        XCTAssertEqual(clears, 1)
+        XCTAssertFalse(SessionPrivacy(folder: folder).hadSession)
+    }
+
+    func testASessionCookieIsThereByItsNameUntilItExpires() throws {
+        let host = Product.current.host
+        let endpoint = Product.current.home
+        func cookie(_ name: String, expires: Date) throws -> HTTPCookie {
+            try XCTUnwrap(HTTPCookie(properties: [
+                .name: name, .value: "sample", .domain: host, .path: "/", .secure: "TRUE", .expires: expires,
+            ]))
+        }
+        let now = Date()
+        let session = "__Secure-sharpen.session_token"
+        let there = try cookie(session, expires: now.addingTimeInterval(60))
+        XCTAssertTrue(SessionCookie.there([there], for: endpoint, at: now))
+        XCTAssertFalse(SessionCookie.there([], for: endpoint, at: now))
+        XCTAssertFalse(SessionCookie.there([there], for: endpoint, at: now.addingTimeInterval(120)))
+        let retired = try cookie("sharpen_session", expires: now.addingTimeInterval(60))
+        XCTAssertFalse(SessionCookie.there([retired], for: endpoint, at: now))
+    }
+
     func testAStartThatCannotConnectIsTriedOnceAgain() {
         let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
         var retry = StartRetry()
@@ -273,6 +327,101 @@ final class SessionPrivacyTests: XCTestCase {
         return data
     }
 
+    /// Puts a source of cookies that answers when told to in WebKit's place, for one test, and
+    /// forgets what the test left about a session.
+    @MainActor
+    private func heldCookies() -> HeldCookies {
+        let cookies = HeldCookies()
+        SessionCookie.source = { _ in await cookies.read() }
+        addTeardownBlock { @MainActor in
+            try? FileManager.default.removeItem(at: SessionPrivacy.current.folder.appending(path: "session"))
+            SessionPrivacy.current.signedIn()
+            SessionCookie.source = SessionCookie.webKit
+            cookies.answer([])
+        }
+        return cookies
+    }
+
+    @MainActor
+    private func page(_ owner: AppController) throws -> WKWebView {
+        try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
+    }
+
+    /// The cover's button for another try, while it shows.
+    @MainActor
+    private func offered(_ owner: AppController) -> UIButton? {
+        var views: [UIView] = [owner.view]
+        while let view = views.popLast() {
+            if let button = view as? UIButton, button.configuration?.title == "Try again",
+                sequence(first: view, next: { $0.superview }).allSatisfy({ !$0.isHidden })
+            {
+                return button
+            }
+            views += view.subviews
+        }
+        return nil
+    }
+
+    @MainActor
+    func testNothingLoadsWhileTheCookiesAreNotKnown() throws {
+        let data = held()
+        AppWebSession.clearSiteData {}
+        let cookies = heldCookies()
+        let owner = try shown()
+        // The owed clear needs no cookie.
+        XCTAssertEqual(data.fetched.count, 2)
+        try until("The cover never offered another try") { offered(owner) != nil }
+        XCTAssertNil(try page(owner).url)
+        let asked = cookies.asked
+        offered(owner)?.sendActions(for: .touchUpInside)
+        try until("Another try never read the cookies") { cookies.asked > asked }
+        XCTAssertNil(try page(owner).url)
+    }
+
+    @MainActor
+    func testALateAnswerWithTheSessionLoadsThePage() throws {
+        SessionPrivacy.current.compare(cookie: true, readable: true) {}
+        let data = held()
+        let cookies = heldCookies()
+        let owner = try shown()
+        try until("The cover never offered another try") { offered(owner) != nil }
+        XCTAssertNil(try page(owner).url)
+        let session = try XCTUnwrap(
+            HTTPCookie(properties: [
+                .name: "__Secure-sharpen.session_token", .value: "sample", .domain: Product.current.host,
+                .path: "/", .secure: "TRUE", .expires: Date().addingTimeInterval(600),
+            ]))
+        cookies.answer([session])
+        let web = try page(owner)
+        try until("The page never loaded") { web.url != nil }
+        XCTAssertTrue(SessionPrivacy.current.hadSession)
+        XCTAssertEqual(data.fetched, [])
+    }
+
+    @MainActor
+    func testALateAnswerWithoutTheSessionClearsBeforeAnyPageLoads() throws {
+        SessionPrivacy.current.compare(cookie: true, readable: true) {}
+        let data = held()
+        let cookies = heldCookies()
+        let owner = try shown()
+        let window = try XCTUnwrap(owner.view.window)
+        let web = try page(owner)
+        try until("The cover never offered another try") { offered(owner) != nil }
+        XCTAssertEqual(data.fetched, [])
+        // A missing cookie is read more than once before it counts.
+        try until("The session never ended") {
+            cookies.answer([])
+            return !SessionPrivacy.current.hadSession
+        }
+        XCTAssertNil(web.url)
+        XCTAssertFalse(data.fetched.isEmpty)
+        let fresh = try XCTUnwrap(window.rootViewController as? AppController)
+        XCTAssertFalse(fresh === owner)
+        // The sign-in page is not for a test to load.
+        fresh.loadViewIfNeeded()
+        fresh.disconnect()
+    }
+
     /// An app's page in a window. Its view loads here, which also gives it to the device bridge.
     @MainActor
     private func shown() throws -> AppController {
@@ -282,7 +431,11 @@ final class SessionPrivacyTests: XCTestCase {
         window.rootViewController = owner
         window.isHidden = false
         window.layoutIfNeeded()
-        addTeardownBlock { @MainActor in window.isHidden = true }
+        // A read that is answered after the test must not act in the next one.
+        addTeardownBlock { @MainActor in
+            owner.disconnect()
+            window.isHidden = true
+        }
         return owner
     }
 
@@ -373,7 +526,9 @@ final class SessionPrivacyTests: XCTestCase {
         data.list()
         XCTAssertFalse(done)
         XCTAssertTrue(AppWebSession.owesClear)
-        // The app starts again before the removal ends: the new page repeats the clear.
+        // The app starts again before the removal ends: the new page repeats the clear,
+        // whether or not the cookies are known.
+        _ = heldCookies()
         _ = try shown()
         try until("The start never repeated the clear") { data.fetched.count == 2 }
         XCTAssertTrue(AppWebSession.owesClear)
@@ -417,5 +572,25 @@ private final class HeldStore: SiteDataStore {
     func remove(last: Bool = false) {
         guard !removals.isEmpty else { return }
         (last ? removals.removeLast() : removals.removeFirst())()
+    }
+}
+
+/// Keeps each read of the cookies until a test answers it.
+@MainActor
+private final class HeldCookies {
+    private(set) var asked = 0
+    private var reads: [CheckedContinuation<[HTTPCookie], Never>] = []
+
+    func read() async -> [HTTPCookie] {
+        await withCheckedContinuation {
+            asked += 1
+            reads.append($0)
+        }
+    }
+
+    func answer(_ cookies: [HTTPCookie]) {
+        let waiting = reads
+        reads = []
+        for read in waiting { read.resume(returning: cookies) }
     }
 }

@@ -15,7 +15,7 @@
     overflow: hidden;
     background: var(--film-key);
     color: var(--film-ink);
-    font: 850 1.3125rem / 1 var(--heading);
+    font: 850 min(1.3125rem, 26px) / 1 var(--heading);
     font-stretch: 78%;
     font-variant-numeric: tabular-nums;
     clip-path: polygon(
@@ -55,16 +55,26 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
     height: 52px;
     padding: 0 var(--edge);
   }
+  .hone-ice-row__who > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
   .hone-ice-row__who {
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;
     height: 44px;
     color: var(--film-ink);
-    font: 850 1.625rem / 1 var(--heading);
+    font: 850 min(1.625rem, 32px) / 1 var(--heading);
     font-stretch: 74%;
     --icon-size: 20px;
     --icon-stroke: 2.6;
@@ -81,7 +91,7 @@
     border-radius: 5px;
     background: var(--sweater, var(--film-ink));
     color: var(--sweater-ink, var(--film));
-    font: 850 1.25rem / 1 var(--heading);
+    font: 850 min(1.25rem, 24px) / 1 var(--heading);
     font-stretch: 80%;
     font-variant-numeric: tabular-nums;
     --icon-size: 22px;
@@ -98,19 +108,29 @@
   .hone-ice-row__team li + li {
     border-top: 1px solid var(--rule);
   }
+  /* In a sheet the list stands outside the player and what it resets. */
   .hone-ice-row__team button {
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
     min-height: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
     text-align: start;
     font: 750 var(--t-lead) / 1.2 var(--heading);
     font-stretch: 82%;
+    cursor: pointer;
+  }
+  .hone-ice-row__team [aria-pressed="true"] {
+    color: var(--hone);
   }
   .hone-ice-row__team:not([data-over]) .hone-ice-row__tile {
     --sweater: var(--ink);
-    --sweater-ink: var(--paper);
+    --sweater-ink: var(--surface);
   }
   .hone-ice-row__team [aria-pressed="true"] .hone-ice-row__tile {
     --sweater: var(--hone);
@@ -167,6 +187,11 @@
     }
   }
   @container (min-width: 660px) {
+    /* The six keep their width whoever stands beside them. */
+    .hone-ice-row,
+    .hone-ice-row__team[data-over] {
+      --six: clamp(300px, 100cqi - 380px, 420px);
+    }
     .hone-ice-row {
       display: flex;
       align-items: center;
@@ -174,27 +199,54 @@
       padding-inline: var(--edge);
     }
     .hone-ice-row__six {
-      flex: 0 1 420px;
+      flex: none;
+      width: var(--six);
       padding-inline: 0;
     }
     .hone-ice-row__line {
       flex: 1;
+      min-width: 0;
       height: 50px;
       padding: 0;
     }
     .hone-ice-row__team[data-over] {
-      left: calc(var(--edge) + 420px);
+      left: calc(var(--edge) + var(--six) + 20px);
       bottom: calc(62px + var(--rows));
     }
   }
-  @media (min-width: 68.75em) {
-    .hone-ice-row:is(.hone-room:not([data-full]) *) {
-      padding-right: calc(var(--from-cut) + 6px);
+  /* On its side in full screen the six, the line of the game and My shifts
+     share one row. */
+  @media (orientation: landscape) {
+    .hone-ice-row:is(.hone-room[data-full] *),
+    .hone-ice-row__line:is(.hone-room[data-full] *) {
+      display: contents;
     }
-    @container (min-width: 660px) {
-      .hone-ice-row:is(.hone-room:not([data-full]) *) {
-        padding-right: calc(var(--from-cut) + 6px + var(--edge));
-      }
+    .hone-ice-row__six:is(.hone-room[data-full] *) {
+      grid-area: 3 / 1;
+      width: 372px;
+      height: 48px;
+      margin: 0 8px 0 -4px;
+      padding: 2px 0;
+    }
+    .hone-ice-row__who:is(.hone-room[data-full] *) {
+      display: none;
+    }
+    .hone-ice-row__team[data-over]:is(.hone-room[data-full] *) {
+      left: var(--pad);
+      bottom: calc(var(--under) + var(--safe-bottom));
+      max-height: min(
+        420px,
+        100dvh -
+        var(--under) -
+        var(--safe-bottom) -
+        var(--safe-top) -
+        60px
+      );
+    }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .hone-ice-row__six:is(.hone-room[data-full] *) {
+      width: 284px;
     }
   }
 }

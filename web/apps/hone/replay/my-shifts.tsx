@@ -10,7 +10,16 @@ import {
 import type { Window } from "./timeline";
 
 /** The press that plays them, and the way back. */
-export function ShiftsKey({ on, press }: { on: boolean; press(): void }) {
+export function ShiftsKey({
+  name,
+  on,
+  press,
+}: {
+  /** Whose: mine, or the followed teammate's. */
+  name: string;
+  on: boolean;
+  press(): void;
+}) {
   return (
     <button
       type="button"
@@ -18,7 +27,7 @@ export function ShiftsKey({ on, press }: { on: boolean; press(): void }) {
       aria-pressed={on}
       onClick={press}
     >
-      My shifts
+      {name}
     </button>
   );
 }
@@ -128,12 +137,16 @@ export function reelHead({ shifts, at, over }: Reel, now: number) {
 }
 
 /** The line as a slider whose steps are the shifts. */
-export function reelSlider(reel: Reel, hop: (to: number) => void) {
+export function reelSlider(
+  reel: Reel,
+  hop: (to: number) => void,
+  name = "Shifts",
+) {
   const last = reel.shifts.length - 1;
   return {
     role: "slider",
     tabIndex: 0,
-    "aria-label": "Shifts",
+    "aria-label": name,
     "aria-valuemin": 1,
     "aria-valuemax": last + 1,
     "aria-valuenow": reel.at + 1,

@@ -18,7 +18,7 @@ export function firstWay(
   return chart?.mode ?? (map ? "line" : "film");
 }
 
-const switches = new Set([" ", "k", "f", "m", "a", "s"]);
+const switches = new Set([..." kfasthp123456"]);
 /** A key that is held repeats itself, which would turn a switch over and over.
  * The keys that move the film are meant to repeat. */
 export const heldSwitch = ({
@@ -43,14 +43,6 @@ export function stopKey(
   if (moment) return moment.id;
   if (play) return `play-${play.start}`;
   return highlight && highlightId(highlight);
-}
-
-/** The last thing that happened, for as long as it is news. */
-export function happened(entries: readonly Jump[], now: number, news = 8) {
-  const last = entries.findLast(
-    (entry) => isMoment(entry) && atEvent(entry) <= now + 0.05,
-  );
-  return last && now - atEvent(last) <= news ? last : undefined;
 }
 
 /** Where the film starts when a question is picked. */
