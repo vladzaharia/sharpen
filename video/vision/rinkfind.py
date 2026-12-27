@@ -568,6 +568,14 @@ def _worth(one: Found) -> float:
     return float(np.mean([*errors, one.circle_ft / CIRCLE_FT]))
 
 
+def _differ(one: Rink | None, other: Rink | None) -> bool:
+    """Whether two maps put the same pixels in different places: more than half a foot."""
+    assert one is not None and other is not None
+    x, y = (a.ravel() for a in np.meshgrid(np.arange(-85.0, 86, 17), np.arange(-20.0, 41, 12)))
+    a, b = other.camera.feet(*one.camera.picture(x, y))
+    return not float(np.hypot(a - x, b - y).max()) < 0.5
+
+
 def choose(found: Sequence[Found]) -> tuple[Rink | None, str | None]:
     """The one map that holds, or none and why."""
     held = []
@@ -586,7 +594,8 @@ def choose(found: Sequence[Found]) -> tuple[Rink | None, str | None]:
         best = max(found, key=lambda one: one.score, default=None)
         return None, (best.why if best and best.why else "not sure of the paint")
     held.sort(key=_worth)
-    if len(held) > 1 and _worth(held[1]) < CLEAR * max(_worth(held[0]), 0.1):
+    enough = CLEAR * max(_worth(held[0]), 0.1)
+    if any(_worth(one) < enough and _differ(held[0].rink, one.rink) for one in held[1:]):
         return None, "two maps fit"
     return held[0].rink, None
 

@@ -15,7 +15,8 @@ HERE = Camera(0, -50, 20, 0, -0.3, 0, 0.0008, 960, 1919.5)
 
 def _found(off: float, book: Sheet | None = None, **other: object) -> Found:
     errors: dict[str, float | None] = {"middle": off, "ends": 2 * off}
-    rink = Rink("new", 1, (3840, 1920), HERE, book or Sheet(), (), errors)
+    there = replace(HERE, height=20.8, y=-52) if book else HERE
+    rink = Rink("new", 1, (3840, 1920), there, book or Sheet(), (), errors)
     return replace(Found(rink, 0.8, 4, off), **other)  # type: ignore[arg-type]
 
 
@@ -48,6 +49,8 @@ class RinkFindTests(unittest.TestCase):
         self.assertIs(choose([other, clear])[0], clear.rink)
         close = [_found(0.1), _found(0.11, METRIC)]
         self.assertEqual(choose(close), (None, "two maps fit"))
+        same = [_found(0.11), _found(0.1)]
+        self.assertIs(choose(same)[0], same[1].rink)
 
     def test_marks_alone_are_not_enough(self) -> None:
         for wrong in (_found(0.05, circles=2), _found(0.05, circle_ft=0.3), _found(0.3)):
