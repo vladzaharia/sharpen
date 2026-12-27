@@ -194,6 +194,9 @@ describe("error pages", () => {
       );
       expect(html).toContain(title);
       expect(html).toContain(`<a class="er__btn" href="${href}">${label}</a>`);
+      // The home page's own bar.
+      expect(html.match(/<header class="site-bar">/g)).toHaveLength(1);
+      expect(html).toContain('href="https://discord.com/oauth2/authorize?');
       // Nothing from the address is in the page.
       expect(html).not.toContain("nowhere");
     },
@@ -210,6 +213,7 @@ describe("error pages", () => {
     expect(html).toContain(
       '<a class="er__btn" href="https://stride.sharpen.here/">Next</a><div class="er__more"><a href="https://home.sharpen.here/">My apps</a>',
     );
+    expect(html).not.toContain("site-bar");
   });
 
   it("leads somebody lost inside Stride to its Next", async () => {
@@ -226,6 +230,7 @@ describe("error pages", () => {
     expect(html).toContain(
       '<a class="er__btn" href="https://stride.sharpen.here/">Next</a>',
     );
+    expect(html).not.toContain("site-bar");
   });
 
   it.each([
