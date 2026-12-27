@@ -115,8 +115,9 @@ def build(
     whole, rows = settle(
         whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
     )
-    # Other readings, or somebody forgotten, make other shifts, which judge the paths.
-    asked = json.dumps([sorted(reads.items()), sorted(closed)])
+    # Other readings, or somebody forgotten, make other shifts, which judge the paths,
+    # and so does other trunk cloth.
+    asked = json.dumps([sorted(reads.items()), sorted(closed), sorted((worn or {}).items())])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
     add("paths", [rows], after, told=told)
     add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)

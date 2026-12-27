@@ -324,7 +324,7 @@ class FormTests(unittest.TestCase):
                 of = {"map": "drawn.1", "rules": "1"}
                 head, numbers = build(index, folder, _rink(), of, {}, {}, **worn_by)
                 out = folder / "record"
-                files = {f.name: f.read_bytes() for f in out.rglob("*.gz")}
+                files = sorted(f.read_bytes() for f in out.rglob("*.gz"))
                 self.assertEqual(json.loads((out / "head.json").read_bytes()), head)
                 return head, numbers, files
 
@@ -333,6 +333,10 @@ class FormTests(unittest.TestCase):
             self.assertEqual(set(head["sides"].values()), {11, 14})
             colored, same_numbers, same_files = made(worn=worn)
             self.assertEqual(set(colored.pop("kits")), {"a", "b"})
+            # The cloth also judges the paths, so they and all made from them have other names.
+            self.assertNotEqual(colored["parts"]["paths"], head["parts"]["paths"])
+            self.assertEqual(colored["parts"]["places"], head["parts"]["places"])
+            colored["parts"] = head["parts"]
             self.assertEqual((colored, same_numbers, same_files), (head, numbers, files))
 
     def test_a_third_color_among_a_sides_shades_gets_that_side(self) -> None:

@@ -221,6 +221,14 @@ class Goalies(unittest.TestCase):
                 self.assertEqual(game.settled()[99], ("goalie", told))
                 self.assertLess(game.told[99][4], 90)
 
+    def test_two_goalies_of_one_color_at_both_nets_tell_the_same_in_any_order(self) -> None:
+        for nets in ((13, 187), (187, 13)):
+            with self.subTest(nets=nets):
+                game = Game(apart=10).add(99, None, GREEN, x=13, kind="goalie", moves=False)
+                for ident, x in zip((97, 98), nets, strict=True):
+                    game.add(ident, "a", WHITE, x=x, kind="goalie", moves=False)
+                self.assertEqual(game.settled()[99], ("goalie", "b"))
+
     def test_nobody_who_lives_at_a_net_is_staff(self) -> None:
         game = Game().add(99, None, GREEN, x=13, kind="unknown", moves=False)
         game.hints[99] = STRIPED

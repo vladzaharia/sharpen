@@ -236,18 +236,18 @@ def settle(
             xy.append(np.concatenate(ways[path].xy)[here])
         return np.concatenate(t), np.concatenate(xy)
 
-    # Where along the ice the goalie in each side's color stood.
-    kept = np.full((2, end), np.nan)
+    # When a goalie in each side's color kept each net. Two of one color may stand at once.
+    kept = np.zeros((2, 2, end), bool)
     for s in shifts:
         if s["kind"] == "goalie" and s["side"]:
             t, xy = walked(s)
-            kept["ab".index(s["side"]), t.astype(int)] = xy[:, 0]
+            net = (xy[:, 0] >= length / 2).astype(int)
+            kept["ab".index(s["side"]), net, t.astype(int)] = True
 
     def faced(t: Floats, x: Floats) -> Side:
         """The side of a goalie, by the one who kept the other net most of his time."""
-        there = kept[:, t.astype(int)]
-        half = length / 2
-        a, b = (np.isfinite(there) & ((there < half) != (x < half))).sum(1).tolist()
+        other = (x < length / 2).astype(int)
+        a, b = kept[:, other, t.astype(int)].sum(1).tolist()
         if min(a, b) or max(a, b) <= _ACROSS * len(t):
             return None
         return "b" if a else "a"
