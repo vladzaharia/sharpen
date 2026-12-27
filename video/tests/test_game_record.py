@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import shutil
@@ -12,6 +13,8 @@ from collections.abc import Callable
 from contextlib import redirect_stderr
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
+from threading import enumerate as enumerate_threads
 from time import monotonic
 from types import SimpleNamespace
 from typing import Any
@@ -22,20 +25,24 @@ from processor import evidence, game_record, replay_delivery
 from processor import job as job_module
 from processor.located import _places
 from processor.replay_delivery import OwnArchive
-from reviewer.contract import Record
+from reviewer.contract import Record, ReviewError
 from test_panorama import _movie
 from test_processor import FEED, Local, Offline, request
 from test_record_make import _draw, _skater, _times
+from test_record_puck import judge
 from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
+from vision import Cutting
 from vision.media import VisionError, probe
 from vision.record import build as record_build
 from vision.record import form as record_form
 from vision.record import make as record_make
+from vision.record.build import _rink as _sheet_form
 from vision.record.form import check_head, check_parts, unpack
 from vision.record.make import solve
-from vision.rinkmap import Rink, survey
+from vision.record.sightings import Finder, Sightings
+from vision.rinkmap import METRIC, Rink, Sheet, survey
 from vision.rinks import find
 from vision.shape import CANVAS
 
@@ -90,6 +97,50 @@ class RinkOfTests(Offline):
                 self.assertEqual(asked, [])
             with patch("processor.game_record.find", side_effect=RuntimeError):
                 self.assertIsNone(game_record.rink_of(source, monotonic() + 60))
+                # The fixed ice plane still brings the map of its camera.
+                at_plane = game_record.rink_of(source, monotonic() + 60, plane=True)
+                assert at_plane is not None
+                self.assertEqual(at_plane.sheet_id, "r1")
+            with (
+                patch("processor.game_record.find", return_value=None),
+                patch("processor.game_record.discover", return_value=(known[0], None)) as new,
+            ):
+                rink = game_record.rink_of(source, monotonic() + 60)
+                assert rink is not None
+                self.assertRegex(rink.sheet_id, r"^found-[0-9a-f]{12}$")
+                self.assertEqual(rink.camera, known[0].camera)
+                # Another part of the film, a hair off: the same sheet keeps its first map.
+                new.return_value = (_turned(known[0], 0.0001), None)
+                self.assertIs(game_record.rink_of(source, monotonic() + 60, made=[rink]), rink)
+                new.return_value = (_turned(known[0], 0.05), None)
+                self.assertIsNot(game_record.rink_of(source, monotonic() + 60, made=[rink]), rink)
+                # A map known by its file is as good, and no second name is given.
+                new.return_value = (_turned(known[0], 0.0001), None)
+                self.assertIs(game_record.rink_of(source, monotonic() + 60, made=known), known[0])
+            with (
+                patch("processor.game_record.find", side_effect=[None, rink]) as told,
+                patch("processor.game_record.discover") as new,
+            ):
+                self.assertIs(game_record.rink_of(source, monotonic() + 60, made=[rink]), rink)
+                self.assertEqual(told.call_args.args[1], [rink])
+                new.assert_not_called()
+            with (
+                patch("processor.game_record.find", return_value=None),
+                patch("processor.game_record.discover") as new,
+            ):
+
+                def slow(image: Any, name: str, check: Callable[[], None]) -> None:
+                    check()
+
+                new.side_effect = slow
+                stop = monotonic() - 1
+                self.assertIsNone(game_record.rink_of(source, monotonic() + 60, stop=stop))
+                for nothing in (
+                    {"return_value": (None, "too few marks")},
+                    {"side_effect": TimeoutError},
+                ):
+                    new.configure_mock(**nothing)
+                    self.assertIsNone(game_record.rink_of(source, monotonic() + 60))
 
 
 class JobRecordTests(Offline):
@@ -106,6 +157,10 @@ class JobRecordTests(Offline):
     def setUp(self) -> None:
         super().setUp()
         self.find = self.enterContext(patch("processor.game_record.find", return_value=_rink()))
+        # A film no map knows is a new sheet, and what it shows here is none.
+        self.enterContext(
+            patch("processor.game_record.discover", return_value=(None, "too few marks"))
+        )
 
     def reviewed(self, api: Local, **fields: Any) -> Record:
         self.assertEqual(api.call("PUT", "/input/0", self.pano)[0], 204)
@@ -141,6 +196,13 @@ class JobRecordTests(Offline):
                 with self.subTest(path=path):
                     self.assertEqual(api.call("GET", path), (404, b""))
             self.assertEqual(api.call("GET", "/record/places/0", auth="Bearer no")[0], 401)
+
+    def test_a_map_the_program_made_names_the_record(self) -> None:
+        found = replace(_rink(), sheet_id="found-0123456789ab")
+        self.find.return_value = found
+        with self.service() as api:
+            status = self.reviewed(api)
+        self.assertEqual(status["record"]["rink"]["id"], found.sheet_id)
 
     def test_without_a_map_there_are_only_numbers(self) -> None:
         self.find.return_value = None
@@ -178,13 +240,19 @@ class JobRecordTests(Offline):
 
     def test_a_review_that_runs_to_its_limit_has_a_record(self) -> None:
         passed = self.clock()
+        done, record = Event(), job_module._record
+
+        def made(*args: Any) -> None:
+            record(*args)
+            done.set()
 
         def to_the_limit(*_: object, **__: object) -> object:
+            self.assertTrue(done.wait(120))
             passed[0] += 10_000
             return DEFAULT
 
         self.review.side_effect = to_the_limit
-        with self.service() as api:
+        with patch("processor.job._record", made), self.service() as api:
             result = self.reviewed(api, archiveFirst=True, windowSeconds=1000)
             self.assertEqual(result["state"], "complete", result)
             self.served(api, check_head(result["record"]))
@@ -203,7 +271,7 @@ class JobRecordTests(Offline):
         passed, real = self.clock(), game_record.build
 
         def late(*args: Any, **kwargs: Any) -> Any:
-            passed[0] += 121
+            passed[0] += 196
             return real(*args, **kwargs)
 
         with patch("processor.game_record.build", late), self.service() as api:
@@ -213,46 +281,145 @@ class JobRecordTests(Offline):
             self.assertIn("replay", result)
             self.review.assert_called_once()
 
-    def test_the_review_starts_at_most_120_s_after_the_clips(self) -> None:
-        passed = self.clock(still=True)
-        started: list[float] = []
+    def test_the_plays_are_read_and_drawn_beside_the_record(self) -> None:
+        """Neither waits for the other: each step here is held until the next has begun."""
+        reading, drawn, real = Event(), Event(), game_record.build
+        draw = job_module.stills.draw
 
-        def start(*_: object, **__: object) -> object:
-            started.append(passed[0])
+        def build(*args: Any, **kwargs: Any) -> Any:
+            self.assertTrue(drawn.wait(60))
+            return real(*args, **kwargs)
+
+        def begin(*_: object, **__: object) -> object:
+            reading.set()
             return DEFAULT
 
-        self.review.side_effect = start
-        with self.slow(passed), self.service() as api:
-            self.reviewed(api, archiveFirst=True, windowSeconds=1000)
-        self.assertEqual(len(started), 1)
-        self.assertGreater(started[0], 100)
-        self.assertLessEqual(started[0], 121)
+        def one(*args: Any) -> Any:
+            self.assertTrue(reading.is_set())
+            made = draw(*args)
+            drawn.set()
+            return made
 
-    def test_near_the_limit_the_record_leaves_the_review_its_pair(self) -> None:
-        # 150 s for delivery: the first window has 50 s over a pair, the second none.
-        for window, most in ((400, 46), (350, 0)):
+        self.review.side_effect = begin
+        with (
+            patch("processor.job._BESIDE_RECORD", 1),
+            patch("processor.game_record.build", build),
+            patch("processor.stills.draw", one),
+            self.service() as api,
+        ):
+            result = self.reviewed(api, archiveFirst=True, windowSeconds=1000)
+            self.assertEqual(result["state"], "complete", result)
+            self.served(api, check_head(result["record"]))
+        self.assertTrue(result["clips"])
+
+    def test_with_few_processors_the_stills_wait_for_the_record(self) -> None:
+        done, seen, real = Event(), [], job_module._record
+
+        def record(*args: Any) -> None:
+            real(*args)
+            done.set()
+
+        def one(*_: Any) -> list[Any]:
+            seen.append(done.is_set())
+            return []
+
+        with (
+            patch("processor.job._BESIDE_RECORD", 0),
+            patch("processor.job._record", record),
+            patch("processor.stills.draw", one),
+            self.service() as api,
+        ):
+            self.reviewed(api, archiveFirst=True)
+        self.assertEqual(set(seen), {True})
+
+    def test_a_record_step_that_fails_leaves_the_paid_review(self) -> None:
+        def fail(_: object, archive: Any, *__: object) -> None:
+            (archive.dest / "record").mkdir()
+            archive.record = {"record": {}}
+            raise RuntimeError
+
+        log = io.StringIO()
+        with patch("processor.job._record", fail), self.service() as api:
+            with redirect_stderr(log):
+                result = self.reviewed(api, archiveFirst=True)
+            self.assertEqual(result["state"], "complete", result)
+            self.assertGreater(result["openaiMicros"], 0)
+            self.assertTrue(result["clips"])
+            self.assertIn("replay", result)
+            self.assertNotIn("record", result)
+            self.assertFalse((api.server.root / "out" / "replay" / "record").exists())
+        self.assertEqual(log.getvalue().split().count("record_failed"), 1)
+        self.assertFalse([t.name for t in enumerate_threads() if "ThreadPool" in t.name])
+
+    def test_a_cut_that_fails_beside_the_reading_leaves_what_was_paid(self) -> None:
+        reading = Event()
+
+        def render(*_: object, **__: object) -> bool:
+            self.assertTrue(reading.wait(60))
+            raise VisionError("time_limit")
+
+        def paid(clips: list[Record], _: object, options: Record, **__: object) -> None:
+            reading.set()
+            try:
+                options["cut"](clips[0])
+            except ReviewError as failure:
+                failure.openaiMicros = 1900
+                raise
+
+        self.review.side_effect = paid
+        with patch("vision.render", render), self.service() as api:
+            result = self.reviewed(api, archiveFirst=True)
+            self.assertEqual((result["state"], result["error"]), ("failed", "time_limit"))
+            self.assertEqual((result["openaiMicros"], result["uncertain"]), (1900, False))
+            self.assertNotIn("record", result)
+            self.assertEqual({p.name for p in (api.server.root / "out").iterdir()}, {"replay"})
+
+    def test_a_failed_cut_is_named_before_its_missing_files(self) -> None:
+        """The files are gone before the cut has told of its failure."""
+        gone, read, rmtree = Event(), Event(), shutil.rmtree
+
+        def remove(path: Any, *args: Any, **kwargs: Any) -> None:
+            rmtree(path, *args, **kwargs)
+            if Path(path).name.startswith("vision-"):
+                gone.set()
+                self.assertTrue(read.wait(60))
+
+        def paid(*_: object, **__: object) -> None:
+            self.assertTrue(gone.wait(60))
+            raise ReviewError("invalid_clip")
+
+        stop = Cutting.stop
+
+        def stopped(cutting: Cutting) -> None:
+            if not read.is_set():
+                self.assertIsNone(cutting.failure)
+            stop(cutting)
+            read.set()
+
+        self.review.side_effect = paid
+        with (
+            patch("vision.render", side_effect=VisionError("time_limit")),
+            patch("vision.shutil.rmtree", remove),
+            patch.object(Cutting, "stop", stopped),
+            self.service() as api,
+        ):
+            result = self.reviewed(api, archiveFirst=True)
+        self.assertEqual((result["state"], result["error"]), ("failed", "time_limit"))
+
+    def test_near_the_limit_the_record_takes_nothing_from_the_review(self) -> None:
+        # A record that may take 480 s ends 150 s for delivery and 10 s before the window.
+        self.enterContext(patch("processor.game_record.seconds", return_value=480))
+        for window, most in ((400, 241), (350, 191)):
             with self.subTest(window=window):
-                passed = self.clock()
-                left: list[float] = []
-
-                def look(
-                    _: object,
-                    __: object,
-                    options: Record,
-                    left: list[float] = left,
-                    passed: list[float] = passed,
-                    **___: object,
-                ) -> object:
-                    left.append(options["reviewUntil"] - monotonic() - passed[0])
-                    return DEFAULT
-
-                self.review.side_effect = look
+                passed, start = self.clock(still=True), monotonic()
                 with self.slow(passed), self.service() as api:
                     result = self.reviewed(api, archiveFirst=True, windowSeconds=window)
                 self.assertEqual(result["state"], "complete", result)
                 self.assertNotIn("record", result)
+                self.assertGreaterEqual(passed[0], most - 2)
                 self.assertLessEqual(passed[0], most)
-                self.assertGreaterEqual(left[0], min(195, window - 150 - 5))
+                until = self.review.call_args.args[2]["reviewUntil"]
+                self.assertAlmostEqual(until - start, window - 150, delta=5)
 
     def test_a_window_with_little_room_ends_the_search_for_the_review(self) -> None:
         # 150 s for delivery leaves 250: the search and clips end 195 s before that.
@@ -286,7 +453,9 @@ class JobRecordTests(Offline):
             ):
                 self.reviewed(api, archiveFirst=True, **order)
         self.assertEqual(
-            [round(until - now) for until in left], [10_000 - 150 - 120, 10_000 - 150 - 480]
+            # Beside one pair of 195 s, only the longer record needs more than a clip's time.
+            [round(until - now) for until in left],
+            [10_000 - 150 - 9, 10_000 - 150 - (480 - 195)],
         )
 
     def test_a_replay_without_a_lens_gets_none(self) -> None:
@@ -307,11 +476,24 @@ class JobRecordTests(Offline):
                 job_module._record(OWN, archive, index, [], [], {0}, deadline)
                 until = made.call_args.args[-1]
                 self.assertAlmostEqual(until - monotonic(), game_record.SECONDS, delta=5)
+            with patch.object(archive, "pucks", object()), patch.object(job_module, "_sightings"):
+                job_module._record(OWN, archive, index, [], [], {0}, None)
+            until = made.call_args.args[-1] - monotonic()
+            self.assertAlmostEqual(until, game_record.SECONDS + record_build.PUCK_SECONDS, delta=5)
             job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 160)
             self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), 10, delta=5)
             made.reset_mock()
             job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 100)
             made.assert_not_called()
+
+    def test_a_record_beside_the_review_gets_at_least_the_time_of_a_pair(self) -> None:
+        index = {"version": 1, "seconds": 1, "parts": [], "lens": {}}
+        job = {**OWN, "endsAt": 45 * 60, "windowSeconds": 45 * 60}
+        with patch("processor.game_record.record", return_value={}) as made:
+            for more, seconds in (({}, 135), ({"archiveFirst": True}, 195)):
+                archive = OwnArchive(Path("unused"))
+                job_module._record({**job, **more}, archive, index, [], [], {0}, None)
+                self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), seconds, delta=5)
 
     def test_a_longer_game_gets_more_time_unless_its_window_is_short(self) -> None:
         for minutes, window, seconds in (
@@ -392,7 +574,17 @@ class CameraTests(Offline):
         )
 
     def rinks(self, found: dict[int, Rink | None], planes: frozenset[int]) -> dict[int, Rink]:
-        with patch("processor.game_record.rink_of", lambda source, until: found[source]):
+        def of(
+            source: int, until: float, plane: bool, made: tuple[Rink, ...], stop: float
+        ) -> Rink | None:
+            self.asked.append((source, plane, [r.sheet_id for r in made]))
+            self.stops.append((until - stop, stop - monotonic()))
+            return found[source]
+
+        self.stops: list[tuple[float, float]] = []
+
+        self.asked: list[tuple[int, bool, list[str]]] = []
+        with patch("processor.game_record.rink_of", of):
             return game_record.find_rinks(
                 {"feeds": []}, [{}] * 4, set(found), planes, monotonic() + 60
             )
@@ -401,9 +593,44 @@ class CameraTests(Offline):
         one, two = _rink(), _turned(_rink(), sheet_id="other")
         self.assertEqual(self.rinks({1: one, 3: two}, frozenset()), {1: one, 3: two})
 
-    def test_the_fixed_ice_plane_brings_the_map_of_its_camera(self) -> None:
-        got = self.rinks({0: None, 1: None, 2: _rink()}, frozenset({1, 2}))
-        self.assertEqual({k: v.sheet_id for k, v in got.items()}, {1: "r1", 2: "drawn"})
+    def test_a_known_camera_is_not_searched_again(self) -> None:
+        one, two = _rink(), _turned(_rink(), sheet_id="other")
+        with patch("processor.game_record.rink_of", lambda *_: two):
+            got = game_record.find_rinks(
+                {"feeds": []}, [{}] * 4, {0, 1}, frozenset(), monotonic() + 60, {0: one, 3: one}
+            )
+        self.assertEqual(got, {0: one, 1: two})
+        self.assertEqual([c.args[0] for c in self.probe.call_args_list], [1])
+
+    def test_a_made_map_gives_way_where_the_ice_plane_names_our_own_rink(self) -> None:
+        made, ours = _turned(_rink(), sheet_id="found-1"), game_record.own_rink()
+        with patch("processor.game_record.rink_of", lambda *_: ours):
+            got = game_record.find_rinks(
+                {"feeds": []},
+                [{}] * 4,
+                {0, 1},
+                frozenset({0}),
+                monotonic() + 60,
+                {0: made, 1: made},
+            )
+        self.assertEqual(got, {0: ours, 1: made})
+
+    def test_a_source_is_told_of_its_plane_and_of_the_maps_made_before_it(self) -> None:
+        new = _turned(_rink(), 0.1, sheet_id="found-1")
+        self.rinks({0: new, 1: _rink(), 2: None}, frozenset({2}))
+        both = ["found-1", "drawn"]
+        self.assertEqual(self.asked, [(0, False, []), (1, False, ["found-1"]), (2, True, both)])
+
+    def test_all_searches_together_leave_half_the_time_to_the_record(self) -> None:
+        self.rinks({0: None, 1: None, 2: None}, frozenset())
+        for left, search in self.stops:
+            self.assertGreaterEqual(left, 29.9)
+            self.assertLessEqual(search, 30)
+
+    def test_a_camera_a_known_map_tells_later_has_one_name(self) -> None:
+        near, far = (_turned(_rink(), by, sheet_id="found-1") for by in (0.0005, 0.1))
+        self.assertEqual(self.rinks({0: near, 1: _rink()}, frozenset())[0], _rink())
+        self.assertEqual(self.rinks({0: far, 1: _rink()}, frozenset())[0], far)
 
     def test_a_film_that_cannot_be_probed_costs_nothing(self) -> None:
         self.probe.side_effect = RuntimeError
@@ -447,9 +674,7 @@ class CameraTests(Offline):
     def test_each_probe_gets_only_the_time_left(self) -> None:
         with patch("processor.game_record.probe", side_effect=OSError) as probed:
             for left, most in ((60, 20), (5, 5)):
-                game_record.find_rinks(
-                    {"feeds": []}, [{}], {0}, frozenset(), monotonic() + left
-                )
+                game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic() + left)
                 self.assertEqual(probed.call_args.kwargs["timeout"], most)
             probed.reset_mock()
             game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic())
@@ -504,6 +729,22 @@ class CameraTests(Offline):
                 search.assert_not_called()
 
 
+class SheetTests(unittest.TestCase):
+    def test_goals_and_dots_stand_where_the_sheets_own_book_has_them(self) -> None:
+        for sheet, goals, dots in (
+            (Sheet(), [[11, 42.5], [189, 42.5]], [31, 80, 100, 120, 169]),
+            (METRIC, [[13.12, 49.215], [183.73, 49.215]], [32.81, 79.885, 98.425, 116.965, 164.04]),
+        ):
+            with self.subTest(metric=sheet.metric):
+                form = _sheet_form(replace(_rink(), sheet=sheet))
+                np.testing.assert_allclose(form["goals"], goals, atol=0.01)
+                np.testing.assert_allclose(sorted({x for x, _ in form["dots"]}), dots, atol=0.01)
+                far = 22.97 if sheet.metric else 22
+                across = [y for x, y in form["dots"] if abs(x - dots[0]) < 0.01]
+                middle = sheet.width / 2
+                np.testing.assert_allclose(across, [middle - far, middle + far], atol=0.01)
+
+
 class RulesTests(unittest.TestCase):
     def test_the_records_own_files_are_part_of_the_rules_hash(self) -> None:
         with patch("processor.evidence._code", return_value="x") as code:
@@ -531,6 +772,61 @@ class LongGameTests(Offline):
             self.assertIn("places", made["record"]["parts"])
             self.assertNotIn("clock", made["record"]["parts"])
             self.assertFalse((folder / "record" / "clock").exists())
+
+    def test_the_puck_is_in_the_record_only_with_sightings_that_hold(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(12))
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            ticks = [[0, 0, 0, 0, spots] for _, spots in looks]
+            (folder / "0.json").write_text(json.dumps(ticks))
+            index = {"version": 1, "seconds": 12, "parts": [{"start": 0, "seconds": 12}]}
+            # At the feet of the one skater, in every look.
+            # A puck sliding past the one skater, seen ten times a second.
+            _, u, v = looks[0][1][0][:3]
+            found = [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(120)]
+            finder = Finder([(0, 12)], found)
+            wrong = Finder([(0, 12)], [(1, -5, 0, 0.9)])
+
+            def made(sightings: Sightings | None, left: float = 3600) -> tuple[dict, str]:
+                log = io.StringIO()
+                with redirect_stderr(log):
+                    got = game_record.write(
+                        index, [0], folder, {0: _rink()}, {}, {}, {}, monotonic() + left,
+                        sightings=sightings,
+                    )  # fmt: skip
+                return got["record"]["parts"], log.getvalue()
+
+            without, said = made(None)
+            self.assertEqual((("puck" in without), said), (False, ""))
+            full = Sightings(finder, finder, judge())
+            for short in (Sightings(finder, wrong, judge()), Sightings(finder, None, judge())):
+                self.assertEqual(made(short), (without, "record_no_puck\n"))
+            self.assertEqual(made(Sightings(finder, finder)), (without, "record_no_puck\n"))
+            # A slow search: it takes these seconds of the record's time, which has this much
+            # left. The puck gives up with time to write; the record stands.
+            for left, takes in ((3600, 300), (150, 121)):
+                late = [0.0]
+
+                def clock(late: list[float] = late) -> float:
+                    return monotonic() + late[0]
+
+                def slow(*args: object, takes: int = takes, late: list[float] = late) -> None:
+                    late[0] = takes
+                    args[-1]()  # The search's own look at the time.
+
+                with (
+                    patch("vision.record.build.find", slow),
+                    patch("vision.record.build.monotonic", clock),
+                    patch("processor.game_record.monotonic", clock),
+                ):
+                    self.assertEqual(made(full, left), (without, "record_no_puck\n"))
+            parts, said = made(full)
+            self.assertEqual(said, "")
+            self.assertEqual({k: v for k, v in parts.items() if k != "puck"}, without)
+            file = folder / "record" / record_form.record_file("puck", parts["puck"]["make"], 0, 1)
+            minute = json.loads(gzip.decompress(file.read_bytes()))
+            self.assertIn("s", "".join(run["how"] for run in minute["runs"]))
+            self.assertEqual({row[2] for row in minute["who"]}, {1})
 
     def made_slowly(self, folder: Path, step: str, takes: float) -> tuple[Record, str]:
         """Two drawn minutes with 480 s for them, of which one step takes so many."""
@@ -566,6 +862,15 @@ class LongGameTests(Offline):
                     # Rows of numbers, even none, would have the digits cleared.
                     self.assertEqual((made, log), ({}, "record_no_time\n"))
                     self.assertFalse((Path(directory) / "record").exists())
+
+    def test_a_record_too_late_for_its_shifts_is_not_begun(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(record_build, "solve", side_effect=AssertionError) as solved,
+        ):
+            made = self.made_slowly(Path(directory), "read_maps", 475.5)
+            self.assertEqual(made, ({}, "record_no_time\n"))
+            solved.assert_not_called()
 
     def test_shifts_that_stand_when_the_time_is_over_are_written_and_served(self) -> None:
         every = {"places", "movement", "paths", "shifts", "clock", "tally"}

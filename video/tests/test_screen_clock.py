@@ -14,12 +14,14 @@ import reviewer
 from app import OPENAI, SOL, TERRA, asking, through
 from processor import job
 from processor.contract import JobError
+from processor.media import Halves
 from processor.replay_delivery import OwnArchive
 from processor.screening import Screening
 from reviewer.contract import Record, ReviewError
 from test_processor import FEED, START, answer, request
 from test_replay_encoder import clip
 from test_reviewer import jpeg
+from vision.record.build import PUCK_SECONDS
 from vision.screen import Still, Window
 
 ORIGIN = 1_000
@@ -174,6 +176,9 @@ class ScreenClockTests(TestCase):
     ) -> tuple[list[object], float | None]:
         """An archive-first job whose recording ends when `released` happens: what the
         search saw of the recording, and until when its ranking may run.
+
+        `self.kept`: whether windows could be ranked beside the search, before the recording,
+        during it and after it.
         """
         events = {name: Event() for name in ("awaited", "ranked", "made")}
         seen: list[object] = []
@@ -197,10 +202,13 @@ class ScreenClockTests(TestCase):
             **_: object,
         ) -> Record:
             seen.append("timed")
+            self.kept = [screening.kept()]
             recording(events["made"].set)
             ends.append(screening.ready())
+            self.kept.append(screening.kept())
             events["ranked"].set()
             seen.append(events["made"].wait(30))
+            self.kept.append(screening.kept())
             raise JobError("invalid_coverage")
 
         with (
@@ -217,13 +225,45 @@ class ScreenClockTests(TestCase):
             job.execute(root, {**order, "archiveFirst": True})
         return seen, ends[0]
 
+    def test_a_stand_by_leaves_the_clips_their_end(self) -> None:
+        order = {**screened("own", 40, seconds=28 * 60), "windowSeconds": 3600}
+        ends = []
+        for waited in (0, 20):
+            now = [ORIGIN]
+
+            def stand_by(*_: object, now: list[int] = now, waited: int = waited) -> bool:
+                now[0] += waited
+                return True
+
+            def scan(*_: object, export_in: float, now: list[int] = now, **__: object) -> Record:
+                ends.append(now[0] + export_in)
+                raise JobError("invalid_coverage")
+
+            with (
+                self.subTest(waited=waited),
+                TemporaryDirectory() as folder,
+                patch("processor.job.monotonic", lambda now=now: now[0]),
+                patch("processor.job.acquire", return_value=[]),
+                patch("processor.job.cameras", return_value=(set(), {0})),
+                patch.object(OwnArchive, "prepare"),
+                patch("vision.process", side_effect=scan),
+            ):
+                root = Path(folder).resolve()
+                (root / "raw").mkdir()
+                gate = Mock(stand_by=Mock(side_effect=stand_by))
+                halves = Halves(fetch=True)
+                job.execute(root, {**order, "archiveFirst": True}, gate, halves=halves)
+                gate.stand_by.assert_called_once()
+        self.assertEqual(len(ends), 2)
+        self.assertEqual(ends[0], ends[1])
+
     def test_reading_numbers_leaves_the_clips_and_the_ranking_their_time(self) -> None:
         order = screened("own", 40, seconds=28 * 60)
         with patch("processor.job.numbers.finish_by") as until:
             self.searched_beside(order, "awaited")
-        # Off the window: delivery, the record, a pair, the room the last wave needs, 12
-        # clips of 9 s and the 18 waves of 28 minutes.
-        after = 150 + 120 + 195 + 330 + 12 * 9 + 18 * 40
+        # Off the window: delivery, a pair with the record beside it, the room the last wave
+        # needs, 12 clips of 9 s and one more after it, and the 18 waves of 28 minutes.
+        after = 150 + 195 + 330 + 13 * 9 + 18 * 40
         until.assert_any_call(ORIGIN + 10800 - after)
 
     def test_the_clips_can_use_the_room_of_the_last_wave(self) -> None:
@@ -235,10 +275,37 @@ class ScreenClockTests(TestCase):
             root = Path(folder).resolve()
             (root / "raw").mkdir()
             job.execute(root, {**screened("own", 40, seconds=28 * 60), "archiveFirst": True})
-        export_by, overtime = run.call_args.args[-3:-1]
-        # The record, a pair and ten seconds follow the clips.
-        self.assertEqual(export_by + overtime, ORIGIN + 10800 - 150 - 120 - 205)
+        export_by, overtime = run.call_args.args[-5:-3]
+        # A pair, the time of a clip and ten seconds follow, and the record beside them.
+        self.assertEqual(export_by + overtime, ORIGIN + 10800 - 150 - 205 - 9)
         self.assertEqual(overtime, 320)
+
+    def test_the_puck_has_its_room_only_beside_a_whole_search(self) -> None:
+        def room(here: bool, seconds: int, film: int = 28) -> tuple[int, float]:
+            with (
+                TemporaryDirectory() as folder,
+                patch("processor.job.monotonic", return_value=ORIGIN),
+                patch("processor.job.chip.HERE", here),
+                patch("processor.job._puck_models", return_value=[object()]),
+                patch("processor.job._candidates", side_effect=JobError("invalid_coverage")) as run,
+            ):
+                root = Path(folder).resolve()
+                (root / "raw").mkdir()
+                order = {**screened("own", 40, seconds=film * 60), "archiveFirst": True}
+                job.execute(root, {**order, "windowSeconds": seconds})
+            puck, export_by, overtime = run.call_args.args[-6:-3]
+            return puck, export_by + overtime
+
+        _, without = room(False, 10800)
+        # With the puck the record needs more than the pair it is made beside.
+        more = 120 + PUCK_SECONDS - 195 - 9
+        self.assertEqual(room(True, 10800), (PUCK_SECONDS, without - more))
+        # A window too short for the whole search and the puck.
+        self.assertEqual(room(True, 2400), room(False, 2400))
+        # The longest game in the two hours that a place may read: the search has its whole
+        # length, and the record 360 s and the puck, less the pair beside it.
+        puck, clips = room(True, 7200, 75)
+        self.assertEqual((puck, clips), (PUCK_SECONDS, ORIGIN + 7200 - 150 - 205 - 405))
 
     def test_a_full_game_keeps_its_records_eight_minutes(self) -> None:
         with (
@@ -250,8 +317,8 @@ class ScreenClockTests(TestCase):
             (root / "raw").mkdir()
             order = {**screened("own", 40, seconds=75 * 60), "windowSeconds": 6 * 3600}
             job.execute(root, {**order, "archiveFirst": True})
-        export_by, overtime = run.call_args.args[-3:-1]
-        self.assertEqual(export_by + overtime, ORIGIN + 6 * 3600 - 150 - 480 - 205)
+        export_by, overtime = run.call_args.args[-5:-3]
+        self.assertEqual(export_by + overtime, ORIGIN + 6 * 3600 - 150 - 480 - 10)
 
     def test_the_recording_starts_after_the_blank_looks_and_is_awaited(self) -> None:
         order = screened("own", 1, seconds=8)
@@ -263,8 +330,10 @@ class ScreenClockTests(TestCase):
         order = {**screened("own", 40, seconds=304), "windowSeconds": 600}
         seen, end = self.searched_beside(order, "ranked")
         self.assertEqual(seen, ["timed", "started", True, True])
-        # The record still has its room: the delivery and 120 s come off the window.
-        self.assertEqual(end, ORIGIN + 600 - 150 - 120)
+        self.assertEqual(self.kept, [False, False, True])
+        # The record has its 120 s beside the review. Delivery comes off the window, and one
+        # clip: a wave that ends a pair before this end still leaves both their time.
+        self.assertEqual(end, ORIGIN + 600 - 150 - 9)
 
     def test_ninety_minute_scan_and_strong_pairs_share_one_deadline(self) -> None:
         times = tuple(i * 1_000_000 + 500_000 for i in range(5400))

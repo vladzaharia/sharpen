@@ -138,6 +138,9 @@ class Source:
     review_prints: bool = False
     check_prints: bool = False
     disputed: set[tuple[str, int]] = field(default_factory=set)
+    # Asked once at each reading of the film: a filter for every picture, and the pipe for
+    # what it makes. The pipe is closed here.
+    beside: Callable[[Source], tuple[str, int] | None] | None = None
 
     @property
     def max_pixels(self) -> int:
@@ -330,6 +333,65 @@ def probe(
         )
     except (KeyError, IndexError, ValueError, TypeError, ArithmeticError):
         raise VisionError("invalid_video", index) from None
+
+
+def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
+    """Put the replay's parts of one half hour together again without encoding any picture.
+
+    The parts stand beside each other, each with the time it begins at. A part starts
+    at zero, so the list says how far the next one is from it.
+    """
+    for path, _ in parts:
+        # Anything else may be a list itself, which names the same film many times over.
+        with path.open("rb") as file:
+            if file.read(8)[4:] != b"ftyp":
+                raise VisionError("invalid_video", index)
+    most = sum(path.stat().st_size for path, _ in parts) + 1024**2
+    lines = ["ffconcat version 1.0"]
+    for i, (path, at) in enumerate(parts):
+        lines.append(f"file '{path.name}'")
+        if i + 1 < len(parts):
+            lines.append(f"duration {parts[i + 1][1] - at:.6f}")
+    listed = parts[0][0].parent / f"join-{index}.txt"
+    try:
+        listed.write_text("\n".join(lines) + "\n")
+        guards = list(_GUARDS)
+        guards[guards.index("-format_whitelist") + 1] = "concat,mov,mp4,m4a,3gp,3g2,mj2"
+        _run(
+            [
+                *_FFMPEG,
+                "-v",
+                "error",
+                *guards,
+                "-f",
+                "concat",
+                "-safe",
+                "1",
+                # Each part's own parameters go ahead of its key pictures.
+                "-auto_convert",
+                "1",
+                "-i",
+                str(listed),
+                "-map",
+                "0:v:0",
+                "-c:v",
+                "copy",
+                "-video_track_timescale",
+                str(US),
+                "-fs",
+                str(most),
+                str(target),
+            ],
+            index,
+            "invalid_video",
+            600,
+        )
+        if target.stat().st_size >= most:
+            raise VisionError("invalid_video", index)
+    except OSError:
+        raise VisionError("media_io", index) from None
+    finally:
+        listed.unlink(missing_ok=True)
 
 
 def repeated_opening(src: Source) -> bool:
@@ -543,7 +605,11 @@ def _frames(
     clock = _Clock(src)
     pending = clock.pending
     emitted = 0
-    pixels = bytearray()
+    # Each picture is read straight into its own memory: its place for the helpers
+    # where it needs no conversion. A 4:2:0 one is converted, so its memory serves again.
+    full: deque[Image] = deque()
+    spare: list[Image] = []
+    part, filled = None, 0
     last_ms = src.at(src.origin) - 1
     deadline = time.monotonic() + 60 + 2 * src.duration_ms / 1000
     with selectors.DefaultSelector() as selector:
@@ -558,35 +624,49 @@ def _frames(
             if not ready or time.monotonic() > deadline:
                 raise VisionError("time_limit", src.index)
             for key, _ in ready:
-                chunk = os.read(key.fd, 65536)
-                if not chunk:
-                    selector.unregister(key.fd)
-                    continue
                 if key.fileobj is proc.stdout:
-                    pixels.extend(chunk)
-                elif ends and key.fd == end_fd:
-                    ends.feed(chunk)
+                    if part is None:
+                        part = spare.pop() if spare else None
+                        if part is None and room and not planar:
+                            part = room((h, w, 3))
+                        if part is None:
+                            part = np.empty(size, np.uint8)
+                    read = os.readv(key.fd, [part.reshape(-1)[filled:]])
+                    if not read:
+                        selector.unregister(key.fd)
+                        continue
+                    filled += read
+                    if filled == size:
+                        full.append(part)
+                        part, filled = None, 0
                 else:
-                    clock.read(chunk)
-                    if ends:
-                        ends.feed(b"")
-                if len(pixels) > size * 3 + 65536:
+                    chunk = os.read(key.fd, 65536)
+                    if not chunk:
+                        selector.unregister(key.fd)
+                        continue
+                    if ends and key.fd == end_fd:
+                        ends.feed(chunk)
+                    else:
+                        clock.read(chunk)
+                        if ends:
+                            ends.feed(b"")
+                if len(full) * size + filled > size * 3 + 65536:
                     raise VisionError("decode_limit", src.index)
-                while pending and len(pixels) >= size:
+                while pending and full:
                     pts = pending.popleft()
                     at = src.at(pts)
                     if at <= last_ms or at > src.offset_ms + src.duration_ms + 500:
                         raise VisionError("invalid_timestamps", src.index)
                     last_ms = at
                     emitted += 1
-                    frame = np.frombuffer(pixels, dtype=np.uint8, count=size)
-                    pixels = pixels[size:]
+                    frame = full.popleft()
                     if planar:
                         image = cv.cvtColor(
                             frame.reshape(h * 3 // 2, w),
                             cv.COLOR_YUV2BGR_I420,
                             room((h, w, 3)) if room else None,
                         )
+                        spare.append(frame)
                     else:
                         image = frame.reshape(h, w, 3)
                     del frame
@@ -601,7 +681,8 @@ def _frames(
     empty = src.window and not src.window.pts and clock.last is not None
     if (
         (not empty and (not emitted or src.end_pts is None))
-        or pixels
+        or filled
+        or full
         or pending
         or proc.wait(timeout=10)
     ):
@@ -642,9 +723,11 @@ def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image]
         if src.end_scan
         else ""
     )
+    more = src.beside(src) if src.beside else None
+    extra = f"split=2[more][rest];[more]{more[0]}[beside];[rest]" if more else ""
     filters = (
         f"[0:v:0]settb={src.time_base},showinfo@clock=checksum=0,"
-        f"{trim}{opening}{ends}"
+        f"{trim}{opening}{extra}{ends}"
         f"select='isnan(prev_selected_t)+{chosen}',"
         f"{output},showinfo@scan=checksum=0[raw]"
     )
@@ -671,16 +754,18 @@ def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image]
     try:
         with ExitStack() as stack:
             end_fd = None
-            inherit: tuple[int, ...] = ()
+            senders = []
+            if more:
+                senders.append(("[beside]", stack.enter_context(os.fdopen(more[1], "wb"))))
             if src.end_scan:
                 end_fd, sender = os.pipe()
                 stack.callback(os.close, end_fd)
-                write = stack.enter_context(os.fdopen(sender, "wb"))
-                inherit = (sender,)
+                senders.append(("[crops]", stack.enter_context(os.fdopen(sender, "wb"))))
+            for label, write in senders:
                 args.extend(
                     [
                         "-map",
-                        "[crops]",
+                        label,
                         "-an",
                         "-sn",
                         "-dn",
@@ -690,20 +775,20 @@ def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image]
                         "1",
                         "-f",
                         "rawvideo",
-                        f"pipe:{sender}",
+                        f"pipe:{write.fileno()}",
                     ]
                 )
             proc = stack.enter_context(
                 subprocess.Popen(
                     confined(args),
                     env=media_env(),
-                    pass_fds=inherit,
+                    pass_fds=[write.fileno() for _, write in senders],
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                 )
             )
-            if src.end_scan:
+            for _, write in senders:
                 write.close()
             try:
                 yield from _frames(proc, src, end_fd, room)
@@ -789,17 +874,34 @@ def render(
     *,
     layout: closeups.Layout | None = None,
     strip: strips.Strip | None = None,
+    movie: bool = True,
 ) -> bool:
-    """Extract stills and a muted normal-speed H.264 view in one indexed seek."""
+    """Extract stills and a muted normal-speed H.264 view in one indexed seek.
+
+    Without `movie` only the pictures are made, the same ones. `render_movie` makes
+    the view later, for a clip that will be shown."""
     if strip and src.panorama and src.window:
         try:
-            return _extract(src, folder, start_pts, end_pts, pts, layout, strip)
+            return _extract(src, folder, start_pts, end_pts, pts, layout, strip, movie)
         except Exception:  # noqa: BLE001 - cut again without it, as if never planned
             for made in ("clip.mp4", "strip.raw", "strip.jpg", "detail.yuv"):
                 (folder / made).unlink(missing_ok=True)
             for still in folder.glob("frame-*.jpg"):
                 still.unlink()
-    return _extract(src, folder, start_pts, end_pts, pts, layout, None)
+    return _extract(src, folder, start_pts, end_pts, pts, layout, None, movie)
+
+
+def render_movie(
+    src: Source,
+    folder: Path,
+    start_pts: int,
+    end_pts: int,
+    pts: list[int],
+    *,
+    timeout: float = 90,
+) -> None:
+    """The view of a clip whose pictures are made. `pts` are those of its stills."""
+    _render(src, folder, start_pts, end_pts, pts, pictures=False, timeout=timeout)
 
 
 def _extract(
@@ -810,9 +912,10 @@ def _extract(
     pts: list[int],
     layout: closeups.Layout | None,
     strip: strips.Strip | None,
+    movie: bool,
 ) -> bool:
     if not layout:
-        _render(src, folder, start_pts, end_pts, pts, strip=strip)
+        _render(src, folder, start_pts, end_pts, pts, strip=strip, movie=movie)
         return False
     if (
         not src.review_prints
@@ -828,7 +931,7 @@ def _extract(
     # interruption. No crop or native still is sent to the replay archive.
     raw = folder / "detail.yuv"
     try:
-        _render(src, folder, start_pts, end_pts, pts, raw, strip)
+        _render(src, folder, start_pts, end_pts, pts, raw, strip, movie=movie)
         return closeups.stills(raw, src.panorama.size, (src.width, src.height), pts, layout)
     except (cv.error, OSError, ValueError):
         raise VisionError("render_failed", src.index) from None
@@ -844,6 +947,10 @@ def _render(
     pts: list[int],
     raw: Path | None = None,
     strip: strips.Strip | None = None,
+    *,
+    movie: bool = True,
+    pictures: bool = True,
+    timeout: float = 90,
 ) -> None:
     # Unindexed transport streams can seek forward to the next keyframe.
     # Seek before a known preceding keyframe and trim to exact source PTS.
@@ -881,24 +988,28 @@ def _render(
     # Negotiate the movie range explicitly before splitting. Otherwise
     # the MJPEG encoder can force a full-range detour on the H.264 stream.
     clip_scale = f"scale={src.width}:{src.height}:out_range=tv,format=yuv420p,setsar=1"
-    graph = (
-        f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
-        f"{clip_scale},split=2[v][f];"
-        f"[v]{rebase}setpts=PTS-STARTPTS,format=yuv420p[clip];"
-        f"[f]select='{keep}',setpts=N/TB[frames]"
-    )
+    head = f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
+    view = f"{rebase}setpts=PTS-STARTPTS,format=yuv420p[clip]"
+    chosen = f"select='{keep}',setpts=N/TB"
+    if not pictures:
+        graph = f"{head}{clip_scale},{view}"
+    elif not movie:
+        graph = f"{head}{chosen},{clip_scale}[frames]"
+    else:
+        graph = f"{head}{clip_scale},split=2[v][f];[v]{view};[f]{chosen}[frames]"
     still_args = ["-c:v", "mjpeg", "-q:v", "3", "-threads:v", "1", str(folder / "frame-%d.jpg")]
     if raw is not None and src.panorama:
         w, h = src.panorama.size
         # Split before downscaling. Decode once, preserving exact timestamps
         # and the same limited-range conversion used by the jersey reader.
-        graph = (
-            f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
-            f"split=2[v][f];[v]{clip_scale},"
-            f"{rebase}setpts=PTS-STARTPTS,format=yuv420p[clip];"
-            f"[f]select='{keep}',setpts=N/TB,scale={w}:{h}:out_color_matrix=bt601:"
+        large = (
+            f"{chosen},scale={w}:{h}:out_color_matrix=bt601:"
             f"out_range=tv,format=yuv420p[frames]"
         )
+        if pictures:
+            graph = f"{head}{large}"
+            if movie:
+                graph = f"{head}split=2[v][f];[v]{clip_scale},{view};[f]{large}"
         still_args = [
             "-c:v",
             "rawvideo",
@@ -911,11 +1022,12 @@ def _render(
             str(raw),
         ]
     cut: list[str] = []
-    if strip and src.panorama:
+    if not pictures:
+        still_args = []
+    if pictures and strip and src.panorama:
         # The same decode also cuts the net front from the camera's own pixels.
         pw, ph = src.panorama.size
         w, h, x, y = strip.crop
-        head = f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
         looks = "+".join(f"eq(pts,{stamp})" for stamp in strip.pts)
         graph = (
             f"{head}split=2[m][s];[s]select='{looks}',setpts=N/TB,scale={pw}:{ph},"
@@ -924,17 +1036,7 @@ def _render(
         )
         cut = ["-map", "[strip]", "-fps_mode", "passthrough", "-c:v", "rawvideo"]
         cut += ["-f", "rawvideo", str(folder / "strip.raw")]
-    _run(
-        [
-            *_FFMPEG,
-            *src.local,
-            "-v",
-            "error",
-            *seek_args,
-            "-i",
-            str(src.path),
-            "-filter_complex",
-            graph,
+    film = [
             "-map",
             "[clip]",
             "-an",
@@ -958,18 +1060,27 @@ def _render(
             "-movflags",
             "+faststart",
             str(folder / "clip.mp4"),
-            "-map",
-            "[frames]",
-            "-map_metadata",
-            "-1",
-            "-fps_mode",
-            "passthrough",
-            *still_args,
-            *cut,
+    ]
+    looked = ["-map", "[frames]", "-map_metadata", "-1", "-fps_mode", "passthrough"]
+    _run(
+        [
+            *_FFMPEG,
+            *src.local,
+            "-v",
+            "error",
+            *seek_args,
+            "-i",
+            str(src.path),
+            "-filter_complex",
+            graph,
+            *(film if movie else []),
+            *([*looked, *still_args, *cut] if pictures else []),
         ],
         src.index,
         "render_failed",
-        90,
+        # A clip is about eight seconds of film. Five at a time took two seconds each, and
+        # twelve on a machine with ten times the work it could do.
+        timeout,
     )
     if strip and cut:
         try:
@@ -978,10 +1089,11 @@ def _render(
             (folder / "strip.jpg").unlink(missing_ok=True)
         finally:
             (folder / "strip.raw").unlink(missing_ok=True)
-    if not (folder / "clip.mp4").stat().st_size or (
-        raw is None
+    if (movie and not (folder / "clip.mp4").stat().st_size) or (
+        pictures
+        and raw is None
         and any(not (folder / f"frame-{n}.jpg").is_file() for n in range(1, len(pts) + 1))
     ):
         raise VisionError("render_failed", src.index)
-    if times:
+    if movie and times:
         _verify_cut(src, folder / "clip.mp4", times)

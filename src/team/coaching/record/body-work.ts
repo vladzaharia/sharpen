@@ -3,6 +3,7 @@
 // named in the end is removed twice: at once, and when the last write that was given up has landed.
 
 import type { Env } from "../../../env";
+import { opened } from "../places/lease";
 import {
   manifestBytes,
   type ReplayManifest,
@@ -385,7 +386,7 @@ export class BodyWork {
     if (
       await handWeights(
         env.HONE_WEIGHTS,
-        fetch,
+        async (path, init) => fetch(path, await opened(init)),
         work.weights,
         () => this.keep(work),
         liveWeights("bodies"),

@@ -2199,3 +2199,143 @@ describe("a wrong number, put right by hand", () => {
     });
   });
 });
+
+describe("the sure numbers against the official sheet", () => {
+  /** Writes the film again with this sheet and gives the lines that were logged. */
+  async function checked(
+    numbers: string[],
+    { kind = "game", before = (_: SqlStorage) => {}, fail = false } = {},
+  ) {
+    const drawn = await seed(kind);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {
+      if (fail) throw new Error("no log");
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      return await db((sql) => {
+        numbers.forEach((number, i) => {
+          sql.exec(
+            `INSERT INTO game_player_stats(provider,league_ref,game_ref,player_ref,league_team_ref,sheet_name,sheet_number,goalie,source,sheet_hash,fetched_at)
+              VALUES('team','t','first',?,'t','Somebody Listed',?,0,'league','h',1)`,
+            `ref-${i}`,
+            number,
+          );
+        });
+        before(sql);
+        log.mockClear();
+        expect(writeNumbers(sql, "t", "game-first", read, drawn)).toBe(true);
+        expect(table(sql).length).toBeGreaterThan(0);
+        const lines = (spy: typeof log) =>
+          spy.mock.calls
+            .map(([line]) => String(line))
+            .filter((line) => line.includes("film_sheet"));
+        return { log: lines(log), error: lines(error) };
+      });
+    } finally {
+      log.mockRestore();
+      error.mockRestore();
+    }
+  }
+  const line = async (...args: Parameters<typeof checked>) => {
+    const { log } = await checked(...args);
+    expect(log).toHaveLength(1);
+    return JSON.parse(log[0] as string);
+  };
+
+  it("counts our sure stretches, all on the sheet, and says no number or name", async () => {
+    const { log } = await checked(["9", "17", "10", "30", "22", "88"]);
+    expect(log).toEqual([
+      JSON.stringify({
+        event: "film_sheet_checked",
+        film: "game-first",
+        onSeconds: 102.5,
+        onStretches: 5,
+        offSeconds: 0,
+        offStretches: 0,
+        sheetNumbers: 6,
+        sheetNumbersSeen: 5,
+        offNumbers: 0,
+        offOneDigitOfSheet: 0,
+        offOneDigitDifferent: 0,
+        noside: 0,
+      }),
+    ]);
+  });
+
+  it("counts what is off the sheet, also a lost digit and one digit that differs", async () => {
+    // 9 was lost from 19, 10 differs from 11 in one digit, 30 is nowhere near.
+    expect(await line(["19", "17", "11", "22", "88"])).toMatchObject({
+      onStretches: 2,
+      offStretches: 3,
+      offSeconds: 81.3,
+      sheetNumbersSeen: 2,
+      offNumbers: 3,
+      offOneDigitOfSheet: 1,
+      offOneDigitDifferent: 1,
+    });
+  });
+
+  it("leaves out a row that was changed by hand", async () => {
+    const found = await line(["9", "17", "10", "30", "22"], {
+      before: (sql) =>
+        sql.exec(
+          "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES('t','game-first',5,10,20,31,'t-a',1)",
+        ),
+    });
+    expect(found).toMatchObject({ onStretches: 4, offStretches: 0 });
+  });
+
+  it.each([
+    ["without a sheet", [], "game"],
+    ["with a sheet of four numbers", ["9", "17", "10", "30"], "game"],
+    [
+      "with one on it without a number",
+      ["9", "17", "10", "30", "22", ""],
+      "game",
+    ],
+    ["for a scrimmage", ["9", "17", "10", "30", "22"], "scrimmage"],
+  ])("says nothing %s", async (_, numbers, kind) => {
+    expect(await checked(numbers, { kind })).toEqual({ log: [], error: [] });
+  });
+
+  it("says nothing of a game where somebody on the sheet was forgotten", async () => {
+    const forget = (sql: SqlStorage) =>
+      sql.exec(
+        "INSERT INTO hone_forgotten(team_id,film,number,color,at) VALUES('t','game-first',9,1,1)",
+      );
+    expect(
+      await checked(["9", "17", "10", "30", "22"], { before: forget }),
+    ).toEqual({ log: [], error: [] });
+  });
+
+  it("counts only our sweaters", async () => {
+    // The other sweaters hold one sure stretch, of a 10.
+    expect(
+      await line(["9", "17", "10", "30", "22"], {
+        before: (sql) => colors(sql, "first", 6, 1),
+      }),
+    ).toMatchObject({
+      onSeconds: 4.1,
+      onStretches: 1,
+      offStretches: 0,
+      noside: 0,
+    });
+  });
+
+  it("counts nobody's when it does not know our color", async () => {
+    expect(
+      await line(["9", "17", "10", "30", "22"], {
+        before: (sql) => colors(sql, "first", 0, 0),
+      }),
+    ).toMatchObject({ onStretches: 0, offStretches: 0, noside: 6 });
+  });
+
+  it("leaves the film done when the count fails", async () => {
+    const { error } = await checked(["9", "17", "10", "30", "22"], {
+      fail: true,
+    });
+    expect(error).toEqual([
+      JSON.stringify({ event: "film_sheet_check_failed" }),
+    ]);
+  });
+});

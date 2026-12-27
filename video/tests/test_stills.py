@@ -18,6 +18,7 @@ import numpy as np
 from processor import stills
 from processor.director import _Camera
 from reviewer.contract import Record
+from vision import chip
 
 LENS = [0.0, 20.0, 0.0]
 MARK = (2500, 1100)
@@ -106,7 +107,7 @@ class StillsTests(unittest.TestCase):
             [0],
             {0} if pano else set(),
             upgrade,
-            deadline,
+            stills.Allowance(deadline),
         )
 
     def pictures(self, name: str, entries: list[list[object]]) -> list[bytes]:
@@ -205,9 +206,38 @@ class StillsTests(unittest.TestCase):
         rows = [clip(), clip("b")]
         (self.out / "b").write_bytes(self.flat)
         clock = iter([0.0] * 8)
-        with patch.object(stills, "monotonic", lambda: next(clock, 1e9)):
+        # The clock counts looks, so one movie at a time.
+        with (
+            patch.object(chip, "TOGETHER", 1),
+            patch.object(stills, "monotonic", lambda: next(clock, 1e9)),
+        ):
             self.cut(rows, pano=False)
         self.assertIn(sum(len(r.get("stills", [])) for r in rows), range(1, 8))
+
+    def test_all_stills_of_a_job_share_one_allowance(self) -> None:
+        now = [0.0]
+        with patch.object(stills, "monotonic", lambda: now[0]):
+            allowance = stills.Allowance(500.0)
+            with allowance as until:
+                self.assertEqual(until, 120)
+                now[0] = 50
+                with allowance as beside:  # Drawn together: the same end.
+                    self.assertEqual(beside, 120)
+                    now[0] = 70
+            now[0] = 300  # Nothing was drawn meanwhile.
+            with allowance as until:
+                self.assertEqual(until, 350)
+                now[0] = 350
+            with allowance as until:
+                self.assertEqual(until, 350)
+            row = clip()
+            self.assertEqual(
+                stills.draw(self.out, row, {"inputIndex": 0}, self.replay, [0], set(), allowance),
+                [],
+            )
+            now[0] = 0
+            with stills.Allowance(100.0) as until:
+                self.assertEqual(until, 40)
 
     def test_broken_film_costs_only_its_own_pictures(self) -> None:
         (self.out / "b").write_bytes(b"not film")
@@ -260,6 +290,28 @@ class FrameTests(unittest.TestCase):
         self.assertEqual(len(pack.entries), 200)
         self.assertLess(peak, 8 * 1920 * 960 * 3, f"peak {peak}")
 
+    def test_a_later_start_gives_the_pictures_of_a_read_from_the_beginning(self) -> None:
+        film = footage(self.root / "keys.mp4", 60, "320x180", "-g", "8", "-bf", "2")
+        for name, start in (("keys.mp4", None), ("late.mp4", "7.5")):
+            movie = self.root / name
+            if start:  # A film whose clock does not begin at zero.
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-i", str(film), "-c", "copy"]
+                    + ["-output_ts_offset", start, str(movie)],
+                    check=True,
+                )
+            every = [i / 10 for i in range(60)]
+            whole = {
+                seeks[0]: frame
+                for seeks, frame in stills._frames(movie, every, stills.monotonic() + 600)
+            }
+            self.assertEqual(len(whole), 60)
+            for seeks in ([4.5, 5.9], [2.3], [0.0, 3.1]):
+                got = list(stills._frames(movie, seeks, stills.monotonic() + 600))
+                self.assertEqual([s for s, _ in got], [[s] for s in seeks], name)
+                for (at,), frame in got:
+                    np.testing.assert_array_equal(frame, whole[at], f"{name} {at}")
+
     def test_each_time_gets_its_own_frame_and_two_wants_may_share_one(self) -> None:
         film = footage(self.root / "film.mp4", 30)
         pack = self.pack()
@@ -267,6 +319,20 @@ class FrameTests(unittest.TestCase):
         self.assertEqual([e[0] for e in pack.entries], [2.0, 0.0, 1.05, 1.0])
         np.testing.assert_array_equal(self.picture(pack, 2), self.picture(pack, 3))
         self.assertFalse(np.array_equal(self.picture(pack, 0), self.picture(pack, 1)))
+
+    def test_several_movies_at_a_time_fill_the_packs_the_same(self) -> None:
+        films = [footage(self.root / f"{i}.mp4", 10 * i) for i in range(1, 5)]
+        made = []
+        for count in (1, 5):
+            shared, own = self.pack(f"shared-{count}", 40_000), self.pack(f"own-{count}")
+            wants = [w for film in films for w in self.wants(film, shared, [0.5, 0.0], "sl")]
+            wants += self.wants(films[0], own, [0.3])
+            with patch.object(chip, "TOGETHER", count):
+                self.render(wants)
+            made.append([(p.entries, p.path.read_bytes()) for p in (shared, own)])
+        self.assertGreater(len(made[0][0][0]), 1)
+        self.assertLess(len(made[0][0][0]), 16)
+        self.assertEqual(made[0], made[1])
 
     def test_a_full_pack_keeps_the_first_wants_not_the_earliest_times(self) -> None:
         film = footage(self.root / "film.mp4", 30)

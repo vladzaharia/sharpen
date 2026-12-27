@@ -1,0 +1,17 @@
+{
+  "given": "begun",
+  "request": {
+    "host": "sharpen.here",
+    "method": "GET",
+    "path": "/api/film/leases/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.1/film",
+    "headers": {
+      "Authorization": "Bearer ppppppppppppppppppppppppppppppppppppppppppA"
+    }
+  },
+  "answer": {
+    "status": 404,
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  }
+}

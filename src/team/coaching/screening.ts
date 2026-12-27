@@ -246,6 +246,8 @@ export function checkedScreening(
     // using the clips or markers, including a zero-check abstention.
     const check = result.verificationMicros;
     const screen = s === undefined ? 0 : s?.openaiMicros;
+    // The clips reviewed bound the program's bill, not what was paid before it.
+    const billed = result.billed ?? total.openaiMicros;
     const lost = passedOver
       ? lostMicros(
           passedOver,
@@ -260,7 +262,8 @@ export function checkedScreening(
         quote.anthropicMicros === 0 &&
         total.anthropicMicros === 0 &&
         count(total.openaiMicros, 0, quote.openaiMicros) &&
-        count(screen, 0, total.openaiMicros) &&
+        count(billed, 0, total.openaiMicros) &&
+        count(screen, 0, billed) &&
         count(reviewed, 0, quote.clips) &&
         count(crossChecks, 0, reviewed) &&
         Array.isArray(result.clips) &&
@@ -268,7 +271,7 @@ export function checkedScreening(
         count(check, crossChecks, verificationPacket * crossChecks) &&
         // A film program from before read with the dearer one.
         count(
-          total.openaiMicros - screen - check - lost,
+          billed - screen - check - lost,
           reviewed,
           verificationPacket * reviewed,
         ),

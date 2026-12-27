@@ -138,6 +138,8 @@ export type AnalysisResult = {
   /** Part of openaiMicros used for the blind detailed checks (protocol 3). */
   verificationMicros?: number;
   usage: BudgetUsage;
+  /** The film program's own OpenAI bill, when the job settles at more. */
+  billed?: number;
   screening?: ScreenReceipt;
 };
 /** Internal settlement only. The public coverage projection excludes both meters. */

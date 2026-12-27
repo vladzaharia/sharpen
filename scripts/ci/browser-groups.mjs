@@ -94,7 +94,7 @@ const groups = {
     "tours-browser-check grind",
     "tours-browser-check office",
   ],
-  reach: ["first-paint-check", "reach-check"],
+  reach: ["first-paint-check", "reach-check", "side-motion-check"],
   holidays: ["holiday-browser-check"],
   "no-flash-1": ["no-flash-check --shard=1/2"],
   "no-flash-2": ["no-flash-check --shard=2/2", "modules-browser-check"],

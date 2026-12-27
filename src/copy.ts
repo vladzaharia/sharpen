@@ -2584,3 +2584,10 @@ export const ringFix = (role: string) =>
 export const CHECK_AGAIN = "Check again";
 export const ALLOW_IN_DISCORD = "Allow in Discord";
 export const CHECK_AGAIN_FAILED = "Couldn’t check again";
+
+/** What the film machine may read, on its page and in the operator's audit. */
+export const FILM_WORK = {
+  all: "All",
+  games: "Games only",
+  none: "Nothing",
+} as const;

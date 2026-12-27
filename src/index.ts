@@ -152,6 +152,11 @@ export { brandKey, signedServer } from "./server-brand";
 import { todaysInteraction } from "./discord/old-ids";
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
+import {
+  type DoorEnv,
+  doorPath,
+  filmDoors,
+} from "./team/coaching/places/doors";
 import { dmGuild } from "./team/dm";
 import { USER_AGENT } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
@@ -176,6 +181,7 @@ import { errorControls } from "./workshop";
 export { ReviewWorkshop } from "./review/workshop";
 export { HoneCoordinator } from "./team/coaching/coordinator";
 export { HoneRunner } from "./team/coaching/runner";
+export { HoneSaver } from "./team/coaching/saver";
 export { Workshop } from "./workshop";
 
 /** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
@@ -1486,6 +1492,10 @@ export default {
         headers: { ...security, Location: url.href },
       });
     }
+    // Before anything that reads a session. The runner and the coordinator answer these doors.
+    if (url.pathname.startsWith(doorPath))
+      // The cast goes for the runners once `HoneRunner` has `hand` and `lease`.
+      return filmDoors(request, env as Env & Pick<DoorEnv, "HONE_RUNNERS">);
     if (!sourcesOffChecked) {
       sourcesOffChecked = true;
       const unknown = unknownSourcesOff(env);
@@ -1612,5 +1622,8 @@ export default {
         ),
       );
     return afterPost(request, response, withoutGetTheApp(request, secured));
+  },
+  async scheduled(_event, env) {
+    await env.HONE_SAVER.getByName("installation").wake();
   },
 } satisfies ExportedHandler<Env>;

@@ -10,6 +10,7 @@ from bisect import bisect_right
 from collections.abc import Iterator
 from contextlib import closing, suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from time import monotonic
 from typing import IO, Any
@@ -19,6 +20,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from reviewer.contract import Record
+from vision import chip
 from vision.confine import confined
 from vision.media import media_env
 from vision.shape import Shape
@@ -130,12 +132,12 @@ def _probe(movie: Path, entries: str, timeout: float) -> Record:
     return data
 
 
-def _any_of(frames: list[int]) -> str:
+def _any_of(stamps: list[int]) -> str:
     """A select expression nested as a tree: FFmpeg refuses a sum deeper than 100 terms."""
-    if len(frames) == 1:
-        return f"eq(n\\,{frames[0]})"
-    half = len(frames) // 2
-    return f"({_any_of(frames[:half])}+{_any_of(frames[half:])})"
+    if len(stamps) == 1:
+        return f"eq(pts\\,{stamps[0]})"
+    half = len(stamps) // 2
+    return f"({_any_of(stamps[:half])}+{_any_of(stamps[half:])})"
 
 
 def _picture(pipe: IO[bytes]) -> Image | None:
@@ -157,19 +159,24 @@ def _picture(pipe: IO[bytes]) -> Image | None:
 def _frames(movie: Path, seeks: list[float], until: float) -> Iterator[tuple[list[float], Image]]:
     """One decode of a movie, giving each frame on screen with the times that show it.
 
-    Only the frame just given is held, and nothing is written to disk.
+    It starts at the key picture before the first of them, so frames are picked by their
+    stamps and not by their number. Only the frame just given is held, and nothing is written to disk.
     """
-    rows = _probe(movie, "packet=pts_time", until - monotonic())["packets"]
-    times = sorted(float(r["pts_time"]) for r in rows)
+    packets = _probe(movie, "packet=pts,pts_time", until - monotonic())["packets"]
+    rows = sorted((int(r["pts"]), float(r["pts_time"])) for r in packets)
+    times = [at for _, at in rows]
     shown: dict[int, list[float]] = {}
     for seek in seeks:
         index = max(0, bisect_right(times, times[0] + seek + 1e-6) - 1)
         shown.setdefault(index, []).append(seek)
     picked = sorted(shown)
+    # A seek counts from the file's start, which is no later than the first picture.
+    seek = times[picked[0]] - times[0] - 0.001
     child = subprocess.Popen(
         confined(
-            ["ffmpeg", "-nostdin", "-v", "error", *_LOCAL, "-i", str(movie), "-an"]
-            + ["-vf", "select=" + _any_of(picked)]
+            ["ffmpeg", "-nostdin", "-v", "error", *_LOCAL, "-copyts"]
+            + (["-ss", f"{seek:.6f}"] if seek > 0 else [])
+            + ["-i", str(movie), "-an", "-vf", "select=" + _any_of([rows[i][0] for i in picked])]
             + ["-fps_mode", "passthrough", "-frames:v", str(len(picked))]
             + ["-c:v", "bmp", "-pix_fmt", "bgr24", "-f", "image2pipe", "pipe:1"]
         ),
@@ -208,28 +215,37 @@ def _draw(want: _Want, frame: Image) -> list[tuple[str, bytes]]:
     return drawn
 
 
-def _render(wants: list[_Want], until: float) -> None:
+def _render(wants: list[_Want], until: float, *, alone: bool = False) -> None:
     groups: dict[tuple[int, Path], list[_Want]] = {}
     for want in sorted(wants, key=lambda w: w.order):
         groups.setdefault((want.order, want.movie), []).append(want)
-    for (_, movie), group in groups.items():
-        if monotonic() >= until:
-            return
-        # Frames arrive by time; the pack is filled in the order of the wants.
-        drawn: dict[int, list[tuple[str, bytes]]] = {}
-        # One broken movie or pose costs only its own pictures.
-        with suppress(Exception):
-            with closing(_frames(movie, sorted({w.seek for w in group}), until)) as frames:
-                for seeks, frame in frames:
-                    for i, want in enumerate(group):
-                        if want.seek in seeks and monotonic() < until:
-                            drawn[i] = _draw(want, frame)
-                    del frame
-                    if monotonic() >= until:
-                        break
-        for i, want in enumerate(group):
-            for size, data in drawn.get(i, []):
-                want.pack.add(want.at, size, data)
+    # Frames arrive by time; the packs are filled in the order of the wants.
+    draw = partial(_pictures, until=until)
+    each = (draw(group) for group in groups.values())
+    with closing(each if alone else chip.each(draw, groups.values())) as made:
+        for group, drawn in zip(groups.values(), made, strict=True):
+            for i, want in enumerate(group):
+                for size, data in drawn.get(i, []):
+                    want.pack.add(want.at, size, data)
+
+
+def _pictures(group: list[_Want], until: float) -> dict[int, list[tuple[str, bytes]]]:
+    """What one movie shows, by the place of each want in the group."""
+    drawn: dict[int, list[tuple[str, bytes]]] = {}
+    if monotonic() >= until:
+        return drawn
+    # One broken movie or pose costs only its own pictures.
+    with suppress(Exception):
+        seeks_of = sorted({w.seek for w in group})
+        with closing(_frames(group[0].movie, seeks_of, until)) as frames:
+            for seeks, frame in frames:
+                for i, want in enumerate(group):
+                    if want.seek in seeks and monotonic() < until:
+                        drawn[i] = _draw(want, frame)
+                del frame
+                if monotonic() >= until:
+                    break
+    return drawn
 
 
 class _Film:
@@ -287,6 +303,49 @@ def _clip_wants(
     return wants
 
 
+class Allowance:
+    """The time for all stills of one job. It passes only while some are drawn, and once
+    for those drawn together. Entering tells until when."""
+
+    def __init__(self, deadline: float | None) -> None:
+        self._last = math.inf if deadline is None else deadline - _MARGIN
+        self._left: float = ALLOWANCE
+        self._lock = threading.Lock()
+        self._drawing = 0
+        self._since = 0.0
+
+    def __enter__(self) -> float:
+        with self._lock:
+            if not self._drawing:
+                self._since = monotonic()
+            self._drawing += 1
+            return min(self._since + self._left, self._last)
+
+    def __exit__(self, *_: object) -> None:
+        with self._lock:
+            self._drawing -= 1
+            if not self._drawing:
+                self._left -= monotonic() - self._since
+
+
+def draw(
+    out: Path,
+    clip: Record,
+    original: Record,
+    replay: Record,
+    sources: list[int],
+    pano: set[int],
+    allowance: Allowance,
+) -> list[list[Any]]:
+    """The stills of one published clip, one movie after the other."""
+    pack = _Pack(out / "stills" / "clip" / clip["id"], CLIP_PACK, [])
+    with allowance as until, suppress(Exception):
+        pack.path.parent.mkdir(parents=True, exist_ok=True)
+        film = _Film(out / "replay", replay, sources, pano)
+        _render(_clip_wants(out, clip, original, film, False, pack), until, alone=True)
+    return pack.entries
+
+
 def cut(
     out: Path,
     clips: list[Record],
@@ -296,20 +355,25 @@ def cut(
     sources: list[int],
     pano: set[int],
     upgrade: bool,
-    deadline: float | None,
+    allowance: Allowance,
+    drawn: dict[str, list[list[Any]]] | None = None,
 ) -> list[list[Any]]:
-    """Add `stills` to each pictured clip and return those of the highlights."""
-    until = monotonic() + ALLOWANCE
-    if deadline is not None:
-        until = min(until, deadline - _MARGIN)
+    """Add `stills` to each pictured clip and return those of the highlights. `drawn` has
+    those of the clips that were drawn with their answer."""
+    drawn = drawn or {}
     highlights: list[list[Any]] = []
-    with suppress(Exception):
-        (out / "stills" / "clip").mkdir(parents=True)
+    with allowance as until, suppress(Exception):
+        for clip in clips:
+            if drawn.get(clip["id"]):
+                clip["stills"] = drawn[clip["id"]]
+        (out / "stills" / "clip").mkdir(parents=True, exist_ok=True)
         film = _Film(out / "replay", replay, sources, pano)
         originals = {row["id"]: row for row in offered}
         wants: list[_Want] = []
         packs: list[tuple[Record, _Pack]] = []
         for clip in clips:
+            if clip["id"] in drawn:
+                continue
             if monotonic() >= until:
                 break
             with suppress(Exception):

@@ -32,8 +32,10 @@ EMPTY = {
     "state": "empty",
     "protocol": 3,
     "asks": 1,
+    "fetch": 1,
     "cheapFirst": True,
     "passOver": True,
+    "saved": True,
 }
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
@@ -145,6 +147,7 @@ class Local:
             http.request(method, path, body, {"Authorization": auth, **headers})
             response = http.getresponse()
             data = response.read()
+            self.headers = response.headers
             if response.status == 200:
                 assert response.getheader("Content-Length") == str(len(data))
             return response.status, data
@@ -520,7 +523,7 @@ class HTTPTests(Offline):
     def test_concurrent_runs_cannot_redeliver_or_replace_a_file(self) -> None:
         release = Event()
 
-        def scan(inputs: list[Record], root: Path, options: Record) -> Record:
+        def scan(inputs: list[Record], root: Path, options: Record, **_: object) -> Record:
             release.wait()
             raise vision.VisionError("decode_failed")
 

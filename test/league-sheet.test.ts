@@ -1216,7 +1216,10 @@ describe("uploads", () => {
           },
         ],
       });
+      // The pause between two film passes ends with the sheet's arrival.
+      ctx.core.storage.kv.put("film-ran", s(NOW));
       applySheet(ctx.core, game, sheet(1), "upload", s(NOW));
+      expect(ctx.core.storage.kv.get("film-ran")).toBeUndefined();
       const league = (goals: number) =>
         applySheet(ctx.core, game, sheet(goals), "league", s(NOW) + goals);
       league(2);

@@ -49,6 +49,8 @@ import {
   videoJobs,
   withdraw,
 } from "../src/team/coaching/jobs";
+import type { Choice } from "../src/team/coaching/places/choose";
+import type { Lease, Message } from "../src/team/coaching/places/lease";
 import { mapReader } from "../src/team/coaching/record/feet";
 import { type Head, headKey } from "../src/team/coaching/record/form";
 import type { RecordGrant } from "../src/team/coaching/record/grant";
@@ -64,6 +66,7 @@ import type {
   ReplaySpot,
   ReplayTick,
 } from "../src/team/coaching/replay-format";
+import { validReplayManifest } from "../src/team/coaching/replay-format";
 import type { ReplayHighlight } from "../src/team/coaching/replay-highlights";
 import { clearFilm, stillsWait } from "../src/team/coaching/replay-transfer";
 import {
@@ -79,6 +82,7 @@ import {
   uploadPath,
 } from "../src/team/coaching/resources";
 import { evidencePrefix } from "../src/team/coaching/run-evidence";
+import type { Stored } from "../src/team/coaching/saver";
 import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { liveWeights } from "../src/team/coaching/weights";
@@ -88,7 +92,7 @@ import questions from "./fixtures/asks/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -259,9 +263,17 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     film,
     weights: undefined as R2Bucket | undefined,
     coordinator: (env as Env).HONE_COORDINATOR,
+    // What the saver says of the job's film, and what the store gives of it.
+    lookFor: vi.fn(async (): Promise<Stored> => ({ state: "no" })),
+    read: vi.fn(async (_film: object, _at: number) => new Response("").body),
     responses: new Map<string, () => Response>(),
     checkpoint: undefined as unknown,
-    status: { state: "empty", protocol: 3, asks: 1 } as Record<string, unknown>,
+    status: { state: "empty", protocol: 3, asks: 1, fetch: 1 } as Record<
+      string,
+      unknown
+    >,
+    // What answers handed over twice add to the program's bill.
+    again: undefined as number | undefined,
     // What the app itself paid for the job's questions, when not what it reports.
     paid: undefined as number | undefined,
     // What it holds for a question whose answer never came.
@@ -309,7 +321,8 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           redirect: init.redirect,
           body,
         });
-        if (path === "/authorize") return new Response(null, { status: 204 });
+        if (path === "/authorize" || path === "/read")
+          return new Response(null, { status: 204 });
         const respond = host.responses.get(path);
         if (respond) return respond();
         if (path === "/status") {
@@ -375,7 +388,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           Number.isSafeInteger(paid) &&
           Number(paid) <= quote.openaiMicros
         )
-          kv.put("asks", { ...asks, paid, held });
+          kv.put("asks", { ...asks, paid, own: paid, held, again: host.again });
       };
       Object.assign(instance, {
         ctx: {
@@ -389,6 +402,8 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           HONE_FILM: host.film,
           HONE_WEIGHTS: host.weights,
           HONE_COORDINATOR: host.coordinator,
+          HONE_SAVER: { getByName: () => ({ lookFor: host.lookFor }) },
+          HONE_STORE: { read: host.read },
         },
       });
     });
@@ -401,8 +416,11 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
       closed: storage.kv.get("closed"),
     }));
   const start = () => stub.start(ticket);
+  // The word that it reads after all is no submission.
   const posts = () =>
-    traffic.filter((r) => r.method === "POST").map((r) => JSON.parse(r.body));
+    traffic
+      .filter((r) => r.method === "POST" && r.path !== "/read")
+      .map((r) => JSON.parse(r.body));
   const job = () =>
     db((sql) => jobs(sql, teamId).find((j) => j.id === ticket.id));
   return {
@@ -844,8 +862,9 @@ const forgetLedger = (h: Harness) =>
 // Gives every live model file as one byte of the stated size.
 function weightStore() {
   const list = liveWeights("review");
+  const files = list.flatMap(({ chip, ...w }) => (chip ? [w, chip] : [w]));
   const get = vi.fn(async (key: string) => ({
-    size: list.find((w) => w.sha256 === key)?.bytes,
+    size: files.find((w) => w.sha256 === key)?.bytes,
     body: new Response("x").body,
   }));
   return {
@@ -1879,7 +1898,7 @@ describe("Hone+ timeline screening", () => {
         h.host.status =
           protocol === undefined
             ? { state: "empty" }
-            : { state: "empty", protocol, asks: 1 };
+            : { state: "empty", protocol, asks: 1, fetch: 1 };
         await h.start();
         await h.step();
         await evictDurableObject(h.stub);
@@ -2608,24 +2627,21 @@ describe("Hone+ timeline screening", () => {
     await closed(h);
   });
 
-  it.each([-1, 1])(
-    "ends a job with what was paid here when the film program's bill is off by %i",
-    async (off) => {
-      const h = await setup();
-      await launch(h);
-      const result = complete();
-      h.host.status = result;
-      h.host.paid = result.openaiMicros + off;
-      await h.step();
-      expect(h.updates.at(-1)).toMatchObject({
-        action: "failed",
-        uncertain: false,
-        error: "delivery",
-        usage: { openaiMicros: h.host.paid },
-      });
-      expect(h.traffic.some((t) => t.path.startsWith("/clip/"))).toBe(false);
-    },
-  );
+  it("ends a job with what was paid here when the film program's bill is higher", async () => {
+    const h = await setup();
+    await launch(h);
+    const result = complete();
+    h.host.status = result;
+    h.host.paid = result.openaiMicros - 1;
+    await h.step();
+    expect(h.updates.at(-1)).toMatchObject({
+      action: "failed",
+      uncertain: false,
+      error: "delivery",
+      usage: { openaiMicros: h.host.paid },
+    });
+    expect(h.traffic.some((t) => t.path.startsWith("/clip/"))).toBe(false);
+  });
 
   // One question of a stand-in film program, written as the real one writes it.
   const counting = (id: number, question: "read" | "check") => {
@@ -2650,7 +2666,8 @@ describe("Hone+ timeline screening", () => {
     "asks the readers in the film program's order: %o",
     async (word, read, check) => {
       const h = await setup();
-      Object.assign(h.host.status, word);
+      // It reads itself, and does not stand by for another place.
+      h.host.status = { state: "empty", protocol: 3, asks: 1, ...word };
       const list = [counting(1, "read"), counting(2, "check")];
       h.host.ask = async () => {
         const next = list.shift();
@@ -2669,7 +2686,10 @@ describe("Hone+ timeline screening", () => {
       await launch(h);
       // Until every question has its answer.
       await runInDurableObject(h.stub, async (instance) => {
-        await (instance as unknown as { asking?: Promise<void> }).asking;
+        const { asking } = instance as unknown as {
+          asking: Map<number, Promise<void>>;
+        };
+        await Promise.all(asking.values());
       });
       outbound.mockReset();
       const asked = h.traffic
@@ -2682,7 +2702,7 @@ describe("Hone+ timeline screening", () => {
   );
 
   it("lets no question leave once the job ends", async () => {
-    const h = await setup();
+    const h = await setup(request("medium"));
     let ended: AbortSignal | undefined;
     h.host.ask = (signal) => {
       ended = signal;
@@ -5606,6 +5626,8 @@ describe("Hone+ replay transfer", () => {
       });
 
       it("delivers the review without it when our color cannot be read", async () => {
+        // Nor can the sure numbers be held against the sheet.
+        expectLogs("film_sheet_check_failed");
         const h = await reviewed();
         const rename = (from: string, to: string) =>
           db((sql) => {
@@ -6682,6 +6704,59 @@ describe("Hone+ interrupted submissions", () => {
     );
   }
 
+  it.each([
+    ["an answer given twice", 700, 300],
+    ["what was paid here", 1000, 0],
+  ])(
+    "settles at the bill it had taken when a later one conflicts, for %s",
+    async (_, paid, again) => {
+      const h = await setup();
+      await launch(h);
+      h.host.paid = paid;
+      h.host.again = again;
+      const failure = { ...failedReview(false), openaiMicros: 1000 };
+      // The replay takes a second alarm, by which the bill has changed.
+      h.host.status = { ...failure, replay: manifest(false, 5) };
+      await h.step();
+      expect((await h.snapshot()).run).toMatchObject({
+        known: { openaiMicros: 1000 },
+      });
+      h.host.status.openaiMicros = 900;
+      await h.step();
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        uncertain: false,
+        usage: { openaiMicros: 1000 },
+      });
+      expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+      expect(await balance()).toMatchObject({
+        heldMicros: 0,
+        spent: { openaiMicros: 1000 },
+      });
+      await closed(h);
+    },
+  );
+
+  it("leaves a bill that sank to the operator when it was never paid here", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.paid = 700;
+    h.host.status = {
+      ...failedReview(true),
+      openaiMicros: 1500,
+      replay: manifest(false, 5),
+    };
+    await h.step();
+    h.host.status.openaiMicros = 1400;
+    h.host.status.uncertain = false;
+    await h.step();
+    expect(await h.job()).toMatchObject({
+      state: "uncertain",
+      heldMicros: h.quote.totalMicros,
+    });
+    await closed(h);
+  });
+
   it("settles only the confirmed download blocks and model amounts on a known partial failure", async () => {
     const h = await setup();
     await launch(h);
@@ -6715,6 +6790,7 @@ describe("Hone+ interrupted submissions", () => {
     "lost response",
     "rejected",
     "unknown debit",
+    "unknown debit with a higher bill",
     "over OpenAI ceiling",
     "unexpected second provider debit",
     "missing combined debit",
@@ -6727,6 +6803,8 @@ describe("Hone+ interrupted submissions", () => {
       if (reason === "rejected") h.host.postStatus = 503;
       // Neither asked anything yet.
       const early = reason === "lost response" || reason === "rejected";
+      // The film program counted a question's hold, and its lower price came here later.
+      const higher = reason === "unknown debit with a higher bill";
       h.host.paid = 700;
       h.host.held = 300;
       await launch(h);
@@ -6739,13 +6817,13 @@ describe("Hone+ interrupted submissions", () => {
         if (reason === "stopped") h.container.running = false;
         if (reason === "empty") h.host.status = { state: "empty" };
         if (reason === "deadline") vi.setSystemTime((now + 7 * 3600) * 1000);
-        if (reason === "unknown debit")
+        if (reason.startsWith("unknown debit"))
           h.host.status = {
             state: "failed",
             uncertain: true,
             error: "no_recording",
             downloads: 1,
-            openaiMicros: 0,
+            openaiMicros: higher ? 1500 : 0,
           };
         if (reason === "over OpenAI ceiling")
           h.host.status = {
@@ -6765,7 +6843,7 @@ describe("Hone+ interrupted submissions", () => {
       }
       expect(h.container.start).toHaveBeenCalledTimes(1);
       expect(h.posts()).toHaveLength(1);
-      const openaiMicros = early ? 0 : 1000;
+      const openaiMicros = early ? 0 : higher ? 1500 : 1000;
       const { downloads } = h.quote;
       expect(h.updates.at(-1)).toMatchObject({
         action: "failed",
@@ -8101,6 +8179,251 @@ describe("Open ice runner", () => {
     return { h, event, seconds, session, confirmed, requester };
   }
 
+  describe("with film the store has", () => {
+    const coordinator = () =>
+      (env as Env).HONE_COORDINATOR.getByName("installation");
+    const clear = () =>
+      runInDurableObject(coordinator(), (_, { storage }) => {
+        for (const key of ["sign-in-held", "sign-in-unanswered", "leases"])
+          storage.kv.delete(key);
+      });
+    beforeEach(clear);
+    afterEach(clear);
+    const texts = ["first", "second one"];
+    /** Two pieces: the film begins ten minutes before the review does. */
+    const stored = (startsAt: number) => ({
+      state: "stored" as const,
+      film: { sheet: 2, start: startsAt - 600 },
+      since: startsAt - 600,
+      pieces: texts.map((text, i) => ({
+        at: startsAt - 600 + 1200 * i,
+        offset: 1200 * i,
+        length: 1200,
+        bytes: text.length,
+        sha256: String(i).repeat(64),
+      })),
+    });
+    async function ready() {
+      const it = await reserve("stick-puck");
+      const { h, event } = it;
+      const film = stored(event.startsAt);
+      h.host.status = { ...h.host.status, saved: true };
+      h.host.lookFor.mockResolvedValue(film);
+      h.host.read.mockImplementation(
+        async (_film, at) =>
+          new Response(texts[film.pieces.findIndex((p) => p.at === at)]).body,
+      );
+      return { ...it, film };
+    }
+    const until = async (h: Harness, there: () => boolean) => {
+      for (let n = 0; n < 40 && !there(); n++) await h.step();
+      expect(there()).toBe(true);
+    };
+    const run = (h: Harness) =>
+      h.traffic
+        .filter(({ path }) => path === "/run")
+        .map(({ body }) => JSON.parse(body));
+    const puts = (h: Harness) => h.traffic.filter((r) => r.method === "PUT");
+
+    it("reads it there: no sign-in, no claim and no minutes, also while sign-in is held", async () => {
+      expectLogs("livebarn_sign_in_refused");
+      await coordinator().refuseSignIn();
+      const { h, event, film } = await ready();
+      expect(h.quote.downloads).toBe(1);
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      expect(h.host.lookFor.mock.calls).toEqual([
+        [2, event.startsAt, event.endsAt],
+      ]);
+      expect(h.host.read.mock.calls).toEqual(
+        film.pieces.map(({ at }) => [film.film, at]),
+      );
+      expect(puts(h)).toMatchObject(
+        film.pieces.map(({ sha256 }, i) => ({
+          path: `/input/${i}`,
+          object: sha256,
+          body: texts[i],
+        })),
+      );
+      const [sent] = run(h);
+      expect(sent).toMatchObject({
+        recording: { view: "pano" },
+        downloads: 0,
+        feeds: [],
+        saved: [
+          { offset: -600, seconds: 1200 },
+          { offset: 600, seconds: 1200 },
+        ],
+      });
+      expect(sent).not.toHaveProperty("livebarnEmail");
+      expect(sent).not.toHaveProperty("livebarnPassword");
+      h.host.status = { ...failedReview(), downloads: 0 };
+      await h.step();
+      expect((await budget()).spent).toMatchObject({
+        downloads: 0,
+        downloadMinutes: 0,
+      });
+      expect(await h.job()).toMatchObject({ heldMicros: 0 });
+    });
+
+    it("waits without a place for film that is coming", async () => {
+      const { h, film } = await ready();
+      h.host.lookFor.mockResolvedValue({ state: "coming" });
+      await h.start();
+      for (let n = 0; n < 4; n++) {
+        await h.step();
+        vi.setSystemTime(Date.now() + 5 * 60_000);
+      }
+      expect(h.host.lookFor).toHaveBeenCalledTimes(4);
+      expect(h.container.start).not.toHaveBeenCalled();
+      expect(h.updates.filter(({ action }) => action === "wait")).toHaveLength(
+        1,
+      );
+      // Nobody else is kept from the one place for a recording.
+      await expect(
+        coordinator().enter("another", true, Date.now() + 60_000),
+      ).resolves.toBe(true);
+      await coordinator().release("another", 0, true);
+      h.host.lookFor.mockResolvedValue(film);
+      await until(h, () => run(h).length > 0);
+      expect(run(h)[0]).toMatchObject({ downloads: 0 });
+    });
+
+    it.each(["it never came", "the saver is silent", "it is too large"])(
+      "buys its own when %s",
+      async (why) => {
+        const { h, film } = await ready();
+        if (why === "it never came")
+          h.host.lookFor.mockResolvedValue({ state: "no" });
+        if (why === "the saver is silent")
+          h.host.lookFor.mockRejectedValue(new Error("Silent"));
+        if (why === "it is too large")
+          h.host.lookFor.mockResolvedValue({
+            ...film,
+            pieces: film.pieces.map((p) => ({ ...p, bytes: 5 * 1024 ** 3 })),
+          });
+        await h.start();
+        await until(h, () => run(h).length > 0);
+        expect(h.host.lookFor).toHaveBeenCalledTimes(
+          why === "the saver is silent" ? 5 : 1,
+        );
+        expect(h.host.read).not.toHaveBeenCalled();
+        expect(run(h)[0]).toMatchObject({
+          downloads: 1,
+          livebarnEmail: policy.HONE_LIVEBARN_EMAIL,
+        });
+        expect(run(h)[0]).not.toHaveProperty("saved");
+      },
+    );
+
+    it.each(["the store does not give it", "the image does not know it"])(
+      "begins again and buys when %s",
+      async (why) => {
+        const { h } = await ready();
+        if (why === "the store does not give it")
+          h.host.read
+            .mockImplementationOnce(async () => new Response("first").body)
+            .mockRejectedValue(new Error("The bucket is away"));
+        else h.host.status = { state: "empty", protocol: 3, asks: 1 };
+        await h.start();
+        await until(h, () => run(h).length > 0);
+        expect(h.host.read).toHaveBeenCalledTimes(
+          why === "the store does not give it" ? 4 : 0,
+        );
+        expect(h.container.start).toHaveBeenCalledTimes(2);
+        expect(run(h)).toHaveLength(1);
+        expect(run(h)[0]).toMatchObject({ downloads: 1 });
+        expect(run(h)[0]).not.toHaveProperty("saved");
+        expect(await h.job()).toMatchObject({ state: "running" });
+        // Its new place is one for a recording: nobody else signs in beside it.
+        await expect(
+          coordinator().enter("another", true, Date.now() + 60_000),
+        ).resolves.toBe(false);
+      },
+    );
+
+    it.each(["fails", "never answers", "is cut off by a restart"])(
+      "buys although the old container's end %s",
+      async (how) => {
+        const { h } = await ready();
+        h.host.status = { state: "empty", protocol: 3, asks: 1 };
+        h.container.destroy.mockImplementationOnce(async () => {
+          if (how === "fails") throw new Error("Not now");
+          if (how === "is cut off by a restart") h.container.running = false;
+          // Once the runner waits, its limit passes. Not a wall-clock wait.
+          queueMicrotask(() => vi.advanceTimersByTime(30_000));
+          return new Promise<never>(() => {});
+        });
+        await h.start();
+        await until(h, () => h.container.destroy.mock.calls.length > 0);
+        // What the next step needs is written down, and nothing was sent to the old one.
+        expect((await h.snapshot()).run).toMatchObject({ saved: null });
+        await evictDurableObject(h.stub);
+        await until(h, () => run(h).length > 0);
+        expect(h.container.start).toHaveBeenCalledTimes(2);
+        expect(run(h)).toHaveLength(1);
+        expect(run(h)[0]).toMatchObject({ downloads: 1 });
+        expect(await h.job()).toMatchObject({ state: "running" });
+      },
+    );
+
+    it("buys once when the stored film is no good", async () => {
+      expectLogs("stored_film_failed");
+      const { h } = await ready();
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      const failed = {
+        ...failedReview(),
+        downloads: 0,
+        openaiMicros: 0,
+        committed: false,
+      };
+      h.host.status = failed;
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "running" });
+      h.host.status = { state: "empty", protocol: 3, asks: 1, saved: true };
+      await until(h, () => run(h).length > 1);
+      expect(run(h)[1]).toMatchObject({ downloads: 1 });
+      expect(run(h)[1]).not.toHaveProperty("saved");
+      h.host.status = failed;
+      await h.step();
+      expect(run(h)).toHaveLength(2);
+      expect(await h.job()).toMatchObject({ state: "failed" });
+    });
+
+    it("does not buy again what was already watched", async () => {
+      const { h } = await ready();
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      h.host.status = {
+        ...failedReview(),
+        downloads: 0,
+        openaiMicros: 0,
+        committed: true,
+      };
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "failed" });
+      expect(h.container.start).toHaveBeenCalledTimes(1);
+    });
+
+    it("hears a store that takes nearly its whole time", async () => {
+      const { h, film } = await ready();
+      h.host.lookFor.mockImplementation(async () => {
+        await new Promise<void>((resolve) =>
+          queueMicrotask(() => {
+            vi.advanceTimersByTime(14_000);
+            resolve();
+          }),
+        );
+        return film;
+      });
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      expect(h.host.lookFor).toHaveBeenCalledTimes(1);
+      expect(run(h)[0]).toMatchObject({ downloads: 0 });
+    });
+  });
+
   it.each([
     ["1227", "2270"],
     ["1227", "2272"],
@@ -8162,6 +8485,7 @@ describe("Open ice runner", () => {
           level: "own",
           openIce: true,
           archiveFirst: true,
+          fetch: true,
           startsAt: event.startsAt,
           endsAt: event.endsAt,
           windowSeconds: processingWindow(h.quote) / 1000,
@@ -8706,5 +9030,1261 @@ describe("Open ice runner", () => {
       clips: 1,
       openaiMicros: report.openaiMicros,
     });
+  });
+});
+
+describe("Hone+ growing film index", () => {
+  const halves = [5, 9];
+  const whole = manifest(false);
+  const upTo = (n: number) => ({ ...whole, parts: whole.parts.slice(0, n) });
+  const reading = (n: number, have?: number) => ({
+    state: "running",
+    downloads: n,
+    master: upTo(halves[n - 1] as number),
+    fetched: halves.slice(0, n),
+    ...(have !== undefined && { film: { have } }),
+  });
+  const stored = async (h: Harness) =>
+    (await film.get(`${ownPrefix(h)}master.json`))?.json();
+  const movies = (h: Harness, from = 0) =>
+    h.traffic
+      .slice(from)
+      .filter((r) => r.path.startsWith("/replay/"))
+      .map((r) => r.path);
+
+  // Takes the parts a restarted program is handed, and counts them.
+  function taking(h: Harness, count: number) {
+    const got: string[] = [];
+    for (let n = 0; n < count; n++)
+      h.host.responses.set(`/film/${n}`, () => {
+        got.push(`/film/${n}`);
+        return new Response(null, { status: 204 });
+      });
+    return got;
+  }
+  // The container is gone; a new one is started and told to run.
+  async function lose(h: Harness) {
+    h.container.running = false;
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+    await h.step();
+    await evictDurableObject(h.stub);
+    await h.step();
+    await h.step();
+  }
+  async function firstHalf(h: Harness) {
+    await launch(h);
+    h.host.status = reading(1);
+    await h.step();
+    expect(await film.head(`${ownPrefix(h)}master.json`)).toBeNull();
+    await h.step();
+  }
+  async function hand(h: Harness, halfHours: number) {
+    const parts = halves[halfHours - 1] as number;
+    const got = taking(h, parts);
+    h.host.status = reading(halfHours, 0);
+    await h.step();
+    h.host.status = reading(halfHours, 4);
+    await h.step();
+    if (parts > 8) {
+      h.host.status = reading(halfHours, 8);
+      await h.step();
+    }
+    expect(got).toEqual(Array.from({ length: parts }, (_, n) => `/film/${n}`));
+  }
+  async function finishes(h: Harness) {
+    offerReplay(h, whole, complete());
+    for (let i = 0; i < 5 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete" });
+    expect(await (await film.get(`${ownPrefix(h)}index.json`))?.json()).toEqual(
+      whole,
+    );
+  }
+
+  it("grows by whole half hours and ends as the whole index", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    const partial = await stored(h);
+    expect(partial).toEqual({ ...upTo(5), more: true });
+    expect(validReplayManifest(partial)).toBe(false);
+    for (let n = 0; n < 5; n++)
+      expect(await film.head(`${ownPrefix(h)}${n}.mp4`)).not.toBeNull();
+    // The same report again copies nothing twice.
+    await h.step();
+    h.host.status = reading(2);
+    await h.step();
+    await h.step();
+    expect(await stored(h)).toEqual(whole);
+    expect(movies(h)).toEqual(whole.parts.map((_, n) => `/replay/${n}.mp4`));
+    await finishes(h);
+  });
+
+  it("begins again after the first half hour without recording it twice", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    const again = h.posts().at(-1);
+    expect(again.film).toEqual({ blocks: [{ offset: 0, seconds: 80 }] });
+    expect(again.livebarnEmail).toBe(runtime.HONE_LIVEBARN_EMAIL);
+    await hand(h, 1);
+    const before = h.traffic.length;
+    h.host.status = reading(2, 5);
+    await h.step();
+    expect(movies(h, before)).toEqual(
+      [5, 6, 7, 8].map((n) => `/replay/${n}.mp4`),
+    );
+    expect(await stored(h)).toEqual(whole);
+    await finishes(h);
+  });
+
+  it("does not begin again to buy the rest while sign-in is held", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const coordinator = (env as Env).HONE_COORDINATOR.getByName("installation");
+    const h = await setup();
+    await firstHalf(h);
+    await coordinator.refuseSignIn();
+    try {
+      h.container.running = false;
+      h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+      for (let i = 0; i < 3 && !(await h.snapshot()).closed; i++)
+        await h.step();
+      expect((await h.snapshot()).closed).toBe(true);
+      expect(h.posts()).toHaveLength(1);
+    } finally {
+      await runInDurableObject(coordinator, (_, { storage }) =>
+        storage.kv.delete("sign-in-held"),
+      );
+    }
+  });
+
+  it("begins again after the last half hour with no sign-in", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.host.status = reading(2);
+    await h.step();
+    await h.step();
+    await lose(h);
+    const again = h.posts().at(-1);
+    expect(again.film.blocks).toHaveLength(2);
+    expect(again).not.toHaveProperty("livebarnEmail");
+    await hand(h, 2);
+    await finishes(h);
+  });
+
+  it("drops a half hour that was only partly written", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    // Three parts of the second half hour are stored, the fourth is not.
+    h.host.responses.set(
+      "/replay/8.mp4",
+      () => new Response(null, { status: 503 }),
+    );
+    h.host.status = reading(2);
+    await h.step();
+    expect(await film.head(`${ownPrefix(h)}7.mp4`)).not.toBeNull();
+    await lose(h);
+    expect(await stored(h)).toEqual({ ...upTo(5), more: true });
+    expect(await replayKeys(ownPrefix(h))).toEqual([
+      "0.mp4",
+      "1.mp4",
+      "2.mp4",
+      "3.mp4",
+      "4.mp4",
+      "master.json",
+    ]);
+    expect(h.posts().at(-1).film.blocks).toHaveLength(1);
+  });
+
+  it("settles a job that began again at what was paid, above the bill", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    await hand(h, 1);
+    const result = complete();
+    // More than one clip can cost: the cap is for the program's own bill.
+    const paid = result.openaiMicros + openaiPacket;
+    h.host.paid = paid;
+    offerReplay(h, whole, result);
+    for (let i = 0; i < 5 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(h.updates.at(-1)).toMatchObject({
+      action: "complete",
+      result: {
+        billed: result.openaiMicros,
+        usage: { openaiMicros: paid },
+      },
+    });
+  });
+
+  it("leaves no ledger for a job stopped while its stored film is read", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.container.running = false;
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+    await h.step();
+    let instance: { stop(): Promise<void> } | undefined;
+    await runInDurableObject(h.stub, (i) => {
+      instance = i as unknown as typeof instance;
+    });
+    let stopped: Promise<void> | undefined;
+    h.host.film = {
+      get: async (key: string) => {
+        stopped ??= instance?.stop();
+        await stopped;
+        return film.get(key);
+      },
+      put: film.put.bind(film),
+      delete: film.delete.bind(film),
+    } as unknown as R2Bucket;
+    for (let i = 0; i < 3 && !stopped; i++) await h.step();
+    expect(stopped).toBeDefined();
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      expect(storage.kv.get("asks")).toBeUndefined();
+    });
+    expect(h.posts()).toHaveLength(1);
+  });
+
+  it("begins again once: a second lost container ends the job and leaves no film", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    h.container.running = false;
+    for (let i = 0; i < 3 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(await h.job()).toMatchObject({ state: "failed" });
+    expect(await replayKeys(ownPrefix(h))).toEqual([]);
+    expect(h.posts()).toHaveLength(2);
+  });
+
+  it("sends a part again when its answer was lost, and starts once for two tickets", async () => {
+    const h = await setup();
+    await Promise.all([h.start(), h.start()]);
+    await h.step();
+    await h.step();
+    h.host.status = reading(1);
+    await h.step();
+    await h.step();
+    await lose(h);
+    let tries = 0;
+    taking(h, 5);
+    h.host.responses.set("/film/0", () => {
+      if (!tries++) throw new Error("Lost");
+      return new Response(null, { status: 204 });
+    });
+    h.host.status = reading(1, 0);
+    await h.step();
+    await h.step();
+    expect(h.traffic.filter((r) => r.path === "/film/0")).toHaveLength(2);
+    expect(h.posts()).toHaveLength(2);
+  });
+
+  it("stops while film is handed over and leaves nothing behind", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    taking(h, 5);
+    h.host.status = reading(1, 0);
+    await h.step();
+    await disable();
+    h.host.status = reading(1, 4);
+    for (let i = 0; i < 3 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(await replayKeys(ownPrefix(h))).toEqual([]);
+    expect(h.traffic.filter((r) => r.path === "/film/4")).toHaveLength(0);
+  });
+
+  const masterKeys = async (h: Harness) =>
+    (await film.list({ prefix: ownPrefix(h) })).objects.map((o) => o.key);
+
+  it("takes a finished review while the index is half grown", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await finishes(h);
+  });
+
+  it("clears a late write of any part it ever named after a rewind and a stop", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.host.status = reading(2);
+    h.host.responses.set(
+      "/replay/8.mp4",
+      () => new Response(null, { status: 503 }),
+    );
+    await h.step();
+    // Saved before the writes, not after them.
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      expect(storage.kv.get("run")).toMatchObject({
+        master: { parts: 9, reach: 9 },
+      });
+    });
+    await lose(h);
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      expect(storage.kv.get("run")).toMatchObject({
+        master: { parts: 5, reach: 9 },
+      });
+      // A write that was cut off, and lands after the stop.
+      storage.kv.put("writing", 1);
+    });
+    await h.stub.stop();
+    await film.put(`${ownPrefix(h)}8.mp4`, "late");
+    // The sweep that follows, once the last write could have landed.
+    await h.step();
+    expect(await masterKeys(h)).not.toContain(`${ownPrefix(h)}8.mp4`);
+  });
+
+  it("sends a part the program is still taking again, and gives up without progress", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    const got = taking(h, 5);
+    let busy = true;
+    h.host.responses.set("/film/0", () => {
+      got.push("/film/0");
+      const status = busy ? 409 : 204;
+      busy = false;
+      return new Response(null, { status });
+    });
+    h.host.status = reading(1, 0);
+    await h.step();
+    expect((await h.snapshot()).closed).toBeFalsy();
+    for (let i = 0; i < 6 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(got.filter((path) => path === "/film/0")).toHaveLength(3);
+    expect(await h.job()).toMatchObject({ state: "failed" });
+  });
+
+  it("waits for a new program that misses one status", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+    await h.step();
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      expect(storage.kv.get("run")).toMatchObject({
+        restarted: true,
+        started: expect.any(Number),
+      });
+    });
+  });
+
+  it("begins again after the store does not answer a lost container", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.host.status = reading(2);
+    h.host.responses.set(
+      "/replay/8.mp4",
+      () => new Response(null, { status: 503 }),
+    );
+    await h.step();
+    let failures = 2;
+    h.host.film = {
+      get: async (key: string) => {
+        if (failures-- > 0) throw new Error("Network connection lost.");
+        return film.get(key);
+      },
+      put: film.put.bind(film),
+      delete: film.delete.bind(film),
+    } as unknown as R2Bucket;
+    h.container.running = false;
+    await h.step();
+    expect((await h.snapshot()).closed).toBeFalsy();
+    await lose(h);
+    expect(h.posts().at(-1).film.blocks).toHaveLength(1);
+  });
+
+  it("writes no run back for a job stopped while the recording is released", async () => {
+    const h = await setup();
+    await launch(h);
+    let instance: { stop(): Promise<void> } | undefined;
+    await runInDurableObject(h.stub, (i) => {
+      instance = i as unknown as typeof instance;
+    });
+    const real = () => (env as Env).HONE_COORDINATOR.getByName("installation");
+    let stopped = false;
+    h.host.coordinator = {
+      getByName: () => ({
+        release: async (
+          ...args: [string, number | null, boolean]
+        ): Promise<unknown> => {
+          if (args[1] !== null && !stopped) {
+            stopped = true;
+            await instance?.stop();
+          }
+          return real().release(...args);
+        },
+      }),
+    } as unknown as Env["HONE_COORDINATOR"];
+    h.host.status = { state: "running", downloads: 2, master: whole };
+    await h.step();
+    expect(stopped).toBe(true);
+    expect((await h.snapshot()).run).toBeUndefined();
+  });
+});
+
+describe("Hone+ a game at another place", () => {
+  const minute = 60_000;
+  const times = [
+    { offset: 0, seconds: 80.5 },
+    { offset: 80.5, seconds: 54.04 },
+  ];
+  const ends = [5, 9];
+  const whole = manifest(false);
+  const program = "0123456789abcdef";
+  const loading = (n: number, more: object = {}) => ({
+    state: "running",
+    downloads: 2,
+    halves: times,
+    fetched: ends.slice(0, n),
+    ...(n && {
+      master: { ...whole, parts: whole.parts.slice(0, ends[n - 1]) },
+    }),
+    ...more,
+  });
+  const files = (h: Harness, path: RegExp) =>
+    h.traffic.filter((r) => path.test(r.path)).map((r) => r.path);
+  const runs = (h: Harness) =>
+    h.traffic.filter((r) => r.path === "/run").map((r) => JSON.parse(r.body));
+  const leases = (h: Harness) =>
+    runInDurableObject(
+      h.stub,
+      (_, { storage }) => storage.kv.get<Lease[]>("leases") ?? [],
+    );
+  type Kept = { away?: number; parked?: true; deadline: number };
+  const kept = async (h: Harness) => (await h.snapshot()).run as Kept;
+
+  /** The real coordinator, but for the choice, and with a call that can fail. */
+  function choosing(h: Harness, ...choices: Choice[]) {
+    const real = () => (env as Env).HONE_COORDINATOR.getByName("installation");
+    const calls: string[] = [];
+    const told = { calls, fails: "" };
+    const note = (name: string) => {
+      calls.push(name);
+      if (told.fails !== name) return;
+      told.fails = "";
+      throw new Error("Network connection lost.");
+    };
+    h.host.coordinator = {
+      getByName: () => ({
+        choose: async () => {
+          note("choose");
+          return choices.length > 1 ? choices.shift() : choices[0];
+        },
+        free: async (token: string) => {
+          note("free");
+          await real().free(token);
+        },
+        leave: async (token: string, said: number) => {
+          note("leave");
+          await real().leave(token, said);
+        },
+        enter: async (...args: [string, boolean, number]) => {
+          note("enter");
+          return real().enter(...args);
+        },
+        authorize: async (token: string, blocks: string[]) =>
+          real().authorize(token, blocks),
+        release: async (...args: [string, number | null, boolean]) =>
+          real().release(...args),
+        maySignIn: async () => real().maySignIn(),
+      }),
+    } as unknown as Env["HONE_COORDINATOR"];
+    return told;
+  }
+  const own: Choice = { place: "own", package: "package" };
+
+  /** The film program and its courier at the other place. */
+  async function place(h: Harness) {
+    const { pass = "" } = (await h.stub.hand("own")) ?? {};
+    const hash = sha256Hex(new TextEncoder().encode(pass));
+    const say = (message: Message) => h.stub.lease(1, hash, message);
+    const at = {
+      say,
+      pass,
+      /** Said once it was told to run. */
+      status: undefined as Record<string, unknown> | undefined,
+      run: undefined as Record<string, unknown> | undefined,
+      film: [] as number[],
+      asked: [] as string[],
+      paused: false,
+      /** Its questions were paid here, all but what the test says. */
+      books: true,
+      /** The film program answers nothing, while its courier still asks. */
+      hangs: false,
+      /** Takes no more parts than these, and says nothing about the next. */
+      parts: 9,
+      questions: [] as Uint8Array<ArrayBuffer>[],
+      answers: [] as Record<string, unknown>[],
+      begin: (id = program) =>
+        say({ do: "begin", package: "package", program: id, walls: true }),
+      step: async () => {
+        let over = false;
+        const pump = (async () => {
+          while (!over) {
+            const { status, json } = await say({
+              do: "calls",
+              have: [],
+              paused: at.paused,
+            });
+            if (status === 410) return;
+            const { calls = [] } = (json ?? {}) as { calls?: About[] };
+            await Promise.all(calls.map(serve));
+          }
+        })();
+        await h.step();
+        over = true;
+        // Something it does not have: this is answered at once, and the call before it with nothing.
+        await say({ do: "calls", have: ["none"], paused: false });
+        await pump;
+      },
+    };
+    type About = { id: string; method: string; path: string; length: number };
+    const reply = async (path: string, body: string): Promise<Response> => {
+      const none = new Response(null, { status: 204 });
+      if (path === "/status") {
+        if (at.hangs) return new Response(null, { status: 503 });
+        if (!at.run)
+          return Response.json({
+            state: "empty",
+            protocol: 3,
+            asks: 1,
+            fetch: 1,
+          });
+        const { openaiMicros } = at.status ?? {};
+        if (at.books && typeof openaiMicros === "number")
+          await runInDurableObject(h.stub, (_, { storage: { kv } }) => {
+            const asks = kv.get<{ paid: number }>("asks");
+            if (asks)
+              kv.put("asks", {
+                ...asks,
+                paid: Math.max(asks.paid, openaiMicros),
+              });
+          });
+        let have = 0;
+        while (at.film.includes(have)) have++;
+        return Response.json(
+          at.status ?? {
+            state: "running",
+            downloads: 2,
+            film: { have },
+            fetched: [],
+          },
+        );
+      }
+      if (path === "/run") {
+        at.run = JSON.parse(body);
+        return new Response(null, { status: 202 });
+      }
+      const [, part] = path.match(/^\/film\/(\d+)$/) ?? [];
+      if (part) {
+        if (at.film.length >= at.parts)
+          return new Response(null, { status: 503 });
+        at.film.push(Number(part));
+        return none;
+      }
+      if (path.startsWith("/ask")) {
+        const next = at.questions.shift();
+        return next
+          ? new Response(next, {
+              headers: { "Content-Length": String(next.length) },
+            })
+          : new Response(null, { status: 409 });
+      }
+      if (path === "/answer") {
+        at.answers.push(JSON.parse(body));
+        return none;
+      }
+      return h.host.responses.get(path)?.() ?? new Response(path);
+    };
+    const serve = async ({ id, method, path, length }: About) => {
+      at.asked.push(`${method} ${path}`);
+      const body = length
+        ? await new Response(
+            (await say({ do: "body", id })).body as ReadableStream,
+          ).text()
+        : "";
+      const answer = await reply(path, body);
+      const bytes = new Uint8Array(await answer.arrayBuffer());
+      const piece = {
+        k: 0,
+        of: 1,
+        size: bytes.length,
+        status: answer.status,
+        type: answer.headers.get("Content-Type") ?? "",
+        headers: {},
+      };
+      await say({ do: "piece", id, piece });
+      const held = { mark: "mark", bytes };
+      // The same piece twice: the second changes nothing.
+      await say({ do: "landed", id, piece, held });
+      await say({ do: "landed", id, piece, held });
+    };
+    return at;
+  }
+  /** The first half hour is in R2 and the other place has the job. */
+  async function away(h: Harness, ...choices: Choice[]) {
+    const told = choosing(h, ...(choices.length ? choices : [own]));
+    await launch(h);
+    expect(runs(h)[0].fetch).toBe(true);
+    h.host.status = loading(1);
+    await until(h.step, () => told.calls.includes("choose"));
+    return told;
+  }
+  const until = async (
+    step: () => Promise<unknown>,
+    done: () => Promise<unknown> | unknown,
+  ) => {
+    for (let i = 0; i < 25 && !(await done()); i++) await step();
+    expect(await done()).toBeTruthy();
+  };
+  /** The container was told to read, or began again with the film, and ends the job. */
+  async function endsAtContainer(h: Harness) {
+    h.host.status = loading(2, { film: { have: 9 } });
+    await until(h.step, async () => {
+      const master = await film.get(`${ownPrefix(h)}master.json`);
+      return master && !("more" in ((await master.json()) as object));
+    });
+    offerReplay(h, whole, complete());
+    await until(h.step, async () => (await h.snapshot()).closed);
+    expect(await h.job()).toMatchObject({ state: "complete" });
+    expect(await (await film.get(`${ownPrefix(h)}index.json`))?.json()).toEqual(
+      whole,
+    );
+    const { objects } = await film.list({ prefix: `lease/${h.stub.id}/` });
+    expect(objects).toEqual([]);
+  }
+
+  it("is read there while the container downloads on, and the container goes", async () => {
+    const h = await setup();
+    const { calls } = await away(h);
+    expect(await kept(h)).toMatchObject({ away: 1 });
+    expect(await leases(h)).toMatchObject([{ n: 1, place: "own" }]);
+    const at = await place(h);
+    // Not taken yet: the container stays.
+    h.host.status = loading(1);
+    await h.step();
+    expect(h.container.running).toBe(true);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    // It is told all half hours before the second is cut, and signs in nowhere.
+    expect(at.run?.film).toEqual({ blocks: times });
+    for (const name of ["fetch", "livebarnEmail", "livebarnPassword"])
+      expect(at.run).not.toHaveProperty(name);
+    expect(h.container.running).toBe(true);
+    h.host.status = loading(2);
+    await until(at.step, () => at.film.length === 9);
+    await until(at.step, () => !h.container.running);
+    expect(calls.filter((name) => name === "leave")).toHaveLength(1);
+    expect(at.film.toSorted()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    at.status = { ...complete(), replay: whole };
+    await until(at.step, async () => (await h.snapshot()).closed);
+    expect(await h.job()).toMatchObject({ state: "complete" });
+    expect(await leases(h)).toMatchObject([
+      { ended: { why: "done" }, step: 3 },
+    ]);
+    // Each file left the container once, and the container never read.
+    expect(files(h, /^\/replay\//)).toEqual(
+      whole.parts.map((_, n) => `/replay/${n}.mp4`),
+    );
+    expect(files(h, /^\/read$/)).toEqual([]);
+    expect(runs(h)).toHaveLength(1);
+    expect(calls.filter((name) => name === "choose")).toHaveLength(1);
+    expect((await at.begin()).status).toBe(410);
+  });
+
+  it("is given every network, then the forms for the chip", async () => {
+    const h = await setup();
+    const store = weightStore();
+    await away(h);
+    h.host.weights = store.bucket;
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.run);
+    const chips = liveWeights("review").flatMap(({ chip }) =>
+      chip ? [`/weights/${chip.sha256}`] : [],
+    );
+    expect(chips.length).toBeGreaterThan(0);
+    expect(at.asked.filter((call) => call.includes("/weights/"))).toEqual(
+      [...store.paths, ...chips].map((path) => `PUT ${path}`),
+    );
+  });
+
+  it("waits for a place while the download goes on, then reads here", async () => {
+    const h = await setup();
+    const wait: Choice = { place: "wait" };
+    const { calls } = await away(h, wait, wait, { place: "container" });
+    expect(files(h, /^\/read$/)).toEqual([]);
+    h.host.status = loading(2);
+    await h.step();
+    await h.step();
+    expect(files(h, /^\/replay\//)).toHaveLength(9);
+    // Asked every 15 seconds, not at every look.
+    expect(calls.filter((name) => name === "choose")).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 15_000);
+    await h.step();
+    expect(files(h, /^\/read$/)).toEqual([]);
+    vi.setSystemTime(Date.now() + 15_000);
+    await h.step();
+    await h.step();
+    expect(files(h, /^\/read$/)).toHaveLength(1);
+    expect(await leases(h)).toEqual([]);
+    await endsAtContainer(h);
+  });
+
+  it("ends at its deadline while it waits for a place", async () => {
+    const h = await setup();
+    await away(h, { place: "wait" });
+    vi.setSystemTime((await kept(h)).deadline);
+    await until(h.step, async () => (await h.snapshot()).closed);
+    expect(await h.job()).toMatchObject({ state: "failed" });
+    expect(h.container.running).toBe(false);
+  });
+
+  it("moves on in the middle of a half hour when the place falls silent", async () => {
+    const h = await setup();
+    const { calls } = await away(h);
+    const at = await place(h);
+    await at.begin();
+    at.parts = 2;
+    await until(at.step, () => at.film.length === 2);
+    expect(await film.head(`${ownPrefix(h)}8.mp4`)).toBeNull();
+    vi.setSystemTime(Date.now() + 6 * minute);
+    h.host.status = loading(1);
+    await until(h.step, () => files(h, /^\/read$/).length);
+    expect(await leases(h)).toMatchObject([
+      { place: "own", ended: { why: "silent" }, step: 3 },
+      { place: "container" },
+    ]);
+    expect((await kept(h)).away).toBeUndefined();
+    expect(calls).toContain("free");
+    // What it sends now is of a lease that is over.
+    const piece = { k: 0, of: 1, size: 0, status: 204, type: "", headers: {} };
+    expect(await at.say({ do: "piece", id: "0", piece })).toEqual({
+      status: 410,
+    });
+    await endsAtContainer(h);
+    expect(runs(h)).toHaveLength(1);
+    expect(files(h, /^\/replay\//)).toHaveLength(9);
+    expect(calls.filter((name) => name === "choose")).toHaveLength(1);
+  });
+
+  it.each(["ended", "calls gone", "folder deleted", "next lease"])(
+    "goes on after a restart in the middle of moving on: %s",
+    async (step) => {
+      const h = await setup();
+      const told = await away(h);
+      const at = await place(h);
+      await at.begin();
+      await until(at.step, () => at.film.length === 5);
+      const list = env.HONE_FILM.list.bind(env.HONE_FILM);
+      let failed = false;
+      if (step === "calls gone")
+        vi.spyOn(env.HONE_FILM, "list").mockImplementation(async (options) => {
+          if (failed || !options?.prefix?.startsWith("lease/"))
+            return list(options);
+          failed = true;
+          throw new Error("Unavailable");
+        });
+      if (step === "folder deleted") told.fails = "free";
+      expect(await h.stub.drop("own")).toBe(true);
+      if (step !== "ended") await h.step();
+      const all = await leases(h);
+      expect(all.map((lease) => lease.step)).toEqual(
+        {
+          ended: [1],
+          "calls gone": [2],
+          "folder deleted": [3],
+          "next lease": [3, undefined],
+        }[step],
+      );
+      await evictDurableObject(h.stub);
+      await until(h.step, () => files(h, /^\/read$/).length);
+      expect(await leases(h)).toMatchObject([
+        { ended: { why: "stopped" }, step: 3 },
+        { n: 2, place: "container" },
+      ]);
+      await endsAtContainer(h);
+      expect(files(h, /^\/read$/)).toHaveLength(1);
+      expect(runs(h)).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["began anew", "again"],
+    ["says that it failed", "program"],
+    ["lost the job", "program"],
+  ])("moves on when the program there %s", async (what, why) => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    if (why === "again")
+      expect((await at.begin("fedcba9876543210")).status).toBe(410);
+    else if (what === "lost the job") at.run = undefined;
+    else at.status = failedReview();
+    await at.step();
+    await until(h.step, () => files(h, /^\/read$/).length);
+    expect(await leases(h)).toMatchObject([{ ended: { why } }, { n: 2 }]);
+    // The container was told to pass over when it began.
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      expect(storage.kv.get("asks")).toMatchObject({ passesOver: true });
+    });
+    await endsAtContainer(h);
+  });
+
+  it.each(["is lost while it hands in", "gives a lower bill"])(
+    "keeps the bill of a place that %s after a price came late",
+    async (what) => {
+      const h = await setup();
+      await away(h);
+      const at = await place(h);
+      await at.begin();
+      h.host.status = loading(2);
+      await until(at.step, () => at.film.length === 9);
+      const book = (paid: number, held: number) =>
+        runInDurableObject(h.stub, (_, { storage: { kv } }) => {
+          const asks = kv.get<object>("asks");
+          kv.put("asks", { ...asks, passesOver: true, paid, own: paid, held });
+        });
+      const result = complete();
+      const paid = result.openaiMicros + 900;
+      const bill = paid + 23_000;
+      at.books = false;
+      await book(paid, 23_000);
+      at.status = {
+        ...result,
+        openaiMicros: bill,
+        offered: 2,
+        replay: whole,
+        passedOver: {
+          plays: 1,
+          action: 0,
+          wide: 0,
+          lost: { action: 0, wide: 0, read: 2, check: 0 },
+          micros: 23_900,
+          heldMicros: 23_000,
+        },
+      };
+      const clip = `/clip/${result.clips[0]?.id}`;
+      h.host.responses.set(clip, () => new Response(null, { status: 503 }));
+      await until(at.step, async () => "known" in (await kept(h)));
+      expect(await kept(h)).toMatchObject({
+        away: 1,
+        known: { openaiMicros: bill },
+      });
+      await book(paid + 1_500, 0);
+      h.host.responses.delete(clip);
+      if (what === "gives a lower bill") {
+        at.status = { ...complete(), replay: whole };
+        await until(at.step, async () => (await h.snapshot()).closed);
+        expect(await h.job()).toMatchObject({
+          state: "uncertain",
+          heldMicros: h.quote.totalMicros,
+        });
+        return;
+      }
+      await h.stub.drop("own");
+      h.host.paid = paid + 1_500;
+      h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+      await until(h.step, () => runs(h).length === 2);
+      await endsAtContainer(h);
+      expect(await balance()).toMatchObject({
+        heldMicros: 0,
+        spent: { openaiMicros: bill },
+      });
+    },
+  );
+
+  it("starts a container once more, in a place of its own, when all film was in R2", async () => {
+    const h = await setup();
+    const { calls } = await away(h);
+    const at = await place(h);
+    await at.begin();
+    h.host.status = loading(2);
+    await until(at.step, () => at.film.length === 9);
+    const { deadline } = await kept(h);
+    vi.setSystemTime(Date.now() + 6 * minute);
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+    await until(h.step, () => runs(h).length === 2);
+    expect(calls.filter((name) => name === "enter")).toHaveLength(2);
+    expect(h.container.start).toHaveBeenCalledTimes(2);
+    expect((await kept(h)).deadline).toBe(deadline);
+    const [, again] = runs(h);
+    expect(again.film.blocks).toHaveLength(2);
+    expect(again).not.toHaveProperty("fetch");
+    expect(again).not.toHaveProperty("livebarnEmail");
+    await endsAtContainer(h);
+  });
+
+  it("goes back to a container that begins again when it is lost in its download", async () => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    h.container.running = false;
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+    await until(at.step, () => runs(h).length === 2);
+    expect(await leases(h)).toMatchObject([
+      { ended: { why: "stopped" } },
+      { n: 2, place: "container" },
+    ]);
+    expect(runs(h)[1].film.blocks).toHaveLength(1);
+    await endsAtContainer(h);
+  });
+
+  it("opens to one of two that ask at once", async () => {
+    const h = await setup();
+    await away(h);
+    const both = await Promise.all([place(h), place(h)]);
+    const begun = await Promise.all(both.map((at) => at.begin()));
+    expect(begun.map(({ status }) => status).toSorted()).toEqual([200, 404]);
+  });
+
+  it("reads in the container when its image does not know the other places", async () => {
+    const h = await setup();
+    const { calls } = choosing(h, own);
+    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    await launch(h);
+    expect(runs(h)).toHaveLength(1);
+    expect(runs(h)[0]).not.toHaveProperty("fetch");
+    h.host.status = { state: "running", downloads: 2, master: whole };
+    await endsAtContainer(h);
+    expect(calls).not.toContain("choose");
+    expect(files(h, /^\/read$/)).toEqual([]);
+  });
+
+  it("never sends film to an image that does not know it", async () => {
+    const h = await setup();
+    await away(h, { place: "wait" });
+    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    await until(h.step, async () => (await h.snapshot()).closed);
+    expect(await h.job()).toMatchObject({ state: "failed" });
+    expect(runs(h)).toHaveLength(1);
+  });
+
+  it("moves on when the program there hangs, but not in a pause", async () => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    at.hangs = true;
+    const later = async () => {
+      vi.setSystemTime(Date.now() + 2 * minute);
+      await at.say({ do: "calls", have: ["none"], paused: at.paused });
+      await at.step();
+    };
+    await at.step();
+    await later();
+    // An answer in between begins the count again, and so does a pause.
+    at.hangs = false;
+    await at.step();
+    at.hangs = true;
+    await later();
+    await later();
+    at.paused = true;
+    for (let i = 0; i < 4; i++) await later();
+    at.paused = false;
+    await later();
+    await later();
+    expect((await leases(h))[0]?.ended).toBeUndefined();
+    await later();
+    await later();
+    await until(h.step, () => files(h, /^\/read$/).length);
+    expect(await leases(h)).toMatchObject([
+      { ended: { why: "program" } },
+      { place: "container" },
+    ]);
+    await endsAtContainer(h);
+  });
+
+  it("moves on after two hours, however much is said there", async () => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    const end = (await leases(h))[0]?.until ?? 0;
+    while (Date.now() + 5 * minute < end) {
+      vi.setSystemTime(Date.now() + 5 * minute);
+      await at.say({ do: "calls", have: ["none"], paused: false });
+    }
+    await at.step();
+    expect((await leases(h))[0]?.ended).toBeUndefined();
+    vi.setSystemTime(end);
+    await until(h.step, () => files(h, /^\/read$/).length);
+    expect(await leases(h)).toMatchObject([
+      { ended: { why: "time" } },
+      { place: "container" },
+    ]);
+    await endsAtContainer(h);
+  });
+
+  it("never replaces a file of the container with a late one from there", async () => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    h.host.status = loading(2);
+    await until(at.step, () => at.film.length === 9);
+    const put = vi.spyOn(env.HONE_FILM, "put");
+    at.status = { ...complete(), replay: whole };
+    await until(at.step, async () => (await h.snapshot()).closed);
+    const wrote = put.mock.calls.filter(([key]) =>
+      key.startsWith(ownPrefix(h)),
+    );
+    expect(wrote.map(([key]) => key)).toContain(`${ownPrefix(h)}index.json`);
+    for (const [, , options] of wrote)
+      expect(options?.onlyIf).toEqual({ etagDoesNotMatch: "*" });
+    put.mockRestore();
+    // The store keeps to it: the first file stays, whoever comes after.
+    const key = `${ownPrefix(h)}late`;
+    const once = { onlyIf: { etagDoesNotMatch: "*" } };
+    expect(await film.put(key, "container")).not.toBeNull();
+    expect(await film.put(key, "late", once)).toBeNull();
+    expect(await (await film.get(key))?.text()).toBe("container");
+    await film.delete(key);
+    expect(await film.put(key, "first", once)).not.toBeNull();
+  });
+
+  it.each([
+    ["had it", false],
+    ["still waits for it", true],
+  ])("pays an answer once when the place before %s", async (_, waits) => {
+    const question = (step: string) => {
+      const words = new TextEncoder().encode("What?");
+      const header = new TextEncoder().encode(
+        JSON.stringify({
+          id: 1,
+          step,
+          question: "action",
+          form: null,
+          text: words.length,
+          pictures: [4],
+        }),
+      );
+      const size = new Uint8Array(4);
+      new DataView(size.buffer).setUint32(0, header.length);
+      return Uint8Array.of(...size, ...header, ...words, 0xff, 0xd8, 0xff, 1);
+    };
+    let held = waits;
+    const paid = vi.fn(async (url: string, init: RequestInit) => {
+      while (held && url.endsWith("/responses")) await scheduler.wait(1);
+      return Response.json(
+        url.endsWith("/input_tokens")
+          ? { input_tokens: 9 }
+          : {
+              model: JSON.parse(String(init.body)).model,
+              status: "completed",
+              output: [
+                {
+                  type: "message",
+                  status: "completed",
+                  content: [{ type: "output_text", text: '{"windows":[]}' }],
+                },
+              ],
+              usage: { input_tokens: 9, output_tokens: 9 },
+            },
+      );
+    });
+    const sent = () =>
+      paid.mock.calls.filter(([url]) => url.endsWith("/responses"));
+    vi.stubGlobal("fetch", paid);
+    try {
+      const h = await setup();
+      await away(h);
+      const at = await place(h);
+      await at.begin();
+      at.questions.push(question("count"), question("answer"));
+      const text = '{"windows":[]}';
+      if (waits) await until(at.step, () => sent().length);
+      else {
+        await until(at.step, () => at.answers.length === 2);
+        expect(at.answers[1]).toMatchObject({ id: 1, text });
+      }
+      expect(sent()).toHaveLength(1);
+      await h.stub.drop("own");
+      const here = [question("count"), question("answer")];
+      const answers: Record<string, unknown>[] = [];
+      h.host.ask = async () => {
+        const next = here.shift();
+        return next
+          ? new Response(next, {
+              headers: { "Content-Length": String(next.length) },
+            })
+          : new Response(null, { status: 409 });
+      };
+      h.host.responses.set("/answer", () => {
+        const { body } = h.traffic.at(-1) ?? {};
+        answers.push(JSON.parse(String(body)));
+        return new Response(null, { status: 204 });
+      });
+      h.host.status = loading(1);
+      await until(h.step, () => !here.length);
+      held = false;
+      await until(
+        () => scheduler.wait(1),
+        () => answers.length === 2,
+      );
+      expect(answers[1]).toMatchObject({ id: 1, text });
+      // Left in the middle, the job's work reaches into the next test.
+      await endsAtContainer(h);
+      expect(sent()).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("never leaves the container with a film somebody uploaded", async () => {
+    const req = request();
+    delete req.recording;
+    await upload(req, "rink");
+    const h = await setup(req);
+    const { calls } = choosing(h, own);
+    await h.start();
+    await until(h.step, () => runs(h).length);
+    expect(runs(h)[0]).not.toHaveProperty("fetch");
+    h.host.status = loading(1, { downloads: 0 });
+    delete (h.host.status as { master?: unknown }).master;
+    await h.step();
+    await h.step();
+    expect(calls).not.toContain("choose");
+    expect(await leases(h)).toEqual([]);
+    expect(await h.stub.hand("own")).toBeNull();
+  });
+});
+
+describe("a refused LiveBarn sign-in", () => {
+  const coordinator = () =>
+    (env as Env).HONE_COORDINATOR.getByName("installation");
+  const clear = () =>
+    runInDurableObject(coordinator(), (_, { storage }) => {
+      storage.kv.delete("sign-in-held");
+      storage.kv.delete("sign-in-unanswered");
+      storage.kv.delete("leases");
+    });
+  beforeEach(clear);
+  afterEach(clear);
+
+  async function refusedBy(error: string) {
+    const h = await setup();
+    await h.start();
+    await h.step();
+    await h.step();
+    expect(h.posts()).toHaveLength(1);
+    h.host.status = { ...failedReview(), error, downloads: 0, openaiMicros: 0 };
+    await h.step();
+    return h;
+  }
+
+  it("starts no other recording that day, uncharged, while an upload goes through", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const first = await refusedBy("sign_in_refused");
+    expect(await first.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    expect(await coordinator().maySignIn()).toBe(false);
+
+    const next = await setup();
+    await next.start();
+    await next.step();
+    expect(next.container.start).not.toHaveBeenCalled();
+    expect(await next.job()).toMatchObject({
+      state: "failed",
+      heldMicros: 0,
+      error: "LiveBarn is unavailable.",
+    });
+    expect((await balance()).spentMicros).toBe(0);
+
+    const req = { ...request(), recording: undefined };
+    await upload(req, "rink");
+    const own = await setup(req);
+    await own.start();
+    await own.step();
+    expect(own.container.start).toHaveBeenCalledOnce();
+  });
+
+  it("does not end a job whose film is stored when it begins again", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    await coordinator().refuseSignIn();
+    const h = await setup();
+    await h.start();
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<object>("run");
+      storage.kv.put("run", { ...run, master: { published: true } });
+    });
+    await h.step();
+    expect(h.container.start).toHaveBeenCalledOnce();
+    expect(await h.job()).not.toMatchObject({ state: "failed" });
+  });
+
+  it("keeps a hold when an older claim is heard again", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const blocks = ["b".repeat(64)];
+    await coordinator().enter("older", true, Date.now() + 60_000);
+    await coordinator().authorize("older", blocks);
+    await coordinator().refuseSignIn();
+    expect(await coordinator().authorize("older", blocks)).toBe(true);
+    expect(await coordinator().maySignIn()).toBe(false);
+  });
+
+  it("takes an older container's word as before and holds nothing", async () => {
+    const h = await refusedBy("unauthorized");
+    expect(await h.job()).toMatchObject({
+      state: "failed",
+      error: "Recording access failed.",
+    });
+    expect(await coordinator().maySignIn()).toBe(true);
+  });
+
+  it("allows a few unanswered passwords a day, and then none", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const h = await refusedBy("sign_in_unanswered");
+    expect(await h.job()).toMatchObject({
+      state: "failed",
+      heldMicros: 0,
+      error: "LiveBarn is unavailable.",
+    });
+    // The same job heard again is not a second password.
+    await coordinator().unansweredSignIn("again");
+    await coordinator().unansweredSignIn("again");
+    expect(await coordinator().maySignIn()).toBe(true);
+    await coordinator().unansweredSignIn("third");
+    expect(await coordinator().maySignIn()).toBe(false);
+  });
+
+  it("counts unanswered passwords anew each day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-01T20:00:00Z"));
+      await coordinator().unansweredSignIn("one");
+      await coordinator().unansweredSignIn("two");
+      vi.setSystemTime(new Date("2026-12-02T20:00:00Z"));
+      await coordinator().unansweredSignIn("three");
+      expect(await coordinator().maySignIn()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("adds up holds that follow one another", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const at = (when: string) => vi.setSystemTime(new Date(when));
+      // 6 AM in Los Angeles is 14:00 UTC.
+      at("2026-12-01T20:00:00Z");
+      await coordinator().refuseSignIn();
+      at("2026-12-02T15:00:00Z");
+      await coordinator().refuseSignIn();
+      const held = await coordinator().signInHold();
+      // 18 hours of the first and 23 of the second.
+      expect((held?.until ?? 0) - (held?.from ?? 0)).toBe(41 * 3_600_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is over once a container has signed in", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    await coordinator().refuseSignIn();
+    const token = "job";
+    await coordinator().enter(token, true, Date.now() + 60_000);
+    await coordinator().authorize(token, ["a".repeat(64)]);
+    expect(await coordinator().maySignIn()).toBe(true);
   });
 });

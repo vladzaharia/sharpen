@@ -33,6 +33,7 @@ class ContactPoint:
     number: tuple[int, float] | None = None  # What the store's reader said here, and how sure.
     hint: int = 0  # What this one look says about who it is, one of `roles`.
     trunk: Vector | None = None  # The named cloth's own color, for drawing only.
+    behind: tuple[ContactPoint, ...] = ()  # Dropped for this one: maybe somebody half hidden.
     x: float = field(init=False)
     y: float = field(init=False)
 

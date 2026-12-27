@@ -164,7 +164,7 @@ export const evidencePrefix = (
  * written, and the caller clears those when the answer is not "stored". */
 export async function copyEvidence(
   bucket: R2Bucket,
-  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  fetch: (path: string, init?: { signal?: AbortSignal }) => Promise<Response>,
   job: VideoDispatch,
   listed: unknown,
   staged: (key: string) => void,

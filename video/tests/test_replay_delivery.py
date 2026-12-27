@@ -41,6 +41,7 @@ def scouting_scan(
     *,
     observe: Observer,
     ended: object = None,
+    **_: object,
 ) -> Record:
     """Prescribe detections and proposals. Keep real PTS, cuts, review and publication."""
     source = media.probe(0, inputs[0], panorama=options["panorama"])

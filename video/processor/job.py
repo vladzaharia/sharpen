@@ -5,24 +5,32 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import closing, suppress
 from functools import partial
+from itertools import islice
 from pathlib import Path
 from time import monotonic
+from typing import Any, Self
 
 import reviewer
 import vision
 from livebarn import LiveBarnError
-from reviewer.contract import Record, Scope
+from reviewer.contract import Record, Scope, topics
+from reviewer.evidence import batch_scope
 from reviewer.frames import eligible
 from reviewer.passes import Passes
 from reviewer.providers import Ask, unasked
-from vision import numbers, pace, times
+from vision import chip, numbers, pace, times
 from vision.joins import End
+from vision.pucks import Pucks
+from vision.record import build
+from vision.record.sightings import Sightings
+from vision.rinkmap import Rink
 
-from . import cache, evidence, game_record, stills, weights
+from . import cache, evidence, game_record, pieces, stills, weights
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -34,12 +42,12 @@ from .contract import (
     validate,
 )
 from .director import Observation
-from .media import RecordingGate, Usage, acquire
+from .media import Halves, RecordingGate, Usage, acquire
 from .moments import replay_moments
 from .puck_paths import PuckPath, puck_paths
 from .replay_delivery import OwnArchive, cameras, deliver
 from .replay_plan import context_seconds
-from .report import coverage, publish, timed_evidence, within
+from .report import coverage, publish, publish_clip, timed_evidence, within
 from .screening import (
     MINIMUM_SECONDS,
     STRONG_SECONDS,
@@ -49,11 +57,15 @@ from .screening import (
 )
 
 _DELIVERY = 150
+# The finders and the judge of the search.
+_PUCK = "puck-b", "puck-c", "puck-judge"
 # What the runner gives a job that names no window of its own.
 _RUNNER_SECONDS = 6 * 3600
-# What a record made before the review leaves it: one pair, and room for the
-# stage the record may still be in when its time is up.
-_AFTER_RECORD = STRONG_SECONDS + 10
+# Kept after a record made beside the review: room for the stage it may still be in
+# when its time is up.
+_AFTER_RECORD = 10
+# Movies drawn beside the record: each keeps two processors busy, and so may the record.
+_BESIDE_RECORD = min(chip.TOGETHER, (chip.cpus() - 2) // 2)
 
 
 def _review_until(
@@ -83,6 +95,14 @@ def _scout_until(
     return deadline - _DELIVERY - 2 * context_seconds(job, [*retained, current])
 
 
+def _record_room(job: Record, puck: int) -> float:
+    """What the record needs after the clips beyond the time kept for one review pair:
+    an archive-first job makes it beside the review, any other after it. Beside it there
+    is still a clip to render between the last wave of the ranking and the pair."""
+    made = game_record.seconds(job) + puck
+    return max(pace.CLIP_SECONDS, made - STRONG_SECONDS) if job.get("archiveFirst") else made
+
+
 def _record(
     job: Record,
     archive: OwnArchive,
@@ -97,11 +117,16 @@ def _record(
     if not own_replay(job) or "lens" not in replay:
         return
     # Never time that delivery, or keep seconds of later work, will need.
-    until = monotonic() + game_record.seconds(job)
+    puck = build.PUCK_SECONDS if archive.pucks is not None else 0
+    made = game_record.seconds(job) + puck
+    if job.get("archiveFirst"):
+        made = max(made, STRONG_SECONDS)  # The review beside it takes as long.
+    until = monotonic() + made
     if deadline is not None:
         until = min(until, deadline - _DELIVERY - keep)
     if until <= monotonic():
         return
+    sightings = _sightings(archive, replay, sources)
     try:
         of = {**evidence.versions(True), **weights.ran()}
     except Exception:  # noqa: BLE001 - the replay and review stand without them
@@ -123,7 +148,104 @@ def _record(
         archive.reads,
         until,
         worn=archive.cloth.worn,
+        sightings=sightings,
+        known=archive.rinks,
     )
+
+
+class _Beside:
+    """What is made while the plays are read: the record, and each kept clip with its
+    stills. Leaving waits for all that is under way, and after a failure begins no more.
+    """
+
+    def __init__(self, record: Callable[[], None], keep: Callable[[Record], None]) -> None:
+        self._keep = keep
+        self._pools = ThreadPoolExecutor(1), ThreadPoolExecutor(max(1, _BESIDE_RECORD))
+        self._record = self._pools[0].submit(record)
+        self._clips: list[Future[None]] = []
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, failure: type[BaseException] | None, *_: object) -> None:
+        for pool in reversed(self._pools):
+            pool.shutdown(cancel_futures=failure is not None)
+
+    def kept(self, row: Record) -> None:
+        self._clips.append(self._pools[1].submit(self._make, row))
+
+    def _make(self, row: Record) -> None:
+        if _BESIDE_RECORD < 1:
+            wait([self._record])  # Too few processors for both.
+        self._keep(row)
+
+    def result(self) -> None:
+        for made in (self._record, *self._clips):
+            made.result()
+
+
+def _puck_models(root: Path) -> list[weights.Model] | None:
+    """The finders' files and the judge's: all of them, or the record has no puck."""
+    models = [model for part in _PUCK if (model := weights.ready(root, part)) is not None]
+    return models if len(models) == len(_PUCK) else None
+
+
+def _finders(
+    job: Record,
+    inputs: list[Record],
+    pano: set[int],
+    seconds: int,
+    until: float,
+    known: dict[int, Rink],
+) -> Pucks | None:
+    """The puck finders beside the search, where they cost it nothing.
+
+    That is Apple's chip. On processors they take longer than all the rest of the job, so
+    there the record has no puck. A window shorter than the film has no room for them.
+    """
+    left = until - monotonic()
+    if not chip.HERE or not own_replay(job) or not pano or left < seconds:
+        return None
+    models = _puck_models(Path(os.environ["HONE_MODELS"]).parent)
+    if models is None:
+        return None
+    try:
+        found = monotonic() + game_record.SECONDS
+        here = {i for i in pano if "path" in inputs[i]}
+        rinks = game_record.find_rinks(job, inputs, here, frozenset(), found)
+        if monotonic() < found:  # A search cut short may have seen fewer pictures.
+            known.update(rinks)
+        # Snow over the dots hides our own rink from that search, and its ice plane names it
+        # only when the film was seen. So the finders look at an unknown sheet as at ours. If
+        # it is another, the record has no map, or one of its own, and so no wrong place.
+        if (ours := game_record.own_rink()) is not None:
+            rinks = {i: rinks.get(i, ours) for i in here}
+        # The camera that made the first half hour makes the later ones. The record looks for
+        # each one's own map, and leaves out what was seen where the camera had turned.
+        if 0 in rinks:
+            rinks |= dict.fromkeys(pano - here, rinks[0])
+        finders = Pucks(models[0].data, models[1].data, rinks, seconds)
+    except Exception:  # noqa: BLE001 - the review and the record stand without them
+        print("puck_finders_failed", file=sys.stderr)
+        chip.left(_PUCK[:2])
+        return None
+    return finders if finders.up else None
+
+
+def _sightings(archive: OwnArchive, replay: Record, sources: list[int]) -> Sightings | None:
+    if archive.pucks is None:
+        return None
+    try:
+        models = _puck_models(Path(os.environ["HONE_MODELS"]).parent)
+        seen = archive.pucks.seen(replay["parts"], sources, replay["seconds"])
+    except Exception:  # noqa: BLE001 - the rest of the record stands without the puck
+        seen = models = None
+    if seen is None or models is None:
+        print("record_no_puck", file=sys.stderr)
+        return None
+    for part, model in zip(_PUCK, models, strict=True):
+        weights.opened(part, model.sha)
+    return Sightings(*seen, models[2].data)
 
 
 def _candidates(
@@ -138,17 +260,25 @@ def _candidates(
     observations: list[Observation],
     archive: OwnArchive,
     deadline: float | None,
+    puck: int,
     export_by: float,
     overtime: float,
     ask: Ask,
+    halves: Halves,
+    cutting: vision.Cutting,
 ) -> tuple[Record, list[Record], Record | None]:
     if job["upgrade"]:
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
         report, clips = cache.unpack(raw / "cache", work, job, scope)
         return report, clips, None
-    inputs.extend(acquire(job, raw, usage, gate))
+    inputs.extend(acquire(job, raw, usage, gate, halves))
     films = inputs
-    whole, lens = cameras(job, inputs)
+    present = next((i for i, raw in enumerate(inputs) if "path" not in raw), len(inputs))
+    whole, lens = cameras(job, inputs[:present])
+    # One provider camera made every half hour, so those still on their way are as the first.
+    later = set(range(present, len(inputs)))
+    whole |= later if 0 in whole else set()
+    lens |= later if 0 in lens else set()
     pano.update(lens)
     options = {k: job[k] for k in VISION_FIELDS if k in job}
     # The signed offset locates the first video exposure. Only the job's
@@ -176,7 +306,7 @@ def _candidates(
     def record(made: Callable[[], None] | None = None) -> Future[None]:
         """Start the recording beside the search, once. `made` is told when it is done."""
         if not kept:
-            args = films, job, gate, usage.downloads, deadline
+            args = films, job, gate, usage.downloads, deadline, halves
             kept.append(beside.submit(archive.prepare, *args))
         if made is not None:
             kept[0].add_done_callback(lambda _: made())
@@ -207,28 +337,56 @@ def _candidates(
         if not late:
             record().result()
         end = _review_until(job, deadline, archive, job["maxClips"])
-        # The record is made between the screening and the review.
+        # The record begins after the screening and the clips, beside the review.
         if end is not None and (late or archive.index) and pano:
-            end -= game_record.seconds(job)
+            end -= _record_room(job, puck if pucks is not None else 0)
         return end
 
+    def is_kept() -> bool:
+        # From then on `until` waits for nothing.
+        return bool(kept) and kept[0].done() and kept[0].exception() is None
+
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
+    hooks["cutting"] = cutting
     if deadline is not None:
-        hooks["export_in"], hooks["overtime"] = export_by - monotonic(), overtime
+        hooks["overtime"] = overtime
         if job.get("archiveFirst"):
             # The search starts it, once it has timed its blank looks.
             hooks["recording"] = record
+    if present < len(inputs):
+        assert halves.order is not None
+        latest = pace.last(export_by, options["maxClips"])
+
+        def search_until(i: int) -> float:
+            # As the search's own end, for the film before this half hour.
+            before = inputs[i]["offset"] if "screenWindows" in job else 0
+            asked = screening.frames.asked if screening is not None else 0
+            return latest - pace.ranking(min(options["gameSeconds"], before) - asked)
+
+        # Once the search's time is up it waits for no later half hour.
+        coming = pieces.inputs(halves.order, None if deadline is None else search_until)
+        hooks["arriving"] = islice(coming, present, None)
     receipt = None
+    screening: Screening | None = None
+    wanted_s = options["gameSeconds"]
+    pucks = _finders(job, inputs, pano, wanted_s, export_by, archive.rinks) if puck else None
+    if pucks is not None:
+        hooks["pucks"] = archive.pucks = pucks
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:
         if "recording" not in hooks:
             record()
+        if halves.fetch:
+            _stand_by(gate, record(), deadline)
+        if deadline is not None:
+            # It counts from the start of the search, which the stand-by can put off.
+            hooks["export_in"] = export_by - monotonic()
         try:
             if "screenWindows" in job:
                 screening = Screening(
-                    work, job, usage, options.get("providerStart"), until, ask=ask
+                    work, job, usage, options.get("providerStart"), until, ask, is_kept
                 )
-                with closing(screening.frames):
+                with closing(screening):
                     proposal = vision.process(
                         inputs, work, options, screening=screening, **hooks
                     )
@@ -237,14 +395,41 @@ def _candidates(
             else:
                 proposal = vision.process(inputs, work, options, **hooks)
         finally:
+            if pucks is not None:
+                pucks.end()
+                times.put("puck_held", pucks.held.value)
+                if pucks.lost:
+                    chip.left(_PUCK[:2])
             record()  # A search that failed before it started the recording leaves one too.
         record().result()
+    if halves.order is not None:
+        # What the search did not come to is filled in too: the replay reads this list.
+        needed = None if deadline is None else deadline - _DELIVERY
+        for i, film in enumerate(halves.records(films, needed)):
+            films[i].update(film)
+        halves.check()
     if pano and own_replay(job):
         planes = proposal.get("icePlanes")
         if isinstance(planes, list):
             archive.planes = frozenset(i for i in planes if type(i) is int and i in pano)
             archive.transits = proposal.get("transits")
     return coverage(proposal["coverage"], job), proposal["clips"], receipt
+
+
+def _stand_by(
+    gate: RecordingGate | None, recording: Future[None], deadline: float | None
+) -> None:
+    """Hold the search until the caller says to go on, or the recording fails."""
+    wake = getattr(gate, "wake", None)
+    require(wake is not None, "invalid_input")
+    recording.add_done_callback(lambda _: wake())
+    seconds = _RUNNER_SECONDS if deadline is None else deadline - _DELIVERY - monotonic()
+    read = gate.stand_by(
+        lambda: recording.done() and recording.exception() is not None, max(0, seconds)
+    )
+    if recording.done():
+        recording.result()
+    require(read, "time_limit")
 
 
 def _run(
@@ -254,6 +439,8 @@ def _run(
     gate: RecordingGate | None,
     archive: OwnArchive,
     ask: Ask,
+    halves: Halves,
+    cutting: vision.Cutting,
 ) -> Record:
     scope = validate(job)
     deadline = monotonic() + job["windowSeconds"] if "windowSeconds" in job else None
@@ -262,7 +449,7 @@ def _run(
         # recordings. A full own-game master is staged before model calls.
         needed = MINIMUM_SECONDS + _DELIVERY
         if scope.level == "own":
-            needed += game_record.seconds(job)
+            needed += _record_room(job, 0)
         else:
             needed += 2 * min(180, job["endsAt"] - job["startsAt"])
         require(job["windowSeconds"] >= needed, "timeout")
@@ -275,21 +462,26 @@ def _run(
     # The clips are rendered by then.
     export_by = (deadline or monotonic() + _RUNNER_SECONDS) - _DELIVERY
     overtime = 0.0
+    # What the record needs beside its own seconds, where the finders of the puck may run.
+    puck = build.PUCK_SECONDS if chip.HERE and own_replay(job) and _puck_models(root) else 0
     if deadline is not None:
         # The record and one model reading follow too. A window with no room for
         # them is left as it is: the review says so itself if it cannot run.
         until = _review_until(job, deadline, archive, job["maxClips"])
         screened = "screenWindows" in job
-        recorded = game_record.seconds(job)
-        held = until - recorded - STRONG_SECONDS - screened * MINIMUM_SECONDS
+        last = until - STRONG_SECONDS - screened * MINIMUM_SECONDS
+        # The puck is the first to give way: it is looked for only beside a whole search.
+        if last - _record_room(job, puck) < monotonic() + job["endsAt"] - job["startsAt"]:
+            puck = 0
+        room = _record_room(job, puck)
         # A window with little room: the record gives way, then the search, never
         # the review's pair, nor the ranking's room before it.
-        latest = until - (MINIMUM_SECONDS + recorded if screened else STRONG_SECONDS)
-        end = max(held, min(latest, monotonic() + recorded))
+        latest = until - (MINIMUM_SECONDS + room if screened else STRONG_SECONDS)
+        end = max(last - room, min(latest, monotonic() + game_record.seconds(job)))
         if end > monotonic():
             export_by = end
         # The last wave needs its room ahead of it. Once it is ranked, clips can use it.
-        overtime = max(0, until - recorded - _AFTER_RECORD - export_by)
+        overtime = max(0, until - room - STRONG_SECONDS - _AFTER_RECORD - export_by)
     # The search of the film comes first, then its ranking: reading numbers gives way.
     ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
     numbers.finish_by(pace.last(export_by, job["maxClips"]) - ranked)
@@ -305,23 +497,14 @@ def _run(
         observations,
         archive,
         deadline,
+        puck,
         export_by,
         overtime,
         ask,
+        halves,
+        cutting,
     )
     archive.direct(pano, observations)
-    # Before the review, so that one that fails or runs to its limit keeps it.
-    if archive.index:
-        _record(
-            job,
-            archive,
-            archive.index,
-            archive.sources,
-            inputs,
-            pano,
-            deadline,
-            _AFTER_RECORD,
-        )
     seen = set()
     for clip in candidates:
         eligible(clip)  # validates id and clock, quality remains the reviewer's decision
@@ -344,8 +527,6 @@ def _run(
         offered = review_order(offered)
         options["measureReview"] = True
         options["openaiMicros"] -= usage.openai
-    # An unexpected adapter crash between dispatch and the final meter must
-    # leave the reservation held, even if the process can still answer /status.
     if deadline is not None:
         # Reserve time to deliver retained media, including the entire scout
         # context. Never borrow from that time to start another model pair.
@@ -354,16 +535,102 @@ def _run(
             options["scoutUntil"] = partial(_scout_until, fixture, deadline)
         else:
             options["reviewUntil"] = _review_until(job, deadline, archive, len(offered))
-    usage.uncertain = True
-    try:
-        result = reviewer.review(offered, work, options, ask=ask)
-    except reviewer.ReviewError as exc:
-        usage.add_models(job, exc.openaiMicros, exc.uncertain)
-        raise
-    usage.add_models(job, result["openaiMicros"])
+
+    def cut(clip: Record) -> bool:
+        there = cutting.wait(clip)
+        if not there and cutting.failure:
+            raise reviewer.ReviewError("cancelled")
+        return there
+
+    options["cut"] = cut
+
+    def read() -> Record:
+        # An unexpected adapter crash between dispatch and the final meter must
+        # leave the reservation held, even if the process can still answer /status.
+        usage.asking = True
+        try:
+            with times.span("reading"):
+                result = reviewer.review(offered, work, options, ask=ask)
+        except reviewer.ReviewError as exc:
+            usage.add_models(job, exc.openaiMicros, exc.uncertain)
+            cutting.stop()
+            if not cutting.done() and cutting.failure:
+                raise cutting.failure from None  # What ended the reading.
+            raise
+        usage.add_models(job, result["openaiMicros"])
+        if not cutting.done() and cutting.failure:
+            raise cutting.failure
+        return result
+
+    made: dict[str, Record] = {}
+    drawn: dict[str, list[list[Any]]] = {}
+    drawing = stills.Allowance(deadline)
+    originals = {clip["id"]: clip for clip in offered}
+    if index := archive.index:
+        batch, registry = batch_scope(scope, offered), topics()
+
+        def record() -> None:
+            # It has the processors after the clips, and is not made for a job they fail.
+            if not cutting.done():
+                return
+            try:
+                _record(
+                    job,
+                    archive,
+                    index,
+                    archive.sources,
+                    inputs,
+                    pano,
+                    deadline,
+                    _AFTER_RECORD,
+                )
+            except Exception:  # noqa: BLE001 - the review is paid for, the replay stands
+                archive.record = {}
+                shutil.rmtree(archive.dest / "record", ignore_errors=True)
+                print("record_failed", file=sys.stderr)
+
+        def keep(row: Record) -> None:
+            if not cutting.done():
+                return  # The job ends with the cut's failure.
+            original = originals[row["id"]]
+            clip = publish_clip(row, original, work, out, batch, registry, cutting.movie)
+            if clip is None:
+                return
+            with times.span("stills"):
+                drawn[clip["id"]] = stills.draw(
+                    out, clip, original, index, archive.sources, pano, drawing
+                )
+            made[clip["id"]] = clip
+
+    else:
+
+        def record() -> None:
+            pass  # It follows the replay, which is not made yet.
+
+        def keep(row: Record) -> None:
+            if cutting.done():  # The clip will be shown: its movie, while it is read.
+                cutting.movie(originals[row["id"]])
+
+    # A review that fails or runs to its limit keeps the record too.
+    with _Beside(record, keep) as beside:
+        options["kept"] = beside.kept
+        result = read()
+    beside.result()
+    # Those that the size limit left out were never offered.
+    offered, candidates = ([c for c in rows if cutting.wait(c)] for rows in (offered, candidates))
     if receipt is not None:
         receipt.update(measured(result, offered))
-    clips = publish(result, offered, work, out, scope)
+    # A movie made only now has the job's time, less what the replay still needs.
+    by = None
+    if deadline is not None and receipt is not None and scope.level != "own":
+        kept = [originals[r["id"]] for r in result["clips"] if r["id"] in originals]
+        by = deadline - _DELIVERY // 2 - 2 * context_seconds(fixture, kept)
+    elif deadline is not None:
+        by = _review_until(job, deadline, archive, len(offered)) + _DELIVERY // 2
+    movie = partial(cutting.movie, by=by)
+    clips = publish(result, offered, work, out, scope, made, movie)
+    # A clip or two may have no movie. A review that has none to show at all has failed.
+    require(bool(clips) or not result["clips"], "render_failed")
     replay: Record | None
     if archive.index:
         replay, sources = archive.index, archive.sources
@@ -398,9 +665,10 @@ def _run(
     if job["upgrade"] and not result["reviewed"]:
         pending = candidates
     cached = cache.pack(root / "packet", work, job, scope, report, pending) if pending else 0
-    pictured = stills.cut(
-        out, clips, offered, moments, replay, sources, pano, job["upgrade"], deadline
-    )
+    with times.span("stills"):
+        pictured = stills.cut(
+            out, clips, offered, moments, replay, sources, pano, job["upgrade"], drawing, drawn
+        )
     kept = evidence.record(out, job, result, offered, candidates, clips, observations)
     # A handed-over file that ran takes the place of the image's hash for its part.
     if "versions" in kept and not job["upgrade"]:
@@ -428,8 +696,13 @@ def _run(
 
 
 def execute(
-    root: Path, job: Record, gate: RecordingGate | None = None, ask: Ask = unasked
+    root: Path,
+    job: Record,
+    gate: RecordingGate | None = None,
+    ask: Ask = unasked,
+    halves: Halves | None = None,
 ) -> Record:
+    halves = halves or Halves()
     usage = Usage(passes=Passes(on="passOver" in job))
     archive = OwnArchive(root / "out" / "replay")
     weights.forget()
@@ -437,7 +710,9 @@ def execute(
     times.forget()
     os.environ["HONE_MODELS"] = str(root / "weights")
     try:
-        return _run(root, job, usage, gate, archive, ask)
+        # Left before the half hours are: no clip is still being cut from their films.
+        with vision.Cutting() as cutting:
+            return _run(root, job, usage, gate, archive, ask, halves, cutting)
     except (JobError, LiveBarnError, reviewer.ReviewError, vision.VisionError) as failure:
         code = failure.code
     except Exception:  # noqa: BLE001 - seal third-party errors at the HTTP boundary
@@ -445,9 +720,17 @@ def execute(
         # reach logs, tracebacks or the HTTP caller.
         code = "processing_failed"
     finally:
+        # A film still being brought is over: its parts are refused from here on.
+        if halves.film:
+            halves.film.fail(JobError("incomplete"))
+        # Nor is anything more bought for a job that failed.
+        halves.stop(JobError("incomplete"))
+        # Nothing is counted or deleted while a half hour is still being bought or cut.
+        if not halves.close():
+            usage.buying = True
         times.end()
         job.clear()
-        for folder in ("raw", "work"):
+        for folder in ("raw", "work", "film"):
             shutil.rmtree(root / folder, ignore_errors=True)
     if archive.index is None:
         shutil.rmtree(root / "out", ignore_errors=True)

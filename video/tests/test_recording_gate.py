@@ -127,8 +127,19 @@ class RecordingGateTests(Offline):
             self.assertEqual(result["state"], "complete", result)
             self.assertEqual(result["downloads"], 2)
             self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (0, 0))
-            confirmed = {"state": "running", "downloads": 2}
-            self.assertEqual(statuses, [{"state": "running"}] + [confirmed] * 4)
+            buying = {
+                "state": "running",
+                "fetching": True,
+                "fetched": [],
+                "halves": [{"offset": 0, "seconds": 1}, {"offset": 1, "seconds": 3}],
+            }
+            confirmed = {**buying, "fetching": False, "downloads": 2}
+            # The cuts and the search run beside the end of the download.
+            first, *beside, last = statuses
+            self.assertEqual((first, last), (buying, confirmed))
+            self.assertEqual(len(beside), 3)
+            for status in beside:
+                self.assertIn(status, (buying, confirmed))
             self.assertEqual(authorize(api, key, True), 204)
             self.assertEqual(authorize(api, key, False), 409)
             self.assertEqual(api.status(), result)

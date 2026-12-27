@@ -1,8 +1,9 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { HoneLab, type ServerRemoved, sendPart } from "./lab";
-import { id, Refusal, serverId, whole } from "./shape";
+import { HoneLab, MAX_PART, type ServerRemoved, sendPart } from "./lab";
+import { type FilmAt, id, type Piece, Refusal, serverId, whole } from "./shape";
 
-export { HoneLab };
+export type { FilmAt, Piece };
+export { HoneLab, MAX_PART };
 
 export interface Env {
   HONE_LAB: DurableObjectNamespace<HoneLab>;
@@ -20,8 +21,72 @@ export class ServerRemoval extends WorkerEntrypoint<Env> {
   }
 }
 
+// Not a method of `Saving`, where the app could call it.
+const storeOf = (env: Env) => env.HONE_LAB.getByName("lab");
+
+/**
+ * What the app calls to save film and to read it for a review. A binding to this cannot list, delete, change a
+ * purpose or read the log. Every public method can be called, so there is no other one.
+ */
+export class Saving extends WorkerEntrypoint<Env> {
+  begin(film: FilmAt) {
+    return storeOf(this.env).beginPieces(film);
+  }
+
+  piece(film: FilmAt, piece: Piece) {
+    return storeOf(this.env).piece(film, piece);
+  }
+
+  /** One part of a piece, `MAX_PART` long but the last. Its etag, or an error with the store's word. */
+  async part(
+    token: string,
+    number: number,
+    body: ReadableStream,
+  ): Promise<string> {
+    const to = await storeOf(this.env).partOf(token, number);
+    if (to.state === "refused") throw new Error(to.why);
+    // A stream has lost its length on the way here, and the bucket needs it.
+    const { etag } = await sendPart(
+      this.env.FILMS,
+      to.key,
+      to.upload,
+      number,
+      body.pipeThrough(new FixedLengthStream(to.length)),
+    );
+    return etag;
+  }
+
+  finish(token: string, etags: string[]) {
+    return storeOf(this.env).finishPiece(token, etags);
+  }
+
+  done(film: FilmAt) {
+    return storeOf(this.env).done(film);
+  }
+
+  look(film: FilmAt) {
+    return storeOf(this.env).look(film);
+  }
+
+  /** The bytes of one piece of a saved film, or those of a range of it. */
+  async read(
+    film: FilmAt,
+    at: number,
+    range?: { offset: number; length: number },
+  ): Promise<ReadableStream> {
+    const part = range && {
+      offset: whole(range.offset, 0, Number.MAX_SAFE_INTEGER),
+      length: whole(range.length, 1, Number.MAX_SAFE_INTEGER),
+    };
+    const found = await storeOf(this.env).readable(film, at, !part?.offset);
+    if (found.state === "refused") throw new Error(found.why);
+    const object = await this.env.FILMS.get(found.key, { range: part });
+    if (!object) throw new Error("not_found");
+    return object.body;
+  }
+}
+
 const MAX_JSON = 100_000;
-export const MAX_PART = 64 * 1024 * 1024;
 
 const digest = (value: string) =>
   crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));

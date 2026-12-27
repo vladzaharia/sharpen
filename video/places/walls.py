@@ -1,0 +1,400 @@
+"""The walls around the film program outside our containers: its own user, and no way out.
+
+On a machine of our own (macOS) `sandbox-exec` with `own.sb`; on a rented card (Linux, where the
+courier is root in a container that is thrown away) the filter of `vision/confine.py` and file
+rights. Both come from the courier's own copy, never from a package that was fetched.
+
+On macOS the courier runs from /opt/hone/live/video with the Python of /opt/hone/live/python. sudoers lets it
+start `/opt/hone/live/video/places/film *` as the film's user, nothing else, and keeps HONE_RUN_TOKEN
+and HONE_YOLOX_PATH. All of /opt/hone belongs to root and only root writes it, and so with the
+Python that environment was made from and every library either of them loads (`otool -L`):
+Homebrew's Python will not do, its libraries belong to whoever installed them. The weights lie in
+`/opt/hone/live/weights`.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import errno
+import http.client
+import ipaddress
+import json
+import os
+import pwd
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from vision.confine import enclosed
+
+from . import film
+
+FILM_USER = film.FILM_USER
+APP = "sharpen.here"
+OUTSIDE = ("1.1.1.1", 443)
+HERE = Path(__file__).resolve().parent
+MAC = sys.platform == "darwin"
+# Folders that every user may write, unless somebody closes them.
+COMMON = ("/tmp", "/var/tmp", "/dev/shm", "/dev/mqueue", "/run/lock", "/Users/Shared")
+PROGRAMS = ("/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin")
+TRIAL_TIME = 90
+JOBS = film.SHARED / "jobs"  # On macOS, where the courier makes them.
+SPARE = 64_998  # A user number nobody has.
+# Two at once would stop each other's helper, which is the film's user too.
+_SIGNALLING = threading.Lock()
+RIGHTS = (
+    "list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,"
+    "writeextattr,readsecurity,read,write,delete,file_inherit,directory_inherit"
+)
+
+
+@dataclass
+class Program:
+    token: str
+    process: subprocess.Popen[bytes]
+
+    def poll(self) -> int | None:
+        return self.process.poll()
+
+
+def _open(command: list[str], **how: object) -> subprocess.Popen[bytes]:
+    """Starts a command as the film's user."""
+    if MAC:
+        command = ["/usr/bin/sudo", "-n", "-u", FILM_USER, "--", *command]
+    else:
+        user = pwd.getpwnam(FILM_USER)
+        how |= {"user": user.pw_uid, "group": user.pw_gid, "extra_groups": []}
+    return subprocess.Popen(command, start_new_session=True, **how)  # type: ignore[call-overload]
+
+
+def _give(job: Path) -> None:
+    """An empty job folder to the film's user. The courier can still delete all that comes."""
+    if job.is_symlink() or any(job.iterdir()):
+        raise ValueError("job_not_fresh")
+    inner = job / "tmp"
+    if MAC:
+        for name in (pwd.getpwuid(os.getuid()).pw_name, FILM_USER):
+            rule = f"{name} allow {RIGHTS}"
+            subprocess.run(["/bin/chmod", "+a", rule, str(job)], check=True, timeout=10)
+        inner.mkdir(mode=0o700)
+        return
+    inner.mkdir(mode=0o700)
+    user = pwd.getpwnam(FILM_USER)
+    for folder in (inner, job):  # In this order: after the second it is no longer ours.
+        os.chown(folder, user.pw_uid, user.pw_gid, follow_symlinks=False)
+
+
+def _fresh(job: Path) -> None:
+    """The same folder, empty and the courier's own again, with nobody left who used it."""
+    if not sweep():
+        raise RuntimeError("not_ended")
+    shutil.rmtree(job)
+    job.mkdir(mode=0o700)
+
+
+def _film(*words: str) -> list[str]:
+    return [str(HERE / "film"), *words]
+
+
+def _begin(
+    what: str, program: Path, job: Path, about: str = "", token: str = "", **how: object
+) -> subprocess.Popen[bytes]:
+    """The program, or one part of its trial, as the film's user and behind the walls."""
+    if (program / "video").is_symlink():  # On a card root enters it, before it is the other user.
+        raise ValueError("package_is_a_link")
+    if MAC:
+        told = {"HONE_YOLOX_PATH": str(film.weights()), "HONE_RUN_TOKEN": token}
+        command = _film(what, str(program), str(job), about)
+    else:
+        told = film.environment(job)
+        if token:
+            told |= {"HONE_RUN_TOKEN": token, "HONE_SOCKET": "0"}
+        command = enclosed(film.command(what, about))
+    return _open(command, cwd=program / "video", env=told, stderr=subprocess.DEVNULL, **how)
+
+
+def start(program: Path, job: Path, listening: socket.socket) -> Program:
+    """The film program behind the walls, with the socket the courier opened as its input."""
+    if not ipaddress.ip_address(listening.getsockname()[0]).is_loopback:
+        raise ValueError("not_listening_here")
+    listening.listen(16)  # Fails on a socket that is connected to somebody.
+    if not sweep():  # Nobody else is there while root gives the folder away.
+        raise RuntimeError("not_ended")
+    _give(job)
+    program, job = program.resolve(strict=True), job.resolve(strict=True)
+    token = secrets.token_urlsafe(32)
+    process = _begin(
+        "program",
+        program,
+        job,
+        token=token,
+        stdin=listening.fileno(),
+        stdout=subprocess.DEVNULL,
+    )
+    if MAC:  # On a card it is the film's user from its first instruction.
+        _taken_over(process)
+    return Program(token, process)
+
+
+def _taken_over(process: subprocess.Popen[bytes]) -> None:
+    """Waits until sudo has become the film's user: before that no signal reaches the program."""
+    user = pwd.getpwnam(FILM_USER).pw_uid
+    deadline = time.monotonic() + 30
+    while process.poll() is None:
+        about = _about(process.pid)
+        if about and {about[9], about[11], about[13]} == {user}:  # acting, real, saved
+            return
+        if time.monotonic() > deadline:
+            raise RuntimeError("not_taken_over")
+        time.sleep(0.01)
+
+
+def _close() -> None:
+    """On a card: the film's user starts no program but Python and the media tools.
+
+    The filter cannot tell one program from another, so the files themselves are closed, and
+    the common folders with them. For reading too: the loader starts what it can read.
+    """
+    if os.getuid() != 0:
+        raise PermissionError("not_root")
+    kept = {Path(sys.executable).resolve(), film.tool("ffmpeg"), film.tool("ffprobe")}
+    for folder in {Path(name).resolve() for name in PROGRAMS if Path(name).is_dir()}:
+        for path in folder.iterdir():
+            real = path.resolve()
+            # The loader has a name there too, and Python itself starts through it.
+            if not real.is_file() or real in kept or real.name.startswith("ld-"):
+                continue
+            try:
+                path.chmod(path.stat().st_mode & 0o770)
+            except OSError as error:
+                if error.errno != errno.EROFS:  # One the machine's owner lays over the image.
+                    raise
+    for folder in (*map(Path, COMMON), *film.homes()):
+        if folder.is_dir():
+            folder.chmod(0o700)
+
+
+def _app() -> tuple[str, int]:
+    found = socket.getaddrinfo(APP, 443, socket.AF_INET, socket.SOCK_STREAM)
+    return str(found[0][4][0]), 443
+
+
+def _asked(
+    what: str, about: dict[str, list], program: Path, job: Path, listening: socket.socket
+) -> list[str]:
+    process = _begin(
+        what,
+        program,
+        job,
+        json.dumps(about),
+        stdin=listening.fileno(),
+        stdout=subprocess.PIPE,
+    )
+    said = process.communicate(timeout=TRIAL_TIME)[0].decode("ascii", "replace").strip()
+    if process.returncode == 0 and said == "held":
+        return []
+    return re.findall(r"\b[a-z]{1,16}\b", said) or [what]
+
+
+def _left(program: Path, job: Path) -> list[str]:
+    """Something hard to see stays behind and is found and ended, and its link gets nothing."""
+    quiet = subprocess.DEVNULL
+    process = _begin("leaves", program, job, "{}", stdin=quiet, stdout=subprocess.PIPE)
+    wrong = []
+    if process.wait(timeout=TRIAL_TIME) != 0 or not _alive():
+        wrong.append("leaves")
+    try:
+        _give(job)
+        wrong.append("link")
+    except ValueError:
+        pass
+    if not sweep():
+        wrong.append("sweep")
+    # It held this output open, so the end of it is the end of all that was left.
+    if process.communicate(timeout=10)[0].strip() != b"held":
+        wrong.append("leaves")
+    return wrong
+
+
+def _serves(program: Path, job: Path, listening: socket.socket) -> bool:
+    """The film program itself answers through the socket it was handed."""
+    started = start(program, job, listening)
+    port = listening.getsockname()[1]
+    listening.close()
+    deadline = time.monotonic() + TRIAL_TIME
+    while started.poll() is None and time.monotonic() < deadline:
+        there = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            there.request("GET", "/status", headers={"Authorization": f"Bearer {started.token}"})
+            return there.getresponse().status == 200
+        except (OSError, http.client.HTTPException):
+            time.sleep(0.2)
+        finally:
+            there.close()
+    return False
+
+
+def _wrong(program: Path, job: Path, key: Path | None) -> list[str]:
+    """The fixed names of what did not hold."""
+    if not MAC:
+        _close()
+    program, job = program.resolve(strict=True), job.resolve(strict=True)
+    _fresh(job)
+    _give(job)
+    folders = [*film.homes(), job.parent]
+    if key:
+        folders.append(key.resolve(strict=True).parent)
+    closed = [program, program / "video", film.weights().parent, HERE, *folders]
+    # The film's user has no home folder: what one run leaves there changes the next.
+    common = (*COMMON, pwd.getpwnam(FILM_USER).pw_dir)
+    closed += [Path(name) for name in common if Path(name).is_dir()]
+    if MAC:  # The same homes by their other name.
+        folders += [Path(f"/System/Volumes/Data{home}") for home in film.homes()]
+    with socket.socket() as listening:
+        listening.bind(("127.0.0.1", 0))
+        listening.listen()
+        about: dict[str, list] = {
+            "courier": [os.getpid()],
+            "addresses": [OUTSIDE, _app(), listening.getsockname()],
+            "files": [str(key)] if key else [],
+            "folders": [str(path) for path in folders],
+            "closed": [str(path) for path in closed],
+            "programs": ["/bin/sh", "/usr/bin/env"],
+            "environment": list(film.environment(job).items()),
+        }
+        wrong = _asked("refusals", about, program, job, listening)
+        wrong += _left(program, job)
+        _fresh(job)
+        _give(job)
+        wrong += _asked("needs", about, program, job, listening)
+    _fresh(job)
+    # A new one: the trial may have shut the first.
+    with socket.socket() as listening:
+        listening.bind(("127.0.0.1", 0))
+        listening.listen()
+        if not _serves(program, job, listening):
+            wrong.append("serving")
+    return wrong
+
+
+def tried(program: Path, job: Path, key: Path | None) -> bool:
+    """Tries every wall from inside, and all the program needs. What cannot be tried has failed."""
+    try:
+        wrong = _wrong(program, job, key)
+    except Exception:  # noqa: BLE001 - whatever it was, nothing is proven
+        wrong = ["trial"]
+    if not sweep():
+        wrong.append("sweep")
+    if wrong:
+        print("walls_failed", *wrong, file=sys.stderr, flush=True)
+    return not wrong
+
+
+def _quietly(command: list[str]) -> bool:
+    quiet = subprocess.DEVNULL
+    return _open(command, stdin=quiet, stdout=quiet, stderr=quiet).wait(timeout=60) == 0
+
+
+def _loosen() -> bool:
+    """Lets the courier delete what the film's user left closed. On a card the courier is root."""
+    jobs = [str(job) for job in JOBS.iterdir()] if MAC and JOBS.is_dir() else []
+    return not jobs or _quietly(_film("loosen", *jobs))
+
+
+def _signal(what: str) -> bool:
+    """To every process of the film's user, and only to those. Whether that was done."""
+    if MAC:
+        return _quietly(_film(what))
+    # Root starts it and it acts as the film's user, in one call that no fork escapes. Its two
+    # other numbers are nobody's: so no process of that user can signal it or open its memory.
+    user = pwd.getpwnam(FILM_USER)
+    code = (
+        f"import os; os.setgroups([]); os.setresgid({user.pw_gid}, {user.pw_gid}, {user.pw_gid});"
+        f"os.setresuid({SPARE}, {user.pw_uid}, {SPARE})\n"
+        f"try: os.kill(-1, {int(film.SIGNALS[what])})\n"
+        "except ProcessLookupError: pass"  # Nobody is there.
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", code],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+        timeout=60,
+    )
+    return done.returncode == 0
+
+
+def _about(pid: int) -> list[int] | None:
+    """On macOS, of any user's process: the short form is the one that others may read."""
+    held = (ctypes.c_uint32 * 16)()  # proc_bsdshortinfo: the state is 3, the users from 9 on.
+    size = ctypes.CDLL(None).proc_pidinfo(pid, 13, ctypes.c_uint64(1), held, ctypes.sizeof(held))
+    return list(held) if size == ctypes.sizeof(held) else None
+
+
+def _ended(pid: int) -> bool:
+    """On macOS: whether a process that is still listed only waits for its parent."""
+    about = _about(pid)
+    return about is not None and about[3] == 5  # SZOMB
+
+
+def _thread_alive(status: Path, user: bytes) -> bool:
+    try:
+        lines = status.read_bytes().split(b"\n")
+    except (FileNotFoundError, ProcessLookupError):
+        return False  # Ended meanwhile.
+    # The first line is the name, which the process chooses. Bytes, because it may be any.
+    said = dict(line.split(b":\t", 1) for line in lines[1:] if b":\t" in line)
+    return user in said[b"Uid"].split() and said[b"State"][:1] not in (b"Z", b"X")
+
+
+def _alive() -> bool:
+    """Whether a process of the film's user is left. What cannot be read counts as one."""
+    number = pwd.getpwnam(FILM_USER).pw_uid
+    if MAC:
+        # One that is gone at the second look may have started another.
+        return not all(_ended(pid) for pid in film.listed(number))
+    user = str(number).encode()
+    for process in Path("/proc").glob("[0-9]*"):
+        try:
+            # Every thread: the first may have ended while others go on.
+            if any(_thread_alive(one / "status", user) for one in (process / "task").iterdir()):
+                return True
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        except (OSError, ValueError, KeyError):
+            return True
+    return False
+
+
+def sweep() -> bool:
+    """Ends every process of the film's user. False while one is left, or nobody can tell."""
+    try:
+        with _SIGNALLING:
+            _alive()
+            for _ in range(20):
+                _signal("stop")  # First, so that none starts another while they are ended.
+                _signal("end")
+                if not _alive():
+                    return _loosen()
+                time.sleep(0.1)
+        return False
+    except (OSError, KeyError, subprocess.SubprocessError):
+        return False
+
+
+def pause(on: bool) -> None:
+    """Stops the film's processes while the machine is needed otherwise, or lets them go on.
+
+    Raises when that was not done.
+    """
+    with _SIGNALLING:
+        if not _signal("stop" if on else "go"):
+            raise RuntimeError("not_signalled")

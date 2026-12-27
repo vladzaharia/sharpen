@@ -25,6 +25,11 @@ class SightingsTest(unittest.TestCase):
         self.assertIsNone(checked(Sightings(), 60.0, PICTURE))
         self.assertIsNone(hand(found=[]))
 
+    def test_one_finder_with_nothing_is_no_puck(self):
+        full, empty = Finder([(0.0, 60.0)], GOOD), Finder([(0.0, 60.0)], [])
+        for own, two in ((full, empty), (empty, full)):
+            self.assertIsNone(checked(Sightings(own, two), 60.0, PICTURE))
+
     def test_broken_and_hostile_sightings_end_without_a_puck(self):
         nan = float("nan")
         for name, found in (
@@ -41,7 +46,7 @@ class SightingsTest(unittest.TestCase):
             ("nothing", [(None, None, None, None)]),
             ("a huge number", [(1.0, 10**400, 5.0, 0.5)]),
             ("not a list", 7),
-            ("a million", [(1.0, 5.0, 5.0, 0.5)] * (MOST + 400_000)),
+            ("more than ninety full minutes", [(1.0, 5.0, 5.0, 0.5)] * (MOST + 1)),
             ("a crowd at once", [(1.0, 5.0, 5.0, 0.5)] * (MOST_AT_ONCE + 1)),
         ):
             with self.subTest(name):
