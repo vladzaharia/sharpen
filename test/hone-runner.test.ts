@@ -8737,4 +8737,76 @@ describe("Hone+ growing film index", () => {
     expect(await replayKeys(ownPrefix(h))).toEqual([]);
     expect(h.traffic.filter((r) => r.path === "/film/4")).toHaveLength(0);
   });
+
+  const masterKeys = async (h: Harness) =>
+    (await film.list({ prefix: ownPrefix(h) })).objects.map((o) => o.key);
+
+  it("takes a finished review while the index is half grown", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await finishes(h);
+  });
+
+  it("clears a late write of any part it ever named after a rewind and a stop", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.host.status = reading(2);
+    h.host.responses.set(
+      "/replay/8.mp4",
+      () => new Response(null, { status: 503 }),
+    );
+    await h.step();
+    // Saved before the writes, not after them.
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      expect(storage.kv.get("run")).toMatchObject({
+        master: { parts: 9, reach: 9 },
+      });
+    });
+    await lose(h);
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      expect(storage.kv.get("run")).toMatchObject({
+        master: { parts: 5, reach: 9 },
+      });
+      // A write that was cut off, and lands after the stop.
+      storage.kv.put("writing", 1);
+    });
+    await h.stub.stop();
+    await film.put(`${ownPrefix(h)}8.mp4`, "late");
+    // The sweep that follows, once the last write could have landed.
+    await h.step();
+    expect(await masterKeys(h)).not.toContain(`${ownPrefix(h)}8.mp4`);
+  });
+
+  it("sends a part the program is still taking again, and gives up without progress", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    const got = taking(h, 5);
+    let busy = true;
+    h.host.responses.set("/film/0", () => {
+      got.push("/film/0");
+      const status = busy ? 409 : 204;
+      busy = false;
+      return new Response(null, { status });
+    });
+    h.host.status = reading(1, 0);
+    await h.step();
+    expect((await h.snapshot()).closed).toBeFalsy();
+    for (let i = 0; i < 6 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(got.filter((path) => path === "/film/0")).toHaveLength(4);
+    expect(await h.job()).toMatchObject({ state: "failed" });
+  });
+
+  it("waits for a new program that misses one status", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    await h.step();
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      expect(storage.kv.get("run")).toMatchObject({
+        restarted: true,
+        started: expect.any(Number),
+      });
+    });
+  });
 });

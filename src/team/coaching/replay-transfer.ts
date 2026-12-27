@@ -45,6 +45,8 @@ export type Transfer = ReplayStored & {
   // and the bytes of those once they are stored.
   halves?: number[];
   sizes?: number[];
+  // The most parts it ever named: a write of one can still land after a rewind.
+  reach?: number;
 };
 export class DeliveryError extends Error {}
 // Only transport failures are retryable. Malformed processor output is terminal.
@@ -306,7 +308,7 @@ export function growTransfer(
         (end, i) => Number.isSafeInteger(end) && end > (halves[i - 1] ?? 0),
       ),
   );
-  if (!current) return { ...all, master: true, halves };
+  if (!current) return { ...all, master: true, halves, reach: all.parts };
   expectVideo(current.halves?.every((end, i) => halves[i] === end));
   startTransfer(
     job,
@@ -316,7 +318,12 @@ export function growTransfer(
     },
     current,
   );
-  Object.assign(current, { version: all.version, parts: all.parts, halves });
+  Object.assign(current, {
+    version: all.version,
+    parts: all.parts,
+    halves,
+    reach: Math.max(current.reach ?? current.parts, all.parts),
+  });
   return current;
 }
 
@@ -328,11 +335,13 @@ async function storedMaster(
   job: Dispatch,
   parts: number,
 ): Promise<ReplayManifest | undefined> {
-  const stored = await bucket.get(masterPath(job));
+  const stored = await delivery(async () =>
+    (await bucket.get(masterPath(job)))?.json<
+      ReplayManifest & { more?: true }
+    >(),
+  );
   if (!stored) return;
-  const { more: _, ...index } = await stored.json<
-    ReplayManifest & { more?: true }
-  >();
+  const { more: _, ...index } = stored;
   if (!validReplayManifest(index) || index.parts.length < parts) return;
   return { ...index, parts: index.parts.slice(0, parts) };
 }
@@ -355,16 +364,20 @@ export async function rewindMaster(
     index && startTransfer(job, { replay: index, clips: [] })?.version;
   if (!index || !version) return false;
   // The index first: it never names a part that is gone.
-  await bucket.put(
-    masterPath(job),
-    growing(index),
-    privateOptions("application/json"),
+  await delivery(() =>
+    bucket.put(
+      masterPath(job),
+      growing(index),
+      privateOptions("application/json"),
+    ),
   );
   const prefix = archivePrefix(job.guildId, job.teamId, job.id, true);
-  await bucket.delete(
-    Array.from(
-      { length: transfer.parts - end },
-      (_, i) => `${prefix}${end + i}.mp4`,
+  await delivery(() =>
+    bucket.delete(
+      Array.from(
+        { length: transfer.parts - end },
+        (_, i) => `${prefix}${end + i}.mp4`,
+      ),
     ),
   );
   Object.assign(transfer, {
@@ -410,7 +423,8 @@ export async function sendFilm(
       }),
     );
     await r.body?.cancel();
-    if (r.status >= 500) throw new DeliveryError();
+    // 409 is also the answer while the program still takes this part.
+    if (r.status >= 500 || r.status === 409) throw new DeliveryError();
     expectVideo(r.status === 204);
   }
 }
