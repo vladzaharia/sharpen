@@ -10,7 +10,6 @@ import tempfile
 import time
 from bisect import bisect_left
 from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -34,60 +33,6 @@ _FORMAT = (
     "movflags=+faststart:video_track_timescale=1000000:movie_timescale=1000000:"
     "fflags=+bitexact:empty_hdlr_name=1:write_tmcd=0"
 )
-
-
-class Search:
-    """What the search has read of the films, which the check of their copies turns on.
-
-    The search stops at a picture it cannot decode. So a copy of film that it reads whole
-    need only be the film's own bytes. Any other is decoded as far as `_decode` goes:
-    at once where the search is over, and else by `finish`.
-    """
-
-    def __init__(self) -> None:
-        self.whole: set[int] = set()  # the inputs read to their end
-        self.over = False
-        self.later: dict[int, tuple[int, int]] = {}  # a file's number: its input, its limit
-
-    def read(self, index: int) -> None:
-        self.whole.add(index)
-
-    def finish(self, folder: Path, by: float | None = None) -> None:
-        """Decode the copies in `folder` whose film the search left unread in part.
-
-        `Late`: not all of them could be decoded by `by`, and none was found damaged.
-        """
-        self.over = True
-        # A file of a half hour that failed was never moved in, so nobody has it.
-        left = [
-            (folder / f"{name}.mp4", limit)
-            for name, (source, limit) in sorted(self.later.items())
-            if source not in self.whole and (folder / f"{name}.mp4").exists()
-        ]
-        self.later.clear()
-
-        def check(one: tuple[Path, int]) -> bool:
-            path, limit = one
-            start = time.monotonic()
-            seconds = limit if by is None else min(limit, by - start)
-            if seconds <= 0:
-                return False
-            try:
-                _decode(path, seconds)
-            except JobError:
-                if seconds < limit and time.monotonic() - start >= seconds:
-                    return False
-                raise
-            return True
-
-        # A search that is over has no use for the processors.
-        with ThreadPoolExecutor(3) as pool:
-            if not all(list(pool.map(check, left))):
-                raise Late
-
-
-class Late(Exception):
-    """The time for the check of a copy ran out."""
 
 
 def _batches(parts: list[Part]) -> list[list[Part]]:
@@ -262,7 +207,7 @@ def _left(until: float) -> int:
     return seconds
 
 
-def _decode(path: Path, timeout: float) -> None:
+def _decode(path: Path, timeout: int) -> None:
     """Fail on a copy that cannot be read: its key pictures, first second and last second.
 
     Every picture of a long film would take many minutes.
@@ -492,12 +437,9 @@ def _archive(
     folder: Path,
     until: float | None,
     share: tuple[int, int] | None = None,
-    search: Search | None = None,
-    first: int = 0,
 ) -> int:
     """Make the files of `parts` and return their bytes. `share` is the rate and the room
-    of one half hour, where the others are not here to count. `first` is the number
-    that the first of them will have among the job's files."""
+    of one half hour, where the others are not here to count."""
     groups = _batches(parts)
     seconds = sum(p.end - p.start for p in parts) / US
     # Beside the search an encode has no speed of its own to count on: only
@@ -525,24 +467,15 @@ def _archive(
         else:
             _encode(folder, index, group, rate, remaining)
         size = 0
-        later = {}
         for i, p in enumerate(group, index):
             require(time.monotonic() < deadline, "time_limit")
             path = folder / f"{i}.mp4"
             written, stream, packets = _verify(path, p)
             size += written
-            if not p.copied:
-                continue
-            source = p.clock.source.index
-            unread = search is None or (search.over and source not in search.whole)
-            if unread or not _same(path, p, stream, packets):
-                _decode(path, _left(end))
-                continue
-            _decode_first(path, _left(end))
-            if search is not None and source not in search.whole:
-                later[first + i] = source, 60 + math.ceil(2 * (p.end - p.start) / US)
-        if search is not None:
-            search.later.update(later)
+            if p.copied:
+                # A copy that is the film's own, byte for byte, need only start.
+                check = _decode_first if _same(path, p, stream, packets) else _decode
+                check(path, _left(end))
         return size
 
     for group in groups:
@@ -578,7 +511,6 @@ def grow_replay(
     deadline: float | None = None,
     published: Callable[[Record], None],
     handed: Callable[[int], list[tuple[Path, Piece]]] = lambda _: [],
-    search: Search | None = None,
 ) -> Record | None:
     """`build_replay` for a team's own recording, whose half hours arrive one by one.
 
@@ -620,9 +552,7 @@ def grow_replay(
                     folder = Path(stage)
                     length = sum(p.end - p.start for p in parts) / US
                     share = int(rate * (length + len(_batches(parts))) / 8 / 0.9)
-                    room -= _archive(
-                        parts, folder, deadline, (rate, share), search, len(manifest)
-                    )
+                    room -= _archive(parts, folder, deadline, (rate, share))
                     require(room >= 0, "output_limit")
                     for i in range(len(parts)):
                         (folder / f"{i}.mp4").replace(dest / f"{len(manifest) + i}.mp4")
@@ -650,7 +580,6 @@ def build_replay(
     *,
     sources: list[int] | None = None,
     deadline: float | None = None,
-    search: Search | None = None,
 ) -> Record | None:
     """Return the manifest only after every file passes. Caller adds verified maps.
 
@@ -670,7 +599,7 @@ def build_replay(
         dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".replay-") as stage:
             folder = Path(stage)
-            _archive(parts, folder, deadline, search=search)
+            _archive(parts, folder, deadline)
             folder.replace(dest)
         if sources is not None:
             sources[:] = [p.clock.source.index for p in parts]

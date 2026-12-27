@@ -19,7 +19,7 @@ from livebarn import Quote, Recording
 from processor.contract import JobError
 from processor.director import Observation
 from processor.job import publish
-from processor.replay import Late, _verify
+from processor.replay import _verify
 from processor.replay_delivery import OwnArchive
 from processor.replay_plan import Part
 from processor.report import publish_clip
@@ -267,39 +267,12 @@ class ArchiveFirstTests(Offline):
             self.client.return_value.download.assert_called_once()
             self.review.assert_not_called()
 
-    def test_a_recording_found_damaged_later_is_withdrawn(self) -> None:
-        def fail(*args: object, **kwargs: object) -> None:
-            self.assertTrue(kept.wait(60))
-            raise vision.VisionError("decode_failed")
-
-        kept = self.published()
-        with (
-            self.service() as api,
-            patch("vision.process", side_effect=fail),
-            patch("processor.replay.Search.finish", side_effect=JobError("invalid_video")),
-        ):
-            result = self.upload(api, request(archiveFirst=True, feeds=[PANO]), self.pano)
-            self.assertEqual((result["state"], result["error"]), ("failed", "decode_failed"))
-            self.assertIs(result["withdrawn"], True)
-            self.assertNotIn("replay", result)
-            self.assertEqual(api.call("GET", MOVIE), (404, b""))
-
-    def test_a_check_out_of_time_keeps_the_review_and_no_recording(self) -> None:
+    def test_a_movie_made_at_the_end_has_the_jobs_time(self) -> None:
         job = request(archiveFirst=True, windowSeconds=2000)
-        with (
-            self.service() as api,
-            patch("processor.replay.Search.finish", side_effect=Late) as check,
-            patch("processor.job.publish", wraps=publish) as published,
-        ):
+        with self.service() as api, patch("processor.job.publish", wraps=publish) as published:
             self.use_transport()
             result = self.upload(api, job, self.film)
             self.assertEqual(result["state"], "complete", result)
-            self.assertEqual((result["reviewed"], len(result["clips"])), (1, 1))
-            self.assertIs(result["withdrawn"], True)
-            self.assertNotIn("replay", result)
-            self.assertEqual(api.call("GET", MOVIE), (404, b""))
-            # The check and a movie made at the end each have the job's time.
-            self.assertIsNotNone(check.call_args.args[1])
             self.assertIsNotNone(published.call_args.args[6].keywords["by"])
 
     def test_a_movie_that_does_not_fit_the_job_is_left_out(self) -> None:

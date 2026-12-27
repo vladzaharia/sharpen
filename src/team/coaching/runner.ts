@@ -129,8 +129,6 @@ type Complete = Debits & {
   coverage: Coverage;
   cache: boolean;
   cachedClips?: number;
-  /** The recording named while it ran is not to be shown, and none takes its place. */
-  withdrawn?: boolean;
   replay?: ReplayManifest;
   stills?: unknown;
   versions?: unknown;
@@ -165,8 +163,6 @@ type Status =
       error: string;
       uncertain: boolean;
       replay?: ReplayManifest;
-      /** The recording named while it ran is not to be shown. */
-      withdrawn?: boolean;
       record?: unknown;
       numbers?: unknown;
     });
@@ -200,8 +196,6 @@ type Run = {
   mute?: number;
   /** Such a place had the job, whether or not it still has. */
   moved?: true;
-  /** The film program took back the recording it had named: it is not kept. */
-  withdrawn?: true;
   /** The container is stopped and its place given up: all of the film is in R2. */
   parked?: true;
   /** Files of a place that no longer reads: a write of one can still land. */
@@ -762,11 +756,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         }),
         error: "delivery",
       };
-    if (
-      receipt.action === "failed" &&
-      run.job?.level === "own" &&
-      !run.withdrawn
-    ) {
+    if (receipt.action === "failed" && run.job?.level === "own") {
       const archive = ready(run.replay) ?? ready(run.master);
       if (archive) receipt = { ...receipt, archive };
     }
@@ -1646,16 +1636,6 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       result.protocol !== filmProtocol - 1
     )
       return this.fail(run, unconfirmed);
-    // Kept before anything below can end the job, also across a restart.
-    if (
-      (result.state === "complete" || result.state === "failed") &&
-      result.withdrawn &&
-      !run.withdrawn
-    ) {
-      this.open();
-      run.withdrawn = true;
-      this.ctx.storage.kv.put("run", run);
-    }
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
@@ -1869,7 +1849,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       this.ctx.storage.kv.put("run", run);
     }
     const keep = forStorage(job, result);
-    if (run.master && !run.withdrawn) {
+    if (run.master) {
       expectVideo(keep.replay);
       // A master still growing holds the first parts only.
       const first = masterIndex(keep.replay);

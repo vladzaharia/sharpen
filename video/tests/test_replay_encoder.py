@@ -9,8 +9,6 @@ import tempfile
 import time
 import unittest
 from collections.abc import Callable
-from contextlib import closing
-from itertools import islice
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -19,11 +17,8 @@ from processor import replay
 from processor.contract import JobError
 from processor.media import _local
 from processor.replay import build_replay
-from processor.replay_delivery import OwnArchive
 from processor.replay_plan import plan
 from reviewer.contract import Record
-from vision import media
-from vision.index import collect
 
 
 def job(seconds: int, level: str = "own", kind: str = "game", **options: object) -> Record:
@@ -462,22 +457,29 @@ def missing(path: Path) -> None:
     path.unlink()
 
 
+def out_of_order(path: Path) -> None:
+    other, spare = path.with_name("1.mp4"), path.with_name("spare")
+    path.replace(spare)
+    other.replace(path)
+    spare.replace(other)
+
+
 class ReplayCheck(unittest.TestCase):
-    """A copy is compared with the film's bytes, where the search reads the film."""
+    """A copy is compared with the film's bytes before it is handed out."""
 
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch("socket.socket", side_effect=AssertionError("network")))
         self.movie = synthetic(self.root / "film.mp4", 450, rate="10", coding=PLAIN)
 
-    def build(self, search: replay.Search | None, name: str = "out") -> Record:
-        result = build_replay([feed(self.movie)], job(45), [], self.root / name, search=search)
+    def build(self, name: str = "out") -> Record:
+        result = build_replay([feed(self.movie)], job(45), [], self.root / name)
         assert result is not None
         return result
 
-    def test_a_damaged_copy_is_caught_beside_the_search(self) -> None:
+    def test_a_damaged_copy_is_caught_before_it_is_handed_out(self) -> None:
         real = replay._copy
-        for harm in (changed_picture, cut_off, missing):
+        for harm in (changed_picture, cut_off, missing, out_of_order):
 
             def damaged(folder: Path, index: int, *args: Any, harm: Any = harm) -> None:
                 real(folder, index, *args)
@@ -489,84 +491,20 @@ class ReplayCheck(unittest.TestCase):
                 patch.object(replay, "_encode", side_effect=JobError("invalid_video")),
                 self.assertRaises(JobError),
             ):
-                self.build(replay.Search(), harm.__name__)
+                self.build(harm.__name__)
+            self.assertFalse((self.root / harm.__name__).exists())
 
-    def test_the_files_are_the_same_and_only_first_pictures_are_decoded(self) -> None:
-        search = replay.Search()
+    def test_copies_that_are_the_films_own_have_only_their_first_pictures_decoded(self) -> None:
         with patch.object(replay, "_decode", wraps=replay._decode) as old:
-            self.assertEqual(self.build(search), self.build(None, "before"))
-            # The search has not said anything yet: only the build without it decoded.
-            files = sorted((self.root / "out").iterdir())
-            self.assertEqual(old.call_count, len(files))
-            search.read(0)
-            search.finish(self.root / "out")
-            self.assertEqual(old.call_count, len(files))
-        for file in files:
-            self.assertEqual(file.read_bytes(), (self.root / "before" / file.name).read_bytes())
-
-    def test_film_the_search_did_not_read_whole_keeps_the_decode_check(self) -> None:
-        for name, over in (("later", False), ("over", True)):
-            search = replay.Search()
-            search.over = over
-            with self.subTest(name), patch.object(replay, "_decode", wraps=replay._decode) as old:
-                parts = self.build(search, name)["parts"]
-                self.assertEqual(old.call_count, len(parts) if over else 0)
-                search.finish(self.root / name)
-                self.assertEqual(old.call_count, len(parts))
-        search = replay.Search()
-        self.build(search, "bad")
+            self.build()
+            self.assertEqual(old.call_count, 0)
+        # Where the bytes cannot be compared, the copy is decoded as before.
         with (
-            patch.object(replay, "_decode", side_effect=JobError("invalid_video")),
-            self.assertRaises(JobError),
+            patch.object(replay, "_same", return_value=False),
+            patch.object(replay, "_decode", wraps=replay._decode) as old,
         ):
-            search.finish(self.root / "bad")
-
-    def test_a_recording_that_fails_the_later_check_is_not_kept(self) -> None:
-        archive = OwnArchive(self.root / "out")
-        archive.index = self.build(archive.search)
-        with (
-            patch.object(replay, "_decode", side_effect=JobError("invalid_video")),
-            self.assertRaises(JobError),
-        ):
-            archive.checked()
-        self.assertIsNone(archive.index)
-
-    def test_a_check_out_of_time_drops_the_recording_without_failing(self) -> None:
-        def slow(path: Path, timeout: float) -> None:
-            time.sleep(timeout)
-            raise JobError("invalid_video")
-
-        for name, wait, decode in (("over", -1.0, None), ("during", 0.3, slow)):
-            archive = OwnArchive(self.root / name)
-            archive.index, archive.told = self.build(archive.search, name), True
-            with self.subTest(name), patch.object(replay, "_decode", side_effect=decode) as old:
-                archive.checked(time.monotonic() + wait)
-                self.assertEqual(old.called, decode is not None)
-                self.assertIsNone(archive.index)
-                self.assertTrue(archive.withdrawn and archive.dropped)
-                self.assertFalse((self.root / name).exists())
-
-    def test_files_told_of_are_checked_where_no_index_was_left(self) -> None:
-        archive = OwnArchive(self.root / "out")
-        self.build(archive.search)
-        archive.told = True  # As after a half hour, where a later one failed.
-        with (
-            patch.object(replay, "_decode", side_effect=JobError("invalid_video")),
-            self.assertRaises(JobError),
-        ):
-            archive.checked()
-        self.assertTrue(archive.withdrawn)
-
-    def test_only_a_reading_to_the_end_counts_as_the_whole_film(self) -> None:
-        for name, looks, whole in (("cut", 3, False), ("all", None, True)):
-            source = media.probe(0, feed(self.movie))
-            with self.subTest(name), closing(media.decode(source)) as film:
-                self.assertEqual(sum(1 for _ in islice(film, looks)) > 0, True)
-                self.assertEqual(source.whole, whole)
-        report: list[int] = []
-        source = media.probe(0, feed(self.movie))
-        collect([source], None, False, read=report.append)
-        self.assertEqual(report, [0])
+            parts = self.build("other")["parts"]
+            self.assertEqual(old.call_count, len(parts))
 
 
 class ReplayEncoder(unittest.TestCase):

@@ -64,8 +64,6 @@ _RUNNER_SECONDS = 6 * 3600
 # Kept after a record made beside the review: room for the stage it may still be in
 # when its time is up.
 _AFTER_RECORD = 10
-# Kept of the search's time for the check of the recording's copies that follows it.
-_CHECK = 60
 # Movies drawn beside the record: each keeps two processors busy, and so may the record.
 _BESIDE_RECORD = min(chip.TOGETHER, (chip.cpus() - 2) // 2)
 
@@ -341,7 +339,6 @@ def _candidates(
 
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
     hooks["cutting"] = cutting
-    hooks["read"] = archive.search.read
     if deadline is not None:
         hooks["export_in"], hooks["overtime"] = export_by - monotonic(), overtime
         if job.get("archiveFirst"):
@@ -384,7 +381,6 @@ def _candidates(
             else:
                 proposal = vision.process(inputs, work, options, **hooks)
         finally:
-            archive.search.over = True  # A copy made from here on is checked as it is made.
             if pucks is not None:
                 pucks.end()
                 times.put("puck_held", pucks.held.value)
@@ -392,7 +388,6 @@ def _candidates(
                     chip.left(_PUCK[:2])
             record()  # A search that failed before it started the recording leaves one too.
         record().result()
-    archive.checked(archive.by)
     if halves.order is not None:
         # What the search did not come to is filled in too: the replay reads this list.
         needed = None if deadline is None else deadline - _DELIVERY
@@ -473,12 +468,6 @@ def _run(
             export_by = end
         # The last wave needs its room ahead of it. Once it is ranked, clips can use it.
         overtime = max(0, until - room - STRONG_SECONDS - _AFTER_RECORD - export_by)
-    if deadline is not None:
-        archive.last = deadline - _DELIVERY
-        # A recording made beside the search is checked after it, in time kept for that.
-        archive.by = min(export_by + overtime, until - STRONG_SECONDS)
-        if job.get("archiveFirst") and export_by - _CHECK > monotonic():
-            export_by -= _CHECK
     # The search of the film comes first, then its ranking: reading numbers gives way.
     ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
     numbers.finish_by(pace.last(export_by, job["maxClips"]) - ranked)
@@ -627,8 +616,8 @@ def _run(
     movie = partial(cutting.movie, by=by)
     clips = publish(result, offered, work, out, scope, made, movie)
     replay: Record | None
-    if archive.index or archive.dropped:
-        replay, sources = archive.index, archive.sources if archive.index else []
+    if archive.index:
+        replay, sources = archive.index, archive.sources
     else:
         replay, sources = deliver(
             inputs,
@@ -641,7 +630,6 @@ def _run(
             archive.heard,
             archive.reads,
             archive.cloth,
-            archive.search,
         )
         if replay is not None:
             _record(job, archive, replay, sources, inputs, pano, deadline)
@@ -683,7 +671,6 @@ def _run(
         "cache": cached > 0,
         **({"cachedClips": cached} if cached else {}),
         **({"replay": replay} if replay else {}),
-        **({"withdrawn": True} if archive.withdrawn else {}),
         **archive.record,
         **({"stills": pictured} if pictured else {}),
         **kept,
@@ -729,9 +716,6 @@ def execute(
         job.clear()
         for folder in ("raw", "work", "film"):
             shutil.rmtree(root / folder, ignore_errors=True)
-    # A recording that outlives the failed search: what it did not read is decoded now.
-    with suppress(JobError):
-        archive.checked(archive.last)
     if archive.index is None:
         shutil.rmtree(root / "out", ignore_errors=True)
     else:
@@ -753,7 +737,6 @@ def execute(
         "error": code if re.fullmatch("[a-z_]{1,64}", code) else "processing_failed",
         "committed": usage.committed,
         **({"replay": archive.index} if archive.index else {}),
-        **({"withdrawn": True} if archive.withdrawn else {}),
         **(archive.record if archive.index else {}),
         # A question that nobody confirmed keeps its hold, whatever ended the job.
         "uncertain": usage.uncertain or usage.passes.held > 0,

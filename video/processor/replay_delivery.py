@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
-import sys
 from bisect import bisect_right
 from pathlib import Path
 
@@ -15,10 +13,9 @@ from vision.record.build import Reads
 from vision.rinkmap import Rink
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
-from .contract import JobError
 from .director import Cloth, Heard, Hints, Observation, direct_replay
 from .media import Halves, RecordingGate
-from .replay import Late, Search, build_replay, grow_replay
+from .replay import build_replay, grow_replay
 
 
 def cameras(job: Record, inputs: list[Record]) -> tuple[set[int], set[int]]:
@@ -117,35 +114,6 @@ class OwnArchive:
         self.transits: object = None
         self.pucks: Pucks | None = None
         self.rinks: dict[int, Rink] = {}  # Found for the puck, so the record need not look again.
-        self.search = Search()
-        self.told = False  # The caller has heard of files of the recording.
-        self.withdrawn = False  # And must not show them.
-        self.dropped = False  # No recording is made in its place.
-        # The job's time for the check: with a review to come, and after a failure.
-        self.by: float | None = None
-        self.last: float | None = None
-
-    def checked(self, by: float | None = None) -> None:
-        """Decode what the search did not read. A recording that fails this is not kept.
-
-        One that cannot be decoded by `by` is not kept either, and the review goes on.
-        """
-        # A half hour that failed leaves no index, and the ones before it were told.
-        if self.index is None and not self.told:
-            return
-        try:
-            self.search.finish(self.dest, by)
-        except Late:
-            print("replay_check_late", file=sys.stderr)
-            self._drop()
-        except (JobError, OSError):
-            self._drop()
-            raise JobError("invalid_video") from None
-
-    def _drop(self) -> None:
-        self.index, self.record, self.pucks = None, {}, None
-        self.withdrawn, self.dropped = self.told, True
-        shutil.rmtree(self.dest, ignore_errors=True)
 
     def prepare(
         self,
@@ -161,13 +129,7 @@ class OwnArchive:
         with times.span("rec"):
             if halves is None or halves.order is None:
                 index = build_replay(
-                    inputs,
-                    job,
-                    [],
-                    self.dest,
-                    sources=self.sources,
-                    deadline=deadline,
-                    search=self.search,
+                    inputs, job, [], self.dest, sources=self.sources, deadline=deadline
                 )
             else:
                 index = self._grow(inputs, job, gate, deadline, halves)
@@ -178,7 +140,6 @@ class OwnArchive:
         if ready:
             # The base index is immutable. Lens and map publication happens
             # only after every corrected view has been rendered and checked.
-            self.told = True
             if halves is None or halves.order is None:
                 ready(dict(index), downloads)
             else:
@@ -198,7 +159,6 @@ class OwnArchive:
             halves.listed(len(index["parts"]))
             # The finished one is published by the caller, once.
             if ready and index.get("more") and halves.told():
-                self.told = True
                 ready(index, halves.held, **halves.said())
 
         return grow_replay(
@@ -210,7 +170,6 @@ class OwnArchive:
             deadline=deadline,
             published=published,
             handed=halves.handed,
-            search=self.search,
         )
 
     def direct(self, pano: set[int], observations: list[Observation]) -> None:
@@ -240,11 +199,10 @@ def deliver(
     heard: Heard | None = None,
     reads: Reads | None = None,
     cloth: Cloth | None = None,
-    search: Search | None = None,
 ) -> tuple[Record | None, list[int]]:
     sources: list[int] = []
     with times.span("rec"):
-        index = build_replay(inputs, job, clips, dest, sources=sources, search=search)
+        index = build_replay(inputs, job, clips, dest, sources=sources)
     if index:
         scout = [] if job["level"] == "own" else clips
         index = _direct(
