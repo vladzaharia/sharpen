@@ -4,6 +4,7 @@ import math
 import random
 import unittest
 from itertools import pairwise
+from types import SimpleNamespace
 
 import numpy as np
 import record_made_up
@@ -521,6 +522,62 @@ class ShiftsTest(unittest.TestCase):
         drawn.path(1, "a", 0, way, [*good, (range(110, 118, 2), 72, 0.5)])
         made, rows = drawn.solve()
         self.assertEqual(carry(None, made, rows).whole(1), 9)
+
+    def test_one_look_at_another_number_does_not_stop_a_number_read_again_and_again(self):
+        """Three looks at nine, and between them one as sure that is all 72."""
+        drawn = Drawn()
+        way = line((60, 0), (150, 60), 300)
+        good = [(range(m, m + 20, 2), 9) for m in (10, 60, 230)]
+        drawn.path(1, "a", 0, way, [*good, (range(140, 160, 2), 72)])
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        self.assertEqual((said.whole(1), len(made)), (9, 1))
+        for m in range(80, 230):  # Somebody else may be there all the same.
+            self.assertLess(said.at(1, m / 10).sure, HIM)
+
+    def test_a_shift_of_two_numbers_read_again_and_again_is_cut(self):
+        drawn = Drawn()
+        way = line((60, 0), (150, 60), 250) + line((150, 60), (30, 30), 250)
+        reads = [(range(m, m + 20, 2), 9 if m < 200 else 17) for m in (10, 70, 130, 330, 390, 450)]
+        drawn.path(1, "a", 0, way, reads)
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        self.assertEqual([said.whole(s["id"]) for s in made], [9, 17])
+        self.assertTrue(150 < made[0]["off"] < made[1]["on"] < 330)
+        self.assert_hard_rules(drawn, made, rows)
+
+    def test_who_has_a_number_after_another_one_had_it_is_cut_there(self):
+        """Lost beside the boards, the second path begins with a stretch of somebody else."""
+        pieces = [
+            solver.Piece(k, on, on + 99, np.full(100, 50.0), np.full(100, 40.0), "s" * 100, reads)
+            for k, on, reads in (
+                (0, 0, [(m, 9, SURE) for m in range(0, 90, 2)]),
+                (1, 50, []),
+                (1, 150, [(m, 9, SURE) for m in [*range(155, 175, 2), *range(220, 240, 2)]]),
+            )
+        ]
+        walks = [solver.Walk(k, 0, np.zeros(1), np.zeros(1), "s", side="a") for k in (0, 1)]
+        row = solver.Row([("a", 9), ("a", None)], np.zeros(2), {"a": {9}, "b": set(), None: {9}})
+        raw = np.array([solver._of_reads(p.reads, False, row) for p in pieces])
+        net = SimpleNamespace(row=row, pieces=pieces, raw=raw)
+        who = np.array([[1.0, 0], [0.4, 0], [0.4, 0]])
+        parts, names, _ = solver._names([[0], [1, 2]], net, walks, who)
+        self.assertEqual(parts, [[0], [1], [2]])
+        self.assertEqual([number for (_, number), _ in names], [9, None, 9])
+
+    def test_a_shift_has_one_color_where_a_path_of_it_has_none(self):
+        spots = [
+            (k, [path, 0, 0, 30, 60, *[None] * 3, color, *[None] * 6])
+            for k, path, color in ((0, 1, 11), (20, 2, 0))
+        ]
+        looks = [(at, [spot]) for at, spot in spots]
+        made = [{"id": 1, "parts": [[1, 0, 90], [2, 200, 290]]}]
+        reads = {
+            1: [(m / 10, 9, SURE) for m in range(10, 40, 2)],
+            2: [(m / 10, 9, SURE) for m in range(210, 240, 2)],
+        }
+        rows = solver._rows(made, [9], reads, looks)
+        self.assertEqual([(r.path, r.color) for r in rows], [(1, 11), (2, 11)])
 
     def test_a_path_goes_on_with_its_own_side(self):
         """Two are lost side by side, and each is found nearer to where the other one was."""

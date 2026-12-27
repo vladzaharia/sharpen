@@ -25,7 +25,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from .carry import HIM, NumberRow, enough, together
+from .carry import ENOUGH, HIM, NumberRow, enough, together
 from .form import (
     MINUTE,
     RATE,
@@ -81,6 +81,11 @@ _CLOSE = RATE  # Moments around a change of hands in which nobody is judged.
 _FULL, _CROWD = 6, 8 * RATE  # Of one side on the ice, and how long there may be more.
 _PART = 0.9  # Two looks this sure of different numbers: the path may have changed hands.
 _MET = 0.2  # Two boxes that share this much have met.
+# A shift is cut in two people when that explains its numbers so much better, natural log odds.
+# No one look is worth so much: of drawn shifts with one such look nearly all were one person.
+_CUT = 10.0
+_OVER = 3.0  # So much likelier than a second number, the first is carried all the same.
+_AFTER = 0.98  # So sure a number is that of a stretch before or after another one had it.
 
 
 class Row(NamedTuple):
@@ -305,6 +310,12 @@ def _of_reads(reads: list[Read], closed: bool, row: Row) -> Floats:
             )
             out[k] += np.logaddexp(says - top, slip)
     return out
+
+
+def _over(reads: list[Read], number: int, other: int) -> float:
+    """How much likelier these readings are of the one number than of the other, as a log."""
+    one, two = _of_reads(reads, False, Row([(None, number), (None, other)], np.zeros(2), {}))
+    return float(one - two)
 
 
 def _fits(look: list[Read], number: int) -> float:
@@ -651,6 +662,20 @@ class _Net:
     def chains(self) -> list[list[int]]:
         return [self.chain(k) for k in range(self.size) if self.back[k] < 0]
 
+    def parted(self, chain: list[int]) -> list[list[int]]:
+        """A chain in the people its readings name, cut where they part best."""
+        so_far = np.cumsum(self.raw[chain], 0)
+        gain, k = max(
+            (
+                (-self.name(so_far[k - 1]) - self.name(so_far[-1] - so_far[k - 1]), k)
+                for k in range(1, len(chain))
+            ),
+            default=(-math.inf, 0),
+        )
+        if gain + self.name(so_far[-1]) < _CUT:
+            return [chain]
+        return [*self.parted(chain[:k]), *self.parted(chain[k:])]
+
     def _renew(self, k: int, value: float | None = None) -> None:
         chain = self.chain(k)
         for order, sums in ((chain, self.head), (chain[::-1], self.tail)):
@@ -988,6 +1013,12 @@ class _Drawn:
     own: set[int] = field(default_factory=set)  # Moments with a place on a path.
     shaky: set[int] = field(default_factory=set)  # Moments nobody is judged on.
 
+    def doubt(self) -> None:
+        """At a sure look at another number nobody is judged: it may be somebody else there."""
+        for b in bursts(r for p in self.some for r in p.reads):
+            if b.number != self.number and b.sure >= _SECOND:
+                self.shaky.update(range(b.first - _CLOSE, b.last + _CLOSE + 1))
+
     def draw(self, length: float, width: float) -> None:
         for p, chance in zip(self.some, self.chance, strict=True):
             seen = [k for k, h in enumerate(p.how) if h == "s"] or [0]
@@ -1136,9 +1167,10 @@ def _free(busy: _Busy, name: Name, on: int, off: int) -> bool:
 
 def _names(
     chains: list[list[int]], net: _Net, walks: list[Walk], who: Floats
-) -> tuple[list[tuple[Name, int]], _Busy]:
-    """Side, number and its place in the list. At one moment a number stands on one player
-    of a side: the one it is surest on."""
+) -> tuple[list[list[int]], list[tuple[Name, int]], _Busy]:
+    """The chains with side, number and its place in the list. At one moment a number stands on
+    one player of a side: the one it is surest on. Another who has it only before or after is
+    cut there."""
     row, pieces = net.row, net.pieces
     best = [int((net.raw[c].sum(0) + row.prior).argmax()) for c in chains]
     proof = [
@@ -1146,20 +1178,28 @@ def _names(
         for c, b in zip(chains, best, strict=True)
     ]
     busy: _Busy = defaultdict(list)
-    names: list[tuple[Name, int]] = [((None, None), 0)] * len(chains)
+    parts: list[list[int]] = []
+    names: list[tuple[Name, int]] = []
     for k in sorted(range(len(chains)), key=lambda k: -proof[k]):
         side, number = row.ids[best[k]]
         if all(walks[pieces[p].walk].side is None for p in chains[k]):
             side = None  # A guess is not a side.
-        if number is not None:
-            on, off = pieces[chains[k][0]].on, pieces[chains[k][-1]].off
-            read = _shown([r for p in chains[k] for r in pieces[p].reads], number)
-            if not enough(v for _, v in read) or not _free(busy, (side, number), on, off):
-                number = None
-            else:
-                busy[number].append((side, on, off))
-        names[k] = (side, number), best[k]
-    return names, busy
+        me: Name = (side, number)
+        runs: list[tuple[list[int], bool]] = []  # And whether the number is theirs.
+        spans = [(p, _free(busy, me, pieces[p].on, pieces[p].off)) for p in chains[k]]
+        for free, some in groupby(spans, key=lambda s: s[1]):
+            run = [p for p, _ in some]
+            read = _shown([r for p in run for r in pieces[p].reads], number or 0)
+            least = ENOUGH / 100 if len(run) == len(chains[k]) else _AFTER
+            runs.append((run, free and together(v for _, v in read) >= least))
+        if number is None or not any(mine for _, mine in runs):
+            runs = [(chains[k], False)]
+        for run, mine in runs:
+            if mine and number is not None:
+                busy[number].append((side, pieces[run[0]].on, pieces[run[-1]].off))
+            parts.append(run)
+            names.append((me if mine else (side, None), best[k]))
+    return parts, names, busy
 
 
 def _doubt(of: dict[int, _Drawn], pieces: list[Piece], changes: list[Change]) -> None:
@@ -1224,7 +1264,8 @@ def solve(
     net = _Net(walks, pieces, row, doors, film, seed)
     chains, who, same = net.solve()
     chains = [part for c in chains for part in _whole(c, pieces, length, width)]
-    names, busy = _names(chains, net, walks, who)
+    chains = [part for c in chains for part in net.parted(c)]
+    chains, names, busy = _names(chains, net, walks, who)
     out: list[_Drawn] = []
     of: dict[int, _Drawn] = {}
     for c, ((side, number), me) in zip(chains, names, strict=True):
@@ -1253,6 +1294,7 @@ def solve(
         one.lead(doors, film, others)
         if number is not None:
             busy[number].append((side, min(one.way), max(one.way)))
+            one.doubt()
         out.append(one)
     _doubt(of, pieces, changes)
     _crowded(out, end)
@@ -1390,7 +1432,8 @@ def _rows(
     """Which number was read on which stretch, from its first reading to its last.
 
     A second number stands beside the shift's own when it was read well enough to
-    be somebody: then neither is carried.
+    be somebody and the first does not outweigh it: then neither is carried.
+    The color of the sweater is that of the whole shift: on some paths nobody could tell it.
     """
     colors: dict[int, Counter[int]] = defaultdict(Counter)
     for _, spots in looks:
@@ -1409,7 +1452,11 @@ def _rows(
             for r in _moments(reads.get(path, ()))
             if first <= r[0] <= last
         ]
-        wears = {number} | {b.number for b in bursts(read) if b.sure >= _SECOND}
+        wears = {number} | {
+            b.number
+            for b in bursts(read)
+            if b.sure >= _SECOND and _over(read, number, b.number) < _OVER
+        }
         stays = [
             (wear, some, sure)
             for wear in sorted(wears)
@@ -1417,8 +1464,9 @@ def _rows(
         ]
         heard = sorted((r[0], k) for k, (_, some, _) in enumerate(stays) for r in some)
         most = {wear: _most(_shown(read, wear)) for wear in wears}
+        worn = sum((colors[path] for path in {p for p, _, _ in shift["parts"]}), Counter[int]())
+        color = max(worn, key=lambda c: (worn[c], -c), default=None)
         for path, first, last in shift["parts"]:
-            color = colors[path].most_common(1)[0][0] if colors[path] else None
             row: list[NumberRow] = []  # The stretch that is still growing.
             here = (h for h in heard if first <= h[0] <= last)
             for k, run in groupby(here, key=lambda h: h[1]):
