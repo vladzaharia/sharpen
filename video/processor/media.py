@@ -958,7 +958,8 @@ def _authorize(
     try:
         session = sign_in(email, password)
         # A connection lost between the parts of a half hour must not waste the paid ones.
-        client = LiveBarn(session, limits=Limits(waits=SAVERS.waits))
+        limits = Limits(waits=SAVERS.waits, paid_seconds=SAVERS.paid_seconds)
+        client = LiveBarn(session, limits=limits)
         quote = client.quote(
             recording["venue"], recording["surface"], start, end, view=recording["view"]
         )

@@ -323,7 +323,8 @@ def only_warmup(record: GameRecord, head: Head, paths: Sequence[PathRow]) -> boo
     """Skaters were on the ice, and all of it was warm-up: not one stretch of play. A clock
     without periods alone does not say this: it is also what a film that tells nothing gets."""
     ice = _read(record, head, paths)
-    if not ice.looks or _hockey(ice, _drops(ice)):
+    # A crowded game in which no faceoff was found looks like this too, so a longer film never is one.
+    if not ice.looks or ice.looks > 30 * 60 * HZ or (found := _drops(ice)) or _hockey(ice, found):
         return False
     # A stretch this long that is not play was left out as warm-up.
     there = _spans(_smooth(ice.count, WINDOW) >= IN_VIEW, round(WINDOW * HZ))

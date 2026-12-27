@@ -303,6 +303,8 @@ class Bought(unittest.TestCase):
             client, quote = _authorize(job, 1 << 30, gate)
             client.download(quote, folder, max_minutes=30)
         self.assertEqual((client.charged_minutes, barn.charges), (30, 2))
+        # A paid file on a bad line has as long as a saver gives it, and no longer.
+        self.assertEqual(client._limits.paid_seconds, 45 * 60)
 
     def test_parts_that_count_time_differently_keep_their_places(self):
         _, (film,), _ = self.buy(Barn([self.films[0], self.finer], [18, 12]))

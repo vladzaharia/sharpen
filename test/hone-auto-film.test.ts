@@ -28,6 +28,7 @@ import { nextSignIn } from "../src/team/coaching/sign-in-hold";
 import type { RunRequest } from "../src/team/coaching/video-api";
 import { filmView } from "../src/team/film";
 import { setTeamHone } from "../src/team/hone";
+import { hideLeaguePlayer, isHiddenPlayer } from "../src/team/league/hidden";
 import { applyBatch } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
@@ -483,6 +484,22 @@ it("keeps a film's name when the player's link takes the league's id", () =>
       { scorer_ref: "ref-t-b", assist1_ref: "4411" },
       { scorer_ref: "name:pat a", assist1_ref: null },
     ]);
+  }));
+
+it("keeps a hidden player hidden under the league's id", () =>
+  run((storage) => {
+    const { sql } = storage;
+    byNameOnly(sql);
+    hideLeaguePlayer(sql, {
+      provider: "p",
+      leagueRef: "l",
+      playerRef: "name:pat a",
+    });
+    takeId(storage);
+    for (const player of ["4411", "name:pat a"])
+      expect(isHiddenPlayer(sql, { provider: "p", league: "l", player })).toBe(
+        true,
+      );
   }));
 
 it("moves no sheet line to a league id that another person holds", () =>

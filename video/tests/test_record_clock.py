@@ -39,7 +39,7 @@ class Drawing:
 
         return self._draw(seconds, 10, at)
 
-    def wait(self, seconds: float, dot: int, two: Any = None) -> Drawing:
+    def wait(self, seconds: float, dot: int, two: Any = None, people: int = 10) -> Drawing:
         """Two is where the two who take it stand from the dot, if not as they should."""
 
         def at(i: int, t: float) -> Spot:
@@ -47,9 +47,9 @@ class Drawing:
             if i < 2:
                 dx, dy = two(sign, t) if two else (2 * sign, 0)
                 return x + dx, y + dy
-            return x + 12 * sign, y - 15 + i // 2 * 6
+            return x + 12 * sign, y - 15 + i // 2 % 6 * 6
 
-        return self._draw(seconds, 10, at)
+        return self._draw(seconds, people, at)
 
     def warmup(self, seconds: float, people: int = 20) -> Drawing:
         def at(i: int, t: float) -> Spot:
@@ -216,6 +216,15 @@ class PeriodTests(unittest.TestCase):
         for drawing in (Drawing().empty(90), Drawing().warmup(20), Drawing().play(90)):
             self.assertFalse(drawing.clock(read=only_warmup))
         self.assertFalse(Drawing().warmup(90).play(90).clock(read=only_warmup))
+
+    def test_a_crowded_game_is_not_only_a_warmup(self) -> None:
+        for people in (20, 14):
+            drawing = Drawing().warmup(60, people).wait(4, 1, people=people).warmup(60, people)
+            self.assertFalse(drawing.clock(read=only_warmup), people)
+
+    def test_a_long_crowd_without_a_faceoff_is_not_only_a_warmup(self) -> None:
+        self.assertTrue(Drawing().warmup(30 * 60).clock(read=only_warmup))
+        self.assertFalse(Drawing().warmup(31 * 60).clock(read=only_warmup))
 
     def test_seven_of_each_side_are_a_warmup(self) -> None:
         (period,) = Drawing().warmup(60, people=14).play(90).clock()["periods"]
