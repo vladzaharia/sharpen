@@ -215,6 +215,24 @@ class ReplayEncoder(unittest.TestCase):
             frames.extend(visible)
         self.assertEqual(frames, list(range(13, 177)))
 
+    def test_film_with_the_full_range_of_levels_is_recorded_as_it_is(self) -> None:
+        # A rink camera's film says so. FFmpeg then calls its pictures yuvj420p.
+        movie = self.root / "full.mp4"
+        subprocess.run(
+            [
+                *("ffmpeg", "-v", "error"),
+                *("-i", str(synthetic(self.root / "film.mp4", 60)), "-map", "0:v", "-c", "copy"),
+                *("-bsf:v", "h264_metadata=video_full_range_flag=1", str(movie)),
+            ],
+            check=True,
+        )
+        (before,) = inspect(movie)["streams"]
+        self.assertEqual(before["pix_fmt"], "yuvj420p")
+        self.archive([feed(movie)], job(10))
+        (after,) = inspect(self.out / "0.mp4")["streams"]
+        self.assertEqual((after["pix_fmt"], after["color_range"]), ("yuvj420p", "pc"))
+        self.assertEqual(decode(self.out / "0.mp4"), list(range(40)))
+
     def test_union_splits_each_scout_permission_with_no_gaps_filled_or_frames_repeated(
         self,
     ) -> None:
