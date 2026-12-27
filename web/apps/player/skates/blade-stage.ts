@@ -200,8 +200,7 @@ export class BladeStage {
     }
     const deep = Math.max(arch(hollow, 0), arch(from, 0)) * w;
     const room = H - deep - 34;
-    const share =
-      blade.kind === "old" ? 0.46 : this.blades.length > 1 ? 0.72 : 0.8;
+    const share = blade.kind === "old" ? 0.46 : 0.72;
     const scale = Math.min(
       (w * share) / (stamp.offsetWidth || 1),
       (word ? Math.min(room, w * 0.56) : room) / (stamp.offsetHeight || 1),
