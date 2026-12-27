@@ -281,4 +281,15 @@
     block-size: auto;
     clip-path: none;
   }
+  /* A phone keeps the plus, so it stands on the title's line. */
+  @media (max-width: 30em) {
+    .office-suspensions__add .ui-add__word {
+      position: absolute;
+      overflow: hidden;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      white-space: nowrap;
+    }
+  }
 }
