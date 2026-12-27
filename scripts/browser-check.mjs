@@ -176,7 +176,11 @@ try {
         },
       });
     });
-    await page.route(`${origin}/api/team/overview**`, (route) =>
+    // The job list reads /overview-games at the same time. Its games field
+    // is an array, while the menu's overview supplies a permission flag.
+    const menuOverview = (url) =>
+      url.origin === origin && url.pathname === "/api/team/overview";
+    await page.route(menuOverview, (route) =>
       enabledModules.includes("team")
         ? route.fulfill({
             json: {
@@ -1399,7 +1403,7 @@ try {
           likelySuspensions: 0,
         },
       });
-    await page.route(`${origin}/api/team/overview**`, noLeague);
+    await page.route(menuOverview, noLeague);
     await page.goto(`${origin}/league?guild=100000000000000009`);
     await page.waitForURL(/\/teams(\?|$)/);
     assert.equal(
@@ -1407,7 +1411,7 @@ try {
       0,
       `${name}: League page was shown`,
     );
-    await page.unroute(`${origin}/api/team/overview**`, noLeague);
+    await page.unroute(menuOverview, noLeague);
     await page.goto(`${origin}/settings/sharpening?part=equipment`);
     await page
       .getByRole("heading", { name: "Equipment", exact: true })
