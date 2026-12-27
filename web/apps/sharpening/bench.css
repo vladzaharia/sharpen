@@ -369,13 +369,14 @@
     padding: 0;
     font: 800 var(--t-lead) / 1 var(--heading);
   }
+  /* The rings of a row stand on one line, a word on one of them below it. */
   .grind-bench__tiles button {
     display: grid;
     justify-items: center;
-    align-content: center;
+    align-content: start;
     gap: 6px;
     min-block-size: 104px;
-    padding: 6px 2px;
+    padding: 12px 2px 6px;
     border: 0;
     border-radius: var(--radius);
     background: transparent;
@@ -655,12 +656,6 @@
     font-size: 1.25rem;
   }
 
-  @media (max-height: 780px) and (max-width: 47.99em) {
-    .grind-bench__keys .ui-keypad__key {
-      min-block-size: 50px;
-    }
-  }
-
   /* On a phone the bench is laid out from the bar up: the line of the evening,
      where a receipt lies as well, the next pair, the tools, the big button, one
      line of what must be known before it, the passes. Each has its own height in
@@ -834,7 +829,7 @@
       font-size: min(1em, 4.4vw);
       line-height: 1.2;
     }
-    /* The keypad gives way, so the strips below it stand above the bar. */
+    /* The keypad takes what the question and the tools leave free. */
     .grind-bench__walkin {
       gap: 6px;
     }
@@ -845,6 +840,20 @@
         2px +
         var(--th-edge-h, 0px)
       );
+    }
+    .grind-bench
+      .ui-stack__inside:has(.grind-bench__walkin)
+      .ui-strip[data-form="open"]
+      .ui-strip__press {
+      margin-block-start: 18px;
+    }
+    /* One line on the page, so the keys keep their height. */
+    .grind-bench__walkin > .grind-bench__fault {
+      flex-wrap: nowrap;
+      margin: 0 0 12px;
+      padding: 0 12px;
+      border-radius: var(--radius);
+      transform: none;
     }
     .grind-bench__walkin .grind-bench__who {
       padding: 0;
@@ -869,10 +878,10 @@
       max-block-size: 124px;
     }
     .grind-bench__walkin .grind-bench__keys {
-      gap: 4px;
-    }
-    .grind-bench__walkin .grind-bench__keys .ui-keypad__key {
-      min-block-size: 44px;
+      flex: 1 0 auto;
+      grid-template-rows: minmax(0, 1fr) auto auto;
+      gap: 6px;
+      margin: 0;
     }
   }
 
@@ -919,6 +928,31 @@
       > .ui-stack__field
       > .ui-stack__inside:has(.grind-bench__pair) {
       padding-block-end: calc(var(--rise) + 2px + 18px * var(--quiet));
+    }
+    .grind-bench
+      .ui-stack__block
+      > .ui-stack__field
+      > .ui-stack__inside:has(.grind-bench__walkin) {
+      box-sizing: border-box;
+      min-block-size: calc(
+        var(--screen, 100svh) -
+        var(--nav) -
+        var(--safe-bottom) -
+        var(--row) -
+        var(--head) -
+        var(--safe-top)
+      );
+    }
+    .grind-bench
+      .ui-stack__block[data-first]
+      > .ui-stack__field
+      > .ui-stack__inside:has(.grind-bench__walkin) {
+      min-block-size: calc(
+        var(--screen, 100svh) -
+        var(--nav) -
+        var(--safe-bottom) -
+        var(--row)
+      );
     }
     .grind-bench__pair {
       min-block-size: 0;
@@ -1053,6 +1087,26 @@
       .ui-strip[data-form="open"]:not(:has([data-long]))
       .ui-strip__name {
       font-size: min(1.75rem, 7.8vw);
+    }
+  }
+  @media (max-width: 47.99em) and (max-height: 739px) {
+    .grind-bench__walkin .grind-bench__typed {
+      min-block-size: 84px;
+    }
+    .grind-bench__walkin .grind-bench__sweater {
+      max-block-size: 84px;
+    }
+    .grind-bench__walkin .ui-poster__text {
+      --most: 64px;
+    }
+    .grind-bench__walkin > .grind-bench__fault ~ .grind-bench__typed {
+      min-block-size: 60px;
+      .grind-bench__sweater {
+        max-block-size: 60px;
+      }
+      .ui-poster__text {
+        --most: 44px;
+      }
     }
   }
   /* The line of the evening, the foot of the pile. */
