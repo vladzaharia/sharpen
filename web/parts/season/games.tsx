@@ -56,6 +56,7 @@ function usePaneStood() {
 export function SeasonGames<V extends string>({
   segment,
   field,
+  holds,
   tabs,
   line,
   action,
@@ -78,6 +79,8 @@ export function SeasonGames<V extends string>({
   segment: Segment;
   /** None until the results say whose color it is. */
   field?: Paint;
+  /** What is read has its place before it is in, also on a ground not yet known. */
+  holds?: boolean;
   tabs: SeasonTabsProps<V>;
   /** Under the tabs: the season, and how many. */
   line?: ReactNode;
@@ -151,7 +154,7 @@ export function SeasonGames<V extends string>({
                 <div className="calendar-results__failed">{failure}</div>
               )}
           {!bare && lead}
-          {results && !shown && waiting && field && <RecordWaits />}
+          {results && !shown && waiting && holds && <RecordWaits />}
           {(bare || (results && shown)) && (
             <div
               className="calendar-results__kept"
@@ -194,6 +197,7 @@ export function SeasonGames<V extends string>({
           <Leaders
             hold={hold}
             field={field}
+            holds={holds}
             data={waiting || failure ? undefined : read.data}
             colors={colors}
             failed={!waiting && failure}

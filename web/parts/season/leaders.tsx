@@ -83,6 +83,7 @@ const Beside = ({ children }: { children?: ReactNode }) => (
 export function Leaders({
   data,
   field,
+  holds,
   colors,
   failed,
   hold,
@@ -91,6 +92,8 @@ export function Leaders({
   data?: PlayerGames;
   /** The team's, as under its results. */
   field?: Paint;
+  /** The number has its place before it is read. */
+  holds?: boolean;
   /** The dark sweater of the team shown. */
   colors?: { primary: string; secondary: string };
   failed?: ReactNode;
@@ -117,7 +120,7 @@ export function Leaders({
   return (
     <>
       <Styles href={styles} />
-      {(top || (!data && field)) && (
+      {(top || (!data && holds)) && (
         <div
           className="stride-leaders__top"
           aria-busy={!data || undefined}
@@ -253,7 +256,7 @@ export function Leaders({
         </div>
       )}
       {pane
-        ? (data || hold || field) && (
+        ? (data || hold || holds) && (
             <Beside>
               {goalies.length > 0 && <Goalies goalies={goalies} />}
             </Beside>

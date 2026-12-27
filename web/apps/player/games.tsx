@@ -212,7 +212,9 @@ export function GamesPage() {
       ? me.data?.nextGame?.teamColor
       : undefined);
   const early =
-    expected || (results && own && !opened) ? teamField(expected) : undefined;
+    expected || (own && (leaders ? opened : results && !opened))
+      ? teamField(expected)
+      : undefined;
   // Every view stands on its team's color, and one without games on steel.
   const lost = useFailedPaint();
   const unread = failed && !waiting && (leaders || !(shown || data));
@@ -257,6 +259,7 @@ export function GamesPage() {
       <SeasonGames
         segment={segment}
         field={field}
+        holds
         tabs={{
           label: "Games",
           options: VIEWS,
