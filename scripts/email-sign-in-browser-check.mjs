@@ -231,7 +231,7 @@ try {
     await shot("error");
 
     // The same digits are not sent again by themselves, only by the button.
-    await code.press("End");
+    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Backspace");
     await page.keyboard.type(refused.at(-1));
     assert.equal(await code.inputValue(), refused);
