@@ -134,3 +134,36 @@
     // Nothing kept: the cloth is nobody's until the page knows.
   }
 })();
+// A folded phone's app tells the page of the column beside the camera only once the page stands. The
+// column it told last for a window of this size is here from the first picture on; the app corrects it.
+(() => {
+  const root = document.documentElement;
+  if (root.dataset.app !== "player" && root.dataset.app !== "gameday") return;
+  const names = ["inset-left", "inset-right", "rail-top", "rail-bottom"];
+  const key = () => `sharpen-column ${innerWidth}x${innerHeight}`;
+  try {
+    const [side, ...sizes] = (localStorage.getItem(key()) ?? "").split(" ");
+    if (
+      (side === "left" || side === "right") &&
+      sizes.length === names.length &&
+      sizes.every((size) => /^\d+(\.\d+)?px$/.test(size))
+    ) {
+      for (const [index, name] of names.entries())
+        root.style.setProperty(`--sharpen-${name}`, sizes[index]);
+      root.dataset.sharpenRail = side;
+    }
+    new MutationObserver(() => {
+      const side = root.dataset.sharpenRail;
+      if (!side) {
+        localStorage.removeItem(key());
+        return;
+      }
+      const sizes = names.map((name) =>
+        root.style.getPropertyValue(`--sharpen-${name}`).trim(),
+      );
+      localStorage.setItem(key(), [side, ...sizes].join(" "));
+    }).observe(root, { attributeFilter: ["data-sharpen-rail"] });
+  } catch {
+    // Nothing kept: the column comes when the app tells of it.
+  }
+})();

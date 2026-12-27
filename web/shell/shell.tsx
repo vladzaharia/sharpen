@@ -150,7 +150,6 @@ export function Shell({
         : { seen, left: told ?? 0, done: seen.length - (told ?? 0) },
     [seen, jobs, told],
   );
-  const known = !!jobs || told !== null;
   useLayoutEffect(() => {
     const ids = (list: Job[]) => list.map(({ id }) => id).join();
     if (ids(count.seen) !== ids(seen)) setSeen(count.seen);
@@ -376,7 +375,6 @@ export function Shell({
                 level={level}
                 at={open ? "everything" : at}
                 count={count}
-                known={known}
                 hrefOf={hrefOf}
                 onGo={go}
                 onEverything={open ? close : show}
