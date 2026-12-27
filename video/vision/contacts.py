@@ -21,6 +21,11 @@ class Contact:
     kind: int | None = None  # The place of the finder's word in KINDS, where it gives one.
 
 
+def legible(contacts: list[Contact]) -> list[Box]:
+    """Whose number may be read: one body each, on the ice."""
+    return [c.box for c in contacts if c.primary and c.ice and not c.shared]
+
+
 def _near_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:
     # A skate can obscure the ice immediately beneath it. This wider test
     # supplies possible links only, never support for a review detection.
@@ -97,7 +102,5 @@ def collect(
                 continue
             shared = one.shared or (selected is not None and selected.shared)
             kind = KINDS.index(one.kind) if proposals.named else None
-            candidates.append(
-                Contact(box, one.score, strong, selected is not None, shared, kind)
-            )
+            candidates.append(Contact(box, one.score, strong, selected is not None, shared, kind))
     return players, filtered, _union(candidates)

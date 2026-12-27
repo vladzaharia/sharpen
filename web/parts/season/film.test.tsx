@@ -35,7 +35,7 @@ const answer = (about: SeasonAnswer["about"], games: number): SeasonAnswer => ({
   about,
   games,
   figures: (about === "team"
-    ? ["ready", "change", "spread", "long_wide", "lines", "faceoffs", "other"]
+    ? ["ready", "spread", "long_wide", "lines", "faceoffs", "other"]
     : ["shift", "rest", "late", "still", "crowd", "sprints", "ice"]
   ).map((id, index) => ({
     id,

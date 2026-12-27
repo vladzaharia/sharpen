@@ -37,7 +37,7 @@ describe("the film's numbers", () => {
       "2 min",
     ]);
     // Time added up: minutes from the first one.
-    expect([text("ice", 594), text("ice", 596), text("change", 900)]).toEqual([
+    expect([text("ice", 594), text("ice", 596), text("ice", 900)]).toEqual([
       "59 s",
       "1 min",
       "2 min",

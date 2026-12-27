@@ -4,6 +4,7 @@ import { assignedNumbers } from "../identity";
 import { printColor, printNumber, validColor } from "../replay-print";
 import { replayLocation } from "../replays";
 import type { CoachingActor } from "../view";
+import { withheldFrom } from "./bodies";
 import { type Carried, carry, him, type NumberRow } from "./carry";
 import type { Told } from "./feet";
 import { type Head, type PathRow, RATE, type Shift } from "./form";
@@ -222,6 +223,18 @@ export function recordGrant(
     // Without a record a chart follows the map's own digits: nothing else keeps a player from one opponent.
     today: game && !numbers && !viewer.staff ? ours : "all",
   };
+}
+
+export type BodyGrant = { prefix: string; withheld: number[] };
+/** What this viewer gets of a film's bodies now: all but the withheld paths, the same for everybody who gets the replay. */
+export function bodyGrant(
+  sql: Sql,
+  viewer: Viewer,
+  id: string,
+): BodyGrant | undefined {
+  const loc = granted(sql, viewer, id);
+  const withheld = loc && withheldFrom(sql, viewer.teamId, filmOf(loc.prefix));
+  return withheld && { prefix: loc.prefix, withheld };
 }
 
 /** The one color whose charts the grant opens: undefined where it opens every one, 0 where none. */

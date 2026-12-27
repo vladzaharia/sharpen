@@ -2,10 +2,11 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
-import { initBudget } from "./coaching/budget";
+import { initBodyBudget, initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
+import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
 import { initNumberFixes, initNumbers } from "./coaching/record/numbers";
 import {
   chartNumber,
@@ -2553,6 +2554,15 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           .toArray().length
       )
         sql.exec("ALTER TABLE hone_path_films ADD COLUMN seen TEXT");
+    },
+  },
+  {
+    // Whether a film's bodies are made.
+    name: "team-0107-hone-bodies",
+    run(sql) {
+      initBodyBudget(sql);
+      initBodies(sql);
+      awaitOldBodies(sql);
     },
   },
 ];

@@ -69,7 +69,6 @@ const team = {
     ),
     row("spread", "Spread of the five", "feet", 27),
     row("lines", "Gap between lines", "feet", 19),
-    row("change", "Under five skaters", "moments", 214, moments),
     row("ready", "Set at the faceoff", "share", 0.71, moments),
     ...[4, 2, 3, 1, 6, 2, 3, 5, 2].map((n) =>
       row("faceoffs", "Faceoffs by dot", "faceoffs", n),

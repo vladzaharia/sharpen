@@ -76,7 +76,16 @@ export async function open(
   });
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  // A style that a lost signal cuts off on its way is reported by React as an error without words.
+  let lost = false;
+  const setOffline = context.setOffline.bind(context);
+  context.setOffline = (offline) => {
+    lost ||= offline;
+    return setOffline(offline);
+  };
+  page.on("pageerror", ({ message }) => {
+    if (!lost || message !== "Event") errors.push(message);
+  });
   await fixtureMedia(page);
   await seenEditions(page);
   const writes = [];
