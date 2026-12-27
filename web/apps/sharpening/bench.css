@@ -25,9 +25,6 @@
     text-underline-offset: 4px;
     cursor: pointer;
   }
-  .grind-bench__work > .grind-bench__fault {
-    margin-block: 4px 24px;
-  }
   .grind-bench__fault svg {
     inline-size: 24px;
     color: var(--danger);
@@ -280,7 +277,35 @@
     text-align: center;
     text-wrap: balance;
   }
-  .grind-bench .grind-bench__done {
+  /* What must be known before the button is pressed: what is left on the ring,
+     or why the pair cannot be recorded. Its height holds either. */
+  @media (min-width: 48em) {
+    .grind-bench__slot {
+      display: grid;
+      align-content: center;
+      min-block-size: 44px;
+      margin-block: 6px 4px;
+      line-height: 1.2;
+    }
+    .grind-bench .grind-bench__slot > * {
+      margin: 0;
+    }
+    .grind-bench__slot > .grind-bench__fault {
+      flex-wrap: nowrap;
+      gap: 8px;
+      min-block-size: 44px;
+    }
+    .grind-bench__slot > .grind-bench__fault :is(a, button) {
+      line-height: 1.1;
+    }
+  }
+  .grind-bench__slot > .grind-bench__fault {
+    margin: 0;
+    padding: 0 12px;
+    border-radius: var(--radius);
+    transform: none;
+  }
+  :is(.grind-bench, .grind-bench__session) .grind-bench__done {
     min-block-size: 76px;
     font-size: min(2rem, 12vw);
     font-stretch: 74%;
@@ -353,15 +378,13 @@
 
   /* Rings to choose from */
   .grind-bench__tiles {
+    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
     gap: 8px;
     min-inline-size: 0;
     margin: 0;
     padding: 0;
     border: 0;
-  }
-  .grind-bench__tiles:not(.grind-bench__picks) {
-    display: grid;
   }
   .grind-bench__tiles legend {
     margin-block-end: 8px;
@@ -574,7 +597,13 @@
   .grind-bench__rows small {
     font-size: var(--t-small);
   }
+  .grind-bench__rows strong {
+    font-size: var(--t-body);
+    font-stretch: 88%;
+    overflow-wrap: anywhere;
+  }
   .grind-bench__rows b {
+    flex: none;
     font: 900 1.75rem / 1 var(--heading);
     font-stretch: 70%;
   }
@@ -665,10 +694,13 @@
      pixels, so the button never moves. The name, the hollow with its ring, the
      curve and the notes share what is left, and the ring gives way first. */
   @media (max-width: 47.99em) {
+    .grind-bench,
+    .grind-bench__session {
+      --big: 64px;
+    }
     .grind-bench__stand {
       --slot: 40px;
       --count: 60px;
-      --big: 64px;
       --tool: 56px;
       flex: none;
       gap: 6px;
@@ -697,7 +729,7 @@
     }
     .grind-bench__passes label span {
       max-inline-size: min-content;
-      min-inline-size: 4em;
+      min-inline-size: 4.2em;
       font-size: min(var(--t-body), 4.4vw);
       text-align: start;
     }
@@ -725,12 +757,6 @@
       padding-block: 0;
       line-height: 1.1;
     }
-    .grind-bench__slot > .grind-bench__fault {
-      margin: 0;
-      padding-inline: 12px;
-      border-radius: var(--radius);
-      transform: none;
-    }
     .grind-bench__slot > .grind-bench__fault strong,
     .grind-bench__slot > .grind-bench__fault :is(a, button) {
       font-size: min(var(--t-body), 4.2vw);
@@ -741,7 +767,7 @@
       white-space: nowrap;
       font-size: inherit;
     }
-    .grind-bench .grind-bench__done {
+    :is(.grind-bench, .grind-bench__session) .grind-bench__done {
       min-block-size: 0;
       block-size: var(--big);
       font-size: min(2rem, 8.4vw);
@@ -1054,10 +1080,13 @@
   }
   /* A short phone: every part keeps its place and takes less of it. */
   @media (max-width: 47.99em) and (max-height: 739px) {
+    .grind-bench,
+    .grind-bench__session {
+      --big: 56px;
+    }
     .grind-bench__stand {
       --slot: 38px;
       --count: 44px;
-      --big: 56px;
       --tool: 48px;
       gap: 4px;
     }
@@ -1274,6 +1303,22 @@
       margin: 0;
       padding: 0;
     }
+    /* The time has its own line under the name, clear of the hollow. */
+    .grind-bench [data-job^="pair-"] .ui-strip[data-form="open"] {
+      .ui-strip__words {
+        flex-flow: column;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .ui-strip__name {
+        flex: none;
+      }
+      .ui-strip__fact {
+        margin: 0;
+        padding: 0;
+        text-align: start;
+      }
+    }
     .grind-bench__hollow {
       display: flex;
       grid-area: 2 / 1;
@@ -1281,7 +1326,7 @@
       flex-direction: column;
       gap: 14px;
       min-block-size: 0;
-      margin: 0;
+      margin: 10px 0 0;
       padding-inline: var(--pad) 14px;
     }
     .grind-bench__hollow > * {
@@ -1349,7 +1394,7 @@
     }
     /* The words stand under the keys, over the whole width. */
     .grind-bench__passes {
-      --key: clamp(56px, 10.5cqi, 92px);
+      --key: clamp(56px, 8.4cqi, 92px);
       grid-template-rows: auto auto;
       grid-template-columns: var(--key) minmax(0, 1fr) var(--key);
       gap: 10px 8px;
@@ -1382,10 +1427,15 @@
       block-size: 40px;
     }
     .grind-bench__passes input {
-      font-size: min(8rem, 15cqi);
+      font-size: min(8rem, 13.5cqi);
     }
-    .grind-bench__left {
-      margin-block: 12px 16px;
+    .grind-bench__slot {
+      min-block-size: 72px;
+      margin-block: 4px 8px;
+    }
+    .grind-bench__slot > .grind-bench__fault,
+    .grind-bench__slot > .grind-bench__fault :is(strong, a, button) {
+      font-size: var(--t-small);
     }
     .grind-bench .grind-bench__done {
       min-block-size: 96px;
@@ -1405,9 +1455,6 @@
         -1
       );
     }
-    .grind-bench__work > .grind-bench__fault {
-      margin-block: -28px 56px;
-    }
     /* A name takes a second line before its climb leaves the window. */
     .grind-bench
       [data-job^="pair-"]
@@ -1415,6 +1462,16 @@
       .ui-strip__name {
       max-inline-size: 10.8em;
       text-wrap: balance;
+    }
+    /* The time stands beside the name, at the end of its last line. */
+    .grind-bench [data-job^="pair-"] .ui-strip[data-form="open"] {
+      .ui-strip__name {
+        flex: 0 1 auto;
+      }
+      .ui-strip__fact {
+        align-self: last baseline;
+        margin-inline-start: 0;
+      }
     }
     /* The hollow keeps clear of the time above it. */
     .grind-bench__hollow {
@@ -1428,6 +1485,9 @@
     }
     .grind-bench__hollow[data-long] {
       grid-template-columns: 48% auto minmax(0, 1fr);
+    }
+    .grind-bench .ui-stack__inside:has([data-long="two"]) .grind-bench__hollow {
+      margin-block-start: 14px;
     }
     .grind-bench__hollow > * {
       grid-column: 1;
@@ -1470,16 +1530,10 @@
       display: block;
       grid-area: 1 / 3 / -1 / 4;
     }
-    .grind-bench__left {
-      margin-block: 8px 4px;
-    }
     /* In the corner of the ice that the climb of the rows leaves free. */
     .grind-bench__evening {
       justify-content: flex-start;
       margin-block: 4px -30px;
-    }
-    .grind-bench__left + .grind-bench__left {
-      margin-block-start: -5px;
     }
     /* So one whole pair of the row below stands in a laptop's window. */
     .grind-bench__work {
@@ -1493,12 +1547,14 @@
       gap: 12px 40px;
     }
     .grind-bench__picks {
-      display: grid;
+      display: block;
       grid-row: 1 / span 2;
       grid-column: 2;
+      align-self: start;
+    }
+    .grind-bench__picks .grind-bench__tiles {
       grid-template-columns: repeat(7, minmax(0, 1fr));
       align-content: start;
-      align-self: start;
       gap: 6px;
     }
     /* A tile with a word is taller, and its row with it. */
@@ -1685,11 +1741,21 @@
         inline-size: 30px;
         block-size: 30px;
       }
-      .grind-bench__passes input {
-        font-size: 4rem;
+      .grind-bench__passes {
+        row-gap: 4px;
+        block-size: auto;
       }
-      .grind-bench__left {
-        margin-block: 6px 8px;
+      .grind-bench__passes input {
+        font-size: min(4rem, 13.5cqi);
+      }
+      .grind-bench__passes label span {
+        max-inline-size: none;
+        text-align: center;
+      }
+      .grind-bench__slot {
+        block-size: auto;
+        min-block-size: 48px;
+        margin-block: 0;
       }
       .grind-bench .grind-bench__done {
         min-block-size: 60px;
@@ -1923,6 +1989,42 @@
         grid-row: auto;
         grid-column: 1;
       }
+    }
+  }
+}
+
+/* The player's hollows stay on one line each: smaller beside the ring of a
+   narrow desktop, as rows where three columns would break a date. */
+@layer screens {
+  @container (min-width: 56.25rem) and (max-width: 68rem) {
+    .grind-bench__last h3 {
+      font-size: var(--t-lead);
+    }
+    .grind-bench__last .grind-pair__trio {
+      column-gap: 8px;
+    }
+    .grind-bench__last .grind-pair__trio b {
+      font-size: var(--t-body);
+      white-space: nowrap;
+    }
+  }
+  @container (min-width: 30rem) and (max-width: 50rem) {
+    .grind-bench__last h3 {
+      font-size: min(var(--t-title), 4.4cqi);
+    }
+    .grind-bench__last .grind-pair__trio {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+    .grind-bench__last .grind-pair__trio li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0 10px;
+    }
+    .grind-bench__last .grind-pair__trio b {
+      font-size: min(1.75rem, 4.8cqi);
     }
   }
 }
