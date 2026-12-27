@@ -130,7 +130,7 @@
     letter-spacing: -0.018em;
   }
   /* Large text: the fact has a line under the title. */
-  @container (max-width: 15rem) {
+  @container (max-width: 17rem) {
     .layer-heading:has(.layer-fact) {
       flex-wrap: wrap;
     }

@@ -630,7 +630,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .rally-roll__marks .ui-slab > .ui-slab__option {
-    font-size: min(var(--t-body), 4.2vw);
+    font-size: min(var(--t-body), 4.2cqi);
   }
   .rally-roll__marks .ui-slab__words {
     padding-inline: 2px;

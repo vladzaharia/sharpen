@@ -379,7 +379,7 @@
     flex-wrap: nowrap;
   }
   /* Large text: the name has the line, and the clock the next one. */
-  @container (inline-size < 14rem) {
+  @container (inline-size < 17rem) {
     .rally-day .ui-strip[data-form="open"] .ui-strip__words {
       flex-wrap: wrap;
     }
