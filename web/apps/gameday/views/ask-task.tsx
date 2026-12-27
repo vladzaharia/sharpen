@@ -124,7 +124,7 @@ export function AskTask(props: Props) {
   const shown = accepted ?? asking;
   const { askable, off, available } = props;
   const frozen = props.busy || props.starting;
-  const fact = closed || accepted ? NO_FACT : askBy(until);
+  const fact = closed || accepted || asking ? NO_FACT : askBy(until);
   const foot = (
     <Foot className="gd-ask-foot">
       <AskFoot {...props} />

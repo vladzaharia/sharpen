@@ -130,8 +130,9 @@ export function TonightLine() {
   );
 }
 
-/** The same in the pane, whose top edge the ice reaches when it is first there, with every line to pick from and the way to change it. */
-export function LinePicker() {
+/** The same in the pane, whose top edge the ice reaches when it is first there, with every line to pick from and the way to change it.
+ * The same rink never stands beside itself: where the job draws it, only the ways are here. */
+export function LinePicker({ drawn }: { drawn?: boolean }) {
   const { home } = useDay();
   const { game } = useNight();
   const { line, options, places, numbered, iced } = useLines();
@@ -146,7 +147,7 @@ export function LinePicker() {
   if (!places.length) return <p className="rally-day__tools">{edit}</p>;
   return (
     <>
-      {numbered ? (
+      {drawn ? null : numbered ? (
         <PublishedLineup slots={places} />
       ) : (
         <Iced
