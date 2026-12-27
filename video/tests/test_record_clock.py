@@ -9,7 +9,7 @@ from typing import Any
 from unittest.mock import patch
 
 from record_made_up import made_up, steps
-from vision.record.clock import HZ, clock
+from vision.record.clock import HZ, clock, only_warmup
 from vision.record.form import MINUTE, RATE, Clock, check_part, made
 from vision.record.judge import open_record
 
@@ -61,7 +61,9 @@ class Drawing:
     def empty(self, seconds: float) -> Drawing:
         return self._draw(seconds, 0, None)
 
-    def clock(self, sides: bool = True, filled: float | None = None) -> Clock:
+    def clock(
+        self, sides: bool = True, filled: float | None = None, read: Any = clock
+    ) -> Clock | bool:
         """Filled in is from second 5 to 8 of everybody, with x moved that far."""
         last = len(self.looks) * 2 - 1
         minutes: dict[int, list[Any]] = {n: [] for n in range(last // MINUTE + 1)}
@@ -88,8 +90,9 @@ class Drawing:
             "paths": made({"code": "drawn"}, of_places, 1),
         }
         record = open_record(head, {"places": minutes, "paths": {0: paths}})  # type: ignore[arg-type]
-        out = clock(record, head, paths)  # type: ignore[arg-type]
-        check_part("clock", out, head)  # type: ignore[arg-type]
+        out = read(record, head, paths)
+        if read is clock:
+            check_part("clock", out, head)  # type: ignore[arg-type]
         return out
 
     def _row(self, name: int, id: int, part: list[int], n: int, filled: float | None) -> Any:
@@ -207,6 +210,12 @@ class PeriodTests(unittest.TestCase):
                 [(s["dot"], s["why"]) for s in found["stops"]], [(1, None), (4, "period")]
             )
             self.assertLess(found["stops"][1]["sure"], found["stops"][0]["sure"])
+
+    def test_a_film_of_only_a_warmup_is_told_from_one_that_tells_nothing(self) -> None:
+        self.assertTrue(Drawing().warmup(90).clock(read=only_warmup))
+        for drawing in (Drawing().empty(90), Drawing().warmup(20), Drawing().play(90)):
+            self.assertFalse(drawing.clock(read=only_warmup))
+        self.assertFalse(Drawing().warmup(90).play(90).clock(read=only_warmup))
 
     def test_seven_of_each_side_are_a_warmup(self) -> None:
         (period,) = Drawing().warmup(60, people=14).play(90).clock()["periods"]

@@ -17,7 +17,7 @@ from ..media import Record
 from ..rinkmap import Rink
 from ..sweater import Worn, side_colors
 from .carry import NumberRow
-from .clock import clock
+from .clock import clock, only_warmup
 from .everywhere import Track, everywhere
 from .form import (
     MINUTE,
@@ -139,9 +139,11 @@ def _puck(
     judge: bytes,
     until: float,
     clock: Clock | None = None,
+    warmup: bool = False,
 ) -> list[PuckMinute]:
     """The finders' path, then one place for the puck at every moment of play. until: the
-    record's own end, which the puck never reaches. clock: when play runs, if known."""
+    record's own end, which the puck never reaches. clock: when play runs, if known. warmup:
+    the film is known to be only a warm-up."""
     end = min(monotonic() + PUCK_SECONDS, until - _AFTER_PUCK)
 
     def in_time() -> None:
@@ -168,7 +170,7 @@ def _puck(
         raise ValueError("puck_one_finder")
     way, bends = find(own, two, people, judge, length, width, in_time)
     every = everywhere(worth_showing(way), tracks, _rink(rink), in_time)
-    return minutes(only_in_play(every, clock), bends, length, width)
+    return minutes(only_in_play(every, clock, warmup), bends, length, width)
 
 
 def build(
@@ -276,11 +278,13 @@ def build(
     # Nothing is written that a reader would refuse.
     written = {k: {n: unpack(k, data, head) for n, data in enumerate(v)} for k, v in packed.items()}
     check_parts(written, head)
+    warmup = False
     if begins("clock"):
         try:
             record = open_record(head, {"places": written["places"]})
             add("clock", [clock(record, head, rows)], after | {"paths": parts["paths"]["make"]})
             unpack("clock", packed["clock"][0], head)
+            warmup = only_warmup(record, head, rows)
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
             parts.pop("clock", None)
             packed.pop("clock", None)
@@ -312,7 +316,9 @@ def build(
                     listed.update(f"{len(table)}:".encode() + table.tobytes())
             seen = listed.hexdigest()[:12]
             times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
-            puck = _puck(finders, places, rows, rink, seconds, blind, judge, until, times)
+            puck = _puck(
+                finders, places, rows, rink, seconds, blind, judge, until, times, warmup
+            )
             made_from = {k: parts[k]["make"] for k in ("paths", "clock") if k in parts}
             add("puck", puck, after | made_from, seen=seen)
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}

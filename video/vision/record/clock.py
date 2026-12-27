@@ -317,3 +317,14 @@ def _clock(ice: Ice) -> Clock:
 def clock(record: GameRecord, head: Head, paths: Sequence[PathRow]) -> Clock:
     """Read from the places through judge, and from the paths for the sides."""
     return _clock(_read(record, head, paths))
+
+
+def only_warmup(record: GameRecord, head: Head, paths: Sequence[PathRow]) -> bool:
+    """Skaters were on the ice, and all of it was warm-up: not one stretch of play. A clock
+    without periods alone does not say this: it is also what a film that tells nothing gets."""
+    ice = _read(record, head, paths)
+    if not ice.looks or _hockey(ice, _drops(ice)):
+        return False
+    # A stretch this long that is not play was left out as warm-up.
+    there = _spans(_smooth(ice.count, WINDOW) >= IN_VIEW, round(WINDOW * HZ))
+    return any(end - start >= WINDOW * HZ for start, end in there)
