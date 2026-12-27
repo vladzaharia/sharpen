@@ -1,34 +1,43 @@
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
+  ClipboardCheck,
   Clock3,
+  NotebookPen,
   Repeat,
   Rows3,
+  Siren,
+  Tally5,
   Trophy,
   UserRoundX,
   Users,
 } from "lucide-react";
-import { useState } from "react";
 import {
   Action,
   Actions,
-  Button,
   Facts,
   Foot,
   Net,
   Poster,
+  ScoreEntry,
   Sweater,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { SOMEONE_ELSE } from "../../../../src/copy";
+import { resultAction, SOMEONE_ELSE, UNOFFICIAL } from "../../../../src/copy";
 import { slotTitle } from "../../../../src/team/lineup-slots";
-import { serverNowMs } from "../../../session-clock";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
+import { plural } from "../../../team/format";
+import { finalMark, wonWords } from "../../player/game/final";
+import { isNamed } from "../../player/game/goals";
+import { teamsOf } from "../game/scorers";
 import { gameOutcome, skatersWords } from "../game-facts";
 import { inGoal, openGoal, skatersIn } from "../jobs";
 import { lineupBlocked } from "../lineup-send";
+import { goalsToName } from "../night-goals";
+import { effectiveMvp } from "../ops";
+import { mayEnter, shownResult } from "../result";
 import { rollWords } from "../roll-bar";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import { Faceoff } from "./glyphs";
@@ -37,6 +46,7 @@ import {
   CallAction,
   Face,
   gameLine,
+  gameTime,
   IceWords,
   LaterAction,
   placeFacts,
@@ -46,7 +56,9 @@ import {
 import { PutIn } from "./put-in";
 import { Tonight } from "./tonight";
 import {
+  against,
   firstName,
+  isPractice,
   leftWords,
   outWords,
   shortWords,
@@ -189,7 +201,7 @@ export function TroubleBody({ job, turn }: { job: Troubled; turn: Turn }) {
           ...(skaters ? [{ icon: Users, text: skaterWords(skaters) }] : []),
           {
             icon: Clock3,
-            text: `Puck drop in ${leftWords(game.startsAt - now)}`,
+            text: `In ${leftWords(game.startsAt - now)}`,
           },
           ...placeFacts(game),
         ]}
@@ -221,7 +233,14 @@ export const readyLook = (
     name: now < game.startsAt ? "Ready for puck drop" : "Game on",
     fact: <Face at={game.startsAt} zone={zone} />,
   },
-  opened: gameLine(game, home),
+  // The poster under it says "Drop the puck".
+  opened: gameLine(
+    game,
+    home,
+    now < game.startsAt
+      ? { fact: gameTime(<Face at={game.startsAt} zone={zone} />) }
+      : undefined,
+  ),
 });
 export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
   const { now } = useDay();
@@ -229,6 +248,9 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
   const open = useGameLink(game);
   const goalie = inGoal(game);
   const under = now >= game.startsAt;
+  /** From the whistle on, the score is what is pressed next. */
+  const enter = under && mayEnter(game, now * 1000);
+  const lines = game.lineupEnabled === false ? "Replies" : "Show the lines";
   return (
     <>
       <div className="rally-day__first">
@@ -245,7 +267,7 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
             : [
                 {
                   icon: Clock3,
-                  text: `Puck drop in ${leftWords(game.startsAt - now)}`,
+                  text: `In ${leftWords(game.startsAt - now)}`,
                 },
               ]),
           ...(goalie
@@ -259,19 +281,28 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
           ...placeFacts(game),
         ]}
       />
-      <TonightLine />
+      {!under && <TonightLine />}
       <Foot className="rally-day__foot">
-        <Link className={main} {...open("lineup")}>
-          <Rows3 aria-hidden />
-          {game.lineupEnabled === false ? "Replies" : "Show the lines"}
-        </Link>
+        {enter ? (
+          <Link className={main} {...open("after")}>
+            <Tally5 aria-hidden />
+            {resultAction(false)}
+          </Link>
+        ) : (
+          <Link className={main} {...open("lineup")}>
+            <Rows3 aria-hidden />
+            {lines}
+          </Link>
+        )}
         <Actions>
+          {enter && <TabAction game={game} tab="lineup" />}
           <TabAction game={game} tab="roll" />
-          <TabAction game={game} tab="after" />
+          {under && !enter && <TabAction game={game} tab="after" />}
           <LaterAction {...turn} />
           <DetailsPlace />
         </Actions>
       </Foot>
+      {under && <TonightLine />}
       <Tonight of={job.id} drawn />
     </>
   );
@@ -286,26 +317,102 @@ const outcomeOf = ({ game }: WrapJob, { home, now, zone }: Day) =>
     now,
     zone,
   );
-export const wrapLook = (job: WrapJob, day: Day): Look => {
-  const outcome = outcomeOf(job, day);
-  return {
-    paint: "accent",
-    shut: { sign: <Trophy aria-hidden />, name: "Wrap-up", fact: outcome },
-    opened: gameLine(job.game, day.home, { fact: outcome }),
-  };
-};
+export const wrapLook = (job: WrapJob, day: Day): Look => ({
+  paint: "accent",
+  shut: {
+    sign: <NotebookPen aria-hidden />,
+    name: "Wrap-up",
+    fact: outcomeOf(job, day),
+  },
+  opened: gameLine(
+    job.game,
+    day.home,
+    job.game.result
+      ? {
+          fact: (
+            <>
+              {finalMark({ decidedIn: job.game.result.decidedIn })}
+              {job.game.result.unofficial && <small>{UNOFFICIAL}</small>}
+            </>
+          ),
+        }
+      : undefined,
+  ),
+});
+/** The score first, then what of the night nobody has said. */
 export function WrapBody({ job, turn }: { job: WrapJob; turn: Turn }) {
+  const { home, now } = useDay();
+  const { props, roll } = useNight();
   const { game } = job;
   const open = useGameLink(game);
+  const { queued, saved } = shownResult(game, props.ops);
+  const shown = queued ?? saved;
+  const score =
+    shown?.goalsFor != null && shown.goalsAgainst != null
+      ? { home: Number(shown.goalsFor), away: Number(shown.goalsAgainst) }
+      : null;
+  const goals = score ? goalsToName(score, shown?.decidedIn) : 0;
+  const named = game.goalRows?.filter(({ scorer }) => isNamed(scorer)).length;
+  const mvp = effectiveMvp(game, props.ops);
+  const enter = !score && mayEnter(game, now * 1000);
   return (
     <>
+      {score && (
+        <div className="rally-day__board">
+          <ScoreEntry {...teamsOf(props)} value={score} readOnly />
+        </div>
+      )}
       <div className="rally-day__first">
-        <Poster lines={["Game", "over"]} />
+        <Poster
+          cap={score ? 0.105 : undefined}
+          lines={
+            score
+              ? [wonWords(home.team.name, against(game), score)]
+              : ["Game", "over"]
+          }
+        />
       </div>
-      <Facts items={placeFacts(game)} />
+      {score && !isPractice(game) && (
+        <Facts
+          items={[
+            {
+              icon: Trophy,
+              text: mvp ? `${firstName(mvp.name)} is MVP` : "No MVP",
+            },
+            ...(roll.total
+              ? [
+                  {
+                    icon: ClipboardCheck,
+                    text: `${roll.total - roll.missing} of ${roll.total} marked`,
+                  },
+                ]
+              : []),
+            ...(goals > 0 && named !== undefined
+              ? [
+                  {
+                    icon: Siren,
+                    text:
+                      named < goals
+                        ? `${named} of ${plural(goals, "goal")}`
+                        : plural(goals, "goal"),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
       <Foot className="rally-day__foot">
         <Link className={main} {...open("after")}>
-          Open wrap-up <ArrowRight aria-hidden />
+          {enter ? (
+            <>
+              <Tally5 aria-hidden />
+              {resultAction(false)}
+            </>
+          ) : (
+            <>
+              Open wrap-up <ArrowRight aria-hidden />
+            </>
+          )}
         </Link>
         <Actions>
           <TabAction game={game} tab="roll" />

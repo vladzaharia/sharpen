@@ -54,6 +54,17 @@ describe("the end of a game", () => {
     expect(finalWords(row, NOW).lines).toEqual(["1 goal", "2 assists"]);
     expect(finalLine(row)).toBe("Beat Wolves 4–2");
   });
+  it("says overtime with the score", () => {
+    const row = game(result({ goalsFor: 2, goalsAgainst: 3, decidedIn: "OT" }));
+    expect(finalLine(row)).toBe("Lost to Wolves 2–3 OT");
+  });
+  it("says nothing of points nobody has named yet", () => {
+    const row = game({
+      ...result({}),
+      myLine: { goals: 0, assists: 0, goalie: false },
+    });
+    expect(finalWords(row, NOW).lines).toEqual(["Final"]);
+  });
   it("never makes up a score", () => {
     const row = game({ result: null });
     expect(finalWords(row, NOW)).toMatchObject({

@@ -239,14 +239,24 @@ describe("what a Captain does next", () => {
     expect(ids({ step: "roll", roll })).toEqual(["ready:g1"]);
   });
 
-  it("keeps only the roll call once the puck has dropped", () => {
+  it("puts the score before the roll call once the puck has dropped", () => {
     expect(
       ids({
         now: START + 60,
         step: "roll",
         today: game({ ...emptyNet, standing: asked("pat") }),
       }),
-    ).toEqual(["roll:g1"]);
+    ).toEqual(["ready:g1", "roll:g1"]);
+  });
+
+  it("tells the score as soon as there is one", () => {
+    const upcoming = [{ id: "g2", startsAt: START + 604_800 } as Upcoming];
+    const scored = { now: START + 60, step: "roll" as const, scored: true };
+    expect(ids({ ...scored, upcoming })).toEqual(["wrap:g1"]);
+    // Wrapped up, it stays the game of today and the next one follows.
+    expect(
+      ids({ ...scored, upcoming, today: game({ wrapUp: false }) }),
+    ).toEqual(["wrap:g1", "week:g2"]);
   });
 
   it("stays ready after the puck drops until the game ends", () => {

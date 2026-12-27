@@ -18,6 +18,7 @@ import { GameNoticeFor } from "../game-extras";
 import { type DayGame, rallyJobs } from "../jobs";
 import { effectiveAnswers, effectiveLineup, moveOp } from "../lineup-model";
 import { PlayerSheet } from "../player-sheet";
+import { shownResult } from "../result";
 import { ConflictReview } from "../review";
 import { rollCount } from "../roll-bar";
 import type { GameStep } from "../steps";
@@ -75,6 +76,7 @@ export function GameNight({
     total: rows.ids.length,
     missing: rows.missing.length,
   };
+  const { queued, saved } = shownResult(game, ops);
   const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
   const replied = useMemo(
     () =>
@@ -114,6 +116,7 @@ export function GameNight({
       cues: drawn.cues ? cues : undefined,
       roll,
       replied,
+      scored: !!queued || saved?.goalsFor != null,
     });
   useToldJobs(game.teamId, jobs, { game: game.id, ...roll });
   const night: Night = {
@@ -154,7 +157,8 @@ export function GameNight({
             sync={{ ...props, onReview: () => setReviewing(true) }}
           />
         )}
-        <GameNoticeFor props={props} />
+        {/* What was said for before the game stays beside it, in Details. */}
+        {time.beforeStart && <GameNoticeFor props={props} />}
       </div>
       <RallyNext jobs={jobs} />
       {reviewing && props.conflicts.length > 0 && (

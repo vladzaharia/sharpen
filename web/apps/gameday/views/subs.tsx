@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronUp, Phone } from "lucide-react";
+import { useLocation, useRouter } from "@tanstack/react-router";
+import { ChevronDown, ChevronUp, Phone, Share2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   AddButton,
@@ -21,6 +22,7 @@ import {
   POSITION_GROUP_NAMES,
   POSITION_NAMES,
   SUB_ADD,
+  SUB_NOBODY,
   SUB_NOT_SAVED,
   SUB_REMOVE,
   SUBS,
@@ -30,19 +32,21 @@ import {
   subMoved,
   subRemove,
 } from "../../../../src/copy";
+import { APP_NAMES } from "../../../../src/core/app-names";
 import { type Look, lookOf } from "../../../parts/season/look";
 import { Task } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import {
   Button,
   ConfirmDialog,
+  Empty,
   Failure,
   InFlight,
   Pending,
   toast,
 } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
-import { SHARED } from "../../page-actions";
+import { SHARED, useSharePage } from "../../page-actions";
 import { readFailure } from "../data";
 import { firstName } from "../day/words";
 import { useOnline, type ViewProps } from "../gameday";
@@ -100,6 +104,11 @@ export default function Subs({
   const [step = "", person] = rest.split("/");
   const adding = step === "add";
   const toList = () => side.back("subs");
+  // Add sub is offered on Find sub's side too: its way back is that side.
+  const from = useLocation({ select: (at) => at.state.pageDetail?.from });
+  const history = useRouter().history;
+  const leaveAdd =
+    from && !from.startsWith("subs") ? () => history.back() : toList;
   const mine = useMemo(
     () => queue.ops.filter((op) => isListPayload(op.payload)),
     [queue.ops],
@@ -262,7 +271,7 @@ export default function Subs({
         onPick={(person) =>
           side.open(person ? `subs/add/${person}` : "subs/add")
         }
-        onClose={toList}
+        onClose={leaveAdd}
         onAdd={(who, position) => {
           toList();
           setMoved(who.personId);
@@ -386,9 +395,10 @@ function AddSub({
     as && as.id === picked?.personId
       ? as.position
       : (picked?.positions[0] ?? "W");
+  const invite = useSharePage("/apps/player");
   return (
     <Task
-      {...SHARED}
+      unshared
       title={picked ? picked.name : SUB_ADD}
       onClose={onClose}
       unsaved={false}
@@ -421,6 +431,23 @@ function AddSub({
           }))}
           onChange={(value) => setAs({ id: picked.personId, position: value })}
         />
+      ) : people.length === 0 ? (
+        <>
+          <Empty
+            poster
+            action={
+              invite && (
+                <Button variant="primary" size="big" onClick={invite.share}>
+                  <Share2 aria-hidden />
+                  {`Share ${APP_NAMES.player}`}
+                </Button>
+              )
+            }
+          >
+            {SUB_NOBODY}
+          </Empty>
+          {invite?.dialog}
+        </>
       ) : (
         <PickMate
           people={people}

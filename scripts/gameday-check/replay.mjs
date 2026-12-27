@@ -284,7 +284,7 @@ async function suspensions(h, size) {
   await restore(page, [mark, confirm]);
   h.samMarkedKim(server);
   await reopen(t, discipline);
-  await page.getByText("No open suspensions", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "No open suspensions" }).waitFor();
   const reviews = await stored(page, 2, 2);
   assert.deepEqual(
     reviews.map((r) => r.opId),

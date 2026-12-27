@@ -410,6 +410,8 @@ export type TaskProps = {
   over?: ReactNode;
   /** What draws the sheet. A task in the address has Share link in it without a word. */
   sheet?: typeof Sheet;
+  /** A form or Settings: it stands in the address, but is nothing to share. */
+  unshared?: boolean;
   /** Stands before Close in the pane. A `sheet` of its own brings the same to the sheet. */
   tools?: ReactNode;
   children: ReactNode;
@@ -482,6 +484,7 @@ function TaskFrame({
   className,
   over,
   sheet,
+  unshared,
   tools,
   children,
 }: TaskProps) {
@@ -530,7 +533,7 @@ function TaskFrame({
   };
   // While busy it stays, and Back keeps its place.
   const addressed = useContext(Addressed);
-  const Layer = sheet ?? (addressed ? PageSheet : Sheet);
+  const Layer = sheet ?? (addressed && !unshared ? PageSheet : Sheet);
   useBackCloses(inPane && !addressed && !unasked, () =>
     busy ? false : leave(),
   );
