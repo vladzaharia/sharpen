@@ -1177,7 +1177,7 @@ export const PHONE_CLEARED = "Your phone number is deleted";
 export const PHONE_CLEARED_LINE = "Nobody but you can add one again";
 export const SUB_REQUESTS = {
   off: "Off",
-  teams: "My teams",
+  teams: "Your teams",
   any: "Any team",
 } as const;
 /** What switching a duty on lets a Captain do. */
