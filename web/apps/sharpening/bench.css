@@ -881,6 +881,7 @@
     .grind-bench__hollow {
       display: flex;
       grid-area: 2 / 1;
+      align-self: start;
       flex-direction: column;
       gap: 14px;
       min-block-size: 0;
