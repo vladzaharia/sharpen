@@ -14,6 +14,7 @@ from processor import replay
 from processor.contract import JobError
 from processor.media import _local
 from processor.replay import build_replay
+from processor.replay_plan import plan
 from reviewer.contract import Record
 
 
@@ -36,7 +37,12 @@ def clip(start: float, end: float, angle: str = "rink") -> Record:
 
 
 def synthetic(
-    path: Path, count: int, rate: str = "4", first: int = 0, filters: str = "null"
+    path: Path,
+    count: int,
+    rate: str = "4",
+    first: int = 0,
+    filters: str = "null",
+    coding: tuple[str, ...] = (),
 ) -> Path:
     # 16 black/white stripes encode the ordinal in the original file. Include
     # audio, a nonzero container clock, B frames and identifying metadata.
@@ -74,6 +80,7 @@ def synthetic(
             "1",
             "-pix_fmt",
             "yuv420p",
+            *coding,
             "-metadata",
             "title=private-title",
             "-metadata:s:v",
@@ -142,6 +149,175 @@ def inspect(path: Path) -> Record:
         )
     )
     return report
+
+
+def hashes(path: Path, first: int, count: int) -> list[str]:
+    out = subprocess.check_output(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            str(path),
+            "-an",
+            "-vf",
+            f"trim=start_frame={first}:end_frame={first + count}",
+            "-fps_mode",
+            "passthrough",
+            "-f",
+            "framemd5",
+            "pipe:1",
+        ],
+        text=True,
+    )
+    return [line.rsplit(",", 1)[-1].strip() for line in out.splitlines() if line[0] != "#"]
+
+
+def exposures(folder: Path, parts: list[Record]) -> list[tuple[int, int]]:
+    """Every picture's time in the game and how long it shows, in microseconds."""
+    result = []
+    for i, part in enumerate(parts):
+        packets = subprocess.check_output(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "packet=pts,duration",
+                "-of",
+                "csv=p=0",
+                str(folder / f"{i}.mp4"),
+            ],
+            text=True,
+        )
+        for line in packets.split():
+            pts, duration = line.split(",")[:2]
+            result.append((round(part["start"] * 1e6) + int(pts), int(duration)))
+    return result
+
+
+# No reordering, as the provider films, with a key picture each 7 pictures.
+PLAIN = ("-bf", "0", "-g", "7", "-keyint_min", "7", "-sc_threshold", "0")
+
+
+class ReplayCopy(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("socket.socket", side_effect=AssertionError("network")))
+
+    def film(self, name: str = "film.mp4", count: int = 450, **options: object) -> Path:
+        options.setdefault("coding", PLAIN)
+        return synthetic(self.root / name, count, **{"rate": "10", **options})
+
+    def run_replay(
+        self, inputs: list[Record], request: Record, name: str = "out"
+    ) -> tuple[list[Record], int, int]:
+        with (
+            patch.object(replay, "_encode", wraps=replay._encode) as encode,
+            patch.object(replay, "_copy", wraps=replay._copy) as copy,
+        ):
+            result = build_replay(inputs, request, [], self.root / name)
+        assert result is not None
+        return result["parts"], encode.call_count, copy.call_count
+
+    def test_copied_pictures_keep_the_times_that_encoded_ones_have(self) -> None:
+        for name, rate, count in (("whole", "10", 450), ("ntsc", "30000/1001", 1380)):
+            with self.subTest(rate=rate):
+                movie = self.film(f"{name}.mp4", count, rate=rate)
+                copied, encodes, copies = self.run_replay([feed(movie)], job(45), name)
+                self.assertEqual((encodes, copies), (0, 1))
+                with patch("processor.replay_plan._copyable", return_value=False):
+                    encoded, *_ = self.run_replay([feed(movie)], job(45), f"{name}-anew")
+                self.assertEqual(
+                    exposures(self.root / name, copied),
+                    exposures(self.root / f"{name}-anew", encoded),
+                )
+                step = 0.7 if rate == "10" else 7 * 1001 / 30000
+                for part in copied:
+                    self.assertAlmostEqual(part["start"] / step, round(part["start"] / step), 4)
+                frames = [
+                    n for i in range(len(copied)) for n in decode(self.root / name / f"{i}.mp4")
+                ]
+                self.assertEqual(frames, list(range(len(frames))))
+                part = self.root / name / "1.mp4"
+                self.assertEqual(hashes(part, 0, 10), hashes(movie, decode(part)[0], 10))
+                for file in (self.root / name).iterdir():
+                    data = file.read_bytes()
+                    self.assertNotIn(b"private", data)
+                    self.assertNotIn(b"x264", data)
+
+    def test_a_game_starting_between_key_pictures_is_encoded_only_up_to_the_next(self) -> None:
+        movie = self.film()
+        parts, encodes, copies = self.run_replay([feed(movie, -3.2)], job(30))
+        self.assertEqual((encodes, copies), (1, 1))
+        # Picture 32 opens the game and picture 35 is the next key picture.
+        self.assertEqual(parts[0], {"start": 0, "seconds": 0.3})
+        frames = [decode(self.root / "out" / f"{i}.mp4") for i in range(len(parts))]
+        self.assertEqual(frames[0], [32, 33, 34])
+        self.assertEqual([n for part in frames for n in part], list(range(32, 332)))
+
+    def test_full_range_film_stays_full_range(self) -> None:
+        full = ("-vf", "scale=out_range=pc,format=yuvj420p", "-color_range", "pc", *PLAIN)
+        movie = self.film(coding=full)
+        for name, copyable, calls in (("copied", True, (1, 1)), ("anew", False, (1, 0))):
+            with self.subTest(name), patch("processor.replay_plan._copyable") as form:
+                form.return_value = copyable
+                parts, encodes, copies = self.run_replay([feed(movie, -3.2)], job(10), name)
+                self.assertEqual((encodes, copies), calls)
+                for i in range(len(parts)):
+                    (stream,) = inspect(self.root / name / f"{i}.mp4")["streams"]
+                    self.assertEqual(stream["color_range"], "pc")
+
+    def test_a_gap_between_recordings_stays_empty(self) -> None:
+        inputs = [feed(self.film("a.mp4", 40)), feed(self.film("b.mp4", 40, first=100), 7)]
+        parts, encodes, copies = self.run_replay(inputs, job(11))
+        self.assertEqual((encodes, copies), (0, 2))
+        self.assertEqual(parts, [{"start": 0, "seconds": 4}, {"start": 7, "seconds": 4}])
+        self.assertEqual(decode(self.root / "out" / "1.mp4"), list(range(100, 140)))
+
+    def test_film_in_another_form_is_encoded(self) -> None:
+        cases = {
+            "reordered": ("-g", "7"),
+            # Its later key pictures only refresh the one before them.
+            "leaning": ("-bf", "0", "-g", "7", "-x264-params", "intra-refresh=1"),
+            "wider": ("-vf", "scale=3856:480", *PLAIN),
+            "turned": (*PLAIN,),
+        }
+        for name, coding in cases.items():
+            with self.subTest(name):
+                movie = self.film(f"{name}.mp4", 60, coding=coding)
+                if name == "turned":
+                    turned = self.root / "rotated.mp4"
+                    subprocess.run(
+                        [
+                            "ffmpeg",
+                            "-v",
+                            "error",
+                            "-display_rotation",
+                            "180",
+                            "-i",
+                            str(movie),
+                            "-c",
+                            "copy",
+                            str(turned),
+                        ],
+                        check=True,
+                    )
+                    movie = turned
+                _, encodes, copies = self.run_replay([feed(movie)], job(5), name)
+                self.assertEqual((encodes, copies), (1, 0))
+
+    def test_parts_too_large_to_copy_are_encoded(self) -> None:
+        _, parts = plan([feed(self.film())], job(45), [])
+        room = 4 * 1024**3
+        self.assertTrue(all(p.copied for p in replay._copies(parts, 12_000_000, room)))
+        with patch.object(replay, "CLIP_BYTES", 65536 + 1000):
+            self.assertFalse(any(p.copied for p in replay._copies(parts, 12_000_000, room)))
+        # Above the bitrate cap.
+        self.assertFalse(any(p.copied for p in replay._copies(parts, 1000, room)))
+        # And above what the whole replay may take.
+        self.assertFalse(any(p.copied for p in replay._copies(parts, 12_000_000, 100)))
 
 
 class ReplayEncoder(unittest.TestCase):
@@ -289,9 +465,7 @@ class ReplayEncoder(unittest.TestCase):
         with patch("processor.replay._BATCH", 1):
             parts = self.archive([feed(movie)], job(45))
         self.assertEqual(parts, [{"start": 0, "seconds": 20.1}, {"start": 20.1, "seconds": 20}])
-        self.assertEqual(
-            decode(self.out / "0.mp4") + decode(self.out / "1.mp4"), list(range(401))
-        )
+        self.assertEqual(decode(self.out / "0.mp4") + decode(self.out / "1.mp4"), list(range(401)))
 
     def test_only_the_jobs_deadline_ends_a_recording_made_beside_the_search(self) -> None:
         movie = synthetic(self.root / "beside.mp4", 41)
@@ -366,7 +540,10 @@ class ReplayEncoder(unittest.TestCase):
                     ],
                     check=True,
                 )
-                with patch.object(replay, "_local", wraps=_local) as local:
+                with (
+                    patch.object(replay, "_local", wraps=_local) as local,
+                    patch("processor.replay_plan._copyable", return_value=False),
+                ):
                     self.archive([feed(movie)], job(2, feeds=[{"panorama": True}]))
                 (command,) = [
                     call.args[0] for call in local.call_args_list if call.args[0][0] == "ffmpeg"

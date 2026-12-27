@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_left, bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import pairwise
 
@@ -12,11 +12,11 @@ from reviewer.contract import LIMITS, Record
 from reviewer.frames import numeric
 from vision import MAX_INPUTS
 from vision.index import master_priority
-from vision.media import MAX_BYTES, MAX_FEED_MS, Source, probe
+from vision.media import MAX_BYTES, MAX_FEED_MS, Source, VisionError, probe
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
 from .contract import JobError, own_replay, require
-from .media import _local
+from .media import _LOCAL, _coding, _local, _starts_anew
 
 US = 1_000_000
 MAX_PARTS = 1024
@@ -31,6 +31,11 @@ class Clock:
     pts: list[int]  # native, ordered by presentation, before rebasing
     times: list[int]  # game microseconds
     coverage: list[Span]
+    # For film whose pictures may be copied: the bytes of each, those a reader can
+    # start at, and the key pictures that lean on an earlier one.
+    sizes: list[int] = field(default_factory=list)
+    joins: list[int] = field(default_factory=list)
+    leans: list[int] = field(default_factory=list)
 
     def lower_bound(self, edge: int) -> int:
         # Rounding 1001/30000 to 0.033367 would otherwise admit a frame
@@ -45,6 +50,7 @@ class Part:
     first: int
     stop: int  # exclusive frame index
     end: int  # exclusive game microseconds, possibly inside the last frame
+    copied: bool = False
 
     @property
     def start(self) -> int:
@@ -54,7 +60,9 @@ class Part:
         return {"start": self.start / US, "seconds": (self.end - self.start) / US}
 
 
-def _packets(source: Source) -> tuple[list[tuple[int, int]], int | None]:
+def _packets(
+    source: Source,
+) -> tuple[list[tuple[int, int, int, int, bool]], int | None]:
     # Read timing tables, not pixels. Bound even a file lying about its duration.
     limit = source.duration_ms * 120 // 1000 + 120
     raw = _local(
@@ -68,7 +76,7 @@ def _packets(source: Source) -> tuple[list[tuple[int, int]], int | None]:
             "-read_intervals",
             f"%+#{limit + 1}",
             "-show_entries",
-            "packet=pts,duration,flags:packet_side_data=:stream=duration_ts",
+            "packet=pts,duration,size,pos,flags:packet_side_data=:stream=duration_ts",
             "-of",
             "csv=p=1",
             str(source.path),
@@ -84,21 +92,56 @@ def _packets(source: Source) -> tuple[list[tuple[int, int]], int | None]:
             if row[0] == b"packet":
                 count += 1
                 require(count <= limit, "input_limit")
-                require(b"C" not in row[3], "invalid_video")
-                if b"D" not in row[3]:  # discard preroll excluded by an edit list
-                    packets.append((int(row[1]), int(row[2]) if row[2] != b"N/A" else 0))
+                require(b"C" not in row[5], "invalid_video")
+                if b"D" not in row[5]:  # discard preroll excluded by an edit list
+                    length = int(row[2]) if row[2] != b"N/A" else 0
+                    at = int(row[4]) if row[4] != b"N/A" else -1
+                    packets.append((int(row[1]), length, int(row[3]), at, b"K" in row[5]))
             elif row[0] == b"stream" and row[1] != b"N/A":
                 duration = int(row[1])
     except (ValueError, IndexError):
         raise JobError("invalid_video") from None
     require(packets, "invalid_video")
-    packets.sort()  # packet decode order can differ with B frames
-    return packets, duration
+    return packets, duration  # in decode order, which can differ with B frames
+
+
+def _copyable(source: Source) -> bool:
+    """Whether the film is already in the replay's own form."""
+    try:
+        coding = _coding(source, source.path)
+        turned = _local(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                *_LOCAL,
+                *source.local,
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream_side_data=rotation",
+                "-of",
+                "csv=p=0",
+                str(source.path),
+            ],
+            20,
+        )
+    except (JobError, VisionError, ValueError):
+        return False
+    return (
+        coding.get("codec_name") == "h264"
+        and coding.get("pix_fmt") in ("yuv420p", "yuvj420p")
+        and 0 < coding.get("width", 0) <= 3840
+        and 0 < coding.get("height", 0) <= 1920
+        and coding.get("field_order", "progressive") in ("progressive", "unknown")
+        and turned.strip(b" ,\r\n0") == b""
+    )
 
 
 def _clock(source: Source, offset: Fraction) -> Clock:
-    packets, duration = _packets(source)
-    pts = [p for p, _ in packets]
+    stored, duration = _packets(source)
+    packets = sorted(stored)
+    pts = [p[0] for p in packets]
     tick = source.time_base * US
     num, den = tick.numerator, tick.denominator
     # Match FFmpeg's settb rounding after subtracting the first displayed PTS.
@@ -110,7 +153,7 @@ def _clock(source: Source, offset: Fraction) -> Clock:
     gap = max(0.375, 1.8 / source.fps) / float(source.time_base)
     spans: list[Span] = []
     begin = math.floor(offset)
-    for i, (p, length) in enumerate(packets):
+    for i, (p, length, *_) in enumerate(packets):
         if i + 1 < len(pts):
             require(times[i + 1] > times[i], "invalid_video")
             if pts[i + 1] - p <= gap:
@@ -127,7 +170,16 @@ def _clock(source: Source, offset: Fraction) -> Clock:
         require(len(spans) <= MAX_PARTS, "output_limit")
         if i + 1 < len(pts):
             begin = math.floor(offset + (pts[i + 1] - pts[0]) * tick)
-    return Clock(source, offset, pts, times, spans)
+    clock = Clock(source, offset, pts, times, spans)
+    # Reordered pictures cannot be cut between any two of them.
+    if stored == packets and _copyable(source):
+        clock.sizes = [p[2] for p in packets]
+        with source.path.open("rb") as film:
+            for i, (_, _, size, at, key) in enumerate(packets):
+                if key:
+                    anew = at >= 0 and _starts_anew(film, at, size)
+                    (clock.joins if anew else clock.leans).append(i)
+    return clock
 
 
 def _clocks(inputs: list[Record], job: Record) -> list[Clock]:
@@ -199,8 +251,17 @@ def _split(clock: Clock, start: int, end: int) -> list[Part]:
     first = max(clock.lower_bound(start), bisect_left(times, start))
     stop = min(clock.lower_bound(end), bisect_left(times, end))
     parts = []
+    joins = clock.joins
     while first < stop and end - times[first] >= 1000:
         remaining = end - times[first]
+        after = bisect_right(joins, first)
+        # Between key pictures: encode up to the next one, and copy from there.
+        if 0 < after < len(joins) and joins[after - 1] != first:
+            key = joins[after]
+            if key < stop and end - times[key] >= 1000 and times[key] - times[first] <= MAX_PART:
+                parts.append(Part(clock, first, key, times[key]))
+                first = key
+                continue
         if remaining <= MAX_PART:
             parts.append(Part(clock, first, stop, end))
             break
@@ -209,6 +270,9 @@ def _split(clock: Clock, start: int, end: int) -> list[Part]:
         target = times[first] + math.ceil(remaining / count)
         latest = bisect_right(times, times[first] + MAX_PART, first, stop) - 1
         cut = min(latest, bisect_left(times, target, first, stop))
+        keys = joins[after : bisect_right(joins, latest)]
+        if keys:
+            cut = keys[min(bisect_left(keys, cut), len(keys) - 1)]
         require(cut > first, "invalid_video")
         parts.append(Part(clock, first, cut, times[cut]))
         first = cut
@@ -234,12 +298,7 @@ def plan(inputs: list[Record], job: Record, clips: list[Record]) -> tuple[float,
             continue
         for clock in clocks:
             if any(a <= lo and hi <= b for a, b in clock.coverage):
-                if (
-                    ranges
-                    and lo not in edges
-                    and ranges[-1][0] is clock
-                    and ranges[-1][2] == lo
-                ):
+                if ranges and lo not in edges and ranges[-1][0] is clock and ranges[-1][2] == lo:
                     lo = ranges.pop()[1]
                 ranges.append((clock, lo, hi))
                 require(len(ranges) <= MAX_PARTS, "output_limit")

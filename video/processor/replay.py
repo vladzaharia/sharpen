@@ -1,4 +1,4 @@
-"""Encode only the approved portions of local rink video into standalone MP4s."""
+"""Write only the approved portions of local rink video into standalone MP4s."""
 
 from __future__ import annotations
 
@@ -7,18 +7,21 @@ import math
 import shutil
 import tempfile
 import time
+from bisect import bisect_left
+from dataclasses import replace
 from pathlib import Path
 
 from reviewer.contract import Record
-from vision.media import _FFMPEG, VisionError
+from vision.media import _FFMPEG, Source, VisionError
 
 from .contract import JobError, require
 from .media import _LOCAL, CLIP_BYTES, _local
 from .replay_plan import US, Part, plan
 
-# The container can also hold 8 GiB of inputs, 2 GiB of candidate media and
-# a 256 MiB upgrade cache. Leave space for maps, muxing and the filesystem.
-ARCHIVE_BYTES = 4 * 1024**3
+# Of the 20 GB (18.6 GiB) disk of a standard-4: up to 8 GiB of inputs, 2 GiB of candidate
+# media and a 256 MiB upgrade cache. 6 GiB leaves 2.3 for the image, maps and muxing, and
+# holds two hours of film copied at 7 Mbps. The space really free bounds it too.
+ARCHIVE_BYTES = 6 * 1024**3
 _BATCH = 24
 _FORMAT = (
     "movflags=+faststart:video_track_timescale=1000000:movie_timescale=1000000:"
@@ -33,6 +36,7 @@ def _batches(parts: list[Part]) -> list[list[Part]]:
             not i
             or len(groups[-1]) >= _BATCH
             or parts[i - 1].clock is not part.clock
+            or parts[i - 1].copied != part.copied
             or parts[i - 1].stop != part.first
             or parts[i - 1].end != part.start
         ):
@@ -65,41 +69,16 @@ def _encode(folder: Path, index: int, parts: list[Part], rate: int, timeout: int
             "-force_key_frames",
             "expr:" + "+".join(f"eq(n,{n})" for n in cuts),
         ]
-    # No B-frame reordering. Packet N is exactly displayed frame N. Set each
-    # file's last exposure explicitly, even at a fractional authorization edge.
-    duration = "DURATION"
-    for p in parts:
-        tail = p.end - clock.times[p.stop - 1]
-        duration = f"if(eq(N,{p.stop - first - 1}),{tail},{duration})"
+    # No B-frame reordering. Packet N is exactly displayed frame N.
+    duration = _durations(parts, "DURATION")
     # Budget for 4K scene refreshes before they starve jersey detail. The
     # lookahead sees only this trimmed run and keeps the same bitrate ceiling.
     quality = ["-x264-params", "rc-lookahead=30:mbtree=0"] if source.panorama else []
-    _local(
+    _write(
+        folder,
+        index,
+        [*seek_args, "-i", str(source.path)],
         [
-            *_FFMPEG,
-            *source.local,
-            "-v",
-            "error",
-            *seek_args,
-            "-i",
-            str(source.path),
-            "-map",
-            "0:v:0",
-            "-an",
-            "-sn",
-            "-dn",
-            "-map_metadata",
-            "-1",
-            "-map_metadata:s:v",
-            "-1",
-            "-map_chapters",
-            "-1",
-            # Older segment muxers replace an empty compressor name with
-            # the library name. Keep only the generic codec label.
-            "-metadata:s:v",
-            "encoder=H.264",
-            "-fflags",
-            "+bitexact",
             "-vf",
             graph,
             "-frames:v",
@@ -130,6 +109,125 @@ def _encode(folder: Path, index: int, parts: list[Part], rate: int, timeout: int
             *keyframes,
             "-bsf:v",
             f"filter_units=remove_types=6,setts=duration='{duration}'",
+        ],
+        split,
+        source,
+        timeout,
+    )
+
+
+def _durations(parts: list[Part], rest: str) -> str:
+    """Each file's last exposure, set explicitly even at a fractional authorization edge."""
+    first, times = parts[0].first, parts[0].clock.times
+    for p in parts:
+        rest = f"if(eq(N,{p.stop - first - 1}),{p.end - times[p.stop - 1]},{rest})"
+    return rest
+
+
+def _copy(folder: Path, index: int, parts: list[Part], timeout: int) -> None:
+    """The film's own pictures, stamped on the same microsecond clock as encoded ones."""
+    clock = parts[0].clock
+    source = clock.source
+    first, stop = parts[0].first, parts[-1].stop
+    start_pts, end_pts = clock.pts[first], clock.pts[stop - 1] + 1
+    seek = max(0.0, float(start_pts * source.time_base) - source.container_start - 1)
+    length = float(end_pts * source.time_base) - source.container_start - seek + 2
+    cuts = [p.first - first for p in parts[1:]]
+    split = ["-segment_frames", ",".join(map(str, cuts))] if cuts else ["-segment_time", "86400"]
+    zero = clock.times[first] - round(clock.offset)
+    with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
+        # FFmpeg versions disagree on a filter that changes the clock. So the run is
+        # first written on a microsecond clock, then stamped and split on that one.
+        run = Path(tmp) / "run.mp4"
+        _local(
+            [
+                *_FFMPEG,
+                *source.local,
+                "-v",
+                "error",
+                "-copyts",
+                *(["-ss", f"{seek:.6f}"] if seek else []),
+                "-t",
+                f"{length:.6f}",
+                "-i",
+                str(source.path),
+                "-map",
+                "0:v:0",
+                "-c:v",
+                "copy",
+                "-copypriorss",
+                "1",
+                # Drop what the seek and the end of the read bring along.
+                "-bsf:v",
+                (
+                    f"noise=drop='lt(pts,{start_pts})+gte(pts,{end_pts})',"
+                    f"setts=pts=PTS-({clock.pts[0]}):dts=PTS-({clock.pts[0]})"
+                ),
+                "-avoid_negative_ts",
+                "disabled",
+                "-video_track_timescale",
+                str(US),
+                str(run),
+            ],
+            timeout,
+        )
+        _write(
+            folder,
+            index,
+            ["-copyts", "-i", str(run)],
+            [
+                "-c:v",
+                "copy",
+                "-tag:v",
+                "avc1",
+                "-copypriorss",
+                "1",
+                "-bsf:v",
+                (
+                    f"filter_units=remove_types=6,setts=pts=PTS-({zero}):dts=PTS-({zero})"
+                    f":duration='{_durations(parts, 'DURATION')}'"
+                ),
+            ],
+            split,
+            source,
+            timeout,
+        )
+
+
+def _write(
+    folder: Path,
+    index: int,
+    inputs: list[str],
+    codec: list[str],
+    split: list[str],
+    source: Source,
+    timeout: int,
+) -> None:
+    _local(
+        [
+            *_FFMPEG,
+            *source.local,
+            "-v",
+            "error",
+            *inputs,
+            "-map",
+            "0:v:0",
+            "-an",
+            "-sn",
+            "-dn",
+            "-map_metadata",
+            "-1",
+            "-map_metadata:s:v",
+            "-1",
+            "-map_chapters",
+            "-1",
+            # Older segment muxers replace an empty compressor name with
+            # the library name. Keep only the generic codec label.
+            "-metadata:s:v",
+            "encoder=H.264",
+            "-fflags",
+            "+bitexact",
+            *codec,
             "-f",
             "segment",
             "-segment_format",
@@ -145,6 +243,26 @@ def _encode(folder: Path, index: int, parts: list[Part], rate: int, timeout: int
         ],
         timeout,
     )
+
+
+def _copies(parts: list[Part], rate: int, available: int) -> list[Part]:
+    """Mark the parts that can be the film's own pictures, if they all fit."""
+    marked = []
+    total = 0
+    for p in parts:
+        clock = p.clock
+        size = sum(clock.sizes[p.first : p.stop])
+        seconds = (p.end - p.start) / US
+        lean = bisect_left(clock.leans, p.first)
+        copied = (
+            p.first in clock.joins
+            and (lean == len(clock.leans) or clock.leans[lean] >= p.stop)
+            and size + 65536 <= CLIP_BYTES
+            and size * 8 <= rate * seconds
+        )
+        marked.append(replace(p, copied=copied))
+        total += size if copied else int(rate * seconds / 8)
+    return marked if total <= available * 0.9 else parts
 
 
 def _verify(path: Path, part: Part) -> int:
@@ -180,7 +298,8 @@ def _verify(path: Path, part: Part) -> int:
         len(data["streams"]) == 1
         and stream["codec_type"] == "video"
         and stream["codec_name"] == "h264"
-        and stream["pix_fmt"] == "yuv420p"
+        # Full-range film stays full range, and says so.
+        and stream["pix_fmt"] in ("yuv420p", "yuvj420p")
         and 0 < stream["width"] <= 3840
         and 0 < stream["height"] <= 1920
         and stream["time_base"] == f"1/{US}"
@@ -212,6 +331,7 @@ def _archive(parts: list[Part], folder: Path, until: float | None) -> None:
     # One second of VBV per invocation, plus ten percent for mux overhead.
     rate = min(12_000_000, int(available * 0.9 * 8 / (seconds + len(groups))))
     require(rate >= 1_000_000, "output_limit")
+    groups = _batches(_copies(parts, rate, available))
     index = 0
     for group in groups:
         remaining = math.floor(deadline - time.monotonic())
@@ -219,7 +339,10 @@ def _archive(parts: list[Part], folder: Path, until: float | None) -> None:
         if until is None:
             length = (group[-1].end - group[0].start) / US
             remaining = min(remaining, 60 + math.ceil(2 * length))
-        _encode(folder, index, group, rate, remaining)
+        if group[0].copied:
+            _copy(folder, index, group, remaining)
+        else:
+            _encode(folder, index, group, rate, remaining)
         for p in group:
             require(time.monotonic() < deadline, "time_limit")
             available -= _verify(folder / f"{index}.mp4", p)
