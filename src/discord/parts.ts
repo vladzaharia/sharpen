@@ -596,6 +596,21 @@ export const ticket = (
   );
 };
 
+/** The same message as a card of its own, set off from what stands around it by its edge. */
+export const card = (message: Message, edge: number): Message => ({
+  ...message,
+  components: [
+    {
+      type: 17,
+      accent_color: edge,
+      components: message.components as Extract<
+        NonNullable<Message["components"]>[number],
+        { type: 17 }
+      >["components"],
+    },
+  ],
+});
+
 /** Words with a small picture beside them. */
 const beside = (content: string, { url, description }: Thumb): Part => ({
   type: 9,

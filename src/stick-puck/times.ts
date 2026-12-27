@@ -1,11 +1,10 @@
 // An arena's week as a player reads it: its times, who from the club goes, and the words both share.
 
 import { sweaterName } from "../../packages/ui/src/sweater-name";
-import { GROUP_NAMES, iceRestriction, KIND_NAMES } from "../copy";
+import { GROUP_NAMES, iceRestriction, KIND_NAMES, WENT } from "../copy";
 import { clockParts, dayOfDate } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { list, name } from "../discord/parts";
-import { textEmoji } from "../emojis";
 import { accountNames, accountNumbers } from "../people/facts";
 import { teamClub } from "../pictures/club";
 import type { PictureClub, PictureSpec } from "../pictures/spec";
@@ -163,18 +162,14 @@ export const wentTimes = (week: ArenaWeek, times: IceTime[]) =>
     canSayWent(session.startsAt, week.pack.timeZone, week.now),
   );
 
-/** What the post says of the ice that was: who of the club went to the latest time somebody went to. */
+/** The latest time somebody of the club went to, as a quiet line: "Wed 10:15 AM. Went: Pat". */
 export function wentLine(week: ArenaWeek, times: IceTime[], skating: Skating) {
   const last = times.findLast((time) => time.started && club(time).length);
   return (
     last &&
-    `${textEmoji("answer_in")} ${few(called(club(last), skating, name))} went ${wentAt(last, week.today)}`
+    `-# ${lineOf(wentAt(last, week.today))}. ${WENT}: ${few(called(club(last), skating, name))}`
   );
 }
-
-/** The latest time that began today: until the day is over the post offers "I went" for it. */
-export const justBegun = (week: ArenaWeek, times: IceTime[]) =>
-  times.findLast((time) => time.started && time.date === week.today);
 
 export const upper = (words: string) =>
   words.charAt(0).toUpperCase() + words.slice(1);

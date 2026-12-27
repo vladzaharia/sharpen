@@ -54,6 +54,7 @@ import {
   dayLabel,
   goingButtonId,
   namesSheet,
+  pastButtonId,
   siteOf,
   timeId,
 } from "./render";
@@ -85,7 +86,7 @@ import type { SessionKind } from "./types";
 /** Discord's most options in one select. */
 const MOST = 25;
 const PICKER =
-  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie|dropin-past|going-went|dropin-went|dropin-wentgoal):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?(?::t([0-9a-z]{1,12}))?$/;
+  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie|dropin-past|going-past|going-went|dropin-went|dropin-wentgoal):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?(?::t([0-9a-z]{1,12}))?$/;
 const ONE =
   /^sp:(go|goal|off|went|wasgoal):(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+):([0-9a-f]+)$/;
 
@@ -108,16 +109,9 @@ const another = (week: ArenaWeek, label?: string) =>
   press("another", goingButtonId(week.monday, week.rink.id, week.kind), {
     label,
   });
-/** The times that were. A drop-in keeps them in a list of their own: four at once are too many. */
-const pastId = ({ monday, rink, kind }: ArenaWeek) =>
-  kind === "drop-in"
-    ? `sp:${PREFIX[kind]}-past:${monday}:${rink.id}`
-    : goingButtonId(monday, rink.id, kind);
 /** After "I went" the way on leads to the other times that were. */
 const anotherPast = (week: ArenaWeek) =>
-  week.kind === "drop-in" || !timesOf(week).some(({ started }) => !started)
-    ? press("another", pastId(week), { label: TIMES_I_WENT_TO })
-    : another(week);
+  press("another", pastButtonId(week), { label: TIMES_I_WENT_TO });
 const site = (week: ArenaWeek) => press("site", siteOf(week));
 /** The rink's guide, where there is one. */
 function guide(week: ArenaWeek, times: IceTime[]): Button[] {
@@ -419,7 +413,7 @@ const gearOf = (times: IceTime[]) => {
   return asked.size === 1 && gear ? gear.replaceAll(" · ", ". ") : undefined;
 };
 
-/** The private list of times: the day first when there are more than one select holds. A drop-in's times that were are a view of their own. */
+/** The private list of times: the day first when there are more than one select holds. The times that were are a view of their own. */
 function picker(
   side: Side,
   week: ArenaWeek,
@@ -500,17 +494,16 @@ function picker(
     "past" in last && last.past.length
       ? [press("lastweek", goingButtonId(before, rink.id, kind))]
       : [];
-  // Times that were stand under those ahead, or for a drop-in behind a button.
-  const split = kind === "drop-in" && begun.length > 0;
-  const below = split ? [] : went;
+  // The times that were are a list of their own, behind a button.
+  const split = begun.length > 0;
   const more = split
-    ? [press("another", pastId(week), { label: TIMES_I_WENT_TO })]
+    ? [press("another", pastButtonId(week), { label: TIMES_I_WENT_TO })]
     : earlier;
   if (back && split && times.length)
     return own(
       side,
       ticket({
-        say: "Which Drop-in did you go to?",
+        say: `Which ${kindName(kind)} did you go to?`,
         note: seen(side, week),
         above: [
           ...went,
@@ -561,7 +554,6 @@ function picker(
               };
             }),
           ),
-          ...below,
           {
             type: 1,
             components: [...more, site(week), ...guide(week, times)],
@@ -660,7 +652,6 @@ function picker(
           : []),
         ...skate,
         ...(goal.length ? [text(`**${GOING} in goal**`), ...goal] : []),
-        ...(chosen ? [] : below),
         {
           type: 1,
           components: [
@@ -933,7 +924,7 @@ export function routeGoing(core: Core, i: Interaction, user: string): object {
           listed?.[5],
         ),
       );
-    if (action === "dropin-past")
+    if (action.endsWith("-past"))
       return answer(picker(side, week, options, undefined, true));
     return answer(
       save

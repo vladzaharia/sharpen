@@ -311,6 +311,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sp:dropin-goalie": () => undefined,
   "sp:going-went": () => undefined,
   "sp:dropin-past": () => undefined,
+  "sp:going-past": () => undefined,
   "sp:dropin-went": () => undefined,
   "sp:dropin-wentgoal": () => undefined,
   "sharpen:reserve": "reserved",
