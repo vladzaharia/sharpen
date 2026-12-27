@@ -1908,8 +1908,9 @@ html:has(.site) body {
 .site main:focus {
   outline: none;
 }
+/* The letter size of the root itself: Safari keeps an old one in its rem when the size changes. */
 html:has(.site) {
-  scroll-padding-top: calc(2.5rem + 16px + var(--safe-top) + 12px);
+  scroll-padding-top: calc(2.5em + 16px + var(--safe-top) + 12px);
 }
 .jump {
   position: fixed;
@@ -2165,7 +2166,7 @@ html:has(.site) {
     --bar: calc(2.5rem + 24px);
   }
   html:has(.site) {
-    scroll-padding-top: calc(2.5rem + 24px + var(--safe-top) + 12px);
+    scroll-padding-top: calc(2.5em + 24px + var(--safe-top) + 12px);
   }
   .h-logo {
     --name: 1.375rem;
