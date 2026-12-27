@@ -49,6 +49,7 @@ import {
   OnTheIce,
   same,
   team,
+  useMyNumber,
   useOnIce,
   WhoKey,
   wordFor,
@@ -423,24 +424,28 @@ export function Room({
   const { ask, names: ours } = useNames(desk.id, pictures.offered);
   const nameOf = (one: Pick<Chosen, "side" | "number">) =>
     rowOf(ours, one)?.[2];
+  const people = pictures.offered;
+  const ice = useOnIce(pictures.layers, now, who, choose);
+  const { layers } = pictures;
+  const myNumber = useMyNumber(
+    layers,
+    now,
+    ice.list,
+    desk.skater?.number ?? desk.report?.number ?? null,
+  );
   const trails = pictures.trails && {
     ...pictures.trails,
     ...(who && !who.mine
       ? { number: who.number, name: nameOf(who) ?? wordFor(who) }
-      : { number: desk.skater?.number ?? desk.report?.number }),
+      : { number: myNumber }),
   };
-  const people = pictures.offered;
-  const ice = useOnIce(pictures.layers, now, who, choose);
-  const { layers } = pictures;
   const mine = useMemo(
     () => shiftFilm(layers?.myShifts() ?? [], index.seconds),
     [layers, index.seconds],
   );
   const { reel } = desk;
   const played = !!mine.length;
-  const me = played
-    ? { number: desk.skater?.number ?? desk.report?.number ?? null }
-    : undefined;
+  const me = played ? { number: myNumber } : undefined;
   // A teammate who is followed: the key is about their shifts, not mine.
   const mates = useMates(ask, desk.id);
   const theirSide =

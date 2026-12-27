@@ -9,6 +9,7 @@ import {
   type Place,
   type Six,
   seat,
+  wornByMe,
 } from "./on-ice";
 import type { Layers } from "./trails";
 import type { OnIce } from "./world/layers";
@@ -39,6 +40,24 @@ export function useOnIce(
     list: last ?? [],
     out: !!chosen && !!last && !isOn(chosen, last),
   };
+}
+
+/** My number as the film shows it. The row and "You" say the same one, whatever my
+ * profile says; `known` only stands in while the record says none. */
+export function useMyNumber(
+  layers: Layers | undefined,
+  now: number,
+  list: readonly OnIce[],
+  known: number | null,
+) {
+  const begun =
+    layers?.myShifts().filter(({ from }) => from <= now).length ?? 0;
+  const read = useMemo(
+    () => (layers ? wornByMe(layers, begun) : null),
+    [layers, begun],
+  );
+  const here = list.find((one) => one.mine && one.number !== null);
+  return here?.number ?? read ?? known;
 }
 
 const worn = ({ number }: Pick<Place, "number">) =>
