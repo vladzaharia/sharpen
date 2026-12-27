@@ -20,7 +20,7 @@ import type {
 import type { Camera as Lens } from "../lens";
 import type { Laid, Shape, Shown } from "../trails";
 import { filmView, ofRink, onIce, project } from "./camera";
-import { crease, Spots } from "./markings";
+import { Circle, crease } from "./markings";
 import { fingers, step } from "./move";
 import { PuckMark, puckAt, stillness } from "./puck";
 import { netOf, reached } from "./reached";
@@ -57,64 +57,68 @@ const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
 /** Width of the shirt in the units it is drawn in. */
 const units = 50;
 
-const Rink = memo(function Rink({
-  length,
-  width,
-}: {
-  length: number;
-  width: number;
-}) {
+/** The game's own rink, up the drawing instead of up the record: its boards,
+ * lines, dots and nets where the record has them. */
+const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
+  const { length, width, goals, blue } = rink;
+  const middle = length / 2;
   return (
-    <g transform={`scale(${length / 200} ${width / 85})`} aria-hidden>
+    <g aria-hidden>
       <rect
-        width="200"
-        height="85"
+        width={length}
+        height={width}
         rx="28"
         fill={ICE.sheet}
         stroke="#e0a800"
         strokeWidth="1.25"
         vectorEffect="non-scaling-stroke"
       />
-      {[0, 1].map((end) => (
-        <g
-          key={end}
-          transform={end ? "matrix(-1 0 0 1 200 0)" : undefined}
-          fill="none"
-          stroke={ICE.red}
-          strokeWidth=".35"
-        >
-          <path fill={ICE.crease} d={crease} />
-          {/* The net behind the goal line: netting, then its red frame. */}
-          <g data-net>
-            <path
-              fill="#ffffff"
-              stroke="none"
-              d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11Z"
-            />
-            <path
-              stroke="#8d9aa3"
-              strokeWidth=".18"
-              d="M7.5 41H11M7.3 42.5H11M7.5 44H11M8.5 39.8V45.2M9.8 39.5V45.5"
-            />
-            <path
-              strokeWidth=".5"
-              d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11"
-            />
-            <path strokeWidth=".7" d="M11 39.5V45.5" />
+      <g fill="none" stroke={ICE.red} strokeWidth=".35">
+        {goals.map(([x, y], end) => (
+          <g
+            key={x}
+            transform={`translate(${x} ${width - y}) scale(${end ? -1 : 1} 1) translate(-11 -42.5)`}
+          >
+            <path fill={ICE.crease} d={crease} />
+            {/* The net behind the goal line: netting, then its red frame. */}
+            <g data-net>
+              <path
+                fill="#ffffff"
+                stroke="none"
+                d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11Z"
+              />
+              <path
+                stroke="#8d9aa3"
+                strokeWidth=".18"
+                d="M7.5 41H11M7.3 42.5H11M7.5 44H11M8.5 39.8V45.2M9.8 39.5V45.5"
+              />
+              <path
+                strokeWidth=".5"
+                d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11"
+              />
+              <path strokeWidth=".7" d="M11 39.5V45.5" />
+            </g>
           </g>
-          <Spots dot={ICE.red} />
-        </g>
-      ))}
-      <circle
-        cx="100"
-        cy="42.5"
-        r="15"
-        fill="none"
-        stroke={ICE.blue}
-        strokeWidth=".35"
+        ))}
+        {rink.dots.map(([x, up]) => {
+          const y = width - up;
+          const key = `${x} ${y}`;
+          if (x <= blue[0] || x >= blue[1])
+            return <Circle key={key} x={x} y={y} dot={ICE.red} />;
+          if (Math.abs(x - middle) >= 1)
+            return <circle key={key} cx={x} cy={y} r="1" fill={ICE.red} />;
+          return (
+            <g key={key} stroke={ICE.blue}>
+              <circle cx={x} cy={y} r="15" />
+              <circle cx={x} cy={y} r="1" fill={ICE.blue} stroke="none" />
+            </g>
+          );
+        })}
+      </g>
+      <RinkLines
+        px={0.22}
+        sheet={{ length, width, goals: [goals[0][0], goals[1][0]], blue }}
       />
-      <circle cx="100" cy="42.5" r="1" fill={ICE.blue} />
-      <RinkLines px={0.22} />
     </g>
   );
 });
@@ -1082,7 +1086,7 @@ export function Above(props: AboveProps) {
           </pattern>
         </defs>
         <g transform={`translate(${ox} ${oy}) scale(${ppf})`}>
-          <Rink length={length} width={width} />
+          <Rink rink={head.rink} />
           {lines.map((shape, i) => (
             <path
               // biome-ignore lint/suspicious/noArrayIndexKey: the pieces are laid out anew each moment
