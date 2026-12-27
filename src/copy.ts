@@ -1700,7 +1700,6 @@ export const RULES_EDIT = "Edit";
 export const RULES_SAVE = "Save";
 export const RULES_CLEAR = "Clear";
 export const RULES_NONE = "No rules yet.";
-export const RULES_OFFLINE = "No signal.";
 export const RULES_FAILED = "Couldn’t do that. Try again.";
 export const RULES_FIELD_TITLE = "Title";
 export const RULES_FIELD_TEXT = "Text";

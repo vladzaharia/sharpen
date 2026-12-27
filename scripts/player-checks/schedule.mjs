@@ -168,9 +168,7 @@ async function only(dialog, ...names) {
 }
 async function apply(page) {
   const dialog = filterPane(page);
-  await dialog
-    .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
-    .click();
+  await dialog.getByRole("button", { name: /^Show \d+$/ }).click();
   await dialog.waitFor({ state: "hidden" });
 }
 /** My plans and All events stand under the head at every width. */
@@ -214,7 +212,19 @@ async function agenda(browser, origin, output, width) {
   );
   assert.equal(query(page).get("mode"), "mine");
   assert.equal(query(page).get("day"), "2026-12-10");
-  await button(page, "December, go to date").waitFor();
+  // The month stands beside the days of a desktop; elsewhere their name opens it.
+  if (width >= 1280)
+    await page.getByRole("heading", { name: "Dec 10 to Dec 16" }).waitFor();
+  else {
+    // The month opens over the days, and a press on one goes there and closes it.
+    await button(page, "December, go to date").click();
+    const jump = page.getByRole("dialog", { name: "Go to date" });
+    await jump.locator('[data-day="2026-12-18"]').click();
+    await jump.waitFor({ state: "detached" });
+    await expectDay(page, "2026-12-18");
+    await button(page, "Today").click();
+    await expectDay(page, "2026-12-10");
+  }
   assert.equal(await button(page, "Today").count(), 0);
   if (width >= 1100) {
     // The small month stands beside the days.
@@ -341,7 +351,7 @@ async function agenda(browser, origin, output, width) {
   ]);
   await only(dialog, "Games");
   await shot(page, output, "types");
-  await dialog.getByLabel("Blue Team").check();
+  await button(dialog, "Blue Team").click();
   await apply(page);
   await button(page, "Filter, All events, Games, Blue Team").waitFor();
   assert.equal(query(page).get("teams"), "t1");
@@ -361,7 +371,11 @@ async function agenda(browser, origin, output, width) {
   }
   dialog = await filters(page);
   await only(dialog, "Practices");
-  await button(dialog, "Nothing to show").click();
+  assert.ok(await button(dialog, "Show 0").isDisabled(), "nothing to go to");
+  // A saved link can still ask for what no longer stands.
+  const none = new URL(page.url());
+  none.searchParams.set("include", "practice");
+  await page.goto(none.href);
   await days(page).getByText("No match").waitFor();
   await button(days(page), "Clear filters").click();
   await line(page, /Team dinner/).waitFor();
@@ -1203,16 +1217,12 @@ async function keyboard(browser, origin, output) {
     await swipe(50, 230);
     await expectDay(page, "2027-01-19");
   }
-  await page
-    .getByRole("button", { name: /, go to date$/ })
-    .first()
-    .click();
-  // A sheet on a phone, a side beside the calendar on a desktop.
-  const jump = page
-    .getByRole("dialog", { name: "Go to date" })
-    .or(page.getByRole("region", { name: "Go to date" }));
-  await jump.getByLabel("Date", { exact: true }).fill("2027-03-14");
-  await button(jump, "Go to date").click();
+  // The month is the way to any day: its arrows, then a press on the day.
+  await button(page, "Next month").click();
+  await expectDay(page, "2027-02-19");
+  await button(page, "Next month").click();
+  await expectDay(page, "2027-03-19");
+  await page.locator('main [data-day="2027-03-14"]').click();
   await expectDay(page, "2027-03-14");
   assert.ok(
     state.reads.some(

@@ -19,6 +19,7 @@ import {
   LAST,
   moveEnd,
 } from "./ice-board";
+import { weekLanes } from "./week-lanes";
 
 /** Something on a day of the board, in hours after its midnight. */
 export type Mark = {
@@ -114,6 +115,11 @@ export function WeekBoard({
   const full = useBoardKeys(".calendar-week-board__day");
   const fold = useBoardKeys(".calendar-week-board__fold > button");
   let order = 0;
+  // Find ice lays what fits over a person's own hours; plans stand beside each other.
+  const rows = days.map((row) => ({
+    ...row,
+    lanes: hours ? undefined : weekLanes(row.marks),
+  }));
   return (
     <section
       className="calendar-week-board"
@@ -153,7 +159,7 @@ export function WeekBoard({
             );
           })}
         </div>
-        {days.map(({ day, weekday, date, today, marks }) => (
+        {rows.map(({ day, weekday, date, today, marks, lanes }) => (
           <div
             key={day}
             className="calendar-week-board__day"
@@ -171,8 +177,9 @@ export function WeekBoard({
               <small>{weekday}</small> {date}
             </button>
             <div className="calendar-week-board__track">
-              {marks.map((mark) => {
+              {marks.map((mark, at) => {
                 const { plate } = mark;
+                const { lane = 0, of = 1 } = lanes?.[at] ?? {};
                 if (!plate)
                   return (
                     <span
@@ -206,6 +213,7 @@ export function WeekBoard({
                       {
                         ...style,
                         ...span(mark.from, mark.to),
+                        ...(of > 1 && { "--lane": lane, "--lanes": of }),
                         "--at": Math.min(order++, LAST_IN),
                       } as CSSProperties
                     }
