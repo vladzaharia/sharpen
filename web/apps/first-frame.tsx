@@ -31,7 +31,10 @@ export function FirstFrame({
         </div>
         <div className="shell-bar" aria-hidden="true">
           {/* Each app's own places; `frame.css` shows the ones of this app. */}
-          <span className="shell-bar__place" data-for="player gameday sharpening">
+          <span
+            className="shell-bar__place"
+            data-for="player gameday sharpening"
+          >
             <span className="shell-bar__sign">
               <CheckCheck />
             </span>
