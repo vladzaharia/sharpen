@@ -11,6 +11,15 @@
   }
   .hone-drill-page__fact {
     font: 750 var(--t-lead) / 1.1 var(--heading);
+    text-align: end;
+    text-wrap: balance;
+  }
+  /* On a phone the drill's name has the room, the fact takes two lines. */
+  @media (width < 700px) {
+    .hone-drill-page__fact {
+      display: block;
+      max-inline-size: 8.5em;
+    }
   }
 
   /* One drill, wherever it is drawn: its page, the pane, a session. */
@@ -44,10 +53,17 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .hone-drill-page__act {
+  /* No box of its own in one column, so the button may wait on the bar at
+     any size of text. */
+  .hone-drill-page__film {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+  }
+  .hone-drill-page__act {
+    display: contents;
+  }
+  .hone-drill-page__act > * + * {
+    margin-block-start: 10px;
   }
   .hone-drill-page__point {
     display: grid;
@@ -167,6 +183,9 @@
       gap: 12px 20px;
       align-items: center;
     }
+    .hone-drill-page__act > * + * {
+      margin-block-start: 0;
+    }
     .hone-drill-page__way {
       align-self: end;
     }
@@ -271,10 +290,14 @@
     }
     .hone-drill-page__film > .hone-drill-page__act {
       display: flex;
+      flex-direction: column;
       grid-column: 2;
       grid-row: 1 / span 2;
       gap: 8px;
       align-items: stretch;
+    }
+    .hone-drill-page__act > * + * {
+      margin-block-start: 0;
     }
     .hone-drill-page__film .hone-drill-page__point {
       margin-block-start: 1.5rem;

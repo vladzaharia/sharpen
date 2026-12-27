@@ -197,7 +197,7 @@
     background: var(--paint);
     color: var(--paint-ink);
   }
-  .hone-runner-done__foot {
+  .hone-library__foot.hone-runner-done__foot {
     position: static;
   }
 
