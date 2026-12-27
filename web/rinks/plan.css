@@ -234,6 +234,7 @@
   .rinks-plan__pin:is(
     [data-kind="token"],
     [data-kind="service"],
+    [data-kind="rooms"],
     [data-kind="door"],
     [data-kind="hall"],
     [data-kind="callout"],
@@ -265,6 +266,18 @@
   }
   .rinks-plan__pin[data-kind="room"][data-crowded] {
     color: transparent;
+  }
+  .rinks-plan__map[data-narrow] .rinks-plan__pin[data-kind="room"] {
+    font-stretch: 66%;
+  }
+  /* The one sign for every room stands instead of their numbers. A room that is
+     chosen has its own. */
+  .rinks-plan__map[data-together]
+    .rinks-plan__pin[data-kind="room"]:not([data-lit], [data-picked]),
+  .rinks-plan__map:not([data-together]) .rinks-plan__pin[data-kind="rooms"],
+  .rinks-plan__map:has([data-kind="room"]:is([data-lit], [data-picked]))
+    .rinks-plan__pin[data-kind="rooms"] {
+    visibility: hidden;
   }
   .rinks-plan__pin[data-kind="rink"] {
     container-type: inline-size;
@@ -304,11 +317,29 @@
     white-space: nowrap;
     font-size: max(calc(19 * var(--u)), min(0.75rem, 14px));
   }
+  /* On narrow ice a number stands alone, and a name too small to be read is
+     left out: the page is headed with it. */
+  @container (max-width: 52px) {
+    .rinks-plan__pin[data-kind="rink"] b[data-digit] {
+      font-size: 1.0625rem;
+    }
+    .rinks-plan__pin[data-kind="rink"] b[data-digit] + small {
+      display: none;
+    }
+    .rinks-plan__pin[data-kind="rink"] b:not([data-digit]) {
+      opacity: 0;
+    }
+  }
   /* A turned phone draws the building so small that the signs beside the rooms
      would stand on their numbers; the line about check-in still names the screens. */
   @media (orientation: landscape) and (max-height: 30em) {
     .rinks-plan__pin:is([data-pin="roomArea"], [data-kind="hall"]) {
       display: none;
+    }
+    /* Numbered ice that stands: the sign for the rooms stands below the numbers. */
+    .rinks-plan__map:has([data-kind="rink"] b[data-digit])
+      > .rinks-plan__pin[data-kind="rooms"] {
+      translate: -50% calc(-50% + 30px);
     }
   }
   .rinks-plan__pin[data-kind="callout"] {
@@ -322,7 +353,7 @@
     z-index: 3;
   }
   /* The one sign for every room is what a thumb is after. */
-  .rinks-plan__pin[data-on] {
+  .rinks-plan__pin[data-kind="rooms"] {
     z-index: 4;
   }
   /* A ring, not a shadow, and apart from the focus outline, which it keeps. */
@@ -410,7 +441,7 @@
       [data-kind="service"],
       [data-kind="hall"],
       [data-kind="callout"]
-    ):not([data-picked], [data-lit], [data-near], [data-on]) {
+    ):not([data-picked], [data-lit], [data-near]) {
     visibility: hidden;
   }
 
@@ -452,11 +483,11 @@
     content: none;
   }
 
-  .rinks-plan__pin[data-quiet][data-quiet][data-quiet] {
+  .rinks-plan__pin[data-short][data-short][data-short] {
     min-height: max(calc(46 * var(--u)), 28px);
     padding: 4px;
   }
-  .rinks-plan__pin[data-quiet] > span {
+  .rinks-plan__pin[data-short] > span {
     display: none;
   }
 
