@@ -8,7 +8,6 @@ import {
   type Fact,
   Facts,
   Foot,
-  Notice,
   WasNow,
 } from "../../../../packages/ui/src";
 import { roomName } from "../../../../src/core/rink-words";
@@ -23,6 +22,7 @@ import { AlertReply, useAlerted } from "../../device/reply";
 import { useDropOut } from "../drop-out";
 import { GameAnswer } from "../game-answer";
 import { Late, LateSign, lateSign, useReturnFocus } from "../late";
+import { NoGoalie } from "../next/no-goalie";
 import { Away, DirectionsAction, gameFacts } from "../next/parts";
 import { isPractice, leaveWords, there } from "../next/words";
 import {
@@ -39,7 +39,7 @@ import { SubSeatAnswer } from "../sub-answer";
 import { useNews } from "./news";
 import { roomOf } from "./room";
 import { useView } from "./view";
-import { benchWords, goalieWords } from "./who-words";
+import { benchWords } from "./who-words";
 
 /** The rink, the room and what to bring. What opens something is underlined. Of a night
  * that is off only the rink is left. */
@@ -148,7 +148,7 @@ export function TonightBody() {
   return (
     <div className="stride-game-before__tonight">
       {view.wrong}
-      {gap && <Notice tone="error">{goalieWords(gap.maybeName)}</Notice>}
+      {gap && <NoGoalie maybe={gap.maybeName} />}
       {row.reconfirm && !started && (
         <Climb>
           The time moved{" "}

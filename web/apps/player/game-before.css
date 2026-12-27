@@ -105,8 +105,7 @@
     min-width: 0;
   }
   /* A fact to press is as tall as a finger, so the lines need no gap. */
-  .stride-game-before__tonight
-    .facts-row:has(button.stride-game-before__fact) {
+  .stride-game-before__tonight .facts-row:has(button.stride-game-before__fact) {
     row-gap: 0;
   }
   /* An ask counts both sides, which is the longest of its facts. */
@@ -362,6 +361,14 @@
       grid-row: 1 / span 6;
       grid-column: 2;
     }
+    .stride-game-before__tonight > .stride-no-goalie {
+      grid-column: 1 / -1;
+      margin-block-end: 8px;
+    }
+    .stride-game-before__tonight:has(> .stride-no-goalie)
+      > .stride-game-before__foot {
+      grid-row: 2 / span 6;
+    }
     .stride-game-before__tonight-in .facts-row {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -390,8 +397,14 @@
     .stride-game-before__tonight > :is(.notice, .ui-climb) {
       margin-block: 6px 12px;
     }
-    .stride-game-before__tonight > :not(.stride-game-before__foot, .notice) {
+    .stride-game-before__tonight
+      > :not(.stride-game-before__foot, .notice, .stride-no-goalie) {
       grid-column: 1;
+    }
+    /* The band crosses both halves, and the answer begins under it. */
+    .stride-game-before__tonight > .stride-no-goalie {
+      grid-column: 1 / -1;
+      margin-block: -10px 14px;
     }
     .stride-game-before__tonight-in .facts-row {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -400,6 +413,10 @@
       grid-row: 1 / span 6;
       grid-column: 2;
       margin-top: calc(var(--rise, 0px) * -0.42);
+    }
+    .stride-game-before__tonight:has(> .stride-no-goalie)
+      > .stride-game-before__foot {
+      grid-row: 2 / span 6;
     }
     .stride-game-before__lines[data-ice] {
       grid-template-columns: 1.2fr 1fr;
