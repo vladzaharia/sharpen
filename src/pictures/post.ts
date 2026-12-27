@@ -6,7 +6,13 @@ import {
 } from "../channel-permissions";
 import type { Core } from "../core/module";
 import { DiscordError, type DiscordFile } from "../discord";
-import { described, MOVING_FILE, PICTURE_FILE, type PictureSpec } from "./spec";
+import {
+  described,
+  MOVING_FILE,
+  PICTURE_FILE,
+  type PictureSpec,
+  pictureFile,
+} from "./spec";
 import { hasPicture, type Painter, picture, REFUSED } from "./store";
 
 const REFUSED_MS = 86_400_000;
@@ -50,6 +56,42 @@ export async function postPicture(
     (await drawnFile(core, spec, painter, false))
   );
 }
+
+/** Discord takes this many files with a message. */
+const FILES = 10;
+/**
+ * Every picture of a post, each under its own file name. One that cannot be made
+ * is left out; "later" when the pass has no drawings left: those made are kept.
+ */
+export async function postPictures(
+  core: Core,
+  channel: string,
+  specs: readonly PictureSpec[],
+  budget: { left: number },
+  painter: Painter,
+  first = false,
+): Promise<Drawn[] | "later"> {
+  const drawn: Drawn[] = [];
+  for (const [at, spec] of specs.slice(0, FILES).entries()) {
+    const made = await postPicture(core, channel, spec, budget, painter, first);
+    if (made === "later") return made;
+    if (made)
+      drawn.push(
+        at ? { ...made, file: { ...made.file, name: pictureFile(at) } } : made,
+      );
+  }
+  return drawn;
+}
+
+/** What the pictures of a message show, as `posts.picture_key` keeps it; null without one. */
+export const picturesKey = (drawn: readonly Drawn[]) =>
+  drawn
+    .map(({ key, file }) =>
+      [PICTURE_FILE, MOVING_FILE].includes(file.name)
+        ? key
+        : `${file.name}=${key}`,
+    )
+    .join(" ") || null;
 
 async function drawnFile(
   core: Core,
