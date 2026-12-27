@@ -268,19 +268,19 @@ export function camera(lens: Lens, requested: Pose): Camera | null {
   // A picture with its own span can be too low or too narrow for a view that
   // every 2:1 film holds.
   const spanned = lens.length > 3;
-  const yaw = clamp(requested[0], -90, 90),
-    pitch = clamp(requested[1], -10, 75);
+  let yaw = clamp(requested[0], -90, 90);
+  const pitch = clamp(requested[1], -10, 75);
   let fov = clamp(requested[2], 23, 94);
   let a = Math.tan((fov * rad) / 2),
     b = a / aspect;
-  function at(y: number, p: number) {
+  function at(y: number, p: number, area = picture) {
     const [right, down, forward] = axes(y, p);
     const basis: Basis = [
       inBasis(right, source),
       inBasis(down, source),
       inBasis(forward, source),
     ];
-    return fits(basis, a, b, picture) ? { y, p, basis } : null;
+    return fits(basis, a, b, area) ? { y, p, basis } : null;
   }
   type View = NonNullable<ReturnType<typeof at>>;
   // As far from a view that fits toward one that may not as still fits.
@@ -323,7 +323,22 @@ export function camera(lens: Lens, requested: Pose): Camera | null {
   const middle = (y: number) =>
     Math.atan(Math.tan(lens[1] * rad) * Math.cos((y - lens[0]) * rad)) / rad;
   // On a picture with its own span the zoom gives way before the turn does.
-  if (spanned && !at(yaw, middle(yaw))) narrow(23, yaw, middle(yaw));
+  if (spanned && !at(yaw, middle(yaw))) {
+    // The sides stop the turn, as on 2:1; only the height narrows the zoom.
+    const tall = { ...picture, vertical: Math.sin(Math.PI / 4) };
+    if (!at(yaw, middle(yaw), tall) && at(lens[0], lens[1], tall)) {
+      let low = 0,
+        high = 1;
+      for (let i = 0; i < 16; i++) {
+        const t = (low + high) / 2,
+          y = lens[0] + t * (yaw - lens[0]);
+        if (at(y, middle(y), tall)) low = t;
+        else high = t;
+      }
+      yaw = lens[0] + low * (yaw - lens[0]);
+    }
+    if (!at(yaw, middle(yaw))) narrow(23, yaw, middle(yaw));
+  }
   let axis = at(lens[0], lens[1]);
   if (!axis && spanned) {
     narrow(0, lens[0], lens[1]);

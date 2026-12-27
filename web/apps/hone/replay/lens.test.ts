@@ -381,6 +381,18 @@ it("narrows the zoom, not the turn, when zooming out on a 4:1 film", () => {
   expect(fov).toBeLessThan(72);
 });
 
+it.each([
+  ["4:1", [-1.099375, 19.887729, 0.726473, 180, 45] satisfies Lens],
+  ["2:1", lens],
+])("turns to a side of a %s film and back at the same zoom", (_, film) => {
+  let pose: Pose = [30, 15, 46];
+  for (const step of [8, -8])
+    for (let i = 0; i < 10; i++) {
+      pose = shot([pose[0] + step, pose[1], pose[2]], film).pose;
+      expect(pose[2]).toBe(46);
+    }
+});
+
 it("narrows a view too wide for a low picture", () => {
   const [, , fov] = shot([0, 0, 94], [0, 0, 0, 180, 45]).pose;
   expect(fov).toBeGreaterThan(65);

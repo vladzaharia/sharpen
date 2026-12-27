@@ -1012,9 +1012,7 @@ export function mountSurface(
         // The measurement chain already passed. Limit the camera motion
         // for a late picture independently of the observation clock.
         const nextFollow =
-          track &&
-          !plain &&
-          replayFrameAllowed(video, seconds, settings.lens, tick)
+          track && replayFrameAllowed(video, seconds, settings.lens, tick)
             ? followCamera(
                 active.view,
                 track,
