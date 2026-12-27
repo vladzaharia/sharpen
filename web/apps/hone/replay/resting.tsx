@@ -22,6 +22,11 @@ const off = {
 export function RestingKeys() {
   return (
     <div className="hone-keys__console" inert aria-hidden>
+      <div className="hone-room__pictures">
+        <button type="button" className="hone-room__pictures-full">
+          <Maximize aria-hidden />
+        </button>
+      </div>
       <div className="hone-keys__tape" />
       <div className="hone-game-line__gamebar">
         <button type="button">
@@ -46,9 +51,6 @@ export function RestingKeys() {
         <span className="hone-keys__room" />
         <button type="button">
           <SlidersHorizontal aria-hidden />
-        </button>
-        <button type="button">
-          <Maximize aria-hidden />
         </button>
       </div>
     </div>

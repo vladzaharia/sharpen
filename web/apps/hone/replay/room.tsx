@@ -44,11 +44,12 @@ import glassStyles from "./glass.css?url";
 import { IceMap, Missed } from "./ice-map";
 import { JerseyFrames } from "./jersey-frames";
 import jerseyStyles from "./jersey-frames.css?url";
-import { angleName, Keys, MiniBar, type Opened } from "./keys";
+import { Keys, MiniBar, type Opened } from "./keys";
 import keysStyles from "./keys.css?url";
 import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
 import { Overview } from "./overview";
+import { angleName, PictureRow } from "./picture-row";
 import { frozenAt, Question } from "./question";
 import questionStyles from "./question.css?url";
 import { RestingKeys, RestingWays } from "./resting";
@@ -455,12 +456,6 @@ export function Room({
     }
     setWay(next);
   }
-  const playerView = charts
-    ? {
-        on: way === "line" || way === "heat",
-        toggle: () => go(way === "line" || way === "heat" ? "film" : "line"),
-      }
-    : undefined;
   const view: View =
     way === "question" && stop
       ? asked.taught || (desk.moment && asked.said !== undefined)
@@ -880,7 +875,14 @@ export function Room({
           aria-label="Playback"
           inert={drawn}
         >
-          {pictures.switch}
+          <PictureRow
+            desk={desk}
+            open={open}
+            set={set}
+            covered={pictures.covered}
+          >
+            {pictures.switch}
+          </PictureRow>
           <FilmStrip
             range={range}
             now={now}
@@ -927,14 +929,7 @@ export function Room({
           {open === "trails" && trails && (
             <TrailsPanel trails={trails} close={() => set(undefined)} />
           )}
-          <Keys
-            desk={desk}
-            open={open}
-            set={set}
-            trails={trails}
-            playerView={playerView}
-            covered={pictures.covered}
-          />
+          <Keys desk={desk} open={open} set={set} trails={trails} />
           {unmarked && <Missed what="Highlights" retry={unmarked} />}
         </div>
         {view === "answer" && (
@@ -955,7 +950,7 @@ export function Room({
         )}
       </div>
       <div className="hone-room__block-body">
-        {open === "settings" && <Knobs desk={desk} playerView={playerView} />}
+        {open === "settings" && <Knobs desk={desk} />}
         {/* Upright, the ways to watch stand right under the film. */}
         {!aside && ways}
         <section

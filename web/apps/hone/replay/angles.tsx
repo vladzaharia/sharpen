@@ -1,7 +1,7 @@
 import { FastForward } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import { Task } from "../../../shell/side";
-import { angleName } from "./keys";
+import { angleName } from "./picture-row";
 import { Frame } from "./strip";
 import { replayClock } from "./timeline";
 import type { Desk } from "./use-desk";

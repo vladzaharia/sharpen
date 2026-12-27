@@ -211,37 +211,8 @@
   .hone-keys__room {
     flex: 1;
   }
-  /* A two-word angle gives way to its sign where the row would run over. */
   .hone-keys {
     container-type: inline-size;
-  }
-  .hone-keys__word [data-long] + svg {
-    display: none;
-  }
-  .hone-keys__word span + svg {
-    display: none;
-  }
-  @container (max-width: 27em) {
-    .hone-keys__word [data-long] {
-      display: none;
-    }
-    .hone-keys__word [data-long] + svg {
-      display: block;
-    }
-  }
-  .hone-keys__word:is(.hone-keys *):is(button) {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 0 9px;
-    font: 800 1.0625rem / 1 var(--heading);
-    font-stretch: 82%;
-    white-space: nowrap;
-  }
-  .hone-keys__word > svg:last-child {
-    --icon-size: 15px;
-    --icon-stroke: 3.2;
   }
   .hone-keys button[aria-pressed="true"],
   .hone-keys button[aria-expanded="true"] {
@@ -394,13 +365,6 @@
       margin-left: 14px;
       font-size: 1.5rem;
     }
-    .hone-keys__word:is(.hone-keys *):is(button) {
-      gap: 8px;
-      padding-inline: 13px;
-    }
-    .hone-keys__word > svg:first-child {
-      --icon-size: 21px;
-    }
     .hone-keys__trails:is(.hone-keys *):is(button) {
       padding-inline: 14px;
     }
@@ -523,6 +487,9 @@
     .hone-keys__tape:is(.hone-room[data-full]:not([data-clip]) *) {
       display: none;
     }
+    .hone-keys__lines:is(.hone-room[data-full] *) button {
+      height: 44px;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .hone-keys__console:is(.hone-room[data-full] *) {
@@ -565,30 +532,10 @@
         margin-left: 4px;
         font-size: 1.125rem;
       }
-      .hone-keys__word:is(.hone-keys *):is(button)[data-angle] {
-        padding-inline: 0;
-      }
-      .hone-keys__word[data-angle] > :is(span, svg:last-child) {
-        display: none;
-      }
-      .hone-keys__word[data-angle] > span + svg {
-        display: block;
-      }
     }
   }
   @container (max-width: 700px) {
-    .hone-keys__of:is(.hone-keys *),
-    .hone-keys [data-playerview] span {
-      display: none;
-    }
-  }
-  @container (max-width: 500px) {
-    .hone-keys__word:is(.hone-keys *):is(button)[data-playerview] {
-      display: none;
-    }
-  }
-  @media (min-width: 68.75em) and (max-width: 1259px) {
-    .hone-keys__word:is(.hone-keys *):is(button)[data-playerview] {
+    .hone-keys__of:is(.hone-keys *) {
       display: none;
     }
   }
@@ -599,11 +546,6 @@
     .hone-keys__play {
       width: 52px;
     }
-    .hone-keys__word:is(.hone-keys *):is(button) {
-      padding-inline: 3px;
-      gap: 1px;
-      font-size: 1rem;
-    }
     .hone-keys__clock {
       margin-left: 4px;
       font-size: 1.125rem;
@@ -612,18 +554,9 @@
   .hone-keys__clock {
     font-size: min(1.375rem, 25px);
   }
-  .hone-keys__word:is(.hone-keys *):is(button) {
-    font-size: min(1.0625rem, 20px);
-  }
   @media (max-width: 379px) {
     .hone-keys__clock {
       font-size: min(1.125rem, 18px);
-    }
-    .hone-keys__word:is(.hone-keys *):is(button) {
-      font-size: min(1rem, 17px);
-    }
-    .hone-keys__word:is(.hone-keys *):is(button) svg {
-      --icon-size: 13px;
     }
   }
   @media (min-width: 48em) {

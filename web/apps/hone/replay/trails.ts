@@ -158,9 +158,19 @@ function band(
   strong = alpha,
 ): Shape[] {
   if (line.length < 2) return [];
+  // Two places that nearly fall together say nothing of the way: the next one
+  // that is a foot off does.
+  const beside = (i: number, step: 1 | -1) => {
+    const here = line[i] as Spot;
+    let there = here;
+    for (let j = i + step; line[j]; j += step) {
+      there = line[j] as Spot;
+      if (Math.hypot(there.x - here.x, there.y - here.y) >= 1) break;
+    }
+    return there;
+  };
   const cuts = line.map((spot, i) => {
-    const a = line[Math.max(0, i - 1)] as Spot;
-    const b = line[Math.min(line.length - 1, i + 1)] as Spot;
+    const [a, b] = [beside(i, -1), beside(i, 1)];
     const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const across: XY = [-(b.y - a.y) / long, (b.x - a.x) / long];
     const pixel = fine(spot.x, spot.y, across);

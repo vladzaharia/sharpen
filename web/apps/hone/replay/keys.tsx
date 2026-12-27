@@ -1,16 +1,11 @@
 import {
   ArrowUp,
-  ChevronDown,
   FastForward,
-  Map as MapIcon,
-  Maximize,
-  Minimize,
   Pause,
   Play,
   Rewind,
   RotateCcw,
   SlidersHorizontal,
-  Video,
 } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 import { PUCK_UNSEEN } from "../../../../src/copy";
@@ -18,12 +13,6 @@ import { controlLabels } from "./game-log";
 import { replayClock } from "./timeline";
 import { type TrailsChoice, TrailsKey } from "./trails-key";
 import type { Desk } from "./use-desk";
-
-export function angleName({ net, view, fixed }: Desk) {
-  if (net && net.selected !== "rink")
-    return net.selected === "net" ? "Goalie view" : "Both angles";
-  return fixed || view === "pano" ? "Pano" : "Auto";
-}
 
 function PlayKey({
   state,
@@ -57,21 +46,14 @@ export function Keys({
   open,
   set,
   trails,
-  covered,
-  playerView,
 }: {
   desk: Desk;
   open?: Opened;
   set(open?: Opened): void;
   /** Only where there is a record of the game. */
   trails?: TrailsChoice;
-  /** Another picture stands over the film. */
-  covered?: boolean;
-  playerView?: { on: boolean; toggle(): void };
 }) {
-  const { state, first, last, go, rate, wide } = desk;
-  const full = wide ? "Exit full screen" : "Full screen";
-  const angles = desk.index.lens || desk.net || desk.fixed;
+  const { state, first, last, go, rate } = desk;
   return (
     <div className="hone-keys">
       <button
@@ -105,38 +87,6 @@ export function Keys({
         </small>
       </p>
       <span className="hone-keys__room" />
-      {angles && (
-        <button
-          type="button"
-          className="hone-keys__word"
-          data-angle
-          disabled={covered}
-          aria-expanded={open === "angle"}
-          aria-label={`Angle, ${angleName(desk)}`}
-          onClick={() => set(open === "angle" ? undefined : "angle")}
-        >
-          <span data-long={angleName(desk).includes(" ") || undefined}>
-            {angleName(desk)}
-          </span>
-          <Video aria-hidden />
-          <ChevronDown aria-hidden />
-        </button>
-      )}
-      {playerView && (
-        <button
-          type="button"
-          className="hone-keys__word"
-          data-playerview
-          disabled={covered}
-          aria-label="Player view"
-          title="Player view"
-          aria-pressed={playerView.on}
-          onClick={playerView.toggle}
-        >
-          <MapIcon aria-hidden />
-          <span>Player view</span>
-        </button>
-      )}
       {trails && (
         <TrailsKey
           trails={trails}
@@ -155,15 +105,6 @@ export function Keys({
         onClick={() => set(open === "settings" ? undefined : "settings")}
       >
         {rate === "1" ? <SlidersHorizontal aria-hidden /> : speedName(rate)}
-      </button>
-      <button
-        type="button"
-        aria-label={full}
-        title={full}
-        aria-pressed={wide}
-        onClick={desk.fullscreen}
-      >
-        {wide ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
       </button>
     </div>
   );

@@ -91,7 +91,7 @@ export function Switch({
 }) {
   const all: Picture[] = three ? ["film", "above", "space"] : ["film", "above"];
   return (
-    <div className="hone-room__pictures">
+    <>
       {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
       <div role="group" aria-label="Picture">
         {all.map((one) => (
@@ -108,13 +108,15 @@ export function Switch({
           </button>
         ))}
       </div>
-      <p aria-live="polite">{line}</p>
-      {again && (
-        <button type="button" disabled={again.waiting} onClick={again.press}>
-          Try again
-        </button>
-      )}
-    </div>
+      <div className="hone-room__pictures-said">
+        <p aria-live="polite">{line}</p>
+        {again && (
+          <button type="button" disabled={again.waiting} onClick={again.press}>
+            Try again
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 

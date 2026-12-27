@@ -9,13 +9,7 @@ import type { Desk } from "./use-desk";
 
 /** The finer controls. They take the place of what is under the film, so the
  * picture stays in sight while they are turned. */
-export function Knobs({
-  desk,
-  playerView,
-}: {
-  desk: Desk;
-  playerView?: { on: boolean; toggle(): void };
-}) {
+export function Knobs({ desk }: { desk: Desk }) {
   const { state, first, last, go, image, net, lockedCamera, own, nextPath } =
     desk;
   return (
@@ -102,15 +96,6 @@ export function Knobs({
               value={desk.fixed ? "pano" : desk.view}
               disabled={lockedCamera}
               onChange={desk.angle}
-            />
-          </div>
-        )}
-        {playerView && (
-          <div className="hone-knobs__nudge">
-            <Switch
-              label="Player view"
-              checked={playerView.on}
-              onCheckedChange={playerView.toggle}
             />
           </div>
         )}

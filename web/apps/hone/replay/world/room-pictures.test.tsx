@@ -97,7 +97,6 @@ describe("the room under another picture", () => {
     const html = page();
     expect(html).toContain('<div inert="">');
     expect(html).toMatch(/data-angle="true" disabled=""/);
-    expect(html).toMatch(/data-playerview="true" disabled=""/);
   });
 
   it("rests the keys that move or mark the film", () => {
