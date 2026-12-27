@@ -117,8 +117,10 @@ def review(
                     partial(_remaining, play, stopped),
                     partial(_candidate, scope, registry, clip["angle"], len(question.frames)),
                 )
-            play.event = highlight(scope, clip, question.frames, *answers)
-            agreed = consensus(scope, clip, registry, question.frames, actors, *answers)
+            # What is published lists the checker's reads first, in its order.
+            said = answers[::-1]
+            play.event = highlight(scope, clip, question.frames, *said)
+            agreed = consensus(scope, clip, registry, question.frames, actors, *said)
             play.answer = {
                 "clip": clip["id"],
                 "times": [frame.at for frame in question.frames],
