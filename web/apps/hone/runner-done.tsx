@@ -26,12 +26,13 @@ import css from "./library.css?url";
 import { drillsOf, posterLines } from "./library-words";
 import { PlanNoteField, usePlanNote } from "./plan-note";
 import type { Editor, Skate } from "./practice/session";
+import runnerCss from "./runner.css?url";
 
 /** The session that was just put in the log. */
 export function RunnerDone({
   skate,
   finished,
-  done = skate.drills.length,
+  done = skate.drills.map((_, at) => at),
   editor,
   side,
   back,
@@ -40,8 +41,8 @@ export function RunnerDone({
 }: {
   skate: Skate;
   finished: number;
-  /** How many of its drills, from the first. */
-  done?: number;
+  /** Which of its drills, by place. */
+  done?: number[];
   editor: Editor;
   side: ReactNode;
   back: () => void;
@@ -60,9 +61,12 @@ export function RunnerDone({
   const leave = async (next: () => void) => {
     if ((await how.save()) && (!noting || (await note.save()))) next();
   };
-  const drills = drillsOf(skate.drills.slice(0, done), skate);
+  const drills = drillsOf(
+    done.flatMap((at) => skate.drills[at] ?? []),
+    skate,
+  );
   const session = quickSessions.find(
-    (s) => String(s.drills) === String(skate.drills),
+    (s) => String(s.drills) === String(drills.map(({ i }) => i)),
   );
   const only = drills.length === 1 ? drills[0]?.x.title : undefined;
   const name = session?.title ?? only ?? plural(drills.length, "drill");
@@ -74,6 +78,7 @@ export function RunnerDone({
   return (
     <article className="hone-library" ref={page}>
       <Styles href={css} />
+      <Styles href={runnerCss} />
       <PageBack onBack={back} />
       {side}
       <Band
@@ -110,7 +115,7 @@ export function RunnerDone({
         </div>
         {entry && <HowFields how={how} />}
         {noting && <PlanNoteField of={note} />}
-        <div className="hone-library__foot">
+        <div className="hone-library__foot hone-runner-done__foot">
           <HowFailed how={how} />
           <Button
             size="big"

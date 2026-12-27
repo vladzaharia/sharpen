@@ -229,6 +229,13 @@ export function roles(
   return { goalie, turns, rotate };
 }
 
+/** The place of a letter among a group's people, the goalie first. */
+export function slotOf(letter: string | undefined, x: Activity) {
+  if (letter === "G") return 0;
+  const at = Math.max(0, (letter ?? "A").charCodeAt(0) - 65);
+  return Math.min(at + Number(x.selectedGoalie), x.selectedCount - 1);
+}
+
 export function longRoute(ids: number[], group: Group) {
   return (
     group.people - Number(group.goalie) > 1 &&

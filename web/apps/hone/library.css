@@ -737,6 +737,16 @@
     font: 750 1rem / 1.1 var(--heading);
     font-stretch: 86%;
   }
+  /* A capital I with its bars, where the type draws it like an l. The bars are
+     its background, so the name is still read as one word. */
+  .hone-library__capital {
+    --bar: linear-gradient(currentColor, currentColor);
+    margin-inline: 0.02em;
+    padding-inline: 0.08em;
+    background:
+      var(--bar) 0 0.192em / 100% 0.13em no-repeat,
+      var(--bar) 0 calc(100% - 0.21em) / 100% 0.13em no-repeat;
+  }
   /* The one thing to do stays under the thumb. */
   .hone-library__foot {
     display: grid;

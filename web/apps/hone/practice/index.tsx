@@ -60,8 +60,8 @@ type Page =
   | "shared"
   | "missing"
   | DrillChoice
-  /** A session, or once it is logged its minutes and how many drills. */
-  | (Skate & { finished?: number; done?: number });
+  /** A session, or once it is logged its minutes and which drills. */
+  | (Skate & { finished?: number; done?: number[] });
 
 export type PracticeView = { page: Page; top?: number; focus?: string };
 
@@ -617,7 +617,9 @@ function Workspace(props: Props) {
     <div className="hone-practice--page" ref={root} tabIndex={-1}>
       <link rel="stylesheet" href={styles} precedence="hone-practice" />
       <DrillJerseys.Provider
-        value={{ self: staff ? undefined : props.state.self?.number }}
+        value={
+          staff ? {} : { self: props.state.self?.number, you: true as const }
+        }
       >
         <DrillWhys.Provider
           value={{

@@ -162,6 +162,45 @@
       0 100%
     );
   }
+  /* With less motion the drawing waits for its press. */
+  .hone-runner__play {
+    all: unset;
+    box-sizing: border-box;
+    position: absolute;
+    inset-block-end: calc(var(--up) * 0.6 + 6px);
+    inset-inline-end: var(--pad);
+    display: grid;
+    place-items: center;
+    inline-size: 48px;
+    block-size: 48px;
+    border-radius: 50%;
+    background: #05080a;
+    color: #fff;
+    cursor: pointer;
+  }
+  .hone-runner__play:focus-visible {
+    outline: 3px solid #05080a;
+    outline-offset: 3px;
+  }
+  .hone-runner__play:active {
+    opacity: 0.75;
+  }
+  /* The band of the drill page runs edge to edge in its sheet. */
+  .hone-runner__steps > .layer-body {
+    padding-block-start: 0;
+  }
+  .hone-runner__steps [data-paint]:has(> .hone-drill-page__film) {
+    --pad: var(--layer-start);
+    --pad-r: var(--layer-end);
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding: calc(var(--rise) * 0.4) var(--pad-r) 18px var(--pad);
+    background: var(--paint);
+    color: var(--paint-ink);
+  }
+  .hone-library__foot.hone-runner-done__foot {
+    position: static;
+  }
+
   .hone-runner[data-held] .hone-runner__floor {
     opacity: 0.55;
   }

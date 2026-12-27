@@ -39,24 +39,28 @@ import { ICE } from "../../../packages/ui/src/ice";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { Plate } from "../../../packages/ui/src/plate";
 import { END_SESSION } from "../../../src/copy";
-import { activity } from "../../../src/training/practice";
+import { type Activity, activity } from "../../../src/training/practice";
 import { cueTime } from "../../../src/training/resources";
 import { validSetup } from "../../../src/training/summary";
 import { maxAgoSeconds, maxWorkoutSeconds } from "../../../src/training/timing";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
+import { DrillFilm, useDrillFilm } from "./drill-band";
 import { DrillNotes } from "./drill-page";
-import { Lesson, stopPlayback } from "./lesson";
+import { stopPlayback } from "./lesson";
+import { leadOf } from "./lesson/geometry";
 import { DrillJerseys } from "./lesson/jersey";
 import { posterLines } from "./library-words";
 import { useHonePages } from "./pages";
-import { type Editor, roles, type Skate } from "./practice/session";
+import { type Editor, roles, type Skate, slotOf } from "./practice/session";
 import css from "./runner.css?url";
 import {
   skate as begin,
   hold,
+  leftOf,
   more,
   resume,
+  skated,
   useAwake,
   useRun,
 } from "./runner-clock";
@@ -144,6 +148,37 @@ const Bottle = ({ level }: { level: number }) => (
   </svg>
 );
 
+/** The drill page's own band over the clock, with the numbers it shows. */
+function Steps({
+  i,
+  x,
+  next,
+  onClose,
+}: {
+  i: number;
+  x: Activity;
+  next?: string;
+  onClose: () => void;
+}) {
+  const film = useDrillFilm(x.pair);
+  const paint = film.wrong ? "danger" : "accent";
+  return (
+    <Sheet
+      title={x.title}
+      sign={<ListOrdered />}
+      paint={paint}
+      className="hone-runner__steps"
+      onClose={onClose}
+    >
+      <div {...paintProps(paint)}>
+        <DrillFilm film={film} name={x.title} bleed />
+      </div>
+      <DrillNotes i={i} x={x} />
+      {next && <p>Next: {next}</p>}
+    </Sheet>
+  );
+}
+
 type Props = {
   skate: Skate;
   editor: Editor;
@@ -152,8 +187,8 @@ type Props = {
   back: () => void;
   /** It ended without a log, whatever opens next. */
   ended?: () => void;
-  /** Moves on to what was done: its minutes and how many drills. */
-  logged: (minutes: number, done: number) => void;
+  /** Moves on to what was done: its minutes and its drills, by place. */
+  logged: (minutes: number, done: number[]) => void;
   /** Stands when the session was taken away. */
   gone: ReactNode;
 };
@@ -263,7 +298,7 @@ function Live({
     ended?.();
     if (!elsewhere) back();
   }
-  async function log(count: number) {
+  async function log(done: number[]) {
     // A held clock ends the session when it last ran, not when this is pressed.
     const until = run.end === undefined ? run.stood : undefined;
     const elapsed = Math.floor(((until ?? Date.now()) - started) / 1000);
@@ -274,7 +309,7 @@ function Live({
       op: "complete" as const,
       ...(known ? { elapsed } : {}),
       ...(ago > 0 ? { ago: Math.min(ago, maxAgoSeconds) } : {}),
-      drills: drills.slice(0, count),
+      drills: done.flatMap((at) => drills[at] ?? []),
       people,
       goalie,
     };
@@ -285,15 +320,18 @@ function Live({
       logged(
         known
           ? Math.max(1, Math.round(elapsed / 60))
-          : minutes.slice(0, count).reduce((sum, m) => sum + m, 0),
-        count,
+          : done.reduce((sum, at) => sum + (minutes[at] ?? 0), 0),
+        done,
       );
     }
   }
-  const go = (to: number) => {
+  const go = (to: number, sure = false) => {
     if (options.vibrate) feel("light");
     rotate(0);
-    change((_, now) => begin(to, minutes[to] ?? 0, now));
+    change((run, now) => ({
+      ...begin(to, minutes[to] ?? 0, now),
+      did: skated(run, leftOf(run, now), sure),
+    }));
   };
   const place = `${step}:${rest}:${over}`;
   const shown = useRef({ at: place, since: 0 });
@@ -305,9 +343,9 @@ function Live({
   function next() {
     if (twin()) return;
     if (rest) go(step);
-    else if (!last) go(step + 1);
+    else if (!last) go(step + 1, over);
     else if (staff) end();
-    else void log(all.length);
+    else void log(skated(run, left, true));
   }
   const toggle = () => {
     // Start now becomes Pause under the same finger.
@@ -318,12 +356,11 @@ function Live({
   if (!drill) return null;
   const { i, x } = drill;
 
-  // Only personal sessions put the viewer in an unassigned lead role.
+  // Only personal sessions put the viewer where the one who learns skates.
   // Resolve that slot before rotation, just like a named participant.
   const slots = [...skate.participants];
   if (!staff && !slots.some(Boolean) && state.self) {
-    const lead = goalie && x.pair.show.focus !== "G" && people > 1 ? 1 : 0;
-    slots[lead] = state.self.id;
+    slots[slotOf(leadOf(x.pair.show), x)] = state.self.id;
   }
   const lineup = roles(x, slots, state.roster, offset);
   const personAt = (index: number) =>
@@ -335,6 +372,13 @@ function Live({
   for (const { letter, name } of lineup.turns)
     if (letter) assigned[letter] = personAt(name.index)?.number;
   const custom = slots.some(Boolean) && !x.parallel;
+  const you = Object.keys(assigned).find((id) => {
+    const at =
+      id === "G"
+        ? lineup.goalie?.index
+        : lineup.turns.find(({ letter }) => letter === id)?.name.index;
+    return at !== undefined && state.self && slots[at] === state.self.id;
+  });
   const who = [
     ...(lineup.goalie
       ? [{ name: lineup.goalie, letter: "G", role: "Goalie" }]
@@ -359,7 +403,7 @@ function Live({
     "--cols": who.length === 4 ? 2 : Math.min(who.length, 3),
   } as CSSProperties;
   const spent = 1 - left / run.total;
-  const done = over && !run.missed ? step + 1 : step;
+  const done = skated(run, left);
 
   return (
     <Cover
@@ -433,8 +477,11 @@ function Live({
       <DrillJerseys.Provider
         value={
           custom
-            ? { assigned }
-            : { self: staff ? undefined : state.self?.number }
+            ? { assigned, you }
+            : {
+                self: staff ? undefined : state.self?.number,
+                you: !staff || undefined,
+              }
         }
       >
         <LiveIce
@@ -463,15 +510,12 @@ function Live({
           </ul>
         )}
         {reading && (
-          <Sheet
-            title={x.title}
-            sign={<ListOrdered />}
+          <Steps
+            i={i}
+            x={x}
+            next={all[step + 1]?.x.title}
             onClose={() => read(false)}
-          >
-            <Lesson pair={x.pair} />
-            <DrillNotes i={i} x={x} />
-            {!last && <p>Next: {all[step + 1]?.x.title}</p>}
-          </Sheet>
+          />
         )}
       </DrillJerseys.Provider>
       <div className="hone-runner__push">
@@ -561,7 +605,7 @@ function Live({
           onClose={() => answer(true)}
           busy={busy}
         >
-          <p>{`${done} of ${plural(all.length, "drill")} done`}</p>
+          <p>{`${done.length} of ${plural(all.length, "drill")} done`}</p>
           <div className="hone-runner__answers">
             <Button
               ref={going}
@@ -572,7 +616,10 @@ function Live({
               Keep going
             </Button>
             {!staff && (
-              <Button disabled={busy || !done} onClick={() => void log(done)}>
+              <Button
+                disabled={busy || !done.length}
+                onClick={() => void log(done)}
+              >
                 Log what you did
               </Button>
             )}

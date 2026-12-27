@@ -3,8 +3,8 @@ import {
   History,
   ListChecks,
   Play,
+  RefreshCw,
   Route,
-  X,
 } from "lucide-react";
 import type { BlockProps } from "../../../../packages/ui/src";
 import {
@@ -39,7 +39,7 @@ type Props = HomeProps & {
 };
 export type Suggestion = { i: number; x: Activity };
 
-/** The drill in turn: "Not this" goes on to the next one. */
+/** The drill in turn: "Another drill" goes on to the next one. */
 export const inTurn = ({ lead, more }: Selection, turn: number) => {
   const list = lead ? [lead, ...more] : [];
   return list[turn % (list.length || 1)];
@@ -68,7 +68,7 @@ export function MoreDrills({
           id: String(d.i),
           drill: d.x,
           name: d.x.title,
-          note: `${d.x.minutes} min`,
+          note: drillFact(d.x),
         }))}
         onPick={(id) => {
           const other = others.find((d) => String(d.i) === id);
@@ -175,7 +175,7 @@ function Body({
         ) : (
           others.length > 0 && (
             <Button size="big" onClick={onTurn}>
-              <X aria-hidden /> Not this
+              <RefreshCw aria-hidden /> Another drill
             </Button>
           )
         )}
