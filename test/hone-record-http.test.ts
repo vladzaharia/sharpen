@@ -882,6 +882,21 @@ describe("Who gets nothing of a record", () => {
     expect(looked).toEqual([headKey(prefix), headKey(prefix)]);
   });
 
+  it("has no names for a record the film has moved on from", async () => {
+    await setup();
+    const grant = await grantFor(true);
+    const names = (of: string) =>
+      recordResponse(
+        film(),
+        grant,
+        new URLSearchParams("record=names"),
+        noBodies,
+        () => ({ prefix: of, named: [] }),
+      );
+    await good(names(prefix));
+    await missing(names(`${prefix}again/`));
+  });
+
   it("refuses the record's words beside a movie or a map", async () => {
     const { ask } = await setup();
     await good(ask("part=0&map=1"));

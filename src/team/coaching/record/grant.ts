@@ -110,30 +110,51 @@ export function isGame(sql: Sql, id: string) {
  * the numbers of its own people.
  */
 function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
+  if (a.staff && isGame(sql, id)) {
+    const color = ownColor(sql, id.slice(5));
+    return color === undefined ? [] : [{ number: null, color }];
+  }
+  return sweatersOf(
+    sql,
+    a.teamId,
+    id,
+    a.staff ? teamMemberIds(sql, a.teamId) : [a.personId ?? null],
+  ).map(({ number, color }) => ({ number, color }));
+}
+
+/** The sweaters these people wear in a film, each with who: in a game, in our color alone. */
+function sweatersOf(
+  sql: Sql,
+  teamId: string,
+  id: string,
+  people: (string | null)[],
+): { person_id: string; number: number; color: number }[] {
   const job = id.startsWith("game-") ? id.slice(5) : undefined;
+  const who = JSON.stringify(people);
   if (job && isGame(sql, id)) {
     const color = ownColor(sql, job);
     if (color === undefined) return [];
-    if (a.staff) return [{ number: null, color }];
     return sql
-      .exec<{ number: number }>(
-        `SELECT v.number FROM (${assignedNumbers()}) v WHERE v.job=? AND v.person_id=?`,
+      .exec<{ person_id: string; number: number }>(
+        `SELECT v.person_id,v.number FROM (${assignedNumbers()}) v
+          WHERE v.job=? AND v.person_id IN (SELECT value FROM json_each(?))`,
         job,
-        a.personId ?? null,
+        who,
       )
       .toArray()
-      .map((v) => ({ number: printNumber(v.number), color }));
+      .map((v) => ({
+        person_id: v.person_id,
+        number: printNumber(v.number),
+        color,
+      }));
   }
-  const who = JSON.stringify(
-    a.staff ? teamMemberIds(sql, a.teamId) : [a.personId ?? null],
-  );
   if (!job)
     return sql
-      .exec<Sweater>(
-        `SELECT f.number,c.color FROM confirmed_scrimmage_film f
+      .exec<{ person_id: string; number: number; color: number }>(
+        `SELECT f.person_id,f.number,c.color FROM confirmed_scrimmage_film f
           JOIN hone_scrimmage_colors c USING(team_id,local_date,number)
           WHERE f.team_id=? AND f.local_date=? AND f.person_id IN (SELECT value FROM json_each(?))`,
-        a.teamId,
+        teamId,
         id.slice(10),
         who,
       )
@@ -142,8 +163,8 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
   // Two who wear the same at one session: nobody can tell them apart. A sweater somebody had and gave up opens again only
   // for them (`claimIceJersey`), because its figures were made for them.
   return sql
-    .exec<{ number: number }>(
-      `SELECT v.number FROM (${assignedNumbers()}) v JOIN hone_jobs j ON j.id=v.job
+    .exec<{ person_id: string; number: number }>(
+      `SELECT v.person_id,v.number FROM (${assignedNumbers()}) v JOIN hone_jobs j ON j.id=v.job
         WHERE v.job=? AND v.person_id IN (SELECT value FROM json_each(?))
           AND NOT EXISTS (SELECT 1 FROM hone_numbers o JOIN hone_jobs k ON k.id=o.job
             WHERE (k.id=j.id OR (k.team_id=j.team_id AND k.game_id=j.game_id AND k.level='own'
@@ -160,7 +181,7 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
     .flatMap((v) => {
       const color = printColor(v.number);
       return validColor(color)
-        ? [{ number: printNumber(v.number), color }]
+        ? [{ person_id: v.person_id, number: printNumber(v.number), color }]
         : [];
     });
 }
@@ -176,7 +197,7 @@ export function namesGrant(
   sql: Sql,
   viewer: Viewer,
   id: string,
-): Named[] | undefined {
+): { prefix: string; named: Named[] } | undefined {
   const loc = granted(sql, viewer, id);
   if (!loc) return;
   const marks = hiddenIn(sql, viewer.teamId, filmOf(loc.prefix));
@@ -195,15 +216,17 @@ export function namesGrant(
     string,
     { number: number; color: number; who: Set<string> }
   >();
-  for (const { person_id } of linked.toArray()) {
-    const one = { ...viewer, staff: false, personId: person_id };
-    for (const { number, color } of figures(sql, one, id)) {
-      if (number === null) continue;
-      const key = `${number}/${color}`;
-      const some = worn.get(key) ?? { number, color, who: new Set<string>() };
-      some.who.add(person_id);
-      worn.set(key, some);
-    }
+  const people = linked.toArray().map((r) => r.person_id);
+  for (const { person_id, number, color } of sweatersOf(
+    sql,
+    viewer.teamId,
+    id,
+    people,
+  )) {
+    const key = `${number}/${color}`;
+    const some = worn.get(key) ?? { number, color, who: new Set<string>() };
+    some.who.add(person_id);
+    worn.set(key, some);
   }
   const left = new Set(
     sql
@@ -225,10 +248,11 @@ export function namesGrant(
     sql,
     one.map((s) => s.person),
   );
-  return one.flatMap(({ number, color, person }) => {
+  const named = one.flatMap(({ number, color, person }) => {
     const name = names.get(person);
     return name && name !== "Player" ? [{ number, color, name }] : [];
   });
+  return { prefix: loc.prefix, named };
 }
 
 /** Rows alone: a film with a record and a sweater of ours, or of one person, that may be spoken of. */

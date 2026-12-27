@@ -289,7 +289,7 @@ export async function recordResponse(
   grant: RecordGrant | undefined,
   query: URLSearchParams,
   bodies: () => BodyGrant | undefined,
-  named: () => Named[] | undefined = () => undefined,
+  named: () => { prefix: string; named: Named[] } | undefined = () => undefined,
 ): Promise<Response> {
   const name = query.get("record");
   const minute = query.get("minute");
@@ -352,7 +352,9 @@ export async function recordResponse(
   }
   if (name === "names") {
     const all = await worn(bucket, grant, head, openRecord(head, {}));
-    return told(namesFor(all, named() ?? [], head.sides));
+    const now = named();
+    if (now?.prefix !== prefix) return missing();
+    return told(namesFor(all, now.named, head.sides));
   }
   if (name === "mate") {
     const side = query.get("side") as "a" | "b";
