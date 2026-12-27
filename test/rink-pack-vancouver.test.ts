@@ -12,7 +12,7 @@ import {
   rinkSource,
   VANCOUVER,
 } from "../src/stick-puck/packs/index";
-import { arenaMessage, namesSheet } from "../src/stick-puck/render";
+import { iceMessage, namesSheet } from "../src/stick-puck/render";
 import { zonedEpoch } from "../src/stick-puck/time";
 import { timesOf } from "../src/stick-puck/times";
 import { SESSION_KINDS, type SessionKind } from "../src/stick-puck/types";
@@ -1040,9 +1040,9 @@ describe("the listing horizon of a PerfectMind site", () => {
       for (const child of (part.components as unknown[]) ?? []) visit(child);
       visit(part.accessory);
     };
-    arenaMessage(week).components?.forEach(visit);
+    iceMessage([week]).components?.forEach(visit);
     expect(shown.join("\n")).toContain(
-      "Stick and Puck is not listed for Dec 21 to 27 yet",
+      "**Stick and Puck, Dec 21 to 27**\n-# Not listed yet: Surrey",
     );
     expect(shown.join("\n")).not.toContain("No Stick and Puck");
   });

@@ -2719,6 +2719,108 @@ describe("Hone+ timeline screening", () => {
     await closed(h);
   });
 
+  // One read came back broken at 900, and nobody confirmed the second.
+  const passing = (change = {}) => {
+    const result = complete();
+    const passedOver = {
+      plays: 1,
+      action: 0,
+      wide: 0,
+      lost: { action: 0, wide: 0, read: 2, check: 0 },
+      micros: 23_900,
+      heldMicros: 23_000,
+      ...change,
+    };
+    const answered = result.openaiMicros;
+    const openaiMicros = answered + passedOver.micros;
+    return { ...result, openaiMicros, offered: 2, passedOver };
+  };
+  const passes = async (word = true) => {
+    const h = await setup();
+    if (word) h.host.status.passOver = true;
+    await launch(h);
+    const run = h.traffic.find((t) => t.path === "/run");
+    expect(JSON.parse(run?.body ?? "").passOver).toBe(word || undefined);
+    return h;
+  };
+
+  it.each([
+    ["with its hold", 0, 23_000],
+    ["at its price once the answer came late", 1_500, 0],
+  ])(
+    "completes a review that passed a play over, %s",
+    async (_, late, held) => {
+      const h = await passes();
+      const result = passing();
+      h.host.status = result;
+      h.host.paid = result.openaiMicros - 23_000 + late;
+      h.host.held = held;
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+      expect(await balance()).toMatchObject({
+        heldMicros: 0,
+        spent: { openaiMicros: h.host.paid + held },
+      });
+      await closed(h);
+    },
+  );
+
+  it("keeps a finished review when a price lands between two looks at it", async () => {
+    const h = await passes();
+    const result = passing();
+    h.host.status = result;
+    h.host.paid = result.openaiMicros - 23_000;
+    h.host.held = 23_000;
+    const clip = `/clip/${result.clips[0]?.id}`;
+    h.host.responses.set(clip, () => new Response(null, { status: 503 }));
+    await h.step();
+    expect((await h.job())?.state).toBe("running");
+    h.host.responses.delete(clip);
+    h.host.paid += 1_500;
+    h.host.held = 0;
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(await balance()).toMatchObject({
+      heldMicros: 0,
+      spent: { openaiMicros: result.openaiMicros },
+    });
+    await closed(h);
+  });
+
+  it.each([
+    [
+      "more than was asked",
+      {},
+      { lost: { ...passing().passedOver.lost, read: 1 } },
+    ],
+    ["more plays than were chosen", {}, { plays: 2 }],
+    ["a hold that is not here", { paid: 3_000, held: 0 }, {}],
+    ["less than is held here", { paid: 3_900, held: 23_001 }, {}],
+    ["what an older film program cannot know", { word: false }, {}],
+  ])(
+    "books its own ledger when a receipt passes over %s",
+    async (_, own, change) => {
+      const {
+        word,
+        paid = 3_900,
+        held = 23_000,
+      } = own as {
+        word?: boolean;
+        paid?: number;
+        held?: number;
+      };
+      const h = await passes(word);
+      h.host.status = passing(change);
+      h.host.paid = paid;
+      h.host.held = held;
+      await h.step();
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        usage: { openaiMicros: paid + held },
+      });
+    },
+  );
+
   it("accepts both detailed review limits on top of the actual screening charges", async () => {
     const h = await setup();
     await launch(h);

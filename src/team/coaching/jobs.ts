@@ -899,6 +899,7 @@ export function lifecycle(
         result.crossChecks !== undefined && {
           crossChecks: result.crossChecks,
         }),
+      ...(usable && result.passedOver && { passedOver: result.passedOver }),
     },
     now,
   );

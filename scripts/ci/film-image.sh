@@ -44,11 +44,18 @@ else
       src/team/coaching/record/form.ts; do
       offline+=(-v "$PWD/$path:/app/$path:ro")
     done
-    # Require the image's own detector before exercising the no-model fallback.
-    docker run "${offline[@]}" "$image" sh -ec '
-      : "${HONE_YOLOX_PATH:?Missing bundled detector setting}"
-      exec python3 -B -m unittest tests/test_image_detector.py
-    '
-    docker run "${offline[@]}" -e HONE_YOLOX_PATH= "$image" python3 -B tests/run_files.py
+    # Each runner of the matrix takes its share of the files; by hand, one takes them all.
+    shard=${SHARD:-1/1}
+    files=$(node scripts/ci/film-files.mjs --shard="$shard")
+    [ -n "$files" ]
+    # Require the image's own detector before exercising the no-model fallback, on one runner.
+    if [[ "$shard" == 1/* ]]; then
+      docker run "${offline[@]}" "$image" sh -ec '
+        : "${HONE_YOLOX_PATH:?Missing bundled detector setting}"
+        exec python3 -B -m unittest tests/test_image_detector.py
+      '
+    fi
+    # shellcheck disable=SC2086 # One argument a file.
+    docker run "${offline[@]}" -e HONE_YOLOX_PATH= "$image" python3 -B tests/run_files.py $files
   fi
 fi

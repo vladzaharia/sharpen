@@ -1321,49 +1321,41 @@
     ]
   },
   "stick": {
+    "accent": 2055935,
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Hollander and Germaine skate today at 7:00 AM",
-      "-# Stick and Puck. Sno-King Kirkland. 1 h 45 min each",
-      "{{e:clock}} Today 5:00 AM, 9:00 AM"
+      "### Stick and Puck, Dec 14 to 20",
+      "**Sno-King Kirkland**",
+      "-# 1 h 45 min each",
+      "**Today 5:00 AM**",
+      "**Today 7:00 AM**. Going: Hollander and Germaine",
+      "**Today 9:00 AM**"
     ],
     "rows": [
       [
         {
-          "label": "I'm going 7:00 AM",
+          "label": "I'm going",
           "style": 3
-        },
-        {
-          "label": "Another time",
-          "style": 2
-        },
-        {
-          "label": "{{e:venue}} Arena site",
-          "style": 5
         }
       ]
     ]
   },
   "drop": {
+    "accent": 8378111,
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Hollander skates today at 7:00 AM. Goalie?",
-      "-# Drop-in, Lunch hockey. Sno-King Kirkland. 1 h 45 min each",
-      "{{e:clock}} Today 5:00 AM (Novice), 9:00 AM (Novice)"
+      "### Drop-in, Dec 14 to 20",
+      "**Sno-King Kirkland**",
+      "-# 1 h 45 min each",
+      "**Today 5:00 AM**, Novice",
+      "**Today 7:00 AM**, Lunch hockey. Going: Hollander. Goalie needed",
+      "**Today 9:00 AM**, Novice"
     ],
     "rows": [
       [
         {
-          "label": "I'm going 7:00 AM",
+          "label": "I'm going",
           "style": 3
-        },
-        {
-          "label": "I'm in goal",
-          "style": 1
-        },
-        {
-          "label": "Another time",
-          "style": 2
         }
       ]
     ]

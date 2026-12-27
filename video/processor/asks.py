@@ -83,10 +83,9 @@ class Asks:
             raise row.reply
         return row.reply
 
-    @staticmethod
-    def _unanswered(row: _Open) -> ReviewError:
+    def _unanswered(self, row: _Open) -> ReviewError:
         if row.step == "count":
-            return ReviewError("preflight_failed")
+            return ReviewError("preflight_failed" if self.running else "cancelled")
         # Only a question that left can have cost anything.
         if row.fetched is None:
             return ReviewError("timeout")
@@ -140,7 +139,7 @@ def _reply(step: str, body: Record) -> Paid | ReviewError | None:
         code = body["error"]
         if not isinstance(code, str) or not re.fullmatch(r"[a-z_]{1,64}", code):
             return None
-        lost = step == "answer" and code in ("unknown_debit", "usage_exceeded")
+        lost = step == "answer" and code in ("unknown_debit", "usage_exceeded", "key_refused")
         return ReviewError(code, uncertain=lost)
     if step == "count":
         valid = body.keys() == {"tokens"} and integer(body["tokens"], 10**6)

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 from bisect import bisect_left, bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from math import ceil, floor
 from pathlib import Path
@@ -19,6 +19,7 @@ from livebarn.planning import HALF_HOUR, OVERRUN
 from livebarn.signin import sign_in
 from livebarn.transport import Session, Transport
 from reviewer.contract import Record, integer
+from reviewer.passes import Passes
 from vision import times
 from vision.confine import CODECS, confined
 from vision.media import MAX_BYTES, Source, VisionError, media_env, probe
@@ -73,6 +74,7 @@ class Usage:
     openai: int = 0
     committed: bool = False
     uncertain: bool = False
+    passes: Passes = field(default_factory=Passes)
 
     def counters(self) -> Record:
         return {

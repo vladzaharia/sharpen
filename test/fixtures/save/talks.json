@@ -11,7 +11,7 @@
         "state": "empty",
         "protocol": 3,
         "asks": 1,
-        "cheapFirst": true,
+        "cheapFirst": true, "passOver": true,
         "saved": true
       }
     },
@@ -396,7 +396,7 @@
         "state": "empty",
         "protocol": 3,
         "asks": 1,
-        "cheapFirst": true,
+        "cheapFirst": true, "passOver": true,
         "saved": true
       }
     },
@@ -571,7 +571,7 @@
         "state": "empty",
         "protocol": 3,
         "asks": 1,
-        "cheapFirst": true,
+        "cheapFirst": true, "passOver": true,
         "saved": true
       }
     },

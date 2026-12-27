@@ -192,9 +192,6 @@ const words = (reply: Reply) =>
     .replaceAll("\u00a0", " ");
 const idsOf = (reply: Reply) =>
   parts(reply).flatMap(({ custom_id }) => custom_id ?? []);
-/** The last edit of a post, as it reads. */
-const posted = () =>
-  JSON.stringify(patches().at(-1)?.body ?? {}).replaceAll("\u00a0", " ");
 
 const went = { went: true };
 const now = (epochSeconds: number, ms = 0) =>
@@ -378,22 +375,23 @@ describe("I went, in Discord", () => {
     expect(await rows()).toHaveLength(1);
   });
 
-  it("edits the post in place, names who went and pings nobody", async () => {
+  it("is asked by the post once a time has begun, and the press of an older post adds the name to it, without a ping", async () => {
     const session = stick();
-    const tag = idOf(session);
+    const asks = `"sp:ice-went:sp:${WEEK}"`;
     during(session);
     await pass();
+    const edits = patches().filter(({ url }) => url.includes(SP_CHANNEL));
+    expect(edits).toHaveLength(1);
+    expect(JSON.stringify(edits[0]?.body)).toContain(asks);
+    expect(edits[0]?.body.allowed_mentions).toMatchObject({ parse: [] });
     calls.length = 0;
-    await handled(press(`sp:went:${tag}`, MAYA));
+    await handled(press(`sp:went:${idOf(session)}`, MAYA));
     await pass();
+    expect(await rows()).toMatchObject([{ user_id: MAYA }]);
     expect(calls.map(({ method }) => method)).toEqual(["PATCH"]);
-    expect(posted()).toMatch(/ went /);
-    expect(posted()).toContain(`sp:went:${tag}`);
-    expect(patches()[0]?.body.allowed_mentions).toMatchObject({ parse: [] });
-    // Its day is over: the line and the button leave the post by themselves.
-    vi.setSystemTime(Date.parse("2026-12-15T08:00:01Z"));
-    await pass();
-    expect(posted()).not.toContain(`sp:went:${tag}`);
+    const named = calls[0]?.body;
+    expect(JSON.stringify(named)).toMatch(/-# Went this week: [^\\"]+"/);
+    expect(named?.allowed_mentions).toMatchObject({ parse: [] });
   });
 
   it("the private list marks and unmarks the week's past times", async () => {
@@ -404,7 +402,7 @@ describe("I went, in Discord", () => {
       "You went",
     );
     expect(await rows()).toHaveLength(1);
-    const list = await handled(press(`sp:going:${WEEK}:kraken`, MAYA));
+    const list = await handled(press(`sp:going-past:${WEEK}:kraken`, MAYA));
     const past = parts(list).find(({ custom_id }) =>
       custom_id?.startsWith(PAST),
     );

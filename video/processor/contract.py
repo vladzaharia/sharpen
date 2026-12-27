@@ -31,6 +31,7 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "profile",
     "archiveFirst",
     "windowSeconds",
+    "passOver",
     "startsAt",
     "endsAt",
     "feeds",
@@ -133,6 +134,8 @@ def validate(job: Record) -> Scope:
         )
     if "windowSeconds" in job:
         require(integer(job["windowSeconds"], 86400) and job["windowSeconds"] > 0)
+    if "passOver" in job:
+        require(job["passOver"] is True)
     if "archiveFirst" in job:
         require(job["archiveFirst"] is True and own_replay(job) and job.get("upgrade") is False)
     topics()
