@@ -57,7 +57,7 @@ setup() {
     while :; do
         status=0
         (cd / && sudo sh "$TMP/setup.sh" "$@") </dev/null >"$SAID" 2>&1 || status=$?
-        [ -z "$READING" ] && [ "$left" -gt 0 ] && said "A game is being read" || break
+        if [ -n "$READING" ] || [ "$left" = 0 ] || ! said "A game is being read"; then break; fi
         echo "setup.sh $*: the courier holds the game lock, asked again"
         sleep 2
         left=$((left - 1))
