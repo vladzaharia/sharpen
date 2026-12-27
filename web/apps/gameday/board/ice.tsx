@@ -38,6 +38,7 @@ export function Seat({
   personId,
   place,
   position,
+  free,
 }: {
   game: Game;
   people: People;
@@ -45,6 +46,8 @@ export function Seat({
   personId: string | null;
   place: string;
   position?: string;
+  /** An empty place off the ice says itself whose it is. */
+  free?: string;
 }) {
   const person = people.get(personId ?? "");
   const props = useBoardSlot({
@@ -63,14 +66,18 @@ export function Seat({
       aria-label={`${place}, ${person ? [person.number, person.name].filter(Boolean).join(" ") : "open"}${state === "out" || state === "late" ? `, ${state}` : ""}`}
     >
       <span data-face="">
-        <Plate
-          number={person?.number}
-          name={person?.name}
-          letter={markLetter(person?.mark)}
-          me={isMe(game, person)}
-          position={position}
-          state={state}
-        />
+        {free ? (
+          <em>{free}</em>
+        ) : (
+          <Plate
+            number={person?.number}
+            name={person?.name}
+            letter={markLetter(person?.mark)}
+            me={isMe(game, person)}
+            position={position}
+            state={state}
+          />
+        )}
       </span>
     </button>
   );

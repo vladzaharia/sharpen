@@ -1,10 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
-import {
-  CheckCheck,
-  Clock3,
-  SlidersHorizontal,
-  TriangleAlert,
-} from "lucide-react";
+import { CheckCheck, Clock3, TriangleAlert, Wrench } from "lucide-react";
 import {
   type CSSProperties,
   lazy,
@@ -522,16 +517,6 @@ export function Lineup(props: ScreenProps) {
             )}
           </div>
         </Board>
-        {(enabled || (beforeStart && !lineupOpen)) && (
-          <p
-            className="rally-board__posted"
-            data-open={words.open || undefined}
-            role="status"
-          >
-            {words.open ? <Clock3 aria-hidden /> : <CheckCheck aria-hidden />}
-            {words.text}
-          </p>
-        )}
         {!wide && (
           <div className="rally-board__people">
             {game.people.length ? list : <Empty>Nobody</Empty>}
@@ -539,6 +524,16 @@ export function Lineup(props: ScreenProps) {
           </div>
         )}
         <div className="rally-board__bar">
+          {(enabled || (beforeStart && !lineupOpen)) && (
+            <p
+              className="rally-board__posted"
+              data-open={words.open || undefined}
+              role="status"
+            >
+              {words.open ? <Clock3 aria-hidden /> : <CheckCheck aria-hidden />}
+              {words.text}
+            </p>
+          )}
           {!inBar && (
             <Ways
               props={props}
@@ -571,7 +566,7 @@ export function Lineup(props: ScreenProps) {
                 }
                 onClick={() => setLayer("setup")}
               >
-                <SlidersHorizontal aria-hidden />
+                <Wrench aria-hidden />
               </IconButton>
             </>
           )}
