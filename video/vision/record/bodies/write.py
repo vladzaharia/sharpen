@@ -7,10 +7,10 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from vision.bodies.fill import Body
-from vision.bodies.join import Ints
-from vision.bodies.space import Bools, Floats
 from vision.media import VisionError
+from vision.record.bodies.fill import Body
+from vision.record.bodies.join import Ints
+from vision.record.bodies.space import Bools, Floats
 from vision.record.body import (
     _BODY,
     _BONES,

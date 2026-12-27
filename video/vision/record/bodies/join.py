@@ -7,8 +7,8 @@ from typing import NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from vision.bodies.read import Look
-from vision.bodies.space import Bools, Floats, film
+from vision.record.bodies.read import Look
+from vision.record.bodies.space import Bools, Floats, film
 from vision.rinkmap import Camera
 
 RATE = 10  # Moments of the places a second.

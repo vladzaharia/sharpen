@@ -18,13 +18,13 @@ from typing import Any, NamedTuple, Self
 import numpy as np
 from processor.weights import Model
 
-from vision.bodies.cut import cuts
-from vision.bodies.fill import fill
-from vision.bodies.join import KEPT, join, kept
-from vision.bodies.read import Reader, Use, use_of
-from vision.bodies.space import USUAL_FILE, Bools, Floats, camera_of
-from vision.bodies.write import Written, row, span, write
 from vision.media import VisionError
+from vision.record.bodies.cut import cuts
+from vision.record.bodies.fill import fill
+from vision.record.bodies.join import KEPT, join, kept
+from vision.record.bodies.read import Reader, Use, use_of
+from vision.record.bodies.space import USUAL_FILE, Bools, Floats, camera_of
+from vision.record.bodies.write import Written, row, span, write
 from vision.record.body import MAX_VALUES, MOMENTS
 from vision.record.form import (
     MAX_AT_ONCE,

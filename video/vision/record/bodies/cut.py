@@ -97,9 +97,10 @@ def _clock(film: Path, index: int) -> tuple[int, int, list[float]]:
 
 
 def _window(spot: list[Any], scale: float, size: tuple[int, int], side: int) -> _Window:
-    x, y, w, h = (v * scale for v in spot[1:5])
+    # A spot stands at the middle of its box's foot.
+    x, foot, w, h = (v * scale for v in spot[1:5])
     k = side / (max(h, _WIDE * w) * _VIEW)
-    middle = np.array([x + w / 2, y + _MIDDLE * h])
+    middle = np.array([x, foot - (1 - _MIDDLE) * h])
     matrix = np.column_stack((np.eye(2) * k, side / 2 - k * middle))
     sigma = 0.4 / k if k < _SHRINK else 0.0
     # As far as the smoothing reaches, and what lies between two points.

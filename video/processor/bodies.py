@@ -14,8 +14,8 @@ from io import BufferedIOBase
 from threading import Thread
 from typing import TYPE_CHECKING
 
-from vision.bodies.make import Bodies
 from vision.media import VisionError
+from vision.record.bodies.make import Bodies
 from vision.record.form import PARTS, Head, check_parts, unpack
 
 from . import weights
@@ -132,12 +132,12 @@ class BodiesJob:
     def _loaded(self, head: Head) -> dict:
         try:
             minutes = range(head["parts"]["places"]["files"])
-            wanted = {"paths": [0], "places": minutes}
-            if set(self.record) != {(part, n) for part, some in wanted.items() for n in some}:
+            files = {"paths": [0], "places": minutes}
+            if set(self.record) != {(part, n) for part, some in files.items() for n in some}:
                 raise VisionError("no_record")
             loaded = {
                 part: {n: unpack(part, self.record.pop((part, n)), head) for n in some}
-                for part, some in wanted.items()
+                for part, some in files.items()
             }
             check_parts(loaded, head)
         except ValueError:

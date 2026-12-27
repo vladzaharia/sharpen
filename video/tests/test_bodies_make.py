@@ -14,13 +14,13 @@ import numpy as np
 from processor.weights import Model
 from record_made_up import made_up
 from test_bodies_read import drawn, network, ticks
-from vision.bodies.fill import Body, fill
-from vision.bodies.join import join, kept
-from vision.bodies.make import Bodies
-from vision.bodies.read import Look, Use
-from vision.bodies.space import HEEL, TOE, USUAL_FILE, Floats, beat, figure, film, usual
-from vision.bodies.write import Written, write
 from vision.media import VisionError
+from vision.record.bodies.fill import Body, fill
+from vision.record.bodies.join import join, kept
+from vision.record.bodies.make import Bodies
+from vision.record.bodies.read import Look, Use
+from vision.record.bodies.space import HEEL, TOE, USUAL_FILE, Floats, beat, figure, film, usual
+from vision.record.bodies.write import Written, write
 from vision.record.body import ANKLE, STEP_A_FOOT
 from vision.record.form import check_parts, unpack
 from vision.rinkmap import Camera

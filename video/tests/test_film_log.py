@@ -32,12 +32,15 @@ LINES = (
     r"media_tools_unavailable",
     r"film_fault",
     r"film_times \{.*\}",  # Its keys and values are checked below.
+    r"bodies_done pieces=\d+ looks=\d+ files=\d+ seconds=\d+",
+    r"bodies_failed [a-z_]+ seconds=\d+",
 )
 # Every place in the program that can write to the log, as its source line stands.
 WRITES = Counter(
     {
         ("processor/__main__.py", 'sys.stderr.write("film_fault\\n")'): 1,
         ("processor/__main__.py", "sys.stderr.flush()"): 1,
+        ("processor/bodies.py", 'print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)'): 1,
         ("processor/game_record.py", 'print("record_no_rink", file=sys.stderr)'): 1,
         ("processor/game_record.py", "print(word, file=sys.stderr)"): 1,
         ("processor/media.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,
@@ -78,7 +81,7 @@ class Deaf:
         pass
 
 
-def work(root, request, usage, gate, archive):
+def work(root, request, usage, gate, archive, ask):
     with patch.object(game_record, "_one_camera", fail):
         game_record.write({}, [], root, {0: None}, {}, None, None, float("inf"))
     fail()

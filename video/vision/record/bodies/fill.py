@@ -15,8 +15,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-from vision.bodies.join import NEVER, RATE, Seen, near, spread, straight
-from vision.bodies.space import (
+from vision.record.bodies.join import NEVER, RATE, Seen, near, spread, straight
+from vision.record.bodies.space import (
     AT,
     HEEL,
     NAMES,

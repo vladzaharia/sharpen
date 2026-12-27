@@ -20,8 +20,8 @@ from processor.server import Server
 from record_made_up import made_up
 from test_bodies_make import CLOSED, RINK, USE, looks_at, places, points_at
 from test_bodies_read import drawn, network, ticks
-from vision.bodies.join import kept
-from vision.bodies.make import _MOST, Bodies
+from vision.record.bodies.join import kept
+from vision.record.bodies.make import _MOST, Bodies
 from vision.record.form import MAX_MINUTES, PARTS, check_parts, pack, unpack
 
 HEAD, RECORD = made_up()

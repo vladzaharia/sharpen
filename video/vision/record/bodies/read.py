@@ -14,8 +14,8 @@ import numpy as np
 import numpy.typing as npt
 from processor.weights import Model, noted
 
-from vision.bodies.cut import Cut
 from vision.media import VisionError
+from vision.record.bodies.cut import Cut
 
 if TYPE_CHECKING:
     from onnxruntime import InferenceSession

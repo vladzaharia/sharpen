@@ -12,12 +12,13 @@ from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
+from processor.director import _Frame, _Mark
 from processor.weights import Model
 from tiny_onnx import FLOAT, INT64, graph, info, model, node, tensor, wholes
-from vision.bodies import cut
-from vision.bodies.cut import Cut, cuts
-from vision.bodies.read import Reader, use_of
 from vision.media import VisionError
+from vision.record.bodies import cut
+from vision.record.bodies.cut import Cut, cuts
+from vision.record.bodies.read import Reader, use_of
 
 WIDE, HIGH, FPS = 960, 480, 30
 SCALE = WIDE / 3840
@@ -67,9 +68,11 @@ def drawn(path: Path, seconds: float = 2) -> None:
     )  # fmt: skip
 
 
-def spot(path: int, n: int) -> list[int]:
-    """The box around the square of picture n, on the map's canvas."""
-    return [path, round((100 + 8 * n) / SCALE), 800, 80, 160, 0, 0, 1, 0, 0, 0, 0]
+def spot(path: int, n: int) -> list[int | None]:
+    """The box around the square of picture n, as the replay's own maps write it."""
+    box = [path, round((100 + 8 * n) / SCALE), 800, 80, 160, 0, 0, -1]
+    frame = _Frame(0, 0.0, [box], False, [_Mark(path, 1)])
+    return frame.spots()[0]
 
 
 def ticks(paths: tuple[int, ...] = (3, 4)) -> bytes:
@@ -106,8 +109,8 @@ class Pieces(unittest.TestCase):
             ys, xs = np.nonzero(one.picture[:, :, 2] > 130)
             middle = one.back[:, :2] @ (xs.mean(), ys.mean()) + one.back[:, 2]
             box = spot(3, 6 * i)
-            self.assertLess(abs(middle[0] - box[1] - box[3] / 2), 6)
-            self.assertLess(abs(middle[1] - box[2] - box[4] / 2), 6)
+            self.assertLess(abs(middle[0] - box[1]), 6)
+            self.assertLess(abs(middle[1] - box[2] + box[4] / 2), 6)
             self.assertGreater(int(one.picture[SIZE // 2, SIZE // 2, 2]), 150)
             self.assertLess(int(one.picture[SIZE // 2, SIZE // 2, 0]), 80)
 
@@ -124,7 +127,7 @@ class Pieces(unittest.TestCase):
 
     def test_a_cut_out_from_a_part_is_the_one_from_the_whole_picture(self) -> None:
         picture = np.random.default_rng(4).integers(0, 256, (HIGH, WIDE, 3), np.uint8)
-        for box in ([1, 5, 10, 30, 60], [1, 900, 400, 60, 230], [1, 300, 100, 90, 170]):
+        for box in ([1, 20, 70, 30, 60], [1, 930, 630, 60, 230], [1, 345, 270, 90, 170]):
             window = cut._window(box, 1, (WIDE, HIGH), SIZE)
             whole = picture
             if window.sigma:
