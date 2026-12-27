@@ -113,7 +113,8 @@ absent() {
 gone_within() { # seconds, the number of a user
     local left=$1 seen
     while pgrep -U "$2" >/dev/null; do
-        seen=$(ps -o pid=,ppid=,state=,command= -U "$2" 2>/dev/null | paste -sd ';' - || true) # Or gone by now.
+        # Not `ps -U`, which refuses the number of an account that is gone.
+        seen=$(ps -axo uid=,pid=,ppid=,state=,lstart=,command= | awk -v u="$2" '$1 == u' | paste -sd ';' -)
         echo "still running for $2: $seen"
         [ "$left" -gt 0 ] || return 1
         sleep 1
