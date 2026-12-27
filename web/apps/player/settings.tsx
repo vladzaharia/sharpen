@@ -29,7 +29,7 @@ import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
 import { Duties, levelName, Reminders, SubRequests } from "./preferences";
 import { AccountBody, TripsBody } from "./settings-bodies";
-import { isPanel, type PanelName } from "./settings-names";
+import { isPanel, PANELS, type PanelName } from "./settings-names";
 import {
   PanelBody,
   SettingsGroup,
@@ -263,7 +263,13 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
         ) : (
           <Failure
             error={isRefusal(read.error) ? read.error : undefined}
-            what={isRefusal(read.error) ? undefined : "settings"}
+            what={
+              isRefusal(read.error)
+                ? undefined
+                : PANELS[name].title.replace(/^(?!Discord)./, (first) =>
+                    first.toLowerCase(),
+                  )
+            }
             retry={() => void read.refetch()}
           />
         )}
