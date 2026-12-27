@@ -1,4 +1,5 @@
 import registered from "./discord-emoji-ids.json" with { type: "json" };
+import { emojiName } from "./emoji-names";
 
 const images = import.meta.glob<string>("../assets/emojis/*.png", {
   eager: true,
@@ -7,7 +8,10 @@ const images = import.meta.glob<string>("../assets/emojis/*.png", {
 });
 
 export type GalleryEmoji = {
+  /** Its code, which names the file. */
   name: string;
+  /** What a person calls it. */
+  title: string;
   url: string;
   /** What a Discord message needs to show it. */
   mention: string;
@@ -25,16 +29,24 @@ const listed = Object.entries(registered.emojis)
     const own = `../assets/emojis/${name}.png`;
     const path = own in images ? own : `../assets/emojis/sharpen_${name}.png`;
     const file = path.slice(path.lastIndexOf("/") + 1);
-    return { name, file, data: images[path], mention: `<:${uploaded}:${id}>` };
+    const title = emojiName(name) ?? name;
+    return {
+      name,
+      title,
+      file,
+      data: images[path],
+      mention: `<:${uploaded}:${id}>`,
+    };
   })
-  .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+  .sort((a, b) => a.title.localeCompare(b.title, "en", { numeric: true }));
 /** Only the pictures of the listed emojis have an address. */
 const files = new Map(listed.map(({ file, data }) => [file, data]));
 
 /** The set in use: one emoji for one name, whatever older artwork Discord still holds. */
 export const emojiCatalogue = (): GalleryEmoji[] =>
-  listed.map(({ name, file, mention }) => ({
+  listed.map(({ name, title, file, mention }) => ({
     name,
+    title,
     url: `/emojis/files/${file}`,
     mention,
   }));

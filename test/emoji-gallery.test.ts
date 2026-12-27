@@ -18,7 +18,7 @@ describe("public emoji gallery", () => {
     const catalogue = await SELF.fetch("https://sharpen.example/api/emojis");
     expect(catalogue.status).toBe(200);
     const { emojis } = await catalogue.json<{
-      emojis: { name: string; url: string; mention: string }[];
+      emojis: { name: string; title: string; url: string; mention: string }[];
     }>();
     const names = emojis.map((emoji) => emoji.name);
     expect(new Set(names)).toEqual(
@@ -29,9 +29,17 @@ describe("public emoji gallery", () => {
     expect(new Set(names).size).toBe(names.length);
     // No name carries the code of its artwork, and no two look like one.
     expect(names.filter((name) => /_[a-f\d]{6}$/.test(name))).toEqual([]);
+    // Each is called by words, and no two by the same ones.
+    const titles = new Map(emojis.map((emoji) => [emoji.name, emoji.title]));
+    expect([...titles.values()].filter((title) => /_/.test(title))).toEqual([]);
+    expect(new Set(titles.values()).size).toBe(names.length);
+    expect(titles.get("hollow_1_1_2")).toBe("1 1/2 hollow");
+    expect(titles.get("ring_low")).toBe("Low ring");
+    expect(titles.get("number_07")).toBe("#7");
     const { id, name } = registered.emojis.clock;
     expect(emojis.find((emoji) => emoji.name === "clock")).toEqual({
       name: "clock",
+      title: "Time",
       url: "/emojis/files/sharpen_clock.png",
       mention: `<:${name}:${id}>`,
     });

@@ -162,8 +162,8 @@
     gap: 8px;
   }
   .rally-wrap-up__facts svg {
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
   }
   .rally-wrap-up__final[data-star] .rally-wrap-up__facts {
     padding-inline-end: 46cqi;
@@ -318,7 +318,7 @@
       );
     }
     .rally-wrap-up__facts > .ui-climb {
-      font-size: 2.5rem;
+      font-size: calc(2.5 * var(--display-rem));
     }
     .rally-wrap-up__goals small {
       display: block;
@@ -414,8 +414,8 @@
       cursor: pointer;
     }
     svg {
-      inline-size: 16px;
-      block-size: 16px;
+      inline-size: calc(16 * var(--icon));
+      block-size: calc(16 * var(--icon));
     }
   }
   /* With a warning under them, the penalties end where their words do. */

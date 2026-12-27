@@ -228,7 +228,7 @@ describe("one arena's post", () => {
     const evening = done("2026-12-20", last * 1000 + 1);
     expectRich(evening);
     expect(texts(evening)).toEqual([
-      "**All Stick and Puck is done for the week**",
+      "**All Stick and Puck times are done for the week**",
     ]);
     expect(evening.pictures).toBeUndefined();
     expect(ids(evening)).toEqual([wentWeekId("stick-puck", WEEK_MONDAY)]);
@@ -265,7 +265,7 @@ describe("one arena's post", () => {
     expect(at(Math.min(...starts) - 1)).not.toContain("Went");
     const over = at(Math.max(...starts) + 1);
     expect(over).toBe(
-      "**All Stick and Puck is done for the week**\n-# Went this week: Pat and Jonesy",
+      "**All Stick and Puck times are done for the week**\n-# Went this week: Pat and Jonesy",
     );
     const started = Math.min(...starts);
     expect(at(started).match(/^-# Went this week: .+$/gm)).toHaveLength(1);

@@ -22,8 +22,11 @@ const answer = (response: Response, method = "POST") =>
     new Response(null, response),
   );
 
-// The sign-in stage's own script by its address, and nothing written into the page.
-const OWN = ['<script defer src="/entry/sign-in.js"></script>'];
+// The text size's and the sign-in stage's own scripts by their addresses, and nothing written into the page.
+const OWN = [
+  '<script src="/text-size.js"></script>',
+  '<script defer src="/entry/sign-in.js"></script>',
+];
 const scripts = (html: string) =>
   html.match(/<script[\s\S]*?<\/script>|<script/gi);
 

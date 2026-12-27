@@ -579,7 +579,9 @@ export const focus = async (page, selector) => {
     .evaluate((node) => node.scrollIntoView({ block: "center" }));
 };
 export async function scene(browser, kind, names, path, scenario = {}, visit) {
-  const label = (name) => `${scenario.prefix ?? "player"}-${name}-${kind}`;
+  // A picture of the phone's own features is named by its guide, not by the app.
+  const label = (name) =>
+    scenario.plain ? name : `${scenario.prefix ?? "player"}-${name}-${kind}`;
   if (!names.some((name) => wanted(label(name)))) return;
   const {
     travel = false,
@@ -599,6 +601,9 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
   const context = await browser.newContext({
     ...contextOptions(kind),
     ...(scenario.trips && { userAgent: userAgent("Stride", "iOS") }),
+    ...(scenario.platform && {
+      userAgent: userAgent("Stride", scenario.platform),
+    }),
     ...(travel ? { timezoneId: "America/New_York" } : {}),
   });
   try {

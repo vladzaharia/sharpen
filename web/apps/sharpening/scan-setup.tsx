@@ -332,7 +332,13 @@ function NoSession({
           }
         >
           {gone ? (
-            <Button variant="primary" size="big" wide onClick={gone.onSwitch}>
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              className="grind-bench__done"
+              onClick={gone.onSwitch}
+            >
               Switch session
             </Button>
           ) : (

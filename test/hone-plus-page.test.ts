@@ -231,6 +231,7 @@ describe("every place that lists pages", () => {
       "asset-scenes.js",
       "scenes.css",
       "scenes.js",
+      "text-size.js",
     ];
     for (const file of [...real, ...loose]) {
       await mkdir(path.dirname(path.join(folder, file)), { recursive: true });

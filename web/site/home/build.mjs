@@ -14,6 +14,7 @@ import { assets, digest, writeAsset } from "../ice/assets.mjs";
 import { browserModule, renderModule, root } from "../ice/compile.mjs";
 import { foot, more, placeRows, places } from "../links.mjs";
 import { markSvg } from "../mark.mjs";
+import { textSize } from "../text-size.mjs";
 import * as parts from "./parts.mjs";
 
 const folder = import.meta.dirname;
@@ -215,9 +216,13 @@ export function expand(html, sprite, emojis, states = HOME_STATES) {
   for (const name of states.icons) icon(name);
   for (const name of states.glyphs) drawn("glyph", name);
   for (const worn of states.sweaters) cloth(worn);
+  // Only an old Internet Explorer stopped at a drawing with the Tab key.
+  const light = (markup) => markup.replaceAll(' focusable="false"', "");
   return {
-    body,
-    symbols: `${emojiDefs(states.emojis, emojis)}${sprite.cloths()}${[...defs.values()].join("")}`,
+    body: light(body),
+    symbols: light(
+      `${emojiDefs(states.emojis, emojis)}${sprite.cloths()}${[...defs.values()].join("")}`,
+    ),
   };
 }
 
@@ -259,7 +264,7 @@ export async function buildHome(emojis, metadata) {
 ${metadata.replace("{{theme}}", appGround("launcher"))}
 ${fonts.map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
 <style>${css.trim()}</style>
-<script>{const d=document.documentElement;d.removeAttribute("data-noscript");if(!location.hash&&!matchMedia("(prefers-reduced-motion: reduce)").matches){d.dataset.opening="";setTimeout(()=>delete d.dataset.opening,4000)}}</script>
+<script>${textSize}{const d=document.documentElement;d.removeAttribute("data-noscript");if(!location.hash&&!matchMedia("(prefers-reduced-motion: reduce)").matches){d.dataset.opening="";setTimeout(()=>delete d.dataset.opening,4000)}}</script>
 ${asset.tag}</head>${body.replace(/^<body[^>]*>/, (tag) => `${tag}<svg class="sprite" aria-hidden="true"><defs>${symbols}</defs></svg>`)}</html>`;
   const leftover = page
     .replaceAll(

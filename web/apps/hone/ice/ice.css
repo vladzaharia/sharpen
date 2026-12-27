@@ -234,8 +234,8 @@
     color: var(--dim);
   }
   .hone-ice__when svg {
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
     stroke-width: 3;
   }
   .hone-ice__topic {
@@ -531,8 +531,8 @@
   }
   .hone-ice__seen svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   /* It stays in view only where the poster does too: on a short screen, or with
      large text, the offset is far below the edge and it scrolls along. */

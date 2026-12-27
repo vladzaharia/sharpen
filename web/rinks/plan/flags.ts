@@ -5,6 +5,7 @@ const all = (root: Element, selector: string) => [
   ...root.querySelectorAll<HTMLElement>(selector),
 ];
 const FLAGS = ".rinks-plan__pin:not([data-kind=room], [data-kind=rink])";
+const ROOMS = ".rinks-plan__pin[data-kind=rooms]";
 const EDGE = 16;
 const px = (value: string) => Number.parseFloat(value) || 0;
 const seat = (pin: HTMLElement): Seat => ({
@@ -18,24 +19,40 @@ const over = (a: Omit<Seat, "pin">, b: Omit<Seat, "pin">) =>
   Math.abs(a.x - b.x) < (a.w + b.w) / 2 - 1 &&
   Math.abs(a.y - b.y) < (a.h + b.h) / 2 - 1;
 
+/** The flags that are seen: the sign for all rooms only where it stands for them. */
+const flagsOf = (map: HTMLElement) =>
+  all(map, FLAGS).filter(
+    (pin) => "together" in map.dataset || !pin.matches(ROOMS),
+  );
+
 type Window = { box: HTMLElement; view: HTMLElement; map: HTMLElement };
 
 /** Flags of a drawing that is fitted to its window are pulled in from the edge. */
 export function settle(at: Window, scale: number, fitted: boolean) {
   for (const pin of all(at.map, FLAGS)) {
     pin.style.margin = "";
-    delete pin.dataset.quiet;
+    delete pin.dataset.short;
   }
+  number(at.map);
   if (fitted) pullIn(at);
-  thin(at.map);
-  makeRoom(at, scale);
+  makeRoom(at, scale, fitted);
 }
 
-/** Room numbers that would run into each other stay away until the plan comes closer. The
- * chosen room keeps its number, and every room stays where a finger finds it. */
-function thin(map: HTMLElement) {
+/** Every room of a plan has its number, narrower where that makes them all fit. Where it does
+ * not, one sign stands for all of them until the plan comes closer. */
+function number(map: HTMLElement) {
+  delete map.dataset.narrow;
+  delete map.dataset.together;
+  if (!crowd(map)) return;
+  map.dataset.narrow = "";
+  if (crowd(map) && map.querySelector(ROOMS)) map.dataset.together = "";
+}
+
+/** Marks the numbers that would run into another, and says whether there are any. */
+function crowd(map: HTMLElement) {
   const rooms = all(map, ".rinks-plan__pin[data-kind=room]");
   for (const room of rooms) delete room.dataset.crowded;
+  let found = false;
   const chosen = (room: HTMLElement) =>
     Number(room.matches("[data-lit], [data-picked], [aria-pressed=true]"));
   const kept: DOMRect[] = [];
@@ -43,10 +60,12 @@ function thin(map: HTMLElement) {
   for (const room of rooms.sort((a, b) => chosen(b) - chosen(a))) {
     words.selectNodeContents(room);
     const own = words.getBoundingClientRect();
-    if (!chosen(room) && kept.some((word) => meets(own, word, -2)))
+    if (!chosen(room) && kept.some((word) => meets(own, word, -2))) {
       room.dataset.crowded = "";
-    else kept.push(own);
+      found = true;
+    } else kept.push(own);
   }
+  return found;
 }
 
 /** The name of a door at the edge stands on its inner side, so the door is seen. */
@@ -74,7 +93,7 @@ function pullIn(at: Window) {
   const flags = all(at.map, ".rinks-plan__pin:has(> span)").filter(
     (pin) => !pin.dataset.anchor,
   );
-  const others = all(at.map, FLAGS);
+  const others = flagsOf(at.map);
   const moves = flags.map((pin) => pull(pin, at));
   for (const [i, pin] of flags.entries()) {
     const by = moves[i];
@@ -118,13 +137,16 @@ const meets = (a: DOMRect, b: DOMRect, by = 0) =>
 
 /** Where flags crowd each other or lie on the way in, one with a sign keeps it and drops its
  * word. Coming closer brings the words back. */
-function makeRoom({ map, box }: Window, scale: number) {
-  const pins = all(map, FLAGS);
+function makeRoom({ map, box }: Window, scale: number, fitted: boolean) {
+  const together = "together" in map.dataset;
+  const pins = flagsOf(map);
   const list = pins.map(seat);
   const low = Math.max(28, 46 * scale);
   // What a word may not lie on: a locker room, and the name on the ice.
   const rooms = [
-    ...all(map, ".rinks-plan__pin[data-kind=room]").map(seat),
+    ...all(map, together ? ROOMS : ".rinks-plan__pin[data-kind=room]").map(
+      seat,
+    ),
     ...all(map, ".rinks-plan__pin[data-kind=rink]").map((pin) => {
       const name = pin.querySelector<HTMLElement>("b");
       return {
@@ -144,7 +166,7 @@ function makeRoom({ map, box }: Window, scale: number) {
   );
   for (const flag of [...list].sort((a, b) => b.w - a.w)) {
     const { pin } = flag;
-    if (!pin.querySelector(":scope > span")) continue;
+    if (!pin.querySelector(":scope > span") || pin.matches(ROOMS)) continue;
     if (!pin.querySelector(":scope > :is(svg, b)")) {
       const other = list.find((its) => its !== flag && over(flag, its));
       if (other)
@@ -170,12 +192,38 @@ function makeRoom({ map, box }: Window, scale: number) {
       !list.some((its) => its !== flag && over(flag, its))
     )
       continue;
-    pin.dataset.quiet = "";
+    pin.dataset.short = "";
     pin.style.margin = "";
     Object.assign(flag, { ...seat(pin), w: low, h: low });
   }
   apart(pins.map(seat));
-  clearWords(map, box, pins, way);
+  const buttons = fitted ? buttonsOf(box) : [];
+  const top = box.getBoundingClientRect().top + 4;
+  for (const pin of pins) {
+    const above = top - pin.getBoundingClientRect().top;
+    // A door at the upper edge of a low plan keeps its whole sign.
+    if (fitted && above > 0)
+      pin.style.marginTop = `${px(pin.style.marginTop) + above}px`;
+    besideButtons(pin, buttons);
+  }
+  clearWords(map, box, pins, way, buttons);
+}
+
+const buttonsOf = (box: HTMLElement) =>
+  all(box, ".rinks-plan__zoom > button")
+    .filter((button) => getComputedStyle(button).visibility !== "hidden")
+    .map((button) => button.getBoundingClientRect());
+
+/** No sign stands half under a button of the plan: it moves out beside it, or above. */
+function besideButtons(pin: HTMLElement, buttons: DOMRect[]) {
+  const own = pin.getBoundingClientRect();
+  const hit = buttons.filter((button) => meets(own, button, -2));
+  if (!hit.length) return;
+  const right = Math.max(...hit.map((button) => button.right)) + 4 - own.left;
+  const up = own.bottom + 4 - Math.min(...hit.map((button) => button.top));
+  if (right <= up || right <= 30)
+    pin.style.marginLeft = `${px(pin.style.marginLeft) + right}px`;
+  else pin.style.marginTop = `${px(pin.style.marginTop) - up}px`;
 }
 
 /** Two signs never lie on each other: the one that is not chosen moves off, the shorter way. */
@@ -197,19 +245,21 @@ function apart(signs: Seat[]) {
       }
 }
 
-/** A word drawn on the floor gives way to the flag that lies on it. */
+/** A word drawn on the floor gives way to the flag, the button or the ice that lies on it. */
 function clearWords(
   map: HTMLElement,
   box: HTMLElement,
   pins: HTMLElement[],
   way: DOMPoint[],
+  buttons: DOMRect[],
 ) {
   const rects = (items: Iterable<Element>) =>
     [...items].map((item) => item.getBoundingClientRect());
-  const flags = rects([
-    ...pins,
-    ...box.querySelectorAll(".rinks-plan__credit > *"),
-  ]);
+  const flags = [
+    ...rects([...pins, ...box.querySelectorAll(".rinks-plan__credit > *")]),
+    ...buttons,
+    ...rects(all(map, ".rinks-plan__pin[data-kind=rink]")),
+  ];
   const arms = rects(
     map.querySelectorAll(".rinks-plan__lead[data-on] .rinks-plan__lead-line"),
   );

@@ -99,8 +99,8 @@
   }
   .rally-events-page__facts svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   .rally-events-page__facts a {
     display: inline-flex;
@@ -242,7 +242,7 @@
     }
     .rally-events-page__table-top {
       min-block-size: 76px;
-      font-size: 2.5rem;
+      font-size: calc(2.5 * var(--display-rem));
     }
     .rally-events-page__table-top small {
       font-size: 1.375rem;

@@ -26,7 +26,7 @@ for (const engine of [webkit, chromium]) {
         await page.route("**/*", async (route) => {
           if (
             route.request().resourceType() === "script" &&
-            !route.request().url().endsWith("/asset-guard.js")
+            !/\/(asset-guard|text-size)\.js$/.test(route.request().url())
           ) {
             held += 1;
             await painted.promise;

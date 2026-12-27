@@ -61,12 +61,18 @@
   }
   .facts-row__item svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     stroke-width: 2.3;
   }
   .facts-row__sign {
     display: flex;
     flex: none;
+  }
+  /* Large text: two in a line would break a time inside its word. */
+  @container (max-width: 15rem) {
+    .facts-row.facts-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 }

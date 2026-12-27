@@ -68,8 +68,8 @@
   }
   .rally-roll__meanwhile > svg {
     flex: none;
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
     color: var(--warning);
   }
   /* On a phone the sentence and its two answers share one row while they fit. */
@@ -115,11 +115,12 @@
     gap: 0 12px;
     /* Two lines of its words from the start: neither a mark nor a receipt beside
        them ever pushes the board. */
-    min-block-size: max(56px, calc(2.24 * min(var(--t-title), 4.7cqi)));
+    --says: max(min(var(--t-title), 4.7cqi), 0.9rem);
+    min-block-size: max(56px, calc(2.24 * var(--says)));
   }
   .rally-roll__left > .rally-day__rest {
     min-inline-size: 0;
-    font-size: min(var(--t-title), 4.7cqi);
+    font-size: var(--says);
     min-block-size: 48px;
     margin: 0;
     padding: 0;
@@ -629,9 +630,17 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .rally-roll__marks .ui-slab > .ui-slab__option {
-    font-size: min(var(--t-body), 4.2vw);
+    font-size: min(var(--t-body), 4.2cqi);
   }
   .rally-roll__marks .ui-slab__words {
     padding-inline: 2px;
+  }
+  /* Large text: the ways and what finishes them are two rows. */
+  @media (min-width: 68.75em) {
+    @container (max-width: 34em) {
+      .rally-roll__foot.rally-roll__foot--beside:has(> :nth-child(2)) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
   }
 }

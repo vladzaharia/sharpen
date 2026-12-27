@@ -402,60 +402,67 @@ const WIDE = { width: 1366, height: 900 };
 /** Room numbers never run into each other. Too narrow for them, one sign opens them all. */
 async function phonePlan({ browser, origin, output }) {
   const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+  const pin = `${LIVE} .rinks-plan__pin`;
+  const sign = page.locator(`${pin}[data-kind="rooms"]:visible`);
+  const rooms = page.locator(`${pin}[data-kind="room"]:visible`);
   try {
     for (const slug of ["iceplex", "snoqualmie", "kirkland"]) {
-      await page.setViewportSize({ width: 320, height: 700 });
-      await page.goto(`${origin}/rinks/${slug}`);
-      const sign = page
-        .locator(`${LIVE} .rinks-plan__pin`)
-        .filter({ hasText: "Locker rooms" });
-      await sign.waitFor();
-      await settle(page);
-      assert.equal(
-        await page
-          .locator(`${LIVE} .rinks-plan__pin[data-kind="room"]`)
-          .count(),
-        0,
-        `${slug} has one sign for its rooms at 320`,
-      );
-      await page.screenshot({ path: `${output}/rink-rooms-${slug}-320.png` });
-      await sign.click();
-      await page.getByRole("button", { name: "Locker room 2" }).click();
-      await page.waitForURL("**?room=2");
-      await page.goBack();
-      await page.locator('.rinks-guide[data-block="rink"]').waitFor();
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(`${origin}/rinks/${slug}`);
-      const rooms = page.locator(`${LIVE} .rinks-plan__pin[data-kind="room"]`);
-      await rooms.first().waitFor();
-      await settle(page);
-      const seen = await rooms.evaluateAll((pins) => {
-        const words = pins
-          .filter((pin) => !("crowded" in pin.dataset))
-          .map((pin) => {
-            const range = document.createRange();
-            range.selectNodeContents(pin);
-            return range.getBoundingClientRect();
-          });
-        const run = words.filter((a, i) =>
-          words.some(
-            (b, j) =>
-              j > i &&
-              a.left < b.right - 0.5 &&
-              b.left < a.right - 0.5 &&
-              a.top < b.bottom - 0.5 &&
-              b.top < a.bottom - 0.5,
-          ),
-        );
-        return { shown: words.length, run: run.length };
-      });
-      assert.ok(seen.shown > 0, `${slug} numbers some rooms`);
-      assert.equal(seen.run, 0, `${slug} room numbers at 390`);
-      await page.screenshot({ path: `${output}/rink-rooms-${slug}-390.png` });
+      for (const [width, height] of [
+        [320, 700],
+        [390, 844],
+      ]) {
+        const at = `${slug} at ${width}`;
+        await page.setViewportSize({ width, height });
+        await page.goto(`${origin}/rinks/${slug}`);
+        await sign.or(rooms).first().waitFor();
+        await settle(page);
+        const together = await sign.count();
+        // Fourteen rooms never fit the narrowest phone.
+        if (slug === "iceplex" && width === 320) assert.equal(together, 1, at);
+        if (together) {
+          assert.match((await sign.textContent()) ?? "", /^Rooms 1–\d+$/, at);
+          assert.equal(await rooms.count(), 0, `${at}: one sign, no numbers`);
+        } else {
+          const seen = await rooms.evaluateAll(runTogether);
+          assert.ok(seen.shown > 0, `${at} numbers some rooms`);
+          assert.equal(seen.run, 0, `${at}: room numbers`);
+        }
+        await page.screenshot({
+          path: `${output}/rink-rooms-${slug}-${width}.png`,
+        });
+        if (!together) continue;
+        await sign.click();
+        await page.getByRole("button", { name: "Locker room 2" }).click();
+        await page.waitForURL("**?room=2");
+        await page.goBack();
+        await page.locator('.rinks-guide[data-block="rink"]').waitFor();
+      }
     }
   } finally {
     await page.context().close();
   }
+}
+
+/** Runs in the page: how many numbers show, and how many of them touch another. */
+function runTogether(pins) {
+  const words = pins
+    .filter((pin) => !("crowded" in pin.dataset))
+    .map((pin) => {
+      const range = document.createRange();
+      range.selectNodeContents(pin);
+      return range.getBoundingClientRect();
+    });
+  const run = words.filter((a, i) =>
+    words.some(
+      (b, j) =>
+        j > i &&
+        a.left < b.right - 0.5 &&
+        b.left < a.right - 0.5 &&
+        a.top < b.bottom - 0.5 &&
+        b.top < a.bottom - 0.5,
+    ),
+  );
+  return { shown: words.length, run: run.length };
 }
 
 async function slowAndFailedReads({ browser, origin, output }) {

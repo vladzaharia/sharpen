@@ -1,6 +1,6 @@
 {
   "missingGoalie": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:warning}} Ice Owls: no goalie for Thu 9:30 PM",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
@@ -15,7 +15,7 @@
     ]
   },
   "short": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:warning}} Ice Owls: 9 players for Thu 9:30 PM, 10 are needed",
       "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
@@ -38,7 +38,7 @@
     ]
   },
   "minimum": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:warning}} Below the league minimum vs Northshore",
       "{{e:answer_in}} In 9 · need 10 · in 3 hours"
@@ -61,7 +61,7 @@
     ]
   },
   "lateOut": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:warning}} Late out vs Northshore",
       "{{e:answer_out}} {{e:number_07}} Dunlop",
@@ -77,7 +77,7 @@
     ]
   },
   "lateIn": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:answer_in}} Late in vs Northshore",
       "{{e:number_22}} Mendoza",
@@ -98,7 +98,7 @@
     ]
   },
   "changed": {
-    "sent": "Dec 14, 9:30 PM",
+    "sent": "Mon Dec 14, 9:30 PM",
     "lines": [
       "### {{e:game_moved}} Moved vs Northshore",
       "Now Thu Dec 17, 9:30 PM",
@@ -115,7 +115,7 @@
     ]
   },
   "called": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:game_cancelled}} Cancelled vs Northshore",
       "Was Thu Dec 17, 9:30 PM"
@@ -130,7 +130,7 @@
     ]
   },
   "sheet": {
-    "sent": "Dec 17, 11:30 PM",
+    "sent": "Thu Dec 17, 11:30 PM",
     "lines": [
       "### {{e:warning}} Game sheet differs: Mendoza",
       "{{e:roll_noshow}} Marked no-show · {{e:roll_here}} sheet says played"
@@ -155,7 +155,7 @@
     ]
   },
   "access": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### Jonesy needs the team's role in Discord",
       "{{e:team}} On the Ice Owls roster",
@@ -172,7 +172,7 @@
     ]
   },
   "eligible": {
-    "sent": "Dec 17, 11:30 PM",
+    "sent": "Thu Dec 17, 11:30 PM",
     "lines": [
       "### {{e:warning}} Played while suspended: Mendoza",
       "{{e:susp_active}} Mendoza played · vs Northshore · Thu Dec 17, 9:30 PM"
@@ -197,7 +197,7 @@
     ]
   },
   "roster": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:warning}} Roster over the limit",
       "{{e:league}} 21 skaters · limit 20"
@@ -218,7 +218,7 @@
     ]
   },
   "forfeits": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:warning}} 2nd forfeit this season",
       "{{e:league}} Winter 2026",
@@ -240,7 +240,7 @@
     ]
   },
   "channelChange": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### The league has another rink. Which one?",
       "{{e:game}} Thu Dec 17 vs Northshore"
@@ -259,7 +259,7 @@
     ]
   },
   "cantPost": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:warning}} Could not post vs Northshore",
       "The Who's in card could not be posted in the team channel"
@@ -280,7 +280,7 @@
     ]
   },
   "fallback": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:warning}} Ice Owls: no goalie for Thu 9:30 PM",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
@@ -301,7 +301,7 @@
     ]
   },
   "claimed": {
-    "sent": "Dec 17, 6:31 PM",
+    "sent": "Thu Dec 17, 6:31 PM",
     "lines": [
       "### {{e:warning}} Ice Owls: no goalie for Thu 9:30 PM",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM",
@@ -323,7 +323,7 @@
     ]
   },
   "card": {
-    "sent": "Dec 14, 6:30 PM",
+    "sent": "Mon Dec 14, 6:30 PM",
     "lines": [
       "### Thu 9:30 PM vs Northshore. In or out?",
       "{{e:jersey_dark}} Dark jersey",
@@ -352,7 +352,7 @@
     ]
   },
   "lines": {
-    "sent": "Dec 14, 6:30 PM",
+    "sent": "Mon Dec 14, 6:30 PM",
     "lines": [
       "### Thu 9:30 PM vs Northshore. In or out?",
       "{{e:jersey_dark}} Dark jersey",
@@ -385,7 +385,7 @@
     ]
   },
   "calledOff": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": ["### Cancelled: Thu 9:30 PM vs Northshore"],
     "rows": [
       [
@@ -397,7 +397,7 @@
     ]
   },
   "status": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### Thu 9:30 PM vs Northshore: 1 thing open",
       "{{e:pos_g}} **Goalie:** Goldberg",
@@ -418,7 +418,7 @@
     ]
   },
   "thread": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": ["**Ice Owls: Captains' messages are in #captains now**"],
     "rows": [
       [
@@ -430,7 +430,7 @@
     ]
   },
   "result": {
-    "sent": "Dec 17, 10:45 PM",
+    "sent": "Thu Dec 17, 10:45 PM",
     "lines": [
       "### Won 3–2 in overtime against Northshore",
       "Full points, half the lungs."
@@ -445,7 +445,7 @@
     ]
   },
   "season": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "**Winter 2026 can be set up**",
       "{{e:calendar}} First game Thu Dec 17, 2026"
@@ -460,7 +460,7 @@
     ]
   },
   "started": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": ["**Winter 2026 has started**"],
     "rows": [
       [
@@ -472,7 +472,7 @@
     ]
   },
   "gameDay": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### Ice Owls: dressed by 9:20 PM",
       "{{e:line_1}} **Line 1:** with Dunlop and Shoresy",
@@ -497,7 +497,7 @@
     ]
   },
   "managePanel": {
-    "sent": "Dec 16, 9:30 PM",
+    "sent": "Wed Dec 16, 9:30 PM",
     "lines": [
       "### 9 in for Thu 9:30 PM. 1 has not answered",
       "{{e:answer_none}} **No reply:** Mendoza",
@@ -537,7 +537,7 @@
     ]
   },
   "announcements": {
-    "sent": "Dec 16, 9:30 PM",
+    "sent": "Wed Dec 16, 9:30 PM",
     "lines": [
       "### Team news for Thu Dec 17, 9:30 PM",
       "**Use the west entrance. The lobby doors are locked.**",
@@ -584,7 +584,7 @@
     ]
   },
   "testDm": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": ["**Messages from your teams reach you here**"],
     "rows": [
       [
@@ -602,7 +602,7 @@
     ]
   },
   "sub": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### Ice Owls: skate Fri 9:00 PM?",
       "Hollander is asking. The first yes plays"
@@ -621,7 +621,7 @@
     ]
   },
   "goalie": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### Ice Owls: goal Fri 9:00 PM?",
       "Hollander is asking. The first yes plays"
@@ -640,7 +640,7 @@
     ]
   },
   "nudge": {
-    "sent": "Dec 16, 9:30 PM",
+    "sent": "Wed Dec 16, 9:30 PM",
     "lines": [
       "### Ice Owls: 1 game to answer",
       "**Thu 9:30 PM vs Northshore**",
@@ -674,7 +674,7 @@
     ]
   },
   "answered": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "**Ice Owls: Hollander marked you in for Thu 9:30 PM**",
       "vs Northshore"
@@ -693,7 +693,7 @@
     ]
   },
   "promoted": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### Ice Owls: a spot opened. You are in Thu 9:30 PM",
       "Ice Owls vs Northshore",
@@ -714,7 +714,7 @@
     ]
   },
   "duty": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": ["{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"],
     "rows": [
       [
@@ -726,7 +726,7 @@
     ]
   },
   "lineup": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### Ice Owls: the lines changed for today, 9:30 PM",
       "{{e:line_1}} You're now on Line 1 · {{e:pos_w}} Wing"
@@ -747,7 +747,7 @@
     ]
   },
   "cancelled": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "{{e:game_cancelled}} **Ice Owls: Thu 9:30 PM vs Northshore is cancelled**"
     ],
@@ -761,7 +761,7 @@
     ]
   },
   "moved": {
-    "sent": "Dec 14, 9:30 PM",
+    "sent": "Mon Dec 14, 9:30 PM",
     "lines": [
       "{{e:game_moved}} **Ice Owls: Wed vs Northshore moved to Thu 9:30 PM**",
       "It was Wed 9:30 PM. In or out?"
@@ -784,7 +784,7 @@
     ]
   },
   "schedule": {
-    "sent": "Dec 14, 9:30 PM",
+    "sent": "Mon Dec 14, 9:30 PM",
     "lines": [
       "### Ice Owls: 2 games moved",
       "**Thu Dec 17, 9:30 PM vs Northshore**",
@@ -814,7 +814,7 @@
     ]
   },
   "phone": {
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "**Owls Hockey: A Captain saved your phone number**",
       "Ends in 42. Your Captains, Alternates and managers see it"
@@ -833,7 +833,7 @@
     ]
   },
   "phoneCleared": {
-    "sent": "Dec 17, 6:31 PM",
+    "sent": "Thu Dec 17, 6:31 PM",
     "lines": [
       "**Your phone number is deleted**",
       "Nobody but you can add one again"
@@ -848,7 +848,7 @@
     ]
   },
   "isThisYou": {
-    "sent": "Dec 9, 3:00 PM",
+    "sent": "Wed Dec 9, 3:00 PM",
     "lines": [
       "{{e:link_suggested}} **Ice Owls: is this you?**",
       "Dunlop, number 7, on their roster in the Lakeside Hockey League"
@@ -871,7 +871,7 @@
     ]
   },
   "claimLinked": {
-    "sent": "Dec 9, 4:00 PM",
+    "sent": "Wed Dec 9, 4:00 PM",
     "lines": ["**Ice Owls: you are Dunlop, number 7**"],
     "rows": [
       [
@@ -883,7 +883,7 @@
     ]
   },
   "claimDeclined": {
-    "sent": "Dec 9, 4:00 PM",
+    "sent": "Wed Dec 9, 4:00 PM",
     "lines": ["**Ice Owls: you are not Dunlop, number 7**"],
     "rows": [
       [
@@ -895,7 +895,7 @@
     ]
   },
   "claimPassed": {
-    "sent": "Dec 9, 4:00 PM",
+    "sent": "Wed Dec 9, 4:00 PM",
     "lines": ["**Ice Owls: Dunlop, number 7 is somebody else**"],
     "rows": [
       [
@@ -907,7 +907,7 @@
     ]
   },
   "suspension": {
-    "sent": "Dec 11, 2:00 PM",
+    "sent": "Fri Dec 11, 2:00 PM",
     "lines": [
       "### {{e:susp_active}} Ice Owls: you are suspended for 3 games",
       "The league posted it Fri Dec 11",
@@ -928,7 +928,7 @@
     ]
   },
   "appealReminder": {
-    "sent": "Dec 16, 12:00 PM",
+    "sent": "Wed Dec 16, 12:00 PM",
     "lines": [
       "### {{e:appeal}} Ice Owls: you are suspended for 3 games",
       "{{e:appeal}} **Appeal by:** Fri Dec 18",
@@ -948,7 +948,7 @@
     ]
   },
   "suspensionServed": {
-    "sent": "Dec 11, 10:00 AM",
+    "sent": "Fri Dec 11, 10:00 AM",
     "lines": [
       "### {{e:susp_served}} Ice Owls: your suspension is over",
       "**Thu 9:30 PM vs Northshore. In or out?**",
@@ -972,7 +972,7 @@
     ]
   },
   "suspensionLifted": {
-    "sent": "Dec 16, 5:00 PM",
+    "sent": "Wed Dec 16, 5:00 PM",
     "lines": [
       "### {{e:complete}} Ice Owls: your suspension is lifted. You can play Thu",
       "**Thu 9:30 PM vs Northshore. In or out?**",
@@ -996,7 +996,7 @@
     ]
   },
   "captainSuspension": {
-    "sent": "Dec 11, 2:00 PM",
+    "sent": "Fri Dec 11, 2:00 PM",
     "lines": [
       "### Ice Owls: Mendoza is suspended for 3 games",
       "{{e:susp_active}} **Out:** Thu Dec 17",
@@ -1018,7 +1018,7 @@
     ]
   },
   "likelySuspension": {
-    "sent": "Dec 11, 10:00 AM",
+    "sent": "Fri Dec 11, 10:00 AM",
     "lines": [
       "### Ice Owls: Mendoza may miss Thu. Has the league decided?",
       "{{e:league_decides}} The league has not posted anything"
@@ -1041,7 +1041,7 @@
     ]
   },
   "penaltyCheck": {
-    "sent": "Dec 11, 10:00 AM",
+    "sent": "Fri Dec 11, 10:00 AM",
     "lines": [
       "### Ice Owls: Mendoza has a penalty to check",
       "{{e:pen_unknown}} Checking, 2nd period, 10:35, Thu vs Wolves"
@@ -1056,7 +1056,7 @@
     ]
   },
   "unlinkedPenalty": {
-    "sent": "Dec 11, 10:00 AM",
+    "sent": "Fri Dec 11, 10:00 AM",
     "lines": [
       "### Ice Owls: a penalty on R. Hall, and nobody here matches",
       "{{e:pen_minor}} Hooking, 3rd period, 06:12, Thu vs Wolves"
@@ -1071,7 +1071,7 @@
     ]
   },
   "appealDue": {
-    "sent": "Dec 16, 12:00 PM",
+    "sent": "Wed Dec 16, 12:00 PM",
     "lines": [
       "### Mendoza's appeal is due Fri Dec 18. Has it gone out?",
       "Ice Owls"
@@ -1090,7 +1090,7 @@
     ]
   },
   "hollowAvailable": {
-    "sent": "Dec 16, 8:00 PM",
+    "sent": "Wed Dec 16, 8:00 PM",
     "lines": ["### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"],
     "rows": [
       [
@@ -1106,7 +1106,7 @@
     ]
   },
   "sharpened": {
-    "sent": "Dec 17, 8:10 PM",
+    "sent": "Thu Dec 17, 8:10 PM",
     "lines": [
       "### Your skates are done. Come and get them",
       "{{e:hollow_1_2}} 1/2″, 4 passes per blade"
@@ -1125,7 +1125,7 @@
     ]
   },
   "notSharpened": {
-    "sent": "Dec 17, 8:10 PM",
+    "sent": "Thu Dec 17, 8:10 PM",
     "lines": ["### Your skates were not sharpened. Ask @Hollander why"],
     "rows": [
       [
@@ -1141,7 +1141,7 @@
     ]
   },
   "requestDone": {
-    "sent": "Dec 16, 8:00 PM",
+    "sent": "Wed Dec 16, 8:00 PM",
     "lines": ["{{e:complete}} **Your request for 7/16″ is done**"],
     "rows": [
       [
@@ -1157,7 +1157,7 @@
     ]
   },
   "requestDismissed": {
-    "sent": "Dec 16, 8:00 PM",
+    "sent": "Wed Dec 16, 8:00 PM",
     "lines": ["**Your request for 5/8″ FIRE was dismissed**"],
     "rows": [
       [
@@ -1173,7 +1173,7 @@
     ]
   },
   "priority": {
-    "sent": "Dec 16, 9:30 PM",
+    "sent": "Wed Dec 16, 9:30 PM",
     "lines": [
       "### Sharpening tomorrow at 8:00 PM. @Ice Owls reserve first",
       "Ice Owls sharpening",
@@ -1200,7 +1200,7 @@
     ]
   },
   "underway": {
-    "sent": "Dec 17, 8:10 PM",
+    "sent": "Thu Dec 17, 8:10 PM",
     "lines": [
       "### @Braden is done. 1 pair to go",
       "Ice Owls sharpening",
@@ -1217,7 +1217,7 @@
     ]
   },
   "finished": {
-    "sent": "Dec 18, 8:10 PM",
+    "sent": "Fri Dec 18, 8:10 PM",
     "lines": [
       "### 1 pair sharpened on Thu Dec 17, 1 not",
       "Ice Owls sharpening",
@@ -1234,7 +1234,7 @@
     ]
   },
   "cancelledSession": {
-    "sent": "Dec 16, 9:30 PM",
+    "sent": "Wed Dec 16, 9:30 PM",
     "lines": [
       "### Tomorrow's sharpening is cancelled",
       "@Braden and @Dunlop had slots"
@@ -1249,7 +1249,7 @@
     ]
   },
   "panel": {
-    "sent": "Dec 16, 9:30 PM",
+    "sent": "Wed Dec 16, 9:30 PM",
     "lines": [
       "### 4 hollows to pick from",
       "**In the middle**",
@@ -1277,7 +1277,7 @@
     ]
   },
   "session": {
-    "sent": "Dec 16, 9:30 PM",
+    "sent": "Wed Dec 16, 9:30 PM",
     "lines": [
       "### Sharpening tomorrow at 8:00 PM. 7 slots free",
       "Ice Owls sharpening",
@@ -1302,7 +1302,7 @@
     ]
   },
   "offer": {
-    "sent": "Dec 16, 9:30 PM",
+    "sent": "Wed Dec 16, 9:30 PM",
     "lines": [
       "**Sharpen before the game?**",
       "{{e:hollow_1_2}} 1/2″ tomorrow at 8:00 PM, 7 slots left"
@@ -1322,7 +1322,7 @@
   },
   "stick": {
     "accent": 2055935,
-    "sent": "Dec 14, 12:00 AM",
+    "sent": "Mon Dec 14, 12:00 AM",
     "lines": [
       "### Stick and Puck, Dec 14 to 20",
       "**Sno-King Kirkland**",
@@ -1342,7 +1342,7 @@
   },
   "drop": {
     "accent": 8378111,
-    "sent": "Dec 14, 12:00 AM",
+    "sent": "Mon Dec 14, 12:00 AM",
     "lines": [
       "### Drop-in, Dec 14 to 20",
       "**Sno-King Kirkland**",

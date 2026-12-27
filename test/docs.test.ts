@@ -14,11 +14,12 @@ import {
 } from "../src/core/app-names";
 import { DOWNLOADS_URL, FDROID_URL, TESTFLIGHT } from "../src/core/downloads";
 import { playerPaths } from "../src/core/player-paths";
+import { RINK_GUIDES } from "../src/core/rink-guides";
 import { TOURS } from "../src/core/tours";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
-import { normalize, ranked } from "../web/docs/find.mjs";
+import { normalize, partAt, ranked } from "../web/docs/find.mjs";
 import docs from "../web/generated/docs.json";
 import { outbound } from "./setup";
 
@@ -98,6 +99,20 @@ const fetchPage = async (path: string, base = origin) => {
 };
 
 describe("the guides under /docs", () => {
+  it("frames the emojis as a page about Discord messages, and searches from their host", async () => {
+    const { html } = await fetchPage("/emojis");
+    expect(html).toContain('data-paint="ice-owls-dark"');
+    expect(html).toMatch(/<a [^>]*aria-current="[^"]+"[^>]*>Guides<\/a>/);
+    expect(html).toContain('id="drawer"');
+    expect(html).toContain('href="/emojis/guides.json"');
+    const [own, guides] = await Promise.all(
+      ["/emojis/guides.json", "/docs/search.json"].map(async (path) =>
+        (await SELF.fetch(`${origin}${path}`)).json(),
+      ),
+    );
+    expect(own).toEqual(guides);
+  });
+
   it("keeps the drill library and team film out of public guides and search", () => {
     expect(paths).not.toContain("/docs/training");
     const privateText =
@@ -280,6 +295,21 @@ describe("the guides under /docs", () => {
     for (const row of rows) expect(row).toContain('href="/docs/discord');
   });
 
+  it("keeps the words of a labelled cell in one element", () => {
+    // On a phone the label and the words are two columns: a loose link would be a third.
+    let cells = 0;
+    for (const [path, html] of Object.entries(pages)) {
+      if (path.startsWith("/docs/development/")) continue;
+      for (const [, words = ""] of html.matchAll(
+        /<td data-label="[^"]*">(.*?)<\/td>/gs,
+      )) {
+        cells += 1;
+        expect(words, path).toMatch(/^<div>(?:(?!<\/?div).)*<\/div>$/s);
+      }
+    }
+    expect(cells).toBeGreaterThan(50);
+  });
+
   it("serves every page with its own hash policy and no leftover token", async () => {
     expect(paths).toContain("/docs");
     expect(paths).toContain("/docs/kit");
@@ -417,7 +447,7 @@ describe("the guides under /docs", () => {
   it("serves exactly the screenshots used by the guides", () => {
     const shown = new Set(
       Object.values(pages).flatMap((html) =>
-        [...html.matchAll(/(?:src|href)="(\/docs\/img\/[^"]+)"/g)].map(
+        [...html.matchAll(/(?:src|href|srcset)="(\/docs\/img\/[^"]+)"/g)].map(
           (m) => m[1],
         ),
       ),
@@ -453,6 +483,7 @@ describe("the guides under /docs", () => {
         }
         if (
           Object.hasOwn(docs.files, target) ||
+          docs.search.path === target ||
           docs.tags.path === target ||
           docs.archive.path === target ||
           docs.starter.path === target
@@ -887,6 +918,21 @@ describe("the guides under /docs", () => {
   });
 });
 
+describe("the way on and the dates", () => {
+  it("leads no player from the last guide to a developers' page", () => {
+    for (const [path, html] of Object.entries(pages)) {
+      if (path.startsWith("/docs/development")) continue;
+      const next = /rel="?next"? href="?([^" >]+)/.exec(html)?.[1] ?? "";
+      expect(next, path).not.toContain("/development");
+    }
+  });
+
+  it("writes the date above every message as the apps do", () => {
+    for (const [path, html] of Object.entries(pages))
+      expect(html, path).not.toMatch(/class="?when"?>\d+\/\d+\/\d{4}/);
+  });
+});
+
 describe("the guides' search", () => {
   const attr = (tag: string, name: string) =>
     new RegExp(`data-${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
@@ -935,6 +981,64 @@ describe("the guides' search", () => {
     ["beer", "/docs/player/team"],
   ])("finds %s first", (word, first) => {
     expect(ranked(guides, normalize(word))[0]?.href).toBe(first);
+  });
+
+  type Entry = {
+    href: string;
+    title?: string;
+    parts: [name: string, at: string, words: string][];
+  };
+  const read = async (base: string, path: string) => {
+    const response = await SELF.fetch(`${base}${path}`);
+    expect(response.status).toBe(200);
+    return (await response.json()) as Entry[];
+  };
+  it("names a heading of each guide and leads to it", async () => {
+    const all = await read(origin, "/docs/search.json");
+    const own = all.filter(({ title }) => !title);
+    // The page of emojis has no headings of its own.
+    const listed = guides.filter(
+      ({ group, href }) => group !== "Development" && href !== "/emojis",
+    );
+    expect(own.map(({ href }) => href).sort()).toEqual(
+      listed.map(({ href }) => href).sort(),
+    );
+    for (const { href, parts } of own)
+      for (const [name, at] of parts) {
+        expect(name, href).not.toMatch(/[<&]/);
+        expect(pages[href], `${href}${at}`).toContain(`id="${at.slice(1)}"`);
+      }
+    const games = own.find(({ href }) => href === "/docs/player/games");
+    const parts = games?.parts.map(([name, at, words]) => ({
+      name: normalize(name),
+      at,
+      words: words.split(",").map(normalize),
+    }));
+    expect(partAt({ name: "answering for games", parts }, "locker room")).toBe(
+      parts?.find(({ at }) => at === "#locker-room"),
+    );
+    // A guide's own title leads to its top.
+    expect(partAt({ name: "locker room", parts }, "locker")).toBeUndefined();
+  });
+
+  it("finds every rink and its places on the rinks' own host", async () => {
+    const all = await read("https://guides.sharpen.here", "/search.json");
+    const rinks = all.filter(({ title }) => title);
+    expect(rinks.map(({ title }) => title)).toEqual(
+      RINK_GUIDES.map(({ name }) => name),
+    );
+    for (const { href, parts } of rinks) {
+      expect(href).toMatch(/^https:\/\/rinks\.sharpen\.here\/[a-z-]+$/);
+      expect(
+        parts.filter(([, , words]) => /\blocker rooms\b/.test(words)),
+        href,
+      ).not.toHaveLength(0);
+      expect(
+        parts.filter(([, at]) => at.startsWith("?section=getting-here")),
+        href,
+      ).not.toHaveLength(0);
+    }
+    expect(JSON.stringify(all)).not.toMatch(/\bhone\b/i);
   });
 
   it("never puts a developer page above a guide", () => {

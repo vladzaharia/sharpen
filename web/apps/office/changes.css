@@ -149,7 +149,7 @@
     }
     & > [data-league] > dd {
       color: var(--warning);
-      font-size: 2.25rem;
+      font-size: calc(2.25 * var(--display-rem));
       font-weight: 850;
       font-stretch: 76%;
     }

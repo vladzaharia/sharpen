@@ -320,6 +320,7 @@ async function checkHeaderClearance(page) {
 async function checkGuideRails(page, scripts) {
   // The directory has enough links for both rails to scroll. Firefox would tab to
   // the scroll container itself and leave it half hidden, so it is no tab stop.
+  // In a low window or at large text both rails are one list, and their column scrolls.
   await page.goto(guide.href);
   await checkLayout(page, scripts);
   for (const [width, height, scale] of [
@@ -347,7 +348,8 @@ async function checkGuideRails(page, scripts) {
         return Array.from(
           document.querySelectorAll(".rail38, .here"),
           (nav) => {
-            const box = nav.getBoundingClientRect();
+            const one = getComputedStyle(nav).overflowY === "visible";
+            const box = (one ? nav.parentElement : nav).getBoundingClientRect();
             return {
               name: nav.getAttribute("aria-label"),
               above: box.top - Math.max(0, header.bottom),

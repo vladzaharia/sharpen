@@ -62,7 +62,7 @@
     align-items: flex-end;
   }
 
-  @container week (min-width: 620px) {
+  @container week (min-width: 38.75rem) {
     .office-week__fixes .ui-fault__what {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-items: baseline;
@@ -73,7 +73,7 @@
     }
   }
 
-  @container week (min-width: 860px) {
+  @container week (min-width: 53.75rem) {
     .office-week__fixes .ui-fault__what {
       grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
     }

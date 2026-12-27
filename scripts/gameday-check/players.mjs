@@ -160,7 +160,7 @@ export async function run(h, size) {
   if (size[1] < 1100)
     assert.equal(await t.page.evaluate(() => window.under), "layer-leaving");
   // The list takes a touch again once nothing of the card is left.
-  await t.page.locator(".layer-leaving").waitFor({ state: "detached" });
+  await t.page.waitForFunction(() => !document.querySelector(".layer-leaving"));
 
   const low = await scroll();
   await t.page.getByRole("link", { name: /Wes/ }).click();

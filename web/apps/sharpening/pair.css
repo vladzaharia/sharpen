@@ -49,7 +49,7 @@
   .grind-pair__cut strong {
     flex: 1;
     min-inline-size: max-content;
-    font: 900 2.5rem / 0.95 var(--heading);
+    font: 900 calc(2.5 * var(--display-rem)) / 0.95 var(--heading);
     font-stretch: 70%;
   }
   .grind-pair__cut strong small {
@@ -173,7 +173,7 @@
     border: 0;
     background: none;
     color: inherit;
-    font: 900 3rem / 0.9 var(--heading);
+    font: 900 calc(3 * var(--display-rem)) / 0.9 var(--heading);
     font-stretch: 66%;
     text-align: end;
   }
@@ -312,7 +312,7 @@
 
   .grind-pair__jot {
     display: grid;
-    grid-template-columns: 22px minmax(0, 1fr);
+    grid-template-columns: calc(22 * var(--icon)) minmax(0, 1fr);
     gap: 10px;
     margin: 0;
     font-weight: 650;
@@ -323,8 +323,8 @@
     margin-block-start: 14px;
   }
   .grind-pair__jot svg {
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     margin-block-start: 1px;
     stroke-width: 2.5;
   }

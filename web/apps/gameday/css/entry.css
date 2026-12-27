@@ -24,7 +24,7 @@
   }
   .rally-entry .rally-entry__kinds :is(label, button) {
     padding-inline: 4px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .rally-entry .rally-entry__fold {
     display: grid;
@@ -86,8 +86,8 @@
   }
   .rally-entry .rally-entry__where li svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     stroke-width: 2.6;
   }
   /* On the line of the field beside it, whose name stands above. */
@@ -102,7 +102,7 @@
   .rally-entry .rally-entry__who {
     margin: 0;
     color: var(--muted);
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .rally-entry .layer-footer .button {
     flex: 1 1 100%;
@@ -110,7 +110,7 @@
   @media (width < 380px) {
     .rally-entry .rally-entry__kinds :is(label, button) {
       padding-inline: 2px;
-      font-size: 13px;
+      font-size: 0.8125rem;
     }
   }
 }

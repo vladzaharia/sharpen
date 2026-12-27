@@ -599,10 +599,11 @@
   /* All four filters are in sight at once. */
   @media (max-width: 500px) {
     .grind-labels-page__tools > .ui-chips {
+      flex-wrap: wrap;
       gap: 6px;
     }
     .grind-labels-page__tools .ui-chips__chip {
-      flex: 1 1 auto;
+      flex: 0 0 auto;
       gap: 5px;
       padding-inline: 8px;
       font-size: var(--t-small);

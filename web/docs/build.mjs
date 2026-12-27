@@ -35,11 +35,17 @@ import {
 import { KIT_SHEET } from "../../src/core/kit-tags.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
-import { downloadLinks, platformMark } from "../download-links.ts";
+import {
+  downloadLinks,
+  openInBrowser,
+  platformMark,
+} from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import { icon as lineIcon } from "../site/home/parts.mjs";
+import { textSize } from "../site/text-size.mjs";
 import { buildDevelopment } from "./development/build.mjs";
 import { frame, guideCard, marks, paint, plain, start } from "./frame.mjs";
+import { headings } from "./headings.mjs";
 import { homeStyles, prune } from "./look.mjs";
 import { PLUS_MARK } from "./plus-mark.mjs";
 
@@ -347,7 +353,7 @@ async function renderer() {
     rmSync(stage, { recursive: true, force: true });
   }
 }
-const { faceoff, symbols, messageExamples } = await renderer();
+const { faceoff, rinkGuides, symbols, messageExamples } = await renderer();
 const {
   pages: examples,
   files,
@@ -362,7 +368,10 @@ const tags = {
     .update(readFileSync(join(PUBLIC, "assets", "stride-tags.pdf")))
     .digest("base64"),
 };
+/** Where the search finds the headings. */
+const SEARCH = "/docs/search.json";
 const resources = new Set([
+  SEARCH,
   archive.path,
   starter.path,
   tags.path,
@@ -403,8 +412,6 @@ const groups = GROUPS.map(([key, name]) => ({
 })).filter((g) => g.pages.length);
 const unlisted = listed(UNLISTED);
 const unlistedNavigation = [{ key: UNLISTED, name: "Hone+", pages: unlisted }];
-/** Reading order for previous and next: the home, then each guide in sidebar order. */
-const sequence = [byPath.get("/docs"), ...groups.flatMap((g) => g.pages)];
 // The two source documents are direct links, outside the article sequence and sitemap.
 const navigation = groups.map((group) =>
   group.key === "discord"
@@ -424,6 +431,13 @@ const navigation = groups.map((group) =>
           ],
         },
 );
+/** Reading order for previous and next: the home, then each guide as the rail
+ * lists it. The developers' pages follow each other and end no player's way. */
+const development = listed("development");
+const sequence = [
+  byPath.get("/docs"),
+  ...navigation.flatMap((g) => (g.key === "development" ? [] : g.pages)),
+];
 
 // The Guide home links to the component directory. Individual chapters
 // remain available from that directory, the sidebar and search.
@@ -593,6 +607,7 @@ function blocks(page, html) {
     const caption = /<caption>([\s\S]*?)<\/caption>/.exec(inner)?.[1];
     if (!caption) fail(file, "a table needs a <caption>");
     // Each cell carries its column name, shown when the rows stack on a phone.
+    // Its words stay in one element, so that a link in them keeps its sentence.
     const heads = [...inner.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) =>
       esc(m[1].replace(/<[^>]+>/g, "").trim()).replaceAll('"', "&quot;"),
     );
@@ -602,12 +617,12 @@ function blocks(page, html) {
       .replaceAll("<th>", '<th scope="col">')
       .replace(/<tr>(?:(?!<\/tr>)[\s\S])*?<td[\s>][\s\S]*?<\/tr>/g, (row) => {
         let i = 0;
-        return row.replace(/<td>/g, () => {
+        return row.replace(/<td>([\s\S]*?)<\/td>/g, (cell, words) => {
           const label = heads[i];
           i += 1;
           return i > 1 && named && label
-            ? `<td data-label="${label}">`
-            : "<td>";
+            ? `<td data-label="${label}"><div>${words}</div></td>`
+            : cell;
         });
       });
     return `<div class="tbl" role="region" tabindex="0" aria-label="${esc(caption.replace(/<[^>]+>/g, ""))}"><table>${cells}</table></div>`;
@@ -620,6 +635,15 @@ function blocks(page, html) {
   html = html
     .replace(/\{\{downloads:(player|gameday)\}\}/g, (_, app) =>
       renderToStaticMarkup(downloadLinks(app)),
+    )
+    // The apps side by side: the phones by their names, the stores further on.
+    .replace(/\{\{get:(player|gameday)\}\}/g, (_, app) =>
+      renderToStaticMarkup(downloadLinks(app, { stores: false })),
+    )
+    .replace(
+      /\{\{get:(sharpening|dashboard)\}\}/g,
+      (_, app) =>
+        `<div class="download-links">${renderToStaticMarkup(openInBrowser(app))}</div>`,
     )
     .replaceAll("{{downloads}}", DOWNLOADS_URL)
     .replaceAll("{{fdroid}}", FDROID_URL)
@@ -641,20 +665,32 @@ function blocks(page, html) {
     if (!/\sloading=/.test(attrs)) attrs += ' loading="lazy" decoding="async"';
     return `<img${attrs}>`;
   });
+  // The phone picture of a <picture> reserves its own box.
+  html = html.replace(
+    /<source\b([^>]*\ssrcset="(\/[^"]+)"[^>]*)>/g,
+    (_, attrs, src) => {
+      const path = join(PUBLIC, src);
+      const size = existsSync(path) && imageSize(readFileSync(path));
+      if (!size) fail(file, `missing image ${src} (public${src})`);
+      return `<source${attrs} width="${size[0]}" height="${size[1]}">`;
+    },
+  );
   for (const [, src] of html.matchAll(/\ssrc="(\/[^"]+)"/g))
     if (!existsSync(join(PUBLIC, src))) fail(file, `missing file ${src}`);
 
   // A pair shares one height: each figure grows by its picture's shape.
   html = html.replace(
-    /<figure class="shot([^"]*)">(?=\s*<img\b[^>]*\swidth="(\d+)"[^>]*\sheight="(\d+)")/g,
-    (_, rest, w, h) =>
-      `<figure class="shot${rest}" style="--r:${(w / h).toFixed(4)}">`,
+    /<figure class="shot([^"]*)">(?=\s*(?:<picture>\s*<source\b[^>]*\swidth="(\d+)" height="(\d+)">\s*)?<img\b[^>]*\swidth="(\d+)"[^>]*\sheight="(\d+)")/g,
+    (_, rest, tight, tall, w, h) => {
+      const phone = tight ? `;--phone:${(tight / tall).toFixed(4)}` : "";
+      return `<figure class="shot${rest}" style="--r:${(w / h).toFixed(4)}${phone}">`;
+    },
   );
   // A screenshot opens full size: a link to the file, and a lightbox with JavaScript.
   html = html.replace(/<figure class="shot[\s\S]*?<\/figure>/g, (figure) =>
     figure.replace(
-      /<img\b[^>]*\ssrc="([^"]+)"[^>]*>/g,
-      (img, src) => `<a class="zoom" href="${src}">${img}</a>`,
+      /(?:<picture>\s*<source\b[^>]*>\s*)?<img\b[^>]*\ssrc="([^"]+)"[^>]*>(?:\s*<\/picture>)?/g,
+      (picture, src) => `<a class="zoom" href="${src}">${picture}</a>`,
     ),
   );
   for (const [figure] of html.matchAll(
@@ -755,6 +791,8 @@ const MAX_KIT = 200_000;
 const built = {};
 const index = [];
 const csp = {};
+// What the search reads beside the links: each listed guide's headings, then the rinks.
+const sought = [];
 for (const page of pages) {
   const dev = page.group === "development",
     home = page.group === "home";
@@ -786,7 +824,12 @@ for (const page of pages) {
     body = sections(besidePhones(text), paint(page.group, page.path));
   }
   const hidden = page.group === UNLISTED;
-  const order = hidden ? unlisted : sequence;
+  if (!dev && !home && !hidden && page.group !== "none")
+    sought.push({
+      path: page.path,
+      parts: headings(body, [page.aliases, page.words].join()),
+    });
+  const order = hidden ? unlisted : dev ? development : sequence;
   const at = order.indexOf(page);
   const shell = (
     home
@@ -820,9 +863,13 @@ for (const page of pages) {
           : guideCard(page.path),
       CANONICAL_ORIGIN,
     ),
-    alternate: page.markdown
-      ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`
-      : "",
+    alternate:
+      (page.markdown
+        ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`
+        : "") +
+      (hidden
+        ? ""
+        : `<link rel="alternate" type="application/json" href="${SEARCH}">`),
     robots:
       page.group === "none" || hidden
         ? '<meta name="robots" content="noindex">\n'
@@ -844,7 +891,8 @@ for (const page of pages) {
       "css",
     ),
     script: compact(
-      page.bookmarks ? `if (!${page.bookmarks}) { ${script} }` : script,
+      textSize +
+        (page.bookmarks ? `if (!${page.bookmarks}) { ${script} }` : script),
       "js",
     ),
     sheet: page.sheet ? exampleStyles(page, page.sheet) : "",
@@ -936,26 +984,24 @@ const beside = [
   { name: "bot", title: "Our web crawler" },
   { name: "emojis", title: "Emojis" },
 ];
-// The emojis that the head of their page shows.
-const GEAR = ["fire_ring", "hollow_1_2", "duty_beer", "jersey_dark"];
 const besideCss = readFileSync(join(DIR, "../beside.css"), "utf8");
 const besideScript = readFileSync(join(DIR, "../emojis.js"), "utf8");
 const besideHashes = {};
 for (const { name, title } of beside) {
   const file = join(DIR, "..", `${name}.html`);
   const page = { path: `/${name}`, title, group: "development", file };
-  const development = [
-    { title: "Guides", path: "/docs" },
-    { title: name === "emojis" ? "Discord messages" : "Development" },
-  ];
   let whole;
   if (name === "emojis")
-    whole = plain({
-      title,
-      crumb: development,
-      cap: 10,
-      after: `<div class="stamp38 stamp38--emos" aria-hidden="true">${GEAR.map((emoji) => `<img src="/emojis/files/${emoji}.png" width="128" height="128" alt="">`).join("")}</div>`,
-      body: gallery,
+    // The gallery is one of the pages about Discord messages.
+    whole = frame({
+      page: { ...page, group: "discord" },
+      groups: navigation,
+      names: GROUP_NAMES,
+      toc: [...gallery.matchAll(/<h2 id="([^"]+)"[^>]*><span>([^<]+)/g)].map(
+        ([, id, text]) => [id, text],
+      ),
+      prev: groups.find(({ key }) => key === "discord").pages.at(-1),
+      article: gallery,
     });
   else {
     const { html, toc } = blocks(page, readFileSync(file, "utf8"));
@@ -973,7 +1019,10 @@ for (const { name, title } of beside) {
     "css",
   );
   // Only the guides' own host has the offline worker.
-  const code = compact(script.replace(/navigator\.serviceWorker.*/, ""), "js");
+  const code = compact(
+    textSize + script.replace(/navigator\.serviceWorker.*/, ""),
+    "js",
+  );
   const fill = {
     title: `${title} · Sharpen`,
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
@@ -990,7 +1039,7 @@ for (const { name, title } of beside) {
     .replace(
       "</head>",
       name === "emojis"
-        ? '<script type="module" src="/emojis.js"></script>\n</head>'
+        ? `<link rel="alternate" type="application/json" href="/emojis/guides.json">\n<script type="module" src="/emojis.js"></script>\n</head>`
         : "</head>",
     );
   oneBlockEach(file, html, fill, name === "emojis" ? 1 : 0);
@@ -1025,6 +1074,7 @@ save(
       ),
     ),
     files,
+    search: { path: SEARCH, guides: [...sought, ...rinkGuides()] },
     archive,
     starter,
     tags,

@@ -1,6 +1,7 @@
 import { ExternalLink, LockKeyhole, Mail } from "lucide-react";
 import { Children } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { dayOfDate } from "../../src/core/game-clock";
 import { hollowLabel } from "../../src/hollows";
 import samples from "./discord-examples.json" with { type: "json" };
 
@@ -169,8 +170,18 @@ function Preview({
   );
 }
 
+/** "12/10/2026 9:31 PM" above a message written by hand, as every other date. */
+const sentTimes = (html: string) =>
+  html.replace(
+    /(<span class="when">)(\d+)\/(\d+)\/(\d{4}) (\d+:\d\d\s[AP]M)(?=<\/span>)/g,
+    (_, open, month, day, year, time) => {
+      const date = [year, month.padStart(2, "0"), day.padStart(2, "0")];
+      return `${open}${dayOfDate(date.join("-"), null)}, ${time}`;
+    },
+  );
+
 export function messageExamples(html: string) {
-  return html.replace(
+  return sentTimes(html).replace(
     /\{\{post:([A-Za-z]+):([a-z-]+)\}\}/g,
     (_match, name: string, destination: string) => {
       const message = Object.hasOwn(messages, name)

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { openDoor, visitHone } from "../hone-menu.mjs";
+import { installPhone, phoneAgenda } from "../mobile-browser-fixture.mjs";
 import { people, teams } from "./cast.mjs";
 import { guildId, origin, pinned, sizes } from "./common.mjs";
 import { scene as captainScene, team } from "./gameday.mjs";
-import { button, scene as playerScene } from "./player-club.mjs";
+import { button, focus, scene as playerScene } from "./player-club.mjs";
 
 const roster = people.map(({ id, name, number }) => ({ id, name, number }));
 const person = (name) => roster.find((p) => p.name === name);
@@ -44,6 +45,17 @@ const log = [
     started: pinned - 3 * 86400 - 6 * 60,
   },
 ];
+
+// One eight-minute drill skated, for the phone's Save button.
+const skated = {
+  id: "5b1f0c2e-7a44-4f6a-9d3b-2c8e1a90d417",
+  drills: [0],
+  minutes: 8,
+  people: 2,
+  goalie: false,
+  at: pinned - 86400,
+  started: pinned - 86400 - 8 * 60,
+};
 
 // Only the standard member screens. The same pair sees Hollander’s practice in Stride.
 async function practice(page, staff, self, state = {}) {
@@ -111,7 +123,7 @@ export async function playerTraining(browser) {
   const skate = (
     names,
     visit,
-    { goalie = false, kind = "phone", ...state } = {},
+    { goalie = false, kind = "phone", platform, ...state } = {},
   ) => {
     const self = goalie ? person("Goldberg") : reader;
     const me = {
@@ -135,7 +147,24 @@ export async function playerTraining(browser) {
       kind,
       names,
       "",
-      { me, beforeOpen: (page) => practice(page, false, self, state) },
+      {
+        me,
+        platform,
+        plain: !!platform,
+        beforeOpen: async (page) => {
+          // The installed app: the same page, with the phone's own buttons.
+          if (platform)
+            await installPhone(
+              page,
+              origin,
+              platform,
+              phoneAgenda("player", guildId, pinned, [teams.ice], []),
+              true,
+              true,
+            );
+          await practice(page, false, self, state);
+        },
+      },
       async (page, shot) => {
         await open(page, false);
         // The parts of a page are chosen, everything else is pressed.
@@ -149,6 +178,53 @@ export async function playerTraining(browser) {
       },
     );
   };
+  await skate(
+    ["stride-watch-drill"],
+    async (page, shot, tap) => {
+      await tap("Drills");
+      await tap("Staggered entry");
+      await tap("Pair");
+      await focus(page, ".hp-wrist");
+      await shot("stride-watch-drill");
+    },
+    { platform: "iOS" },
+  );
+  for (const [device, platform] of [
+    ["iphone", "iOS"],
+    ["android", "Android"],
+  ])
+    await skate(
+      [`widget-training-log-${device}`],
+      async (page, shot, tap) => {
+        await tap("Log");
+        await page.locator("summary.hone-log__row").first().click();
+        await focus(page, ".hone-library__duo");
+        await shot(`widget-training-log-${device}`);
+      },
+      { platform, log: [skated] },
+    );
+  await skate(
+    ["widget-settings-android"],
+    async (page, shot) => {
+      await page
+        .getByRole("navigation", { name: "Places" })
+        .getByRole("button", { name: "Everything" })
+        .click();
+      await page
+        .getByRole("link", { name: "All settings", exact: true })
+        .click();
+      const settings = page.getByRole("dialog", {
+        name: "Settings",
+        exact: true,
+      });
+      await settings.getByRole("link", { name: "Trips and alarms" }).click();
+      await page.getByRole("link", { name: /^Trip settings/ }).click();
+      await page.getByText("Widgets", { exact: true }).click();
+      await button(page, "Add Training").waitFor();
+      await shot("widget-settings-android");
+    },
+    { platform: "Android" },
+  );
   await skate(["ice-filters", "ice-skill"], async (page, shot, tap) => {
     await tap("Filters");
     const sheet = page.getByRole("dialog", { name: "Filters" });

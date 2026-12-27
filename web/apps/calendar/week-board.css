@@ -46,6 +46,12 @@
       opacity: 0;
     }
   }
+  /* Large text: every other hour is named, so that no two words meet. */
+  @container week-scale (max-width: 12em) {
+    .calendar-week-board__scale span:nth-child(even) {
+      visibility: hidden;
+    }
+  }
   /* Flex, not grid: WebKit sizes a stretched grid item to 0 high once a plate is put into it
    * after its first layout, and the whole row goes unpainted. */
   .calendar-week-board__day {

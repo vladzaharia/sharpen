@@ -9,7 +9,7 @@ export function Missing({
   what = "Page",
   action = <Onward className="er__btn" />,
 }: {
-  what?: "Page" | "Team" | "Game" | "Player";
+  what?: "Page" | "Team" | "Game" | "Player" | "Rink";
   /** The one way on, with the class "er__btn". */
   action?: ReactNode;
 }) {
