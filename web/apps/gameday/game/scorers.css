@@ -125,6 +125,13 @@
       gap: 40px;
       align-items: center;
     }
+    /* Large text: the score stands over the goal. */
+    @container (max-width: 34em) {
+      .rally-scorers__pair {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+      }
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .rally-scorers__goal > .ui-sweater {

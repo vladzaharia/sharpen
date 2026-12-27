@@ -252,6 +252,12 @@
         flex-wrap: nowrap;
       }
     }
+    /* Large text: the arrows have a row under the dates. */
+    @container (inline-size < 18rem) {
+      .calendar-schedule__head-days {
+        flex-wrap: wrap;
+      }
+    }
   }
   /* With nothing beside the page, the bell and the number stand over its right
      end: the row of the dates ends before them. */
@@ -260,6 +266,14 @@
       .shell-shell:not([data-wing="beside"], [data-wing="over"]) *
     ) {
       margin-inline-end: 14rem;
+    }
+    /* Large text: the month stands beside, so the dates keep the whole row. */
+    @container calendar-head (inline-size < 28rem) {
+      .calendar-schedule__head-days:is(
+        .shell-shell:not([data-wing="beside"], [data-wing="over"]) *
+      ) {
+        margin-inline-end: 0;
+      }
     }
   }
   .calendar-schedule__head-filter {

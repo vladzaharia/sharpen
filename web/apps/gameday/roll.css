@@ -635,4 +635,12 @@
   .rally-roll__marks .ui-slab__words {
     padding-inline: 2px;
   }
+  /* Large text: the ways and what finishes them are two rows. */
+  @media (min-width: 68.75em) {
+    @container (max-width: 34em) {
+      .rally-roll__foot.rally-roll__foot--beside:has(> :nth-child(2)) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  }
 }
