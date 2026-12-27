@@ -65,10 +65,14 @@ _USUALLY = {
     "az": (0.70, 0.6),
     "hz": (0.45, 0.25),
 }
-_ALL = SHAPE + 2  # Two more: how far the skates stand from the record's spot.
-_FAR = np.array([*(_USUALLY[name][0] for name in NAMES), 0.55, 0.55])
+# Two more: how far the skates stand from the record's spot, away from the camera and
+# to the side. The spot is from the foot of a box, and a pad, a shadow or somebody in
+# front moves that foot by feet along the way the camera looks, and hardly to the side.
+_ALL = SHAPE + 2
+_FAR = np.array([*(_USUALLY[name][0] for name in NAMES), 2.5, 0.55])
 _LONG = 1.5 * np.array([*(_USUALLY[name][1] for name in NAMES), 1.5, 1.5])
 _SMOOTH = 0.25  # Seconds.
+_REACH = 5.5  # Feet along the sight: the record holds no point beyond seven.
 _HEAD_FT = 0.31 * 3.28084  # A head: errors on film are measured in it.
 _WINDOW, _OVER = 900, 40  # Moments solved at once, and beyond both ends.
 _SIZES = np.array([0.90, 0.94, 0.98, 1.02, 1.06, 1.10])
@@ -177,6 +181,8 @@ class _Path:
         self.turn, self.brake = 0.4 * turn, 0.4 * brake
         self.read = (seen.chance[:, :14] > 0).sum(1) >= _READ
         self.size = 1.0
+        away = unit(seen.spots - (camera.x, camera.y))
+        self.sight = np.stack((away, np.stack((-away[:, 1], away[:, 0]), 1)), 1)
         self._face(middle)
         self.hand = self._hand()
         self._solve()
@@ -238,10 +244,15 @@ class _Path:
         )  # fmt: skip
         return np.concatenate((stance, np.zeros((self.n, 2))), 1)
 
+    def _stand(self, c: Floats, part: slice) -> Floats:
+        """Where they stand on the ice."""
+        times = len(c) // len(self.speed[part])
+        off = np.einsum("nk,nkd->nd", c[:, SHAPE:], np.tile(self.sight[part], (times, 1, 1)))
+        return np.tile(self.seen.spots[part], (times, 1)) + off
+
     def _points(self, c: Floats, part: slice, size: float) -> Floats:
         """The figures of these moments, as large as they look on film."""
-        spots = np.tile(self.seen.spots[part], (len(c) // len(self.speed[part]), 1))
-        spots = spots + c[:, SHAPE:]
+        spots = self._stand(c, part)
         level = np.column_stack((spots, np.zeros(len(spots))))[:, None]
         return level + (figure(c[:, :SHAPE], spots, self.hand, self.goalie) - level) * size
 
@@ -434,10 +445,10 @@ class _Path:
         lean = 0.44 * np.hypot(1, c[:, AT["lean"]])
         c[:, AT["roll"]] = np.clip(c[:, AT["roll"]], -lean, lean)
         c[:, AT["twist"]] = np.clip(c[:, AT["twist"]], -1, 1)
-        c[:, SHAPE:] = np.clip(c[:, SHAPE:], -1.2, 1.2)
+        c[:, SHAPE:] = np.clip(c[:, SHAPE:], (-_REACH, -1.2), (_REACH, 1.2))
         for name in ("px", "py"):
             c[:, AT[name]] = np.clip(c[:, AT[name]], -2.2, 2.2)
-        spots = self.seen.spots + c[:, SHAPE:]
+        spots = self._stand(c, slice(None))
         return c, figure(c[:, :SHAPE], spots, self.hand, self.goalie, self._held())
 
 
