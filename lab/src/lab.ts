@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
+import list from "../leagues.json";
 import {
   type CalendarFilm,
   type Game,
@@ -450,13 +451,18 @@ export class HoneLab extends DurableObject<Env> {
       .toZonedDateTimeISO(ZONE)
       .toPlainDateTime()
       .toString({ smallestUnit: "second" });
+    // The program on the Mac saves a listed session from its kept start, which may be after the calendar's.
+    const kept = list.scouting.find(
+      (one) => one.sheet === sheet && one.listed?.start === local,
+    )?.start;
     const [row] = this.sql
       .exec<FilmRow & { event: string | null }>(
         `SELECT ${FILM}, event FROM films LEFT JOIN wanted ON film_id = id
-         WHERE films.sheet = ?1 AND (wanted.start = ?2 OR (wanted.start IS NULL AND starts_at = ?3))`,
+         WHERE films.sheet = ?1 AND (wanted.start = ?2 OR (wanted.start IS NULL AND starts_at IN (?3, ?4)))`,
         sheet,
         start,
         local,
+        kept ?? local,
       )
       .toArray();
     return row;
@@ -498,6 +504,8 @@ export class HoneLab extends DurableObject<Env> {
       (one) => one.sheet === film.sheet && onSheet(one),
     );
     if (!wanted) return refused(found.refused.find(onSheet)?.why ?? "unlisted");
+    // What the calendar says is kept for the film's life, so it is read once nothing can move any more.
+    if (wanted.endsAt > Date.now()) return refused("time");
     // A session's two sides are its colors, as the program on the Mac names them.
     const sides =
       wanted.colors ?? wanted.teams.map(({ id }) => found.names.get(id));
@@ -634,6 +642,12 @@ export class HoneLab extends DurableObject<Env> {
   }
 
   private async discard(row: FileRow) {
+    // Taken from a `finish` under way before the first wait. One it has stored stays.
+    const taken = this.sql.exec(
+      `UPDATE files SET upload_id = NULL WHERE id = ? AND stored_at IS NULL RETURNING id`,
+      row.id,
+    );
+    if (!taken.toArray().length) return;
     if (row.upload_id) await this.abort(row.film_id, row.id, row.upload_id);
     await this.env.FILMS.delete(`${row.film_id}/${row.id}`);
     this.sql.exec(`DELETE FROM files WHERE id = ?`, row.id);
@@ -670,7 +684,9 @@ export class HoneLab extends DurableObject<Env> {
 
   async finishPiece(token: unknown, etags: unknown) {
     const row = this.tokenRow(token);
-    if (!row) return { state: "again" as const };
+    // Gone, or being discarded.
+    if (!row || (!row.upload_id && !row.stored_at))
+      return { state: "again" as const };
     try {
       await this.finish({
         film: row.film_id,
@@ -683,8 +699,19 @@ export class HoneLab extends DurableObject<Env> {
       return { state: "have" as const };
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
+      // Another upload of this half hour was stored first.
+      if (error.code === "twin") {
+        const other = this.pieces(row.film_id).find(
+          (one) => one.piece_at === row.piece_at,
+        );
+        return other?.sha256 === row.sha256 && other.bytes === row.bytes
+          ? { state: "have" as const }
+          : refused("differs");
+      }
       // The copy is not the piece, or its upload is gone: it is offered again.
-      return ["bad_copy", "not_joined", "not_found"].includes(error.code)
+      return ["bad_copy", "not_joined", "not_found", "replaced"].includes(
+        error.code,
+      )
         ? { state: "again" as const }
         : refused(error.code);
     }
@@ -698,9 +725,18 @@ export class HoneLab extends DurableObject<Env> {
     const { row, kept } = found;
     if (found.state === "saved") return { state: "saved" as const };
     const stored = this.pieces(row.id);
-    const missing = halfHours(film.sheet, kept).some(
-      ({ at }) => !stored.some((one) => one.piece_at === at / 1000),
-    );
+    const first = instantOf(kept.start) / 1000;
+    const last = instantOf(kept.end) / 1000;
+    const missing = halfHours(film.sheet, kept).some(({ at }) => {
+      const half = at / 1000;
+      const one = stored.find((piece) => piece.piece_at === half);
+      if (!one) return true;
+      const from = first + (one.piece_offset ?? 0);
+      return (
+        from > Math.max(first, half) + SLACK ||
+        from + (one.piece_length ?? 0) < Math.min(last, half + 1800) - SLACK
+      );
+    });
     if (missing) return refused("incomplete");
     for (const open of this.sql
       .exec<FileRow>(
@@ -751,7 +787,9 @@ export class HoneLab extends DurableObject<Env> {
       // A film from before pieces is one piece, from its start to its end.
       at: one.piece_at ?? at.start,
       offset: one.piece_offset ?? 0,
-      length: one.piece_length ?? instantOf(ends_at) / 1000 - at.start,
+      length:
+        one.piece_length ??
+        (instantOf(ends_at) - instantOf(row.starts_at)) / 1000,
       bytes: one.bytes,
       sha256: one.sha256,
     }));
@@ -892,21 +930,31 @@ export class HoneLab extends DurableObject<Env> {
       }
     const same = await this.holds(key, row);
     const now = Date.now();
-    const stored = this.ctx.storage.transactionSync(() => {
+    const fault = this.ctx.storage.transactionSync(() => {
       const [listed] = this.sql
-        .exec<{ state: State }>(
-          `SELECT state FROM films JOIN files ON film_id = films.id WHERE files.id = ?`,
+        .exec<{
+          state: State;
+          upload_id: string | null;
+          stored_at: number | null;
+        }>(
+          `SELECT state, upload_id, stored_at FROM films
+           LEFT JOIN files ON film_id = films.id AND files.id = ? WHERE films.id = ?`,
           row.id,
+          film.id,
         )
         .toArray();
+      if (listed?.state !== "saving" && listed?.state !== "saved")
+        return same ? "withdrawn" : "bad_copy";
+      // Asked twice at once: the other one stored it.
+      if (listed.stored_at) return null;
+      if (!same) return "bad_copy";
       // A half hour is stored once.
       const twin =
         row.piece_at !== null &&
-        this.pieces(film.id).some(
-          (one) => one.piece_at === row.piece_at && one.id !== row.id,
-        );
-      const wanted = listed?.state === "saving" || listed?.state === "saved";
-      if (!same || !wanted || twin) return false;
+        this.pieces(film.id).some((one) => one.piece_at === row.piece_at);
+      if (twin) return "twin";
+      // `discard` has taken it, or has deleted its row.
+      if (!listed.upload_id) return "replaced";
       this.sql.exec(
         `UPDATE files SET upload_id = NULL, stored_at = ? WHERE id = ?`,
         now,
@@ -920,9 +968,9 @@ export class HoneLab extends DurableObject<Env> {
           now + KEEP_DAYS * DAY,
           film.id,
         );
-      return true;
+      return null;
     });
-    if (!stored) {
+    if (fault) {
       // The row goes last, so that nothing in the bucket is ever unlisted. A removal in between may have taken it.
       this.sql.exec(
         `INSERT OR IGNORE INTO files (id, film_id, kind, place, bytes, sha256) SELECT ?, id, ?, ?, ?, ? FROM films WHERE id = ?`,
@@ -936,7 +984,7 @@ export class HoneLab extends DurableObject<Env> {
       await this.schedule();
       await this.env.FILMS.delete(key);
       this.sql.exec(`DELETE FROM files WHERE id = ?`, row.id);
-      throw new Refusal(same ? "withdrawn" : "bad_copy");
+      throw new Refusal(fault);
     }
     await this.schedule();
     return this.finished(film.id);
@@ -1012,7 +1060,11 @@ export class HoneLab extends DurableObject<Env> {
   /** Takes back a saving that broke off, so the game can be saved again. */
   private async drop(input: unknown) {
     const film = this.film(id(fields(input, ["film"]).film));
-    if (film.state !== "saving") throw new Refusal("wrong_state");
+    // A film the app is saving has no folder on the Mac, and its pieces are paid for.
+    const inPieces = this.sql
+      .exec(`SELECT 1 FROM wanted WHERE film_id = ?`, film.id)
+      .toArray().length;
+    if (film.state !== "saving" || inPieces) throw new Refusal("wrong_state");
     await this.forget(film.id);
     return {};
   }

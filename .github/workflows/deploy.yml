@@ -170,9 +170,13 @@ jobs:
           fi
           PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --carry-only
           npx cf deploy --prebuilt --dry-run
-      # The private film store is its own Worker and goes out first, so the app never calls what is not there.
+      # The private film store is its own Worker and goes out first, so that it is there when the app calls.
       # It goes only when lab/ is not the version online, and a rollback of the app leaves it alone.
+      # A failure does not hold the app back: it asks an older store again later. The last step turns the run red.
       - name: Upload the film store when lab/ changed
+        id: store
+        continue-on-error: true
+        timeout-minutes: 4
         if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -269,4 +273,10 @@ jobs:
             sleep 3
           done
           echo "::error::/health did not report ok for $SHA before the verification deadline on: ${pending[*]}"
+          exit 1
+      # The app is out by now. A red run is how a store that did not go out gets seen.
+      - name: Require the film store
+        if: steps.store.outcome == 'failure'
+        run: |
+          echo "::error::The app is live, but the film store did not go out. Its step says why."
           exit 1
