@@ -43,10 +43,6 @@ export function groupWord(people: number, goalie: boolean) {
   return skaters === 1 ? "Goalie and shooter" : `Goalie and ${skaters}`;
 }
 
-/** The first sentence, without its full stop. */
-export const firstSentence = (text: string) =>
-  (/^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text).replace(/\.$/, "");
-
 /** The drills of a session as they stand in it. */
 export function drillsOf(ids: readonly number[], group: Group): DrillChoice[] {
   return ids.flatMap((i) => {

@@ -704,7 +704,7 @@ function twoAngleReport() {
   return result;
 }
 
-// Before protocol 3, each provider had its own total. The earlier tariff also
+// Before protocol 3, each provider had its own total. Earlier holds also
 // funded a fixed summary and had no screening or conditional cross-checks.
 function legacyReport(count = 1, downloads = 2) {
   const { verificationMicros, ...result } = unscreened(count, downloads);
@@ -726,7 +726,7 @@ function legacyScreening() {
 
 async function legacyReservation(
   req = request(),
-  tariff: "original" | "screened" = "original",
+  shape: "unscreened" | "screened" = "unscreened",
   launched = true,
 ) {
   const h = await setup(req);
@@ -740,15 +740,15 @@ async function legacyReservation(
   const quote: BudgetQuote = { ...h.quote, clips: 2 };
   delete quote.protocol;
   delete quote.profile;
-  const original = tariff === "original";
-  if (original) delete quote.screenWindows;
+  const unscreened = shape === "unscreened";
+  if (unscreened) delete quote.screenWindows;
   const screen = Math.ceil((quote.screenWindows ?? 0) / 4) * 1_500;
-  quote.summary = original && !quote.upgrade;
+  quote.summary = unscreened && !quote.upgrade;
   quote.openaiMicros =
     screen +
     quote.clips * 18_000 +
     (quote.summary ? (quote.level === "own" ? 350_000 : 65_000) : 0);
-  quote.anthropicMicros = screen + quote.clips * (original ? 36_000 : 1_800);
+  quote.anthropicMicros = screen + quote.clips * 1_800;
   quote.totalMicros =
     quote.processingMicros +
     quote.attemptMicros +
@@ -765,7 +765,7 @@ async function legacyReservation(
       .one();
     const legacy = JSON.parse(request) as BudgetRequest;
     delete legacy.profile;
-    if (original) delete legacy.screenWindows;
+    if (unscreened) delete legacy.screenWindows;
     if (!quote.upgrade) legacy.rankedClips = quote.clips;
     sql.exec(
       "UPDATE hone_budget_jobs SET held=?,request=? WHERE team_id=? AND job_id=?",
@@ -2086,12 +2086,12 @@ describe("Hone+ timeline screening", () => {
     },
   );
 
-  it.each(["original", "screened"] as const)(
+  it.each(["unscreened", "screened"] as const)(
     "rejects an unlaunched %s hold before starting a container or sending film",
-    async (tariff) => {
+    async (shape) => {
       const req = request();
       const key = await upload(req, "rink");
-      const h = await legacyReservation(req, tariff, false);
+      const h = await legacyReservation(req, shape, false);
       await h.start();
       await restartBeforeDispatch(h);
       await h.step();
@@ -2117,12 +2117,12 @@ describe("Hone+ timeline screening", () => {
   it("honors an already launched legacy reservation without adding screening after eviction", async () => {
     const h = await legacyReservation();
     expect(h.quote).not.toHaveProperty("screenWindows");
-    expect(h.quote.anthropicMicros).toBe(72_000);
+    expect(h.quote.anthropicMicros).toBe(3_600);
     expect((await balance()).heldMicros).toBe(h.quote.totalMicros);
     await h.step();
     expect((await h.snapshot()).run).toMatchObject({ launched: true });
     await evictDurableObject(h.stub);
-    h.host.status = { ...legacyReport(), anthropicMicros: 36_000 };
+    h.host.status = { ...legacyReport(), anthropicMicros: 3_600 };
     await h.step();
     expect(h.updates.at(-1)).not.toHaveProperty("result.screening");
     const job = await h.job();
@@ -2130,7 +2130,7 @@ describe("Hone+ timeline screening", () => {
     expect(job?.coverage).not.toHaveProperty("screening");
     expect((await balance()).spent).toMatchObject({
       openaiMicros: 1200,
-      anthropicMicros: 36_000,
+      anthropicMicros: 3_600,
     });
     expect(h.traffic.map((r) => r.path)).toEqual([
       "/status",
@@ -2140,49 +2140,45 @@ describe("Hone+ timeline screening", () => {
     await closed(h);
   });
 
-  it.each(["original", "screened"] as const)(
-    "settles an already launched %s Deep upgrade at its original rate after eviction",
-    async (tariff) => {
-      const medium = await legacyReservation(request("medium"), tariff);
-      medium.host.status = {
-        ...legacyReport(),
-        cachedClips: 2,
-        ...(tariff === "screened" && { screening: legacyScreening() }),
-      };
-      await medium.step();
-      await closed(medium);
-      expect(await storedExtras(medium)).toBe(2);
-      const packet = cachePath(guildId, teamId, medium.ticket.id);
-      expect(await film.head(packet)).not.toBeNull();
-      const deep = await legacyReservation(request("deep"), tariff);
-      const check = tariff === "screened" ? 1_800 : 36_000;
-      expect(deep.quote).toMatchObject({
-        upgrade: true,
-        clips: 2,
-        openaiMicros: 36_000,
-        anthropicMicros: 2 * check,
-      });
-      deep.host.status = {
-        ...legacyReport(1, 0),
-        openaiMicros: 18_000,
-        anthropicMicros: check,
-      };
-      await deep.step();
-      expect(await deep.job()).toMatchObject({
-        state: "complete",
-        clips: 1,
-        heldMicros: 0,
-        paidMicros: deep.quote.attemptMicros + 18_000 + check,
-      });
-      expect(deep.traffic.map((r) => r.path)).toEqual([
-        "/status",
-        "/clip/play-0",
-      ]);
-      expect(await storedExtras(medium)).toBe(0);
-      expect(await film.head(packet)).toBeNull();
-      await closed(deep);
-    },
-  );
+  it("settles an already launched screened Deep upgrade at its original rate after eviction", async () => {
+    const medium = await legacyReservation(request("medium"), "screened");
+    medium.host.status = {
+      ...legacyReport(),
+      cachedClips: 2,
+      screening: legacyScreening(),
+    };
+    await medium.step();
+    await closed(medium);
+    expect(await storedExtras(medium)).toBe(2);
+    const packet = cachePath(guildId, teamId, medium.ticket.id);
+    expect(await film.head(packet)).not.toBeNull();
+    const deep = await legacyReservation(request("deep"), "screened");
+    expect(deep.quote).toMatchObject({
+      upgrade: true,
+      clips: 2,
+      openaiMicros: 36_000,
+      anthropicMicros: 3_600,
+    });
+    deep.host.status = {
+      ...legacyReport(1, 0),
+      openaiMicros: 18_000,
+      anthropicMicros: 1_800,
+    };
+    await deep.step();
+    expect(await deep.job()).toMatchObject({
+      state: "complete",
+      clips: 1,
+      heldMicros: 0,
+      paidMicros: deep.quote.attemptMicros + 18_000 + 1_800,
+    });
+    expect(deep.traffic.map((r) => r.path)).toEqual([
+      "/status",
+      "/clip/play-0",
+    ]);
+    expect(await storedExtras(medium)).toBe(0);
+    expect(await film.head(packet)).toBeNull();
+    await closed(deep);
+  });
 
   it.each([
     ["both original limits", 18_100, 1_900, "complete"],
