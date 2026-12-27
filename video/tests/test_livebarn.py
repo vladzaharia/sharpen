@@ -253,6 +253,17 @@ class LiveBarnTests(unittest.TestCase):
             self.quote()
         self.assertFalse(any("/download/" in path for _, path in self.log))
 
+    def test_a_recording_has_another_name_in_every_answer(self) -> None:
+        quote = self.quote()
+        for row, key in zip(self.media, (13, 11, 17, 12)):
+            row["url"] = f"https://playback.invalid/path/amlst:asset-{key}?private-playback"
+        results = self.client.download(quote, self.folder, max_minutes=90)
+        self.assertEqual(tuple(item.block for item in results), quote.blocks)
+        self.assertEqual(
+            [path for method, path in self.log if method == "PUT"],
+            [f"/media/download/mediaid/asset-{key}/feedmodeid/5" for key in (11, 12, 13)],
+        )
+
     def test_a_half_hour_may_overrun_by_a_moment(self) -> None:
         # As LiveBarn lists them: 1,800,543 ms and 1,799,476 ms, one after the other.
         self.media[1].update(beginDate="2026-06-30T22:59:59.900-07:00", duration=1_800_543)
@@ -318,7 +329,7 @@ class LiveBarnTests(unittest.TestCase):
         self.download_error(replace(original, remaining_minutes=3_000), "stale_quote")
         second = self.quote()
         self.download_error(original, "stale_quote")
-        self.media[0]["url"] = "https://playback.invalid/amlst:changed?private-playback"
+        self.media[0]["duration"] = 1_799_999
         self.download_error(second, "stale_quote")
         self.assertFalse(any("/download/" in path for _, path in self.log))
 

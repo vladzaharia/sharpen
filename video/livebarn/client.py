@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 from threading import Lock
@@ -215,8 +215,12 @@ class LiveBarn:
             probe = shutil.which("ffprobe")
             if not probe:
                 raise LiveBarnError("unsupported")
-            if self._media(offer.location, quote.view, offer.windows) != offer.media:
+            # LiveBarn names a recording anew in every answer. The same half hours are the same
+            # recordings, and the names of this answer are the ones to ask with.
+            media = self._media(offer.location, quote.view, offer.windows)
+            if tuple(m.block for m in media) != quote.blocks:
                 raise LiveBarnError("stale_quote")
+            offer = replace(offer, media=media)
             if not isinstance(directory, (Path, str)) or not directory:
                 raise LiveBarnError("storage")
             try:

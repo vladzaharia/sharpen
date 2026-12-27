@@ -145,7 +145,7 @@ def _media_id(row: Row) -> str:
         leaf = urlsplit(url).path.rsplit("/", 1)[-1]
     except ValueError:
         raise LiveBarnError("invalid_response") from None
-    match = re.fullmatch(r"amlst:([A-Za-z0-9_-]{1,200})", leaf)
+    match = re.fullmatch(r"amlst:([A-Za-z0-9_-]{1,512})", leaf)
     if not match:
         raise LiveBarnError("unsupported")
     return match[1]
