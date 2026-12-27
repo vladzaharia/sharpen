@@ -809,6 +809,7 @@ power_setting() { # name, wanted
     [ "$now" = "$2" ] && return 0
     grep -q "^$1=" "$RECORD" || note "$1=$now"
     pmset -c "$1" "$2"
+    [ "$(power "$1")" = "$2" ] || die "pmset did not take $1 $2: it still says $(power "$1")."
 }
 
 logs_and_words() {

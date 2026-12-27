@@ -47,7 +47,8 @@ def answer(name: str, words: list[str], state: dict, top: Path) -> int:
             power = state["power"]
             print(f"AC Power:\n sleep {power['sleep']}\n autorestart {power['autorestart']}")
         case ["pmset", "-c", key, value]:
-            state["power"][key] = value
+            if key != state["deaf"]:  # Says yes and keeps what it had.
+                state["power"][key] = value
         case ["defaults", *_]:
             print(state["time_machine"])
         case ["diskutil", *_]:

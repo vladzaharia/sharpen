@@ -186,6 +186,7 @@ class MadeUpMac(unittest.TestCase):
             owners={},
             running=[],
             left=None,
+            deaf=None,
             lingers=0,
             ending={},
         )
@@ -404,6 +405,11 @@ class InstallTests(MadeUpMac):
                 self.assertEqual(self.machine(), before, done.stderr)
         self.tell(walls=False)
         self.changed_nothing(before, "The walls did not hold", "install", ONE)
+
+    def test_a_power_setting_that_pmset_does_not_take_stops_the_install(self) -> None:
+        before = self.machine()
+        self.tell(deaf="autorestart")
+        self.changed_nothing(before, "pmset did not take autorestart 1", "install", ONE)
 
     def test_a_refused_exclusion_is_said_and_no_failure(self) -> None:
         self.tell(fail="tmutil addexclusion")
