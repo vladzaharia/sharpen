@@ -72,8 +72,9 @@ export function posterShape(lines: string[]) {
     run,
     word: widest(lines.flatMap((line) => line.split(/\s+/))),
     /** The height of a line: a tail needs room above the next one. */
-    line:
-      run > WRAPS || lines.slice(0, -1).some(hasTail)
+    line: lines.slice(0, -1).some(hasTail)
+      ? 0.98
+      : run > WRAPS
         ? 0.9
         : lines.length > 1
           ? 0.84
