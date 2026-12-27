@@ -16,7 +16,7 @@ import {
   withdrawnFilm,
 } from "../storage";
 import { readStudyAgain } from "../study-store";
-import { checkRows, type NumberRow } from "./carry";
+import { checkRows, NoFit, type NumberRow } from "./carry";
 import { MINUTE, maxId, type PathRow, type Shift } from "./form";
 import { ownColorSet } from "./grant";
 import { checkSheet } from "./sheet-check";
@@ -146,6 +146,157 @@ export function initNumberFixes(sql: Sql) {
     PRIMARY KEY(team_id,film,path,first),
     FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
   )`);
+}
+
+/**
+ * A player's answers to "Is this you?" lie beside the rows and go with them. A shift is found by its first stretch.
+ * Nobody but that player ever reads theirs.
+ */
+export function initTaps(sql: Sql) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS hone_taps (
+    team_id TEXT NOT NULL, film TEXT NOT NULL, person_id TEXT NOT NULL,
+    path INTEGER NOT NULL, first INTEGER NOT NULL,
+    answer TEXT NOT NULL CHECK(answer IN ('me','not')), at INTEGER NOT NULL,
+    PRIMARY KEY(team_id,film,person_id,path,first),
+    FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
+  )`);
+}
+
+const hasTaps = (sql: Sql) =>
+  sql
+    .exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_taps'")
+    .toArray().length > 0;
+
+export type Tap = {
+  person_id: string;
+  path: number;
+  first: number;
+  answer: "me" | "not";
+  at: number;
+};
+
+const tapsOfFilm = (sql: Sql, team: string, film: string) =>
+  hasTaps(sql)
+    ? sql
+        .exec<Tap>(
+          "SELECT person_id,path,first,answer,at FROM hone_taps WHERE team_id=? AND film=?",
+          team,
+          film,
+        )
+        .toArray()
+    : [];
+
+export function putTap(sql: Sql, team: string, film: string, tap: Tap) {
+  sql.exec(
+    "INSERT OR REPLACE INTO hone_taps(team_id,film,person_id,path,first,answer,at) VALUES(?,?,?,?,?,?,?)",
+    team,
+    film,
+    tap.person_id,
+    tap.path,
+    tap.first,
+    tap.answer,
+    tap.at,
+  );
+}
+
+export const dropTap = (
+  sql: Sql,
+  team: string,
+  film: string,
+  person: string,
+  path: number,
+  first: number,
+) =>
+  sql.exec(
+    "DELETE FROM hone_taps WHERE team_id=? AND film=? AND person_id=? AND path=? AND first=?",
+    team,
+    film,
+    person,
+    path,
+    first,
+  );
+
+/** The shifts of one film, each by its stretches. */
+function shiftParts(parts: readonly Part[]) {
+  const shifts = new Map<number, Part[]>();
+  for (const part of parts) {
+    const some = shifts.get(part[0]);
+    if (some) some.push(part);
+    else shifts.set(part[0], [part]);
+  }
+  return shifts;
+}
+
+/**
+ * One player's answers as they count now, by shift. `me` and `not` are theirs to count by; `given` is what they pressed,
+ * also where it counts for nothing: two who both say Me to a shift. A shift somebody changed by hand, or one that
+ * touches a closed path, is in `shut`: nothing is asked or counted there.
+ */
+export function tapsOf(
+  sql: Sql,
+  team: string,
+  film: string,
+  person: string,
+  claims: (people: string[]) => Set<string>,
+) {
+  const found = stored(sql, team, film);
+  if (!found) return;
+  const closed = new Set(closedIn(sql, team, film));
+  const fixes = fixesOf(sql, team, film);
+  const shut = new Set<number>();
+  const starts = new Map<string, number>();
+  for (const [shift, parts] of shiftParts(found.parts)) {
+    for (const [, path, first, last] of parts) {
+      starts.set(`${path}/${first}`, shift);
+      if (
+        closed.has(path) ||
+        fixes.some(
+          (f) => f.path === path && first <= f.moment && f.moment <= last,
+        )
+      )
+        shut.add(shift);
+    }
+  }
+  const all = tapsOfFilm(sql, team, film);
+  const shiftOf = (tap: Tap) => starts.get(`${tap.path}/${tap.first}`);
+  const mes = all.filter((t) => t.person_id !== person && t.answer === "me");
+  const claiming = claims([...new Set(mes.map((t) => t.person_id))]);
+  const others = new Set(
+    mes.filter((t) => claiming.has(t.person_id)).map(shiftOf),
+  );
+  const given = new Map<number, "me" | "not">();
+  for (const tap of all) {
+    const shift = shiftOf(tap);
+    if (tap.person_id === person && shift !== undefined)
+      given.set(shift, tap.answer);
+  }
+  const counts = (answer: "me" | "not") =>
+    [...given].flatMap(([shift, said]) =>
+      said === answer &&
+      !shut.has(shift) &&
+      !(said === "me" && others.has(shift))
+        ? [shift]
+        : [],
+    );
+  const { parts } = found;
+  return { me: counts("me"), not: counts("not"), given, shut, parts };
+}
+
+/** A new set keeps the answers about a shift that is the same stretches in it. */
+function keptTaps(taps: readonly Tap[], old: Stored, now: Stored) {
+  const shapes = ({ parts }: Stored) =>
+    new Map(
+      [...shiftParts(parts).values()].flatMap((some) => {
+        const shape = JSON.stringify(some.map((p) => p.slice(1)));
+        return some.map((p) => [`${p[1]}/${p[2]}`, shape] as const);
+      }),
+    );
+  const before: Map<string, string> = shapes(old);
+  const after: Map<string, string> = shapes(now);
+  return taps.filter((tap) => {
+    const key = `${tap.path}/${tap.first}`;
+    return before.has(key) && before.get(key) === after.get(key);
+  });
 }
 
 // Forgetting and reading also run where the Teams module failed before installing the table.
@@ -440,7 +591,6 @@ function insert(sql: Sql, team: string, film: string, rows: NumberRow[]) {
 
 const between = (n: unknown, low: number, high: number) =>
   Number.isInteger(n) && (n as number) >= low && (n as number) <= high;
-const badRows = () => new Error("Not the numbers of a record");
 
 /** The rows with a number, in order. A closed path is never taken from outside: the marks close it. */
 function readRows(rows: readonly NumberRow[], paths: readonly PathRow[]) {
@@ -464,9 +614,9 @@ function readRows(rows: readonly NumberRow[], paths: readonly PathRow[]) {
       !between(last, first, maxMinutes * MINUTE) ||
       n > maxOfPath
     )
-      throw badRows();
+      throw new NoFit();
   }
-  if (read.length > maxStretches) throw badRows();
+  if (read.length > maxStretches) throw new NoFit();
   return read;
 }
 
@@ -492,7 +642,7 @@ function readParts({ paths, shifts }: Drawn): Part[] {
       );
     })
   )
-    throw badRows();
+    throw new NoFit();
   return parts;
 }
 
@@ -532,6 +682,9 @@ export function writeNumbers(
       .filter((row) => row[1] === null)
       .map((row) => row[0]),
   );
+  const taps = old
+    ? keptTaps(tapsOfFilm(sql, team, film), old, { rows: next, parts })
+    : [];
   const bodies = bodyRow(sql, team, film);
   const hidden = hiddenIn(sql, team, film, true);
   const closed = close(next, parts, hidden, laid);
@@ -551,6 +704,7 @@ export function writeNumbers(
   insert(sql, team, film, closed);
   for (const fix of fixes)
     if (!lost.has(fix.path)) putFix(sql, team, film, fix);
+  for (const tap of taps) putTap(sql, team, film, tap);
   // The study counted by the changes on the set before. One that is gone now would leave it under the wrong number.
   if (changes.length)
     readFilmAgain(sql, team, film, Math.floor(Date.now() / 1000));

@@ -1385,6 +1385,12 @@ export async function mockHone(
           return route.fulfill({ json: { about: "team", figures: [] } });
         // Nothing was put right; hone-figures-check.mjs answers with changes.
         if (pathname === `${base}/number`) return route.fulfill({ json: [] });
+        // No shift is open; hone-taps-check.mjs answers with some.
+        if (pathname === `${base}/taps`)
+          return route.fulfill({
+            status: 404,
+            json: { error: "Unavailable." },
+          });
         if (pathname === `${base}/replay`)
           return await serveReplay(route, data, traffic.replays, film, record);
         // No pictures here: every still falls back to its dark field.

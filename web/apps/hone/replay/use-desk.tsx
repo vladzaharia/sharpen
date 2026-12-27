@@ -32,7 +32,8 @@ import {
   shiftWindow,
 } from "./game-log";
 import { jerseyFrames, personalJersey } from "./jersey-frames";
-import { useNetView } from "./net-view";
+import type { Pose } from "./lens";
+import { type NetAngle, useNetView } from "./net-view";
 import type { Study } from "./plays";
 import type { Reel } from "./reel";
 import { closestSample } from "./route-data";
@@ -87,6 +88,18 @@ export function olderFraming(reset: () => void) {
     },
   };
 }
+
+/** A part a question is asked about, and where the film was before it. */
+type Part = {
+  window: Window;
+  left(): void;
+  back: {
+    seconds: number;
+    zoom?: Pose;
+    view: string;
+    net?: NetAngle;
+  };
+};
 
 /** Everything the film page knows and can do; nothing here is drawn. */
 export function useDesk({
@@ -268,8 +281,13 @@ export function useDesk({
   const running =
     !!queue && queue === sequenceKey && !studying && shift !== undefined;
   /** My shifts, while nothing but them is played. */
-  const [reel, roll] = useState<Reel>();
+  const [rolled, roll] = useState<Reel>();
+  /** A part a question is asked about. It lies over whatever is played, which stays as it is. */
+  const [part, showPart] = useState<Part>();
+  const reel = part ? undefined : rolled;
   const completed = useEffectEvent((start: number, end: number) => {
+    // It rests on its last picture until it is answered.
+    if (part) return;
     if (reel) {
       const shift = reel.shifts[reel.at];
       if (reel.over || shift?.start !== start || shift.end !== end) return;
@@ -312,13 +330,15 @@ export function useDesk({
       }
     }
   }, [studying]);
-  const range =
-    reel?.shifts[reel.at] ??
+  /** What is played without a question over it. */
+  const under =
+    rolled?.shifts[rolled.at] ??
     study?.play ??
     moment ??
     contextWindow ??
     scope ??
     (extended ? undefined : clip);
+  const range = part?.window ?? under;
   const cued = useRef(range);
   cued.current = range;
   const [resume] = useState(() =>
@@ -790,8 +810,57 @@ export function useDesk({
     if (next) d.ahead(next.start);
     if (play) d.play();
   }
+  /** Shows the part a question is about, and keeps where the film was before the
+   * first one. `left`: the film went elsewhere without an answer. */
+  function askPart(window: Window, left: () => void) {
+    const d = deck.current;
+    if (!d) return;
+    showPart({
+      window,
+      left,
+      back: part?.back ?? {
+        seconds: state.seconds,
+        zoom: image.current?.held?.(),
+        view,
+        net: net?.selected,
+      },
+    });
+    mapSeek.current = undefined;
+    target.current = undefined;
+    inspect(undefined);
+    image.current?.reset();
+    net?.choose("rink");
+    if (view === "pano") angle("auto");
+    d.cue(window.start, window.end);
+    d.play();
+  }
+  /** To the moment and the view the question was opened from, at rest. */
+  function leaveAsked() {
+    const d = deck.current;
+    if (!part || !d) return;
+    const { seconds, zoom, view, net: camera } = part.back;
+    showPart(undefined);
+    d.pause();
+    // Its last picture is before its end.
+    if (under)
+      d.cue(under.start, under.end, Math.min(seconds, under.end - 0.04));
+    else {
+      d.releaseCue();
+      d.seek(seekable(windows, seconds));
+    }
+    angle(view);
+    if (camera) net?.choose(camera);
+    image.current?.reset();
+    if (zoom) image.current?.hold?.(zoom);
+  }
+  /** The film goes somewhere else by another key: the question is over. */
+  function dropAsked() {
+    part?.left();
+    showPart(undefined);
+  }
   /** Out of whatever part of the game is played. */
   function leavePart() {
+    dropAsked();
     select(undefined);
     showPiece(undefined);
     open(undefined);
@@ -803,7 +872,10 @@ export function useDesk({
     if (clip || !shifts.length) return;
     leavePart();
     image.current?.reset();
-    const back = { seconds: state.seconds, playing: state.playing };
+    const back = rolled?.back ?? {
+      seconds: part?.back.seconds ?? state.seconds,
+      playing: !part && state.playing,
+    };
     hopShift(0, true, { shifts, at: 0, back });
   }
   /** To the moment the game was left at. */
@@ -896,6 +968,7 @@ export function useDesk({
     }
   }
   function chooseShift(i: number | undefined, sequence = false) {
+    dropAsked();
     roll(undefined);
     mapSeek.current = undefined;
     const item = i === undefined ? undefined : log.shifts[i];
@@ -920,6 +993,7 @@ export function useDesk({
   function pick(jump: Jump, atMarker = false) {
     mapSeek.current = undefined;
     if (jump.shift !== undefined) return chooseShift(jump.shift);
+    dropAsked();
     setQueue(undefined);
     roll(undefined);
     if (!studying && (jump.play || jump.moment || jump.highlight)) {
@@ -960,7 +1034,7 @@ export function useDesk({
       deck.current?.cue(p.start, p.end, jump.seekAt);
     } else {
       open(undefined);
-      if (studying || reel) {
+      if (studying || rolled || part) {
         const d = deck.current;
         if (scope) d?.cue(scope.start, scope.end, jump.at);
         else {
@@ -1064,7 +1138,7 @@ export function useDesk({
     context(!extended);
   }
   function capture(): Omit<ReplayReturn, "game"> {
-    const zoom = image.current?.held?.();
+    const zoom = part ? part.back.zoom : image.current?.held?.();
     const angle =
       net && net.selected !== "rink"
         ? net.selected
@@ -1093,7 +1167,7 @@ export function useDesk({
       ...(angle && { angle }),
       ...(rate !== "1" && { rate }),
       ...(zoom && { zoom }),
-      at: step?.seconds ?? state.seconds,
+      at: part?.back.seconds ?? step?.seconds ?? state.seconds,
       paused: true,
       ...(eventFilter !== "all" && { eventFilter }),
       ...(shift !== undefined && { shift }),
@@ -1208,6 +1282,10 @@ export function useDesk({
     playShifts,
     leaveShifts,
     hopShift,
+    /** The part a question is asked about, while it is. */
+    part,
+    askPart,
+    leaveAsked,
     range,
     spans,
     stops,
