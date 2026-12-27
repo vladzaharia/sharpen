@@ -1543,6 +1543,7 @@ export const SUB_NOT_SAVED = "Not saved yet";
 export const SUB_HELD = "Not saved. Your changes are waiting.";
 export const SUB_DISCARD = "Discard";
 export const SUB_ADD = "Add sub";
+export const SUB_NOBODY = "Nobody left to add";
 export const SUB_REMOVE = "Remove";
 /** The headline once somebody said yes. */
 export const subIn = (name: string, kind: "skater" | "goalie") =>
