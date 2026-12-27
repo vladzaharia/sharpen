@@ -6,7 +6,6 @@ import {
   Compass,
   Globe,
   Hourglass,
-  Info,
   ListOrdered,
   SquarePen,
   Trophy,
@@ -323,7 +322,7 @@ function Ahead({ row: game, now, near }: Props) {
   const more = useQuery(gameQuery(guild, game.id));
   useHoldReturn(more.isLoading);
   const hero = more.data?.hero;
-  const answerer = useAnswerer(game);
+  const answerer = useAnswerer(game, "heard");
   const { row, isBusy, runningLate, onTime } = answerer;
   const [panel, setPanel] = useState<"late" | "note" | null>(null);
   const [minutes, setMinutes] = useState<LateMinutes | null>(null);

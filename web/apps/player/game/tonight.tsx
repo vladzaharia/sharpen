@@ -122,7 +122,7 @@ export function TonightBody() {
   const view = useView();
   const { data, state, team, full } = view;
   const { game } = data;
-  const answerer = useAnswerer(game);
+  const answerer = useAnswerer(game, "heard");
   const { row } = answerer;
   const detail = usePageDetail("detail");
   const [late, setLate] = useState(false);

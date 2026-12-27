@@ -251,7 +251,7 @@ function MovedUp({ mark }: { mark: string }) {
 export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const home = useHome();
   const { game, hero } = job;
-  const answerer = useAnswerer(game);
+  const answerer = useAnswerer(game, "heard");
   const { row } = answerer;
   const [panel, setPanel] = useState<"late" | "note" | null>(null);
   const back = useReturnFocus();

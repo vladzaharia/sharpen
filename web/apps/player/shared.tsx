@@ -28,6 +28,7 @@ import {
   useState,
 } from "react";
 import { Facts, Refusal } from "../../../packages/ui/src";
+import { hear } from "../../../packages/ui/src/toast";
 import {
   DUTY_NAMES,
   HOLLOW_CHANGE_PASSES,
@@ -241,15 +242,15 @@ export function dayInWords(seconds: number, now: number, zone: string) {
 }
 
 /** One evening has one name: the page, the question and the notice say the same. */
-function answerReceipt(
+export function answerReceipt(
   status: AnswerStatus,
   startsAt: number,
   timeZone: string,
-  waitlisted: number | null,
+  waitlisted?: number | null,
 ) {
   return waitlisted
-    ? `${yesWords(waitlisted)}.`
-    : `${ANSWER_WORDS[status]} for ${dayInWords(startsAt, Math.floor(Date.now() / 1000), timeZone)}.`;
+    ? yesWords(waitlisted)
+    : `${ANSWER_WORDS[status]} for ${dayInWords(startsAt, Math.floor(Date.now() / 1000), timeZone)}`;
 }
 
 /** My answer in a word or two on a line of the game: a yes that waits for a seat is never "In". */
@@ -485,7 +486,8 @@ export function useWrite(active?: RefObject<boolean>) {
 /** Answering one game: the server's answer is what shows, a lineup drop-out asks first, and the version rides along. */
 export function useAnswerer(
   read: PlayerGameRow,
-  feedback: "inline" | "toast" = "toast",
+  /** Where the control stands in view with its tick, the words are only heard. */
+  feedback: "heard" | "toast" = "toast",
   savedAnswer?: () => void,
 ) {
   const { row, pending, answering } = useWaiting(read);
@@ -499,19 +501,7 @@ export function useAnswerer(
     answer: NonNullable<Actions["answer"]["result"]["answer"]>;
     previous: number | null;
     startsAt: number;
-    showReceipt: boolean;
   } | null>(null);
-  // Match the shared success toast lifetime without losing the saved version
-  // when a fresh read has not arrived yet.
-  useEffect(() => {
-    if (!saved?.showReceipt) return;
-    const timer = setTimeout(() => {
-      setSaved((latest) =>
-        latest === saved ? { ...latest, showReceipt: false } : latest,
-      );
-    }, 5000);
-    return () => clearTimeout(timer);
-  }, [saved]);
   const version = row.mine?.version ?? null;
   const current =
     saved?.answer.gameId === row.id &&
@@ -528,20 +518,6 @@ export function useAnswerer(
       ? current.answer
       : null;
   const answerNow = ahead ?? row.mine;
-  const receipt =
-    current?.showReceipt &&
-    (ahead ||
-      (current.answer.version === version &&
-        current.answer.status === row.mine?.status &&
-        current.answer.waitlisted === (row.waitlist?.place ?? null))) &&
-    !row.waitlist
-      ? answerReceipt(
-          current.answer.status,
-          row.startsAt,
-          row.timeZone,
-          current.answer.waitlisted,
-        )
-      : null;
   const seen: {
     gameId: string;
     expectedVersion: number | null;
@@ -593,19 +569,17 @@ export function useAnswerer(
         answer: reply,
         previous: choice.expectedVersion,
         startsAt: choice.expectedStartsAt,
-        showReceipt: feedback === "inline",
       });
       savedAnswer?.();
       if (reply.status === "in" && !reply.waitlisted) saidIn();
-      if (feedback === "toast")
-        outcome.notify(
-          answerReceipt(
-            reply.status,
-            choice.expectedStartsAt,
-            row.timeZone,
-            reply.waitlisted,
-          ),
-        );
+      const words = answerReceipt(
+        reply.status,
+        choice.expectedStartsAt,
+        row.timeZone,
+        reply.waitlisted,
+      );
+      if (feedback === "heard") hear(words, answerScope(guild, row.id));
+      else outcome.notify(words);
     } else if (outcome.kind === "confirm") setAsking(choice);
     else if (outcome.kind === "changed" && options.saysChanged) {
       setSaved(null);
@@ -671,7 +645,6 @@ export function useAnswerer(
     value: answerNow?.status ?? null,
     busy: trip.checking ? "in" : busy,
     isBusy,
-    receipt,
     answer,
     fromAlert: (status: AnswerStatus, expectedFixture: string) =>
       review(
@@ -763,22 +736,21 @@ export function AnswerBlock({
 }
 
 /** Keep the confirmed version between the write and the following read. */
-export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
+export function useEventAnswerer(event: TeamEvent, zone: string) {
+  const { guild } = useWorkspace();
   const { isBusy, write, reload } = useWrite();
   const key = `event-${event.id}`;
   const [latest, setLatest] = useState<Actions["event-answer"]["result"]>();
   const shown = eventShown(event, latest);
   const answer = async (status: AnswerStatus) => {
-    const outcome = await write(
-      key,
-      "event-answer",
-      {
-        eventId: event.id,
-        answer: status,
-        expectedVersion: shown.version,
-      },
-      { waitForRead: true },
-    );
+    const sent = {
+      eventId: event.id,
+      answer: status,
+      expectedVersion: shown.version,
+    };
+    const outcome = await write(key, "event-answer", sent, {
+      waitForRead: true,
+    });
     if (!outcome.ok) {
       if (outcome.kind === "changed") setLatest(undefined);
       // A closed event or lost membership can invalidate the entire page.
@@ -792,10 +764,10 @@ export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
       return;
     }
     setLatest(outcome.data);
-    outcome.notify(
-      `${ANSWER_WORDS[outcome.data.answer.status]} for ${event.title}${event.teamName ? ` · ${event.teamName}` : ""}.`,
+    hear(
+      answerReceipt(outcome.data.answer.status, event.startsAt, zone),
+      feedbackScope(guild, key, "event-answer", sent),
     );
-    saved?.();
   };
   return {
     value: shown.value,
@@ -1086,8 +1058,8 @@ export function SubReply({
         row.timeZone,
       );
       const words = {
-        subbing: `You’re in for ${day}.`,
-        passed: `You’re out for ${day}.`,
+        subbing: `In for ${day}`,
+        passed: `Out for ${day}`,
         taken: "Spot already filled.",
         closed: "Invitation closed.",
       };

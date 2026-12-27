@@ -94,6 +94,40 @@ export function toast(
   );
 }
 
+/* What a screen reader hears where the change itself is in view. */
+let heard = { words: "", order: 0 };
+const heardListeners = new Set<() => void>();
+
+/** Says it to a screen reader only: the pressed control shows it already. */
+export function hear(words: string, scope?: string) {
+  // An older refusal of the same thing is over.
+  if (scope !== undefined) clearToasts(scope);
+  heard = { words: line(words), order: heard.order + 1 };
+  for (const listener of heardListeners) listener();
+}
+
+function Heard() {
+  const { words, order } = useSyncExternalStore(
+    (listener) => {
+      heardListeners.add(listener);
+      return () => heardListeners.delete(listener);
+    },
+    () => heard,
+    () => heard,
+  );
+  const [over, setOver] = useState(0);
+  useEffect(() => {
+    if (!order) return;
+    const timer = setTimeout(() => setOver(order), STAYS.said);
+    return () => clearTimeout(timer);
+  }, [order]);
+  return over === order ? null : (
+    <span key={order} className="sr-only">
+      {words}
+    </span>
+  );
+}
+
 /** Clear one resolved operation, or every queued and visible receipt on exit. */
 export function clearToasts(scope?: string) {
   if (scope === undefined) {
@@ -662,6 +696,7 @@ function ToastRegion() {
         )}
         <div role="status">
           {undone && <span className="sr-only">Undone</span>}
+          <Heard />
           {current?.type !== "error" && receipt}
         </div>
         {current?.type === "error" && receipt}
