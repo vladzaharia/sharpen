@@ -329,7 +329,7 @@ class SegmentTests(ReplayTests):
         self.assertEqual(len({r[0][0] for r in self.rows}), 2)
 
     def test_hidden_duplicate_vetoes_label_and_cannot_keep_a_dropped_link(self) -> None:
-        with patch.object(replay, "_LIMIT", 1):
+        with patch.object(replay, "PEOPLE", 1):
             for i in range(12):
                 left, right = point(i, 500, 37), point(i, 1400, 37)
                 if i == 6:

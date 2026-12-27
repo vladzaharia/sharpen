@@ -14,7 +14,7 @@ import numpy as np
 from . import garment, joins, numbers, panorama, roles, sweater
 from .contacts import Contact, legible
 from .crossings import link
-from .detection import Box, Player, Point
+from .detection import PEOPLE, Box, Player, Point
 from .digits import Reader
 from .iceplane import Survey
 from .intermediate import reconnect
@@ -40,7 +40,6 @@ MODEL_SHA256 = "1f1533eb471dcb902494e23f2fa888dc9e4776ab3030e66e379beff90559962f
 _ICE_BATCH = 25
 _BLOCK = 96 * _ICE_BATCH
 _CONTEXT = 8 * _ICE_BATCH
-_LIMIT = 24
 
 
 @dataclass(slots=True)
@@ -179,7 +178,7 @@ def _visible(marks: list[_Mark]) -> list[_Mark]:
             if rivals > 1 or m.quality < 2:
                 m.shirt = None
     marks.sort(key=lambda m: (-m.quality, -m.point.score, m.point.box))
-    return marks[:_LIMIT]
+    return marks[:PEOPLE]
 
 
 def _screened(tracks: list[Track]) -> dict[int, list[_Mark]]:

@@ -32,6 +32,8 @@ ONE_BODY = 0.75
 # From here on a dropped box counts as another body.
 _ANOTHER = 0.10
 _MOST = 1000
+# People kept in one look: `lookPeople` in replay-format.ts.
+PEOPLE = 32
 # OpenCV compares scores strictly above its single-precision threshold.
 _REVIEW_SCORE_F32 = float(np.float32(_REVIEW_SCORE))
 # OpenCV Zoo object_detection_yolox, 640px COCO, class 0 only. Never request
@@ -217,7 +219,7 @@ class Detector:
             ):
                 continue
             out.append(describe(image, (x, y, bw, bh), colors))
-            if len(out) >= 24:
+            if len(out) >= PEOPLE:
                 break
         return out
 

@@ -6,6 +6,7 @@ import builtins
 import json
 import os
 import unittest
+from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,10 +17,13 @@ import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 from processor import weights
+from processor.director import direct_replay
 from vision import detection, panorama
 from vision.contacts import collect
 from vision.detection import Box, Detector, Player
-from vision.media import Image
+from vision.media import Image, Source
+from vision.replay_tracker import ReplayTracker
+from vision.shape import Shape
 
 Row = tuple[float, float, float, float, float, float]
 
@@ -235,6 +239,43 @@ class WholeFinderTests(unittest.TestCase):
             [(m.box, m.primary) for m in marks],
             [((1180, 815, 96, 170), True), ((2400, 815, 60, 130), False)],
         )
+
+    def test_nobody_of_28_people_is_lost_on_the_way_to_the_map(self) -> None:
+        native: Image = np.full((1920, 3840, 3), 225, np.uint8)
+        native[:720] = 36
+        people = [(200 + 250 * (i % 14), 800 + 500 * (i // 14), 80, 170) for i in range(28)]
+        for x, y, w, h in people:
+            native[y : y + h, x : x + w] = (40, 40, 160)
+        view = np.asarray(cv.resize(native, (1280, 640), interpolation=cv.INTER_AREA), np.uint8)
+        gray = np.asarray(cv.cvtColor(view, cv.COLOR_BGR2GRAY), np.uint8)
+        self.session.run.return_value = [_output(*(_seen(*box, 0.9) for box in people))]
+        source = Source(
+            0,
+            Path("synthetic.mp4"),
+            "rink",
+            0,
+            60_000,
+            3840,
+            1920,
+            Fraction(1, 30),
+            30,
+            0,
+            panorama=Shape((3840, 1920)),
+        )
+        observed: list[tuple[int, float, list[list[int]], bool]] = []
+        with patch.object(Path, "read_bytes", side_effect=FileNotFoundError):
+            tracker = ReplayTracker(source, lambda *row: observed.append(row))
+        shown, _, marks = collect(self.detector, native, view, None, None, 0)
+        self.assertEqual(len(shown), 28)
+        for i in range(5):
+            tracker.add(native, gray, marks, shown, i / 5, False)
+        tracker.finish()
+        self.assertEqual([len(row[2]) for row in observed], [28] * 5)
+        with TemporaryDirectory() as folder:
+            index = {"version": 1, "seconds": 1, "parts": [{"start": 0, "seconds": 1}]}
+            direct_replay(index, observed, Path(folder), pano=True)
+            ticks = json.loads((Path(folder) / "0.json").read_bytes())
+        self.assertEqual([len(tick[4]) for tick in ticks], [28] * 5)
 
 
 class WholeFinderFileTests(unittest.TestCase):
