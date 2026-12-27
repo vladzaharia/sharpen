@@ -17,16 +17,21 @@ const long = { me: "M4 16C22 16 28 5 68 4", puck: "M4 16 44 10 68 4" };
 
 /** One key: its two strokes are the two lines, thick where one is on. */
 export function TrailsKey({
-  trails: { shown, mine, number, name },
+  trails,
   open,
   press,
 }: {
-  trails: TrailsChoice;
+  /** None while the record is still read: the key has nothing to turn on yet. */
+  trails?: TrailsChoice;
   open: boolean;
   press(): void;
 }) {
-  const me = mine && shown.me;
-  const on = [me && (name ? (number ?? name) : "Me"), shown.puck && "Puck"]
+  const me = !!trails?.mine && trails.shown.me;
+  const puck = !!trails?.shown.puck;
+  const on = [
+    me && (trails?.name ? (trails.number ?? trails.name) : "Me"),
+    puck && "Puck",
+  ]
     .filter(Boolean)
     .join(" and ");
   return (
@@ -35,13 +40,14 @@ export function TrailsKey({
       className="hone-keys__trails"
       data-trails
       aria-expanded={open}
-      aria-label={`Trails, ${on || "off"}`}
+      aria-label={trails ? `Trails, ${on || "off"}` : "Trails"}
       title="Trails"
+      disabled={!trails}
       onClick={press}
     >
       <svg viewBox="0 0 30 24" aria-hidden="true">
-        {mine && <path d={short.me} data-line="me" data-on={me} />}
-        <path d={short.puck} data-line="puck" data-on={shown.puck} />
+        {trails?.mine && <path d={short.me} data-line="me" data-on={me} />}
+        <path d={short.puck} data-line="puck" data-on={puck} />
       </svg>
       <span>Trails</span>
     </button>

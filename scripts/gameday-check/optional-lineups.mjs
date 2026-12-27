@@ -246,7 +246,9 @@ export async function run(h, size) {
   await openSetup(page);
   await page.getByRole("link", { name: "Find sub" }).click();
   await page.getByRole("heading", { name: "Find sub" }).waitFor();
-  await page.getByRole("button", { name: "Start asking" }).waitFor();
+  await page
+    .getByRole("button", { name: /^Ask (all \d+|\d+ (team subs?|from .+))$/ })
+    .waitFor();
   await noOverflow(bare, "find skater from replies");
   assert.deepEqual(bare.errors, []);
   await bare.context.close();

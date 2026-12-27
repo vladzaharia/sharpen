@@ -479,7 +479,10 @@ export async function run(h, size) {
     await receipt.waitFor();
     await p.clock.pauseAt((await p.evaluate(() => Date.now())) + 200);
     // A press would send the toast away, so these two are not the reader's own.
-    await p.getByRole("button", { name: /Skate swap/ }).dispatchEvent("click");
+    await p
+      .getByRole("button", { name: /Skate swap/ })
+      .first()
+      .dispatchEvent("click");
     await p.getByRole("button", { name: "1 in" }).dispatchEvent("click");
     await task(page, "Replies").waitFor();
     await p.clock.runFor(1000);

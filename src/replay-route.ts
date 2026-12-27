@@ -33,7 +33,11 @@ import {
   sightingBytes,
   validSightings,
 } from "./team/coaching/replay-sightings";
-import { type ReplayLocation, showsHighlights } from "./team/coaching/replays";
+import {
+  type ReplayLocation,
+  showsHighlights,
+  wholeReplay,
+} from "./team/coaching/replays";
 
 export const privateHeaders = {
   "Cache-Control": "private, no-store",
@@ -197,6 +201,21 @@ export async function metadata(
   return file.json().catch(() => undefined);
 }
 
+/** Only a word beside the film: a read that fails or takes long says no, and never holds the film. */
+async function hasRecord(bucket: R2Bucket, prefix: string) {
+  const over = new AbortController();
+  try {
+    return await Promise.race([
+      recordHead(bucket, prefix).then((head) => !!head?.parts.places.files),
+      scheduler.wait(1000, { signal: over.signal }).then(() => false),
+    ]);
+  } catch {
+    return false;
+  } finally {
+    over.abort();
+  }
+}
+
 // A fresh Workshop grant is required for every object, even during a seek.
 // Part numbers are resolved against the same authorized window as the index.
 // Digits, jumps and one sweater's motion also need the grant of the record:
@@ -222,11 +241,7 @@ export async function replayResponse(
   const puck = query.get("puck");
   // Only Workshop can grant a full replay. An own-game clip can resolve
   // to the same archive without a window, but cannot request shirts.
-  const full =
-    (loc.history || (loc.fullGame && loc.expected?.mapped)) &&
-    !loc.master &&
-    !window &&
-    !loc.required;
+  const full = wholeReplay(loc) && (loc.history || loc.expected?.mapped);
   if (
     [
       "id",
@@ -272,11 +287,17 @@ export async function replayResponse(
     (plays !== null && (plays !== "1" || !loc.history || part !== null))
   )
     return missing();
-  const manifest = await metadata(
-    bucket,
-    `${prefix}${loc.master ? "master.json" : "index.json"}`,
-    manifestBytes,
+  const first = [part, plays, sightings, highlights, motion].every(
+    (asked) => asked === null,
   );
+  const [manifest, there] = await Promise.all([
+    metadata(
+      bucket,
+      `${prefix}${loc.master ? "master.json" : "index.json"}`,
+      manifestBytes,
+    ),
+    first && wholeReplay(loc) && hasRecord(bucket, prefix),
+  ]);
   if (
     !validReplayManifest(manifest) ||
     manifest.seconds !== seconds ||
@@ -368,6 +389,8 @@ export async function replayResponse(
     return Response.json(index, {
       headers: {
         ...privateHeaders,
+        // The page keeps room for the record before it asks for it. No more than `record=head` says.
+        ...(there && { "X-Replay-Record": "1" }),
         ...(showsHighlights(loc) && {
           "X-Replay-Highlights": "1",
           ...(full && index.lens && { "X-Replay-Puck": "1" }),

@@ -37,6 +37,10 @@ vi.mock("../../shell/area", async (load) => ({
 // A test build has no stylesheet addresses.
 vi.mock("../../shell/styles", () => ({ Styles: () => null }));
 vi.mock("../gameday/gameday", () => ({ useOnline: online }));
+vi.mock("../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../offline/signal")>()),
+  useSignal: () => ({ on: online() !== false }),
+}));
 vi.mock("../gameday/queues", () => ({ useRallyQueues: queues }));
 // The rest of the player's page reads for itself and has its own tests.
 vi.mock("../gameday/phone", () => ({ PhoneRow: () => "Contact" }));

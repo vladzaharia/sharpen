@@ -67,7 +67,7 @@ describe("alert model", () => {
     const [post, league] = needsOf(game) as [Need, Need];
     expect(receipt(post, post.answers[0]?.payload as never)).toBe(POST_RETRIED);
     expect(receipt(league, league.answers[0]?.payload as never)).toBe(
-      "Use league.",
+      "Use league",
     );
     expect(receipt(league, league.answers[1]?.payload as never, false)).toBe(
       LEAGUE_DECIDED,
@@ -76,10 +76,8 @@ describe("alert model", () => {
 
   it("says what the answer to a league change came to", () => {
     const [need] = needsOf(snap({ leagueChanges: [change] })) as [Need];
-    expect(settledWords(need, "Use league.").title).toMatch(
-      /^League \w+ used$/,
-    );
-    expect(settledWords(need, "Keep ours.").title).toMatch(/^Our \w+ kept$/);
+    expect(settledWords(need, "Use league").title).toMatch(/^League \w+ used$/);
+    expect(settledWords(need, "Keep ours").title).toMatch(/^Our \w+ kept$/);
     expect(settledWords(need, LEAGUE_DECIDED).note).toBe(LEAGUE_DECIDED);
   });
 

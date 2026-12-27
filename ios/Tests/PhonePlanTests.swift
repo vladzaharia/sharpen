@@ -202,6 +202,7 @@ final class PhonePlanTests: XCTestCase {
         plan.published = now - 3_600_000
         plan.bench = ["Line 1 · #7 Sam · #19 Kim · #88 Moe"]
         schedule.plans[0] = plan
+        XCTAssertTrue(plan.kind == .game)
         func details() throws -> UIStackView {
             let saved = PhoneStore.Card(schedule: schedule, received: now)
             let offline = try XCTUnwrap(OfflinePlan(card: saved, for: Product.current.home, now: now))
@@ -219,17 +220,20 @@ final class PhonePlanTests: XCTestCase {
             times.append("Arrive \(plan.time(try XCTUnwrap(plan.arrive)))")
         #endif
         times.append("Dressed by \(plan.time(try XCTUnwrap(plan.dress)))")
-        XCTAssertEqual(Array(words.dropFirst(3).prefix(times.count)), times)
+        times.append("Puck drop \(plan.time(plan.start))")
+        let shown = try XCTUnwrap(OfflinePlan(card: .init(schedule: schedule, received: now), for: Product.current.home, now: now))
+        XCTAssertEqual(shown.times.map { "\($0.name) \($0.clock)" }, times)
+        XCTAssertTrue(words.contains { $0.hasPrefix("Saved ") })
         XCTAssertTrue(words.contains("Locker room 3"))
         XCTAssertTrue(words.contains("Dark jersey"))
         XCTAssertFalse(words.contains("3") || words.contains("dark") || words.contains("Pucks"))
         #if STRIDE
-            XCTAssertTrue(words.contains("Duty · Pucks"))
+            XCTAssertTrue(words.contains("Duty: Pucks"))
             XCTAssertTrue(labels.contains { $0.accessibilityLabel == "Duty, Pucks" })
             XCTAssertTrue(words.contains("You're on Line 1 · Center"))
             schedule.plans[0].duties = ["Pucks", " ", "Snacks"]
             let changed = try details().arrangedSubviews.compactMap { ($0 as? UILabel)?.text }
-            XCTAssertTrue(changed.contains("Duties · Pucks, Snacks"))
+            XCTAssertTrue(changed.contains("Duties: Pucks, Snacks"))
         #else
             XCTAssertFalse(words.contains { text in
                 ["Pack ", "Leave ", "Arrive "].contains(where: text.hasPrefix) || text.contains("Pucks")

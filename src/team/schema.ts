@@ -4,6 +4,7 @@ import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
 import { initBodyBudget, initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
+import { initFilmNames } from "./coaching/film-hints";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
@@ -2566,9 +2567,16 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // A film is searched before its game's sheet; the names follow it.
+    name: "team-0108-film-names",
+    run(sql) {
+      initFilmNames(sql);
+    },
+  },
+  {
     // Opponents scouted by themselves: what was bought, the figures of the
     // whole team or why there are none, and why nothing was bought.
-    name: "team-0108-hone-scout",
+    name: "team-0109-hone-scout",
     run(sql) {
       sql.exec(`CREATE TABLE IF NOT EXISTS hone_scout_reads (
         job TEXT PRIMARY KEY,

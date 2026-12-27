@@ -957,21 +957,25 @@ describe("film for scouting", () => {
     expect(await rows("films")).toEqual([]);
   });
 
-  it("is opened to scout and never to teach, to test or to label", async () => {
+  it("is opened to scout, to count and to teach, and never to label", async () => {
     const film = await keep(SESSION);
     expect(await rows("films")).toMatchObject([
       { purpose: "scouting", division: "3082", season: "771" },
     ]);
     const open = (reason: string, purpose: string) =>
       send("open", JSON.stringify({ ...film, reason, purpose }));
-    for (const purpose of ["training", "test", "scouting"])
-      for (const reason of ["label", "train", "test"]) {
-        const refused = await open(reason, purpose);
-        expect([refused.status, await refused.json()]).toEqual([
-          409,
-          { error: "wrong_purpose" },
-        ]);
-      }
+    for (const [reason, purpose] of [
+      ...["label", "train", "test"].flatMap((reason) =>
+        ["training", "test"].map((purpose) => [reason, purpose] as const),
+      ),
+      ["label", "scouting"] as const,
+    ]) {
+      const refused = await open(reason, purpose);
+      expect([refused.status, await refused.json()]).toEqual([
+        409,
+        { error: "wrong_purpose" },
+      ]);
+    }
     for (const purpose of ["training", "test"]) {
       expect((await open("check", purpose)).status).toBe(409);
       expect((await open("scout", purpose)).status).toBe(409);
@@ -980,7 +984,7 @@ describe("film for scouting", () => {
       ).toEqual({ status: 200, usable: false });
     }
     expect(await rows("log")).toEqual([]);
-    for (const reason of ["check", "scout"]) {
+    for (const reason of ["check", "scout", "test", "train"]) {
       const opened = await open(reason, "scouting");
       expect(opened.status).toBe(200);
       await opened.text();

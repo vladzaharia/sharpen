@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.format.DateFormat;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -18,6 +19,7 @@ import android.widget.TextView;
 import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
+import androidx.core.view.WindowCompat;
 import here.sharpen.mobile.GameFinder.Item;
 import here.sharpen.mobile.PlanStore.Sample;
 import java.util.ArrayList;
@@ -176,9 +178,11 @@ public final class GameLookupActivity extends ComponentActivity {
             frame.addView(view);
             view.findViewById(R.id.home).setVisibility(View.GONE);
             TextView problem = view.findViewById(R.id.problem);
-            problem.setText(R.string.no_game);
+            WindowCompat.getInsetsController(getWindow(), frame).setAppearanceLightStatusBars(true);
             Button open = view.findViewById(R.id.retry);
             glance = new OfflineGame(this, view, game -> {
+                problem.setText(game == null ? getString(R.string.no_game)
+                        : GameTime.clock(game, game.start(), DateFormat.is24HourFormat(this)));
                 open.setText(game == null ? getString(R.string.open_app, getString(R.string.app_name))
                         : getString(R.string.open_game));
                 open.setOnClickListener(v -> open(game == null ? "/" : game.path()));

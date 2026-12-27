@@ -357,11 +357,8 @@ export default async function ({ browser, origin, output }) {
         const record = group(page, "Record");
         await record.getByText("15 of 15").waitFor();
         await record.getByText("Penalty min").waitFor();
-        await record.getByRole("button").click();
-        const kept = task(page, "Record");
-        await kept.getByText("1 of 13").waitFor();
-        await page.keyboard.press("Escape");
-        await kept.waitFor({ state: "hidden" });
+        await record.getByText("1 of 13").waitFor();
+        assert.equal(await record.getByRole("button").count(), 0);
         // One team of two: its own numbers, then both again.
         await page.getByRole("button", { name: "Winter 2026" }).click();
         const picker = task(page, "Team and season");
@@ -391,34 +388,27 @@ export default async function ({ browser, origin, output }) {
         await group(page, "Next game you sit out")
           .getByText("Blue Team vs Wolves")
           .waitFor();
-        await group(page, "Record").getByRole("button").click();
-        const kept = task(page, "Record");
+        const kept = group(page, "Record");
         await kept.getByText("3-penalty games, 12 months").waitFor();
         await kept.getByText("Majors, 12 months").waitFor();
-        await kept.getByRole("button", { name: "Record appeal" }).waitFor();
-        await page.keyboard.press("Escape");
-        await kept.waitFor({ state: "hidden" });
+        await ruling.getByRole("button", { name: "Record appeal" }).waitFor();
       } else if (kind === "late") {
         await page.getByText("Appeal deadline passed Fri Jan 10").waitFor();
         assert.equal(await page.getByText(/^Appeal by/).count(), 0);
         assert.ok(await appealButton(page).isEnabled());
       } else if (kind === "counts") {
-        await group(page, "Record").getByRole("button").click();
-        const kept = task(page, "Record");
-        await kept.getByText("Majors, 12 months").waitFor();
+        await group(page, "Record").getByText("Majors, 12 months").waitFor();
         assert.equal(await page.getByText(/games? left/).count(), 0);
         assert.equal(
           await page.getByRole("button", { name: "Record appeal" }).count(),
           0,
         );
-        await page.keyboard.press("Escape");
-        await kept.waitFor({ state: "hidden" });
       } else if (kind === "empty") {
         await page
           .getByRole("heading", { name: "No games yet", level: 2 })
           .waitFor();
         await page.getByText("Rain City", { exact: true }).waitFor();
-        await page.getByRole("button", { name: "Edit profile" }).waitFor();
+        await page.getByRole("link", { name: "Edit", exact: true }).waitFor();
         assert.equal(await group(page, "Record").count(), 0);
       } else if (kind === "none") {
         await page

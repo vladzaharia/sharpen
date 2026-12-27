@@ -2,11 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useRef } from "react";
-import { Failure, IconButton, Pending } from "../../../packages/ui/src";
+import { Empty, Failure, IconButton, Pending } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { wearOf } from "../../../packages/ui/src/wear";
 import type { PlayerHome } from "../../../src/player/views";
 import { Crest } from "../../brand";
 import { profileQuery } from "../../client";
+import { Bell } from "../../parts/season/pictures";
 import { playerPaths } from "../../routes";
 import type { SideProps } from "../../shell/area";
 import { Task } from "../../shell/side";
@@ -84,7 +86,23 @@ function StrideNotices({
             <Pending />
           )
         ) : list.length === 0 ? (
-          <p>All quiet.</p>
+          <div className="stride-notices__none">
+            <Empty
+              poster
+              action={
+                <Link
+                  className={buttonClass({ variant: "primary" })}
+                  to={playerPaths.schedule}
+                  search={clubSearch(guild)}
+                >
+                  Calendar
+                </Link>
+              }
+            >
+              Nothing new
+            </Empty>
+            <Bell />
+          </div>
         ) : (
           <ul>
             {list.map(({ id, game, text, when, note }) => (

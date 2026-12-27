@@ -15,8 +15,6 @@ import { createWipe, type Queue } from "./wipe";
 
 /** How long the server may take before a saved copy stands in, in ms. */
 export const PATIENCE = 1_500;
-/** How long an answer may take before the signal counts as gone, in ms. */
-const SLOW = 4_000;
 /** How long the page holds an answer that had ended when it came, in ms. */
 const BRIEFLY = 15 * 60_000;
 /** How often the app asks again by itself while there is no signal, in ms. */
@@ -409,7 +407,6 @@ export function createOffline(dependencies: Dependencies) {
     const server = serverOf(queryKey);
     // Asked before the teams were listed: its own team is checked when it is written.
     const early = server !== undefined && !person.teamsListed(server);
-    const stop = after(SLOW, lost);
     let data: Data;
     try {
       data = await ask();
@@ -428,8 +425,6 @@ export function createOffline(dependencies: Dependencies) {
         }
       }
       throw error;
-    } finally {
-      stop();
     }
     signal.answered();
     await phone;

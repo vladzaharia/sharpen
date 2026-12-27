@@ -69,7 +69,12 @@ export function Viewer(props: ViewProps) {
       start !== undefined && end !== undefined ? { start, end } : undefined,
     [start, end],
   );
-  const [media, update] = useState<{ id: string; index: ReplayIndex }>();
+  const [media, update] = useState<{
+    id: string;
+    index: ReplayIndex;
+    /** The game's record is there for this reader, and will be asked for. */
+    recorded: boolean;
+  }>();
   const [examples, updateExamples] = useState<{
     id: string;
     plays: ReplayPlay[];
@@ -171,7 +176,11 @@ export function Viewer(props: ViewProps) {
         else late();
       }
       if (signal.aborted) return;
-      update({ id, index });
+      update({
+        id,
+        index,
+        recorded: !clip && initial.headers.get("X-Replay-Record") === "1",
+      });
       if (history) {
         // Missing annotations must not take the game off the ice.
         const list: unknown = await load(id, { plays: 1 }, signal)
@@ -249,6 +258,7 @@ export function Viewer(props: ViewProps) {
       puckPaths={highlights?.id === id ? highlights.paths : undefined}
       unavailable={() => fail(failure())}
       unmarked={unmarked}
+      recorded={media.recorded}
     />
   );
 }

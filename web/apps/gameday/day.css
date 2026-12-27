@@ -239,6 +239,10 @@
     --tall: 250px;
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
+  /* A scoreboard reaches the field's edges; people and words keep its margins. */
+  .rally-day__board:has(> .rally-day__few) {
+    margin-inline: 0;
+  }
   .rally-day__board .ui-score-entry__half {
     --crest: min(17cqi, 76px);
     --wide: min(17cqi, 84px);
@@ -493,7 +497,7 @@
     justify-content: center;
     gap: 14px;
   }
-  .rally-day__few[data-few] > .ui-board {
+  .rally-day__few.rally-day__grown > .ui-board {
     display: grid;
   }
   .rally-day__few .rally-day__few-slot {
@@ -534,9 +538,16 @@
     --plate: 6rem;
     --tick: 30px;
   }
-  .rally-day__grown[data-few] > .ui-board .ui-board__line,
-  .rally-day__grown[data-few] > .ui-board .ui-board__places {
+  .rally-day__few.rally-day__grown > .ui-board .ui-board__line,
+  .rally-day__few.rally-day__grown > .ui-board .ui-board__places {
     grid-template-columns: repeat(auto-fit, minmax(max(6rem, 30%), 1fr));
+  }
+  /* A full bench stands four across where there is room, so that all of it is seen at once. */
+  .rally-day__few.rally-day__grown:not([data-few]) > .ui-board .ui-board__line,
+  .rally-day__few.rally-day__grown:not([data-few])
+    > .ui-board
+    .ui-board__places {
+    grid-template-columns: repeat(auto-fit, minmax(max(4.75rem, 22%), 1fr));
   }
   @media (min-width: 48em) {
     .rally-day__grown[data-few] > .ui-board {

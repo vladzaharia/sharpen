@@ -26,7 +26,12 @@ import {
   rinkFilmMinutes,
 } from "./budget-pricing";
 import { expectVideo } from "./evidence";
-import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
+import {
+  gameFacts,
+  type Missing,
+  prepareNames,
+  sheetJerseys,
+} from "./film-facts";
 import { filmPlans } from "./film-limits";
 import {
   askAgain,
@@ -201,7 +206,7 @@ type CameraLink = {
   side: string;
   disputed: number;
 };
-const cameraLinks = (sql: Sql, teamId: string, gameId: string) =>
+export const cameraLinks = (sql: Sql, teamId: string, gameId: string) =>
   sql
     .exec<CameraLink>(
       `SELECT n.person_id person,n.number,n.color,j.our_side side,n.disputed
@@ -212,7 +217,7 @@ const cameraLinks = (sql: Sql, teamId: string, gameId: string) =>
       teamId,
     )
     .toArray();
-function agrees(p: CameraLink, n: Assignment["numbers"][number]) {
+export function agrees(p: CameraLink, n: Assignment["numbers"][number]) {
   const same = n.number === p.number && (n.color ?? 0) === p.color;
   return n.personId === p.person ? same && n.goalie && !p.disputed : !same;
 }
@@ -563,15 +568,6 @@ export function admitGame(
       game.kind === "scrimmage"
         ? { listed: true, numbers: [] }
         : sheetJerseys(sql, game);
-    // The official sheet is what names the players: give it a day.
-    if (!sheet.listed && game.ends_at > now - 24 * HOUR) {
-      sql.exec(
-        "DELETE FROM hone_film_auto WHERE team_id=? AND game_id=? AND job IS NULL",
-        teamId,
-        gameId,
-      );
-      return;
-    }
     const balance = creditBalance(sql, { teamId, userId: null }, now);
     const price =
       features[game.kind === "scrimmage" ? "scrimmage" : "game"].credits;
@@ -633,6 +629,8 @@ export function admitGame(
     }
     // Without a dispatch, a standing review already answers for this game.
     const { dispatch } = decision;
+    if (dispatch && game.kind !== "scrimmage")
+      prepareNames(sql, game, dispatch);
     const job = dispatch?.id ?? decision.quote.jobId;
     sql.exec(
       `INSERT INTO hone_film_auto(team_id,game_id,job,at) VALUES(?,?,?,?)

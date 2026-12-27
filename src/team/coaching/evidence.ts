@@ -4,6 +4,7 @@ import { readRoster } from "../roster";
 import { lineupSettings } from "../smartmatch/method";
 import { admittedSamples, type ClipTimes, measuredGames } from "./control";
 import { ControlWindows, controlLimit } from "./control-windows";
+import { filmHints } from "./film-hints";
 import { iceRead } from "./ice-prints";
 import { iceReviewSql } from "./ice-sql";
 import { assignedNumbers, linkedFixture } from "./identity";
@@ -440,7 +441,7 @@ export function saveEvidence(
       result.clips.length <= result.reviewed,
   );
   const coverage = limitCoverage(result.coverage, b.seconds);
-  const numbers =
+  const linked =
     b.icePrints ??
     new Map(
       sql
@@ -451,6 +452,11 @@ export function saveEvidence(
         .toArray()
         .map((r) => [r.number, Boolean(r.goalie)]),
     );
+  // A number that was only a hint is kept apart until the sheet names it.
+  const numbers = new Map([
+    ...filmHints(sql, b.job).map((h) => [h.number, h.goalie] as const),
+    ...linked,
+  ]);
   const { kind, roles } = playPlaces(sql, b.job);
   const session = b.skatersOnly || b.practice === true;
   const clips = session
@@ -503,6 +509,9 @@ export function saveEvidence(
         observed === null
           ? undefined
           : reviewedSequence(c, read.at, read.sequence);
+      const named = number !== null && linked.has(number);
+      const whole =
+        !!unit && (JSON.parse(unit) as number[]).every((n) => linked.has(n));
       const views =
         observed !== null && number !== null
           ? sightingTimes(c, read.seenAt)
@@ -512,15 +521,15 @@ export function saveEvidence(
         if (unit) for (const n of JSON.parse(unit) as number[]) visible.add(n);
       }
       sql.exec(
-        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,unit,at,before_at,after_at,jersey_first,jersey_last,jersey_points,kind,playoff,role)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,unit,at,before_at,after_at,jersey_first,jersey_last,jersey_points,kind,playoff,role,unnamed,unnamed_unit)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         id,
         read.side,
         read.metric,
         observed,
         read.confidence,
-        number,
-        unit,
+        named ? number : null,
+        whole ? unit : null,
         read.at,
         sequence?.before ?? null,
         sequence?.after ?? null,
@@ -540,6 +549,8 @@ export function saveEvidence(
         kind === "playoff" ? "game" : kind,
         Number(kind === "playoff"),
         roles.get(number ?? -1) ?? (goalie ? "goalie" : "unknown"),
+        named ? null : number,
+        whole ? null : unit,
       );
     }
     const samples = admittedSamples(c, b.side, visible, session);
@@ -555,7 +566,7 @@ export function saveEvidence(
 
 /** The kind a job was ordered with, and the place each sweater was announced
  * at for that game. A usual position is never read as one. */
-function playPlaces(sql: Sql, job: string) {
+export function playPlaces(sql: Sql, job: string) {
   const { kind, game_id } = sql
     .exec<{ kind: string; game_id: string | null }>(
       "SELECT kind,game_id FROM hone_jobs WHERE id=?",

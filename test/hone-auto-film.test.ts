@@ -9,16 +9,19 @@ import {
   it,
   vi,
 } from "vitest";
+import { confirm } from "../src/core/links";
 import type { Core } from "../src/core/module";
 import { creditBalance } from "../src/credits/ledger";
 import type { Env } from "../src/env";
-import { admit, admitGame } from "../src/team/coaching/admission";
+import { admit, admitGame, FILM_DELAY } from "../src/team/coaching/admission";
 import { autoFilmWake, runAutoFilm } from "../src/team/coaching/auto-film";
 import {
   emptyUsage,
   likelyRinkFilmMinutes,
   rinkFilmMinutes,
 } from "../src/team/coaching/budget-pricing";
+import { saveEvidence } from "../src/team/coaching/evidence";
+import { nameFilms } from "../src/team/coaching/film-names";
 import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
 import { nextSignIn } from "../src/team/coaching/sign-in-hold";
@@ -234,15 +237,264 @@ it("orders for each of two teams on one server, one review at a time", () =>
     );
   }));
 
-it("waits a day for the official sheet, then orders without jerseys", () =>
+const links = (sql: SqlStorage) =>
+  rows(sql, "SELECT person_id,number FROM hone_numbers ORDER BY number");
+const reads = (sql: SqlStorage) =>
+  rows(sql, "SELECT jersey,unnamed FROM hone_reads");
+// What a finished reading keeps of one look at number 9 before any sheet.
+function look(sql: SqlStorage, job: string) {
+  sql.exec(
+    "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES('c',?,'v','rink',0,10,5,1,?)",
+    job,
+    now + 86400,
+  );
+  sql.exec(
+    "INSERT INTO hone_reads(clip,side,metric,confidence,at,kind,playoff,role,unnamed) VALUES('c','home','gap',1,5,'game',0,'unknown',9)",
+  );
+}
+
+it("orders without the sheet, the lineup's numbers as hints that name nobody", () =>
   run((storage) => {
     const { sql } = storage;
-    const early = now - 3 * HOUR;
-    expect(order(storage, early)).toBeUndefined();
-    expect(auto(sql)).toEqual([]);
-    expect(order(storage)?.dispatch).toBeDefined();
-    expect(rows(sql, "SELECT 1 FROM hone_numbers")).toEqual([]);
+    const result = order(storage, now - 26 * HOUR + FILM_DELAY);
+    expect(
+      result?.dispatch?.request.assignment.numbers.map((n) => n.number),
+    ).toContain(9);
+    expect(links(sql)).toEqual([]);
   }));
+
+it("names a finished film when the sheet comes, once, and follows a correction", () =>
+  run((storage) => {
+    const { sql } = storage;
+    look(sql, order(storage)?.dispatch?.id as string);
+    sql.exec("UPDATE hone_jobs SET state='complete'");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([]);
+    sheet(sql, "a", "9");
+    expect(autoFilmWake(sql, now)[0]).toBeLessThanOrEqual((now + 1) * 1000);
+    nameFilms(storage, now);
+    sheet(sql, "b", "31");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([
+      { person_id: "t-a", number: 9 },
+      { person_id: "t-b", number: 31 },
+    ]);
+    expect(reads(sql)).toEqual([{ jersey: 9, unnamed: null }]);
+    sql.exec("DELETE FROM game_player_stats WHERE player_ref='ref-t-a'");
+    sheet(sql, "a", "30");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([{ person_id: "t-b", number: 31 }]);
+    expect(reads(sql)).toEqual([{ jersey: null, unnamed: 9 }]);
+    expect(rows(sql, "SELECT 1 FROM hone_sheet_news")).toEqual([]);
+  }));
+
+it("names nobody who was forgotten before the sheet came", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)");
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([]);
+  }));
+
+const news = (sql: SqlStorage) => rows(sql, "SELECT 1 FROM hone_sheet_news");
+
+it("takes names back when the sheet line or the league link is removed", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    sql.exec("DELETE FROM game_player_stats");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([]);
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    expect(links(sql)).toHaveLength(1);
+    sql.exec("DELETE FROM player_league_links WHERE person_id='t-a'");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([]);
+  }));
+
+it("hints the linked numbers when no lineup was published", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("DELETE FROM rosters");
+    const result = order(storage, now - 26 * HOUR + FILM_DELAY);
+    expect(
+      result?.dispatch?.request.assignment.numbers
+        .map((n) => n.number)
+        .sort((a, b) => a - b),
+    ).toEqual([9, 31]);
+    expect(links(sql)).toEqual([]);
+  }));
+
+it("waits for the next pass when naming failed", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "a", "9");
+    expect(autoFilmWake(sql, now, now)).toEqual([(now + 600) * 1000]);
+  }));
+
+it("names nobody on a film that was withdrawn", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sql.exec("UPDATE hone_jobs SET state='withdrawn'");
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([]);
+    expect(news(sql)).toEqual([]);
+  }));
+
+it("puts the name on what is read after the sheet came during the reading", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const job = order(storage)?.dispatch?.id as string;
+    end(storage, job, { action: "begin" });
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    const read = {
+      at: 4,
+      observed: true,
+      confidence: 0.99,
+      sideConfidence: 0.99,
+      metric: "touch" as const,
+      side: "home" as const,
+      number: 9,
+      numberConfidence: 0.99,
+    };
+    saveEvidence(
+      sql,
+      { job, maxClips: 3, seconds: 3600, skatersOnly: false, side: "home" },
+      {
+        clips: [
+          {
+            id: "clip",
+            start: 0,
+            end: 8,
+            at: 4,
+            score: 90,
+            angle: "rink",
+            reads: [read],
+          },
+        ],
+        reviewed: 1,
+        usage: emptyUsage(),
+        coverage: {
+          complete: false,
+          mode: "clips",
+          seconds: 8,
+          sampledFrames: 40,
+          intervals: [{ start: 0, end: 8 }],
+        },
+      },
+      now,
+    );
+    expect(reads(sql)).toEqual([{ jersey: 9, unnamed: null }]);
+  }));
+
+it("takes a player on an auto film's sheet linked again", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    confirm(sql, "player-league", "t-a", "p:l:ref-t-a", "actor");
+    expect(news(sql)).toHaveLength(1);
+  }));
+
+it.each([
+  ["left the roster", "DELETE FROM league_roster"],
+  ["changed number", "UPDATE league_roster SET roster_number='44'"],
+  ["came into a new season", "UPDATE league_roster SET season_ref='next'"],
+])(
+  "keeps the name of a player who %s when a teammate's link changes",
+  (_, change) =>
+    run((storage) => {
+      const { sql } = storage;
+      order(storage);
+      sheet(sql, "a", "9");
+      sheet(sql, "b", "31");
+      nameFilms(storage, now);
+      sql.exec(`${change} WHERE player_ref='ref-t-a'`);
+      sql.exec(
+        "UPDATE player_league_links SET confirmed_at=1 WHERE person_id='t-b'",
+      );
+      nameFilms(storage, now);
+      expect(links(sql)).toEqual([
+        { person_id: "t-a", number: 9 },
+        { person_id: "t-b", number: 31 },
+      ]);
+    }),
+);
+
+it("leaves names alone while the sheet is in review, and looks again at the decision", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    sql.exec(
+      `INSERT INTO league_review(id,game_id,team_id,kind,subject,detail,created_at,updated_at)
+        VALUES('r','game','t','sheet','game','{}',0,0)`,
+    );
+    sql.exec("DELETE FROM league_roster WHERE player_ref='ref-t-a'");
+    // A link change during the review looks at the game again.
+    sql.exec(
+      "UPDATE player_league_links SET confirmed_at=1 WHERE person_id='t-a'",
+    );
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([{ person_id: "t-a", number: 9 }]);
+    sql.exec("UPDATE league_review SET decision='keep'");
+    expect(news(sql)).toHaveLength(1);
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([{ person_id: "t-a", number: 9 }]);
+  }));
+
+it("names a skater corrected to goalie as a goalie, and his goalie reads", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("DELETE FROM rosters");
+    look(sql, order(storage)?.dispatch?.id as string);
+    sql.exec("UPDATE hone_reads SET role='goalie'");
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    sql.exec("UPDATE game_player_stats SET goalie=1");
+    nameFilms(storage, now);
+    expect(rows(sql, "SELECT person_id,goalie FROM hone_numbers")).toEqual([
+      { person_id: "t-a", goalie: 1 },
+    ]);
+    expect(reads(sql)).toEqual([{ jersey: 9, unnamed: null }]);
+  }));
+
+it("looks again only at the games of the player whose link changed", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "b", "31");
+    nameFilms(storage, now);
+    sql.exec(
+      "UPDATE player_league_links SET confirmed_at=1 WHERE person_id='t-c'",
+    );
+    expect(news(sql)).toEqual([]);
+  }));
+
+it.each([
+  ["withdrawn", "UPDATE hone_jobs SET state='withdrawn'"],
+  ["deleted", "DELETE FROM hone_jobs"],
+])("drops the hints of a film that is %s", (_, change) =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    const hints = () => rows(sql, "SELECT 1 FROM hone_film_hints");
+    expect(hints()).not.toEqual([]);
+    sql.exec(change);
+    expect(hints()).toEqual([]);
+  }),
+);
 
 it("orders at once when the sheet is in, and a scrimmage without colors", () =>
   run((storage) => {
@@ -652,8 +904,8 @@ it.each([
   ["cancelled", "UPDATE games SET status='cancelled'"],
   ["archived", "UPDATE games SET archived_at=1"],
   [
-    "ended under two hours ago",
-    `UPDATE games SET starts_at=${now - 2 * HOUR},ends_at=${now - HOUR}`,
+    "ended under twenty minutes ago",
+    `UPDATE games SET starts_at=${now - HOUR},ends_at=${now - 600}`,
   ],
   [
     "ended over 48 hours ago",

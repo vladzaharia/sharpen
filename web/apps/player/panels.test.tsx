@@ -143,9 +143,11 @@ describe("opened without a signal", () => {
   });
   it("titles training and says so", () => {
     const html = renderToStaticMarkup(
-      <StageContext value={stage}>
-        <HonePage />
-      </StageContext>,
+      <QueryClientProvider client={offlineClient()}>
+        <StageContext value={stage}>
+          <HonePage />
+        </StageContext>
+      </QueryClientProvider>,
     );
     expect(html).toContain("<h1>Training</h1>");
     expect(html).toContain("Try again");

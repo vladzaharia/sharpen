@@ -1,0 +1,19 @@
+@layer screens {
+  /* The big words of a field, while they are read: their room, and one block where they will stand. */
+  .parts-waits {
+    position: relative;
+    min-inline-size: 0;
+  }
+  .parts-waits > * {
+    visibility: hidden;
+  }
+  .parts-waits::before {
+    content: "";
+    position: absolute;
+    inset: 30% 34% 6% 0;
+    background: currentcolor;
+    opacity: 0.16;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+}

@@ -1,5 +1,6 @@
 import { onGameMerged } from "../league/game-merged";
 import { attendanceAgrees, filmDateAgrees } from "../smartmatch/evidence";
+import { noteSheet } from "./film-hints";
 import { sessionSweater } from "./scrimmage-conflicts";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -351,6 +352,9 @@ onGameMerged(
   "coaching",
   (sql, from, to) => {
     sql.exec("UPDATE hone_jobs SET game_id=? WHERE game_id=?", to, from);
+    // The survivor's sheet may be stored already.
+    noteSheet(sql, to);
+    sql.exec("DELETE FROM hone_sheet_news WHERE game_id=?", from);
     // The marks of forgotten players are the game's.
     sql.exec(
       "UPDATE OR REPLACE hone_forgotten SET film='game-'||? WHERE film='game-'||?",
@@ -369,5 +373,8 @@ onGameMerged(
     // game's date and kind immediately after these handlers run.
     disputeFilmConflicts(sql, to, from);
   },
-  { tables: ["hone_jobs", "hone_film_auto"], after: ["film", "attendance"] },
+  {
+    tables: ["hone_jobs", "hone_film_auto", "hone_sheet_news"],
+    after: ["film", "attendance"],
+  },
 );

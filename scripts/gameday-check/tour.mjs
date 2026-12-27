@@ -105,7 +105,7 @@ export async function run(h, size) {
   await next();
 
   // A do step: the person opens the highlighted step.
-  await card("Team lineups").waitFor();
+  await card("Set your lines").waitFor();
   await placed("lineup", "gd-step-lineup");
   await page.locator('[data-tour="gd-step-lineup"]').click();
   await card("Mark arrivals").waitFor();
@@ -119,7 +119,7 @@ export async function run(h, size) {
     .and(page.locator(":focus"))
     .waitFor();
   await page.locator('[data-tour="gd-step-roll"]').click();
-  await card("Player sheet").waitFor();
+  await card("Call or text").waitFor();
   // No prompt over roll call. A deliberate replay resumes the current step.
   await expectSaved(t, (x) => x.status === "started" && x.step === 3);
   await page.reload();
@@ -127,11 +127,11 @@ export async function run(h, size) {
   const picker = await chooseTour(page);
   assert.equal(await coach.count(), 0);
   await button(picker, "Run a game").click();
-  await card("Player sheet").waitFor();
+  await card("Call or text").waitFor();
   await coach.getByText("4 of 7", { exact: true }).waitFor();
   await placed("player", "gd-player");
   await next();
-  await card("Alerts").waitFor();
+  await card("Notices").waitFor();
   await placed("alerts", "gd-alerts");
   await next();
   await card("Finish the game").waitFor();
