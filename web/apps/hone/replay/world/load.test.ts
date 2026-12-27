@@ -109,6 +109,8 @@ describe("the record in the page", () => {
         "places1",
         "movement0",
         "movement1",
+        "puck0",
+        "puck1",
       ].sort(),
     );
     expect(game.figures).toEqual([1]);
@@ -262,6 +264,18 @@ describe("the record in the page", () => {
     const next = await loadMinutes(read, "r", game, 0, first, signal);
     expect(asked.sort()).toEqual(["numbers0", "numbers1"]);
     expect(next.get(0)?.numbers).toEqual(numbers[0]);
+  });
+
+  it("holds the puck by minute, and asks again for one that failed", async () => {
+    const bad = route({ puck: "not a file of a puck" });
+    const game = await loadGame(bad.read, "r", signal);
+    const first = await loadMinutes(bad.read, "r", game, 0, new Map(), signal);
+    expect(open(game, first).present(10).ids).toContain(1);
+    expect(open(game, first).puck(12)).toBeNull();
+    const { read, asked } = route();
+    const next = await loadMinutes(read, "r", game, 0, first, signal);
+    expect(asked.sort()).toEqual(["puck0", "puck1"]);
+    expect(open(game, next).puck(12)).toMatchObject({ as: "seen" });
   });
 
   it("gives a path its number for a stretch and none between two", async () => {

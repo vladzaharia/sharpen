@@ -37,7 +37,13 @@ export type Game = {
   today: Whose;
 };
 /** No `numbers` when they did not come: that minute's sweaters are blank. */
-type Minute = { places: unknown; movement?: unknown; numbers?: NumberRow[] };
+type Minute = {
+  places: unknown;
+  movement?: unknown;
+  numbers?: NumberRow[];
+  /** Not held when it did not come: asked for again. */
+  puck?: unknown;
+};
 export type Minutes = Map<number, Minute>;
 
 type Answer = { [key: string]: unknown };
@@ -124,11 +130,15 @@ function around(game: Game, at: number): number[] {
   );
 }
 
+/** Nothing of the minute is left to ask for. */
+const complete = (head: SentHead, one: Minute) =>
+  !!one.numbers && (!head.parts.puck || one.puck !== undefined);
+
 /** The minute at hand, the one before and the next one; the rest is let go.
  * The one before stays for what still shows of it: the trail, a player lost
  * over the edge, going back a few seconds. A neighbour that fails is left out;
- * the minute at hand failing throws. Numbers that fail are left out alone and
- * asked for again. Movement only for a reader who may have somebody's
+ * the minute at hand failing throws. Numbers or a puck that fail are left out
+ * alone and asked for again. Movement only for a reader who may have somebody's
  * figures. */
 export async function loadMinutes(
   read: ReadReplay,
@@ -142,7 +152,7 @@ export async function loadMinutes(
   const wanted = around(game, at);
   const moving =
     head.parts.movement && (figures === "all" || figures.length > 0);
-  const part = async (name: "places" | "movement", minute: number) =>
+  const part = async (name: "places" | "movement" | "puck", minute: number) =>
     unpackPart(
       name,
       await (
@@ -159,16 +169,24 @@ export async function loadMinutes(
       return undefined;
     }
   };
+  const puck = async (minute: number) => {
+    try {
+      return head.parts.puck && (await part("puck", minute));
+    } catch {
+      return undefined;
+    }
+  };
   const found = await Promise.allSettled(
     wanted.map(async (minute) => {
       const kept = held.get(minute);
-      if (kept?.numbers) return kept;
-      const [numbers, places, movement] = await Promise.all([
-        worn(minute),
+      if (kept && complete(head, kept)) return kept;
+      const [numbers, places, movement, dot] = await Promise.all([
+        kept?.numbers ?? worn(minute),
         kept ? kept.places : part("places", minute),
         kept ? kept.movement : moving ? part("movement", minute) : undefined,
+        kept?.puck ?? puck(minute),
       ]);
-      return { places, movement, numbers };
+      return { places, movement, numbers, ...(dot ? { puck: dot } : {}) };
     }),
   );
   if (found[0]?.status !== "fulfilled") throw found[0]?.reason;
@@ -185,13 +203,16 @@ export async function loadMinutes(
 export function open(game: Game, held: Minutes): GameRecord {
   const places: { [minute: number]: unknown } = {};
   const movement: { [minute: number]: unknown } = {};
+  const puck: { [minute: number]: unknown } = {};
   for (const [minute, one] of held) {
     places[minute] = one.places;
     if (one.movement) movement[minute] = one.movement;
+    if (one.puck) puck[minute] = one.puck;
   }
   return openRecord(game.head, {
     places,
     ...(Object.keys(movement).length > 0 && { movement }),
+    ...(Object.keys(puck).length > 0 && { puck }),
     paths: { 0: game.paths },
   });
 }
@@ -367,8 +388,10 @@ export function useRecord(id: string, now: number, playing = false) {
             record && { id, record, numbers, minutes: [...held.keys()] },
           );
           fail(!record);
-          const blank = [...held.values()].some((m) => !m.numbers);
-          if (blank || held.size < around(mine, at).length) again();
+          const partial = [...held.values()].some(
+            (m) => !complete(mine.head, m),
+          );
+          if (partial || held.size < around(mine, at).length) again();
         })
         .catch((error) => {
           if (stop.signal.aborted) return;

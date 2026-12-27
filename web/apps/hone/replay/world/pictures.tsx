@@ -7,6 +7,7 @@ import type { Camera } from "../lens";
 import { Above } from "./above";
 import { kitsOf, useRecord } from "./load";
 import { moves } from "./move";
+import { filmPuck } from "./puck";
 import { nextSeen } from "./seen";
 import type { Space as SpaceView } from "./space";
 import type { Moved } from "./view";
@@ -146,6 +147,10 @@ export function usePictures({
     retry,
   } = useRecord(id, now, playing);
   const kits = useMemo(() => head && kitsOf(head), [head]);
+  const puck = useMemo(
+    () => (record && head ? filmPuck(record, head) : undefined),
+    [record, head],
+  );
   const [wanted, want] = useState<Picture>("film");
   const [had, keep] = useState<string>();
   const [chosen, choose] = useState<number>();
@@ -298,6 +303,8 @@ export function usePictures({
     offered,
     covered: shown !== "film",
     kits,
+    /** Where the puck lies on the film, at any time of the record held. */
+    puck,
     over,
     field,
     switch:

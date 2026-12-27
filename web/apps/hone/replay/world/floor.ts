@@ -52,6 +52,7 @@ import {
   type View,
 } from "./camera";
 import { type PlayerFigure, playerFigure, TEAL } from "./player";
+import { type PuckNow, puckAt } from "./puck";
 import { netOf, reached } from "./reached";
 import {
   type Box,
@@ -91,7 +92,10 @@ export type Tag = {
   text: string;
   kind: "speed" | "feet" | "net" | "team";
 };
+/** The puck in the picture's pixels, its size and how flat it lies. */
+export type PuckSeen = { puck: PuckNow<XY>; r: number; flat: number };
 export type Out = {
+  puck?(seen: PuckSeen | null): void;
   tags(tags: Tag[]): void;
   /** Where each player is in the picture, for the keyboard's buttons. */
   places?(at: { id: number; x: number; y: number }[]): void;
@@ -1093,8 +1097,31 @@ export function open3d(
       : { x: ((v.x + 1) / 2) * size.w, y: ((1 - v.y) / 2) * size.h };
   };
 
+  /** The puck as the camera sees it: flat on the ice, never under anybody. */
+  function puckSeen() {
+    const found = puckAt(props.record, props.now, env.reduced());
+    const at = found && screen(found.at, 0);
+    if (!found || !at) return null;
+    const eye = camera.position.clone().sub(world.position);
+    const way = eye.sub(new Vector3(...ofRink(found.at, rink)));
+    const depth = way.length();
+    const point = (p: XY) => {
+      const s = screen(p, 0);
+      return s ? ([s.x, s.y] as XY) : undefined;
+    };
+    return {
+      puck: {
+        at: [at.x, at.y] as XY,
+        solid: found.solid,
+        tail: found.tail.map(point).filter((p) => !!p),
+      },
+      r: clamp(foot(depth, camera.fov) * 0.8, 6.5, 9),
+      flat: clamp(Math.abs(way.y) / depth + lie, 0.5, 1),
+    };
+  }
+
   // A tag stands below, beside or above its place, clear of players and tags.
-  function tags(found: Scene): Tag[] {
+  function tags(found: Scene, dot: ReturnType<typeof puckSeen>): Tag[] {
     if (lie || rising) return [];
     const taken: [number, number, number, number][] = [];
     const big = (id: number) => figures.get(id)?.root.scale.x ?? 1;
@@ -1116,6 +1143,11 @@ export function open3d(
             [r, b] = [Math.max(r, px), Math.max(b, py)];
           }
       taken.push([l, t, r, b]);
+    }
+    if (dot) {
+      const [x, y] = dot.puck.at;
+      const r = dot.r + 3;
+      taken.push([x - r, y - r, x + r, y + r]);
     }
     // The corner of the hidden count.
     if (found.hidden) taken.push([size.w - 110, 0, size.w, safe.y + 44]);
@@ -1268,7 +1300,9 @@ export function open3d(
     for (const f of [...figures.values(), ...ghosts.values()]) f.face(eye);
     lay(found);
     renderer.render(scene, camera);
-    out.tags(tags(found));
+    const dot = puckSeen();
+    out.tags(tags(found, dot));
+    out.puck?.(dot);
     out.places?.(
       [...places].flatMap(([id, p]) => {
         const spot = screen(p, 2.4);

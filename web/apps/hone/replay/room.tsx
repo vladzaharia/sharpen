@@ -852,6 +852,7 @@ export function Room({
               desk={desk}
               recenter={open === "settings"}
               kits={pictures.kits}
+              puck={pictures.puck}
             />
           </div>
           {pictures.over && (

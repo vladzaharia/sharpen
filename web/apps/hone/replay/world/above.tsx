@@ -21,6 +21,7 @@ import type { Camera as Lens } from "../lens";
 import { filmView, ofRink, onIce, project } from "./camera";
 import { crease, Spots } from "./markings";
 import { fingers, step } from "./move";
+import { PuckMark, puckAt, stillness } from "./puck";
 import { netOf, reached } from "./reached";
 import {
   apart,
@@ -923,6 +924,21 @@ export function Above(props: AboveProps) {
     ...(found.hidden ? [{ x: w - 110, y: safe.y, w: 110, h: 44 }] : []),
   ];
   const boxes: Box[] = [];
+  const puck = puckAt(record, now, stillness());
+  const flip = ([x, y]: XY) => screen(x, width - y);
+  const drawn = puck && {
+    at: flip(puck.at),
+    solid: puck.solid,
+    tail: puck.tail.map(flip),
+  };
+  const dot = Math.min(9, Math.max(6.5, ppf * 0.8));
+  if (drawn)
+    boxes.push({
+      x: drawn.at[0] - dot - 3,
+      y: drawn.at[1] - dot - 3,
+      w: 2 * dot + 6,
+      h: 2 * dot + 6,
+    });
   // Tags keep off the outlines and the lines too.
   for (const ghost of found.ghosts) {
     const [x, y] = screen(ghost.x, ghost.y);
@@ -1081,6 +1097,7 @@ export function Above(props: AboveProps) {
           taken={boxes}
           hard={[...players, ...nets, ...covered]}
         />
+        {drawn && <PuckMark puck={drawn} r={dot} />}
       </svg>
       {!!found.hidden && (
         <div className="hone-world__hidden">{found.hidden} hidden</div>

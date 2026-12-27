@@ -63,6 +63,7 @@ import { onlyPrint, paintShirts } from "./shirts";
 import styles from "./surface.css?url";
 import { extendTrail, paintTrail, type SkateTrail } from "./trail";
 import type { Kits } from "./world/load";
+import { type FilmPuck, type PuckNow, paintPuckMark } from "./world/puck";
 
 // Values are per-replay number and sweater-colour keys, including #0.
 export type JerseyList = { revision: number; numbers: number[] };
@@ -106,6 +107,8 @@ type Settings = {
   puckPaths?: ReplayPuckPath[];
   showPuck?: boolean;
   puckFocus?: number;
+  /** The puck of the game's record, where this film shows it. */
+  recordPuck?: FilmPuck;
   focus?: ReplayFocus;
   kits?: Kits;
   /** The print of the player the stop on screen is about. */
@@ -297,6 +300,7 @@ function observations(
   puck?: Point[],
   cited?: ReplaySpot,
   kits?: Kits,
+  dot?: PuckNow<Point>,
 ) {
   const unit = Math.max(1, Math.min(1.6 * density, ctx.canvas.width / 720));
   const left = (ctx.canvas.width - width) / 2,
@@ -429,6 +433,20 @@ function observations(
     );
   }
   ctx.restore();
+  // Over every ring, path and shirt.
+  if (dot) {
+    const wide = width / density;
+    paintPuckMark(
+      ctx,
+      {
+        at: [dot.at[0] * width, dot.at[1] * height],
+        solid: dot.solid,
+        tail: dot.tail.map(([x, y]) => [x * width, y * height]),
+      },
+      Math.min(9, Math.max(6, wide * 0.012)) * density,
+      density,
+    );
+  }
 }
 
 type Frame = {
@@ -736,11 +754,27 @@ export function mountSurface(
         : undefined;
     const spots =
       !jersey && lens ? (overlay ? tick?.[4] : about ? [about] : null) : null;
+    const found =
+      lens && !video.ended
+        ? settings.recordPuck?.(seconds, !!reduced?.matches)
+        : undefined;
+    const spot = found && project(found.at, view);
+    let dot: PuckNow<Point> | undefined;
+    if (found && spot) {
+      // The tail stops where it leaves the picture.
+      const tail: Point[] = [];
+      for (const mark of found.tail) {
+        const point = project(mark, view);
+        if (!point) break;
+        tail.push(point);
+      }
+      dot = { at: spot, solid: found.solid, tail };
+    }
     const puck =
       settings.showPuck !== false && trail?.length
         ? puckDots(trail, (mark) => project(mark, view))
         : undefined;
-    marked = !!spots?.length || !!marks.length || !!puck?.length;
+    marked = !!spots?.length || !!marks.length || !!puck?.length || !!dot;
     if (marked)
       observations(
         ctx,
@@ -759,6 +793,7 @@ export function mountSurface(
         puck,
         about,
         settings.kits,
+        dot,
       );
     const paused =
       settings.onViewChange &&
@@ -802,6 +837,7 @@ export function mountSurface(
     else if (
       !settings.focus &&
       !settings.puckPaths?.length &&
+      !settings.recordPuck &&
       !((settings.pano || settings.onJerseys) && settings.overlay)
     )
       return;
@@ -1371,6 +1407,7 @@ export function mountSurface(
         puckChanged ||
         next.skateLine !== settings.skateLine ||
         next.showPuck !== settings.showPuck ||
+        next.recordPuck !== settings.recordPuck ||
         pathsChanged;
       const selectionChanged =
         !!settings.onViewChange !== !!next.onViewChange ||
@@ -1405,7 +1442,12 @@ export function mountSurface(
         if (manual) reset();
       }
       if (changed || selectionChanged || lineChanged || dyed) {
-        if (next.overlay || next.focus || next.puckPaths?.length) {
+        if (
+          next.overlay ||
+          next.focus ||
+          next.puckPaths?.length ||
+          next.recordPuck
+        ) {
           const style = getComputedStyle(layer);
           accent = style.color;
           font = style.fontFamily;
@@ -1524,6 +1566,7 @@ export function ReplaySurface({
   puckPaths,
   showPuck,
   puckFocus,
+  recordPuck,
   focus,
   kits,
   onManualChange,
@@ -1566,6 +1609,7 @@ export function ReplaySurface({
       puckPaths,
       showPuck,
       puckFocus,
+      recordPuck,
       focus,
       kits,
       onManualChange,
@@ -1587,6 +1631,7 @@ export function ReplaySurface({
     puckPaths,
     showPuck,
     puckFocus,
+    recordPuck,
     focus,
     kits,
     onManualChange,
