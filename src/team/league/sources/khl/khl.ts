@@ -222,7 +222,8 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
               path,
               page,
               "html",
-              HOUR,
+              // Under the hour between the first two reads after a game.
+              HOUR / 2,
               PAGE_MAX_BYTES,
             ),
           )

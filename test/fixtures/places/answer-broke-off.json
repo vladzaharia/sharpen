@@ -1,0 +1,19 @@
+{
+  "given": "first piece",
+  "request": {
+    "host": "sharpen.here",
+    "method": "PUT",
+    "path": "/api/film/leases/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.1/calls/0123456789abcdef?piece=1&of=1",
+    "headers": {
+      "Authorization": "Bearer ppppppppppppppppppppppppppppppppppppppppppA",
+      "X-Status": "599",
+      "Content-Length": "0"
+    }
+  },
+  "answer": {
+    "status": 204,
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  }
+}

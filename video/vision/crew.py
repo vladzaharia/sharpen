@@ -26,7 +26,7 @@ import numpy as np
 from numpy.typing import NDArray
 from processor import weights
 
-from . import contacts, garment, numbers, panorama, times
+from . import chip, contacts, garment, numbers, panorama, times
 from .confine import private
 from .contacts import Contact
 from .detection import FINDERS, Box, Detector, Found, Player, Point, dark_points
@@ -67,17 +67,18 @@ class Look:
     crops: dict[Box, Crop | None]
     read: float
     ran: dict[str, str]
+    off: frozenset[str]
 
 
 def size() -> int:
-    """How many helpers this machine has processors and memory for."""
+    """How many helpers this machine has processors and memory for. On the chip's machine the
+    one who follows the film, its decoder and the puck finders share one processor more."""
     memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     try:
         memory = min(memory, int(Path("/sys/fs/cgroup/memory.max").read_text()))
     except (OSError, ValueError):
         pass  # No limit of its own.
-    cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-    return max(1, min(cpus, (memory - _REST) // _EACH))
+    return max(1, min(chip.cpus() - chip.HERE, (memory - _REST) // _EACH))
 
 
 def shrunk(native: Image, width: int, height: int) -> tuple[Image, Image]:
@@ -217,6 +218,7 @@ class _Helper:
             crops or {},
             read,
             weights.ran(),
+            chip.off(),
         )
 
 
@@ -232,9 +234,6 @@ def _follow_parent() -> None:
 
 def _begin(*args: Any) -> None:
     global _helper
-    private()
-    threading.Thread(target=_follow_parent, daemon=True).start()
-    cv.setNumThreads(1)  # One processor for each helper.
     _helper = _Helper(*args)
 
 
@@ -243,21 +242,28 @@ def _look(at: int, before: int | None, after: int | None, found: list[Found] | N
     return _helper.look(at, before, after, found)
 
 
-def _read(cuts: list[Image]) -> tuple[NDArray[np.float32] | None, float]:
+def _read(cuts: list[Image]) -> tuple[NDArray[np.float32] | None, float, frozenset[str]]:
     assert _helper is not None and _helper.reader is not None
     began = time.monotonic()
-    return _helper.reader.read(cuts), time.monotonic() - began
+    return _helper.reader.read(cuts), time.monotonic() - began, chip.off()
 
 
 def _help(
-    asks: Connection, answers: Connection, begin: Callable[..., None], args: tuple[Any, ...]
+    asks: Connection,
+    answers: Connection,
+    begin: Callable[..., None] | None,
+    args: tuple[Any, ...],
 ) -> None:
     """One helper's life. Whatever goes wrong ends it, and that closes its pipes."""
     # The container's log is kept, and an exception's words can name a file or an address.
     sys.excepthook = threading.excepthook = sys.unraisablehook = lambda *_: None
     logging.disable(logging.CRITICAL)
     try:
-        begin(*args)
+        private()
+        threading.Thread(target=_follow_parent, daemon=True).start()
+        cv.setNumThreads(1)  # One processor for each helper.
+        if begin:
+            begin(*args)
         while True:
             work, asked = asks.recv()
             answers.send(work(*asked))
@@ -267,10 +273,11 @@ def _help(
 
 class _Pool:
     """The helpers, each at the end of two pipes that nobody else holds. So whoever waits
-    for one that is gone gets an error, also in the middle of an answer.
+    for one that is gone gets an error, also in the middle of an answer. Nothing here is a
+    semaphore: the walls around the film program refuse them.
     """
 
-    def __init__(self, count: int, *args: Any) -> None:
+    def __init__(self, count: int, begin: Callable[..., None] | None, *args: Any) -> None:
         context = multiprocessing.get_context("spawn")
         self._threads = ThreadPoolExecutor(count, "helper")  # Each waits for one helper.
         self._pipes: deque[tuple[Connection, Connection]] = deque()
@@ -280,7 +287,7 @@ class _Pool:
                 asks, ask = context.Pipe(duplex=False)
                 answers, answer = context.Pipe(duplex=False)
                 with asks, answer:
-                    ends = asks, answer, _begin, args
+                    ends = asks, answer, begin, args
                     helper = context.Process(target=_help, args=ends, daemon=True)
                     helper.start()
                 self._pipes.append((ask, answers))
@@ -403,7 +410,8 @@ class Crew:
 
     def _open(self) -> _Pool:
         shelf, reads = self._shelf, self._reader is not None
-        self._pool = _Pool(self._count, shelf.memory, shelf.shape, self._small, self._colors, reads)
+        args = shelf.memory, shelf.shape, self._small, self._colors, reads
+        self._pool = _Pool(self._count, _begin, *args)
         times.low("helpers", self._count)
         if self._reader:
             self._reader.helper, self._reader.beside = self._hand, self._count
@@ -441,6 +449,7 @@ class Crew:
             return None
         for name, sha in told.ran.items():
             weights.opened(name, sha)
+        chip.left(told.off)
         return told
 
     def _told(self, asked: Future[Any]) -> Any:
@@ -467,7 +476,8 @@ class Crew:
             crop.said = partial(self._said, asked, i, len(crops))
 
     def _said(self, asked: Future[Any], at: int, count: int) -> NDArray[np.float32] | None:
-        rows, seconds = self._told(asked) or (None, 0.0)
+        rows, seconds, off = self._told(asked) or (None, 0.0, ())
+        chip.left(off)
         if rows is None or self._reader is None:
             return None
         self._reader.took(seconds / count)

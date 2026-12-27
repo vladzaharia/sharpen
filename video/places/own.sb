@@ -1,0 +1,89 @@
+; The walls around the film program on a machine of our own. Everything not named here is
+; refused: the network, other programs, other folders, other processes and services.
+; `walls.py` gives every parameter as a real path.
+(version 3)
+(deny default)
+(import "dyld-support.sb")
+
+; Reads: the system, Python, the two media tools, the program and its weights.
+; Not /System/Volumes: every home folder can be reached through it.
+(allow file-read* file-test-existence file-map-executable
+  (require-all (subpath "/System") (require-not (subpath "/System/Volumes")))
+  (subpath "/usr/lib")
+  (subpath "/usr/share")
+  (subpath (param "ENV"))
+  (subpath (param "PYTHON"))
+  (subpath (param "PROGRAM"))
+  (literal (param "WEIGHTS"))
+  (literal (param "TRIAL"))
+  (literal (param "FFMPEG"))
+  (literal (param "FFPROBE")))
+(allow file-read* file-test-existence
+  (literal "/") (literal "/dev/urandom") (literal "/dev/random"))
+(allow file-read* file-test-existence file-write-data (literal "/dev/null"))
+; A folder above one of these shows that it is there, not what it holds.
+(allow file-read-metadata file-test-existence
+  (path-ancestors (param "ENV"))
+  (path-ancestors (param "PYTHON"))
+  (path-ancestors (param "PROGRAM"))
+  (path-ancestors (param "WEIGHTS"))
+  (path-ancestors (param "TRIAL"))
+  (path-ancestors (param "FFMPEG"))
+  (path-ancestors (param "FFPROBE"))
+  (path-ancestors (param "JOB")))
+
+; Writes: the job folder. Its rights stay as they are, so the courier can delete all of it.
+(allow file-read* file-write* file-test-existence (subpath (param "JOB")))
+(deny file-write-acl file-write-flags file-write-owner file-write-setugid)
+
+; Programs: Python and the two media tools, inside these same walls.
+(allow process-fork)
+(allow process-exec
+  (subpath (param "ENV"))
+  (subpath (param "PYTHON"))
+  (literal (param "FFMPEG"))
+  (literal (param "FFPROBE")))
+(allow signal (target same-sandbox))
+(allow syscall*)
+; Memory, queues and locks of the old kind: they would outlive the program and the sweep.
+(deny syscall-unix
+  (syscall-number SYS_shmget) (syscall-number SYS_shmsys)
+  (syscall-number SYS_msgget) (syscall-number SYS_msgsys)
+  (syscall-number SYS_semget) (syscall-number SYS_semsys))
+(allow system-fcntl)
+(allow process-info* (target self))
+; Not what other processes run, nor the machine's connections. Its name stays readable: `uname`
+; gives it with the system's version, and Python does not start its libraries without that.
+(allow sysctl-read)
+(deny sysctl-read (sysctl-name-prefix "kern.proc") (sysctl-name-prefix "net."))
+
+; The network stays refused. The socket that was handed over answers calls without a rule;
+; Python only has to ask what kind it is.
+(allow socket-option-get)
+
+; Core ML on the neural engine and the graphics chip: two services, their devices, and the
+; right to hand them a file of the job folder. Without one of these it falls back in silence.
+(allow mach-lookup
+  (global-name "com.apple.appleneuralengine")
+  (global-name "com.apple.MTLCompilerService"))
+(allow file-read* file-test-existence (subpath "/Library/GPUBundles"))
+(allow iokit-get-properties)
+(deny iokit-get-properties
+  (iokit-property "IOPlatformSerialNumber") (iokit-property "IOPlatformUUID"))
+(allow iokit-open-service
+  (iokit-registry-entry-class "IOSurfaceRoot")
+  (iokit-registry-entry-class-prefix "AGXAccelerator")
+  (iokit-registry-entry-class-prefix "H1"))
+(allow iokit-open-user-client
+  (iokit-user-client-class "H11ANEInDirectPathClient")
+  (iokit-user-client-class "IOSurfaceRootUserClient")
+  (iokit-user-client-class "AGXDeviceUserClient"))
+(allow file-issue-extension
+  (require-all
+    (extension-class "com.apple.app-sandbox.read")
+    (subpath (param "JOB"))))
+(allow system-mac-syscall (mac-policy-name "Sandbox"))
+; From macOS 26 on a program asks this before it looks for its own libraries beside itself:
+; refused, Python does not start. It answers for the asking process alone and changes nothing.
+(allow system-mac-syscall
+  (require-all (mac-policy-name "AMFI") (mac-syscall-number 90)))

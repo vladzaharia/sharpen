@@ -11,6 +11,7 @@ import {
   ACCOUNTS_HEADING,
   AUDIT_REMOVED_METHOD,
   counted,
+  FILM_WORK,
   FIND_ACTION,
 } from "../../../../src/copy";
 import { dayOfDate } from "../../../../src/core/game-clock";
@@ -48,14 +49,22 @@ const ACTIONS: Record<string, string> = {
   "remove-method": AUDIT_REMOVED_METHOD,
   "app-minimum": "Set the oldest version",
   "app-newest": "Corrected the newest build",
+  "film-work": "Changed film work",
 };
 
 const actionLabel = (action: string) => ACTIONS[action] ?? "Unknown action";
 const normalize = (text: string) => text.trim().normalize("NFKC").toLowerCase();
 
 type Kind = "all" | "servers" | "accounts" | "apps";
-const kindOf = (entry: PlatformAudit): Kind =>
-  entry.app ? "apps" : entry.accountId ? "accounts" : "servers";
+/** A row about the film machine is under All alone. */
+const kindOf = (entry: PlatformAudit): Kind | "film" =>
+  entry.app
+    ? "apps"
+    : entry.film
+      ? "film"
+      : entry.accountId
+        ? "accounts"
+        : "servers";
 type Read = { csrf: string; audit: PlatformAudit[] };
 const value = (minimum: NonNullable<PlatformAudit["app"]>["to"]) =>
   !minimum
@@ -165,16 +174,20 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
           <h2>{name}</h2>
           <ul className="platform-log">
             {entries.map((entry) => {
-              const { app } = entry;
+              const { app, film } = entry;
               const on = app
                 ? `${app.app} on ${systemName(app.system)}: ${changed(app)}`
-                : (entry.name ??
-                  (entry.accountId ? "Unknown account" : "Unknown server"));
+                : film
+                  ? `${FILM_WORK[film.from]} to ${FILM_WORK[film.to]}`
+                  : (entry.name ??
+                    (entry.accountId ? "Unknown account" : "Unknown server"));
               const to = app
                 ? "/platform/apps"
-                : entry.accountId
-                  ? `/platform/accounts/${entry.accountId}`
-                  : `/platform/servers/${entry.guildId ?? ""}`;
+                : film
+                  ? "/platform/film"
+                  : entry.accountId
+                    ? `/platform/accounts/${entry.accountId}`
+                    : `/platform/servers/${entry.guildId ?? ""}`;
               return (
                 <li key={entry.id}>
                   <a
@@ -201,8 +214,8 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
                         : actionLabel(entry.action)}
                     </span>
                     <span className="platform-on">
-                      {app ? (
-                        <Sign of="appVersions" />
+                      {app || film ? (
+                        <Sign of={app ? "appVersions" : "film"} />
                       ) : (
                         <Avatar name={on} size={24} />
                       )}

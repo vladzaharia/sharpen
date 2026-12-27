@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import subprocess
@@ -9,7 +10,9 @@ import tempfile
 import time
 import unittest
 from collections.abc import Callable
+from contextlib import redirect_stderr
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from processor import replay
@@ -426,6 +429,100 @@ class ReplayCopy(unittest.TestCase):
         with patch("processor.replay_plan.MAX_PARTS", 8):
             _, fewer = plan([feed(film)], job(120), [])
         self.assertEqual(len(fewer), 6)
+
+
+def pictures_at(path: Path) -> list[tuple[int, int]]:
+    """Each packet's bytes: where they start and how many they are."""
+    rows = subprocess.check_output(
+        [
+            *("ffprobe", "-v", "error", "-show_entries", "packet=pos,size"),
+            *("-of", "csv=p=0", str(path)),
+        ],
+        text=True,
+    ).split()
+    return [(at, size) for size, at in (map(int, row.split(",")[:2]) for row in rows)]
+
+
+def changed_picture(path: Path) -> None:
+    # One byte of one picture in the middle, which the decode check does not come to.
+    at, size = pictures_at(path)[10]
+    data = bytearray(path.read_bytes())
+    data[at + size // 2] ^= 0x55
+    path.write_bytes(data)
+
+
+def cut_off(path: Path) -> None:
+    path.write_bytes(path.read_bytes()[:-20])
+
+
+def missing(path: Path) -> None:
+    path.unlink()
+
+
+def out_of_order(path: Path) -> None:
+    other, spare = path.with_name("1.mp4"), path.with_name("spare")
+    path.replace(spare)
+    other.replace(path)
+    spare.replace(other)
+
+
+class ReplayCheck(unittest.TestCase):
+    """A copy is compared with the film's bytes before it is handed out."""
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("socket.socket", side_effect=AssertionError("network")))
+        # As a rink's film: a unit ahead of every picture that the copy leaves out.
+        self.movie = synthetic(
+            self.root / "film.mp4", 450, rate="10", coding=(*PLAIN, "-x264-params", "aud=1")
+        )
+
+    def build(self, name: str = "out") -> Record:
+        result = build_replay([feed(self.movie)], job(45), [], self.root / name)
+        assert result is not None
+        return result
+
+    def test_a_damaged_copy_is_caught_before_it_is_handed_out(self) -> None:
+        real = replay._copy
+        for harm in (changed_picture, cut_off, missing, out_of_order):
+
+            def damaged(folder: Path, index: int, *args: Any, harm: Any = harm) -> None:
+                real(folder, index, *args)
+                harm(folder / f"{index}.mp4")
+
+            with (
+                self.subTest(harm.__name__),
+                patch.object(replay, "_copy", damaged),
+                patch.object(replay, "_encode", side_effect=JobError("invalid_video")),
+                self.assertRaises(JobError),
+            ):
+                self.build(harm.__name__)
+            self.assertFalse((self.root / harm.__name__).exists())
+
+    def test_copies_that_are_the_films_own_have_only_their_first_pictures_decoded(self) -> None:
+        said = io.StringIO()
+        with (
+            redirect_stderr(said),
+            patch.object(replay, "_decode", wraps=replay._decode) as old,
+            patch.object(replay, "_local", wraps=replay._local) as run,
+        ):
+            self.build()
+            self.assertEqual(old.call_count, 0)
+        self.assertEqual(said.getvalue(), "")
+        # Listing packets with `-show_data` dumps every byte of them: on real film that
+        # took longer than the decoding which the byte check saves.
+        for call in run.call_args_list:
+            args = call.args[0]
+            self.assertFalse("-show_data" in args and any("packet=" in a for a in args), args)
+        # Where the bytes cannot be compared, the copy is decoded as before.
+        with (
+            redirect_stderr(said),
+            patch.object(replay, "_same", return_value=False),
+            patch.object(replay, "_decode", wraps=replay._decode) as old,
+        ):
+            parts = self.build("other")["parts"]
+            self.assertEqual(old.call_count, len(parts))
+        self.assertEqual(said.getvalue(), "replay_decoded\n" * len(parts))
 
 
 class ReplayEncoder(unittest.TestCase):

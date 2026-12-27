@@ -2,7 +2,9 @@ import type { AskLedger } from "./ask-ledger";
 import type { EquipmentPool } from "./equipment";
 import type { RinkFeed } from "./stick-puck/feed";
 import type { HoneCoordinator } from "./team/coaching/coordinator";
+import type { FilmStore } from "./team/coaching/film-store";
 import type { HoneRunner } from "./team/coaching/runner";
+import type { HoneSaver } from "./team/coaching/saver";
 import type { LeagueFeed } from "./team/league/feed";
 import type { Workshop } from "./workshop";
 
@@ -10,6 +12,8 @@ export type Env = Omit<
   Cloudflare.Env,
   | "HONE_COORDINATOR"
   | "HONE_RUNNERS"
+  | "HONE_SAVER"
+  | "HONE_STORE"
   | "WORKSHOPS"
   | "REVIEW_WORKSHOPS"
   | "EQUIPMENT_POOLS"
@@ -19,6 +23,9 @@ export type Env = Omit<
 > & {
   HONE_COORDINATOR: DurableObjectNamespace<HoneCoordinator>;
   HONE_RUNNERS: DurableObjectNamespace<HoneRunner>;
+  HONE_SAVER: DurableObjectNamespace<HoneSaver>;
+  /** The private store of the saved film. */
+  HONE_STORE: Fetcher & FilmStore;
   WORKSHOPS: DurableObjectNamespace<Workshop>;
   REVIEW_WORKSHOPS: DurableObjectNamespace<Workshop>;
   EQUIPMENT_POOLS: DurableObjectNamespace<EquipmentPool>;

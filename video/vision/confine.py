@@ -1,4 +1,8 @@
-"""Run one media tool with no sockets, no child processes and fixed resource ceilings."""
+"""Run one media tool with no sockets, no child processes and fixed resource ceilings.
+
+Or the whole film program (`enclosed`): it keeps the one listening socket it was handed and
+starts its tools, and neither it nor anything it starts can open or join another socket.
+"""
 
 from __future__ import annotations
 
@@ -22,12 +26,25 @@ CODECS = (
     "adpcm_ima_wav,adpcm_ms,amrnb,pgssub,mov_text,png"
 )
 
-# audit architecture, clone, then socket, ptrace, process_vm_readv/writev, io_uring_setup
-# and, where the architecture has them, fork and vfork.
+# audit architecture, clone, then socket, ptrace, process_vm_readv/writev, io_uring_setup,
+# pidfd_getfd and, where the architecture has them, fork and vfork.
 _MACHINES = {
-    "x86_64": (0xC000003E, 56, (41, 101, 310, 311, 425, 57, 58)),
-    "aarch64": (0xC00000B7, 220, (198, 117, 270, 271, 425)),
+    "x86_64": (0xC000003E, 56, (41, 101, 310, 311, 425, 438, 57, 58)),
+    "aarch64": (0xC00000B7, 220, (198, 117, 270, 271, 425, 438)),
 }
+# For the whole program, which may fork: socket to pidfd_getfd as above, then connect, bind,
+# listen and socketpair, because a listening socket that is shut can be turned outward, and
+# shmget, msgget, semget and mq_open, because what they make stays after the last process has ended.
+_WHOLE = {
+    "x86_64": (41, 101, 310, 311, 425, 438, 42, 49, 50, 53, 29, 68, 64, 240),
+    "aarch64": (198, 117, 270, 271, 425, 438, 203, 200, 201, 199, 194, 186, 190, 180),
+}
+# sendto, sendmsg, sendmmsg and where each has its flags: one flag connects as it sends.
+_SENDS = {
+    "x86_64": ((44, 3), (46, 2), (307, 3)),
+    "aarch64": ((206, 3), (211, 2), (269, 3)),
+}
+_MSG_FASTOPEN = 0x20000000
 _CLONE3 = 435
 _CLONE_THREAD = 0x10000
 _LOAD, _EQUAL, _AT_LEAST, _ANY_BIT, _RETURN = 0x20, 0x15, 0x35, 0x45, 0x06
@@ -42,8 +59,16 @@ def confined(command: list[str], path: str | None = None) -> list[str]:
     return [sys.executable, "-I", "-S", __file__, *command]
 
 
-def _filter() -> bytes:
-    arch, clone, denied = _MACHINES[os.uname().machine]
+def enclosed(command: list[str]) -> list[str]:
+    """The film program itself behind its own form of the filter. Linux only."""
+    return [sys.executable, "-I", "-S", __file__, "--whole", *command]
+
+
+def _filter(whole: bool = False) -> bytes:
+    machine = os.uname().machine
+    arch, clone, denied = _MACHINES[machine]
+    if whole:
+        denied = _WHOLE[machine]
     program = [
         (_LOAD, 0, 0, 4),
         (_EQUAL, 1, 0, arch),
@@ -55,6 +80,16 @@ def _filter() -> bytes:
     ]
     for number in denied:
         program += [(_EQUAL, 0, 1, number), (_RETURN, 0, 0, _ERRNO | _EPERM)]
+    if whole:
+        for number, flags in _SENDS[machine]:
+            program += [
+                (_EQUAL, 0, 4, number),
+                (_LOAD, 0, 0, 16 + 8 * flags),
+                (_ANY_BIT, 0, 1, _MSG_FASTOPEN),
+                (_RETURN, 0, 0, _ERRNO | _EPERM),
+                (_RETURN, 0, 0, _ALLOW),
+            ]
+        return _packed([*program, (_RETURN, 0, 0, _ALLOW)])
     program += [
         # clone3 hides its flags in memory; libc falls back to clone, which is checked.
         (_EQUAL, 0, 1, _CLONE3),
@@ -66,6 +101,10 @@ def _filter() -> bytes:
         (_RETURN, 0, 0, _ERRNO | _EPERM),
         (_RETURN, 0, 0, _ALLOW),
     ]
+    return _packed(program)
+
+
+def _packed(program: list[tuple[int, int, int, int]]) -> bytes:
     return b"".join(struct.pack("HBBI", *line) for line in program)
 
 
@@ -86,15 +125,17 @@ def private() -> None:
 
 
 def main(command: list[str]) -> None:
-    for kind, value in (
-        (resource.RLIMIT_AS, MAX_ADDRESS),
-        (resource.RLIMIT_FSIZE, MAX_WRITE),
-        (resource.RLIMIT_CORE, 0),
-    ):
+    whole = command[0] == "--whole"
+    limits = [(resource.RLIMIT_FSIZE, MAX_WRITE), (resource.RLIMIT_CORE, 0)]
+    if whole:
+        command = command[1:]
+    else:
+        limits.append((resource.RLIMIT_AS, MAX_ADDRESS))
+    for kind, value in limits:
         hard = resource.getrlimit(kind)[1]
         limit = value if hard == resource.RLIM_INFINITY else min(value, hard)
         resource.setrlimit(kind, (limit, limit))
-    code = _filter()
+    code = _filter(whole)
     buffer = ctypes.create_string_buffer(code, len(code))
     program = _Program(len(code) // 8, ctypes.cast(buffer, ctypes.c_void_p))
     _prctl(38, 1)  # PR_SET_NO_NEW_PRIVS, required before an unprivileged filter

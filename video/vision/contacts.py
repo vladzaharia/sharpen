@@ -19,6 +19,7 @@ class Contact:
     primary: bool
     shared: bool = False  # It may hold two bodies. No number is read in it.
     kind: int | None = None  # The place of the finder's word in KINDS, where it gives one.
+    behind: tuple[Box, ...] = ()  # Dropped for it, yet they may be somebody half hidden.
 
 
 def legible(contacts: list[Contact]) -> list[Box]:
@@ -52,8 +53,11 @@ def _union(candidates: list[Contact]) -> list[Contact]:
     for item in sorted(candidates, key=lambda c: (not c.primary, -c.score, c.box)):
         for i, prior in enumerate(kept):
             if _duplicate(item.box, prior.box):
-                if item.primary and not panorama.one_body(item.box, prior.box):
-                    kept[i] = replace(prior, shared=True)
+                unlike = not panorama.one_body(item.box, prior.box)
+                own = (item.box,) if unlike else ()
+                behind = (*prior.behind, *own, *item.behind)
+                shared = prior.shared or (item.primary and unlike)
+                kept[i] = replace(prior, shared=shared, behind=behind)
                 break
         else:
             kept.append(item)
@@ -102,5 +106,8 @@ def collect(
                 continue
             shared = one.shared or (selected is not None and selected.shared)
             kind = KINDS.index(one.kind) if proposals.named else None
-            candidates.append(Contact(box, one.score, strong, selected is not None, shared, kind))
+            behind = tuple((a + tile.left, b + tile.top, c, d) for a, b, c, d in one.behind)
+            candidates.append(
+                Contact(box, one.score, strong, selected is not None, shared, kind, behind)
+            )
     return players, filtered, _union(candidates)

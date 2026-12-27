@@ -129,13 +129,15 @@ class LiveBarn:
             raise
         return allowance(data)
 
-    def _patiently(self, read: Callable[[], _T]) -> _T:
+    def _patiently(self, read: Callable[[], _T], until: float | None = None) -> _T:
         """Read again after each wait this caller allows. Never for a charge."""
         for wait in self._limits.waits:
             try:
                 return read()
             except LiveBarnError as error:
                 if error.code not in ("unavailable", "incomplete"):
+                    raise
+                if until is not None and monotonic() + wait >= until:
                     raise
             sleep(wait)
         return read()
@@ -187,8 +189,19 @@ class LiveBarn:
         *,
         max_minutes: int,
         max_bytes: int | None = None,
+        each: Callable[[Recording], None] | None = None,
+        wanted: Callable[[], bool] | None = None,
+        skip: int = 0,
+        charged: Callable[[int], None] | None = None,
     ) -> tuple[Recording, ...]:
-        """Spend a reserved allowance once. Return files only after the whole run verifies."""
+        """Spend a reserved allowance once. Return files only after the whole run verifies.
+
+        `each` is told of every file as soon as it has verified, and must not block. A file
+        it has had stays on the disk if a later one fails. Nothing more is bought once
+        `wanted` says no. The first `skip` half hours of the quote are here already: they
+        are neither asked for nor paid, and not among the files returned.
+        `charged` is told each debit as soon as it is confirmed, before any of the file is loaded.
+        """
         with self._lock:
             self.charged_minutes = 0
             self.uncertain = False
@@ -196,10 +209,13 @@ class LiveBarn:
             if offer is None or quote is not offer.quote:
                 raise LiveBarnError("stale_quote")
             self._pending = None
+            if type(skip) is not int or not 0 <= skip < len(quote.blocks):
+                raise LiveBarnError("incomplete")
+            required = (len(quote.blocks) - skip) * 30
             if (
                 type(max_minutes) is not int
-                or quote.required_minutes > max_minutes
-                or not quote.affordable
+                or required > max_minutes
+                or required > quote.remaining_minutes
             ):
                 raise LiveBarnError("insufficient_allowance")
             if max_bytes is None:
@@ -214,17 +230,25 @@ class LiveBarn:
             media = self._media(offer.location, quote.view, offer.windows)
             if tuple(m.block for m in media) != quote.blocks:
                 raise LiveBarnError("stale_quote")
-            offer = replace(offer, media=media)
+            offer = replace(offer, media=media[skip:])
             if not isinstance(directory, (Path, str)) or not directory:
                 raise LiveBarnError("storage")
             try:
                 folder = Path(tempfile.mkdtemp(prefix="livebarn-", dir=directory))
             except (OSError, TypeError, ValueError):
                 raise LiveBarnError("storage") from None
+            handed: list[Recording] = []
+
+            def hand(item: Recording) -> None:
+                if each is not None:
+                    handed.append(item)
+                    each(item)
+
             try:
-                return self._transfer(offer, folder, probe, max_bytes)
+                return self._transfer(offer, folder, probe, max_bytes, hand, wanted, charged)
             except BaseException:
-                shutil.rmtree(folder, ignore_errors=True)
+                if not handed:
+                    shutil.rmtree(folder, ignore_errors=True)
                 raise
 
     def _transfer(
@@ -233,11 +257,14 @@ class LiveBarn:
         folder: Path,
         probe: str,
         remaining_bytes: int,
+        hand: Callable[[Recording], None],
+        wanted: Callable[[], bool] | None,
+        charged: Callable[[int], None] | None,
     ) -> tuple[Recording, ...]:
         feed = FEEDS[offer.quote.view]
         files: list[Recording] = []
         try:
-            if self._remaining() < offer.quote.required_minutes:
+            if self._remaining() < len(offer.media) * 30:
                 raise LiveBarnError("insufficient_allowance")
             # Verify every download option first, before charging for the first
             # file. Watch renews its links once per minute while the dialog is open.
@@ -248,6 +275,8 @@ class LiveBarn:
             for index, item in enumerate(offer.media):
                 if remaining_bytes <= 0:
                     raise LiveBarnError("too_large")
+                if wanted is not None and not wanted():
+                    raise LiveBarnError("unavailable")
                 remaining = self._remaining()
                 if remaining < (len(offer.media) - index) * 30:
                     raise LiveBarnError("insufficient_allowance")
@@ -273,20 +302,29 @@ class LiveBarn:
                         raise LiveBarnError("charge_unconfirmed")
                     self.charged_minutes += debit
                     self.uncertain = False
+                    if charged:
+                        charged(debit)
                     unread = [link]
+                    total = self._limits.paid_seconds
+                    until = None if total is None else monotonic() + total
 
                     def fetch() -> tuple[int, str]:
                         file.seek(0)
                         file.truncate()
                         current = unread.pop() if unread else self._http.link(path)
-                        return self._http.save(current, file, remaining_bytes, self._limits)
+                        limits = self._limits
+                        if until is not None:
+                            left = max(0, int(until - monotonic()))
+                            limits = replace(limits, file_seconds=left)
+                        return self._http.save(current, file, remaining_bytes, limits)
 
-                    size, digest = self._patiently(fetch)
+                    size, digest = self._patiently(fetch, until)
                 remaining_bytes -= size
                 if any(previous.sha256 == digest for previous in files):
                     raise LiveBarnError("ambiguous_media")
                 _verify(probe, target, item.block)
                 files.append(Recording(target, item.block, size, digest, debit))
+                hand(files[-1])
         except OSError:
             error = LiveBarnError("storage")
         except LiveBarnError as failure:

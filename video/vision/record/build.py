@@ -6,8 +6,9 @@ import hashlib
 import json
 import sys
 from collections.abc import Callable, Collection, Sequence
-from math import ceil
+from math import ceil, inf
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import numpy as np
@@ -21,6 +22,7 @@ from .everywhere import Track, everywhere
 from .form import (
     MINUTE,
     RATE,
+    Clock,
     Head,
     Made,
     PathMinute,
@@ -39,7 +41,7 @@ from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
 from .paths import paths
-from .puck import People, Places, find, minutes, worth_showing
+from .puck import People, Places, both_had, find, minutes, only_in_play, worth_showing
 from .shifts import shifts
 from .sides import settle
 from .sightings import Checked, Sightings, checked
@@ -58,9 +60,9 @@ def _rink(rink: Rink) -> RinkForm:
     length, width, blue = rink.sheet.length, rink.sheet.width, rink.sheet.blue
     middle, across = length / 2, width / 2
     dots = [[middle, across]] + [
-        [middle + side * far, across + half * 22]
+        [middle + side * far, across + half * rink.sheet.across]
         for side in (-1, 1)
-        for far in (blue - 5.5, middle - 31)
+        for far in (rink.sheet.neutral_dot, rink.sheet.end_dot)
         for half in (-1, 1)
     ]
     return {
@@ -68,7 +70,7 @@ def _rink(rink: Rink) -> RinkForm:
         "version": rink.version,
         "length": length,
         "width": width,
-        "goals": [[11, across], [length - 11, across]],
+        "goals": [[middle - rink.sheet.goal, across], [middle + rink.sheet.goal, across]],
         "blue": [middle - blue, middle + blue],
         "dots": sorted(dots),
         "off": {k: 1.0 if v is None else v for k, v in rink.errors.items()},
@@ -107,13 +109,24 @@ def _looks_of(
         looked |= (at >= a) & (at <= b)
     for a, b in blind:
         looked &= (at < a) | (at >= b)
-    when, u, v, score = finder.found.T
+    # The search weighs the whole list, the places under the finder's bar too.
+    table = np.concatenate([finder.found, finder.under])
+    when, u, v, score = table[np.argsort(table[:, 0], kind="stable")].T
     x, y = rink.place(u, v)
     bounds = np.searchsorted(np.floor(when * RATE), np.arange(moments + 1))
     return [
         Places(x[a:b], y[a:b], score[a:b]) if look else None
         for look, a, b in zip(looked, bounds, bounds[1:], strict=False)
     ]
+
+
+# Seconds the puck may take; then the record has none. It ends this long before the
+# record's own end, which the files still need.
+PUCK_SECONDS = 240
+_AFTER_PUCK = 30
+# Seconds for each second of film, twice as slow as measured: 75 minutes took 27 processor
+# seconds on the mini, so 54 are asked for here.
+_PUCK = 2 * 27 / (75 * 60)
 
 
 def _puck(
@@ -123,8 +136,18 @@ def _puck(
     rink: Rink,
     seconds: int,
     blind: Sequence[tuple[float, float]],
+    judge: bytes,
+    until: float,
+    clock: Clock | None = None,
 ) -> list[PuckMinute]:
-    """The finders' path, then one place for the puck at every moment of play."""
+    """The finders' path, then one place for the puck at every moment of play. until: the
+    record's own end, which the puck never reaches. clock: when play runs, if known."""
+    end = min(monotonic() + PUCK_SECONDS, until - _AFTER_PUCK)
+
+    def in_time() -> None:
+        if monotonic() > end:
+            raise TimeoutError
+
     length, width = rink.sheet.length, rink.sheet.width
     tracks = _tracks(places, rows, seconds)
     moments = seconds * RATE
@@ -140,13 +163,12 @@ def _puck(
     for one in here:
         ids, x, y, vx, vy = np.array(one, float).reshape(-1, 5).T
         people.append(People(ids.astype(np.int64), x, y, vx, vy))
-    own, two = (
-        _looks_of(finders[name], rink, moments, blind) if name in finders else None
-        for name in ("own", "two")
-    )
-    way, bends = find(own or [None] * moments, people, length, width, second=two)
-    every = everywhere(worth_showing(way), tracks, _rink(rink))
-    return minutes(every, bends, length, width)
+    own, two = (_looks_of(finders[name], rink, moments, blind) for name in ("own", "two"))
+    if not both_had(own, two):  # Also where all of a list lay off the ice or unseen.
+        raise ValueError("puck_one_finder")
+    way, bends = find(own, two, people, judge, length, width, in_time)
+    every = everywhere(worth_showing(way), tracks, _rink(rink), in_time)
+    return minutes(only_in_play(every, clock), bends, length, width)
 
 
 def build(
@@ -161,6 +183,7 @@ def build(
     check: Callable[[float], None] = lambda left: None,
     worn: Worn | None = None,
     sightings: Sightings | None = None,
+    until: float = inf,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -171,12 +194,14 @@ def build(
     are the paths of forgotten players: no number may reach them. blind are the
     spans of film with no places. worn is the skaters' trunk cloth, from which each
     side's color for drawing is taken. sightings are what the puck finders saw; without
-    any there is no puck.
+    any there is no puck. until is when check will raise: the puck ends before it, so
+    that a slow one costs only itself.
 
     check raises when less than so many seconds are left. That ends the record until the
     shifts have begun: without them no number has a row, and the digits of the replay's
-    maps must stay. After the shifts only the clock, the puck and the tally are left out,
-    if there is no time to begin them, and the log names them.
+    maps must stay. After the shifts only the clock, the tally and the puck are left out,
+    if there is no time to begin them, and the log names them. The puck comes last, and
+    begins only with the time it takes a film of this length.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -185,7 +210,7 @@ def build(
         (at, None if any(a <= at < b for a, b in blind) else spots)
         for at, spots in read_maps(index, folder)
     ]
-    check(0)
+    check(seconds * _SHIFTS)  # Without time for the shifts, none of it is worth beginning.
     moments = solve(looks, rink, seconds, blind)
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
@@ -195,10 +220,10 @@ def build(
     parts: dict[str, Made] = {}
     late: list[str] = []  # Left out for want of time.
 
-    def begins(name: str) -> bool:
+    def begins(name: str, takes: float = 0) -> bool:
         """Whether there is time for this part, which the record can do without."""
         try:
-            check(0)
+            check(takes)
         except TimeoutError:
             late.append(name)
         return name not in late
@@ -260,15 +285,36 @@ def build(
             parts.pop("clock", None)
             packed.pop("clock", None)
             print("record_no_clock", file=sys.stderr)
-    finders = checked(sightings, index["seconds"], rink.picture)
-    if finders is None and sightings is not None:
-        print("record_no_puck", file=sys.stderr)
-    if finders is not None and begins("puck"):
+    if begins("tally"):
         try:
-            listed = [[name, *(table.tolist() for table in one)] for name, one in finders.items()]
-            seen = hashlib.sha256(json.dumps(listed).encode()).hexdigest()[:12]
-            puck = _puck(finders, places, rows, rink, seconds, blind)
-            add("puck", puck, after | {"paths": parts["paths"]["make"]}, seen=seen)
+            record = open_record(head, {k: written[k] for k in ("places", "movement")})
+            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+            counted = tally(record, head, whole, times, read_stats(), numbers=numbers, paths=rows)
+            made_from = {k: parts[k]["make"] for k in ("shifts", "movement", "clock") if k in parts}
+            add("tally", [counted], after | made_from)
+            unpack("tally", packed["tally"][0], head)
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            parts.pop("tally", None)
+            packed.pop("tally", None)
+            print("record_no_tally", file=sys.stderr)
+    finders = checked(sightings, index["seconds"], rink.picture)
+    judge = sightings.judge if sightings is not None else None
+    # Both lists and the judge, or no puck: one list alone was never tried.
+    if finders is None or len(finders) < 2 or judge is None:
+        if sightings is not None:
+            print("record_no_puck", file=sys.stderr)
+    elif begins("puck", seconds * _PUCK + _AFTER_PUCK):
+        try:
+            listed = hashlib.sha256(judge)
+            for name, one in finders.items():
+                listed.update(name.encode())
+                for table in one:
+                    listed.update(f"{len(table)}:".encode() + table.tobytes())
+            seen = listed.hexdigest()[:12]
+            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+            puck = _puck(finders, places, rows, rink, seconds, blind, judge, until, times)
+            made_from = {k: parts[k]["make"] for k in ("paths", "clock") if k in parts}
+            add("puck", puck, after | made_from, seen=seen)
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
@@ -283,18 +329,6 @@ def build(
                     head["puck"] = figure
             except Exception:  # noqa: BLE001 - the part stands without the head's figure of it
                 print("record_no_puck_figure", file=sys.stderr)
-    if begins("tally"):
-        try:
-            record = open_record(head, {k: written[k] for k in ("places", "movement")})
-            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
-            counted = tally(record, head, whole, times, read_stats(), numbers=numbers, paths=rows)
-            made_from = {k: parts[k]["make"] for k in ("shifts", "movement", "clock") if k in parts}
-            add("tally", [counted], after | made_from)
-            unpack("tally", packed["tally"][0], head)
-        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
-            parts.pop("tally", None)
-            packed.pop("tally", None)
-            print("record_no_tally", file=sys.stderr)
     if late:
         print("record_out_of_time", *late, file=sys.stderr)
     for name, blobs in packed.items():

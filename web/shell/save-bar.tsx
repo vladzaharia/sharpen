@@ -79,6 +79,29 @@ export function Lost({ diffs }: { diffs: Diff[] }) {
 /** Told to the shell when a save has its answer: the tab bar may come back. */
 export const SAVE_ANSWERED = "sharpen:save-answered";
 
+/** Command or Control with S saves the form, unless a dialog is open. */
+export function useSaveShortcut(form: string, enabled = true) {
+  useEffect(() => {
+    if (!enabled) return;
+    const save = (event: KeyboardEvent) => {
+      if (
+        event.key.toLowerCase() !== "s" ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      event.preventDefault();
+      if (!document.querySelector('[role="dialog"], [role="alertdialog"]'))
+        document
+          .querySelector<HTMLFormElement>(`form[id="${form}"]`)
+          ?.requestSubmit();
+    };
+    window.addEventListener("keydown", save);
+    return () => window.removeEventListener("keydown", save);
+  }, [enabled, form]);
+}
+
 /** The closest ancestor that scrolls, whose scroll padding has to clear the bar. */
 function paneOf(node: HTMLElement) {
   for (let at = node.parentElement; at; at = at.parentElement)

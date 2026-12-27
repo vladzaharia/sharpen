@@ -134,6 +134,7 @@ const post = (
 const apiPaths = [
   "/api/platform/promotion?country=US",
   "/api/platform/servers",
+  "/api/platform/saved-film",
   "/api/platform/audit",
   `/api/platform/servers/${A}`,
   `/api/platform/servers/${A}/film`,
@@ -153,6 +154,22 @@ const pagePaths = [
   `/platform/servers/${A}`,
   `/platform/servers/${A}/credits`,
 ];
+
+describe("the film that was saved", () => {
+  it("answers an operator with this month before anything is saved", async () => {
+    const answer = await get("/api/platform/saved-film", await asOperator());
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({
+      month: expect.stringMatching(/^\d{4}-\d{2}$/),
+      saved: 0,
+      failed: 0,
+      minutes: 0,
+      limit: 3600,
+      last: null,
+      unlisted: [],
+    });
+  });
+});
 
 describe("platform routes answer only operators", () => {
   const visitors = async () =>

@@ -107,7 +107,7 @@ class DirectImpressions(unittest.TestCase):
                     vision.process(inputs, "unused", opts, observe=observe)
                     sources = collect.call_args.args[0]
                     self.assertEqual([s.index for s in sources if s.review_prints], allowed)
-                    self.assertIs(collect.call_args.args[4], observe)
+                    self.assertIs(collect.call_args.args[3], observe)
 
     def test_repeated_crop_cannot_supply_two_separated_readings(self) -> None:
         for stamp in (0, 45):

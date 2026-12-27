@@ -63,7 +63,9 @@ test("a phone app starts its own build and nothing of the website", () => {
 });
 
 test("the website and its workflow start no phone build", () => {
-  const site = web.filter((job) => job !== "video" && job !== "lab");
+  const site = web.filter(
+    (job) => !["video", "lab", "film-house"].includes(job),
+  );
   for (const file of ["src/index.ts", "web/new-folder/a.ts"])
     assert.deepEqual(after(file), site);
   assert.deepEqual(
@@ -100,7 +102,7 @@ test("a check's own files start only the groups that use them", () => {
 test("tests, build scripts and the film processor reach their readers", () => {
   assert.deepEqual(after("src/index.test.ts"), ["static", "tests"]);
   assert.deepEqual(after("scripts/build-themes.mjs"), [
-    ...web.filter((job) => job !== "video" && job !== "lab"),
+    ...web.filter((job) => !["video", "lab", "film-house"].includes(job)),
   ]);
   assert.deepEqual(after("video/Dockerfile"), [
     "static",
@@ -124,6 +126,17 @@ test("the dealing of the film tests starts them again", () => {
     "scripts/ci/seconds.json",
   ])
     assert.ok(after(file).includes("video"), file);
+});
+
+test("the set-up's rehearsal runs for what it installs and tries", () => {
+  for (const file of [
+    "video/places/own/setup.sh",
+    "video/tests/test_walls.py",
+    "scripts/ci/film-house-rehearsal.sh",
+  ])
+    assert.ok(after(file).includes("film-house"), file);
+  for (const file of ["src/index.ts", "video/Dockerfile", "lab/src/lab.ts"])
+    assert.ok(!after(file).includes("film-house"), file);
 });
 
 test("a removed or renamed file counts as a change", () => {

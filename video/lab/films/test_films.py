@@ -1372,14 +1372,18 @@ class CopyTest(Films):
 
 
 class OnlyTheOwnerTest(Films):
-    """A film comes in when the owner starts `save`, and in no other way."""
+    """A film comes in when the owner starts `save` or the app saves a listed game, and in no other way."""
 
-    # Every file that may name this program or its lab. A new one is a new way in, and needs the owner's yes.
+    # Every file that may name this program or its lab: the program, the lab, and the app that saves listed games.
+    # A new one is a new way in, and needs the owner's yes.
     KNOWN: ClassVar = {
         ".github/workflows/check.yml",
+        ".github/workflows/deploy.yml",
+        "cloudflare.config.ts",
         "lab/cloudflare.config.ts",
         "lab/src/index.ts",
         "lab/src/lab.ts",
+        "lab/test/saving.lab.ts",
         "lab/test/store.lab.ts",
         "scripts/ci/test-needed.mjs",
         "video/lab/films/__init__.py",
@@ -1426,8 +1430,9 @@ class OnlyTheOwnerTest(Films):
         if lab.is_dir():
             sources = "".join(path.read_text() for path in lab.glob("*.ts"))
             # The rows of the first table move into the second. That makes no film.
+            # Two places make one: `begin` for the owner's `save`, and the app's saver for a listed game.
             made = sources.replace("INSERT INTO films SELECT * FROM films_before;", "")
-            self.assertEqual((made.count("INTO films"), sources.count("this.begin(")), (1, 1))
+            self.assertEqual((made.count("INTO films"), sources.count("this.begin(")), (2, 1))
 
     def test_every_other_command_leaves_the_films_as_they_are(self):
         self.server.add_file(self.server.add_film())

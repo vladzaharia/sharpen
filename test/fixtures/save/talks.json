@@ -1,0 +1,697 @@
+{
+  "stored": [
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "empty",
+        "protocol": 3,
+        "asks": 1,
+        "fetch": 1,
+        "cheapFirst": true, "passOver": true,
+        "saved": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save",
+      "body": {
+        "kind": "save",
+        "livebarnEmail": "someone@example.com",
+        "livebarnPassword": "made-up",
+        "halves": [
+          {
+            "sheet": 3,
+            "venue": 1227,
+            "surface": 2272,
+            "at": 1799640000,
+            "films": [
+              {
+                "start": 1799640000,
+                "from": 1799640000,
+                "to": 1799645400
+              }
+            ]
+          },
+          {
+            "sheet": 3,
+            "venue": 1227,
+            "surface": 2272,
+            "at": 1799641800,
+            "films": [
+              {
+                "start": 1799640000,
+                "from": 1799640000,
+                "to": 1799645400
+              }
+            ]
+          },
+          {
+            "sheet": 3,
+            "venue": 1227,
+            "surface": 2272,
+            "at": 1799643600,
+            "films": [
+              {
+                "start": 1799640000,
+                "from": 1799640000,
+                "to": 1799645400
+              }
+            ]
+          }
+        ]
+      },
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "claim"
+          },
+          {
+            "sheet": 3,
+            "at": 1799641800,
+            "state": "due"
+          },
+          {
+            "sheet": 3,
+            "at": 1799643600,
+            "state": "due"
+          }
+        ],
+        "key": "claim-1",
+        "remaining": 500
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save/word",
+      "body": {
+        "key": "claim-1",
+        "word": "buy"
+      },
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "buying"
+          },
+          {
+            "sheet": 3,
+            "at": 1799641800,
+            "state": "due"
+          },
+          {
+            "sheet": 3,
+            "at": 1799643600,
+            "state": "due"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "bought",
+            "minutes": 30
+          },
+          {
+            "sheet": 3,
+            "at": 1799641800,
+            "state": "due"
+          },
+          {
+            "sheet": 3,
+            "at": 1799643600,
+            "state": "due"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "offered",
+            "minutes": 30
+          },
+          {
+            "sheet": 3,
+            "at": 1799641800,
+            "state": "due"
+          },
+          {
+            "sheet": 3,
+            "at": 1799643600,
+            "state": "due"
+          }
+        ],
+        "key": "store-1",
+        "pieces": [
+          {
+            "film": {
+              "sheet": 3,
+              "start": 1799640000
+            },
+            "at": 1799640000,
+            "offset": 0,
+            "length": 1800,
+            "bytes": 3000,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/piece/0",
+      "range": "bytes=0-2999",
+      "status": 206,
+      "headers": {
+        "X-Hone-Program": "one"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "offered",
+            "minutes": 30
+          },
+          {
+            "sheet": 3,
+            "at": 1799641800,
+            "state": "due"
+          },
+          {
+            "sheet": 3,
+            "at": 1799643600,
+            "state": "due"
+          }
+        ],
+        "key": "store-1",
+        "pieces": [
+          {
+            "film": {
+              "sheet": 3,
+              "start": 1799640000
+            },
+            "at": 1799640000,
+            "offset": 0,
+            "length": 1800,
+            "bytes": 3000,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save/word",
+      "body": {
+        "key": "store-1",
+        "word": "stored"
+      },
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "stored",
+            "minutes": 30
+          },
+          {
+            "sheet": 3,
+            "at": 1799641800,
+            "state": "claim"
+          },
+          {
+            "sheet": 3,
+            "at": 1799643600,
+            "state": "due"
+          }
+        ],
+        "key": "claim-2",
+        "remaining": 500
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save/word",
+      "body": {
+        "key": "claim-2",
+        "word": "skip"
+      },
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "stored",
+            "minutes": 30
+          },
+          {
+            "sheet": 3,
+            "at": 1799641800,
+            "state": "skipped"
+          },
+          {
+            "sheet": 3,
+            "at": 1799643600,
+            "state": "claim"
+          }
+        ],
+        "key": "claim-3",
+        "remaining": 500
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save/word",
+      "body": {
+        "word": "stop"
+      },
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "complete",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "stored",
+            "minutes": 30
+          },
+          {
+            "sheet": 3,
+            "at": 1799641800,
+            "state": "skipped"
+          },
+          {
+            "sheet": 3,
+            "at": 1799643600,
+            "state": "due"
+          }
+        ],
+        "stopped": true
+      }
+    }
+  ],
+  "dropped": [
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "empty",
+        "protocol": 3,
+        "asks": 1,
+        "fetch": 1,
+        "cheapFirst": true, "passOver": true,
+        "saved": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save",
+      "body": {
+        "kind": "save",
+        "livebarnEmail": "someone@example.com",
+        "livebarnPassword": "made-up",
+        "halves": [
+          {
+            "sheet": 3,
+            "venue": 1227,
+            "surface": 2272,
+            "at": 1799640000,
+            "films": [
+              {
+                "start": 1799640000,
+                "from": 1799640000,
+                "to": 1799645400
+              }
+            ]
+          }
+        ]
+      },
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "claim"
+          }
+        ],
+        "key": "claim-1",
+        "remaining": 500
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save/word",
+      "body": {
+        "key": "claim-1",
+        "word": "buy"
+      },
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "buying"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "bought",
+            "minutes": 30
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "offered",
+            "minutes": 30
+          }
+        ],
+        "key": "store-1",
+        "pieces": [
+          {
+            "film": {
+              "sheet": 3,
+              "start": 1799640000
+            },
+            "at": 1799640000,
+            "offset": 0,
+            "length": 1800,
+            "bytes": 3000,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save/word",
+      "body": {
+        "key": "store-1",
+        "word": "drop"
+      },
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "failed",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "lost",
+            "minutes": 30
+          }
+        ],
+        "error": "dropped"
+      }
+    }
+  ],
+  "lost": [
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "empty",
+        "protocol": 3,
+        "asks": 1,
+        "fetch": 1,
+        "cheapFirst": true, "passOver": true,
+        "saved": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save",
+      "body": {
+        "kind": "save",
+        "livebarnEmail": "someone@example.com",
+        "livebarnPassword": "made-up",
+        "halves": [
+          {
+            "sheet": 3,
+            "venue": 1227,
+            "surface": 2272,
+            "at": 1799640000,
+            "films": [
+              {
+                "start": 1799640000,
+                "from": 1799640000,
+                "to": 1799645400
+              }
+            ]
+          }
+        ]
+      },
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "claim"
+          }
+        ],
+        "key": "claim-1",
+        "remaining": 500
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/save/word",
+      "body": {
+        "key": "claim-1",
+        "word": "buy"
+      },
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "buying"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "saving",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "bought",
+            "minutes": 30
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status",
+      "status": 200,
+      "headers": {
+        "X-Hone-Program": "one"
+      },
+      "answer": {
+        "state": "complete",
+        "protocol": 3,
+        "halves": [
+          {
+            "sheet": 3,
+            "at": 1799640000,
+            "state": "lost",
+            "minutes": 30,
+            "error": "unavailable"
+          }
+        ]
+      }
+    }
+  ]
+}

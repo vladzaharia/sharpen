@@ -1,0 +1,22 @@
+{
+  "given": "begun",
+  "request": {
+    "host": "sharpen.here",
+    "method": "POST",
+    "path": "/api/film/leases/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.1/end",
+    "headers": {
+      "Authorization": "Bearer ppppppppppppppppppppppppppppppppppppppppppA",
+      "Content-Type": "application/json",
+      "Content-Length": "14"
+    },
+    "json": {
+      "why": "busy"
+    }
+  },
+  "answer": {
+    "status": 204,
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  }
+}

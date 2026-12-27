@@ -73,6 +73,72 @@
       "requested_by": null
     },
     {
+      "id": "game-sheet:game-53470#1:h2:scoresheet",
+      "team_id": "t1",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470#1",
+        "gameRef": "53470",
+        "page": "scoresheet",
+        "round": "h2"
+      },
+      "due_at": 1893636900,
+      "cls": 5,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": "not published",
+      "requested_by": null
+    },
+    {
+      "id": "game-sheet:game-53470#1:h2:summary",
+      "team_id": "t1",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470#1",
+        "gameRef": "53470",
+        "page": "summary",
+        "round": "h2"
+      },
+      "due_at": 1893636900,
+      "cls": 5,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": "not published",
+      "requested_by": null
+    },
+    {
+      "id": "game-sheet:game-53470#1:h2:team-stats",
+      "team_id": "t1",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470#1",
+        "gameRef": "53470",
+        "page": "team-stats",
+        "round": "h2"
+      },
+      "due_at": 1893636900,
+      "cls": 4,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": "not published",
+      "requested_by": null
+    },
+    {
       "id": "game-sheet:game-53470#1:h3:scoresheet",
       "team_id": "t1",
       "kind": "game-sheet",
@@ -216,7 +282,7 @@
       "requested_by": null
     },
     {
-      "id": "results:game-53470#1:1893629700:h3",
+      "id": "results:game-53470#1:1893629700:h1",
       "team_id": "t1",
       "kind": "results",
       "payload": {
@@ -227,7 +293,27 @@
         "step": "ticker",
         "gameId": "game-53470#1"
       },
-      "due_at": 1893640500,
+      "due_at": 1893633300,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:ticker",
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
+      "id": "results:game-53470#1:1893629700:h2",
+      "team_id": "t1",
+      "kind": "results",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "step": "ticker",
+        "gameId": "game-53470#1"
+      },
+      "due_at": 1893636900,
       "cls": 5,
       "state": "done",
       "request_key": "khl:ticker",

@@ -82,7 +82,13 @@ export function inputs(files, read) {
   const built = reached([...site, "scripts/build-client.mjs"], files, read);
   const jobs = {
     static: files,
-    build: [...how, ...built, ...film, "scripts/ci/film-image.sh"],
+    build: [
+      ...how,
+      ...built,
+      ...film,
+      "scripts/ci/film-image.sh",
+      "scripts/ci/film-package.sh",
+    ],
     video: [
       ...how,
       ...film,
@@ -96,7 +102,7 @@ export function inputs(files, read) {
       "src/team/coaching/topics.json",
       // Mounted for the film tests, which the image does not hold.
       ...files.filter((file) =>
-        /^(test\/fixtures\/(record|asks|bodies)\/|src\/team\/coaching\/record\/form\.ts$|video\/lab\/weights\/upload\.py$)/.test(
+        /^(test\/fixtures\/((record|asks|bodies|places|save)\/|places-report\.json$)|src\/team\/coaching\/record\/form\.ts$|video\/lab\/weights\/upload\.py$)/.test(
           file,
         ),
       ),
@@ -104,7 +110,7 @@ export function inputs(files, read) {
     lab: [
       ...how,
       ...files.filter((file) =>
-        /^(lab|video)\/|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$/.test(
+        /^(lab|video)\/|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$|^scripts\/ci\/film-package\.sh$/.test(
           file,
         ),
       ),
@@ -118,6 +124,17 @@ export function inputs(files, read) {
       ),
     ],
   };
+  // What the set-up of our own machine installs, its rehearsal and the walls' tests.
+  jobs["film-house"] = [
+    ...how,
+    ...files.filter((file) =>
+      /^video\/(places|vision|livebarn|processor|reviewer)\/|^video\/tests\/test_walls\.py$/.test(
+        file,
+      ),
+    ),
+    "src/team/coaching/topics.json",
+    "scripts/ci/film-house-rehearsal.sh",
+  ];
   for (const group of ciGroups) {
     const plan = suitesOf(group);
     const suites = plan.map((suite) => `scripts/${suite.split(" ")[0]}.mjs`);

@@ -24,7 +24,7 @@ from reviewer.contract import Record, ReviewError
 from reviewer.providers import Ask, unasked
 from reviewer.routing import route
 from reviewer.screen_providers import ScreenGate, screening_pair
-from test_processor import FEED, START, Offline, answer, request
+from test_processor import EMPTY, FEED, START, Offline, answer, request
 from vision.screen import Still, Window
 from vision.selection import ScreenHint
 
@@ -138,6 +138,19 @@ class RoutingTests(TestCase):
             self.assertTrue(usage.uncertain)
             self.assertEqual(usage.openai, 51 + 91)
             self.assertIsNone(screen.receipt)
+
+    def test_film_bought_and_questions_keep_their_own_doubt(self) -> None:
+        for first, last in (("asked", "bought"), ("bought", "asked")):
+            usage = Usage()
+            told = {
+                "asked": lambda doubt, usage=usage: usage.add_models(order(), 0, doubt),
+                "bought": lambda doubt, usage=usage: usage.debited(30, 1, doubt),
+            }
+            told[first](True)
+            told[last](False)
+            self.assertTrue(usage.uncertain)
+            told[first](False)
+            self.assertFalse(usage.uncertain)
 
     def test_no_time_left_after_the_search_ends_it_before_any_paid_reading(self) -> None:
         usage = Usage()
@@ -528,16 +541,7 @@ class ScreenedHTTPTests(Offline):
 
     def run_job(self, **fields: Any) -> Record:
         with self.service() as api:
-            self.assertEqual(
-                api.status(),
-                {
-                    "state": "empty",
-                    "protocol": 3,
-                    "asks": 1,
-                    "cheapFirst": True,
-                    "passOver": True,
-                },
-            )
+            self.assertEqual(api.status(), EMPTY)
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             job = order(**fields)
             self.assertEqual(api.run(job), 202)

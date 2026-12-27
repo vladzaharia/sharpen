@@ -21,6 +21,7 @@ import {
   Lost,
   outOfDate,
   SaveBar,
+  useSaveShortcut,
 } from "../../shell/save-bar";
 import saveBar from "../../shell/save-bar.css?url";
 import { Styles } from "../../shell/styles";
@@ -315,25 +316,7 @@ export function SettingsForm({
     });
   };
   const editable = open.size > 0 || pool.editable || !!more?.editable;
-  useEffect(() => {
-    if (!editable) return;
-    const save = (event: KeyboardEvent) => {
-      if (
-        event.key.toLowerCase() !== "s" ||
-        !(event.metaKey || event.ctrlKey) ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return;
-      event.preventDefault();
-      if (!document.querySelector('[role="dialog"], [role="alertdialog"]'))
-        document
-          .querySelector<HTMLFormElement>(`form[id="${formId}"]`)
-          ?.requestSubmit();
-    };
-    window.addEventListener("keydown", save);
-    return () => window.removeEventListener("keydown", save);
-  }, [editable, formId]);
+  useSaveShortcut(formId, editable);
   const drawn = picture?.(
     Object.fromEntries(all.map((row) => [row.field.id, row.props.draft])),
   );

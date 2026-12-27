@@ -60,6 +60,8 @@ class Limits:
     file_seconds: int | None = 600
     # Seconds before each further read of a file that is paid for. A charge is never repeated.
     waits: tuple[int, ...] = ()
+    # The whole time for all tries at one paid file and the waits between them, in place of file_seconds.
+    paid_seconds: int | None = None
 
 
 class _NonceAsked(LiveBarnError):
