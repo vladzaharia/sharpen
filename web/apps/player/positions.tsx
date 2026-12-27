@@ -1,6 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import { useId, useState } from "react";
-import { Reveal } from "../../../packages/ui/src/reveal";
+import { useId, useRef, useState } from "react";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
   NO_FIRST_CHOICE,
@@ -31,47 +30,30 @@ function ranking(data: PlayerMe): Ranking | null {
   return choices;
 }
 
-/** Positions as a form: what is chosen, whether it is saved, and the save. */
+/** What somebody plays, and in which order. Nothing is kept until it is saved. */
 export function usePositions(data: Read<PlayerMe>) {
-  const { write, isBusy } = useProfileWrite();
+  const { busy, write } = useProfileWrite();
   const wrong = useId();
   const [error, setError] = useState("");
   const [saved] = useState<Play>(() => ({
     kind: data.kind ?? null,
     ranks: ranking(data) ?? NONE,
   }));
-  // A goalie's ranks stay here, so Skater brings them back.
-  const [shown, setShown] = useState(saved);
+  const [shown, show] = useState(saved);
+  const rows = useRef<HTMLUListElement>(null);
   // The order holds while choosing: a row never moves away from the finger.
   const [order] = useState(() =>
     [...SKATER_POSITIONS].sort(
       (a, b) => (saved.ranks[a] ?? 9) - (saved.ranks[b] ?? 9),
     ),
   );
-  const busy = isBusy("positions");
+  const first = (ranks: Ranking) =>
+    SKATER_POSITIONS.some((p) => ranks[p] === 1);
+  const goalie = shown.kind === "goalie";
   const change = (next: Play) => {
-    if (busy) return;
-    setError("");
-    setShown(next);
-  };
-  /** Sends it. What says so, when it took. */
-  const save = async () => {
-    const { kind, ranks } = shown;
-    if (kind !== "goalie" && !SKATER_POSITIONS.some((p) => ranks[p] === 1)) {
-      setError(NO_FIRST_CHOICE);
-      return;
-    }
-    setError("");
-    const outcome = await write(
-      "positions",
-      "settings-save",
-      {
-        positions: kind === "goalie" ? { kind } : { kind: "skater", ...ranks },
-      },
-      { waitForRead: true, inlineFailure: true },
-    );
-    if (outcome.ok) return () => outcome.notify("Positions saved");
-    setError(outcome.message);
+    show(next);
+    // A refusal goes as soon as it is answered, and is not said before Save.
+    if (next.kind === "goalie" || first(next.ranks)) setError("");
   };
   const rank = (position: SkaterPosition, to: number | null) => {
     const ranks = { ...shown.ranks };
@@ -80,19 +62,53 @@ export function usePositions(data: Read<PlayerMe>) {
     ranks[position] = to;
     change({ kind: "skater", ranks });
   };
-  const field = (
-    <>
-      <Slab
-        label="You play"
-        options={(["skater", "goalie"] as const).map((value) => ({
-          value,
-          label: PLAYER_KIND_NAMES[value],
-        }))}
-        value={shown.kind}
-        onChange={(kind) => change({ kind, ranks: shown.ranks })}
-      />
-      <Reveal when={shown.kind === "skater"} className="stride-settings__more">
-        <ul className="stride-settings__ranks">
+  return {
+    busy: busy !== null,
+    unsaved:
+      shown.kind !== saved.kind ||
+      (!goalie &&
+        SKATER_POSITIONS.some((p) => shown.ranks[p] !== saved.ranks[p])),
+    /** What says so, once it is saved. */
+    async save() {
+      if (busy) return;
+      if (!goalie && !first(shown.ranks)) {
+        setError(NO_FIRST_CHOICE);
+        rows.current?.querySelector("input")?.focus();
+        return;
+      }
+      setError("");
+      const outcome = await write(
+        "positions",
+        "settings-save",
+        {
+          positions: goalie
+            ? { kind: "goalie" }
+            : { kind: "skater", ...shown.ranks },
+        },
+        { waitForRead: true, inlineFailure: true },
+      );
+      if (outcome.ok) return () => outcome.notify("Positions saved");
+      setError(outcome.message);
+    },
+    field: (
+      <div className="stride-positions">
+        <Slab
+          label="You play"
+          options={(["skater", "goalie"] as const).map((value) => ({
+            value,
+            label: PLAYER_KIND_NAMES[value],
+          }))}
+          value={shown.kind}
+          onChange={(kind) => change({ kind, ranks: shown.ranks })}
+        />
+        {/* The rows keep their place for a goalie, and their choices for a skater. */}
+        <ul
+          ref={rows}
+          className="stride-settings__ranks"
+          data-wrong={error && !goalie ? "" : undefined}
+          inert={goalie}
+          aria-describedby={error ? wrong : undefined}
+        >
           {order.map((position) => (
             <li key={position}>
               <b aria-hidden>{POSITION_NAMES[position]}</b>
@@ -105,7 +121,11 @@ export function usePositions(data: Read<PlayerMe>) {
                   })),
                   { value: "no", label: "No" },
                 ]}
-                value={String(shown.ranks[position] ?? "no")}
+                value={
+                  shown.ranks[position]
+                    ? String(shown.ranks[position])
+                    : shown.kind && "no"
+                }
                 onChange={(to) =>
                   rank(position, to === "no" ? null : Number(to))
                 }
@@ -113,26 +133,19 @@ export function usePositions(data: Read<PlayerMe>) {
             </li>
           ))}
         </ul>
-      </Reveal>
-      {error && (
         <p
           className="field-error stride-settings__error"
           id={wrong}
           role="alert"
         >
-          <CircleAlert size={16} aria-hidden />
-          {error}
+          {error && (
+            <>
+              <CircleAlert size={16} aria-hidden />
+              {error}
+            </>
+          )}
         </p>
-      )}
-    </>
-  );
-  return {
-    busy,
-    field,
-    save,
-    unsaved:
-      shown.kind !== saved.kind ||
-      (shown.kind !== "goalie" &&
-        SKATER_POSITIONS.some((p) => shown.ranks[p] !== saved.ranks[p])),
+      </div>
+    ),
   };
 }

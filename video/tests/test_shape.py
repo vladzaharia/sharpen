@@ -245,6 +245,7 @@ class ShapeTests(unittest.TestCase):
             patch.object(Detector, "__init__", lambda self: setattr(self, "net", Mock())),
             patch.object(Detector, "boxes", drawn_boxes),
             patch.object(contacts, "collect", side_effect=note),
+            patch("vision.crew.size", return_value=1),  # Nothing of this is in a helper.
         ):
             vision.process(
                 [{"path": str(path), "angle": "rink", "offset": 0}],
@@ -451,7 +452,7 @@ class ShapeTests(unittest.TestCase):
             media.acquire(job, raw, self.usage, self.gate)
 
     def test_large_film_too_long_for_its_window_is_refused_before_it_is_ordered(self) -> None:
-        for seconds, window in ((75 * 60, WINDOW), (62 * 60, WINDOW), (600, 3479)):
+        for seconds, window in ((80 * 60, WINDOW), (76 * 60, WINDOW), (600, 2819)):
             with self.subTest(seconds=seconds), self.assertRaisesRegex(JobError, "^too_long$"):
                 self.order(seconds, LARGEST, window)
             self.gate.request_recording.assert_not_called()
@@ -460,11 +461,11 @@ class ShapeTests(unittest.TestCase):
 
     def test_other_film_is_ordered_as_before(self) -> None:
         for seconds, size, view, reads in (
-            (75 * 60, CANVAS, "pano", 1),
-            (75 * 60, (4080, 1360), "pano", 1),
-            (75 * 60, None, "pano", 1),
-            (75 * 60, LARGEST, "auto", 0),
-            (60 * 60, LARGEST, "pano", 0),
+            (80 * 60, CANVAS, "pano", 1),
+            (80 * 60, (4080, 1360), "pano", 1),
+            (80 * 60, None, "pano", 1),
+            (80 * 60, LARGEST, "auto", 0),
+            (75 * 60, LARGEST, "pano", 0),
         ):
             with (
                 self.subTest(size=size, view=view),
@@ -509,7 +510,7 @@ class ShapeTests(unittest.TestCase):
             patch.object(media, "_video", side_effect=AssertionError("work")),
             self.assertRaisesRegex(JobError, "^too_long$"),
         ):
-            self.order(3, CANVAS, window=15)
+            self.order(3, CANVAS, window=14)
         self.gate.downloaded.assert_called_once_with(1)
         self.assertEqual((self.usage.downloads, self.usage.openai), (1, 0))
 

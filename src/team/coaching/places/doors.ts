@@ -1,7 +1,8 @@
 import { constantTimeEqual } from "better-auth/crypto";
 import { readBody } from "../../../body-stream";
+import { hex } from "../../../bytes";
 import { fault } from "../../../fault";
-import { hostRole } from "../../../hosts";
+import { hostMode, hostRole } from "../../../hosts";
 import { sha256Hex } from "../../../sha256";
 import { asksVersion } from "../asks";
 import { filmProtocol } from "../budget-pricing";
@@ -9,8 +10,10 @@ import {
   type Answer,
   endings,
   type Handed,
+  type Held,
   inHand,
   type Message,
+  maxInline,
   maxPiece,
   maxPieces,
   type Piece,
@@ -20,7 +23,7 @@ import {
 export type WorkState = "free" | "busy" | "paused";
 /** What the runner's object answers: `Leases.hand` and `Leases.answer`. */
 export interface LeaseRunner extends Rpc.DurableObjectBranded {
-  hand(): Handed | null | Promise<Handed | null>;
+  hand(place: "own"): Handed | null | Promise<Handed | null>;
   lease(n: number, hash: string, message: Message): Promise<Answer>;
 }
 /** What the coordinator answers a place that asks for work. */
@@ -146,13 +149,19 @@ function messageOf(
   return typeof piece === "number" ? bad(piece) : { do: "piece", id, piece };
 }
 
-/** Streams the piece to R2 and tells what it holds, or null when it is not as long as it says. */
+/** Takes a small piece as it is and streams a larger one to R2. Null when it is not as long as it says. */
 async function store(
   film: R2Bucket,
   key: string,
   request: Request,
   size: number,
-) {
+): Promise<Held | null> {
+  if (size <= maxInline) {
+    const bytes = await readBody(new Response(request.body), size);
+    if (bytes?.length !== size) return null;
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return { mark: hex(new Uint8Array(digest)), bytes };
+  }
   const { readable, writable } = new FixedLengthStream(size);
   const stop = new AbortController();
   const [put] = await Promise.allSettled([
@@ -162,7 +171,8 @@ async function store(
       signal: stop.signal,
     }),
   ]);
-  if (put.status === "fulfilled") return (put.value as R2Object).etag;
+  if (put.status === "fulfilled")
+    return { mark: (put.value as R2Object).etag, key };
   // The runtime tells a wrong length only in words.
   if (`${put.reason}`.includes("FixedLengthStream")) return null;
   throw put.reason;
@@ -188,7 +198,9 @@ async function work(request: Request, env: DoorEnv, hash: string) {
     state === "free" && has === found.package ? found.runner : undefined;
   const handed =
     runner &&
-    (await env.HONE_RUNNERS.get(env.HONE_RUNNERS.idFromString(runner)).hand());
+    (await env.HONE_RUNNERS.get(env.HONE_RUNNERS.idFromString(runner)).hand(
+      "own",
+    ));
   return handed ? json(handed) : say(204, { "X-Package": found.package });
 }
 
@@ -215,20 +227,16 @@ async function lease(request: Request, env: DoorEnv, url: URL, hash: string) {
     answer = await runner.lease(n, hash, await saidIn(request, door as string));
   if (message.do === "piece" && answer.key) {
     const { id: call, piece } = message;
-    const { key } = answer;
-    const mark = piece.size
-      ? await store(env.HONE_FILM, key, request, piece.size)
-      : "";
-    if (mark === null) return say(400);
+    const held = await store(env.HONE_FILM, answer.key, request, piece.size);
+    if (!held) return say(400);
     // The lease may have ended meanwhile. When this fails the piece may count, so it stays until its folder goes.
     const { status, kept } = await runner.lease(n, hash, {
       do: "landed",
       id: call,
       piece,
-      key,
-      mark,
+      held,
     });
-    if (!kept) await env.HONE_FILM.delete(key);
+    if (held.key && !kept) await env.HONE_FILM.delete(held.key);
     return say(status);
   }
   if (answer.json) return json(answer.json);
@@ -251,8 +259,10 @@ export async function filmDoors(
 ): Promise<Response> {
   const url = new URL(request.url);
   const pass = secret.exec(request.headers.get("Authorization") ?? "")?.[1];
-  if (hostRole(url.hostname) !== "apex" || request.headers.has("Origin"))
-    return say(404);
+  // Elsewhere an unknown host counts as the app's own. Not here.
+  const own =
+    hostRole(url.hostname) === "apex" && hostMode(url.hostname) !== "single";
+  if (!own || request.headers.has("Origin")) return say(404);
   if (!pass) return say(404);
   const hash = sha256Hex(new TextEncoder().encode(pass));
   try {

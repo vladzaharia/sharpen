@@ -135,7 +135,7 @@ it("funds the longest scout through startup and the first review", () =>
     const submit = order(storage, [game(sevenPM, "East", rinkFilmMinutes)]);
     const { result: preview } = submit();
     expect(preview.games).toMatchObject([
-      { clips: 48, downloads: 2, footageMinutes: rinkFilmMinutes },
+      { clips: 48, downloads: 3, footageMinutes: rinkFilmMinutes },
     ]);
     noHolds(storage.sql);
     const { dispatch } = submit(preview.confirmation);
@@ -144,7 +144,7 @@ it("funds the longest scout through startup and the first review", () =>
     if (!job) throw new Error("Missing dispatch");
     expect(job.quote).toMatchObject({
       profile: "balanced",
-      downloads: 2,
+      downloads: 3,
       clips: 48,
     });
     // The team's own film has the time of its record instead of context.

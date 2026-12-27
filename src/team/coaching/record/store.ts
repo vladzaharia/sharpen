@@ -1,6 +1,7 @@
 // A game's record beside its film: taken from the container a few files a step,
 // each checked before it is stored, the head last. One that fails leaves nothing.
 
+import type { BodyFile } from "./body";
 import {
   checkParts,
   type Head,
@@ -9,6 +10,7 @@ import {
   isStoredTally,
   type Kind,
   type Loaded,
+  type Made,
   oneSided,
   PARTS,
   type PartName,
@@ -49,7 +51,7 @@ export function within<T>(
 type File = { part: PartName; n: number; make: string; files: number };
 
 /** In the order of PARTS, so a part that must fit another comes after it. */
-const filesOf = (parts: Head["parts"]): File[] =>
+const filesOf = (parts: Partial<Head["parts"]>): File[] =>
   (Object.keys(PARTS) as PartName[]).flatMap((part) => {
     const made = parts[part];
     if (!made) return [];
@@ -92,9 +94,12 @@ async function listRecord(
   return objects;
 }
 
+const isBody = (key: string) => key.includes("/record/body-");
+
 /** Removes the record's folder, whatever is in it. A `held` record stays while
  * it is whole: once some of it is gone, the rest is what landed after. A tally
- * does not make it whole, and one the head does not name goes. */
+ * does not make it whole, and one the head does not name goes. Nor do bodies:
+ * the job that makes them clears its own files (`tidyBodies`). */
 export async function clearRecord(
   bucket: R2Bucket,
   prefix: string,
@@ -107,7 +112,7 @@ export async function clearRecord(
       const head = await within(file.json<Head>());
       const named = keysForRecord(prefix, head);
       const tally = (k: string) => k.includes("/record/tally-");
-      if (named.every((k) => tally(k) || keys.includes(k)))
+      if (named.every((k) => tally(k) || isBody(k) || keys.includes(k)))
         keys = keys.filter((k) => tally(k) && !named.includes(k));
     }
   }
@@ -352,12 +357,13 @@ export async function transferRecord(
   // cleared later.
   const givenUp = () => refuse().catch(() => "refused" as const);
   // Only what can be checked here is kept. What was counted is of both sides, so it is not named before it is told apart.
+  // Bodies come from a job of their own (`transferBody`).
   const { prior: _, ...rest } = head;
   const kept = {
     ...rest,
     parts: Object.fromEntries(
       Object.entries(head.parts).filter(
-        ([name]) => isPart(name) && name !== "tally",
+        ([name]) => isPart(name) && name !== "tally" && name !== "body",
       ),
     ) as Head["parts"],
   };
@@ -379,7 +385,9 @@ export async function transferRecord(
         return "done" as const;
       }
       const data = await readUpTo(answer, most, signal);
-      const all = (await stored()).reduce((sum, o) => sum + o.size, 0);
+      const all = (await stored())
+        .filter((o) => !isBody(o.key))
+        .reduce((sum, o) => sum + o.size, 0);
       if (data && all + data.byteLength <= recordBytes) {
         const sent = (await unpackPart("tally", data, head)) as Tally;
         // Both sides wait: nothing the list does not ask for goes along.
@@ -402,23 +410,7 @@ export async function transferRecord(
   const stop = Math.min(files.length, at + step);
   for (const f of files.slice(at, stop)) {
     const signal = wait();
-    const answer = await within(
-      fetch(`/record/${f.part}/${f.n}`, { signal }),
-      signal,
-    );
-    if (answer.status >= 500) {
-      await answer.body?.cancel();
-      throw new Error("No answer");
-    }
-    const { packed } = partBytes(f.part);
-    if (
-      answer.status !== 200 ||
-      Number(answer.headers.get("Content-Length")) > packed
-    ) {
-      await answer.body?.cancel();
-      return refuse();
-    }
-    const data = await readUpTo(answer, packed, signal);
+    const data = await takeFile(fetch, f, signal);
     if (!data) return refuse();
     total += data.byteLength;
     if (total > recordBytes) return refuse();
@@ -455,6 +447,169 @@ export async function transferRecord(
   if (!files.every((f) => there.has(keyOfFile(prefix, f)))) return refuse();
   if (!(await put(headKey(prefix), JSON.stringify(kept)))) return givenUp();
   return done();
+}
+
+/** Null: more than a file may have, or none. Throws when nobody answered. */
+async function takeFile(
+  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  { part, n }: File,
+  signal: AbortSignal,
+) {
+  const answer = await within(
+    fetch(`/record/${part}/${n}`, { signal }),
+    signal,
+  );
+  if (answer.status >= 500) {
+    await answer.body?.cancel();
+    throw new Error("No answer");
+  }
+  const { packed } = partBytes(part);
+  if (
+    answer.status !== 200 ||
+    Number(answer.headers.get("Content-Length")) > packed
+  ) {
+    await answer.body?.cancel();
+    return null;
+  }
+  return readUpTo(answer, packed, signal);
+}
+
+/** All bodies of a game, packed. The other parts have `recordBytes` for themselves. */
+export const bodyBytes = 24 * 1024 ** 2;
+
+/** The head with bodies in it. Nothing: they do not belong to this record. */
+export function withBody(head: Head, body: Made): Head | undefined {
+  const named = { ...head, parts: { ...head.parts, body } };
+  return validHead(named) ? named : undefined;
+}
+
+/**
+ * One step of a game's bodies, from file `at`, each checked against the places it stands on. A number: where to go on.
+ * "refused": out of form, or somebody in `shut` is in it. What was stored stays, named by nothing, until `tidyBodies`.
+ * It throws when the container or the bucket did not answer: the same step may be tried again, with the same files.
+ */
+export async function transferBody(
+  bucket: R2Bucket,
+  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  prefix: string,
+  /** With the bodies in it, as `withBody` gives it. */
+  head: Head,
+  shut: ReadonlySet<number>,
+  at: number,
+  limit: AbortSignal,
+): Promise<number | "done" | "refused"> {
+  const wait = () => {
+    limit.throwIfAborted();
+    return AbortSignal.any([limit, AbortSignal.timeout(storeWait)]);
+  };
+  const { body, places, paths } = head.parts;
+  if (!body || !places || !paths) return "refused";
+  const files = filesOf({ body });
+  const sizes = new Map(
+    (await listRecord(bucket, prefix, wait)).map((o) => [o.key, o.size]),
+  );
+  const read = async (part: "places" | "paths", n: number, made: Made) => {
+    const file = await within<R2ObjectBody | null>(
+      bucket.get(recordKey(prefix, part, made.make, n, made.files)),
+      wait(),
+    );
+    // The film went meanwhile: the Workshop says so when it is asked next.
+    if (!file) throw new Error("The record lost a file");
+    return unpackPart(part, await within(file.arrayBuffer(), wait()), head);
+  };
+  let total = 0;
+  for (const f of files.slice(0, at)) {
+    const size = sizes.get(keyOfFile(prefix, f));
+    if (size === undefined) throw new Error("The record lost a file");
+    total += size;
+  }
+  const ways = await read("paths", 0, paths);
+  const stop = Math.min(files.length, at + step);
+  for (const f of files.slice(at, stop)) {
+    const data = await takeFile(fetch, f, wait());
+    if (!data) return "refused";
+    total += data.byteLength;
+    if (total > bodyBytes) return "refused";
+    const ground = await read("places", f.n, places);
+    try {
+      const value = await unpackPart("body", data, head);
+      if ((value as BodyFile).rows.some((row) => shut.has(row.id)))
+        return "refused";
+      const parts: Loaded = {
+        paths: { 0: ways },
+        places: { [f.n]: ground },
+        body: { [f.n]: value },
+      };
+      checkParts(parts, head);
+    } catch {
+      return "refused";
+    }
+    await within(bucket.put(keyOfFile(prefix, f), data, options), wait());
+  }
+  return stop < files.length ? stop : "done";
+}
+
+/**
+ * Names bodies whose files all lie in the store, in one word: only where the head still is the one the job began with.
+ * False: it is not, or a file went.
+ */
+export async function nameBody(
+  bucket: R2Bucket,
+  prefix: string,
+  etag: string,
+  body: Made,
+): Promise<boolean> {
+  const file = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
+  if (!file) return false;
+  const head = await within(file.json<Head>());
+  // The word before was written, and only its answer was lost.
+  if (head.parts.body?.make === body.make) return true;
+  const named = file.etag === etag ? withBody(head, body) : undefined;
+  if (!named) return false;
+  const there = new Set((await listRecord(bucket, prefix)).map((o) => o.key));
+  // What they stand on. Another part may be written anew meanwhile, which is nothing to them.
+  const { places, paths } = named.parts;
+  const under = filesOf({ places, paths, body });
+  if (!under.every((f) => there.has(keyOfFile(prefix, f)))) return false;
+  return !!(await within(
+    bucket.put(headKey(prefix), JSON.stringify(named), {
+      ...options,
+      onlyIf: { etagMatches: etag },
+    }),
+  ));
+}
+
+/**
+ * Takes bodies out of the head, then every file of them. Only those with the make `keep` stay, where the head names them.
+ * It may run again at any time. It throws when the head was changed under it.
+ */
+export async function tidyBodies(
+  bucket: R2Bucket,
+  prefix: string,
+  keep?: string,
+) {
+  const file = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
+  const head = file && (await within(file.json<Head>()));
+  const body = head?.parts.body;
+  if (file && head && body && body.make !== keep) {
+    const { body: _, ...parts } = head.parts;
+    const put = await within(
+      bucket.put(headKey(prefix), JSON.stringify({ ...head, parts }), {
+        ...options,
+        onlyIf: { etagMatches: file.etag },
+      }),
+    );
+    if (!put) throw new Error("The head changed");
+  }
+  const stay = new Set(
+    body?.make === keep && body
+      ? filesOf({ body }).map((f) => keyOfFile(prefix, f))
+      : [],
+  );
+  const keys = (await listRecord(bucket, prefix))
+    .map((o) => o.key)
+    .filter((key) => isBody(key) && !stay.has(key));
+  if (keys.length) await within(bucket.delete(keys));
 }
 
 /** Counted as it arrives: the length a sender states is not trusted. */

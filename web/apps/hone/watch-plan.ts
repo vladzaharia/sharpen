@@ -84,21 +84,16 @@ export function iceOffer(
     const scene = x.pair.show;
     const drawing = map(scene, self);
     const cue = drawing.beats[1] ?? x.target;
-    const lead = Object.keys(scene.tracks).find((id) =>
-      markerNumber(scene, id, { self }),
-    );
-    const role = lead && `${lead} · #${markerNumber(scene, lead, { self })}`;
-    const setup = [groupLabel(count, goalie), goalie && goaliePace(i)]
+    const setup = [groupLabel(count, goalie), goalie && goaliePace(i), x.gear]
       .filter(Boolean)
       .join(" · ");
-    const steps = [
-      ...new Set(
-        [role, skill, x.gear, x.setup, ...x.steps, x.target, x.fix].filter(
-          (s): s is string => !!s,
-        ),
-      ),
-    ];
-    return { title: x.title, setup, cue, steps, map: drawing };
+    // One name for a player: the number on the sweater, else the letter.
+    const say = (text: string) => rinkCue(text, scene, { self });
+    const read = [...(skill ? [skill] : []), ...x.steps.map(say)];
+    // What to mend only says the steps again.
+    const steps = [say(x.setup), ...read, say(x.target)];
+    const starts = [1, 1 + read.length];
+    return { title: x.title, setup, cue, steps, starts, map: drawing };
   });
   const intervals = stages.map(({ i, count }, card) => {
     const x = activity(i, count, goalie);
@@ -127,9 +122,7 @@ export function strengthOffer(
     const x = movementFor(line.id);
     return {
       title: x.title,
-      setup: [x.equipment === "None" ? "" : x.equipment, x.focus]
-        .filter(Boolean)
-        .join(" · "),
+      setup: x.equipment === "None" ? "No equipment" : x.equipment,
       cue: x.target,
       eachSide: measure(x).sides || undefined,
       steps: [
@@ -138,6 +131,7 @@ export function strengthOffer(
         ...(x.focus === skill?.title ? [skill.cue] : []),
         x.fix,
       ],
+      starts: [1],
     };
   });
   const lines = copy.lines.map(({ id, sets, rest, pair }) => ({

@@ -3,12 +3,17 @@
 // folders. What may be judged and what may be shown is asked of the opened
 // record, so a filled-in place can never count. Before scanning, it checks that
 // planted reads are caught and clean ones are left alone.
+//
+// A body in a record is for drawing only, so outside those folders nothing names
+// its rows and nothing takes _summed, which adds up their steps.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const HOMES = ["video/vision/record/", "src/team/coaching/record/"];
 // Hone is where a record can be at hand. Elsewhere `how` is another word.
 const NEAR = /^(src\/team\/coaching|web\/apps\/hone|video)\//;
+
+const ROWS = /\b(BodyFile|BodyRow|_summed)\b/;
 
 const LISTS =
   "at|length|slice|map|filter|reduce|forEach|every|some|find|findIndex|indexOf|includes|entries|values|join|charAt|split|startsWith|endsWith";
@@ -40,7 +45,8 @@ const RULES = {
 // Unpacked files are `unknown` (`object` in Python): they are handed on, not
 // looked into. A file that unpacks or checks them may go through the parts and
 // their files, but not give them a form or go through a row's fields.
-const RECORD = /\brecord[/.](form|judge)\b|\brecord import (form|judge)\b/;
+const RECORD =
+  /\brecord[/.](form|judge|body)\b|\brecord import (form|judge|body)\b/;
 const HOLDS =
   /\b(unpackPart|validPart|checkParts|Loaded|unpack|check_part|check_parts)\b/;
 const KEYS = "(?!(?:i|n|m|id|at|name|part|minute)\\s*\\])[a-z_]\\w*";
@@ -121,6 +127,20 @@ const CLEAN = {
   ],
 };
 
+const PLANTED_BODIES = [
+  [
+    "src/team/coaching/tally.ts",
+    "import type { BodyRow } from './record/body';",
+  ],
+  ["web/apps/hone/replay/world/load.ts", "const file = files[0] as BodyFile;"],
+  ["video/vision/tally.py", "from .record.body import BodyRow"],
+  ["video/vision/tally.py", "from .record.body import (\n    _summed,\n)"],
+  ["video/vision/film.py", "values = body._summed(row[name], limits)"],
+];
+const CLEAN_BODIES = [
+  ["src/team/coaching/replays.ts", "// a BodyRow is the record's"],
+];
+
 /** Comments are blanked, and keep their lines. */
 const bare = (source, kind) =>
   source.replace(
@@ -129,27 +149,38 @@ const bare = (source, kind) =>
       : /(?<=^|\s)#[^\n]*/g,
     (comment) => comment.replace(/[^\n]/g, " "),
   );
-const reads = (source, kind) => {
-  const code = bare(source, kind);
-  const rules = [
-    ...RULES[kind],
-    ...(RECORD.test(code) && HOLDS.test(code) ? HELD[kind] : []),
-  ];
-  return rules.flatMap((rule) =>
+const found_in = (code, rules) =>
+  rules.flatMap((rule) =>
     [...code.matchAll(new RegExp(rule, "g"))].map(
       ({ index }) => code.slice(0, index).split("\n").length,
     ),
   );
+const reads = (source, kind) => {
+  const code = bare(source, kind);
+  return found_in(code, [
+    ...RULES[kind],
+    ...(RECORD.test(code) && HOLDS.test(code) ? HELD[kind] : []),
+  ]);
 };
+const opens = (source, name) =>
+  found_in(bare(source, name.endsWith(".py") ? "py" : "ts"), [ROWS]);
 
-const wrong = ["ts", "py"].flatMap((kind) => [
-  ...PLANTED[kind]
-    .filter((code) => !reads(code, kind).length)
-    .map((code) => `missed: ${code}`),
-  ...CLEAN[kind]
-    .filter((code) => reads(code, kind).length)
-    .map((code) => `refused: ${code}`),
-]);
+const wrong = [
+  ...["ts", "py"].flatMap((kind) => [
+    ...PLANTED[kind]
+      .filter((code) => !reads(code, kind).length)
+      .map((code) => `missed: ${code}`),
+    ...CLEAN[kind]
+      .filter((code) => reads(code, kind).length)
+      .map((code) => `refused: ${code}`),
+  ]),
+  ...PLANTED_BODIES.filter(([name, code]) => !opens(code, name).length).map(
+    ([name, code]) => `missed in ${name}: ${code}`,
+  ),
+  ...CLEAN_BODIES.filter(([name, code]) => opens(code, name).length).map(
+    ([name, code]) => `refused in ${name}: ${code}`,
+  ),
+];
 if (wrong.length) {
   console.error(
     `check-record-readers: the guard is wrong:\n${wrong.join("\n")}`,
@@ -180,8 +211,9 @@ for (const path of ["src", "web", "video"].flatMap((dir) =>
     continue;
   }
   const source = readFileSync(path, "utf8");
-  if (!NEAR.test(name) && !RECORD.test(source)) continue;
-  const lines = reads(source, name.endsWith(".py") ? "py" : "ts");
+  const lines = opens(source, name);
+  if (NEAR.test(name) || RECORD.test(source))
+    lines.push(...reads(source, name.endsWith(".py") ? "py" : "ts"));
   found.push(...new Set(lines.map((line) => `${name}:${line}`)));
 }
 if (found.length || !homes) {

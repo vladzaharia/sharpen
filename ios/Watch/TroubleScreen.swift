@@ -1,37 +1,55 @@
 import SwiftUI
 
-/// Workouts that are finished on the watch and not yet on the phone.
+/// Sessions that are finished on the watch and not yet on the phone.
 struct WaitingScreen: View {
     @ObservedObject var coach: Coach
+    @Environment(\.accessibilityReduceMotion) private var still
 
-    static func face(_ count: Int) -> WristFace {
-        WristFace(step: "waiting.\(count)", paint: .workout, lede: "Not on your iPhone yet",
-                  word: Wrist.count(count, "workout"))
+    static func face(_ session: WristSession) -> WristFace {
+        let count = session.pending.count
+        let kinds = session.waiting
+        return WristFace(
+            step: "waiting.\(count)", paint: kinds.count > 1 ? .snow : (kinds == [.hockey] ? .accent : .workout),
+            lede: "Not on your iPhone yet", word: Wrist.count(count, kinds == [.strength] ? "workout" : "session"))
     }
 
     var body: some View {
         CueLine(text: "Open Hone+ on iPhone")
-        Button("Sync again") { coach.publish(force: true) }.buttonStyle(WristButton())
+        Button { Task { await coach.sync() } } label: {
+            HStack(spacing: 7 * Wrist.unit) {
+                if coach.syncing {
+                    TimelineView(.animation(paused: still)) { context in
+                        let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
+                        Image(systemName: "arrow.triangle.2.circlepath").rotationEffect(.degrees(still ? 0 : turn * 360))
+                    }
+                }
+                Text("Sync again")
+            }
+        }
+        .buttonStyle(WristButton())
+        .disabled(coach.syncing)
+        .accessibilityValue(coach.syncing ? "Busy" : "")
     }
 }
 
 enum WristProblem {
-    case locked, unsent, unsaved, silent
+    case locked, missing, unsent, unsaved, silent
 
     var name: String {
         switch self {
         case .locked: "Your watch is locked"
+        case .missing: "iPhone not found"
         case .unsent: "Couldn’t sync"
         case .unsaved: "Couldn’t save"
         case .silent: "Notifications are off"
         }
     }
 
-    var remedy: String {
+    var remedy: String? {
         switch self {
-        case .locked: "Unlock it and try again."
-        case .unsent: "Open the app on iPhone to sync."
-        case .unsaved: "Try again."
+        case .locked: "Unlock it first."
+        case .missing, .unsent: "Open Hone+ on iPhone to sync."
+        case .unsaved: nil
         case .silent: "Allow notifications to get timer alerts."
         }
     }
@@ -39,21 +57,33 @@ enum WristProblem {
 
 struct ProblemScreen: View {
     let problem: WristProblem
-    let close: () -> Void
+    @ObservedObject var coach: Coach
 
     var body: some View {
         VStack(spacing: 6 * Wrist.unit) {
-            Text(problem.name)
-                .wrist(17, .bold)
-                .foregroundStyle(FaceStyle.words)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8 * Wrist.unit)
-                .accessibilityAddTraits(.isHeader)
-            WristParagraph(text: problem.remedy)
-            Button("OK", action: close).buttonStyle(WristButton()).padding(.top, 4 * Wrist.unit)
+            VStack(alignment: .leading, spacing: 5 * Wrist.unit) {
+                Text(problem.name)
+                    .wrist(19, .bold)
+                    .accessibilityAddTraits(.isHeader)
+                if let remedy = problem.remedy { Text(remedy).wrist(15, .medium) }
+            }
+            .foregroundStyle(FaceStyle.words)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8 * Wrist.unit)
+            .padding(.bottom, 6 * Wrist.unit)
+            if let again = coach.again {
+                Button("Try again") {
+                    coach.settled()
+                    again()
+                }
+                .buttonStyle(WristButton())
+                Button("Cancel", role: .cancel) { coach.settled() }.buttonStyle(WristButton(kind: .second))
+            } else {
+                Button("OK") { coach.settled() }.buttonStyle(WristButton())
+            }
         }
-        .padding(.top, 10 * Wrist.unit)
+        .padding(.top, 14 * Wrist.unit)
         .onAppear { AccessibilityNotification.ScreenChanged().post() }
     }
 }

@@ -1,4 +1,4 @@
-import { type Game, PURPOSES, type Side } from "./allowed";
+import { type Game, PURPOSES, type Purpose, type Side } from "./allowed";
 
 /** A fixed word for the program. Never a detail. */
 export class Refusal extends Error {
@@ -21,7 +21,22 @@ export const KINDS = [
 // "label" is the folder of the label page, on the same Mac but not the films' own.
 export const PLACES = ["bucket", "mac", "label"] as const;
 // Fixed words, so that no reason can name a person.
-export const OPEN_REASONS = ["check", "label", "train", "test"] as const;
+export const OPEN_REASONS = [
+  "check",
+  "label",
+  "train",
+  "test",
+  "scout",
+] as const;
+// Film for scouting is looked at. Nothing is taught, tested or labelled with it.
+export const OPENS_FOR: Record<
+  Purpose,
+  readonly (typeof OPEN_REASONS)[number][]
+> = {
+  training: ["check", "label", "train"],
+  test: ["check", "label", "test"],
+  scouting: ["check", "scout"],
+};
 export const REMOVE_REASONS = [
   "person_asked",
   "team_asked",

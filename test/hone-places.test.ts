@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import worker from "../src/index";
 import { sha256Hex } from "../src/sha256";
+import { filmProtocol } from "../src/team/coaching/budget-pricing";
 import { HoneCoordinator } from "../src/team/coaching/coordinator";
 import type { WorkState } from "../src/team/coaching/places/doors";
 import {
@@ -16,6 +17,7 @@ import {
   type Lease,
   Leases,
   type Message,
+  maxInline,
   type Place,
 } from "../src/team/coaching/places/lease";
 import { HoneRunner } from "../src/team/coaching/runner";
@@ -55,6 +57,8 @@ const v = JSON.parse(read("values")) as Record<
   | "otherProgram"
   | "call"
   | "other"
+  | "third"
+  | "fourth"
   | "gone",
   string
 > & { until: number };
@@ -95,8 +99,8 @@ function leasesOf(runner: object): Leases {
 }
 const standIn = {
   runner: {
-    hand(this: object) {
-      return leasesOf(this).hand();
+    hand(this: object, place: "own") {
+      return leasesOf(this).hand(place);
     },
     lease(this: object, n: number, hash: string, message: Message) {
       const answer = leasesOf(this).answer(n, hash, message);
@@ -111,6 +115,7 @@ const standIn = {
     },
   },
 };
+const { work } = HoneCoordinator.prototype;
 beforeEach(() => {
   Object.assign(HoneRunner.prototype, standIn.runner);
   Object.assign(HoneCoordinator.prototype, standIn.coordinator);
@@ -118,7 +123,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const name of ["hand", "lease"])
     Reflect.deleteProperty(HoneRunner.prototype, name);
-  Reflect.deleteProperty(HoneCoordinator.prototype, "work");
+  Object.assign(HoneCoordinator.prototype, { work });
   for (const name of Object.keys(hooks)) Reflect.deleteProperty(hooks, name);
   said.length = 0;
 });
@@ -154,7 +159,7 @@ function newRunner() {
     );
   const take = async (place: Place) => {
     await open(place);
-    return (await inside((leases) => leases.hand())) as Handed;
+    return (await inside((leases) => leases.hand(place as "own"))) as Handed;
   };
   const begin = async (place: Place) => {
     const handed = await take(place);
@@ -208,6 +213,8 @@ function ask(
 }
 const calls = (handed: Handed, have: string[] = [], state = "working") =>
   ask(handed, "GET", `calls?have=${have}`, undefined, { "X-State": state });
+/** Too large for a message, so it goes by way of R2. */
+const large = (text: string) => text.padEnd(maxInline + 1, "\0");
 const answer = (
   handed: Handed,
   id: string,
@@ -227,11 +234,15 @@ const answer = (
     film,
   );
 /** Asks the program at the place. The answer is read inside the runner, as it does itself. */
-async function asks(runner: Runner, path: string, signal?: AbortSignal) {
+async function asks(
+  runner: Runner,
+  path: string,
+  { signal, n = 1 }: { signal?: AbortSignal; n?: number } = {},
+) {
   let text: Promise<string> | undefined;
   await runner.inside((leases) => {
-    text = leases.ask(path, { signal }).then(
-      (response) => response.text(),
+    text = leases.ask(n, path, { signal }).then(
+      async (response) => (await response.text()).replaceAll("\0", ""),
       (error: Error) => `failed: ${error.message}`,
     );
   });
@@ -281,7 +292,7 @@ describe("the messages both sides agreed on", () => {
       expect((await ask(handed, "POST", "begin", begun)).status).toBe(200);
     if (handed && ["called", "first piece", "answered"].includes(given)) {
       await runner.inside((leases) => {
-        leases.ask("/status").catch(() => {});
+        leases.ask(1, "/status").catch(() => {});
         const { path, type, headers, sha } = JSON.parse(read("calls")).answer
           .json.calls[1] as {
           path: string;
@@ -290,7 +301,7 @@ describe("the messages both sides agreed on", () => {
           sha: string;
         };
         leases
-          .ask(path, {
+          .ask(1, path, {
             method: "PUT",
             headers: { ...headers, "Content-Type": type, "X-Other": "no" },
             body: {
@@ -311,6 +322,32 @@ describe("the messages both sides agreed on", () => {
           text = text.replaceAll(from, to);
         expect((await send(JSON.parse(text).request)).status).toBe(204);
       }
+    }
+    if (handed && given === "asked") {
+      const bodies = ["run", "authorize", "answer"].map(
+        (door) =>
+          [
+            `/${door}`,
+            JSON.stringify(
+              (JSON.parse(read(`call-body-${door}`)) as Example).answer.json,
+            ),
+          ] as const,
+      );
+      const wait = JSON.parse(read("calls-asked")).answer.json.calls[3].path;
+      await runner.inside((leases) => {
+        for (const [path, body] of bodies)
+          leases
+            .ask(1, path, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body,
+            })
+            .catch(() => {});
+        leases.ask(1, wait).catch(() => {});
+      });
+      const open = await idsOf(await calls(handed));
+      for (const [i, id] of [v.call, v.other, v.third, v.fourth].entries())
+        real[id] = open[i]?.id ?? "";
     }
     if (handed && given === "ended")
       expect(
@@ -349,6 +386,36 @@ describe("the messages both sides agreed on", () => {
 });
 
 describe("a lease", () => {
+  it.each([
+    ["start", 202],
+    ["start-wrong-token", 401],
+    ["start-other-package", 409],
+    ["start-no-room", 429],
+  ])("starts a rented place with its lease: %s", (name, status) => {
+    const { request, answer } = JSON.parse(read(name)) as Example;
+    expect(answer.status).toBe(status);
+    expect(request).toMatchObject({ method: "POST", path: "/" });
+    expect(request.json).toEqual({
+      protocol: filmProtocol,
+      lease: v.lease,
+      pass: v.pass,
+      package: v.package,
+    });
+    expect(request.headers["Content-Length"]).toBe(
+      String(JSON.stringify(request.json).length),
+    );
+  });
+
+  it("is handed only to the place it was made for", async () => {
+    const runner = newRunner();
+    await runner.open("card");
+    hooks.work = { package: v.package, runner: runner.id };
+    const { request } = JSON.parse(read("work-job")) as Example;
+    expect((await send(request)).status).toBe(204);
+    expect((await runner.rows())[0]?.pass).toBeUndefined();
+    expect(await runner.inside((leases) => leases.hand("card"))).not.toBeNull();
+  });
+
   it("is for one place at a time, each place once, and three in all", async () => {
     const runner = newRunner();
     await runner.open("own");
@@ -394,7 +461,7 @@ describe("a lease", () => {
       await runner.inside((leases) =>
         leases.open("container", film, about, () => {}),
       );
-      expect(await runner.inside((leases) => leases.hand())).toBeNull();
+      expect(await runner.inside((leases) => leases.hand("own"))).toBeNull();
       expect(await runner.inside((leases) => leases.had())).toEqual([
         "container",
       ]);
@@ -498,7 +565,7 @@ describe("time without an alarm", () => {
     const runner = newRunner();
     await runner.open("own");
     pass(90);
-    expect(await runner.inside((leases) => leases.hand())).toBeNull();
+    expect(await runner.inside((leases) => leases.hand("own"))).toBeNull();
     expect((await runner.rows())[0]?.ended?.why).toBe("start");
   });
   it.each([
@@ -522,8 +589,27 @@ describe("time without an alarm", () => {
     expect((await ask(handed, "GET", `calls/${v.gone}`)).status).toBe(409);
     pass(minutes * 60 - 1);
     expect((await ask(handed, "GET", `calls/${v.gone}`)).status).toBe(409);
-    await runner.stop();
     pass(minutes * 60);
+    await over(runner, handed, "silent");
+  });
+  it("counts a silence from the runner's start, and only once", async () => {
+    const runner = newRunner();
+    const handed = await runner.begin("own");
+    const due = () => runner.inside((leases) => leases.due());
+    expect(await due()).toBe(Date.now() + 6 * minute);
+    pass(300);
+    await runner.stop();
+    const again = Date.now() + 6 * minute;
+    expect(await due()).toBe(again);
+    pass(120);
+    await runner.stop();
+    expect(await due()).toBe(again);
+    // Heard again, so the next start counts anew.
+    expect((await ask(handed, "GET", `calls/${v.gone}`)).status).toBe(409);
+    pass(60);
+    await runner.stop();
+    expect(await due()).toBe(Date.now() + 6 * minute);
+    pass(360);
     await over(runner, handed, "silent");
   });
   it.each([
@@ -560,7 +646,9 @@ describe("time without an alarm", () => {
   it("never outlives the job", async () => {
     const runner = newRunner();
     await runner.open("own", Date.now() + minute);
-    const handed = (await runner.inside((leases) => leases.hand())) as Handed;
+    const handed = (await runner.inside((leases) =>
+      leases.hand("own"),
+    )) as Handed;
     expect(handed.until).toBe(Date.now() + minute);
     expect(await runner.inside((leases) => leases.due())).toBe(handed.until);
     pass(60);
@@ -609,24 +697,133 @@ describe("calls and answers", () => {
     expect(next.map(({ path }) => path)).toEqual(["/clip/6"]);
   });
 
+  it("hands out the seventh as soon as one of six is done", async () => {
+    const runner = newRunner();
+    const handed = await runner.begin("own");
+    for (let i = 0; i < 7; i++) await asks(runner, `/clip/${i}`);
+    const ids = (await idsOf(await calls(handed))).map(({ id }) => id);
+    let heard = false;
+    hooks.heard = () => {
+      heard = true;
+    };
+    const held = calls(handed, ids);
+    while (!heard) await runner.inside(() => {});
+    await answer(handed, ids[0] as string, "done");
+    // The clock stands still, so nothing but the answer can have woken it.
+    const said = (await (await held).json()) as {
+      calls: { path: string }[];
+      drop: string[];
+    };
+    expect(said.calls.map(({ path }) => path)).toEqual(["/clip/6"]);
+    expect(said.drop).toEqual([ids[0]]);
+  });
+
+  it("asks nothing of a later lease than the one it is for", async () => {
+    const runner = newRunner();
+    await runner.begin("own");
+    await runner.inside((leases) => leases.end("silent"));
+    const next = await runner.begin("card");
+    const late = await asks(runner, "/answer");
+    expect(await late()).toBe("failed: The lease does not read this film");
+    await asks(runner, "/status", { n: 2 });
+    const open = await idsOf(await calls(next));
+    expect(open.map(({ path }) => path)).toEqual(["/status"]);
+  });
+
+  it("takes a small answer without the bucket", async () => {
+    const runner = newRunner();
+    const handed = await runner.begin("own");
+    const text = await asks(runner, "/status");
+    const [call] = await idsOf(await calls(handed));
+    const film = {
+      put: async () => {
+        throw new Error("no bucket");
+      },
+    };
+    const small = "x".repeat(maxInline);
+    const id = call?.id ?? "";
+    await answer(handed, id, "end", { piece: "2&of=2", film });
+    await answer(handed, id, small, { piece: "1&of=2", film });
+    expect((await text()) === `${small}end`).toBe(true);
+  });
+
+  it("gives up a question whose answer cannot be built", async () => {
+    const runner = newRunner();
+    const handed = await runner.begin("own");
+    const text = await asks(runner, "/status");
+    const [call] = await idsOf(await calls(handed));
+    await runner.inside((leases) =>
+      leases.answer(1, sha256Hex(new TextEncoder().encode(handed.pass)), {
+        do: "landed",
+        id: call?.id ?? "",
+        // The doors refuse it: this status has no bytes.
+        piece: { k: 1, of: 1, size: 3, status: 204, type: "", headers: {} },
+        held: { mark: "", bytes: new Uint8Array(3) },
+      }),
+    );
+    expect(await text()).toMatch(/^failed: /);
+  });
+
+  it("refuses a piece with another status than one that came meanwhile", async () => {
+    const runner = newRunner();
+    const handed = await runner.begin("own");
+    const text = await asks(runner, "/clip/1");
+    const [call] = await idsOf(await calls(handed));
+    const id = call?.id ?? "";
+    const none = { "X-Status": "204", "Content-Length": "0" };
+    const mixed = await answer(handed, id, large("two"), {
+      piece: "2&of=2",
+      film: between(async () => {
+        const path = `calls/${id}?piece=1&of=2`;
+        const first = await ask(handed, "PUT", path, undefined, none);
+        expect(first.status).toBe(204);
+      }),
+    });
+    expect(mixed.status).toBe(400);
+    expect(await stored()).toEqual([]);
+    const broke = { "X-Status": "599", "Content-Length": "0" };
+    const path = `calls/${id}?piece=1&of=1`;
+    expect((await ask(handed, "PUT", path, undefined, broke)).status).toBe(204);
+    expect(await text()).toBe("");
+  });
+
+  it("deletes the first half of an answer that broke off", async () => {
+    const runner = newRunner();
+    const handed = await runner.begin("own");
+    const text = await asks(runner, "/clip/1");
+    const [call] = await idsOf(await calls(handed));
+    const id = call?.id ?? "";
+    await answer(handed, id, large("half"), { piece: "1&of=2" });
+    expect(await stored()).toHaveLength(1);
+    const broke = { "X-Status": "599", "Content-Length": "0" };
+    const path = `calls/${id}?piece=1&of=1`;
+    expect((await ask(handed, "PUT", path, undefined, broke)).status).toBe(204);
+    expect(await text()).toBe("");
+    await vi.waitFor(async () => expect(await stored()).toEqual([]));
+  });
+
   it("joins the pieces in their order and leaves nothing behind", async () => {
     const runner = newRunner();
     const handed = await runner.begin("own");
     const text = await asks(runner, "/clip/1");
     const [call] = await idsOf(await calls(handed));
     const id = call?.id ?? "";
-    await answer(handed, id, "world", { piece: "2&of=2" });
+    await answer(handed, id, large("world"), { piece: "2&of=2" });
     expect(await stored()).toHaveLength(1);
     expect((await stored())[0]).toMatch(
       new RegExp(`^lease/${runner.id}/1/${id}/2\\.[0-9a-f]{8}$`),
     );
-    await answer(handed, id, "hello ", { piece: "1&of=2" });
+    await answer(handed, id, large("hello "), { piece: "1&of=2" });
     expect(await text()).toBe("hello world");
     expect(await stored()).toEqual([]);
     // Its answer was lost on the way: no error, and nothing is kept.
-    const again = await answer(handed, id, "hello ", { piece: "1&of=2" });
+    const again = await answer(handed, id, large("hello "), {
+      piece: "1&of=2",
+    });
     expect(again.status).toBe(204);
-    const other = await answer(handed, id, "jello ", { piece: "1&of=2" });
+    const other = await answer(handed, id, large("jello "), {
+      piece: "1&of=2",
+    });
     expect(other.status).toBe(409);
     expect(await stored()).toEqual([]);
   });
@@ -637,9 +834,9 @@ describe("calls and answers", () => {
     const text = await asks(runner, "/clip/1");
     const [call] = await idsOf(await calls(handed));
     const id = call?.id ?? "";
-    const slow = await answer(handed, id, "slow", {
+    const slow = await answer(handed, id, large("slow"), {
       film: between(async () => {
-        expect((await answer(handed, id, "fast")).status).toBe(204);
+        expect((await answer(handed, id, large("fast"))).status).toBe(204);
       }),
     });
     expect(slow.status).toBe(409);
@@ -648,15 +845,17 @@ describe("calls and answers", () => {
   });
 
   it.each([
-    ["longer", 4],
-    ["shorter", 40],
-  ])("refuses a piece that is %s than it says", async (_, length) => {
+    ["longer", 4, "too long"],
+    ["shorter", 40, "too long"],
+    ["longer, a large one,", maxInline + 1, large("too long") + 1],
+    ["shorter, a large one,", maxInline + 9, large("too long")],
+  ])("refuses a piece that is %s than it says", async (_, length, wrong) => {
     const runner = newRunner();
     const handed = await runner.begin("own");
     const text = await asks(runner, "/clip/1");
     const [call] = await idsOf(await calls(handed));
     const id = call?.id ?? "";
-    expect((await answer(handed, id, "too long", { length })).status).toBe(400);
+    expect((await answer(handed, id, wrong, { length })).status).toBe(400);
     expect(await stored()).toEqual([]);
     expect((await answer(handed, id, "right")).status).toBe(204);
     expect(await text()).toBe("right");
@@ -668,7 +867,7 @@ describe("calls and answers", () => {
     await asks(runner, "/clip/1");
     const [call] = await idsOf(await calls(handed));
     expectLogs("film_door_failed");
-    const failed = await answer(handed, call?.id ?? "", "text", {
+    const failed = await answer(handed, call?.id ?? "", large("text"), {
       film: {
         put: async () => {
           throw new Error("no bucket");
@@ -683,11 +882,11 @@ describe("calls and answers", () => {
     const runner = newRunner();
     const handed = await runner.begin("own");
     const stop = new AbortController();
-    const text = await asks(runner, "/clip/1", stop.signal);
+    const text = await asks(runner, "/clip/1", { signal: stop.signal });
     const [call] = await idsOf(await calls(handed));
     const id = call?.id ?? "";
-    await answer(handed, id, "half", { piece: "1&of=2" });
-    const late = await answer(handed, id, "other", {
+    await answer(handed, id, large("half"), { piece: "1&of=2" });
+    const late = await answer(handed, id, large("other"), {
       piece: "2&of=2",
       film: between(() => runner.inside(() => stop.abort(new Error("enough")))),
     });
@@ -737,7 +936,7 @@ describe("moving on", () => {
     const text = await asks(runner, "/clip/1");
     const [call] = await idsOf(await calls(handed));
     const id = call?.id ?? "";
-    await answer(handed, id, "half", { piece: "1&of=2" });
+    await answer(handed, id, large("half"), { piece: "1&of=2" });
     expect(await stored()).toHaveLength(1);
     return { runner, handed, id, text };
   }
@@ -755,6 +954,7 @@ describe("moving on", () => {
     });
     await runner.stop();
     expect(await steps(runner)).toEqual([1]);
+    expect(await runner.inside((leases) => leases.due())).toBe(Date.now());
     expect((await calls(handed)).status).toBe(410);
     await expect(runner.open("card")).rejects.toThrow("stopped");
     expect(await steps(runner)).toEqual([1]);
@@ -777,11 +977,13 @@ describe("moving on", () => {
     });
     await runner.stop();
     expect(await steps(runner)).toEqual([2]);
+    expect(await runner.inside((leases) => leases.due())).toBe(Date.now());
     expect(await stored()).toHaveLength(1);
     await expect(runner.open("card")).rejects.toThrow("stopped");
     hooks.film = undefined;
     await runner.inside((leases) => leases.settle());
     expect(await steps(runner)).toEqual([3]);
+    expect(await runner.inside((leases) => leases.due())).toBeUndefined();
     expect(await stored()).toEqual([]);
     expect((await calls(handed)).status).toBe(410);
   });
@@ -796,7 +998,9 @@ describe("moving on", () => {
     expect(await steps(runner)).toEqual([3]);
     await runner.open("card");
     await runner.stop();
-    const next = (await runner.inside((leases) => leases.hand())) as Handed;
+    const next = (await runner.inside((leases) =>
+      leases.hand("card"),
+    )) as Handed;
     expect(next.lease).toBe(`${runner.id}.2`);
     expect(next.pass).not.toBe(handed.pass);
     expect((await calls(handed)).status).toBe(410);
@@ -808,14 +1012,14 @@ describe("moving on", () => {
   it("counts one of two places that finish in the same second", async () => {
     const { runner, handed, id, text } = await half();
     let second = async () => "";
-    const late = await answer(handed, id, "of the first", {
+    const late = await answer(handed, id, large("of the first"), {
       piece: "2&of=2",
       film: between(
         async () => expect(await stored()).toHaveLength(1),
         async () => {
           await runner.inside((leases) => leases.end("silent"));
           const next = await runner.begin("card");
-          second = await asks(runner, "/clip/1");
+          second = await asks(runner, "/clip/1", { n: 2 });
           const [call] = await idsOf(await calls(next));
           const done = await answer(next, call?.id ?? "", "of the second");
           expect(done.status).toBe(204);
@@ -831,7 +1035,7 @@ describe("moving on", () => {
 
   it("takes no answer for a lease that ended while it was written", async () => {
     const { runner, handed, id } = await half();
-    const late = await answer(handed, id, "late", {
+    const late = await answer(handed, id, large("late"), {
       piece: "2&of=2",
       film: between(() =>
         runner.inside((leases) => {

@@ -11,6 +11,8 @@
   "otherProgram": "ffeeddccbbaa99887766554433221100",
   "call": "0123456789abcdef",
   "other": "fedcba9876543210",
+  "third": "00112233445566aa",
+  "fourth": "aa66554433221100",
   "gone": "00000000000000aa",
   "until": 1893506400000,
   "given": {
@@ -19,6 +21,7 @@
     "handed": "The place holds the lease and its pass, and has not begun.",
     "begun": "The place has begun with `program`.",
     "called": "Begun, and two calls are open: `call` reads the status, `other` puts in a file.",
+    "asked": "Begun, and four calls are open: `call` starts a job, `other` allows a step, `third` answers a question, `fourth` waits for the next one. What their bodies say is only an example.",
     "first piece": "As `called`, and the first of two pieces answering `call` is in: answer-first-piece.",
     "answered": "As `called`, and `call` has its whole answer: answer.",
     "ended": "The lease has ended, with the right pass.",

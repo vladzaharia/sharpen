@@ -8,6 +8,8 @@ import sys
 import time
 import unittest
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from typing import Any
 from unittest.mock import patch
 
@@ -29,7 +31,7 @@ from vision.record.tally import tally
 
 HEAD = made_up()[0]
 
-TEAM = ("spread", "long_wide", "lines", "change", "faceoffs", "ready")
+TEAM = ("spread", "long_wide", "lines", "faceoffs", "ready")
 FIRST = (*TEAM, "shift", "shifts", "ice", "rest", "double", "together")
 SECOND = ("crowd", "still", "late", "distance", "top", "sprints", "pace", "long", "third", "goalie")
 
@@ -189,7 +191,7 @@ class TeamTests(unittest.TestCase):
         self.out = five(Game()).tally(listed(*FIRST), ONE)
 
     def test_every_number_of_a_drawn_game(self) -> None:
-        expected = {(0, 1, "short"): (0, 550), (0, 1, "ready"): (1, 5)}
+        expected = {(0, 1, "ready"): (1, 5)}
         expected |= {(t, 1, f"dot{n}"): (int(n == 0), 1) for t in (0, -1) for n in range(9)}
         for id in range(1, 7):
             expected[id, 1, "shifts"] = (1, 1)
@@ -228,7 +230,7 @@ class TeamTests(unittest.TestCase):
         self.assertNotEqual(rows(first)[0, 1, "ready"], rows(first)[-1, 1, "ready"])
 
     def test_no_clock_no_live_numbers(self) -> None:
-        out = five(Game()).tally(listed("change", "faceoffs", "ready", "shifts", "ice"), None)
+        out = five(Game()).tally(listed("faceoffs", "ready", "shifts", "ice"), None)
         self.assertEqual({k for _, _, k in rows(out)}, {"shifts", "ice"})
 
     def test_a_shape_the_list_gives_a_clock_is_not_made_without_one(self) -> None:
@@ -301,22 +303,33 @@ class TeamTests(unittest.TestCase):
             for id, x in enumerate((50, 55, 100, 150), 1):
                 game.add(id, still(x, 40, 2))
             out = game.add(5, still(160, 70, 2), **more).tally(listed(*FIRST), ONE)
-            self.assertNotIn((0, 1, "short"), rows(out), more)
             self.assertEqual(bins(out), {}, more)
         # Somebody taken for an official by their shirt is not waited for.
         out = five(Game()).add(20, still(60, 60, 2), **unsure[3]).tally(listed(*FIRST), ONE)
-        self.assertEqual(rows(out)[0, 1, "short"], (0, 550))
+        self.assertEqual(bins(out)[0, 1, "spread"], {12: 550})
 
-    def test_an_unsure_one_out_for_a_while_leaves_only_those_moments_out(self) -> None:
+    def test_an_unsure_one_beside_five_of_ours_leaves_nothing_out(self) -> None:
         out = five(Game()).add(7, still(60, 70, 2), 100, 199, side=None).tally(listed(*FIRST), ONE)  # type: ignore[arg-type]
-        self.assertEqual(rows(out)[0, 1, "short"], (0, 450))
-        self.assertEqual(bins(out)[0, 1, "spread"], {12: 450})
+        self.assertEqual(bins(out)[0, 1, "spread"], {12: 550})
 
-    def test_four_skaters_are_short(self) -> None:
+    def test_an_unsure_one_beside_four_leaves_those_moments_out(self) -> None:
+        def drawn(off: int) -> Tally:
+            game = Game()
+            for id, x in enumerate((50, 55, 100, 150), 1):
+                game.add(id, still(x, 40, 2))
+            game.add(7, still(60, 70, 2), 100, off, side=None)  # type: ignore[arg-type]
+            return game.tally(listed("spread"), ONE)
+
+        self.assertEqual(sum(bins(drawn(199))[0, 1, "spread"].values()), 450)
+        # Unsure for over a fifth of the period: nothing is told of it.
+        self.assertEqual(bins(drawn(219)), {})
+
+    def test_staff_beside_four_leaves_nothing_out(self) -> None:
         game = Game()
         for id, x in enumerate((50, 55, 100, 150), 1):
             game.add(id, still(x, 40, 2))
-        self.assertEqual(rows(game.tally(listed("change"), ONE))[0, 1, "short"], (550, 550))
+        game.add(7, still(60, 2, 0), side=None, kind="other")  # type: ignore[arg-type]
+        self.assertEqual(sum(bins(game.tally(listed("spread"), ONE))[0, 1, "spread"].values()), 550)
 
     def test_a_shape_waits_for_every_skater_on_the_ice(self) -> None:
         game = Game()
@@ -513,23 +526,32 @@ class MoreTests(unittest.TestCase):
         self.assertEqual(early("late", "long"), {1, 3})
 
 
+def long_game() -> tuple[float, int, int]:
+    """75 minutes added up: the processor's seconds, the rows, the peak in bytes."""
+    moments = 75 * MINUTE
+    game = Game(moments)
+    for n in range(12):
+        game.add(
+            n + 1,
+            lambda m, n=n: (20 + 12 * n + m % 50 / 10, 10 + 5 * n, m % 21),
+            side="ab"[n % 2],
+            kind="goalie" if n >= 10 else "skater",
+        )
+    began = time.process_time()
+    out = game.tally(listed(*FIRST, *SECOND), play((0, moments - 1)))
+    seconds = time.process_time() - began
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return seconds, len(out["rows"]), peak * (1 if sys.platform == "darwin" else 1024)
+
+
 class LongGameTests(unittest.TestCase):
     def test_75_minutes_in_time_and_memory(self) -> None:
-        moments = 75 * MINUTE
-        game = Game(moments)
-        for n in range(12):
-            game.add(
-                n + 1,
-                lambda m, n=n: (20 + 12 * n + m % 50 / 10, 10 + 5 * n, m % 21),
-                side="ab"[n % 2],
-                kind="goalie" if n >= 10 else "skater",
-            )
-        began = time.process_time()
-        out = game.tally(listed(*FIRST, *SECOND), play((0, moments - 1)))
-        self.assertLess(time.process_time() - began, 60)
-        self.assertTrue(out["rows"])
-        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        self.assertLess(peak * (1 if sys.platform == "darwin" else 1024), 2**30)
+        # In a process of its own: a peak is of a process's whole life.
+        with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as own:
+            seconds, rows, peak = own.submit(long_game).result()
+        self.assertLess(seconds, 60)
+        self.assertTrue(rows)
+        self.assertLess(peak, 2**30)
 
 
 if __name__ == "__main__":

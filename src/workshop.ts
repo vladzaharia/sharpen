@@ -580,13 +580,21 @@ import {
   reconcileFilm,
 } from "./team/coaching/reconciliation";
 import {
+  type BodyTicket,
+  type BodyUpdate,
+  bodiesWake,
+  commitBodies,
+  dropStale,
+  staleWake,
+} from "./team/coaching/record/bodies";
+import {
   figures,
   filmFigures,
   gamesOnFilm,
 } from "./team/coaching/record/figures";
 import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
-import { recordGrant } from "./team/coaching/record/grant";
-import { readChanged } from "./team/coaching/record/numbers";
+import { bodyGrant, recordGrant } from "./team/coaching/record/grant";
+import { outdateBodies, readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
 import { recordResponse } from "./team/coaching/record/serve";
 import {
@@ -2257,6 +2265,8 @@ export class Workshop extends DurableObject<Env> {
       ),
     );
     if (!outcome) throw new InputError("Player not found.");
+    // The bodies they may be in leave in the alarm, even when the audit row fails.
+    await this.schedule();
     const guildId = this.serverId();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
       { operatorId, action: "forget-other", guildId },
@@ -3582,6 +3592,13 @@ export class Workshop extends DurableObject<Env> {
     return this.recordFor(this.honeActor(actor, surface, team), id);
   }
   private recordFor(ask: () => CoachingActor, id: string) {
+    return this.ofRecord(ask, id, recordGrant);
+  }
+  private ofRecord<T>(
+    ask: () => CoachingActor,
+    id: string,
+    grant: (sql: SqlStorage, who: CoachingActor, id: string) => T,
+  ) {
     let denied = true;
     try {
       this.pauseRefusal();
@@ -3589,7 +3606,7 @@ export class Workshop extends DurableObject<Env> {
       denied = false;
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
-      return { result: recordGrant(this.ctx.storage.sql, who, id) } as const;
+      return { result: grant(this.ctx.storage.sql, who, id) } as const;
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
@@ -3615,6 +3632,7 @@ export class Workshop extends DurableObject<Env> {
           this.env.HONE_FILM,
           this.recordFor(ask, id).result,
           new URLSearchParams(search),
+          () => this.ofRecord(ask, id, bodyGrant).result,
         ),
       );
     } catch (error) {
@@ -3881,7 +3899,8 @@ export class Workshop extends DurableObject<Env> {
     );
     if (
       (result.state === "complete" &&
-        studyAlarm(this.ctx.storage.sql) !== undefined) ||
+        (studyAlarm(this.ctx.storage.sql) !== undefined ||
+          bodiesWake(this.ctx.storage.sql).length)) ||
       ((result.state === "complete" ||
         result.state === "failed" ||
         result.state === "uncertain" ||
@@ -3890,6 +3909,20 @@ export class Workshop extends DurableObject<Env> {
     )
       await this.schedule();
     return result;
+  }
+  /** Only the runner that makes a film's bodies asks. A server that is gone takes its last word all the same. */
+  async honeBodies(ticket: BodyTicket, update: BodyUpdate): Promise<boolean> {
+    if (this.review || ticket.guildId !== this.serverIdOrNull())
+      return update.action === "end";
+    const held = commitBodies(
+      this.ctx.storage,
+      !this.teamOff() && !this.suspended(),
+      ticket,
+      update,
+      Math.floor(Date.now() / 1000),
+    );
+    if (update.action !== "check") await this.schedule();
+    return held;
   }
   /** `/api/team/me`: only the caller's own teams, games and answers. */
   async teamMe(actor: Actor) {
@@ -12904,12 +12937,20 @@ export class Workshop extends DurableObject<Env> {
     if (await this.deleteDeparted()) return;
     // A removal goes on whether the server is paused, left or without its team part.
     const serverId = this.serverIdOrNull();
-    if (serverId)
-      await continueRemovals({
-        storage: this.ctx.storage,
-        env: this.env,
-        serverId,
-      });
+    if (serverId) {
+      let more = false;
+      if (!this.review) {
+        outdateBodies(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+        more = await dropStale(this.ctx.storage, this.env.HONE_FILM, serverId);
+      }
+      // Its proof would fail and wait an hour while files are still to go.
+      if (!more)
+        await continueRemovals({
+          storage: this.ctx.storage,
+          env: this.env,
+          serverId,
+        });
+    }
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -14505,10 +14546,11 @@ export class Workshop extends DurableObject<Env> {
     const cleanup = this.serverIdOrNull()
       ? replayCleanupWake(this.ctx.storage.sql)
       : undefined;
+    const stale = this.serverIdOrNull() ? staleWake(this.ctx.storage.sql) : [];
     if (halted(this.ctx.storage.kv)) {
       clearActivities(this.ctx.storage);
       const core = { storage: this.ctx.storage };
-      const wake = [...rinkWake(core), ...withdrawalWake(core)];
+      const wake = [...stale, ...rinkWake(core), ...withdrawalWake(core)];
       if (cleanup !== undefined) wake.push(cleanup);
       const removal = removalWake(this.ctx.storage);
       if (removal !== undefined) wake.push(removal);
@@ -14531,6 +14573,7 @@ export class Workshop extends DurableObject<Env> {
     if (!teamBroken({ storage: this.ctx.storage }))
       readChanged(this.ctx.storage.sql, Math.floor(now / 1000));
     const times = [
+      ...stale.map((at) => Math.max(now + 100, at)),
       ...this.absenceWake(now),
       ...this.heldWake(now),
       ...this.oldTripsDue(now),

@@ -68,13 +68,19 @@
     place-items: center;
     width: 36px;
   }
+  .stride-skates-rest__rows:not(:has(.stride-skates-rest__sign > *))
+    .stride-skates-rest__sign {
+    display: none;
+  }
   .stride-skates-rest__sign > svg {
     width: 22px;
     height: 22px;
   }
   .stride-skates-rest__day {
     flex: none;
-    width: 44px;
+    /* A day is never broken, however large the text. */
+    width: max(44px, 2.5rem);
+    white-space: nowrap;
     text-align: center;
     font: 850 var(--t-lead) / 1 var(--heading);
     font-stretch: 78%;

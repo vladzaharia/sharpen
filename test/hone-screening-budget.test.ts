@@ -7,6 +7,7 @@ import {
   type BudgetRequest,
   getBudget,
   holdBudget,
+  initBodyBudget,
   initBudget,
   quoteBudget,
   recordBudgetUsage,
@@ -28,6 +29,7 @@ const run = <T>(fn: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_, { storage }) =>
     storage.transactionSync(() => {
       initBudget(storage.sql);
+      initBodyBudget(storage.sql);
       return fn(storage.sql);
     }),
   );
@@ -536,6 +538,7 @@ describe("Screening ledger", () => {
     runInDurableObject(workshop(), (_, { storage }) => {
       const { sql } = storage;
       initBudget(sql);
+      initBodyBudget(sql);
       refuses(
         () =>
           storage.transactionSync(() => {

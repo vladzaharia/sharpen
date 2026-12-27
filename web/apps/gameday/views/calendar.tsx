@@ -6,6 +6,7 @@ import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { accessRefused } from "../../../query-client";
 import type { Search } from "../../../router";
 import { useSessionClock } from "../../../session-clock";
+import { Failed } from "../../../shell/failed";
 import { Button, Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { scopedSearch, useWorkspace } from "../../../workspace";
@@ -29,7 +30,7 @@ export const title = "Calendar";
 type Layer = "add" | { kind: "edit" | "cancel"; id: string };
 const NO_ICE = { items: [], types: [], arenas: [], regions: [] };
 
-/** The calendar before a team could be read: its head and its week, and what failed. */
+/** The calendar before a team could be read: its head, and what failed. */
 export function CalendarUnread({ retry }: { retry(): void }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -56,12 +57,17 @@ export function CalendarUnread({ retry }: { retry(): void }) {
           })
         }
         unavailable
-        notice={<Failure what="games" retry={retry} />}
+        failed={<Unread retry={retry} />}
         actions={<Add disabled />}
       />
     </Staff>
   );
 }
+
+/** No game and no event could be read. */
+const Unread = (props: { error?: unknown; retry(): void }) => (
+  <Failed under scene="broke" what="games" error={null} {...props} />
+);
 
 const Add = (props: { disabled: boolean; onClick?(): void }) => (
   <Button variant="primary" {...props}>
@@ -182,6 +188,18 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
                 )}
                 {events.failure}
               </>
+            }
+            failed={
+              !denied &&
+              gameError && (
+                <Unread
+                  error={games.error}
+                  retry={() => {
+                    void games.refetch();
+                    if (events.failure) events.retry();
+                  }}
+                />
+              )
             }
             actions={<Add disabled={denied} onClick={() => setLayer("add")} />}
           />

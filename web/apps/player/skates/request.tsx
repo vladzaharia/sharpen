@@ -54,7 +54,7 @@ export function RequestDeck({
   const { refusal, setRefusal } = skates;
   const noSignal = useNeedsSignal("Requesting needs a signal");
   const { write, isBusy } = useWrite();
-  const sharing = useTeamText();
+  const sharing = useTeamText("Accept and request");
   const chosen = options.find(({ id }) => id === hollow);
   const words = chosen ? hollowWords(chosen.label) : "";
   const busy = isBusy("request");

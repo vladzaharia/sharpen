@@ -1,6 +1,7 @@
 import {
   AlarmClock,
   CalendarPlus,
+  Car,
   Clock3,
   RefreshCw,
   Settings2,
@@ -49,6 +50,7 @@ export function TripPane({
   others,
   choose,
   times,
+  list,
 }: {
   plan: Plan;
   stops: Stop[];
@@ -65,13 +67,15 @@ export function TripPane({
   choose: (id: string) => void;
   /** Not on the settings themselves. */
   times?: () => void;
+  /** Every trip, where there are more than fit here. */
+  list: () => void;
 }) {
   const current = stops.findLast((stop) => stop.at <= at) ?? stops[0];
   const skates = dropOff(plan, agenda);
   return (
     <Touches
       of="trip"
-      title="The night"
+      title="Details"
       paint="accent"
       fact={
         plan.back === undefined ? undefined : `Home ${short(plan, plan.back)}`
@@ -85,7 +89,7 @@ export function TripPane({
             data-past={stop.at < now && stop !== current ? "" : undefined}
             aria-current={stop === current ? "step" : undefined}
             style={
-              { "--lasts": Math.min(stop.lasts ?? 0, 75) } as CSSProperties
+              { "--lasts": Math.min(stop.lasts ?? 0, 30) } as CSSProperties
             }
           >
             <time dateTime={new Date(stop.at).toISOString()}>
@@ -95,7 +99,9 @@ export function TripPane({
               <button type="button" onClick={() => look(stop.part, stop.at)}>
                 <b>{stop.name}</b>
               </button>
-              {stop.fact && <small>{stop.fact}</small>}
+              {stop.fact && !/ drive$/.test(stop.fact) && (
+                <small>{stop.fact}</small>
+              )}
               {stop.name === "Arrive" && skates !== undefined && (
                 <small>Skate drop-off {short(plan, skates)}</small>
               )}
@@ -107,7 +113,12 @@ export function TripPane({
                   </small>
                 )}
             </div>
-            {!!stop.lasts && <em>{stop.lasts} min</em>}
+            {!!stop.lasts && (
+              <em>
+                {stop.lasts} min
+                {/ drive$/.test(stop.fact ?? "") && " drive"}
+              </em>
+            )}
           </li>
         ))}
       </ol>
@@ -133,6 +144,19 @@ export function TripPane({
                 disabled={!!command.pending}
               />
             ))}
+            {others.length > 4 && (
+              <ListRow
+                lead={<Car aria-hidden />}
+                name="All trips"
+                open={
+                  <button
+                    type="button"
+                    disabled={!!command.pending}
+                    onClick={list}
+                  />
+                }
+              />
+            )}
           </RowList>
         </Group>
       )}
