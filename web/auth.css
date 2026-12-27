@@ -81,9 +81,11 @@
   }
   /* A separator belongs between facts on a single line. Right-aligned
      facts wrap as a pair, leaving the separator beyond the row's edge. */
-  .entry-footer a:hover {
-    text-decoration: underline;
-    color: var(--ink);
+  @media (hover: hover) {
+    .entry-footer a:hover {
+      text-decoration: underline;
+      color: var(--ink);
+    }
   }
   @media (min-width: 56rem) and (height > 32rem) {
     .entry-footer {

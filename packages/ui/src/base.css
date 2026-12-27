@@ -295,10 +295,14 @@
   :where(input:not([type="radio"], [type="checkbox"], [type="color"]), select) {
     inline-size: 100%;
   }
-  :where(input:not([type="radio"], [type="checkbox"]), select, textarea):where(
-    :hover:not(:disabled, :focus)
-  ) {
-    border-color: var(--line-strong);
+  @media (hover: hover) {
+    :where(
+      input:not([type="radio"], [type="checkbox"]),
+      select,
+      textarea
+    ):where(:hover:not(:disabled, :focus)) {
+      border-color: var(--line-strong);
+    }
   }
   :where(select:not([multiple], [size])) {
     appearance: none;

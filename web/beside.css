@@ -182,11 +182,21 @@
     left: auto;
     translate: 0 0;
   }
-  .gallery .emos li:is(:hover, :focus-within, .is-open) .emos__art {
+  .gallery .emos li:is(:focus-within, .is-open) .emos__art {
     background: #3a4348;
   }
-  .gallery .emos li:is(:hover, :focus-within, .is-open) .emos__art > * {
+  @media (hover: hover) {
+    .gallery .emos li:hover .emos__art {
+      background: #3a4348;
+    }
+  }
+  .gallery .emos li:is(:focus-within, .is-open) .emos__art > * {
     transform: none;
+  }
+  @media (hover: hover) {
+    .gallery .emos li:hover .emos__art > * {
+      transform: none;
+    }
   }
 }
 /* "Copied" is the wider word: it holds the button's width from the start. */
