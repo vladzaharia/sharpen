@@ -111,15 +111,12 @@
   }
   /* What a plan or a job is about stands left, its day at the right edge. */
   .stride-next .ui-strip[data-form="shut"] .ui-strip__name {
-    flex: 1 1 auto;
+    flex: 1 1 5em;
   }
-  /* One line: where both do not fit, the fact gives way before the name does. */
   .stride-next .ui-strip[data-form="shut"] .ui-strip__words {
-    flex-wrap: nowrap;
     column-gap: 6px;
   }
   .stride-next .ui-strip[data-form="shut"] .ui-strip__fact {
-    flex: 0 999 auto;
     font-stretch: 78%;
     margin-inline-start: auto;
     color: inherit;

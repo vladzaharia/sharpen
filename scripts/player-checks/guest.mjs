@@ -188,7 +188,7 @@ const open = async (
     page.getByRole("button", {
       name: new RegExp(`^${name.replace("'", "['’]")}$`),
     });
-  // A sub who said yes has In on the game's page, and no other answer of the roster.
+  // A sub who said yes has In on Next and the game’s page, and no other answer of the roster.
   const noRoster = async (seated = 0) => {
     // Every radio but the Games page's own view switch would be a roster answer.
     const views = page.getByRole("radiogroup", { name: /^(Games|Show)$/ });
@@ -301,7 +301,7 @@ export default async function ({ browser, origin, output }) {
               : /You’re the starting goalie/,
         )
         .waitFor();
-      await noRoster(path === detail ? 1 : 0);
+      await noRoster(!path || path === detail ? 1 : 0);
       if (path === detail) {
         await settle(page);
         await page.screenshot({
