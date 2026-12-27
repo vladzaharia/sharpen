@@ -1,3 +1,4 @@
+import { namesOf } from "../../../people/facts";
 import { teamMemberIds } from "../../whos-in";
 import { hiddenIn, type Mark, marked } from "../forgotten";
 import { assignedNumbers } from "../identity";
@@ -162,6 +163,72 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
         ? [{ number: printNumber(v.number), color }]
         : [];
     });
+}
+
+/** A sweater of ours in this film that one person wears, and their name. */
+export type Named = { number: number; color: number; name: string };
+
+/**
+ * The names of our numbers in a film. Each person's own sweaters are matched as `figures` matches a player's. A sweater
+ * that two are matched to has no name, and nor has one of somebody who asked to be left out.
+ */
+export function namesGrant(
+  sql: Sql,
+  viewer: Viewer,
+  id: string,
+): Named[] | undefined {
+  const loc = granted(sql, viewer, id);
+  if (!loc) return;
+  const marks = hiddenIn(sql, viewer.teamId, filmOf(loc.prefix));
+  const ours = figures(sql, { ...viewer, staff: true }, id);
+  const linked = id.startsWith("game-")
+    ? sql.exec<{ person_id: string }>(
+        `SELECT DISTINCT person_id FROM (${assignedNumbers()}) WHERE job=?`,
+        id.slice(5),
+      )
+    : sql.exec<{ person_id: string }>(
+        "SELECT DISTINCT person_id FROM confirmed_scrimmage_film WHERE team_id=? AND local_date=?",
+        viewer.teamId,
+        id.slice(10),
+      );
+  const worn = new Map<
+    string,
+    { number: number; color: number; who: Set<string> }
+  >();
+  for (const { person_id } of linked.toArray()) {
+    const one = { ...viewer, staff: false, personId: person_id };
+    for (const { number, color } of figures(sql, one, id)) {
+      if (number === null) continue;
+      const key = `${number}/${color}`;
+      const some = worn.get(key) ?? { number, color, who: new Set<string>() };
+      some.who.add(person_id);
+      worn.set(key, some);
+    }
+  }
+  const left = new Set(
+    sql
+      .exec<{ person_id: string }>("SELECT person_id FROM lineup_excluded")
+      .toArray()
+      .map((r) => r.person_id),
+  );
+  const one = [...worn.values()].flatMap(({ number, color, who }) => {
+    const [person, second] = who;
+    return person &&
+      !second &&
+      !left.has(person) &&
+      !marked(marks, number, color) &&
+      among(seal(ours), number, color)
+      ? [{ number, color, person }]
+      : [];
+  });
+  const names = namesOf(
+    sql,
+    one.map((s) => s.person),
+  );
+  return one.flatMap(({ number, color, person }) => {
+    const name = names.get(person);
+    return name && name !== "Player" ? [{ number, color, name }] : [];
+  });
 }
 
 /** Rows alone: a film with a record and a sweater of ours, or of one person, that may be spoken of. */

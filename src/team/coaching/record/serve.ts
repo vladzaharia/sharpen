@@ -19,6 +19,7 @@ import {
   type BodyGrant,
   carriedRows,
   figuresOf,
+  type Named,
   ourRows,
   type Readers,
   type RecordGrant,
@@ -100,6 +101,25 @@ async function numbersIn(
             ],
           ]
         : [],
+  );
+}
+
+/**
+ * A name for each number of ours, as `[side, number, name]`. A number two wear at once is nobody's name. Nothing to go
+ * by: none.
+ */
+function namesFor(all: Worn | undefined, named: Named[], sides: Head["sides"]) {
+  if (!all) return [];
+  const two = new Set(
+    all.readers.twice.map(([color, number]) => `${number}/${color}`),
+  );
+  const sorted = named.toSorted((a, b) => a.number - b.number);
+  return (["a", "b"] as const).flatMap((side) =>
+    sorted.flatMap(({ number, color, name }) =>
+      sides[side] === color && !two.has(`${number}/${color}`)
+        ? [[side, number, name] as const]
+        : [],
+    ),
   );
 }
 
@@ -222,15 +242,16 @@ function puckFor(all: Worn | undefined, puck: PuckMinute, n: number) {
 }
 
 /**
- * What a viewer gets of a game's record: `head`, a minute of `numbers` or `body`, or a file of a part in its packed form.
+ * What a viewer gets of a game's record: `head`, `names`, a minute of `numbers` or `body`, or a file of a part in its packed form.
  * Everything is checked before a place in the storage is worked out, and nothing says how a part was made. `bodies` says
- * who is in the bodies this viewer gets, and is asked again after the last read.
+ * who is in the bodies this viewer gets, and is asked again after the last read; `named` who wears which number.
  */
 export async function recordResponse(
   bucket: R2Bucket,
   grant: RecordGrant | undefined,
   query: URLSearchParams,
   bodies: () => BodyGrant | undefined,
+  named: () => Named[] | undefined = () => undefined,
 ): Promise<Response> {
   const name = query.get("record");
   const minute = query.get("minute");
@@ -240,7 +261,7 @@ export async function recordResponse(
     (isSent(name) && PARTS[name].minutes);
   if (
     !grant ||
-    !(name === "head" || byMinute || isSent(name)) ||
+    !(name === "head" || name === "names" || byMinute || isSent(name)) ||
     [...query.keys()].some(
       (k) => !words.includes(k) || query.getAll(k).length > 1,
     ) ||
@@ -253,7 +274,11 @@ export async function recordResponse(
   if (!head) return missing();
   const n = Number(minute ?? 0);
   const files =
-    head.parts[name === "head" || name === "numbers" ? "places" : name]?.files;
+    head.parts[
+      name === "head" || name === "names" || name === "numbers"
+        ? "places"
+        : name
+    ]?.files;
   if (n >= (files ?? 0)) return missing();
   if (name === "body") {
     const read = await recordPart(bucket, prefix, head, name, n);
@@ -270,6 +295,10 @@ export async function recordResponse(
     if (!paths) return missing();
     // Never the whole game at once: that is everybody's ice time, ready to add up.
     return told(await numbersIn(bucket, grant, head, paths as PathRow[], n));
+  }
+  if (name === "names") {
+    const all = await worn(bucket, grant, head, openRecord(head, {}));
+    return told(namesFor(all, named() ?? [], head.sides));
   }
   if (name === "movement") {
     const rows = await movement(bucket, grant, head, n);
