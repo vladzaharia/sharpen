@@ -45,6 +45,35 @@ const kinds = (from: number, to: number, who: typeof me | "puck" = me) =>
   [...new Set(of.trail(who, from, to).map((p) => p.as))].join();
 const numbers = (at: number) => of.on(at).map((p) => p.number);
 
+const keys = (at: number, from = of) =>
+  from.on(at).map((p) => `${p.key}:${p.number}`);
+const key = (number: number) =>
+  of.on(5).find((p) => p.number === number)?.key as string;
+
+describe("a key", () => {
+  it("follows anybody, also over two paths and somebody else's shifts", () => {
+    expect(key(9)).toBe("a 9");
+    expect(of.trail(key(9), 1, 2).map((p) => p.as)).not.toContain("none");
+    expect(of.trail(key(17), 1, 2)).toEqual(of.trail(me, 1, 2));
+    expect(of.trail(key(17), 28, 29).at(-1)?.as).toBe("there");
+    expect(new Set(of.on(5).map((p) => p.key)).size).toBe(of.on(5).length);
+  });
+
+  it("is the path's where no number is carried", () => {
+    const [unnamed] = of.on(5).filter((p) => p.number === null);
+    expect(unnamed?.key).toBe("p5");
+    expect(of.trail("p5", 5, 6).at(-1)?.as).toBe("there");
+    expect(of.trail("a 99", 5, 6).at(-1)?.as).toBe("none");
+  });
+
+  it("is one apiece for two in one sweater, and the number's alone ends", () => {
+    const two = layers({ ...given, twice: [[1, 9]] });
+    expect(keys(5, two)).toContain("a 9 p4:9");
+    expect(two.trail("a 9", 5, 6).at(-1)?.as).toBe("none");
+    expect(two.trail("a 9 p4", 5, 6).at(-1)?.as).toBe("there");
+  });
+});
+
 describe("a trail", () => {
   it("has ten points a second, all of them, oldest first", () => {
     const points = of.trail(me, 1, 3);
@@ -169,7 +198,14 @@ describe("who is on", () => {
   it("marks me, with my shift, and the goalie", () => {
     const on = of.on(5);
     expect(on.filter((p) => p.mine)).toEqual([
-      { shift: 1, side: "a", kind: "skater", number: 17, mine: true },
+      {
+        key: "a 17",
+        shift: 1,
+        side: "a",
+        kind: "skater",
+        number: 17,
+        mine: true,
+      },
     ]);
     expect(on.find((p) => p.kind === "goalie")?.number).toBe(30);
   });
@@ -193,7 +229,7 @@ describe("who is on", () => {
     expect(later.on(11).map((p) => p.number)).not.toContain(23);
   });
 
-  it("gives a number worn twice at a moment to the surer", () => {
+  it("keeps two under one number at a moment apart", () => {
     const rows: NumberRow[] = [
       ...(drawn.numbers["0"] as NumberRow[]),
       [5, 9, 1, 0, 400, 99],
@@ -204,15 +240,8 @@ describe("who is on", () => {
         [0, { ...held.get(0), places: drawn.places["0"], numbers: rows }],
       ]),
     });
-    expect(twice.on(5).map((p) => p.number)).toEqual([
-      9,
-      17,
-      23,
-      30,
-      44,
-      null,
-      null,
-    ]);
+    const nines = twice.on(5).filter((p) => p.number === 9);
+    expect(nines.map((p) => p.key)).toEqual(["a 9", "a 9 p5"]);
   });
 
   it("never holds a coach or an official", () => {
@@ -253,17 +282,18 @@ describe("my shifts", () => {
   });
 
   it("are nobody's for a viewer who did not play, whatever shifts they read", () => {
-    const coach = layers({ ...given, mine: [] });
+    const unmarked = shifts.map(({ mine: _, ...s }) => s);
+    const coach = layers({ ...given, mine: [], shifts: unmarked });
     expect(coach.myShifts()).toEqual([]);
     expect(coach.on(5).some((p) => p.mine)).toBe(false);
   });
 
-  it("are my own alone among the team's, with their trail", () => {
-    // Everybody's shifts, as a Captain reads them: only those on my paths.
-    const other = { ...(shifts[0] as Shift), id: 99, parts: [] };
-    const captain = layers({ ...given, shifts: [other, ...shifts] });
-    expect(captain.myShifts()).toEqual(of.myShifts());
-    expect(captain.trail({ shift: 1 }, 1, 3)).toEqual(of.trail(me, 1, 3));
+  it("are those the server marks, also where no path is wholly mine", () => {
+    const marked = layers({ ...given, mine: [] });
+    expect(marked.myShifts()).toEqual(of.myShifts());
+    expect(marked.on(5).filter((p) => p.mine)).toEqual(
+      of.on(5).filter((p) => p.mine),
+    );
   });
 });
 

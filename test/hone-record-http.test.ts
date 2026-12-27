@@ -269,7 +269,7 @@ describe("What each viewer gets of a record", () => {
     for (const roles of [[member], [member, alternate]]) {
       as(...roles);
       const top = await json<SentHead>(ask("record=head"));
-      const { figures: _, own: __, today, ...sent } = top;
+      const { figures: _, today, ...sent } = top;
       expect(today).toBe("all");
       expect(validSentHead(sent)).toBe(true);
       expect(JSON.stringify(top)).not.toMatch(/"(?:make|of|from|prior)"/);
@@ -370,7 +370,7 @@ describe("What each viewer gets of a record", () => {
     const { ask, as, wear } = await setup();
     const top = async (app = "player") => {
       const { figures, own } = await json<SentHead>(
-        ask("record=head", full, "t", app),
+        ask("record=head&more=1", full, "t", app),
       );
       return { figures, own };
     };
@@ -411,12 +411,25 @@ describe("What each viewer gets of a record", () => {
     await wear(22);
     const own = { ...all.find((s) => s.id === 8), id: 1 };
     expect(await shifts()).toEqual([own]);
+    // A page that asks is told which are the viewer's own.
+    const marked = async (app = "player") =>
+      (
+        await unpacked<Shift[]>(
+          "shifts",
+          ask("record=shifts&more=1", full, "t", app),
+        )
+      ).map((s) => [s.id, s.mine ?? false]);
+    expect(await marked()).toEqual([[1, true]]);
     // The Captain: our team's, without the shift of 9 and 17 and without the other side's.
     as(member, alternate);
     const team = await shifts("gameday");
     expect(team).toEqual([
       { ...all.find((s) => s.id === 5), id: 1 },
       { ...own, id: 2 },
+    ]);
+    expect(await marked("gameday")).toEqual([
+      [1, false],
+      [2, true],
     ]);
     expect(await shifts()).toEqual([own]);
   });
@@ -806,7 +819,7 @@ describe("A record at its public address", () => {
       const shifts = await unpacked<Shift[]>("shifts", get("shifts"));
       return {
         figures: (await json<SentHead>(get("head"))).figures,
-        own: (await json<SentHead>(get("head"))).own,
+        own: (await json<SentHead>(get("head&more=1"))).own,
         movement: moving(await unpacked("movement", get("movement&minute=0"))),
         shifts: shifts.map((s) => s.parts.map(([path]) => path)),
         numbers: (await json<number[][]>(get("numbers&minute=0"))).map((r) =>

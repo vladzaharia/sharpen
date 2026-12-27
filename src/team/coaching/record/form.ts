@@ -105,6 +105,8 @@ export type Shift = {
   /** How sure, 0 to 100, and for how many moments. Nothing: not told. */
   sure: [sure: number, moments: number][];
   fill: Fill[];
+  /** Only as sent, to a page that asks: the viewer's own. */
+  mine?: true;
 };
 export type Clock = {
   /** left: who defends the left net. */
@@ -644,7 +646,9 @@ function shift(v: unknown, head: AnyHead): v is Shift {
       v,
       ...["id", "side", "kind", "on"],
       ...["off", "parts", "sure", "fill"],
+      ...(Object.hasOwn(v ?? {}, "mine") ? ["mine"] : []),
     ) ||
+    (Object.hasOwn(v, "mine") && v.mine !== true) ||
     !int(v.id, 1, maxId) ||
     !side(v.side) ||
     !oneOf(v.kind, KINDS) ||

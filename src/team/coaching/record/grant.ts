@@ -399,6 +399,10 @@ export type Readers = {
   paths: number[];
   /** The same for the viewer's own sweater alone. */
   own: number[];
+  /** The shifts that are the viewer's own, out of `players`. */
+  mine: Set<number>;
+  /** The sweaters of ours, color and number, that two wear at once. */
+  twice: [color: number, number: number][];
   /** The same for the heat map, the skate line and the time by zone. */
   today: "all" | number[];
   /** The shifts of each such player whose number is carried from on to off. */
@@ -407,7 +411,10 @@ export type Readers = {
 
 /** The one way from a grant to somebody's figures. Throws on numbers that do not fit the record. */
 export function figuresOf(
-  grant: Pick<RecordGrant, "game" | "numbers" | "figures" | "own" | "today">,
+  grant: Pick<
+    RecordGrant,
+    "game" | "numbers" | "ours" | "figures" | "own" | "today"
+  >,
   record: GameRecord,
   shifts: readonly Shift[],
   sides: Head["sides"],
@@ -417,6 +424,11 @@ export function figuresOf(
   const said = carry(record, shifts, rows);
   const all = wearersOf(said, shifts, rows);
   const out = twoAtOnce(all);
+  const twice = all.flatMap(({ number, color, worn }): Readers["twice"] =>
+    worn.some((w) => out.has(w)) && among(grant.ours, number, color)
+      ? [[color, number]]
+      : [],
+  );
   const parts = new Map(shifts.map((s) => [s.id, s.parts]));
   const byPath = new Map<number, NumberRow[]>();
   for (const row of rows)
@@ -485,6 +497,14 @@ export function figuresOf(
       .sort((a, b) => a - b);
   }
 
+  const shiftsOf = (some: Figures) =>
+    all.flatMap(({ number, color, worn }) => {
+      const same = worn.flatMap((w) =>
+        w.path === null && w.shift !== null && !out.has(w) ? [w.shift] : [],
+      );
+      return same.length && among(some, number, color) ? [same] : [];
+    });
+
   return {
     figure(shift, at) {
       const path = said.path(shift, at);
@@ -495,12 +515,9 @@ export function figuresOf(
     paths: paths(grant.figures),
     own: paths(grant.own),
     today: grant.today === "all" ? "all" : paths(grant.today),
-    players: all.flatMap(({ number, color, worn }) => {
-      const same = worn.flatMap((w) =>
-        w.path === null && w.shift !== null && !out.has(w) ? [w.shift] : [],
-      );
-      return same.length && among(grant.figures, number, color) ? [same] : [];
-    }),
+    players: shiftsOf(grant.figures),
+    mine: new Set(shiftsOf(grant.own).flat()),
+    twice,
   };
 }
 

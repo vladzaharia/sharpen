@@ -85,6 +85,23 @@ function route(change: Partial<Record<string, unknown>> = {}) {
       record === "head" || record === "paths" ? record : `${record}${minute}`,
     );
     if (record in change) return new Response(change[record] as string);
+    // Path 1 is the viewer's: the shifts with it go out marked.
+    if (record === "shifts") {
+      const zip = (data: Uint8Array, way: GenericTransformStream) =>
+        new Response(new Blob([data as BlobPart]).stream().pipeThrough(way));
+      const stored = bytes(files[record]?.["0"] ?? "");
+      const all: { parts: number[][] }[] = await zip(
+        stored,
+        new DecompressionStream("gzip"),
+      ).json();
+      const sent = all.map((s) =>
+        s.parts.some(([path]) => path === 1) ? { ...s, mine: true } : s,
+      );
+      return zip(
+        new TextEncoder().encode(JSON.stringify(sent)),
+        new CompressionStream("gzip"),
+      );
+    }
     if (record === "head")
       return Response.json({ ...head, figures: [1], own: [1], today: "all" });
     if (record === "numbers") return Response.json(numbers[minute] ?? []);
@@ -120,18 +137,14 @@ describe("the record in the page", () => {
     expect(record.present(10).ids).toContain(1);
   });
 
-  it("reads the viewer's own shifts once, and only with some of their own", async () => {
+  it("reads the shifts once, whatever paths are the viewer's own", async () => {
     const mine = route();
     const game = await loadGame(mine.read, "r", signal);
     expect(game.shifts.length).toBeGreaterThan(0);
     expect(mine.asked.filter((name) => name === "shifts0")).toHaveLength(1);
-    // Staff who did not play see everybody's figures and have no shifts.
-    for (const own of [undefined, []]) {
-      const top = { ...head, figures: [1], own };
-      const other = route({ head: JSON.stringify(top) });
-      expect((await loadGame(other.read, "r", signal)).shifts).toEqual([]);
-      expect(other.asked).toEqual(["head", "paths"]);
-    }
+    const other = route({ head: JSON.stringify({ ...head, figures: [] }) });
+    await loadGame(other.read, "r", signal);
+    expect(other.asked).toEqual(["head", "paths", "shifts0"]);
   });
 
   it("is a record without shifts when they fail", async () => {

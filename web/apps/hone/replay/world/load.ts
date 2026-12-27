@@ -40,6 +40,8 @@ export type Game = {
   today: Whose;
   /** The paths of the viewer's own sweater, whatever else they may see. */
   own: number[];
+  /** The sweaters of ours that two wear at once. */
+  twice: [color: number, number: number][];
   /** The viewer's own, for staff the team's; none where they were not read. */
   shifts: Shift[];
 };
@@ -98,7 +100,7 @@ function whose(v: unknown): Whose {
 async function ask(
   read: ReadReplay,
   id: string,
-  query: { record: string; minute?: number },
+  query: { record: string; minute?: number; more?: 1 },
   signal: AbortSignal,
 ) {
   const answer = await read(id, query as unknown as Asset, signal);
@@ -106,18 +108,17 @@ async function ask(
   return answer;
 }
 
-/** The viewer's own shifts, read once and only for somebody who has some. A
- * failure leaves none, never the page. */
+/** The shifts this viewer is given, read once. A failure leaves none, never the
+ * page. */
 async function ownShifts(
   read: ReadReplay,
   id: string,
   head: SentHead,
-  own: number[],
   signal: AbortSignal,
 ): Promise<Shift[]> {
-  if (!head.parts.shifts || !own.length) return [];
+  if (!head.parts.shifts) return [];
   try {
-    const file = await ask(read, id, { record: "shifts" }, signal);
+    const file = await ask(read, id, { record: "shifts", more: 1 }, signal);
     const found = await unpackPart("shifts", await file.arrayBuffer(), head);
     return found as Shift[];
   } catch {
@@ -132,10 +133,10 @@ export async function loadGame(
   signal: AbortSignal,
 ): Promise<Game> {
   const answer: unknown = await (
-    await ask(read, id, { record: "head" }, signal)
+    await ask(read, id, { record: "head", more: 1 }, signal)
   ).json();
   if (!answer || typeof answer !== "object") throw new Error("No record");
-  const { figures, today, own, ...head } = answer as Answer;
+  const { figures, today, own, twice, ...head } = answer as Answer;
   if (!validSentHead(head)) throw new Error("No record");
   const file = await ask(read, id, { record: "paths" }, signal);
   const paths = await unpackPart("paths", await file.arrayBuffer(), head);
@@ -147,7 +148,8 @@ export async function loadGame(
     figures: whose(figures),
     today: whose(today),
     own: mine,
-    shifts: await ownShifts(read, id, head, mine, signal),
+    twice: Array.isArray(twice) ? (twice as Game["twice"]) : [],
+    shifts: await ownShifts(read, id, head, signal),
   };
 }
 
@@ -465,6 +467,7 @@ export function useRecord(id: string, now: number, playing = false) {
         paths: mine.paths as PathRow[],
         held: ready.held,
         mine: mine.own,
+        twice: mine.twice,
         shifts: mine.shifts,
       }),
     [mine, ready],
