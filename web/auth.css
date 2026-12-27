@@ -258,6 +258,15 @@
     fill: currentColor;
   }
 }
+/* Home's mark: in one ink on cloth, in its own colors on the ground. */
+@media screen and (forced-colors: none) {
+  .auth .site-lockup[data-home] path:last-child {
+    fill: currentColor;
+  }
+  .auth:has([data-plain]) .site-lockup[data-home] path:last-child {
+    fill: var(--home-mark);
+  }
+}
 .auth .site-top .theme-trigger {
   flex: none;
   gap: 6px;
@@ -1022,7 +1031,8 @@
   inline-size: auto;
   max-inline-size: none;
   margin: 0;
-  padding: 6px var(--side) var(--safe-bottom);
+  /* The last line ends clear of the bar that Safari lays over the page. */
+  padding: 6px var(--side) max(12px, var(--safe-bottom));
   border: 0;
 }
 .auth .entry-footer nav {

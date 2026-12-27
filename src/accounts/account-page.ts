@@ -53,7 +53,11 @@ export type Person = {
     server?: { name: string; icon: string | null; jersey?: JerseyHint };
   };
 };
-type Look = { theme?: Shown };
+type Look = {
+  theme?: Shown;
+  /** The page belongs to Home. */
+  home?: boolean;
+};
 /** Without rows they could not be read. */
 export type Methods = { rows: OwnMethod[] | null; canChange: boolean };
 
@@ -100,6 +104,7 @@ function own(
   {
     status,
     theme,
+    home,
     stage,
     back = false,
   }: Look & {
@@ -115,6 +120,7 @@ function own(
     actions,
     status,
     theme,
+    home,
     jerseyHint: server?.jersey,
     origin,
     server,
@@ -244,6 +250,7 @@ const nobody = (
     status,
     origin,
     theme: look.theme,
+    home: look.home,
     themeAction: accountUrl(origin),
     stage: {
       step,
