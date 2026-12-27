@@ -545,33 +545,7 @@
       transition: none;
     }
   }
-  @media (min-width: 68.75em) {
-    .hone-keys__console {
-      --short: calc(var(--from-cut) - 100cqi * var(--tan) * var(--tan));
-    }
-    .hone-keys__tape {
-      padding-right: var(--short);
-    }
-    .hone-keys {
-      padding-right: calc(var(--from-cut) + 6px + var(--edge));
-    }
-    .hone-keys__lines:is(.hone-room:not([data-full]) *) {
-      right: calc(var(--from-cut) + 6px + var(--edge));
-      max-width: calc(100% - var(--from-cut) - 6px - 2 * var(--edge));
-    }
-    .hone-keys__tape:is(.hone-room[data-full] *),
-    .hone-keys:is(.hone-room[data-full] *) {
-      padding-right: var(--edge);
-    }
-    .hone-keys__tape:is(.hone-room[data-full] *) {
-      padding-right: 0;
-    }
-    .hone-keys__console:is(.hone-room[data-full] *) {
-      --short: 0px;
-    }
-  }
-  /* Beside the pane at its narrowest, every key gives a little, so that the last
-   * one keeps its distance from the slant. */
+  /* Beside the column at its narrowest, every key gives a little. */
   @media (min-width: 68.75em) {
     @container (max-width: 27em) {
       .hone-keys button:is(.hone-keys *) {

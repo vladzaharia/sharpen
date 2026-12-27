@@ -8,11 +8,6 @@
   .hone-game-line__gamebar:is(.hone-room[data-off] *) {
     opacity: 0.4;
   }
-  @media (min-width: 68.75em) {
-    .hone-game-line__gamebar:is(.hone-room[data-full] *) {
-      padding-right: var(--edge);
-    }
-  }
   .hone-game-line__gamebar {
     --k: 44px;
     --in: calc(var(--edge) + var(--k) + 8px);
@@ -202,15 +197,6 @@
     .hone-game-line__net {
       --k-size: 22px;
       margin: 6px 0 0 -11px;
-    }
-  }
-  @media (min-width: 68.75em) {
-    .hone-game-line__gamebar {
-      --out: calc(var(--from-cut) + var(--in));
-      padding-right: calc(var(--from-cut) + var(--edge));
-    }
-    .hone-game-line__gamebar:is(.hone-room[data-full] *) {
-      --out: var(--in);
     }
   }
   @media (prefers-reduced-motion: reduce) {

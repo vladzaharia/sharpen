@@ -121,9 +121,9 @@
       --line: 54px;
       --rule: var(--film-rule);
       inset: 0 0 0 auto;
-      width: calc(380px + var(--safe-right));
+      width: calc(380px + env(safe-area-inset-right, 0px));
       max-height: none;
-      padding: calc(10px + var(--safe-top)) calc(20px + var(--safe-right))
+      padding: calc(10px + var(--safe-top)) calc(20px + env(safe-area-inset-right, 0px))
         calc(10px + var(--safe-bottom)) 20px;
       background: var(--block);
       box-shadow: none;
@@ -156,9 +156,6 @@
   @media (min-width: 68.75em) {
     .hone-knobs:not([popover]) {
       grid-template-columns: minmax(0, 1fr);
-      grid-area: 1 / 2 / 4 / 3;
-      z-index: 3;
-      padding: 78px 28px 28px 24px;
     }
     .hone-knobs:not([popover])
       .hone-knobs__head

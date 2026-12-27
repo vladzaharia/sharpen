@@ -187,14 +187,4 @@
       bottom: calc(62px + var(--rows));
     }
   }
-  @media (min-width: 68.75em) {
-    .hone-ice-row:is(.hone-room:not([data-full]) *) {
-      padding-right: calc(var(--from-cut) + 6px);
-    }
-    @container (min-width: 660px) {
-      .hone-ice-row:is(.hone-room:not([data-full]) *) {
-        padding-right: calc(var(--from-cut) + 6px + var(--edge));
-      }
-    }
-  }
 }
