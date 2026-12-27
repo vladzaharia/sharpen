@@ -92,6 +92,8 @@ export type PlayerGameRow = {
   spot: string | null;
   /** Another game I am In for within three hours. */
   clash: boolean;
+  /** Roll call has me. */
+  here?: boolean;
   /** That other game, in Discord's words: its name, its start, and the label of the button that answers Out for it. */
   clashWith: { id: string; name: string; startsAt: number; out: string } | null;
   result: GameResultView | null;
@@ -226,6 +228,8 @@ export type IceSession = {
   state: "open" | "started" | "full";
   /** A new pick is possible before the start if a position is available. */
   canGo: boolean;
+  /** "I went" can be said from the start until then, epoch seconds. */
+  wentUntil?: number;
   /** What a Going on this session asks: Skater or Goalie on a Drop-in, nothing on Stick and Puck (one tap). */
   goingAs: ("skater" | "goalie")[];
   /** The role to preselect on a Drop-in. */

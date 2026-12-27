@@ -396,6 +396,8 @@ export type Actions = {
       key: string;
       going: boolean;
       as?: "skater" | "goalie";
+      /** It has begun: the reader says that they went. */
+      went?: boolean;
     };
     result: IcePicked;
   };

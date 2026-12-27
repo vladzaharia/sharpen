@@ -163,11 +163,6 @@ export const REASONS = {
     note: () => "The arena may still have a waitlist",
     next: ["another", "site"],
   },
-  ice_started: {
-    say: (f: { when: string; at: string }) =>
-      `${f.when}'s ice started at ${f.at}. You were not added`,
-    next: ["another"],
-  },
   ice_unread: {
     say: (f: { rink: string }) =>
       `${f.rink.length <= 10 ? `${f.rink}'s` : "The arena's"} times can't be read right now. Nothing was saved`,

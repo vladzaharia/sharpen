@@ -266,6 +266,14 @@
   .calendar-schedule__days .cal-foot:not(:has(> :not(:empty))) {
     display: none;
   }
+  /* "I was in goal" is longer than a role: beside the actions it gets its room. */
+  @media (min-width: 68.75em) {
+    @container (min-width: 36.25rem) {
+      .calendar-schedule__days .cal-foot:has(> [data-went] + *) {
+        grid-template-columns: minmax(min(100%, 20.75rem), 1.2fr) minmax(0, 1fr);
+      }
+    }
+  }
   .calendar-schedule__notices:empty {
     display: none;
   }

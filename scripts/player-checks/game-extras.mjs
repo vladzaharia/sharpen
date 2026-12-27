@@ -203,7 +203,9 @@ async function practiceEnd({ browser, origin, output }) {
     await hero.getByRole("heading", { name: /^Practice Ended/ }).waitFor();
     assert.doesNotMatch(await hero.textContent(), /late|of 11|No goalie/i);
     await page.screenshot({ path: `${output}/practice-ended-home.png` });
-    await page.getByRole("link", { name: "Practice", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Open practice", exact: true })
+      .click();
     await page.getByRole("button", { name: /Lineup$/ }).click();
     await teammate.waitFor();
     assert.doesNotMatch(await lineup.textContent(), /late/i);

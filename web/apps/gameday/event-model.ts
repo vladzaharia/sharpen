@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   EVENT_BAD_DATE,
   EVENT_DATE_MISSING,
@@ -67,8 +68,18 @@ export function afterGame(endsAt: number, zone: string): Fields {
 }
 
 /** A new event stands on the coming Saturday evening until someone moves it. */
-export function comingEvening(today: string, day?: string): Fields {
-  const date = day ?? comingDay(today);
+export function comingEvening(
+  today: string,
+  day?: string,
+  now?: Temporal.ZonedDateTime,
+): Fields {
+  const picked = day ?? comingDay(today);
+  // A day whose evening has begun would be refused: it starts tomorrow.
+  const passed =
+    !!now && (picked < today || (picked === today && now.hour >= 18));
+  const date = passed
+    ? Temporal.PlainDate.from(today).add({ days: 1 }).toString()
+    : picked;
   return {
     title: "",
     place: "",

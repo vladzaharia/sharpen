@@ -1,4 +1,4 @@
-import { ClipboardCheck, Plus } from "lucide-react";
+import { MessageSquareReply, Plus } from "lucide-react";
 import { ListRow, Plate, RowList } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -12,6 +12,7 @@ import { HoneMark } from "../hone/mark";
 import { SHARED } from "../page-actions";
 import { ApprovedControl } from "./approval";
 import { boardOf, type Spot, spotName } from "./board/model";
+import { standOf, withMarks } from "./board/stand";
 import { firstName, markLetter } from "./day/words";
 import { DisciplineLine } from "./discipline-line";
 import type { ScreenProps } from "./frame";
@@ -21,6 +22,7 @@ import {
   type LineupGroup,
   slotTitle,
 } from "./lineup-model";
+import { MARKED } from "./marks";
 import {
   type AnswerStatus,
   arrival,
@@ -45,14 +47,14 @@ function Where({
   people,
   slot,
   frozen,
-  late,
+  stand,
   onMove,
 }: {
   lineup: LineupGroup[];
   people: Map<string, Person>;
   slot: string;
   frozen: boolean;
-  late: (person: string) => boolean;
+  stand: (person: string) => ReturnType<typeof standOf>;
   onMove: (from: string, to: string) => void;
 }) {
   const board = boardOf(lineup);
@@ -70,7 +72,12 @@ function Where({
           here
             ? "here now"
             : other
-              ? `swap with ${firstName(other.name)}`
+              ? [
+                  `swap with ${firstName(other.name)}`,
+                  stand(other.id).word?.toLowerCase(),
+                ]
+                  .filter(Boolean)
+                  .join(", ")
               : "open",
         ].join(", ")}
         disabled={frozen}
@@ -81,7 +88,7 @@ function Where({
           number={other?.number}
           letter={markLetter(other?.mark)}
           position={spot.mark}
-          state={other ? (late(other.id) ? "late" : undefined) : "open"}
+          state={other ? stand(other.id).state : "open"}
         />
         {other && (
           <span className="rally-player-sheet__name" aria-hidden>
@@ -99,7 +106,12 @@ function Where({
         return (
           person && (
             <span key={row.slot} className="rally-player-sheet__out">
-              <Plate name={person.name} number={person.number} />
+              <Plate
+                name={person.name}
+                number={person.number}
+                letter={markLetter(person.mark)}
+                state={stand(person.id).state}
+              />
               <span className="rally-player-sheet__name">
                 {firstName(person.name)}
               </span>
@@ -191,6 +203,7 @@ export function PlayerSheet({
   const mark = effectiveMarks(game.attendance, ops, game.id, []).get(person.id);
   const saved = game.answers.find((item) => item.personId === person.id);
   const marked = game.attendance.find((item) => item.personId === person.id);
+  const tonight = withMarks(game, ops, []);
   const status = answer?.status === "scratch" ? "out" : answer?.status;
   const late = saved?.runningLateAt ? arrival(saved) : null;
   return (
@@ -209,11 +222,7 @@ export function PlayerSheet({
             people={people}
             slot={slot}
             frozen={frozen}
-            late={(id) =>
-              game.answers.some(
-                (item) => item.personId === id && !!item.runningLateAt,
-              )
-            }
+            stand={(id) => standOf(tonight, id)}
             onMove={onMove}
           />
         )}
@@ -245,7 +254,13 @@ export function PlayerSheet({
           >
             {mark?.status && (
               <ListRow
-                lead={<ClipboardCheck aria-hidden />}
+                lead={
+                  <Plate
+                    name={person.name}
+                    number={person.number}
+                    state={MARKED[mark.status]}
+                  />
+                }
                 name={markWord(mark.status) ?? ""}
                 meta={
                   marked?.by && !mark.queued
@@ -257,7 +272,7 @@ export function PlayerSheet({
             )}
             {saved?.by && !answer?.queued && (
               <ListRow
-                lead={<ClipboardCheck aria-hidden />}
+                lead={<MessageSquareReply aria-hidden />}
                 name={answerWord(saved.status)}
                 meta={`Answered by ${saved.by}`}
               />

@@ -22,19 +22,14 @@ export async function run(h, size) {
     wrap(t).getByRole("textbox", { name: `${team}, goals` });
   const save = (t) => wrap(t).getByRole("button", { name: "Save score" });
   const block = (t, name) => wrap(t).getByRole("button", { name });
-  const confirm = (t, words) =>
-    t.page.getByRole("dialog", { name: `Save ${words}?` });
-  /** Set both sides, press Save score and answer the question. */
+  /** Set both sides and press Save score. */
   const enter = async (t, ours, theirs) => {
     await goals(t, "Blue Team").fill(ours);
     await goals(t, "Wolves").fill(theirs);
     await save(t).click();
-    await confirm(t, `${ours}–${theirs}`)
-      .getByRole("button", { name: "Save score" })
-      .click();
   };
 
-  // Enter: nothing is sent before the answer, then the write carries the op id and what the device saw.
+  // Enter: one press writes, with the op id and what the device saw. A second press adds nothing.
   {
     const t = await open(size, (s) => {
       s.games = [started()];
@@ -79,13 +74,8 @@ export async function run(h, size) {
       await leaving.waitFor({ state: "hidden" });
       assert.equal(await goals(t, "Blue Team").inputValue(), "3");
     }
-    await save(t).click();
-    await confirm(t, "3–2").waitFor();
-    assert.equal(t.writes.length, 0, "nothing is sent before the answer");
     await shot(t, "result-form");
-    const sent = await t.written(() =>
-      confirm(t, "3–2").getByRole("button", { name: "Save score" }).click(),
-    );
+    const sent = await t.written(() => save(t).dblclick());
     assert.deepEqual(
       {
         action: sent.action,
@@ -104,16 +94,14 @@ export async function run(h, size) {
     );
     assert.match(sent.opId, /^[0-9a-f-]{36}$/);
     await block(t, /Final score.*3–2/).waitFor();
+    assert.equal(t.writes.length, 1, "a second press saves nothing again");
     // Edit: the board opens on the saved score, and the write says which score it replaces.
     await block(t, /^Final(?! score)/).click();
     await block(t, "Edit result").click();
     await goals(t, "Blue Team").waitFor();
     assert.equal(await goals(t, "Blue Team").inputValue(), "3");
     await goals(t, "Wolves").fill("4");
-    await save(t).click();
-    const second = await t.written(() =>
-      confirm(t, "3–4").getByRole("button", { name: "Save score" }).click(),
-    );
+    const second = await t.written(() => save(t).click());
     assert.deepEqual(second.expected, {
       goalsFor: 3,
       goalsAgainst: 2,
@@ -260,7 +248,10 @@ export async function run(h, size) {
       s.games = [game("g1", { status: "scheduled", startsAt: now + 3600 })];
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await wrap(t).getByText("No score yet").first().waitFor();
+    await wrap(t)
+      .getByText(/^Opens /)
+      .waitFor();
+    assert.equal(await block(t, "Wrap-up").isDisabled(), true);
     assert.equal(await goals(t, "Wolves").count(), 0);
     assert.equal(
       await block(t, /Save score|Enter result|Edit result/).count(),

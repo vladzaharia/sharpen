@@ -63,7 +63,7 @@ export const SEASON_GOAL_NAMES = {
 /** Over the ice, by what the season has made of the goals. */
 export const SEASON_GOAL_HEADS = {
   going: ["Pucks deep"],
-  none: ["Nothing to", "shoot at"],
+  none: ["No season", "goals"],
   reached: ["Top shelf"],
   out: ["Net’s off"],
   missed: ["Shot wide"],
@@ -781,6 +781,12 @@ export const WALK_IN_CHANGED = `This ${WALK_IN} changed. Reopen it.`;
 /** A web request that does not match what the server expects. */
 export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
+export const WENT = "Went";
+export const I_WENT = "I went";
+export const IN_GOAL_THEN = "I was in goal";
+export const DIDNT_GO = "Didn’t go";
+/** One saved time in its two tenses: from its beginning on, who goes went. */
+export const goingWord = (begun: boolean) => (begun ? WENT : GOING);
 export const ICE_JERSEY = "Wear your team jersey to make matching easier.";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
@@ -916,6 +922,8 @@ export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_SCORE = "Score from the league";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
 export const STICK_PUCK_UNAVAILABLE = "Ice Times are unavailable";
+export const ICE_NOT_STARTED = "It has not started yet";
+export const ICE_STARTED = "It has started";
 export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
@@ -1184,7 +1192,7 @@ export const PHONE_CLEARED = "Your phone number is deleted";
 export const PHONE_CLEARED_LINE = "Nobody but you can add one again";
 export const SUB_REQUESTS = {
   off: "Off",
-  teams: "My teams",
+  teams: "Your teams",
   any: "Any team",
 } as const;
 /** What switching a duty on lets a Captain do. */
@@ -1550,6 +1558,7 @@ export const SUB_NOT_SAVED = "Not saved yet";
 export const SUB_HELD = "Not saved. Your changes are waiting.";
 export const SUB_DISCARD = "Discard";
 export const SUB_ADD = "Add sub";
+export const SUB_NOBODY = "Nobody left to add";
 export const SUB_REMOVE = "Remove";
 /** The headline once somebody said yes. */
 export const subIn = (name: string, kind: "skater" | "goalie") =>

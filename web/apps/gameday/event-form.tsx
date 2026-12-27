@@ -138,7 +138,7 @@ export function useEventForm({
         ? fieldsOf(event, zone)
         : game
           ? afterGame(game.endsAt ?? game.startsAt + game.minutes * 60, zone)
-          : comingEvening(today, day)),
+          : comingEvening(today, day, Temporal.Now.zonedDateTimeISO(zone))),
   );
   const source = game && {
     id: game.id,
