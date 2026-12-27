@@ -122,9 +122,9 @@ export async function run(h, size) {
   {
     const t = await open(size);
     await t.page.goto(url("/g1"));
-    // Below the desktop width the actions are behind Details.
+    // Below the desktop width the actions are behind roll call's list.
     if (size[0] !== "desktop")
-      await t.page.getByRole("button", { name: "Details" }).click();
+      await t.page.getByRole("button", { name: "List", exact: true }).click();
     await t.page.getByRole("button", { name: "Edit game" }).click();
     const edit = h.layer(t, "Edit game");
     await edit.getByLabel("Time").fill("19:15");

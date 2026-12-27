@@ -213,7 +213,8 @@ export async function run(h, size) {
       .getByRole("banner")
       .getByRole("button", { name: "Notices, 1 new" })
       .waitFor();
-    if (narrow) await p.getByRole("button", { name: "Details" }).click();
+    if (narrow)
+      await p.getByRole("button", { name: "List", exact: true }).click();
     await p
       .getByText(/15 minutes late/)
       .first()
@@ -440,7 +441,7 @@ export async function run(h, size) {
     await p.keyboard.press("Escape");
     await goTo(p, "Roll call");
     if (size[1] < 1100)
-      await p.getByRole("button", { name: "Details" }).click();
+      await p.getByRole("button", { name: "List", exact: true }).click();
     await p.getByRole("button", { name: /^Mark .*no-shows/ }).waitFor();
     if (size[1] < 1100) await p.keyboard.press("Escape");
     await p.goBack();
@@ -510,7 +511,7 @@ export async function run(h, size) {
     await p.getByRole("button", { name: "Close" }).first().click();
     const pane = async () => {
       if (size[1] < 1100)
-        await p.getByRole("button", { name: "Details" }).click();
+        await p.getByRole("button", { name: "List", exact: true }).click();
     };
     await goTo(p, "Roll call");
     await pane();
