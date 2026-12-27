@@ -1,4 +1,4 @@
-"""Private, independently metered hockey review. No automatic retries."""
+"""Private, independently metered hockey review. A failed question is asked once more at most."""
 
 from __future__ import annotations
 
@@ -12,11 +12,12 @@ from time import monotonic
 
 from vision import times
 
-from .contract import Record, ReviewError, Scope, settings, topics
+from .contract import PassedOver, Record, ReviewError, Scope, settings, topics
 from .evidence import Track, batch_scope, candidates, consensus, repeated, tracks
 from .frames import eligible, frames, strip
 from .highlights import candidate_event, highlight
 from .packet import Packet, encode, packet
+from .passes import PAUSE, Passes
 from .providers import (
     HAND_BYTES,
     OPENAI_LIMIT,
@@ -37,6 +38,8 @@ class _Play:
     until: float | None
     size: int
     event: Record | None = None
+    # It got no answer. The others go on without it.
+    passed: bool = False
     answer: Record = field(default_factory=dict)
 
 
@@ -52,6 +55,12 @@ def _remaining(play: _Play, stopped: Event, needed: int) -> None:
         raise ReviewError("cancelled")
     if play.until is not None and monotonic() + needed > play.until:
         raise ReviewError("timeout")
+
+
+def _pause(play: _Play, stopped: Event, needed: int) -> None:
+    _remaining(play, stopped, PAUSE + needed)
+    stopped.wait(PAUSE)
+    _remaining(play, stopped, needed)
 
 
 def _candidate(
@@ -82,7 +91,9 @@ def review(
     """Review the funded prefix of vision.process output, several plays at once.
 
     Plays begin and are returned in their original order. The first failure lets
-    no play ask anything new, and every answer under way is waited for.
+    no play ask anything new, and every answer under way is waited for. With
+    passes, a play whose question fails twice is passed over and counted there, and a review
+    that read less than half of the plays it began has failed.
 
     reviewed counts primary reviews including abstentions. crossChecks, if
     different, counts paid independent reviews. With keepAnswers, answers holds
@@ -97,9 +108,16 @@ def review(
         raise ReviewError("insufficient_budget")
     registry = topics()
     meters = Meters()
+    passes: Passes = options.get("passes") or Passes()
+    held = passes.held
+    # What no play of this review can need.
+    passes.spare = options["openaiMicros"] - len(clips[:maximum]) * (
+        OPENAI_LIMIT + VERIFICATION_LIMIT
+    )
     plays: list[_Play] = []
     failures: list[Exception] = []
     stopped = Event()
+    passed: list[ReviewError] = []
     offered = 0
     seen: set[str] = set()
 
@@ -116,6 +134,8 @@ def review(
                     lambda asked, step: ask(asked, step, play.until),
                     partial(_remaining, play, stopped),
                     partial(_candidate, scope, registry, clip["angle"], len(question.frames)),
+                    passes,
+                    partial(_pause, play, stopped),
                 )
             # What is published lists the checker's reads first, in its order.
             said = answers[::-1]
@@ -129,6 +149,10 @@ def review(
                 "outcome": _outcome(answers, bool(agreed), bool(play.event)),
             }
             play.kept = agreed or None
+        except PassedOver as over:
+            passes.skip("plays")
+            play.kept, play.passed = None, True
+            passed.append(over.failure)
         except Exception as failure:  # noqa: BLE001 - raised below, when none is under way
             failed(failure)
 
@@ -197,6 +221,13 @@ def review(
         if failures:
             # A certain failure never hides an unknown debit.
             raise next((f for f in failures if getattr(f, "uncertain", False)), failures[0])
+        if passed:
+            offered = offered or len(plays)
+            begun = len(plays)
+            plays = [play for play in plays if not play.passed]
+            # Less than half of what was begun is no review of the game.
+            if len(plays) * 2 < begun:
+                raise passed[-1]
     except ReviewError as failure:
         failure.openaiMicros = meters.openai
         failure.verificationMicros = meters.verification
@@ -211,7 +242,7 @@ def review(
         "clips": [play.kept for play in plays if play.kept],
         **({"highlights": highlights} if highlights else {}),
         "reviewed": len(plays),
-        # Only when time ended before every offered play was reviewed.
+        # Only when time ended before every offered play was reviewed, or some were passed over.
         **({"offered": offered} if offered else {}),
         **(
             {"answers": [play.answer for play in plays]}
@@ -224,6 +255,6 @@ def review(
             if options.get("measureReview") is True
             else {}
         ),
-        "openaiMicros": meters.openai,
+        "openaiMicros": meters.openai + passes.held - held,
         "verificationMicros": meters.verification,
     }

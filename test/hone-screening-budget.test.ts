@@ -292,6 +292,38 @@ describe("Full timeline reservations", () => {
     });
   });
 
+  it("settles an upgrade that passed a clip over within its answered pairs", () =>
+    run((sql) => {
+      const done = { ...job, completed: true, clips: 0, actual: emptyUsage() };
+      holdBudget(sql, job, now, true);
+      settleBudget(sql, done, now);
+      const held = holdBudget(sql, { ...deep, rankedClips: 2 }, now, true);
+      const passedOver = { micros: openaiPacket, heldMicros: openaiPacket };
+      const settle = (openaiMicros: number, over = passedOver) => ({
+        ...deep,
+        completed: true,
+        clips: 1,
+        crossChecks: 0,
+        actual: { ...held, openaiMicros },
+        passedOver: over,
+      });
+      for (const wrong of [
+        // Nothing left for the read, or more than one read can cost.
+        settle(openaiPacket),
+        settle(openaiPacket + verificationPacket + 1),
+        settle(openaiPacket + 900, { ...passedOver, micros: 40_000 }),
+        settle(openaiPacket + 900, { micros: 900, heldMicros: 901 }),
+      ])
+        refuses(() => settleBudget(sql, wrong, now), "invalid");
+      const right = settle(openaiPacket + 900);
+      expect(settleBudget(sql, right, now)).toMatchObject({
+        clips: 1,
+        openaiMicros: openaiPacket + 900,
+        passedOver,
+      });
+      expect(settleBudget(sql, right, now).duplicate).toBe(true);
+    }));
+
   it("reserves both OpenAI passes once per started batch on the game clock", () =>
     run((sql) => {
       for (const [screenWindows, batches] of [
