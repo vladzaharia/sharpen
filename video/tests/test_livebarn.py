@@ -492,6 +492,30 @@ class LiveBarnTests(unittest.TestCase):
             self.assertEqual(sum(method == "PUT" for method, _ in self.log), 3)
             self.assertEqual(self.client.charged_minutes, 90)
 
+    def test_all_tries_at_a_paid_file_share_one_deadline(self) -> None:
+        self.client = self.limited(Limits(waits=(5, 15, 30, 60), paid_seconds=2700))
+        now = [0.0]
+        tries: list[int | None] = []
+        waits: list[float] = []
+
+        def slow(link, target, remaining, limits):
+            tries.append(limits.file_seconds)
+            now[0] += 1000
+            raise LiveBarnError("unavailable")
+
+        def wait(seconds: float) -> None:
+            waits.append(seconds)
+            now[0] += seconds
+
+        with (
+            patch("livebarn.client.monotonic", lambda: now[0]),
+            patch("livebarn.client.sleep", wait),
+            patch.object(self.client._http, "save", slow),
+        ):
+            error = self.download_error(self.quote(), "unavailable")
+        self.assertEqual((tries, waits), ([2700, 1695, 680], [5, 15]))
+        self.assertEqual((error.charged_minutes, error.uncertain), (30, False))
+
     def test_an_uncertain_charge_is_never_repeated(self) -> None:
         self.client = self.limited(Limits(waits=(5, 15)))
         self.put_error = OSError()

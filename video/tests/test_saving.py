@@ -423,7 +423,10 @@ class Job(unittest.TestCase):
         self.assertEqual(self.post("/save", TWO), 202)
         claim = self.next()
         self.assertEqual(self.post("/save/word", {"word": "stop"}), 204)
-        done = self.next()
+        # The claim is still on the status until the job has woken.
+        assert self.server.worker
+        self.server.worker.join()
+        done = self.status()
         self.assertEqual(
             (done["state"], done["stopped"], self.states(done)), ("complete", True, ["due", "due"])
         )

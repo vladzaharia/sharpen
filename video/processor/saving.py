@@ -33,12 +33,13 @@ if TYPE_CHECKING:
 GIB = 1024**3
 # The largest sheet makes about 2.7 GB in a half hour.
 FILE_BYTES = 4 * GIB
-# One try at a file has the time the largest takes on a line of 2 MiB a second, about 34 minutes,
-# so that a slow drip ends too. A file that is paid for is tried again.
+# A file that is paid for is tried again, all tries within 45 minutes: the largest at 1.6 MiB a second.
+# So a slow drip ends too, and two lost half hours still fit in the run's six hours.
 LIMITS = Limits(
     file_bytes=FILE_BYTES,
     total_bytes=FILE_BYTES,
-    file_seconds=FILE_BYTES // (2 * 1024**2),
+    file_seconds=None,
+    paid_seconds=45 * 60,
     waits=(5, 15, 30, 60, 120, 240),
 )
 # This many paid half hours lost one after the other end the job: the next would likely be lost too.

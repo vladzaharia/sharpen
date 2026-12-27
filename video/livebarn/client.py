@@ -129,13 +129,15 @@ class LiveBarn:
             raise
         return allowance(data)
 
-    def _patiently(self, read: Callable[[], _T]) -> _T:
+    def _patiently(self, read: Callable[[], _T], until: float | None = None) -> _T:
         """Read again after each wait this caller allows. Never for a charge."""
         for wait in self._limits.waits:
             try:
                 return read()
             except LiveBarnError as error:
                 if error.code not in ("unavailable", "incomplete"):
+                    raise
+                if until is not None and monotonic() + wait >= until:
                     raise
             sleep(wait)
         return read()
@@ -280,14 +282,20 @@ class LiveBarn:
                     if charged:
                         charged(debit)
                     unread = [link]
+                    total = self._limits.paid_seconds
+                    until = None if total is None else monotonic() + total
 
                     def fetch() -> tuple[int, str]:
                         file.seek(0)
                         file.truncate()
                         current = unread.pop() if unread else self._http.link(path)
-                        return self._http.save(current, file, remaining_bytes, self._limits)
+                        limits = self._limits
+                        if until is not None:
+                            left = max(0, int(until - monotonic()))
+                            limits = replace(limits, file_seconds=left)
+                        return self._http.save(current, file, remaining_bytes, limits)
 
-                    size, digest = self._patiently(fetch)
+                    size, digest = self._patiently(fetch, until)
                 remaining_bytes -= size
                 if any(previous.sha256 == digest for previous in files):
                     raise LiveBarnError("ambiguous_media")
