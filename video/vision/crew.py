@@ -125,9 +125,13 @@ class _Shelf:
                 # Never a file. /dev/shm is small in a container, and what it has no
                 # room for would be written to a disk.
                 file = os.memfd_create("film")
-                weakref.finalize(self, os.close, file)
-                os.ftruncate(file, whole)
-                self.memory = Arena(whole, file)
+                try:
+                    os.ftruncate(file, whole)
+                    self.memory = Arena(whole, file)
+                except OSError:
+                    os.close(file)
+                    raise
+                weakref.finalize(self.memory, os.close, file)
             else:
                 self.memory = Arena(whole)
         except OSError:
@@ -410,11 +414,6 @@ class Crew:
     def _ask(self, after: tuple[Image, int] | None) -> None:
         if self._lost:
             return
-        try:
-            pool = self._pool or self._open()
-        except OSError:
-            self._lose()
-            return
         (image, now), before = self._last[-1], self._last[0] if len(self._last) > 1 else None
         beside = before and before[1], after and after[1]
 
@@ -422,9 +421,16 @@ class Crew:
             seen = self._detector.rink(image)
             return None if seen is None else pool.submit(_look, now, *beside, seen)
 
-        asked: Future[Any] = (
-            self._finder.submit(found) if self._finder else pool.submit(_look, now, *beside, None)
-        )
+        asked: Future[Any]
+        try:
+            pool = self._pool or self._open()
+            if self._finder:
+                asked = self._finder.submit(found)
+            else:
+                asked = pool.submit(_look, now, *beside, None)
+        except (OSError, RuntimeError):  # No process, or no thread to wait for it.
+            self._lose()
+            return
         self._asked.append((asked, [one and one[0] for one in (before, (image, now), after)]))
 
     def _answer(self) -> Look | None:
@@ -452,7 +458,11 @@ class Crew:
         """Eight sweaters at most, for whichever helper is free next."""
         if self._pool is None or self._reader is None:
             return
-        asked = self._pool.submit(_read, [crop.cut for crop in crops])
+        try:
+            asked = self._pool.submit(_read, [crop.cut for crop in crops])
+        except RuntimeError:  # No thread to wait for it.
+            self._lose()
+            return
         for i, crop in enumerate(crops):
             crop.said = partial(self._said, asked, i, len(crops))
 
@@ -486,11 +496,13 @@ class Crew:
 
 def _done(asked: Future[Any], seconds: float) -> bool:
     """After so long at most. With a finder apart, what it returns is the helper's look."""
+    if asked.cancelled():
+        return True  # `wait` would never say so.
     if not wait([asked], seconds).done:
         return False
-    if asked.cancelled() or asked.exception() or not isinstance(one := asked.result(), Future):
+    if asked.exception() or not isinstance(one := asked.result(), Future):
         return True
-    return bool(wait([one], seconds).done)
+    return _done(one, seconds)
 
 
 def _result(asked: Future[Any]) -> Any:

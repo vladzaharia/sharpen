@@ -150,13 +150,14 @@ class Numbers:
         True: that look waits for its answers. This only saves time: no answer depends
         on the others beside it, and each counts when it would have been read here.
         """
-        if self.helper is None or self.failed or self.stopped:
+        ask = self.helper  # It is gone once a helper is lost.
+        if ask is None or self.failed or self.stopped:
             return
         left = [waiting[0] for waiting in self._queue if waiting[0].said is None]
         for crops, due in looks:
             left += [crop for crop in crops if crop.said is None]
             while len(left) >= _BATCH or (due and left):
-                self.helper(left[:_BATCH])
+                ask(left[:_BATCH])
                 left = left[_BATCH:]
 
     def flush(self) -> None:

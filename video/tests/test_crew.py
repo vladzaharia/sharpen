@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Iterator
-from concurrent.futures import Future
+from concurrent.futures import Future, wait
 from contextlib import closing
 from functools import cache
 from multiprocessing import util
@@ -95,6 +95,10 @@ def begin_and_die_answering(*args: object) -> None:
 def begin_and_freeze_answering(*args: object) -> None:
     begin(*args)
     stops_at(signal.SIGSTOP).start()
+
+
+def begin_and_freeze(*_: object) -> None:
+    os.kill(os.getpid(), signal.SIGSTOP)
 
 
 def begin_and_fail(*_: object) -> None:
@@ -225,6 +229,44 @@ class CrewTests(unittest.TestCase):
             self.assertTrue(one._lost)
         up.assert_called_once_with()
 
+    def test_frozen_helpers_hold_the_sweaters_up_for_one_limit_only(self) -> None:
+        late: list[bool] = []
+
+        def waited(asked: list[Future[object]], seconds: float) -> object:
+            ended = wait(asked, seconds)
+            late.append(not ended.done)
+            return ended
+
+        eights = [[numbers.Crop(np.zeros((2, 2, 3), np.uint8)) for _ in range(8)] for _ in range(5)]
+        with (
+            patch.object(crew, "_begin", begin_and_freeze),
+            patch.multiple(crew, _LIMIT=0.1, _ASK=3, wait=waited),
+            crew.Crew(lambda _: iter(()), (2, 2), None, 2, self.detector, reader()) as one,
+        ):
+            one._shelf.room((4, 6, 3))
+            one._open()
+            for crops in eights:  # More than there are helpers, so some are never begun.
+                one._hand(crops)
+            self.assertFalse(any(crop.said() for crops in eights for crop in crops))
+        self.assertEqual(late.count(True), 1)
+
+    def test_without_a_thread_for_a_helper_the_search_goes_on_alone(self) -> None:
+        one = self.search(1)
+        submit = crew._Pool.submit
+        for refused in (crew._look, crew._read):
+
+            def asked(pool: object, work: object, *args: object, no: object = refused) -> object:
+                if work is no:
+                    raise RuntimeError("can't start new thread")
+                return submit(pool, work, *args)
+
+            with (
+                self.subTest(refused=refused.__name__),
+                patch.object(crew._Pool, "submit", asked),
+            ):
+                self.assertEqual(self.search(2), one)
+                self.assertFalse(self.told[-1])
+
     def test_without_room_or_processes_the_search_goes_on_alone(self) -> None:
         one = self.search(1)
         spawn = util.spawnv_passfds
@@ -336,6 +378,13 @@ class ShelfTests(unittest.TestCase):
         self.assertIsNone(shelf.room((4, 6, 3)))
         del part
         self.assertIsNotNone(shelf.room((4, 6, 3)))
+
+    def test_its_memory_is_given_back_when_it_closes(self) -> None:
+        shelf = crew._Shelf(2)
+        shelf.room((4, 6, 3))
+        file = shelf.memory.fd
+        shelf.close()
+        self.assertRaises(OSError, os.fstat, file)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux only")
     def test_the_pictures_are_never_in_a_file(self) -> None:
