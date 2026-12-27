@@ -93,8 +93,8 @@ const screens = [
       const list = sheet.getByRole("textbox", { name: /date(,| \|) time/i });
       await list.fill(
         [
-          "2026-12-22 | 18:00 | Winter skills | 8",
-          "2026-12-28 | 19:30 | Before practice | 6",
+          "2026-12-22, 18:00, Winter skills, 8",
+          "2026-12-28, 19:30, Before practice, 6",
         ].join("\n"),
       );
       await list.blur();
