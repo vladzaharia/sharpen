@@ -65,6 +65,7 @@ export function Switch({
   three,
   loading,
   line,
+  again,
   pick,
 }: {
   shown: Picture;
@@ -74,6 +75,8 @@ export function Switch({
   three: boolean;
   loading: boolean;
   line?: string;
+  /** Nothing opened: the way to ask again, shut while asking is refused. */
+  again?: { waiting: boolean; press(): void };
   pick(next: Picture): void;
 }) {
   const all: Picture[] = three ? ["film", "above", "space"] : ["film", "above"];
@@ -96,6 +99,11 @@ export function Switch({
         ))}
       </div>
       <p aria-live="polite">{line}</p>
+      {again && (
+        <button type="button" disabled={again.waiting} onClick={again.press}>
+          Try again
+        </button>
+      )}
     </div>
   );
 }
@@ -126,8 +134,17 @@ export function usePictures({
   film?(): Camera | null | undefined;
 }) {
   const [start, from] = useState<Camera>();
-  const { record, head, look, figures, known, failed, refused, retry } =
-    useRecord(id, now, playing);
+  const {
+    record,
+    head,
+    look,
+    figures,
+    known,
+    failed,
+    refused,
+    waiting,
+    retry,
+  } = useRecord(id, now, playing);
   const [wanted, want] = useState<Picture>("film");
   const [had, keep] = useState<string>();
   const [chosen, choose] = useState<number>();
@@ -273,20 +290,25 @@ export function usePictures({
       />
     );
 
+  // Refused before anything opened: the row says why all the same.
+  const shut = !offered && !!id && !!refused;
+
   return {
     offered,
     covered: shown !== "film",
     over,
     field,
-    switch: offered ? (
-      <Switch
-        shown={rising ? "above" : shown}
-        gap={gap}
-        three={three}
-        loading={loading}
-        line={line}
-        pick={pick}
-      />
-    ) : null,
+    switch:
+      offered || shut ? (
+        <Switch
+          shown={rising ? "above" : shown}
+          gap={gap || shut}
+          three={three}
+          loading={loading}
+          line={shut ? refused : line}
+          again={shut ? { waiting, press: retry } : undefined}
+          pick={pick}
+        />
+      ) : null,
   };
 }

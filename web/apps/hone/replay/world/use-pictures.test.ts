@@ -51,16 +51,22 @@ const found = vi.hoisted(() => ({
   known: true,
   failed: false,
   until: undefined as number | undefined,
+  /** The words of a refusal that left no record. */
+  refused: undefined as string | undefined,
   retry: vi.fn(),
 }));
 vi.mock("./load", () => ({
   useRecord: () => ({
-    record: { present: () => ({ ids: found.here ? [1] : [] }) },
+    record: found.refused
+      ? undefined
+      : { present: () => ({ ids: found.here ? [1] : [] }) },
     head: {},
     look: () => ({ side: "a", number: 18 }),
     figures: "all",
     known: found.known,
     failed: found.failed,
+    refused: found.refused,
+    waiting: !!found.refused,
     retry: found.retry,
   }),
 }));
@@ -109,6 +115,7 @@ beforeEach(() => {
     known: true,
     failed: false,
     until: undefined,
+    refused: undefined,
   });
   vi.clearAllMocks();
 });
@@ -127,6 +134,18 @@ describe("the picture a film shows", () => {
     });
     found.until = undefined;
     expect(row().line).toBe("No positions for this part");
+  });
+
+  it("says why and shuts Try again when refused as the game opens", () => {
+    found.refused = "Try again in 30 min.";
+    found.known = false;
+    found.failed = true;
+    expect(row()).toMatchObject({
+      shown: "film",
+      gap: true,
+      line: "Try again in 30 min.",
+      again: { waiting: true, press: found.retry },
+    });
   });
 
   it("closes what is open on the film when a way is pressed", () => {

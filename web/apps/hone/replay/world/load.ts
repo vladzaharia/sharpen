@@ -260,6 +260,10 @@ export function looks(
  * many, and each would count against what one person may read in an hour. */
 const stands = 250;
 
+/** A refusal for asking too often is kept, for what it says and how long. */
+const why = (error: unknown) =>
+  error instanceof ApiError && error.status === 429 ? error : true;
+
 const nobody: Whose = [];
 const nothing = (): Look => ({
   side: null,
@@ -280,9 +284,16 @@ export function useRecord(id: string, now: number, playing = false) {
     minutes: number[];
     numbers: NumberRow[];
   }>();
-  // The latest ask brought nothing for the moment at hand; words say why, if
-  // they can.
-  const [failed, fail] = useState<boolean | string>(false);
+  // The latest ask brought nothing for the moment at hand, or was refused.
+  const [failed, fail] = useState<boolean | ApiError>(false);
+  const refused = typeof failed === "object" ? failed : undefined;
+  /** The refusal whose wait is over. */
+  const [woken, wake] = useState<ApiError>();
+  useEffect(() => {
+    if (!refused) return;
+    const timer = setTimeout(wake, refused.retryAfter ?? 60_000, refused);
+    return () => clearTimeout(timer);
+  }, [refused]);
   const [games, askGame] = useState(0);
   const [parts, askPart] = useState(0);
   const minute = Math.floor(Math.max(0, now || 0) / (MINUTE / RATE));
@@ -316,7 +327,7 @@ export function useRecord(id: string, now: number, playing = false) {
     loadGame(read, id, stop.signal).then(
       (found) => stop.signal.aborted || setGame({ id, game: found }),
       // No record, whatever the reason.
-      () => stop.signal.aborted || fail(true),
+      (error) => stop.signal.aborted || fail(why(error)),
     );
     return () => stop.abort();
   }, [read, id, games]);
@@ -349,11 +360,7 @@ export function useRecord(id: string, now: number, playing = false) {
         .catch((error) => {
           if (stop.signal.aborted) return;
           setLoaded(undefined);
-          fail(
-            error instanceof ApiError && error.status === 429
-              ? tryIn(error.retryAfter)
-              : true,
-          );
+          fail(why(error));
           again();
         });
     };
@@ -399,7 +406,9 @@ export function useRecord(id: string, now: number, playing = false) {
       ),
     failed: !!failed,
     /** Why the last ask brought nothing, where there are words for it. */
-    refused: typeof failed === "string" ? failed : undefined,
+    refused: refused && tryIn(refused.retryAfter),
+    /** Asking again would only be refused. */
+    waiting: !!refused && woken !== refused,
     retry,
   };
 }

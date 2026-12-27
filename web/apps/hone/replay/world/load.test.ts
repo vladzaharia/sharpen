@@ -491,14 +491,28 @@ describe("a minute that fails", () => {
     };
     const render = () => {
       hooks.next = 0;
+      // biome-ignore lint/correctness/useHookAtTopLevel: one call a render
       return useRecord("r", 0);
     };
-    await vi.waitFor(() =>
-      expect(render()).toMatchObject({
-        failed: true,
-        refused: "Try again in 30 min.",
-      }),
-    );
+    vi.useFakeTimers();
+    try {
+      await vi.waitFor(() =>
+        expect(render()).toMatchObject({
+          failed: true,
+          refused: "Try again in 30 min.",
+        }),
+      );
+      expect(render().waiting).toBe(true);
+      // The page asks again by itself, and each answer says the wait anew.
+      for (const wait of [2_000, 8_000, 30_000]) {
+        await vi.advanceTimersByTimeAsync(wait);
+        render();
+      }
+      await vi.advanceTimersByTimeAsync(1_800_000);
+      expect(render().waiting).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("knows only the minutes it holds", async () => {
