@@ -2,6 +2,7 @@ import type { Env } from "../../env";
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
 import { lineupSettings } from "../smartmatch/method";
+import { scoutLimit } from "./auto-scout";
 import { getBudget } from "./budget";
 import type { VideoUsage } from "./video-api";
 import type { CoachingActor } from "./view";
@@ -62,12 +63,22 @@ export function videoUsage(
       month,
     )
     .one();
+  const scouting = sql
+    .exec<{ games: number; minutes: number }>(
+      "SELECT count(*) games,coalesce(sum(minutes),0) minutes FROM hone_scout_reads WHERE team_id=? AND month=?",
+      teamId,
+      month,
+    )
+    .one();
   return {
     teamId,
     month,
     enabled: upload,
     upload,
     livebarn,
+    ...((livebarn || scouting.games > 0) && {
+      scouting: { ...scouting, limit: scoutLimit.minutes },
+    }),
     used: {
       footageMinutes:
         spent.footageMinutes + held.footageMinutes - record.footageMinutes,

@@ -2,15 +2,19 @@ import { runInDurableObject } from "cloudflare:test";
 import { env as bindings } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
+import { platformCredits } from "../src/credits/report";
 import type { Env } from "../src/env";
 import {
   nextOpponent,
+  scoutLimit,
   scoutLimitAll,
   scoutMonth,
+  scoutReadingMicros,
 } from "../src/team/coaching/auto-scout";
 import { headKey, recordKey } from "../src/team/coaching/record/form";
 import list from "../src/team/coaching/record/stats.json";
 import { archivePrefix } from "../src/team/coaching/replays";
+import { videoUsage } from "../src/team/coaching/resources";
 import { scoutResponse } from "../src/team/coaching/scout";
 import { scoutReports } from "../src/team/coaching/scout-report";
 import {
@@ -21,6 +25,7 @@ import {
 } from "../src/team/coaching/scout-run";
 import { scoutFiles } from "../src/team/coaching/scout-take";
 import { tellScout } from "../src/team/coaching/scout-tell";
+import type { CoachingActor } from "../src/team/coaching/view";
 import { leagueSources } from "../src/team/league/source";
 import { teamModule } from "../src/team/module";
 import madeUp from "./fixtures/record/made-up.json";
@@ -306,6 +311,22 @@ describe("scouting by itself", () => {
       ctx.sql.exec("UPDATE team_game_settings SET game_minutes=240");
       await ctx.order();
       expect(ctx.jobs()).toMatchObject([{ state: "reserved" }]);
+    }));
+
+  it("shows the month to the manager in minutes and to the operator in dollars", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      const actor = { teamId: "t", review: false, now };
+      const usage = videoUsage(ctx.sql, actor as CoachingActor, ctx.env);
+      expect(usage.scouting).toEqual({ games: 1, minutes: 90, limit: 600 });
+      expect(usage.used.footageMinutes).toBe(0);
+      expect(JSON.stringify(usage)).not.toMatch(/micros/i);
+      const costs = platformCredits(ctx.sql, now, { teamId: "t" }).report
+        ?.costs;
+      expect(costs).toMatchObject({
+        scouting: scoutReadingMicros,
+        scoutingLimit: scoutLimit.micros,
+      });
     }));
 
   it("waits for the night", () =>

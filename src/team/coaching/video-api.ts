@@ -185,6 +185,8 @@ export type VideoUsage = {
   livebarn: boolean;
   upload: boolean;
   used: VideoMeters;
+  /** The month's readings of opponents by itself, against their limit. */
+  scouting?: { games: number; minutes: number; limit: number };
 };
 export type VideoCheck = VideoMeters & {
   id: string;
