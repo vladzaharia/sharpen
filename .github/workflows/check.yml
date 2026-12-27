@@ -111,12 +111,18 @@ jobs:
           key: ${{ fromJSON(needs.changes.outputs.run).build }}
 
   video:
+    name: video (${{ matrix.shard }})
     needs: [changes, build]
     if: fromJSON(needs.changes.outputs.run).video
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The test files are dealt to the shards by scripts/ci/film-files.mjs.
+        shard: [1/3, 2/3, 3/3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -126,7 +132,22 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.film-artifact-id }}
           path: ${{ runner.temp }}/sharpen-film
       - name: Exercise the exact processor with no external network or provider credentials
+        env:
+          SHARD: ${{ matrix.shard }}
         run: bash scripts/ci/film-image.sh test
+
+  videos:
+    needs: [changes, video]
+    if: fromJSON(needs.changes.outputs.run).video
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Every shard passed before this job.
       - uses: ./.github/actions/passed
         with:
           key: ${{ fromJSON(needs.changes.outputs.run).video }}
@@ -300,7 +321,7 @@ jobs:
 
   # The required check: every job that had to run passed, and only the others were skipped.
   check:
-    needs: [changes, static, build, video, lab, test, tests, browser]
+    needs: [changes, static, build, video, videos, lab, test, tests, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -318,6 +339,7 @@ jobs:
               and was("static"; $run | has("static"))
               and was("build"; $run | has("build"))
               and was("video"; $run | has("video"))
+              and was("videos"; $run | has("video"))
               and was("lab"; $run | has("lab"))
               and was("test"; $run | has("tests"))
               and was("tests"; $run | has("tests"))

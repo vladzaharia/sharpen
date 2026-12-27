@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ciGroups, suites, suitesOf } from "./browser-groups.mjs";
 import { deal } from "./deal.mjs";
+import { share as filmShare } from "./film-files.mjs";
 import { counts, inputs, keyOf, needed } from "./needed.mjs";
 import { share } from "./test-sequence.ts";
 
@@ -113,6 +114,16 @@ test("the film store starts its own job and no build of the app", () => {
   assert.deepEqual(after("lab/src/lab.ts"), ["static", "lab"]);
   assert.deepEqual(after("video/lab/films/folder.py"), ["static", "lab"]);
   assert.ok(after("package-lock.json").includes("lab"));
+});
+
+test("the dealing of the film tests starts them again", () => {
+  for (const file of [
+    "scripts/ci/film-files.mjs",
+    "scripts/ci/film-seconds.json",
+    "scripts/ci/deal.mjs",
+    "scripts/ci/seconds.json",
+  ])
+    assert.ok(after(file).includes("video"), file);
 });
 
 test("a removed or renamed file counts as a change", () => {
@@ -239,4 +250,23 @@ test("every test file is in one share, and the slow ones lie apart", () => {
     own.reduce((sum, file) => sum + (seconds[file] ?? 1.5) + 5, 0),
   );
   assert.ok(Math.max(...loads) - Math.min(...loads) < 20, loads.join(", "));
+});
+
+test("every film test file is in one share, a new one too", () => {
+  const printed = [1, 2, 3].map((hand) =>
+    execFileSync(
+      process.execPath,
+      ["scripts/ci/film-files.mjs", `--shard=${hand}/3`],
+      { encoding: "utf8" },
+    )
+      .trim()
+      .split("\n"),
+  );
+  const files = readdirSync("video/tests").filter((name) =>
+    /^test_.*\.py$/.test(name),
+  );
+  assert.deepEqual(printed.flat().sort(), files.sort());
+  const more = [...files, "test_new.py"];
+  const shares = [1, 2, 3].flatMap((hand) => filmShare(more, [hand, 3]));
+  assert.deepEqual(shares.sort(), more.sort());
 });
