@@ -50,7 +50,7 @@ const FAILED: Record<
   walls: "Safety check failed",
   film: "Film could not be deleted",
   away: "No word for 12 hours",
-  lease: "A game ended early. Without a restart, make a new key",
+  lease: "A game ended early. If the machine didn’t restart, make a new key",
 };
 /** How a game ended, where it did not simply finish. */
 const ENDED: Record<string, string> = {
