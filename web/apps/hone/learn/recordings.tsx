@@ -237,32 +237,28 @@ export function Recordings({
   history,
   reviews,
   review,
-  fallback,
 }: {
   props: FilmProps;
   session?: Scrimmage;
   history?: Scrimmage[];
   reviews?: Recap[];
   review?: ReactNode;
-  fallback?: ReactNode;
 }) {
-  const { data, page } = props;
+  const { data } = props;
   if (!data.hone || !data.plus) return null;
-  const coaching = page === "coaching";
   const sessions = session
     ? [session]
     : [...(data.scrimmages?.sessions ?? [])].sort(
         (a, b) => b.startsAt - a.startsAt,
       );
-  const initial =
-    session || coaching ? suggested(props, sessions, !!session) : undefined;
+  const initial = suggested(props, sessions, !!session);
   const listing = history?.length
     ? history
     : initial?.session
       ? [initial.session]
       : sessions;
   const personal = positionMoments(
-    coaching && reviews ? spacingReview(props, reviews) : undefined,
+    reviews ? spacingReview(props, reviews) : undefined,
   );
   const source = initial?.session ?? (!initial?.game && sessions[0]);
   const linked = reviews?.find(
@@ -270,7 +266,7 @@ export function Recordings({
   );
   const moments = personal.length
     ? personal
-    : coaching && source
+    : source
       ? teamMoments(source, linked?.number)
       : [];
   const current = props.filters.spacing;
@@ -337,7 +333,7 @@ export function Recordings({
           </div>
           {dates}
         </div>
-      ) : coaching && selected ? (
+      ) : selected ? (
         <div className="hp-columns hl-recordings hl-coaching">
           <Example
             item={selected.item}
@@ -353,21 +349,9 @@ export function Recordings({
       ) : (
         <div className="hp-columns hl-recordings">
           <div className="hp-stack">{dates}</div>
-          {selected ? (
-            <Example
-              item={selected.item}
-              staff={props.staff}
-              jump={props.jump}
-              busy={props.busy}
-              practice={(id) => props.go("focus", id)}
-              date={date}
-            />
-          ) : !session ? (
-            <Replays {...props} games={replays} />
-          ) : null}
+          {!session && <Replays {...props} games={replays} />}
         </div>
       )}
-      {coaching && !selected && !moment && fallback}
     </>
   );
 }

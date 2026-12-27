@@ -5,6 +5,7 @@ import {
   CirclePlay,
   Clapperboard,
   Film,
+  Gauge,
   GitCompare,
   ListChecks,
   Megaphone,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 import { Button, ListRow, RowList } from "../../../../packages/ui/src";
 import { teamPattern } from "../../../../src/team/coaching/position-review";
-import { count, staffReads } from "../../../../src/team/coaching/reads";
+import { count, roleOf, staffReads } from "../../../../src/team/coaching/reads";
 import { reviewRange } from "../../../../src/team/coaching/review-summary";
 import {
   scoring,
@@ -34,6 +35,7 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import { filmClock } from "../../../../src/team/film-facts";
+import { relatedSkill } from "../../../../src/training/skills";
 import { GameFigures } from "../../../brand/game-figures";
 import { plural } from "../../../team/format";
 import { clubDates, clubDay } from "../club-zone";
@@ -76,8 +78,8 @@ export function Team({
   game?: string;
   selected?: Metric | null;
 }) {
-  const { data, staff, open, select, visit, busy } = surface;
-  const all = data.evidence?.team ?? [];
+  const { data, staff, open, select, visit, busy, reports } = surface;
+  const all = reports?.goalies ? reports.readings : (data.evidence?.team ?? []);
   const lost = !!selected && !all.some((f) => f.key === selected);
   const here = forGame(all, game);
   const absent =
@@ -120,6 +122,8 @@ export function Team({
     (data.reviews?.some((r) => !game || r.gameId === game) ||
       data.evidence?.players.some((p) => forGame(p.findings, game).length > 0));
   const focus = findings.find((f) => f.key === selected) ?? findings[0];
+  const skill =
+    focus && relatedSkill(topics[focus.key].drill, roleOf(focus) === "goalie");
   const lesson = !here.length && !lost && !absent ? session : undefined;
   const group = staff ? staffReads(data.evidence, game)[0] : undefined;
   const shared =
@@ -225,6 +229,12 @@ export function Team({
         </RowList>
       ),
     },
+    skill &&
+      visit && {
+        name: skill.title,
+        sign: Gauge,
+        go: () => visit({ page: "path", detail: skill.id }),
+      },
     group &&
       !shared && {
         name: "Group drill",
@@ -295,6 +305,8 @@ export function Team({
   return (
     <ReviewFrame
       head={TEAM}
+      positions={reports?.positions}
+      picker={reports?.picker}
       dates={dates}
       overall={dates.length > 0}
       game={game && !day ? null : (game ?? "")}

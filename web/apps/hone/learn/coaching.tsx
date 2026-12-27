@@ -54,7 +54,7 @@ import { opportunityFor } from "../learning";
 import { canSave, draftOf, samePlan, toggleDrill } from "../practice/session";
 import { broken } from "../replay/answer";
 import { useWide } from "../replay/use-wide";
-import { Rink } from "../review/band";
+import { type Head, Rink } from "../review/band";
 import { coachingSetup } from "../training-choice";
 import { COACHING, DrillPlay, Frame } from "./frame";
 import {
@@ -544,20 +544,16 @@ export function Bare({
   root,
   choices,
   below,
+  head = COACHING,
 }: Page & {
+  head?: Head;
   props: Pick<Props, "busy" | "onBack">;
   says: string;
   action?: ReactNode;
   below?: ReactNode;
 }) {
   return (
-    <Frame
-      root={root}
-      head={COACHING}
-      busy={busy}
-      onBack={onBack}
-      below={below}
-    >
+    <Frame root={root} head={head} busy={busy} onBack={onBack} below={below}>
       {choices}
       <Rink />
       <Poster lines={broken(says)} cap={0.11} />
@@ -669,7 +665,12 @@ export function NoFilm({
   stale,
   goalies,
   ...page
-}: Page & { props: Props; stale: boolean; goalies: boolean }) {
+}: Page & {
+  head?: Head;
+  props: Props;
+  stale: boolean;
+  goalies: boolean;
+}) {
   const { staff, go, change, busy } = props;
   if (!stale && !staff)
     return <FirstDrill {...page} props={props} goalie={goalies} />;
@@ -689,7 +690,7 @@ export function NoFilm({
           <Button
             variant="primary"
             size="big"
-            wide
+            className="hone-frame__act"
             disabled={busy}
             onClick={() => change({})}
           >
@@ -699,7 +700,7 @@ export function NoFilm({
           <Button
             variant="primary"
             size="big"
-            wide
+            className="hone-frame__act"
             disabled={busy}
             onClick={() => go(goalies ? "goalies" : "video")}
           >

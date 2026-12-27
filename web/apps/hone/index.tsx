@@ -395,7 +395,9 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }
           : page === "team"
             ? { key: isMetric(detail) ? detail : undefined }
-            : undefined
+            : start === "team" && isMetric(filters?.topic)
+              ? { key: filters.topic }
+              : undefined
       }
       busy={busy}
       offline={!signal.on}

@@ -481,7 +481,9 @@ export function checkCoaching(capture) {
     if (!staff) {
       await button("Team reviews").click();
       await heading("Reviews");
-      await select("Footage").waitFor();
+      await period
+        .getByRole("button", { name: "Overall", exact: true })
+        .waitFor();
       await back(title);
       await overall();
     }
