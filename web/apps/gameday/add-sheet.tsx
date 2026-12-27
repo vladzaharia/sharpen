@@ -239,7 +239,7 @@ export function AddSheet({
                 )}
                 {!entry.opponentTeam && (
                   <TextField
-                    label={others.length ? "Team name" : "Opponent"}
+                    label={others.length ? "Opponent name" : "Opponent"}
                     required
                     maxLength={OPPONENT_MAX}
                     autoComplete="off"

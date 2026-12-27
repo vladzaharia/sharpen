@@ -19,6 +19,7 @@ import {
 } from "./budget";
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
+import { filmHints } from "./film-hints";
 import { filmLimits } from "./film-limits";
 import { askedLast, type Span } from "./film-standing";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
@@ -429,7 +430,13 @@ function dispatchNumbers(sql: Sql, j: Job): NumberHint[] {
     j.owner,
     links.map((n) => n.person_id),
   );
-  return links.flatMap(
+  // The lineup's numbers only help the reading. They name nobody.
+  const hints = privateSession(j.kind)
+    ? []
+    : filmHints(sql, j.id).filter(
+        (h) => !links.some((l) => printNumber(l.number) === h.number),
+      );
+  const named = links.flatMap(
     ({ number: key, goalie: role, person_id }): NumberHint[] => {
       if (!visible.has(person_id)) return [];
       const number = printNumber(key),
@@ -440,6 +447,7 @@ function dispatchNumbers(sql: Sql, j: Job): NumberHint[] {
       return color === 0 ? [{ number, goalie }] : [];
     },
   );
+  return [...named, ...hints];
 }
 
 function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {

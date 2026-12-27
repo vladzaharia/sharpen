@@ -23,6 +23,31 @@
   .gd-order {
     gap: 12px;
   }
+  /* What a row says of a person has the whole width under the buttons, on one line. */
+  @container list-rows (14rem < width < 30rem) {
+    .gd-waitlist .list-row__text {
+      display: contents;
+    }
+    .gd-waitlist .list-row__lead {
+      grid-row: 1 / span 2;
+    }
+    .gd-waitlist .list-row__name {
+      align-self: end;
+    }
+    .gd-waitlist .list-row__meta {
+      grid-area: 2 / 2 / auto / -1;
+    }
+  }
+  /* The narrowest phones have no room for a name beside the buttons. */
+  @container list-rows (14rem < width < 20rem) {
+    .gd-waitlist .list-row__name {
+      grid-column: 2 / -1;
+    }
+    .gd-waitlist .list-row__end.list-row__end {
+      grid-area: 3 / 2 / auto / -1;
+      margin-block-start: 4px;
+    }
+  }
   .gd-order b {
     min-inline-size: 1ch;
     font: 800 1.25rem / 1 var(--heading);

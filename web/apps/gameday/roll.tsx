@@ -35,6 +35,7 @@ import {
   ShutBlock,
   Ways,
 } from "./bench";
+import { useWide } from "./board/use-wide";
 import { markLetter } from "./day/words";
 import type { ScreenProps } from "./frame";
 import { GameChanges } from "./game-changes";
@@ -479,6 +480,7 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
   const update = usePageChange();
   const [text, setText] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const wide = useWide();
   const query = text.trim().toLowerCase();
   const filter = FILTERS.find(([id]) => id === search.attendance)?.[0] ?? "all";
   const count = (value: Filter) =>
@@ -598,9 +600,14 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
                   : "Nobody"}
         </p>
       )}
-      {!confirmed && missing.length > 0 && (
+      {!confirmed && missing.length > 0 && (started || !wide) && (
         <div className="rally-day__menu">
-          <Button onClick={roll.showAll}>{allHereWords(missing.length)}</Button>
+          {/* At a desk the page beside the list has it. */}
+          {!wide && (
+            <Button onClick={roll.showAll}>
+              {allHereWords(missing.length)}
+            </Button>
+          )}
           {started && (
             <Button onClick={() => setConfirm(true)}>
               Mark {plural(missing.length, "no-show")}

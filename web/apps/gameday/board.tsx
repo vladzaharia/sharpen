@@ -533,6 +533,7 @@ export function Lineup(props: ScreenProps) {
           </div>
         )}
         <div className="rally-board__bar">
+          <i className="rally-board__edge" aria-hidden />
           {(enabled || (beforeStart && !lineupOpen)) && (
             <p
               className="rally-board__posted"

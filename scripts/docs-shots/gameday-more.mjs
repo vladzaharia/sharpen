@@ -98,7 +98,9 @@ export async function run(kinds) {
       await page.getByText("No goalie").waitFor();
       if (kind === "phone") await shot("goalie-out");
       await page.getByText("Find goalie", { exact: true }).click();
-      await page.getByText("Start asking").waitFor();
+      await page
+        .getByText(/^Ask (all \d+|\d+ (team subs?|from .+))$/)
+        .waitFor();
       await shot("find-sub");
     },
   );

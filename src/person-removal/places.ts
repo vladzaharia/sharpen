@@ -552,8 +552,15 @@ export const PLACES: Record<string, Place> = {
   hone_numbers: {
     kind: "film",
     theirs: "person_id",
-    plain: "job number goalie disputed color",
+    plain: "job number goalie disputed color sheet",
   },
+  // A linked number sent with an order, with nobody's id.
+  hone_film_hints: {
+    kind: "film",
+    stays: { number: "A sweater number; `forgetFilm` drops theirs" },
+    plain: "job goalie",
+  },
+  hone_sheet_news: { kind: "film", plain: "game_id" },
   hone_film_sides: {
     kind: "film",
     theirs: "person_id",
@@ -640,7 +647,7 @@ export const PLACES: Record<string, Place> = {
   },
   hone_path_films: {
     kind: "film",
-    plain: "team_id film job recording parts seen",
+    plain: "team_id film job recording parts seen checked",
   },
   hone_paths: {
     kind: "film",
@@ -687,6 +694,8 @@ export const PLACES: Record<string, Place> = {
     kind: "film",
     stays: {
       jersey: "A sweater number; `forgetFilm` clears theirs",
+      unnamed: "A sweater number; `forgetFilm` clears theirs",
+      unnamed_unit: "Sweater numbers; `forgetFilm` clears theirs",
     },
     plain:
       "clip side metric observed confidence unit at before_at after_at jersey_first jersey_last jersey_points kind playoff role",

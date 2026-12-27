@@ -14,6 +14,7 @@ import { flushSync } from "react-dom";
 import {
   Action,
   Actions,
+  AddButton,
   Crest,
   Facts,
   Failure,
@@ -66,7 +67,8 @@ import {
   useDuties,
   useGiving,
 } from "../duties";
-import type { ViewProps } from "../gameday";
+import { AddGameSheet } from "../game-actions";
+import { useOnline, type ViewProps } from "../gameday";
 import type { DayGame } from "../jobs";
 import roll from "../roll.css?url";
 import styles from "./duties.css?url";
@@ -130,7 +132,7 @@ export default function Duties({ team, guild }: ViewProps) {
     games.find(({ id }) => id === picked) ??
     games.find(({ startsAt }) => startsAt > now) ??
     games[0];
-  if (!game) return <Nothing line="No games" team={team} guild={guild} />;
+  if (!game) return <Nothing team={team} guild={guild} />;
   return (
     <Band
       key={game.id}
@@ -258,20 +260,50 @@ function TeamSide({ team, guild }: { team: string; guild: string }) {
   );
 }
 
-/** A page without a duty to give: the way back to the game, and beside it the team. */
+/** A page without a duty to give: a game to add, or the way back to the one there is. */
 function Nothing({
-  line,
+  given,
   team,
   guild,
-}: { line: string } & Pick<ViewProps, "team" | "guild">) {
+}: {
+  /** There is a game, and nothing to do for it. */
+  given?: boolean;
+} & Pick<ViewProps, "team" | "guild">) {
+  const online = useOnline();
+  const [adding, setAdding] = useState(false);
   return (
     <div className="rally-duties">
       <Place id="duties" title={DUTIES_HEADING} paint={fieldPaint(team)} bare>
-        <TeamField page team={team} line={line}>
-          <GameDay team={team.id} guild={guild} />
+        <TeamField
+          page
+          team={team}
+          line={given ? "No duties" : "No duties yet"}
+          art="crate"
+        >
+          {given ? (
+            <GameDay team={team.id} guild={guild} />
+          ) : (
+            <AddButton
+              variant="primary"
+              size="big"
+              wide
+              disabled={!online}
+              onClick={() => setAdding(true)}
+            >
+              Add game
+            </AddButton>
+          )}
         </TeamField>
         <TeamSide team={team.id} guild={guild} />
       </Place>
+      {adding && (
+        <AddGameSheet
+          guild={guild}
+          teamId={team.id}
+          stay
+          onClose={() => setAdding(false)}
+        />
+      )}
     </div>
   );
 }
@@ -348,8 +380,7 @@ function Band({
       </Page>
     );
   }
-  if (!duties.length)
-    return <Nothing line="No duties" team={side} guild={guild} />;
+  if (!duties.length) return <Nothing given team={side} guild={guild} />;
 
   const open = duties.filter((row) => !row.holder && !row.skipped);
   const waiting = duties.some((row) => row.pending);

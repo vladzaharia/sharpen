@@ -5,6 +5,7 @@ import { Sweater } from "../../../packages/ui/src";
 import { Poster } from "../../../packages/ui/src/poster";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
+import { WordsWait } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { Failed } from "../../shell/failed";
 import { useFrame } from "../../shell/frame";
@@ -78,6 +79,49 @@ export const TeamFailed = ({ read }: Pick<Mates, "read">) => (
     retry={() => void read.refetch()}
   />
 );
+
+/** The rail while the team is read: its hooks and sweaters, without names. */
+export function TeamWaits({ team }: { team?: MyTeam }) {
+  const wide = !!useFrame().pane;
+  const many = wide ? 7 : 4;
+  return (
+    <div
+      className="stride-season__rail"
+      aria-busy="true"
+      style={{ "--per": many, "--racks": 3 } as CSSProperties}
+    >
+      <span className="sr-only" role="status">
+        Loading
+      </span>
+      <WordsWait lines={["00 players"]} cap={wide ? 0.12 : 0.19} />
+      {[0, 1, 2].map((row) => (
+        <ul
+          key={row}
+          className="stride-season__rail-rack"
+          data-plain=""
+          data-waits=""
+          aria-hidden="true"
+          style={{ "--n": many } as CSSProperties}
+        >
+          {Array.from({ length: many }, (_, column) => (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+              key={column}
+              style={
+                { "--i": column, "--at": row * many + column } as CSSProperties
+              }
+            >
+              <div>
+                <Sweater number="" name="" colors={team?.jerseyColors?.home} />
+                <b>{"\u00a0"}</b>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ))}
+    </div>
+  );
+}
 
 /** How many played, and their sweaters on the rail. */
 export function TeamRail({

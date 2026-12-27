@@ -183,7 +183,7 @@ export async function run(h, size) {
       .waitFor();
     await h.closeList(t);
     await h.sweater(t, "Jo Park").click();
-    await t.page.getByRole("button", { name: "Discard 2 marks" }).click();
+    await t.page.getByRole("button", { name: "Discard 2 changes" }).click();
     const jo = await t.written(
       () =>
         t.page.getByRole("button", { name: "Discard the held change" }).click(),

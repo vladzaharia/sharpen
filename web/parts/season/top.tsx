@@ -4,6 +4,21 @@ import { Menu, MenuItem } from "../../../packages/ui/src";
 type Season = { id: string; name: string };
 const ALL: Season = { id: "", name: "All seasons" };
 
+/** The seasons of results that start with the one being played. Teams in different leagues
+ * have no common name for it. */
+export const playedSeasons = (
+  seasons: Season[],
+  apart: boolean,
+  all: string,
+): Season[] =>
+  seasons.length
+    ? [
+        ...(apart ? [{ id: "", name: "This season" }] : []),
+        ...seasons,
+        { ...ALL, id: all },
+      ]
+    : [];
+
 /** The pages of a season that both apps have. */
 export const SEASON_VIEWS: {
   value: "results" | "leaders" | "team";

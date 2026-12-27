@@ -29,9 +29,7 @@ import {
   ASK_NOBODY,
   ASK_ORDER,
   ASK_REQUESTS_OFF,
-  ASK_START,
   ASK_STOP,
-  askAvailable,
   askBy,
   askedOf,
   dutyTold,
@@ -71,6 +69,24 @@ const SOURCE = {
   server: SUB_SERVER_LIST,
 } as const;
 
+/** Who gets a message when the list is asked, in the button's own words. */
+function askThem(people: readonly Candidate[]) {
+  const count = people.length;
+  if (!count) return "Ask";
+  if (people.every((who) => who.source === "team"))
+    return `Ask ${count} team ${count === 1 ? "sub" : "subs"}`;
+  if (people.every((who) => who.source === "server"))
+    return `Ask ${count} from the server list`;
+  if (people.every((who) => who.source === "waitlist"))
+    return `Ask ${count} from the waitlist`;
+  return `Ask all ${count}`;
+}
+/** Who gets a message when only the free ones are asked. */
+const askFree = (people: readonly Candidate[]) =>
+  people.length === 1
+    ? `Ask ${firstName(people[0]!.name)}`
+    : `Ask ${people.length} free subs`;
+
 type Props = {
   title: string;
   onClose: () => void;
@@ -98,6 +114,8 @@ type Props = {
   numeral: Map<string, string>;
   asking: AskLine | null;
   accepted?: AskLine;
+  /** The lineup with that person is out. */
+  placed: boolean;
   ended: AskLine | null;
   starting: boolean;
   stopping: boolean;
@@ -143,7 +161,11 @@ export function AskTask(props: Props) {
       {winner ? (
         <TeamField
           team={dress}
-          line={subIn(firstName(winner.name), props.kind)}
+          line={
+            props.placed
+              ? subIn(firstName(winner.name), props.kind)
+              : `${firstName(winner.name)} said yes`
+          }
           who={{
             name: winner.name,
             number: winner.numeral || props.numeral.get(winner.personId),
@@ -183,7 +205,7 @@ export function AskTask(props: Props) {
             // The server asks those who are free together, never in turn.
             (mode === "all" || available.length === 1) && (
               <Button wide disabled={frozen} onClick={() => props.start(true)}>
-                {askAvailable(available.length)}
+                {askFree(available)}
               </Button>
             )}
           {!closed && askable.length > 0 && (
@@ -318,7 +340,7 @@ function Pool({
       ordered &&
       !closed &&
       from < stops &&
-      `until ${clock(Math.min(from + step, stops), zone).replace(/\s?[AP]M$/, "")}`
+      `until ${clock(Math.min(from + step, stops), zone)}`
     );
     return (
       <ListRow
@@ -500,9 +522,10 @@ function AskFoot({
           items={[
             { text: askingNow(asking, stops, zone, now) },
             {
-              text: stopping
-                ? SUB_NOT_SAVED
-                : askedOf(asking.asked, asking.of, kind, position),
+              text:
+                stopping && navigator.onLine
+                  ? SUB_NOT_SAVED
+                  : askedOf(asking.asked, asking.of, kind, position),
             },
           ]}
         />
@@ -516,12 +539,13 @@ function AskFoot({
         </Button>
       </>
     );
-  const said = starting
-    ? SUB_NOT_SAVED
-    : closed
-      ? ASK_CLOSED
-      : ended &&
-        `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]} · ${askedOf(ended.asked, ended.of, kind, position)}`;
+  const said =
+    starting && navigator.onLine
+      ? SUB_NOT_SAVED
+      : closed
+        ? ASK_CLOSED
+        : ended &&
+          `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]} · ${askedOf(ended.asked, ended.of, kind, position)}`;
   if (askable.length === 0 && !starting)
     return (
       <>
@@ -571,7 +595,7 @@ function AskFoot({
         onClick={() => start()}
       >
         <Send aria-hidden />
-        {ASK_START}
+        {askThem(askable)}
       </Button>
     </>
   );

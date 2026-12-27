@@ -88,6 +88,11 @@ export function checkSheet(
         noside,
       }),
     );
+    sql.exec(
+      "UPDATE hone_path_films SET checked=1 WHERE team_id=? AND film=?",
+      team,
+      film,
+    );
   } catch {
     console.error(JSON.stringify({ event: "film_sheet_check_failed" }));
   }

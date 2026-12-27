@@ -151,15 +151,25 @@ export async function run(h, size) {
     assert.equal(max.personId, "p7");
     assert.equal(max.status, "here");
     await h.openList(t);
-    await p.getByRole("button", { name: /^Mark \d+ here and finish$/ }).click();
-    const all = await t.written(() =>
-      p
-        .getByRole("dialog", { name: /here and finish\?$/ })
-        .getByRole("button", { name: /^Mark \d+ here and finish$/ })
-        .click(),
-    );
-    assert.equal(all.action, "attendance-all-showed");
-    await h.closeList(t);
+    const finish = p.getByRole("button", {
+      name: /^Mark \d+ here and finish$/,
+    });
+    if (size[0] === "desktop") {
+      // At a desk the page beside the list finishes, and only it.
+      assert.equal(await finish.count(), 0);
+      await p.getByRole("button", { name: /^Mark \d+ here$/ }).click();
+      await p.getByRole("button", { name: "Done", exact: true }).click();
+    } else {
+      await finish.click();
+      const all = await t.written(() =>
+        p
+          .getByRole("dialog", { name: /here and finish\?$/ })
+          .getByRole("button", { name: /^Mark \d+ here and finish$/ })
+          .click(),
+      );
+      assert.equal(all.action, "attendance-all-showed");
+      await h.closeList(t);
+    }
     await p.getByText(/^Roll call by Vlad/).waitFor();
     await noOverflow(t, "rollcall");
     await shot(t, "rollcall-confirmed");
@@ -310,13 +320,13 @@ export async function run(h, size) {
     await none(t);
     refuse = true;
     await disc(t, "Sam Ortiz").click();
-    await button(t.page, "Discard 1 mark").click();
-    await t.page.getByRole("button", { name: "Discard all" }).waitFor();
+    await button(t.page, "Discard 1 change").click();
+    await t.page.getByRole("button", { name: "Discard 1 change" }).waitFor();
     await shot(t, "rollcall-held-discard");
-    await t.page.getByRole("button", { name: "Discard all" }).click();
+    await t.page.getByRole("button", { name: "Discard 1 change" }).click();
     await none(t);
     await t.page
-      .getByRole("button", { name: "Discard all" })
+      .getByRole("button", { name: "Discard 1 change" })
       .waitFor({ state: "detached" });
     await noOverflow(t, `held ${size[0]}`);
     await t.context.close();

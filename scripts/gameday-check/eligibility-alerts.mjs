@@ -54,7 +54,7 @@ export async function run(h, size) {
     assert.equal(added.decision, "apply");
     assert.equal(added.date, dates[0]);
     assert.equal(added.games, "2");
-    await panel.getByText(asSaid("Suspension added.")).waitFor();
+    await panel.getByText(asSaid("Suspension added")).waitFor();
     await shot(t, "elig-alerts-added");
     await t.context.close();
   }
@@ -84,7 +84,7 @@ export async function run(h, size) {
       (p) => p.action === "susp-review",
     );
     assert.deepEqual([kept.decision, kept.target], ["keep", "other"]);
-    await t.page.getByText(asSaid("Dismissed.")).waitFor();
+    await t.page.getByText(asSaid("Dismissed")).waitFor();
     await t.context.close();
   }
   {

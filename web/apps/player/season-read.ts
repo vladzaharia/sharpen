@@ -21,7 +21,7 @@ export function useSeasonPlace() {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false }) as Search;
   const navigate = useNavigate();
-  const { team, season } = gamesParams({ ...search, segment: "results" });
+  const { team, season } = gamesParams({ ...search, segment: "leaders" });
   const go = (values: Search, replace = false) =>
     void navigate({
       to: playerPaths.profile,

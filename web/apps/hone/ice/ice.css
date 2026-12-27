@@ -473,13 +473,11 @@
   .hone-ice__foot {
     margin-block-start: auto;
     padding: 12px var(--pad-r) 16px var(--pad);
+    border-block-start: 1px solid var(--rule);
     background: var(--block);
   }
   .hone-ice__foot:not(:has(> :not(:empty))) {
     display: none;
-  }
-  .hone-ice__foot[data-priced] {
-    border-block-start: 1px solid var(--rule);
   }
   .hone-ice__foot .button--primary:not(:disabled) {
     --button: var(--accent);
