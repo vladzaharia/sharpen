@@ -82,6 +82,7 @@ final class AppController: UIViewController {
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
         edges = AdaptiveEdges(view: view, web: web)
+        if !reauthentication { readAnewOnPull() }
         for event in [UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardDidHideNotification] {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(keyboardChanged(_:)), name: event, object: nil)
@@ -119,6 +120,20 @@ final class AppController: UIViewController {
         }
     }
 
+    /// A pull at the top reads the page anew, and what shows above the page while it is pulled
+    /// has the colour of the field there.
+    private func readAnewOnPull() {
+        let pull = UIRefreshControl()
+        pull.addAction(UIAction { [weak self] _ in self?.web.reload() }, for: .valueChanged)
+        web.scrollView.refreshControl = pull
+        edges?.dragBegan = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, let field = await paint(at: "[[1, 1]]").first ?? nil else { return }
+                web.scrollView.backgroundColor = field
+            }
+        }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         edges?.update()
@@ -131,30 +146,35 @@ final class AppController: UIViewController {
         Task { @MainActor [weak self] in
             // The page lays itself out for its new height first.
             try? await Task.sleep(for: .milliseconds(150))
-            let paint = """
-                (() => {
-                    const pixel = document.createElement("canvas").getContext("2d");
-                    return [1, innerWidth - 2].map((x) => {
-                        for (let node = document.elementFromPoint(x, innerHeight - 1); node;
-                            node = node.parentElement) {
-                            pixel.clearRect(0, 0, 1, 1);
-                            pixel.fillStyle = getComputedStyle(node).backgroundColor;
-                            pixel.fillRect(0, 0, 1, 1);
-                            const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data;
-                            if (alpha === 255) return [red, green, blue];
-                        }
-                        return null;
-                    });
-                })()
-                """
-            guard let value = try? await self?.web.evaluateJavaScript(paint), let sides = value as? [Any],
-                sides.count == 2
-            else { return }
-            for (side, ground) in zip(sides, [self?.view, self?.rightGround]) {
-                guard let rgb = side as? [Double], rgb.count == 3 else { continue }
-                ground?.backgroundColor = UIColor(
-                    red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255, alpha: 1)
+            guard let self else { return }
+            let sides = await paint(at: "[[1, innerHeight - 1], [innerWidth - 2, innerHeight - 1]]")
+            for (color, ground) in zip(sides, [view, rightGround]) where color != nil {
+                ground?.backgroundColor = color
             }
+        }
+    }
+
+    /// The colour the page paints at each of these points, where it paints one.
+    private func paint(at points: String) async -> [UIColor?] {
+        let script = """
+            (() => {
+                const pixel = document.createElement("canvas").getContext("2d");
+                return \(points).map(([x, y]) => {
+                    for (let node = document.elementFromPoint(x, y); node; node = node.parentElement) {
+                        pixel.clearRect(0, 0, 1, 1);
+                        pixel.fillStyle = getComputedStyle(node).backgroundColor;
+                        pixel.fillRect(0, 0, 1, 1);
+                        const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data;
+                        if (alpha === 255) return [red, green, blue];
+                    }
+                    return null;
+                });
+            })()
+            """
+        let sides = (try? await web.evaluateJavaScript(script)) as? [Any] ?? []
+        return sides.map { side in
+            guard let rgb = side as? [Double], rgb.count == 3 else { return nil }
+            return UIColor(red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255, alpha: 1)
         }
     }
 
@@ -211,6 +231,7 @@ final class AppController: UIViewController {
 
     private func failure(_ message: String? = nil) {
         startRetry.finish()
+        web.scrollView.refreshControl?.endRefreshing()
         exchanging = false
         signingOut = false
         var home = product.home
@@ -491,6 +512,7 @@ extension AppController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         startRetry.finish()
+        webView.scrollView.refreshControl?.endRefreshing()
         device.changedDocument()
         var eligible = webView.url.map(product.accepts) == true
         #if DEBUG && targetEnvironment(simulator)
