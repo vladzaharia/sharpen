@@ -431,7 +431,7 @@ export const Unsent = ({ count, online }: { count: number; online: boolean }) =>
     <span className="rally-roll__unsent" data-online={online || undefined}>
       {!online && <CloudOff aria-hidden />}
       {online
-        ? `Sending ${plural(count, "mark")}`
+        ? `${plural(count, "mark")} to send`
         : `${plural(count, "mark")} ${count === 1 ? "waits" : "wait"} for a signal`}
     </span>
   );

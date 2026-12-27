@@ -252,7 +252,7 @@ export async function run(h, size) {
     );
     assert.equal(new Set(seen.map((p) => p.opId)).size, 2);
     await t.page
-      .getByText(/^(2 marks wait|Sending)/)
+      .getByText(/^(2 marks wait|2 marks to send)/)
       .waitFor({ state: "detached" });
     await t.context.close();
   }
@@ -274,13 +274,13 @@ export async function run(h, size) {
     await t.page.goto(roll);
     // The sender only sends a mark once it is stored.
     await t.written(() => disc(t, "Kim Lee").click());
-    await t.page.getByText(/^(1 mark waits|Sending 1)/).waitFor();
+    await t.page.getByText(/^(1 mark waits|1 mark to send)/).waitFor();
     await t.page.reload();
-    await t.page.getByText(/^(1 mark waits|Sending 1)/).waitFor();
+    await t.page.getByText(/^(1 mark waits|1 mark to send)/).waitFor();
     fail = false;
     await t.page.evaluate(() => window.dispatchEvent(new Event("online")));
     await t.page
-      .getByText(/^(1 mark waits|Sending 1)/)
+      .getByText(/^(1 mark waits|1 mark to send)/)
       .waitFor({ state: "detached" });
     assert.ok(ids.length >= 2);
     assert.equal(new Set(ids).size, 1, "a retry keeps its opId");
@@ -306,7 +306,7 @@ export async function run(h, size) {
     await shot(t, "rollcall-held-discard");
     await t.page.getByRole("button", { name: "Discard all" }).click();
     await t.page
-      .getByText(/^(1 mark waits|Sending 1)/)
+      .getByText(/^(1 mark waits|1 mark to send)/)
       .waitFor({ state: "detached" });
     await t.page
       .getByRole("button", { name: "Discard all" })
@@ -355,7 +355,7 @@ export async function run(h, size) {
     );
     await t.page.getByText("Lee here", { exact: true }).waitFor();
     await t.page
-      .getByText(/^(1 mark waits|Sending 1)/)
+      .getByText(/^(1 mark waits|1 mark to send)/)
       .waitFor({ state: "detached" });
     assert.equal(t.server.refused, 1);
     assert.equal(t.server.attendance.get("p1").status, "here");

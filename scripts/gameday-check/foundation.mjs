@@ -150,7 +150,7 @@ export async function run(h, size) {
     await measure(
       t,
       "saving",
-      t.page.getByText(/^(1 mark waits for a signal|Sending 1 mark)$/),
+      t.page.getByText(/^(1 mark waits for a signal|1 mark to send)$/),
     );
     await t.context.close();
   }
