@@ -436,7 +436,7 @@ export async function run(h, size) {
     await p.getByRole("button", { name: "Update lineup" }).waitFor();
     await p.goBack();
     await t.context.setOffline(true);
-    await p.getByText(asSaid("No signal.")).first().waitFor();
+    await p.getByText(asSaid("No signal")).first().waitFor();
     await t.advance((29 * minute - 11) * 1000);
     await p.getByText("On now", { exact: true }).waitFor();
     await goTo(p, "Wrap-up");

@@ -40,7 +40,7 @@
 
 .er__field { position: relative; overflow: clip; min-height: 200px; background: var(--field); color: var(--ink); }
 .er__field::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, color-mix(in srgb, var(--ink) 15%, transparent) 1.1px, transparent 1.5px) 0 0 / 9px 9px; }
-.er__title { position: relative; z-index: 2; margin: 0; padding: calc((100cqi - 2 * var(--pad)) * var(--tan) + 12px) var(--pad) 0; font: 900 var(--type)/.86 "Scene Heading", sans-serif; font-stretch: 62%; letter-spacing: -.014em; white-space: nowrap; pointer-events: none; transform: skewY(var(--cut)); transform-origin: 0 100%; }
+.er__title { position: relative; z-index: 2; margin: 0; padding: calc((100cqi - 2 * var(--pad)) * var(--tan) + 12px) var(--pad) 0; font: 900 var(--type)/.86 "Scene Heading", Archivo, sans-serif; font-stretch: 62%; letter-spacing: -.014em; white-space: nowrap; pointer-events: none; transform: skewY(var(--cut)); transform-origin: 0 100%; }
 .er__title > span { display: block; width: max-content; }
 .er__title b { display: inline-block; font: inherit; }
 

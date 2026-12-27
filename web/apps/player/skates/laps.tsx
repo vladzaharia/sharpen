@@ -21,11 +21,13 @@ export function Laps() {
   if (all.length > 40) return null;
   const many = all.length > 7;
   const word = (at: number) =>
-    many
-      ? String(dayNumber(at, zone))
-      : at > now
-        ? dayWord(at, now, zone)
-        : `${weekday(at, zone)} ${dayNumber(at, zone)}`;
+    dayWord(at, now, zone) === "Today"
+      ? "Today"
+      : many
+        ? String(dayNumber(at, zone))
+        : at > now
+          ? dayWord(at, now, zone)
+          : `${weekday(at, zone)} ${dayNumber(at, zone)}`;
   return (
     <ol
       className={`stride-skates__laps${many ? " is-many" : ""}${all.length > 10 ? " is-thin" : ""}`}

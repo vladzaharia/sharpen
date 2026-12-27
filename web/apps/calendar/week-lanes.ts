@@ -1,12 +1,12 @@
 /** The least room a plate takes on the board, in hours: a finger's width on a phone. */
 const LEAST = 1.5;
-/** More than this many at one hour lie behind each other again. */
+/** More than this many at one hour lie over each other. */
 const MOST = 3;
 
-/** Two things of one evening share their row's height, so that both can be read: which lane each
- * has, and how many lanes there are where it stands. */
+/** Two things of one evening stand side by side in one block: which place each has in it, how many
+ * places the block has, and the hour it starts. */
 export function weekLanes(marks: { from: number; to: number }[]) {
-  const lanes = marks.map(() => ({ lane: 0, of: 1 }));
+  const lanes = marks.map(({ from }) => ({ lane: 0, of: 1, start: from }));
   const order = marks
     .map((mark, at) => ({ at, ...mark }))
     .sort((a, b) => a.from - b.from);
@@ -15,7 +15,10 @@ export function weekLanes(marks: { from: number; to: number }[]) {
   const close = () => {
     for (const at of group) {
       const own = lanes[at];
-      if (own) own.of = ends.length;
+      if (own) {
+        own.of = ends.length;
+        own.start = marks[group[0] ?? at]?.from ?? own.start;
+      }
     }
     group = [];
     ends = [];
