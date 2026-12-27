@@ -189,6 +189,7 @@ class Goalies(unittest.TestCase):
                 with self.subTest(side=side, kind=kind):
                     game = Game(apart=10).add(99, None, GREEN, x=x, kind=kind, moves=False)
                     self.assertEqual(game.settled()[99], ("goalie", side))
+                    self.assertLess(game.told[99][4], 90)
 
     def test_he_stays_open_where_both_sides_stand_alike_or_he_was_seen_shortly(self) -> None:
         for apart, off in ((0, LONG - 1), (10, 599)):

@@ -66,7 +66,6 @@ _FEW_THEIRS = 0.05  # Somebody else for less of a stay of staff leaves it one.
 _AT_NET = 0.5  # This much of a stay at a net, and he is no staff.
 _GOALIE = 0.85  # And this much of a long one is a goalie.
 _BLOCK = 100  # Moments over which the sides' places are one independent thing.
-_END_MOST = 0.95  # How sure the end he guards tells a goalie's side at most.
 
 
 class _Stay(NamedTuple):
@@ -339,7 +338,7 @@ def settle(
             kind = "goalie"
             t, xy = walked(s)
             first = _guards(xy[:, 0], lean[t.astype(int)], length)
-            best, chance = int(first < 0.5), min(max(first, 1 - first), _END_MOST)
+            best, chance = int(first < 0.5), min(max(first, 1 - first), _JOINED / 100)
             if chance >= PLAYER:
                 side = ("a", "b")[best]
         elif at_net < _AT_NET and striped:
