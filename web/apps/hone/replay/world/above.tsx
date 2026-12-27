@@ -33,6 +33,7 @@ import {
   nextSeen,
   note,
   type Part,
+  paleOnIce,
   place,
   playPart,
   type Scene,
@@ -133,8 +134,9 @@ const Shirt = memo(function Shirt({
 }) {
   const official = kind === "official";
   const fill = official ? "#f3f7f8" : (kit ?? cloth(color));
-  // White cloth would leave no outline on the ice.
-  const team = official || color === 1 ? "#4a5560" : fill;
+  // Pale cloth would leave no outline on the ice.
+  const pale = kit ? paleOnIce(kit) : color === 1;
+  const team = official || pale ? "#4a5560" : fill;
   const ink = official ? "#0b1013" : kit ? inkOnKit(kit) : inkOn(fill);
   return (
     <g strokeLinejoin="round">
@@ -231,7 +233,11 @@ const Player = memo(function Player({
         <path
           d="M28-8 41 0 28 8Z"
           transform={`rotate(${heading})`}
-          fill={hollow ? (kit ?? cloth(color)) : "#121a1f"}
+          fill={
+            !hollow || (kit && paleOnIce(kit))
+              ? "#121a1f"
+              : (kit ?? cloth(color))
+          }
           opacity={hollow ? 0.5 : 0.92}
           data-wedge
         />

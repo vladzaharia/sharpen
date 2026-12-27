@@ -79,6 +79,26 @@ describe("the view from above", () => {
     expect(page).toContain('fill="#ffffff">18</text>');
   });
 
+  it("lines a pale side in gray where nobody was seen, by the film's color", () => {
+    const hollow = (color: number, kit?: string) => {
+      const sides = { ...head.sides, a: color };
+      const worn = { ...head, sides, ...(kit && { kits: { a: kit } }) };
+      const rows: Parameters<typeof looks>[1] = [[1, 18, color, 0, 699, 99]];
+      const page = draw({
+        head: worn,
+        look: looks({ head: worn, paths: loaded.paths?.[0] }, rows),
+        now: 30.5,
+      });
+      return page.match(/stroke="(#\w+)"[^>]*data-hollow/)?.[1];
+    };
+    // Pale gray and pale yellow have other codes than white and would vanish.
+    expect(hollow(3, "#d1d1d1")).toBe("#4a5560");
+    expect(hollow(6, "#d6ca84")).toBe("#4a5560");
+    expect(hollow(14, "#5190c0")).toBe("#5190c0");
+    expect(hollow(1, "#3c3653")).toBe("#3c3653");
+    expect(hollow(1)).toBe("#4a5560");
+  });
+
   it("offers nothing to drag while the film plays", () => {
     expect(draw({ playing: true })).not.toContain("hone-world__grab");
   });

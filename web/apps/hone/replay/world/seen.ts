@@ -1,6 +1,7 @@
 // What the view from above shows at one moment, worked out from the record
 // alone: no element, no pixel. The page only paints it.
 
+import { ICE } from "../../../../../packages/ui/src/ice.js";
 import type {
   SentHead,
   XY,
@@ -59,6 +60,10 @@ export function inkOnKit(hex: string) {
     ? "#0b1013"
     : "#ffffff";
 }
+
+/** A film's color too pale to be seen as a line on the ice. */
+export const paleOnIce = (hex: string) =>
+  (luminance(ICE.sheet) + 0.05) / (luminance(hex) + 0.05) < 2;
 
 export type Skater = {
   id: number;

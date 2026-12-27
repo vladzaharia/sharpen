@@ -11,7 +11,7 @@ from vision.media import probe
 from vision.record.build import Reads
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
-from .director import Heard, Hints, Observation, direct_replay
+from .director import Cloth, Heard, Hints, Observation, direct_replay
 from .media import RecordingGate
 from .replay import build_replay
 
@@ -77,6 +77,7 @@ def _direct(
     hints: Hints,
     heard: Heard,
     reads: Reads,
+    cloth: Cloth,
 ) -> Record:
     if pano.isdisjoint(sources):
         return index
@@ -88,7 +89,9 @@ def _direct(
     ]
     mapped = {**index, "parts": parts}
     samples = _retained(mapped, sources, observations, scout)
-    hints.update(direct_replay(mapped, samples, dest, pano=True, heard=heard, reads=reads))
+    hints.update(
+        direct_replay(mapped, samples, dest, pano=True, heard=heard, reads=reads, cloth=cloth)
+    )
     return mapped
 
 
@@ -99,9 +102,9 @@ class OwnArchive:
         self.dest = dest
         # What the game's record is made from, and the record once made.
         self.hints: Hints = {}
-        self.colors: dict[int, tuple[int, str]] = {}
         self.heard: Heard = {}  # Number readings of the scan, in memory alone.
         self.reads: Reads = {}  # The same under the ids of the replay's maps.
+        self.cloth = Cloth()
         self.record: Record = {}
         self.index: Record | None = None
         self.sources: list[int] = []
@@ -143,6 +146,7 @@ class OwnArchive:
                 self.hints,
                 self.heard,
                 self.reads,
+                self.cloth,
             )
 
 
@@ -156,6 +160,7 @@ def deliver(
     hints: Hints | None = None,
     heard: Heard | None = None,
     reads: Reads | None = None,
+    cloth: Cloth | None = None,
 ) -> tuple[Record | None, list[int]]:
     sources: list[int] = []
     with times.span("rec"):
@@ -172,5 +177,6 @@ def deliver(
             {} if hints is None else hints,
             heard or {},
             {} if reads is None else reads,
+            cloth or Cloth(),
         )
     return index, sources

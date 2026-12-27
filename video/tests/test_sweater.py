@@ -9,9 +9,10 @@ from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
+
 from vision.detection import Player
 from vision.media import Image, Source
-from vision.sweater import Color, Kits, classify, measure, neutral_frame
+from vision.sweater import Color, classify, measure, neutral_frame, side_colors, trunks
 from vision.tracking import Sample, _session_colors
 from vision.windows import Proposal
 
@@ -94,36 +95,6 @@ class Sweaters(unittest.TestCase):
         self.assertEqual(measure(mixed, ice), 0)
         self.assertEqual(measure(pants, ice), 0)
 
-    def test_shaded_and_dull_cloth_keeps_purple_and_navy_apart_by_hue(self) -> None:
-        ice = np.full(3, 228, np.float32)
-        for color, code in (("39294f", Color.PURPLE), ("22304f", Color.NAVY)):
-            for gain in (0.85, 1.0):
-                self.assertEqual(measure(fabric(color), ice * gain), code, (color, gain))
-
-    def test_a_film_reads_two_true_colors_once_five_sweaters_of_each_showed_them(self) -> None:
-        looks = [fabric(c, gain=g) for c in ("74c3e9", "61428d") for g in (0.7, 0.85, 1.0)] * 4
-        kits = Kits()
-        self.assertEqual(set(kits.read(looks * 2)), {Color.LIGHT_BLUE, Color.PURPLE})
-        both = (Color.LIGHT_BLUE, Color.PURPLE)
-        # Any number of paths that were never on the ice together may be one person.
-        for path in range(20):
-            kits.saw({code: {path} for code in both})
-        self.assertEqual(kits.colors(), {})
-        # Five who were never all there at once, but each beside every other.
-        for a in range(5):
-            for b in range(a):
-                if (a, b) != (4, 0):
-                    kits.saw({code: {100 + a, 100 + b} for code in both})
-        self.assertEqual(kits.colors(), {})
-        kits.saw({Color.LIGHT_BLUE: {100, 104}})
-        self.assertEqual(set(kits.colors()), {Color.LIGHT_BLUE})
-        kits.saw({Color.PURPLE: {100, 104}})
-        for code, true in ((Color.LIGHT_BLUE, "74c3e9"), (Color.PURPLE, "61428d")):
-            seen = bytes.fromhex(kits.colors()[code][1][1:])
-            # As drawn beside this ice; the folds take a little light.
-            for got, dyed in zip(seen, bytes.fromhex(true), strict=True):
-                self.assertLess(abs(got - dyed), 32)
-
     def test_review_session_samples_color_on_each_unobstructed_number_without_roster(
         self,
     ) -> None:
@@ -165,3 +136,52 @@ class Sweaters(unittest.TestCase):
         self.assertNotIn("sweater", p.evidence(None, True)[0])
         frames[3].players[1].number = "80"
         self.assertNotIn("sweater", p.evidence(None, True)[0])
+
+
+class SideColors(unittest.TestCase):
+    def read(self, hexes: tuple[str, str], per: int = 5) -> tuple[list[int], dict[int, list]]:
+        """Both kits named as main names them, and each look's trunk under its path."""
+        grids = [fabric(h, gain=g) for h in hexes for g in (0.82, 0.9, 1.0) for _ in range(per)]
+        codes = classify(grids)
+        worn: dict[int, list] = {}
+        for i, (code, trunk) in enumerate(zip(codes, trunks(grids, codes), strict=True)):
+            worn.setdefault(i % per + 1 + per * (i // (3 * per)), []).append((code, trunk))
+        return [codes[0], codes[3 * per]], worn
+
+    def rows(self, paths: int, kind: str = "skater") -> list[tuple]:
+        return [(i, kind, 1.0, "a" if i <= 5 else "b", 1.0, 0, 9) for i in range(1, paths + 1)]
+
+    def ice(self, *together: range) -> list[tuple]:
+        return [(float(n), [[i] for i in here]) for n, here in enumerate(together)]
+
+    def test_close_kits_stay_two_sides_each_with_its_own_color(self) -> None:
+        for hexes, names in (
+            (("151718", "1f4d33"), [Color.BLACK, Color.GREEN]),
+            (("151718", "2e2146"), [Color.BLACK, Color.PURPLE]),
+            (("797e84", "74c3e9"), [Color.GRAY, Color.LIGHT_BLUE]),
+        ):
+            codes, worn = self.read(hexes)
+            self.assertEqual(codes, names, hexes)
+            sides = dict(zip("ab", codes))
+            found = side_colors(sides, self.rows(10), self.ice(range(1, 11)), worn)
+            self.assertEqual(set(found), {"a", "b"}, hexes)
+            self.assertNotEqual(found["a"], found["b"], hexes)
+            for value in found.values():
+                self.assertRegex(value, "^#[0-9a-f]{6}$")
+
+    def test_needs_five_skaters_each_on_the_ice_with_the_others(self) -> None:
+        codes, worn = self.read(("74c3e9", "61428d"))
+        sides = dict(zip("ab", codes))
+        rows, all_on = self.rows(10), self.ice(range(1, 11))
+        both = side_colors(sides, rows, all_on, worn)
+        self.assertEqual(set(both), {"a", "b"})
+        # Five paths, but never more than four at once: maybe fewer than five people.
+        turns = self.ice(range(1, 5), range(2, 6), range(6, 11))
+        self.assertEqual(set(side_colors(sides, rows, turns, worn)), {"b"})
+        # A goalie is not one of the five, and nor is a look of the other name.
+        goalie = [(1, "goalie", *rows[0][2:]), *rows[1:]]
+        self.assertEqual(set(side_colors(sides, goalie, all_on, worn)), {"b"})
+        other = worn | {1: [(codes[1], trunk) for _, trunk in worn[1]]}
+        self.assertEqual(set(side_colors(sides, rows, all_on, other)), {"b"})
+        unsure = {"a": None, "b": codes[1]}
+        self.assertEqual(side_colors(unsure, rows, all_on, worn), {"b": both["b"]})

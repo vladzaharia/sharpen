@@ -276,7 +276,6 @@ class Segment:
     waiting: dict[ContactPoint, _Return] = field(default_factory=dict)
     first: int = 0
     cloth: list[tuple[ContactPoint, Image]] = field(default_factory=list)
-    kits: sweater.Kits = field(default_factory=sweater.Kits)
     pending: list[_Overlay] = field(default_factory=list)
     confirmed: set[int] = field(default_factory=set)
     shown: dict[int, int] = field(default_factory=dict)
@@ -285,13 +284,15 @@ class Segment:
     names: dict[ContactPoint, tuple[int, float, _Return]] = field(default_factory=dict)
     reads: dict[int, list[tuple[float, int]]] = field(default_factory=dict)
     numbers: dict[int, list[tuple[float, int, float]]] = field(default_factory=dict)
+    worn: dict[int, list[tuple[float, int, sweater.Trunk]]] = field(default_factory=dict)
     settle: Callable[[], None] | None = None  # Reads that still wait are done first.
 
     def _shades(self) -> None:
-        # A five-second local ice baseline; the film's two sweater colors carry on.
-        codes = self.kits.read([row[1] for row in self.cloth])
-        for (point, _), code in zip(self.cloth, codes, strict=True):
-            point.color = code
+        # A five-second local ice baseline with no state across cuts.
+        codes = sweater.classify([grid for _, grid in self.cloth])
+        trunks = sweater.trunks([grid for _, grid in self.cloth], codes)
+        for (point, _), code, trunk in zip(self.cloth, codes, trunks, strict=True):
+            point.color, point.trunk = code, trunk
         self.cloth.clear()
 
     def add(
@@ -378,7 +379,6 @@ class Segment:
             marks = by_tick.get(points[0].tick, []) if points else []
             if frame.cut:
                 self.waiting.clear()
-            worn: dict[int, set[int]] = {}
             for m in marks:
                 p = m.point
                 prior = self.waiting.pop(p, None)
@@ -410,9 +410,6 @@ class Segment:
                 else:
                     self.serial += 1
                     serial = self.serial
-                if m.color:
-                    # Before joins: a wrong one would pass two people off as one path.
-                    worn.setdefault(m.color, set()).add(serial)
                 ahead = 0
                 shown = _Return(p, serial, key, color)
                 if m.following:
@@ -426,6 +423,8 @@ class Segment:
                     self.reads.setdefault(path, []).append((frame.at, p.vote.key[0]))
                 if p.number:
                     self.numbers.setdefault(path, []).append((frame.at, *p.number))
+                if p.trunk and p.color == m.color:
+                    self.worn.setdefault(path, []).append((frame.at, m.color, p.trunk))
                 box = panorama.project(p.box, self.size)
                 row.append(
                     [
@@ -439,7 +438,6 @@ class Segment:
                         p.hint,
                     ]
                 )
-            self.kits.saw(worn)
             # Only the next measured return can consume an outstanding link.
             if points:
                 self.waiting = {
@@ -491,6 +489,7 @@ class Segment:
                     tuple(links),
                     tuple(self.reads.pop(path, ())),
                     tuple(self.numbers.pop(path, ())),
+                    tuple(self.worn.pop(path, ())),
                 )
             )
         self.names = {p: n for p, n in self.names.items() if latest - p.tick < MAX_STEPS}

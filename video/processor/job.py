@@ -120,7 +120,7 @@ def _record(
         archive.hints,
         archive.reads,
         until,
-        {code: hex_color for code, (_, hex_color) in archive.colors.items()},
+        worn=archive.cloth.worn,
     )
 
 
@@ -185,12 +185,12 @@ def _candidates(
         if index in pano and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
 
-    def ended(index: int, ends: list[End], colors: dict[int, tuple[int, str]]) -> None:
-        for code, seen in colors.items() if index in pano else ():
-            archive.colors[code] = max(archive.colors.get(code, seen), seen)
+    def ended(index: int, ends: list[End]) -> None:
         for end in ends if index in pano else ():
             for at, number, sure in end.numbers:
                 archive.heard.setdefault((index, end.path), {})[at] = number, sure
+            for at, name, trunk in end.cloth:
+                archive.cloth.seen.setdefault((index, end.path), {})[at] = name, trunk
 
     def until() -> float | None:
         # The recording is kept, and its room in the window known, before any model call.
@@ -366,6 +366,7 @@ def _run(
             archive.hints,
             archive.heard,
             archive.reads,
+            archive.cloth,
         )
         if replay is not None:
             _record(job, archive, replay, sources, inputs, pano, deadline)

@@ -12,6 +12,7 @@ from typing import Any
 
 from ..media import Record
 from ..rinkmap import Rink
+from ..sweater import Worn, side_colors
 from .carry import NumberRow
 from .clock import clock
 from .form import (
@@ -70,7 +71,7 @@ def build(
     closed: Collection[int] = (),
     blind: Sequence[tuple[float, float]] = (),
     check: Callable[[], None] = lambda: None,
-    colors: dict[int, str] | None = None,
+    worn: Worn | None = None,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -79,8 +80,8 @@ def build(
 
     reads are every number reading, for the shifts, and are never written. closed
     are the paths of forgotten players: no number may reach them. blind are the
-    spans of film with no places. check raises when the time is used up. colors are
-    the true hex of side colors by name, for drawing only.
+    spans of film with no places. check raises when the time is used up. worn is the
+    skaters' trunk cloth, from which each side's color for drawing is taken.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -137,8 +138,7 @@ def build(
         "sides": {"a": sides["a"], "b": sides["b"]},
         "parts": parts,
     }
-    worn = colors or {}
-    kits = {k: worn[c] for k, c in head["sides"].items() if c in worn}
+    kits = side_colors(head["sides"], rows, looks, worn or {})
     if kits:
         head["kits"] = kits
     # Nothing is written that a reader would refuse.

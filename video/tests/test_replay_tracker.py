@@ -10,7 +10,9 @@ from typing import Any
 from unittest.mock import Mock, patch
 
 import numpy as np
-from vision import contacts, garment, impressions, joins, panorama, tracking
+
+from test_sweater import fabric
+from vision import contacts, garment, impressions, joins, panorama, sweater, tracking
 from vision import replay_tracker as replay
 from vision.contacts import Contact
 from vision.detection import Player
@@ -21,8 +23,8 @@ from vision.media import Image, Source
 from vision.panorama import PANO_SIZE
 from vision.paths import ContactPoint, Path
 from vision.replay_tracker import ReplayTracker, Segment
-from vision.shape import Shape
 from vision.shirt import Vote
+from vision.shape import Shape
 
 
 def point(
@@ -274,6 +276,34 @@ class SegmentTests(ReplayTests):
             self.assertEqual([(b[7], b[9]) for b in row], [(0, 14), (0, 11)])
             self.assertNotEqual(row[0][0], row[1][0])
 
+    def test_the_drawing_color_changes_no_name_and_goes_with_its_path(self) -> None:
+        kits = [fabric("74c3e9"), fabric("61428d")]
+
+        def run() -> tuple[list[list[list[int]]], list[End]]:
+            self.rows = []
+            segment = Segment(7, PANO_SIZE, self.observe)
+            for i in range(30):
+                row = [point(i, 500, 4), point(i, 1500, 9)]
+                segment.add(i / 5, i == 0, row, list(kits))
+            segment.finish()
+            return self.rows, segment.ends
+
+        rows, ends = run()
+        with patch.object(sweater, "trunks", lambda grids, codes: [None] * len(grids)):
+            plain_rows, plain = run()
+        start = plain_rows[0][0][0]
+        for row in rows + plain_rows:
+            for spot, first in zip(row, (row[0][0], row[1][0]), strict=True):
+                self.assertEqual(spot[0], first)
+        shift = rows[0][0][0] - start
+        self.assertEqual(
+            [[[s[0] - shift, *s[1:]] for s in row] for row in rows], plain_rows
+        )
+        self.assertEqual([p[9] for p in rows[-1]], [14, 11])
+        self.assertEqual([e.reads for e in ends], [e.reads for e in plain])
+        self.assertEqual([{n for _, n, _ in e.cloth} for e in ends], [{14}, {11}])
+        self.assertEqual([e.cloth for e in plain], [(), ()])
+
     def test_duplicate_unresolved_sweater_hides_all_matches(self) -> None:
         for i in range(10):
             self.segment.add(
@@ -505,7 +535,7 @@ class TrackerTests(ReplayTests):
                 Mock(),
                 None,
                 self.observe,
-                ended=lambda index, ends, _: told.append((index, ends)),
+                ended=lambda index, ends: told.append((index, ends)),
             ):
                 self.assertEqual(told, [])
         self.assertEqual(len(self.events), 8)
