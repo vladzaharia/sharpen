@@ -20,7 +20,7 @@ import list from "../src/team/coaching/record/stats.json";
 import {
   clearRecord,
   storedTally,
-  storeTally,
+  storeOurs,
   transferRecord,
 } from "../src/team/coaching/record/store";
 import copy from "../video/vision/record/stats.json";
@@ -87,14 +87,21 @@ async function keep(
     head,
     0,
     undefined,
-    (data) => {
-      waiting = data;
+    (part, data) => {
+      if (part === "tally") waiting = data;
     },
   );
   // As the runner does once the Workshop has said what we wear.
   const store = async () =>
     waiting &&
-    storeTally(bucket(), prefix, waiting, own, head.parts.tally as never);
+    storeOurs(
+      bucket(),
+      prefix,
+      "tally",
+      waiting,
+      own,
+      head.parts.tally as never,
+    );
   await before?.(prefix);
   await store();
   const keys = (await bucket().list({ prefix })).objects.map((o) => o.key);
@@ -387,7 +394,14 @@ describe("whose rows are kept", () => {
 describe("a tally that is stored twice or cut off", () => {
   const waiting = () => bytes(madeUp.tally.file).buffer;
   const again = (prefix: string, own: number | undefined = ours) =>
-    storeTally(bucket(), prefix, waiting(), own, made.parts.tally as never);
+    storeOurs(
+      bucket(),
+      prefix,
+      "tally",
+      waiting(),
+      own,
+      made.parts.tally as never,
+    );
   const left = async (prefix: string) =>
     (await bucket().list({ prefix })).objects.map((o) => o.key).sort();
   /** The next puts go by `during` first, which may stand in for them. */
@@ -458,9 +472,10 @@ describe("a tally that is stored twice or cut off", () => {
     await expect(again(kept.prefix)).rejects.toThrow("Evicted");
     spy.mockRestore();
     // Our side is not known on the next pass.
-    await storeTally(
+    await storeOurs(
       bucket(),
       kept.prefix,
+      "tally",
       waiting(),
       undefined,
       made.parts.tally as never,

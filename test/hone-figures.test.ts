@@ -22,7 +22,7 @@ import { writeNumbers } from "../src/team/coaching/record/numbers";
 import { Busy, Places } from "../src/team/coaching/record/places";
 import list from "../src/team/coaching/record/stats.json";
 import * as store from "../src/team/coaching/record/store";
-import { storeTally } from "../src/team/coaching/record/store";
+import { storeOurs } from "../src/team/coaching/record/store";
 import { archivePrefix } from "../src/team/coaching/replays";
 import { currentSeason } from "../src/team/stats";
 import madeUp from "./fixtures/record/made-up.json";
@@ -1129,7 +1129,7 @@ describe("What a season's figure is made of", () => {
     const { file, part } = madeUp.tally;
     for (const i of [1, 2]) {
       const prefix = archivePrefix(guildId, "t", jobOf(i), true);
-      await storeTally(bucket(), prefix, raw(file), 1, part as never);
+      await storeOurs(bucket(), prefix, "tally", raw(file), 1, part);
     }
     const own = await season();
     expect(row(own, "shifts")?.value).toBe(2);
