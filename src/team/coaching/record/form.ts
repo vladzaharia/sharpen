@@ -292,13 +292,15 @@ export const PLAYS = {
     ],
     values: ["off", "on", "cover", "attacked"],
   },
-  attack: { about: null, who: [], values: ["ended", "sure"] },
+  // Attacks, pressure and races are examples, never counts: told only where the puck was
+  // seen, and one battle may be several.
+  attack: { about: null, who: [], values: ["ended", "held"] },
   pressure: {
     about: null,
     who: ["carrier", "presser"],
-    values: ["gap_ft", "sure"],
+    values: ["gap_ft", "held"],
   },
-  race: { about: null, who: ["first", "second"], values: ["gap_ft", "sure"] },
+  race: { about: null, who: ["first"], values: ["gap_ft", "held"] },
 } as const;
 
 type Row = Record<string, unknown>;

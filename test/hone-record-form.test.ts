@@ -71,9 +71,9 @@ describe("the form of a record", () => {
       seen: 40,
     });
     const rows = [
-      play("attack", {}, { ended: 0, sure: 80 }),
-      play("pressure", { carrier: 1, presser: 2 }, { gap_ft: 40, sure: 80 }),
-      play("race", { first: 1, second: 2 }, { gap_ft: 90, sure: 80 }),
+      play("attack", {}, { ended: 0, held: 80 }),
+      play("pressure", { carrier: 1, presser: 2 }, { gap_ft: 40, held: 80 }),
+      play("race", { first: 1 }, { gap_ft: 90, held: 80 }),
     ];
     const packed = new Uint8Array(gzipSync(JSON.stringify(rows))).buffer;
     await expect(unpackPart("plays", packed, head)).resolves.toHaveLength(3);

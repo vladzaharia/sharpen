@@ -74,19 +74,14 @@ def _rink(rink: Rink) -> RinkForm:
         "version": rink.version,
         "length": length,
         "width": width,
-        "goals": [
-            [middle - rink.sheet.goal, across],
-            [middle + rink.sheet.goal, across],
-        ],
+        "goals": [[middle - rink.sheet.goal, across], [middle + rink.sheet.goal, across]],
         "blue": [middle - blue, middle + blue],
         "dots": sorted(dots),
         "off": {k: 1.0 if v is None else v for k, v in rink.errors.items()},
     }
 
 
-def _tracks(
-    places: list[list[PathMinute]], rows: list[PathRow], seconds: int
-) -> list[Track]:
+def _tracks(places: list[list[PathMinute]], rows: list[PathRow], seconds: int) -> list[Track]:
     """Each path's way through the whole film, feet from the left end and the near boards."""
     ways = {row[0]: np.full((2, seconds * RATE), np.nan) for row in rows}
     for n, minute in enumerate(places):
@@ -164,8 +159,7 @@ def _puck(
     for track in tracks:
         x, y = track.x - length / 2, track.y - width / 2
         vx, vy = (
-            np.nan_to_num(np.gradient(v) * RATE) if len(v) > 1 else np.zeros(len(v))
-            for v in (x, y)
+            np.nan_to_num(np.gradient(v) * RATE) if len(v) > 1 else np.zeros(len(v)) for v in (x, y)
         )
         for k in np.flatnonzero(np.isfinite(x)):
             here[track.start + k].append((track.id, x[k], y[k], vx[k], vy[k]))
@@ -173,9 +167,7 @@ def _puck(
     for one in here:
         ids, x, y, vx, vy = np.array(one, float).reshape(-1, 5).T
         people.append(People(ids.astype(np.int64), x, y, vx, vy))
-    own, two = (
-        _looks_of(finders[name], rink, moments, blind) for name in ("own", "two")
-    )
+    own, two = (_looks_of(finders[name], rink, moments, blind) for name in ("own", "two"))
     if not both_had(own, two):  # Also where all of a list lay off the ice or unseen.
         raise ValueError("puck_one_finder")
     way, bends = find(own, two, people, judge, length, width, in_time)
@@ -222,9 +214,7 @@ def build(
         (at, None if any(a <= at < b for a, b in blind) else spots)
         for at, spots in read_maps(index, folder)
     ]
-    check(
-        seconds * _SHIFTS
-    )  # Without time for the shifts, none of it is worth beginning.
+    check(seconds * _SHIFTS)  # Without time for the shifts, none of it is worth beginning.
     moments = solve(looks, rink, seconds, blind)
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
@@ -259,9 +249,7 @@ def build(
     )
     # Other readings, or somebody forgotten, make other shifts, which judge the paths,
     # and so does other trunk cloth.
-    asked = json.dumps(
-        [sorted(reads.items()), sorted(closed), sorted((worn or {}).items())]
-    )
+    asked = json.dumps([sorted(reads.items()), sorted(closed), sorted((worn or {}).items())])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
     add("paths", [rows], after, told=told)
     add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
@@ -290,19 +278,12 @@ def build(
     if kits:
         head["kits"] = kits
     # Nothing is written that a reader would refuse.
-    written = {
-        k: {n: unpack(k, data, head) for n, data in enumerate(v)}
-        for k, v in packed.items()
-    }
+    written = {k: {n: unpack(k, data, head) for n, data in enumerate(v)} for k, v in packed.items()}
     check_parts(written, head)
     if begins("clock"):
         try:
             record = open_record(head, {"places": written["places"]})
-            add(
-                "clock",
-                [clock(record, head, rows)],
-                after | {"paths": parts["paths"]["make"]},
-            )
+            add("clock", [clock(record, head, rows)], after | {"paths": parts["paths"]["make"]})
             unpack("clock", packed["clock"][0], head)
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
             parts.pop("clock", None)
@@ -311,17 +292,9 @@ def build(
     if begins("tally"):
         try:
             record = open_record(head, {k: written[k] for k in ("places", "movement")})
-            times = (
-                unpack("clock", packed["clock"][0], head) if "clock" in packed else None
-            )
-            counted = tally(
-                record, head, whole, times, read_stats(), numbers=numbers, paths=rows
-            )
-            made_from = {
-                k: parts[k]["make"]
-                for k in ("shifts", "movement", "clock")
-                if k in parts
-            }
+            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+            counted = tally(record, head, whole, times, read_stats(), numbers=numbers, paths=rows)
+            made_from = {k: parts[k]["make"] for k in ("shifts", "movement", "clock") if k in parts}
             add("tally", [counted], after | made_from)
             unpack("tally", packed["tally"][0], head)
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
@@ -342,17 +315,11 @@ def build(
                 for table in one:
                     listed.update(f"{len(table)}:".encode() + table.tobytes())
             seen = listed.hexdigest()[:12]
-            times = (
-                unpack("clock", packed["clock"][0], head) if "clock" in packed else None
-            )
-            puck = _puck(
-                finders, places, rows, rink, seconds, blind, judge, until, times
-            )
+            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+            puck = _puck(finders, places, rows, rink, seconds, blind, judge, until, times)
             made_from = {k: parts[k]["make"] for k in ("paths", "clock") if k in parts}
             add("puck", puck, after | made_from, seen=seen)
-            files = {
-                n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])
-            }
+            files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
             parts.pop("puck", None)
@@ -360,11 +327,7 @@ def build(
             print("record_no_puck", file=sys.stderr)
         else:
             try:
-                times = (
-                    unpack("clock", packed["clock"][0], head)
-                    if "clock" in packed
-                    else None
-                )
+                times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
                 figure = puck_figure(head, written | {"puck": files}, times)
                 if figure:
                     head["puck"] = figure
@@ -374,9 +337,7 @@ def build(
                 try:
                     record = open_record(head, {"places": written["places"]})
                     ice = read_press(record, head, rows, times, list(files.values()))
-                    made_from = {
-                        k: parts[k]["make"] for k in ("paths", "clock", "puck")
-                    }
+                    made_from = {k: parts[k]["make"] for k in ("paths", "clock", "puck")}
                     add("plays", [press(ice)], after | made_from)
                     unpack("plays", packed["plays"][0], head)
                 except Exception:  # noqa: BLE001 - the record stands without it
@@ -390,7 +351,5 @@ def build(
             file = out / record_file(name, parts[name]["make"], n, len(blobs))
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(data)
-    (out / "head.json").write_text(
-        json.dumps(head, separators=(",", ":"), allow_nan=False)
-    )
+    (out / "head.json").write_text(json.dumps(head, separators=(",", ":"), allow_nan=False))
     return head, numbers
