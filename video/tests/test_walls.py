@@ -482,9 +482,10 @@ class ReachTests(unittest.TestCase):
             says = top / "real/film.py"
             says.write_text("import sys; print(sys.executable, sys.argv[1:], sys.flags.isolated)")
             text = (walls.HERE / "film").read_text()
+            # Where `film.py` says that all of the installed commit lies.
             for fixed, here in (
-                ("/opt/hone/python/bin/python3", sys.executable),
-                ("/opt/hone/video/places/film.py", str(says)),
+                (f"{film.LIVE}/python/bin/python3", sys.executable),
+                (f"{film.LIVE}/video/places/film.py", str(says)),
             ):
                 self.assertEqual(text.count(fixed), 1)
                 text = text.replace(fixed, here)
