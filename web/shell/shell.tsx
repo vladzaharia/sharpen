@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Button, type CrestTeam, move, useMotion } from "../../packages/ui/src";
+import { volumeOf } from "../../packages/ui/src/motion";
 import { paintProps } from "../../packages/ui/src/paint";
 import { media } from "../../packages/ui/src/tokens";
 import { APP_NAMES, type AppId } from "../../src/core/app-names";
@@ -558,7 +559,8 @@ function useWing(aside: HTMLElement | null, three: boolean): Wing {
     const came = before.current === "none" && wing !== "none";
     const settling = wing === "none" && !!aside?.childElementCount;
     before.current = aside && three && !settling ? wing : null;
-    if (!came || !aside) return;
+    // Front Office's comes in by its style alone: two entrances at once leave it unseen.
+    if (!came || !aside || volumeOf(aside) === "calm") return;
     const run = move(
       aside,
       { translate: "0 0", opacity: 1 },
