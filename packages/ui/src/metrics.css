@@ -21,6 +21,13 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--display-tracking);
   }
+  .ui-metric > strong[data-missing] {
+    color: var(--muted);
+    font-family: inherit;
+    font-size: inherit;
+    font-stretch: inherit;
+    letter-spacing: normal;
+  }
   /* A long value breaks, as text does, instead of leaving its box. */
   .ui-metric .ui-roll__cells {
     flex-wrap: wrap;

@@ -224,8 +224,23 @@ describe("what is worn", () => {
       tell: false,
     });
     // Windows that are over are dropped at the next write.
-    expect(marked(off, date("2027-02-08"), "off")).toBe(
+    expect(marked(off, date("2027-02-09"), "off")).toBe(
       "valentine.20270131.off",
+    );
+  });
+
+  it("keeps an off on both sides of midnight between two holidays", () => {
+    // The device is a day ahead of the network the page was drawn for.
+    const off = marked(null, date("2026-12-26"), "off");
+    const both = chosen({ theme: "pride", mark: off, date: date("2026-12-27") })
+      .mark!;
+    expect(wear("lime", both, "2026-12-26").theme).toBe("lime");
+    expect(wear("lime", both, "2026-12-27").theme).toBe("lime");
+    // And the other way round, once both were said.
+    const again = marked(both, date("2026-12-26"), "off");
+    expect(wear("lime", again, "2026-12-27").theme).toBe("lime");
+    expect(marked(both, date("2026-12-28"), "off")).toBe(
+      "new-year.20261227.off",
     );
   });
 

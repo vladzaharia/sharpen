@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { initialsOf } from "./initials.js";
 
 /** Somebody without a number: their picture, or else their initials. The
  * name stands beside it. */
@@ -13,12 +14,7 @@ export function Avatar({
   size?: number;
 }) {
   const [failed, setFailed] = useState<string>();
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => Array.from(part)[0]?.toUpperCase())
-    .join("");
+  const initials = initialsOf(name);
   const style = {
     inlineSize: `${size / 16}rem`,
     blockSize: `${size / 16}rem`,

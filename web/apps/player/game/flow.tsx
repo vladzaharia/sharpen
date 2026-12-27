@@ -79,6 +79,7 @@ export function Flow({
                 {told.ours ? (
                   <Plate
                     number={told.ours.numeral || null}
+                    name={told.ours.scorer}
                     me={told.ours.mine}
                   />
                 ) : (

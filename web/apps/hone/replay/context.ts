@@ -21,6 +21,12 @@ export type ReadReplay = ((
   signal: AbortSignal,
 ) => Promise<Response>) & {
   movieUrl?: (id: string, part: number) => URL;
+  /** The film's numbers: a player's with a jersey, the team's without. */
+  figures?: (
+    id: string,
+    jersey: { number: number; color: number } | undefined,
+    signal: AbortSignal,
+  ) => Promise<Response>;
 };
 export const ReadContext = createContext<ReadReplay | undefined>(undefined);
 

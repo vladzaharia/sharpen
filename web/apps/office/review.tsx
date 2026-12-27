@@ -11,8 +11,8 @@ import {
   batchOf,
   chipText,
   leagueWords,
+  MATCH_ACCEPT,
   type MatchReview,
-  matchVerb,
   playerName,
   reasons,
   teamIds,
@@ -76,11 +76,7 @@ export function ReviewPane({
       : "Hide"
     : batch.kind === "player-dismiss"
       ? "Dismiss"
-      : matchVerb(
-          batch.kind === "all"
-            ? batch.review.matches.map((match) => !!match.claim)
-            : rows.map((row) => row.suggestions.some((s) => s.claim)),
-        );
+      : MATCH_ACCEPT;
   const changed =
     (error instanceof ApiError && error.field === "matches") ||
     batchChanged(batch, latest, players);

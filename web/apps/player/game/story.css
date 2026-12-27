@@ -145,11 +145,6 @@
     .stride-story__stage {
       max-width: 560px;
     }
-    @media (hover: hover) {
-      .stride-story__turn:not(:disabled):hover {
-        background: var(--steel);
-      }
-    }
   }
   /* A phone on its side: the picture takes the whole height, the controls stand beside it. */
   @media (max-height: 30rem) and (orientation: landscape) {

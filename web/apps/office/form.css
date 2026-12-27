@@ -178,9 +178,6 @@
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
-  .office-form__row[data-opens]:not([data-off]):hover {
-    background: var(--surface);
-  }
   .office-form__checks {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(13.125rem, 100%), 1fr));

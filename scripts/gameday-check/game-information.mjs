@@ -209,7 +209,7 @@ export async function run(h, size) {
     await page(p).getByText("Played", { exact: true }).waitFor();
     await p.reload();
     await page(p).getByText("No score reported").first().waitFor();
-    const marks = await openBlock(p, /^Attendance/);
+    const marks = await openBlock(p, /^Roll call/);
     assert.ok((await counts(marks)).includes("Unmarked 6"));
     assert.equal(
       await page(p).getByRole("list", { name: "Our goals" }).count(),
@@ -297,7 +297,7 @@ export async function run(h, size) {
         /^9:15.{1,3}10:30 PM( PT)?$/.test(line),
       ),
     );
-    const marks = await openBlock(p, /^Attendance/);
+    const marks = await openBlock(p, /^Roll call/);
     await heading(p, /Roll call by Sam/).waitFor();
     assert.deepEqual(await counts(marks), [
       "Here 0",
@@ -309,7 +309,7 @@ export async function run(h, size) {
       .getByRole("listitem")
       .filter({ hasText: /Jo Park.*Late/ })
       .waitFor();
-    const night = await openBlock(p, /^Game recap/);
+    const night = await openBlock(p, /^Wrap-up/);
     await night.getByText("Kim Lee").first().waitFor();
     await night.getByText("MVP", { exact: true }).waitFor();
     const goals = night.getByRole("list", { name: "Our goals" });
@@ -326,7 +326,7 @@ export async function run(h, size) {
     ]);
     await night.getByRole("heading", { name: "Penalties" }).waitFor();
     await night.getByText("None", { exact: true }).waitFor();
-    await noOverflow(t, "Game recap");
+    await noOverflow(t, "Wrap-up");
     await shot(t, "game-recap");
     await p.reload();
     await page(p).waitFor();

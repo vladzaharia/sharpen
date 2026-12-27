@@ -327,6 +327,7 @@ export function Replies({
                       lead={
                         <Plate
                           number={row.numeral}
+                          name={row.name}
                           me={row.personId === me?.personId}
                           state={row.late ? "late" : undefined}
                         />

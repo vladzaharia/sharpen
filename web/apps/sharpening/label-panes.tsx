@@ -507,10 +507,12 @@ const nameOf = (profile: Profile) => profile.name;
 
 function Person({ profile }: { profile: Profile }) {
   const { number } = profile.person;
-  return number ? (
-    <Plate number={number} label={wornWords(number)} />
-  ) : (
-    <i aria-hidden="true" />
+  return (
+    <Plate
+      number={number}
+      name={profile.name}
+      label={number ? wornWords(number) : undefined}
+    />
   );
 }
 

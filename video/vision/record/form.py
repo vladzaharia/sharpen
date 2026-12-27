@@ -145,6 +145,50 @@ class Shift(TypedDict):
     fill: list[Fill]
 
 
+class Tally(TypedDict):
+    """What was counted for each shift and for the team: shift 0 is side a, shift -1 side b.
+
+    The Workshop knows which is ours. It stores that one as shift 0 and nothing of the other.
+
+    Period 0: not known. A key is a place in `keys`. No share and no average.
+    """
+
+    list: int  # The version of stats.json.
+    keys: list[str]  # Names of sums, in the order of stats.json.
+    rows: list[list[int]]  # Shift, period, key, top, bottom.
+    # Shift, period, key, and how many values lie in each step of the number.
+    bins: list[tuple[int, int, int, list[int]]]
+
+
+class Sum(TypedDict):
+    key: str
+    top: str
+    bottom: str
+
+
+class Stat(TypedDict):
+    """form.ts says what each field means."""
+
+    id: str
+    name: str
+    row: int
+    kind: Literal["share", "count", "mean", "middle", "ratio", "best"]
+    sums: list[str]
+    unit: str
+    about: Literal["player", "pair", "line", "goalie", "team"]
+    least: int
+    needs: list[PartName]
+    limits: dict[str, float]
+    spread: float
+    steps: NotRequired[list[float]]
+
+
+class StatList(TypedDict):
+    version: int
+    sums: list[Sum]
+    stats: list[Stat]
+
+
 RATE = 10
 MINUTE = 60 * RATE
 HEAD_BYTES = 16 * 1024
@@ -162,6 +206,11 @@ MAX_IN_SHIFT = 1_000  # Stretches of paths in a shift, and ways between.
 MAX_OF_PATH = 400  # Stretches of one path.
 MAX_STRETCHES = 20_000
 MAX_PERIODS = 8
+MAX_KEYS = 200
+MAX_ROWS = 40_000
+MAX_BINS = 6_000
+BINS = 16  # Counts of a middle, and its steps.
+MAX_SUM = 10_000_000
 MAX_ID = 2**31 - 1
 
 KINDS = ("skater", "goalie", "official", "other", "unknown")
@@ -196,6 +245,7 @@ _MAKE = re.compile(r"[0-9a-f]{12}")
 _PART = re.compile(r"[a-z]{1,16}")
 _WORD = re.compile(r"[A-Za-z0-9._:+-]{1,64}")
 _NAME = re.compile(r"[A-Za-z0-9._-]{1,128}")
+_KEY = re.compile(r"[a-z][a-z0-9_]{0,31}")
 
 
 # ---- Small checks --------------------------------------------------------------
@@ -592,6 +642,32 @@ def _plays(v: object, head: Head) -> bool:
     return _rows(v, MAX_PLAYS) and all(_play(row, head) for row in v)
 
 
+def _counted(v: list[Any], keys: int) -> bool:
+    """Shift, period and key of a row, each together once: twice would count double."""
+    return all(
+        _int(row[0], -1, MAX_ID) and _int(row[1], 0, MAX_PERIODS) and _int(row[2], 0, keys - 1)
+        for row in v
+    ) and len({(row[0], row[1], row[2]) for row in v}) == len(v)
+
+
+def _tally(v: object, head: Head) -> bool:
+    return (
+        _fields(v, "list", "keys", "rows", "bins")
+        and _int(v["list"], 1, 1_000_000)
+        and _rows(v["keys"], MAX_KEYS)
+        and all(_text(key, _KEY) for key in v["keys"])
+        and _once(v["keys"])
+        and _rows(v["rows"], MAX_ROWS)
+        and _rows(v["bins"], MAX_BINS)
+        and all(_line(row, 5, -MAX_SUM, MAX_ID) and max(row[3:]) <= MAX_SUM for row in v["rows"])
+        and all(
+            _rows(row, 4) and len(row) == 4 and _line(row[3], BINS, 0, MAX_SUM) for row in v["bins"]
+        )
+        and _counted(v["rows"], len(v["keys"]))
+        and _counted(v["bins"], len(v["keys"]))
+    )
+
+
 class Part(NamedTuple):
     minutes: bool  # One file a minute, or one for the game.
     good: Callable[[object, Head], bool]
@@ -615,6 +691,7 @@ PARTS: Mapping[PartName, Part] = {
     "shifts": Part(False, _shifts, _shifts_fit),
     "clock": Part(False, _clock),
     "plays": Part(False, _plays),
+    "tally": Part(False, _tally),
 }
 
 
@@ -700,6 +777,15 @@ def made(of: dict[str, str], from_: dict[str, str], files: int) -> Made:
     if not _made(one):
         raise ValueError(_REFUSED)
     return one
+
+
+def read_stats() -> StatList:
+    """The one list of statistics: what is not in it is not counted.
+
+    The film image holds only `video`, so this is a copy of
+    src/team/coaching/record/stats.json; hone-tally-form.test.ts compares them.
+    """
+    return json.loads(Path(__file__).with_name("stats.json").read_text())
 
 
 def read_maps(index: dict[str, Any], folder: Path) -> list[Look]:

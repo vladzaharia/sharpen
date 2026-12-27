@@ -137,11 +137,11 @@ export async function gameTools(phone) {
   });
   await scene(phone, ["penalties"], dispute, async ({ page, go, shot }) => {
     await go("/g1", "after");
-    const selector = ".penalty-section";
+    const selector = ".rally-penalties__section";
     await button(page, /Any penalties|^Penalties/)
       .first()
       .click();
-    await page.locator(".penalty-compare").waitFor();
+    await page.locator(".rally-penalties__compare").waitFor();
     await page.locator(selector).scrollIntoViewIfNeeded();
     await shot("penalties", { selector });
   });

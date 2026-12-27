@@ -25,6 +25,7 @@ import { iceRink } from "./ice-rinks";
 import { assignedNumbers, linked } from "./identity";
 import type { NumberRow } from "./record/carry";
 import type { PathRow, Shift } from "./record/form";
+import { isGame, ownColor } from "./record/grant";
 import { filmRevision, writeNumbers } from "./record/numbers";
 import {
   cachedClipCount,
@@ -132,11 +133,25 @@ export type Reply = {
   revision?: string;
   // The record handed over is kept.
   record?: true;
+  // What we wear in it, where it is known and Hone+ is on.
+  own?: number;
 };
 
-const recorded = (j: { coverage?: string | null }) =>
+/** What we wear in a game, for its tally. What cannot be read costs the tally, never the review. */
+function worn(sql: Sql, j: Pick<Job, "id" | "team_id">) {
+  try {
+    return lineupSettings(sql, j.team_id).honePlusEnabled &&
+      isGame(sql, `game-${j.id}`)
+      ? { own: ownColor(sql, j.id) }
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+const recorded = (sql: Sql, j: Pick<Job, "id" | "team_id" | "coverage">) =>
   j.coverage && JSON.parse(j.coverage)?.replay?.record
-    ? { record: true as const }
+    ? { record: true as const, ...worn(sql, j) }
     : {};
 
 /** The numbers go into the table with their record, and the record stays only if
@@ -163,7 +178,7 @@ function keepNumbers(
       "UPDATE hone_jobs SET coverage=json_remove(coverage,'$.replay.record') WHERE id=?",
       j.id,
     );
-  return written ? recorded({ coverage: stored(sql, j.id) }) : {};
+  return written ? recorded(sql, { ...j, coverage: stored(sql, j.id) }) : {};
 }
 const stored = (sql: Sql, id: string) =>
   sql
@@ -178,7 +193,7 @@ const stored = (sql: Sql, id: string) =>
 function completed(sql: Sql, j: Job, update: Update): Reply {
   const done = {
     state: "complete" as const,
-    ...recorded({ coverage: stored(sql, j.id) }),
+    ...recorded(sql, { ...j, coverage: stored(sql, j.id) }),
   };
   if (
     update.action !== "complete" ||
@@ -624,7 +639,7 @@ export function lifecycle(
   if (j.state !== "reserved" && j.state !== "running")
     return {
       state: j.state,
-      ...(standalone(j) && { archived: true as const, ...recorded(j) }),
+      ...(standalone(j) && { archived: true as const, ...recorded(sql, j) }),
     };
   const quote = JSON.parse(j.quote) as BudgetQuote;
   const camera = cameraJob(j);

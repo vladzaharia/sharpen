@@ -1,9 +1,11 @@
 import { FastForward } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
+import { Task } from "../../../shell/side";
 import { angleName } from "./keys";
 import { Frame } from "./strip";
 import { replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
+import { useWide } from "./use-wide";
 
 /** Where the film is watched from. */
 export function Angles({ desk, close }: { desk: Desk; close(): void }) {
@@ -13,6 +15,34 @@ export function Angles({ desk, close }: { desk: Desk; close(): void }) {
     passed.pictures.get(now),
   );
   const chosen = angleName(desk);
+  // Under the film it is a sheet. Beside it, or in full screen, where nothing
+  // outside the film shows, it takes the strip's place.
+  const beside = useWide();
+  const sheet = !beside && !desk.wide;
+  const tray = useRef<HTMLDivElement>(null);
+  const shut = useEffectEvent(close);
+  useEffect(() => {
+    if (sheet) return;
+    tray.current
+      ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      ?.focus({ preventScroll: true });
+    const tap = ({ target }: Event) => {
+      if (!(target instanceof Element)) return;
+      if (!target.closest(".hone-angles, [data-angle]")) shut();
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector("[role=dialog]")) return;
+      event.preventDefault();
+      shut();
+    };
+    document.addEventListener("click", tap, true);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("click", tap, true);
+      document.removeEventListener("keydown", key);
+    };
+  }, [sheet]);
   const rink = () => net?.choose("rink");
   const list = [
     ...(index.lens
@@ -42,9 +72,15 @@ export function Angles({ desk, close }: { desk: Desk; close(): void }) {
         ]
       : []),
   ];
-  return (
+  const angles = (
     // biome-ignore lint/a11y/useSemanticElements: buttons, not a form
-    <div className="hone-angles" role="group" aria-label="Angle">
+    <div
+      ref={tray}
+      className="hone-angles"
+      data-sheet={sheet || undefined}
+      role="group"
+      aria-label="Angle"
+    >
       {list.map(({ name, press, off }) => (
         <button
           key={name}
@@ -78,5 +114,12 @@ export function Angles({ desk, close }: { desk: Desk; close(): void }) {
         </button>
       )}
     </div>
+  );
+  return sheet ? (
+    <Task title="Angle" paint="plus" onClose={close}>
+      {angles}
+    </Task>
+  ) : (
+    <div className="hone-angles__slot">{angles}</div>
   );
 }

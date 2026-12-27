@@ -46,20 +46,48 @@ export async function run(h, size) {
     await penaltiesPage(empty, url);
     await empty.page.getByRole("heading", { name: "No penalties" }).waitFor();
     await empty.page
-      .locator(".penalty-section")
+      .locator(".rally-penalties__section")
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(empty, "penalties-empty");
     await empty.page.getByRole("button", { name: "Add penalty" }).click();
     // At desktop width the form stands in the side pane.
     const sheet = empty.page.getByRole(
       size[0] === "desktop" ? "region" : "dialog",
-      { name: "New penalty" },
+      // Each step is named by what it asks.
+      { name: /^(When was it|Who was it|What for|How long)\?$/ },
     );
+    const press = (name) =>
+      sheet.getByRole("button", { name, exact: true }).click();
     await sheet.waitFor();
-    await sheet
-      .getByRole("button", { name: "Add penalty", exact: true })
-      .click();
+    await shot(empty, "penalties-when");
+    await press("2nd period");
+    // Half a time keeps its field, also when another step is pressed.
+    await sheet.getByLabel("Time").fill("5");
+    await sheet.getByRole("button", { name: "Who", exact: true }).click();
+    await sheet.getByText("Use minutes and seconds, like 5:18.").waitFor();
+    await shot(empty, "penalties-half-time");
+    await sheet.getByLabel("Time").fill("518");
+    await press("Next");
+    await sheet.getByRole("button", { name: /^Park, 12/ }).waitFor();
+    await press("Next");
+    await sheet.getByText("Choose a player").waitFor();
     await shot(empty, "penalties-add-error");
+    await sheet.getByRole("button", { name: /^Park, 12/ }).click();
+    await shot(empty, "penalties-what");
+    await press("Tripping");
+    await sheet.getByRole("button", { name: /Minor/ }).first().waitFor();
+    await shot(empty, "penalties-long");
+    const added = await empty.written(() => press("Add penalty"));
+    assert.deepEqual(
+      [
+        added.action,
+        added.personId,
+        added.infraction,
+        added.minutes,
+        added.clock,
+      ],
+      ["penalty-add", "p3", "Tripping", 2, "5:18"],
+    );
     await empty.context.close();
 
     const early = await open(size, (s) => {
@@ -96,7 +124,7 @@ export async function run(h, size) {
     await t.page.getByText("Tripping").waitFor();
     await t.page.getByText("Class unknown").waitFor();
     await t.page
-      .locator(".penalty-section")
+      .locator(".rally-penalties__section")
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(t, "penalties-rows");
     await t.page
@@ -151,7 +179,7 @@ export async function run(h, size) {
     await penaltiesPage(held, url);
     await held.page.getByRole("button", { name: "Use league" }).waitFor();
     await held.page
-      .locator(".penalty-section")
+      .locator(".rally-penalties__section")
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(held, "penalties-held");
     const decided = await held.written(() =>

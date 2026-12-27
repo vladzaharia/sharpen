@@ -52,7 +52,10 @@ async function switchClub(browser, origin, output) {
     },
   ];
   await mockPlayer(page, origin, {
-    apps: [{ id: "player", name: "Stride", route: "/apps/player", servers }],
+    apps: [
+      { id: "player", name: "Stride", route: "/apps/player", servers },
+      { id: "gameday", name: "Rally", route: "/apps/gameday", servers },
+    ],
   });
   const reads = [];
   const access = Promise.withResolvers();
@@ -603,7 +606,7 @@ export default async function ({ browser, origin, output }) {
     };
     await mockPlayer(page, origin, {
       meFields: { teams: [team], numeral, gameDay: false },
-      apps: [app],
+      apps: [app, { ...app, id: "gameday", route: "/apps/gameday" }],
     });
     const home = homePayload("day", PINNED_NOW);
     home.hero.game.startsAt = PINNED_NOW + 38 * 60;

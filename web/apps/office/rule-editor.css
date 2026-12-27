@@ -47,9 +47,6 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .office-rule-editor__row:hover b {
-    text-decoration: underline;
-  }
   .office-rule-editor__row b {
     font-weight: 600;
   }

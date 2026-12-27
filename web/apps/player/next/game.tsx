@@ -86,7 +86,12 @@ export function gameLook(job: GameJob, home: Home): Look {
           : tonight(job)
             ? "accent"
             : teamPaint(game.opponentColor);
-  const opened = gameLine(game, undefined, home.me);
+  const line = gameLine(game, undefined, home.me);
+  // The tour's "Game time" is the puck drop, not the hour to leave under it.
+  const opened = {
+    ...line,
+    fact: <span data-tour="player-game-time">{line.fact}</span>,
+  };
   // My own game stands under my own crest once it is answered.
   const sign =
     tonight(job) && answer && !game.guest && !isPractice(game) ? (

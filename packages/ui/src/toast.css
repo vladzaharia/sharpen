@@ -6,6 +6,8 @@
     container-type: inline-size;
     position: fixed;
     z-index: 60;
+    /* Not for scrolling: it hands the script the clock's height in pixels. */
+    scroll-margin-block-start: var(--safe-top);
     inset: auto 0
       var(
         --app-nav-clearance,

@@ -542,6 +542,7 @@ export const playerAdded = (name: string) => `${name} added`;
 export const PLAYER_ADD = "Add player";
 export const PLAYER_NAME_LABEL = "Name";
 export const PLAYER_JERSEY_LABEL = "Jersey number";
+export const PICK_JERSEY = "Pick a jersey";
 export const PLAYER_KIND_LABEL = "Position";
 export const ADD_ANYWAY = "Add anyway";
 export const PLAYER_REMOVE = "Remove from team";
@@ -693,7 +694,7 @@ export const TOUR_COPY = {
   next: "Next",
   done: "Done",
   skip: "Skip",
-  focus: "Focus",
+  open: "Open",
   close: "Close tour",
   button: "Guides and tours",
   tours: "Tours",

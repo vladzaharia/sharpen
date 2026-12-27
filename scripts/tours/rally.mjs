@@ -44,7 +44,11 @@ const final = () => game("g1", { startsAt: now - 7200, status: "final" });
 async function mockRally(page, origin) {
   const club = { guildId, name: "Ice Owls", icon: null, context: "" };
   await mockPlayer(page, origin, {
-    apps: [{ id: "gameday", route: "/apps/gameday", servers: [club] }],
+    // Two, since one app has no menu, and the tours are asked for in the menu.
+    apps: [
+      { id: "gameday", route: "/apps/gameday", servers: [club] },
+      { id: "player", route: "/apps/player", servers: [club] },
+    ],
     enabledModules: ["team"],
   });
   const bench = subServer({ origin, guildId, now });
@@ -574,8 +578,7 @@ export async function rally({
         },
       };
       await show("after");
-      // The wrap-up goes on with who played. The saved score stands with the final.
-      await page.getByRole("button", { name: /^Final\s*3–2/ }).click();
+      // A game with a score opens on it.
       await target(page, "gd-saved-score").waitFor();
       await chooseTour(page, "Enter the result");
       await cue("gd-saved-score");

@@ -93,7 +93,7 @@ function MemberRow({
   const canChange = editable && (member.inactive || member.eligible);
   return (
     <li>
-      <Plate number={member.number ?? ""} size={36} />
+      <Plate number={member.number} name={member.name} size={36} />
       <span className="office-pane__who">
         {manager ? (
           <Link

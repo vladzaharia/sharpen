@@ -96,9 +96,6 @@
       row-gap: 4px;
       padding-block: calc(var(--rise) + 2px);
     }
-    .rally-wrap-up__facts {
-      margin-block-start: -18px;
-    }
   }
   .rally-wrap-up__facts > .ui-climb {
     font-size: 1.875rem;
@@ -249,7 +246,7 @@
   .rally-wrap-up__penalties .player-panel small {
     color: inherit;
   }
-  .rally-wrap-up__penalties .penalty-section {
+  .rally-wrap-up__penalties .rally-penalties__section {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
@@ -263,6 +260,11 @@
     gap: 16px;
   }
   @media (min-width: 68.75em) {
+    /* The board leaves room for its buttons and for the first page under it. */
+    .rally-wrap-up__score:has(+ .rally-wrap-up__save) .ui-score-entry__half {
+      --crest: clamp(72px, 9dvh, 132px);
+      --wide: clamp(84px, 11dvh, 176px);
+    }
     .rally-wrap-up__score,
     .rally-wrap-up__score .ui-score-entry {
       --tall: clamp(320px, 100dvh - 490px, 560px);
@@ -338,6 +340,7 @@
   /* A way's name is never broken, however little the row beside the answer gets. */
   .rally-wrap-up .rally-ways .ui-actions-row {
     flex-wrap: nowrap;
+    column-gap: 8px;
   }
   .rally-wrap-up .rally-ways .ui-actions-row__item > span {
     white-space: nowrap;
@@ -376,7 +379,8 @@
     }
   }
   /* With a warning under them, the penalties end where their words do. */
-  .rally-wrap-up__penalties:has(> .gd-after-suspensions) > .penalty-section {
+  .rally-wrap-up__penalties:has(> .gd-after-suspensions)
+    > .rally-penalties__section {
     flex: none;
   }
 }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, Globe, Shield } from "lucide-react";
+import { CalendarDays, Globe, Shield, Trophy } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import {
   Actions,
@@ -308,6 +308,7 @@ function linePart(
       sign: mine ? (
         <Plate
           number={mine.seat.numeral || null}
+          name={mine.seat.name}
           state={me?.late ? "late" : undefined}
           me
         />
