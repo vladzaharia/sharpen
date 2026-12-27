@@ -84,8 +84,18 @@
   .calendar-week-board__day:nth-child(even) .calendar-week-board__track {
     background: var(--surface);
   }
+  /* A sign is as high as its lane lets it, and its plate at least as wide. */
+  .calendar-week-board__plan,
+  .calendar-week-board__mark {
+    --sign: min(
+      clamp(17px, var(--row) * 0.6, 32px),
+      var(--row) /
+      var(--lanes, 1) -
+      4px
+    );
+  }
   .calendar-week-board__plan {
-    --least: 26px;
+    --least: max(26px, var(--sign) + 8px);
     position: absolute;
     inset-block: 3px;
     display: grid;
@@ -95,7 +105,7 @@
     color: var(--frost);
   }
   .calendar-week-board__mark {
-    --least: 24px;
+    --least: max(24px, var(--sign) + 12px);
     position: absolute;
     --high: calc((100% - 4px) / var(--lanes, 1));
     inset-block: calc(2px + var(--high) * var(--lane, 0)) auto;
@@ -110,7 +120,7 @@
     cursor: pointer;
   }
   .calendar-week-board__mark i {
-    --least: 20px;
+    --least: max(20px, var(--sign) + 8px);
     position: absolute;
     inset-block: 0;
     display: grid;
@@ -121,9 +131,8 @@
   }
   .calendar-week-board__mark :is(svg, img),
   .calendar-week-board__plan > * {
-    --sign: clamp(17px, var(--row) * 0.6, 32px);
-    inline-size: min(var(--sign), var(--row) / var(--lanes, 1) - 4px);
-    block-size: min(var(--sign), var(--row) / var(--lanes, 1) - 4px);
+    inline-size: var(--sign);
+    block-size: var(--sign);
   }
   .calendar-week-board__mark::before {
     content: "";
@@ -139,6 +148,20 @@
   .calendar-week-board__mark[data-fits]::before,
   .calendar-week-board__mark[data-fits] i {
     background: var(--snow);
+  }
+  /* On a light board a pale plate has a line around it. */
+  [data-scheme="light"] .calendar-week-board__mark::before {
+    background: var(--line-strong);
+    opacity: 1;
+  }
+  [data-scheme="light"] .calendar-week-board__mark i {
+    inset-block: 1.5px;
+    clip-path: polygon(
+      6.5px 0,
+      calc(100% - 1.5px) 0,
+      calc(100% - 6.5px) 100%,
+      1.5px 100%
+    );
   }
   .calendar-week-board__mark:is(:hover, :focus-visible)::before {
     opacity: 0.8;

@@ -181,7 +181,8 @@ export function CalendarFilter({
         </>
       }
     >
-      <div className="calendar-schedule__filter">
+      {/* Opened, it asks for nothing: the field further down brings no keyboard. */}
+      <div className="calendar-schedule__filter" data-landing="" tabIndex={-1}>
         {!finder &&
           (staff ? (
             <StaffSwitch

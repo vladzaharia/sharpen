@@ -168,9 +168,7 @@ async function only(dialog, ...names) {
 }
 async function apply(page) {
   const dialog = filterPane(page);
-  await dialog
-    .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
-    .click();
+  await dialog.getByRole("button", { name: /^Show \d+$/ }).click();
   await dialog.waitFor({ state: "hidden" });
 }
 /** My plans and All events stand under the head at every width. */
@@ -353,7 +351,7 @@ async function agenda(browser, origin, output, width) {
   ]);
   await only(dialog, "Games");
   await shot(page, output, "types");
-  await dialog.getByLabel("Blue Team").check();
+  await button(dialog, "Blue Team").click();
   await apply(page);
   await button(page, "Filter, All events, Games, Blue Team").waitFor();
   assert.equal(query(page).get("teams"), "t1");
@@ -373,7 +371,11 @@ async function agenda(browser, origin, output, width) {
   }
   dialog = await filters(page);
   await only(dialog, "Practices");
-  await button(dialog, "Nothing to show").click();
+  assert.ok(await button(dialog, "Show 0").isDisabled(), "nothing to go to");
+  // A saved link can still ask for what no longer stands.
+  const none = new URL(page.url());
+  none.searchParams.set("include", "practice");
+  await page.goto(none.href);
   await days(page).getByText("No match").waitFor();
   await button(days(page), "Clear filters").click();
   await line(page, /Team dinner/).waitFor();
