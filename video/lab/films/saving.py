@@ -1,22 +1,24 @@
 """Saves whole games and sessions: agree the minutes, take each half hour once, cut it at once, store the film.
 
 A half hour also holds the ice before and after. It lies in one folder, which every start and the daily job
-empty first, and it is deleted as soon as it is cut."""
+empty first, and it is deleted as soon as it is cut. What is cut out of it is paid for, so it waits in the
+game's own folder, and the same request asked again goes on from there."""
 
 from __future__ import annotations
 
+import functools
 import shutil
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from livebarn import Block, Limits, LiveBarnError, Quote, plan_blocks
+from livebarn import Block, Limits, LiveBarnError, Quote, Recording, plan_blocks
 from livebarn.planning import HALF_HOUR, milliseconds
 
 from .cut import FILM, CutError, cut, join
-from .folder import Folder
-from .games import Allowed, Game, NotAllowed, read_game
-from .index import Lab, LabError, Unreachable
+from .folder import KEPT, Folder
+from .games import Allowed, Game, NoAnswer, NotAllowed, read_game
+from .index import PAUSES, Lab, LabError, Unreachable
 
 # The whole rink is in every picture. The following camera leaves the play now and then.
 VIEW = "pano"
@@ -34,7 +36,7 @@ WHY_NOT = {
     "not_allowed": "is not on the list of what may be saved",
     "left_out": "stays out",
     "too_early": "was asked for before saving may start",
-    "saving": "is being saved",
+    "saving": "is still being saved from an earlier run",
     "saved": "is already saved",
     "withdrawn": "was removed",
     "expired": "has reached its end date",
@@ -45,49 +47,76 @@ class Stopped(Exception):
     """One sentence for the owner."""
 
 
+class NotLetIn(Stopped):
+    """LiveBarn refused the sign-in, so nothing more is asked of it."""
+
+
 def line(allowed: Allowed, game: Game) -> str:
     when = game.start[:16].replace("T", " ")
     teams = f"{game.home.name} - {game.away.name}"
     return f"{game.game}  {when}  {teams}  {allowed.rink_name(game)}  for {game.purpose}"
 
 
-def choose(lab: Lab, allowed: Allowed, numbers: list[int], purpose: str, say, read=read_game) -> list[Game]:
+def _begun(folder: Folder, film: dict) -> Path | None:
+    """The folder of a film that has some of its half hours, and is not joined yet."""
+    found = folder.waiting(film)
+    return found[0] if found and not (found[0] / FILM).exists() else None
+
+
+def choose(
+    lab: Lab, folder: Folder, allowed: Allowed, numbers: list[int], purpose: str, say, unsaved: dict, read=read_game
+) -> list[Game]:
     """The games named in the request that may be saved and are not saved yet. No request to LiveBarn has been made.
 
-    One that may not be saved is named, and the others go on."""
-    saved = {
-        film["game"]: film["purpose"] for film in lab.call("status")["films"] if film["state"] == "saved"
+    One that may not be saved is named in `unsaved` with the reason, and the others go on."""
+    films = {
+        film["game"]: film
+        for film in lab.again(lambda: lab.call("status"))["films"]
+        if film["state"] == "saved" or _begun(folder, film)
     }
+
+    def refuse(number: int, why: str) -> None:
+        unsaved[number] = why
+        say(why)
+
     games = []
-    refused = False
     for number in dict.fromkeys(numbers):
-        known = saved.get(f"{allowed.calendar}-{number}")
-        if known == purpose:
+        film = films.get(f"{allowed.calendar}-{number}")
+        saved = film and film["state"] == "saved"
+        if saved and film["purpose"] == purpose:
             say(f"{number} is already saved for {purpose}.")
+            unsaved.pop(number, None)
             continue
         try:
-            if known:
+            if film and film["purpose"] != purpose:
+                known = film["purpose"]
                 # What is for scouting stays for scouting.
                 other = f" change {number} --for {purpose} changes that, and costs no minutes."
                 raise Stopped(
-                    f"{number} is saved for {known} and not for {purpose}.{other if known != 'scouting' else ''}"
+                    f"{number} is {'' if saved else 'being '}saved for {known} and not for {purpose}."
+                    f"{other if saved and known != 'scouting' else ''}"
                 )
-            games.append(read(allowed, number, purpose))
+            game = lab.again(functools.partial(read, allowed, number, purpose), NoAnswer)
+            if film and (film["start"], film["end"]) != (game.start, game.end):
+                raise Stopped(f"{number} has another time in the calendar than when its saving began.")
+            games.append(game)
         except NotAllowed:
-            say(f"{number} {WHY_NOT['not_allowed']}.")
-            refused = True
+            refuse(number, f"{number} {WHY_NOT['not_allowed']}.")
+        except NoAnswer:
+            refuse(number, f"The calendar did not answer for {number}.")
         except (Stopped, ValueError) as error:
-            say(str(error))
-            refused = True
-    answers = lab.call("check", games=[asdict(game) for game in games]) if games else []
+            refuse(number, str(error))
+    answers = lab.again(lambda: lab.call("check", games=[asdict(game) for game in games])) if games else []
+    good = []
     for game, answer in zip(games, answers, strict=True):
-        if answer:
-            say(f"{game.game} {WHY_NOT.get(answer, 'may not be saved')}.")
-            refused = True
-    games = [game for game, answer in zip(games, answers, strict=True) if not answer]
-    if refused and not games:
+        # One of an earlier run is taken up again. The lab says so only when it may still be saved.
+        if answer and not (answer == "saving" and f"{game.calendar}-{game.game}" in films):
+            refuse(game.game, f"{game.game} {WHY_NOT.get(answer, 'may not be saved')}.")
+        else:
+            good.append(game)
+    if unsaved and not good:
         raise Stopped("No game to save. Nothing was taken.")
-    return games
+    return good
 
 
 def day(timestamp: int) -> str:
@@ -102,6 +131,16 @@ def last_day(film: dict) -> str:
 def _halves(allowed: Allowed, game: Game) -> list[tuple[int, int, int]]:
     """The half hours a game lies in: the sheet, and when each starts."""
     return [(*allowed.rink(game), block.start_ms) for block in plan_blocks(game.start, game.end)]
+
+
+def _place(work: Path, half: tuple[int, int, int]) -> Path:
+    """Where a game's folder has its part of a half hour."""
+    return work / f"{half[2]}.mp4"
+
+
+def _key(half: tuple[int, int, int]) -> str:
+    """What the minutes of a half hour that is charged and not cut yet are written down under."""
+    return "-".join(map(str, half))
 
 
 def _on_time(quote: Quote, halves: list[tuple[int, int, int]]) -> bool:
@@ -123,66 +162,108 @@ def _no_room(folder: Folder, quote: Quote) -> str | None:
     return f"needs {need // GIB + 1} GB free on this Mac" if shutil.disk_usage(folder.root).free < need else None
 
 
-def save(lab: Lab, folder: Folder, allowed: Allowed, games: list[Game], barn, say, ask, spend: int) -> None:
-    """`spend` is the most the quoted minutes may be. `ask` is only for paying a second time.
+class _Door:
+    """LiveBarn, signed in. When it no longer knows the sign-in there is one more, and only one in a run."""
 
-    The first to leave LiveBarn is saved first. A failure of one does not stop the others."""
+    def __init__(self, enter, wait):
+        self._enter, self._wait = enter, wait
+        self.barn = enter()
+        self.renewed = False
+
+    def ask(self, what):
+        """Asks again after a lost connection or a new sign-in, but never once a charge was tried."""
+        pauses = iter(PAUSES)
+        while True:
+            try:
+                return what(self.barn)
+            except LiveBarnError as error:
+                if error.charged_minutes or error.uncertain:
+                    raise
+                if error.code == "unavailable" and (pause := next(pauses, None)):
+                    self._wait(pause)
+                elif error.code == "unauthorized" and not self.renewed:
+                    self.renewed = True
+                    self.barn = self._enter()
+                else:
+                    raise
+
+
+def save(
+    lab: Lab, folder: Folder, allowed: Allowed, games: list[Game], enter, say, ask, spend: int, unsaved: dict
+) -> None:
+    """`spend` is the most the quoted minutes may be. `enter` signs in. `ask` is only for paying a second time.
+
+    The first to leave LiveBarn is saved first. A failure of one does not stop the others. `unsaved` has every
+    game with the reason why it is not saved, and loses those that are."""
+    begun = {
+        int(film["game"].rsplit("-", 1)[1]): (film, work)
+        for film in lab.again(lambda: lab.call("status"))["films"]
+        if (work := _begun(folder, film))
+    }
+    door = _Door(enter, lab.wait)
     agreed = []
-    halves = set()
+    needed = set()
     left = 0
     refused = False
+
+    def leave(game: Game, why: str) -> None:
+        unsaved[game.game] = f"{line(allowed, game)}  {why}"
+        say(f"   -      {unsaved[game.game]}")
+
     for game in sorted(games, key=lambda game: game.start):
-        try:
-            quote = barn.quote(*allowed.rink(game), game.start, game.end, view=VIEW)
-        except LiveBarnError as error:
-            # One recording may be private. A second refusal is about the account.
-            if error.code in OVER and (error.code != "restricted" or refused):
-                raise Stopped(f"LiveBarn could not price {game.game}: {error.code}. Nothing was taken.") from None
-            refused = error.code == "restricted"
-            why = "no longer whole at LiveBarn" if error.code == "incomplete" else f"not priced: {error.code}"
-            say(f"   -      {line(allowed, game)}  {why}")
-            continue
-        refused = False
-        if not _on_time(quote, _halves(allowed, game)):
-            say(f"   -      {line(allowed, game)}  LiveBarn's clock is wrong there")
-            continue
-        if _too_large(quote):
-            say(f"   -      {line(allowed, game)}  too large, or its size is not listed")
-            continue
-        if short := _no_room(folder, quote):
-            raise Stopped(f"{game.game} {short}. Nothing was taken.")
-        spent = folder.paid().get(str(game.game))
+        halves = _halves(allowed, game)
+        missing = [half for half in halves if game.game not in begun or not _place(begun[game.game][1], half).exists()]
+        quote = None
+        if missing:
+            wanted = halves[halves.index(missing[0]) : halves.index(missing[-1]) + 1]
+            place = (*allowed.rink(game), wanted[0][2], wanted[-1][2] + HALF_HOUR)
+            try:
+                quote = door.ask(lambda barn, place=place: barn.quote(*place, view=VIEW))
+            except LiveBarnError as error:
+                why = "no longer whole at LiveBarn" if error.code == "incomplete" else f"not priced: {error.code}"
+                leave(game, why)
+                # One recording may be private. A second refusal is about the account.
+                if error.code in OVER and (error.code != "restricted" or refused):
+                    raise Stopped(f"LiveBarn could not price {game.game}: {error.code}. Nothing was taken.") from None
+                refused = error.code == "restricted"
+                continue
+            refused = False
+            if not _on_time(quote, wanted):
+                leave(game, "LiveBarn's clock is wrong there")
+                continue
+            if _too_large(quote):
+                leave(game, "too large, or its size is not listed")
+                continue
+            if short := _no_room(folder, quote):
+                raise Stopped(f"{game.game} {short}. Nothing was taken.")
+            left = quote.remaining_minutes
+        paid = folder.paid()
+        spent = sum(paid.get(_key(half), 0) for half in missing)
         if spent and ask(
-            f"{game.game} may have cost {spent} min before, and is not saved. Type {game.game} to pay again: "
-        ).strip() != str(game.game):
-            say(f"   -      {line(allowed, game)}  not paid for again")
+            f"{game.game} may have cost {spent} min that are lost. Type yes to pay for them again: "
+        ).strip() != "yes":
+            leave(game, f"{spent} min are lost, and are paid for again only with --pay-again")
             continue
         agreed.append((game, quote))
-        left = quote.remaining_minutes
         # A half hour that two of them share is paid for once.
-        new = set(_halves(allowed, game)) - halves
-        halves |= new
+        new = set(missing) - needed
+        needed |= new
         say(f"{30 * len(new):4} min  {line(allowed, game)}")
     if not agreed:
         raise Stopped("No game to save.")
-    total = 30 * len(halves)
-    if total > left:
-        raise Stopped(f"{total} min are needed and {left} are left. Nothing was taken.")
-    say(f"{total:4} min in all. {left} min are left now, {left - total} after.")
-    if total > spend:
-        raise Stopped(f"{total} min are needed and {spend} may be spent. Nothing was taken.")
-    run = _Run(lab, folder, allowed, barn, [game for game, _ in agreed])
-    unsaved = []
+    if needed:
+        total = 30 * len(needed)
+        if total > left:
+            raise Stopped(f"{total} min are needed and {left} are left. Nothing was taken.")
+        say(f"{total:4} min in all. {left} min are left now, {left - total} after.")
+        if total > spend:
+            raise Stopped(f"{total} min are needed and {spend} may be spent. Nothing was taken.")
+    run = _Run(lab, folder, allowed, door, [game for game, _ in agreed], begun, unsaved)
     try:
         for game, quote in agreed:
-            why = run.save(game, quote)
-            if why:
-                unsaved.append(str(game.game))
-            say(why or f"Saved {game.game}.")
+            say(run.save(game, quote) or f"Saved {game.game}.")
     finally:
         shutil.rmtree(run.now, ignore_errors=True)
-    if unsaved:
-        raise Stopped(f"Not saved: {', '.join(unsaved)}. {run.charged} min charged.")
     say(f"{run.charged} min charged.")
 
 
@@ -199,7 +280,7 @@ def _why(error: BaseException, game: int) -> str:
             return f"You stopped {game}."
         case OSError():
             return f"This Mac could not keep {game}: {error.strerror or 'a file failed'}."
-        case CutError():
+        case CutError() | NotLetIn():
             return f"{game}: {error}"
     return f"{game} {error}"
 
@@ -211,108 +292,160 @@ _ENDS = (LiveBarnError, LabError, Unreachable, CutError, Stopped, OSError, Keybo
 class _Run:
     """The games of one request. Each half hour is loaded once and cut for all of them that lie in it."""
 
-    def __init__(self, lab: Lab, folder: Folder, allowed: Allowed, barn, games: list[Game]):
-        self.lab, self.folder, self.allowed, self.barn = lab, folder, allowed, barn
+    def __init__(
+        self, lab: Lab, folder: Folder, allowed: Allowed, door: _Door, games: list[Game], begun: dict, unsaved: dict
+    ):
+        self.lab, self.folder, self.allowed, self.door = lab, folder, allowed, door
         self.games = games
+        # Each game that the lab knows of: its film there, and its folder here.
+        self.begun: dict[int, tuple[dict, Path]] = begun
+        self.unsaved = unsaved
         self.charged = 0
         self.unsent = 0
-        self.uncut: dict[Path, CutError] = {}
+        # Games that cannot be saved in this run any more.
+        self.broken: dict[int, Exception] = {}
         self.now = folder.root / NOW
         self.now.mkdir(mode=0o700)
 
-    def save(self, game: Game, quote: Quote) -> str | None:
+    def save(self, game: Game, quote: Quote | None) -> str | None:
         """Why the game is not saved, or nothing. What keeps the others from being saved too is raised."""
-        film = work = None
-        kept = False
         try:
-            # The lab reads the left-out list once more here, just before the download.
-            begun = self.lab.call("begin", game=asdict(game))
-            film = begun["film"]
-            if short := _no_room(self.folder, quote):
+            if quote and (short := _no_room(self.folder, quote)):
                 raise Stopped(f"{short}.")
-            pieces = [self._piece(game, half) for half in _halves(self.allowed, game)]
-            whole = self.now / f"{game.game}.mp4"
+            halves = _halves(self.allowed, game)
+            for half in halves:
+                self._piece(game, half)
+            film, work = self.begun[game.game]
+            pieces = [_place(work, half) for half in halves]
+            whole = work / "whole.mp4"
             join(pieces, whole)
-            # Only the finished film leaves the folder that every start empties.
-            work = self.folder.work(film, begun["expiresAt"])
+            # With this name the next start sends it by itself.
             whole.replace(work / FILM)
-            state = {"sent": {}}
-            self.folder.keep(work, state)
-            kept = True
-            _send(self.lab, self.folder, film, str(game.game), work, state)
+            for piece in pieces:
+                piece.unlink()
+            _send(self.lab, self.folder, film["id"], work, {"sent": {}})
+            self.unsaved.pop(game.game, None)
             return None
         except _ENDS as error:
             why = _why(error, game.game)
-            if kept:
-                self.unsent += 1
-                why += f" It is paid for and kept on this Mac until {last_day(begun)}. Save again to finish it."
+            film, work = self.begun.get(game.game, (None, None))
+            if film and (work / KEPT).exists():
+                self.unsent += (work / FILM).exists()
+                why += f" What is paid for is kept on this Mac until {last_day(film)}. Save again to finish it."
             else:
                 why += " It was not saved."
-                if work:
-                    shutil.rmtree(work, ignore_errors=True)
                 if film:
-                    _drop(self.lab, film)
+                    shutil.rmtree(work, ignore_errors=True)
+                    _drop(self.lab, film["id"])
+            self.unsaved[game.game] = why
             if not self._over(error):
                 return why
         finally:
             self.games = [other for other in self.games if other != game]
-            for path in self.now.glob(f"{game.game}[-.]*"):
-                path.unlink()
-        sure = " LiveBarn may have charged more; check the account." if self.barn.uncertain else ""
+        sure = " LiveBarn may have charged more; check the account." if self.door.barn.uncertain else ""
         raise Stopped(f"{why} {self.charged} min charged.{sure}")
 
     def _over(self, error: BaseException) -> bool:
         """Whether the others would fail the same way, or cost what nobody can say."""
         if isinstance(error, LiveBarnError):
-            return error.code in OVER or self.barn.uncertain
-        return self.unsent > 1 or not isinstance(error, (LabError, CutError, Stopped))
+            # The next request signs in once more.
+            forgotten = error.code == "unauthorized" and not self.door.renewed
+            return self.door.barn.uncertain or (error.code in OVER and not forgotten)
+        return (
+            self.unsent > 1
+            or isinstance(error, NotLetIn)
+            or not isinstance(error, (LabError, CutError, Stopped))
+        )
 
-    def _piece(self, game: Game, half: tuple[int, int, int]) -> Path:
-        """What a half hour has of the game."""
-        piece = self._place(game, half)
-        if not piece.exists() and piece not in self.uncut:
+    def _has(self, game: Game, half: tuple[int, int, int]) -> bool:
+        return game.game in self.begun and _place(self.begun[game.game][1], half).exists()
+
+    def _piece(self, game: Game, half: tuple[int, int, int]) -> None:
+        """Sees to it that the game's folder has its part of a half hour."""
+        if game.game not in self.broken and not self._has(game, half):
             self._load(half)
-        if piece in self.uncut:
-            raise self.uncut[piece]
-        return piece
+        if game.game in self.broken:
+            raise self.broken[game.game]
 
-    def _place(self, game: Game, half: tuple[int, int, int]) -> Path:
-        return self.now / f"{game.game}-{half[2]}.mp4"
+    def _begin(self, game: Game) -> None:
+        """Lists the game in the lab, which reads the left-out list once more here, just before the download."""
+        if game.game in self.begun:
+            return
+
+        def ask() -> dict:
+            try:
+                answer = self.lab.call("begin", game=asdict(game))
+                return {"id": answer["film"], "expiresAt": answer["expiresAt"]}
+            except LabError as error:
+                # Only this run can have begun it, and the answer was lost.
+                if error.code == "saving":
+                    for film in self.lab.call("status")["films"]:
+                        if film["game"] == f"{game.calendar}-{game.game}" and film["state"] == "saving":
+                            return film
+                raise
+
+        film = self.lab.again(ask)
+        self.begun[game.game] = film, self.folder.work(film["id"], film["expiresAt"])
 
     def _load(self, half: tuple[int, int, int]) -> None:
-        """Pays for a half hour, cuts it for every game still to come, and deletes it."""
+        """Pays for a half hour, cuts it for every game that needs it, and deletes it."""
+        games = []
+        for game in self.games:
+            if half in _halves(self.allowed, game) and game.game not in self.broken and not self._has(game, half):
+                try:
+                    self._begin(game)
+                    games.append(game)
+                except LabError as error:
+                    self.broken[game.game] = error
+        if not games:
+            return
+        recording = self.door.ask(functools.partial(self._take, half))
+        try:
+            for game in games:
+                try:
+                    self._cut(recording, game, half)
+                except CutError as error:
+                    self.broken[game.game] = error
+        finally:
+            recording.path.unlink()
+        if not any(game.game in self.broken for game in games):
+            self.folder.pay(_key(half), 0)
+
+    def _take(self, half: tuple[int, int, int], barn) -> Recording:
         venue, surface, start = half
-        quote = self.barn.quote(venue, surface, start, start + HALF_HOUR, view=VIEW)
+        quote = barn.quote(venue, surface, start, start + HALF_HOUR, view=VIEW)
         if not _on_time(quote, [half]):
             raise Stopped("has a half hour whose clock is wrong.")
         if _too_large(quote):
             raise Stopped("is too large now.")
-        games = [game for game in self.games if half in _halves(self.allowed, game)]
-        before = self.folder.paid()
-
-        def note(minutes: int) -> None:
-            for game in games:
-                self.folder.pay(str(game.game), before.get(str(game.game), 0) + minutes)
-
+        before = self.folder.paid().get(_key(half), 0)
         # Written down first: after a crash nobody knows whether it was charged.
-        note(quote.required_minutes)
+        self.folder.pay(_key(half), before + quote.required_minutes)
         try:
-            (recording,) = self.barn.download(quote, self.now, max_minutes=quote.required_minutes)
+            (recording,) = barn.download(quote, self.now, max_minutes=quote.required_minutes)
         except _ENDS:
-            note(self.barn.charged_minutes or (quote.required_minutes if self.barn.uncertain else 0))
+            charged = barn.charged_minutes or (quote.required_minutes if barn.uncertain else 0)
+            self.folder.pay(_key(half), before + charged)
             raise
         finally:
-            self.charged += self.barn.charged_minutes
+            self.charged += barn.charged_minutes
+        return recording
+
+    def _cut(self, recording: Recording, game: Game, half: tuple[int, int, int]) -> None:
+        """Cuts in the folder that every start empties. What was read back goes on into the game's own."""
+        piece = self.now / f"{game.game}-{half[2]}.mp4"
+        part = _part(game, recording.block)
         try:
-            for game in games:
-                piece = self._place(game, half)
-                try:
-                    cut(recording.path, _part(game, recording.block), piece)
-                except CutError as error:
-                    piece.unlink(missing_ok=True)
-                    self.uncut[piece] = error
+            try:
+                cut(recording.path, part, piece)
+            except CutError:
+                # Once more, because the half hour is paid for and is deleted in any case.
+                cut(recording.path, part, piece)
+            _, work = self.begun[game.game]
+            self.folder.keep(work, {"sent": {}})
+            piece.replace(_place(work, half))
         finally:
-            recording.path.unlink()
+            piece.unlink(missing_ok=True)
 
 
 def _part(game: Game, block: Block) -> Block:
@@ -326,22 +459,21 @@ def _part(game: Game, block: Block) -> Block:
     )
 
 
-def _send(lab: Lab, folder: Folder, film: str, number: str, work: Path, state: dict) -> None:
+def _send(lab: Lab, folder: Folder, film: str, work: Path, state: dict) -> None:
     """Goes on wherever it was, and only then deletes the film here."""
     lab.put(film, "film", work / FILM, state["sent"], lambda: folder.keep(work, state))
     shutil.rmtree(work)
-    folder.pay(number, 0)
 
 
 def finish(lab: Lab, folder: Folder, status: dict, say) -> None:
-    """Saves what is already paid for, before anything new is paid for."""
+    """Sends the films that are whole, before anything new is paid for."""
     for film in status["films"]:
         found = folder.waiting(film)
-        if not found:
+        if not found or _begun(folder, film):
             continue
         number = film["game"].rsplit("-", 1)[1]
         try:
-            _send(lab, folder, film["id"], number, *found)
+            _send(lab, folder, film["id"], *found)
         except _ENDS as error:
             why = (
                 f"{_why(error, int(number))} It is kept on this Mac until {last_day(film)}. "

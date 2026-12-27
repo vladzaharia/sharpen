@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from .folder import Folder, today
 from .games import PURPOSES, Allowed
 from .index import STOPS, Lab, LabError, NoKey, Unreachable, digest, one_key, set_key
-from .saving import LIMITS, Stopped, choose, day, finish, last_day, save
+from .saving import LIMITS, NotLetIn, Stopped, choose, day, finish, last_day, save
 
 OPEN_REASONS = ("check", "label", "train", "test", "scout")
 REMOVE_REASONS = ("person_asked", "team_asked", "rink_asked", "wrong_game")
@@ -35,13 +35,11 @@ def end(folder: Folder, say) -> None:
 def tidy(lab: Lab, folder: Folder, say) -> tuple[dict, list[dict]]:
     """Brings this Mac and the index together, before anything else."""
     end(folder, say)
-    status = lab.call("status")
-    paid = folder.paid()
+    status = lab.again(lambda: lab.call("status"))
     for film in status["films"]:
         if film["state"] != "saving":
-            if number(film) in paid:
-                folder.pay(number(film), 0)
-        elif folder.waiting(film):
+            continue
+        if folder.waiting(film):
             say(f"{number(film)} is paid for and not saved yet. Save again before {last_day(film)}.")
         else:
             try:
@@ -212,6 +210,9 @@ def arguments() -> argparse.Namespace:
         metavar="minutes",
         help="nothing is spent if the games cost more; the charge may be a minute more for each half hour",
     )
+    saving.add_argument(
+        "--pay-again", action="store_true", help="pay once more for half hours that were charged and lost"
+    )
     changing = commands.add_parser("change", help="change what a saved game is for")
     changing.add_argument("game", type=int)
     changing.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
@@ -264,32 +265,36 @@ def login(path: str) -> tuple[str, str]:
     return email, password
 
 
-def take(lab: Lab, folder: Folder, status: dict, options: argparse.Namespace) -> None:
-    need_daily_job()
-    finish(lab, folder, status, print)
-    allowed = Allowed()
-    games = choose(lab, allowed, options.games, options.purpose, print)
-    if not games:
-        return
+def enter(path: str):
+    """LiveBarn, signed in with the login from .env."""
     from livebarn import LiveBarn, LiveBarnError
     from livebarn.signin import sign_in
 
-    email, password = login(options.env)
+    email, password = login(path)
     try:
-        session = sign_in(email, password)
-        barn = LiveBarn(session, limits=LIMITS)
+        return LiveBarn(sign_in(email, password), limits=LIMITS)
     # Whatever breaks here has had the password, so nothing of it is shown.
     except Exception as error:  # noqa: BLE001
         why = error.code if isinstance(error, LiveBarnError) else "failed"
-        raise Stopped(f"LiveBarn did not let you in: {why}. Nothing was taken.") from None
+        raise NotLetIn(f"LiveBarn did not let you in: {why}. Do not sign in again before tomorrow.") from None
     finally:
         del email, password
-    # Without a person at the keyboard nothing is paid for a second time.
-    again = input if sys.stdin.isatty() else lambda _question: ""
-    save(lab, folder, allowed, games, barn, print, again, options.spend)
 
 
-def run(options: argparse.Namespace) -> None:
+def take(lab: Lab, folder: Folder, status: dict, options: argparse.Namespace, unsaved: dict) -> None:
+    need_daily_job()
+    finish(lab, folder, status, print)
+    allowed = Allowed()
+    games = choose(lab, folder, allowed, options.games, options.purpose, print, unsaved)
+    if not games:
+        return
+    # Without a person at the keyboard nothing is paid for a second time, unless the request says so.
+    asked = sys.stdin.isatty() and not options.pay_again
+    again = input if asked else lambda _question: "yes" if options.pay_again else ""
+    save(lab, folder, allowed, games, functools.partial(enter, options.env), print, again, options.spend, unsaved)
+
+
+def run(options: argparse.Namespace, unsaved: dict) -> None:
     # The folder's lock is taken first: two runs would change each other's key.
     folder = Folder()
     try:
@@ -301,7 +306,7 @@ def run(options: argparse.Namespace) -> None:
             status, _ = tidy(lab, folder, print)
             if options.command == "save":
                 with awake():
-                    take(lab, folder, status, options)
+                    take(lab, folder, status, options, unsaved)
             elif options.command == "list":
                 show(status, print)
             elif options.command == "log":
@@ -334,8 +339,11 @@ def main() -> int:
     # A kill or a closed terminal ends a run as Ctrl-C does, so the key is replaced.
     for stop in STOPS:
         signal.signal(stop, signal.default_int_handler)
+    options = arguments()
+    # Every game that was asked for is in here until it is saved, whatever ends the run.
+    unsaved = {game: f"{game} was not reached." for game in options.games} if options.command == "save" else {}
     try:
-        run(arguments())
+        run(options, unsaved)
     except Unreachable:
         print("The index does not answer. Nothing more was done.", file=sys.stderr)
     except LabError as error:
@@ -347,7 +355,10 @@ def main() -> int:
     except KeyboardInterrupt:
         print("Stopped.", file=sys.stderr)
     else:
-        return 0
+        return 1 if unsaved else 0
+    finally:
+        for why in unsaved.values():
+            print(f"Not saved: {why}", file=sys.stderr)
     return 1
 
 

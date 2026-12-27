@@ -6,17 +6,24 @@ import http.client
 import json
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 
 HOST = "api.daysmartrecreation.com"
 LIST = Path(__file__).parents[3] / "lab" / "leagues.json"
 MAX_BODY = 1_000_000
+# Events in one answer. All rinks together have about 150 in a day.
+MOST = 500
 # What a game may be asked for. The lab knows the same words.
 PURPOSES = ("training", "test", "scouting")
 
 
 class NotAllowed(Exception):
     """The game is not on the allow-list. LiveBarn is never asked about it."""
+
+
+class NoAnswer(Exception):
+    """The calendar cannot be reached. That may pass."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +82,14 @@ class Allowed:
     def is_session(self, game: Game) -> bool:
         return game.type != self._type
 
+    def on_the_sheet(self, game: Game) -> tuple[str, str, set[int]]:
+        """From when to when nothing else may stand there, and the events that may. Two sessions of the list meet."""
+        if not self.is_session(game):
+            return game.start, game.end, {game.game}
+        listed = self._scouting[game.game]["listed"]
+        sessions = {number for number, entry in self._scouting.items() if entry["type"] != self._type}
+        return min(game.start, listed["start"]), max(game.end, listed["end"]), sessions
+
     def require_session(self, session: Game, facts: dict, about: dict) -> None:
         """The calendar still has it at the time, on the sheet and for the class the list has, and for adults only."""
         league = self._sessions[session.home.division]
@@ -110,11 +125,13 @@ def _fetch(path: str) -> object:
         )
         reply = connection.getresponse()
         body = reply.read(MAX_BODY + 1)
+        if reply.status == 429 or reply.status >= 500:
+            raise NoAnswer
         if reply.status != 200 or len(body) > MAX_BODY:
-            raise ValueError("The calendar did not answer.")
+            raise ValueError
         return json.loads(body)
     except (OSError, http.client.HTTPException):
-        raise ValueError("The calendar did not answer.") from None
+        raise NoAnswer from None
     finally:
         connection.close()
 
@@ -140,14 +157,18 @@ def _day(value: object) -> str:
 
 
 def read_game(allowed: Allowed, number: int, purpose: str, fetch=_fetch) -> Game:
-    """The game as the calendar has it, and only when its league is on the list.
+    """The game as the calendar has it, and only when its league is on the list and the sheet is its own.
 
     For scouting the game itself is on the list, and the calendar must still say the same."""
+    game = _from_calendar(allowed, number, purpose, fetch)
+    _require_alone(allowed, game, fetch)
+    return game
+
+
+def _from_calendar(allowed: Allowed, number: int, purpose: str, fetch) -> Game:
     listed = allowed.scouted(number) if purpose == "scouting" else None
-    data = fetch(
-        f"/v1/events/{number}?company={allowed.calendar}&include=homeTeam,visitingTeam"
-    )
     try:
+        data = fetch(f"/v1/events/{number}?company={allowed.calendar}&include=homeTeam,visitingTeam")
         event = data["data"]
         facts = event["attributes"]
         if _number(event["id"]) != number:
@@ -187,3 +208,29 @@ def read_game(allowed: Allowed, number: int, purpose: str, fetch=_fetch) -> Game
         return game
     except (KeyError, TypeError, ValueError):
         raise ValueError(f"The calendar's answer for {number} could not be read.") from None
+
+
+def _require_alone(allowed: Allowed, game: Game, fetch) -> None:
+    """Nothing else may stand on the sheet during the film, or it would hold other people."""
+    start, end, own = allowed.on_the_sheet(game)
+    before = (datetime.fromisoformat(start) - timedelta(days=1)).isoformat()
+    try:
+        data = fetch(
+            f"/v1/events?company={allowed.calendar}&filter[start__gte]={before}&filter[start__lte]={end}"
+            f"&page[size]={MOST}"
+        )
+        events = {_number(event["id"]): event["attributes"] for event in data["data"]}
+        if game.game not in events or len(events) != data["meta"]["page"]["total"]:
+            raise ValueError
+        others = [
+            str(number)
+            for number, facts in events.items()
+            if number not in own
+            and str(facts["resource_id"]) == str(game.sheet)
+            and facts["start"] < end
+            and not (facts["end"] and facts["end"] <= start)
+        ]
+    except (KeyError, TypeError, ValueError):
+        raise ValueError(f"The calendar's day of {game.game} could not be read.") from None
+    if others:
+        raise ValueError(f"{game.game} shares its sheet with {', '.join(others)}.")

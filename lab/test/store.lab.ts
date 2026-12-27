@@ -126,6 +126,8 @@ describe("the way in", () => {
     ]) {
       expect(response.status).toBe(401);
       expect(await response.text()).toBe("");
+      // By this alone a run knows that the store online is the one that was checked.
+      expect(response.headers.get("Lab-Version")).toBe("the-version-online");
     }
     const page = await SELF.fetch("https://lab.test/", {
       headers: { Authorization: `Bearer ${KEY}` },
