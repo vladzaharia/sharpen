@@ -141,6 +141,7 @@ const apiPaths = [
   `/api/platform/servers/${A}/people`,
   `/api/platform/servers/${A}/forget?find=ab`,
   `/api/platform/servers/${A}/forget?person=p1`,
+  `/api/platform/servers/${A}/forget-other`,
   `/api/platform/servers/${A}/remove-person?find=ab`,
   `/api/platform/servers/${A}/remove-person?person=p1`,
   "/api/platform/gone",
@@ -221,6 +222,7 @@ describe("platform routes answer only operators", () => {
         "hold",
         "release",
         "forget",
+        "forget-other",
         "remove-person",
       ]) {
         // A valid origin and token do not change the answer; nor does a missing one.
@@ -1240,6 +1242,88 @@ describe("an operator's writes", () => {
       expect(await stored()).toEqual(["p2"]);
       const again = await (await get(`${path}?person=p1`, headers)).json();
       expect(again).toMatchObject({ person: { out: true, counts: [] } });
+    } finally {
+      restore();
+    }
+  });
+
+  it("takes an opponent's number out, audited without a name, in its own server alone", async () => {
+    await seed();
+    const headers = await asOperator();
+    const path = `/api/platform/servers/${A}/forget-other`;
+    expectLogs("request_failed:input");
+    const restore = useTeamModule(teamModule);
+    try {
+      await runInDurableObject(namespace().getByName(B), (_, state) =>
+        state.storage.sql.exec(
+          "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Other')",
+        ),
+      );
+      await runInDurableObject(namespace().getByName(A), (_, state) => {
+        const sql = state.storage.sql;
+        sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+        sql.exec(
+          `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+            VALUES ('g1','t1',100,3700,'America/Los_Angeles','2030-01-01','02:00','Red','manual','final',1,1)`,
+        );
+        sql.exec(
+          `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,home_ref,away_ref,home_name,away_name,our_side,request,quote)
+            VALUES ('j1','t1','g1','f','own','game','p','complete',1,1,100,3700,'t1','red','Blue','Red','home','{}','{}')`,
+        );
+        sql.exec(
+          "INSERT INTO hone_studies(team_id,source,home_color,away_color) VALUES ('t1','game-j1',1,6)",
+        );
+      });
+      const marks = () =>
+        runInDurableObject(namespace().getByName(A), (_, state) =>
+          state.storage.sql
+            .exec("SELECT film,number,color FROM hone_forgotten")
+            .toArray(),
+        );
+      const listed = (await (await get(path, headers)).json()) as {
+        teams: unknown;
+      };
+      expect(listed.teams).toEqual([
+        {
+          id: "t1",
+          name: "Blue Team",
+          games: [{ id: "g1", startsAt: 100, opponent: "Red" }],
+        },
+      ]);
+      const body = { teamId: "t1", game: "g1", number: 12, typed: "12" };
+      for (const wrong of [
+        {},
+        { ...body, typed: "1" },
+        { ...body, number: "12" },
+        { ...body, game: "nothing" },
+        { ...body, teamId: "nobody" },
+        { ...body, number: 100, typed: "100" },
+      ])
+        expect((await post(path, headers, wrong)).status).toBe(400);
+      // Another server has a team of the same id, and reaches nothing here.
+      const elsewhere = await post(
+        `/api/platform/servers/${B}/forget-other`,
+        headers,
+        body,
+      );
+      expect(elsewhere.status).toBe(400);
+      expect(await elsewhere.json()).toMatchObject({
+        error: "Player not found.",
+      });
+      expect(await marks()).toEqual([]);
+      expect(await auditRows()).toEqual([]);
+      const response = await post(path, headers, body);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ done: true });
+      expect(await marks()).toEqual([
+        { film: "game-g1", number: 12, color: -1 },
+      ]);
+      expect(await auditRows()).toEqual([
+        { operator_id: operator, action: "forget-other", guild_id: A },
+      ]);
+      expect(
+        await rows<{ detail: string }>("SELECT detail FROM platform_audit"),
+      ).toEqual([{ detail: null }]);
     } finally {
       restore();
     }

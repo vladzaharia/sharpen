@@ -124,15 +124,6 @@ export function GrindFrame() {
     [guild],
   );
   const counted = read?.guild === guild ? read : undefined;
-  const jobs = useMemo(
-    () =>
-      counted?.waiting?.map((player, rank) => ({
-        id: pairJob(player),
-        place: "bench",
-        rank,
-      })),
-    [counted?.waiting],
-  );
   // A label opened from its code stays with its server.
   const direct = pathname.startsWith("/s/");
   const apps = useQuery(appsQuery());
@@ -164,6 +155,18 @@ export function GrindFrame() {
     enabled: on && !direct && scope.operator,
     retry: false,
   });
+  // Until the bench is read the bar has the count alone: so many pairs, not whose.
+  const toGo = menu?.toGo ?? undefined;
+  const jobs = useMemo(
+    () =>
+      (
+        counted?.waiting?.map(pairJob) ??
+        (toGo === undefined
+          ? undefined
+          : Array.from({ length: toGo }, (_, place) => `waiting-${place}`))
+      )?.map((id, rank) => ({ id, place: "bench", rank })),
+    [counted?.waiting, toGo],
+  );
   // What the bench has read is newer than the count, so it speaks first.
   const ahead = counted?.ahead ?? menu?.ahead;
   const facts: Record<string, string | undefined> = {

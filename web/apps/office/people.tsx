@@ -14,6 +14,7 @@ import {
   Menu,
   MenuItem,
   Plate,
+  type Sort,
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -65,7 +66,7 @@ import {
   type Batch,
   type Bulk,
   conflicted,
-  matchVerb,
+  MATCH_ACCEPT,
   paneStep,
   playerRef,
   selectionKey,
@@ -74,20 +75,6 @@ import {
 import { playersQuery } from "./players-query";
 import { ReviewPane } from "./review";
 import { EmptyPage, FailedRead, LoadingRows } from "./states";
-
-/** Team and positions under the name. The team goes where its column stands. */
-const under = (team?: string, positions?: string) =>
-  team || positions ? (
-    <>
-      {team && (
-        <span className="office-players__under-team">
-          {team}
-          {positions && ", "}
-        </span>
-      )}
-      {positions}
-    </>
-  ) : undefined;
 
 /** The most one press can act on. */
 const MOST = 200;
@@ -118,6 +105,18 @@ const syncing = (sync?: {
   error?: string;
 }) =>
   Boolean(sync && !sync.error && (sync.completedAt === null || sync.count > 0));
+
+const STATS = [
+  { key: "games", label: "Games" },
+  { key: "goals", label: "Goals" },
+  { key: "assists", label: "Assists" },
+] as const;
+
+/** A count is asked for from the top: most first, then fewest. */
+const mostFirst = (sort: string, next: Sort): Sort =>
+  next.column !== sort && STATS.some(({ key }) => key === next.column)
+    ? { column: next.column, direction: "descending" }
+    : next;
 
 export function PeoplePage() {
   const scope = useWorkspace();
@@ -365,29 +364,36 @@ export function PeoplePage() {
     ? record.matchReview
     : undefined;
   const canMatch = chosen.some((row) => row.suggestions.length > 0);
+  const join = () => {
+    show();
+    setJoining(chosen[0]?.key);
+  };
   const several = (data?.teams.length ?? 0) > 1;
   const hollows = sharpening && !access.teams;
   const registered = narrow.show === "registered";
   const narrowed = !!(narrow.show || narrow.known || narrow.team);
   const people = data?.people ?? [];
+  /** A column that says nothing about anybody here is left out. */
+  const said = (of: (person: PeopleRow) => unknown) =>
+    people.some((person) => (of(person) ?? "") !== "");
+  const plays = manager && said((person) => person.positions);
+  const next = manager && said((person) => person.next);
+  const stats = STATS.filter(
+    ({ key }) =>
+      manager && (sort === key || said((person) => person.stats?.[key])),
+  );
   const columns = [
     { key: "number", label: "No.", sort: true },
     { key: "name", label: "Name", sort: true },
     { key: "known", label: "Known from" },
     ...(several ? [{ key: "team", label: "Team" }] : []),
-    ...(manager ? [{ key: "plays", label: "Plays", extra: true }] : []),
+    ...(plays ? [{ key: "plays", label: "Plays", extra: true }] : []),
     ...(registered
       ? [{ key: "registered", label: "Registered", extra: true }]
       : []),
     ...(hollows ? [{ key: "hollow", label: "Hollow" }] : []),
-    ...(manager
-      ? [
-          { key: "next", label: "Next game", extra: true },
-          { key: "games", label: "Games", num: true, extra: true },
-          { key: "goals", label: "Goals", num: true, extra: true },
-          { key: "assists", label: "Assists", num: true, extra: true },
-        ]
-      : []),
+    ...(next ? [{ key: "next", label: "Next game", extra: true }] : []),
+    ...stats.map((stat) => ({ ...stat, num: true, extra: true, sort: true })),
     ...(manager ? [{ key: "actions", label: "Actions" }] : []),
   ];
   const cells = (person: PeopleRow) => {
@@ -420,14 +426,7 @@ export function PeoplePage() {
         word={word || null}
         mark={<Letters letters={person.letters} />}
         onWord={wordStep(person)}
-        under={under(
-          several
-            ? on.length
-              ? on.map((team) => team.name).join(", ")
-              : person.team
-            : "",
-          person.positions,
-        )}
+        under={person.positions}
         beside
         onOpen={() => open(person.ref)}
       />,
@@ -445,7 +444,7 @@ export function PeoplePage() {
             ),
           ]
         : []),
-      ...(manager ? [orNone(person.positions)] : []),
+      ...(plays ? [orNone(person.positions)] : []),
       ...(registered
         ? [
             person.registeredAt
@@ -469,18 +468,12 @@ export function PeoplePage() {
             />,
           ]
         : []),
+      ...(next ? [<Reply key="next" next={person.next ?? null} />] : []),
+      ...stats.map(({ key }) => person.stats?.[key] ?? orNone()),
       ...(manager
         ? [
-            <Reply key="next" next={person.next ?? null} />,
-            person.stats?.games ?? orNone(),
-            person.stats?.goals ?? orNone(),
-            person.stats?.assists ?? orNone(),
-            <RowMenu
-              key="actions"
-              label={`Actions for ${person.name}`}
-              disabled={!row}
-            >
-              {row && (
+            row ? (
+              <RowMenu key="actions" label={`Actions for ${person.name}`}>
                 <PersonMenuItems
                   row={row}
                   unlinked={
@@ -490,8 +483,8 @@ export function PeoplePage() {
                   run={run}
                   onLink={() => open(person.ref)}
                 />
-              )}
-            </RowMenu>,
+              </RowMenu>
+            ) : null,
           ]
         : []),
     ];
@@ -559,7 +552,8 @@ export function PeoplePage() {
             !refused &&
             (!record || record.teams.length > 0) && (
               <AddButton
-                variant={beside ? "secondary" : "primary"}
+                // What is chosen has the one lime button.
+                variant={beside || chosen.length ? "secondary" : "primary"}
                 disabled={!data || !record || !online}
                 onClick={() => show("add")}
               >
@@ -696,6 +690,7 @@ export function PeoplePage() {
           >
             <DataTable
               label="People"
+              fold
               // Every row that was read stands: Load more is the one way to more.
               size={people.length}
               found={text}
@@ -708,12 +703,13 @@ export function PeoplePage() {
                     }
                   : undefined
               }
-              onSort={(next) =>
+              onSort={(next) => {
+                const asked = mostFirst(sort, next);
                 to({
-                  sort: next?.column,
-                  dir: next?.direction === "descending" ? "desc" : undefined,
-                })
-              }
+                  sort: asked.column,
+                  dir: asked.direction === "descending" ? "desc" : undefined,
+                });
+              }}
               selected={chosen.map(playerRef)}
               onSelect={manager ? select : undefined}
               onOpen={(id) => open(String(id))}
@@ -721,10 +717,8 @@ export function PeoplePage() {
                 <>
                   {chosen.length === 1 && (
                     <Button
-                      onClick={() => {
-                        show();
-                        setJoining(chosen[0]?.key);
-                      }}
+                      className={canMatch ? "office-players__spare" : undefined}
+                      onClick={join}
                     >
                       {JOIN_RECORDS}
                     </Button>
@@ -738,6 +732,7 @@ export function PeoplePage() {
                   {canMatch && (
                     <>
                       <Button
+                        className="office-players__spare"
                         disabled={write.isPending}
                         onClick={() => batch("player-dismiss")}
                       >
@@ -745,15 +740,30 @@ export function PeoplePage() {
                       </Button>
                       <Button
                         variant={beside ? "secondary" : "primary"}
-                        disabled={write.isPending || chosen.every(conflicted)}
+                        disabled={write.isPending}
+                        blocked={
+                          chosen.every(conflicted)
+                            ? "These matches conflict. Open one to choose"
+                            : undefined
+                        }
                         onClick={() => batch("player-link")}
                       >
-                        {matchVerb(
-                          chosen
-                            .filter((row) => !conflicted(row))
-                            .map((row) => row.suggestions.some((s) => s.claim)),
-                        )}
+                        {MATCH_ACCEPT}
                       </Button>
+                      {/* A narrow bar is one line: what is pressed less is here. */}
+                      <span className="office-players__rest">
+                        <RowMenu label="More actions">
+                          {chosen.length === 1 && (
+                            <MenuItem onClick={join}>{JOIN_RECORDS}</MenuItem>
+                          )}
+                          <MenuItem
+                            disabled={write.isPending}
+                            onClick={() => batch("player-dismiss")}
+                          >
+                            {DIFFERENT_PEOPLE}
+                          </MenuItem>
+                        </RowMenu>
+                      </span>
                     </>
                   )}
                 </>

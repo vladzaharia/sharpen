@@ -120,7 +120,11 @@ export function AppFrame({
   const page = useSharePage();
   const stays = staysInApp(app);
   // The list as it was read for the menu: a menu of one app is none. Until it is known the menu stands.
-  const known = useQuery({ ...appsQuery(), enabled: false }).data?.apps;
+  // One app is asked about again: whoever became a Captain since has two.
+  const known = useQuery({
+    ...appsQuery(),
+    enabled: ({ state }) => !stays && state.data?.apps.length === 1,
+  }).data?.apps;
   const alone = !stays && known?.length === 1 && known[0]?.id === app;
   const installed = !embedded && stays && granted;
   const share: Tool[] =

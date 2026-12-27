@@ -575,8 +575,8 @@
     cursor: pointer;
   }
   .grind-rings-page__wheel button[aria-pressed="true"] {
-    background: var(--snow);
-    color: var(--ground);
+    background: var(--accent);
+    color: var(--on-accent);
   }
   .grind-rings-page__wheel .hollows-ring.hollows-ring {
     inline-size: 44px;
@@ -940,5 +940,12 @@
   .grind-rings-page__holders span:last-child {
     color: var(--muted);
     text-align: end;
+  }
+}
+
+/* What can be pressed has a corner for its wash. */
+@layer screens {
+  .grind-rings-page__rings button {
+    border-radius: var(--radius);
   }
 }

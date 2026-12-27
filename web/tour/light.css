@@ -18,6 +18,16 @@
   .tour-light__ring {
     background: var(--snow);
   }
+  /* Never seen. An app reads the paint under its clock from what can be pressed there, which
+     the dim cannot, and would draw a black clock on the dark. */
+  .tour-light__clock {
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: var(--safe-top);
+    background: var(--scrim);
+    opacity: 0;
+    pointer-events: auto;
+  }
   .tour-light__slat {
     position: fixed;
     background: var(--snow);
