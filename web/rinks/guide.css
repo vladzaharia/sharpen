@@ -48,7 +48,6 @@
     background: var(--ground);
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
-    flex-wrap: wrap;
   }
   /* Filled down to the block at both ends. */
   .rinks-guide__rail::after {
