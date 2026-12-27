@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import {
   drillsOf,
-  firstSentence,
   groupWord,
   posterLines,
   sessionRows,
@@ -19,10 +18,6 @@ test("a session's name stands on at most two lines and loses no word", () => {
 test("a group is named by its skaters and its goalie", () => {
   expect(groupWord(1, false)).toBe("Solo");
   expect(groupWord(1, true)).toBe("Goalie alone");
-});
-
-test("only the first sentence is taken", () => {
-  expect(firstSentence("Bend wide. Then go.")).toBe("Bend wide");
 });
 
 test("a session keeps the order of its drills", () => {

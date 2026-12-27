@@ -7,8 +7,10 @@ import { scrimmageSource } from "../scrimmage-source";
 import { lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
 import { chartColors } from "./chart-colors";
+import { leftOut } from "./forget";
 import { checkForgotten } from "./forgotten";
 import { type Observations, positionEnd } from "./observations";
+import { readFixedAgain } from "./record/numbers";
 import { onSheet } from "./replay-motion";
 import { validColor } from "./replay-print";
 import {
@@ -535,6 +537,8 @@ export function linkScrimmage(
   );
   for (const item of selected)
     change(sql, a, item.date, number, item.owner, person !== null);
+  // Who is left out of film can take a sweater only for themself, and what was changed to another number must go.
+  if (person !== null && leftOut(sql, person)) readFixedAgain(sql, a.now);
   refreshHone(sql, a.now, a.teamId);
 }
 

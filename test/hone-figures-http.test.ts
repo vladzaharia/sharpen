@@ -1,9 +1,12 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
-import type { FiguresAnswer } from "../src/team/coaching/record/figures";
+import type {
+  FiguresAnswer,
+  SeasonAnswer,
+} from "../src/team/coaching/record/figures";
 import {
   type Head,
   headKey,
@@ -15,6 +18,7 @@ import {
   unpackPart,
 } from "../src/team/coaching/record/form";
 import { writeNumbers } from "../src/team/coaching/record/numbers";
+import { Busy, Places } from "../src/team/coaching/record/places";
 import list from "../src/team/coaching/record/stats.json";
 import { archivePrefix } from "../src/team/coaching/replays";
 import { teamModule } from "../src/team/module";
@@ -39,6 +43,7 @@ const member = "100000000000000011",
 const job = "10000000-0000-4000-8000-000000000001";
 const full = `game-${job}`;
 const prefix = archivePrefix(guildId, "t", job, true);
+const job2 = "10000000-0000-4000-8000-000000000002";
 const film = () => (env as Env).HONE_FILM;
 const db = <T>(fn: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_, state) => fn(state.storage.sql));
@@ -120,9 +125,9 @@ const tally: Tally = {
   ),
 };
 
-const put = (name: PartName, data: ArrayBuffer, n = 0) => {
+const put = (name: PartName, data: ArrayBuffer, n = 0, at = prefix) => {
   const { make, files: many } = head.parts[name] ?? { make: "", files: 0 };
-  return film().put(recordKey(prefix, name, make, n, many), data, {
+  return film().put(recordKey(at, name, make, n, many), data, {
     customMetadata: name === "tally" ? { side: "a" } : undefined,
   });
 };
@@ -210,14 +215,82 @@ async function setup() {
       `https://sharpen.example/api/${app}/hone/${path}?guild=${guildId}&team=${team}&id=${full}${query}`,
       { headers: cookie ? { Cookie: session.cookie } : {} },
     );
+  const read = async <T>(path: string) => {
+    const at = `https://sharpen.example/api/${path}&guild=${guildId}`;
+    const reply = await SELF.fetch(at, {
+      headers: { Cookie: session.cookie },
+    });
+    expect(reply.status, path).toBe(200);
+    return (await reply.json()) as T;
+  };
+  const post = (body: object, token = session.csrf, id = full) =>
+    SELF.fetch(
+      `https://sharpen.example/api/gameday/hone/number?guild=${guildId}&team=t&id=${id}`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: session.cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": token,
+        },
+        body: JSON.stringify(body),
+      },
+    );
   return {
     get,
+    read,
+    post,
     as: (...next: string[]) => {
       roles = next;
     },
   };
 }
 type Get = Awaited<ReturnType<typeof setup>>["get"];
+
+/** The same film once more, a day before: a season's figures start at two. */
+async function another() {
+  const at = archivePrefix(guildId, "t", job2, true);
+  const then = Math.floor(Date.now() / 1000) - 93_600;
+  await db((sql) => {
+    sql.exec(
+      `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        VALUES ('game2','t',?1,?1+3600,'America/Los_Angeles','2029-12-31','02:00','Red','manual','final',?1,?1)`,
+      then,
+    );
+    sql.exec(
+      `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active,coverage)
+        VALUES (?1,'t','game2','f2','own','game','p','complete',?2,?2,?2,?2+3600,'t',json_array('name','red'),'Blue','Red','home','{}','{}',1,?3)`,
+      ...[job2, then],
+      JSON.stringify({ complete: false, replay: { parts: 3, mapped: true } }),
+    );
+    sql.exec(
+      "UPDATE hone_studies SET home_color=1,away_color=6 WHERE source=?",
+      `game-${job2}`,
+    );
+    sql.exec(
+      "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?1,22,'p',0),(?1,10,'q',0)",
+      job2,
+    );
+  });
+  await film().put(headKey(at), JSON.stringify(head));
+  for (const [name, some] of Object.entries(files))
+    for (const [n, gz] of Object.entries(some))
+      await put(name as PartName, raw(gz), Number(n), at);
+  await put("shifts", await pack(shifts), 0, at);
+  await put("clock", await pack(clock), 0, at);
+  await put("tally", await pack(tally), 0, at);
+  const paths = (await unpackPart(
+    "paths",
+    raw(files.paths[0] ?? ""),
+    head,
+  )) as PathRow[];
+  await db((sql) =>
+    expect(
+      writeNumbers(sql, "t", `game-${job2}`, rows, { paths, shifts }),
+    ).toBe(true),
+  );
+}
 
 const jersey = (number: number, color = 1) =>
   `&number=${number}&color=${color}`;
@@ -530,5 +603,269 @@ describe("The counted numbers of one film", () => {
       about: "team",
       figures: [],
     });
+  });
+});
+
+describe("The counted numbers of a season", () => {
+  const path = "figures/season";
+
+  it("answers a player's own, the same bytes whoever they ask for", async () => {
+    const { get } = await setup();
+    await another();
+    const own = await text(get("", { path }));
+    const got = JSON.parse(own) as SeasonAnswer;
+    expect(Object.keys(got).sort()).toEqual(["about", "figures", "games"]);
+    expect(got).toMatchObject({ about: "player", games: 2 });
+    expect(rowsOf(got, "together")).toMatchObject([{ with: 10, mate: "Mate" }]);
+    for (const query of ["&person=q", "&person=nobody", "&person=%00"])
+      expect(await text(get(query, { path })), query).toBe(own);
+  });
+
+  it("answers a Captain a teammate's, else the very bytes of the team's", async () => {
+    const { get, as } = await setup();
+    await another();
+    as(member, captain);
+    const app = "gameday";
+    const team = await text(get("", { app, path }));
+    expect(JSON.parse(team)).toMatchObject({ about: "team", games: 2 });
+    const mate = await answer(get("&person=q", { app, path }));
+    expect(mate.about).toBe("player");
+    expect(rowsOf(mate, "together")).toMatchObject([{ with: 22 }]);
+    for (const query of ["&person=nobody", "&person=%00", "&person="])
+      expect(await text(get(query, { app, path })), query).toBe(team);
+    await db((sql) =>
+      sql.exec("UPDATE profiles SET roles='[]' WHERE person_id='q'"),
+    );
+    const left = await text(get("&person=q", { app, path }));
+    expect(left).toBe(await text(get("", { app, path })));
+  });
+
+  it("is refused where the film's figures are", async () => {
+    const { get, as } = await setup();
+    const status = async (options: Parameters<Get>[1], query = "") =>
+      (await get(query, { path, ...options })).status;
+    expect(await status({ team: "u" })).toBe(404);
+    expect(await status({ app: "gameday" })).toBe(404);
+    expect(await status({ app: "team" })).toBe(404);
+    expect(await status({ cookie: false })).toBe(401);
+    expect(await status({}, "&season=&season=")).toBe(404);
+    as(admin);
+    expect(await status({ app: "team" })).toBe(404);
+  });
+
+  it("answers a film's and a season's with busy when no place is free", async () => {
+    const { get } = await setup();
+    const full = () => Promise.reject(new Busy());
+    vi.spyOn(Places.prototype, "film").mockImplementation(full);
+    vi.spyOn(Places.prototype, "season").mockImplementation(full);
+    for (const of of ["figures", path]) {
+      const answer = await get("", { path: of });
+      expect(answer.status, of).toBe(503);
+      expect(answer.headers.get("retry-after"), of).toBe("10");
+      expect(answer.headers.get("cache-control"), of).toContain("no-store");
+    }
+  });
+});
+
+describe("The games on film a page holds a place for", () => {
+  it("are told with Results and with a player's side in Rally, and to nobody without figures", async () => {
+    const { read, as } = await setup();
+    await another();
+    const results = async (more = "") =>
+      (await read<{ onFilm?: number }>(`player/games?segment=results${more}`))
+        .onFilm;
+    const rally = "&team=t&surface=gameday";
+    const side = async (person: string) =>
+      (
+        await read<{ onFilm?: number }>(
+          `gameday/bench/reliability?team=t&person=${person}`,
+        )
+      ).onFilm;
+    expect(await results()).toBe(2);
+    // A player reads no figures for the team.
+    expect(await results(rally)).toBeUndefined();
+    await db((sql) =>
+      sql.exec("DELETE FROM hone_numbers WHERE job=? AND person_id='q'", job2),
+    );
+    as(member, captain);
+    expect(await results(rally)).toBe(2);
+    expect(await side("q")).toBe(1);
+    expect(await side("p")).toBe(2);
+    // With seasons to choose from, naming none shows them all.
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at) VALUES ('khl','L1','S1',0,1)",
+      );
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t','khl','L1','S1','ours','test',1)",
+      );
+      sql.exec(
+        "UPDATE games SET provider='khl',league_ref='L1',season_ref='S1'",
+      );
+    });
+    expect(await results(rally)).toBeUndefined();
+    const season = `${rally}&season=khl:L1:S1`;
+    expect(await results(season)).toBe(2);
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
+    expect(await results(season)).toBeUndefined();
+    expect(await results()).toBeUndefined();
+    expect(await side("p")).toBeUndefined();
+  });
+});
+
+it("takes a Captain's change of a number on Rally alone, and tells a player nothing", async () => {
+  const { get, post, as } = await setup();
+  const listed = (app = "gameday") => get("", { app, path: "number" });
+  const body = { path: 2, at: 10, was: 10, number: 44 };
+  // A player is answered as for a film that is not there, also about his own number.
+  for (const reply of [await listed(), await post(body)])
+    expect(reply.status).toBe(404);
+  as(member, captain);
+  expect((await listed("player")).status).toBe(404);
+  expect((await post(body, "x".repeat(64))).status).toBe(403);
+  const refused = await post({ ...body, number: 100 });
+  expect(refused.status).toBe(400);
+  expect(await refused.text()).toContain("That number can't be changed here.");
+  expect(JSON.parse(await text(post(body)))).toMatchObject({ ok: true });
+  expect(JSON.parse(await text(listed()))).toMatchObject([
+    { at: 10, path: 2, was: 10, number: 44 },
+  ]);
+  expect(await text(listed())).not.toContain(userId);
+  expect(
+    JSON.parse(await text(post({ path: 2, at: 10, undo: true }))),
+  ).toMatchObject({ ok: true });
+  expect(await text(listed())).not.toContain('"was"');
+});
+
+it("moves a season's ice time to the changed number at once, and back", async () => {
+  const { get, post, as } = await setup();
+  await another();
+  as(member, captain);
+  await db((sql) => {
+    sql.exec("INSERT INTO people(id,name) VALUES ('r','Third')");
+    sql.exec(
+      "INSERT INTO profiles(discord_id,person_id,roles) VALUES ('200000000000000003','r',?)",
+      JSON.stringify([member]),
+    );
+    sql.exec(
+      "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?1,33,'r',0),(?2,33,'r',0)",
+      job,
+      job2,
+    );
+  });
+  const season = (person: string) =>
+    text(get(`&person=${person}`, { app: "gameday", path: "figures/season" }));
+  const change = async (more: object) => {
+    for (const id of [full, `game-${job2}`])
+      await text(post({ path: 1, at: 10, ...more }, undefined, id));
+  };
+  const none = { about: "player", games: 0, figures: [] };
+  const before = await season("p");
+  const had = JSON.parse(before) as SeasonAnswer;
+  expect(had.games).toBe(2);
+  expect(one(had, "ice")?.value).toBeGreaterThan(0);
+  expect(JSON.parse(await season("r"))).toEqual(none);
+
+  await change({ was: 22, number: 33 });
+  expect(JSON.parse(await season("p"))).toEqual(none);
+  expect(await season("r")).toBe(before);
+  const mate = JSON.parse(await season("q")) as SeasonAnswer;
+  expect(rowsOf(mate, "together")).toMatchObject([{ with: 33, mate: "Third" }]);
+  expect(
+    rowsOf(await answer(get(jersey(10), { app: "gameday" })), "together"),
+  ).toEqual([withHim(33, "Third")]);
+
+  await change({ undo: true });
+  expect(await season("p")).toBe(before);
+  expect(JSON.parse(await season("r"))).toEqual(none);
+
+  // Left out: what was read as theirs is not told under the number it was changed to.
+  await change({ was: 22, number: 33 });
+  await db((sql) =>
+    sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('p',1)"),
+  );
+  for (const person of ["p", "r"])
+    expect(JSON.parse(await season(person)), person).toEqual(none);
+});
+
+describe("A reader whose rank goes while figures are read", () => {
+  type Server = {
+    env: Env;
+    honeFigures: (...all: unknown[]) => Promise<object>;
+    honeSeasonFigures: (...all: unknown[]) => Promise<object>;
+  };
+  /** The request still holds the rank it was signed in with. */
+  const reader = {
+    id: userId,
+    name: "Skater",
+    roles: [member, captain],
+    permissions: "0",
+  };
+  /** As another request would store it. */
+  const lose = (sql: SqlStorage) =>
+    sql.exec(
+      "UPDATE profiles SET roles=? WHERE person_id='p'",
+      JSON.stringify([member]),
+    );
+  const stored = () =>
+    db(
+      (sql) =>
+        sql
+          .exec<{ roles: string }>(
+            "SELECT roles FROM profiles WHERE person_id='p'",
+          )
+          .one().roles,
+    );
+
+  it("gets no season, and the loss stays stored", async () => {
+    await setup();
+    await another();
+    const got = await runInDurableObject(
+      workshop(),
+      async (instance, state) => {
+        const server = instance as unknown as Server;
+        const had = server.env;
+        server.env = {
+          ...had,
+          HONE_FILM: {
+            get: (key: string) => {
+              lose(state.storage.sql);
+              return had.HONE_FILM.get(key);
+            },
+          } as unknown as R2Bucket,
+        };
+        try {
+          return await server.honeSeasonFigures(reader, "gameday", "t", {
+            person: "q",
+          });
+        } finally {
+          server.env = had;
+        }
+      },
+    );
+    expect(got).toEqual({ error: expect.any(String), denied: false });
+    expect(await stored()).toBe(JSON.stringify([member]));
+  });
+
+  it("gets no film's, when it goes while they wait for a place", async () => {
+    await setup();
+    const got = await runInDurableObject(workshop(), (instance, state) => {
+      const real = Places.prototype.film;
+      vi.spyOn(Places.prototype, "film").mockImplementation(function (
+        this: Places,
+        work,
+      ) {
+        lose(state.storage.sql);
+        return real.call(this, work) as ReturnType<typeof work>;
+      });
+      return (instance as unknown as Server).honeFigures(
+        reader,
+        "gameday",
+        "t",
+        full,
+      );
+    });
+    expect(got).toEqual({ error: expect.any(String), denied: false });
+    expect(await stored()).toBe(JSON.stringify([member]));
   });
 });

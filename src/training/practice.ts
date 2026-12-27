@@ -79,12 +79,6 @@ export function groupFit(
   return !!d && d.id === drills[i]?.id && validSetup(i, n, goalie);
 }
 
-export function peopleRange(i: number) {
-  const min = minimum(i);
-  const max = i === 8 || i === 9 ? 3 : drillAt(i).max;
-  return min === max ? String(min) : `${min}–${max}`;
-}
-
 export function variantsFor(i: number) {
   return Object.keys(variants).filter((id) => Number(id.slice(1)) === i);
 }
