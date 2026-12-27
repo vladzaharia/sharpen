@@ -197,20 +197,25 @@ export default async function decisions({ browser, origin, output }) {
   state.hold = pending.promise;
   await answers.waitFor();
   // Where the answers and the note stand on the page, wherever it has scrolled to.
-  // Running late keeps its place too: it is only there to press when I am in.
+  // Running late stands before the note only when I am in, so the note keeps its line and may move along it.
   const targets = async () => {
     const origin = await main.boundingBox();
     return Promise.all(
       [
-        ...(await answers.getByRole("button").all()),
-        ...(await main
-          .getByRole("button", { name: /^(Add|Edit) note$/ })
-          .all()),
-      ].map(async (control) => {
+        ...(await answers.getByRole("button").all()).map((control) => ({
+          control,
+          still: true,
+        })),
+        ...(
+          await main.getByRole("button", { name: /^(Add|Edit) note$/ }).all()
+        ).map((control) => ({ control, still: false })),
+      ].map(async ({ control, still }) => {
         const box = await control.boundingBox();
-        return [box.x - origin.x, box.y - origin.y, box.width, box.height].map(
-          Math.round,
-        );
+        return [
+          ...(still ? [box.x - origin.x, box.width] : []),
+          box.y - origin.y,
+          box.height,
+        ].map(Math.round);
       }),
     );
   };

@@ -11,7 +11,6 @@ import {
   Notice,
   WasNow,
 } from "../../../../packages/ui/src";
-import { RUNNING_LATE } from "../../../../src/copy";
 import { roomName } from "../../../../src/core/rink-words";
 import { dutySign } from "../../../duty-sign";
 import { sideOfRink } from "../../../rinks/browse";
@@ -141,9 +140,8 @@ export function TonightBody() {
   const answer = answerer.value;
   const gap = team && !isPractice(game) ? data.whoIsIn.gap : null;
   const asks = team && !started;
-  // It keeps its place whatever I answer, so nothing moves when I do.
-  const lateTonight = asks && !!answer && data.hero.stage === "day";
-  const canBeLate = data.runningLate && answer === "in";
+  const canBeLate =
+    asks && data.runningLate && answer === "in" && data.hero.stage === "day";
   const answers = (
     <GameAnswer row={game} now={view.now} answerer={answerer} full={full} />
   );
@@ -184,10 +182,7 @@ export function TonightBody() {
           }}
         />
       ) : (
-        <Foot
-          className="stride-game-before__foot"
-          data-late={lateTonight || undefined}
-        >
+        <Foot className="stride-game-before__foot">
           {asks && (
             <>
               <AlertReply
@@ -203,17 +198,14 @@ export function TonightBody() {
             <SubSeatAnswer seat={seat} game={game} now={view.now} left={left} />
           )}
           <Actions>
-            {lateTonight && (
+            {canBeLate && (
               <Action
-                data-tour={canBeLate ? "player-late" : undefined}
-                disabled={!canBeLate}
+                data-tour="player-late"
                 ref={back.opener}
                 sign={<AlarmClock aria-hidden />}
                 onClick={() => setLate(true)}
               >
-                <LateSign
-                  words={answer === "in" ? lateSign(row) : RUNNING_LATE}
-                />
+                <LateSign words={lateSign(row)} />
               </Action>
             )}
             <DirectionsAction rink={data.rink} />

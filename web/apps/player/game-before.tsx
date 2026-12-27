@@ -262,7 +262,8 @@ function tonightPart(view: GameView): Part {
   const { game } = data;
   return {
     id: "tonight",
-    paint: "accent",
+    // Gray as on Next once I am out. A sub's yes is no answer of mine.
+    paint: game.mine?.status === "out" && !game.guest ? "steel" : "accent",
     cover: (
       <GameFace game={game}>
         <SeamClock game={game} />
