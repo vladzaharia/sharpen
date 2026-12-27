@@ -103,19 +103,19 @@
     --y: 21;
   }
   .ui-iced__place[data-place="LD"] {
-    --x: 32.8;
+    --x: 30.4;
     --y: 46.8;
-    --wide: 21cqi;
+    --wide: 19.5cqi;
   }
   .ui-iced__place[data-place="RD"] {
-    --x: 69;
+    --x: 69.6;
     --y: 46.8;
-    --wide: 21cqi;
+    --wide: 19.5cqi;
   }
   .ui-iced__place[data-place="G"] {
-    --x: 52;
+    --x: 50;
     --y: 53.5;
-    --wide: 21cqi;
+    --wide: 19.5cqi;
   }
 
   /* A line of words under a wing pushes the others back. */
