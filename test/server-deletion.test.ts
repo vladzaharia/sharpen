@@ -15,12 +15,8 @@ import {
   TEACHING_STORES,
 } from "../src/server-deletion";
 import { sha256Hex } from "../src/sha256";
-import {
-  type Lease,
-  Leases,
-  type Message,
-} from "../src/team/coaching/places/lease";
-import { HoneRunner } from "../src/team/coaching/runner";
+import type { Lease, Leases, Message } from "../src/team/coaching/places/lease";
+import type { HoneRunner } from "../src/team/coaching/runner";
 import { Workshop } from "../src/workshop";
 import { interaction, namespace } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -748,44 +744,24 @@ describe("the deletion", () => {
     await reading();
     await due();
     const job = reader();
-    const made = new WeakMap<object, Leases>();
-    const leasesOf = (state: DurableObjectState) => {
-      const leases =
-        made.get(state) ??
-        new Leases({
-          id: state.id.toString(),
-          storage: state.storage,
-          film: env.HONE_FILM,
-          settled: async () => {},
-          ended: () => {},
-        });
-      made.set(state, leases);
-      return leases;
-    };
-    let pass = "";
-    const say = (message: Message) =>
-      runInDurableObject(job, (_, state) =>
-        leasesOf(state).answer(
-          1,
-          sha256Hex(new TextEncoder().encode(pass)),
-          message,
-        ),
-      );
-    const program = "0123456789abcdef";
-    await runInDurableObject(job, async (_, state) => {
-      const leases = leasesOf(state);
+    const leasesOf = (instance: HoneRunner) =>
+      (instance as unknown as { leases: Leases }).leases;
+    await runInDurableObject(job, async (instance: HoneRunner) => {
       const film = { request: { recording: "recording", feeds: [] } };
-      await leases.open(
+      await leasesOf(instance).open(
         "own",
         film as unknown as Parameters<Leases["open"]>[1],
         { package: "package", deadline: Date.now() + DAY },
         () => {},
       );
-      pass = leases.hand("own")?.pass ?? "";
     });
+    const { pass = "" } = (await job.hand("own")) ?? {};
+    const say = (message: Message) =>
+      job.lease(1, sha256Hex(new TextEncoder().encode(pass)), message);
+    const program = "0123456789abcdef";
     await say({ do: "begin", package: "package", program, walls: true });
-    await runInDurableObject(job, (_, state) => {
-      leasesOf(state)
+    await runInDurableObject(job, (instance: HoneRunner) => {
+      leasesOf(instance)
         .ask(1, "/clip/1")
         .catch(() => {});
     });
@@ -802,18 +778,6 @@ describe("the deletion", () => {
       (await env.HONE_FILM.list({ prefix: "lease/" })).objects.length;
     expect(await folder()).toBe(1);
 
-    // What the runner does with its leases when it is stopped.
-    const { stop } = HoneRunner.prototype;
-    vi.spyOn(HoneRunner.prototype, "stop").mockImplementation(async function (
-      this: HoneRunner,
-    ) {
-      const leases = leasesOf(
-        (this as unknown as { ctx: DurableObjectState }).ctx,
-      );
-      leases.end("stopped");
-      await stop.call(this);
-      await leases.settle();
-    });
     // The lease's folder cannot be deleted once: the server waits, and the job is stopped again.
     const remove = env.HONE_FILM.delete.bind(env.HONE_FILM);
     let failed = false;
