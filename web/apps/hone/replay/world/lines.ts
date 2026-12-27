@@ -12,9 +12,10 @@ import { ICE } from "../../../../../packages/ui/src/ice";
 import type { XY } from "../../../../../src/team/coaching/record/form";
 import { TEAL } from "../../../../ice/contact";
 import type { Laid, Shape, Shown } from "../trails";
-import type { Lane, Scene } from "./seen";
+import { type Lane, type Scene, shownLanes } from "./seen";
 
-type Lines = Pick<Scene, "lanes" | "trail"> & Partial<Pick<Scene, "skaters">>;
+type Lines = Pick<Scene, "lanes" | "trail" | "receiver"> &
+  Partial<Pick<Scene, "skaters">>;
 type Trails = { laid: Laid; shown: Shown };
 type Snapshot = {
   found: Lines;
@@ -278,9 +279,9 @@ export function lanes(
   trails?: Trails,
   at = 0,
   still = false,
-  moved = false,
+  hideTrail = false,
 ) {
-  const mine = !moved && (trails?.shown.me ?? true);
+  const mine = !hideTrail && (trails?.shown.me ?? true);
   const puck = trails?.shown.puck ?? false;
   let draw = buffers.get(into);
   if (
@@ -353,10 +354,7 @@ export function lanes(
       }
     }
   }
-  const focused = found.lanes.find((one) => one.inspected);
-  for (const lane of found.lanes)
-    if (lane !== focused) draw.lane(lane, width, pixel, focused ? 0.45 : 1);
-  if (focused) draw.lane(focused, width, pixel, 1);
+  for (const lane of shownLanes(found)) draw.lane(lane, width, pixel, 1);
   draw.finish();
 }
 

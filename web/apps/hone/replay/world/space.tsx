@@ -16,7 +16,14 @@ export function Tags({ tags }: { tags: Tag[] }): ReactNode {
     <span
       key={tag.key}
       className={`hone-space__tag hone-space__tag--${tag.kind}`}
-      style={{ left: tag.x, top: tag.y }}
+      data-focus={tag.focus || undefined}
+      data-mine={tag.mine}
+      style={{
+        left: tag.x,
+        top: tag.y,
+        backgroundColor: tag.fill,
+        color: tag.ink,
+      }}
       title={tag.kind === "net" ? toNet : undefined}
     >
       {tag.kind === "net" && (
@@ -24,7 +31,14 @@ export function Tags({ tags }: { tags: Tag[] }): ReactNode {
           <path d="M1 11V3l3-2h8l3 2v8M1 3h14M5 1v10M11 1v10M1 7h14" />
         </svg>
       )}
-      {tag.text}
+      {tag.unit ? (
+        <>
+          {tag.text.slice(0, -tag.unit.length - 1)}
+          <small> {tag.unit}</small>
+        </>
+      ) : (
+        tag.text
+      )}
     </span>
   ));
 }
@@ -142,6 +156,9 @@ function sameLabels(a: Tag[], b: Tag[]) {
         p.key === q.key &&
         p.kind === q.kind &&
         p.text === q.text &&
+        p.fill === q.fill &&
+        p.focus === q.focus &&
+        p.mine === q.mine &&
         p.x === q.x &&
         p.y === q.y
       );

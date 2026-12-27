@@ -163,6 +163,7 @@ export function usePictures({
   unavailable,
   review = false,
   lesson = false,
+  passingOpen = false,
   who,
   away,
   leave,
@@ -181,6 +182,7 @@ export function usePictures({
   /** Keep the question open on the game side. The illustrated side has its own clock. */
   review?: boolean;
   lesson?: boolean;
+  passingOpen?: boolean;
   /** Whom the page follows. Nobody: the line is mine. */
   who?: Chosen;
   /** Something that is read on the film is open. */
@@ -409,6 +411,7 @@ export function usePictures({
       review,
       readOnly: review || !!draft?.original,
       comparing: !!draft,
+      passingOpen,
     };
   const seen = view && {
     ...view,
@@ -416,10 +419,13 @@ export function usePictures({
     mine,
     say,
     toggle,
-    trails: review || moved.length ? undefined : drawn,
+    // The recorded trail points back through the passer in the same
+    // colour as a lane. Set it aside while reading the passing options.
+    trails: review || moved.length || passingOpen ? undefined : drawn,
   };
   let over = null;
-  if (seen && shown === "above") over = <Above {...seen} lens={film} />;
+  if (seen && shown === "above")
+    over = <Above {...seen} lens={film} slot={slot} />;
   else if (seen && shown === "space" && Space)
     over = (
       <Space
@@ -461,7 +467,10 @@ export function usePictures({
       shown === "above" || waitingAbove || (shown === "space" && presented),
     beneath: waitingAbove && seen && <Above {...seen} lens={film} />,
     pending: shown === "space" && !presented,
-    cameraSlot: shown === "space" && presented ? cameraSlot : undefined,
+    cameraSlot:
+      shown === "above" || (shown === "space" && presented)
+        ? cameraSlot
+        : undefined,
     canPass: !!found && !review,
     passing: panel,
     three: wanted === "space" && three && !!id && !!record && known && !gap,

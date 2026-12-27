@@ -2,7 +2,7 @@ import { Pin, PinOff, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { eligible } from "./move";
 import { initials, type Passing } from "./passing";
-import type { Skater } from "./seen";
+import { cloth, inkOnKit, type Skater, sureEnough } from "./seen";
 
 export function PassingPanel({
   passing,
@@ -86,6 +86,7 @@ export function PassingPanel({
                       ? "Open"
                       : "Closed";
                 const jersey = label(recipient);
+                const fill = recipient.look.kit ?? cloth(recipient.look.color);
                 const distance = lane.feet === null ? "" : lane.feet + " ft";
                 const blocked =
                   blocker && blocker.look.number !== null
@@ -106,12 +107,24 @@ export function PassingPanel({
                       .filter(Boolean)
                       .join(", ")}
                   >
+                    {recipient.look.number === null ? (
+                      <span className="hone-passing__unknown">{jersey}</span>
+                    ) : (
+                      <b
+                        data-unsure={
+                          recipient.look.sure < sureEnough || undefined
+                        }
+                        style={{ backgroundColor: fill, color: inkOnKit(fill) }}
+                      >
+                        {jersey}
+                      </b>
+                    )}
                     <span>
-                      <b>{jersey}</b> {distance}
-                    </span>
-                    <span>
-                      {verdict}
-                      {blocked && " · " + blocked}
+                      {distance && <small>{distance}</small>}
+                      <span>
+                        {verdict}
+                        {blocked && " · #" + blocked}
+                      </span>
                     </span>
                   </button>
                 );

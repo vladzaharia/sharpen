@@ -29,6 +29,8 @@ export type ViewProps = {
   /** An active answer, or a comparison using the original places. */
   readOnly?: boolean;
   comparing?: boolean;
+  /** Pass lengths and lane status are visible below the picture. */
+  passingOpen?: boolean;
   review?: boolean;
   passing?: { pin?: number; receiver?: number; origin?: number };
   /** One result for the picture, the passing panel and the spoken controls. */

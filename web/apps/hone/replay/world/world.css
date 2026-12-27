@@ -32,28 +32,32 @@
     stroke: var(--hone);
   }
   .hone-world__tag rect {
-    fill: var(--black);
+    fill: var(--white);
+    stroke: var(--day-line);
   }
   .hone-world__tag text {
-    fill: var(--white);
-    font-size: 15px;
+    fill: var(--film-ice);
+    font-size: 14px;
     text-anchor: middle;
   }
   .hone-world__tag tspan {
     font-size: 12px;
+    font-weight: 650;
   }
   .hone-world__tag path {
     fill: none;
-    stroke: var(--white);
+    stroke: var(--day-red);
     stroke-width: 1.3;
+  }
+  .hone-world__tag[data-tag="mph"] rect {
+    fill: var(--film-speed);
+    stroke: var(--film-ice);
   }
   .hone-world__tag[data-mine] rect {
     fill: var(--hone);
-    stroke: var(--black);
-    stroke-width: 1.5;
   }
   .hone-world__tag[data-mine] text {
-    fill: var(--black);
+    fill: var(--hone-ink);
   }
   /* The lines on the ice, a flat piece at a time. */
   .hone-world__line {
@@ -139,6 +143,7 @@
     fill: var(--black);
   }
   .hone-world__all {
+    --icon-size: 14px;
     display: flex;
     align-items: center;
     gap: 7px;

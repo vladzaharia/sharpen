@@ -89,7 +89,7 @@ export type Skater = {
 export type Tag = {
   id: number;
   text: string;
-  unit: string;
+  unit: "mph" | "ft";
   /** Teal: the reader's own speed. */
   mine?: true;
   net?: true;
@@ -113,6 +113,7 @@ export type Scene = {
   tags: Tag[];
   lanes: Lane[];
   passer?: Skater;
+  receiver?: Skater;
   origin?: Skater;
   targets?: Around["lanes"];
   /** The chosen player's recent path, oldest first: none while anybody
@@ -317,6 +318,9 @@ export function scene(input: SceneInput): Scene {
     ghosts,
     origin,
     passer,
+    receiver: targets?.some((lane) => lane.to === passing?.receiver)
+      ? person(passing?.receiver)
+      : undefined,
     targets,
     hidden: hidden(record, look, now, here),
     tags,
@@ -328,68 +332,45 @@ export function scene(input: SceneInput): Scene {
   };
 }
 
-export type Box = { x: number; y: number; w: number; h: number };
-const overlap = (a: Box, b: Box) =>
-  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
-  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-
-/** A place for a tag by its player: on the stage, over nobody and over no
- * other tag; the least crowded one if there is none. */
-export function place(
-  at: XY,
-  size: { w: number; h: number },
-  sweater: number,
-  stage: { w: number; h: number },
-  taken: Box[],
-): Box;
-export function place(
-  at: XY,
-  size: { w: number; h: number },
-  sweater: number,
-  stage: { w: number; h: number },
-  taken: Box[],
-  hard: Box[],
-): Box | undefined;
-export function place(
-  at: XY,
-  size: { w: number; h: number },
-  sweater: number,
-  stage: { w: number; h: number },
-  taken: Box[],
-  hard: Box[] = [],
-): Box | undefined {
-  const [x, y] = at;
-  // Beside him first, then under and over, then a step further out.
-  const tries: XY[] = [1, 1.7, 2.5, 3.4].flatMap((far): XY[] => {
-    const side = (sweater / 2 + 2) * far + size.w / 2;
-    const down = (sweater / 2 + 2) * far + size.h / 2;
-    return [
-      [side, 0],
-      [-side, 0],
-      [0, down],
-      [0, -down],
-      [side, down],
-      [-side, down],
-      [side, -down],
-      [-side, -down],
-    ];
-  });
-  let best: Box | undefined;
-  let worst = Number.POSITIVE_INFINITY;
-  for (const [dx, dy] of tries) {
-    const box = {
-      x: Math.min(stage.w - size.w, Math.max(0, x + dx - size.w / 2)),
-      y: Math.min(stage.h - size.h, Math.max(0, y + dy - size.h / 2)),
-      ...size,
-    };
-    if (hard.some((other) => overlap(box, other) > 0)) continue;
-    const cost = taken.reduce((sum, other) => sum + overlap(box, other), 0);
-    if (cost < worst) [best, worst] = [box, cost];
-    if (!cost) break;
-  }
-  return best;
+/** Inspect just one route, without reframing the ice or dropping options
+ * from the panel. An unclear route has a receiver but no measured line. */
+export function shownLanes(found: Pick<Scene, "lanes" | "receiver">) {
+  return found.receiver
+    ? found.lanes.filter((lane) => lane.inspected)
+    : found.lanes;
 }
 
+/** The passing panel measures from the passer. Nearby distances measure
+ * from the last move, possibly someone else. Never show both sets at once.
+ * The full, permission-filtered snapshot stays available to spoken controls. */
+export function measurements(found: Scene, width: number, passing = false) {
+  const { tags, origin } = found;
+  if (passing || !tags.length) return [];
+  const compact = width < 560;
+  if (origin?.moved) {
+    const near = tags.filter((tag) => !tag.net && tag.unit === "ft");
+    return [
+      ...tags.filter((tag) => tag.net),
+      ...near.slice(0, compact ? 1 : width < 900 ? 2 : 3),
+    ];
+  }
+  if (origin) {
+    return tags.filter(
+      (tag) =>
+        tag.id === origin.id && (tag.unit === "mph" || (!compact && tag.net)),
+    );
+  }
+  // When nobody is picked, favour the reader, then the quickest skater.
+  return tags
+    .filter((tag) => tag.unit === "mph")
+    .sort(
+      (a, b) =>
+        Number(!!b.mine) - Number(!!a.mine) || Number(b.text) - Number(a.text),
+    )
+    .slice(0, compact ? 1 : 2);
+}
+
+export type Box = { x: number; y: number; w: number; h: number };
 /** Below this a number is drawn faint and said to be unsure. */
 export const sureEnough = 95;
 

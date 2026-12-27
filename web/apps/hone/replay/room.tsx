@@ -425,7 +425,9 @@ export function Room({
   desk.ways.current = way;
   // Whom the page follows. Nobody: the picture is the play's, the line is mine.
   const [who, choose] = useState<Chosen>();
+  const [open, set] = useState<Opened>();
   const pictures = usePictures({
+    passingOpen: open === "passing",
     id: heading ? desk.id : "",
     recorded,
     now,
@@ -558,7 +560,6 @@ export function Room({
     follow();
     if (desk.following) desk.image.current?.reset();
   };
-  const [open, set] = useState<Opened>();
   if (open === "passing" && !pictures.passing) set(undefined);
   const glass = useAwake(state.playing, !!open);
   // Whatever opens a question, a row, the line or another page, shows it.

@@ -40,6 +40,7 @@ import {
   type V3,
   type View,
 } from "./camera";
+import { labels, type Label as Tag } from "./labels";
 import { placeAt, split } from "./place";
 import { player } from "./player";
 
@@ -47,13 +48,7 @@ export { placeAt } from "./place";
 
 import { type PuckNow, puckAt } from "./puck";
 import { netOf, reached } from "./reached";
-import {
-  type Box,
-  followed,
-  type Scene,
-  scene as sceneOf,
-  sureEnough,
-} from "./seen";
+import { type Box, followed, type Scene, scene as sceneOf } from "./seen";
 import type { ViewProps } from "./view";
 import { keep, type Safe, whole } from "./visible";
 
@@ -81,14 +76,7 @@ export type SpaceProps = ViewProps & {
   /** The sweaters are down, or up again. */
   settled?(high: boolean): void;
 };
-export type Tag = {
-  key: string;
-  /** Centre, in CSS pixels of the box. */
-  x: number;
-  y: number;
-  text: string;
-  kind: "speed" | "feet" | "net" | "team" | "number" | "unsure";
-};
+export type { Tag };
 /** The puck in the picture's pixels, its size and how flat it lies. */
 export type PuckSeen = { puck: PuckNow<XY>; r: number; flat: number };
 export type Out = {
@@ -150,7 +138,6 @@ const BACK = 420;
 /** How long the aim takes to come most of the way. */
 const CALM = 600;
 /** For the finger that rests on a sweater of no known team. */
-const NO_TEAM = "Team not known";
 const clamp = (n: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, n));
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
@@ -638,7 +625,9 @@ export function open3d(
       places.set(one.id, xy);
       const actor = player(one, xy, one.recorded ?? xy, rink.length / 2);
       actor.chosen =
-        actor.chosen || found.passer?.id === one.id || inspected?.to === one.id;
+        actor.chosen ||
+        found.passer?.id === one.id ||
+        found.receiver?.id === one.id;
       actor.blocked = inspected?.blocker === one.id;
       actors.push(actor);
     }
@@ -685,7 +674,7 @@ export function open3d(
       props.trails,
       props.now,
       env.reduced(),
-      !!props.moved.length,
+      !!props.moved.length || props.passingOpen,
     );
   }
 
@@ -715,161 +704,6 @@ export function open3d(
       r: clamp(foot(depth, camera.fov) * 0.8, 6.5, 9),
       flat: clamp(Math.abs(way.y) / depth + lie, 0.5, 1),
     };
-  }
-
-  // A tag stands below, beside or above its place, clear of players and tags.
-  function tags(found: Scene, dot: ReturnType<typeof puckSeen>): Tag[] {
-    if (lie || rising) return [];
-    const taken: [number, number, number, number][] = [];
-    // Body-sized exclusions stay fixed in rink space. Never enlarge a body
-    // to fit a number or force its shoulders to turn towards the camera.
-    for (const p of places.values()) {
-      const low = screen(p, 0),
-        high = screen(p, 6.4);
-      if (!low || !high) continue;
-      const half = Math.max(6, Math.abs(low.y - high.y) * 0.33);
-      taken.push([
-        Math.min(low.x, high.x) - half,
-        Math.min(low.y, high.y) - 3,
-        Math.max(low.x, high.x) + half,
-        Math.max(low.y, high.y) + 3,
-      ]);
-    }
-    if (dot) {
-      const [x, y] = dot.puck.at;
-      const r = dot.r + 3;
-      taken.push([x - r, y - r, x + r, y + r]);
-    }
-    // The corner of the hidden count.
-    if (found.hidden) taken.push([size.w - 110, 0, size.w, safe.y + 44]);
-    const list: Tag[] = [];
-    const put = (
-      key: string,
-      p: XY,
-      kind: Tag["kind"],
-      text: string,
-      up = 2.4,
-      k = 1,
-    ) => {
-      const [at, low, high] = [
-        screen(p, up * k),
-        screen(p, 0.6),
-        screen(p, 4.5 * k),
-      ];
-      if (!at || !low || !high) return;
-      // Nobody outside the picture is written about at its edge.
-      if (at.x < 0 || at.x > size.w || at.y < 0 || at.y > size.h) return;
-      const tall = Math.max(12, low.y - high.y);
-      const c = { ...at, tall, half: tall * 0.62 };
-      const w = text.length * 7.5 + (kind === "net" ? 34 : 16);
-      const h = 22;
-      const tries: [number, number][] = [];
-      // Beside the sweater first, so that a tag stands over nobody.
-      const beside = c.half + w / 2 + 4;
-      for (const far of [0, 26, 52, 80, 110]) {
-        const [below, above] = [
-          c.y + c.tall / 2 + 16 + far,
-          c.y - c.tall / 2 - 16 - far,
-        ];
-        tries.push(
-          [c.x + beside + far, c.y],
-          [c.x - beside - far, c.y],
-          [c.x, below],
-          [c.x, above],
-          // Then the corners, which keep it close in a crowd.
-          [c.x - w / 2, below],
-          [c.x + w / 2, below],
-          [c.x - w / 2, above],
-          [c.x + w / 2, above],
-        );
-      }
-      const inside = ([x, y]: [number, number]): [number, number] => [
-        clamp(x, w / 2 + 2, size.w - w / 2 - 2),
-        clamp(y, h / 2 + 2, size.h - h / 2 - 2),
-      ];
-      const free = ([x, y]: [number, number]) =>
-        whole({ x: x - w / 2, y: y - h / 2, w, h }, size, safe) &&
-        taken.every(
-          ([l, t, r, btm]) =>
-            x + w / 2 <= l ||
-            x - w / 2 >= r ||
-            y + h / 2 <= t ||
-            y - h / 2 >= btm,
-        );
-      // What a finger asks about hangs on that sweater, over whatever is there:
-      // put beside it, it would read as another player's.
-      const spot =
-        kind === "team"
-          ? inside([c.x, c.y + c.tall / 2])
-          : tries.map(inside).find(free);
-      // With no place of its own a plate is left out, never laid over anybody.
-      if (!spot) return;
-      const [x, y] = spot;
-      taken.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
-      list.push({ key, x, y, text, kind });
-    };
-    for (const tag of found.tags) {
-      const p = places.get(tag.id);
-      if (p)
-        put(
-          `${tag.id}-${tag.net ? "net" : tag.unit}`,
-          p,
-          tag.net ? "net" : tag.mine ? "speed" : "feet",
-          `${tag.text} ${tag.unit}`,
-        );
-    }
-    const asked = told === null ? undefined : places.get(told);
-    if (asked && told !== null) put("team", asked, "team", NO_TEAM, 3.4);
-    // Prioritise the passer and inspected pair. The jersey carries its
-    // own number at close range, and players never move to clear a label.
-    if (team) {
-      const target = found.lanes.find((lane) => lane.inspected);
-      const priority = (id: number) =>
-        id === found.passer?.id ||
-        id === props.chosen ||
-        id === target?.to ||
-        id === target?.blocker;
-      for (const one of [...found.skaters].sort(
-        (a, b) => +priority(b.id) - +priority(a.id),
-      )) {
-        if (one.look.number === null || one.look.kind === "official") continue;
-        const p = places.get(one.id);
-        if (!p) continue;
-        const low = screen(p, 0),
-          high = screen(p, 6.1);
-        if (!low || !high) continue;
-        const tall = Math.abs(low.y - high.y);
-        if (tall > 108 && (!priority(one.id) || following?.id === one.id))
-          continue;
-        if (props.playing && !priority(one.id) && tall >= 55) continue;
-        const text = String(one.look.number);
-        const width = 12 + text.length * 8;
-        for (const sign of [-1, 1]) {
-          const x = Math.round(high.x),
-            y = Math.round(sign < 0 ? high.y - 14 : low.y + 14);
-          const l = x - width / 2,
-            r = x + width / 2;
-          if (!whole({ x: l, y: y - 9, w: width, h: 18 }, size, safe)) continue;
-          if (
-            taken.some(
-              ([left, top, right, bottom]) =>
-                l < right && r > left && y + 9 > top && y - 9 < bottom,
-            )
-          )
-            continue;
-          list.push({
-            key: "id" + one.id,
-            x,
-            y,
-            kind: one.look.sure < sureEnough ? "unsure" : "number",
-            text,
-          });
-          taken.push([l, y - 9, r, y + 9]);
-          break;
-        }
-      }
-    }
-    return list;
   }
 
   const top = () => topView(rink, size.w / size.h);
@@ -952,7 +786,27 @@ export function open3d(
       props.ready?.();
     }
     const dot = puckSeen();
-    out.tags(tags(found, dot));
+    out.tags(
+      lie || rising
+        ? []
+        : labels(found, {
+            places,
+            project: screen,
+            helmet: (id) => {
+              const at = team?.helmets.get(id);
+              return at && screen([at.x, -at.z], at.y);
+            },
+            size,
+            safe,
+            dot,
+            rinkWidth: rink.width,
+            asked: told,
+            following: following?.id,
+            playing: props.playing,
+            passingOpen: props.passingOpen,
+            numbers: !!team,
+          }),
+    );
     out.puck?.(dot);
     out.places?.(
       props.playing || props.readOnly
@@ -1205,6 +1059,7 @@ export function open3d(
         input.found === next.found &&
         next.tracks === input.tracks &&
         next.trails === input.trails &&
+        next.passingOpen === input.passingOpen &&
         next.readOnly === input.readOnly;
       input = next;
       props = next;

@@ -64,18 +64,37 @@
   }
   .hone-passing__lanes button {
     flex: 1 0 auto;
-    flex-direction: column;
     height: 46px;
-    padding: 0 10px;
-    gap: 3px;
+    padding-inline: 6px;
+    gap: 7px;
     font-size: min(0.9375rem, 16px);
+    text-align: left;
   }
-  .hone-passing__lanes button span:first-child {
+  .hone-passing__lanes button > span {
+    display: grid;
+    gap: 3px;
+  }
+  .hone-passing__lanes button small {
+    font-size: min(0.8125rem, 14px);
     font-weight: 600;
   }
   .hone-passing__lanes button b {
+    display: grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding-inline: 4px;
+    border: 1.5px solid currentColor;
+    border-radius: 13px;
     font-weight: 900;
-    margin-right: 4px;
+  }
+  .hone-passing__lanes button b[data-unsure] {
+    border-style: dashed;
+  }
+  .hone-passing__lanes button > .hone-passing__unknown {
+    display: inline;
+    font-size: min(0.875rem, 15px);
+    font-weight: 650;
   }
   .hone-passing p {
     margin: 0;

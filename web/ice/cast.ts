@@ -1,4 +1,5 @@
 import {
+  Box3,
   BufferAttribute,
   Color,
   CylinderGeometry,
@@ -11,6 +12,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   type PerspectiveCamera,
+  Quaternion,
   RGBAFormat,
   type ShaderMaterial,
   Vector3,
@@ -18,6 +20,7 @@ import {
 import { type SweaterColors, sweaterKit } from "../../packages/ui/src/ice";
 import {
   type Appearance,
+  JOINTS,
   loadAssets,
   type MeshPack,
   type PackedMesh,
@@ -25,7 +28,7 @@ import {
 } from "./assets";
 import { contacts, type Point } from "./contact";
 import { createMotion, createPlayback } from "./motion";
-import type { RawTrack, Stance } from "./motion/stance";
+import { FOOT, type RawTrack, type Stance } from "./motion/stance";
 import { COLUMNS, sweater } from "./shirt";
 import { numerals, panel } from "./thread";
 
@@ -120,6 +123,22 @@ function batch(
   };
 }
 
+// Use the same bone and deformed helmet as the shader, including when
+// someone is crouching or the goalie drops to the ice. This point is in
+// model space until we apply the current head row of the skin palette.
+const head = JOINTS.indexOf("head");
+function crown(model: MeshPack) {
+  const mesh = model.levels[0] as PackedMesh;
+  const box = new Box3();
+  const vertex = new Vector3();
+  for (let i = 0; i < mesh.zone.length; i++)
+    if (mesh.joints[i * 4] === head)
+      box.expandByPoint(vertex.fromArray(mesh.position, i * 3));
+  const point = box.getCenter(vertex);
+  point.y = box.max.y;
+  return point;
+}
+
 function colors(kit: SweaterColors) {
   const parts = sweaterKit(kit);
   return {
@@ -202,6 +221,10 @@ export function cast(look: Appearance, models: Models, invalidate: () => void) {
       () => {},
     ); // The complete medium model stays usable offline.
   }
+  const rest = { skater: crown(models.skater), goalie: crown(models.goalie) };
+  const helmets = new Map<number, Vector3>();
+  const turn = new Quaternion();
+  const translation = new Vector3();
   const eye = new Vector3();
   const rows = new Map<number, number>();
   const next = new Map<number, number>();
@@ -272,6 +295,18 @@ export function cast(look: Appearance, models: Models, invalidate: () => void) {
         );
       if (!recorded)
         motion[role].write(buffer, offset, pose ?? null, actor.heading);
+      if (path) {
+        const row = offset + head * 8;
+        const helmet = helmets.get(path.id) ?? new Vector3();
+        helmet
+          .copy(rest[role])
+          .applyQuaternion(turn.fromArray(buffer, row))
+          .add(translation.fromArray(buffer, row + 4))
+          .divideScalar(FOOT);
+        helmet.x += x;
+        helmet.z -= y;
+        helmets.set(path.id, helmet);
+      }
       const stick =
         !actor.noStick && (recorded?.stick ?? (pose ? !!pose.stick : true));
       const key = kit.primary + kit.secondary;
@@ -313,6 +348,7 @@ export function cast(look: Appearance, models: Models, invalidate: () => void) {
       );
       slot++;
     }
+    for (const id of rows.keys()) if (!next.has(id)) helmets.delete(id);
     rows.clear();
     for (const [id, level] of next) rows.set(id, level);
     if (ghosts) for (const at of ghosts) shadows.add(at, 4, 2.55);
@@ -345,5 +381,5 @@ export function cast(look: Appearance, models: Models, invalidate: () => void) {
     group.removeFromParent();
     group.clear();
   }
-  return { group, draw, dispose };
+  return { group, draw, dispose, helmets };
 }

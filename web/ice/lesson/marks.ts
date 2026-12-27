@@ -234,8 +234,11 @@ export function marks(
         w: h * 0.28,
         h: h * 0.48,
       });
-      if (label && h > 106) return [];
-      return [{ top, h, kit, label: label || partOf(key) }];
+      // F1 and F2 are forechecking roles. Only assigned numbers get a
+      // team-coloured disc, matching the numbered players in game replay.
+      const role =
+        key === "-1" || key === "-2" ? "F" + partOf(key) : partOf(key);
+      return [{ top, h, kit, label: label || role, assigned: !!label }];
     });
     ctx.globalCompositeOperation = "source-over";
     if (disk && frame.puck) {
@@ -256,6 +259,7 @@ export function marks(
       h,
       kit,
       label,
+      assigned,
     } of shirts) {
       const half = Math.max(10, label.length * 4.5 + 4);
       const side = half + h * 0.3 + 2;
@@ -283,14 +287,18 @@ export function marks(
       const [x, y] = free;
       occupied.push({ x, y, w: half, h: 9 });
       ctx.beginPath();
-      ctx.roundRect(x - half, y - 9, half * 2, 18, 7);
-      ctx.fillStyle = "#ffffff";
+      const ink = contrastingInk(kit.primary);
+      ctx.roundRect(x - half, y - 9, half * 2, 18, assigned ? 9 : 4);
+      ctx.fillStyle = assigned ? kit.primary : "#ffffff";
       ctx.fill();
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle =
-        contrastingInk(kit.primary) === "#000" ? kit.secondary : kit.primary;
+      ctx.strokeStyle = assigned
+        ? ink
+        : ink === "#000"
+          ? kit.secondary
+          : kit.primary;
       ctx.stroke();
-      ctx.fillStyle = "#10203b";
+      ctx.fillStyle = assigned ? ink : "#10203b";
       ctx.fillText(label, x, y + 0.5);
     }
     for (const { text, from, to, corner } of lesson.calls) {

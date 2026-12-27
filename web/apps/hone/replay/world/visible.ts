@@ -1,6 +1,7 @@
 // The part of a picture that is really seen: below the title band's slant,
 // above the slant over the row of ways, and left of the page's side column.
 // Both the view from above and the 3D view ask here.
+import type { XY } from "../../../../../src/team/coaching/record/form";
 import type { Box } from "./seen";
 
 /** How far the slants reach in from the top and bottom, and the column from
@@ -47,5 +48,69 @@ export function keep(boxes: Box[], stage: Stage, safe: Safe) {
     if (!at.length) return { k: 1, dx: 0, dy: 0 };
     if ((left <= right + 0.5 && top <= bottom + 0.5) || k <= 0.5)
       return { k, dx, dy: near(top, bottom) };
+  }
+}
+
+type Point = { x: number; y: number };
+export type Line = [Point, Point];
+// The segment and box only intersect if their projections overlap on both
+// screen axes and on the perpendicular to the line. Leave room for its stroke.
+function crosses(box: Box, [a, b]: Line) {
+  const x = box.x + box.w / 2,
+    y = box.y + box.h / 2;
+  const dx = (b.x - a.x) / 2,
+    dy = (b.y - a.y) / 2;
+  const ox = x - a.x - dx,
+    oy = y - a.y - dy;
+  const w = box.w / 2 + 4,
+    h = box.h / 2 + 4;
+  return (
+    Math.abs(ox) <= w + Math.abs(dx) &&
+    Math.abs(oy) <= h + Math.abs(dy) &&
+    Math.abs(ox * dy - oy * dx) <= w * Math.abs(dy) + h * Math.abs(dx)
+  );
+}
+
+export function clear(at: Box, taken: Box[], lines: Line[]) {
+  return (
+    taken.every(
+      (b) =>
+        at.x >= b.x + b.w ||
+        at.x + at.w <= b.x ||
+        at.y >= b.y + b.h ||
+        at.y + at.h <= b.y,
+    ) && lines.every((line) => !crosses(at, line))
+  );
+}
+
+/** Place a measurement right by the corresponding sweater, or omit it. */
+export function place(
+  [x, y]: XY,
+  { w, h }: Stage,
+  sweater: number,
+  stage: Stage,
+  taken: Box[],
+  lines: Line[],
+) {
+  const side = sweater / 2 + 3 + w / 2;
+  const down = sweater / 2 + 3 + h / 2;
+  const tries: XY[] = [
+    [side, 0],
+    [-side, 0],
+    [0, down],
+    [0, -down],
+    [side, down],
+    [-side, down],
+    [side, -down],
+    [-side, -down],
+  ];
+  for (const [dx, dy] of tries) {
+    const box = {
+      x: Math.min(stage.w - w, Math.max(0, x + dx - w / 2)),
+      y: Math.min(stage.h - h, Math.max(0, y + dy - h / 2)),
+      w,
+      h,
+    };
+    if (clear(box, taken, lines)) return box;
   }
 }
