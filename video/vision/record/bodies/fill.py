@@ -677,8 +677,10 @@ def fill(seen: Seen, camera: Camera, middle: tuple[float, float]) -> Body | None
     none = read >= 60 and (seen.line > 0).sum() < 0.03 * read
     worked = (before + after <= 0.8 * RATE) & (chance == 0)
     likely = _likely(chance, before, after, path.speed)
-    # The stick was seen, but not where these hands could hold it.
-    unsure = (seen.line > 0) & ~put
+    # The stick was seen, but not where these hands could hold it. Every other moment is
+    # written, so the moments beside such a look say it too.
+    unsure = np.pad((seen.line > 0) & ~put, 1)
+    unsure = (unsure[:-2] | unsure[1:-1] | unsure[2:]) & ~put
     worked[unsure, 17:] = False
     likely[unsure, 17:] = np.minimum(likely[unsure, 17:], _UNSURE)
     return Body(

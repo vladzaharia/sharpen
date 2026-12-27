@@ -39,7 +39,8 @@ _TURNS = np.exp(1j * np.radians(np.arange(36) * 10.0))
 # The chip stands still between two batches of one opening. A second one fills that time.
 _OPENED = 2
 # Pieces of film read beside each other on the chip, with the network opened once and twice.
-_AT_ONCE = (3, 5)
+# A fifth is no faster and takes all of the six processors that a job may have.
+_AT_ONCE = (3, 4)
 # The chip's form gives one row for a cut-out: its points, its ways, the stick's line.
 _ROW = POINTS * 3
 
@@ -150,7 +151,8 @@ class Reader:
                 free.put(net)
         assert self.session
         points, ways, line = self.session.run(["points", "ways", "line"], {"cut": pictures})
-        return points, ways, line
+        # The network's own file writes the line as a column.
+        return points, ways, line.reshape(-1)
 
     def _read(self, cuts: Iterable[Cut]) -> list[Look]:
         cuts = list(cuts)

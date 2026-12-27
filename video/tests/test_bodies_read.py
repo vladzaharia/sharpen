@@ -49,13 +49,13 @@ def network(points: int = 24) -> Model:
         tensor("row", FLOAT, [1, points, 3], row),
         tensor("zero", FLOAT, [1, 1, 1], [0.0]),
         tensor("way", FLOAT, [1, 4, 36], way),
-        tensor("flat", INT64, [1], [0]),
+        tensor("flat", INT64, [2], [0, 1]),
         tensor("half", FLOAT, [1], [0.005]),
     ]
     size = ["n", 3, SIZE, SIZE]
     outputs = [
         info("points", FLOAT, ["n", points, 3]),
-        info("line", FLOAT, ["n"]),
+        info("line", FLOAT, ["n", 1]),
         info("ways", FLOAT, ["n", 4, 36]),
     ]
     data = model(graph("tiny", nodes, [info("cut", FLOAT, size)], outputs, constants), 8, 17, "")
@@ -254,7 +254,7 @@ class Reading(unittest.TestCase):
         on_chip(self, standing)
         made, reader = self.answers()
         self.assertEqual(made, wanted)
-        self.assertEqual((reader.at_once, reader.processors), (5, 5))
+        self.assertEqual((reader.at_once, reader.processors), (4, 4))
         self.assertEqual(standing.sizes, [8] * 6)  # The blank one, then 37 by eights.
         self.assertEqual(chip.off(), frozenset())
 
@@ -273,7 +273,7 @@ class Reading(unittest.TestCase):
         with patch.object(chip, "HERE", False):
             wanted = self.answers()[0]
         # No form, one that fails at its first look, one that fails in the middle.
-        for good, at_once in ((None, 1), (0, 1), (3, 5)):
+        for good, at_once in ((None, 1), (0, 1), (3, 4)):
             with self.subTest(good=good):
                 on_chip(self, None if good is None else StandIn(good))
                 made, reader = self.answers()
