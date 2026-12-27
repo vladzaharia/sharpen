@@ -787,3 +787,85 @@ it("moves a season's ice time to the changed number at once, and back", async ()
   for (const person of ["p", "r"])
     expect(JSON.parse(await season(person)), person).toEqual(none);
 });
+
+describe("A reader whose rank goes while figures are read", () => {
+  type Server = {
+    env: Env;
+    honeFigures: (...all: unknown[]) => Promise<object>;
+    honeSeasonFigures: (...all: unknown[]) => Promise<object>;
+  };
+  /** The request still holds the rank it was signed in with. */
+  const reader = {
+    id: userId,
+    name: "Skater",
+    roles: [member, captain],
+    permissions: "0",
+  };
+  /** As another request would store it. */
+  const lose = (sql: SqlStorage) =>
+    sql.exec(
+      "UPDATE profiles SET roles=? WHERE person_id='p'",
+      JSON.stringify([member]),
+    );
+  const stored = () =>
+    db(
+      (sql) =>
+        sql
+          .exec<{ roles: string }>(
+            "SELECT roles FROM profiles WHERE person_id='p'",
+          )
+          .one().roles,
+    );
+
+  it("gets no season, and the loss stays stored", async () => {
+    await setup();
+    await another();
+    const got = await runInDurableObject(
+      workshop(),
+      async (instance, state) => {
+        const server = instance as unknown as Server;
+        const had = server.env;
+        server.env = {
+          ...had,
+          HONE_FILM: {
+            get: (key: string) => {
+              lose(state.storage.sql);
+              return had.HONE_FILM.get(key);
+            },
+          } as unknown as R2Bucket,
+        };
+        try {
+          return await server.honeSeasonFigures(reader, "gameday", "t", {
+            person: "q",
+          });
+        } finally {
+          server.env = had;
+        }
+      },
+    );
+    expect(got).toEqual({ error: expect.any(String), denied: false });
+    expect(await stored()).toBe(JSON.stringify([member]));
+  });
+
+  it("gets no film's, when it goes while they wait for a place", async () => {
+    await setup();
+    const got = await runInDurableObject(workshop(), (instance, state) => {
+      const real = Places.prototype.film;
+      vi.spyOn(Places.prototype, "film").mockImplementation(function (
+        this: Places,
+        work,
+      ) {
+        lose(state.storage.sql);
+        return real.call(this, work) as ReturnType<typeof work>;
+      });
+      return (instance as unknown as Server).honeFigures(
+        reader,
+        "gameday",
+        "t",
+        full,
+      );
+    });
+    expect(got).toEqual({ error: expect.any(String), denied: false });
+    expect(await stored()).toBe(JSON.stringify([member]));
+  });
+});
