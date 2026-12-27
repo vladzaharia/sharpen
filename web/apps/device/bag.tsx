@@ -135,7 +135,8 @@ export function BagSide({
     return alone(
       <BagNight
         kind={kind}
-        lede={unavailable.replace(/\.$/, "")}
+        /* A read that found nothing was not looking for this: the fact stands alone. */
+        lede={unavailable.replace(/\.$/, "").replace(/^Not found$/, "")}
         lines={["No games here"]}
         cap={0.15}
       />,

@@ -154,7 +154,7 @@ export function Hero({ asking }: { asking: string }) {
     aria = `${hollowWords(to)} hollow, not on offer yet`;
   } else if (!data.registered) {
     mode = "is-empty";
-    blades = [{ hollow: FLAT, word: "New here", kind: "ask" }];
+    blades = [{ hollow: FLAT, word: "No pair", kind: "ask" }];
     ice = { say: "Register to reserve a slot" };
   } else if (noPair && !shown && !reserving) {
     mode = "is-empty";
