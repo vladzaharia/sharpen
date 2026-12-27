@@ -15,7 +15,7 @@ import {
   WHITE,
   words,
 } from "../draw";
-import type { DayPicture, WeekPicture } from "../spec";
+import type { WeekPicture } from "../spec";
 
 /** A strip about a seventh of its width high: the days, then the stub. */
 const WIDTH = 680;
@@ -52,17 +52,7 @@ const slab = (
   return `<path fill="${color}"${line ? ` stroke="${line}" stroke-width="2.5"` : ""} d="${polygon([x, y + rise], [x + w, y - rise], [x + w, y + h - rise], [x, y + h + rise])}"/>`;
 };
 
-/** The name in one line, or in two where it is long. */
-const rows = (name: string) => {
-  if (name.length <= 18) return [name];
-  const middle = name.length / 2;
-  const at = [...name.matchAll(/ /g)]
-    .map(({ index }) => index)
-    .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
-  return at === undefined ? [name] : [name.slice(0, at), name.slice(at + 1)];
-};
-
-/** A rink's week in one low strip: the days with ice stand out, and among them the days the club goes. */
+/** A rink's week in one low strip: the days with ice stand out, and among them the days the club goes. A day that is over is struck out, one without ice is only quiet. */
 export function week(
   of: Omit<WeekPicture, "us"> & { us: Club },
   alt: string,
@@ -107,50 +97,29 @@ export function week(
       words(day, middle, 36, 15, DAY - 16, color, line) +
         words(date, middle, 70, 26, DAY - 18, color, line),
     );
+    if (ice === "over")
+      body += `<path stroke="${dim}" stroke-width="3" stroke-linecap="round" d="M${f1(x + 13)} ${HEIGHT - 20}L${f1(x + DAY - 13)} 20"/>`;
   });
   const stub = dark ? p.field : p.deep;
   const pen = dark ? p.ink : p.onDeep;
-  const room = WIDTH - TORN - 34;
-  const name = rows(of.rink);
-  const put = (text: string, y: number, h: number, wide: number) =>
-    words(text, TORN + 20, y, h, room, pen, { wide, level: true, small: 11 });
   body += area(stub, [TORN, 0], [WIDTH, 0], [WIDTH, HEIGHT], [TORN, HEIGHT]);
-  body +=
-    put(
-      dark ? "Drop-in" : "Stick and Puck",
-      name.length > 1 ? 34 : 43,
-      21,
-      100,
-    ) +
-    name
-      .map((part, i) => put(part, name.length > 1 ? 56 + i * 19 : 70, 14, 84))
-      .join("");
+  const kind = dark ? ["Drop-in"] : ["Stick and", "Puck"];
+  const high = dark ? 34 : 27;
+  kind.forEach((row, i) => {
+    body += words(
+      row,
+      TORN + 22,
+      HEIGHT / 2 + high / 2 + (i - (kind.length - 1) / 2) * 35,
+      high,
+      WIDTH - TORN - 38,
+      pen,
+      { wide: 100, level: true, small: 16 },
+    );
+  });
   return svg(
     WIDTH,
     HEIGHT,
     alt,
     punch("m", body, perforation(TORN, HEIGHT, 9), WIDTH, HEIGHT),
   );
-}
-
-const SIDE = 170;
-/** One day of it, small enough to stand beside the words. */
-export function day(
-  of: Omit<DayPicture, "us"> & { us: Club },
-  alt: string,
-): string {
-  const p = paint(of.us);
-  const dark = of.kind === "drop-in";
-  const ground = of.hole ? AMBER : dark ? p.deep : p.field;
-  const pen = of.hole ? INK : dark ? p.onDeep : p.ink;
-  const climb = `translate(0 ${f1((SIDE / 2) * TAN)})`;
-  const line = { align: "middle", small: 20 } as const;
-  const body =
-    area(ground, [0, 0], [SIDE, 0], [SIDE, SIDE], [0, SIDE]) +
-    `<g transform="${climb}">${words(of.day, SIDE / 2, 62, 28, 120, pen, { ...line, wide: 100 })}${words(of.date, SIDE / 2, 138, 62, 124, pen, { ...line, wide: 100 })}</g>`;
-  const bites = Array.from(
-    { length: 5 },
-    (_, i) => `<circle cx="0" cy="${17 + i * 34}" r="9"/>`,
-  ).join("");
-  return svg(SIDE, SIDE, alt, punch("m", body, bites, SIDE, SIDE));
 }
