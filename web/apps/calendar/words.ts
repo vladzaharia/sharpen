@@ -82,7 +82,8 @@ export function openKey(search: Record<string, unknown>) {
 
 /** Which of a day's things leads it: the first one that still stands. */
 export function dayLeader(items: CalendarItem[]) {
-  return items.find(({ look }) => !look.off) ?? items[0];
+  const on = items.filter(({ look }) => !look.off);
+  return on.find(({ kind }) => kind === "game") ?? on[0] ?? items[0];
 }
 
 /** "8 in, 2 maybe, 1 out", without the ones that nobody said. */

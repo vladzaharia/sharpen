@@ -555,7 +555,6 @@ export function Finish({
                         : (item?.status ?? "todo")
                   }
                 >
-                  {Sign && <Sign aria-hidden size={20} />}
                   {optional ? (
                     <Switch
                       label={
@@ -582,6 +581,7 @@ export function Finish({
                           : INIT_NAMES[key]}
                     </strong>
                   )}
+                  {Sign && <Sign aria-hidden size={20} />}
                   {working && (
                     <span className="office-setup__when" role="status">
                       Working

@@ -373,7 +373,7 @@ export async function office({
         await dates.getByText(view, { exact: true }).waitFor();
     };
     const lines = page.locator(
-      `.office-game__lines[aria-label="Who's in"] .office-game__line`,
+      `.office-game__lines[aria-label="Who’s in"] .office-game__line`,
     );
     const roster = async () => {
       await lines.first().waitFor();
@@ -537,7 +537,7 @@ export async function office({
     await page.keyboard.press("Escape");
     await button(
       page.getByRole("dialog", { name: "Discard changes?" }),
-      "Discard changes",
+      /^Discard( changes)?$/,
     ).click();
     await name.waitFor({ state: "detached" });
 

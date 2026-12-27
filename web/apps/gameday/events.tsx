@@ -21,7 +21,7 @@ import {
   serverNowMs,
   useSessionClock,
 } from "../../session-clock";
-import { dayLabel } from "../../team/format";
+import { dayLabel, plural } from "../../team/format";
 import { ConfirmDialog, clearToasts, Failure, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay, calendarTime } from "../calendar/dates";
@@ -98,7 +98,7 @@ const meta = (event: TeamEvent, zone: string) =>
     .filter(Boolean)
     .join(" · ");
 
-/** Cancel an event: which one, and that nobody is messaged. */
+/** Cancel an event: which one, how many said yes, and that nobody is messaged. */
 function CancelEvent({
   event,
   zone,
@@ -112,6 +112,7 @@ function CancelEvent({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const said = (event as Partial<ListedEvent>).counts?.in;
   return (
     <ConfirmDialog
       title={`Cancel ${event.title}?`}
@@ -144,7 +145,10 @@ function CancelEvent({
           <small>{meta(event, zone)}</small>
         </span>
       </div>
-      <p className="gd-told">It cannot be restored. {EVENT_NO_MESSAGE}</p>
+      <p className="gd-told">
+        {said ? `${plural(said, "player")} said yes. ` : ""}
+        {EVENT_NO_MESSAGE} It cannot be restored.
+      </p>
     </ConfirmDialog>
   );
 }

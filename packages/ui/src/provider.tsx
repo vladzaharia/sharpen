@@ -32,6 +32,73 @@ function useLayerViewport() {
   }, []);
 }
 
+/** Fields that bring up keys. A date or time opens a wheel instead. */
+const KEYS =
+  'textarea,[contenteditable]:not([contenteditable="false"]),input:not([type="button"],[type="checkbox"],[type="color"],[type="date"],[type="datetime-local"],[type="file"],[type="hidden"],[type="month"],[type="radio"],[type="range"],[type="reset"],[type="submit"],[type="time"],[type="week"])';
+
+/** Less than this is a browser's own bar coming or going, not a keyboard. */
+const KEYBOARD = 150;
+
+/** `data-keyboard` on the root while a phone's keyboard is up: feet with an act
+ * leave, and the field one types in stands in what is left of its layer. */
+function useKeyboard() {
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const page = document.documentElement;
+    // The most this width has shown: some web views shrink the page itself.
+    let width = 0;
+    let most = 0;
+    let frame = 0;
+    let again = 0;
+    const update = () => {
+      const height = viewport.height * viewport.scale;
+      if (innerWidth !== width) {
+        width = innerWidth;
+        most = 0;
+      }
+      most = Math.max(most, height);
+      const field = document.activeElement;
+      const up =
+        !!field?.matches(KEYS) &&
+        matchMedia("(pointer: coarse)").matches &&
+        Math.max(most, page.clientHeight) - height > KEYBOARD;
+      page.toggleAttribute("data-keyboard", up);
+      cancelAnimationFrame(frame);
+      clearTimeout(again);
+      // A page is scrolled by the browser. A layer has only just changed size.
+      if (!up || !field?.closest(".sheet, .modal")) return;
+      const show = () => {
+        const near = { block: "nearest", inline: "nearest" } as const;
+        field.closest(".field")?.scrollIntoView(near);
+        // Turned, the strip is hardly the field's own height.
+        field.scrollIntoView(height < 150 ? { ...near, block: "start" } : near);
+      };
+      frame = requestAnimationFrame(show);
+      // Safari says the new size before the layer has taken it.
+      again = window.setTimeout(show, 350);
+    };
+    // Between two fields nothing changes.
+    let left = 0;
+    const leave = () => {
+      left = requestAnimationFrame(update);
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    document.addEventListener("focusin", update);
+    document.addEventListener("focusout", leave);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(again);
+      cancelAnimationFrame(left);
+      viewport.removeEventListener("resize", update);
+      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusout", leave);
+      page.removeAttribute("data-keyboard");
+    };
+  }, []);
+}
+
 /** Closes a layer. `false` says that it stays. */
 export type CloseLayer = () => unknown;
 type OnLayer = (close: CloseLayer) => () => void;
@@ -60,6 +127,7 @@ export function ComponentProvider({
   onLayer?: OnLayer;
 }) {
   useLayerViewport();
+  useKeyboard();
   useLayoutEffect(trackLayerOpener, []);
   useLayoutEffect(() => feelThrough(onFeel), [onFeel]);
   return (

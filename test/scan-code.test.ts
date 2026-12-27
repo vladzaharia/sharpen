@@ -4,7 +4,7 @@ import {
   changedMeanwhile,
   faultOf,
   LABEL_ERROR,
-  OPERATOR_ERROR,
+  OTHER_CLUB_ERROR,
   parseCode,
 } from "../web/apps/sharpening/scan-code";
 
@@ -27,10 +27,10 @@ describe("what a scan reads", () => {
 
 describe("the screen of a refused lookup", () => {
   it("tells a revoked label from an unknown or refused one", () => {
-    expect(faultOf("This QR code was revoked.", 400)).toBe("revoked");
-    expect(faultOf("QR code not found.", 404)).toBe("unknown");
+    expect(faultOf("This label was revoked.", 400)).toBe("revoked");
+    expect(faultOf("Label not found.", 404)).toBe("unknown");
     expect(faultOf("Label unavailable.", 403)).toBe("unavailable");
-    expect(faultOf(OPERATOR_ERROR, 403)).toBe("operator");
+    expect(faultOf(OTHER_CLUB_ERROR, 403)).toBe("otherclub");
     expect(faultOf("Sign in again.", 401)).toBe("signin");
     expect(faultOf("Failed to fetch")).toBe("lookup");
   });

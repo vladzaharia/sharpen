@@ -311,12 +311,14 @@ describe("asset guard", () => {
       app = "player",
       theme = "team",
       cloth = null as string | null,
+      training = null as string | null,
       refused = false,
       onLine = true,
       readyState = "loading",
     } = {},
   ) {
     const kept: Record<string, string> = {};
+    const dataset: Record<string, string> = { app, theme };
     const listeners: Record<string, (event: unknown) => void> = {};
     const store: Record<string, string> = stored
       ? { "asset-reload": stored }
@@ -358,18 +360,30 @@ describe("asset guard", () => {
         },
         body: {},
         documentElement: {
-          dataset: { app, theme },
+          dataset,
           style: {
             setProperty: (name: string, value: string) => (kept[name] = value),
           },
         },
       },
-      { getItem: (key: string) => (key === "sharpen-cloth" ? cloth : null) },
+      {
+        getItem: (key: string) =>
+          ({ "sharpen-cloth": cloth, "sharpen-training": training })[key] ??
+          null,
+      },
       (run: () => void, ms: number) => timers.push({ run, ms }),
       { onLine },
     );
     const scripts = () => added.map((one) => one.src ?? one.href);
-    return { listeners, reloads: () => reloads, kept, timers, scripts, store };
+    return {
+      listeners,
+      reloads: () => reloads,
+      kept,
+      dataset,
+      timers,
+      scripts,
+      store,
+    };
   }
   const failed = (tagName: string, src: string) => ({
     target: { tagName, src },
@@ -493,6 +507,16 @@ describe("asset guard", () => {
       "--kept-pipe": "#ffd970",
       "--kept-plate-ink": "#fff",
     });
+  });
+
+  it.each([
+    ["player", "plus", "plus"],
+    ["gameday", "training", "training"],
+    ["player", null, undefined],
+    ["player", "<b>plus</b>", undefined],
+    ["dashboard", "plus", undefined],
+  ])("tells %s of the training place kept as %s", (app, training, told) => {
+    expect(run(undefined, { app, training }).dataset.training).toBe(told);
   });
 
   it("ignores images, other origins and other paths", () => {

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
+import { TriangleAlert } from "lucide-react";
 import { Button } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { SYNC_NOW } from "../../../src/copy";
@@ -87,19 +88,31 @@ export function AttemptsPane({
     >
       <Styles href={css} />
       <div className="office-attempts" data-tour="office-attempts">
+        {source.attempts[0]?.outcome === "Failed" && !source.unavailable && (
+          <p className="office-attempts__cause">
+            <TriangleAlert size={18} aria-hidden />
+            {source.attempts[0].reason ?? "The league site didn’t answer"}
+          </p>
+        )}
         {source.unavailable ? (
           <p>History unavailable</p>
         ) : !source.attempts.length ? (
           <p>No sync yet</p>
         ) : (
           <>
-            <Trace attempts={source.attempts} count={20} big />
+            {source.attempts.length > 1 && (
+              <Trace attempts={source.attempts} count={20} big />
+            )}
             <ul aria-label="Attempts">
               {source.attempts.map((one) => (
                 <li key={one.id}>
                   <span>
                     <b>{time(one.at)}</b>
-                    {one.reason && <small>{one.reason}</small>}
+                    {/* The latest failure's cause stands above. */}
+                    {one.reason &&
+                      !(
+                        one === source.attempts[0] && one.outcome === "Failed"
+                      ) && <small>{one.reason}</small>}
                     {one.retryAt != null && (
                       <small>Next attempt {time(one.retryAt)}</small>
                     )}

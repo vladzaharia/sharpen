@@ -86,3 +86,6 @@ export function forgetStrideTeams(
 
 /** Where My apps keeps the colors of its reader's sweater. `public/asset-guard.js` reads it too. */
 export const HOME_CLOTH = "sharpen-cloth";
+
+/** Which training place the bar showed last. `public/asset-guard.js` reads it too. */
+export const BAR_TRAINING = "sharpen-training";

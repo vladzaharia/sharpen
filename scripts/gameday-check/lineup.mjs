@@ -256,6 +256,10 @@ export async function run(h, size) {
       t.page
         .locator(".rally-board__bar")
         .evaluate((bar) => Math.round(bar.getBoundingClientRect().bottom));
+    // A press while a sheet is on its way out would scroll the page to reach it.
+    await t.page.waitForFunction(
+      () => !document.querySelector(".layer-leaving"),
+    );
     const stood = await foot();
     // What goes out is shown first; Update sends it.
     await t.page.getByRole("button", { name: "Update lineup" }).click();

@@ -667,7 +667,8 @@ try {
         assert.equal(await link.getAttribute("target"), "_blank");
       }
       refusal = undefined;
-      if (status === 403) await page.keyboard.press("Enter");
+      // Enter on "My apps" would leave: only "Try again" is pressed where it stands.
+      if (action === "Try again") await page.keyboard.press("Enter");
       else await resume();
       await failure.first().waitFor({ state: "hidden" });
     }
@@ -810,7 +811,7 @@ try {
       await rows.nth(servers.length).waitFor();
       if (name === "desktop") {
         await page.getByRole("link", { name: /Zulu Rink/ }).focus();
-        await deny(403, "Try again");
+        await deny(403, "My apps");
       }
       // A retry that fails from the list says why in its own row.
       failed = "Couldn’t retry the posts.";

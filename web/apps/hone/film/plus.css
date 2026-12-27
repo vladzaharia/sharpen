@@ -31,6 +31,15 @@
     --plus: var(--hone);
   }
 
+  /* The menu stays black on a light page. */
+  [data-night],
+  .shell-everything {
+    --hone: #12e8ca;
+    --hone-ink: #000000;
+    --hone-tint: #0d2f2b;
+    --plus: var(--hone);
+  }
+
   /* On any other paint, and on film, the mark stands on black. */
   [data-paint],
   [data-plus-tag] {

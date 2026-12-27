@@ -13,6 +13,10 @@ export function gameNotice(page) {
     async shows(text) {
       await region.getByText(asSaid(text, true), { exact: true }).waitFor();
       await dismiss.waitFor();
+      // A sheet on its way out still takes every touch for a moment.
+      await page.waitForFunction(
+        () => !document.querySelector(".layer-leaving"),
+      );
       // A Playwright click would auto-scroll a misplaced action. The line and
       // Dismiss are in sight, in the page's flow and over nothing.
       const visible = await region.evaluate((card) => {

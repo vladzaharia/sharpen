@@ -48,6 +48,7 @@ export function RulebookPage({
   data,
   online,
   back,
+  onward,
   broken = "unread",
   Frame,
 }: {
@@ -60,6 +61,8 @@ export function RulebookPage({
   online: boolean;
   /** The way back to the game it was opened from, where the header has none. */
   back?: ReactNode;
+  /** Where the reader goes on while no book is on. */
+  onward?: ReactNode;
   /** The app's own thing that broke, where the book could not be read. */
   broken?: "broke" | "unread";
   /** The page of the app it stands in. The same one at every render, or the search loses the keys. */
@@ -162,10 +165,7 @@ export function RulebookPage({
   if (data.groups.length === 0)
     return (
       <BookFrame {...stand} view="none" paint="accent">
-        <Nothing
-          lines={["No rulebook yet"]}
-          says="An administrator turns one on."
-        />
+        <Nothing lines={["No rulebook yet"]}>{onward}</Nothing>
       </BookFrame>
     );
   const topics = RULE_TOPICS.filter((one) =>

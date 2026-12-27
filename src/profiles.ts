@@ -726,8 +726,8 @@ export class Profiles {
         code,
       )
       .toArray()[0];
-    if (!row) throw new InputError("QR code not found.");
-    if (!row.profile_id) throw new InputError("QR code is unassigned.");
+    if (!row) throw new InputError("Label not found.");
+    if (!row.profile_id) throw new InputError("Label is unassigned.");
     return row.profile_id;
   }
   /** The numbers the others of these teams wear, by comparing key, with who wears each. */
@@ -955,7 +955,7 @@ export class Profiles {
     const row = this.sql
       .exec<SkateLabel>("SELECT * FROM skate_labels WHERE code=?", code)
       .toArray()[0];
-    if (!row) throw new InputError("QR code not found.");
+    if (!row) throw new InputError("Label not found.");
     return row;
   }
   labels(
@@ -1042,7 +1042,7 @@ export class Profiles {
     expectedProfileId: unknown,
   ) {
     const current = this.label(code);
-    if (current.revoked_at) throw new InputError("This QR code was revoked.");
+    if (current.revoked_at) throw new InputError("This label was revoked.");
     if (current.profile_id !== (expectedProfileId ?? null))
       throw new InputError(
         "This label's assignment changed. Refresh before assigning it.",

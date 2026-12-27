@@ -218,7 +218,7 @@ export function NextPane({
 }) {
   if (!read.data && !read.error && !hold) return null;
   return (
-    <Touches of="results" title="Next" paint="black" waiting={waiting}>
+    <Touches of="results" title="Games" paint="black" waiting={waiting}>
       {read.data ? (
         <ComingGames
           games={read.data.games}

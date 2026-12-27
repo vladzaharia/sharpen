@@ -571,7 +571,7 @@ export default async function ({ browser, origin, output }) {
   await button(page, "Close").click();
   const discard = page.getByRole("dialog", { name: "Discard changes?" });
   await discard.waitFor();
-  await button(discard, "Cancel").click();
+  await button(discard, "Keep editing").click();
   assert.equal(await phone.inputValue(), "(206) 555-0142");
   await save.click();
   await page.getByText("Number saved").first().waitFor();

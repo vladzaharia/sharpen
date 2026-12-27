@@ -7,14 +7,18 @@
   .office-roles__rows > li + li {
     border-block-start: 1px solid var(--rule);
   }
+  /* The settings index's row: sign, name, the value beside it, beneath it on a phone. */
+  .office-roles__rows {
+    container-type: inline-size;
+  }
   .office-roles__row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 21px 148px minmax(0, 1fr) 18px;
     align-items: center;
-    gap: 2px 16px;
+    gap: 2px 14px;
     inline-size: 100%;
-    min-block-size: 52px;
-    padding: 6px 0;
+    min-block-size: 46px;
+    padding: 8px 0;
     border: 0;
     background: none;
     color: var(--ink);
@@ -22,27 +26,43 @@
     text-align: start;
     overflow-wrap: anywhere;
   }
-  .office-roles__row > b {
-    flex: 0 1 11em;
-    font-weight: 600;
+  .office-roles__row > i {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-style: normal;
+  }
+  .office-roles__row > strong {
+    font-weight: 650;
   }
   .office-roles__row:is(button) {
     cursor: pointer;
   }
   .office-roles__row > svg:last-child {
-    flex: none;
-    margin-inline-start: auto;
     color: var(--muted);
   }
   .office-roles__rows > li[data-open] > .office-roles__row {
     background: var(--raised);
-    box-shadow: inset 3px 0 0 var(--accent);
+    /* The bar stands beside the row, where a changed row has it: never on the sign. */
+    box-shadow:
+      -11px 0 0 var(--raised),
+      -14px 0 0 var(--accent);
   }
   .office-roles__row > span {
-    flex: 1 1 8em;
     min-inline-size: 0;
-  }
-  .office-roles__row > span[data-unset] {
     color: var(--muted);
+  }
+  @container (inline-size < 30rem) {
+    .office-roles__row {
+      grid-template-columns: 21px minmax(0, 1fr) 18px;
+      min-block-size: 58px;
+    }
+    .office-roles__row > :is(i, svg:last-child) {
+      grid-row: 1 / span 2;
+    }
+    .office-roles__row > span {
+      grid-area: 2 / 2;
+      font-size: var(--t-small);
+    }
   }
 }

@@ -175,9 +175,6 @@ export function SessionList({ data }: { data: Dashboard }) {
               /^(Today|Tonight|Tomorrow)/,
               (word) => word.toLowerCase(),
             )}
-          </span>{" "}
-          <span className="office-sessions__hour office-sessions__posts-at">
-            {clock(session.publishAt, zone)}
           </span>
         </span>
       );

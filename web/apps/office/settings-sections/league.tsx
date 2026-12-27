@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Building2, Check, ChevronRight, CircleMinus } from "lucide-react";
+import {
+  Building2,
+  Check,
+  ChevronRight,
+  CircleMinus,
+  Plus,
+} from "lucide-react";
 import { useId, useState } from "react";
 import {
   Button,
@@ -250,6 +256,7 @@ export function LeagueList({
                 to="/teams"
                 search={scopedSearch(search, guild, { action: "add-team" })}
               >
+                <Plus aria-hidden />
                 Add team
               </Link>
             )

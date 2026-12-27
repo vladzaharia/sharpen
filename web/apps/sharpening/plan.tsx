@@ -105,7 +105,7 @@ import {
   schedulePlan,
 } from "./schedule-model";
 import { ChannelField, RoleField, WhenFields } from "./session-fields";
-import { split12 } from "./session-panes";
+import { NO_CHANNEL, split12 } from "./session-panes";
 import { Shelf } from "./session-parts";
 import sessions from "./sessions.css?url";
 import { Count, StockPlace, Unread } from "./stock-parts";
@@ -331,7 +331,11 @@ function PlanForm({
   );
   const found = read?.problems ?? readPost(input, channels);
   const shown = sent ? found : {};
-  const problem = (field: PlanField) => shown[field];
+  // The server's word on the channel stands at the channel, as the page's own does.
+  const channelRefused = !importing && refusal === NO_CHANNEL;
+  const problem = (field: PlanField) =>
+    shown[field] ??
+    (field === "channelId" && channelRefused ? NO_CHANNEL : undefined);
   const errors = Object.values(shown);
   const busy = write.isPending;
   const booking = Boolean(input.priorityRoleId || input.publicAt);
@@ -494,12 +498,12 @@ function PlanForm({
           : `${rhythm(repeat)} from ${day(start, zone, now, false)}`
         : "";
   const wrong =
-    refusal ||
+    (!channelRefused && refusal) ||
     (importing && lines?.bad.length
       ? `${counted(lines.bad.length, "line")} to fix`
-      : errors.length > 1
-        ? `${errors.length} things to fix`
-        : errors[0]);
+      : errors.length || channelRefused
+        ? `${counted(errors.length || 1, "thing")} to fix`
+        : undefined);
 
   const name = !importing
     ? "Schedule"
@@ -526,7 +530,7 @@ function PlanForm({
         {importing && lines ? (
           <>
             <div className="grind-plan__paste">
-              <Field label="date | time | name | slots">
+              <Field label="Date, time, name, slots">
                 <textarea
                   ref={paste}
                   name="schedule"
@@ -639,7 +643,6 @@ function PlanForm({
                 problem={problem}
                 busy={busy}
               />
-              <h2>Post</h2>
               <Post
                 tour={quiet}
                 input={input}
@@ -773,7 +776,7 @@ function PlanForm({
         <ConfirmDialog
           title="Discard changes?"
           tone="danger"
-          confirm="Discard changes"
+          confirm="Discard"
           cancel="Keep editing"
           onConfirm={question.proceed}
           onClose={question.reset}

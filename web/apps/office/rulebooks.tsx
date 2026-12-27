@@ -40,6 +40,7 @@ import {
   usedLine,
 } from "./rulebook-choice";
 import css from "./rulebooks.css?url";
+import { bookWords } from "./settings-facts";
 import { leagueSourcesQuery } from "./settings-sections/league-data";
 import { EmptyPage, Read } from "./states";
 
@@ -50,6 +51,7 @@ export function RulebooksPage({
   ...access
 }: Access & { notice?: ReactNode }) {
   const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
   const query = useQuery(leagueSourcesQuery(guild));
   const books = query.data?.rulebooks?.books;
   const on = books?.filter((book) => book.enabled).length;
@@ -60,7 +62,7 @@ export function RulebooksPage({
       paint="snow"
       low
       sign={<Sign of="rulebooks" />}
-      fact={on ? `${on} on` : undefined}
+      fact={on ? bookWords(on) : undefined}
       wide
     >
       <Styles href={css} />
@@ -77,7 +79,20 @@ export function RulebooksPage({
                 refresh={async () => (await query.refetch()).data?.rulebooks}
               />
             ) : (
-              <EmptyPage sign={<Sign of="rulebooks" />}>No rulebooks</EmptyPage>
+              <EmptyPage
+                sign={<Sign of="rulebooks" />}
+                action={
+                  <Link
+                    to="/settings"
+                    search={scopedSearch(search, guild)}
+                    className={buttonClass({})}
+                  >
+                    All settings
+                  </Link>
+                }
+              >
+                No rulebooks yet
+              </EmptyPage>
             )
           }
         </Read>
