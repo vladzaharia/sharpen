@@ -52,18 +52,42 @@ class Search:
     def read(self, index: int) -> None:
         self.whole.add(index)
 
-    def finish(self, folder: Path) -> None:
-        """Decode the copies in `folder` whose film the search left unread in part."""
+    def finish(self, folder: Path, by: float | None = None) -> None:
+        """Decode the copies in `folder` whose film the search left unread in part.
+
+        `Late`: not all of them could be decoded by `by`, and none was found damaged.
+        """
         self.over = True
+        # A file of a half hour that failed was never moved in, so nobody has it.
         left = [
             (folder / f"{name}.mp4", limit)
             for name, (source, limit) in sorted(self.later.items())
-            if source not in self.whole
+            if source not in self.whole and (folder / f"{name}.mp4").exists()
         ]
         self.later.clear()
+
+        def check(one: tuple[Path, int]) -> bool:
+            path, limit = one
+            start = time.monotonic()
+            seconds = limit if by is None else min(limit, by - start)
+            if seconds <= 0:
+                return False
+            try:
+                _decode(path, seconds)
+            except JobError:
+                if seconds < limit and time.monotonic() - start >= seconds:
+                    return False
+                raise
+            return True
+
         # A search that is over has no use for the processors.
         with ThreadPoolExecutor(3) as pool:
-            list(pool.map(lambda one: _decode(*one), left))
+            if not all(list(pool.map(check, left))):
+                raise Late
+
+
+class Late(Exception):
+    """The time for the check of a copy ran out."""
 
 
 def _batches(parts: list[Part]) -> list[list[Part]]:
@@ -238,7 +262,7 @@ def _left(until: float) -> int:
     return seconds
 
 
-def _decode(path: Path, timeout: int) -> None:
+def _decode(path: Path, timeout: float) -> None:
     """Fail on a copy that cannot be read: its key pictures, first second and last second.
 
     Every picture of a long film would take many minutes.

@@ -893,9 +893,17 @@ def render(
     return _extract(src, folder, start_pts, end_pts, pts, layout, None, movie)
 
 
-def render_movie(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[int]) -> None:
+def render_movie(
+    src: Source,
+    folder: Path,
+    start_pts: int,
+    end_pts: int,
+    pts: list[int],
+    *,
+    timeout: float = 90,
+) -> None:
     """The view of a clip whose pictures are made. `pts` are those of its stills."""
-    _render(src, folder, start_pts, end_pts, pts, pictures=False)
+    _render(src, folder, start_pts, end_pts, pts, pictures=False, timeout=timeout)
 
 
 def _extract(
@@ -944,6 +952,7 @@ def _render(
     *,
     movie: bool = True,
     pictures: bool = True,
+    timeout: float = 90,
 ) -> None:
     # Unindexed transport streams can seek forward to the next keyframe.
     # Seek before a known preceding keyframe and trim to exact source PTS.
@@ -1073,7 +1082,7 @@ def _render(
         "render_failed",
         # A clip is about eight seconds of film. Five at a time took two seconds each, and
         # twelve on a machine with ten times the work it could do.
-        90,
+        timeout,
     )
     if strip and cut:
         try:

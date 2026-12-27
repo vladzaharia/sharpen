@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import sys
 from bisect import bisect_right
 from pathlib import Path
 
@@ -15,7 +17,7 @@ from vision.selection import SCOUT_CONTEXT_SECONDS
 from .contract import JobError
 from .director import Cloth, Heard, Hints, Observation, direct_replay
 from .media import Halves, RecordingGate
-from .replay import Search, build_replay, grow_replay
+from .replay import Late, Search, build_replay, grow_replay
 
 
 def cameras(job: Record, inputs: list[Record]) -> tuple[set[int], set[int]]:
@@ -114,16 +116,34 @@ class OwnArchive:
         self.transits: object = None
         self.pucks: Pucks | None = None
         self.search = Search()
+        self.told = False  # The caller has heard of files of the recording.
+        self.withdrawn = False  # And must not show them.
+        self.dropped = False  # No recording is made in its place.
+        # The job's time for the check: with a review to come, and after a failure.
+        self.by: float | None = None
+        self.last: float | None = None
 
-    def checked(self) -> None:
-        """Decode what the search did not read. A recording that fails this is not kept."""
-        if self.index is None:
+    def checked(self, by: float | None = None) -> None:
+        """Decode what the search did not read. A recording that fails this is not kept.
+
+        One that cannot be decoded by `by` is not kept either, and the review goes on.
+        """
+        # A half hour that failed leaves no index, and the ones before it were told.
+        if self.index is None and not self.told:
             return
         try:
-            self.search.finish(self.dest)
+            self.search.finish(self.dest, by)
+        except Late:
+            print("replay_check_late", file=sys.stderr)
+            self._drop()
         except (JobError, OSError):
-            self.index = None
+            self._drop()
             raise JobError("invalid_video") from None
+
+    def _drop(self) -> None:
+        self.index, self.record, self.pucks = None, {}, None
+        self.withdrawn, self.dropped = self.told, True
+        shutil.rmtree(self.dest, ignore_errors=True)
 
     def prepare(
         self,
@@ -156,6 +176,7 @@ class OwnArchive:
         if ready:
             # The base index is immutable. Lens and map publication happens
             # only after every corrected view has been rendered and checked.
+            self.told = True
             if halves is None or halves.order is None:
                 ready(dict(index), downloads)
             else:
@@ -175,6 +196,7 @@ class OwnArchive:
             halves.listed(len(index["parts"]))
             # The finished one is published by the caller, once.
             if ready and index.get("more") and halves.told():
+                self.told = True
                 ready(index, halves.held, **halves.said())
 
         return grow_replay(

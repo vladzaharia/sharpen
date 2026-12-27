@@ -3986,6 +3986,25 @@ describe("Early team recording", () => {
     await closed(next);
   });
 
+  it.each(["failed", "complete"])(
+    "keeps no recording that the film program withdrew from a %s job",
+    async (state) => {
+      const h = await setup();
+      await launch(h);
+      await stageMaster(h, manifest(false, 2));
+      h.host.status = {
+        ...(state === "failed" ? failedReview() : complete()),
+        withdrawn: true,
+      };
+      await h.step();
+      expect(await h.job()).toMatchObject({ state });
+      expect(h.updates.at(-1)).not.toHaveProperty("archive");
+      expect(await replayKeys(ownPrefix(h))).toEqual([]);
+      expect(await locateGame(h, skater)).toBeUndefined();
+      await closed(h);
+    },
+  );
+
   it.each(["no poll", "partial master", "complete master"])(
     "retains both angles of a failed scrimmage review with %s before failure",
     async (phase) => {

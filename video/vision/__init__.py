@@ -97,8 +97,9 @@ class Cutting:
     def later(self, key: str, folder: Path, make: Callable[[], None]) -> None:
         self._later[key] = folder, make
 
-    def movie(self, clip: Record) -> bool:
-        """Make the movie of a clip that will be shown. False: there is none to show."""
+    def movie(self, clip: Record, by: float | None = None) -> bool:
+        """Make the movie of a clip that will be shown, by `by` at the latest.
+        False: there is none to show."""
         key = clip["id"]
         if key not in self._later:
             return True
@@ -108,7 +109,10 @@ class Cutting:
         folder, make = self._later[key]
         made = False
         try:
-            make()
+            left = None if by is None else by - time.monotonic()
+            if left is not None and left <= 0:
+                raise VisionError("time_limit")
+            make() if left is None else make(timeout=min(90, left))
             size = (folder / "clip.mp4").stat().st_size
             with self._changed:
                 made = self._bytes + size <= MAX_OUTPUT_BYTES
