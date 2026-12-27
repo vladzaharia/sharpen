@@ -5,11 +5,16 @@ import { clipLocation, reviewEvidence } from "../src/team/coaching/evidence";
 import { forgetFilm } from "../src/team/coaching/forget";
 import type { NumberRow } from "../src/team/coaching/record/carry";
 import { type Shift, unpackPart } from "../src/team/coaching/record/form";
-import { putFix, writeNumbers } from "../src/team/coaching/record/numbers";
+import {
+  checkLate,
+  putFix,
+  writeNumbers,
+} from "../src/team/coaching/record/numbers";
 import { teamModule } from "../src/team/module";
 import example from "./fixtures/advice/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
 import { userId, workshop } from "./helpers";
+import { expectLogs, loggedLines } from "./setup";
 import { seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -233,6 +238,85 @@ describe("advice from the tracking", () => {
       const onTime = found(sql, "t-a").personal.find((f) => f.key === "onTime");
       expect(onTime).toMatchObject({ hits: 1, seen: 2 });
       expect(onTime?.games.map((g) => g.id)).toEqual(["first", "old"]);
+    });
+  });
+
+  // Ours on the sheet read in color 1, theirs in color 6.
+  const ours = [9, 17, 22, 30, 61];
+  const theirs = [4, 41, 42, 43, 44];
+  const sheet = (sql: SqlStorage, mine: number[], other: number[]) => {
+    sql.exec("DELETE FROM game_player_stats");
+    for (const [team, numbers] of [
+      ["t", mine],
+      ["opponent", other],
+    ] as const)
+      for (const n of numbers)
+        sql.exec(
+          `INSERT INTO game_player_stats(provider,league_ref,game_ref,player_ref,league_team_ref,sheet_name,sheet_number,source,sheet_hash,fetched_at)
+            VALUES ('team','t','first',?1||'-'||?2,?1,'x',?2,'upload','h',0)`,
+          team,
+          String(n),
+        );
+  };
+  const unset = (sql: SqlStorage) =>
+    sql.exec(
+      "UPDATE hone_studies SET home_color=NULL,away_color=NULL WHERE source='game-first'",
+    );
+  const mine = [
+    ["change", 1, 1],
+    ["onTime", 1, 1],
+  ];
+
+  it("tells our color by the sheets when staff set none, also one that came later", async () => {
+    await reviewed((sql) => {
+      unset(sql);
+      nothing(sql);
+      sheet(sql, ours, theirs);
+      expect(own(sql, "t-a")).toEqual(mine);
+      // Corrected: it was the other way round.
+      sheet(sql, theirs, ours);
+      nothing(sql);
+    });
+  });
+
+  it("guesses nothing where both teams have nearly the same numbers", async () => {
+    await reviewed((sql) => {
+      unset(sql);
+      sheet(sql, [9, 17, 22, 30, 4], [9, 17, 22, 30, 10]);
+      nothing(sql);
+      expect(found(sql, "t-b").personal).toEqual([]);
+    });
+  });
+
+  it("keeps staff's color over the film's, and logs that they differ", async () => {
+    await reviewed((sql) => {
+      sheet(sql, ours, theirs);
+      expect(own(sql, "t-a")).toEqual(mine);
+      const differs = () =>
+        loggedLines().filter((l) => l.includes("film_color_differs")).length;
+      const again = () => {
+        sql.exec("UPDATE hone_path_films SET checked=0");
+        checkLate(sql, "t", "first");
+      };
+      expectLogs("film_color_differs");
+      again();
+      expect(differs()).toBe(0);
+      sql.exec(
+        "UPDATE hone_studies SET home_color=6,away_color=1 WHERE source='game-first'",
+      );
+      again();
+      expect(differs()).toBe(1);
+      nothing(sql);
+    });
+  });
+
+  it("leaves a scrimmage, where both sides are ours, as it was", async () => {
+    await reviewed((sql) => {
+      unset(sql);
+      sql.exec("UPDATE hone_jobs SET kind='scrimmage' WHERE id='first'");
+      const before = found(sql, "t-a").personal;
+      sheet(sql, ours, theirs);
+      expect(found(sql, "t-a").personal).toEqual(before);
     });
   });
 
