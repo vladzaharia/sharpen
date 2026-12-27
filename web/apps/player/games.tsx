@@ -4,13 +4,13 @@ import { CalendarDays, CalendarOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Poster } from "../../../packages/ui/src";
 import { Button, buttonClass } from "../../../packages/ui/src/buttons";
-import { DOWNLOAD_CALENDAR } from "../../../src/copy";
+import { ALL_SEASONS, DOWNLOAD_CALENDAR } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
 import { ApiError, embedded, endpoint } from "../../client";
 import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
 import { Stall } from "../../parts/season/pictures";
 import { teamField } from "../../parts/season/results";
-import { SeasonPick } from "../../parts/season/top";
+import { playedSeasons, SeasonPick } from "../../parts/season/top";
 import { LeadWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
@@ -47,7 +47,19 @@ export function GamesPage() {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const isCurrent = useCurrentPage();
-  const params = gamesParams(search);
+  const identity = usePlayerIdentity();
+  const { ownTeam } = identity;
+  const asked = gamesParams(search);
+  // The leaders are of one team: the preferred one until another is picked. The server
+  // opens on the first, whose list is read under its plain address.
+  const params =
+    asked.segment === "leaders" &&
+    !asked.team &&
+    ownTeam &&
+    ownTeam.id === identity.preferredTeamId &&
+    ownTeam.id !== identity.data?.teams[0]?.id
+      ? { ...asked, team: ownTeam.id }
+      : asked;
   const { segment, team, season } = params;
   const open = useOpenView(team);
   const [skipping, setSkipping] = useState(false);
@@ -91,15 +103,16 @@ export function GamesPage() {
     !teams.length &&
     !data.games.length &&
     !data.leaders;
-  const { ownTeam } = usePlayerIdentity();
   const me = useQuery({ ...meQuery(guild), enabled: leaders || alone });
   const asking = alone && firstRead(me);
   const person = alone && !asking ? me.data : undefined;
   const teamless =
     alone && !asking && !(person && profileTeams(person).length > 0);
   const seasons = segment === "upcoming" ? [] : (known.current?.seasons ?? []);
+  // Two leagues name the season they play in two ways.
+  const apart = results && !team && teams.length > 1 && seasons.length > 1;
   const pickedSeason =
-    season ?? (leaders ? (data?.season ?? seasons[0]?.id) : undefined);
+    season ?? (apart ? "" : (data?.season ?? seasons[0]?.id));
   // Old bookmarks can outlive a membership or a season. Recover once from
   // a rejected filter. The next read remains scoped to the current viewer.
   const missingTeam =
@@ -108,7 +121,11 @@ export function GamesPage() {
       (data && !teams.some((entry) => entry.id === team)));
   // The season list is taken from this read only once the results are drawn.
   const missingSeason =
-    data && !ahead && season && !seasons.some((entry) => entry.id === season);
+    data &&
+    !ahead &&
+    season &&
+    season !== ALL_SEASONS &&
+    !seasons.some((entry) => entry.id === season);
   useEffect(() => {
     if ((!missingTeam && !missingSeason) || !isCurrent()) return;
     void navigate({
@@ -241,8 +258,10 @@ export function GamesPage() {
         line={
           <>
             <SeasonPick
-              seasons={seasons}
-              all={!leaders}
+              seasons={
+                results ? playedSeasons(seasons, apart, ALL_SEASONS) : seasons
+              }
+              all={false}
               season={pickedSeason}
               onPick={(next) => select({ ...params, season: next })}
             />

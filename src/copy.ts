@@ -912,6 +912,8 @@ export const ROLE_REQUESTED = "Discord role requested";
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
 export const MY_SEASON = "My season";
+/** Every season at once, as an address says it. */
+export const ALL_SEASONS = "all";
 
 /** Accepting the league matches the app suggests: one verb and noun on the Players and Season pages. */
 export const acceptMatches = (count: number) =>
