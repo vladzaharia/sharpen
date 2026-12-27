@@ -151,9 +151,7 @@ describe("the next post as an example", () => {
   it("is for managers and administrators, and session posts for a sharpener too", async () => {
     for (const who of [actor(), actor(captainRole)])
       for (const example of ["card", "reminder", "session", "week"])
-        expect(await refused({ example }, who)).toBe(
-          "Staff access required.",
-        );
+        expect(await refused({ example }, who)).toBe("Staff access required.");
     expect(await refused({ example: "card" }, sharpener)).toBeDefined();
     expect(await refused({ example: "week" }, sharpener)).toBeDefined();
     expect(await refused({ example: "session" }, sharpener)).toBeUndefined();
