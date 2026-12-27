@@ -40,8 +40,8 @@ import {
 import { clubSearch } from "./shared";
 import { fromSettings, useSidePage } from "./sides";
 
-/** Few enough controls for the lower part of a phone. */
-const SHORT: PanelName[] = ["sub-requests", "reminders", "duties"];
+/** Few enough controls for the lower part of a phone, and as high read as unread. */
+const SHORT: PanelName[] = ["sub-requests", "reminders", "duties", "trips"];
 
 /** What Settings lists. Each row says what its panel is set to. */
 function Rows({ me }: { me: Read<PlayerMe> }) {
@@ -85,7 +85,7 @@ function Rows({ me }: { me: Read<PlayerMe> }) {
             <SettingsRow
               panel="credits"
               value={credits.left !== undefined && `${credits.left} left`}
-              open={<SideLink side={`credits/${credits.team.id}`} replace />}
+              open={<SideLink side={`credits/${credits.team.id}`} />}
             />
           )}
         </SettingsGroup>

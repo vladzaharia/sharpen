@@ -50,7 +50,7 @@
   }
   .rally-entry .rally-entry__more {
     justify-self: start;
-    margin-block: -8px;
+    border: 2px solid var(--edge-strong, currentColor);
   }
   .rally-entry .rally-entry__sync {
     justify-self: start;

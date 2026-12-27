@@ -430,7 +430,10 @@ describe("paint", () => {
     const css = themeStyles();
     for (const theme of ["team", "team-light", "team-dark"]) {
       const start = css.indexOf(`:root[data-theme="${theme}"]`);
-      const rule = css.slice(start, css.indexOf("}", start));
+      // Only the door still needs the app's own color, under a name of its own.
+      const rule = css
+        .slice(start, css.indexOf("}", start))
+        .replace(/--theme-own: #\w+;/, "");
       expect(rule).toContain("--theme-accent: #");
       for (const color of Object.values(APP_DEFAULT_ACCENTS))
         expect(rule).not.toContain(color);

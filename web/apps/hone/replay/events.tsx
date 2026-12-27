@@ -142,7 +142,7 @@ export function EventsPanel({ desk }: { desk: EventsDesk }) {
       ? [
           {
             value: "visible" as const,
-            label: `${printNumber(shirt)} in view`,
+            label: `#${printNumber(shirt)} in view`,
             say: `${printLabel(shirt)} in view`,
           },
         ]

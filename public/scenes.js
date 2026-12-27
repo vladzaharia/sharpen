@@ -20,7 +20,7 @@ const seed = (i, k = 1) => { const v = sin(i * 127.1 + k * 311.7) * 43758.5453; 
 /* ---------- the machines ----------
    What each needs: least width, height under the headline, and where in a wider room it stands (0 left, 1 right).
    In a scene x 0 to 390 is its own ground, s.L and s.R are the page's edges, s.T the foot of the headline, s.Top the top of the page. */
-const ROOM = { missing: [390, 290, .06], broke: [330, 372, .5], down: [390, 262, .44], limited: [330, 268, .3], update: [1, 1, 0], offline: [390, 262, .5], denied: [390, 262, .6], label: [350, 235, .5], expired: [390, 272, .46], old: [340, 262, .5], unread: [372, 258, .5] };
+const ROOM = { missing: [390, 290, .06], broke: [330, 372, .5], down: [390, 262, .44], limited: [330, 268, .3], update: [1, 1, 0], offline: [390, 262, .5], denied: [390, 262, .6], label: [350, 235, .5], again: [390, 262, .5], link: [390, 200, .5], expired: [390, 272, .46], old: [340, 262, .5], unread: [372, 258, .5] };
 const SCENES = {
   /* The puck always finds another way past. */
   missing(s) {
@@ -402,6 +402,42 @@ const SCENES = {
   },
 
   /* It does not stick. */
+  /* The key goes in and turns, the shackle tugs twice, and the lock spits the key out. */
+  again(s) {
+    const REST = { x: 262 + min(140, max(0, s.R - 390) * .4), y: -13, r: -12 }, HOLE = [142, -74];
+    const turn = (from, lead) => ({ d: lead + 2650, f(t) {
+      const u = t - lead;
+      s.put("key", {
+        x: kf(u, from.x, [620, HOLE[0] + 40, out], [740, HOLE[0], inn], [1800, HOLE[0]], [2350, REST.x, lin]),
+        y: kf(u, from.y, [620, HOLE[1] - 16, out], [740, HOLE[1], inn], [1800, HOLE[1]], [2040, -170, out], [2350, REST.y, inn], [2440, REST.y - 18, out], [2540, REST.y, inn]),
+        r: kf(u, from.r, [620, -20, out], [1800, -20], [2350, REST.r + 360, lin]), sy: kf(u, 1, [820, 1], [980, .2, io], [1140, 1, io]),
+      });
+      s.put("shackle", { y: kf(u, 0, [1200, 0], [1280, -18, out], [1370, 0, inn], [1480, 0], [1560, -26, out], [1650, 0, inn]) });
+      s.put("lock", { k: shake(u, 1370, 200, 1, 12) + shake(u, 1650, 460, 3, 9), sy: 1 - shake(u, 740, 300, .04, 5) });
+      s.put("snap", { o: u > 1650 && u < 1850 ? 1 : 0, s: kf(u, .8, [1650, .8], [1850, 1.2, out]) }); if (u > 1650) s.once("clack", () => s.jolt(1));
+    } });
+    const arrive = () => turn({ x: s.R + 40, y: -190, r: -70 }, 100);
+    return { still: () => [arrive(), 2750], arrive, press: () => turn(REST, 0) };
+  },
+
+  /* A needle sews one patch to the other and draws it in. The thread snaps and the other falls over. */
+  link(s) {
+    const A = min(170, max(0, -s.L) * .5), B = min(170, max(0, s.R - 390) * .5), Y = -66, from = 126 - A, near = from + 20 - 190, down = B - 58;
+    const sew = (lead) => ({ d: lead + 3300, f(t) {
+      const u = t - lead, home = lead ? down : B, torn = u > 2200, p = kf(u, 0, [1000, 1, lin]);
+      const x = kf(u, home, [1100, home], [1800, near, io], [2200, near], [2620, down, out]);
+      s.put("mine", { x: -A, r: kf(u, 0, [2200, 0], [2300, -7, out], [2480, 0, inn]), k: shake(u, 1800, 400, .5, 14) });
+      s.put("other", { x, r: (lead ? kf(t, 90, [lead - 120, 0, io]) : 0) + kf(u, 0, [2200, 0], [2330, 8, out], [2700, 90, inn], [2810, 84, out], [2920, 90, inn]), k: shake(u, 1800, 400, -.5, 14) });
+      const to = from + (190 + x - from) * p, sag = kf(u, 10, [1000, 34], [1800, 0, io]) + shake(u, 1800, 400, 3, 16), sway = shake(u, 2200, 1000, 16, 1.6);
+      s.line("thread", u <= 0 ? "M0 0" : torn ? `M${from} ${Y}C${from + 12} ${Y + 4} ${from + 16 + sway / 2} ${Y + 22} ${from + 12 + sway} ${Y + 50}` : `M${from} ${Y}Q${(from + to) / 2} ${Y + sag} ${to} ${Y}`);
+      s.line("end", torn ? "M190 -66C180 -46 182 -22 186 -4Q188 8 206 10" : "M0 0");
+      s.put("needle", { x: to, y: Y, r: 10 * cos(u / 90) * (1 - p), o: u > 0 && u < 1060 ? 1 : 0 });
+      s.put("snap", { x: from + 10, y: Y, o: torn && u < 2400 ? 1 : 0, s: kf(u, .7, [2200, .7], [2400, 1.2, out]) }); if (torn) s.once("snap", () => s.jolt(1));
+    } });
+    const arrive = () => sew(0);
+    return { still: () => [arrive(), 3300], arrive, press: () => sew(620) };
+  },
+
   label(s) {
     const face = s.svg.querySelector("[data-face]"), clip = s.svg.querySelector("[data-clip]"); clip.id = `er-tag-${++uid}`; face.setAttribute("clip-path", `url(#${clip.id})`);
     const SQ = [[-50, -50], [50, -50], [50, 50], [-50, 50]], q = Math.SQRT1_2, dist = ([x, y]) => (x - y) * q, HOME = [195, -64];

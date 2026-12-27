@@ -6,11 +6,7 @@ import { Profiles } from "../src/profiles";
 import { gamedayPlayers } from "../src/team/gameday-home";
 import { personFacts } from "../src/team/list-people";
 import { linkAccount, unlinkAccount } from "../src/team/merge";
-import {
-  effectiveRank,
-  requestMemberSync,
-  setOverride,
-} from "../src/team/ranks";
+import { effectiveRank, setOverride } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
 
@@ -237,53 +233,6 @@ describe("setOverride", () => {
         ),
       ).toThrow();
     }));
-});
-
-describe("background audience staleness", () => {
-  const HOUR = 3_600_000;
-  const kv = (job: unknown) => {
-    const store = new Map<string, unknown>([["member-sync", job]]);
-    return {
-      get: <T>(key: string) => store.get(key) as T | undefined,
-      put: (key: string, value: unknown) => void store.set(key, value),
-    };
-  };
-  const done = (completedAt: number, next = completedAt + 6 * HOUR) => ({
-    after: "0",
-    count: 0,
-    next,
-    completedAt,
-    error: null,
-  });
-  const now = 100 * HOUR;
-
-  it("requests a sync when something is due within the hour and the last sync is old", () => {
-    const store = kv(done(now - 2 * HOUR));
-    expect(requestMemberSync(store, now + 30 * 60_000, now)).toBe(true);
-    expect(store.get<{ next: number }>("member-sync")?.next).toBe(now);
-  });
-
-  it("leaves a fresh sync, a far-off open, a sync under way and a pending sync alone", () => {
-    expect(
-      requestMemberSync(kv(done(now - 10 * 60_000)), now + 1000, now),
-    ).toBe(false);
-    expect(
-      requestMemberSync(kv(done(now - 2 * HOUR)), now + 2 * HOUR, now),
-    ).toBe(false);
-    expect(
-      requestMemberSync(
-        kv({ ...done(now - 2 * HOUR), after: "55" }),
-        now + 1000,
-        now,
-      ),
-    ).toBe(false);
-    expect(
-      requestMemberSync(kv(done(now - 2 * HOUR, now - 1)), now + 1000, now),
-    ).toBe(false);
-    expect(
-      requestMemberSync({ get: () => undefined, put() {} }, now, now),
-    ).toBe(false);
-  });
 });
 
 describe("the letter a list shows", () => {

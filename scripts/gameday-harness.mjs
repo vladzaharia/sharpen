@@ -1468,19 +1468,6 @@ export const openPlace = (t, key) =>
     .getByRole("link", { name: PLACES[key], exact: true })
     .and(t.page.locator('[aria-current="page"]'))
     .filter({ visible: true });
-/** Goes to a step of the game by its place: beside the page, or in
- * Everything on a phone. */
-export async function goPlace(t, key) {
-  const link = t.page
-    .getByRole("link", { name: PLACES[key], exact: true })
-    .filter({ visible: true });
-  if (!(await link.count()))
-    await t.page
-      .getByRole("link", { name: "Everything", exact: true })
-      .or(t.page.getByRole("button", { name: "Everything", exact: true }))
-      .click();
-  await link.first().click();
-}
 export const row = (t, name) =>
   t.page.locator(".player-row-label", { hasText: name });
 
@@ -1495,10 +1482,10 @@ export const sweater = (t, name) =>
   t.page.getByRole("group", { name: "Roll call" }).getByRole("button", {
     name: new RegExp(`^${name.split(" ").at(-1)}, \\d+, `),
   });
-/** The list of players: beside the page on a desktop, behind "Details" below. */
+/** The list of players: beside the page on a desktop, behind "List" below, "Details" on Wrap-up. */
 export const openList = async (t) => {
   const list = t.page.getByRole("list", { name: "Players" });
-  const details = t.page.getByRole("button", { name: "Details", exact: true });
+  const details = t.page.getByRole("button", { name: /^(List|Details)$/ });
   await list.or(details).first().waitFor();
   if (!(await list.isVisible())) await details.click();
   await list.waitFor();
@@ -1510,6 +1497,9 @@ export const closeList = async (t) => {
   await sheet.getByRole("button", { name: "Close" }).click();
   await sheet.waitFor({ state: "detached" });
 };
+/** One mark of a person's sheet. The sheet closes on it, so it is never seen chosen. */
+export const markAs = (sheet, name) =>
+  sheet.getByRole("radio", { name, exact: true }).click();
 /** One person's sheet with every mark, by "Find player". */
 export const findPlayer = async (t, name) => {
   await t.page.getByRole("button", { name: "Find player" }).click();

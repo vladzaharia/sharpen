@@ -233,7 +233,7 @@ export function GamesPane({ step = false }: { step?: boolean }) {
                 <ListRow
                   key={id}
                   item={id}
-                  lead={<Plate number={number} />}
+                  lead={<Plate name={name} number={number} />}
                   name={name}
                 />
               ))}

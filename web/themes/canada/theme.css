@@ -285,7 +285,7 @@
   [data-worn="canada"] .auth-emblem:has(.auth-back)::before {
     content: "";
     position: absolute;
-    inset: 18px -6px 0 40%;
+    inset: calc(var(--back-y, 18px) - 10px) -6px 0 40%;
     background: var(--th-day) 100% 50% / contain no-repeat;
   }
 }

@@ -125,7 +125,7 @@ import {
   monthOf,
 } from "./core/game-clock";
 import { isMutationId, pruneWebReceipts, runMutation } from "./core/ledger";
-import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
+import { CORE_MIGRATIONS, seedOnStart } from "./core/migrations";
 import {
   type Core,
   MODULES,
@@ -153,6 +153,7 @@ import {
   stepOf,
   switchesModules,
 } from "./core/module-registry";
+import { buildStore } from "./core/new-store";
 import { newsApp } from "./core/news";
 import {
   offerCounts,
@@ -1159,9 +1160,13 @@ export class Workshop extends DurableObject<Env> {
     ];
     this.kinds = postKinds(this.modules);
     ctx.blockConcurrencyWhile(async () => {
-      runMigrations(ctx.storage, CORE_MIGRATIONS);
-      for (const module of this.modules)
-        runMigrations(ctx.storage, module.migrations, module.id);
+      buildStore(ctx.storage, [
+        { module: "core", steps: CORE_MIGRATIONS },
+        ...this.modules.map(({ id, migrations }) => ({
+          module: id,
+          steps: migrations,
+        })),
+      ]);
       keepAlreadyGone(ctx.storage.kv, Date.now());
       await this.learnPause();
       if (!teamBroken({ storage: ctx.storage }))
@@ -3600,8 +3605,9 @@ export class Workshop extends DurableObject<Env> {
     search: string,
   ) {
     const ask = this.honeActor(actor, surface, team);
-    // The roles of the request are stored before any wait.
-    this.recordFor(ask, id);
+    // The roles of the request are stored before any wait, and a refusal takes no place.
+    const first = this.recordFor(ask, id);
+    if (first.error !== undefined) return first;
     try {
       return await this.figurePlaces.film(() =>
         // Asked once there is a place: what it grants may have changed while waiting.
@@ -11103,7 +11109,7 @@ export class Workshop extends DurableObject<Env> {
     if (this.ctx.storage.kv.get<string>("guild-id")) return;
     await this.bootstrap(guildId);
   }
-  /** `POST` I'm going from the web: one member marks one session; duplicate delivery of a request id replays the stored answer. */
+  /** `POST` I'm going and I went from the web: one member marks one session; duplicate delivery of a request id replays the stored answer. */
   async icePick(
     actor: Actor,
     payload: {
@@ -11114,6 +11120,7 @@ export class Workshop extends DurableObject<Env> {
       key: string;
       going: boolean;
       as?: "skater" | "goalie";
+      went?: boolean;
     },
   ): Promise<
     | { error: string }
@@ -11139,6 +11146,7 @@ export class Workshop extends DurableObject<Env> {
       ...(payload.kind === "drop-in" && payload.going === true
         ? [payload.as]
         : []),
+      ...(payload.going === true && payload.went === true ? ["went"] : []),
     ].join("|");
     try {
       const stored = this.saveAs(
@@ -11154,7 +11162,11 @@ export class Workshop extends DurableObject<Env> {
             ...pickIce(
               this.leagueCore(),
               actor.id,
-              { ...payload, going: payload.going === true },
+              {
+                ...payload,
+                going: payload.going === true,
+                went: payload.went === true,
+              },
               Date.now(),
             ),
           };

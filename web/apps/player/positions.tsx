@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Reveal } from "../../../packages/ui/src/reveal";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
@@ -16,7 +16,6 @@ import {
 } from "../../../src/team/positions";
 import type { PlayerMe, Read } from "./api";
 import { useProfileWrite } from "./shared";
-import { useKept } from "./use-kept";
 
 const NONE: Ranking = { C: null, W: null, D: null };
 type Play = { kind: PlayerKind | null; ranks: Ranking };
@@ -32,56 +31,47 @@ function ranking(data: PlayerMe): Ranking | null {
   return choices;
 }
 
-export function Positions({
-  data,
-  onUnsaved,
-}: {
-  data: Read<PlayerMe>;
-  onUnsaved?: (unsaved: boolean) => void;
-}) {
-  const { write } = useProfileWrite();
+/** Positions as a form: what is chosen, whether it is saved, and the save. */
+export function usePositions(data: Read<PlayerMe>) {
+  const { write, isBusy } = useProfileWrite();
   const wrong = useId();
-  const [said, say] = useState("");
   const [error, setError] = useState("");
-  const saved = ranking(data);
+  const [saved] = useState<Play>(() => ({
+    kind: data.kind ?? null,
+    ranks: ranking(data) ?? NONE,
+  }));
   // A goalie's ranks stay here, so Skater brings them back.
-  const [last, setLast] = useState<Ranking>(saved ?? NONE);
-  const [kept, keep] = useKept<Play>(
-    { kind: data.kind ?? null, ranks: saved ?? last },
-    async ({ kind, ranks }) => {
-      const outcome = await write(
-        "positions",
-        "settings-save",
-        {
-          positions:
-            kind === "goalie" ? { kind } : { kind: "skater", ...ranks },
-        },
-        { waitForRead: true, inlineFailure: true },
-      );
-      if (outcome.ok) say("Positions saved");
-      else setError(outcome.message);
-    },
-  );
-  // Without a 1st choice nothing can be saved, so the choice waits here.
-  const [open, setOpen] = useState<Play>();
-  const shown = open ?? kept;
-  useEffect(() => onUnsaved?.(!!open), [open, onUnsaved]);
+  const [shown, setShown] = useState(saved);
   // The order holds while choosing: a row never moves away from the finger.
   const [order] = useState(() =>
-    [...SKATER_POSITIONS].sort((a, b) => (saved?.[a] ?? 9) - (saved?.[b] ?? 9)),
+    [...SKATER_POSITIONS].sort(
+      (a, b) => (saved.ranks[a] ?? 9) - (saved.ranks[b] ?? 9),
+    ),
   );
+  const busy = isBusy("positions");
   const change = (next: Play) => {
-    say("");
-    setLast(next.ranks);
-    const first = SKATER_POSITIONS.some((p) => next.ranks[p] === 1);
-    if (next.kind === "skater" && !first) {
-      setOpen(next);
+    if (busy) return;
+    setError("");
+    setShown(next);
+  };
+  /** Sends it. What says so, when it took. */
+  const save = async () => {
+    const { kind, ranks } = shown;
+    if (kind !== "goalie" && !SKATER_POSITIONS.some((p) => ranks[p] === 1)) {
       setError(NO_FIRST_CHOICE);
       return;
     }
-    setOpen(undefined);
     setError("");
-    void keep(next);
+    const outcome = await write(
+      "positions",
+      "settings-save",
+      {
+        positions: kind === "goalie" ? { kind } : { kind: "skater", ...ranks },
+      },
+      { waitForRead: true, inlineFailure: true },
+    );
+    if (outcome.ok) return () => outcome.notify("Positions saved");
+    setError(outcome.message);
   };
   const rank = (position: SkaterPosition, to: number | null) => {
     const ranks = { ...shown.ranks };
@@ -90,7 +80,7 @@ export function Positions({
     ranks[position] = to;
     change({ kind: "skater", ranks });
   };
-  return (
+  const field = (
     <>
       <Slab
         label="You play"
@@ -124,9 +114,6 @@ export function Positions({
           ))}
         </ul>
       </Reveal>
-      <p className="stride-settings__said" role="status">
-        {said}
-      </p>
       {error && (
         <p
           className="field-error stride-settings__error"
@@ -139,4 +126,13 @@ export function Positions({
       )}
     </>
   );
+  return {
+    busy,
+    field,
+    save,
+    unsaved:
+      shown.kind !== saved.kind ||
+      (shown.kind !== "goalie" &&
+        SKATER_POSITIONS.some((p) => shown.ranks[p] !== saved.ranks[p])),
+  };
 }

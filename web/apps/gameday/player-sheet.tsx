@@ -77,11 +77,17 @@ function Where({
         onClick={() => !here && onMove(slot, spot.slot)}
       >
         <Plate
+          name={other?.name}
           number={other?.number}
           letter={markLetter(other?.mark)}
           position={spot.mark}
           state={other ? (late(other.id) ? "late" : undefined) : "open"}
         />
+        {other && (
+          <span className="rally-player-sheet__name" aria-hidden>
+            {firstName(other.name)}
+          </span>
+        )}
       </button>
     );
   };
@@ -90,7 +96,16 @@ function Where({
       <h3>{word}</h3>
       {rows.map((row) => {
         const person = people.get(row.personId ?? "");
-        return person && <Plate key={row.slot} number={person.number} />;
+        return (
+          person && (
+            <span key={row.slot} className="rally-player-sheet__out">
+              <Plate name={person.name} number={person.number} />
+              <span className="rally-player-sheet__name">
+                {firstName(person.name)}
+              </span>
+            </span>
+          )
+        );
       })}
       {slotKind(slot) !== to && (
         <button

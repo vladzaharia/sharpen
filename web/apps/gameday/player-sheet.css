@@ -26,12 +26,14 @@
   }
   .rally-player-sheet__put {
     --plate: 2.75rem;
-    flex: 0 1 56px;
+    flex: 0 1 64px;
     display: grid;
-    place-items: center;
+    align-content: center;
+    justify-items: center;
+    gap: 2px;
     min-inline-size: 0;
-    inline-size: 56px;
-    block-size: 52px;
+    inline-size: 64px;
+    min-block-size: 72px;
     margin: 0;
     padding: 0;
     border: 0;
@@ -39,6 +41,21 @@
     background: none;
     color: inherit;
     cursor: pointer;
+  }
+  .rally-player-sheet__out {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    inline-size: 56px;
+  }
+  .rally-player-sheet__name {
+    overflow: hidden;
+    max-inline-size: 100%;
+    font-size: var(--t-small);
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .rally-player-sheet__put:disabled {
     cursor: not-allowed;

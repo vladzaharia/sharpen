@@ -128,9 +128,16 @@ const sent = (method: string) => calls.filter((c) => c.method === method);
 // Clocks and counts are tied with hard spaces.
 const text = (call: Call | undefined) =>
   JSON.stringify(call?.body ?? {}).replaceAll("\u00a0", " ");
-/** How many times the post's picture has open. */
-const open = (call: Call | undefined) =>
-  Number(text(call).match(/: (\d+) open times?/)?.[1] ?? 0);
+/** How many times the post says: the ones it names and the ones it counts. */
+const open = (call: Call | undefined) => {
+  const words = [...text(call).matchAll(/"content":"(.*?)(?<!\\)"/g)]
+    .map((found) => found[1])
+    .join("\n");
+  return (
+    (words.match(/\d{1,2}:\d{2} [AP]M/g)?.length ?? 0) +
+    Number(words.match(/(\d+) more time/)?.[1] ?? 0)
+  );
+};
 const named = (call: Call) =>
   SEATTLE.rinks.find((r) => text(call).includes(r.name))?.id;
 
@@ -1258,6 +1265,28 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     expect(rendered).toContain("<@900000000000000001>");
   });
 
+  it("redraws each standing post in place, once, when the picture is new", async () => {
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    const before = (await spPosts()).map((p) => [p.id, p.message_id]);
+    expect(before.length).toBeGreaterThan(RINKS.length);
+    // As the version with the large picture left them.
+    await sql((db) =>
+      db.exec(
+        "UPDATE posts SET published_phase = replace(published_phase, 'strip:', 'ticket:'), sent_hash = 'large'",
+      ),
+    );
+    calls.length = 0;
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    await pass();
+    expect([sent("POST").length, sent("DELETE").length]).toEqual([0, 0]);
+    expect(sent("PATCH").map(named).toSorted()).toEqual(
+      [...RINKS, ...DROP_RINKS].toSorted(),
+    );
+    expect((await spPosts()).map((p) => [p.id, p.message_id])).toEqual(before);
+  });
+
   it("each kind goes to its own channel", async () => {
     now("2026-12-10T20:00:00Z");
     await pass();
@@ -1493,6 +1522,10 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
               .one().n,
         ),
       );
+    // Who went last week is kept while it can still be said.
+    expect(await left()).toEqual([1, 1, 1]);
+    now("2026-12-14T08:00:00Z");
+    await pass();
     expect(await left()).toEqual([1, 0, 0]);
     // November 30 is still the eighth prior Monday until midnight in Seattle.
     now("2027-02-01T07:59:59Z");
@@ -1605,7 +1638,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
-    // The added time is drawn; its audience stands in the picker.
+    // The added time is said; its audience stands in the picker.
     expect(open(sent("PATCH")[0])).toBe(before + 1);
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);

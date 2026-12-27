@@ -10,7 +10,6 @@ import { Field, SelectField } from "../ui";
 import { plural } from "./format";
 import "./messages.css";
 
-export type MessageSettings = GameSettings;
 export type MessagesData = {
   settings: GameSettings;
   defaults: GameSettings;

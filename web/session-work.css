@@ -21,10 +21,6 @@
   .session-work__roster {
     gap: 12px;
   }
-  .session-work .filter-bar {
-    margin: 0;
-    gap: var(--space-sm) var(--space);
-  }
   /* Keep the title and time together before the full-width primary action. */
   /* Keep the hollow aligned in a dedicated column across all outcomes. */
   @container session-work (min-width: 56rem) {

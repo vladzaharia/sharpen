@@ -18,8 +18,10 @@
     padding-inline-end: 12px;
     justify-content: flex-start;
   }
-  .select-trigger:where(:not([data-disabled])):hover {
-    box-shadow: inset 0 0 0 var(--field-line, 1px) var(--snow);
+  @media (hover: hover) {
+    .select-trigger:where(:not([data-disabled])):hover {
+      box-shadow: inset 0 0 0 var(--field-line, 1px) var(--snow);
+    }
   }
   .select-trigger > span {
     min-inline-size: 0;

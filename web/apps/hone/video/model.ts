@@ -84,6 +84,8 @@ export type Draft = {
 export type Edit = (changes: Partial<Draft>) => void;
 
 export class FilmError extends Error {
+  /** Its message is a sentence for a person. */
+  readonly written = true;
   constructor(
     readonly code:
       | "fixture"

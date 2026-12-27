@@ -50,19 +50,44 @@
   .stride-game-after__score {
     container-type: inline-size;
   }
+  .stride-game-after__board {
+    position: relative;
+  }
+  /* My own line lies on my team's field, along the edge of the board. */
+  .stride-game-after__line {
+    position: absolute;
+    bottom: calc(100cqi * var(--tan) + 8px);
+    left: var(--gutter, 16px);
+    margin: 0;
+    color: var(--ink);
+    /* It never grows past my half of the field. */
+    font: 850 min(var(--t-lead), 6.6cqi) / 1.1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
   /* A result a player reads: the digits as tall as they go. */
   .stride-game-after__score .ui-score-entry__board {
     --snow: var(--ink);
     --lean: 18px;
     margin-top: calc(var(--rise) * -1);
-    padding-top: calc(var(--over) + var(--rise) + 44px);
+    padding-top: calc(var(--over) + var(--rise) + max(44px, 2.75rem));
     padding-bottom: calc(var(--rise) + 10px);
     grid-template-rows: repeat(3, auto);
+  }
+  .stride-game-after__score
+    .stride-game-after__board:has(> .stride-game-after__line)
+    .ui-score-entry__board {
+    padding-bottom: calc(var(--rise) + max(48px, 3rem));
   }
   .stride-game-after__score .ui-score-entry__half {
     --crest: min(25cqi, 110px);
     --wide: min(25.6cqi, 150px);
     grid-row: span 3;
+  }
+  .stride-game-after__board:has(> .stride-game-after__line)
+    .ui-score-entry__half {
+    --crest: min(18cqi, 110px);
   }
   /* Nobody has won while the goals are playing. */
   .stride-game-after__board[data-playing] .ui-score-entry__board {

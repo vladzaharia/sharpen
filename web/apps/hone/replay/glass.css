@@ -98,6 +98,10 @@
       opacity 180ms,
       translate 220ms var(--ease);
   }
+  /* The score belongs to the film: the drawn play would cut it. */
+  .hone-glass__stage:has(.hone-answer__picture) .hone-glass__bug {
+    display: none;
+  }
   .hone-glass__bug {
     --digits: normal;
     position: absolute;
@@ -307,6 +311,10 @@
   }
   .hone-glass:is(.hone-room[data-full] *) {
     --gutter: 16px;
+  }
+  /* The score stands under the phone's clock, never beneath it. */
+  .hone-glass__bug:is(.hone-room[data-full] *) {
+    top: calc(var(--gutter) + var(--safe-top));
   }
   .hone-glass__foot:is(.hone-room[data-full] *) {
     bottom: calc(var(--under) + 14px);

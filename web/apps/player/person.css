@@ -1,5 +1,11 @@
 /* Another player: the crew under the card, and the one thing to do about them. */
 @layer screens {
+  /* The hem of the sweater ends clear of the big name, whose tall letters climb to it. */
+  @media (width < 68.75em) {
+    .stride-person__bare > .ui-sweater:has(+ .ui-poster) {
+      margin-block-end: calc(12px + 3cqi);
+    }
+  }
   .stride-person__crew {
     position: relative;
     display: flex;

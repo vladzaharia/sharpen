@@ -76,7 +76,15 @@ export async function run(h, size) {
             [1280, 800],
             [size[1], size[2]],
           ]
-        : [[size[1], size[2]]];
+        : size[0] === "phone"
+          ? // A small phone, and two phones on their side.
+            [
+              [360, 640],
+              [844, 390],
+              [640, 360],
+              [size[1], size[2]],
+            ]
+          : [[size[1], size[2]]];
     for (const [width, height] of shapes) {
       await t.page.setViewportSize({ width, height });
       assert.deepEqual(await uncovered(), [], `covered at ${width}x${height}`);
@@ -244,6 +252,11 @@ export async function run(h, size) {
     );
     // Update goes out after everything before it, on the revision the two answers left (each moves it).
     await t.page.getByText("Saving…").waitFor({ state: "detached" });
+    const foot = () =>
+      t.page
+        .locator(".rally-board__bar")
+        .evaluate((bar) => Math.round(bar.getBoundingClientRect().bottom));
+    const stood = await foot();
     // What goes out is shown first; Update sends it.
     await t.page.getByRole("button", { name: "Update lineup" }).click();
     const update = await t.written(
@@ -252,6 +265,8 @@ export async function run(h, size) {
     );
     assert.equal(update.expectedRevision, 7);
     await t.page.getByText("Lineup updated").waitFor();
+    // The bar stays where it was, under the receipt and after it.
+    assert.equal(await foot(), stood, `bar moved ${size[0]}`);
     await assertToastClear(t.page, `lineup ${size[0]}`);
     // After: correct a mark, then choose the MVP.
     await t.page.goBack();
@@ -300,10 +315,7 @@ export async function run(h, size) {
     await shot(t, "after");
     await t.page.getByRole("button", { name: "Mark, Kim Lee" }).click();
     const here = await t.written(
-      () =>
-        layer(t, "Kim Lee")
-          .getByRole("button", { name: "Here", exact: true })
-          .click(),
+      () => h.markAs(layer(t, "Kim Lee"), "Here"),
       (p) => p.action === "attendance-mark",
     );
     assert.equal(here.status, "here");

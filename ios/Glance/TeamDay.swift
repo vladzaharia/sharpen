@@ -77,7 +77,7 @@ struct TeamDay: Equatable, Sendable {
         let playing = date >= state.start && date < state.end && state.final != true
         let finished = date >= state.end || state.final == true
         let startLabel = state.practice ? "Practice" : date >= state.start ? "Game" : "Puck drop"
-        schedule = playing ? "Scheduled end \(state.time(state.end))" : "\(startLabel) \(state.time(state.start))"
+        schedule = playing ? "Ends \(state.time(state.end))" : "\(startLabel) \(state.time(state.start))"
         dressedBy = state.dress.flatMap {
             !finished && !playing && $0 < state.start ? state.widgetTime($0, relativeTo: state.start) : nil
         }

@@ -278,7 +278,7 @@ function Ready({
             </div>
           </div>
         ) : (
-          <div className="stride-season__none">
+          <div className="stride-season__none stride-person__bare">
             <Sweater number={numeral} name={person.name} colors={look.dark} />
             <Poster as="h2" lines={[person.name]} cap={0.16} />
             <div className="stride-season__stand">

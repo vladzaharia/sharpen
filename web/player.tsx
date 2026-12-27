@@ -1,75 +1,8 @@
 import { daysAway } from "../src/core/game-clock";
-import { playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
 import { bookedWork, bookingOutcome } from "../src/sharpening/work";
-import { JerseyDisc } from "./brand";
-import type { Hollow } from "./client";
 import { type ServerClock, serverNowMs } from "./server-clock";
 import type { WorkTarget } from "./sharpening";
-import { Avatar, HollowValue } from "./ui";
-
-export function Identity({ profile }: { profile: Profile }) {
-  const name = profile.name;
-  return (
-    <span className="identity">
-      {profile.person.number ? (
-        <JerseyDisc number={profile.person.number} />
-      ) : (
-        <Avatar
-          name={name}
-          src={
-            profile.avatar
-              ? `/avatars/${profile.discord_id}/${profile.avatar}.png`
-              : undefined
-          }
-          size={32}
-        />
-      )}
-      <span className="record-label">
-        <strong>{name}</strong>
-        <span className="team-name">
-          {!profile.person.team_override && profile.team?.logo_emoji_id && (
-            <img
-              key={profile.team.logo_emoji_id}
-              onError={(event) => {
-                event.currentTarget.hidden = true;
-              }}
-              src={`/team-logos/${profile.team.logo_emoji_id}.png`}
-              width="18"
-              height="18"
-              alt=""
-            />
-          )}
-          {profile.team_name ||
-            (profile.registered_at ? "No team" : "Unregistered")}
-        </span>
-      </span>
-    </span>
-  );
-}
-
-export function HollowReadout({
-  profile,
-  catalog,
-}: {
-  profile: Profile;
-  catalog: Hollow[];
-}) {
-  return (
-    <dl className="hollow-readout">
-      <div>
-        <dt>Hollow</dt>
-        <dd>
-          <HollowValue
-            id={playerHollow(profile)}
-            catalog={catalog}
-            empty="Not set"
-          />
-        </dd>
-      </div>
-    </dl>
-  );
-}
 
 export function activeReservations(
   profile: Pick<Profile, "reservations">,
