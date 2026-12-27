@@ -686,6 +686,25 @@
     font: 750 1rem / 1.1 var(--heading);
     font-stretch: 86%;
   }
+  /* A capital I with its bars, where the type draws it like an l. */
+  .hone-library__capital {
+    position: relative;
+    margin-inline: 0.1em;
+  }
+  .hone-library__capital::before,
+  .hone-library__capital::after {
+    content: "";
+    position: absolute;
+    inset-inline: -0.08em;
+    block-size: 0.13em;
+    background: currentColor;
+  }
+  .hone-library__capital::before {
+    inset-block-start: 0.192em;
+  }
+  .hone-library__capital::after {
+    inset-block-end: 0.21em;
+  }
   /* The one thing to do stays under the thumb. */
   .hone-library__foot {
     display: grid;

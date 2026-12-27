@@ -42,6 +42,7 @@ import {
   TIMES,
 } from "./library-words";
 import { PlusMark } from "./mark";
+import { HeavyName } from "./on-ice";
 import { lengths, type Selection, type TrainingPage } from "./practice/catalog";
 import {
   allDrills,
@@ -148,7 +149,7 @@ const headOf = (name: string) =>
     paint: "accent",
     className: "hone-library__top",
     sign: <Layers />,
-    name,
+    name: <HeavyName name={name} />,
     heading: "h1",
   }) as const;
 

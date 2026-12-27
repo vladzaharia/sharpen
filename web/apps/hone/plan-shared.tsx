@@ -25,6 +25,7 @@ import { GonePage } from "./library-session";
 import { useSide } from "./library-side";
 import { Strip } from "./library-strip";
 import { drillsOf, groupWord } from "./library-words";
+import { HeavyName } from "./on-ice";
 import planCss from "./plan.css?url";
 import {
   duration,
@@ -98,7 +99,7 @@ export function SharedPage({
         paint="accent"
         className="hone-library__top"
         sign={<Users />}
-        name={title}
+        name={<HeavyName name={title} />}
       >
         <Poster as="h1" lines={[SHARED_PLANS]} cap={0.2} />
         {!wide && (
