@@ -547,8 +547,6 @@
     scale: 1.07;
   }
   .floor-pin:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: 2px;
     z-index: 4;
   }
   .floor-pin[data-kind="amenity"] {
@@ -602,9 +600,8 @@
     );
     scale: 1;
   }
-  .floor-pin[data-kind="rink"]:focus-visible {
-    outline-color: #006885;
-    outline-offset: -5px;
+  .floor-pin[data-kind="rink"] {
+    --focus: #000;
   }
   .floor-pin[data-kind="door"],
   .floor-pin[data-kind="word"] {
@@ -803,6 +800,7 @@
 }
 :root {
   --ground: #000;
+  --focus: var(--snow);
   --raised: #1f2427;
   --steel: #2d3438;
   --rule: #2a3034;
@@ -928,7 +926,7 @@ h3 {
   word-spacing: 0.1em;
 }
 :focus-visible {
-  outline: 3px solid var(--focus, var(--ink));
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 [data-pointer] :is(.strip, h1, h2):focus-visible {
@@ -1206,6 +1204,7 @@ hr {
 }
 .slab button[aria-pressed="true"] {
   color: #000;
+  --focus: #000;
 }
 .slab s-icon {
   --icon-stroke: 3;

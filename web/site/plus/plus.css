@@ -163,6 +163,8 @@
   left: var(--side);
   bottom: 14px;
   background: #000;
+  --focus: #fff;
+  outline-offset: -5px;
 }
 .p-again s-icon {
   --icon-size: 20px;

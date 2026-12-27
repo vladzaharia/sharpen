@@ -23,6 +23,9 @@
       0 100%
     );
     cursor: pointer;
+    /* Inside, clear of the cut, and white on the picture. */
+    --focus: var(--snow);
+    outline-offset: -8px;
   }
   .rinks-panels__photo > img {
     display: block;
