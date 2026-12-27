@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useMemo,
   useState,
 } from "react";
 import { Crest } from "../../../../packages/ui/src/crest";
@@ -60,11 +61,14 @@ import { Keys, MiniBar, type Opened } from "./keys";
 import keysStyles from "./keys.css?url";
 import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
+import { reelSaid, ShiftsKey, ShiftsOver } from "./my-shifts";
+import shiftsStyles from "./my-shifts.css?url";
 import type { Chosen } from "./on-ice";
 import { Overview } from "./overview";
 import { angleName, PictureRow } from "./picture-row";
 import { frozenAt, Question } from "./question";
 import questionStyles from "./question.css?url";
+import { iceTime, shiftFilm } from "./reel";
 import { RestingKeys, RestingWays } from "./resting";
 import rinkStyles from "./rink.css?url";
 import roomStyles from "./room.css?url";
@@ -131,6 +135,7 @@ const sheets = [
   keysStyles,
   gameLineStyles,
   iceRowStyles,
+  shiftsStyles,
   anglesStyles,
   knobsStyles,
   questionStyles,
@@ -440,7 +445,13 @@ export function Room({
   };
   const people = pictures.offered;
   const ice = useOnIce(pictures.layers, now, who, choose);
-  const played = !!pictures.layers?.myShifts().length;
+  const { layers } = pictures;
+  const mine = useMemo(
+    () => shiftFilm(layers?.myShifts() ?? [], index.seconds),
+    [layers, index.seconds],
+  );
+  const { reel } = desk;
+  const played = !!mine.length;
   const me = played
     ? { number: desk.skater?.number ?? desk.report?.number ?? null }
     : undefined;
@@ -462,6 +473,23 @@ export function Room({
     if (one) tap(one);
     return !!one;
   };
+  const [before, remember] = useState<Chosen>();
+  /** Nothing but my shifts, and back to the moment the game was left at. */
+  function turnShifts() {
+    if (reel) {
+      desk.leaveShifts();
+      choose(before);
+      return;
+    }
+    remember(who);
+    desk.playShifts(mine);
+    follow({
+      key: "me",
+      kind: "skater",
+      number: me?.number ?? null,
+      mine: true,
+    });
+  }
   const letGo = () => {
     follow();
     if (desk.following) desk.image.current?.reset();
@@ -516,6 +544,7 @@ export function Room({
               : "default";
   const drawn = view === "answer" && asked.side === "do";
   const skip = (direction: 1 | -1) => {
+    if (reel) return desk.hopShift(reel.at + direction);
     const entry = neighbor(log.entries, now, direction, key);
     if (entry) pick(entry);
   };
@@ -612,6 +641,7 @@ export function Room({
             ]),
           ),
           t: pictures.trails?.mine && (() => pictures.trails?.turn("me")),
+          h: played && !desk.clip && turnShifts,
           p: pictures.trails && (() => pictures.trails?.turn("puck")),
           f: desk.fullscreen,
           Escape: open
@@ -628,10 +658,14 @@ export function Room({
     event.preventDefault();
     if (!heldSwitch(event)) action();
   }
-  // Nothing on the page has to hold the focus for its keys to work.
+  // Nothing on the page has to hold the focus for its keys to work. Safari hands it
+  // to whatever stands around a pressed button.
   const loose = useEffectEvent((event: KeyboardEvent) => {
+    const around = document.activeElement;
+    const page = document.querySelector(".hone-room");
     if (
-      document.activeElement === document.body &&
+      around !== page &&
+      around?.contains(page) &&
       !document.querySelector("dialog[open], [role=dialog]")
     )
       press(event);
@@ -700,7 +734,7 @@ export function Room({
       desk.grounded,
       desk.shirt ?? desk.picked?.number,
     )
-      ? filmClock(desk.report.seconds)
+      ? filmClock(played ? Math.round(iceTime(mine)) : desk.report.seconds)
       : undefined;
   const mapped = (way === "line" || way === "heat") && desk.showPlayer;
   const ways = heading && (
@@ -910,7 +944,17 @@ export function Room({
               )}
             </div>
           )}
+          {reel && (
+            <ShiftsOver
+              reel={reel}
+              replay={() => desk.hopShift(0, true)}
+              leave={turnShifts}
+            />
+          )}
         </div>
+        <p className="sr-only" role="status">
+          {reelSaid(reel)}
+        </p>
         {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
         <div
           className="hone-keys__console"
@@ -980,6 +1024,9 @@ export function Room({
               hold={desk.hold}
               skip={skip}
               open={key}
+              mine={mine}
+              reel={reel}
+              hop={desk.hopShift}
             />
           )}
           {open === "angle" && (
@@ -1027,6 +1074,9 @@ export function Room({
                   open={open === "follow"}
                   press={() => set(open === "follow" ? undefined : "follow")}
                 />
+                {played && !desk.clip && (
+                  <ShiftsKey on={!!reel} press={turnShifts} />
+                )}
               </div>
             </div>
           )}

@@ -28,12 +28,12 @@ import {
   isHighlightId,
   jumpId,
   shiftSeries,
-  shiftSpans,
   shiftWindow,
 } from "./game-log";
 import { jerseyFrames, personalJersey } from "./jersey-frames";
 import { useNetView } from "./net-view";
 import type { Study } from "./plays";
+import type { Reel } from "./reel";
 import { closestSample } from "./route-data";
 import { useMotion } from "./route-load";
 import { reviewedRoute } from "./route-open";
@@ -42,7 +42,7 @@ import { useSightings } from "./sightings";
 import { reviewStops } from "./stops";
 import { Passed } from "./strip";
 import type { Followed, JerseyList, ReplaySurfaceHandle } from "./surface";
-import { events, type Jump, ranges, seekable } from "./timeline";
+import { events, type Jump, ranges, seekable, type Window } from "./timeline";
 import type { ViewProps } from "./viewer";
 import { firstWay } from "./way";
 
@@ -258,7 +258,17 @@ export function useDesk({
   const unseen = useRef(false);
   const running =
     !!queue && queue === sequenceKey && !studying && shift !== undefined;
+  /** My shifts, while nothing but them is played. */
+  const [reel, roll] = useState<Reel>();
   const completed = useEffectEvent((start: number, end: number) => {
+    if (reel) {
+      const shift = reel.shifts[reel.at];
+      if (reel.over || shift?.start !== start || shift.end !== end) return;
+      if (reel.at + 1 < reel.shifts.length)
+        hopShift(reel.at + 1, !document.hidden);
+      else roll({ ...reel, over: true });
+      return;
+    }
     if (
       !running ||
       document.hidden ||
@@ -294,6 +304,7 @@ export function useDesk({
     }
   }, [studying]);
   const range =
+    reel?.shifts[reel.at] ??
     study?.play ??
     moment ??
     contextWindow ??
@@ -745,7 +756,48 @@ export function useDesk({
     inspect(undefined);
     if (study?.step !== undefined) open({ play: study.play });
   }
+  /** To another shift of mine; played on, or resting on its first picture. */
+  function hopShift(to: number, play = state.playing, from = reel) {
+    const d = deck.current;
+    const shift = from?.shifts[to];
+    if (!from || !shift || !d) return;
+    mark(undefined);
+    mapSeek.current = undefined;
+    target.current = undefined;
+    inspect(undefined);
+    roll({ ...from, at: to, over: undefined });
+    d.cue(shift.start, shift.end);
+    if (play) d.play();
+  }
+  /** Out of whatever part of the game is played. */
+  function leavePart() {
+    select(undefined);
+    showPiece(undefined);
+    open(undefined);
+    showShift(undefined);
+    setQueue(undefined);
+    roll(undefined);
+  }
+  function playShifts(shifts: readonly Window[]) {
+    if (clip || !shifts.length) return;
+    leavePart();
+    image.current?.reset();
+    const back = { seconds: state.seconds, playing: state.playing };
+    hopShift(0, true, { shifts, at: 0, back });
+  }
+  /** To the moment the game was left at. */
+  function leaveShifts() {
+    const d = deck.current;
+    if (!reel || !d) return;
+    const { seconds, playing } = reel.back;
+    leavePart();
+    d.pause();
+    d.releaseCue();
+    d.seek(seekable(windows, seconds));
+    if (playing) d.play();
+  }
   function go(t: number, pause = false) {
+    if (reel?.over) roll({ ...reel, over: undefined });
     framing.unhold();
     mark(undefined);
     mapSeek.current = undefined;
@@ -823,6 +875,7 @@ export function useDesk({
     }
   }
   function chooseShift(i: number | undefined, sequence = false) {
+    roll(undefined);
     mapSeek.current = undefined;
     const item = i === undefined ? undefined : log.shifts[i];
     const w = shiftWindow(item, index.seconds);
@@ -847,6 +900,7 @@ export function useDesk({
     mapSeek.current = undefined;
     if (jump.shift !== undefined) return chooseShift(jump.shift);
     setQueue(undefined);
+    roll(undefined);
     if (!studying && (jump.play || jump.moment || jump.highlight)) {
       const el = document.activeElement;
       returnTarget.current =
@@ -885,7 +939,7 @@ export function useDesk({
       deck.current?.cue(p.start, p.end, jump.seekAt);
     } else {
       open(undefined);
-      if (studying) {
+      if (studying || reel) {
         const d = deck.current;
         if (scope) d?.cue(scope.start, scope.end, jump.at);
         else {
@@ -927,6 +981,7 @@ export function useDesk({
     }
   }
   function toggle() {
+    if (reel?.over) return hopShift(0, true);
     mapSeek.current = undefined;
     if (state.playing) deck.current?.pause();
     else {
@@ -953,11 +1008,7 @@ export function useDesk({
   function leave(t: number) {
     framing.unhold();
     if (!clip && range) {
-      select(undefined);
-      showPiece(undefined);
-      open(undefined);
-      showShift(undefined);
-      setQueue(undefined);
+      leavePart();
       deck.current?.releaseCue();
     }
     mark(undefined);
@@ -1116,6 +1167,10 @@ export function useDesk({
     sequenceKey,
     setQueue,
     running,
+    reel,
+    playShifts,
+    leaveShifts,
+    hopShift,
     range,
     spans,
     stops,

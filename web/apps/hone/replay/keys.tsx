@@ -163,10 +163,14 @@ export function MiniBar({
       <span className="hone-keys__mini-clock">
         {replayClock(desk.state.seconds)}
       </span>
-      {desk.running && !desk.control && desk.shift !== undefined && (
-        <strong>Shift {desk.shift + 1}</strong>
+      {desk.reel ? (
+        <strong>Shift {desk.reel.at + 1}</strong>
+      ) : (
+        desk.running &&
+        !desk.control &&
+        desk.shift !== undefined && <strong>Shift {desk.shift + 1}</strong>
       )}
-      {!desk.state.loading && desk.control && (
+      {!desk.state.loading && !desk.reel && desk.control && (
         <strong>
           <span className="sr-only">Puck control </span>
           {controlLabels[desk.control.control]}
