@@ -241,7 +241,9 @@ export default function Subs({
       <p className="sr-only" aria-live="polite">
         {heard}
       </p>
-      {list.length === 0 && <TeamField team={team} line={NO_SUBS} />}
+      {list.length === 0 && (
+        <TeamField team={team} line={NO_SUBS} art="bench" />
+      )}
       {groups.map((group) => (
         <Order
           key={group.position}
