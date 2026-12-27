@@ -21,6 +21,7 @@
   "exclude": [
     "test/office-messages-undo.test.ts",
     "test/layer-stack-focus.test.ts",
+    "test/layer-stack-leave.test.ts",
     "test/office-league-words.test.ts",
     "test/brand-kit.test.tsx",
     "test/grind-evening.test.ts",
@@ -92,6 +93,7 @@
     "test/office-menu-reads.test.tsx",
     "test/post-example-words.test.tsx",
     "test/settings-channel-blank.test.ts",
-    "test/office-places.test.ts"
+    "test/office-places.test.ts",
+    "test/player-layers.test.ts"
   ]
 }

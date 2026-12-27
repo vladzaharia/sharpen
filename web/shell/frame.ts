@@ -15,6 +15,7 @@ export type Frame = {
   entries: Entry[];
   /** Answers only a search finds: a drill, a rink, a player. */
   answers: Entry[];
+  onSeek?: () => void;
   bar: Bar;
   /** The place the page belongs to. */
   here: Entry | undefined;

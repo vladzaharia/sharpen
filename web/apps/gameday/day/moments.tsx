@@ -178,7 +178,7 @@ export const troubleLook = (
 });
 /** The net is held, and the skaters are not. */
 export function TroubleBody({ job, turn }: { job: Troubled; turn: Turn }) {
-  const { now } = useDay();
+  const { now, zone } = useDay();
   const { game, trouble } = job;
   const open = useGameLink(game);
   const skaters = skatersIn(game);
@@ -201,7 +201,7 @@ export function TroubleBody({ job, turn }: { job: Troubled; turn: Turn }) {
           ...(skaters ? [{ icon: Users, text: skaterWords(skaters) }] : []),
           {
             icon: Clock3,
-            text: `In ${leftWords(game.startsAt - now)}`,
+            text: `In ${leftWords(game.startsAt - now, now, zone)}`,
           },
           ...placeFacts(game),
         ]}
@@ -243,7 +243,7 @@ export const readyLook = (
   ),
 });
 export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
-  const { now } = useDay();
+  const { now, zone } = useDay();
   const { game, roll } = job;
   const open = useGameLink(game);
   const goalie = inGoal(game);
@@ -267,7 +267,7 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
             : [
                 {
                   icon: Clock3,
-                  text: `In ${leftWords(game.startsAt - now)}`,
+                  text: `In ${leftWords(game.startsAt - now, now, zone)}`,
                 },
               ]),
           ...(goalie

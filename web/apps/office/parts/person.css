@@ -70,10 +70,19 @@
       display: block;
       font-size: var(--t-small);
     }
+    /* Taller to the finger without moving a line, and short of the name in the next row. */
+    .office-person__name .office-person__word {
+      margin-block: -4px;
+      padding-block: 4px;
+    }
   }
   .office-person__who {
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+  /* The ring around a name is rounded like every other. */
+  .office-person__name button:focus-visible {
+    border-radius: 6px;
   }
 }

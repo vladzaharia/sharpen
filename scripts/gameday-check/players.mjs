@@ -67,6 +67,13 @@ export async function run(h, size) {
     );
   const t = await open(size);
   await serve(t, read(full));
+  // Find anything knows the team's players before their page was ever opened.
+  if (size[0] < 768) {
+    await t.page.goto(url(""));
+    await t.page.getByRole("button", { name: "Everything" }).click();
+    await t.page.getByRole("combobox", { name: "Find anything" }).fill("wes");
+    await t.page.getByRole("option", { name: /Wes/ }).waitFor();
+  }
   await t.page.goto(url("/team/players"));
   // The team stands on its rail: how many, then each position's share.
   await t.page.getByText(`${full.length} players`).waitFor();
@@ -132,16 +139,28 @@ export async function run(h, size) {
   await named("Lee").waitFor();
   assert.equal(await rows.count(), full.length, "reload lost the list");
   assert.ok(await lee.getAttribute("aria-current"));
-  // A teammate takes the card's place, and one Close ends at the list.
-  await t.page
-    .locator(".stride-person__crew")
-    .getByRole("link", { name: "Jo" })
-    .click();
-  await named("Jo").waitFor();
+  // The team stands once, on the page; Close leads back to it.
+  assert.equal(await t.page.locator(".stride-person__crew").count(), 0);
+  // A touch while the card is going reaches nothing under it: asked as it starts to go.
+  if (size[1] < 1100)
+    await t.page.evaluate(() => {
+      new MutationObserver((_, observer) => {
+        if (!document.querySelector(".layer-leaving")) return;
+        window.under = document.elementFromPoint(
+          40,
+          innerHeight / 2,
+        )?.className;
+        observer.disconnect();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
   await t.page.getByRole("button", { name: "Close", exact: true }).click();
-  await named("Jo").waitFor({ state: "detached" });
+  await named("Lee").waitFor({ state: "detached" });
   assert.equal(await scroll(), kept, "closing moved the list");
   assert.equal(new URL(t.page.url()).searchParams.get("side"), null);
+  if (size[1] < 1100)
+    assert.equal(await t.page.evaluate(() => window.under), "layer-leaving");
+  // The list takes a touch again once nothing of the card is left.
+  await t.page.locator(".layer-leaving").waitFor({ state: "detached" });
 
   const low = await scroll();
   await t.page.getByRole("link", { name: /Wes/ }).click();

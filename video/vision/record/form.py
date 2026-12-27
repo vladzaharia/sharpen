@@ -72,6 +72,11 @@ class Sides(TypedDict):
     b: int | None
 
 
+class PuckFigure(TypedDict):
+    there: float  # the share of play in which the puck is there
+    steady: bool  # steady enough to be drawn unasked
+
+
 class Head(TypedDict):
     v: Literal[1]
     seconds: float
@@ -83,6 +88,7 @@ class Head(TypedDict):
     kits: NotRequired[dict[str, str]]  # a side's true color, for drawing only
     parts: dict[str, Made]
     prior: NotRequired[dict[str, Made]]
+    puck: NotRequired[PuckFigure]  # only with a puck part
 
 
 PathMinute = TypedDict(
@@ -410,12 +416,23 @@ def _kits(v: object, sides: Sides) -> bool:
     )
 
 
+def _figure(v: object, parts: object) -> bool:
+    """What is said of the puck, only where there is a puck part."""
+    return (
+        _fields(v, "there", "steady")
+        and _number(v["there"], 0, 1)
+        and type(v["steady"]) is bool
+        and type(parts) is dict
+        and "puck" in parts
+    )
+
+
 def check_head(raw: object) -> Head:
     """The head as given, or a ValueError. A part of a later version is left alone."""
     known = ("v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts")
     if (
         type(raw) is not dict
-        or not _fields(raw, *known, *(k for k in ("prior", "kits") if k in raw))
+        or not _fields(raw, *known, *(k for k in ("prior", "kits", "puck") if k in raw))
         or not all(_int(raw[k], n, n) for k, n in (("v", 1), ("rate", RATE), ("looks", 5)))
         or not _number(raw["seconds"], 0.001, MAX_MINUTES * 60)
         or not _rink(raw["rink"])
@@ -423,6 +440,7 @@ def check_head(raw: object) -> Head:
         or not _fields(raw["sides"], "a", "b")
         or not all(c is None or _int(c, 1, 16) for c in raw["sides"].values())
         or ("kits" in raw and not _kits(raw["kits"], raw["sides"]))
+        or ("puck" in raw and not _figure(raw["puck"], raw["parts"]))
         or not _parts(raw["parts"], raw["seconds"])
         or ("prior" in raw and not _parts(raw["prior"], raw["seconds"]))
         or len(json.dumps(raw, separators=(",", ":"))) > HEAD_BYTES
@@ -721,22 +739,6 @@ def _tally(v: object, head: Head) -> bool:
     )
 
 
-def _first_body(row: dict[str, Any]) -> object:
-    lists = row.get("body")
-    return lists[0] if type(lists) is list and lists else None
-
-
-def _body(v: object, head: Head) -> bool:
-    """The envelope and the counts. What a version's rows hold is body.py's."""
-    return (
-        _fields(v, "v", "rows")
-        and type(v["v"]) is int
-        and v["v"] in body.BODIES
-        and _paths_of_minute(v["rows"], _first_body, body.MOMENTS, body.MAX_VALUES)
-        and all(map(body.BODIES[v["v"]], v["rows"]))
-    )
-
-
 def _on_ice(v: object, size: int, feet: float) -> bool:
     """As _steps, and never off the sheet: there is no puck out there."""
     if not _line(v, size, -MAX_ID, MAX_ID):
@@ -794,6 +796,8 @@ def _puck(v: object, head: Head) -> bool:
             and _int(row[3], 20, 100)
             for row in v["who"]
         )
+        # All stretches together: a reader asks about every moment of each.
+        and sum(row[1] - row[0] + 1 for row in v["who"]) <= MAX_WHO
         and all(
             _rows(row, 5)
             and len(row) == 5
@@ -815,6 +819,22 @@ def _puck_fits(files: Mapping[int, Any], parts: Loaded) -> bool:
         {row[2] for row in minute["who"]} <= ids
         and {row[4] for row in minute["bends"]} - {None} <= ids
         for minute in files.values()
+    )
+
+
+def _first_body(row: dict[str, Any]) -> object:
+    lists = row.get("body")
+    return lists[0] if type(lists) is list and lists else None
+
+
+def _body(v: object, head: Head) -> bool:
+    """The envelope and the counts. What a version's rows hold is body.py's."""
+    return (
+        _fields(v, "v", "rows")
+        and type(v["v"]) is int
+        and v["v"] in body.BODIES
+        and _paths_of_minute(v["rows"], _first_body, body.MOMENTS, body.MAX_VALUES)
+        and all(map(body.BODIES[v["v"]], v["rows"]))
     )
 
 

@@ -18,9 +18,11 @@ import type {
   XY,
 } from "../../../../../src/team/coaching/record/form";
 import type { Camera as Lens } from "../lens";
+import type { Laid, Shape, Shown } from "../trails";
 import { filmView, ofRink, onIce, project } from "./camera";
-import { crease, Spots } from "./markings";
+import { Circle, crease } from "./markings";
 import { fingers, step } from "./move";
+import { PuckMark, puckAt, stillness } from "./puck";
 import { netOf, reached } from "./reached";
 import {
   apart,
@@ -55,67 +57,75 @@ const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
 /** Width of the shirt in the units it is drawn in. */
 const units = 50;
 
-const Rink = memo(function Rink({
-  length,
-  width,
-}: {
-  length: number;
-  width: number;
-}) {
+/** The game's own rink, up the drawing instead of up the record: its boards,
+ * lines, dots and nets where the record has them. */
+const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
+  const { length, width, goals, blue } = rink;
+  const middle = length / 2;
   return (
-    <g transform={`scale(${length / 200} ${width / 85})`} aria-hidden>
+    <g aria-hidden>
       <rect
-        width="200"
-        height="85"
+        width={length}
+        height={width}
         rx="28"
         fill={ICE.sheet}
         stroke="#e0a800"
         strokeWidth="1.25"
         vectorEffect="non-scaling-stroke"
       />
-      {[0, 1].map((end) => (
-        <g
-          key={end}
-          transform={end ? "matrix(-1 0 0 1 200 0)" : undefined}
-          fill="none"
-          stroke={ICE.red}
-          strokeWidth=".35"
-        >
-          <path fill={ICE.crease} d={crease} />
-          {/* The net behind the goal line: netting, then its red frame. */}
-          <g data-net>
-            <path
-              fill="#ffffff"
-              stroke="none"
-              d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11Z"
-            />
-            <path
-              stroke="#8d9aa3"
-              strokeWidth=".18"
-              d="M7.5 41H11M7.3 42.5H11M7.5 44H11M8.5 39.8V45.2M9.8 39.5V45.5"
-            />
-            <path
-              strokeWidth=".5"
-              d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11"
-            />
-            <path strokeWidth=".7" d="M11 39.5V45.5" />
+      <g fill="none" stroke={ICE.red} strokeWidth=".35">
+        {goals.map(([x, y], end) => (
+          <g
+            key={x}
+            transform={`translate(${x} ${width - y}) scale(${end ? -1 : 1} 1) translate(-11 -42.5)`}
+          >
+            <path fill={ICE.crease} d={crease} />
+            {/* The net behind the goal line: netting, then its red frame. */}
+            <g data-net>
+              <path
+                fill="#ffffff"
+                stroke="none"
+                d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11Z"
+              />
+              <path
+                stroke="#8d9aa3"
+                strokeWidth=".18"
+                d="M7.5 41H11M7.3 42.5H11M7.5 44H11M8.5 39.8V45.2M9.8 39.5V45.5"
+              />
+              <path
+                strokeWidth=".5"
+                d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11"
+              />
+              <path strokeWidth=".7" d="M11 39.5V45.5" />
+            </g>
           </g>
-          <Spots dot={ICE.red} />
-        </g>
-      ))}
-      <circle
-        cx="100"
-        cy="42.5"
-        r="15"
-        fill="none"
-        stroke={ICE.blue}
-        strokeWidth=".35"
+        ))}
+        {rink.dots.map(([x, up]) => {
+          const y = width - up;
+          const key = `${x} ${y}`;
+          if (x <= blue[0] || x >= blue[1])
+            return <Circle key={key} x={x} y={y} dot={ICE.red} />;
+          if (Math.abs(x - middle) >= 1)
+            return <circle key={key} cx={x} cy={y} r="1" fill={ICE.red} />;
+          return (
+            <g key={key} stroke={ICE.blue}>
+              <circle cx={x} cy={y} r="15" />
+              <circle cx={x} cy={y} r="1" fill={ICE.blue} stroke="none" />
+            </g>
+          );
+        })}
+      </g>
+      <RinkLines
+        px={0.22}
+        sheet={{ length, width, goals: [goals[0][0], goals[1][0]], blue }}
       />
-      <circle cx="100" cy="42.5" r="1" fill={ICE.blue} />
-      <RinkLines px={0.22} />
     </g>
   );
 });
+
+/** A flat piece of a line, up the drawing instead of up the record. */
+const outlined = ({ outline }: Shape, width: number) =>
+  `M${outline.map(([x, y]) => `${x.toFixed(2)} ${(width - y).toFixed(2)}`).join("L")}Z`;
 
 /** One sweater, around the middle of where he is. */
 const Shirt = memo(function Shirt({
@@ -333,6 +343,8 @@ export type AboveProps = ViewProps & {
   size?: { w: number; h: number };
   /** Where the film's picture looks, if it looks anywhere. */
   lens?(): Lens | null | undefined;
+  /** The lines on the ice: mine, and the puck's. */
+  trails?: { laid: Laid; shown: Shown };
 };
 
 /** The shape of the film's picture. */
@@ -497,6 +509,7 @@ export function Above(props: AboveProps) {
   const thin = width * roomy < (h * 5) / 6;
   // Who has to be in the picture: whoever a line goes to, and whoever the film
   // shows of those playing. Without the film's own camera, everybody playing.
+  const { trails } = props;
   const lens = props.lens?.();
   const film = lens ? filmView(head, lens, FILM) : null;
   const sent = new Set(found.lanes.map((lane) => lane.to));
@@ -514,6 +527,9 @@ export function Above(props: AboveProps) {
       })
       .map((one) => one.id),
   ]);
+  // The puck is never left out of the picture, whether or not it is sure.
+  const loose = puckAt(props.record, now)?.at;
+  const disc: XY | undefined = loose && [loose[0], width - loose[1]];
   const key = `${w} ${h} ${safe.x} ${safe.y} ${thin} ${[...must]}`;
   if (
     !had ||
@@ -532,7 +548,8 @@ export function Above(props: AboveProps) {
         [last.x, last.y],
       );
     const held = [...reached(found), ...(net ? [net] : [])];
-    const want = play && measured ? widen(play, held) : play;
+    const near = [...(measured ? held : []), ...(disc ? [disc] : [])];
+    const want = play && near.length ? widen(play, near) : play;
     if (want) {
       const by = closeness(want);
       const fits = want.w <= w / by + 0.1 && want.h <= h / by + 0.1;
@@ -601,6 +618,28 @@ export function Above(props: AboveProps) {
           h: aim.h / k,
         };
       }
+      if (disc && !thin) {
+        const reach = closeness(aim);
+        /** As near the wish as leaves the puck clear of the page's edges. */
+        const towardsPuck = (
+          want: number,
+          at: number,
+          long: number,
+          before: number,
+          after: number,
+        ) => {
+          const half = long / 2 / reach;
+          return Math.min(
+            at + Math.max(0, half - (24 + before) / reach),
+            Math.max(at - Math.max(0, half - (24 + after) / reach), want),
+          );
+        };
+        aim = {
+          ...aim,
+          x: towardsPuck(aim.x, disc[0], w, 0, safe.x),
+          y: towardsPuck(aim.y, disc[1], h, safe.y, safe.y),
+        };
+      }
       // The chosen player, or the one just moved, never leaves the view.
       const him = last ?? found.skaters.find((one) => one.chosen);
       const hold = (at: number, his: number, half: number) =>
@@ -645,6 +684,19 @@ export function Above(props: AboveProps) {
           )
         );
       };
+      /** Whether the puck is in what is seen of this view. */
+      const shows = (part: Part) => {
+        if (!disc) return true;
+        const ppf = closeness(part);
+        const under = measured ? safe : { x: 0, y: 0 };
+        const x = centre(part.x, ppf, w, length, under.x);
+        const y = centre(part.y, ppf, h, width, under.y);
+        const [px, py] = [
+          w / 2 + (disc[0] - x) * ppf,
+          h / 2 + (disc[1] - y) * ppf,
+        ];
+        return clearly({ x: px - 8, y: py - 8, w: 16, h: 16 });
+      };
       /** The same view, gone to where as many as fit are in it: the lines
        * first, then the film's skaters, then everybody playing, then as near
        * as can be to `from`. */
@@ -675,6 +727,7 @@ export function Above(props: AboveProps) {
             if (lines < (most[0] ?? 0)) continue;
             const score = [
               lines,
+              Number(shows(next)),
               inside(asked),
               inside(playing),
               -Math.hypot(x - bx, y - by),
@@ -695,7 +748,7 @@ export function Above(props: AboveProps) {
         const on = film && !measured ? onIce(film, head.rink) : undefined;
         aim = fitted(aim, on ? [on[0], width - on[1]] : [aim.x, aim.y]);
       }
-      const lost = !holds(kept(aim));
+      const lost = !holds(kept(aim)) || !shows(kept(aim));
       const step = had ? Math.abs(now - had.now) : 0;
       const going = !!had && playing && step < 2;
       // Playing, the view does not come back the moment it can.
@@ -703,7 +756,10 @@ export function Above(props: AboveProps) {
       const out = lost || (since !== undefined && now - since < CALM);
       if (out)
         aim = { x: length / 2, y: width / 2, w: w / roomy, h: h / roomy };
-      const eased = going ? ease(had, { ...aim }, step) : aim;
+      const calmly = going ? ease(had, { ...aim }, step) : aim;
+      // A pass that would leave the picture is followed faster.
+      const eased =
+        going && !shows(calmly) ? ease(had, { ...aim }, step * 4) : calmly;
       // On its way back in, it is still allowed to be that far out.
       const next = {
         ...eased,
@@ -923,6 +979,42 @@ export function Above(props: AboveProps) {
     ...(found.hidden ? [{ x: w - 110, y: safe.y, w: 110, h: 44 }] : []),
   ];
   const boxes: Box[] = [];
+  // My line ends at a ring a little wider than the sweater.
+  const ring = (sweater * 0.62) / ppf;
+  const me = trails?.shown.me ? trails.laid.me(now, true) : undefined;
+  const lines =
+    trails?.laid.lay({
+      at: now,
+      shown: trails.shown,
+      still: stillness(),
+      fine: () => 1 / ppf,
+      above: ring,
+    }) ?? [];
+  // One line for one player: the chosen one's own gives way to mine.
+  const older =
+    me &&
+    there.some(
+      (one) =>
+        one.chosen && Math.hypot(one.x - me[0], one.y - width + me[1]) < 2,
+    )
+      ? []
+      : found.trail;
+  const puck = puckAt(record, now, stillness());
+  const flip = ([x, y]: XY) => screen(x, width - y);
+  const drawn = puck && {
+    at: flip(puck.at),
+    solid: puck.solid,
+    // Where it came from is the line on the ice.
+    tail: [],
+  };
+  const dot = Math.min(9, Math.max(6.5, ppf * 0.8));
+  if (drawn)
+    boxes.push({
+      x: drawn.at[0] - dot - 3,
+      y: drawn.at[1] - dot - 3,
+      w: 2 * dot + 6,
+      h: 2 * dot + 6,
+    });
   // Tags keep off the outlines and the lines too.
   for (const ghost of found.ghosts) {
     const [x, y] = screen(ghost.x, ghost.y);
@@ -994,8 +1086,25 @@ export function Above(props: AboveProps) {
           </pattern>
         </defs>
         <g transform={`translate(${ox} ${oy}) scale(${ppf})`}>
-          <Rink length={length} width={width} />
-          {found.trail.map((piece, i) => (
+          <Rink rink={head.rink} />
+          {lines.map((shape, i) => (
+            <path
+              // biome-ignore lint/suspicious/noArrayIndexKey: the pieces are laid out anew each moment
+              key={i}
+              className="hone-world__line"
+              data-line={shape.paint}
+              opacity={shape.alpha}
+              d={outlined(shape, width)}
+            />
+          ))}
+          {me && (
+            <g className="hone-world__me">
+              {[0, 1].map((over) => (
+                <circle key={over} cx={me[0]} cy={width - me[1]} r={ring} />
+              ))}
+            </g>
+          )}
+          {older.map((piece, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a player standing still gives two stretches the same points
             <g key={i} className="hone-world__trail">
               <polyline data-age={piece.age} points={piece.points.join(" ")} />
@@ -1081,6 +1190,7 @@ export function Above(props: AboveProps) {
           taken={boxes}
           hard={[...players, ...nets, ...covered]}
         />
+        {drawn && <PuckMark puck={drawn} r={dot} />}
       </svg>
       {!!found.hidden && (
         <div className="hone-world__hidden">{found.hidden} hidden</div>

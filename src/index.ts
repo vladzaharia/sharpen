@@ -1075,7 +1075,7 @@ async function route(
     const operatorRequired = async () => {
       await forgetServers(auth.session, env);
       return Response.json(
-        { error: "Operator access required." },
+        { error: "Staff access required." },
         { status: 403 },
       );
     };

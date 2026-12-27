@@ -1,12 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis, Sparkles } from "lucide-react";
+import { Ellipsis, Eye, EyeOff, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AddButton,
   Button,
   DataTable,
-  Empty,
   Failure,
   Fault,
   IconButton,
@@ -473,22 +472,54 @@ export function PeoplePage() {
       ...(manager
         ? [
             row ? (
-              <RowMenu key="actions" label={`Actions for ${person.name}`}>
-                <PersonMenuItems
-                  row={row}
-                  unlinked={
-                    person.known.discord === null || !person.known.league
+              hideOnly(person, row) ? (
+                // A menu of one is the act itself.
+                <IconButton
+                  key="actions"
+                  label={`${row.status === "ignored" ? "Unhide" : "Hide"} ${person.name}`}
+                  disabled={write.isPending || !(row.personId || row.links[0])}
+                  onClick={() =>
+                    run({
+                      action: "player-ignore",
+                      subjects: [
+                        row.personId
+                          ? `person:${row.personId}`
+                          : `league:${row.links[0]?.ref}`,
+                      ],
+                      clear: row.status === "ignored",
+                    })
                   }
-                  busy={write.isPending}
-                  run={run}
-                  onLink={() => open(person.ref)}
-                />
-              </RowMenu>
+                >
+                  {row.status === "ignored" ? (
+                    <Eye aria-hidden />
+                  ) : (
+                    <EyeOff aria-hidden />
+                  )}
+                </IconButton>
+              ) : (
+                <RowMenu key="actions" label={`Actions for ${person.name}`}>
+                  <PersonMenuItems
+                    row={row}
+                    unlinked={
+                      person.known.discord === null || !person.known.league
+                    }
+                    busy={write.isPending}
+                    run={run}
+                    onLink={() => open(person.ref)}
+                  />
+                </RowMenu>
+              )
             ) : null,
           ]
         : []),
     ];
   };
+  /** Nothing to link and no team to hold a letter on. */
+  const hideOnly = (person: PeopleRow, row: PlayerRow) =>
+    person.known.discord !== null &&
+    !!person.known.league &&
+    !row.teams.length &&
+    !row.leagueTeams.length;
   const clear = () => {
     change("");
     setPicked(new Set());
@@ -631,7 +662,8 @@ export function PeoplePage() {
           <LoadingRows what="people" />
         ) : !people.length ? (
           text.trim() || narrowed ? (
-            <Empty
+            <EmptyPage
+              sign={<Sign of="members" />}
               action={
                 <Button
                   onClick={
@@ -645,14 +677,16 @@ export function PeoplePage() {
                       : clear
                   }
                 >
-                  {narrowed && text.trim()
-                    ? "Search everybody"
-                    : "Clear filters"}
+                  {!narrowed
+                    ? "Clear search"
+                    : text.trim()
+                      ? "Search everybody"
+                      : "Clear filters"}
                 </Button>
               }
             >
               No players match
-            </Empty>
+            </EmptyPage>
           ) : (
             <EmptyPage
               sign={<Sign of="members" />}

@@ -212,11 +212,11 @@ const parts = {
     // Another row takes the pane only once the typed words are given up.
     const score = rows(page).first().getByRole("cell").last();
     await score.click();
-    await exact(ask, "button", "Cancel").click();
+    await exact(ask, "button", /^(Cancel|Keep editing)$/).click();
     await ask.waitFor({ state: "hidden" });
     assert.equal(await words.inputValue(), "Wolves");
     await score.click();
-    await exact(ask, "button", "Discard changes").click();
+    await exact(ask, "button", /^Discard( changes)?$/).click();
     await page.waitForURL(/\/games\/[^/?]+/);
     await adding.waitFor({ state: "hidden" });
     // Nothing is typed in the game that opened, so Add game follows at once.
@@ -289,7 +289,7 @@ const parts = {
     await page.goto(at("/games/g-next"));
     const game = pane(page, "Fog Hawks");
     await game.getByRole("button", { name: /^Skaters/ }).click();
-    const who = pane(page, "Who's in");
+    const who = pane(page, "Who’s in");
     await who.waitFor();
     assert.deepEqual(
       (await who.getByRole("heading", { level: 3 }).allTextContents()).map(
@@ -483,7 +483,7 @@ const parts = {
     await link.waitFor();
     await screenshot("team-messages");
     const days = page.getByRole("group", {
-      name: "Players get the Who's in card",
+      name: "Who’s in card",
     });
     const saved = page.waitForResponse("**/api/team/action*");
     await days.getByRole("radio", { name: /^3 / }).check();
@@ -536,10 +536,10 @@ const parts = {
     await screenshot("example-team");
     assert.equal(asked.at(-1).get("team"), team.id);
     for (const [group, choice, kind, words] of [
-      ["Nudge players who haven't answered", "2 days", "nudge", "to answer"],
-      ["Players who are in get their ticket", "Off", "reminder", "dressed by"],
-      ["Players get the lineup", "2 hours", "lineup", "Line 2"],
-      ["Players get the Who's in card", "3 days", "card", "5 in:"],
+      ["No-reply nudge", "2 days", "nudge", "to answer"],
+      ["Game-day reminder", "Off", "reminder", "dressed by"],
+      ["Lineup", "2 hours", "lineup", "Line 2"],
+      ["Who’s in card", "3 days", "card", "5 in:"],
     ]) {
       await pick(group, choice);
       await post.getByText(asSaid(words)).waitFor();

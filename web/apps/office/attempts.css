@@ -4,6 +4,21 @@
     & > p {
       margin: 0;
     }
+    & > .office-attempts__cause {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-block-size: 48px;
+      margin-block-end: 12px;
+      padding: 6px 14px;
+      border-inline-start: 3px solid var(--danger);
+      background: var(--surface);
+      font-weight: 650;
+      & > svg {
+        flex: none;
+        color: var(--danger);
+      }
+    }
     & > ul {
       margin: 0;
       padding: 0;

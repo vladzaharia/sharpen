@@ -159,7 +159,7 @@ export function WrongNumberRows({
 }) {
   const online = useSignal().on;
   const wrong =
-    !!desk.following &&
+    !!desk.followed &&
     !desk.net?.netOnly &&
     desk.view === "auto" &&
     numbers.number !== undefined;

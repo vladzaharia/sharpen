@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
 import type { LeagueSourceView } from "../../../../src/team/league/source-view";
 import { Crest, emojiCrest } from "../../../brand";
 import { ListRow, RowList } from "../../../ui";
-import { scopedSearch, useWorkspace } from "../../../workspace";
+import { useWorkspace } from "../../../workspace";
 import { FailedRead, LoadingRows } from "../states";
 import { useTeams } from "../teams-data";
 import { leagueQuery } from "./reads";
@@ -17,11 +15,10 @@ function nameOf(data: LeagueSourceView, id: string) {
   return sources.find((source) => source.id === id)?.name ?? "None";
 }
 
-/** The teams of the server, each with its role and the league it follows, and the way to add one.
- * Teams are changed on their own page, which opens beside setup so that nothing here is lost. */
+/** The teams of the server, each with its role and the league it follows. They are changed on
+ * their own page, to which the end of setup leads. */
 export function TeamList() {
   const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
   const teams = useTeams();
   const league = useQuery(leagueQuery(guild)).data;
   if (teams.isPending) return <LoadingRows what="teams" rows={3} />;
@@ -33,6 +30,7 @@ export function TeamList() {
         retry={() => void teams.refetch()}
       />
     );
+  if (!teams.data.teams.length) return null;
   const roles = (ids: string[]) =>
     ids
       .flatMap((id) => {
@@ -65,18 +63,6 @@ export function TeamList() {
           fact={<span data-muted>{follows(team.id)}</span>}
         />
       ))}
-      <ListRow
-        lead={<Plus aria-hidden size={20} />}
-        name="Add team"
-        open={
-          <Link
-            to="/teams"
-            search={scopedSearch(search, guild)}
-            target="_blank"
-            rel="noopener"
-          />
-        }
-      />
     </RowList>
   );
 }

@@ -64,7 +64,7 @@ export function Find({
           <X aria-hidden="true" />
         </button>
       )}
-      {view === "wide" && (
+      {view !== "pane" && (
         <button
           type="button"
           className="shell-find__close"

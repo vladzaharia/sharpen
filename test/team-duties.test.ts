@@ -22,6 +22,7 @@ import {
   dutyTurns,
   dutyVersion,
   gameDuties,
+  mayHold,
   nextUp,
   saveDefaultDuties,
   saveDutiesOn,
@@ -848,6 +849,28 @@ describe("duties", () => {
       expect(
         fails(() => setDuty(sql, as("cap"), "g1", "beer", "bob", GAME)),
       ).toBe("This game has started.");
+    });
+  });
+
+  it("while nobody is in, a Captain gives a duty to anyone who has not answered", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      say(sql, "bob", "out");
+      expect(mayHold(sql, "g1").has("cy")).toBe(true);
+      expect(mayHold(sql, "g1").has("bob")).toBe(false);
+      expect(
+        fails(() => setDuty(sql, as("cap"), "g1", "beer", "bob", NOW + 1)),
+      ).toBe("Only a player who is in can hold a duty.");
+      setDuty(sql, as("cap"), "g1", "beer", "cy", NOW + 2);
+      // The sweep leaves it with him until he answers, also once others are in.
+      assignDuties(sql, "g1", NOW + 3);
+      expect(holder(sql)).toBe("cy");
+      say(sql, "ann", "in", NOW + 4);
+      expect(holder(sql)).toBe("cy");
+      expect([...mayHold(sql, "g1")]).toEqual(["ann"]);
+      // Out passes it on to somebody who is in.
+      say(sql, "cy", "out", NOW + 5);
+      expect(holder(sql)).toBe("ann");
     });
   });
 

@@ -116,6 +116,17 @@
     text-wrap: pretty;
     touch-action: pan-y pinch-zoom;
   }
+  /* A page that keeps one strip for receipts: a long name stays inside it. */
+  @media (max-width: 47.99em) {
+    :root:has([data-receipts]) .toast-title {
+      padding-block: 4px;
+      font-size: min(var(--t-body), 4.2vw);
+      line-height: 1.05;
+    }
+    :root:has([data-receipts]) .toast-undo {
+      font-size: min(var(--t-lead), 5.6vw);
+    }
+  }
   .toast-undo {
     flex: none;
     min-inline-size: 44px;

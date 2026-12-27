@@ -167,10 +167,12 @@ const Post = ({
   post,
   channel,
   timeZone,
+  undated,
 }: {
   post: NonNullable<PostExample["post"]>;
   channel?: string;
   timeZone: string;
+  undated?: boolean;
 }) => (
   <div
     className="office-post-example__post"
@@ -191,7 +193,7 @@ const Post = ({
       <p className="office-post-example__who">
         <strong>Sharpen</strong>
         <span>APP</span>
-        <time>{stamp(post.at, Date.now() / 1000, timeZone)}</time>
+        {!undated && <time>{stamp(post.at, Date.now() / 1000, timeZone)}</time>}
       </p>
       <div className="office-post-example__parts">
         <Parts parts={post.parts} />
@@ -250,6 +252,7 @@ export function Example({
   out,
   below,
   heading,
+  rowsOpen,
   fallback = null,
 }: {
   values: Record<string, string>;
@@ -260,11 +263,13 @@ export function Example({
   channels?: PageData["channels"];
   /** The channel picked in the form, where it is not saved yet. */
   channel?: string;
-  /** Stands under the post in place of the answer's own times. */
+  /** Stands under the post in place of the answer's own times; `false` when it never goes out. */
   out?: ReactNode;
   fallback?: ReactNode;
   /** Names the post in the pane, where the form is about nothing else. A sheet has its title. */
   heading?: boolean;
+  /** Each row of the page opens its own post, so the page needs no button for it. */
+  rowsOpen?: boolean;
   /** Stands after the times. */
   below?: ReactNode;
 }) {
@@ -288,7 +293,12 @@ export function Example({
   const to = channel || data?.post?.channelId;
   const name = channels?.find((one) => one.id === to)?.name;
   return (
-    <Touches of={POST_EXAMPLE.title} title={POST_EXAMPLE.title}>
+    <Touches
+      of={POST_EXAMPLE.title}
+      title={POST_EXAMPLE.title}
+      opener={POST_EXAMPLE.look}
+      beside={rowsOpen}
+    >
       <Styles href={css} />
       <div className="office-post-example">
         {data?.post && (
@@ -298,7 +308,12 @@ export function Example({
                 {data.post.sample ? POST_EXAMPLE.sample : POST_EXAMPLE.title}
               </h2>
             )}
-            <Post post={data.post} channel={name} timeZone={data.timeZone} />
+            <Post
+              post={data.post}
+              channel={name}
+              timeZone={data.timeZone}
+              undated={out === false}
+            />
           </section>
         )}
         {failed && (

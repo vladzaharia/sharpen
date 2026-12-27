@@ -426,10 +426,6 @@ async function openReplay({ page, errors }, traffic, action, id, at) {
   assert.deepEqual(errors, []);
   near(await seconds(page), at);
   await checkPlaybackRow(page);
-  assert.equal(
-    await page.getByRole("switch", { name: "Mark skaters" }).count(),
-    0,
-  );
   await angleIs(page, "Auto");
   await settings(page);
   await button(page, "Zoom in").press("Escape");
@@ -471,14 +467,9 @@ async function controls(page, traffic, id) {
   await settings(page);
   assert.ok(await button(page, "Zoom in").isDisabled());
   await settings(page, false);
-  const marks = page.getByRole("switch", { name: "Mark skaters" });
   const skater = button(page, "Follow #85 · Light blue 1 of 1 in Auto");
-  assert.equal(await skater.count(), 0);
-  await settings(page);
-  await marks.check();
-  await settings(page, false);
   await skater.click();
-  await angleIs(page, "Auto");
+  await angleIs(page, "on 85");
   assert.ok(
     await button(page, "Pan and zoom video").evaluate(
       (b) => b === document.activeElement,
@@ -486,7 +477,8 @@ async function controls(page, traffic, id) {
   );
   near(await seconds(page), 0);
   await frame(page, "green");
-  await button(page, "Stop following").click();
+  await page.keyboard.press("s");
+  await angleIs(page, "Auto");
   await chooseAngle(page, "Pano");
   await chooseAngle(page, "Auto");
   await frame(page, "blue");
@@ -495,21 +487,6 @@ async function controls(page, traffic, id) {
   await button(page, "Reset").click();
   near(await seconds(page), 0);
   await settings(page, false);
-  // The key S asks for a number: settings open with the picker focused.
-  await page.evaluate(() =>
-    /** @type {HTMLElement} */ (document.activeElement)?.blur(),
-  );
-  await page.keyboard.press("s");
-  const picker = page.getByRole("combobox", { name: "Pick a jersey" });
-  await picker.waitFor();
-  await page.waitForFunction(
-    () =>
-      document.activeElement?.getAttribute("aria-label") === "Pick a jersey",
-  );
-  const stop = button(
-    page.getByRole("region", { name: "Settings", exact: true }),
-    "Stop",
-  );
   const reframing = [];
   for (const read of traffic.replays.slice(before)) {
     if (read.id === id && read.part === 1 && pending.delete(read.kind))
@@ -521,20 +498,9 @@ async function controls(page, traffic, id) {
     [{ id, kind: "sightings" }],
     "Reframing must reuse the decoded video",
   );
-  await picker.selectOption({ label: "#85 · Purple · 0:33" });
-  await stop.waitFor();
-  near(await seconds(page), 33.1);
-  await stop.click();
-  await picker.selectOption({ label: "#0 · Color unclear · 0:41" });
-  await stop.waitFor();
-  await frame(page, "green");
-  near(await seconds(page), 41.1);
-  await stop.click();
-  await picker.selectOption({ label: "#85 · Light blue · 0:02" });
-  await stop.waitFor();
-  near(await seconds(page), 2.1);
-  await settings(page, false);
+  await goTo(page, 2);
   await way(page, "Skate line");
+  await wear(page, "Light blue");
   await button(page, "On film").click();
   const seen = page.getByRole("region", {
     name: "Sightings of #85 · Light blue",
@@ -566,10 +532,6 @@ async function controls(page, traffic, id) {
   await seen.waitFor({ state: "hidden" });
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await way(page, "Film");
-  await settings(page);
-  await marks.uncheck();
-  await picker.waitFor({ state: "hidden" });
-  await settings(page, false);
   await goTo(page, 76);
   await frame(page, "green");
   near(await seconds(page), 76);
@@ -904,7 +866,7 @@ const gameLong = async (page) =>
     "3600",
   );
 
-/** Follows #85 in one color. @param {Page} page @param {string} color */
+/** Picks #85 in one color. @param {Page} page @param {string} color */
 async function wear(page, color) {
   await page.getByRole("button", { name: /^Pick a jersey/ }).click();
   await page
@@ -980,7 +942,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     .waitFor();
   // The film follows. On a phone the map has its place, and the key with it.
   await page
-    .locator(".hone-glass__unfollow:not([hidden])")
+    .locator('[data-angle][aria-label="Angle, on 85"]')
     .waitFor({ state: "attached" });
   near(await seconds(page), 29.8);
   await map.scrollIntoViewIfNeeded();
@@ -991,9 +953,6 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     state: "attached",
   });
   near(await seconds(page), 29.6);
-  await settings(page);
-  await page.getByRole("switch", { name: "Skater trail" }).check();
-  await settings(page, false);
   await capture?.(t, staff ? "rally-line" : "stride-line");
   await wear(page, "Purple");
   await page.getByRole("button", { name: /line, 50 positions$/ }).waitFor();
@@ -1003,10 +962,6 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   assert.ok(landed >= 30 && landed < 40, `Landed at ${landed}`);
   const chart = page.getByRole("region", { name: "Jersey timeline" });
   const paths = button(chart, "Puck paths");
-  const trail = page.getByRole("switch", { name: "Puck trail" });
-  await settings(page);
-  assert.equal(await trail.isChecked(), false);
-  await settings(page, false);
   await button(page, "On film").click();
   await paths.press("Home");
   await paths.press("Enter");
@@ -1023,13 +978,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   }
   await settings(page);
   await chart.waitFor({ state: "hidden" });
-  assert.equal(await trail.isChecked(), true);
-  await button(page, "Next path 0:34.2").click();
-  await button(page, "Next path 0:30.4").waitFor();
-  near(await seconds(page), 34.2);
-  await trail.uncheck();
   await settings(page, false);
-  assert.equal(await page.locator(".hone-rink__puck").count(), 0);
   await button(page, "On film").click();
   const fit = button(chart, "Fit marks");
   assert.equal(await fit.getAttribute("aria-pressed"), "true");
@@ -1097,16 +1046,6 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await chart.waitFor({ state: "hidden" });
   await way(page, "Film");
   await privateScreen(page);
-  // A narrow console has no room for the key: the switch is in settings.
-  const key = button(page, "Player view");
-  // The key is drawn once the game's map is read, and hidden by width.
-  await page.locator("[data-playerview]").waitFor({ state: "attached" });
-  const inKeys = await key.isVisible();
-  if (inKeys) await key.click();
-  await settings(page);
-  if (!inKeys) await page.getByRole("switch", { name: "Player view" }).check();
-  await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
-  await settings(page, false);
   await way(page, "Events");
   await button(page, "Outlet support").first().click();
   await frame(page, "blue");

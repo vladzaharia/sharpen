@@ -59,13 +59,20 @@ function useFelt(waits: boolean) {
   return felt;
 }
 /** The banner of a page says the place of the address, in the words of the menus. */
+/** Rally's pages that head themselves without their name: they wait under no banner either. */
+const BARE = /^\/apps\/gameday\/team\/(calendar|duties|events|players)(\?|$)/;
+
 export function Pending({ page }: { page?: boolean }) {
   const frame = useContext(FrameContext);
   const level = frame?.level;
   // Three panes wide it starts at the very top, under the header; below that it starts beneath it.
   const under = useMedia(media.three);
   useTop(useFelt(!!page && !!frame && under) ? "accent" : null);
-  return page ? <UiPending page name={placeHere(level)} /> : <UiPending />;
+  return page && !BARE.test(here()[1]) ? (
+    <UiPending page name={placeHere(level)} />
+  ) : (
+    <UiPending />
+  );
 }
 function here() {
   const url = new URL(location.href);

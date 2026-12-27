@@ -44,6 +44,7 @@ from .puck import People, Places, both_had, find, minutes, worth_showing
 from .shifts import shifts
 from .sides import settle
 from .sightings import Checked, Sightings, checked
+from .steady import puck_figure
 from .tally import tally
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
@@ -316,6 +317,14 @@ def build(
             parts.pop("puck", None)
             packed.pop("puck", None)
             print("record_no_puck", file=sys.stderr)
+        else:
+            try:
+                times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+                figure = puck_figure(head, written | {"puck": files}, times)
+                if figure:
+                    head["puck"] = figure
+            except Exception:  # noqa: BLE001 - the part stands without the head's figure of it
+                print("record_no_puck_figure", file=sys.stderr)
     if late:
         print("record_out_of_time", *late, file=sys.stderr)
     for name, blobs in packed.items():

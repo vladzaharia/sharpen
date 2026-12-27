@@ -35,9 +35,9 @@
     min-block-size: 48px;
     border: 0;
     & .office-season__run {
-      block-size: 48px;
+      block-size: calc(var(--t-small) + 38px);
       & .m {
-        inset-block-start: 22px;
+        inset-block-start: calc(var(--t-small) + 16px);
       }
       & .now {
         inset-block-end: auto;

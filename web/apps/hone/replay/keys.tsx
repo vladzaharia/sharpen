@@ -1,28 +1,18 @@
 import {
   ArrowUp,
-  ChevronDown,
   FastForward,
-  Map as MapIcon,
-  Maximize,
-  Minimize,
   Pause,
   Play,
   Rewind,
   RotateCcw,
   SlidersHorizontal,
-  Video,
 } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
-import { PUCK_UNSEEN } from "../../../../src/copy";
+import { againLeft, againSpeed } from "./again";
 import { controlLabels } from "./game-log";
 import { replayClock } from "./timeline";
+import { type TrailsChoice, TrailsKey } from "./trails-key";
 import type { Desk } from "./use-desk";
-
-export function angleName({ net, view, fixed }: Desk) {
-  if (net && net.selected !== "rink")
-    return net.selected === "net" ? "Goalie view" : "Both angles";
-  return fixed || view === "pano" ? "Pano" : "Auto";
-}
 
 function PlayKey({
   state,
@@ -47,25 +37,24 @@ function PlayKey({
   );
 }
 
+/** What stands open over or under the keys. */
+export type Opened = "angle" | "trails" | "follow" | "settings";
+
 /** Everything the hand needs while the film runs, under the picture. */
 export function Keys({
   desk,
   open,
   set,
-  covered,
-  playerView,
+  trails,
 }: {
   desk: Desk;
-  open?: "angle" | "settings";
-  set(open?: "angle" | "settings"): void;
-  /** The ice from above, where the film can show it. */
-  /** Another picture stands over the film. */
-  covered?: boolean;
-  playerView?: { on: boolean; toggle(): void };
+  open?: Opened;
+  set(open?: Opened): void;
+  /** Only where there is a record of the game. */
+  trails?: TrailsChoice;
 }) {
-  const { state, first, last, go, rate, wide } = desk;
-  const full = wide ? "Exit full screen" : "Full screen";
-  const angles = desk.index.lens || desk.net || desk.fixed;
+  const { state, first, last, go, rate, again, playAgain } = desk;
+  const pace = again ? `${againSpeed}` : rate;
   return (
     <div className="hone-keys">
       <button
@@ -97,39 +86,31 @@ export function Keys({
           <span className="sr-only">of </span>
           {replayClock(desk.index.seconds)}
         </small>
+        {pace !== "1" && (
+          <small className="hone-keys__pace">{speedName(pace)}</small>
+        )}
       </p>
       <span className="hone-keys__room" />
-      {angles && (
-        <button
-          type="button"
-          className="hone-keys__word"
-          data-angle
-          disabled={covered}
-          aria-expanded={open === "angle"}
-          aria-label={`Angle, ${angleName(desk)}`}
-          onClick={() => set(open === "angle" ? undefined : "angle")}
-        >
-          <span data-long={angleName(desk).includes(" ") || undefined}>
-            {angleName(desk)}
-          </span>
-          <Video aria-hidden />
-          <ChevronDown aria-hidden />
-        </button>
-      )}
-      {playerView && (
-        <button
-          type="button"
-          className="hone-keys__word"
-          data-playerview
-          disabled={covered}
-          aria-label="Player view"
-          title="Player view"
-          aria-pressed={playerView.on}
-          onClick={playerView.toggle}
-        >
-          <MapIcon aria-hidden />
-          <span>Player view</span>
-        </button>
+      <button
+        type="button"
+        className="hone-keys__again"
+        data-running={!!again || undefined}
+        title="Last 5 seconds at half speed"
+        disabled={!playAgain}
+        onClick={playAgain}
+        style={
+          again &&
+          ({ "--left": againLeft(again, state.seconds) } as React.CSSProperties)
+        }
+      >
+        Again
+      </button>
+      {trails && (
+        <TrailsKey
+          trails={trails}
+          open={open === "trails"}
+          press={() => set(open === "trails" ? undefined : "trails")}
+        />
       )}
       <button
         type="button"
@@ -141,16 +122,7 @@ export function Keys({
         title="Settings"
         onClick={() => set(open === "settings" ? undefined : "settings")}
       >
-        {rate === "1" ? <SlidersHorizontal aria-hidden /> : speedName(rate)}
-      </button>
-      <button
-        type="button"
-        aria-label={full}
-        title={full}
-        aria-pressed={wide}
-        onClick={desk.fullscreen}
-      >
-        {wide ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+        <SlidersHorizontal aria-hidden />
       </button>
     </div>
   );
@@ -210,15 +182,17 @@ export function MiniBar({
       <span className="hone-keys__mini-clock">
         {replayClock(desk.state.seconds)}
       </span>
-      {desk.running && !desk.control && desk.shift !== undefined && (
-        <strong>Shift {desk.shift + 1}</strong>
+      {desk.reel ? (
+        <strong>Shift {desk.reel.at + 1}</strong>
+      ) : (
+        desk.running &&
+        !desk.control &&
+        desk.shift !== undefined && <strong>Shift {desk.shift + 1}</strong>
       )}
-      {!!desk.log.controls.length && (
+      {!desk.state.loading && !desk.reel && desk.control && (
         <strong>
           <span className="sr-only">Puck control </span>
-          {!desk.state.loading && desk.control
-            ? controlLabels[desk.control.control]
-            : PUCK_UNSEEN}
+          {controlLabels[desk.control.control]}
         </strong>
       )}
       <button

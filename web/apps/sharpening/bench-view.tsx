@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Block } from "../../../packages/ui/src";
+import { media } from "../../../packages/ui/src/tokens";
 import { WALK_IN } from "../../../src/copy";
 import { gameDay } from "../../../src/core/game-clock";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../../../src/session-state";
@@ -23,11 +24,13 @@ import { grindPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { onNewPerson } from "../../shell/memory";
 import { Next } from "../../shell/next";
+import { useMedia } from "../../shell/standing";
 import { useTourRest } from "../../tour/context";
 import { News } from "../../tour/news";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { type BenchActions, BenchProvider } from "./bench/context";
 import { DoneBody, EmptyBody } from "./bench/done";
+import { Evening } from "./bench/evening";
 import { PairBody, pairLook } from "./bench/pair";
 import { SessionBody, sessionLook } from "./bench/sessions";
 import { Fault, Retry } from "./bench/state";
@@ -133,6 +136,8 @@ export function BenchView({
   const [late, setLate] = useState<string>();
   // A pair just added is not listed until the roster is read again.
   const [wanted, setWanted] = useState<string>();
+  const [told, tell] = useState<string>();
+  const phone = !useMedia(media.side);
   // A save that was not answered and shows as recorded is over: nothing is left to try again.
   // Nor is one kept for a pair that left the bench, to come back with the player added again.
   useEffect(() => {
@@ -223,6 +228,7 @@ export function BenchView({
           details(player);
           setLate(player);
         },
+        tell,
         choose: onChoose,
         sessions,
         drafts,
@@ -243,6 +249,15 @@ export function BenchView({
               quiet={resting || !!error || !canWork}
             />
           )}
+          under={(job) =>
+            phone &&
+            event &&
+            job?.kind === "pair" && (
+              <div className="grind-bench__told" data-receipts="">
+                <Evening event={event} told={told} />
+              </div>
+            )
+          }
           render={{
             lead: (job) => (
               <Block

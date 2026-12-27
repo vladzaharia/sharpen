@@ -135,6 +135,8 @@ export function SectionContent({
           group(byId("postDay", "postHour"), undefined, "schedule"),
           group(byId("groups")),
         ];
+      case "time":
+        return [group(byId("timeZone")), group(byId("quietStart", "quietEnd"))];
       default:
         return [group(visible)];
     }
@@ -199,6 +201,34 @@ export function SectionContent({
               )}
             </Read>
           )}
+          {/* Within the form, so that its bar lies under everything. */}
+          {section === "sharpening" && part === "posts" && (
+            <div className="settings-main">
+              <SessionLinks data={data} />
+              <BookingPanel key={String(data.paused)} data={data} />
+            </div>
+          )}
+          {section === "channels" &&
+            data.access.administrator &&
+            moduleOn(data, "stick-puck") && (
+              <div className="settings-main">
+                <IceLink data={data} to="posts" label="Weekly post time" />
+              </div>
+            )}
+          {ice && part === "posts" && (
+            <div className="settings-main" data-tour="office-ice-destinations">
+              <ChannelLinks data={data} />
+            </div>
+          )}
+          {ice && !noArea && (
+            <div className="settings-main">
+              <IceLink
+                data={data}
+                to={part === "rinks" ? "posts" : "rinks"}
+                week={part === "rinks"}
+              />
+            </div>
+          )}
         </SettingsForm>
       ))}
       {part === "messages" &&
@@ -206,33 +236,6 @@ export function SectionContent({
         !data.messageDefaults && (
           <Empty>Message defaults are unavailable</Empty>
         )}
-      {section === "sharpening" && part === "posts" && (
-        <div className="settings-main">
-          <SessionLinks data={data} />
-          <BookingPanel key={String(data.paused)} data={data} />
-        </div>
-      )}
-      {section === "channels" &&
-        data.access.administrator &&
-        moduleOn(data, "stick-puck") && (
-          <div className="settings-main">
-            <IceLink data={data} to="posts" />
-          </div>
-        )}
-      {ice && part === "posts" && (
-        <div className="settings-main" data-tour="office-ice-destinations">
-          <ChannelLinks data={data} />
-        </div>
-      )}
-      {ice && !noArea && (
-        <div className="settings-main">
-          <IceLink
-            data={data}
-            to={part === "rinks" ? "posts" : "rinks"}
-            week={part === "rinks"}
-          />
-        </div>
-      )}
     </>
   );
 }

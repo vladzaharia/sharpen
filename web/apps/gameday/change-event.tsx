@@ -86,6 +86,17 @@ export function ChangeEvent(props: EventFormProps) {
 }
 
 /** Whether to cancel, on snow: how many come, and who hears of it. */
+/** "Blue Team vs Lake Lanterns" breaks only between the two teams. */
+export const wholeSides = (name: string) =>
+  name.length > 44
+    ? name
+    : name
+        .split(" vs ")
+        .map((side) =>
+          side.length > 20 ? side : side.replaceAll(" ", "\u00a0"),
+        )
+        .join(" vs\u00a0");
+
 export function CancelIt({
   what,
   name,
@@ -107,7 +118,7 @@ export function CancelIt({
 }) {
   return (
     <ConfirmDialog
-      title={`Cancel ${name}?`}
+      title={`Cancel ${wholeSides(name)}?`}
       confirm={`Cancel ${what}`}
       cancel={`Keep ${what}`}
       tone="danger"
@@ -141,7 +152,7 @@ export function CancelEntry({
       what="event"
       name={event.title}
       said={event.counts?.in}
-      told={EVENT_NO_MESSAGE}
+      told={`${EVENT_NO_MESSAGE} It cannot be restored.`}
       busy={busy}
       error={error}
       onClose={onClose}

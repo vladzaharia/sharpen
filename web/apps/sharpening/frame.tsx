@@ -152,7 +152,7 @@ export function GrindFrame() {
     queryKey: [...workspaceKey(guild), "grind-menu"],
     queryFn: ({ signal }) =>
       get<GrindCounts>("/api/sharpening-counts", { guild, signal }),
-    enabled: on && !direct && scope.operator,
+    enabled: on && scope.operator,
     retry: false,
   });
   // Until the bench is read the bar has the count alone: so many pairs, not whose.

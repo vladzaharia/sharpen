@@ -1,13 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Link,
   useLocation,
   useNavigate,
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
 import {
-  ArrowUpRight,
   Building2,
   LayoutGrid,
   ListChecks,
@@ -16,7 +14,7 @@ import {
   Shield,
   Snowflake,
 } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ACCESS_ERRORS,
   COULDNT_SAVE,
@@ -169,30 +167,13 @@ function Leave() {
   return <Pending />;
 }
 
-/** How many teams have a captain or alternate role, and the way to add more. */
+/** How many teams have a captain or alternate role. */
 function teamsFact(step: StepView) {
   const progress = step.progress;
   if (!progress) return undefined;
   return progress.total
     ? `${progress.done} of ${progress.total} with a role`
     : "No teams";
-}
-
-function TeamsLink({ step }: { step: StepView }) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  return (
-    <Link
-      className="button button--quiet"
-      to="/teams"
-      search={scopedSearch(search, guild)}
-      target="_blank"
-      rel="noopener"
-    >
-      {step.progress?.total ? "Open teams" : "Add team"}
-      <ArrowUpRight aria-hidden size={16} />
-    </Link>
-  );
 }
 
 type Edit = { draft: unknown; base: unknown };
@@ -663,80 +644,57 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
           </ul>
         ) : (
           sections.map(({ step: of, key, asks, empty }) => (
-            <Fragment key={key}>
-              <Group
-                key={key}
-                name={STEP_NAMES[key]}
-                fact={of.id === "teams" ? teamsFact(of) : undefined}
-                action={of.id === "teams" ? <TeamsLink step={of} /> : undefined}
-              >
-                {empty ? (
-                  <Empty
-                    action={
-                      <Button disabled={busy} onClick={() => void refresh()}>
-                        Refresh {empty}
-                      </Button>
-                    }
-                  >
-                    No {empty}
-                  </Empty>
-                ) : asks.length ? (
-                  <RowList
-                    label={STEP_NAMES[key] ?? page.title}
-                    cells={{ lead: true, fact: true }}
-                  >
-                    {asks.map((item) => (
-                      <ListRow
-                        key={item.key}
-                        item={item.key}
-                        lead={item.icon}
-                        name={item.name}
-                        fact={
-                          <span
-                            id={`setup-value-${item.key}`}
-                            data-muted={item.muted || undefined}
-                          >
-                            {item.value}
-                          </span>
-                        }
-                        open={
-                          <button
-                            type="button"
-                            aria-haspopup="dialog"
-                            aria-current={open === item.key || undefined}
-                            aria-describedby={`setup-value-${item.key}`}
-                            disabled={busy}
-                            onClick={() => setAsked(item.key)}
-                          />
-                        }
-                      />
-                    ))}
-                  </RowList>
-                ) : null}
-                {of.id === "teams" && <TeamList />}
-                {of.id === "league" && <ServerLeague />}
-              </Group>
-              {of.module === "stick-puck" && of.id === "schedule" && (
-                <Group
-                  name="Rinks"
+            <Group
+              key={key}
+              name={STEP_NAMES[key]}
+              fact={of.id === "teams" ? teamsFact(of) : undefined}
+            >
+              {empty ? (
+                <Empty
                   action={
-                    <Link
-                      className="button button--quiet"
-                      to="/settings/$section"
-                      params={{ section: "ice-times" }}
-                      search={scopedSearch(search, guild, { part: "rinks" })}
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      Choose rinks
-                      <ArrowUpRight aria-hidden size={16} />
-                    </Link>
+                    <Button disabled={busy} onClick={() => void refresh()}>
+                      Refresh {empty}
+                    </Button>
                   }
                 >
-                  {null}
-                </Group>
-              )}
-            </Fragment>
+                  No {empty}
+                </Empty>
+              ) : asks.length ? (
+                <RowList
+                  label={STEP_NAMES[key] ?? page.title}
+                  cells={{ lead: true, fact: true }}
+                >
+                  {asks.map((item) => (
+                    <ListRow
+                      key={item.key}
+                      item={item.key}
+                      lead={item.icon}
+                      name={item.name}
+                      fact={
+                        <span
+                          id={`setup-value-${item.key}`}
+                          data-muted={item.muted || undefined}
+                        >
+                          {item.value}
+                        </span>
+                      }
+                      open={
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-current={open === item.key || undefined}
+                          aria-describedby={`setup-value-${item.key}`}
+                          disabled={busy}
+                          onClick={() => setAsked(item.key)}
+                        />
+                      }
+                    />
+                  ))}
+                </RowList>
+              ) : null}
+              {of.id === "teams" && <TeamList />}
+              {of.id === "league" && <ServerLeague />}
+            </Group>
           ))
         )}
         {conflicts.map((conflict) => (

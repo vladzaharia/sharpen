@@ -7,35 +7,81 @@
   .rally-events-page__band {
     margin: 0;
   }
+  /* Both of its edges climb like those of every other band. */
   .rally-events-page__band > .ui-band__field {
-    padding: calc(var(--head) + var(--safe-top) + var(--rise) + 8px)
-      var(--pad-r) calc(var(--rise) + 14px) var(--pad);
+    padding: calc(var(--rise) + 16px) var(--pad-r) calc(var(--rise) + 14px)
+      var(--pad);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
   }
-  /* With the week over it, the band no longer stands under the header. */
   .rally-events-page__week {
-    margin: 0 var(--pad-r) 14px var(--pad);
-    padding-block-start: calc(var(--head) + var(--safe-top));
+    padding: calc(var(--head) + var(--safe-top)) var(--pad-r) 6px var(--pad);
   }
-  .rally-events-page[data-week] .rally-events-page__band > .ui-band__field {
-    padding-block-start: calc(var(--rise) + 14px);
+  /* What it is called, the month of its week and the way to add. */
+  .rally-events-page__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 10px;
+    min-block-size: 52px;
+  }
+  .rally-events-page__head > p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+    margin: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .rally-events-page__head b {
+    font-size: var(--t-title);
+    font-weight: inherit;
+    font-stretch: 78%;
+  }
+  .rally-events-page__head > p > span {
+    color: var(--muted);
+  }
+  .rally-events-page__head > button {
+    margin-inline-start: auto;
+    padding-inline: 0;
+  }
+  /* No room for all three on a line, whatever the month: it stands under the name. */
+  @media (max-width: 27rem) {
+    .rally-events-page__head {
+      padding-block-end: 8px;
+    }
+    .rally-events-page__head > p {
+      flex-direction: column;
+      gap: 2px;
+    }
   }
   .rally-events-page__day {
     scroll-margin-block-start: calc(var(--head, 0px) + var(--safe-top, 0px));
   }
   .rally-events-page__lede {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
+    gap: 2px 12px;
     margin: 0 0 8px;
     font-size: var(--t-lead);
     font-stretch: 80%;
     font-weight: 850;
     line-height: 1;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
   }
   .rally-events-page__lede > small {
     margin-inline-start: auto;
     font-size: 1rem;
+    white-space: nowrap;
   }
   .rally-events-page__facts {
     display: flex;
@@ -98,7 +144,7 @@
   }
   .rally-events-page__table {
     --w: calc(92cqi / var(--seats));
-    margin: calc(var(--rise) * 0.75) calc(var(--pad-r) * -1) 8px
+    margin: calc(var(--rise) * 0.75 + 12px) calc(var(--pad-r) * -1) 8px
       calc(var(--pad) * -1);
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
@@ -206,8 +252,7 @@
     .rally-events-page__band > .ui-band__field {
       display: flex;
       flex-direction: column;
-      min-block-size: 100dvh;
-      padding-block-start: calc(var(--rise) * 0.5 + 24px);
+      min-block-size: calc(100dvh - var(--head) - var(--safe-top) - 58px);
     }
     .rally-events-page__facts {
       gap: 30px;

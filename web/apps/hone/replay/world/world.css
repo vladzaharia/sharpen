@@ -55,6 +55,26 @@
   .hone-world__tag[data-mine] text {
     fill: var(--black);
   }
+  /* The lines on the ice, a flat piece at a time. */
+  .hone-world__line {
+    fill: var(--film-ice);
+  }
+  .hone-world__line[data-line="me"] {
+    fill: var(--hone);
+  }
+  .hone-world__line[data-line="puck-edge"] {
+    fill: var(--film-ink);
+  }
+  .hone-world__me circle {
+    fill: none;
+    stroke: var(--film-ice);
+    stroke-width: 4.5px;
+    vector-effect: non-scaling-stroke;
+  }
+  .hone-world__me circle + circle {
+    stroke: var(--hone);
+    stroke-width: 2.4px;
+  }
   .hone-world__trail polyline {
     fill: none;
     stroke: var(--rink-fair-tag);

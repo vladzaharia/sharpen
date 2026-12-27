@@ -23,7 +23,7 @@ export type Seek = {
   enter?: () => void;
 };
 
-/** The search over every view of the book, the paint under it, and what stands beside it. */
+/** The search over a book that is there, the paint under it, and what stands beside it. */
 export function BookFrame({
   Frame,
   view,
@@ -79,44 +79,45 @@ export function BookFrame({
           {...paintProps(paint)}
           data-dress={dress ? "flush" : undefined}
         >
-          <search className="parts-rulebook__find">
-            <Search aria-hidden />
-            <input
-              ref={seek?.ref}
-              id={field}
-              type="search"
-              aria-label={FIND_RULE}
-              placeholder={FIND_RULE}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              enterKeyHint="search"
-              disabled={!seek}
-              value={seek?.text ?? ""}
-              onChange={(event) => seek?.change(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && seek?.text) {
-                  event.preventDefault();
-                  seek.change("");
-                } else if (event.key === "Enter" && seek?.text.trim())
-                  seek.enter?.();
-              }}
-            />
-            {seek?.text && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={(event) => {
-                  seek.change("");
-                  event.currentTarget.parentElement
-                    ?.querySelector("input")
-                    ?.focus();
+          {seek && (
+            <search className="parts-rulebook__find">
+              <Search aria-hidden />
+              <input
+                ref={seek.ref}
+                id={field}
+                type="search"
+                aria-label={FIND_RULE}
+                placeholder={FIND_RULE}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                value={seek.text}
+                onChange={(event) => seek.change(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && seek.text) {
+                    event.preventDefault();
+                    seek.change("");
+                  } else if (event.key === "Enter" && seek.text.trim())
+                    seek.enter?.();
                 }}
-              >
-                <X aria-hidden />
-              </button>
-            )}
-          </search>
+              />
+              {seek.text && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={(event) => {
+                    seek.change("");
+                    event.currentTarget.parentElement
+                      ?.querySelector("input")
+                      ?.focus();
+                  }}
+                >
+                  <X aria-hidden />
+                </button>
+              )}
+            </search>
+          )}
           <div className="stride-season__row">
             {here ? (
               <button type="button" onClick={here}>
@@ -172,38 +173,25 @@ export function useBeside() {
   return taken ? null : pane;
 }
 
-/** The ice where nothing stands: a blue line and a circle, seen low. */
-export const Sheet = ({ children }: { children?: ReactNode }) => (
-  <div className="parts-rulebook__ice" aria-hidden>
-    {children}
-  </div>
-);
-
-/** Nothing to read here: what is so, large, and the one thing to do. */
+/** Nothing to read here: what is so, large, the one thing to do, and an empty goal on the ice. */
 export function Nothing({
   lines,
   says,
   action,
+  children,
   plain = false,
 }: {
   lines?: string[];
   says?: string;
   action?: { name: string; act: () => void };
+  /** A way on that is a link. */
+  children?: ReactNode;
   /** Under a search the words stand alone. */
   plain?: boolean;
 }) {
   return (
     <>
-      {!plain && (
-        <Sheet>
-          <Net>{null}</Net>
-        </Sheet>
-      )}
-      <div
-        className="parts-rulebook__nothing"
-        data-plain={plain || undefined}
-        {...paintProps("black")}
-      >
+      <div className="parts-rulebook__nothing" data-plain={plain || undefined}>
         {lines && <Poster as="h2" lines={lines} cap={0.2} />}
         {says && <p>{says}</p>}
         {action && (
@@ -215,7 +203,21 @@ export function Nothing({
             {action.name}
           </button>
         )}
+        {children}
       </div>
+      {!plain && (
+        <div
+          className="parts-rulebook__ice"
+          aria-hidden
+          {...paintProps("snow")}
+        >
+          {/* The line, the crease and the goal climb together, so the posts meet the ice. */}
+          <div>
+            <i />
+            <Net>{null}</Net>
+          </div>
+        </div>
+      )}
     </>
   );
 }

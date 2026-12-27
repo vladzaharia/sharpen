@@ -23,6 +23,16 @@
     clip-path: inset(0 0 1px);
     background: var(--film);
   }
+  /* On a turned phone two rows are too low for it: it stands above the row it
+     was opened from. */
+  @media (max-height: 500px) {
+    .hone-angles__slot:is(.hone-room[data-full] *) > .hone-angles {
+      bottom: 108px;
+    }
+  }
+  .hone-angles__slot > .hone-angles > .hone-angles__angle {
+    outline-offset: 2px;
+  }
   .hone-angles__slot .hone-angles__cam {
     align-self: center;
   }

@@ -100,6 +100,7 @@ export function Paper({
     <span
       className="grind-labels-page__paper"
       data-paint="snow"
+      data-few={count <= 12 || undefined}
       data-many={count > 60 || undefined}
       data-made={made || undefined}
       style={{ "--cols": across } as CSSProperties}
@@ -964,6 +965,33 @@ function LabelEditor({
           <span>{day(label.created_at, zone)}</span>
           {!framed && menu}
         </p>
+        {/* What this printing is stands by the picture it changes. */}
+        <fieldset className="grind-labels-page__print" disabled={busy}>
+          <div>
+            <strong aria-hidden="true">Height</strong>
+            <Slab
+              label="Height"
+              value={String(size)}
+              disabled={busy}
+              onChange={(value) => setSize(Number(value) as LabelHeight)}
+              options={HEIGHTS.map(([value, words]) => ({
+                value,
+                label: words,
+              }))}
+            />
+          </div>
+          <Count
+            label="Copies"
+            error={
+              whole(copies, 1, COPIES) ? undefined : `Choose 1 to ${COPIES}.`
+            }
+            value={copies}
+            onChange={setCopies}
+            min={1}
+            max={COPIES}
+            disabled={busy}
+          />
+        </fieldset>
         <form
           id={form}
           className="grind-labels-page__form"
@@ -1019,32 +1047,6 @@ function LabelEditor({
             </div>
           </fieldset>
         </form>
-        <fieldset className="grind-labels-page__print" disabled={busy}>
-          <div>
-            <strong aria-hidden="true">Height</strong>
-            <Slab
-              label="Height"
-              value={String(size)}
-              disabled={busy}
-              onChange={(value) => setSize(Number(value) as LabelHeight)}
-              options={HEIGHTS.map(([value, words]) => ({
-                value,
-                label: words,
-              }))}
-            />
-          </div>
-          <Count
-            label="Copies"
-            error={
-              whole(copies, 1, COPIES) ? undefined : `Choose 1 to ${COPIES}.`
-            }
-            value={copies}
-            onChange={setCopies}
-            min={1}
-            max={COPIES}
-            disabled={busy}
-          />
-        </fieldset>
       </Pane>
       {revoke && !outdated && (
         <ConfirmDialog

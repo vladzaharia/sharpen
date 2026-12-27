@@ -3,21 +3,15 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { IconButton } from "../../../../packages/ui/src";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import {
-  printColor,
   printKey,
-  printNumber,
   sightingLabel,
-  type ViewerPrint,
-  viewerPrint,
 } from "../../../../src/team/coaching/replay-print";
 import {
   type Sighting,
   validSightings,
 } from "../../../../src/team/coaching/replay-sightings";
-import type { ScrimmageSkater } from "../../../../src/team/coaching/scrimmage-types";
 import type { ReadReplay } from "./access";
 import { askAgain, refused } from "./route-load";
-import type { JerseyList } from "./surface";
 import { replayClock, type Window } from "./timeline";
 
 type Catalog = Map<number, number[]>;
@@ -105,77 +99,6 @@ export function useSightings(
     /** The one color whose charts are open: undefined where every one is. */
     only: current?.only,
   };
-}
-
-type Choice = { id: string; name: string; number: number; at?: number };
-
-function compareJerseys(a: Choice, b: Choice) {
-  return (
-    printNumber(a.number) - printNumber(b.number) ||
-    printColor(a.number) - printColor(b.number)
-  );
-}
-
-export function jerseyOptions(
-  readings: JerseyList | undefined,
-  list: Catalog,
-  now: number,
-  report?: Pick<ScrimmageSkater, "number" | "shiftStarts" | "shiftSeconds">,
-  viewer?: ViewerPrint,
-): Choice[] {
-  // A dated shift is a search hint, never a kit assignment. Show every matching
-  // color and leave selection to the viewer. Unreadable colors stay separate.
-  const i =
-    report?.shiftStarts.findIndex(
-      (start, j) => start <= now && now < start + (report.shiftSeconds[j] ?? 0),
-    ) ?? -1;
-  const start = report?.shiftStarts[i];
-  const withinShift = (key: number, t: number) =>
-    start !== undefined &&
-    report !== undefined &&
-    printColor(key) > 0 &&
-    printNumber(key) === report.number &&
-    start <= t &&
-    t < start + (report.shiftSeconds[i] ?? 0);
-  const here = readings?.numbers ?? [];
-  const instant = here.map((key) => ({
-    id: `frame-${readings?.revision}-${key}`,
-    name: sightingLabel(key),
-    number: key,
-  }));
-  const later: Choice[] = [];
-  for (const [key, times] of list) {
-    if (here.includes(key)) continue;
-    // Each option names the exact destination. Never silently change a
-    // local selection into a seek after a native menu has been opened.
-    const candidates = withinShift(key, now)
-      ? times.filter((t) => withinShift(key, t))
-      : [];
-    const at =
-      candidates.find((t) => t > now + 0.2) ??
-      candidates.at(-1) ??
-      times.find((t) => t > now + 0.2) ??
-      times[0];
-    if (at !== undefined && Math.abs(at - now) > 0.2)
-      later.push({
-        id: `jump-${key}-${at}`,
-        name: `${sightingLabel(key)} · ${replayClock(at)}`,
-        number: key,
-        at,
-      });
-  }
-  const options: Choice[] = [
-    ...instant.sort(compareJerseys),
-    ...later.sort(compareJerseys),
-  ];
-  if (!viewer && start === undefined) return options;
-  return options.sort(
-    (a, b) =>
-      Number(viewerPrint(b.number, viewer)) -
-        Number(viewerPrint(a.number, viewer)) ||
-      Number(withinShift(b.number, b.at ?? now)) -
-        Number(withinShift(a.number, a.at ?? now)),
-  );
 }
 
 export function nearby(times: number[], now: number) {

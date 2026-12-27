@@ -266,7 +266,7 @@
   }
   .hone-room[data-clip]:is(.hone-room, [data-view]) {
     --pic: calc(100cqi * 9 / 16 + 100cqi * var(--tan));
-    --under: 98px;
+    --under: 146px;
   }
   .hone-room__panel--live:is(.hone-room[data-clip] *) {
     display: none;
@@ -396,12 +396,9 @@
       transition: translate 160ms var(--spring-settle);
     }
   }
-  .hone-room[data-off] [data-angle-name] {
-    opacity: 0;
-  }
   .hone-room {
     --name: 46px;
-    --under: 154px;
+    --under: 202px;
     --pic: clamp(230px, 100dvh - 494px, 460px);
   }
   .hone-room[data-view="follow"] {
@@ -525,9 +522,6 @@
     margin: 0;
     background: var(--film);
   }
-  .hone-room[data-full] [data-playerview] {
-    display: none;
-  }
   .hone-room__block-body:is(.hone-room[data-full] > *) {
     z-index: 31;
     visibility: hidden;
@@ -549,13 +543,13 @@
   }
   @media (max-height: 500px) {
     .hone-room[data-full] {
-      --under: 104px;
+      --under: 152px;
     }
   }
   @media (min-width: 48em) {
     .hone-room {
       --name: 56px;
-      --under: 182px;
+      --under: 230px;
       --pic: clamp(380px, 100dvh - 640px, 660px);
     }
     .hone-room[data-view="follow"] {
@@ -628,8 +622,8 @@
     .hone-room,
     .hone-room[data-view] {
       --name: 58px;
-      --under: 184px;
-      --pic: calc(100dvh - 58px - 184px - 96px);
+      --under: 232px;
+      --pic: calc(100dvh - 58px - 232px - 96px);
     }
     .hone-room__over:is(.hone-room:not([data-full]) *) {
       --safe-x: var(--lean);
@@ -835,7 +829,7 @@
   }
   @media (max-height: 500px) {
     .hone-room[data-full] {
-      --under: 116px;
+      --under: 164px;
     }
   }
   /* The keyboard's button. A pointer goes through it to the picture, which
@@ -1010,15 +1004,10 @@
     clip-path: none;
   }
   /* Over a rink the controls stay, so that nobody stands behind them: the
-     rink ends under their row of ways. Upright they stand below already. */
-  @media (orientation: portrait) {
-    .hone-room__over:is(.hone-room[data-full] *) {
-      bottom: 36px;
-    }
-  }
+     rink ends above them. Upright they stand below already. */
   @media (orientation: landscape) {
     .hone-room__over:is(.hone-room[data-full] *) {
-      bottom: calc(var(--under) + var(--safe-bottom) + 36px);
+      bottom: calc(var(--under) + var(--safe-bottom));
     }
   }
   .hone-room__over:is(.hone-room[data-full] *) {
@@ -1068,35 +1057,35 @@
     outline: 3px solid currentcolor;
     outline-offset: 2px;
   }
+  /* The pictures, the angle and full screen, in one row with or without a
+     record. */
   .hone-room__pictures {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-height: 44px;
-    padding-inline: var(--edge);
+    height: 48px;
+    padding: 0 var(--edge) 0 calc(var(--pad) - 10px);
   }
-  .hone-room__pictures > div {
+  .hone-room__pictures > [role="group"] {
     display: flex;
   }
-  .hone-room__pictures p {
-    min-width: 0;
-    margin: 0;
-    font: 750 0.8125rem / 1.2 var(--heading);
-    font-stretch: 82%;
-    text-align: right;
+  @media (min-width: 68.75em) {
+    .hone-room__pictures:is(.hone-room:not([data-full]) *) {
+      padding-right: calc(var(--from-cut) + 6px + var(--edge));
+    }
   }
   .hone-room__pictures button {
     position: relative;
+    flex: none;
     display: grid;
     place-items: center;
     height: 44px;
-    min-width: 56px;
-    padding: 0 14px;
+    min-width: 46px;
+    padding: 0 12px;
     border: 0;
     background: none;
-    color: var(--film-ink);
-    font: 800 var(--t-body) / 1 var(--heading);
+    color: var(--film-dim);
+    font: 800 min(1.0625rem, 20px) / 1 var(--heading);
     font-stretch: 82%;
     white-space: nowrap;
     isolation: isolate;
@@ -1106,13 +1095,8 @@
     content: "";
     position: absolute;
     z-index: -1;
-    inset: 6px 0;
-    clip-path: polygon(
-      calc(32px * var(--tan)) 0,
-      100% 0,
-      calc(100% - 32px * var(--tan)) 100%,
-      0 100%
-    );
+    inset: 5px 0;
+    clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
   }
   .hone-room__pictures button[aria-pressed="true"] {
     color: var(--hone-ink);
@@ -1120,14 +1104,97 @@
   .hone-room__pictures button[aria-pressed="true"]::before {
     background: var(--hone);
   }
+  .hone-room__pictures button.hone-room__pictures-angle {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+    padding: 0 8px;
+    color: var(--film-ink);
+  }
+  .hone-room__pictures-angle svg {
+    --icon-size: 18px;
+    transition: scale 160ms;
+  }
+  .hone-room__pictures-angle[aria-expanded="true"] svg {
+    scale: 1 -1;
+  }
+  @media (max-width: 24em) {
+    .hone-room__pictures button {
+      min-width: 44px;
+      padding: 0 9px;
+    }
+    .hone-room__pictures button.hone-room__pictures-angle {
+      padding: 0 4px;
+    }
+  }
+  @media (max-width: 21.9em) {
+    .hone-room__pictures {
+      padding: 0;
+    }
+    .hone-room__pictures button {
+      padding: 0 7px;
+      font-size: 1rem;
+    }
+    .hone-room__pictures button.hone-room__pictures-angle {
+      gap: 1px;
+      padding: 0 1px;
+    }
+  }
+  .hone-room__pictures button.hone-room__pictures-full {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+    color: var(--film-ink);
+  }
+  .hone-room__pictures button.hone-room__pictures-full:first-child,
+  .hone-room__pictures-said + .hone-room__pictures-full {
+    margin-left: auto;
+  }
+  .hone-room__pictures-full svg {
+    --icon-size: 24px;
+  }
+  .hone-room__pictures button:active {
+    scale: 0.93;
+  }
   .hone-room__pictures button:disabled {
-    color: var(--film-dim);
-    opacity: 0.6;
+    color: var(--film-off);
+    scale: none;
     cursor: default;
   }
   .hone-room__pictures button:focus-visible {
     outline: 3px solid var(--hone);
     outline-offset: -3px;
+  }
+  /* What the pictures have to say takes no room in the row of a phone: it
+     stands on the lower edge of the picture. */
+  .hone-room__pictures-said {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    display: flex;
+    align-items: center;
+    max-width: 100%;
+    background: var(--film-key);
+    color: var(--film-ink);
+  }
+  .hone-room__pictures-said p {
+    min-width: 0;
+    margin: 0;
+    padding: 0 calc(var(--pad) - 4px);
+    font: 750 0.8125rem / 34px var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-room__pictures-said p:empty {
+    display: none;
+  }
+  @media (min-width: 48em) {
+    .hone-room__pictures-said {
+      position: static;
+      background: none;
+    }
+    .hone-room__pictures-said p {
+      line-height: 1.2;
+    }
   }
   .hone-room__pictures i {
     position: absolute;
@@ -1160,10 +1227,8 @@
   /* The row of views takes its height from the picture, so what is under the
      title stays where it is without them, clear of the bar. */
   @media (max-width: 47.99em) {
-    .hone-room:not([data-full])
-      .hone-room__view:has(.hone-room__pictures)
-      .hone-glass__stage {
-      height: calc(var(--pic) - 44px);
+    .hone-room:not([data-full]) .hone-room__view .hone-glass__stage {
+      height: calc(var(--pic) - 48px);
     }
   }
 }

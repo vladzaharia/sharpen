@@ -265,6 +265,16 @@ export function Touches({
   const details = useLayer("details");
   const at = useMoving(wide ? "pane" : details.open ? "sheet" : null);
   const [scrolled, setScrolled] = useState(false);
+  // A stop of Tab only while there is something to scroll to.
+  const [scrolls, setScrolls] = useState(false);
+  const column = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const watch = new ResizeObserver(() =>
+      setScrolls(node.scrollHeight > node.clientHeight + 1),
+    );
+    for (const part of [node, ...node.children]) watch.observe(part);
+    return () => watch.disconnect();
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another thing starts afresh
   useLayoutEffect(() => {
@@ -346,8 +356,8 @@ export function Touches({
           >
             <div
               className="shell-side__rest stack"
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: a pane that scrolls is reached by keys
-              tabIndex={0}
+              ref={column}
+              tabIndex={scrolls ? 0 : undefined}
               data-scrolled={scrolled || undefined}
               onScroll={(event) =>
                 setScrolled(event.currentTarget.scrollTop > 6)
@@ -568,7 +578,8 @@ function TaskFrame({
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
-      confirm="Discard changes"
+      confirm="Discard"
+      cancel="Keep editing"
       onClose={() => {
         setAsking(undefined);
         settle(true);

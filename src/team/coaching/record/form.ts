@@ -49,6 +49,8 @@ export type Head = {
   kits?: { a?: string; b?: string };
   parts: Parts;
   prior?: Parts;
+  /** Only with a puck part: the share of play in which it is there, and whether it is drawn unasked. */
+  puck?: { there: number; steady: boolean };
 };
 /** The head as a reader gets it: nothing of how a part was made. */
 export type SentHead = Omit<Head, "parts" | "prior"> & {
@@ -104,6 +106,8 @@ export type Shift = {
   /** How sure, 0 to 100, and for how many moments. Nothing: not told. */
   sure: [sure: number, moments: number][];
   fill: Fill[];
+  /** Only as sent, to a page that asks: the viewer's own. */
+  mine?: true;
 };
 export type Clock = {
   /** left: who defends the left net. */
@@ -432,6 +436,14 @@ const kits = (v: unknown, sides: Record<string, unknown>) =>
       /^#[0-9a-f]{6}$/.test(c),
   );
 
+/** What is said of the puck, only where there is a puck part. */
+const figure = (v: unknown, parts: unknown) =>
+  fields(v, "there", "steady") &&
+  number(v.there, 0, 1) &&
+  typeof v.steady === "boolean" &&
+  row(parts) &&
+  Object.hasOwn(parts, "puck");
+
 function validBase(v: unknown): v is Row & { seconds: number } {
   return (
     row(v) &&
@@ -440,6 +452,7 @@ function validBase(v: unknown): v is Row & { seconds: number } {
       ...["v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts"],
       ...(Object.hasOwn(v, "prior") ? ["prior"] : []),
       ...(Object.hasOwn(v, "kits") ? ["kits"] : []),
+      ...(Object.hasOwn(v, "puck") ? ["puck"] : []),
     ) &&
     v.v === 1 &&
     v.rate === RATE &&
@@ -449,7 +462,8 @@ function validBase(v: unknown): v is Row & { seconds: number } {
     cam(v.cam) &&
     fields(v.sides, "a", "b") &&
     [v.sides.a, v.sides.b].every((c) => c === null || int(c, 1, 16)) &&
-    (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides))
+    (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides)) &&
+    (!Object.hasOwn(v, "puck") || figure(v.puck, v.parts))
   );
 }
 
@@ -649,7 +663,9 @@ function shift(v: unknown, head: AnyHead): v is Shift {
       v,
       ...["id", "side", "kind", "on"],
       ...["off", "parts", "sure", "fill"],
+      ...(Object.hasOwn(v ?? {}, "mine") ? ["mine"] : []),
     ) ||
+    (Object.hasOwn(v, "mine") && v.mine !== true) ||
     !int(v.id, 1, maxId) ||
     !side(v.side) ||
     !oneOf(v.kind, KINDS) ||
@@ -838,20 +854,6 @@ export const oneSided = ({ rows, bins }: Tally) =>
 export const isStoredTally = (v: unknown): v is Tally =>
   tally(v) && oneSided(v as Tally);
 
-const firstBody = (one: Row) =>
-  Array.isArray(one.body) ? (one.body[0] as unknown) : undefined;
-
-/** The envelope and the counts. What a version's rows hold is body.ts's. */
-function body(v: unknown) {
-  if (!fields(v, "v", "rows") || typeof v.v !== "number") return false;
-  const good = Object.hasOwn(BODIES, v.v) ? BODIES[v.v] : undefined;
-  return (
-    !!good &&
-    pathsOfMinute(v.rows, firstBody, bodyMoments, maxBodyMoments) &&
-    v.rows.every(good)
-  );
-}
-
 /** As `steps`, and never off the sheet: there is no puck out there. */
 function onIce(v: unknown, size: number, feet: number) {
   if (!line(v, size, -maxId, maxId)) return false;
@@ -913,6 +915,11 @@ function puck(v: unknown, head: AnyHead) {
         int(one[2], 1, maxId) &&
         int(one[3], 20, 100),
     ) &&
+    // All stretches together: a reader asks about every moment of each.
+    (v.who as number[][]).reduce(
+      (sum, [first = 0, last = 0]) => sum + last - first + 1,
+      0,
+    ) <= maxWho &&
     v.bends.every(
       (one) =>
         list(one, 5) &&
@@ -934,6 +941,20 @@ function puckFits(files: Record<number, unknown>, parts: Loaded) {
     ({ who, bends }) =>
       who.every((one) => ids.has(one[2])) &&
       bends.every((one) => one[4] === null || ids.has(one[4])),
+  );
+}
+
+const firstBody = (one: Row) =>
+  Array.isArray(one.body) ? (one.body[0] as unknown) : undefined;
+
+/** The envelope and the counts. What a version's rows hold is body.ts's. */
+function body(v: unknown) {
+  if (!fields(v, "v", "rows") || typeof v.v !== "number") return false;
+  const good = Object.hasOwn(BODIES, v.v) ? BODIES[v.v] : undefined;
+  return (
+    !!good &&
+    pathsOfMinute(v.rows, firstBody, bodyMoments, maxBodyMoments) &&
+    v.rows.every(good)
   );
 }
 

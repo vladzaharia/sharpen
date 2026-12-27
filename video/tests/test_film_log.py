@@ -26,6 +26,7 @@ LINES = (
     r"record_no_clock",
     r"record_no_tally",
     r"record_no_puck",
+    r"record_no_puck_figure",
     r"record_shifts_hurried",
     r"record_no_time",
     r"puck_finders_failed",
@@ -62,6 +63,7 @@ WRITES = Counter(
         ("vision/record/build.py", 'print("record_out_of_time", *late, file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_tally", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_puck", file=sys.stderr)'): 2,
+        ("vision/record/build.py", 'print("record_no_puck_figure", file=sys.stderr)'): 1,
         ("vision/record/shifts.py", 'print("record_shifts_hurried", file=sys.stderr)'): 1,
         ("vision/times.py", "print(job.line(), file=sys.stderr, flush=True)"): 1,
     }

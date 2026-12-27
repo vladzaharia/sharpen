@@ -271,7 +271,10 @@ function tonightPart(view: GameView): Part {
     shut: gameLine(game, startOf(game, now)),
     opened: {
       name: dayLine(game, now),
-      fact: state === "started" ? "On now" : untilLine(game.startsAt, now),
+      fact:
+        state === "started"
+          ? "On now"
+          : untilLine(game.startsAt, now, game.timeZone),
     },
     children: <TonightBody />,
   };
@@ -471,7 +474,10 @@ function subPart(
       </GameFace>
     ),
     shut: gameLine(game, startOf(game, now)),
-    opened: { name: dayLine(game, now), fact: untilLine(game.startsAt, now) },
+    opened: {
+      name: dayLine(game, now),
+      fact: untilLine(game.startsAt, now, game.timeZone),
+    },
     children: (
       <div className="stride-game-before__tonight stride-game-before__sub">
         {view.wrong}

@@ -264,7 +264,7 @@ export function wordsOf(
           : live
             ? "Leave now"
             : "Leave"
-        : `${word} in ${leftWords((at - now) / 1000)}`,
+        : `${word} in ${leftWords((at - now) / 1000, now / 1000, plan.zone)}`,
     big: time(at),
   };
 }

@@ -767,7 +767,6 @@ function Replace({
   return (
     <ConfirmDialog
       title="Replace this ring?"
-      tone="danger"
       confirm={stale ? "Refresh" : "Replace ring"}
       cancel="Keep ring"
       busy={busy}
@@ -787,7 +786,7 @@ function Replace({
     >
       <div className="grind-rings-page__swap">
         <p>
-          <Drawn id={ring.id} figures />
+          <Drawn id={ring.id} figures left={left / capacity(ring)} />
           <strong>{left}</strong>
           <span>{left ? "thrown away" : "empty"}</span>
         </p>

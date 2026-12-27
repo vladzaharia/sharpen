@@ -218,7 +218,7 @@ async function agenda(browser, origin, output, width) {
   else {
     // The month opens over the days, and a press on one goes there and closes it.
     await button(page, "December, go to date").click();
-    const jump = page.getByRole("dialog", { name: "Go to date" });
+    const jump = page.getByRole("dialog", { name: "December" });
     await jump.locator('[data-day="2026-12-18"]').click();
     await jump.waitFor({ state: "detached" });
     await expectDay(page, "2026-12-18");

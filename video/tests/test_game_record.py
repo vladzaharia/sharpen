@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import io
 import json
 import shutil
@@ -40,7 +39,6 @@ from vision.record import form as record_form
 from vision.record import make as record_make
 from vision.record.form import check_head, check_parts, unpack
 from vision.record.make import solve
-from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Rink, survey
 from vision.rinks import find
 from vision.shape import CANVAS

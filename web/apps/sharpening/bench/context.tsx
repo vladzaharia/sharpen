@@ -30,6 +30,8 @@ export type Bench = BenchActions & {
   details: (player: string) => void;
   /** The same page at its correction, once an undo came too late. */
   correct: (player: string) => void;
+  /** Names the ring that the open pair already says is short. */
+  tell: (hollow: string | undefined) => void;
   choose: (session: string) => void;
   sessions: OtherSession[];
   /** Passes, hollow and note set on a pair, kept while another one is open. */

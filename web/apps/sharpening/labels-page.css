@@ -145,6 +145,40 @@
       transparent 56%
     );
   }
+  /* A few labels are drawn large enough to read as labels: the three squares of
+   * a code, in ink when a player has it. */
+  .grind-labels-page__paper[data-few] {
+    --cell: 22px;
+    gap: 5px;
+  }
+  .grind-labels-page__paper[data-few] > i {
+    --dot: var(--paint-off);
+    --corner: linear-gradient(var(--dot) 0 0) no-repeat;
+    padding: 2px;
+    border-radius: 3px;
+    background:
+      var(--corner) 3px 3px / 7px 7px,
+      var(--corner) calc(100% - 3px) 3px / 7px 7px,
+      var(--corner) 3px calc(100% - 3px) / 7px 7px,
+      var(--corner) calc(100% - 5px) calc(100% - 5px) / 3px 3px;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .grind-labels-page__paper[data-few] > i[data-is="assigned"] {
+    --dot: var(--paint-ink);
+  }
+  .grind-labels-page__paper[data-few] > i[data-is="revoked"] {
+    --dot: var(--line-strong);
+    background:
+      linear-gradient(
+        to top right,
+        transparent 46%,
+        var(--paint-ink) 46% 54%,
+        transparent 54%
+      ),
+      var(--corner) 3px 3px / 7px 7px,
+      var(--corner) calc(100% - 3px) 3px / 7px 7px,
+      var(--corner) 3px calc(100% - 3px) / 7px 7px;
+  }
   .grind-labels-page__papers
     > button[aria-pressed="true"]
     .grind-labels-page__paper {
@@ -409,6 +443,9 @@
   }
   /* Height and copies scroll with the label, so the foot covers nothing of it. */
   .grind-labels-page__print {
+    margin-block: 18px 0;
+  }
+  .grind-labels-page__print + .grind-labels-page__form {
     margin-block-start: 18px;
   }
   .grind-labels-page__design > :first-child {
@@ -582,7 +619,7 @@
       gap: 12px;
       margin-block: 26px 6px;
     }
-    .grind-labels-page__paper:not([data-many]) {
+    .grind-labels-page__paper:not([data-many], [data-few]) {
       --cell: 14px;
     }
     .grind-labels-page__list :is(th, td):first-child {

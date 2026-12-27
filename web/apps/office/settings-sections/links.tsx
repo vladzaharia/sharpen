@@ -16,7 +16,7 @@ function held(data: PageData, to: "posts" | "rinks") {
     const day = WEEKDAY_NAMES[Number(own.postDay)];
     return day && own.area
       ? `${day}, ${hourName(Number(own.postHour))}`
-      : undefined;
+      : "No area";
   }
   const area = String(own.area ?? "");
   if (!area) return;
@@ -32,11 +32,14 @@ export function IceLink({
   data,
   to,
   week,
+  label = to === "posts" ? "Weekly posts" : "Area and rinks",
 }: {
   data: PageData;
   to: "posts" | "rinks";
   /** The tour's way from the rinks to the post. */
   week?: boolean;
+  /** Among the channels the page's own name would head its group twice. */
+  label?: string;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -52,7 +55,7 @@ export function IceLink({
         data-tour={week ? "office-week-link" : undefined}
       >
         <Sign aria-hidden />
-        <strong>{to === "posts" ? "Weekly posts" : "Area and rinks"}</strong>
+        <strong>{label}</strong>
         {value && <span>{value}</span>}
         <ChevronRight aria-hidden />
       </Link>

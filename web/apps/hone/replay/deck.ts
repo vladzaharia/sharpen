@@ -250,6 +250,8 @@ export class Deck {
   private next?: Slot;
   private start = 0;
   private end: number;
+  /** See ahead(). */
+  private after?: number;
   private seconds = 0;
   private playing = false;
   private ended = false;
@@ -305,6 +307,7 @@ export class Deck {
     if (this.disposed || !Number.isFinite(start) || !Number.isFinite(end))
       return;
     this.playing = false;
+    this.after = undefined;
     this.start = Math.max(0, start);
     this.end = Math.max(0, Math.min(this.last(), end));
     this.seek(resume >= this.start && resume < this.end ? resume : this.start);
@@ -312,8 +315,15 @@ export class Deck {
 
   /** Widen playback only to the existing authorized index. */
   releaseCue() {
+    this.after = undefined;
     this.start = this.options.index.parts[0]?.start ?? 0;
     this.end = this.last();
+  }
+
+  /** Where playback goes once this cue is over: its first picture is made ready
+   * while the cue still plays. Another cue forgets it. */
+  ahead(seconds: number) {
+    this.after = seconds;
   }
 
   /** That second is on this phone, in the part that is open. */
@@ -335,20 +345,22 @@ export class Deck {
       return;
     }
     const at = Math.max(this.start, seconds);
-    const parts = this.options.index.parts;
-    const part = parts.find(
-      (p, i) =>
-        endOf(p) > at &&
-        p.start < this.end &&
-        (parts[i + 1]?.start ?? Infinity) > at,
-    );
-    if (!part || at >= this.end) {
+    const part = this.holding(at);
+    if (!part || part.start >= this.end || at >= this.end) {
       this.options.clear();
       this.drop();
       this.finish(this.end);
       return;
     }
     this.move(part, Math.max(at, part.start));
+  }
+
+  /** The part with that second, or the first one after a gap. */
+  private holding(at: number) {
+    const { parts } = this.options.index;
+    return parts.find(
+      (p, i) => endOf(p) > at && (parts[i + 1]?.start ?? Infinity) > at,
+    );
   }
 
   private move(part: ReplayPart, at: number, leading?: Pose, join = false) {
@@ -372,7 +384,7 @@ export class Deck {
       this.current = this.next ?? this.open(part);
       this.current.blanks = 0;
       this.next = undefined;
-    } else if (this.next && this.next.part.start >= this.end) {
+    } else if (this.next && this.next.part !== this.upcoming(this.current)) {
       release(this.next);
       this.next = undefined;
     }
@@ -653,7 +665,9 @@ export class Deck {
     if (!slot.prepared || video.readyState < 1) return;
     if (Number.isFinite(video.duration) && video.duration < offset)
       return this.fail(video.error);
-    const target = decoderTime(slot, this.end);
+    // A picture held for after the cue is past its end by design.
+    const past = slot.part.start + offset >= this.end;
+    const target = decoderTime(slot, past ? Infinity : this.end);
     // WebKit may report the superseded seek's picture to a newly registered
     // frame callback. During a paused drag, sample the settled playhead on
     // the next paint so that neither the clock nor the marks jump back.
@@ -751,8 +765,28 @@ export class Deck {
       this.options.error("blocked");
     });
     if (slot.ready) this.watch(slot);
+    this.stage(slot);
+  }
+
+  /** What is held beside the picture: the next part of the cue, else the part
+   * that playback goes to after it. */
+  private upcoming(slot: Slot) {
     const next = this.successor(slot);
-    if (next && !this.next) this.next = this.open(next);
+    if (next || this.after === undefined) return next;
+    const part = this.holding(this.after);
+    return part === slot.part ? undefined : part;
+  }
+
+  private stage(slot: Slot) {
+    const part = this.upcoming(slot);
+    if (this.next && this.next.part !== part) {
+      release(this.next);
+      this.next = undefined;
+    }
+    if (!part || this.next) return;
+    this.next = this.open(part);
+    if (this.after !== undefined && part !== this.successor(slot))
+      this.next.offset = Math.max(0, this.after - part.start);
   }
 
   private adjacent({ part }: Slot) {
