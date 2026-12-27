@@ -977,7 +977,7 @@ class Halves:
         self.bought = 0
         self.fetching = False
         self._blocks: list[Record] = []
-        self._listed: list[Record] = []
+        self._listed: list[int] = []
         self._threads: list[Thread] = []
         self._error: BaseException | None = None
         self._unwanted = Event()
@@ -990,12 +990,7 @@ class Halves:
 
     def listed(self, parts: int) -> None:
         """The replay now holds `parts` files, the next half hour's included."""
-        assert self.order is not None
-        i = len(self._listed)
-        offset = self.order.wait(i)["offset"]
-        self._listed.append(
-            {"offset": round(offset, 6), "seconds": self._blocks[i]["seconds"], "parts": parts}
-        )
+        self._listed.append(parts)
 
     def said(self) -> Record:
         """What the status says of the half hours beside the replay's index."""
@@ -1021,6 +1016,7 @@ class Halves:
             {"angle": "rink", "offset": b.offset, "seconds": b.seconds}
             for b in self.film.halves
         ]
+        self.bought = len(self._blocks)
         return self._first()
 
     def buy(
@@ -1163,6 +1159,8 @@ def acquire(
     if job.get("recording") and halves is not None and not feeds:
         if halves.film:
             inputs = halves.arrived(job)
+            # Held, though none was bought here: nothing is committed for them.
+            usage.downloads = halves.bought
         else:
             client, quote = _authorize(job, available, gate)
             assert gate is not None

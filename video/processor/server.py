@@ -237,6 +237,8 @@ class Server(ThreadingHTTPServer):
             # Both are for a team's own recording, whose replay is made from the start.
             or ((fetch or film) and not (job.get("archiveFirst") and job.get("feeds") == []))
             or ((fetch or film) and not job.get("recording"))
+            # A film is every half hour: one only partly brought is not read.
+            or (found is not None and len(found) != job.get("downloads"))
         ):
             return 400
 

@@ -254,7 +254,7 @@ class ArchiveFirstTests(Offline):
             self.assertEqual(result["replay"], index)
             movie = self.assert_movie(api, seconds=2)
             running = {"state": "running", "master": index, "downloads": 1}
-            running |= {"fetching": False, "fetched": [{"offset": 0, "seconds": 2, "parts": 1}]}
+            running |= {"fetching": False, "fetched": [1]}
             self.assertEqual(snapshots, [(running, (200, movie), (404, b""))])
             self.assertEqual(api.call("GET", MAP), (404, b""))
             self.assertEqual(decode(api.server.root / "out/replay/0.mp4"), list(range(10, 30)))
