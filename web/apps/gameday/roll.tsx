@@ -1,5 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
-import { ChevronRight, Search, Trophy } from "lucide-react";
+import { ChevronRight, NotebookPen, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Board,
@@ -732,7 +732,7 @@ export function RollCall(props: ScreenProps) {
           paint="snow"
           opened={lineOf(props)}
           next={{
-            sign: <Trophy aria-hidden />,
+            sign: <NotebookPen aria-hidden />,
             name: "Wrap-up",
             tour: "gd-step-after",
             go: () => props.onStep("after"),
