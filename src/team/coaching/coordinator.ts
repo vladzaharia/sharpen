@@ -5,7 +5,7 @@ import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 import { type Choosing, Places } from "./places/choose";
 import type { LeaseRunner, Said } from "./places/doors";
-import { MachineNotes } from "./places/machine";
+import { MachineNotes, type MachineNow } from "./places/machine";
 import { oldestCourier, type StopWord } from "./places/report";
 import { within } from "./record/store";
 
@@ -112,8 +112,9 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     return this.notes.tell("lease");
   }
   /** The newest numbers of the place and its last failures, for the operator. */
-  machine() {
-    return this.notes.now();
+  machine(): MachineNow {
+    const reading = this.places.reading();
+    return { ...this.notes.now(), ...(reading && { reading }) };
   }
   /** The operator's stop word. Under `none` a game being read ends at once and goes on elsewhere. */
   async setStopWord(word: StopWord) {

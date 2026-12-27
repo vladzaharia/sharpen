@@ -31,6 +31,8 @@ export type MachineNow = {
   last?: Omit<Last, "origin">;
   tooOld: boolean;
   failures: { at: number; what: Trouble }[];
+  /** Since when a game is being read. Its numbers are not asked for until it ends. */
+  reading?: number;
 };
 
 /** The newest numbers of the place that asks for work, its failures, and who hears of them. */

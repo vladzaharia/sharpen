@@ -60,6 +60,10 @@ export class Places {
   holder(): string | undefined {
     return Object.entries(this.#chosen()).find(([, { own }]) => own)?.[0];
   }
+  /** Since when `own` has its job; undefined while it has none. */
+  reading(): number | undefined {
+    return Object.values(this.#chosen()).find(({ own }) => own)?.since;
+  }
   /** Under `none`, and to a courier that is too old, no job goes. */
   work(
     { state, package: has }: { state: WorkState; package: string | null },

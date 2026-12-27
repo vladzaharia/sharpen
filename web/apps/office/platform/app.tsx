@@ -32,6 +32,7 @@ import { AccountPage } from "./accounts";
 import { AuditPage } from "./audit";
 import { CreditsPage } from "./credits";
 import { DeletionsPage, inboxSides, ReportsPage } from "./inboxes";
+import { MachinePage } from "./machine";
 import { Screen as Page } from "./parts";
 import styles from "./platform.css?url";
 import { ServersPage } from "./servers";
@@ -56,6 +57,7 @@ const ENTRIES: Entry[] = [
     DELETION_REQUESTS,
   ),
   entry("apps", signFor("appVersions"), "App versions", "/platform/apps"),
+  entry("film", signFor("film"), "Film", "/platform/film"),
   entry("audit", signFor("past"), "Audit", "/platform/audit"),
   entry(
     "promotions",
@@ -76,6 +78,7 @@ function Screen({ path }: { path: string }) {
     return <AccountPage open={account} />;
   if (path === "/platform/audit") return <AuditPage />;
   if (path === "/platform/apps") return <VersionsPage />;
+  if (path === "/platform/film") return <MachinePage />;
   if (path === USER_REPORTS) return <ReportsPage />;
   if (path === DELETION_REQUESTS) return <DeletionsPage />;
   if (path === "/platform/promotion")
