@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { confirm } from "../src/core/links";
 import type { Core } from "../src/core/module";
 import { creditBalance } from "../src/credits/ledger";
 import type { Env } from "../src/env";
@@ -394,6 +395,67 @@ it("puts the name on what is read after the sheet came during the reading", () =
     );
     expect(reads(sql)).toEqual([{ jersey: 9, unnamed: null }]);
   }));
+
+it("takes a player on an auto film's sheet linked again", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    confirm(sql, "player-league", "t-a", "p:l:ref-t-a", "actor");
+    expect(news(sql)).toHaveLength(1);
+  }));
+
+it.each([
+  ["left the roster", "DELETE FROM league_roster"],
+  ["changed number", "UPDATE league_roster SET roster_number='44'"],
+  ["came into a new season", "UPDATE league_roster SET season_ref='next'"],
+])(
+  "keeps the name of a player who %s when a teammate's link changes",
+  (_, change) =>
+    run((storage) => {
+      const { sql } = storage;
+      order(storage);
+      sheet(sql, "a", "9");
+      sheet(sql, "b", "31");
+      nameFilms(storage, now);
+      sql.exec(`${change} WHERE player_ref='ref-t-a'`);
+      sql.exec(
+        "UPDATE player_league_links SET confirmed_at=1 WHERE person_id='t-b'",
+      );
+      nameFilms(storage, now);
+      expect(links(sql)).toEqual([
+        { person_id: "t-a", number: 9 },
+        { person_id: "t-b", number: 31 },
+      ]);
+    }),
+);
+
+it("looks again only at the games of the player whose link changed", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "b", "31");
+    nameFilms(storage, now);
+    sql.exec(
+      "UPDATE player_league_links SET confirmed_at=1 WHERE person_id='t-c'",
+    );
+    expect(news(sql)).toEqual([]);
+  }));
+
+it.each([
+  ["withdrawn", "UPDATE hone_jobs SET state='withdrawn'"],
+  ["deleted", "DELETE FROM hone_jobs"],
+])("drops the hints of a film that is %s", (_, change) =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    const hints = () => rows(sql, "SELECT 1 FROM hone_film_hints");
+    expect(hints()).not.toEqual([]);
+    sql.exec(change);
+    expect(hints()).toEqual([]);
+  }),
+);
 
 it("orders at once when the sheet is in, and a scrimmage without colors", () =>
   run((storage) => {

@@ -1,11 +1,14 @@
 // What naming a film after its sheet keeps. The triggers note every way a sheet can come.
 import { sheetRowOf } from "../league/sheet-key";
+import { withdrawnFilm } from "./storage";
 
 type Sql = Pick<SqlStorage, "exec">;
 
+// Never OR IGNORE: the statement that fires a trigger, an upsert too, overrides it.
 const news = (game: string) =>
-  `INSERT OR IGNORE INTO hone_sheet_news(game_id)
-   SELECT ${game} WHERE EXISTS(SELECT 1 FROM hone_jobs WHERE game_id=${game});`;
+  `INSERT INTO hone_sheet_news(game_id)
+   SELECT ${game} WHERE EXISTS(SELECT 1 FROM hone_jobs WHERE game_id=${game})
+   ON CONFLICT DO NOTHING;`;
 
 /** A game whose films may need their names again, as after a merge. */
 export const noteSheet = (sql: Sql, gameId: string) =>
@@ -16,14 +19,16 @@ const gamesOfRow = (row: "old" | "new") =>
 
 /** The games a player's link can change: those their sheet lines or film names are in. */
 const gamesOfLink = (row: "old" | "new") =>
-  `INSERT OR IGNORE INTO hone_sheet_news(game_id)
+  `INSERT INTO hone_sheet_news(game_id)
    SELECT j.game_id FROM hone_jobs j JOIN games g ON g.id=j.game_id
    JOIN game_player_stats s ON ${sheetRowOf("s", "g")}
    WHERE j.owner='auto' AND g.provider=${row}.provider AND g.league_ref=${row}.league_ref
-     AND s.player_ref=${row}.player_ref;
-   INSERT OR IGNORE INTO hone_sheet_news(game_id)
+     AND s.player_ref=${row}.player_ref
+   ON CONFLICT DO NOTHING;
+   INSERT INTO hone_sheet_news(game_id)
    SELECT j.game_id FROM hone_numbers n JOIN hone_jobs j ON j.id=n.job
-   WHERE n.person_id=${row}.person_id AND j.owner='auto' AND j.game_id IS NOT NULL;`;
+   WHERE n.person_id=${row}.person_id AND j.owner='auto' AND j.game_id IS NOT NULL
+   ON CONFLICT DO NOTHING;`;
 
 export function initFilmNames(sql: Sql) {
   sql.exec(
@@ -56,7 +61,7 @@ export function initFilmNames(sql: Sql) {
       `hone_sheet_stat_${on}`,
       on,
       "game_player_stats",
-      `INSERT OR IGNORE INTO hone_sheet_news(game_id) SELECT j.game_id ${gamesOfRow(row)};`,
+      `INSERT INTO hone_sheet_news(game_id) SELECT j.game_id ${gamesOfRow(row)} ON CONFLICT DO NOTHING;`,
     );
   // A sheet that was corrected is counted against its film again.
   for (const [name, on, row] of [
@@ -80,6 +85,13 @@ export function initFilmNames(sql: Sql) {
     ["DELETE", gamesOfLink("old")],
   ] as const)
     trigger(`hone_sheet_link_${on}`, on, "player_league_links", body);
+  // Hints go with their film.
+  const drop = "DELETE FROM hone_film_hints WHERE job=OLD.id;";
+  trigger("hone_hints_deleted", "DELETE", "hone_jobs", drop);
+  sql.exec(
+    `CREATE TRIGGER IF NOT EXISTS hone_hints_withdrawn AFTER UPDATE OF state,coverage,request ON hone_jobs
+     WHEN ${withdrawnFilm("NEW")} BEGIN ${drop} END`,
+  );
 }
 
 export const filmHints = (sql: Sql, job: string) =>

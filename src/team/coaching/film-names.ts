@@ -6,6 +6,7 @@ import { agrees, cameraLinks } from "./admission";
 import { playPlaces } from "./evidence";
 import { sheetJerseys } from "./film-facts";
 import { hint } from "./film-hints";
+import { jerseyRecords } from "./game-jerseys";
 import { checkLate } from "./record/numbers";
 import { withdrawnFilm } from "./storage";
 
@@ -19,21 +20,33 @@ export const sheetNews = (sql: Sql) =>
 function nameJob(sql: Sql, game: GameRow, job: string, now: number) {
   // A goalie camera review may disagree with the sheet: leave that player out.
   const cameras = cameraLinks(sql, game.team_id, game.id);
-  const numbers = sheetJerseys(sql, game).numbers.filter((n) =>
-    cameras.every((p) => agrees(p, n)),
-  );
+  const agreed = (n: Parameters<typeof agrees>[1]) =>
+    cameras.every((p) => agrees(p, n));
+  const numbers = sheetJerseys(sql, game).numbers.filter(agreed);
+  // A name stays while the sheet's own lines give it, whatever the roster says since.
+  const lines = (
+    jerseyRecords(sql, game.team_id, JSON.stringify([game.id])).get(game.id) ??
+    []
+  ).filter((r) => r.sheet);
+  const supported = (personId: string, number: number, goalie: boolean) =>
+    lines.some((r) => r.person === personId) &&
+    lines.every((r) =>
+      r.person === personId
+        ? r.number === number && r.role !== null
+        : r.number !== number && r.other !== personId,
+    ) &&
+    agreed({ personId, number, goalie });
   const records = sql
-    .exec<{ person_id: string; number: number }>(
-      "SELECT person_id,number FROM hone_numbers WHERE job=? AND sheet=1",
+    .exec<{ person_id: string; number: number; goalie: number }>(
+      "SELECT person_id,number,goalie FROM hone_numbers WHERE job=? AND sheet=1",
       job,
     )
     .toArray();
   const gone: number[] = [];
   let changed = false;
   // Only what a sheet gave is taken back; a link made by hand stays.
-  for (const { person_id, number } of records) {
-    if (numbers.some((n) => n.personId === person_id && n.number === number))
-      continue;
+  for (const { person_id, number, goalie } of records) {
+    if (supported(person_id, number, !!goalie)) continue;
     const [link] = sql
       .exec<{ goalie: number }>(
         "DELETE FROM hone_numbers WHERE job=? AND person_id=? AND number=? AND sheet=1 AND color=0 AND disputed=0 RETURNING goalie",
