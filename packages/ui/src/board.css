@@ -139,7 +139,7 @@
   /* A letter leaves the number where it is, on a plain plate and on a filled one. */
   .ui-board__letter {
     position: absolute;
-    inset-inline-start: calc(100% + 7px);
+    inset-inline-start: calc(100% + 4px);
     inset-block-start: 0;
     font: 850 calc(var(--plate) * 0.3) / 1 var(--heading);
   }
