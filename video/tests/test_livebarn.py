@@ -500,6 +500,16 @@ class LiveBarnTests(unittest.TestCase):
         wait.assert_not_called()
         self.assertEqual(sum(method == "PUT" for method, _ in self.log), 1)
 
+    def test_each_debit_is_told_before_its_file_is_loaded(self) -> None:
+        told: list[tuple[int, int]] = []
+        self.client.download(
+            self.quote(),
+            self.folder,
+            max_minutes=90,
+            charged=lambda minutes: told.append((minutes, self.file_count)),
+        )
+        self.assertEqual(told, [(30, 0), (30, 1), (30, 2)])
+
     def test_the_debit_is_known_after_the_owner_stops_it(self) -> None:
         self.probe.side_effect = KeyboardInterrupt
         with self.assertRaises(KeyboardInterrupt):

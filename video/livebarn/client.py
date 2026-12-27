@@ -187,8 +187,11 @@ class LiveBarn:
         *,
         max_minutes: int,
         max_bytes: int | None = None,
+        charged: Callable[[int], None] | None = None,
     ) -> tuple[Recording, ...]:
-        """Spend a reserved allowance once. Return files only after the whole run verifies."""
+        """Spend a reserved allowance once. Return files only after the whole run verifies.
+
+        `charged` is told each debit as soon as it is confirmed, before any of the file is loaded."""
         with self._lock:
             self.charged_minutes = 0
             self.uncertain = False
@@ -222,7 +225,7 @@ class LiveBarn:
             except (OSError, TypeError, ValueError):
                 raise LiveBarnError("storage") from None
             try:
-                return self._transfer(offer, folder, probe, max_bytes)
+                return self._transfer(offer, folder, probe, max_bytes, charged)
             except BaseException:
                 shutil.rmtree(folder, ignore_errors=True)
                 raise
@@ -233,6 +236,7 @@ class LiveBarn:
         folder: Path,
         probe: str,
         remaining_bytes: int,
+        charged: Callable[[int], None] | None,
     ) -> tuple[Recording, ...]:
         feed = FEEDS[offer.quote.view]
         files: list[Recording] = []
@@ -273,6 +277,8 @@ class LiveBarn:
                         raise LiveBarnError("charge_unconfirmed")
                     self.charged_minutes += debit
                     self.uncertain = False
+                    if charged:
+                        charged(debit)
                     unread = [link]
 
                     def fetch() -> tuple[int, str]:

@@ -242,3 +242,59 @@ def validate(job: Record) -> Scope:
     total = sum(f["seconds"] for f in feeds) + (seconds if recording else 0)
     require(total <= job["footageMinutes"] * 60, "input_limit")
     return scope
+
+
+# The job that buys half hours of rink film for the store, as `POST /save` takes it.
+SAVE_FIELDS = {"kind", "livebarnEmail", "livebarnPassword", "halves"}
+MAX_HALVES = 48
+_HALF = 1800
+
+
+class Film(NamedTuple):
+    sheet: int
+    # The film's own start, which names it. What is kept of it lies between `since` and `until`.
+    start: int
+    since: int
+    until: int
+
+
+class Half(NamedTuple):
+    sheet: int
+    venue: int
+    surface: int
+    at: int
+    films: tuple[Film, ...]
+
+
+def save_order(job: Record) -> list[Half]:
+    """Everything is checked before the first sign-in."""
+    require(job.keys() == SAVE_FIELDS and job["kind"] == "save")
+    for key in ("livebarnEmail", "livebarnPassword"):
+        require(isinstance(job[key], str) and job[key])
+    halves = job["halves"]
+    require(isinstance(halves, list) and 0 < len(halves) <= MAX_HALVES)
+    order: list[Half] = []
+    bought: set[tuple[int, int]] = set()
+    for half in halves:
+        require(
+            isinstance(half, dict) and half.keys() == {"sheet", "venue", "surface", "at", "films"}
+        )
+        require(all(integer(half[k], 10**9) and half[k] > 0 for k in ("sheet", "venue", "surface")))
+        at, rows = half["at"], half["films"]
+        require(integer(at, 2**32) and at % _HALF == 0)
+        # A half hour is bought once, under whatever number its sheet comes.
+        require((half["surface"], at) not in bought)
+        bought.add((half["surface"], at))
+        require(isinstance(rows, list) and 0 < len(rows) <= 8)
+        films = []
+        for row in rows:
+            require(isinstance(row, dict) and row.keys() == {"start", "from", "to"})
+            require(all(integer(value, 2**32) for value in row.values()))
+            start, since, until = row["start"], row["from"], row["to"]
+            # Nothing from before the film's own start is ever kept.
+            require(0 < start <= since < until <= start + 4 * 3600)
+            require(min(until, at + _HALF) - max(since, at) >= 60)
+            films.append(Film(half["sheet"], start, since, until))
+        require(len({film.start for film in films}) == len(films))
+        order.append(Half(half["sheet"], half["venue"], half["surface"], at, tuple(films)))
+    return order
