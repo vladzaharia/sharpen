@@ -57,6 +57,13 @@ const tour = {
   setup: (p) => mockTours(p, origin, ["teams-manage"]),
   ready: (p) => dialog(p, "Manage teams").waitFor(),
 };
+/** A pane at the side on a wide screen, a sheet on a phone. */
+const sheetOf = (p, name) =>
+  p.getByRole("region", { name }).or(p.getByRole("dialog", { name })).first();
+const sidePane = (_, kind) => ({
+  selector: kind === "phone" ? "[role=dialog]" : ".shell-side",
+  pad: 0,
+});
 const screens = [
   {
     name: "complete",
@@ -66,7 +73,7 @@ const screens = [
       await text(p, shift.description).click();
       await p.getByRole("link", { name: "Open session" }).click();
       await button(p, "Sharpen, Hollander").click();
-      const sheet = p.getByRole("region", { name: "Hollander" });
+      const sheet = sheetOf(p, "Hollander");
       await sheet.getByRole("button", { name: /^Hollow/ }).click();
       await sheet.getByRole("button", { name: "5/8″", exact: true }).click();
       const passes = sheet.getByRole("textbox", { name: "Passes per blade" });
@@ -82,8 +89,8 @@ const screens = [
     act: async (p) => {
       await button(p, "Session tools").click();
       await item(p, "Add sessions from a file").click();
-      const sheet = p.getByRole("region", { name: "Add sessions from a file" });
-      const list = sheet.getByRole("textbox", { name: /date \| time/ });
+      const sheet = sheetOf(p, "Add sessions from a file");
+      const list = sheet.getByRole("textbox", { name: /date(,| \|) time/i });
       await list.fill(
         [
           "2026-12-22 | 18:00 | Winter skills | 8",
@@ -99,15 +106,16 @@ const screens = [
     name: "availability",
     path: "/hollows",
     role: "sharpener",
-    setup: (p) => p.setViewportSize({ width: 1280, height: 680 }),
+    setup: (p, kind) =>
+      kind === "desktop" && p.setViewportSize({ width: 1280, height: 680 }),
     act: async (p) => {
       await button(p, "Hollows on offer").click();
-      const pane = p.locator(".shell-side");
+      const pane = p.locator(".shell-side, [role=dialog]").last();
       // One size switched on, so the picture shows Save ready to press.
       await pane.getByText("9/16″", { exact: true }).click();
       await pane.getByText("5 on", { exact: true }).waitFor();
     },
-    photo: { selector: ".shell-side", pad: 0 },
+    photo: sidePane,
   },
   {
     name: "change-area",
@@ -122,20 +130,25 @@ const screens = [
   {
     name: "message-plan",
     path: `/teams/${team.id}`,
-    setup: (p) => p.setViewportSize({ width: 1280, height: 1230 }),
+    setup: (p, kind) =>
+      p.setViewportSize(
+        kind === "desktop"
+          ? { width: 1280, height: 1230 }
+          : { width: 390, height: 1340 },
+      ),
     act: async (p) => {
       await p.getByRole("radio", { name: "Discord" }).check({ force: true });
       await p
-        .locator(".shell-side")
+        .locator(".shell-side, [role=dialog]")
         .getByRole("button", { name: /^Messages/ })
         .click();
       await p.getByRole("link", { name: "Open in Discord" }).waitFor();
       await p
-        .locator(".shell-side input[type=radio]:enabled")
+        .locator(":is(.shell-side, [role=dialog]) input[type=radio]:enabled")
         .first()
         .waitFor();
     },
-    photo: { selector: ".shell-side", pad: 0 },
+    photo: sidePane,
   },
   {
     name: "game-edit",
@@ -175,8 +188,7 @@ const screens = [
     role: "manager",
     act: async (p) => {
       await button(p, "Add from a file").click();
-      await p
-        .getByRole("region", { name: "Add from a file" })
+      await sheetOf(p, "Add from a file")
         .locator('input[type="file"]')
         .setInputFiles({
           name: "Ice Owls schedule.csv",
@@ -192,7 +204,8 @@ const screens = [
     name: "jersey",
     path: "/teams",
     role: "manager",
-    setup: (p) => p.setViewportSize({ width: 1280, height: 1150 }),
+    setup: (p, kind) =>
+      kind === "desktop" && p.setViewportSize({ width: 1280, height: 1150 }),
     act: async (p) => {
       await openMenu(p, "Actions for Ice Owls", "Edit team");
       await item(p, "Edit team").click();
@@ -206,7 +219,7 @@ const screens = [
         await p.getByRole("textbox", { name, exact: true }).fill(value);
       await p.getByRole("radio", { name: "Next game" }).check({ force: true });
     },
-    photo: { selector: ".shell-side", pad: 0 },
+    photo: sidePane,
   },
   { ...tour, name: "tour-offer", photo: { fit: true } },
   {
@@ -222,8 +235,9 @@ const screens = [
     name: "rink-schedule",
     path: "/settings/teams",
     role: "manager",
-    setup: async (p) => {
-      await p.setViewportSize({ width: 1280, height: 620 });
+    setup: async (p, kind) => {
+      if (kind === "desktop")
+        await p.setViewportSize({ width: 1280, height: 620 });
       await p.route(`${origin}/api/team/rink**`, (r) =>
         r.fulfill({ json: linkedRink }),
       );
@@ -233,30 +247,30 @@ const screens = [
       await text(p, "Rink schedule").waitFor();
       await button(p, "Remove link").waitFor();
     },
-    photo: { selector: ".shell-side", pad: 0 },
+    photo: sidePane,
   },
   {
     name: "playoffs",
     path: "/league/seasons/77",
     role: "manager",
-    setup: (p) =>
-      p.route(`${origin}/api/team/season**`, (r) =>
+    setup: async (p, kind) => {
+      // Tall enough that the phone's tab bar stays under the list.
+      if (kind === "phone")
+        await p.setViewportSize({ width: 390, height: 1240 });
+      await p.route(`${origin}/api/team/season**`, (r) =>
         r.fulfill({ json: playoffSeason }),
-      ),
+      );
+    },
     ready: (p) =>
       p.getByRole("heading", { name: "Short for playoffs" }).waitFor(),
-    photo: { full: true },
+    photo: (_, kind) => (kind === "phone" ? {} : { full: true }),
   },
   {
     name: "check-again",
     path: "/games/g-last",
     role: "manager",
     ready: (p) => button(p, "Check again").waitFor(),
-    photo: { selector: ".shell-side", pad: 0 },
+    photo: sidePane,
   },
 ];
-export const run = (kinds) =>
-  capturePages(
-    kinds.filter((kind) => kind === "desktop"),
-    screens,
-  );
+export const run = (kinds) => capturePages(kinds, screens);

@@ -175,10 +175,10 @@ const settings = [
   ["rinks", "ice-times?part=rinks", "Area and rinks", "phone"],
   ["sharpening", "sharpening?part=booking", "Bookings"],
   ["posts", "sharpening?part=posts", "Session posts", "phone"],
-  ["equipment", "sharpening?part=equipment", "Equipment", "desktop"],
-  ["offers", "offers", "Offers", "desktop"],
-  ["defaults", "teams?part=defaults", "Team defaults", "desktop"],
-  ["messages", "teams?part=messages", "Messages", "desktop"],
+  ["equipment", "sharpening?part=equipment", "Equipment"],
+  ["offers", "offers", "Offers"],
+  ["defaults", "teams?part=defaults", "Team defaults"],
+  ["messages", "teams?part=messages", "Messages"],
   ["rulebooks", "teams?part=rulebooks", "Rulebooks", "phone"],
 ].map(([section, path, title, only]) => ({
   name: `settings-${section}`,
@@ -279,7 +279,6 @@ const screens = [
   {
     name: "seasons",
     path: "/league?part=seasons",
-    only: "desktop",
     setup: withSummer,
     ready: (p) => text(p, summer.name).waitFor(),
     photo: { fit: true },
@@ -316,11 +315,16 @@ const screens = [
     path: "/settings/teams",
     act: async (p) => {
       await button(p, "League for Ice Owls").click();
-      await p.getByRole("region", { name: "Ice Owls" }).waitFor();
+      await p
+        .getByRole("region", { name: "Ice Owls" })
+        .or(p.getByRole("dialog", { name: "Ice Owls" }))
+        .first()
+        .waitFor();
       await text(p, "Rink schedule").waitFor();
       // A pasted link leaves the form ready to save.
       const link = p
         .getByRole("region", { name: "Ice Owls" })
+        .or(p.getByRole("dialog", { name: "Ice Owls" }))
         .getByRole("textbox", { name: "Team link" });
       await link.fill("https://league.example.test/teams/ice-owls");
       await link.blur();
@@ -635,12 +639,11 @@ const screens = [
     name: "players-detail",
     path: "/players",
     setup: tall(780),
-    only: "desktop",
     role: "manager",
-    act: async (p) => {
+    act: async (p, kind) => {
       await button(p, "Reed").click();
       await p
-        .locator(".shell-side")
+        .locator(side(kind))
         .getByRole("radio", { name: "Account" })
         .check({ force: true });
       await text(p, "Open in Discord").waitFor();
