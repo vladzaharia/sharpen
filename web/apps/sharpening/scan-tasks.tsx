@@ -17,7 +17,6 @@ import { WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { playerHollow } from "../../../src/hollows";
 import type { Profile } from "../../../src/profiles";
-import { reservationArrival } from "../../../src/session-state";
 import {
   ApiError,
   directoryQuery,
@@ -140,7 +139,7 @@ function timeOf(player: string, roster?: EventRoster) {
   return (
     booked &&
     clock(
-      reservationArrival(roster.startsAt, booked, roster.slotMinutes),
+      roster.startsAt + booked.slot * roster.slotMinutes * 60,
       roster.timeZone,
     )
   );
