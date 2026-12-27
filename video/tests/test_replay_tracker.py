@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from test_sweater import fabric
-from vision import contacts, garment, impressions, joins, panorama, sweater, tracking
+from vision import contacts, crew, garment, impressions, joins, panorama, sweater, tracking
 from vision import replay_tracker as replay
 from vision.contacts import Contact
 from vision.detection import Player
@@ -329,7 +329,7 @@ class SegmentTests(ReplayTests):
         self.assertEqual(len({r[0][0] for r in self.rows}), 2)
 
     def test_hidden_duplicate_vetoes_label_and_cannot_keep_a_dropped_link(self) -> None:
-        with patch.object(replay, "_LIMIT", 1):
+        with patch.object(replay, "PEOPLE", 1):
             for i in range(12):
                 left, right = point(i, 500, 37), point(i, 1400, 37)
                 if i == 6:
@@ -528,6 +528,7 @@ class TrackerTests(ReplayTests):
         with (
             patch.object(replay, "Reader", side_effect=ValueError),
             patch.object(tracking, "decode", return_value=(frame for frame in film)),
+            patch.object(crew, "size", return_value=1),
             patch.object(contacts, "collect", return_value=([], [], [self.contact])),
         ):
             for _ in tracking.scan(

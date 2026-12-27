@@ -17,6 +17,7 @@ import {
   Failure as UiFailure,
   Pending as UiPending,
 } from "../packages/ui/src";
+import { quietly } from "../packages/ui/src/focus-guards";
 import { media } from "../packages/ui/src/tokens";
 import { unseenFor } from "../packages/ui/src/wait";
 import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, SCENES } from "../src/copy";
@@ -348,10 +349,13 @@ export function HollowSelect({
 }
 
 /** WebKit can leave the underlying page inert until the dismissed dialog leaves the top layer. */
-export function focusAfterDialog(current: () => HTMLElement | null) {
+export function focusAfterDialog(
+  current: () => HTMLElement | null,
+  options?: FocusOptions,
+) {
   const target = current();
   if (!target) return;
-  target.focus();
+  quietly(target).focus(options);
   if (document.activeElement !== document.body) return;
   const frame = requestAnimationFrame(() => {
     if (
@@ -363,7 +367,7 @@ export function focusAfterDialog(current: () => HTMLElement | null) {
         opacityProperty: true,
       })
     )
-      target.focus();
+      target.focus(options);
   });
   return () => cancelAnimationFrame(frame);
 }

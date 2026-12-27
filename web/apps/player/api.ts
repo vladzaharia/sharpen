@@ -455,8 +455,16 @@ export function useAct(guild: string) {
         );
         return { ok: true, data };
       } catch (error) {
+        // No answer came: the write says whether the signal or the server was gone.
         if (!(error instanceof ApiError))
-          return { ok: false, kind: "failed", message: "Couldn’t save that." };
+          return {
+            ok: false,
+            kind: "failed",
+            message:
+              error instanceof TypeError
+                ? error.message
+                : "Couldn’t save that.",
+          };
         if (error.field === "confirmed")
           return { ok: false, kind: "confirm", message: error.message };
         if (error.message === ANSWERS_CHANGED && !error.field)

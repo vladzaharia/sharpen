@@ -108,7 +108,7 @@ export function usePhone(data: PlayerMe) {
             name="phone"
             inputMode="tel"
             autoComplete="tel"
-            aria-describedby={error && !refused ? `${wrong} ${who}` : who}
+            aria-describedby={error && !refused ? wrong : who}
             aria-invalid={(error && !refused) || undefined}
             value={value}
             disabled={busy}
@@ -120,12 +120,6 @@ export function usePhone(data: PlayerMe) {
         </Field>
       </>
     ),
-    problem: error && !refused && (
-      <p className="field-error stride-settings__error" id={wrong} role="alert">
-        <CircleAlert size={16} aria-hidden />
-        {error.message}
-      </p>
-    ),
     foot: (
       <>
         {refused && (
@@ -136,9 +130,22 @@ export function usePhone(data: PlayerMe) {
           />
         )}
         <div className="stride-settings__foot">
-          <p className="stride-settings__says" id={who}>
-            {source ? `${source} ${PHONE_WHO}.` : `${PHONE_WHO}.`}
-          </p>
+          {/* What is wrong stands in the place of who sees it, so nothing moves. */}
+          {error && !refused ? (
+            <p
+              key="wrong"
+              className="field-error stride-settings__error"
+              id={wrong}
+              role="alert"
+            >
+              <CircleAlert size={16} aria-hidden />
+              {error.message}
+            </p>
+          ) : (
+            <p key="who" className="stride-settings__says" id={who}>
+              {source ? `${source} ${PHONE_WHO}.` : `${PHONE_WHO}.`}
+            </p>
+          )}
           {saved && (
             <Button
               disabled={busy}

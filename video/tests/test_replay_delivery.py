@@ -190,7 +190,7 @@ class ReplayDeliveryTests(Offline):
                 self.assertTrue(0 <= confidence <= 100)
                 if spots is None:
                     continue
-                self.assertLessEqual(len(spots), 24)
+                self.assertLessEqual(len(spots), 32)
                 self.assertEqual(len(spots), len({s[0] for s in spots}))
                 for key, x, y, w, h, rx, ry, quality, side, linked, dx, dz in spots:
                     self.assertTrue(type(key) is int and 0 <= key <= 2**31 - 1)

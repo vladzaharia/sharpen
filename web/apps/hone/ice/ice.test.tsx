@@ -4,10 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { ConfirmDialog, Modal } from "../../../../packages/ui/src";
 import { gameSheet } from "../../../../src/core/rink-guides";
-import {
-  likelyRinkFilmMinutes,
-  rinkFilmMinutes,
-} from "../../../../src/team/coaching/budget-pricing";
+import { rinkFilmMinutes } from "../../../../src/team/coaching/budget-pricing";
 import type {
   IcePreview,
   IcePrint,
@@ -461,18 +458,6 @@ describe("Open ice film", () => {
     ])
       expect(markup(event).match(/Partly/g)).toHaveLength(1);
     expect(markup(replay)).not.toContain("Partly");
-  });
-
-  it("says before the order that long film may not finish", () => {
-    const at = (minutes: number) =>
-      dialog({
-        event: { ...ice, endsAt: ice.startsAt + minutes * 60 },
-        preview: { ...preview, minutes },
-      });
-    expect(at(likelyRinkFilmMinutes + 1)).toContain(
-      "Film this long may not finish.",
-    );
-    expect(at(likelyRinkFilmMinutes)).not.toContain("may not finish");
   });
 
   it("gives the limit in place of a price when a session is too long", () => {

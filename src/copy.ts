@@ -783,6 +783,10 @@ export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
 export const WENT = "Went";
 export const I_WENT = "I went";
+/** Opens the ice of today and before, to say who was there. */
+export const TIMES_I_WENT_TO = "Times I went to";
+/** The way back from there. */
+export const TIMES_AHEAD = "Times ahead";
 export const IN_GOAL_THEN = "I was in goal";
 export const DIDNT_GO = "Didn’t go";
 /** One saved time in its two tenses: from its beginning on, who goes went. */
@@ -1968,16 +1972,16 @@ export const linkEmailTitle = (address: string, name: string) =>
 export const providerNotLinked = (label: string) =>
   `This ${label} account isn’t linked yet`;
 export const linkProviderTitle = (label: string, name: string) =>
-  `Link ${label} to ${name}?`;
+  `Add ${label} to ${name}?`;
 export const PROVIDER_TAKEN = "This sign-in is on another account";
 export const PROVIDER_ALREADY = "Your account already has this sign-in";
-export const LINK_CHOICE = "Link";
-export const linkPhoneTitle = (label: string) => `Link ${label}?`;
+export const linkPhoneTitle = (label: string) => `Add ${label}?`;
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
 export const EMAIL_INVALID = "Enter an email address.";
 export const CODE_WRONG = "That code didn’t work. Check it.";
 export const CODE_EXPIRED = "That code has expired.";
+export const CODE_TRIES = "Too many tries. Get a new code.";
 export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
 export const LINK_EXPIRED = "This link has expired";
 export const SIGN_IN = "Sign in";

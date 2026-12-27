@@ -148,6 +148,13 @@
   .toast :focus-visible {
     outline-offset: -4px;
   }
+  /* On a sheet its cross would stand right over the sheet's own. A press anywhere on the
+     strip sends it away, and the cross shows itself to a keyboard. */
+  @media (max-width: 47.99em) {
+    [data-above] .toast .icon-button:not(:focus-visible) {
+      opacity: 0;
+    }
+  }
   /* Calm: a small level bar. */
   [data-volume="calm"] .toast-viewport {
     inset-inline: 10px;

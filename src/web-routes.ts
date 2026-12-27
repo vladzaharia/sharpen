@@ -22,6 +22,7 @@ import {
   CODE_LABEL,
   CODE_SENT_AGAIN,
   CODE_SENT_TO,
+  CODE_TRIES,
   CODE_WRONG,
   CONTINUE,
   EMAIL_ALREADY,
@@ -30,7 +31,6 @@ import {
   EMAIL_LIMITED,
   EMAIL_TAKEN,
   LINK_CANCEL,
-  LINK_CHOICE,
   LINK_ELSEWHERE,
   LINK_EXPIRED,
   LINK_IN_APP,
@@ -83,7 +83,7 @@ import {
   nativeClient,
   nativeUpdateHref,
 } from "./core/native-client.ts";
-import { footLinks } from "./core/site-links.ts";
+import { footLinks, homeLinks } from "./core/site-links.ts";
 import { chooseJersey, entryApp, plateName } from "./core/sweater.ts";
 import {
   type Appearance,
@@ -214,7 +214,8 @@ export function shell({
   onward,
   themeAction,
   themeBack,
-  customize = true,
+  home = false,
+  customize = !home,
   stage,
   person,
   identity,
@@ -233,6 +234,8 @@ export function shell({
   themeAction?: string;
   /** Where Cancel leads without scripts, when this page's own address is not the way back. */
   themeBack?: string;
+  /** A page that belongs to Home: Home's mark, no theme, and Home's foot. */
+  home?: boolean;
   customize?: boolean;
   stage: Stage;
   /** Whose page this is: their number leads to their account, and their club is named under ours. */
@@ -280,8 +283,8 @@ export function shell({
       ? !!origin && hostMode(new URL(origin).hostname) !== "single"
       : undefined,
   );
-  const header = `<header class="site-top"><i class="site-top__clock" aria-hidden="true"></i><a class="site-lockup" href="${site("/")}">${stageLock}<span>Sharpen${person?.club ? `<small>${escapeHtml(person.club)}</small>` : ""}</span></a>${settings ? (onward ? waitingThemeButton : themeButton) : ""}${person ? ownPlate(person, site("/signin")) : ""}</header>`;
-  const footer = `<footer class="entry-footer">${legalLinks(site)}</footer>`;
+  const header = `<header class="site-top"><i class="site-top__clock" aria-hidden="true"></i><a class="site-lockup"${home ? " data-home" : ""} href="${site("/")}">${home ? homeMark : stageLock}<span>Sharpen${person?.club ? `<small>${escapeHtml(person.club)}</small>` : ""}</span></a>${settings ? (onward ? waitingThemeButton : themeButton) : ""}${person ? ownPlate(person, site("/signin")) : ""}</header>`;
+  const footer = `<footer class="entry-footer">${legalLinks(site, home ? homeLinks : footLinks)}</footer>`;
   const skip = `<a class="skip-link" href="#main">Skip to content</a>`;
   const body = `<body class="access-page auth-page">${skip}
     <div class="auth">${header}
@@ -316,8 +319,8 @@ export function shell({
   return response;
 }
 /** The foot of every page of this host. */
-const legalLinks = (site: (path: string) => string) =>
-  `<nav aria-label="Legal and support">${footLinks(site)
+const legalLinks = (site: (path: string) => string, links = footLinks) =>
+  `<nav aria-label="Legal and support">${links(site)
     .map(({ href, label }) => `<a href="${href}">${label}</a>`)
     .join("")}</nav>`;
 const login = (next: string) =>
@@ -346,7 +349,7 @@ function accessPalettes() {
       const { background, primary, ink, accent } = EDITIONS[name];
       return `.look-cloth[data-look="${name}"]{--bg:${background};--c1:${primary};--c2:${ink};--c3:${accent};--c4:${primary}}`;
     });
-  return `${stageStyles}@layer tokens {:root{--auth-mark:${APP_MARK_ACCENTS.auth.snow}}@media screen {${defaults.join("")}${cloths.join("")}}}`;
+  return `${stageStyles}@layer tokens {:root{--auth-mark:${APP_MARK_ACCENTS.auth.snow};--home-mark:${APP_MARK_ACCENTS.launcher.snow}}@media screen {${defaults.join("")}${cloths.join("")}}}`;
 }
 export const accessThemeStyles = accessPalettes();
 
@@ -359,7 +362,10 @@ const themeButton = `<button class="button button--quiet theme-trigger" type="bu
 /** It opens once handoff.js can save a choice; until then the page only leaves. */
 const waitingThemeButton = themeButton.replace("<button ", "<button hidden ");
 /** The lock, drawn in the page so its shackle can take the cloth's colour. */
-const stageLock = `<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">${markPaths("auth", "currentColor", "currentColor")}</svg>`;
+const barMark = (app: Product) =>
+  `<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">${markPaths(app, "currentColor", "currentColor")}</svg>`;
+const stageLock = barMark("auth");
+const homeMark = barMark("launcher");
 
 /** The themes as pieces of striped cloth. A script opens them in the panel and tries each one on
  * the page; without it they stand in a dialog and Done keeps the choice. */
@@ -458,7 +464,7 @@ const providerButton = (method: SignInMethod, next: string, sheet?: string) =>
 export type SignInStep =
   | {
       kind: "email";
-      error?: "invalid" | "limited" | "expired";
+      error?: "invalid" | "limited" | "expired" | "tries";
       /** What was typed, so that nobody types it twice. */
       typed?: string;
     }
@@ -486,6 +492,7 @@ const stepError = (id: string, message: string | undefined) =>
 const STEP_ERRORS = {
   invalid: EMAIL_INVALID,
   expired: CODE_EXPIRED,
+  tries: CODE_TRIES,
   wrong: CODE_WRONG,
 } as const;
 
@@ -543,7 +550,7 @@ function emailForm(
         <input id="sign-in-email" type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="go"${step.typed ? ` value="${escapeHtml(step.typed.slice(0, 254))}"` : ""}${failed ? ' autofocus aria-describedby="sign-in-error"' : ""}${step.error === "invalid" ? ' aria-invalid="true"' : ""} required>
         ${field ? error("sign-in-error") : ""}
       </div>`,
-    step.error === "expired" ? SEND_CODE : CONTINUE,
+    step.error === "expired" || step.error === "tries" ? SEND_CODE : CONTINUE,
     hidden("step", "email"),
     "secondary",
   );
@@ -939,13 +946,13 @@ export function linkProviderPage(
   return confirmPage(
     linkProviderTitle(label, name),
     {
-      lines: [`Link ${label}`, ...breakLines(`to ${name}?`)],
+      lines: [`Add ${label}`, ...breakLines(`to ${name}?`)],
       emblem: joined(
         SIGN_IN_METHODS.find((method) => method.label === label)?.id ?? "auth",
         "auth",
       ),
     },
-    LINK_CHOICE,
+    ADD,
     csrf,
     next,
     origin,

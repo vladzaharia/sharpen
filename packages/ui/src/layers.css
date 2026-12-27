@@ -73,6 +73,19 @@
     --block: var(--surface);
   }
 
+  /* Safari paints its bar like what is at the lower edge while a sheet comes in, which was the head
+     or the page by chance. This edge stands from the first moment in the sheet's own color. */
+  @media (max-width: 68.74em) {
+    .sheet-viewport::after {
+      content: "";
+      position: absolute;
+      z-index: 1;
+      inset: auto 0 0;
+      block-size: 6px;
+      background: var(--surface);
+    }
+  }
+
   /* The head is a strip: everything on it climbs. */
   .layer-heading {
     position: relative;

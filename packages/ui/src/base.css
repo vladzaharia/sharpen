@@ -243,6 +243,12 @@
   h1[tabindex="-1"]:focus-visible {
     outline: none;
   }
+  /* Focus the page gave by itself, before anyone used a key. A switch draws its ring beside it. */
+  [data-quiet]:focus-visible,
+  [data-quiet]:focus-visible::after,
+  [data-quiet]:focus-visible + * {
+    outline: none !important;
+  }
   /* Rings inside scroll containers are drawn inside so they are never clipped. */
   :where(.select-popup, .table-scroll, .record-list) :focus-visible,
   :where(main, .app-page)[tabindex="-1"]:focus-visible {

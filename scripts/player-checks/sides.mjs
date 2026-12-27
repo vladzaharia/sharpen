@@ -85,7 +85,7 @@ async function links(browser, origin, shots) {
     );
     await page.goto(`${playerUrl(origin, "/schedule")}&side=account`);
     await page
-      .getByRole("button", { name: "Link Apple" })
+      .getByRole("button", { name: "Add Apple" })
       .click({ timeout: 8000 })
       .catch(async (error) => {
         await page.screenshot({ path: `${shots}/link.png` });

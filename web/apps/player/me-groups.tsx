@@ -150,7 +150,7 @@ export function Register({
           {form.identity}
           <div>
             {form.hollow}
-            <p className="field-hint">{form.seen}</p>
+            {form.line(form.seen)}
           </div>
           <div className="stride-register__foot">
             <RegistrationFoot form={form} label="Register" />
@@ -183,7 +183,7 @@ function Identity({
       className={EDIT}
       busy={form.working}
       unsaved={form.unsaved}
-      footer={<RegistrationFoot form={form} label="Save" />}
+      footer={<RegistrationFoot form={form} label="Save" saved />}
     >
       <Form
         id={FORM}
@@ -192,7 +192,6 @@ function Identity({
         onSubmitCapture={form.check}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!form.unsaved && !form.stale && !form.working) return done();
           void form.save().then((said) => {
             if (!said) return;
             said();
@@ -203,15 +202,17 @@ function Identity({
         {form.asksIdentity && (
           <div className="stride-register__form">
             {form.identity}
-            <p className="field-hint">
-              {form.readers} see your name and number.
-            </p>
+            {form.line(`${form.readers} see your name and number.`)}
           </div>
         )}
         {part === "hollow" && (
           <div className="stride-me__only">
             {form.hollow}
-            <p className="field-hint">Sharpeners see your hollow.</p>
+            {form.asksIdentity ? (
+              <p className="field-hint">Sharpeners see your hollow.</p>
+            ) : (
+              form.line("Sharpeners see your hollow.")
+            )}
           </div>
         )}
         {form.discordMessages}
@@ -247,7 +248,7 @@ function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
           size="big"
           wide
           blocked={noSignal}
-          disabled={phone.busy}
+          disabled={phone.busy || !phone.unsaved}
         >
           Save
         </Button>
@@ -260,14 +261,12 @@ function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
         onSubmit={(event) => {
           event.preventDefault();
           if (phone.busy) return;
-          if (!phone.unsaved && phone.value) return done();
           // Taking a number away is asked about, and the answer goes on with this Save.
           if (phone.check(() => void send())) void send();
         }}
       >
         <div className="stride-me__phone stride-me__only">
           {phone.field}
-          {phone.problem}
           {phone.foot}
         </div>
       </Form>
@@ -298,6 +297,7 @@ function Plays({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
           wide
           blocked={noSignal}
           working={positions.busy}
+          disabled={!positions.unsaved && !positions.busy}
         >
           Save
         </Button>
@@ -310,7 +310,6 @@ function Plays({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
         onSubmit={(event) => {
           event.preventDefault();
           if (positions.busy) return;
-          if (!positions.unsaved) return done();
           void positions.save().then((said) => {
             if (!said) return;
             said();

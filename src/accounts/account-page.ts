@@ -5,7 +5,6 @@ import {
   CODE_LABEL,
   CODE_SENT_TO,
   EMAIL_LABEL,
-  LINK_CHOICE,
   METHODS_WHO_SEES,
   REMOVE,
   REMOVE_BODY,
@@ -53,7 +52,11 @@ export type Person = {
     server?: { name: string; icon: string | null; jersey?: JerseyHint };
   };
 };
-type Look = { theme?: Shown };
+type Look = {
+  theme?: Shown;
+  /** The page belongs to Home. */
+  home?: boolean;
+};
 /** Without rows they could not be read. */
 export type Methods = { rows: OwnMethod[] | null; canChange: boolean };
 
@@ -100,6 +103,7 @@ function own(
   {
     status,
     theme,
+    home,
     stage,
     back = false,
   }: Look & {
@@ -115,6 +119,7 @@ function own(
     actions,
     status,
     theme,
+    home,
     jerseyHint: server?.jersey,
     origin,
     server,
@@ -156,7 +161,7 @@ function methodRow(
     change =
       id === "email"
         ? `<button class="button button--secondary" type="button" ${named(ADD)} data-turn="add"${off}>${ADD}</button>`
-        : `<form method="post" action="/auth/link/${id}">${csrfField(person.csrf)}<input type="hidden" name="next" value="${escapeHtml(withGuild("/apps?from=app&side=account", person.account?.guild))}"><button class="button button--secondary" type="submit" ${named(LINK_CHOICE)}${off}>${LINK_CHOICE}</button></form>`;
+        : `<form method="post" action="/auth/link/${id}">${csrfField(person.csrf)}<input type="hidden" name="next" value="${escapeHtml(withGuild("/apps?from=app&side=account", person.account?.guild))}"><button class="button button--secondary" type="submit" ${named(ADD)}${off}>${ADD}</button></form>`;
   const landing = id === "discord" ? "" : ` id="method-${id}" tabindex="-1"`;
   return `<li class="me-row" data-method="${id}"${landing}><span class="me-sign" data-provider="${id}" aria-hidden="true">${mark}</span><div><b>${escapeHtml(label)}</b>${identity ? `<small><bdi title="${escapeHtml(identity)}">${escapeHtml(identity)}</bdi></small>` : ""}</div>${change}</li>`;
 }
@@ -244,6 +249,7 @@ const nobody = (
     status,
     origin,
     theme: look.theme,
+    home: look.home,
     themeAction: accountUrl(origin),
     stage: {
       step,

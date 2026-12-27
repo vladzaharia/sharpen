@@ -286,7 +286,7 @@ async function codeStep(
           request,
           env,
           next,
-          { kind: "email", error: "expired", typed: address },
+          { kind: "email", error: taken.error, typed: address },
           [EMAIL_COOKIE_CLEAR],
         );
   return (

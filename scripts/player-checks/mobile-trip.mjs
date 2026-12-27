@@ -1385,7 +1385,7 @@ export default async function run(options) {
         account.searchParams.set("tab", "account");
         await t.page.goto(account.href);
         await button(t.page, "Add email").waitFor();
-        await button(t.page, "Link Google").waitFor();
+        await button(t.page, "Add Google").waitFor();
         await t.page.goto(trips);
         // The address of the times opens them again.
         await t.page.getByRole("heading", { name: "Travel times" }).waitFor();
