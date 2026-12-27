@@ -318,7 +318,7 @@ export function Composer({
           rows={4}
           required
           maxLength={ANNOUNCEMENT_MAX}
-          placeholder="Dark jerseys, Room 3"
+          autoFocus
           value={text}
           readOnly={busy || removed}
           onChange={(event) => {
