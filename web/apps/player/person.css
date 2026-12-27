@@ -1,5 +1,45 @@
 /* Another player: the crew under the card, and the one thing to do about them. */
 @layer screens {
+  /* Without a season the sweater takes the field: whatever stands under the name ends at the foot. */
+  .stride-person__sweater {
+    container-type: size;
+    display: grid;
+    flex: 1 1 28dvh;
+    min-block-size: 24dvh;
+    /* The hem ends clear of the big name, whose tall letters climb to it. */
+    margin-block-end: calc(10px + 3cqi);
+    place-items: center;
+  }
+  .stride-person__sweater > .ui-sweater {
+    inline-size: min(100cqi, 100cqb, 34rem);
+  }
+  .stride-person__blocked {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+  }
+  .stride-person__blocked > svg {
+    inline-size: 1em;
+    block-size: 1em;
+  }
+  /* "Blocked" stands over the name already. */
+  .stride-person__bare .shell-block__person > p {
+    display: none;
+  }
+  @media (min-width: 1100px) {
+    .stride-person__sweater {
+      grid-area: 1 / 2 / -1 / 3;
+      align-self: stretch;
+      margin: 0;
+    }
+    .stride-person__sweater > .ui-sweater {
+      inline-size: min(100cqi, 84cqb);
+    }
+    .stride-person__bare .ui-poster {
+      grid-area: 2 / 1;
+      --th-day: none;
+    }
+  }
   .stride-person__crew {
     position: relative;
     display: flex;

@@ -166,6 +166,19 @@ class JoinedHeadTests(unittest.TestCase):
                     estimate = self.cut(film, start, total)[3]
                     self.assertAlmostEqual(estimate, head * 1000 / per_second, delta=1)
 
+    def test_film_with_the_full_range_of_levels_is_joined_too(self) -> None:
+        # A rink camera's film says so. FFmpeg then calls its pictures yuvj420p.
+        full = ("-bsf:v", "h264_metadata=video_full_range_flag=1")
+        for b_frames in (0, 2):
+            film = drawn(self.root / "film.mp4", "30", 60, b_frames, *full)
+            with self.subTest(b_frames=b_frames):
+                self.check(film, 1333, 6000, 40, 20, FRAMES - 60)
+                target = self.cut(film, 1333, 6000)[0]
+                show = "stream=pix_fmt,color_range:stream_side_data="
+                probe = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", show]
+                said = media._local([*probe, "-of", "csv=p=0", str(target)], 20)
+                self.assertEqual(said.strip(), b"yuvj420p,pc")
+
     def test_steps_rounded_by_a_coarse_clock_are_encoded_whole(self) -> None:
         # 59.94 pictures a second on a 90 kHz clock: steps of 1501 and 1502 ticks.
         # FFmpeg 7.1 can end such a join a tick short, so none is tried.

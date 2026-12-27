@@ -1,8 +1,3 @@
-export { Lesson, SpeedButton } from "./lesson";
+export { SpeedButton } from "./lesson";
 export { stopPlayback } from "./playback";
-export {
-  DrillStats,
-  References,
-  TrainingStats,
-  VideoShortcut,
-} from "./resources";
+export { References, VideoShortcut } from "./resources";

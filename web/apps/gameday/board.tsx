@@ -1,10 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
-import {
-  CheckCheck,
-  Clock3,
-  SlidersHorizontal,
-  TriangleAlert,
-} from "lucide-react";
+import { CheckCheck, Clock3, TriangleAlert, Wrench } from "lucide-react";
 import {
   type CSSProperties,
   lazy,
@@ -39,6 +34,7 @@ import { AlertRows, TroubleStrip, useTrouble } from "./board/trouble";
 import { useWide } from "./board/use-wide";
 import { WhyTag } from "./board/why";
 import styles from "./board.css?url";
+import { TABS } from "./day/parts";
 import { timeParts } from "./day/words";
 import type { ScreenProps } from "./frame";
 import { PlayerSheet } from "./player-sheet";
@@ -147,7 +143,14 @@ export function Lineup(props: ScreenProps) {
         : stamp(said, Date.now() / 1000, game.timeZone)
       : null,
   });
-  const next = nextOf({ enabled, beforeStart, roster, board });
+  const next = nextOf({
+    enabled,
+    beforeStart,
+    roster,
+    board,
+    rolled: !!game.rollCall?.at,
+  });
+  const goes = next === "after" ? "after" : "roll";
   const publish = async () => {
     if (await it.run(isPublished ? "roster-update" : "roster-publish")) shut();
   };
@@ -218,8 +221,8 @@ export function Lineup(props: ScreenProps) {
       Turn on lineups
     </Button>
   ) : (
-    <Button variant="primary" onClick={() => onStep("roll")}>
-      Next: Roll call
+    <Button variant="primary" onClick={() => onStep(goes)}>
+      Next: {TABS[goes].words}
     </Button>
   );
 
@@ -356,6 +359,7 @@ export function Lineup(props: ScreenProps) {
                 }
                 guild={game.guildId}
                 team={game.teamId}
+                dress={game.team ?? undefined}
                 gameId={game.id}
                 startsAt={game.startsAt}
                 serverClock={game.serverClock}
@@ -514,16 +518,6 @@ export function Lineup(props: ScreenProps) {
             )}
           </div>
         </Board>
-        {(enabled || (beforeStart && !lineupOpen)) && (
-          <p
-            className="rally-board__posted"
-            data-open={words.open || undefined}
-            role="status"
-          >
-            {words.open ? <Clock3 aria-hidden /> : <CheckCheck aria-hidden />}
-            {words.text}
-          </p>
-        )}
         {!wide && (
           <div className="rally-board__people">
             {game.people.length ? list : <Empty>Nobody</Empty>}
@@ -531,7 +525,22 @@ export function Lineup(props: ScreenProps) {
           </div>
         )}
         <div className="rally-board__bar">
-          {!inBar && <Ways props={props} tabs={["roll", "after"]} />}
+          {(enabled || (beforeStart && !lineupOpen)) && (
+            <p
+              className="rally-board__posted"
+              data-open={words.open || undefined}
+              role="status"
+            >
+              {words.open ? <Clock3 aria-hidden /> : <CheckCheck aria-hidden />}
+              {words.text}
+            </p>
+          )}
+          {!inBar && (
+            <Ways
+              props={props}
+              tabs={(["roll", "after"] as const).filter((tab) => tab !== next)}
+            />
+          )}
           {inBar ? (
             <>
               <SwapsInBar swaps={swaps} quiet={quiet} people={people} />
@@ -558,7 +567,7 @@ export function Lineup(props: ScreenProps) {
                 }
                 onClick={() => setLayer("setup")}
               >
-                <SlidersHorizontal aria-hidden />
+                <Wrench aria-hidden />
               </IconButton>
             </>
           )}

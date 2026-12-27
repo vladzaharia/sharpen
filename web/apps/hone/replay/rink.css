@@ -11,8 +11,6 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 4px 12px;
-    transform: skewY(var(--slope));
-    transform-origin: 0 100%;
   }
   .hone-rink__who p {
     margin: 0;

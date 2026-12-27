@@ -20,6 +20,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useSearch: () => ({}),
   useLocation: () => true,
   useRouterState: () => undefined,
+  useRouter: () => ({ history: { back: () => undefined } }),
   Link: ({ children }: { children: React.ReactNode }) => (
     <a href="/">{children}</a>
   ),
@@ -77,6 +78,7 @@ vi.mock("../../use-page-search", async (original) => ({
 vi.mock("../device/device.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./settings.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("../hone/hub/home.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("../hone/library.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./me.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./register.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./season.css?url", () => ({ default: "/sheet.css" }));

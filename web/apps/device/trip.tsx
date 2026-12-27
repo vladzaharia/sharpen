@@ -9,7 +9,6 @@ import {
   RowList,
   toast,
 } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import { driveKey, type Preferences } from "../../../src/mobile/planner";
@@ -32,15 +31,18 @@ import { Road } from "./road";
 import roadStyles from "./road.css?url";
 import { nightOf } from "./road-map";
 import styles from "./trip.css?url";
-import { Alone, CalendarAction } from "./trip-alone";
+import { Alone, CalendarAction, CalendarWay } from "./trip-alone";
 import { namedGame } from "./trip-changed";
 import { Changed } from "./trip-gone";
 import { TripRow } from "./trip-list";
 import { WithPhone } from "./trip-night";
 import { SETTING_PAGES, type SettingPage, TripSettings } from "./trip-settings";
 import { TripStage } from "./trip-stage";
+import { Strip } from "./trip-strip";
 import { OpenGame } from "./trip-tools";
 import { lostTrip } from "./trip-words";
+
+const REFRESH_FAILED = "Couldn’t refresh your plans";
 
 /** The way to the ice and back: the trip that the address names, or the next one. */
 export default function TripPage({ phone }: { phone: Phone }) {
@@ -89,7 +91,9 @@ export default function TripPage({ phone }: { phone: Phone }) {
     return (
       <Shut>
         <Poster lines={["No trips here"]} />
-        <Notice tone="warning">{phone.unavailable}</Notice>
+        <Foot>
+          <CalendarWay />
+        </Foot>
       </Shut>
     );
   if (!snapshot || !agenda)
@@ -98,7 +102,12 @@ export default function TripPage({ phone }: { phone: Phone }) {
         {phone.loading ? (
           <Pending page />
         ) : (
-          <Failure error="Couldn’t refresh trips." retry={phone.refresh} />
+          <>
+            <Failure what="your trips" retry={phone.refresh} />
+            <Foot>
+              <CalendarWay />
+            </Foot>
+          </>
         )}
       </Shut>
     );
@@ -111,33 +120,25 @@ export default function TripPage({ phone }: { phone: Phone }) {
     back();
     toast(
       plan && savedDrive(value, plan)
-        ? "Drive time saved for this trip."
-        : "Usual drive time restored.",
+        ? "Drive time saved for this trip"
+        : "Usual drive time restored",
       "neutral",
     );
   };
   const failed = phone.failed
-    ? "Couldn’t refresh trips."
+    ? REFRESH_FAILED
     : status && !status.ok && !problem
-      ? failureText(status.error) || "Couldn’t refresh plans."
+      ? failureText(status.error) || REFRESH_FAILED
       : snapshot.incomplete?.length
-        ? "Some plans couldn’t be refreshed."
+        ? REFRESH_FAILED
         : undefined;
   const setting = SETTING_PAGES.find((name) => name === page);
   const trouble = (failed || problem) && (
     <div className="device-trip__trouble">
       {failed && (
-        <Notice tone="warning">
-          {failed}{" "}
-          <button
-            type="button"
-            className={buttonClass({ variant: "quiet" })}
-            disabled={phone.refreshing}
-            onClick={phone.refresh}
-          >
-            Try again
-          </button>
-        </Notice>
+        <Strip retry={phone.refresh} busy={phone.refreshing}>
+          {failed}
+        </Strip>
       )}
       {problem && page !== "drive" && !setting && (
         <Notice tone="error">{problem}</Notice>

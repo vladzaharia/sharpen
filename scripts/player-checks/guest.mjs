@@ -231,7 +231,7 @@ export default async function ({ browser, origin, output }) {
     // Passing is for good, so it is asked about first. Back sends nothing.
     const dialog = page.getByRole("dialog");
     await button("Can’t play").tap();
-    await dialog.getByRole("button", { name: "Keep spot", exact: true }).tap();
+    await dialog.getByRole("button", { name: "Go back", exact: true }).tap();
     await dialog.waitFor({ state: "detached" });
     assert.equal(state.actions.length, 0);
     await button("Can’t play").tap();
@@ -241,7 +241,7 @@ export default async function ({ browser, origin, output }) {
     ]);
     await whileTabLoads(page, "Calendar", async () => {
       decision.resolve();
-      await page.getByText(asSaid("Thursday passed on.")).first().waitFor();
+      await page.getByText(asSaid("You’re out for today.")).first().waitFor();
       await page.locator(".player-ask").waitFor({ state: "detached" });
     });
     assert.equal(state.actions.length, 1);
@@ -387,9 +387,9 @@ export default async function ({ browser, origin, output }) {
   for (const [outcome, choice, receipt] of [
     ["taken", "I’m in", /Spot\s*taken/],
     ["closed", "I’m in", /Invite\s*closed/],
-    ["passed", "I’m in", "Thursday passed on."],
-    ["passed", "Can’t play", "Thursday passed on."],
-    ["subbing", "Can’t play", "You’re in for Thursday."],
+    ["passed", "I’m in", "You’re out for today."],
+    ["passed", "Can’t play", "You’re out for today."],
+    ["subbing", "Can’t play", "You’re in for today."],
   ]) {
     const { page, context, state, goto, button } = await open(
       browser,
@@ -489,12 +489,12 @@ export default async function ({ browser, origin, output }) {
     await goto("");
     await button("Can't play").tap();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Keep spot" }).tap();
+    await dialog.getByRole("button", { name: "Go back" }).tap();
     await dialog.waitFor({ state: "detached" });
     assert.equal(state.actions.length, 0);
     await button("Can't play").tap();
     await dialog.getByRole("button", { name: "Can’t play" }).tap();
-    await page.getByText("Thursday passed on").first().waitFor();
+    await page.getByText("You’re out for today").first().waitFor();
     await button("I'm in").waitFor({ state: "detached" });
     assert.deepEqual(
       state.actions.map(({ action, reply }) => [action, reply]),
@@ -513,7 +513,9 @@ export default async function ({ browser, origin, output }) {
     await goto("");
     await page.getByText(/spot is still open/).waitFor();
     await button("I’m in").tap();
-    const lost = page.locator(".toast").getByText(asSaid("Try again."));
+    const lost = page
+      .locator(".toast")
+      .getByText(asSaid("Your answer was not sent"));
     await lost.first().waitFor();
     await button("I’m in").tap();
     await page.getByText(/You’re the starting goalie/).waitFor();

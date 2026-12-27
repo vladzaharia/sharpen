@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 import math
-from itertools import accumulate
+from collections.abc import Sequence
+from itertools import accumulate, groupby
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 from .form import (
     MINUTE,
+    PARTS,
     RATE,
     Head,
     Kind,
@@ -25,7 +27,47 @@ from .form import (
 )
 
 HOLLOW = RATE  # Moments a skater is still shown after their path ends.
-_AS: dict[str, Literal["seen", "worked", "hollow"]] = {"s": "seen", "w": "worked", "f": "hollow"}
+PLAYER = 0.85  # From how sure on a player's place is there. Bodies and the puck give their own.
+_UNDER = 0.1  # Once there, it stays until it falls this far under the limit.
+
+
+def _drop(line: list[bool | None], value: bool, least: float) -> list[bool | None]:
+    """Turns stretches of value shorter than least, with a neighbor on both sides."""
+    i = 0
+    for found, run in groupby(line):
+        j = i + len(list(run))
+        both = 0 < i and j < len(line) and line[i - 1] is not None and line[j] is not None
+        if found is value and j - i < least and both:
+            line[i:j] = [not value] * (j - i)
+        i = j
+    return line
+
+
+def calm(
+    how: str, sure: Sequence[float | None] | None = None, high: float = PLAYER
+) -> list[bool | None]:
+    """Whether it is there, moment by moment, None where there is no place.
+
+    It does not change back soon: nothing unsure under a second, nothing there under half.
+    how: "s" seen, "w" worked out, "f" filled in, "-" nothing. Without a sureness of its
+    own, a place worked out is sure and one filled in is not.
+    """
+    on: bool | None = None
+    out: list[bool | None] = []
+    for i, letter in enumerate(how):
+        if letter == "-":
+            on = None
+        else:
+            said = sure[i] if sure else None
+            if letter == "s":
+                s = 1.0
+            elif said is not None:
+                s = said
+            else:
+                s = 0.0 if letter == "f" else 1.0
+            on = s >= high or (on is not False and s >= high - _UNDER)
+        out.append(on)
+    return _drop(_drop(out, False, RATE), True, RATE / 2)
 
 
 # From how sure on somebody is one while distances and lanes are worked out. A player
@@ -74,6 +116,7 @@ class _Way(NamedTuple):
     y: list[int]
     how: str
     off: list[int]
+    there: list[bool | None]  # Moment by moment, once the record is open.
 
     def spot(self, i: int) -> Spot:
         return Spot(self.x[i] / 10, self.y[i] / 10, self.off[i] / 10)
@@ -83,6 +126,8 @@ class GameRecord:
     """Times are film time in seconds. The answer is that of the nearest moment."""
 
     def __init__(self, head: Head, parts: Loaded) -> None:
+        if any(name in PARTS and PARTS[name].drawing for name in parts):
+            raise ValueError("Only a drawing opens this part")
         check_head(head)
         check_parts(parts, head)
         self._end = head["parts"]["places"]["files"] * MINUTE
@@ -97,12 +142,33 @@ class GameRecord:
                     list(accumulate(r["y"])),
                     r["how"],
                     r["off"],
+                    [],
                 )
                 for r in rows
             }
+        self._settle()
         moves: Any = parts.get("movement", {})
         for n, rows in moves.items():
             self._moves[n] = {r["id"]: r for r in rows}
+
+    def _settle(self) -> None:
+        """A path's minutes that follow each other are calmed as one."""
+        runs: dict[int, list[tuple[int, list[_Way]]]] = {}
+        for n in sorted(self._ways):
+            for id, way in self._ways[n].items():
+                first = n * MINUTE + way.start
+                mine = runs.setdefault(id, [])
+                if mine and mine[-1][0] == first:
+                    mine[-1] = (first + len(way.x), [*mine[-1][1], way])
+                else:
+                    mine.append((first + len(way.x), [way]))
+        for mine in runs.values():
+            for _, ways in mine:
+                there = calm("".join(way.how for way in ways))
+                i = 0
+                for way in ways:
+                    way.there.extend(there[i : i + len(way.x)])
+                    i += len(way.x)
 
     def _moment(self, at: float) -> int | None:
         if not 0 <= at < self._end:
@@ -160,7 +226,10 @@ class GameRecord:
         last = n * MINUTE + way.start + len(way.x) - 1
         if moment <= last:
             i = moment - (last - len(way.x) + 1)
-            return None if way.how[i] == "-" else Shown(*way.spot(i), _AS[way.how[i]])
+            if way.how[i] == "-":
+                return None
+            as_ = "seen" if way.there[i] else "worked" if way.how[i] == "w" else "hollow"
+            return Shown(*way.spot(i), as_)
         if moment - last > HOLLOW or way.how[-1] == "-":
             return None
         x, y, off = way.spot(len(way.x) - 1)
@@ -174,14 +243,13 @@ class GameRecord:
         n = moment // MINUTE
         near = self._ways.get(n, {}).keys() | self._ways.get(n - 1, {}).keys()
         shown = {id: self.show(id, at) for id in sorted(near)}
-        return Present(
-            [id for id, spot in shown.items() if spot],
-            sum(spot is not None and spot.as_ == "seen" for spot in shown.values()),
-        )
+        ids = [id for id, spot in shown.items() if spot]
+        here = (self._here(id, at) for id in ids)
+        return Present(ids, sum(h is not None and h[0].how[h[1]] == "s" for h in here))
 
 
 def open_record(head: Head, parts: Loaded) -> GameRecord:
-    """Throws a ValueError on anything out of form."""
+    """Throws a ValueError on anything out of form, and on a part only a drawing opens."""
     return GameRecord(head, parts)
 
 

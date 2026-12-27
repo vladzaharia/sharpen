@@ -173,9 +173,10 @@ export function iceTimes(
       const snapshot = spSnapshot(core, area, row.week_start);
       return snapshot ? [{ monday: row.week_start, snapshot }] : [];
     });
-  // A calendar can open before Monday's pruning tick. Never join last
-  // week's attendance to the retained public schedule.
-  const active = stored.filter(({ monday }) => monday >= current);
+  // Who went is kept for one week after its own. A calendar can open before
+  // the tick that prunes it: never join anything older.
+  const kept = addDays(current, -7);
+  const active = stored.filter(({ monday }) => monday >= kept);
   const arenas = followedRinks(pack, settings)
     .filter(
       (rink) =>

@@ -631,7 +631,7 @@ export const PLACES: Record<string, Place> = {
     kind: "film",
     gone: "actor",
     inside: "data",
-    plain: "team_id revision updated",
+    plain: "team_id revision",
   },
   hone_scrimmages: {
     kind: "film",
@@ -640,7 +640,7 @@ export const PLACES: Record<string, Place> = {
   },
   hone_path_films: {
     kind: "film",
-    plain: "team_id film job recording parts",
+    plain: "team_id film job recording parts seen",
   },
   hone_paths: {
     kind: "film",
@@ -658,6 +658,14 @@ export const PLACES: Record<string, Place> = {
         "A sweater number; a change to or from one of theirs goes with its path",
     },
     plain: "team_id film path first moment at",
+  },
+  hone_bodies: {
+    kind: "film",
+    plain: "team_id film state tries next_at shut seen stale run",
+  },
+  hone_budget_bodies: {
+    kind: "film",
+    plain: "run team_id month held spent at",
   },
   hone_forgotten: {
     kind: "film",
@@ -704,7 +712,7 @@ export const PLACES: Record<string, Place> = {
     plain:
       "team_id job_id month fixture_id level held created_at metered actual completed settled_at unfinished",
   },
-  hone_budget_months: { kind: "film", plain: "team_id month config" },
+  hone_budget_months: { kind: "film", plain: "team_id month" },
   hone_budget_staging: {
     kind: "film",
     plain: "id team_id month request_id level micros state",

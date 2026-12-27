@@ -253,13 +253,20 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     body: string;
   }[] = [];
   let beforePost: () => unknown;
+  let settle: () => void;
   const host = {
     film,
     weights: undefined as R2Bucket | undefined,
     coordinator: (env as Env).HONE_COORDINATOR,
     responses: new Map<string, () => Response>(),
     checkpoint: undefined as unknown,
-    status: { state: "empty", protocol: 3 } as Record<string, unknown>,
+    status: { state: "empty", protocol: 3, asks: 1 } as Record<string, unknown>,
+    // What the app itself paid for the job's questions, when not what it reports.
+    paid: undefined as number | undefined,
+    // What it holds for a question whose answer never came.
+    held: 0,
+    // What a call for the next question brings, with the signal that ends it.
+    ask: undefined as ((signal: AbortSignal) => Promise<Response>) | undefined,
     loseAck: false,
     // The Workshop takes the call, and its reply never arrives.
     broken: undefined as ((update: Update) => boolean) | undefined,
@@ -289,6 +296,10 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
         const headers = new Headers(init.headers);
         const auth = headers.get("Authorization");
         const object = headers.get("X-Hone-Object");
+        if (path === "/ask")
+          return host.ask && init.signal
+            ? host.ask(init.signal)
+            : new Response(null, { status: 409 });
         traffic.push({
           method,
           path,
@@ -300,7 +311,10 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
         if (path === "/authorize") return new Response(null, { status: 204 });
         const respond = host.responses.get(path);
         if (respond) return respond();
-        if (path === "/status") return Response.json(host.status);
+        if (path === "/status") {
+          settle();
+          return Response.json(host.status);
+        }
         if (method === "PUT") return new Response(null, { status: 204 });
         if (path === "/run") {
           host.checkpoint = beforePost();
@@ -348,7 +362,20 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
   }));
   const step = async () => {
     await runInDurableObject(stub, (instance, state) => {
-      beforePost = () => state.storage.kv.get("run");
+      const { kv } = state.storage;
+      beforePost = () => kv.get("run");
+      settle = () => {
+        const asks = kv.get<object>("asks");
+        const { held } = host;
+        const paid = host.paid ?? host.status.openaiMicros;
+        // Only what the app can have paid itself.
+        if (
+          asks &&
+          Number.isSafeInteger(paid) &&
+          Number(paid) <= quote.openaiMicros
+        )
+          kv.put("asks", { ...asks, paid, held });
+      };
       Object.assign(instance, {
         ctx: {
           storage: state.storage,
@@ -570,7 +597,6 @@ describe("Hone+ runner", () => {
         maxClips: h.quote.clips,
         upgrade: false,
         openaiMicros: h.quote.openaiMicros,
-        openaiKey: runtime.HONE_OPENAI_API_KEY,
       },
     ]);
     const { run } = await h.snapshot();
@@ -678,7 +704,7 @@ function twoAngleReport() {
   return result;
 }
 
-// Before protocol 3, each provider had its own total. The earlier tariff also
+// Before protocol 3, each provider had its own total. Earlier holds also
 // funded a fixed summary and had no screening or conditional cross-checks.
 function legacyReport(count = 1, downloads = 2) {
   const { verificationMicros, ...result } = unscreened(count, downloads);
@@ -700,7 +726,7 @@ function legacyScreening() {
 
 async function legacyReservation(
   req = request(),
-  tariff: "original" | "screened" = "original",
+  shape: "unscreened" | "screened" = "unscreened",
   launched = true,
 ) {
   const h = await setup(req);
@@ -714,15 +740,15 @@ async function legacyReservation(
   const quote: BudgetQuote = { ...h.quote, clips: 2 };
   delete quote.protocol;
   delete quote.profile;
-  const original = tariff === "original";
-  if (original) delete quote.screenWindows;
+  const unscreened = shape === "unscreened";
+  if (unscreened) delete quote.screenWindows;
   const screen = Math.ceil((quote.screenWindows ?? 0) / 4) * 1_500;
-  quote.summary = original && !quote.upgrade;
+  quote.summary = unscreened && !quote.upgrade;
   quote.openaiMicros =
     screen +
     quote.clips * 18_000 +
     (quote.summary ? (quote.level === "own" ? 350_000 : 65_000) : 0);
-  quote.anthropicMicros = screen + quote.clips * (original ? 36_000 : 1_800);
+  quote.anthropicMicros = screen + quote.clips * 1_800;
   quote.totalMicros =
     quote.processingMicros +
     quote.attemptMicros +
@@ -739,7 +765,7 @@ async function legacyReservation(
       .one();
     const legacy = JSON.parse(request) as BudgetRequest;
     delete legacy.profile;
-    if (original) delete legacy.screenWindows;
+    if (unscreened) delete legacy.screenWindows;
     if (!quote.upgrade) legacy.rankedClips = quote.clips;
     sql.exec(
       "UPDATE hone_budget_jobs SET held=?,request=? WHERE team_id=? AND job_id=?",
@@ -808,9 +834,15 @@ async function launch(h: Harness) {
   expect(h.posts()).toHaveLength(1);
 }
 
+// As a job that an older app started, whose questions were not counted here.
+const forgetLedger = (h: Harness) =>
+  runInDurableObject(h.stub, (_, { storage }) => {
+    storage.kv.delete("asks");
+  });
+
 // Gives every live model file as one byte of the stated size.
 function weightStore() {
-  const list = liveWeights();
+  const list = liveWeights("review");
   const get = vi.fn(async (key: string) => ({
     size: list.find((w) => w.sha256 === key)?.bytes,
     body: new Response("x").body,
@@ -907,9 +939,9 @@ async function closed(h: Harness) {
     const run = JSON.parse(body);
     expect(h.quote.protocol).toBe(3);
     expect(run).toMatchObject({
-      openaiKey: runtime.HONE_OPENAI_API_KEY,
       openaiMicros: h.quote.openaiMicros,
     });
+    expect(run).not.toHaveProperty("openaiKey");
     expect(run).not.toHaveProperty("anthropicKey");
     expect(run).not.toHaveProperty("anthropicMicros");
     expect(run).not.toHaveProperty("skills");
@@ -1246,7 +1278,6 @@ describe("Hone+ receipts and private media", () => {
         maxClips: h.quote.clips,
         upgrade: false,
         openaiMicros: h.quote.openaiMicros,
-        openaiKey: runtime.HONE_OPENAI_API_KEY,
         livebarnEmail: runtime.HONE_LIVEBARN_EMAIL,
         livebarnPassword: runtime.HONE_LIVEBARN_PASSWORD,
       },
@@ -1378,7 +1409,6 @@ describe("Hone+ receipts and private media", () => {
         maxClips: deep.quote.clips,
         openaiMicros: deep.quote.openaiMicros,
         upgrade: true,
-        openaiKey: runtime.HONE_OPENAI_API_KEY,
       },
     ]);
     expect(deep.quote).not.toHaveProperty("screenWindows");
@@ -1816,7 +1846,7 @@ describe("Hone+ timeline screening", () => {
       await h.step();
       for (let i = 0; i < staged; i++) await h.step();
       await evictDurableObject(h.stub);
-      h.host.status = { state: "empty", protocol: 2 };
+      h.host.status = { state: "empty", protocol: 2, asks: 1 };
       await h.step();
       expect(h.traffic.map((t) => t.path)).toEqual([
         "/status",
@@ -1848,7 +1878,7 @@ describe("Hone+ timeline screening", () => {
         h.host.status =
           protocol === undefined
             ? { state: "empty" }
-            : { state: "empty", protocol };
+            : { state: "empty", protocol, asks: 1 };
         await h.start();
         await h.step();
         await evictDurableObject(h.stub);
@@ -2062,12 +2092,12 @@ describe("Hone+ timeline screening", () => {
     },
   );
 
-  it.each(["original", "screened"] as const)(
+  it.each(["unscreened", "screened"] as const)(
     "rejects an unlaunched %s hold before starting a container or sending film",
-    async (tariff) => {
+    async (shape) => {
       const req = request();
       const key = await upload(req, "rink");
-      const h = await legacyReservation(req, tariff, false);
+      const h = await legacyReservation(req, shape, false);
       await h.start();
       await restartBeforeDispatch(h);
       await h.step();
@@ -2093,12 +2123,12 @@ describe("Hone+ timeline screening", () => {
   it("honors an already launched legacy reservation without adding screening after eviction", async () => {
     const h = await legacyReservation();
     expect(h.quote).not.toHaveProperty("screenWindows");
-    expect(h.quote.anthropicMicros).toBe(72_000);
+    expect(h.quote.anthropicMicros).toBe(3_600);
     expect((await balance()).heldMicros).toBe(h.quote.totalMicros);
     await h.step();
     expect((await h.snapshot()).run).toMatchObject({ launched: true });
     await evictDurableObject(h.stub);
-    h.host.status = { ...legacyReport(), anthropicMicros: 36_000 };
+    h.host.status = { ...legacyReport(), anthropicMicros: 3_600 };
     await h.step();
     expect(h.updates.at(-1)).not.toHaveProperty("result.screening");
     const job = await h.job();
@@ -2106,7 +2136,7 @@ describe("Hone+ timeline screening", () => {
     expect(job?.coverage).not.toHaveProperty("screening");
     expect((await balance()).spent).toMatchObject({
       openaiMicros: 1200,
-      anthropicMicros: 36_000,
+      anthropicMicros: 3_600,
     });
     expect(h.traffic.map((r) => r.path)).toEqual([
       "/status",
@@ -2116,49 +2146,45 @@ describe("Hone+ timeline screening", () => {
     await closed(h);
   });
 
-  it.each(["original", "screened"] as const)(
-    "settles an already launched %s Deep upgrade at its original rate after eviction",
-    async (tariff) => {
-      const medium = await legacyReservation(request("medium"), tariff);
-      medium.host.status = {
-        ...legacyReport(),
-        cachedClips: 2,
-        ...(tariff === "screened" && { screening: legacyScreening() }),
-      };
-      await medium.step();
-      await closed(medium);
-      expect(await storedExtras(medium)).toBe(2);
-      const packet = cachePath(guildId, teamId, medium.ticket.id);
-      expect(await film.head(packet)).not.toBeNull();
-      const deep = await legacyReservation(request("deep"), tariff);
-      const check = tariff === "screened" ? 1_800 : 36_000;
-      expect(deep.quote).toMatchObject({
-        upgrade: true,
-        clips: 2,
-        openaiMicros: 36_000,
-        anthropicMicros: 2 * check,
-      });
-      deep.host.status = {
-        ...legacyReport(1, 0),
-        openaiMicros: 18_000,
-        anthropicMicros: check,
-      };
-      await deep.step();
-      expect(await deep.job()).toMatchObject({
-        state: "complete",
-        clips: 1,
-        heldMicros: 0,
-        paidMicros: deep.quote.attemptMicros + 18_000 + check,
-      });
-      expect(deep.traffic.map((r) => r.path)).toEqual([
-        "/status",
-        "/clip/play-0",
-      ]);
-      expect(await storedExtras(medium)).toBe(0);
-      expect(await film.head(packet)).toBeNull();
-      await closed(deep);
-    },
-  );
+  it("settles an already launched screened Deep upgrade at its original rate after eviction", async () => {
+    const medium = await legacyReservation(request("medium"), "screened");
+    medium.host.status = {
+      ...legacyReport(),
+      cachedClips: 2,
+      screening: legacyScreening(),
+    };
+    await medium.step();
+    await closed(medium);
+    expect(await storedExtras(medium)).toBe(2);
+    const packet = cachePath(guildId, teamId, medium.ticket.id);
+    expect(await film.head(packet)).not.toBeNull();
+    const deep = await legacyReservation(request("deep"), "screened");
+    expect(deep.quote).toMatchObject({
+      upgrade: true,
+      clips: 2,
+      openaiMicros: 36_000,
+      anthropicMicros: 3_600,
+    });
+    deep.host.status = {
+      ...legacyReport(1, 0),
+      openaiMicros: 18_000,
+      anthropicMicros: 1_800,
+    };
+    await deep.step();
+    expect(await deep.job()).toMatchObject({
+      state: "complete",
+      clips: 1,
+      heldMicros: 0,
+      paidMicros: deep.quote.attemptMicros + 18_000 + 1_800,
+    });
+    expect(deep.traffic.map((r) => r.path)).toEqual([
+      "/status",
+      "/clip/play-0",
+    ]);
+    expect(await storedExtras(medium)).toBe(0);
+    expect(await film.head(packet)).toBeNull();
+    await closed(deep);
+  });
 
   it.each([
     ["both original limits", 18_100, 1_900, "complete"],
@@ -2552,6 +2578,84 @@ describe("Hone+ timeline screening", () => {
       await rejected(h, report);
     },
   );
+
+  it.each([
+    ["an image that asks OpenAI itself", "incompatible"],
+    ["an image that asks in another way", "incompatible"],
+    ["no key", "missing_key"],
+  ])("stages nothing with %s", async (reason, error) => {
+    const h = await setup();
+    if (reason === "no key") h.host.runtime.HONE_OPENAI_API_KEY = "";
+    else
+      h.host.status = {
+        state: "empty",
+        protocol: 3,
+        ...(reason.includes("another") && { asks: 2 }),
+      };
+    await h.start();
+    await h.step();
+    await h.step();
+    expect(h.traffic.map((t) => t.path)).toEqual(["/status"]);
+    expect(h.updates.at(-1)).toMatchObject({
+      action: "failed",
+      uncertain: false,
+      error,
+      usage: { openaiMicros: 0 },
+    });
+    expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    await closed(h);
+  });
+
+  it.each([-1, 1])(
+    "ends a job with what was paid here when the film program's bill is off by %i",
+    async (off) => {
+      const h = await setup();
+      await launch(h);
+      const result = complete();
+      h.host.status = result;
+      h.host.paid = result.openaiMicros + off;
+      await h.step();
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        uncertain: false,
+        error: "delivery",
+        usage: { openaiMicros: h.host.paid },
+      });
+      expect(h.traffic.some((t) => t.path.startsWith("/clip/"))).toBe(false);
+    },
+  );
+
+  it("lets no question leave once the job ends", async () => {
+    const h = await setup();
+    let ended: AbortSignal | undefined;
+    h.host.ask = (signal) => {
+      ended = signal;
+      return new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+    };
+    await launch(h);
+    expect(ended?.aborted).toBe(false);
+    const atReceipt: unknown[] = [];
+    h.host.broken = ({ action }) => {
+      if (action === "failed") atReceipt.push(ended?.aborted);
+      return false;
+    };
+    h.container.running = false;
+    await h.step();
+    expect(new Set(atReceipt)).toEqual(new Set([true]));
+    await closed(h);
+  });
+
+  it("ends a job that an older app started, with the bill of its own container", async () => {
+    const h = await setup();
+    await launch(h);
+    await forgetLedger(h);
+    h.host.status = complete();
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
 
   it("accepts both detailed review limits on top of the actual screening charges", async () => {
     const h = await setup();
@@ -3057,7 +3161,7 @@ describe("One failed call to the Workshop", () => {
     await waits(h);
     await h.step();
     expect(await h.job()).toMatchObject({
-      state: "uncertain",
+      state: "failed",
       replayOnly: true,
     });
     await closed(h);
@@ -3120,9 +3224,10 @@ describe("One failed call to the Workshop", () => {
     },
   );
 
-  it("holds the money once the time to hand a review in is over", async () => {
+  it("settles what was paid here once the time to hand a review in is over", async () => {
     const { h } = await launchedUpload(request("medium"));
-    h.host.status = complete();
+    const result = complete();
+    h.host.status = result;
     const metered = breakCalls(h, "meter", Number.POSITIVE_INFINITY);
     for (const ms of [5000, 10000, 20000]) {
       await h.step();
@@ -3134,9 +3239,9 @@ describe("One failed call to the Workshop", () => {
     vi.setSystemTime((run as { deadline: number }).deadline);
     await h.step();
     expect(metered()).toHaveLength(3);
-    expect(await h.job()).toMatchObject({
-      state: "uncertain",
-      heldMicros: h.quote.totalMicros,
+    expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    expect((await balance()).spent).toMatchObject({
+      openaiMicros: result.openaiMicros,
     });
     await closed(h);
   });
@@ -3625,6 +3730,7 @@ describe("Early team recording", () => {
   it("does not restore a withdrawn mapped replay when the uncertain receipt returns after eviction", async () => {
     const h = await setup();
     await launch(h);
+    await forgetLedger(h);
     await stageMaster(h, manifest(false, 2));
     offerReplay(h, manifest(true, 2), failedReview(true));
     h.host.loseAck = true;
@@ -3880,10 +3986,12 @@ describe("Early team recording", () => {
   );
 
   it.each(["shutdown", "expired", "revoked"])(
-    "deletes a partial master on %s without publishing it or releasing unconfirmed spend",
+    "deletes a partial master on %s without publishing it, and settles what its questions can have cost",
     async (reason) => {
       const { h, source } = await launchedUpload(request());
       const prefix = ownPrefix(h);
+      h.host.paid = 700;
+      h.host.held = 300;
       h.host.status = {
         state: "running",
         downloads: 2,
@@ -3901,10 +4009,14 @@ describe("Early team recording", () => {
       expect(await replayKeys(prefix)).toEqual([]);
       expect(await film.head(source)).toBeNull();
       expect(await locateGame(h)).toBeUndefined();
-      expect(h.updates.at(-1)).toEqual({ action: "failed", uncertain: true });
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        uncertain: false,
+        usage: { openaiMicros: 1000, downloads: h.quote.downloads },
+      });
       expect(await h.job()).toMatchObject({
-        state: "uncertain",
-        heldMicros: h.quote.totalMicros,
+        state: "failed",
+        heldMicros: 0,
         coverage: null,
       });
       await closed(h);
@@ -4012,16 +4124,18 @@ describe("Early team recording", () => {
       await launch(h);
       const master = await stageMaster(h);
       const prefix = ownPrefix(h);
-      const uncertain = reason !== "model failure";
+      const lost = reason !== "model failure";
+      h.host.paid = 1200;
       await evictDurableObject(h.stub);
       if (reason === "deadline")
         vi.setSystemTime(now * 1000 + processingWindow(h.quote));
-      else h.host.status = failedReview(uncertain);
+      else h.host.status = failedReview(lost);
       h.host.loseAck = true;
       await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
       const receipt = {
         action: "failed",
-        uncertain,
+        uncertain: false,
+        error: lost ? "delivery" : "processing_failed",
         archive: { parts: 9, mapped: false, master: true },
       };
       expect((await h.snapshot()).run).toMatchObject({ receipt });
@@ -4032,19 +4146,19 @@ describe("Early team recording", () => {
       expect(h.updates.at(-1)).toMatchObject(receipt);
       expect(h.posts()).toHaveLength(1);
       expect(await balance()).toEqual(billed);
-      const state = uncertain ? "uncertain" : "failed";
-      const heldMicros = uncertain ? h.quote.totalMicros : 0;
-      const spentMicros = uncertain
-        ? 0
-        : h.quote.processingMicros +
-          h.quote.attemptMicros +
-          h.quote.recordingMicros +
-          1200;
+      const state = "failed";
+      const heldMicros = 0;
+      const spentMicros =
+        h.quote.processingMicros +
+        h.quote.attemptMicros +
+        h.quote.recordingMicros +
+        // The deadline passed before the job said or asked anything.
+        (reason === "deadline" ? 0 : 1200);
       expect(billed).toMatchObject({ heldMicros, spentMicros });
       expect(await h.job()).toMatchObject({
         state,
         heldMicros,
-        paidMicros: uncertain ? null : spentMicros,
+        paidMicros: spentMicros,
         replayOnly: true,
         clips: 0,
         seen: 0,
@@ -6362,15 +6476,17 @@ describe("Hone+ processing costs", () => {
 describe("Hone+ interrupted submissions", () => {
   for (const withReplay of [false, true]) {
     it.each([undefined, null, 0, "", "false", true, false])(
-      `settles a terminal failure only for explicit false ${withReplay ? "with" : "without"} replay (uncertain=%j)`,
+      `takes the bill of a terminal failure only for explicit false ${withReplay ? "with" : "without"} replay (uncertain=%j)`,
       async (value) => {
         const h = await setup();
         await launch(h);
         const failure = failedReview();
+        const confirmed = value === false;
+        h.host.held = confirmed ? 0 : 300;
         h.host.status = { ...failure, uncertain: value };
         if (withReplay) {
           // A replay spans two alarms. Restoring its transfer must not turn
-          // an unconfirmed debit into a known one.
+          // an unconfirmed bill into a known one.
           h.host.status.replay = manifest(false, 5);
           await h.step();
           expect((await h.snapshot()).run).toMatchObject({
@@ -6379,25 +6495,24 @@ describe("Hone+ interrupted submissions", () => {
           await evictDurableObject(h.stub);
         }
         await h.step();
-        const confirmed = value === false;
-        const heldMicros = confirmed ? 0 : h.quote.totalMicros;
-        const spentMicros = confirmed
-          ? h.quote.processingMicros +
-            h.quote.attemptMicros +
-            h.quote.recordingMicros +
-            failure.openaiMicros
-          : 0;
-        expect(await balance()).toMatchObject({ heldMicros, spentMicros });
+        const spentMicros =
+          h.quote.processingMicros +
+          h.quote.attemptMicros +
+          h.quote.recordingMicros +
+          failure.openaiMicros +
+          h.host.held;
+        expect(await balance()).toMatchObject({ heldMicros: 0, spentMicros });
         expect(await h.job()).toMatchObject({
-          state: confirmed ? "failed" : "uncertain",
-          heldMicros,
-          paidMicros: confirmed ? spentMicros : null,
+          state: "failed",
+          heldMicros: 0,
+          paidMicros: spentMicros,
           clips: 0,
           seen: 0,
         });
         expect(h.updates.at(-1)).toMatchObject({
           action: "failed",
-          uncertain: !confirmed,
+          uncertain: false,
+          error: confirmed ? failure.error : "delivery",
         });
         expect(!!(await film.head(`${ownPrefix(h)}index.json`))).toBe(
           withReplay,
@@ -6445,16 +6560,20 @@ describe("Hone+ interrupted submissions", () => {
     "missing combined debit",
     "fractional debit",
   ])(
-    "keeps the full hold and never repeats POST /run after %s",
+    "settles what its questions can have cost and never repeats POST /run after %s",
     async (reason) => {
       const h = await setup();
       if (reason === "lost response") h.host.postStatus = 0;
       if (reason === "rejected") h.host.postStatus = 503;
+      // Neither asked anything yet.
+      const early = reason === "lost response" || reason === "rejected";
+      h.host.paid = 700;
+      h.host.held = 300;
       await launch(h);
       expect(h.host.checkpoint).toMatchObject({ launched: true });
       await evictDurableObject(h.stub);
       await h.start();
-      if (reason !== "lost response" && reason !== "rejected") {
+      if (!early) {
         await h.step();
         expect((await h.snapshot()).run).toMatchObject({ launched: true });
         if (reason === "stopped") h.container.running = false;
@@ -6486,15 +6605,17 @@ describe("Hone+ interrupted submissions", () => {
       }
       expect(h.container.start).toHaveBeenCalledTimes(1);
       expect(h.posts()).toHaveLength(1);
-      expect(h.updates.at(-1)).toEqual({ action: "failed", uncertain: true });
-      expect(await h.job()).toMatchObject({
-        state: "uncertain",
-        paidMicros: null,
-        heldMicros: h.quote.totalMicros,
+      const openaiMicros = early ? 0 : 1000;
+      const { downloads } = h.quote;
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        uncertain: false,
+        usage: { openaiMicros, anthropicMicros: 0, downloads },
       });
+      expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
       expect(await balance()).toMatchObject({
-        spentMicros: 0,
-        heldMicros: h.quote.totalMicros,
+        heldMicros: 0,
+        spent: { openaiMicros, downloads },
       });
       await closed(h);
     },
@@ -6629,7 +6750,7 @@ describe("Recording balance and media delivery", () => {
       const blocker = crypto.randomUUID();
       const origin = Date.now();
       const window = processingWindow(quote);
-      expect(window).toBe(1_889_000);
+      expect(window).toBe(914_000);
       expect(await gate().enter(blocker, true, origin + 6 * 3600000)).toBe(
         true,
       );
@@ -6945,7 +7066,7 @@ describe("Recording balance and media delivery", () => {
     ["before the last deploy", undefined, "complete"],
     ["of the form before", filmProtocol - 1, "complete"],
     ["of this form", filmProtocol, "complete"],
-    ["of an unknown form", filmProtocol + 1, "uncertain"],
+    ["of an unknown form", filmProtocol + 1, "failed"],
   ])("collects a finished answer %s", async (_, protocol, state) => {
     const h = await setup();
     await launch(h);
@@ -7899,7 +8020,6 @@ describe("Open ice runner", () => {
           downloads,
           footageMinutes: seconds / 60,
           upgrade: false,
-          openaiKey: policy.HONE_OPENAI_API_KEY,
           livebarnEmail: policy.HONE_LIVEBARN_EMAIL,
           livebarnPassword: policy.HONE_LIVEBARN_PASSWORD,
         },

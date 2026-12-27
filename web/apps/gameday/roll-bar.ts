@@ -1,3 +1,15 @@
+/** Who is here, everywhere the same: who came late is said beside it, not in it. */
+export const rollCount = (marks: readonly (string | null | undefined)[]) => ({
+  here: marks.filter((mark) => mark === "here").length,
+  late: marks.filter((mark) => mark === "late").length,
+});
+
+/** "13 here, 2 late". */
+export const rollWords = (
+  { here, late }: { here: number; late?: number },
+  word = "here",
+) => `${here} ${word}${late ? `, ${late} late` : ""}`;
+
 type Issued = {
   id: string;
   issues: { kind: string; hard: boolean }[];
@@ -32,7 +44,9 @@ export const shortBy = (
 ) => (minimum && inWindow && here < minimum ? minimum - here : 0);
 
 /** A press this soon after somebody else's change was aimed at what stood before it. */
-export const MOMENT_MS = 1200;
+export const MOMENT_MS = 4000;
+/** Told of it, he may mean the next press: only a double tap is still the same one. */
+export const TOLD_MS = 800;
 
 export type Changes = Map<string, { version: number; at: number }>;
 
@@ -59,3 +73,14 @@ export function changesSeen(
 
 export const justChanged = (changes: Changes | null, id: string, now: number) =>
   now - (changes?.get(id)?.at ?? 0) < MOMENT_MS;
+
+/** The press that met somebody else's change let it stand and said so. */
+export function toldOf(changes: Changes, id: string, now: number): Changes {
+  const known = changes.get(id);
+  return known
+    ? new Map(changes).set(id, {
+        ...known,
+        at: Math.min(known.at, now - MOMENT_MS + TOLD_MS),
+      })
+    : changes;
+}

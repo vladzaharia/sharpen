@@ -427,6 +427,17 @@
     gap: 2px;
     margin-inline: -8px;
   }
+  /* The slanted title under the ways rises toward them: it keeps its distance
+     and never takes their presses. */
+  @media (max-width: 68.74em) {
+    .hone-room__modes {
+      position: relative;
+      z-index: 1;
+    }
+    .hone-room__panel--live:is(.hone-room__modes ~ *) {
+      margin-top: 14px;
+    }
+  }
   .hone-room__modes button {
     position: relative;
     isolation: isolate;
@@ -576,12 +587,27 @@
       --pad: 28px;
     }
   }
-  @media (max-width: 47.99em) {
-    .hone-room__view:is(.hone-room[data-view="heat"]:not([data-full]) *) {
-      display: none;
+  /* One height of film, so the ways to watch under it never move. */
+  @media (max-width: 68.74em) {
+    .hone-room:not([data-clip], [data-full], [data-set], [data-view="empty"]) {
+      --pic: clamp(200px, 100dvh - 568px, 420px);
     }
+  }
+  @media (min-width: 48em) and (max-width: 68.74em) {
+    .hone-room:not([data-clip], [data-full], [data-set], [data-view="empty"]) {
+      --pic: clamp(380px, 100dvh - 760px, 600px);
+    }
+  }
+  /* The rink's middle third is low: the times fit between its blue lines. */
+  @media (max-width: 68.74em) {
+    .hone-room[data-view="heat"] .hone-rink__zones b {
+      font-size: min(3.5rem, 16.5vw);
+    }
+  }
+  @media (max-width: 47.99em) {
+    /* The film stands above the map: the rink is as low as it may be. */
     .hone-room[data-view="heat"] {
-      --ice: clamp(248px, 100dvh - 506px, 560px);
+      --ice: 248px;
     }
     .hone-room[data-set] {
       --pic: clamp(180px, 100dvh - 600px, 300px);

@@ -20,6 +20,7 @@ import {
   type Update,
 } from "../src/team/coaching/jobs";
 import { practiceState } from "../src/team/coaching/practice";
+import { readChanged } from "../src/team/coaching/record/numbers";
 import { gameReplays } from "../src/team/coaching/replays";
 import { challenge, coachingPanel } from "../src/team/coaching/service";
 import { stillAsks } from "../src/team/coaching/stills";
@@ -1311,22 +1312,32 @@ it.each([
   inside(({ begin, finish, sql, change, link }) => {
     finish(begin());
     sql.exec(
-      "INSERT INTO hone_path_films(team_id,film,job,parts) VALUES('t','game-x',?,'[]')",
+      "INSERT INTO hone_path_films(team_id,film,job,parts) VALUES('t','game-'||?1,?1,'[]')",
       id,
     );
     sql.exec(
-      "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES('t','game-x',1,0,0,22,'x',0)",
+      "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES('t','game-'||?,1,0,0,22,'x',0)",
+      id,
     );
     sql.exec(
-      "INSERT OR REPLACE INTO hone_studies(team_id,source,status) VALUES('t','game-x','ready')",
+      "INSERT OR REPLACE INTO hone_studies(team_id,source,status) VALUES('t','game-'||?,'ready')",
+      id,
     );
     if (out)
       sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-b',1)");
+    const studied = () =>
+      sql
+        .exec("SELECT status FROM hone_studies WHERE source='game-'||?", id)
+        .one().status;
+    // Read once at the revision it has, as when the change was made.
+    readChanged(sql, iceNow);
+    sql.exec(
+      "UPDATE hone_studies SET status='ready' WHERE source='game-'||?",
+      id,
+    );
     change(guest, link(guest));
-    expect(
-      sql.exec("SELECT status FROM hone_studies WHERE source='game-x'").one()
-        .status,
-    ).toBe(status);
+    readChanged(sql, iceNow);
+    expect(studied()).toBe(status);
   }),
 );
 

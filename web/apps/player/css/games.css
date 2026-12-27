@@ -84,13 +84,13 @@
     font-stretch: 84%;
   }
 
-  /* A game to come, as the calendar writes one: the day, the crest on its color, who, when. */
+  /* A game to come, as the calendar writes one: the day, the crest, who, when. */
   .player-game {
     /* As wide as the name of its day, however large the text is. */
     --day: max(46px, 2rem);
     position: relative;
     display: grid;
-    grid-template-columns: var(--day) 66px minmax(0, 1fr) auto;
+    grid-template-columns: var(--day) 48px minmax(0, 1fr) auto;
     align-items: center;
     gap: 10px 12px;
     padding-block: 12px;
@@ -114,18 +114,9 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
-  .player-game__tile {
+  .player-game__sign {
     display: grid;
     place-items: center;
-    aspect-ratio: 1.15;
-    background: var(--block);
-    color: var(--ink);
-    clip-path: polygon(
-      0 calc(115% * var(--tan)),
-      100% 0,
-      100% calc(100% - 115% * var(--tan)),
-      0 100%
-    );
   }
   .player-game__says {
     display: grid;
@@ -210,7 +201,7 @@
     .player-game {
       grid-template-columns: var(--day) minmax(0, 1fr) auto;
     }
-    .player-game__tile {
+    .player-game__sign {
       display: none;
     }
   }
@@ -228,20 +219,13 @@
     .player-game {
       --day: max(56px, 2rem);
       grid-template-columns:
-        var(--day) 104px minmax(0, 1fr) auto
+        var(--day) 60px minmax(0, 1fr) auto
         clamp(17rem, 30%, 22rem);
       column-gap: 20px;
       min-block-size: 92px;
     }
     .player-game__day b {
       font-size: min(3.25rem, var(--day) / 1.04);
-    }
-    .player-game__tile {
-      aspect-ratio: 1.3;
-    }
-    .player-game__tile > .crest {
-      inline-size: 50px;
-      block-size: 50px;
     }
     .player-game__open {
       font-size: 1.75rem;
@@ -308,5 +292,10 @@
     .player-game[data-bar]::before {
       background: Highlight;
     }
+  }
+  /* A question lands above the answer it asks about. */
+  body:has(.stride-next__answer, .stride-game-before__foot) .modal--confirm {
+    align-self: start;
+    margin-block-start: 17dvh;
   }
 }

@@ -23,7 +23,12 @@ export type HeldDuty = {
   /** Nobody needs to have it for this game. */
   skipped: boolean;
 };
-export type Roll = { here: number; total: number; missing: number };
+export type Roll = {
+  here: number;
+  late?: number;
+  total: number;
+  missing: number;
+};
 /** Skaters who are in, against how many the game needs to start. */
 export type Short = { count: number; minimum: number };
 /** What the lineup has lost since it stood. */

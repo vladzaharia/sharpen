@@ -218,6 +218,20 @@ it("goes on after a restart at each outside step, twice each", async () => {
   expect(await said()).toMatchObject({ left: 1, kinds: ["sharpening"] });
   await inside(id, ({ sql }) => sql.exec("DROP TRIGGER stays"));
   await ripe(id);
+  // So do files that somebody may still be in.
+  await inside(id, ({ sql }) => {
+    sql.exec(
+      "INSERT INTO hone_path_films(team_id,film,recording,parts) VALUES('blue','game-x','{}','[]')",
+    );
+    sql.exec(
+      "INSERT INTO hone_bodies(team_id,film,state,next_at,stale) VALUES('blue','game-x','waiting',9999999999,1)",
+    );
+  });
+  await run(id);
+  expect((await removals(id))[0]).toMatchObject({ step: "proof", ids });
+  expect(await said()).toMatchObject({ left: 1, kinds: ["film"] });
+  await inside(id, ({ sql }) => sql.exec("UPDATE hone_bodies SET stale=0"));
+  await ripe(id);
   await run(id);
   expect(await said()).toMatchObject({ left: 0, kinds: [], step: "done" });
   expect((await removals(id))[0]).toMatchObject({ step: "done", ids: null });

@@ -120,6 +120,44 @@
 
     display: block;
   }
+  /* Each app's bar holds its own places from the first frame. */
+  [data-app="player"] .first-frame [data-for]:not([data-for~="player"]),
+  [data-app="gameday"] .first-frame [data-for]:not([data-for~="gameday"]),
+  [data-app="sharpening"] .first-frame [data-for]:not([data-for~="sharpening"]),
+  [data-app="dashboard"] .first-frame [data-for]:not([data-for~="dashboard"]) {
+    display: none !important;
+  }
+  :is([data-app="sharpening"], [data-app="dashboard"]) .first-frame {
+    --of: 3;
+  }
+  /* Front Office waits with its name where the page's head has it: after the room
+     of the place's sign, and from a tablet up on the header's own line. */
+  [data-app="dashboard"]
+    :is(.first-frame, .shell-shell__main)
+    .pending--page
+    .pending__slab {
+    padding-inline-start: calc(var(--pad, 16px) + 34px);
+  }
+  [data-app="dashboard"]
+    :is(.first-frame, .shell-shell__main)
+    .pending--page
+    .pending__name {
+    line-height: 1;
+  }
+  @media (min-width: 48em) {
+    [data-app="dashboard"]
+      :is(.first-frame, .shell-shell__main)
+      .pending--page {
+      inset-block-start: 0;
+    }
+    [data-app="dashboard"]
+      :is(.first-frame, .shell-shell__main)
+      .pending--page
+      .pending__slab {
+      padding-block-start: calc(var(--safe-top) + 17px);
+      padding-inline-start: 62px;
+    }
+  }
   /* Nothing takes the frame down without scripting, and it would cover the way to reload. */
   @media (scripting: none) {
     [data-app] .first-frame {

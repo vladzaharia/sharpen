@@ -1,10 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { motion, type Pair, variants } from "../../../../src/training/motion";
-import { ratingFor } from "../../../../src/training/practice";
 import { resources } from "../../../../src/training/resources";
 import { at, layout, type Route, trace, validScene } from "./geometry";
-import { DrillStats, Lesson, References, VideoShortcut } from "./index";
+import { References, VideoShortcut } from "./index";
 import { phaseAt } from "./playback";
 
 // Vitest replaces CSS with an empty module. Supply the stylesheet URL
@@ -137,41 +136,9 @@ describe("teaching rink", () => {
     }
   });
 
-  it("uses a controlled counterexample and no media or executable markup", () => {
-    const pair = example("scout0");
-    const avoid = { ...pair.avoid, title: "<script>bad()</script>" };
-    const html = renderToStaticMarkup(
-      <Lesson
-        pair={{ ...pair, avoid }}
-        labels={["Counter", "Avoid"]}
-        remember={1}
-      />,
-    );
-    expect(html).toContain(">Counter</button>");
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Avoid<\/button>/);
-    expect(renderToStaticMarkup(<Lesson pair={pair} />)).toContain(
-      ">Counter</button>",
-    );
-    expect(renderToStaticMarkup(<Lesson pair={example("d0")} />)).toContain(
-      ">Repeat</button>",
-    );
-    expect(html).toContain("&lt;script&gt;bad()&lt;/script&gt;");
-    expect(html).toContain('aria-label="Rink replay"');
-    expect(html).toContain('aria-label="Half speed · 1× to 0.5×"');
-    expect(html).not.toMatch(/<script|<video|<iframe|<image/);
-    const invalid = {
-      ...pair.show,
-      tracks: { [pair.show.focus]: [[0, NaN, 0]] },
-    } satisfies Pair["show"];
-    expect(
-      renderToStaticMarkup(<Lesson pair={{ ...pair, show: invalid }} />),
-    ).not.toContain("<svg");
-  });
-
-  it("matches both video links and the ratings to the chosen setup", () => {
+  it("matches both video links to the chosen setup", () => {
     for (const idKey of ["d6", "s6", "g6"]) {
       const x = { idKey };
-      const { intensity, difficulty } = ratingFor(x);
       const video = resources(6, idKey)[0].url.replaceAll("&", "&amp;");
       for (const link of [
         <References key="all" i={6} x={x} />,
@@ -182,10 +149,6 @@ describe("teaching rink", () => {
         expect(html).toContain('rel="noopener noreferrer"');
         expect(html).not.toMatch(/<iframe|<video|<img/);
       }
-      const stats = renderToStaticMarkup(<DrillStats i={6} x={x} detail />);
-      expect(
-        Array.from(stats.matchAll(/data-rank="(\d)"/g), (m) => Number(m[1])),
-      ).toEqual([intensity, difficulty]);
     }
     expect(renderToStaticMarkup(<References i={-1} />)).toBe("");
     expect(

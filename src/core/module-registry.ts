@@ -301,6 +301,10 @@ const INTERACTIONS: Record<string, Owner> = {
     "sp:dropin-day",
     "sp:dropin-pick",
     "sp:dropin-goalie",
+    "sp:going-went",
+    "sp:dropin-past",
+    "sp:dropin-went",
+    "sp:dropin-wentgoal",
   ]),
   ...owned("team", [
     "/team",
@@ -581,6 +585,7 @@ const CALLS: Record<string, Owner> = {
     "honePanel",
     "honeMedia",
     "honeRecord",
+    "honeRecordAnswer",
     "honeFigures",
     "honeSeasonFigures",
     "honeNumber",
@@ -588,6 +593,7 @@ const CALLS: Record<string, Owner> = {
     "honeIce",
     "honePrivacy",
     "honeLifecycle",
+    "honeBodies",
     "dismissAnnouncement",
     "peopleBlocks",
     "joinView",
@@ -830,8 +836,6 @@ export const ONBOARDING: readonly OnboardingStep[] = [
 /** The step that switches the modules; it saves a choice for each, not field values. */
 export const switchesModules = (entry: OnboardingStep) =>
   entry.module === "core" && entry.id === "modules";
-export const stepsOf = (module: OnboardingStep["module"]) =>
-  ONBOARDING.filter((entry) => entry.module === module);
 export const stepOf = (module: unknown, id: unknown) =>
   ONBOARDING.find((entry) => entry.module === module && entry.id === id);
 

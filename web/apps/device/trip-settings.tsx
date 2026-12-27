@@ -294,6 +294,7 @@ export function TripSettings({
           now={now}
           at={now}
           look={() => open()}
+          list={() => open()}
           phone={phone}
           agenda={agenda}
           snapshot={snapshot}

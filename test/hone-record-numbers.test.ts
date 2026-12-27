@@ -1,5 +1,13 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
@@ -33,8 +41,10 @@ import {
   initNumberFixes,
   numbersForMaking,
   numbersOf,
+  readChanged,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
+import { Busy } from "../src/team/coaching/record/places";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import { historyPrefix, replayLocation } from "../src/team/coaching/replays";
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
@@ -1956,7 +1966,7 @@ describe("a wrong number, put right by hand", () => {
     });
   });
 
-  it("empties the study when a join leaves somebody out, and again when they are back", async () => {
+  it("leaves a study alone when a join leaves out somebody who wore nothing on film", async () => {
     await filmed();
     await change(to(19));
     await db((sql) => {
@@ -1973,11 +1983,13 @@ describe("a wrong number, put right by hand", () => {
       );
       sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('out',1)");
       studied(sql, "skipped");
+      const before = study(sql);
       linkAccount(sql, account, "new", DEFAULT_CHOICES, "test", now);
-      expect(study(sql)).toEqual(emptied);
-      studied(sql);
+      readChanged(sql, now);
+      expect(study(sql)).toEqual(before);
       unlinkAccount(sql, account, "test", now + 1);
-      expect(study(sql)).toEqual(emptied);
+      readChanged(sql, now + 1);
+      expect(study(sql)).toEqual(before);
     });
   });
 
@@ -1999,11 +2011,83 @@ describe("a wrong number, put right by hand", () => {
       studied(sql);
       const before = study(sql);
       linkAccount(sql, account, "kept", DEFAULT_CHOICES, "test", now);
+      readChanged(sql, now);
       expect(study(sql)).toEqual(before);
       unlinkAccount(sql, account, "test", now + 1);
+      readChanged(sql, now + 1);
       expect(study(sql)).toEqual(before);
     });
   });
+
+  // A sweater that becomes theirs later: a day's recording joins it to this film, or a link or a sheet names them.
+  const becomes = ["day's recording", "later link", "later sheet"].flatMap(
+    (way) => [true, false].map((out) => ({ way, out })),
+  );
+  it.each(becomes)(
+    "reads again after a $way only for somebody left out ($out)",
+    async ({ way, out }) => {
+      await filmed("scrimmage");
+      const recorded = (sql: SqlStorage) => {
+        const { video, ...report } = scrimmageFixture("2030-01-13");
+        sql.exec(
+          "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES ('t','2030-01-13',?)",
+          JSON.stringify({
+            ...report,
+            ...{ startsAt: start, endsAt: start + 3600 },
+            video: { ...video, follow: { id: "later01", start: 12 } },
+          }),
+        );
+      };
+      const sheet = (sql: SqlStorage) =>
+        sql.exec(
+          `INSERT INTO hone_scrimmage_roster(team_id,local_date,number,slot)
+            VALUES ('t','2030-01-13',9,json_array('p','l','s','mine','ref-new'))`,
+        );
+      const link = (sql: SqlStorage) =>
+        sql.exec(
+          `INSERT INTO player_league_links(person_id,provider,league_ref,player_ref,confirmed_by,confirmed_at)
+            VALUES ('new','p','l','ref-new','test',1)`,
+        );
+      await db((sql) => {
+        sql.exec("INSERT INTO people(id,name,number) VALUES ('new','New','7')");
+        if (out)
+          sql.exec(
+            "INSERT INTO lineup_excluded(person_id,at) VALUES ('new',1)",
+          );
+        if (way === "day's recording") {
+          game(sql, "second", "scrimmage");
+          job(sql, "second", "second", { kind: "scrimmage" });
+          sql.exec(
+            "INSERT INTO hone_numbers(job,number,person_id,goalie,color) VALUES ('second',9,'new',0,1)",
+          );
+        } else {
+          recorded(sql);
+          (way === "later link" ? sheet : link)(sql);
+        }
+      });
+      expect(await change(to(22))).toEqual({ ok: true });
+      const scheduled = () =>
+        runInDurableObject(workshop(), async (instance, ctx) => {
+          await (
+            instance as unknown as { schedule(): Promise<void> }
+          ).schedule();
+          await ctx.storage.deleteAlarm();
+          return study(ctx.storage.sql);
+        });
+      await db((sql) => studied(sql));
+      const before = await db(study);
+      // The change has been read: nothing moves until the sweater does.
+      expect(await scheduled()).toEqual(before);
+      await db((sql) => {
+        if (way === "day's recording") recorded(sql);
+        else (way === "later link" ? link : sheet)(sql);
+      });
+      expect(await scheduled()).toEqual(out ? emptied : before);
+      // Once, not at every wake after.
+      await db((sql) => studied(sql));
+      expect(await scheduled()).toEqual(before);
+    },
+  );
 
   it("forgets and reads where the table of changes was never made", async () => {
     await filmed();
@@ -2014,6 +2098,38 @@ describe("a wrong number, put right by hand", () => {
       forgetFilm(sql, "t-a", now);
       expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
     });
+  });
+
+  it("saves nothing once the answer was given up", async () => {
+    await filmed();
+    await expect(
+      runInDurableObject(workshop(), (_, ctx) =>
+        changeNumber(
+          ctx.storage,
+          film(),
+          captain,
+          "game-first",
+          to(19),
+          () => true,
+        ),
+      ),
+    ).rejects.toBeInstanceOf(Busy);
+    await db((sql) => expect(fixed(sql)).toBe(0));
+  });
+
+  it("goes on scheduling when a film cannot be read again", async () => {
+    await filmed();
+    await change(to(19));
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await runInDurableObject(workshop(), async (instance, ctx) => {
+      ctx.storage.sql.exec(
+        "UPDATE hone_path_films SET seen=NULL,parts='broken'",
+      );
+      await (instance as unknown as { schedule(): Promise<void> }).schedule();
+      await ctx.storage.deleteAlarm();
+    });
+    expect(said).toHaveBeenCalledWith("hone-film-reread-failed");
+    said.mockRestore();
   });
 
   it("takes one of two changes made at once", async () => {

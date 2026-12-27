@@ -219,6 +219,10 @@
     .ui-strip[data-form="open"] .ui-strip__press:hover .ui-strip__fact {
       translate: none;
     }
+    .ui-strip__press:hover .ui-strip__name {
+      text-decoration: underline 2px;
+      text-underline-offset: 0.18em;
+    }
   }
   @media (min-width: 48em) {
     .ui-strip {

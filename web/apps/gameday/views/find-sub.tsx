@@ -39,6 +39,7 @@ import {
 } from "../sub-queue";
 
 import { type AskMode, AskTask, NO_FACT } from "./ask-task";
+import type { Dress } from "./team-field";
 
 export const title = "Find sub";
 
@@ -52,6 +53,7 @@ const numerals = (read: SubsRead) =>
 export function FindSubPanel({
   guild,
   team,
+  dress,
   gameId,
   startsAt,
   serverClock,
@@ -70,6 +72,8 @@ export function FindSubPanel({
   onOrder?: (order: boolean) => void;
   guild: string;
   team: string;
+  /** The colors of the team, where they are known. */
+  dress?: Dress;
   gameId: string;
   startsAt: number;
   serverClock?: ServerClock;
@@ -315,6 +319,7 @@ export function FindSubPanel({
         }
         guild={guild}
         team={team}
+        dress={dress}
         askable={askable}
         off={pool.filter((who) => who.off || who.out)}
         added={new Set(added.map((who) => who.personId))}
@@ -506,6 +511,7 @@ export default function FindSub({
       }
       guild={guild}
       team={team.id}
+      dress={team}
       gameId={gameId}
       startsAt={startsAt}
       serverClock={read.data.serverClock}

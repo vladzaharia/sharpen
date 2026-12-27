@@ -12,10 +12,6 @@ import { HERO_FROM_HOUR } from "../../player/timing";
 /** The numbers that are a guess, together so that a season can correct them. Seconds, unless the name says otherwise. */
 export const SETTLE_MS = 5_000;
 export const SETTLE_MOST_MS = 15_000;
-export const MOVED_AGAIN = 10 * 60;
-export const NIGHT_BEFORE_LEAVING = 30 * 60;
-export const SCORE_MISSING = 45 * 60;
-export const SPOT_UNTIL = 2 * 60 * 60;
 export const EDITED_FOR = 14 * 24 * 60 * 60;
 /** How long a ticket says that its game moved. */
 export const MOVED_FOR = 48 * 60 * 60;

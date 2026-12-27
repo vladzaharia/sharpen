@@ -181,8 +181,8 @@ export async function run(h, size) {
       .filter({ visible: true })
       .first()
       .click();
-    // Below the desktop width the trip's button stands beside roll call, behind Details.
-    if (size[1] < 1100) await button(page, "Details").click();
+    // Below the desktop width the trip's button stands beside roll call, behind List.
+    if (size[1] < 1100) await button(page, "List").click();
     await button(page, "Stop following").click();
     await follow.waitFor();
     assert.equal(await button(page, "Follow roll call").count(), 0);
@@ -370,7 +370,7 @@ export async function run(h, size) {
       // A newer publication cannot print a stale cached bench sheet.
       plan.published -= 1000;
       await page.goto(`${h.url("/g1")}&tab=roll`);
-      await button(page, "Details").click();
+      await button(page, "List").click();
       await follow.waitFor();
       await page.keyboard.press("Escape");
       await follow.waitFor({ state: "detached" });
@@ -413,7 +413,7 @@ export async function run(h, size) {
         { times: 1 },
       );
       await page.reload();
-      const failure = page.getByText(asSaid("Couldn’t refresh schedule."));
+      const failure = page.getByText(asSaid("Couldn’t refresh the schedule"));
       await failure.waitFor();
       await button(page, "Try again").click();
       await button(page, "Calendar sync").waitFor();
@@ -505,8 +505,8 @@ export async function run(h, size) {
       await legacy.page.keyboard.press("Escape");
       await button(legacy.page, "Bench sheet").waitFor({ state: "hidden" });
       await toPlace(legacy.page, "Roll call");
-      // This client is the phone only: the pane is behind Details.
-      await button(legacy.page, "Details").click();
+      // This client is the phone only: the pane is behind List.
+      await button(legacy.page, "List").click();
       await button(legacy.page, "Follow roll call").click();
       await button(legacy.page, "Stop following").click();
       const game = legacy.server.games[0];

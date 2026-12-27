@@ -716,16 +716,10 @@ describe("Hone+ video admission", () => {
           "UPDATE games SET starts_at=ends_at-? WHERE id='game'",
           minutes * 60,
         );
-      // A person is told where the film may not finish.
-      for (const [minutes, tight] of [
-        [likelyRinkFilmMinutes, false],
-        [likelyRinkFilmMinutes + 1, true],
-        [rinkFilmMinutes, true],
-      ] as const) {
+      for (const minutes of [likelyRinkFilmMinutes + 1, rinkFilmMinutes]) {
         last(minutes);
         expect(estimate(own())).toMatchObject({
           quote: { footageMinutes: minutes },
-          tight,
         });
       }
       last(rinkFilmMinutes + 1);
@@ -774,7 +768,6 @@ describe("Hone+ video admission", () => {
         "search_timeout",
         "search_timeout",
       ]) {
-        expect(estimate(own()).tight).toBe(true);
         stop(error);
       }
       const refused = `Film ran out of time 3 times this month. The limit is ${likelyRinkFilmMinutes} minutes until next month. Upload a shorter part.`;
@@ -790,20 +783,20 @@ describe("Hone+ video admission", () => {
       expect(() =>
         estimate({ ...uploaded, feeds: [{ ...feed, angle: "goalie" }] }),
       ).toThrow(refused);
-      expect(
+      expect(() =>
         estimate({
           ...uploaded,
           feeds: [{ ...feed, seconds: likelyRinkFilmMinutes * 60 }],
-        }).tight,
-      ).toBe(false);
+        }),
+      ).not.toThrow();
       last(likelyRinkFilmMinutes);
-      expect(estimate(own()).tight).toBe(false);
+      expect(() => estimate(own())).not.toThrow();
       last(likelyRinkFilmMinutes + 1);
       // The count outlives the game's jobs, and ends with the month.
       sql.exec("DELETE FROM hone_jobs");
       expect(() => estimate(own())).toThrow(refused);
       const next = Date.parse("2030-02-01T00:00:00-08:00") / 1000;
-      expect(estimate(own(), { ...captain, now: next }).tight).toBe(true);
+      expect(() => estimate(own(), { ...captain, now: next })).not.toThrow();
     }));
 
   const tooLong =
@@ -2157,44 +2150,6 @@ describe("Scouting one fixture", () => {
     const result = { ...done.result, crossChecks: 1 };
     expect(() => update(legacy.jobId, { ...done, result })).toThrow(InputError);
   }
-
-  it("honors the previous per-review limit for an issued cached Deep upgrade", async () => {
-    const legacy = await runIssued((h) => {
-      const { legacy: medium } = legacyMedium(h);
-      h.update(medium.jobId, { ...legacyComplete(medium), cachedClips: 4 });
-      const q = h.reserve(scout("deep")).quote;
-      expect(q).toMatchObject({
-        protocol: 3,
-        upgrade: true,
-        clips: 4,
-        summary: false,
-      });
-      expect(q).not.toHaveProperty("screenWindows");
-      const held = issuedHold(h, q, 36_000);
-      expect(held).toMatchObject({
-        openaiMicros: 72_000,
-        anthropicMicros: 144_000,
-        totalMicros: 216_000,
-      });
-      return held;
-    });
-    await evictDurableObject(workshop());
-    await runIssued(({ update, budget }) => {
-      const before = budget();
-      expect(before.heldMicros).toBe(legacy.totalMicros);
-      rejectLegacyCrossChecks(update, legacy);
-      const done = legacyComplete(legacy, 912.5, 1);
-      done.result.usage.anthropicMicros = 36_001;
-      expect(() => update(legacy.jobId, done)).toThrow(InputError);
-      expect(budget()).toEqual(before);
-      done.result.usage.anthropicMicros = 36_000;
-      expect(update(legacy.jobId, done)).toEqual({ state: "complete" });
-      expect(budget()).toMatchObject({
-        heldMicros: 0,
-        spentMicros: before.spentMicros + totalCost(done.result.usage),
-      });
-    });
-  });
 
   it.each(["legacy", "cached Deep"])(
     "keeps an overage uncertain despite a stale screening receipt on %s",

@@ -376,13 +376,22 @@ const MARKS = {
   alternate: { letter: "A", word: "Alternate" },
 } as const;
 
-type Shown = Pick<BlockList["players"][number], "number" | "mark">;
+type Shown = Pick<BlockList["players"][number], "name" | "number" | "mark">;
 
-function Jersey({ number, mark }: Shown) {
+/** Who has no number is told by two letters. */
+const lettersOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((word) => Array.from(word)[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+function Jersey({ name, number, mark }: Shown) {
   const own = mark && MARKS[mark];
   return (
     <Plate
-      number={number}
+      number={number || lettersOf(name)}
       letter={own?.letter}
       size={36}
       label={[number ? `Jersey ${number}` : "No jersey number", own?.word]
@@ -414,7 +423,7 @@ function BlockedRow({
         "hidden" in entry ? (
           Sign && <Sign size={22} aria-hidden />
         ) : (
-          <Jersey number={entry.number} mark={entry.mark} />
+          <Jersey name={entry.name} number={entry.number} mark={entry.mark} />
         )
       }
       name={<bdi>{entry.name}</bdi>}
@@ -511,7 +520,9 @@ export function BlockedPeople({ guild }: { guild: string }) {
                 <ListRow
                   key={p.personId}
                   item={p.personId}
-                  lead={<Jersey number={p.number} mark={p.mark} />}
+                  lead={
+                    <Jersey name={p.name} number={p.number} mark={p.mark} />
+                  }
                   name={<bdi>{p.name}</bdi>}
                   meta={p.position && POSITION_NAMES[p.position]}
                   action={

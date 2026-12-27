@@ -5,13 +5,15 @@ from __future__ import annotations
 import json
 import unittest
 from copy import deepcopy
-from functools import partial
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Condition
 from unittest.mock import Mock, patch
 
+from app import asking
+from processor.asks import Asks
+from processor.bodies import BodiesJob
 from processor.contract import JobError
 from processor.director import Observation
 from processor.puck_paths import PuckPath, puck_paths
@@ -282,6 +284,7 @@ class Publication(unittest.TestCase):
         snapshots: list[Record] = []
         server = Server.__new__(Server)
         server.lock = Condition()
+        server.asks = Asks(server.lock)
         server.staging = set()
         server.worker = None
         row = transit(123_456)
@@ -338,11 +341,12 @@ class Publication(unittest.TestCase):
             patch("processor.job.cameras", return_value=(set(), set()) if flat else ({0, 1}, {0, 1})),
             patch("processor.replay_delivery.build_replay", side_effect=build),
             patch("vision.process", side_effect=scan),
-            patch("reviewer.review", partial(review, transport=transport)),
+            patch("reviewer.review", asking(review, transport)),
             patch("processor.job.annotate", side_effect=staged),
         ):
             server.root = Path(directory)
             (server.root / "raw").mkdir()
+            server.bodies = BodiesJob(server)
             self.assertEqual(server.start(job), 202)
             assert server.worker is not None
             server.worker.join()

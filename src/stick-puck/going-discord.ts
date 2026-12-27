@@ -1,9 +1,16 @@
 import {
+  GOING,
   GOING_EXPIRED,
   GOING_NO_SESSIONS,
   GOING_WEEK_ENDED,
+  I_WENT,
   ICE_JERSEY,
+  ICE_NOT_STARTED,
+  IN_GOAL_THEN,
   SCHEDULE_NOT_AVAILABLE,
+  TIMES_AHEAD,
+  TIMES_I_WENT_TO,
+  WENT,
 } from "../copy";
 import { today as clubToday, dateLabel, dayOfDate } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
@@ -39,6 +46,7 @@ import {
   type SessionOption,
   setPicks,
 } from "./going";
+import { postedGear } from "./labels";
 import { PACKS } from "./packs/index";
 import { arenaPostId, arenaWeekOf } from "./posts";
 import {
@@ -50,21 +58,25 @@ import {
   timeId,
 } from "./render";
 import { kindChannel, spSettings } from "./settings";
-import { localDate, mondayOf } from "./time";
+import { addDays, localDate, mondayOf } from "./time";
 import {
   called,
   club,
   few,
   type IceTime,
   kindName,
+  lineOf,
   ownSweater,
   plural,
+  pressAt,
   type Skating,
   shut,
   skatingOf,
   spotsOf,
   timesOf,
   upper,
+  wentAt,
+  wentTimes,
   whenAt,
   whenOf,
 } from "./times";
@@ -73,13 +85,13 @@ import type { SessionKind } from "./types";
 /** Discord's most options in one select. */
 const MOST = 25;
 const PICKER =
-  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?(?::t([0-9a-z]{1,12}))?$/;
+  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie|dropin-past|going-went|dropin-went|dropin-wentgoal):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?(?::t([0-9a-z]{1,12}))?$/;
 const ONE =
-  /^sp:(go|goal|off):(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+):([0-9a-f]+)$/;
+  /^sp:(go|goal|off|went|wasgoal):(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+):([0-9a-f]+)$/;
 
 /** Every going control of either kind: the post's buttons, the day select and the time selects. */
 export const isGoingId = (customId: string) =>
-  /^sp:(?:(?:going|dropin)[-:]|(?:go|goal|off):)/.test(customId);
+  /^sp:(?:(?:going|dropin)[-:]|(?:go|goal|off|went|wasgoal):)/.test(customId);
 
 /** The id prefix of a kind's pickers. */
 const PREFIX: Record<SessionKind, string> = {
@@ -96,6 +108,16 @@ const another = (week: ArenaWeek, label?: string) =>
   press("another", goingButtonId(week.monday, week.rink.id, week.kind), {
     label,
   });
+/** The times that were. A drop-in keeps them in a list of their own: four at once are too many. */
+const pastId = ({ monday, rink, kind }: ArenaWeek) =>
+  kind === "drop-in"
+    ? `sp:${PREFIX[kind]}-past:${monday}:${rink.id}`
+    : goingButtonId(monday, rink.id, kind);
+/** After "I went" the way on leads to the other times that were. */
+const anotherPast = (week: ArenaWeek) =>
+  week.kind === "drop-in" || !timesOf(week).some(({ started }) => !started)
+    ? press("another", pastId(week), { label: TIMES_I_WENT_TO })
+    : another(week);
 const site = (week: ArenaWeek) => press("site", siteOf(week));
 /** The rink's guide, where there is one. */
 function guide(week: ArenaWeek, times: IceTime[]): Button[] {
@@ -208,7 +230,7 @@ function saved(
       note: [
         ...times.map((time) => {
           const who = others(time, user, skating);
-          return `${upper(whenAt(time, week.today)).replace(" at ", ", ")}${time.inGoal.includes(user) ? ", in goal" : ""}${who ? `, with ${who}` : ""}`;
+          return `${lineOf(whenAt(time, week.today))}${time.inGoal.includes(user) ? ", in goal" : ""}${who ? `, with ${who}` : ""}`;
         }),
         stays,
         booked(side, week),
@@ -238,24 +260,72 @@ function unchanged(
   mine: IceTime[],
   stays?: string,
 ) {
-  const days = `Nothing changed. You go ${daysOf(mine, week.today)}`;
   return own(
     side,
     sentence({
-      say: !mine.length
-        ? "Nothing changed. You are not going this week"
-        : days.length <= 60
-          ? days
-          : `Nothing changed. You go ${plural(mine.length, "time")} this week`,
-      note: mine.length
-        ? [upper(list(mine.map((time) => whenAt(time, week.today)))), stays]
-            .filter(Boolean)
-            .join("\n")
-        : undefined,
+      say: "Nothing changed",
+      note: [
+        mine.length
+          ? `You go ${list(mine.map((time) => whenAt(time, week.today)))}`
+          : "You're not going this week",
+        stays,
+      ]
+        .filter(Boolean)
+        .join("\n"),
       buttons: row(another(week)),
     }),
   );
 }
+
+/** The times that were, each on a line, and who else went. */
+function savedWent(side: Side, week: ArenaWeek, times: IceTime[]): Message {
+  const { user, core } = side;
+  const skating = skatingOf(core, week);
+  const [one] = times;
+  const alone = times.length === 1 && one;
+  const goal = alone ? alone.inGoal.includes(user) : false;
+  const said = alone
+    ? `You ${goal ? "were in goal" : "went"} ${wentAt(alone, week.today)}`
+    : `You went ${plural(times.length, "time")}`;
+  const who = alone && others(alone, user, skating);
+  const long = `${said}, with ${who}`;
+  const fits = long.replace(/<@\d+>/g, "@member").length <= 60;
+  return own(
+    side,
+    sentence({
+      mark: "answer_in",
+      say: who && fits ? long : said,
+      note: [
+        ...(alone
+          ? [who && !fits && `With ${who}`]
+          : times.map((time) => {
+              const met = others(time, user, skating);
+              return `${lineOf(wentAt(time, week.today))}${time.inGoal.includes(user) ? ", in goal" : ""}${met ? `, with ${met}` : ""}`;
+            })),
+        seen(side, week),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      buttons: row(
+        ...(alone ? [press("notwent", timeId("off", week, alone))] : []),
+        anotherPast(week),
+      ),
+    }),
+  );
+}
+
+const didNotGo = (side: Side, week: ArenaWeek, off: IceTime[]) =>
+  own(
+    side,
+    sentence({
+      mark: "answer_out",
+      say:
+        off.length === 1
+          ? `You didn't go ${wentAt(off[0] as IceTime, week.today)}`
+          : `You didn't go ${plural(off.length, "time")}`,
+      buttons: row(anotherPast(week)),
+    }),
+  );
 
 const full = (week: ArenaWeek, time: IceTime) =>
   refuseFor(
@@ -266,12 +336,32 @@ const full = (week: ArenaWeek, time: IceTime) =>
       site: siteOf(week),
     },
   );
-const late = (week: ArenaWeek, time: IceTime) =>
-  refuseFor(
-    "ice_started",
-    { when: upper(whenOf(time, week.today)), at: time.clock },
-    { another: goingButtonId(week.monday, week.rink.id, week.kind) },
-  );
+/** "I'm going" for a time that has begun: what one can say of it now. */
+const late = (week: ArenaWeek, time: IceTime, goalie: boolean) =>
+  refusal({
+    say: `${upper(whenOf(time, week.today))}'s ice started at ${time.clock}. You were not added`,
+    buttons: row(
+      ...(wentTimes(week, [time]).length
+        ? [
+            goalie
+              ? press("wentgoal", timeId("wasgoal", week, time), {
+                  label: `${IN_GOAL_THEN} ${pressAt(time, week.today)}`,
+                })
+              : press("went", timeId("went", week, time), {
+                  label: `${I_WENT} ${pressAt(time, week.today)}`,
+                }),
+          ]
+        : []),
+      another(week),
+    ),
+  });
+/** "I went" before it begins, from an id nobody was given. */
+const early = (week: ArenaWeek, time: IceTime) =>
+  refusal({
+    say: `${ICE_NOT_STARTED}. Nothing was saved`,
+    note: upper(whenAt(time, week.today)),
+    buttons: row(another(week)),
+  });
 const outdated = (week: ArenaWeek) =>
   refusal({
     say: "This list is out of date. Nothing was saved",
@@ -293,11 +383,7 @@ function closed(
     return refused(GOING_EXPIRED, refusalRows(false));
   const url = siteOf({ rink, kind });
   if (why === SCHEDULE_NOT_AVAILABLE)
-    return refuseFor(
-      "ice_unread",
-      { rink: rink.short ?? rink.name },
-      { again, site: url },
-    );
+    return refuseFor("ice_unread", { rink: rink.name }, { again, site: url });
   if (why === GOING_WEEK_ENDED) {
     const monday = mondayOf(localDate(Math.floor(now / 1000), pack.timeZone));
     const post = core.storage.sql
@@ -324,14 +410,24 @@ function closed(
   });
 }
 
-/** The private list of times to go to: the day first when there are more than one select holds. */
+/** What to bring where every time asks the same, once for all of them. */
+const gearOf = (times: IceTime[]) => {
+  const asked = new Set(
+    times.map(({ session }) => postedGear(session.posting)),
+  );
+  const [gear] = asked;
+  return asked.size === 1 && gear ? gear.replaceAll(" · ", ". ") : undefined;
+};
+
+/** The private list of times: the day first when there are more than one select holds. A drop-in's times that were are a view of their own. */
 function picker(
   side: Side,
   week: ArenaWeek,
   options: SessionOption[],
   day?: string,
+  back = false,
 ): Message {
-  const { user } = side;
+  const { user, core, now } = side;
   const { monday, today, kind, rink } = week;
   const offers = new Map(options.map((option) => [option.key, option]));
   const times = timesOf(week).filter((time) => {
@@ -340,6 +436,97 @@ function picker(
   });
   const id = (action: string, date?: string) =>
     `sp:${PREFIX[kind]}${action}:${monday}:${rink.id}${date ? `:${date}` : ""}`;
+  const skating = skatingOf(core, week);
+  // A list names when it was made, so that it decides nothing picked since.
+  const made = `:t${now.toString(36)}`;
+  const begun = pastShown(week, now);
+  const past = (
+    say: string,
+    action: string,
+    mine: (time: IceTime) => boolean,
+  ) =>
+    begun.length
+      ? [
+          text(`**${say}**`),
+          {
+            type: 1 as const,
+            components: [
+              {
+                type: 3 as const,
+                custom_id: `${id(action)}${made}`,
+                placeholder: "Pick the times you went to",
+                min_values: 0,
+                max_values: begun.length,
+                options: begun.map((time) => {
+                  const who = others(time, user, skating, cut);
+                  return {
+                    label: cut(
+                      [
+                        dayOfDate(time.date, null),
+                        time.clock,
+                        namesSheet(week, begun) && time.session.surface,
+                        time.name,
+                      ]
+                        .filter(Boolean)
+                        .join(", "),
+                      100,
+                    ),
+                    value: time.key,
+                    ...(who && { description: cut(`${who} went`, 100) }),
+                    ...(mine(time) && { default: true }),
+                  };
+                }),
+              },
+            ],
+          },
+        ]
+      : [];
+  const went =
+    kind === "drop-in"
+      ? [
+          ...past("Went as a skater", "-went", ({ skate }) =>
+            skate.includes(user),
+          ),
+          ...past("Went in goal", "-wentgoal", ({ inGoal }) =>
+            inGoal.includes(user),
+          ),
+        ]
+      : past(WENT, "-went", (time) => goes(time, user));
+  const which = `Which ${kindName(kind)}?`;
+  // Sunday evening is over on Monday: its list stays open for its seven days.
+  const before = addDays(monday, -7);
+  const last = goingGate(core, before, rink.id, kind, now);
+  const earlier =
+    "past" in last && last.past.length
+      ? [press("lastweek", goingButtonId(before, rink.id, kind))]
+      : [];
+  // Times that were stand under those ahead, or for a drop-in behind a button.
+  const split = kind === "drop-in" && begun.length > 0;
+  const below = split ? [] : went;
+  const more = split
+    ? [press("another", pastId(week), { label: TIMES_I_WENT_TO })]
+    : earlier;
+  if (back && split && times.length)
+    return own(
+      side,
+      ticket({
+        say: "Which Drop-in did you go to?",
+        note: seen(side, week),
+        above: [
+          ...went,
+          {
+            type: 1,
+            components: [
+              press("another", goingButtonId(monday, rink.id, kind), {
+                label: TIMES_AHEAD,
+              }),
+              ...earlier,
+              site(week),
+            ],
+          },
+        ],
+      }),
+    );
   const days = [...new Set(times.map(({ date }) => date))];
   const chosen =
     times.length > MOST && day && days.includes(day) ? day : undefined;
@@ -374,24 +561,37 @@ function picker(
               };
             }),
           ),
-          { type: 1, components: [site(week), ...guide(week, times)] },
+          ...below,
+          {
+            type: 1,
+            components: [...more, site(week), ...guide(week, times)],
+          },
         ],
       }),
     );
-  // Every place is taken and none of these times is the reader's.
+  // Every place is taken and none of these times is the reader's, or all have begun.
+  if (!times.length && begun.length)
+    return own(
+      side,
+      ticket({
+        say: timesOf(week).some(({ started }) => !started)
+          ? `${kindName(kind)} is full this week`
+          : `Which ${kindName(kind)} did you go to?`,
+        note: seen(side, week),
+        above: [...went, { type: 1, components: [...earlier, site(week)] }],
+      }),
+    );
   if (!times.length)
     return own(
       side,
       sentence({
         say: `${kindName(kind)} is full this week`,
-        buttons: row(site(week), ...guide(week, timesOf(week))),
+        buttons: row(...earlier, site(week), ...guide(week, timesOf(week))),
       }),
     );
   const shown = chosen ? times.filter(({ date }) => date === chosen) : times;
-  const skating = skatingOf(side.core, week);
   const sheets = namesSheet(week, shown);
-  // A list names when it was made, so that it decides nothing picked since.
-  const made = `:t${side.now.toString(36)}`;
+  const gear = gearOf(shown);
   const select = (role: GoingRole, action: string) => {
     const mine = (time: IceTime) =>
       (role === "goalie" ? time.inGoal : time.skate).includes(user);
@@ -416,6 +616,8 @@ function picker(
                   const note = [
                     upper(spotsOf(time, kind)),
                     time.audience,
+                    !gear &&
+                      postedGear(time.session.posting).replace(" · ", ", "),
                     who && `${who} ${most > 1 ? "go" : "goes"}`,
                   ]
                     .filter(Boolean)
@@ -448,21 +650,21 @@ function picker(
   return own(
     side,
     ticket({
-      say:
-        kind === "drop-in"
-          ? "Which Drop-ins are you going to?"
-          : "Which times are you going to?",
-      note: [seen(side, week), jersey(side, shown)].filter(Boolean).join("\n"),
+      say: which,
+      note: [gear, seen(side, week), jersey(side, shown)]
+        .filter(Boolean)
+        .join("\n"),
       above: [
-        ...(kind === "drop-in" && skate.length
-          ? [text("**As a skater**")]
+        ...(skate.length
+          ? [text(`**${kind === "drop-in" ? `${GOING} as a skater` : GOING}**`)]
           : []),
         ...skate,
-        ...(goal.length ? [text("**In goal**"), ...goal] : []),
+        ...(goal.length ? [text(`**${GOING} in goal**`), ...goal] : []),
+        ...(chosen ? [] : below),
         {
           type: 1,
           components: [
-            ...(chosen ? [press("days", id(""))] : []),
+            ...(chosen ? [press("days", id(""))] : more),
             site(week),
             ...guide(week, shown),
           ],
@@ -472,11 +674,78 @@ function picker(
   );
 }
 
+/** The times that had begun when the list was made and can still be marked, as many as a select holds. */
+const pastShown = (week: ArenaWeek, made: number) =>
+  wentTimes(week, timesOf(week))
+    .filter(({ session }) => session.startsAt * 1000 <= made)
+    .slice(-MOST);
+
+/** Saves which of the week's past times a member went to. */
+function pressWent(
+  side: Side,
+  week: ArenaWeek,
+  values: string[],
+  goalie: boolean,
+  made: string | undefined,
+): Message {
+  const { core, user, now } = side;
+  const { monday, rink, kind } = week;
+  const at = made ? Number.parseInt(made, 36) : now;
+  const times = pastShown(week, at);
+  const offered = times.map(({ key }) => key);
+  if (!values.every((key) => offered.includes(key))) return outdated(week);
+  const since = pickedSince(core.storage.sql, monday, rink.id, user, at);
+  // The other list's times, and what was marked after this list was made, stay.
+  const stays = times.filter(
+    (time) =>
+      !values.includes(time.key) &&
+      goes(time, user) &&
+      (since.has(time.key) ||
+        (kind === "drop-in" &&
+          (goalie ? time.skate : time.inGoal).includes(user))),
+  );
+  const changed = setPicks(
+    core,
+    monday,
+    rink.id,
+    user,
+    offered,
+    [...values, ...stays.map(({ key }) => key)],
+    now,
+    kind,
+    [
+      ...(goalie ? values : []),
+      ...stays
+        .filter((time) => time.inGoal.includes(user))
+        .map(({ key }) => key),
+    ],
+  );
+  const after = again(side, week);
+  const mine = wentTimes(after, timesOf(after)).filter((time) =>
+    goes(time, user),
+  );
+  if (mine.length) return savedWent(side, after, mine);
+  return changed
+    ? didNotGo(
+        side,
+        after,
+        times.filter((time) => goes(time, user)),
+      )
+    : own(
+        side,
+        sentence({
+          say: "Nothing changed",
+          buttons: row(anotherPast(after)),
+        }),
+      );
+}
+
 /** Saves one time for a member and answers with what stands after it. */
 function pressOne(
   side: Side,
   week: ArenaWeek,
   options: SessionOption[],
+  past: SessionOption[],
   action: string,
   tag: string,
 ): Message {
@@ -484,17 +753,26 @@ function pressOne(
   const { monday, rink, kind } = week;
   const time = timesOf(week).find((one) => one.tag === tag);
   if (!time) return outdated(week);
-  if (time.started) return late(week, time);
-  const option = options.find(({ key }) => key === time.key);
-  if (!option) return outdated(week);
   const off = action === "off";
+  const said = action === "went" || action === "wasgoal";
+  const goalie = action === "goal" || action === "wasgoal";
+  if (said && !time.started) return early(week, time);
+  if (time.started) {
+    // Who said they go went: pressing again changes nothing.
+    if (!off && goes(time, user) && action !== "wasgoal")
+      return savedWent(side, week, [time]);
+    if (!said && !off) return late(week, time, goalie);
+    if (off && !goes(time, user)) return didNotGo(side, week, [time]);
+  }
+  const option = [...options, ...past].find(({ key }) => key === time.key);
+  if (!option) return outdated(week);
   if (off && !goes(time, user))
     return unchanged(
       side,
       week,
       timesOf(week).filter((one) => !one.started && goes(one, user)),
     );
-  const role = action === "goal" ? "goalie" : "skater";
+  const role = goalie ? "goalie" : "skater";
   if (!off && pickRefusal(week, option, user, role)) return full(week, time);
   const picked = off ? [] : [time.key];
   setPicks(
@@ -510,6 +788,7 @@ function pressOne(
   );
   const after = again(side, week);
   const stands = timesOf(after).find((one) => one.tag === tag) as IceTime;
+  if (time.started) return (off ? didNotGo : savedWent)(side, after, [stands]);
   return off ? notGoing(side, after, [stands]) : saved(side, after, [stands]);
 }
 /** The same week with the picks as they stand now. */
@@ -542,7 +821,7 @@ function pressList(
     .map(({ key }) => key);
   for (const key of values) {
     const time = known.get(key);
-    if (time?.started) return late(week, time);
+    if (time?.started) return late(week, time, goalie);
     const option = offers.get(key);
     if (!time || !option || !offered.includes(key)) return outdated(week);
     if (pickRefusal(week, option, user, goalie ? "goalie" : "skater"))
@@ -617,7 +896,7 @@ export function routeGoing(core: Core, i: Interaction, user: string): object {
     : [listed?.[1], listed?.[2], listed?.[3]];
   const kind: SessionKind =
     one?.[2] === "di" || action.startsWith("dropin") ? "drop-in" : "stick-puck";
-  const save = one || /-(pick|goalie)$/.test(action);
+  const save = one || /-(pick|goalie|went|wentgoal)$/.test(action);
   const run = (): object => {
     const gate = goingGate(core, monday, rinkId, kind, side.now);
     if ("refusal" in gate) {
@@ -629,7 +908,7 @@ export function routeGoing(core: Core, i: Interaction, user: string): object {
           : null;
       return answer(
         week
-          ? pressOne(side, week, [], action, one?.[5] ?? "")
+          ? pressOne(side, week, [], [], action, one?.[5] ?? "")
           : closed(
               side,
               gate.refusal,
@@ -640,9 +919,22 @@ export function routeGoing(core: Core, i: Interaction, user: string): object {
             ),
       );
     }
-    const { week, options } = gate;
-    if (one) return answer(pressOne(side, week, options, action, one[5] ?? ""));
+    const { week, options, past } = gate;
+    if (one)
+      return answer(pressOne(side, week, options, past, action, one[5] ?? ""));
     const values = i.data?.values ?? [];
+    if (/-went(goal)?$/.test(action))
+      return answer(
+        pressWent(
+          side,
+          week,
+          values,
+          action.endsWith("-wentgoal"),
+          listed?.[5],
+        ),
+      );
+    if (action === "dropin-past")
+      return answer(picker(side, week, options, undefined, true));
     return answer(
       save
         ? pressList(

@@ -27,7 +27,7 @@ import { useStage, useTop } from "../../shell/stage";
 import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
 import { Pending } from "../../ui";
-import { usePageDetail } from "../../use-page-search";
+import { usePageChange, usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { HoneMark } from "../hone/mark";
 import { homeQuery, type PlayerAsk, type PlayerGameRow } from "./api";
@@ -87,21 +87,17 @@ export function Before() {
   const [ended, setEnded] = useState<{ ask: PlayerAsk; how: End }>();
   const poster = useRef<HTMLDivElement>(null);
   const left = useLeaveGame(data.game.id);
-  const chosen: Chosen = useRef(undefined);
   if (view.state === "cancelled" || view.state === "postponed" || over(view))
-    return <Blocks chosen={chosen} parts={afterwards(view)} />;
+    return <Blocks parts={afterwards(view)} />;
   const how = endedFor(
     ended && { askId: ended.ask.askId, how: ended.how },
     ask?.askId,
   );
   if (ended && how)
-    return (
-      <Blocks chosen={chosen} parts={[subPart(view, ended.ask, poster, how)]} />
-    );
+    return <Blocks parts={[subPart(view, ended.ask, poster, how)]} />;
   if (ask)
     return (
       <Blocks
-        chosen={chosen}
         parts={[
           subPart(
             view,
@@ -114,9 +110,8 @@ export function Before() {
         ]}
       />
     );
-  if (guest?.state === "closed")
-    return <Blocks chosen={chosen} parts={[closedPart(view)]} />;
-  return <Evening chosen={chosen} />;
+  if (guest?.state === "closed") return <Blocks parts={[closedPart(view)]} />;
+  return <Evening />;
 }
 type End = "taken" | "closed";
 /** The published lineup stays readable once a game was played. */
@@ -138,7 +133,7 @@ function afterwards(view: GameView): Part[] {
 const over = ({ state }: GameView) =>
   state === "ended" || state === "final" || state === "forfeit";
 
-function Evening({ chosen }: { chosen: Chosen }) {
+function Evening() {
   const view = useView();
   const { data, team } = view;
   const { game, lineup, opponent } = data;
@@ -152,7 +147,7 @@ function Evening({ chosen }: { chosen: Chosen }) {
   if (last && last.id !== game.id) parts.push(lastPart(last, guild, view.now));
   for (const [at, part] of parts.entries())
     part.paint = apart(part.paint, parts[at - 1]?.paint);
-  return <Blocks chosen={chosen} parts={parts} />;
+  return <Blocks parts={parts} />;
 }
 
 /** Before the first answer: what Next already knows of the game stands, the rest waits. */
@@ -167,7 +162,6 @@ export function Unread({
 }) {
   const { guild } = useWorkspace();
   const home = useQuery(homeQuery(guild)).data;
-  const chosen: Chosen = useRef(undefined);
   const game = [
     home?.hero?.game,
     home?.lastGame,
@@ -195,7 +189,6 @@ export function Unread({
   );
   return (
     <Blocks
-      chosen={chosen}
       parts={[
         {
           id: "tonight",
@@ -214,30 +207,36 @@ export function Unread({
   );
 }
 
-/**
- * What the reader last opened. It stays open when the evening turns into what
- * came after it, though the blocks are then drawn anew.
- */
-type Chosen = RefObject<string | null | undefined>;
+/** The blocks that open over the first one, by the name they have in the address. */
+const PLACES = { lineup: "line", them: "them", last: "last" } as const;
+type Place = keyof typeof PLACES;
+const placeOf = (id: string | null) =>
+  (Object.keys(PLACES) as Place[]).find((name) => PLACES[name] === id);
 
-/** The blocks of the evening. One is open, its neighbours are never of its color. */
-function Blocks({ parts, chosen }: { parts: Part[]; chosen: Chosen }) {
+/**
+ * The blocks of the evening. One is open, its neighbours are never of its color. The first
+ * one is the page; another one is a step from it, so back closes that step and no more.
+ */
+function Blocks({ parts }: { parts: Part[] }) {
   const { line } = useSearch({ strict: false });
   const detail = usePageDetail("detail");
+  const change = usePageChange();
   const [first] = parts;
-  const [wish, setWish] = useState<string | null>(() =>
-    chosen.current !== undefined
-      ? chosen.current
-      : line || detail.value === "lineup"
-        ? "line"
-        : (first?.id ?? null),
-  );
-  const open = parts.some(({ id }) => id === wish)
-    ? wish
-    : wish === null
-      ? null
-      : (first?.id ?? null);
-  const shown = parts.find(({ id }) => id === open);
+  const asked = detail.value
+    ? PLACES[detail.value as Place]
+    : line
+      ? PLACES.lineup
+      : undefined;
+  const shown = parts.find(({ id }) => id === asked) ?? first;
+  const open = shown?.id ?? null;
+  const show = (id: string | null) => {
+    const place = placeOf(id);
+    if (place) return detail.open(place);
+    if (open === first?.id) return;
+    // A link may lead straight to a line: nothing is under it to go back to.
+    if (detail.value) detail.close();
+    else change({ line: undefined }, true);
+  };
   useTop(shown?.paint ?? "black");
   const { setLit } = useStage();
   const trouble = shown?.paint === "trouble";
@@ -249,14 +248,7 @@ function Blocks({ parts, chosen }: { parts: Part[]; chosen: Chosen }) {
   return (
     <div className="stride-game-before" style={ON_ICE}>
       <Styles href={styles} />
-      <Stack
-        label="This game"
-        open={open}
-        onOpen={(id) => {
-          chosen.current = id;
-          setWish(id);
-        }}
-      >
+      <Stack label="This game" open={open} onOpen={show}>
         {parts.map((part) => (
           <Block key={part.id} {...part} />
         ))}
@@ -430,11 +422,11 @@ function calledOff(view: GameView): Part {
                   ? "No score yet"
                   : "No score reported"}
         </Climb>
-        <PlaceFacts who={false} />
+        <PlaceFacts who={false} rinkOnly={off} />
         <Foot className="stride-game-before__foot">
-          {forfeit ? <ToResults /> : <ToCalendar main />}
+          {forfeit ? <ToResults main /> : <ToCalendar main />}
           <Actions>
-            <DirectionsAction rink={data.rink} />
+            {!off && <DirectionsAction rink={data.rink} />}
             <DetailsAction />
           </Actions>
         </Foot>
@@ -443,11 +435,13 @@ function calledOff(view: GameView): Part {
   };
 }
 
-export function ToResults() {
+export function ToResults({ main }: { main?: boolean }) {
   const { guild } = useWorkspace();
   return (
     <Link
-      className={buttonClass({ variant: "primary", size: "big" })}
+      className={
+        main ? buttonClass({ variant: "primary", size: "big" }) : ACTION
+      }
       to={playerPaths.schedule}
       search={clubSearch(guild, { view: "results" })}
     >

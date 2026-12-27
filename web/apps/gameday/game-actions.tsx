@@ -15,14 +15,7 @@ import {
   refusalOf,
   type ScheduleError,
 } from "../../team/game-form";
-import {
-  Button,
-  ConfirmDialog,
-  Failure,
-  Notice,
-  Pending,
-  toast,
-} from "../../ui";
+import { Button, ConfirmDialog, Failure, Pending, toast } from "../../ui";
 import { useAddGame } from "./add-game";
 import { gameKey, readFailure, retryRead, todayKey } from "./data";
 import { gameTitle } from "./gameday";
@@ -385,66 +378,6 @@ export function useOneGame(guild: string, team: string, id: string) {
     gcTime: 0,
     staleTime: 0,
   });
-}
-
-/** Edit or Cancel for a game on Home's list: the game is read first, and each op goes out at once. */
-export function GameLayer({
-  kind,
-  id,
-  guild,
-  onKind,
-  onClose,
-  team,
-  onSaved,
-}: {
-  team: string;
-  onSaved?: (day: string) => void;
-  kind: "edit" | "cancel";
-  id: string;
-  guild: string;
-  onKind: (kind: "edit" | "cancel") => void;
-  onClose: () => void;
-}) {
-  const send = useListSend(guild);
-  const read = useOneGame(guild, team, id);
-  if (!read.data || read.error)
-    return (
-      <Task title="Edit game" onClose={onClose}>
-        {read.error ? (
-          <Failure
-            error={readFailure(
-              read.error,
-              navigator.onLine,
-              "Couldn’t load the game",
-            )}
-            retry={() => void read.refetch()}
-          />
-        ) : (
-          <Pending />
-        )}
-      </Task>
-    );
-  const game = read.data;
-  return kind === "edit" ? (
-    <EditGameSheet
-      game={game}
-      send={send}
-      onClose={onClose}
-      onSaved={onSaved}
-      onCancel={() => onKind("cancel")}
-    />
-  ) : (
-    <CancelGameDialog
-      game={game}
-      send={send}
-      onClose={onClose}
-      onDone={() =>
-        toast(
-          `${dayLabel(game.startsAt, Date.now() / 1000, game.timeZone)} cancelled. Players told.`,
-        )
-      }
-    />
-  );
 }
 
 /**

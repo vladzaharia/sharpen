@@ -153,6 +153,27 @@ it.each([
   expect(countsAs(kind, sure)).toBe(said);
 });
 
+describe("a side's true color", () => {
+  const held = (kits: unknown, sides = head.sides) =>
+    validHead({ ...structuredClone(head), sides, kits });
+
+  it("is a lower-case hex of a side whose color is known, or nothing", () => {
+    expect(held({})).toBe(true);
+    expect(held({ a: "#72b2d5", b: "#6a4d99" }, { a: 14, b: 11 })).toBe(true);
+    for (const kits of [
+      null,
+      { c: "#72b2d5" },
+      { a: "#72B2D5" },
+      { a: "#72b2d" },
+      { a: "red" },
+      { a: "#72b2d5;x" },
+      { a: 14 },
+    ])
+      expect(held(kits, { a: 14, b: 11 })).toBe(false);
+    expect(held({ a: "#72b2d5" }, { a: null, b: null })).toBe(false);
+  });
+});
+
 describe("what a record answers", () => {
   function same(record: GameRecord) {
     const ids = [...madeUpIds, 99];

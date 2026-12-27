@@ -4,19 +4,6 @@
   .rally-roster.stride-season {
     margin-block-start: 0;
   }
-  /* Two actions do not fit beside the count on a phone: they take a line of their
-   * own, and the page starts below it. */
-  @media (max-width: 440px) {
-    .rally-roster .parts-season-switch__action:has(> * + *) {
-      display: flex;
-      flex-basis: 100%;
-      justify-content: flex-end;
-    }
-    .rally-roster:has(.parts-season-switch__action > * + *)
-      .stride-season__hero {
-      --bar: calc(var(--head) + var(--safe-top) + 140px);
-    }
-  }
   /* By position, beside how many there are; on a phone under it. */
   .rally-roster .parts-season-switch__row > .rally-roster__counts {
     padding-inline: 8px;
@@ -27,18 +14,18 @@
     .rally-roster .parts-season-switch__row > .rally-roster__counts {
       flex-basis: 100%;
       order: 3;
+      min-block-size: 24px;
       margin-block-start: -4px;
     }
-    .rally-roster:has(.rally-roster__counts) .stride-season__hero {
-      --bar: calc(var(--head) + var(--safe-top) + 120px);
+    .rally-roster .parts-season-switch__row > .rally-roster__without {
+      order: 4;
     }
-  }
-  @media (max-width: 440px) {
-    .rally-roster:has(.rally-roster__counts):has(
-        .parts-season-switch__action > * + *
-      )
-      .stride-season__hero {
-      --bar: calc(var(--head) + var(--safe-top) + 164px);
+    /* The page starts below the last of these lines. */
+    .rally-roster:has(.rally-roster__counts) .stride-season__hero {
+      --counts: 24px;
+    }
+    .rally-roster:has(.rally-roster__without) .stride-season__hero {
+      --without: 44px;
     }
   }
   /* The goals say their numbers here too: each puck with what it is held against. */
@@ -162,8 +149,44 @@
     text-decoration-thickness: 2px;
     text-underline-offset: 3px;
   }
-  .rally-roster__mark:not([data-mark="suspended"]) {
-    text-decoration-style: dotted;
+  /* Who asked to join comes first, in a line of its own. */
+  .rally-roster .parts-season-switch__row > .rally-roster__asked {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+  }
+  .rally-roster .parts-season-switch__row > .rally-roster__asked > svg {
+    margin-inline-end: 2px;
+  }
+  .rally-roster .parts-season-switch__row:has(> .rally-roster__asked) {
+    flex-wrap: wrap;
+  }
+  .rally-roster:has(.rally-roster__asked) .stride-season__hero {
+    --asked: 44px;
+  }
+  .rally-roster .stride-season__hero {
+    padding-block-start: calc(
+      var(--bar) +
+      var(--asked, 0px) +
+      var(--counts, 0px) +
+      var(--without, 0px)
+    );
+  }
+  /* Who cannot be reached: a press leaves only them on the rail. */
+  .rally-roster .parts-season-switch__row > .rally-roster__without {
+    font-size: var(--t-body);
+    font-weight: 700;
+    white-space: nowrap;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+  .rally-roster
+    .parts-season-switch__row
+    > .rally-roster__without[aria-pressed="true"] {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration-thickness: 4px;
   }
 
   /* ---------- what is kept about them ---------- */

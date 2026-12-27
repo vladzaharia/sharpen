@@ -371,7 +371,7 @@ export async function transferParts(
       const name = `${part}.mp4`;
       const movie = await file(fetch, `${original}.mp4`, movieBytes);
       expectVideo(
-        (saved?.bytes ?? 0) + transfer.bytes + movie.bytes <= 4 * 1024 ** 3,
+        (saved?.bytes ?? 0) + transfer.bytes + movie.bytes <= 6 * 1024 ** 3,
       );
       await delivery(() =>
         bucket.put(prefix + name, movie.body, privateOptions("video/mp4")),

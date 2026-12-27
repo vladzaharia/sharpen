@@ -7,7 +7,7 @@ import type { Pair, Rack, Ring, Swap, Tally } from "./faces/sharpening";
 import type { DoneWorkout, Drill, ExerciseSet } from "./faces/training";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
-const ART_VERSION = 5;
+const ART_VERSION = 6;
 export const PICTURE_FILE = "ticket.png";
 /** What the picture says to a reader who cannot see it, as long as Discord takes it. */
 export const described = (spec: { alt: string }) => spec.alt.slice(0, 1024);
@@ -60,32 +60,14 @@ export type GamePicture = {
   theirs?: number;
   how?: "overtime" | "shootout";
 };
-export type WeekPicture = {
-  us: PictureClub;
-  kind: "stick-puck" | "drop-in";
-  rink: string;
-  /** Seven days. A day that is over keeps its place and shows no times. */
+type IcePicture = { us: PictureClub; kind: "stick-puck" | "drop-in" };
+export type WeekPicture = IcePicture & {
+  /** Seven days: open ice, the club goes, it goes without a goalie, every time full, over, or no ice. */
   days: {
     day: string;
     date: string;
-    today?: boolean;
-    over?: boolean;
-    times: { at: string; pm: boolean; full?: boolean; goalie?: boolean }[];
+    ice: "open" | "club" | "hole" | "full" | "over" | "none";
   }[];
-  /** Where two or more of the club go: the day, the time in it, their numbers, and whether the net is empty. */
-  meet: { on: number; time: number; numbers: string[]; hole?: boolean }[];
-  /** What the stub says. */
-  next: { day: string; date: string };
-  /** The next time, "Sat 12:30 PM", which stands large under a week with more times than fit. */
-  soon?: string;
-  /** Instead of the times, when there are none. */
-  word?: string;
-  /** The rink's times cannot be read. */
-  unread?: boolean;
-  /** The day under which an empty sweater hangs while no two go. */
-  wait?: number;
-  /** Every time is full. */
-  out?: boolean;
 };
 /** The faces of one game. */
 export type GameSpec = {

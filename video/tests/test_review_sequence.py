@@ -7,17 +7,16 @@ import math
 import os
 import unittest
 from copy import deepcopy
-from functools import partial
 from unittest.mock import patch
 
 import reviewer
+from app import SOL, TERRA, asking
 from processor.contract import JobError
 from processor.job import execute
 from processor.report import publish, timed_evidence
 from reviewer.contract import Record, settings, topics
 from reviewer.frames import frames
 from reviewer.packet import packet
-from reviewer.providers import SOL, TERRA
 from test_clock_scope import _film, _jpeg, _movie
 from test_control import fixture
 from test_processor import FEED, START, request
@@ -40,7 +39,7 @@ class SequenceDeliveryTests(unittest.TestCase):
         with (
             patch.dict(os.environ, HONE_YOLOX_PATH=""),
             patch("socket.socket", side_effect=AssertionError("network")),
-            patch("reviewer.review", wraps=partial(reviewer.review, transport=video.send)),
+            patch("reviewer.review", wraps=asking(reviewer.review, video.send)),
         ):
             result = execute(root, job)
         self.assertEqual(result["state"], "complete", result)

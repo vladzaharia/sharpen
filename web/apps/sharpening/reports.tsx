@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import { Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { SelectField } from "../../../packages/ui/src/forms";
 import { Plate } from "../../../packages/ui/src/plate";
 import { Slab } from "../../../packages/ui/src/slab";
 import { wearOf } from "../../../packages/ui/src/wear";
@@ -26,6 +27,7 @@ import { Styles } from "../../shell/styles";
 import { Button, toast } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import results from "../calendar/results.css?url";
+import { FailedRead } from "../office/states";
 import css from "./reports.css?url";
 import { StockGate } from "./rings-page";
 import rings from "./rings-page.css?url";
@@ -216,6 +218,18 @@ export function ReportBody({
       : period === "season"
         ? ["No sharpenings", "this season"]
         : ["No sharpenings", "yet"];
+  const periods = [
+    { id: "all", name: "All" },
+    { id: "month", name: month },
+    { id: "season", name: "Season" },
+  ];
+  const pickPeriod = (next?: string) =>
+    void navigate({
+      to: ".",
+      search: (old) =>
+        ({ ...old, period: reportPeriod(next ?? "all") }) as never,
+      resetScroll: false,
+    });
   // Front Office with nothing to count offers no views of nothing.
   if (quiet && nothing && !period)
     return (
@@ -252,31 +266,38 @@ export function ReportBody({
             })
           }
         />
-        <SeasonPick
-          label="Period"
-          all={false}
-          seasons={[
-            { id: "all", name: "All" },
-            { id: "month", name: month },
-            { id: "season", name: "Season" },
-          ]}
-          season={period ?? "all"}
-          onPick={(next) =>
-            void navigate({
-              to: ".",
-              search: (old) =>
-                ({ ...old, period: reportPeriod(next ?? "all") }) as never,
-              resetScroll: false,
-            })
-          }
-        />
+        {quiet ? (
+          <SelectField
+            label="Period"
+            hideLabel
+            className="grind-reports__period"
+            options={periods.map(({ id, name }) => ({
+              value: id,
+              label: name,
+            }))}
+            value={period ?? "all"}
+            onValueChange={pickPeriod}
+          />
+        ) : (
+          <SeasonPick
+            label="Period"
+            all={false}
+            seasons={periods}
+            season={period ?? "all"}
+            onPick={pickPeriod}
+          />
+        )}
       </div>
       {report.error ? (
-        <Unread
-          page={!quiet}
-          said="Couldn’t load reports"
-          retry={report.retry}
-        />
+        quiet ? (
+          <FailedRead
+            what="reports"
+            error={report.error}
+            retry={report.retry}
+          />
+        ) : (
+          <Unread page said="Couldn’t load reports" retry={report.retry} />
+        )
       ) : report.pending ? (
         <RowsWaiting said="Loading reports" />
       ) : nothing ? (
@@ -457,6 +478,9 @@ function People({
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  // A plate keeps the names in line; where nobody wears a number there is none.
+  const plates =
+    !quiet || persons.some((person) => worn.get(person.id)?.number);
   return (
     <section aria-label="Sharpenings by person">
       <div className="grind-reports__scroll">
@@ -475,7 +499,9 @@ function People({
                 <th scope="row">
                   {quiet ? (
                     <SideLink side={`person/${person.id}`}>
-                      <Worn worn={worn.get(person.id)} name={person.name} />
+                      {plates && (
+                        <Worn worn={worn.get(person.id)} name={person.name} />
+                      )}
                       {person.name}
                     </SideLink>
                   ) : (
@@ -486,7 +512,9 @@ function People({
                         player: person.id,
                       }}
                     >
-                      <Worn worn={worn.get(person.id)} name={person.name} />
+                      {plates && (
+                        <Worn worn={worn.get(person.id)} name={person.name} />
+                      )}
                       {person.name}
                     </Link>
                   )}

@@ -1,10 +1,11 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { replayResponse } from "../src/replay-route";
 import { REVIEW_USER } from "../src/review/club";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
+import type { BodyFile } from "../src/team/coaching/record/body";
 import {
   type Head,
   headKey,
@@ -23,7 +24,11 @@ import {
   recordGrant,
 } from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
-import { numbersOf, writeNumbers } from "../src/team/coaching/record/numbers";
+import {
+  closedIn,
+  numbersOf,
+  writeNumbers,
+} from "../src/team/coaching/record/numbers";
 import { recordResponse } from "../src/team/coaching/record/serve";
 import type {
   ReplayManifest,
@@ -32,11 +37,13 @@ import type {
 } from "../src/team/coaching/replay-format";
 import type { MotionPage } from "../src/team/coaching/replay-motion";
 import { archivePrefix } from "../src/team/coaching/replays";
+import { scoutTeams } from "../src/team/coaching/scout";
 import { teamModule } from "../src/team/module";
+import { madeBody, minutes } from "./fixtures/record/bodies";
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -82,6 +89,21 @@ const manifest: ReplayManifest = {
   lens: [-1, 20, 0.5],
   parts: [0, 20, 40].map((start) => ({ start, seconds: 20 })),
 };
+
+/** Every answer of a record, the head first. */
+const parts = [
+  "head",
+  "numbers&minute=0",
+  "numbers&minute=1",
+  "paths",
+  "clock",
+  "shifts",
+  "plays",
+  "places&minute=0",
+  "places&minute=1",
+  "movement&minute=0",
+  "movement&minute=1",
+];
 
 async function storeRecord() {
   await film().put(headKey(prefix), JSON.stringify(head));
@@ -223,6 +245,7 @@ async function missing(reply: Promise<Response>, why = "") {
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(await response.json()).toEqual({ error: "Replay unavailable." });
 }
+const noBodies = () => undefined;
 type Ask = Awaited<ReturnType<typeof setup>>["ask"];
 type SentHead = Head & { figures: unknown; today: unknown };
 const moving = (rows: MoveMinute[]) =>
@@ -270,6 +293,35 @@ describe("What each viewer gets of a record", () => {
       seen.push({ sent, numbers, parts });
     }
     expect(seen[1]).toEqual(seen[0]);
+  });
+
+  it("lets a side's true color change nothing but itself, though its code says otherwise", async () => {
+    const { ask, wear } = await setup();
+    await wear(22);
+    const answers = async (a: string) => {
+      const kits = { a };
+      await film().put(headKey(prefix), JSON.stringify({ ...head, kits }));
+      const sent = await (await good(ask("record=head"))).text();
+      expect(sent).toContain(`"kits":{"a":"${a}"}`);
+      const rest = [];
+      for (const query of [...parts.slice(1), "map"])
+        rest.push(
+          new Uint8Array(
+            await (
+              await good(
+                ask(query === "map" ? "part=0&map=1" : `record=${query}`),
+              )
+            ).arrayBuffer(),
+          ),
+        );
+      return {
+        head: sent.replace(`"kits":{"a":"${a}"}`, ""),
+        rest,
+        ours: await db((sql) => ownColor(sql, job)),
+      };
+    };
+    // Side a's code is 1, white: one record's true color agrees, one is black.
+    expect(await answers("#101010")).toEqual(await answers("#f2f2f0"));
   });
 
   it("gives a player speeds only of the moments that are surely theirs", async () => {
@@ -375,7 +427,12 @@ describe("What each viewer gets of a record", () => {
     const open = await grantFor();
     const strict: RecordGrant = { ...open, today: open.figures };
     const top = await json<SentHead>(
-      recordResponse(film(), strict, new URLSearchParams("record=head")),
+      recordResponse(
+        film(),
+        strict,
+        new URLSearchParams("record=head"),
+        noBodies,
+      ),
     );
     expect(top.today).toEqual([8, 9]);
     const motion = (grant: RecordGrant, jersey: number) =>
@@ -465,6 +522,8 @@ describe("Who gets nothing of a record", () => {
       "record=places&minute=1e1",
       "record=places&minute=1000",
       "record=places&minute=0&minute=1",
+      // This film has none yet.
+      "record=body&minute=0",
       "record=head&record=numbers",
       "record=head&part=0",
       "record=head&motion=1",
@@ -472,11 +531,16 @@ describe("Who gets nothing of a record", () => {
       "record=head&make=b46de0360bf8",
     ])
       await missing(
-        recordResponse(bucket, grant, new URLSearchParams(query)),
+        recordResponse(bucket, grant, new URLSearchParams(query), noBodies),
         query,
       );
     await missing(
-      recordResponse(bucket, undefined, new URLSearchParams("record=head")),
+      recordResponse(
+        bucket,
+        undefined,
+        new URLSearchParams("record=head"),
+        noBodies,
+      ),
     );
     expect(looked).toEqual([]);
     // Past the film's end only the head is read.
@@ -486,6 +550,7 @@ describe("Who gets nothing of a record", () => {
           bucket,
           grant,
           new URLSearchParams(`record=${name}&minute=2`),
+          noBodies,
         ),
       );
     expect(looked).toEqual([headKey(prefix), headKey(prefix)]);
@@ -546,20 +611,6 @@ describe("Who gets nothing of a record", () => {
 
 // The conditions security gave for this address.
 describe("A record at its public address", () => {
-  const parts = [
-    "head",
-    "numbers&minute=0",
-    "numbers&minute=1",
-    "paths",
-    "clock",
-    "shifts",
-    "plays",
-    "places&minute=0",
-    "places&minute=1",
-    "movement&minute=0",
-    "movement&minute=1",
-  ];
-
   it("tells the numbers of our own people by the minute, cut to it, to everybody the same", async () => {
     const { ask, as } = await setup();
     const minute = (n: number, app = "player") =>
@@ -1256,6 +1307,196 @@ describe("Feet and digits of today's replay", () => {
   });
 });
 
+// Bodies of paths 1, 2, 5 and 7, and a second minute without anybody.
+describe("The bodies of a film, by the minute", () => {
+  const bodyKey = (n = 0) =>
+    recordKey(prefix, "body", madeBody.make, n, madeBody.files);
+  const stand = (set: string) =>
+    db((sql) => sql.exec(`UPDATE hone_bodies SET ${set}`));
+  /** Made now: whoever is hidden from the film at this moment is not in them. */
+  const finish = () =>
+    db((sql) =>
+      sql.exec(
+        "UPDATE hone_bodies SET state='done',stale=0,shut=?",
+        JSON.stringify(closedIn(sql, "t", full)),
+      ),
+    );
+  async function drawn() {
+    const { ask, ...rest } = await setup();
+    const file = await minutes();
+    for (const n of [0, 1]) await film().put(bodyKey(n), file[n] as Uint8Array);
+    await film().put(
+      headKey(prefix),
+      JSON.stringify({ ...head, parts: { ...head.parts, body: madeBody } }),
+    );
+    await finish();
+    const body = (n = 0, id = full, team = "t", app = "player") =>
+      ask(`record=body&minute=${n}`, id, team, app);
+    return { ask, body, stored: file["0"] as Uint8Array, ...rest };
+  }
+  const opened = async (reply: Promise<Response>) => {
+    const data = await (await good(reply)).arrayBuffer();
+    const whole = { ...head, parts: { ...head.parts, body: madeBody } };
+    return (await unpackPart("body", data, whole)) as BodyFile;
+  };
+  const ids = async (reply: Promise<Response>) =>
+    (await opened(reply)).rows.map((row) => row.id);
+  const hide = (film = full, number: number | null = 10, color = -1) =>
+    db((sql) =>
+      markForgotten(
+        sql,
+        { team_id: "t", film, number, color } as Parameters<
+          typeof markForgotten
+        >[1],
+        0,
+      ),
+    );
+  const colors = (home: number, away: number) =>
+    db((sql) =>
+      sql.exec(
+        "UPDATE hone_studies SET home_color=?,away_color=? WHERE source=?",
+        ...[home, away, full],
+      ),
+    );
+
+  it("gives everybody who gets the replay the same, and the head says nothing of them", async () => {
+    const { ask, as, body } = await drawn();
+    expect(await ids(body())).toEqual([1, 2, 5, 7]);
+    expect(await ids(body(1))).toEqual([]);
+    const {
+      figures: _,
+      today: __,
+      ...told
+    } = await json<SentHead>(ask("record=head"));
+    expect(told.parts).not.toHaveProperty("body");
+    expect(validSentHead(told)).toBe(true);
+    const one = await opened(body());
+    as(member, alternate);
+    expect(await opened(body(0, full, "t", "gameday"))).toEqual(one);
+  });
+
+  it("is refused to everybody else, for other films, clips and wrong minutes", async () => {
+    const { ask, as, body } = await drawn();
+    const clip = "20000000-0000-4000-8000-000000000004";
+    for (const id of ["", clip, `clip-${clip}`, `game-${clip}`, "game-"])
+      await missing(body(0, id), id);
+    await missing(body(0, full, "u"));
+    for (const query of [
+      "record=body",
+      "record=body&minute=",
+      "record=body&minute=2",
+      "record=body&minute=00",
+      "record=body&minute=-1",
+      "record=body&minute=0&minute=1",
+      "record=body&minute=0&part=0",
+      "record=body&minute=0&path=1",
+    ])
+      await missing(ask(query), query);
+    as(other);
+    await missing(body());
+    as(member);
+    await good(body());
+  });
+
+  it("has none before they are done, while they are made again and once their record is another", async () => {
+    const { body } = await drawn();
+    for (const set of [
+      "state='waiting'",
+      "state='running'",
+      "state='without'",
+      "state='done',stale=1",
+    ]) {
+      await stand(set);
+      await missing(body(), set);
+    }
+    await finish();
+    await good(body());
+    // The numbers of a new record: the bodies are of the old one.
+    await writeRows();
+    await missing(body());
+    await finish();
+    await good(body());
+    // Its places were found anew, whatever the row still says.
+    const places = { ...head.parts.places, make: "0123456789ab" };
+    await film().put(
+      headKey(prefix),
+      JSON.stringify({
+        ...head,
+        parts: { ...head.parts, places, body: madeBody },
+      }),
+    );
+    await missing(body());
+  });
+
+  it("leaves out whoever is hidden from the film, also as one of the other team, and never sends the stored file", async () => {
+    const { body, stored } = await drawn();
+    // The other team wears what 10 on path 2 wears.
+    await colors(6, 1);
+    await hide();
+    // Hidden since they were made: nobody's, until they are made again.
+    await missing(body());
+    await finish();
+    expect(await ids(body())).toEqual([1, 5, 7]);
+    const kept = await film().get(bodyKey());
+    expect(new Uint8Array((await kept?.arrayBuffer()) ?? [])).toEqual(stored);
+    // The colors were the wrong way round: ours is back, and theirs was in no file.
+    await colors(1, 6);
+    await missing(body());
+    await finish();
+    expect(await ids(body())).toEqual([1, 2, 5, 7]);
+    await hide(full, 9, 1);
+    await missing(body());
+  });
+
+  it("asks once more after the last read, inside one of the places for films", async () => {
+    await drawn();
+    type Server = {
+      env: Env;
+      figurePlaces: { film<T>(work: () => Promise<T>): Promise<T> };
+      honeRecordAnswer(...all: unknown[]): Promise<Response>;
+    };
+    const player = {
+      ...{ id: userId, name: "Skater", roles: [member], permissions: "0" },
+    };
+    const during = (change: string) =>
+      runInDurableObject(workshop(), async (instance, state) => {
+        const server = instance as unknown as Server;
+        const bucket = server.env.HONE_FILM;
+        const real = bucket.get.bind(bucket) as (key: string) => unknown;
+        const places = vi.spyOn(server.figurePlaces, "film");
+        const get = vi.spyOn(bucket, "get").mockImplementation((async (
+          key: string,
+        ) => {
+          const found = await real(key);
+          if (key === bodyKey()) state.storage.sql.exec(change);
+          return found;
+        }) as typeof bucket.get);
+        const answer = await server.honeRecordAnswer(
+          player,
+          "player",
+          "t",
+          full,
+          "?record=body&minute=0",
+        );
+        await answer.arrayBuffer();
+        const read = get.mock.calls.filter(([key]) => key === bodyKey()).length;
+        const took = places.mock.calls.length;
+        get.mockRestore();
+        places.mockRestore();
+        return [answer.status, read, took];
+      });
+    expect(await during("SELECT 1")).toEqual([200, 1, 1]);
+    for (const change of [
+      "UPDATE hone_bodies SET state='waiting'",
+      "UPDATE profiles SET roles='[]'",
+      "UPDATE hone_jobs SET active=0,coverage=NULL,state='withdrawn'",
+    ]) {
+      await finish();
+      expect(await during(change), change).toEqual([404, 1, 1]);
+    }
+  });
+});
+
 // Number 10 is on path 2 in our color 1 and on path 11 in their color 6.
 describe("The other team's number, on request", () => {
   const second = "10000000-0000-4000-8000-000000000002";
@@ -1527,5 +1768,233 @@ describe("The other team's number, on request", () => {
         ).rejects.toThrow("Player not found."),
       );
     expect(await marks()).toEqual([]);
+  });
+});
+
+describe("What one person may read of records in an hour", () => {
+  const count = (more = "") =>
+    (env as Env).ACCOUNTS.prepare(
+      `UPDATE "rateLimit" SET ${more} WHERE "key" = ?`,
+    )
+      .bind(`record:${userId}`)
+      .run();
+
+  it("counts every way of reading together, and nobody else", async () => {
+    const { ask, as } = await setup();
+    as(member, alternate);
+    const session = await signedIn({ id: userId });
+    const other = await signedIn({ id: "200000000000000001" });
+    const at = (path: string, cookie = session.cookie) =>
+      SELF.fetch(
+        `https://sharpen.example/api/gameday/hone/${path}?guild=${guildId}&team=t&id=${full}${path === "replay" ? "&record=head" : ""}`,
+        { headers: { Cookie: cookie } },
+      );
+    await good(ask("record=head"));
+    await count('"count" = 897');
+    expect((await at("figures")).status).toBe(200);
+    expect((await at("number")).status).toBe(200);
+    // The 900th, then the 901st in every way.
+    await good(ask("record=paths"));
+    for (const reply of [
+      ask("record=head"),
+      at("replay"),
+      at("figures"),
+      at("number"),
+    ]) {
+      const refused = await reply;
+      expect(refused.status).toBe(429);
+      const wait = Number(refused.headers.get("Retry-After"));
+      expect(await refused.json()).toEqual({
+        error: expect.stringMatching(/^Try again in /),
+      });
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(3600);
+    }
+    const before = outbound.getMockImplementation() as typeof fetch;
+    outbound.mockImplementation(async (input, init) =>
+      String(input).endsWith("/members/200000000000000001")
+        ? Response.json({ roles: [member], user: { username: "Other" } })
+        : before(input, init),
+    );
+    expect((await at("number", other.cookie)).status).not.toBe(429);
+    // The hour is over.
+    await count('"lastRequest" = "lastRequest" - 3600000');
+    await good(ask("record=head"));
+  });
+
+  it("gets every place back after reads that fail and reads that never end", async () => {
+    const { ask } = await setup();
+    const bucket = await runInDurableObject(
+      workshop(),
+      (instance) => (instance as unknown as { env: Env }).env.HONE_FILM,
+    );
+    const get = vi.spyOn(bucket, "get");
+    expectLogs("request_failed:internal");
+    get.mockRejectedValue(new Error("no storage"));
+    for (let i = 0; i < 5; i++)
+      expect((await ask("record=head")).status).toBeGreaterThanOrEqual(500);
+    get.mockClear();
+    get.mockImplementation(() => new Promise<never>(() => {}));
+    // The time a read may take is over at once. A timer of no length does not do: in the tests it never fires
+    // inside the server's object.
+    const later = setTimeout;
+    const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      run: () => void,
+      ms?: number,
+    ) => {
+      if (ms !== 30_000) return later(run, ms);
+      queueMicrotask(run);
+      return 0;
+    }) as typeof setTimeout);
+    for (let i = 0; i < 5; i++)
+      expect((await ask("record=head")).status).toBe(429);
+    expect(get).toHaveBeenCalledTimes(5);
+    timers.mockRestore();
+    get.mockRestore();
+    await good(ask("record=head"));
+  });
+});
+
+describe("A rank that goes while a request is on its way", () => {
+  type Server = {
+    env: Env;
+    figurePlaces: { film<T>(work: () => Promise<T>): Promise<T> };
+    honeRecordAnswer(...all: unknown[]): Promise<Response>;
+    honeNumber(...all: unknown[]): Promise<object>;
+    honeMedia(...all: unknown[]): Promise<object>;
+    honeVideo(...all: unknown[]): Promise<object>;
+  };
+  const captain = {
+    id: userId,
+    name: "Skater",
+    roles: [member, alternate],
+    permissions: "0",
+  };
+  const lost = JSON.stringify([member]);
+  const lose = (sql: SqlStorage) =>
+    sql.exec("UPDATE profiles SET roles=? WHERE discord_id=?", lost, userId);
+  const roles = () =>
+    db(
+      (sql) =>
+        sql
+          .exec<{ roles: string }>(
+            "SELECT roles FROM profiles WHERE discord_id=?",
+            userId,
+          )
+          .one().roles,
+    );
+  const fixes = () =>
+    db((sql) => sql.exec("SELECT * FROM hone_number_fixes").toArray().length);
+  const change = { path: 1, at: 10, was: 9, number: 44 };
+  /** All four places are taken; the request waits; the rank goes; the places come free. */
+  const waiting = <T>(ask: (server: Server) => Promise<T>) =>
+    runInDurableObject(workshop(), async (instance, state) => {
+      const server = instance as unknown as Server;
+      let open = () => {};
+      const gate = new Promise<void>((done) => {
+        open = done;
+      });
+      const held = [1, 2, 3, 4].map(() => server.figurePlaces.film(() => gate));
+      const answer = ask(server);
+      await scheduler.wait(20);
+      lose(state.storage.sql);
+      open();
+      await Promise.all(held);
+      return answer;
+    });
+  /** The rank goes right after the request is made: before what it awaits comes back. */
+  const meanwhile = (ask: (server: Server) => Promise<object>) =>
+    runInDurableObject(workshop(), async (instance, state) => {
+      const answer = ask(instance as unknown as Server);
+      lose(state.storage.sql);
+      return answer;
+    });
+
+  it("is not brought back by a record answer that waited for a place", async () => {
+    await setup();
+    const status = await waiting(async (server) => {
+      const answer = await server.honeRecordAnswer(
+        captain,
+        "gameday",
+        "t",
+        full,
+        "?record=head",
+      );
+      await answer.arrayBuffer();
+      return answer.status;
+    });
+    expect(status).not.toBe(200);
+    expect(await roles()).toBe(lost);
+  });
+
+  it("saves no change that waited for a place", async () => {
+    await setup();
+    await waiting((server) =>
+      server.honeNumber(captain, "gameday", "t", full, change),
+    );
+    expect([await fixes(), await roles()]).toEqual([0, lost]);
+  });
+
+  it("saves no change when it goes while the store is read", async () => {
+    await setup();
+    await runInDurableObject(workshop(), async (instance, state) => {
+      const server = instance as unknown as Server;
+      const had = server.env;
+      const bucket = had.HONE_FILM;
+      server.env = {
+        ...had,
+        HONE_FILM: {
+          head: (key: string) => bucket.head(key),
+          put: (key: string, value: string) => bucket.put(key, value),
+          list: (options: R2ListOptions) => bucket.list(options),
+          delete: (key: string) => bucket.delete(key),
+          get: (key: string) => {
+            lose(state.storage.sql);
+            return bucket.get(key);
+          },
+        } as unknown as R2Bucket,
+      };
+      try {
+        await server.honeNumber(captain, "gameday", "t", full, change);
+      } finally {
+        server.env = had;
+      }
+    });
+    expect([await fixes(), await roles()]).toEqual([0, lost]);
+  });
+
+  it("is not brought back by finishing a goalie film", async () => {
+    await setup();
+    const upload = "20000000-0000-4000-8000-000000000002";
+    await db((sql) => {
+      const now = Math.floor(Date.now() / 1000);
+      sql.exec(
+        `INSERT INTO hone_uploads(id,team_id,owner,bytes,created,completed,goalie_camera)
+          VALUES (?1,'t',?2,4096,?3,?3,?4)`,
+        upload,
+        userId,
+        now,
+        JSON.stringify({ staff: true }),
+      );
+    });
+    const reply = await meanwhile((server) =>
+      server.honeMedia(captain, "gameday", "t", {
+        kind: "goalie",
+        body: { action: "finish", id: upload },
+      }),
+    );
+    expect(reply).toMatchObject({ error: "Team unavailable." });
+    expect(await roles()).toBe(lost);
+  });
+
+  it("is not brought back by a look at the other team's schedule", async () => {
+    await setup();
+    // A club from the team's own games: nothing public is read for it.
+    const rival = await db((sql) => scoutTeams(sql, "t")[0]?.id);
+    const reply = await meanwhile((server) =>
+      server.honeVideo(captain, "t", undefined, rival),
+    );
+    expect(reply).toMatchObject({ error: "Team unavailable." });
+    expect(await roles()).toBe(lost);
   });
 });

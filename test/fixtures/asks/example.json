@@ -1,0 +1,309 @@
+{
+ "together": 6,
+ "models": {
+  "read": "gpt-6.2-sol",
+  "check": "gpt-6.1-terra",
+  "action": {
+   "focused": "gpt-6-luna",
+   "balanced": "gpt-6.1-terra",
+   "detailed": "gpt-6.1-terra"
+  },
+  "wide": {
+   "focused": "gpt-6-luna",
+   "balanced": "gpt-6-luna",
+   "detailed": "gpt-6.1-terra"
+  }
+ },
+ "tokens": {
+  "read": [
+   15000,
+   1600
+  ],
+  "check": [
+   15000,
+   1600
+  ],
+  "action": [
+   12000,
+   600
+  ],
+  "wide": [
+   12000,
+   600
+  ]
+ },
+ "limits": {
+  "read": 46000,
+  "check": 23000,
+  "screens": {
+   "focused": [
+    1500,
+    1500
+   ],
+   "balanced": [
+    15000,
+    1500
+   ],
+   "detailed": [
+    15000,
+    15000
+   ]
+  }
+ },
+ "prices": [
+  {
+   "model": "gpt-6-luna",
+   "inputs": 12000,
+   "outputs": 600,
+   "micros": 1500
+  },
+  {
+   "model": "gpt-6-luna",
+   "inputs": 15000,
+   "outputs": 1600,
+   "micros": 2300
+  },
+  {
+   "model": "gpt-6-luna",
+   "inputs": 1,
+   "outputs": 0,
+   "micros": 1
+  },
+  {
+   "model": "gpt-6-luna",
+   "inputs": 1234,
+   "outputs": 57,
+   "micros": 152
+  },
+  {
+   "model": "gpt-6.1-terra",
+   "inputs": 12000,
+   "outputs": 600,
+   "micros": 15000
+  },
+  {
+   "model": "gpt-6.1-terra",
+   "inputs": 15000,
+   "outputs": 1600,
+   "micros": 23000
+  },
+  {
+   "model": "gpt-6.1-terra",
+   "inputs": 1,
+   "outputs": 0,
+   "micros": 1
+  },
+  {
+   "model": "gpt-6.1-terra",
+   "inputs": 1234,
+   "outputs": 57,
+   "micros": 1519
+  },
+  {
+   "model": "gpt-6.2-sol",
+   "inputs": 12000,
+   "outputs": 600,
+   "micros": 30000
+  },
+  {
+   "model": "gpt-6.2-sol",
+   "inputs": 15000,
+   "outputs": 1600,
+   "micros": 46000
+  },
+  {
+   "model": "gpt-6.2-sol",
+   "inputs": 1,
+   "outputs": 0,
+   "micros": 2
+  },
+  {
+   "model": "gpt-6.2-sol",
+   "inputs": 1234,
+   "outputs": 57,
+   "micros": 3038
+  }
+ ],
+ "pictures": {
+  "read": 9,
+  "check": 9,
+  "action": 32,
+  "wide": 32
+ },
+ "bytes": {
+  "hand": 16777216,
+  "question": 8388608,
+  "picture": 2097152,
+  "text": 32768,
+  "answer": 32768
+ },
+ "screen": "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"windows\"],\"properties\":{\"windows\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"window\",\"frames\",\"cue\"],\"properties\":{\"window\":{\"type\":\"integer\"},\"frames\":{\"type\":\"string\",\"enum\":[\"1-1\",\"1-2\",\"2-2\",\"1-3\",\"2-3\",\"3-3\",\"1-4\",\"2-4\",\"3-4\",\"4-4\",\"2-5\",\"3-5\",\"4-5\",\"5-5\",\"3-6\",\"4-6\",\"5-6\",\"6-6\",\"4-7\",\"5-7\",\"6-7\",\"7-7\",\"5-8\",\"6-8\",\"7-8\",\"8-8\"]},\"cue\":{\"type\":\"string\",\"enum\":[\"rush_to_net\",\"slot_opens\",\"crease_action\",\"shot_or_save\",\"outlet_opens\",\"backcheck\",\"coverage_switch\",\"screen_or_tip\",\"goalie_adjusts\",\"pressure\",\"turnover\",\"zone_exit\",\"retrieval\",\"contact\",\"line_change\",\"steady\",\"reset\",\"obstructed\"]}}}}}}",
+ "forms": [
+  {
+   "form": {
+    "metrics": [
+     "scout0",
+     "scout1",
+     "scout2",
+     "scout3",
+     "scout4",
+     "scout5",
+     "scout6",
+     "scout7",
+     "scout8",
+     "scout9",
+     "scout10",
+     "scout11",
+     "scout12",
+     "scout13",
+     "scout14",
+     "scout15",
+     "onTime",
+     "touch",
+     "returning",
+     "change",
+     "postSeal",
+     "steer",
+     "goaliePass",
+     "scout16",
+     "scout17",
+     "goalieSet",
+     "hold",
+     "reset",
+     "press1",
+     "press2",
+     "ownClear",
+     "offside",
+     "retrieval",
+     "finish",
+     "support"
+    ],
+    "session": false,
+    "openIce": false,
+    "rink": true,
+    "event": false
+   },
+   "schema": "{\"type\":\"object\",\"properties\":{\"phase\":{\"type\":\"string\",\"enum\":[\"live\",\"drill\",\"warmup\",\"stopped\",\"missing\",\"uncertain\"]},\"quality\":{\"type\":\"integer\"},\"relevance\":{\"type\":\"integer\"},\"reads\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"side\":{\"type\":\"string\",\"enum\":[\"home\",\"away\"]},\"metric\":{\"type\":\"string\",\"enum\":[\"scout0\",\"scout1\",\"scout2\",\"scout3\",\"scout4\",\"scout5\",\"scout6\",\"scout7\",\"scout8\",\"scout9\",\"scout10\",\"scout11\",\"scout12\",\"scout13\",\"scout14\",\"scout15\",\"onTime\",\"touch\",\"returning\",\"change\",\"postSeal\",\"steer\",\"goaliePass\",\"scout16\",\"scout17\",\"goalieSet\",\"hold\",\"reset\",\"press1\",\"press2\",\"ownClear\",\"offside\",\"retrieval\",\"finish\",\"support\"]},\"before\":{\"type\":\"integer\"},\"decision\":{\"type\":\"integer\"},\"after\":{\"type\":\"integer\"},\"observed\":{\"type\":\"string\",\"enum\":[\"yes\",\"no\",\"unknown\"]},\"confidence\":{\"type\":\"integer\"},\"sideConfidence\":{\"type\":\"integer\"},\"kit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"integer\"},\"unit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"digits\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"numberConfidence\":{\"type\":\"integer\"}},\"required\":[\"side\",\"metric\",\"before\",\"decision\",\"after\",\"observed\",\"confidence\",\"sideConfidence\",\"kit\",\"number\",\"unit\",\"digits\",\"numberConfidence\"],\"additionalProperties\":false}},\"control\":{\"type\":\"object\",\"properties\":{\"state\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"home\",\"away\",\"loose\",\"contested\",\"unknown\"]}},\"same\":{\"type\":\"array\",\"items\":{\"type\":\"boolean\"}},\"carrier\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"visible\":{\"type\":\"array\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}}},\"required\":[\"state\",\"same\",\"carrier\",\"number\",\"visible\"],\"additionalProperties\":false}},\"required\":[\"phase\",\"quality\",\"relevance\",\"reads\",\"control\"],\"additionalProperties\":false}"
+  },
+  {
+   "form": {
+    "metrics": [
+     "press1",
+     "scout0"
+    ],
+    "session": false,
+    "openIce": false,
+    "rink": true,
+    "event": true
+   },
+   "schema": "{\"type\":\"object\",\"properties\":{\"phase\":{\"type\":\"string\",\"enum\":[\"live\",\"drill\",\"warmup\",\"stopped\",\"missing\",\"uncertain\"]},\"quality\":{\"type\":\"integer\"},\"relevance\":{\"type\":\"integer\"},\"reads\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"side\":{\"type\":\"string\",\"enum\":[\"home\",\"away\"]},\"metric\":{\"type\":\"string\",\"enum\":[\"press1\",\"scout0\"]},\"before\":{\"type\":\"integer\"},\"decision\":{\"type\":\"integer\"},\"after\":{\"type\":\"integer\"},\"observed\":{\"type\":\"string\",\"enum\":[\"yes\",\"no\",\"unknown\"]},\"confidence\":{\"type\":\"integer\"},\"sideConfidence\":{\"type\":\"integer\"},\"kit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"integer\"},\"unit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"digits\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"numberConfidence\":{\"type\":\"integer\"}},\"required\":[\"side\",\"metric\",\"before\",\"decision\",\"after\",\"observed\",\"confidence\",\"sideConfidence\",\"kit\",\"number\",\"unit\",\"digits\",\"numberConfidence\"],\"additionalProperties\":false}},\"control\":{\"type\":\"object\",\"properties\":{\"state\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"home\",\"away\",\"loose\",\"contested\",\"unknown\"]}},\"same\":{\"type\":\"array\",\"items\":{\"type\":\"boolean\"}},\"carrier\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"visible\":{\"type\":\"array\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}}},\"required\":[\"state\",\"same\",\"carrier\",\"number\",\"visible\"],\"additionalProperties\":false},\"event\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"none\",\"pass\",\"goal\",\"save\",\"shot\",\"block\",\"takeaway\",\"deke\",\"rush\",\"contact\",\"recovery\"]},\"frames\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"confidence\":{\"type\":\"integer\"}},\"required\":[\"kind\",\"frames\",\"confidence\"],\"additionalProperties\":false}},\"required\":[\"phase\",\"quality\",\"relevance\",\"reads\",\"control\",\"event\"],\"additionalProperties\":false}"
+  },
+  {
+   "form": {
+    "metrics": [
+     "goalieSet",
+     "reset"
+    ],
+    "session": false,
+    "openIce": false,
+    "rink": false,
+    "event": false
+   },
+   "schema": "{\"type\":\"object\",\"properties\":{\"phase\":{\"type\":\"string\",\"enum\":[\"live\",\"drill\",\"warmup\",\"stopped\",\"missing\",\"uncertain\"]},\"quality\":{\"type\":\"integer\"},\"relevance\":{\"type\":\"integer\"},\"reads\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"side\":{\"type\":\"string\",\"enum\":[\"home\",\"away\"]},\"metric\":{\"type\":\"string\",\"enum\":[\"goalieSet\",\"reset\"]},\"before\":{\"type\":\"integer\"},\"decision\":{\"type\":\"integer\"},\"after\":{\"type\":\"integer\"},\"observed\":{\"type\":\"string\",\"enum\":[\"yes\",\"no\",\"unknown\"]},\"confidence\":{\"type\":\"integer\"},\"sideConfidence\":{\"type\":\"integer\"},\"kit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"integer\"},\"unit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"digits\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"numberConfidence\":{\"type\":\"integer\"}},\"required\":[\"side\",\"metric\",\"before\",\"decision\",\"after\",\"observed\",\"confidence\",\"sideConfidence\",\"kit\",\"number\",\"unit\",\"digits\",\"numberConfidence\"],\"additionalProperties\":false}}},\"required\":[\"phase\",\"quality\",\"relevance\",\"reads\"],\"additionalProperties\":false}"
+  },
+  {
+   "form": {
+    "metrics": [
+     "touch",
+     "support"
+    ],
+    "session": true,
+    "openIce": false,
+    "rink": true,
+    "event": true
+   },
+   "schema": "{\"type\":\"object\",\"properties\":{\"phase\":{\"type\":\"string\",\"enum\":[\"live\",\"drill\",\"warmup\",\"stopped\",\"missing\",\"uncertain\"]},\"quality\":{\"type\":\"integer\"},\"relevance\":{\"type\":\"integer\"},\"reads\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"side\":{\"type\":\"string\",\"enum\":[\"session\"]},\"metric\":{\"type\":\"string\",\"enum\":[\"touch\",\"support\"]},\"before\":{\"type\":\"integer\"},\"decision\":{\"type\":\"integer\"},\"after\":{\"type\":\"integer\"},\"observed\":{\"type\":\"string\",\"enum\":[\"yes\",\"no\",\"unknown\"]},\"confidence\":{\"type\":\"integer\"},\"sideConfidence\":{\"type\":\"integer\"},\"kit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"integer\"},\"sweater\":{\"type\":\"integer\",\"enum\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]},\"unit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"digits\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"numberConfidence\":{\"type\":\"integer\"}},\"required\":[\"side\",\"metric\",\"before\",\"decision\",\"after\",\"observed\",\"confidence\",\"sideConfidence\",\"kit\",\"number\",\"sweater\",\"unit\",\"digits\",\"numberConfidence\"],\"additionalProperties\":false}},\"control\":{\"type\":\"object\",\"properties\":{\"state\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"session\",\"loose\",\"contested\",\"unknown\"]}},\"same\":{\"type\":\"array\",\"items\":{\"type\":\"boolean\"}},\"carrier\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"sweater\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"visible\":{\"type\":\"array\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}}},\"required\":[\"state\",\"same\",\"carrier\",\"number\",\"sweater\",\"visible\"],\"additionalProperties\":false},\"event\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"none\",\"pass\",\"goal\",\"save\",\"shot\",\"block\",\"takeaway\",\"deke\",\"rush\",\"contact\",\"recovery\"]},\"frames\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"confidence\":{\"type\":\"integer\"}},\"required\":[\"kind\",\"frames\",\"confidence\"],\"additionalProperties\":false}},\"required\":[\"phase\",\"quality\",\"relevance\",\"reads\",\"control\",\"event\"],\"additionalProperties\":false}"
+  },
+  {
+   "form": {
+    "metrics": [
+     "touch"
+    ],
+    "session": true,
+    "openIce": true,
+    "rink": true,
+    "event": true
+   },
+   "schema": "{\"type\":\"object\",\"properties\":{\"phase\":{\"type\":\"string\",\"enum\":[\"live\",\"drill\",\"warmup\",\"stopped\",\"missing\",\"uncertain\"]},\"quality\":{\"type\":\"integer\"},\"relevance\":{\"type\":\"integer\"},\"reads\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"side\":{\"type\":\"string\",\"enum\":[\"session\"]},\"metric\":{\"type\":\"string\",\"enum\":[\"touch\"]},\"before\":{\"type\":\"integer\"},\"decision\":{\"type\":\"integer\"},\"after\":{\"type\":\"integer\"},\"observed\":{\"type\":\"string\",\"enum\":[\"yes\",\"no\",\"unknown\"]},\"confidence\":{\"type\":\"integer\"},\"sideConfidence\":{\"type\":\"integer\"},\"kit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"integer\"},\"sweater\":{\"type\":\"integer\",\"enum\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]},\"digits\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"numberConfidence\":{\"type\":\"integer\"}},\"required\":[\"side\",\"metric\",\"before\",\"decision\",\"after\",\"observed\",\"confidence\",\"sideConfidence\",\"kit\",\"number\",\"sweater\",\"digits\",\"numberConfidence\"],\"additionalProperties\":false}},\"control\":{\"type\":\"object\",\"properties\":{\"state\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"session\",\"loose\",\"contested\",\"unknown\"]}},\"same\":{\"type\":\"array\",\"items\":{\"type\":\"boolean\"}},\"carrier\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"sweater\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"visible\":{\"type\":\"array\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}}},\"required\":[\"state\",\"same\",\"carrier\",\"number\",\"sweater\",\"visible\"],\"additionalProperties\":false},\"event\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"none\",\"pass\",\"goal\",\"save\",\"shot\",\"block\",\"takeaway\",\"deke\",\"rush\",\"contact\",\"recovery\"]},\"frames\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"confidence\":{\"type\":\"integer\"}},\"required\":[\"kind\",\"frames\",\"confidence\"],\"additionalProperties\":false}},\"required\":[\"phase\",\"quality\",\"relevance\",\"reads\",\"control\",\"event\"],\"additionalProperties\":false}"
+  },
+  {
+   "form": {
+    "metrics": [
+     "touch"
+    ],
+    "session": true,
+    "openIce": false,
+    "rink": false,
+    "event": false
+   },
+   "schema": "{\"type\":\"object\",\"properties\":{\"phase\":{\"type\":\"string\",\"enum\":[\"live\",\"drill\",\"warmup\",\"stopped\",\"missing\",\"uncertain\"]},\"quality\":{\"type\":\"integer\"},\"relevance\":{\"type\":\"integer\"},\"reads\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"side\":{\"type\":\"string\",\"enum\":[\"session\"]},\"metric\":{\"type\":\"string\",\"enum\":[\"touch\"]},\"before\":{\"type\":\"integer\"},\"decision\":{\"type\":\"integer\"},\"after\":{\"type\":\"integer\"},\"observed\":{\"type\":\"string\",\"enum\":[\"yes\",\"no\",\"unknown\"]},\"confidence\":{\"type\":\"integer\"},\"sideConfidence\":{\"type\":\"integer\"},\"kit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"number\":{\"type\":\"integer\"},\"sweater\":{\"type\":\"integer\",\"enum\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]},\"unit\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"digits\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"numberConfidence\":{\"type\":\"integer\"}},\"required\":[\"side\",\"metric\",\"before\",\"decision\",\"after\",\"observed\",\"confidence\",\"sideConfidence\",\"kit\",\"number\",\"sweater\",\"unit\",\"digits\",\"numberConfidence\"],\"additionalProperties\":false}}},\"required\":[\"phase\",\"quality\",\"relevance\",\"reads\"],\"additionalProperties\":false}"
+  }
+ ],
+ "question": {
+  "header": {
+   "id": 7,
+   "step": "answer",
+   "question": "check",
+   "form": {
+    "metrics": [
+     "press1",
+     "scout0"
+    ],
+    "session": false,
+    "openIce": false,
+    "rink": true,
+    "event": true
+   },
+   "text": 27,
+   "pictures": [
+    633,
+    633
+   ]
+  },
+  "text": "Two pictures \u2013 which way?",
+  "pictures": [
+   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDkKKKK8U/TD//Z",
+   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDzCiiiv0w4z//Z"
+  ],
+  "bytes": "AAAAqnsiaWQiOjcsInN0ZXAiOiJhbnN3ZXIiLCJxdWVzdGlvbiI6ImNoZWNrIiwiZm9ybSI6eyJtZXRyaWNzIjpbInByZXNzMSIsInNjb3V0MCJdLCJzZXNzaW9uIjpmYWxzZSwib3BlbkljZSI6ZmFsc2UsInJpbmsiOnRydWUsImV2ZW50Ijp0cnVlfSwidGV4dCI6MjcsInBpY3R1cmVzIjpbNjMzLDYzM119VHdvIHBpY3R1cmVzIOKAkyB3aGljaCB3YXk//9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDkKKKK8U/TD//Z/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDzCiiiv0w4z//Z"
+ },
+ "answers": [
+  {
+   "id": 7,
+   "step": "count",
+   "tokens": 1200
+  },
+  {
+   "id": 7,
+   "step": "answer",
+   "micros": 23000,
+   "text": "{\"phase\":\"live\"}"
+  },
+  {
+   "id": 7,
+   "step": "answer",
+   "micros": 1400,
+   "text": null
+  },
+  {
+   "id": 7,
+   "step": "count",
+   "error": "preflight_failed"
+  },
+  {
+   "id": 7,
+   "step": "answer",
+   "error": "unknown_debit"
+  }
+ ]
+}

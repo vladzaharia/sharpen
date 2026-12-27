@@ -48,9 +48,11 @@ export const screeningBatch = 1_500;
 export const wideBatch = 1_500;
 export const filmProtocol = 3;
 
-// The standard-4 estimate includes four cores, allocated memory and disk.
-// Reserve one third for Workers and transfer, plus a shutdown margin.
-export const computeMicrosPerSecond = (3 * 112) / 2;
+// What a second of the film machine costs at most (`instanceType` in
+// cloudflare.config.ts: eight processors, memory and disk), half as much again for
+// Workers, transfer and shutdown. No new quote charges for compute. A stored hold
+// that paid for it works as long as its money lasts on this machine.
+export const computeMicrosPerSecond = (3 * 224) / 2;
 export const shutdownSeconds = 60;
 
 /** How long a job may work, in milliseconds. */
@@ -65,22 +67,18 @@ export function processingWindow(q: BudgetQuote) {
   return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
 }
 
-/** The most film of the whole rink a person may order, in minutes. On `standard-4`,
- * whole first block encoded anew, 60 end early in at most 2 of 100. */
-export const rinkFilmMinutes = 60;
+/** The most film of the whole rink that may be ordered, in minutes: a full ice
+ * time. On 8 processors it is estimated to end inside the 6 hours a job has, on the
+ * slowest chip too. */
+export const rinkFilmMinutes = 75;
 
-/** Above this nothing is ordered automatically, and a person is told. In the same
- * case 55 end early in about 1 of 1,000. */
+/** The most film a team may order while limited (`unfinishedFilms`), in minutes. */
 export const likelyRinkFilmMinutes = 55;
 
 /** After this many searches of a team ran out of time in a calendar month, a
  * person can order no more than `likelyRinkFilmMinutes` until the next. Each
  * one held one of few places for hours. */
 export const unfinishedFilms = 3;
-
-/** Said before a person orders film between the two limits. */
-export const tightFilm =
-  "Film this long may not finish. If time runs out before the review, no credits are used.";
 
 const longFilm = `This film is too long to review. The limit is ${rinkFilmMinutes} minutes.`;
 /** Said where the film is a session at the rink. */
@@ -130,18 +128,7 @@ export function screenRates(profile?: FilmProfile) {
 // Validate older, already dispatched receipts at their original rates.
 export const originalPacket = 18_000;
 export const anthropicPacket = 1_800;
-export const previousPacket = 36_000;
 export const originalBatch = 1_500;
-
-// Only an already issued, unscreened reservation can use the former tariff.
-// Determine this from the original server-side hold, never the processor.
-export function legacyFilmHold(quote: BudgetQuote) {
-  return (
-    quote.screenWindows === undefined &&
-    quote.clips > 0 &&
-    quote.anthropicMicros === quote.clips * previousPacket
-  );
-}
 
 export function checkedRequest(r: BudgetRequest): BudgetRequest {
   checkId(r.teamId);

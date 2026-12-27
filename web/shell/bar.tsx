@@ -1,4 +1,4 @@
-import { CheckCheck, Search } from "lucide-react";
+import { CheckCheck, ListTodo, Search } from "lucide-react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import type { Entry } from "../../src/shell/directory";
 import type { Level } from "../../src/shell/level";
@@ -36,6 +36,7 @@ export function Bar({
   level,
   at,
   count,
+  known = true,
   hrefOf,
   onGo,
   onEverything,
@@ -45,6 +46,8 @@ export function Bar({
   /** The one that is lit. */
   at: BarPlace | undefined;
   count: Tally;
+  /** Whether anyone has told what waits yet. */
+  known?: boolean;
   hrefOf(to: string): string;
   onGo(event: MouseEvent<HTMLAnchorElement>, to: string): void;
   onEverything(): void;
@@ -101,8 +104,10 @@ export function Bar({
               <span aria-hidden="true">
                 <Slats {...count} />
               </span>
-            ) : (
+            ) : known ? (
               <CheckCheck aria-hidden="true" />
+            ) : (
+              <ListTodo aria-hidden="true" />
             ),
             "Next",
           )}

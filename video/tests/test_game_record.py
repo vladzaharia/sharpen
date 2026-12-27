@@ -302,6 +302,7 @@ class JobRecordTests(Offline):
                     options: Record,
                     left: list[float] = left,
                     passed: list[float] = passed,
+                    **___: object,
                 ) -> object:
                     left.append(options["reviewUntil"] - monotonic() - passed[0])
                     return DEFAULT
@@ -333,7 +334,7 @@ class JobRecordTests(Offline):
         now = monotonic()  # The replay beside it keeps the real clock.
         left: list[float] = []
 
-        def look(*given: Any) -> None:
+        def look(*given: Any, **_: Any) -> None:
             left.append(given[4]())
             raise RuntimeError
 

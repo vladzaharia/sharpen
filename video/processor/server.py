@@ -16,15 +16,19 @@ from time import monotonic
 from livebarn import Quote
 from reviewer.contract import Record
 from vision.media import MAX_BYTES
+from vision.record.form import MAX_MINUTES
 
 from . import weights
+from .asks import ANSWER_BYTES, Asks
+from .bodies import BodiesJob
 from .cache import CACHE_BYTES
-from .contract import NAME, JobError, decode
+from .contract import NAME, ORDER_BYTES, JobError, bodies_order, decode
 from .evidence import listed
 from .game_record import record_path
 from .job import execute
 
 RECORDING_TIMEOUT = 180
+PROGRAM = "X-Hone-Program"
 
 
 class Server(ThreadingHTTPServer):
@@ -38,7 +42,10 @@ class Server(ThreadingHTTPServer):
         (self.root / "raw").mkdir(mode=0o700)
         self.lock = Condition()
         # Signal support for a single OpenAI allowance before any film is staged.
-        self.status: Record = {"state": "empty", "protocol": 3}
+        self.status: Record = {"state": "empty", "protocol": 3, "asks": 1}
+        # In every answer: another one means that this program began anew and holds nothing.
+        self.program = secrets.token_hex(8)
+        self.asks = Asks(self.lock)
         self.worker: Thread | None = None
         self._closing = False
         self._key: str | None = None
@@ -47,7 +54,12 @@ class Server(ThreadingHTTPServer):
         self.slots: dict[str, tuple[str | None, int]] = {}
         self.staging: set[str] = set()
         self.size = 0
+        self.bodies = BodiesJob(self)
         super().__init__(address, Handler)
+
+    @property
+    def closing(self) -> bool:
+        return self._closing
 
     def handle_error(self, request: object, client_address: object) -> None:
         # socketserver's default exception printer includes request details.
@@ -56,6 +68,7 @@ class Server(ThreadingHTTPServer):
     def server_close(self) -> None:
         with self.lock:
             self._closing = True
+            self.asks.close()
             self.lock.notify_all()
         super().server_close()
         if self.worker:
@@ -186,16 +199,18 @@ class Server(ThreadingHTTPServer):
     def start(self, job: Record) -> int:
         def process() -> None:
             # Newer Worker code can collect this answer after a deploy.
-            result = {**execute(self.root, job, self), "protocol": 3}
+            result = {**execute(self.root, job, self, self.asks), "protocol": 3}
             with self.lock:
                 self.status = result
+                self.asks.close()
                 self.lock.notify_all()
 
         with self.lock:
-            if self.staging:
+            if self.staging or self.bodies.started:
                 return 409
             if self.worker is None:
                 self.status = {"state": "running"}
+                self.asks.running = True
                 self.worker = Thread(target=process)
                 self.worker.start()
             return 202
@@ -242,6 +257,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(size))
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", "no-store")
+        self.send_header(PROGRAM, self.server.program)
         self.send_header("Connection", "close")
         self.end_headers()
 
@@ -270,6 +286,19 @@ class Handler(BaseHTTPRequestHandler):
             if size := self._length():
                 self._reply(self.server.put_weight(weight[1], size, self.rfile, name, file))
             return
+        if record := re.fullmatch(r"/record/(paths|places)/(0|[1-9][0-9]{0,2})", self.path):
+            part, n = record[1], int(record[2])
+            if n >= (MAX_MINUTES if part == "places" else 1):
+                self._reply(404)
+            elif size := self._length():
+                self._reply(self.server.bodies.put_record(part, n, size, self.rfile))
+            return
+        if piece := re.fullmatch(r"/(map|film)/(0|[1-9][0-9]{0,3})", self.path):
+            if size := self._length():
+                jobs = self.server.bodies
+                put = jobs.put_map if piece[1] == "map" else jobs.put_film
+                self._reply(put(int(piece[2]), size, self.rfile))
+            return
         if self.path == "/cache":
             name = "cache"
         elif match := re.fullmatch(r"/input/([0-9]|1[01])", self.path):
@@ -292,13 +321,19 @@ class Handler(BaseHTTPRequestHandler):
             )
 
     def do_POST(self) -> None:
-        if self.path not in ("/run", "/authorize"):
+        limits = {
+            "/run": 65536,
+            "/authorize": 512,
+            "/answer": ANSWER_BYTES,
+            "/bodies": ORDER_BYTES,
+        }
+        if self.path not in limits:
             self._reply(404)
             return
         size = self._length()
         if not size:
             return
-        if size > (512 if self.path == "/authorize" else 65536):
+        if size > limits[self.path]:
             self._reply(413)
             return
         body = self.rfile.read(size)
@@ -311,14 +346,31 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(400)
         elif self.path == "/authorize":
             self._reply(self.server.authorize(data))
+        elif self.path == "/answer":
+            self._reply(self.server.asks.answer(data))
+        elif self.path == "/bodies":
+            try:
+                order = bodies_order(data)
+            except JobError:
+                self._reply(400)
+                return
+            self._reply(self.server.bodies.start(order))
         else:
             self._reply(self.server.start(data))
 
     def do_GET(self) -> None:
+        if reader := re.fullmatch(r"/ask\?by=([0-9a-f-]{36})", self.path):
+            code, question = self.server.asks.take(reader[1])
+            self._headers(code, len(question), "application/octet-stream")
+            self.wfile.write(question)
+            return
         with self.server.lock:
             status = self.server.status
         if self.path == "/status":
             self._reply(200, status)
+            return
+        if self.server.bodies.started:
+            self._body_file()
             return
         key = self.path.removeprefix("/clip/")
         replay = re.fullmatch(r"/replay/(0|[1-9][0-9]{0,3})\.(mp4|json)", self.path)
@@ -378,3 +430,12 @@ class Handler(BaseHTTPRequestHandler):
         with path.open("rb") as file:
             self._headers(200, path.stat().st_size, mime)
             shutil.copyfileobj(file, self.wfile, 256 * 1024)
+
+    def _body_file(self) -> None:
+        match = re.fullmatch(r"/record/body/(0|[1-9][0-9]{0,2})", self.path)
+        data = self.server.bodies.files.get(int(match[1])) if match else None
+        if data is None:
+            self._reply(404)
+            return
+        self._headers(200, len(data), "application/gzip")
+        self.wfile.write(data)

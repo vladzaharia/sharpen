@@ -19,8 +19,7 @@ struct TrainingView: View {
     private var small: Bool { layout.form == .small }
     /// The tall and wide sizes also name the rest of the member's training.
     private var extra: Bool { layout.form == .tall || layout.form == .wide }
-    private var diagram: TrainingDiagram? { TrainingDiagram(board, target: target) }
-    private var catalog: Int { TrainingDiagram.catalog.count }
+    private var diagram: TrainingDiagram? { TrainingDiagram(board, target: target, date: entry.displayDate) }
 
     var body: some View {
         let glance = glance
@@ -28,8 +27,19 @@ struct TrainingView: View {
         if let shown {
             DrillFace(drill: shown, glance: glance, layout: layout) { low(glance) }
         } else {
-            GlanceFace(glance: glance, layout: layout, tight: target != resume) { low(glance) }
+            GlanceFace(
+                glance: glance, layout: layout, tight: target != resume,
+                fill: fill
+            ) { low(glance) }
         }
+    }
+
+    /// The tall size gives the color the room that no row or picture takes.
+    private var fill: CGFloat? {
+        guard layout.form == .tall else { return nil }
+        if target == resume { return 270 }
+        guard target == .plan, diagram?.image == nil || layout.mode == .bare else { return nil }
+        return 168 + 38 * CGFloat(max(0, 5 - (board.ice?.drills.count ?? 0)))
     }
 
     private var resume: WidgetTarget? {
@@ -40,11 +50,11 @@ struct TrainingView: View {
         #endif
     }
 
-    /// A saved drill is its picture. The widest size also shows where a plan
+    /// A drill is its picture. The widest size also shows where a plan
     /// starts. StandBy is too dark for a sheet of ice.
     private var picture: TrainingDiagram? {
         guard layout.mode != .bare, let diagram, diagram.image != nil else { return nil }
-        if target == .favorite || layout.form == .wide { return diagram }
+        if target == .favorite || target == .onIce || layout.form == .wide { return diagram }
         return nil
     }
 
@@ -78,12 +88,12 @@ struct TrainingView: View {
         #endif
         case .plan:
             if let ice = board.ice {
-                glance = Glance(paint: .plan, lede: Self.plan, word: Phrase("\(ice.minutes) min"))
+                glance = Glance(paint: .accent, lede: Self.plan, word: Phrase("\(ice.minutes) min"))
                 glance.facts = [
                     ice.skaters > 0 ? Fact(sign: .people, text: ice.skaters == 1 ? "1 skater" : "\(ice.skaters) skaters") : nil,
                     ice.goalie ? Fact(sign: .goalie, text: "1 goalie") : nil,
                     ice.pace.map { Fact(sign: .puck, text: $0) },
-                    Fact(sign: .cone, text: ice.drills.count == 1 ? "1 drill" : "\(ice.drills.count) drills"),
+                    ice.drills.first.map { Fact(sign: .cone, text: $0) },
                     tier,
                 ].compactMap { $0 }
                 glance.foot = .slats(slats(ice))
@@ -97,14 +107,11 @@ struct TrainingView: View {
                 glance.facts = [Fact(sign: .cone, text: "Favorite drill")]
             }
         default:
-            if catalog > 0 {
-                glance.word = Phrase("\(catalog) drills")
-                glance.smallLede = "Drills"
-                glance.smallWord = Phrase("\(catalog)")
-                glance.foot = .fact(Fact(sign: .cone, text: "On the ice"))
-                if TrainingDiagram.groups.contains(where: { $0.name == "With a goalie" }) {
-                    glance.facts = [Fact(sign: .goalie, text: "With a goalie")]
-                }
+            if let lesson = diagram?.lesson {
+                glance.lede = lesson.title
+                glance.word = Phrase("\(lesson.minutes) min")
+                glance.facts = [Fact(sign: .people, text: lesson.people), Fact(sign: .cone, text: lesson.skill)]
+                glance.foot = .fact(glance.facts[0])
             }
         }
         glance.doors = doors
@@ -163,12 +170,14 @@ struct TrainingView: View {
     // MARK: The larger sizes
 
     @ViewBuilder private func low(_ glance: Glance) -> some View {
-        if picture != nil, layout.form == .wide {
+        // One drill already has its name under the picture.
+        if picture != nil, layout.form == .wide, target != .onIce {
             HStack(alignment: .firstTextBaseline) {
                 Lettering(heading, size: 25 * layout.scale.text, weight: 850, width: 72)
                 Spacer(minLength: 8)
-                Lettering(target == .onIce ? "\(catalog)" : glance.word.spoken, size: 25 * layout.scale.text, weight: 850, width: 72)
-                    .layoutPriority(1)
+                if target == .plan {
+                    Lettering(glance.word.spoken, size: 25 * layout.scale.text, weight: 850, width: 72).layoutPriority(1)
+                }
             }
             .padding(.top, 4 * unit).padding(.bottom, 6 * unit)
         }
@@ -177,10 +186,10 @@ struct TrainingView: View {
             if let ice = board.ice {
                 Slats(slats: slats(ice), color: glance.paint.bright, mode: layout.mode, unit: unit)
                     .frame(height: (layout.form == .wide ? 26 : 13) * unit)
+                if layout.form == .tall { preview }
                 FaceRows(rows: ice.drills.enumerated().map { index, drill in
                     FaceRow(title: drill, value: ice.durations.map { "\($0[index]) min" })
                 } + (extra ? others : []), layout: layout)
-                if layout.form == .tall { preview }
             }
         #if STRIDE
             case .resume:
@@ -194,18 +203,15 @@ struct TrainingView: View {
                     if extra { FaceRows(rows: others, layout: layout) }
                 }
         #endif
-        case .favorite:
+        default:
             if let item = diagram?.lesson {
+                // The widest size says who it takes under the picture.
                 FaceRows(rows: [
-                    FaceRow(title: item.skill), FaceRow(title: item.players), FaceRow(title: item.gear),
-                ] + (extra ? others : []), layout: layout)
+                    layout.form == .wide ? nil : FaceRow(title: item.people), FaceRow(title: item.skill), FaceRow(title: item.gear),
+                ].compactMap { $0 } + (extra ? others : []), layout: layout)
             } else {
                 FaceRows(rows: others, layout: layout)
             }
-        default:
-            let groups = TrainingDiagram.groups.map { FaceRow(title: $0.name, value: "\($0.count) drills") }
-            FaceRows(rows: extra || others.isEmpty ? groups + others : others, layout: layout)
-            if layout.form == .tall { preview }
         }
     }
 
@@ -220,8 +226,7 @@ struct TrainingView: View {
     @ViewBuilder private var preview: some View {
         if layout.mode != .bare, let diagram, diagram.image != nil {
             DrillPicture(drill: diagram, tinted: layout.mode == .tinted)
-                .frame(height: 170 * unit)
-                .overlay(alignment: .bottomLeading) { DrillStrap(drill: diagram, layout: layout) }
+                .frame(height: 180 * unit)
                 .clipShape(RoundedRectangle(cornerRadius: 12 * unit, style: .continuous))
         }
     }

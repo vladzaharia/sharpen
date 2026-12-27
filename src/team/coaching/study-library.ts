@@ -5,6 +5,7 @@ import { lineupSettings } from "../smartmatch/method";
 import { assignedNumbers, linkedFixture } from "./identity";
 import type { StudyKits } from "./learning-types";
 import { ownColor } from "./record/grant";
+import { outdateBodies } from "./record/numbers";
 import { publishedReplay } from "./replay-parent";
 import { validColor } from "./replay-print";
 import { type Scrimmage, scrimmageKey } from "./scrimmage-types";
@@ -206,6 +207,7 @@ export function updateKits(
     row.id,
   );
   readOwn(sql, a.teamId, row.id);
+  outdateBodies(sql, a.now);
   sql.exec(
     "INSERT INTO team_audit(team_id,subject,before,after,actor_id,at) VALUES (?,?,?,?,?,?)",
     a.teamId,

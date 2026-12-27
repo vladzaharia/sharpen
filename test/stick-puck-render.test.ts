@@ -43,6 +43,7 @@ const texts = (message: Message): string[] => {
 };
 const LA = "America/Los_Angeles";
 const SP = ["stick-puck"] as const;
+const CLOCK = /\b\d{1,2}:\d{2}\b/g;
 const json = (value: unknown) => JSON.stringify(value);
 const ids = (message: Message) =>
   [...json(message).matchAll(/"custom_id":"([^"]+)"/g)].map((m) => m[1]);
@@ -101,16 +102,23 @@ describe("dates", () => {
 });
 
 describe("one arena's post", () => {
-  it("draws every time, links the arena and offers the first one", () => {
+  it("shows the days, says the times, links the arena and offers the first one", () => {
     const week = kraken();
     const message = all(week);
     expectRich(message);
-    const drawn = pictured(week).days.flatMap(({ times }) => times);
-    expect(drawn.map(({ at }) => at)).toEqual(
-      timesOf(week).map(({ at }) => at),
+    const other = arenaWeek("lynnwood", 0);
+    expect(
+      pictured(other).days.filter(({ ice }) => ice === "open").length,
+    ).toBe(new Set(timesOf(other).map(({ date }) => date)).size);
+    expect(json(all(other).pictures)).not.toMatch(CLOCK);
+    expect(message.pictures).toBeUndefined();
+    // The words say the next times and count the others, all of them once.
+    const words = said(week);
+    expect(words.split("\n").length).toBeLessThanOrEqual(3);
+    const [, rest = "0"] = /(\d+) more time/.exec(words) ?? [];
+    expect([...words.matchAll(CLOCK)].length + Number(rest)).toBe(
+      timesOf(week).length,
     );
-    // The picture has the times, so the words do not.
-    expect(said(week).split("\n").length).toBeLessThanOrEqual(3);
     expect(json(message)).toContain(SEATTLE.rinks[0]?.url as string);
     const [first] = timesOf(week);
     if (!first) throw new Error("fixture");
@@ -203,14 +211,26 @@ describe("one arena's post", () => {
     const later = { ...week, now: first.session.startsAt * 1000 };
     expect(ids(all(later))).not.toContain(timeId("go", later, first));
     expect(ids(all(later))).toContain(timeId("go", later, second));
-    for (const over of [
-      { ...week, now: Number.MAX_SAFE_INTEGER },
-      { ...week, today: "2026-12-21" },
-    ]) {
+    // Until the last day is over, who was there can still say so.
+    const last = timesOf(week)
+      .filter(({ date }) => date === week.today)
+      .at(-1);
+    if (!last) throw new Error("fixture");
+    const evening = { ...week, now: last.session.startsAt * 1000 + 1 };
+    evening.sessions = week.sessions.filter(
+      ({ startsAt }) => startsAt <= last.session.startsAt,
+    );
+    for (const [over, left] of [
+      [
+        evening,
+        [timeId("went", evening, last), goingButtonId(week.monday, "lynnwood")],
+      ],
+      [{ ...week, today: "2026-12-21" }, []],
+    ] as const) {
       expect(said(over)).toContain("is over for this week");
-      expect(ids(all(over))).toEqual([]);
-      expect(json(all(over))).toContain(week.rink.url);
+      expect(ids(all(over))).toEqual(left);
     }
+    expect(json(all(evening))).toContain("Times I went to");
   });
 
   it("says through which day a partly listed week is listed, never that it is over", () => {
@@ -245,8 +265,8 @@ describe("one arena's post", () => {
     const people = known("Kim", "Rae", "Tay", "Lou", "Max");
     const message = all(week, people);
     expect(message.allowed_mentions?.parse).toEqual([]);
-    expect(said(week, people)).toContain("Kim, Rae and 3 more skate");
-    expect(said(week, people)).toContain("Also Tay, Lou and Max");
+    expect(said(week, people)).toContain("5 skate today at 5:00 AM");
+    expect(said(week, people)).toContain("Kim, Rae, Tay, Lou and Max");
   });
 
   it("counts a crowd it cannot name in full and still pings nobody", () => {
@@ -257,8 +277,8 @@ describe("one arena's post", () => {
     const message = all(week);
     expectRich(message);
     expect(message.allowed_mentions?.parse).toEqual([]);
-    expect(said(week)).toContain("250 players skate");
-    expect(said(week)).not.toContain("<@");
+    expect(said(week)).toContain("250 skate today");
+    expect(said(week)).toContain(" and 243 more");
   });
 
   it("dates times in the pack zone across the DST weeks and late Sunday night", () => {
@@ -339,13 +359,40 @@ describe("one arena's post", () => {
       }
   });
 
-  it("counts the times of each day past ten, with the next one large", () => {
-    const week = arenaWeek("snoking-renton", 3, 97);
-    const times = timesOf(week);
-    expect(times.length).toBeGreaterThan(10);
-    const { days, soon } = pictured(week);
-    expect(days.flatMap((day) => day.times)).toHaveLength(times.length);
-    expect(soon).toContain(times[0]?.clock as string);
+  it("says it in words alone when three times are left, or all are on one day", () => {
+    const faces = (week: ArenaWeek) => {
+      const message = all(week);
+      expectRich(message);
+      return [
+        message.pictures?.[0]?.face,
+        json(message).includes('"type":12'),
+        json(message).includes('"type":9'),
+      ];
+    };
+    const full = arenaWeek("lynnwood", 0);
+    const [first] = timesOf(full);
+    if (!first) throw new Error("fixture");
+    const few = { ...full, sessions: full.sessions.slice(0, 3) };
+    expect(faces(full)).toEqual(["week", true, false]);
+    expect(faces(few)).toEqual([undefined, false, false]);
+    const day = {
+      ...full,
+      sessions: Array.from({ length: 9 }, (_, i) => ({
+        ...first.session,
+        ref: `day-${i}`,
+        startsAt: first.session.startsAt + i * 60,
+        endsAt: first.session.endsAt + i * 60,
+      })),
+    };
+    expect(faces(day)).toEqual([undefined, false, false]);
+    expect(said(day)).toMatch(/\. \d more times/);
+  });
+
+  it("says for how long once, without each when one time is left", () => {
+    const week = arenaWeek("lynnwood", 0);
+    const one = { ...week, sessions: week.sessions.slice(0, 1) };
+    expect(said(week)).toContain(" each");
+    expect(said(one)).not.toContain(" each");
   });
 });
 
@@ -370,7 +417,7 @@ describe("spots", () => {
   it("offers no press on a week that is full", () => {
     const week = withSpots(0);
     expect(said(week)).toContain("is full this week");
-    expect(pictured(week).out).toBe(true);
+    expect(all(week).pictures).toBeUndefined();
     expect(ids(all(week))).toEqual([]);
   });
 
@@ -454,7 +501,7 @@ describe("drop-in lines", () => {
     }
   });
 
-  it("shows the posted audience and gear in the post and picker", () => {
+  it("shows the posted audience in the post and picker, the gear in the picker alone", () => {
     const week = one({
       surface: "Rink 1",
       group: "female",
@@ -467,9 +514,11 @@ describe("drop-in lines", () => {
     const picked = arenaOptions(week, 0)[0]?.description;
     for (const entry of [said(week), picked]) {
       expect(entry).toContain("Women, girls and nonbinary players");
-      expect(entry).toContain("Full gear");
-      expect(entry).toContain("Bring your own pucks");
       expect(entry).not.toContain("Female only");
+    }
+    for (const gear of ["Full gear", "Bring your own pucks"]) {
+      expect(picked).toContain(gear);
+      expect(said(week)).not.toContain(gear);
     }
   });
 
@@ -503,7 +552,7 @@ describe("drop-in lines", () => {
     expect(ids(all(week, people))).toContain(timeId("goal", week, first));
     week.going.set(first.key, [kim, rae]);
     week.goalies = new Map([[first.key, [rae]]]);
-    expect(said(week, people)).toContain("Rae and Kim skate");
+    expect(said(week, people)).toContain("Kim skates today at 5:00 AM");
     expect(said(week, people)).toContain("Rae in goal");
     expect(said(week, people)).not.toContain("Goalie?");
   });

@@ -751,7 +751,7 @@ function Jerseys({
                 <i>{printNumber(key)}</i>
                 {own ? "You" : split ? null : jerseyName(key)}
                 {!seen && next !== undefined && (
-                  <small>{replayClock(next)}</small>
+                  <small>at {replayClock(next)}</small>
                 )}
               </button>
             );

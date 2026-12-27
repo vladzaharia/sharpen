@@ -1,7 +1,5 @@
 import {
-  Beer,
   Car,
-  ClipboardList,
   Clock3,
   DoorOpen,
   House,
@@ -13,6 +11,7 @@ import type { Fact } from "../../../packages/ui/src";
 import type { Plan } from "../../../src/mobile/model";
 import type { PlayerGameRow } from "../player/api";
 import { placeFacts, spotFact } from "../player/next/parts";
+import { dutyFact } from "./bag-items";
 import { jerseyWords, type Part, roomOf, short } from "./trip-words";
 
 /** What to know in this part of the night. */
@@ -54,13 +53,7 @@ export function factsOf({
     plan.back === undefined
       ? []
       : [{ icon: House, text: `Home ${time(plan.back)}` }];
-  const duty: Fact[] = (plan.duties ?? [])
-    .slice(0, 1)
-    .map((text) =>
-      /^beer$/i.test(text)
-        ? { icon: Beer, text: "Beer is on you" }
-        : { icon: ClipboardList, text },
-    );
+  const duty: Fact[] = (plan.duties ?? []).slice(0, 1).map(dutyFact);
   const spot = row ? spotFact(row) : [];
   const drive =
     plan.leave === undefined || plan.arrive === undefined
@@ -77,9 +70,10 @@ export function factsOf({
         ...(plan.arrive === undefined
           ? []
           : [{ icon: Clock3, text: `Arrive ${time(plan.arrive)}` }]),
+        // A phone shows the first four: when I am home again is one of them.
+        ...home,
         ...jersey,
         ...driving,
-        ...home,
       ];
     case "drive":
       return [

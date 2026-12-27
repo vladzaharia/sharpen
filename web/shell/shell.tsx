@@ -56,7 +56,7 @@ export type ShellProps = {
   marked?: string | null;
   bar: Places;
   /** What waits in Next, on every page. */
-  jobs: Job[];
+  jobs?: Job[];
   viewer: Viewer;
   where?: Where;
   /** The logos that a `crest:` sign may name. */
@@ -141,11 +141,21 @@ export function Shell({
     (at === "training" && !!bar.training && shows(bar.training.to));
 
   const [seen, setSeen] = useRemembered("next.seen", NOBODY);
-  const count = useMemo(() => tally(seen, jobs, Date.now()), [seen, jobs]);
+  // A page that cannot tell what waits shows what was last told, the same on every page.
+  const [told, setTold] = useRemembered<number | null>("next.left", null);
+  const count = useMemo(
+    () =>
+      jobs
+        ? tally(seen, jobs, Date.now())
+        : { seen, left: told ?? 0, done: seen.length - (told ?? 0) },
+    [seen, jobs, told],
+  );
+  const known = !!jobs || told !== null;
   useLayoutEffect(() => {
     const ids = (list: Job[]) => list.map(({ id }) => id).join();
     if (ids(count.seen) !== ids(seen)) setSeen(count.seen);
-  }, [count, seen, setSeen]);
+    if (jobs && count.left !== told) setTold(count.left);
+  }, [count, seen, setSeen, jobs, told, setTold]);
 
   useKeys(!side);
   useScenesReady();
@@ -366,6 +376,7 @@ export function Shell({
                 level={level}
                 at={open ? "everything" : at}
                 count={count}
+                known={known}
                 hrefOf={hrefOf}
                 onGo={go}
                 onEverything={open ? close : show}

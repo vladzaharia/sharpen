@@ -7,6 +7,35 @@ enum FaceMode: Sendable {
     case full, tinted, bare
 }
 
+/// A tinted Home Screen turns every fill white and leaves only pictures in their
+/// colors. So a ground that must stay dark or pale is a picture of one color.
+struct KeptColor: View {
+    let color: UIColor
+
+    init(_ color: UIColor) { self.color = color }
+
+    /// Under the whole face, so that small words read over a light wallpaper.
+    static let shade = KeptColor(UIColor(white: 0.03, alpha: 0.58))
+
+    private var picture: UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image {
+            color.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+    }
+
+    var body: some View {
+        Group {
+            if #available(iOS 18.0, *) {
+                Image(uiImage: picture).resizable().widgetAccentedRenderingMode(.fullColor)
+            } else {
+                Color.clear
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// The size of small words follows the reader's text size. The one large word does not.
 struct FaceScale: Sendable {
     let unit: CGFloat
@@ -19,7 +48,8 @@ struct FaceScale: Sendable {
             case .xSmall, .small, .medium, .large: 1
             case .xLarge: 1.06
             case .xxLarge: 1.12
-            default: 1.18
+            case .xxxLarge: 1.18
+            default: 1.3
             }
         text = unit * growth
     }
@@ -220,7 +250,7 @@ struct Slats: View {
                 let ink: Color = slat.lit && mode != .tinted ? .black : FaceStyle.words
                 ZStack {
                     if slat.lit {
-                        Slat.Piece().fill(mode == .tinted ? .white : color).widgetAccentable()
+                        Slat.Piece().fill(mode == .tinted ? .white : color)
                     } else {
                         Slat.Piece().fill(mode == .tinted ? Color.white.opacity(0.2) : FaceStyle.unlit)
                     }
@@ -230,6 +260,8 @@ struct Slats: View {
                     }
                 }
                 .compositingGroup()
+                // The sign is cut out first. The block takes the tint after that.
+                .widgetAccentable(slat.lit)
                 .frame(width: places[index].width, height: proxy.size.height)
                 .offset(x: places[index].x)
             }

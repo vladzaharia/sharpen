@@ -7,12 +7,13 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 
+from app import bodies
 from reviewer import ReviewError, review
 from reviewer.contract import Record, settings, topics
 from reviewer.evidence import Track
 from reviewer.frames import _jpeg
-from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, packet
-from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT, _requests
+from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, _schema, packet
+from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT, unasked
 from test_reviewer import jpeg
 
 DETAIL = 4 + 1 / 30
@@ -59,9 +60,9 @@ class DetailPacketTests(unittest.TestCase):
                 self.assertLessEqual(result.input_bound(), INPUT_LIMIT)
                 # Same pictures without the internal marker must yield identical wire bodies.
                 plain = packet(self.scope, self.clip, result.frames, self.topics, self.actors)
-                self.assertEqual(_requests(result), _requests(plain))
+                self.assertEqual(bodies(result), bodies(plain))
                 self.assertEqual(result.frames, [f for f in self.frames if f.at in times])
-                read = result.schema["properties"]["reads"]["items"]["properties"]
+                read = _schema(result.form)["properties"]["reads"]["items"]["properties"]
                 self.assertEqual(read["side"]["enum"], ["session"])
                 self.assertEqual(
                     set(read["metric"]["enum"]),
@@ -109,7 +110,7 @@ class DetailPacketTests(unittest.TestCase):
         frames = [f for f in self.frames if f.at != DETAIL]
         with patch("reviewer.frames", return_value=frames), patch("reviewer.Meters.ask") as ask:
             with self.assertRaisesRegex(ReviewError, "^invalid_frame$") as caught:
-                review([dict(self.clip, detailAt=DETAIL)], ".", self.options)
+                review([dict(self.clip, detailAt=DETAIL)], ".", self.options, ask=unasked)
             ask.assert_not_called()
         self.assertFalse(caught.exception.uncertain)
         self.assertEqual(
@@ -121,8 +122,8 @@ class DetailPacketTests(unittest.TestCase):
         with patch("reviewer.frames") as load, patch("reviewer.Meters.ask") as ask:
             for level in ("medium", "deep"):
                 with self.assertRaisesRegex(ReviewError, "^invalid_options$"):
-                    review([clip], ".", dict(self.options, level=level))
-            skipped = review([dict(clip, angle="goalie")], ".", self.options)
+                    review([clip], ".", dict(self.options, level=level), ask=unasked)
+            skipped = review([dict(clip, angle="goalie")], ".", self.options, ask=unasked)
             self.assertEqual(skipped["reviewed"], 0)
             load.assert_not_called()
             ask.assert_not_called()

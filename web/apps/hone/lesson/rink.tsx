@@ -10,11 +10,20 @@ import {
   trace,
 } from "./geometry";
 import { Ice } from "./ice";
-import { markerNumber, rinkCue, Skater, side, useJerseys } from "./jersey";
+import {
+  markerNumber,
+  readerOf,
+  rinkCue,
+  Skater,
+  side,
+  useJerseys,
+} from "./jersey";
 import { Landmarks } from "./landmarks";
 
 const skate = "#006c7a";
 const pass = "#142b3b";
+/** The way of a mistake, on the ice in every theme. */
+const wrongWay = "#c0152f";
 const transform = ([x, y]: Point, scale: number) =>
   `translate(${round(x)} ${round(y)}) scale(${scale})`;
 
@@ -104,6 +113,7 @@ function Trail({
   width,
   color,
   dashed,
+  broken,
   guide,
 }: {
   frames: Route;
@@ -112,6 +122,8 @@ function Trail({
   width: number;
   color: string;
   dashed?: boolean;
+  /** A way that is wrong, in short pieces. */
+  broken?: boolean;
   guide?: number;
 }) {
   const points = guide
@@ -127,7 +139,9 @@ function Trail({
       fill="none"
       strokeLinejoin="round"
       strokeLinecap="round"
-      strokeDasharray={dashed ? `${width * 2.5} ${width * 2.6}` : undefined}
+      strokeDasharray={
+        dashed || broken ? `${width * 2.5} ${width * 2.6}` : undefined
+      }
     >
       {dashed && guide && (
         <polyline points={points} stroke="#f5fbff" strokeWidth={width * 1.7} />
@@ -147,25 +161,73 @@ function Trail({
   );
 }
 
+/** The middle of a way, by its length. One that never moves has none. */
+function halfway(frames: Route): Point | undefined {
+  const legs = frames.map(([, x, y], i) => {
+    const [px, py] = i ? (frames[i - 1] as Route[number]).slice(1) : [x, y];
+    return Math.hypot(x - (px ?? x), y - (py ?? y));
+  });
+  let left = legs.reduce((sum, leg) => sum + leg, 0) / 2;
+  if (left < 4) return;
+  for (const [i, leg] of legs.entries()) {
+    const to = frames[i];
+    const from = frames[i - 1];
+    if (from && to && leg >= left) {
+      const part = left / leg;
+      return [
+        from[1] + (to[1] - from[1]) * part,
+        from[2] + (to[2] - from[2]) * part,
+      ];
+    }
+    left -= leg;
+  }
+}
+
+/** Crossed out: this is the way not to go. */
+function Cross({ place, unit }: { place: Point; unit: number }) {
+  return (
+    <g transform={transform(place, unit)} strokeLinecap="round" fill="none">
+      <path d="M-15-15 15 15M15-15-15 15" stroke="#fff" strokeWidth={15} />
+      <path d="M-15-15 15 15M15-15-15 15" stroke={wrongWay} strokeWidth={8} />
+    </g>
+  );
+}
+
 export function Rink({
   scene,
   time,
   path,
   calls,
+  wrong,
 }: {
   scene: Scene;
   time: number;
   path: boolean;
   calls: boolean;
+  /** It shows the mistake. */
+  wrong?: boolean;
 }) {
   const drawing = useMemo(() => layout(scene), [scene]);
   const { skaters, puck, places, facing, box } = drawing;
   const { x, y, width, height, unit } = box;
   const { focus, exit } = scene;
   const kit = useJerseys();
+  const you = readerOf(scene, kit);
+  // What goes wrong is the learner's way, or the puck's where they stand.
+  const astray = useMemo(() => {
+    if (!wrong) return;
+    const own = skaters.find(({ id }) => id === focus)?.frames;
+    const place = own && halfway(own);
+    if (place) return { id: focus, place };
+    const other = puck && halfway(puck);
+    return other && { id: "p", place: other };
+  }, [wrong, skaters, puck, focus]);
   const jerseys = skaters.flatMap(({ id }) => {
     const number = markerNumber(scene, id, kit);
-    return number ? [`${id} wears number ${number}`] : [];
+    if (!number) return [];
+    return id === you
+      ? `You wear number ${number}.`
+      : `${id} wears number ${number}.`;
   });
 
   return (
@@ -208,8 +270,15 @@ export function Rink({
           frames={frames}
           from={Math.max(0, time - (id === focus ? 23 : 13))}
           to={time}
+          broken={astray?.id === id}
           color={
-            id === focus ? skate : id.startsWith("-") ? "#839ba6" : "#4c93b5"
+            astray?.id === id
+              ? wrongWay
+              : id === focus
+                ? skate
+                : id.startsWith("-")
+                  ? "#839ba6"
+                  : "#4c93b5"
           }
           width={unit * (id === focus ? 4.2 : 2.2)}
         />
@@ -220,11 +289,12 @@ export function Rink({
           guide={path ? unit : undefined}
           from={Math.max(0, time - (scene.puckTrail ?? 16))}
           to={time}
-          color={pass}
+          color={astray?.id === "p" ? wrongWay : pass}
           width={unit * 3.2}
           dashed
         />
       )}
+      {astray && <Cross place={astray.place} unit={unit} />}
       {scene.cones?.map((point) => (
         <path
           key={point.join(",")}
@@ -247,7 +317,7 @@ export function Rink({
           >
             <Skater
               id={id}
-              team={side(scene, id)}
+              team={side(scene, id, kit)}
               number={markerNumber(scene, id, kit)}
               size={sizeOf(scene, id)}
               offset={places.get(id)}

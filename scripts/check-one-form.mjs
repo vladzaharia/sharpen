@@ -272,7 +272,6 @@ export const WAITING = {
     "web/apps/device/trip-words.ts": 1,
     "web/apps/hone/credit-view.ts": 1,
     "web/apps/hone/credits.tsx": 1,
-    "web/apps/hone/hub/states.tsx": 1,
     "web/apps/hone/jobs.ts": 1,
     "web/apps/hone/workouts/model.ts": 1,
     "web/rinks/shelf.ts": 1,
@@ -281,20 +280,16 @@ export const WAITING = {
     "web/apps/calendar/training.tsx": 1,
     "web/apps/device/phone.tsx": 1,
     "web/apps/gameday/review.tsx": 1,
-    "web/apps/header-menu.tsx": 1,
     "web/apps/home/sign-in.tsx": 1,
     "web/apps/hone/ice/session.tsx": 1,
     "web/apps/hone/video/replay-colors.tsx": 1,
     "web/apps/page-actions.tsx": 1,
-    "web/apps/shell.tsx": 1,
     "web/shell/account/center.tsx": 1,
     "web/staff-profile-edit.tsx": 2,
   },
   words: {},
   segmented: {
     "web/apps/hone/away/editor.tsx": 1,
-    "web/apps/hone/lesson/lesson.tsx": 1,
-    "web/list.tsx": 1,
   },
 };
 

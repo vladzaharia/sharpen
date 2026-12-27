@@ -506,13 +506,13 @@ describe("The counted numbers of one film", () => {
   it("gives nothing of the numbers the list leaves out", async () => {
     const { get } = await setup();
     const first = [
-      ..."spread long_wide lines change faceoffs ready".split(" "),
+      ..."spread long_wide lines faceoffs ready".split(" "),
       ..."shift shifts ice rest double together".split(" "),
     ];
     const ids = async (query: string) =>
       new Set((await answer(get(query))).figures.map((f) => f.id));
-    expect(list.stats.slice(0, 12).map((s) => s.id)).toEqual(first);
-    const rest = list.stats.splice(12);
+    expect(list.stats.slice(0, 11).map((s) => s.id)).toEqual(first);
+    const rest = list.stats.splice(11);
     try {
       for (const id of [...(await ids("")), ...(await ids(jersey(22)))])
         expect(first).toContain(id);
@@ -658,10 +658,13 @@ describe("The counted numbers of a season", () => {
     const full = () => Promise.reject(new Busy());
     vi.spyOn(Places.prototype, "film").mockImplementation(full);
     vi.spyOn(Places.prototype, "season").mockImplementation(full);
-    for (const of of ["figures", path]) {
+    for (const [of, status, wait] of [
+      ["figures", 429, "2"],
+      [path, 503, "10"],
+    ] as const) {
       const answer = await get("", { path: of });
-      expect(answer.status, of).toBe(503);
-      expect(answer.headers.get("retry-after"), of).toBe("10");
+      expect(answer.status, of).toBe(status);
+      expect(answer.headers.get("retry-after"), of).toBe(wait);
       expect(answer.headers.get("cache-control"), of).toContain("no-store");
     }
   });

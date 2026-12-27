@@ -40,7 +40,8 @@ else
     offline=(--rm --network none)
     # The tests, and the repository files they read that the image does not hold.
     for path in video/tests video/lab/weights/upload.py video/weights.json \
-      test/fixtures/record src/team/coaching/record/form.ts; do
+      test/fixtures/record test/fixtures/asks test/fixtures/bodies \
+      src/team/coaching/record/form.ts; do
       offline+=(-v "$PWD/$path:/app/$path:ro")
     done
     # Require the image's own detector before exercising the no-model fallback.

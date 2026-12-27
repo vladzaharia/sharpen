@@ -8,6 +8,7 @@ import {
   replaceReleased,
 } from "./people";
 import { leaveSkates } from "./practice";
+import { outdateBodies } from "./record/numbers";
 import { printKey } from "./replay-print";
 import { forgetRuns } from "./run-evidence";
 import type { ControlSample } from "./video-api";
@@ -37,15 +38,6 @@ export const samePerson = (sql: Sql, personId: string) =>
     )
     .toArray()
     .map((row) => row.id);
-
-/** Whether film leaves this person out by now, under any id they were joined to. */
-export const leftOut = (sql: Sql, personId: string) =>
-  sql
-    .exec(
-      "SELECT 1 FROM lineup_excluded WHERE person_id IN (SELECT value FROM json_each(?)) LIMIT 1",
-      JSON.stringify(samePerson(sql, personId)),
-    )
-    .toArray().length > 0;
 
 const THEIRS = "IN (SELECT value FROM json_each(?1))";
 const ACCOUNTS = `IN (SELECT discord_id FROM profiles WHERE person_id ${THEIRS})`;
@@ -271,6 +263,8 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
         );
   }
   for (const team of teams) refreshHone(sql, now, team);
+  // The removal waits until their files are gone.
+  outdateBodies(sql, now);
 }
 
 /** Links nobody disputed that still count for nothing, because another record disagrees. */

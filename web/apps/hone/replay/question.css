@@ -9,8 +9,11 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin-left: -10px;
     font-weight: 650;
+  }
+  /* The back button's own room hangs out, so its arrow stands on the edge. */
+  .hone-question__name:is(header) {
+    margin-left: -10px;
   }
   .hone-question .hone-moments {
     --frame: 54px;

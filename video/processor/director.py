@@ -13,7 +13,9 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from vision.detection import PEOPLE
 from vision.record.build import Reads
+from vision.sweater import Trunk, Worn
 
 HZ = 5
 US = 1_000_000
@@ -21,7 +23,6 @@ STEP = US // HZ
 MIN_STEP_US = 100_000
 MAX_STEP_US = 300_000
 WIDTH, HEIGHT = 3840, 1920
-LIMIT = 24
 MAX_STEPS = 12
 MAX_LINK_US = 2_600_000
 MAX_PART_SECONDS = 20.1
@@ -34,6 +35,15 @@ Observation = tuple[int, float, list[list[int]], bool]
 Hints = dict[int, list[int]]
 # (source, its own path) to {seconds of the look: (number read, how sure)}.
 Heard = dict[tuple[int, int], dict[float, tuple[int, float]]]
+
+
+@dataclass(slots=True)
+class Cloth:
+    """Sweaters' trunk colors of the scan, for drawing only, in memory alone."""
+
+    # (source, its own path) to {seconds of the look: (color name, trunk)}.
+    seen: dict[tuple[int, int], dict[float, tuple[int, Trunk]]] = field(default_factory=dict)
+    worn: Worn = field(default_factory=dict)  # the same under the ids of the replay's maps
 
 
 def _number(value: object, low: float, high: float) -> bool:
@@ -172,7 +182,7 @@ def _timeline(
             continue
         _check(type(source) is int and source >= 0)
         _check(isinstance(tracks, list) and type(cut) is bool)
-        measured[part_no].append(_Frame(source, at, tracks[:LIMIT], cut))
+        measured[part_no].append(_Frame(source, at, tracks[:PEOPLE], cut))
 
     for scans in measured:
         scans.sort(key=lambda f: f.at)
@@ -434,6 +444,7 @@ def _measure(
     hints: Hints,
     heard: Heard,
     reads: Reads,
+    cloth: Cloth,
 ) -> tuple[dict[int, _Track], list[Vec], int]:
     current: dict[int, _Track] = {}
     points: list[Vec] = []
@@ -473,6 +484,8 @@ def _measure(
         frame.marks.append(mark)
         if said := heard.get((frame.source, key), {}).get(frame.at):
             reads.setdefault(mark.local, []).append((frame.at, *said))
+        if worn := cloth.seen.get((frame.source, key), {}).get(frame.at):
+            cloth.worn.setdefault(mark.local, []).append(worn)
         if len(box) == 11:
             _check(type(box[10]) is int and 0 <= box[10] <= 3)
             hints.setdefault(mark.local, [0, 0, 0, 0])[box[10]] += 1
@@ -497,6 +510,7 @@ def direct_replay(
     pano: bool,
     heard: Heard | None = None,
     reads: Reads | None = None,
+    cloth: Cloth | None = None,
 ) -> Hints:
     """Attach local 5 Hz maps for verified 2:1 Pano parts only.
 
@@ -517,6 +531,7 @@ def direct_replay(
     previous: dict[int, _Track] = {}
     hints: Hints = {}
     heard, reads = heard or {}, {} if reads is None else reads
+    cloth = cloth or Cloth()
     shot = serial = 0
     for i, frame in enumerate(frames):
         if frame is None or frame.cut:
@@ -526,12 +541,12 @@ def direct_replay(
             # A viewer knows this file's index and tick, but not the lengths or
             # detection counts of other clips. Reserve the same range per file.
             file = bisect_right(offsets, i) - 1
-            serial = (file * PART_TICKS + i - offsets[file]) * LIMIT
+            serial = (file * PART_TICKS + i - offsets[file]) * PEOPLE
         if frame is None:
             plan[i] = camera.yaw, camera.pitch, camera.wide, 0
             continue
         previous, points, serial = _measure(
-            frame, i, previous, serial, camera, hints, heard, reads
+            frame, i, previous, serial, camera, hints, heard, reads, cloth
         )
         plan[i] = _target(camera, points)
     _smooth(plan[shot:])

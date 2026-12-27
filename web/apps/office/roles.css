@@ -36,6 +36,7 @@
   }
   .office-roles__rows > li[data-open] > .office-roles__row {
     background: var(--raised);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
   .office-roles__row > span {
     flex: 1 1 8em;

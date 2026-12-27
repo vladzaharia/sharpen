@@ -1,4 +1,4 @@
-import { ArrowUpDown, IceSkate } from "lucide-react";
+import { IceSkate } from "lucide-react";
 import { useState } from "react";
 import { Button, Crest } from "../../../../packages/ui/src";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
@@ -45,9 +45,7 @@ export function SessionMark({ session }: { session: SharpeningSession }) {
           size={32}
           decorative
         />
-      ) : (
-        <IceSkate aria-hidden />
-      )}
+      ) : null}
     </Sign>
   );
 }
@@ -122,7 +120,7 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
                       `${session.game.teamName}, `}
                     {open &&
                       !parts &&
-                      `From ${clock(session.startsAt, zone)}, `}
+                      `${several && session.game?.opponent ? "from" : "From"} ${clock(session.startsAt, zone)}, `}
                     {sessionStatus(session, now, zone)}
                   </small>
                   <Elsewhere at={session.startsAt} zone={zone} />
@@ -157,7 +155,6 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
             })
           }
         >
-          <ArrowUpDown aria-hidden />
           {offered ? "Change hollow" : "Choose hollow"}
         </Button>
       </p>

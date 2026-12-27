@@ -29,6 +29,7 @@ export function arch(hollow: string, u: number): number {
 /** `1-1/8" FIRE` as people write it: `1 1/8″ FIRE`. */
 export function hollowWords(hollow: string): string {
   return hollow
+    .replace(/^FIRE (.+)$/, "$1 FIRE")
     .replace(/^(\d+)-(\d)/, "$1 $2")
     .replace(/^([\d/ ]*\d)(?:["″])?/, "$1″")
     .replace(/"/g, "″");
@@ -44,7 +45,7 @@ export function sense(from: string | undefined, to: string): string {
   if (!from || !a || !b) return "New";
   if (from === to) return "Same as now";
   if (isFire(from) !== isFire(to))
-    return isFire(to) ? "Flat in the middle" : "Round again";
+    return isFire(to) ? "Flat middle" : "Round again";
   return b < a ? "Deeper" : "Shallower";
 }
 

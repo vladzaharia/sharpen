@@ -4,10 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { ConfirmDialog, Modal } from "../../../../packages/ui/src";
 import { gameSheet } from "../../../../src/core/rink-guides";
-import {
-  likelyRinkFilmMinutes,
-  rinkFilmMinutes,
-} from "../../../../src/team/coaching/budget-pricing";
+import { rinkFilmMinutes } from "../../../../src/team/coaching/budget-pricing";
 import type {
   IcePreview,
   IcePrint,
@@ -24,7 +21,6 @@ import {
   publication,
   type Review,
   recording,
-  reviewSummary,
   rowState,
   shelves,
   standing,
@@ -464,18 +460,6 @@ describe("Open ice film", () => {
     expect(markup(replay)).not.toContain("Partly");
   });
 
-  it("says before the order that long film may not finish", () => {
-    const at = (minutes: number) =>
-      dialog({
-        event: { ...ice, endsAt: ice.startsAt + minutes * 60 },
-        preview: { ...preview, minutes },
-      });
-    expect(at(likelyRinkFilmMinutes + 1)).toContain(
-      "Film this long may not finish.",
-    );
-    expect(at(likelyRinkFilmMinutes)).not.toContain("may not finish");
-  });
-
   it("gives the limit in place of a price when a session is too long", () => {
     const html = markup({ ...ice, long: true });
     expect(
@@ -542,13 +526,6 @@ describe("Open ice film", () => {
     expect(markup(replay, true)).toMatch(
       /disabled(?:(?!<button).)*Watch replay/,
     );
-    expect(reviewSummary(replay)).toBe(
-      "3 clips reviewed (28.2 s) · 1 observation",
-    );
-    expect(reviewSummary({ ...ice, reviewed: 0, observations: 0 })).toBe(
-      "0 clips reviewed · 0 observations",
-    );
-    expect(reviewSummary(ice)).toBe("");
   });
 
   it("binds the scheduled recording and the original confirmation, never a second request", () => {

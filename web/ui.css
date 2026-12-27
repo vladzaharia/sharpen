@@ -1,16 +1,41 @@
 @layer features {
+  /* Times and scores in rows, and counts that change where they stand. */
+  :where(
+    .calendar-time,
+    .calendar-ice-beside__times,
+    .calendar-trip-times,
+    .calendar-week-board__count,
+    .calendar-schedule__day-score,
+    .seven__time,
+    .gd-event-times,
+    .rally-day__time,
+    .rally-game__clock,
+    .rally-scorers__score,
+    .rally-wrap-up__score,
+    .rally-board__numbers,
+    .rally-roster__counts,
+    .grind-sessions__time,
+    .grind-rings-page__count,
+    .office-game__clock,
+    .office-game__score,
+    .office-games__score,
+    .office-sessions__time,
+    .office-sessions__side-clock,
+    .office-week__row-time,
+    .office-messages__times,
+    .office-setup__stepper,
+    .stride-game-before__clock,
+    .stride-game-after__score,
+    .stride-next__time,
+    .stride-next__times,
+    .count,
+    .find__count,
+    .shell-header__count
+  ) {
+    font-variant-numeric: tabular-nums;
+  }
   .slot-number {
     font-variant-numeric: tabular-nums;
     color: var(--muted);
-  }
-  .reservation-row > .badge {
-    justify-self: end;
-    white-space: nowrap;
-  }
-  @container (max-width: 34rem) {
-    .reservation-row > .badge {
-      grid-column: 3;
-      grid-row: 1;
-    }
   }
 }

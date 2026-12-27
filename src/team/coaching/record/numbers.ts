@@ -3,6 +3,7 @@ import {
   filmFolder,
   forgottenIn,
   hiddenIn,
+  leftOutOf,
   type Mark,
   marked,
   recordingFolder,
@@ -17,6 +18,7 @@ import {
 import { readStudyAgain } from "../study-store";
 import { checkRows, type NumberRow } from "./carry";
 import { MINUTE, maxId, type PathRow, type Shift } from "./form";
+import { ownColorSet } from "./grant";
 
 const maxMinutes = 240;
 // Stretches of one path, and of a film.
@@ -71,6 +73,41 @@ export function initNumbers(sql: Sql) {
       SELECT ${recording("s")} FROM hone_scrimmages s WHERE s.team_id=NEW.team_id
         AND s.local_date=NEW.local_date AND ${recording("s")}<>${recording("NEW")});
   END`);
+}
+
+type BodyRow = {
+  state: string;
+  tries: number;
+  next_at: number;
+  run: string | null;
+  stale: number;
+};
+/** Taken before the film's row is written again: what is under way goes on, and finds the change by itself. */
+const bodyRow = (sql: Sql, team: string, film: string) =>
+  sql
+    .exec<BodyRow>(
+      "SELECT state,tries,next_at,run,stale FROM hone_bodies WHERE team_id=? AND film=?",
+      team,
+      film,
+    )
+    .toArray()[0];
+
+/** A record that was written again has lost its bodies, so they begin anew. No earlier than an hour from now. */
+function awaitBodies(sql: Sql, team: string, film: string, before?: BodyRow) {
+  const kept =
+    before?.state === "waiting" || before?.state === "running"
+      ? before
+      : undefined;
+  sql.exec(
+    "INSERT INTO hone_bodies(team_id,film,state,tries,next_at,run,stale) VALUES(?,?,?,?,?,?,?)",
+    team,
+    film,
+    kept?.state ?? "waiting",
+    kept?.tries ?? 0,
+    kept?.next_at ?? Math.floor(Date.now() / 1000) + 3600,
+    kept?.run ?? null,
+    before?.stale ?? 0,
+  );
 }
 
 /** A stretch somebody changed by hand, found by its path and first moment. `number` null: they can't tell. */
@@ -129,8 +166,16 @@ export const fixesOf = (sql: Sql, team: string, film: string) =>
         .toArray()
     : [];
 
-/** Empties and queues the study of a film, which is kept under its review or its day. */
-function readFilmAgain(sql: Sql, team: string, film: string, now: number) {
+/**
+ * Empties and queues the study of a film, which is kept under its review or its day, and keeps who was left out of it
+ * then.
+ */
+export function readFilmAgain(
+  sql: Sql,
+  team: string,
+  film: string,
+  now: number,
+) {
   const [study] = sql
     .exec<{ source: string | null }>(
       `SELECT CASE WHEN f.job IS NULL THEN 'scrimmage-'||s.local_date ELSE f.film END source
@@ -140,21 +185,60 @@ function readFilmAgain(sql: Sql, team: string, film: string, now: number) {
       film,
     )
     .toArray();
-  if (study?.source) readStudyAgain(sql, team, study.source, now);
+  if (!study?.source) return;
+  readStudyAgain(sql, team, study.source, now);
+  keepSeen(
+    sql,
+    team,
+    film,
+    stampOf(sql, team),
+    digest(shutIn(sql, team, film)),
+  );
 }
 
+/** `seen` is what the team's films went by, and who is left out of this one. */
+const stampOf = (sql: Sql, team: string) => digest(leftOutOf(sql, team));
+const keepSeen = (
+  sql: Sql,
+  team: string,
+  film: string,
+  stamp: string,
+  shut: string,
+) =>
+  sql.exec(
+    "UPDATE hone_path_films SET seen=? WHERE team_id=? AND film=?",
+    `${stamp}:${shut}`,
+    team,
+    film,
+  );
+
 /**
- * Somebody may have been left out, or be back. A change by hand put what was counted of them under another number, which
- * no mark covers, so every film with a change is studied again.
+ * Somebody may have been left out, or a sweater may be theirs by now. A change by hand put what was counted of them under
+ * another number, which no mark covers, so a film with a change is studied again when who is left out of it moved. Its
+ * state does not count: a new set of numbers reads it again by itself. A film is only worked through when what its team's
+ * films go by moved since it was last looked at, or its numbers are new. One that fails is left for the next time.
  */
-export function readFixedAgain(sql: Sql, now: number) {
+export function readChanged(sql: Sql, now: number) {
   if (!hasFixes(sql)) return;
-  for (const { team, film } of sql
-    .exec<{ team: string; film: string }>(
-      "SELECT DISTINCT team_id team,film FROM hone_number_fixes",
+  const stamps = new Map<string, string>();
+  for (const { team, film, seen } of sql
+    .exec<{ team: string; film: string; seen: string | null }>(
+      `SELECT team_id team,film,seen FROM hone_path_films
+        WHERE (team_id,film) IN (SELECT team_id,film FROM hone_number_fixes)`,
     )
-    .toArray())
-    readFilmAgain(sql, team, film, now);
+    .toArray()) {
+    try {
+      const stamp = stamps.get(team) ?? stampOf(sql, team);
+      stamps.set(team, stamp);
+      const [before, was] = seen?.split(":") ?? [];
+      if (before === stamp || !filmState(sql, team, film)) continue;
+      const shut = digest(shutIn(sql, team, film));
+      if (shut === was) keepSeen(sql, team, film, stamp, shut);
+      else readFilmAgain(sql, team, film, now);
+    } catch {
+      console.error("hone-film-reread-failed");
+    }
+  }
 }
 
 export function putFix(sql: Sql, team: string, film: string, fix: Fix) {
@@ -424,6 +508,7 @@ export function writeNumbers(
       .filter((row) => row[1] === null)
       .map((row) => row[0]),
   );
+  const bodies = bodyRow(sql, team, film);
   const closed = close(next, parts, hiddenIn(sql, team, film, true), laid);
   sql.exec(
     "DELETE FROM hone_path_films WHERE team_id=? AND film=?",
@@ -444,6 +529,7 @@ export function writeNumbers(
   // The study counted by the changes on the set before. One that is gone now would leave it under the wrong number.
   if (changes.length)
     readFilmAgain(sql, team, film, Math.floor(Date.now() / 1000));
+  if (record) awaitBodies(sql, team, film, bodies);
   return true;
 }
 
@@ -455,6 +541,7 @@ export function numbersForMaking(
   sql: Sql,
   team: string,
   film: string,
+  lasting = true,
 ): NumberRow[] | undefined {
   const found = stored(sql, team, film);
   return (
@@ -462,7 +549,7 @@ export function numbersForMaking(
     close(
       found.rows,
       found.parts,
-      hiddenIn(sql, team, film, true),
+      hiddenIn(sql, team, film, lasting),
       lay(found.rows, fixesOf(sql, team, film)),
     )
   );
@@ -509,18 +596,77 @@ export function filmRevision(
 ): string | undefined {
   const found = filmState(sql, team, film);
   if (!found) return;
-  const closed = numbersForMaking(sql, team, film)
+  return digest([found.state, ...shutIn(sql, team, film)]);
+}
+
+const digest = (value: unknown) =>
+  sha256Hex(new TextEncoder().encode(JSON.stringify(value)));
+
+/** The closed paths of a film. Without `lasting` also those of the other team's. Nothing: no numbers yet. */
+export const closedIn = (
+  sql: Sql,
+  team: string,
+  film: string,
+  lasting = false,
+) =>
+  numbersForMaking(sql, team, film, lasting)
     ?.filter((row) => row[1] === null)
     .map((row) => row[0]);
-  return sha256Hex(
-    new TextEncoder().encode(
-      JSON.stringify([
-        found.state,
-        hiddenIn(sql, team, film, true).map((m) => [m.number, m.color]),
-        closed ?? [],
-      ]),
-    ),
-  );
+
+/** The marks of a film and the paths that are closed: who is left out of it. */
+const shutIn = (sql: Sql, team: string, film: string) => [
+  hiddenIn(sql, team, film, true).map((m) => [m.number, m.color]),
+  closedIn(sql, team, film, true) ?? [],
+];
+
+// Forgetting also runs where the Teams module failed before installing the table.
+export const hasBodies = (sql: Sql) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_bodies'",
+    )
+    .toArray().length > 0;
+
+/**
+ * Bodies in which somebody is who is left out by now are stale: `dropStale` takes them away, and they are made anew. Only
+ * a path that was open when they were made counts, so letting somebody back in costs nothing. `seen` is what the closed
+ * paths went by when they were last compared: the whole film is read only when that moved. It runs where a mark, a fix or
+ * a color changes, and in each alarm for whatever else closes a path. A film that cannot be compared is stale as well.
+ */
+export function outdateBodies(sql: Sql, now: number) {
+  if (!hasBodies(sql)) return;
+  const teams = new Map<string, unknown[]>();
+  for (const { team, film, shut, seen } of sql
+    .exec<{ team: string; film: string; shut: string; seen: string | null }>(
+      "SELECT team_id team,film,shut,seen FROM hone_bodies WHERE state IN ('running','done')",
+    )
+    .toArray()) {
+    // A try that is under way finds the change by itself, and its files go when it has ended.
+    const outdate = (stamp: string | null, closed: string) =>
+      sql.exec(
+        `UPDATE hone_bodies SET stale=1,seen=?,shut=?,state=iif(state='done','waiting',state),
+          tries=iif(state='done',0,tries),next_at=iif(state='done',?,next_at) WHERE team_id=? AND film=?`,
+        ...[stamp, closed, now, team, film],
+      );
+    try {
+      const out = teams.get(team) ?? leftOutOf(sql, team);
+      teams.set(team, out);
+      const color = ownColorSet(sql, film.slice("game-".length)) ?? 0;
+      const stamp = digest([out, fixesOf(sql, team, film), color]);
+      const closed = stamp === seen ? undefined : closedIn(sql, team, film);
+      if (!closed) continue;
+      const before = new Set(JSON.parse(shut) as number[]);
+      if (closed.every((path) => before.has(path)))
+        sql.exec(
+          "UPDATE hone_bodies SET seen=? WHERE team_id=? AND film=?",
+          ...[stamp, team, film],
+        );
+      else outdate(stamp, JSON.stringify(closed));
+    } catch {
+      console.error("hone-film-bodies-compare-failed");
+      outdate(null, shut);
+    }
+  }
 }
 
 /** Takes the numbers of forgotten players out of the table itself, in every film of a team that has a mark. */

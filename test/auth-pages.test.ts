@@ -18,6 +18,7 @@ const step = (at: Parameters<typeof signInPage>[4], next = NEXT) =>
 const read = (html: string) =>
   html
     .replace(/<head>.*?<\/head>/s, "")
+    .replace(/<wbr>/g, "")
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -111,7 +112,7 @@ describe("what a refusal says, and its way on", () => {
         ),
         drawn(accessError("missing", 404, NEXT, undefined, ORIGIN)),
       ]),
-    ).toEqual(["expired", "denied", "denied", "old", "label", "missing"]);
+    ).toEqual(["expired", "again", "again", "old", "link", "missing"]);
   });
   it("names a sign-out that failed and tries it again", async () => {
     const html = await barePage("signout", 503, ORIGIN, "token").text();

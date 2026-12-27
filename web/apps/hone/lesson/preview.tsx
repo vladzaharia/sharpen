@@ -147,7 +147,7 @@ export const DrillPreview = memo(
             >
               <Skater
                 id={id}
-                team={side(scene, id)}
+                team={side(scene, id, kit)}
                 size={sizeOf(scene, id) * 1.15}
                 number={markerNumber(scene, id, kit)}
                 offset={places.get(id)}

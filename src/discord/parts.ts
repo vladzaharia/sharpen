@@ -5,7 +5,7 @@
  *   ticket({
  *     face,                                       // the drawn picture, with its alt text
  *     say: "Northshore at Iceplex, Rink 2",       // the first line, at most 60 characters
- *     facts: [["clock", "Puck drop", left(startsAt)]],
+ *     facts: [["clock", "Puck drop", "9:30 PM"]],
  *     buttons: answers((answer) => `tm:game:${id}:${answer}`),
  *   })
  *
@@ -42,7 +42,6 @@ type Row = Extract<Part, { type: 1 }>;
 type RowOf = Row["components"][number];
 type Section = Extract<Part, { type: 9 }>;
 export type Button = Extract<RowOf, { type: 2 }>;
-export type Select = Extract<RowOf, { type: 3 }>;
 /** One row: a fifth button does not compile. */
 export type Buttons =
   | readonly [Button]
@@ -81,8 +80,6 @@ export const atMost = (written: readonly string[], most = 20) =>
     : list(written);
 export const names = (people: readonly string[], most = 20) =>
   atMost(people.map(name), most);
-/** "in 2 days", counted by the reader's own phone. */
-export const left = (at: number) => `<t:${Math.floor(at / 1000)}:R>`;
 /** Without a label only the value stands beside its emoji. */
 export const fact = (emoji: EmojiName, label: string, value: string) =>
   `${textEmoji(emoji)} ${label ? `**${label}:** ` : ""}${value}`;
@@ -237,6 +234,10 @@ export const ACTIONS = {
   going: ["I'm going", "yes"],
   goal: ["I'm in goal", "main"],
   notgoing: ["Not going", "plain"],
+  went: ["I went", "yes"],
+  wentgoal: ["I was in goal", "main"],
+  notwent: ["Didn't go", "plain"],
+  lastweek: ["Last week", "plain"],
   another: ["Another time", "plain"],
   days: ["Other days", "plain"],
   source: ["League's own page", "plain"],
@@ -547,15 +548,14 @@ const factText = (given?: readonly Maybe<Fact>[]) => {
   const words = facts(given);
   return words ? text(words) : undefined;
 };
-const pic = (face: Face): Part => ({
-  type: 12,
-  items: [
-    {
-      media: { url: `attachment://${PICTURE_FILE}` },
-      description: described(face),
-    },
-  ],
+const attached = (face: Face): Thumb => ({
+  url: `attachment://${PICTURE_FILE}`,
+  description: described(face),
 });
+const pic = (face: Face): Part => {
+  const { url, description } = attached(face);
+  return { type: 12, items: [{ media: { url }, description }] };
+};
 const lined = (groups: readonly (readonly Part[])[]) =>
   groups.flatMap((group, at) => (at ? [line, ...group] : [...group]));
 function message(parts: readonly Maybe<Part>[], face?: Face): Message {
@@ -573,7 +573,7 @@ export const only = (shown: Message): Message => ({
 });
 
 /* ==== the kinds ==== */
-/** One big picture, the first line, the facts and the answers. */
+/** One picture above the words, the first line, the facts and the answers. */
 export const ticket = (
   given: Words & {
     face?: Face;
@@ -582,17 +582,19 @@ export const ticket = (
     /** Parts that stand between the facts and the buttons. */
     above?: readonly Part[];
   },
-) =>
-  message(
+) => {
+  const { face } = given;
+  return message(
     [
-      given.face && pic(given.face),
+      face && pic(face),
       head(given),
       factText(given.facts),
       ...(given.above ?? []),
       ...rows(given.buttons),
     ],
-    given.face,
+    face,
   );
+};
 
 /** Words with a small picture beside them. */
 const beside = (content: string, { url, description }: Thumb): Part => ({
@@ -704,12 +706,7 @@ export function view({
 }: Drawn & Shown): Message {
   const face = plate && "face" in plate ? plate.face : undefined;
   const thumb =
-    plate && "thumb" in plate
-      ? plate.thumb
-      : face && {
-          url: `attachment://${PICTURE_FILE}`,
-          description: described(face),
-        };
+    plate && "thumb" in plate ? plate.thumb : face && attached(face);
   return only(
     message(
       [

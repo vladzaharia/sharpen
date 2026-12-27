@@ -269,22 +269,19 @@ export default async function ({ browser, origin, output }) {
       await page.evaluate(() => document.fonts.ready);
       await settled(page);
       assert.ok(await inView(requests), "The target is in view, uncovered");
-      const row = page.getByRole("button", { name: "Available to sub" });
-      const value = page
-        .getByRole("list", { name: "Available to sub" })
-        .getByRole("listitem");
-      await value.getByText("Off", { exact: true }).waitFor();
-      assert.equal(state.actions.length, 0, "a link cannot grant availability");
-      // The switch itself is in the account center, which the row opens.
-      await row.press("Enter");
       const signal = page.getByRole("switch", { name: "Available to sub" });
       await signal.waitFor();
       assert.equal(await signal.isChecked(), false);
+      assert.equal(state.actions.length, 0, "a link cannot grant availability");
       await context.setOffline(true);
       await signal.press("Space");
       await page.getByText("Turns on when connected").waitFor();
       assert.equal(state.actions.length, 0);
-      await button(page, "Cancel").click();
+      // Pressed again it is as it was, with nothing left to send.
+      await signal.press("Space");
+      await page.getByText(/^Turns (on|off) when connected$/).waitFor({
+        state: "detached",
+      });
       await signal.press("Space");
       await page.getByText("Turns on when connected").waitFor();
       await context.setOffline(false);
@@ -709,33 +706,40 @@ export default async function ({ browser, origin, output }) {
   // A taken rank is swapped, so each is used once; a goalie has none.
   const ranked = (position, name) => choice(page, position, name).isChecked();
   await pick(page, "Center", "1st");
-  await page.getByText("Positions saved").waitFor({ state: "attached" });
   await choice(page, "Wing", "2nd")
     .and(page.locator(":checked"))
     .waitFor({ state: "attached" });
   assert.ok(await ranked("Center", "1st"));
+  const keepPositions = page.getByRole("button", { name: "Save", exact: true });
+  await keepPositions.click();
+  await page.getByText("Positions saved").waitFor({ state: "attached" });
+  await keepPositions.waitFor({ state: "detached" });
   assert.deepEqual(state.actions.findLast((a) => a.positions).positions, {
     kind: "skater",
     C: 1,
     W: 2,
     D: 3,
   });
-  const goalieSaved = actionDone(page, (body) => body.positions);
+  await toProfile(page, origin, "Positions");
   await pick(page, "You play", "Goalie");
-  await goalieSaved;
-  await page
-    .getByRole("radiogroup", { name: "Center", exact: true })
-    .waitFor({ state: "hidden" });
-  assert.deepEqual(state.actions.at(-1).positions, { kind: "goalie" });
-  const skaterSaved = actionDone(page, (body) => body.positions);
+  // The ranks keep their place for a goalie, and nothing can press them.
+  await page.locator(".stride-settings__ranks[inert]").waitFor();
+  // Skater brings the ranks back, and nothing is sent before Save.
+  const sentBefore = state.actions.length;
   await pick(page, "You play", "Skater");
-  await skaterSaved;
-  assert.deepEqual(state.actions.at(-1).positions, {
-    kind: "skater",
-    C: 1,
-    W: 2,
-    D: 3,
-  });
+  assert.ok(await ranked("Center", "1st"));
+  assert.ok(await ranked("Defense", "3rd"));
+  await pick(page, "You play", "Goalie");
+  assert.equal(
+    state.actions.length,
+    sentBefore,
+    "only Save sends the positions",
+  );
+  const goalieSaved = actionDone(page, (body) => body.positions);
+  await keepPositions.click();
+  await goalieSaved;
+  await keepPositions.waitFor({ state: "detached" });
+  assert.deepEqual(state.actions.at(-1).positions, { kind: "goalie" });
 
   await toPanel(page, origin, "duties");
   // Hold the first change while another switch on the same team saves independently.
@@ -971,19 +975,19 @@ async function exactRanks(browser, origin, output) {
       await is("Wing", "1st");
       await is("Center", precise ? "3rd" : "2nd");
       await is("Defense", "No");
+      const keepPositions = page.getByRole("button", {
+        name: "Save",
+        exact: true,
+      });
       await pick(page, "Wing", "No");
+      await keepPositions.click();
       await page.getByText("Pick a 1st choice").waitFor();
-      const goalie = actionDone(page, (body) => body.positions);
-      await pick(page, "You play", "Goalie");
-      await goalie;
-      assert.equal(state.actions.at(-1).positions.kind, "goalie");
-      await pick(page, "You play", "Skater");
-      await page.getByText("Pick a 1st choice").waitFor();
-      assert.equal(state.actions.length, 1, "no order without a 1st choice");
-      const saved = actionDone(page, (body) => body.positions);
+      assert.equal(state.actions.length, 0, "no order without a 1st choice");
       await pick(page, "Wing", "1st");
-      await saved;
       await pick(page, "Center", precise ? "2nd" : "3rd");
+      const saved = actionDone(page, (body) => body.positions);
+      await keepPositions.click();
+      await saved;
       await page.getByText("Positions saved").waitFor({ state: "attached" });
       await page.screenshot({
         path: `${output}/rank-gap-${precise ? "exact" : "legacy"}.png`,

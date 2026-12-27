@@ -166,6 +166,7 @@ type Part = {
   type: number;
   content?: string;
   custom_id?: string;
+  label?: string;
   options?: {
     value: string;
     label: string;
@@ -183,7 +184,10 @@ const flat = (part: Part): Part[] => [
 ];
 const parts = (reply: Reply) =>
   flat({ type: 0, components: (reply.data.components ?? []) as Part[] });
-const selects = (reply: Reply) => parts(reply).filter((p) => p.type === 3);
+const allSelects = (reply: Reply) => parts(reply).filter((p) => p.type === 3);
+/** The times ahead. Those that have begun are asked after in a select of their own. */
+const selects = (reply: Reply) =>
+  allSelects(reply).filter((p) => !p.custom_id?.startsWith("sp:going-went:"));
 const words = (reply: Reply) =>
   parts(reply)
     .filter((p) => p.type === 10)
@@ -380,13 +384,15 @@ describe("the private Going message", () => {
     expect(open.type).toBe(4);
     expect((open.data.flags as number) & 64).toBe(64);
     expect(messageViolations(open.data as never)).toEqual([]);
-    expect(words(open)).toContain("### Which times are you going to?");
+    expect(words(open)).toContain("### Which Stick and Puck?");
     expect(words(open)).toContain(
       `Everyone who can read <#${CHANNEL}> sees it`,
     );
-    const [menu, ...others] = selects(open);
-    expect(others).toEqual([]);
-    expect(unstamped(menu?.custom_id)).toBe(PICK("kraken"));
+    expect(allSelects(open).map((s) => unstamped(s.custom_id))).toEqual([
+      PICK("kraken"),
+      `sp:going-went:${WEEK}:kraken`,
+    ]);
+    const [menu] = selects(open);
     expect(menu?.min_values).toBe(0);
     expect(menu?.max_values).toBe(10);
     expect(menu?.options?.map((o) => o.value)).toEqual(unstarted("kraken"));
@@ -487,7 +493,8 @@ describe("the private Going message", () => {
     // One backslash, written twice by JSON.
     expect(post).toContain("D\\\\_Kim");
     expect(post).not.toContain("D\\\\\\\\");
-    expect(post).toContain('"description":"D_Kim skates');
+    // The picture holds the days alone, so its description names nobody.
+    expect(/"description":"([^"]*)"/.exec(post)?.[1]).not.toContain("Kim");
     const open = await handled(press(BUTTON("kraken"), THEO));
     const notes = selects(open)[0]?.options?.map((o) => o.description) ?? [];
     expect(notes.join("\n")).toContain("D_Kim goes");
@@ -512,8 +519,9 @@ describe("the private Going message", () => {
     expect(refused.type).toBe(7);
     expect(messageViolations(refused.data as never)).toEqual([]);
     expect(words(refused)).toContain("You were not added");
-    expect(buttons(refused).map((b) => b.custom_id)).toEqual([
-      BUTTON("kraken"),
+    expect(buttons(refused).map((b) => b.label)).toEqual([
+      "I went Mon 5:00 AM",
+      "Another time",
     ]);
     expect(await rows()).toEqual([{ session_key: a, user_id: MAYA }]);
     expect(await rev("kraken")).toBe(1);
@@ -857,8 +865,8 @@ describe("going end to end", () => {
     });
     // A post names people without telling them.
     expect(post).toContain('"parse":[]');
-    expect(post).toContain("Kim, Rae and 3 more");
-    expect(post).toContain("Also ");
+    expect(post).toContain("5 skate");
+    expect(post).toContain("Kim, Rae, Tay, Bo and Dee");
   });
 
   it("keeps a long arena's week in one message however many go", async () => {
@@ -937,11 +945,14 @@ describe("going end to end", () => {
     expect(words(refused)).toContain("out of date. Nothing was saved");
   });
 
-  it("prunes the picks once the week has ended", async () => {
+  it("prunes the picks a week after theirs has ended", async () => {
     const [a] = unstarted("kraken") as [string];
     await handled(press(PICK("kraken"), MAYA, [a]));
     expect(await rows()).toHaveLength(1);
     vi.setSystemTime(at("2026-12-21T17:00:00Z"));
+    await pass(3);
+    expect(await rows()).toHaveLength(1);
+    vi.setSystemTime(at("2026-12-28T17:00:00Z"));
     await pass(3);
     expect(await rows()).toEqual([]);
   });

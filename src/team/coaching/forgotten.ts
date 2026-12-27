@@ -2,7 +2,7 @@ import { InputError } from "../../errors";
 import { localDate } from "../../local-time";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { ownColorSet } from "./record/grant";
-import { closeForgotten } from "./record/numbers";
+import { closeForgotten, outdateBodies } from "./record/numbers";
 import { historyPrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
 import type { ScrimmageReport } from "./scrimmage-types";
@@ -192,13 +192,8 @@ export function sweatersOf(sql: Sql, people: string): Sweater[] {
     .toArray();
 }
 
-/** The marks of a film, and the sweaters of everybody who is left out of film by now, under any id they were joined to. */
-export function hiddenIn(
-  sql: Sql,
-  team: string,
-  film: string,
-  lasting = false,
-): Mark[] {
+/** Everybody who is left out of film by now, under any id they were joined to, as a list in JSON. */
+function leftOut(sql: Sql) {
   const [out] = sql
     .exec<{ people: string }>(
       `WITH RECURSIVE up(id) AS (
@@ -209,9 +204,44 @@ export function hiddenIn(
       ) SELECT json_group_array(id) people FROM every`,
     )
     .toArray();
-  const some = sweatersOf(sql, out?.people ?? "[]").filter(
+  return out?.people ?? "[]";
+}
+
+/**
+ * What `hiddenIn` of any film of a team goes by, cheap to ask. Empty where nobody is left out and nothing is marked:
+ * then only a film's own numbers close its paths.
+ */
+export function leftOutOf(sql: Sql, team: string): unknown[] {
+  const marks = installed(sql)
+    ? sql
+        .exec(
+          "SELECT film,number,color FROM hone_forgotten WHERE team_id=? ORDER BY film,number,color",
+          team,
+        )
+        .toArray()
+    : [];
+  const theirs = sweatersOf(sql, leftOut(sql)).filter(
     (s) => s.team_id === team,
   );
+  if (!marks.length && !theirs.length) return [];
+  // These say which film is which other film.
+  const jobs = sql
+    .exec(
+      "SELECT id,game_id,starts_at,ends_at FROM hone_jobs WHERE team_id=? ORDER BY id",
+      team,
+    )
+    .toArray();
+  return [marks, theirs, recordingsOf(sql, team), jobs];
+}
+
+/** The marks of a film, and the sweaters of everybody who is left out of film by now, under any id they were joined to. */
+export function hiddenIn(
+  sql: Sql,
+  team: string,
+  film: string,
+  lasting = false,
+): Mark[] {
+  const some = sweatersOf(sql, leftOut(sql)).filter((s) => s.team_id === team);
   const recordings = some.length ? recordingsOf(sql, team) : [];
   const names = new Set(
     some.length ? markNames(sql, team, film, recordings) : [],
@@ -378,4 +408,5 @@ export function forgetOtherSide(
   now: number,
 ) {
   markForgotten(sql, { ...film, color: OTHER_SIDE }, now);
+  outdateBodies(sql, now);
 }

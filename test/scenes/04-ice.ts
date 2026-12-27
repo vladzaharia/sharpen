@@ -312,5 +312,35 @@ const scenes: Scene[] = [
     await choose(bench);
     return choose(bench);
   }),
+  // A time that has begun: who went, on the post and in the list.
+  post(
+    "Two went tonight",
+    both.map((time) =>
+      time.at === "2026-12-17T20:45"
+        ? { ...time, going: ["Hollander", "Jonesy"] }
+        : time,
+    ),
+    "2026-12-17T21:10",
+  ),
+  pressed("I went", both, async (bench) => {
+    await at("2026-12-17T21:10")(bench);
+    await bench.press("sp:went");
+    // The private answer: the post is edited as well, at times after it.
+    return bench.out.findLast(({ reader }) => reader);
+  }),
+  pressed("The week's past times", both, async (bench) => {
+    await at("2026-12-17T21:10")(bench);
+    await bench.press("sp:went");
+    return bench.press("sp:going");
+  }),
+  pressed("Drop-in, the week's past times", DROP, async (bench) => {
+    await at("2026-12-17T21:10")(bench);
+    await bench.press("sp:went");
+    return bench.press("sp:dropin-past");
+  }),
+  pressed("Drop-in, what is ahead once some are over", DROP, async (bench) => {
+    await at("2026-12-17T21:10")(bench);
+    return bench.press("sp:dropin");
+  }),
 ];
 export default scenes;

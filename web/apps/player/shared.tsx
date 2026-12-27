@@ -45,6 +45,7 @@ import {
 import {
   clock as clockWords,
   dayLabel,
+  dayWord,
   gameDateTime,
   monthOf,
   weekdayOf,
@@ -232,6 +233,14 @@ export const ANSWER_OPTIONS: readonly [
   { value: "out", label: "Out" },
 ];
 
+/** The day inside a sentence: "tonight", "Wednesday", then the date. */
+export function dayInWords(seconds: number, now: number, zone: string) {
+  const word = dayWord(seconds, now, zone);
+  if (/^To/.test(word)) return word.toLowerCase();
+  return /\d/.test(word) ? word : weekdayLong(seconds, zone);
+}
+
+/** One evening has one name: the page, the question and the notice say the same. */
 function answerReceipt(
   status: AnswerStatus,
   startsAt: number,
@@ -240,7 +249,7 @@ function answerReceipt(
 ) {
   return waitlisted
     ? `${yesWords(waitlisted)}.`
-    : `${ANSWER_WORDS[status]} for ${weekdayLong(startsAt, timeZone)}.`;
+    : `${ANSWER_WORDS[status]} for ${dayInWords(startsAt, Math.floor(Date.now() / 1000), timeZone)}.`;
 }
 
 /** My answer in a word or two on a line of the game: a yes that waits for a seat is never "In". */
@@ -479,7 +488,7 @@ export function useAnswerer(
   feedback: "inline" | "toast" = "toast",
   savedAnswer?: () => void,
 ) {
-  const { row, pending } = useWaiting(read);
+  const { row, pending, answering } = useWaiting(read);
   const { busy, isBusy, write } = useWrite();
   const trip = useTripCheck(row);
   const { guild } = useWorkspace();
@@ -658,6 +667,7 @@ export function useAnswerer(
     /** The game with what still waits for a signal. */
     row,
     pending,
+    answering,
     value: answerNow?.status ?? null,
     busy: trip.checking ? "in" : busy,
     isBusy,
@@ -1070,10 +1080,14 @@ export function SubReply({
         return;
       }
       const { state } = outcome.data;
-      const day = weekdayLong(row.startsAt, row.timeZone);
+      const day = dayInWords(
+        row.startsAt,
+        Math.floor(Date.now() / 1000),
+        row.timeZone,
+      );
       const words = {
-        subbing: `Subbing ${day}.`,
-        passed: `Passed on ${day}.`,
+        subbing: `You’re in for ${day}.`,
+        passed: `You’re out for ${day}.`,
         taken: "Spot already filled.",
         closed: "Invitation closed.",
       };

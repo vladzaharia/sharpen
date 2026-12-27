@@ -6,7 +6,7 @@ import unittest
 from itertools import accumulate, pairwise
 
 import record_made_up
-from vision.record.judge import Present, counts_as, open_record
+from vision.record.judge import Present, calm, counts_as, open_record
 
 
 def nonsense(parts):
@@ -51,14 +51,25 @@ class JudgeTest(unittest.TestCase):
             self.assertIsNone(self.record.judge(1, at, "him"))
             self.assertIsNotNone(self.record.judge(1, at, "other"))
             self.assertIsNotNone(self.record.movement(1, at))
-            self.assertEqual(self.record.show(1, at).as_, "worked")
+            self.assertEqual(self.record.show(1, at).as_, "seen")  # Sure enough to be there.
         for at in (30.5, 41.5):
             self.assertIsNone(self.record.judge(1, at, "him"))
             self.assertIsNone(self.record.judge(1, at, "other"))
             self.assertIsNone(self.record.movement(1, at))
-            self.assertEqual(self.record.show(1, at).as_, "hollow")
+            # Unsure for less than a second is not shown as unsure.
+            self.assertEqual(self.record.show(1, at).as_, "seen" if at < 40 else "hollow")
         self.assertIsNotNone(self.record.judge(1, 10, "him"))
         self.assertEqual(self.record.show(1, 10).as_, "seen")
+
+    def test_there_holds_as_in_the_other_language(self):
+        self.assertNotIn(False, calm("sw" * 300))
+        self.assertEqual(calm("s" * 200 + "f" * 29 + "s" * 200).count(False), 29)
+        self.assertNotIn(False, calm("s" * 10 + "fffff" + "s" * 10))
+        self.assertNotIn(True, calm("f" * 12 + "sss" + "f" * 12))
+        self.assertEqual(calm("ss--ff"), [True, True, None, None, False, False])
+        sure = [s for s in (0.9, 0.76, 0.74, 0.8, 0.86) for _ in range(10)]
+        self.assertEqual(calm("w" * 50, sure)[::10], [True, True, False, False, True])
+        self.assertEqual(calm("ww", [0.55, 0.55], 0.5), [True, True])
 
     def test_between_two_looks_in_a_row_is_seen(self):
         for at in (5, 5.1, 5.2):

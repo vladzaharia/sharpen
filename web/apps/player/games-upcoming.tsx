@@ -3,7 +3,6 @@ import { CalendarX } from "lucide-react";
 import { useState } from "react";
 import { Group } from "../../../packages/ui/src";
 import { intoView } from "../../../packages/ui/src/in-view";
-import { paintProps } from "../../../packages/ui/src/paint";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { matchupName } from "../../../src/copy";
 import { awayZone, weekdayOf } from "../../../src/core/game-clock";
@@ -23,7 +22,7 @@ import { calledOff, gameLook, isAhead } from "./calendar-look";
 import { GameAnswer } from "./game-answer";
 import { GameDetailsLink } from "./game-link";
 import { PlaceLine, versusOf } from "./games-lead";
-import { isPractice, teamPaint, timeParts } from "./next/words";
+import { isPractice, timeParts } from "./next/words";
 import {
   ANSWER_WORDS,
   addDays,
@@ -110,9 +109,6 @@ function UpcomingRow({
   const ahead = isAhead(row, now);
   const answers = !row.guest && ahead && !compact;
   const states = said(look, row, answers);
-  const paint = calledOff(row)
-    ? "steel"
-    : teamPaint(isPractice(row) ? row.teamColor : row.opponentColor);
   return (
     <li
       data-game={row.id}
@@ -125,11 +121,11 @@ function UpcomingRow({
       className="player-game"
     >
       <Day row={row} now={now} />
-      <span className="player-game__tile" aria-hidden {...paintProps(paint)}>
+      <span className="player-game__sign" aria-hidden>
         {isPractice(row) ? (
-          <Cone />
+          <Cone size={44} />
         ) : (
-          <Crest team={opponentTeam(row)} size={38} decorative />
+          <Crest team={opponentTeam(row)} size={44} decorative />
         )}
       </span>
       <span className="player-game__says">

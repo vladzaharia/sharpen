@@ -7,6 +7,7 @@ import {
   type BudgetRequest,
   getBudget,
   holdBudget,
+  initBodyBudget,
   initBudget,
   quoteBudget,
   recordBudgetUsage,
@@ -28,6 +29,7 @@ const run = <T>(fn: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_, { storage }) =>
     storage.transactionSync(() => {
       initBudget(storage.sql);
+      initBodyBudget(storage.sql);
       return fn(storage.sql);
     }),
   );
@@ -72,12 +74,6 @@ function issuedHold(
   anthropicRate: 1_800 | 36_000,
 ) {
   const month = "2030-06";
-  const rates = {
-    month,
-    verified: true,
-    openaiMicros: 40_000_000,
-    anthropicMicros: 40_000_000,
-  };
   const summary = kind === "summary";
   const upgrade = kind === "upgrade";
   const rankedClips = { medium: 40, deep: 60, own: 192 }[level];
@@ -109,12 +105,7 @@ function issuedHold(
     duplicate: false,
     state: "held",
   };
-  sql.exec(
-    "INSERT INTO hone_budget_months VALUES (?,?,?)",
-    teamId,
-    month,
-    JSON.stringify(rates),
-  );
+  sql.exec("INSERT INTO hone_budget_months VALUES (?,?)", teamId, month);
   sql.exec(
     "INSERT INTO hone_budget_jobs(team_id,job_id,month,fixture_id,level,request,held,created_at) VALUES(?,?,?,?,?,?,?,?)",
     teamId,
@@ -547,6 +538,7 @@ describe("Screening ledger", () => {
     runInDurableObject(workshop(), (_, { storage }) => {
       const { sql } = storage;
       initBudget(sql);
+      initBodyBudget(sql);
       refuses(
         () =>
           storage.transactionSync(() => {

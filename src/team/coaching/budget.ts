@@ -8,7 +8,6 @@ import {
   checkId,
   checkNumber,
   emptyUsage,
-  legacyFilmHold,
   openaiPacket,
   originalPacket,
   priceBudget,
@@ -202,6 +201,11 @@ export function getBudget(
     side.spentMicros += row.micros;
     spent.processingMicros += row.micros;
   }
+  const bodies = bodyCosts(sql, teamId, month);
+  own.spentMicros += bodies.spent;
+  own.heldMicros += bodies.held;
+  spent.processingMicros += bodies.spent;
+  held.processingMicros += bodies.held;
   return {
     teamId,
     month,
@@ -215,19 +219,69 @@ export function getBudget(
 }
 
 // The month a team's first debit fell in, which its holds and uploads belong to.
-// Nothing here reads `config`. The release before this one does, after a rollback.
 function openMonth(sql: Sql, teamId: string, month: string) {
   sql.exec(
-    "INSERT OR IGNORE INTO hone_budget_months(team_id,month,config) VALUES(?,?,?)",
+    "INSERT OR IGNORE INTO hone_budget_months(team_id,month) VALUES(?,?)",
     teamId,
     month,
-    JSON.stringify({
+  );
+}
+
+/**
+ * What the bodies of a film cost, one row for each try. It has no job, and stays when the film goes. `spent` is empty
+ * while the try is under way.
+ */
+export function initBodyBudget(sql: Sql) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS hone_budget_bodies (
+    run TEXT PRIMARY KEY, team_id TEXT NOT NULL, month TEXT NOT NULL,
+    held INTEGER NOT NULL CHECK(held>0), spent INTEGER CHECK(spent BETWEEN 0 AND held), at INTEGER NOT NULL
+  )`);
+}
+
+export function bodyCosts(sql: Sql, teamId: string, month: string) {
+  return sql
+    .exec<{ held: number; spent: number }>(
+      `SELECT coalesce(sum(CASE WHEN spent IS NULL THEN held END),0) held,coalesce(sum(spent),0) spent
+        FROM hone_budget_bodies WHERE team_id=? AND month=?`,
       teamId,
       month,
-      verified: false,
-      source: "provider",
-      perDownloadMicros: 0,
-    }),
+    )
+    .one();
+}
+
+/** In the transaction that begins the try. */
+export function holdBody(
+  sql: Sql,
+  { teamId, run, micros }: { teamId: string; run: string; micros: number },
+  now: number,
+) {
+  const month = budgetMonth(now);
+  openMonth(sql, teamId, month);
+  sql.exec(
+    "INSERT INTO hone_budget_bodies(run,team_id,month,held,at) VALUES(?,?,?,?,?)",
+    run,
+    teamId,
+    month,
+    micros,
+    now,
+  );
+}
+
+/** Once for a try, also when its film is gone. The rest of what it held is free again. */
+export function settleBody(sql: Sql, run: string, micros: number) {
+  sql.exec(
+    "UPDATE hone_budget_bodies SET spent=min(held,max(0,?)) WHERE run=? AND spent IS NULL",
+    Math.ceil(micros),
+    run,
+  );
+}
+
+/** The film went before the start of its try arrived, so nobody tells its end. `before`: any other has told it by now. */
+export function freeLostBodies(sql: Sql, before: number) {
+  sql.exec(
+    `UPDATE hone_budget_bodies SET spent=0 WHERE spent IS NULL AND at<=?
+      AND run NOT IN (SELECT run FROM hone_bodies WHERE state='running' AND run IS NOT NULL)`,
+    before,
   );
 }
 
@@ -506,7 +560,6 @@ export function settleBudget(
     if (
       !completed ||
       !settlement.actual ||
-      legacyFilmHold(hold) ||
       (!hold.upgrade && hold.screenWindows === undefined)
     )
       throw new BudgetError("invalid");

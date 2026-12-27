@@ -87,6 +87,7 @@ import { GoalStrip, ShareRecap } from "./recap";
 import { goalsOf, recapText, sheetLine } from "./recap-words";
 import { mayEnter, shownResult } from "./result";
 import { Players, RollMarks } from "./roll";
+import { othersWait } from "./roll-queue";
 import styles from "./wrap-up.css?url";
 
 type Ended = "REG" | "OT" | "SO";
@@ -880,7 +881,7 @@ export function WrapUp(props: ScreenProps) {
     roll: () =>
       roll.ids.length ? (
         <>
-          <Queue props={props} />
+          {othersWait(props) && <Queue props={props} />}
           <RollMarks
             props={props}
             roll={roll}

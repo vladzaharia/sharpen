@@ -25,6 +25,27 @@
   .calendar-schedule__top > .calendar-week-board {
     margin-inline: var(--pad) var(--pad-r);
   }
+  /* Nothing could be read: the failed page takes all that the head leaves. */
+  .calendar-schedule[data-lost] {
+    min-block-size: calc(
+      100dvh -
+      var(--head, 0px) -
+      var(--safe-top, 0px) -
+      var(--nav, 0px) -
+      var(--safe-bottom, 0px)
+    );
+  }
+  .calendar-schedule[data-lost] .calendar-schedule__top {
+    padding-block-end: 0;
+  }
+  .calendar-schedule[data-lost] .calendar-schedule__days {
+    display: none;
+  }
+  @media (min-width: 68.75em) {
+    .calendar-schedule[data-lost]:is(.player-page > *) {
+      min-block-size: calc(100dvh - 16px);
+    }
+  }
   /* With the height for both, the week stays while its items pass under it. */
   @media (min-height: 1100px), (min-height: 860px) and (min-width: 68.75em) {
     .calendar-schedule[data-board] .calendar-schedule__top {
@@ -75,16 +96,14 @@
     color: inherit;
     text-align: start;
     cursor: pointer;
-    font: 850 var(--t-title) / 1.02 var(--heading);
+    /* One size for every name that may stand here, so turning never shrinks it. */
+    font: 850 min(var(--t-title), 7cqi) / 1.02 var(--heading);
     font-stretch: 74%;
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
-  .calendar-schedule__head-name[data-long] {
-    font-size: var(--t-name);
-    /* A range with both years breaks in two before it runs under Today. */
-    white-space: normal;
-    text-wrap: balance;
+  .calendar-schedule__head-name:is(h2) {
+    cursor: default;
   }
   .calendar-schedule__head-days > button:not(.calendar-schedule__head-name) {
     flex: none;
@@ -247,6 +266,14 @@
   .calendar-schedule__days .cal-foot:not(:has(> :not(:empty))) {
     display: none;
   }
+  /* "I was in goal" is longer than a role: beside the actions it gets its room. */
+  @media (min-width: 68.75em) {
+    @container (min-width: 36.25rem) {
+      .calendar-schedule__days .cal-foot:has(> [data-went] + *) {
+        grid-template-columns: minmax(min(100%, 20.75rem), 1.2fr) minmax(0, 1fr);
+      }
+    }
+  }
   .calendar-schedule__notices:empty {
     display: none;
   }
@@ -364,12 +391,12 @@
     font-stretch: 88%;
     letter-spacing: 0;
   }
-  /* The date stands once for all things of its day. */
+  /* Every line says its day; a further one of the same day says it quietly. */
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
     .calendar-schedule__day[data-more]
     .calendar-schedule__day-date {
-    visibility: hidden;
+    color: var(--muted);
   }
   .calendar-schedule__day-sign {
     --crest: 36px;
@@ -729,6 +756,17 @@
     inline-size: 24px;
     block-size: 24px;
   }
+  .calendar-schedule__month-count {
+    position: absolute;
+    inset: auto auto 7px 7px;
+    font: 750 var(--t-small) / 1 var(--body);
+    font-stretch: 100%;
+    letter-spacing: 0;
+  }
+  .calendar-schedule__month-turn {
+    display: flex;
+    margin-block: -6px;
+  }
   .calendar-schedule__month-more {
     position: absolute;
     inset: auto auto 9px 8px;
@@ -751,10 +789,6 @@
     align-content: center;
     justify-items: center;
     font-size: 1.25rem;
-  }
-  .calendar-schedule__month[data-small]
-    :is(.calendar-schedule__month-sign, .calendar-schedule__month-more) {
-    display: none;
   }
 
   /* An open day */
@@ -789,6 +823,9 @@
     display: none;
   }
   .calendar-schedule__filter-list {
+    /* Chosen is snow here, as on the chips above. */
+    --on: var(--snow);
+    --on-ink: var(--ground);
     display: grid;
     gap: 10px;
     min-inline-size: 0;
@@ -881,10 +918,6 @@
       .calendar-schedule__month-sign > svg:not(.crest) {
         inline-size: 28px;
         block-size: 28px;
-      }
-      .calendar-schedule__month-more > i {
-        inline-size: 18px;
-        block-size: 7px;
       }
     }
   }

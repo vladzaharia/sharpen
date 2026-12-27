@@ -17,6 +17,8 @@ from itertools import accumulate, pairwise
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, TypeGuard
 
+from . import body
+
 type Side = Literal["a", "b"] | None
 type Kind = Literal["skater", "goalie", "official", "other", "unknown"]
 type PartName = str  # A name in PARTS.
@@ -78,6 +80,7 @@ class Head(TypedDict):
     rink: RinkForm
     cam: Cam
     sides: Sides
+    kits: NotRequired[dict[str, str]]  # a side's true color, for drawing only
     parts: dict[str, Made]
     prior: NotRequired[dict[str, Made]]
 
@@ -317,6 +320,8 @@ def _parts(v: object, seconds: float) -> bool:
             return False
         if any(k not in v or v[k]["make"] != make for k, make in v[name]["from"].items()):
             return False
+        if not set(rule.needs) <= v[name]["from"].keys():
+            return False
     return True
 
 
@@ -365,18 +370,30 @@ def _cam(v: object) -> bool:
     )
 
 
+def _kits(v: object, sides: Sides) -> bool:
+    """One lower-case hex a side, only for a side whose color is known."""
+    return type(v) is dict and all(
+        k in ("a", "b")
+        and sides[k] is not None
+        and type(c) is str
+        and re.fullmatch("#[0-9a-f]{6}", c) is not None
+        for k, c in v.items()
+    )
+
+
 def check_head(raw: object) -> Head:
     """The head as given, or a ValueError. A part of a later version is left alone."""
     known = ("v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts")
     if (
         type(raw) is not dict
-        or not _fields(raw, *known, *(["prior"] if "prior" in raw else []))
+        or not _fields(raw, *known, *(k for k in ("prior", "kits") if k in raw))
         or not all(_int(raw[k], n, n) for k, n in (("v", 1), ("rate", RATE), ("looks", 5)))
         or not _number(raw["seconds"], 0.001, MAX_MINUTES * 60)
         or not _rink(raw["rink"])
         or not _cam(raw["cam"])
         or not _fields(raw["sides"], "a", "b")
         or not all(c is None or _int(c, 1, 16) for c in raw["sides"].values())
+        or ("kits" in raw and not _kits(raw["kits"], raw["sides"]))
         or not _parts(raw["parts"], raw["seconds"])
         or ("prior" in raw and not _parts(raw["prior"], raw["seconds"]))
         or len(json.dumps(raw, separators=(",", ":"))) > HEAD_BYTES
@@ -388,27 +405,34 @@ def check_head(raw: object) -> Head:
 # ---- The parts -----------------------------------------------------------------
 
 
-def _paths_of_minute(v: object, first: str) -> TypeGuard[list[dict[str, Any]]]:
-    """Counts before content: how many paths, how many moments, how many at once."""
+def _paths_of_minute(
+    v: object,
+    first: Callable[[dict[str, Any]], object],
+    moments: int = MINUTE,
+    most: int = MAX_VALUES,
+) -> TypeGuard[list[dict[str, Any]]]:
+    """Counts before content: how many paths, how many moments, how many at once.
+
+    `first` gives a list of a row that has a value for every moment.
+    """
     if not _rows(v, MAX_IN_MINUTE):
         return False
-    total, change = 0, [0] * (MINUTE + 1)
+    total, change = 0, [0] * (moments + 1)
     for row in v:
         if (
             type(row) is not dict
             or not _int(row.get("id"), 1, MAX_ID)
-            or not _int(row.get("from"), 0, MINUTE - 1)
-            or not _rows(row.get(first), MINUTE - row["from"])
-            or not row[first]
+            or not _int(row.get("from"), 0, moments - 1)
         ):
             return False
-        total += len(row[first])
+        values = first(row)
+        if not _rows(values, moments - row["from"]) or not values:
+            return False
+        total += len(values)
         change[row["from"]] += 1
-        change[row["from"] + len(row[first])] -= 1
+        change[row["from"] + len(values)] -= 1
     return (
-        total <= MAX_VALUES
-        and max(accumulate(change)) <= MAX_AT_ONCE
-        and _once([row["id"] for row in v])
+        total <= most and max(accumulate(change)) <= MAX_AT_ONCE and _once([row["id"] for row in v])
     )
 
 
@@ -430,7 +454,7 @@ def _steps(v: object, size: int, feet: float) -> bool:
 
 
 def _places(v: object, head: Head) -> bool:
-    if not _paths_of_minute(v, "x"):
+    if not _paths_of_minute(v, lambda row: row.get("x")):
         return False
     rink = head["rink"]
     for row in v:
@@ -463,7 +487,7 @@ def _pair(values: object, off: object, size: int, low: int, high: int) -> bool:
 
 
 def _movement(v: object, head: Head) -> bool:
-    return _paths_of_minute(v, "speed") and all(
+    return _paths_of_minute(v, lambda row: row.get("speed")) and all(
         _fields(row, "id", "from", "speed", "speedOff", "accel", "accelOff")
         and _pair(row["speed"], row["speedOff"], len(row["speed"]), 0, 400)
         and _pair(row["accel"], row["accelOff"], len(row["speed"]), -600, 600)
@@ -668,19 +692,41 @@ def _tally(v: object, head: Head) -> bool:
     )
 
 
+def _first_body(row: dict[str, Any]) -> object:
+    lists = row.get("body")
+    return lists[0] if type(lists) is list and lists else None
+
+
+def _body(v: object, head: Head) -> bool:
+    """The envelope and the counts. What a version's rows hold is body.py's."""
+    return (
+        _fields(v, "v", "rows")
+        and type(v["v"]) is int
+        and v["v"] in body.BODIES
+        and _paths_of_minute(v["rows"], _first_body, body.MOMENTS, body.MAX_VALUES)
+        and all(map(body.BODIES[v["v"]], v["rows"]))
+    )
+
+
 class Part(NamedTuple):
     minutes: bool  # One file a minute, or one for the game.
     good: Callable[[object, Head], bool]
     # All its files against the other parts, once each has passed by itself.
     fits: Callable[[Mapping[int, Any], Loaded], bool] | None = None
+    # Only a drawing opens it: nothing that judges, counts or moves is handed it.
+    drawing: bool = False
+    # The most KiB of a file, packed and unpacked, where not the usual.
+    kib: tuple[int, int] | None = None
+    # Parts its make must name.
+    needs: tuple[PartName, ...] = ()
 
     @property
     def packed(self) -> int:
-        return (128 if self.minutes else 512) * 1024
+        return (self.kib[0] if self.kib else 128 if self.minutes else 512) * 1024
 
     @property
     def unpacked(self) -> int:
-        return (512 if self.minutes else 2048) * 1024
+        return (self.kib[1] if self.kib else 512 if self.minutes else 2048) * 1024
 
 
 # A new part is a line here and in form.ts.
@@ -688,6 +734,9 @@ PARTS: Mapping[PartName, Part] = {
     "places": Part(True, _places),
     "movement": Part(True, _movement, _movement_fits),
     "paths": Part(False, _paths),
+    "body": Part(
+        True, _body, body.body_fits, drawing=True, kib=(320, 1536), needs=("places", "paths")
+    ),
     "shifts": Part(False, _shifts, _shifts_fit),
     "clock": Part(False, _clock),
     "plays": Part(False, _plays),

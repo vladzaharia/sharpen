@@ -319,6 +319,39 @@ function watchPage(viewport: HTMLElement, again: () => void) {
   };
 }
 
+/** What was last pressed. */
+let pressed: Element | undefined;
+if (typeof document !== "undefined")
+  document.addEventListener(
+    "pointerdown",
+    ({ target }) => {
+      if (target instanceof Element && !viewportOf(target)) pressed = target;
+    },
+    { capture: true, passive: true },
+  );
+
+const ROW = "li, tr, [role=row], [role=group], [role=radiogroup], .ui-actions";
+
+/** A receipt lying on the row just used would take away the next press there. */
+function onRowUsed(box: {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}) {
+  const row = pressed?.isConnected && (pressed.closest(ROW) ?? pressed);
+  if (!row) return false;
+  const used = row.getBoundingClientRect();
+  return (
+    used.height > 0 &&
+    used.height < innerHeight * 0.4 &&
+    used.bottom > box.top &&
+    used.top < box.bottom &&
+    used.right > box.left &&
+    used.left < box.right
+  );
+}
+
 /** One place for every receipt. With a sheet or dialog in that place it stands
  * right on top of it, or above its buttons where there is no room. */
 function seat(viewport: HTMLElement) {
@@ -376,7 +409,18 @@ function seat(viewport: HTMLElement) {
     }
   }
   reserve(layer, reserved);
-  if (!layer) bottom = clearOfFoot(viewport, rest, bottom);
+  if (!layer) {
+    bottom = clearOfFoot(viewport, rest, bottom);
+    const top = bottom - rest.height;
+    const { left, right } = rest;
+    if (onRowUsed({ left, right, top, bottom })) {
+      const clock =
+        Number.parseFloat(getComputedStyle(viewport).scrollMarginBlockStart) ||
+        0;
+      bottom = Math.max(clock, gap) + rest.height;
+      viewport.style.insetBlockEnd = `${Math.max(0, innerHeight - bottom)}px`;
+    }
+  }
   // Snow on snow would be lost.
   const under = document
     .elementsFromPoint(rest.left + rest.width / 2, bottom - rest.height / 2)

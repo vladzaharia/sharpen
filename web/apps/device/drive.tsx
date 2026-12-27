@@ -58,7 +58,7 @@ export function Drive({
     }
     if (result.driveMinutes && result.estimatedAt)
       setProposal({ minutes: result.driveMinutes, at: result.estimatedAt });
-    else setProblem("No drive time came back. Try again or enter the time.");
+    else setProblem("No drive time came back. Try again or enter the minutes");
   };
   const edit = (on: boolean) => {
     setProblem("");
@@ -93,7 +93,7 @@ export function Drive({
           <strong>{saved ? "Set for this trip" : "Usual drive time"}</strong>
         )}
         {settings.trip.parking > 0 && (
-          <span>Includes {settings.trip.parking} min to park.</span>
+          <span>{settings.trip.parking} min to park included</span>
         )}
         {visible?.at && (
           <span>
@@ -151,12 +151,12 @@ export function Drive({
               </>
             )}
           </Button>
-          <span className="trip-explanation">
-            Apple Maps uses your current location for this drive only.
-          </span>
           <Button disabled={blocked} onClick={() => edit(true)}>
             Enter minutes
           </Button>
+          <span className="trip-explanation">
+            Apple Maps uses your current location for this drive only
+          </span>
         </>
       )}
       {saved && !proposal && (

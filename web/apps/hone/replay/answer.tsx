@@ -91,6 +91,8 @@ type AnswerProps = {
   lead?: string;
   /** Draws the end picture at once. */
   steady?: boolean;
+  /** Upright, the switch heads its answer, above the app's bar. */
+  heads?: boolean;
 };
 
 /** What happened, and what to do. Both answers keep the room of the taller
@@ -193,6 +195,13 @@ function ownNumber({ focus }: Scene, self?: string): Record<string, string> {
 }
 
 const wide = "(min-width: 1100px)";
+function useBeside() {
+  return useSyncExternalStore(
+    onWide,
+    () => matchMedia(wide).matches,
+    () => false,
+  );
+}
 function onWide(changed: () => void) {
   const query = matchMedia(wide);
   query.addEventListener("change", changed);
@@ -226,11 +235,7 @@ function Says({
   stacked?: boolean;
   children?: ReactNode;
 }) {
-  const beside = useSyncExternalStore(
-    onWide,
-    () => matchMedia(wide).matches,
-    () => false,
-  );
+  const beside = useBeside();
   const column = stacked || (beside && !under);
   return (
     <div data-hidden={hidden || undefined}>
@@ -259,6 +264,7 @@ function Both({
   under,
   stacked,
   steady,
+  heads,
   drawn,
   children,
 }: Omit<AnswerProps, "moment" | "goalie"> & {
@@ -274,6 +280,7 @@ function Both({
     made.seek(times[steady ? 2 : 1]);
     return made;
   }, [times, steady]);
+  const first = !useBeside() && heads;
   const root = useRef<HTMLDivElement>(null);
   const ice = useRef<HTMLDivElement>(null);
   const applied = useRef(side);
@@ -415,31 +422,33 @@ function Both({
   const label = playing ? "Pause" : place === "end" ? "Play again" : "Play";
   const Sign = playing ? Pause : place === "end" ? RotateCcw : Play;
 
+  const says = (
+    <div className="hone-answer__says" key="says">
+      {children}
+      <Says title={drawn.title} hidden={!shows} under={under} stacked={stacked}>
+        {(own || drawn.action) && (
+          <>
+            {own && /^\d+$/.test(own) && <Plate number={own} size={44} />}
+            {drawn.action}
+          </>
+        )}
+      </Says>
+    </div>
+  );
+  const switcher = (
+    <Slab
+      key="sides"
+      className="hone-answer__switch"
+      label="The play"
+      options={sides}
+      value={side}
+      onChange={go}
+    />
+  );
+
   return (
     <div className="hone-answer" ref={root}>
-      <div className="hone-answer__says">
-        {children}
-        <Says
-          title={drawn.title}
-          hidden={!shows}
-          under={under}
-          stacked={stacked}
-        >
-          {(own || drawn.action) && (
-            <>
-              {own && /^\d+$/.test(own) && <Plate number={own} size={44} />}
-              {drawn.action}
-            </>
-          )}
-        </Says>
-      </div>
-      <Slab
-        className="hone-answer__switch"
-        label="The play"
-        options={sides}
-        value={side}
-        onChange={go}
-      />
+      {first ? [switcher, says] : [says, switcher]}
       <span className="sr-only" role="status">
         {shows ? `${drawn.title}. ${spoken}` : ""}
       </span>
