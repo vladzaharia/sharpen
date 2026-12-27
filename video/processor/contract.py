@@ -25,6 +25,7 @@ VISION_FIELDS = {
     "jerseyColors",
     "maxClips",
     "openIce",
+    "advice",
 }
 REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros"}
 JOB_FIELDS = REVIEW_FIELDS | {
@@ -33,7 +34,6 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "archiveFirst",
     "windowSeconds",
     "passOver",
-    "advice",
     "startsAt",
     "endsAt",
     "feeds",

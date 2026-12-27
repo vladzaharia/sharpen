@@ -149,17 +149,37 @@ export function ownColor(sql: Sql, job: string) {
     : undefined;
 }
 
-/** Whether a film is a game against another team. */
-export function isGame(sql: Sql, id: string) {
-  if (!id.startsWith("game-")) return false;
-  const [row] = sql
+const kindOf = (sql: Sql, id: string) =>
+  sql
     .exec<{ kind: string }>(
       "SELECT kind FROM hone_jobs WHERE id=?",
       id.slice(5),
     )
-    .toArray();
-  return row?.kind !== "scrimmage" && row?.kind !== "practice";
+    .toArray()[0]?.kind;
+
+/** Whether a film is a game against another team. */
+export function isGame(sql: Sql, id: string) {
+  if (!id.startsWith("game-")) return false;
+  const kind = kindOf(sql, id);
+  return kind !== "scrimmage" && kind !== "practice";
 }
+export const isPractice = (sql: Sql, id: string) =>
+  kindOf(sql, id) === "practice";
+
+/** Whether another team is named that is not one of the server's. */
+const strangers = (sql: Sql, id: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM hone_jobs j JOIN games g ON g.id=j.game_id
+        WHERE j.id=? AND trim(g.opponent)<>'' AND g.opponent_team_id IS NULL`,
+      id.slice(5),
+    )
+    .toArray().length > 0;
+
+/** Whom a film is counted for: our color against another team, both sides where both are ours. Nothing: not known. */
+export type CountedFor = number | "both" | undefined;
+export const countedFor = (sql: Sql, id: string): CountedFor =>
+  isGame(sql, id) || strangers(sql, id) ? ownColor(sql, id.slice(5)) : "both";
 
 /**
  * Whose figures: staff see the whole team's, a player their own. Every sweater has the color noted for this recording:

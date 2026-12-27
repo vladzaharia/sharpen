@@ -364,7 +364,7 @@ def _candidates(
             hooks["recording"] = record
     if present < len(inputs):
         assert halves.order is not None
-        latest = pace.last(export_by, options["maxClips"])
+        latest = pace.last(export_by, 0 if job.get("advice") else options["maxClips"])
 
         def search_until(i: int) -> float:
             # As the search's own end, for the film before this half hour.
@@ -471,6 +471,8 @@ def _run(
     # The clips are rendered by then.
     export_by = (deadline or monotonic() + _RUNNER_SECONDS) - _DELIVERY
     overtime = 0.0
+    # An order for advice reads no clips: it asks about moments of the record.
+    limit = 0 if job.get("advice") else job["maxClips"]
     # What the record needs beside its own seconds, where the finders of the puck may run.
     puck = build.PUCK_SECONDS if chip.HERE and own_replay(job) and _puck_models(root) else 0
     if deadline is not None:
@@ -482,7 +484,11 @@ def _run(
         # The puck is the first to give way: it is looked for only beside a whole search.
         if last - _record_room(job, puck) < monotonic() + job["endsAt"] - job["startsAt"]:
             puck = 0
-        room = _record_room(job, puck) + _advice_room(job, puck)
+        room = _record_room(job, puck)
+        # The questions take what is left over, never the search's time.
+        advice = _advice_room(job, puck)
+        if last - room - advice >= monotonic() + job["endsAt"] - job["startsAt"]:
+            room += advice
         # A window with little room: the record gives way, then the search, never
         # the review's pair, nor the ranking's room before it.
         latest = until - (MINIMUM_SECONDS + room if screened else STRONG_SECONDS)
@@ -493,7 +499,7 @@ def _run(
         overtime = max(0, until - room - STRONG_SECONDS - _AFTER_RECORD - export_by)
     # The search of the film comes first, then its ranking: reading numbers gives way.
     ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
-    numbers.finish_by(pace.last(export_by, job["maxClips"]) - ranked)
+    numbers.finish_by(pace.last(export_by, limit) - ranked)
     report, candidates, receipt = _candidates(
         job,
         scope,
@@ -526,10 +532,8 @@ def _run(
         )
         seen.add(clip["id"])
 
-    limit = job["maxClips"]
-    # An order for advice reads no clips: it asks about moments of the record.
     advice = bool(job.get("advice"))
-    offered = [] if advice else candidates[:limit]
+    offered = candidates[:limit]
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
     options["keepAnswers"] = True
     if usage.passes.on:

@@ -2,16 +2,20 @@ import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import {
+  type Answer,
   type Head,
   headBytes,
   headKey,
+  type PathRow,
   partBytes,
   recordBytes,
+  unpackPart,
   validHead,
 } from "../src/team/coaching/record/form";
 import {
   clearRecord,
   keysForRecord,
+  storeOurs,
   storeWait,
   transferRecord,
 } from "../src/team/coaching/record/store";
@@ -78,6 +82,178 @@ async function long() {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe("whose answers are kept", () => {
+  const [ours, theirs] = [made.sides.a as number, made.sides.b as number];
+  const says = (path: number, shift: number | null) => ({
+    kind: "recovery",
+    at: 100,
+    path,
+    shift,
+    says: 0,
+    sure: 90,
+    weak: false,
+    facts: {},
+  });
+  const mine = [says(1, 1), says(1, null), says(8, 8), says(9, 8)];
+  const others = [says(3, 3), says(11, 9), says(4, null)];
+  // An official, somebody nobody knows, nobody, and two whose path and shift do not go together.
+  const nobodys = [
+    says(7, null),
+    says(10, null),
+    says(99, null),
+    says(1, 3),
+    says(3, 1),
+    says(1, 99),
+  ];
+  const everything = [...nobodys, ...others, ...mine];
+  /** What lies in the store once the Workshop has said what we wear. */
+  async function keep(
+    own: number | "both" | undefined,
+    answers?: unknown,
+    paths = {},
+  ) {
+    const prefix = folder();
+    const waits: Record<string, ArrayBuffer> = {};
+    const from = {
+      ...files(),
+      ...paths,
+      answers: { "0": await gz(answers ?? everything) },
+    };
+    await expect(
+      transferRecord(
+        bucket(),
+        container(from),
+        prefix,
+        made,
+        0,
+        undefined,
+        (part, data) => {
+          waits[part] = data;
+        },
+      ),
+    ).resolves.toBe("done");
+    const before = await stored(prefix);
+    expect(before).toHaveLength(11);
+    const store = async (color = own) =>
+      waits.answers &&
+      storeOurs(
+        bucket(),
+        prefix,
+        "answers",
+        waits.answers,
+        color,
+        made.parts.answers as never,
+      );
+    await store();
+    const head = await (await bucket().get(headKey(prefix)))?.json<Head>();
+    const key = (await stored(prefix)).find((k) => !before.includes(k));
+    const file = key ? await bucket().get(key) : null;
+    return {
+      prefix,
+      before,
+      key,
+      store,
+      waited: !!waits.answers,
+      side: file?.customMetadata?.side,
+      named: !!head?.parts.answers,
+      answers:
+        file &&
+        ((await unpackPart(
+          "answers",
+          await file.arrayBuffer(),
+          made,
+        )) as Answer[]),
+    };
+  }
+
+  it("keeps those about our own players, and none of the other side", async () => {
+    expect(await keep(ours)).toMatchObject({
+      answers: mine,
+      side: "a",
+      named: true,
+    });
+    expect(await keep(theirs)).toMatchObject({
+      answers: others,
+      side: "b",
+      named: true,
+    });
+  });
+
+  it("keeps none of a path that may be theirs, or of a shift with such a path", async () => {
+    const paths = (await unpackPart(
+      "paths",
+      files().paths?.["0"]?.buffer as ArrayBuffer,
+      made,
+    )) as PathRow[];
+    const as = async (side: "b" | null) => ({
+      paths: {
+        "0": await gz(
+          paths.map((p) =>
+            p[0] === 9 ? [...p.slice(0, 3), side, ...p.slice(4)] : p,
+          ),
+        ),
+      },
+    });
+    const kept = async (side: "b" | null) =>
+      (await keep(ours, mine, await as(side))).answers?.map((a) => a.path);
+    expect(await kept(null)).toEqual([1, 1, 8]);
+    expect(await kept("b")).toEqual([1, 1]);
+    // Where the team plays itself it is one of ours on either side, but no shift is of both.
+    const both = async (side: "b" | null) =>
+      (await keep("both", mine, await as(side))).answers?.map((a) => a.path);
+    expect(await both(null)).toEqual([1, 1, 8, 9]);
+    expect(await both("b")).toEqual([1, 1]);
+  });
+
+  it("keeps those of both sides where the team plays itself, and nobody else's", async () => {
+    expect(await keep("both")).toMatchObject({
+      answers: [...others, ...mine],
+      side: "both",
+      named: true,
+    });
+  });
+
+  it.each([
+    ["our color is not known", undefined],
+    ["nobody wears our color", 9],
+  ])("stores and names none when %s", async (_, own) => {
+    expect(await keep(own)).toMatchObject({
+      waited: true,
+      key: undefined,
+      named: false,
+    });
+  });
+
+  it("keeps the record when they are not in form", async () => {
+    expect(await keep(ours, [{ ...mine[0], weak: true }])).toMatchObject({
+      waited: false,
+      key: undefined,
+      named: false,
+    });
+  });
+
+  it("leaves none that nothing names, and loses no record without them", async () => {
+    const cut = await keep(undefined);
+    const put = bucket().put.bind(bucket());
+    const spy = vi
+      .spyOn(bucket(), "put")
+      .mockImplementation(((key: string, ...rest: [never]) =>
+        key.endsWith("head.json")
+          ? Promise.reject(new Error("Evicted"))
+          : put(key, ...rest)) as R2Bucket["put"]);
+    await expect(cut.store(ours)).rejects.toThrow("Evicted");
+    spy.mockRestore();
+    expect(await stored(cut.prefix)).toHaveLength(cut.before.length + 1);
+    await clearRecord(bucket(), cut.prefix, true);
+    expect(await stored(cut.prefix)).toEqual(cut.before);
+
+    const kept = await keep(ours);
+    await bucket().delete(kept.key as string);
+    await clearRecord(bucket(), kept.prefix, true);
+    expect(await stored(kept.prefix)).toEqual(kept.before);
+  });
+});
+
 describe("keeping a record", () => {
   it("stores every file, the head last, and names each of them", async () => {
     const prefix = folder();
@@ -87,7 +263,7 @@ describe("keeping a record", () => {
     ).resolves.toBe("done");
     expect(put.mock.calls.at(-1)?.[0]).toBe(headKey(prefix));
     const keys = await stored(prefix);
-    expect(keys).toHaveLength(12);
+    expect(keys).toHaveLength(11);
     expect(keysForRecord(prefix, made)).toEqual(expect.arrayContaining(keys));
     expect(keysForRecord(prefix)).toEqual([headKey(prefix)]);
   });
@@ -177,9 +353,11 @@ describe("keeping a record", () => {
       prior: made.parts,
     } as unknown as Head;
     await transferRecord(bucket(), container(files()), prefix, head, 0);
+    // The answers are of both sides, and wait.
+    const { answers: _, ...parts } = made.parts;
     await expect(
       (await bucket().get(headKey(prefix)))?.json(),
-    ).resolves.toEqual(made);
+    ).resolves.toEqual({ ...made, parts });
   });
 
   it.each(["answer", "content"])(
@@ -391,7 +569,7 @@ describe("keeping a record", () => {
       await clearRecord(bucket(), prefix, held);
       vi.restoreAllMocks();
       // A record that is held and whole is left alone.
-      expect(await stored(prefix)).toHaveLength(held ? 13 : 0);
+      expect(await stored(prefix)).toHaveLength(held ? 12 : 0);
     },
   );
 

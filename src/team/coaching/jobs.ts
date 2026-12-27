@@ -28,7 +28,7 @@ import { iceRink } from "./ice-rinks";
 import { assignedNumbers, linked } from "./identity";
 import type { NumberRow } from "./record/carry";
 import type { Head, PathRow, Shift } from "./record/form";
-import { isGame, ownColor } from "./record/grant";
+import { type CountedFor, countedFor } from "./record/grant";
 import { filmRevision, writeNumbers } from "./record/numbers";
 import {
   cachedClipCount,
@@ -134,16 +134,15 @@ export type Reply = {
   revision?: string;
   // The record handed over is kept.
   record?: true;
-  // What we wear in it, where it is known and Hone+ is on.
-  own?: number;
+  // Whom it is counted for, where that is known and Hone+ is on.
+  own?: CountedFor;
 };
 
-/** What we wear in a game, for its tally. What cannot be read costs the tally, never the review. */
+/** Whom a film is counted for. What cannot be read costs the tally, never the review. */
 function worn(sql: Sql, j: Pick<Job, "id" | "team_id">) {
   try {
-    return lineupSettings(sql, j.team_id).honePlusEnabled &&
-      isGame(sql, `game-${j.id}`)
-      ? { own: ownColor(sql, j.id) }
+    return lineupSettings(sql, j.team_id).honePlusEnabled
+      ? { own: countedFor(sql, `game-${j.id}`) }
       : {};
   } catch {
     return {};
