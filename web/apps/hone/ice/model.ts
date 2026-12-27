@@ -15,9 +15,9 @@ import {
   shirtColors,
   validColor,
 } from "../../../../src/team/coaching/replay-print";
-import { sampleTime } from "../../../../src/team/coaching/time";
+
 import { outcome } from "../../../../src/team/coaching/video-status";
-import { clock, dayLabel, plural, stamp } from "../../../team/format";
+import { clock, dayLabel, stamp } from "../../../team/format";
 import { clubDay } from "../club-zone";
 
 // A Going choice opens the event, but only the paired color and number
@@ -192,23 +192,6 @@ export function shelves(events: IceSession[], now: number) {
     }
   }
   return { mine, days: [...days] };
-}
-
-export function reviewSummary({
-  reviewed,
-  reviewedSeconds,
-  observations,
-}: IceSession) {
-  const length =
-    reviewedSeconds !== undefined ? sampleTime(reviewedSeconds * 1000) : "";
-  return [
-    reviewed !== undefined
-      ? `${plural(reviewed, "clip")} reviewed${length ? ` (${length})` : ""}`
-      : length && `${length} reviewed`,
-    observations !== undefined && plural(observations, "observation"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 export const jerseyKey = (p: IcePrint) => String(printKey(p.number, p.color));

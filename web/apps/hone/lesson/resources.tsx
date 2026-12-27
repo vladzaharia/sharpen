@@ -8,7 +8,6 @@ import {
   levels,
   type Rating,
 } from "../../../../src/training/platform";
-import { peopleRange, ratingFor } from "../../../../src/training/practice";
 import {
   cueTime,
   type Resource,
@@ -178,25 +177,6 @@ function Signal({
         <span aria-hidden>{text}</span>
       </strong>
     </span>
-  );
-}
-
-export function DrillStats({
-  i,
-  x,
-  detail = false,
-}: {
-  i: number;
-  x: Setup;
-  detail?: boolean;
-}) {
-  if (!knownDrill(i, x.idKey)) return null;
-  return (
-    <TrainingStats
-      rating={ratingFor(x)}
-      people={peopleRange(i)}
-      detail={detail}
-    />
   );
 }
 
