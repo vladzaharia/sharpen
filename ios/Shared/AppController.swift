@@ -79,6 +79,8 @@ final class AppController: UIViewController {
         web.isOpaque = false
         web.backgroundColor = view.backgroundColor
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        // The page paints its own top, so iOS lays no shade of its own behind the clock.
+        if #available(iOS 26.0, *), !reauthentication { web.scrollView.topEdgeEffect.isHidden = true }
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
         edges = AdaptiveEdges(view: view, web: web)
