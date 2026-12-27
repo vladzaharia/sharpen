@@ -10,7 +10,8 @@
   }
   /* A loss is as easy to see as a win: the ink of the page, not black on its steel. */
   .rally-season .calendar-results__margins [data-lost] > i {
-    background: color-mix(in oklab, var(--ink) 62%, var(--block));
+    background: var(--ink);
+    opacity: 0.62;
   }
   /* The strip goes from edge to edge. */
   .rally-season .calendar-results__failed .failure {
