@@ -20,6 +20,7 @@ import {
   readAsk,
   reviewForm,
   screenForm,
+  together,
   validKey,
 } from "../src/team/coaching/asks";
 import example from "./fixtures/asks/example.json" with { type: "json" };
@@ -155,6 +156,7 @@ test("both programs agree on the forms, models, limits and prices", () => {
   for (const { model, inputs, outputs, micros } of example.prices)
     expect(askPrice(model, inputs, outputs)).toBe(micros);
   expect(askLimits).toEqual(example.bytes);
+  expect(together).toBe(example.together);
   for (const name of names) {
     const { input, output, pictures } = questions[name];
     expect([input, output]).toEqual(example.tokens[name]);
@@ -497,6 +499,31 @@ test("a last search leaves whole, and no more than six are in hand", async () =>
     const answers = await run(storage, wave("answer"), roomy);
     expect(answers.filter((a) => a.micros === 1_500)).toHaveLength(12);
     expect(most()).toBe(6);
+  });
+});
+
+test("one play refused among six leaves only its own cost open", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const exact = { ...quote, openaiMicros: 6 * 69_000, clips: 6 };
+    const wave = (step: string) =>
+      Array.from({ length: 6 }, (_, i) =>
+        pack({ id: i + 1, step, question: "read" }),
+      );
+    await run(storage, wave("count"), exact);
+    const most = atOnce(5);
+    const others = openai;
+    let calls = 0;
+    openai = (call) =>
+      ++calls === 3 ? new Response(null, { status: 429 }) : others(call);
+    const answers = await run(storage, wave("answer"), exact);
+    expect(answers.filter((a) => a.micros === 3_000)).toHaveLength(5);
+    expect(answers.filter((a) => a.error === "unknown_debit")).toHaveLength(1);
+    expect([most(), calls]).toEqual([5, 6]);
+    expect(storage.kv.get("asks")).toMatchObject({
+      held: 46_000,
+      paid: 15_000,
+    });
   });
 });
 

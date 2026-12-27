@@ -18,8 +18,8 @@ const terra = "gpt-6.1-terra";
 const sol = "gpt-6.2-sol";
 /** Said by the film program before a job, so that an older one gets none. */
 export const asksVersion = 1;
-/** A search asks this many at once. */
-const together = 6;
+/** A search asks this many at once, and so many plays are read at once. */
+export const together = 6;
 export const askLimits = {
   /** All questions in hand: each is held up to four times over while it is sent. */
   hand: 16 * 1024 ** 2,
