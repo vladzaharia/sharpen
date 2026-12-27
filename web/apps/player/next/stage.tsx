@@ -39,7 +39,8 @@ export function StrideNext({ last }: { last?: LastOf }) {
     body: ReactElement,
     pinned?: boolean,
   ) => {
-    above = apart(look.paint, above);
+    // Who asks for a sub keeps the paint, whatever lies above it then.
+    above = job.kind === "sub" ? look.paint : apart(look.paint, above);
     return (
       <Block key={job.id} id={job.id} pinned={pinned} {...look} paint={above}>
         {body}
