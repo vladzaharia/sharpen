@@ -5,8 +5,12 @@ Nothing here may end a paid review, and nothing is logged but a fixed word.
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import shutil
 import sys
+from collections.abc import Collection
+from dataclasses import replace
 from math import ceil
 from pathlib import Path
 from time import monotonic
@@ -14,9 +18,10 @@ from time import monotonic
 import numpy as np
 from reviewer.contract import Record
 from vision import times
-from vision.media import _FFMPEG, Source, _run, probe
+from vision.media import _FFMPEG, Image, Source, _run, probe
 from vision.record.build import Reads, build
 from vision.record.form import check_head, record_file
+from vision.rinkfind import differ, discover
 from vision.rinkmap import Rink, clear_picture, moments
 from vision.rinks import find, maps
 from vision.shape import CANVAS
@@ -30,11 +35,18 @@ SECONDS = 120
 MAX_FILM = 90 * 60
 _PICTURES = 12  # A clear picture needs nine.
 _PICTURE_SECONDS = 15
+_FOUND = "found-"  # The names of sheets the program mapped itself.
+_FOUND_FILE = "rink.json.gz"
 _SAME_TURN = 0.004  # Radians, about 5 pixels.
 
 
-def rink_of(source: Source, until: float) -> Rink | None:
-    """The map of the sheet this film shows, from a few frames, or None."""
+def rink_of(
+    source: Source, until: float, plane: bool = False, made: Collection[Rink] = ()
+) -> Rink | None:
+    """The map of the sheet this film shows, from a few frames, or None.
+
+    plane: the film passes the fixed ice plane. made: the maps found in this job.
+    """
     # Only a 2:1 picture has map points, and they lie on the canvas.
     if source.panorama is None or not source.panorama.projected:
         return None
@@ -60,13 +72,41 @@ def rink_of(source: Source, until: float) -> Rink | None:
             continue
         if len(raw) == wide * high * 3:
             frames.append(np.frombuffer(raw, np.uint8).reshape(high, wide, 3))
+    rink = None
     try:
-        rink = find(clear_picture(frames))
-    except Exception:  # noqa: BLE001 - a film without a rink still gets its review
-        rink = None
+        picture = clear_picture(frames)
+        rink = find(picture)
+        if rink is None and not plane:
+            frames.clear()
+            rink = _new_rink(picture, until, made)
+    except Exception:  # noqa: BLE001, S110 - a film without a rink still gets its review
+        pass
+    # The fixed ice plane passes only for the camera r1 was surveyed
+    # from (their paint columns agree within 3 pixels at 3840).
+    if rink is None and plane:
+        rink = next((m for m in maps() if m.sheet_id == "r1"), None)
     if rink is None:
         print("record_no_rink", file=sys.stderr)
     return rink
+
+
+def _new_rink(picture: Image, until: float, made: Collection[Rink]) -> Rink | None:
+    """A sheet met for the first time, mapped from its paint. Half the time left is the record's."""
+    stop = (monotonic() + until) / 2
+
+    def check() -> None:
+        if monotonic() > stop:
+            raise TimeoutError
+
+    rink, _ = discover(picture, "new", check)
+    if rink is None:
+        return None
+    # The same camera in another part of the film keeps its first map.
+    for other in made:
+        if not differ(rink, other):
+            return other
+    name = hashlib.sha256(rink.write().encode()).hexdigest()[:12]
+    return replace(rink, sheet_id=_FOUND + name)
 
 
 def find_rinks(
@@ -86,11 +126,8 @@ def find_rinks(
                 ordered=i >= len(job["feeds"]),
                 timeout=min(20, ceil(left)),
             )
-            rink = rink_of(source, until)
-            # The fixed ice plane passes only for the camera r1 was surveyed
-            # from (their paint columns agree within 3 pixels at 3840).
-            if rink is None and i in planes:
-                rink = next((m for m in maps() if m.sheet_id == "r1"), None)
+            made = [r for r in found.values() if r.sheet_id.startswith(_FOUND)]
+            rink = rink_of(source, until, i in planes, made)
         except Exception:  # noqa: BLE001, S112 - the search never ends a review
             continue
         if rink is not None:
@@ -149,6 +186,9 @@ def write(
         of = {**of, "map": f"{rink.sheet_id}.{rink.version}"}
         head, numbers = build(index, dest, rink, of, hints, reads, blind=blind, check=check)
         check_head(head)
+        if rink.sheet_id.startswith(_FOUND):
+            text = gzip.compress(rink.write().encode(), mtime=0)
+            (dest / "record" / _FOUND_FILE).write_bytes(text)
         return {"record": head, "numbers": [list(row) for row in numbers]}
     except Exception as exc:  # noqa: BLE001 - the review is paid for, the replay stands
         shutil.rmtree(dest / "record", ignore_errors=True)
@@ -183,6 +223,8 @@ def record_path(status: Record, part: str, n: int) -> str | None:
     head = status.get("record")
     if status.get("state") not in ("complete", "failed") or not head:
         return None
+    if part == "rink":  # The map the program made of a sheet it had not met.
+        return _FOUND_FILE if n == 0 and head["rink"]["id"].startswith(_FOUND) else None
     made = head["parts"].get(part)
     if made is None:
         return None

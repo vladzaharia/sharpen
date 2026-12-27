@@ -9,7 +9,7 @@ than none, so whatever is not clear gives none.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from math import pi
 
@@ -620,13 +620,17 @@ def _apart(p: Floats, count: int) -> list[int]:
 
 
 def proposals(
-    picture: Image, sheet_id: str = "new", seed: int = 0, faint: bool = False
-) -> list[Found]:
-    """Every different way to lay a sheet on this picture that was worth measuring."""
+    picture: Image, sheet_id: str = "new", seed: int = 0, faint: bool = False,
+    check: Callable[[], None] = lambda: None,
+) -> list[Found]:  # fmt: skip
+    """Every different way to lay a sheet on this picture that was worth measuring.
+
+    check may raise: it is asked between the steps, each a second or two."""
     if picture.ndim != 3 or min(picture.shape[:2]) < 320:
         raise ValueError("Needs a color picture")
     paints = red, blue, _ = paint(picture, faint)
     p, room = cameras(picture, paints, seed, faint)
+    check()
     size = _MIDDLE, round(picture.shape[0] * _MIDDLE / picture.shape[1])
     room = cv.resize(room, size, interpolation=cv.INTER_NEAREST)
     less = [
@@ -644,6 +648,7 @@ def proposals(
         layers = np.exp(-((away / 1.5) ** 2) / 2)
         good = _score(q, paint_only, layers, size)
         for i in _apart(q, len(q)):
+            check()
             out.append(_propose(q[i], float(good[i]), book, picture, red, blue, sheet_id, faint))
     return out
 
@@ -655,7 +660,7 @@ def _worth(one: Found) -> float:
     return float(np.mean([*errors, one.circle_ft / CIRCLE_FT]))
 
 
-def _differ(one: Rink | None, other: Rink | None) -> bool:
+def differ(one: Rink | None, other: Rink | None) -> bool:
     """Whether two maps put the same pixels in different places: more than half a foot."""
     assert one is not None and other is not None
     x, y = (a.ravel() for a in np.meshgrid(np.arange(-85.0, 86, 17), np.arange(-20.0, 41, 12)))
@@ -682,16 +687,18 @@ def choose(found: Sequence[Found]) -> tuple[Rink | None, str | None]:
         return None, (best.why if best and best.why else "not sure of the paint")
     held.sort(key=_worth)
     enough = CLEAR * max(_worth(held[0]), 0.1)
-    if any(_worth(one) < enough and _differ(held[0].rink, one.rink) for one in held[1:]):
+    if any(_worth(one) < enough and differ(held[0].rink, one.rink) for one in held[1:]):
         return None, "two maps fit"
     return held[0].rink, None
 
 
-def discover(picture: Image, sheet_id: str) -> tuple[Rink | None, str | None]:
+def discover(
+    picture: Image, sheet_id: str, check: Callable[[], None] = lambda: None
+) -> tuple[Rink | None, str | None]:
     """The map of a sheet met for the first time, or none and why."""
-    found = proposals(picture, sheet_id)
+    found = proposals(picture, sheet_id, check=check)
     rink, why = choose(found)
     if rink is None:
         # Fresh paint is not there. Snow may lie on it, and all are weighed together.
-        rink, why = choose([*found, *proposals(picture, sheet_id, faint=True)])
+        rink, why = choose([*found, *proposals(picture, sheet_id, faint=True, check=check)])
     return rink, why

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import shutil
@@ -34,7 +35,7 @@ from vision.record import form as record_form
 from vision.record import make as record_make
 from vision.record.form import check_head, unpack
 from vision.record.make import solve
-from vision.rinkmap import Rink, survey
+from vision.rinkmap import Rink, read, survey
 from vision.rinks import find
 from vision.shape import CANVAS
 
@@ -89,6 +90,29 @@ class RinkOfTests(Offline):
                 self.assertEqual(asked, [])
             with patch("processor.game_record.find", side_effect=RuntimeError):
                 self.assertIsNone(game_record.rink_of(source, monotonic() + 60))
+                # The fixed ice plane still brings the map of its camera.
+                at_plane = game_record.rink_of(source, monotonic() + 60, plane=True)
+                assert at_plane is not None
+                self.assertEqual(at_plane.sheet_id, "r1")
+            with (
+                patch("processor.game_record.find", return_value=None),
+                patch("processor.game_record.discover", return_value=(known[0], None)) as new,
+            ):
+                rink = game_record.rink_of(source, monotonic() + 60)
+                assert rink is not None
+                self.assertRegex(rink.sheet_id, r"^found-[0-9a-f]{12}$")
+                self.assertEqual(rink.camera, known[0].camera)
+                # Another part of the film, a hair off: the same sheet keeps its first map.
+                new.return_value = (_turned(known[0], 0.0001), None)
+                self.assertIs(game_record.rink_of(source, monotonic() + 60, made=[rink]), rink)
+                new.return_value = (_turned(known[0], 0.05), None)
+                self.assertIsNot(game_record.rink_of(source, monotonic() + 60, made=[rink]), rink)
+                for nothing in (
+                    {"return_value": (None, "too few marks")},
+                    {"side_effect": TimeoutError},
+                ):
+                    new.configure_mock(**nothing)
+                    self.assertIsNone(game_record.rink_of(source, monotonic() + 60))
 
 
 class JobRecordTests(Offline):
@@ -105,6 +129,10 @@ class JobRecordTests(Offline):
     def setUp(self) -> None:
         super().setUp()
         self.find = self.enterContext(patch("processor.game_record.find", return_value=_rink()))
+        # A film no map knows is a new sheet, and what it shows here is none.
+        self.enterContext(
+            patch("processor.game_record.discover", return_value=(None, "too few marks"))
+        )
 
     def reviewed(self, api: Local, **fields: Any) -> Record:
         self.assertEqual(api.call("PUT", "/input/0", self.pano)[0], 204)
@@ -140,6 +168,19 @@ class JobRecordTests(Offline):
                 with self.subTest(path=path):
                     self.assertEqual(api.call("GET", path), (404, b""))
             self.assertEqual(api.call("GET", "/record/places/0", auth="Bearer no")[0], 401)
+
+    def test_a_map_the_program_made_is_kept_with_the_record(self) -> None:
+        rink = replace(_rink(), sheet_id="found-0123456789ab")
+        for found, code in ((rink, 200), (_rink(), 404)):
+            self.find.return_value = found
+            with self.service() as api:
+                status = self.reviewed(api)
+                self.assertEqual(status["record"]["rink"]["id"], found.sheet_id)
+                got, data = api.call("GET", "/record/rink/0")
+                self.assertEqual(got, code)
+                self.assertEqual(api.call("GET", "/record/rink/1"), (404, b""))
+            if code == 200:
+                self.assertEqual(read(gzip.decompress(data)), rink)
 
     def test_without_a_map_there_are_only_numbers(self) -> None:
         self.find.return_value = None
@@ -362,7 +403,12 @@ class CameraTests(Offline):
         )
 
     def rinks(self, found: dict[int, Rink | None], planes: frozenset[int]) -> dict[int, Rink]:
-        with patch("processor.game_record.rink_of", lambda source, until: found[source]):
+        def of(source: int, until: float, plane: bool, made: list[Rink]) -> Rink | None:
+            self.asked.append((source, plane, [r.sheet_id for r in made]))
+            return found[source]
+
+        self.asked: list[tuple[int, bool, list[str]]] = []
+        with patch("processor.game_record.rink_of", of):
             return game_record.find_rinks(
                 {"feeds": []}, [{}] * 4, set(found), planes, monotonic() + 60
             )
@@ -371,9 +417,10 @@ class CameraTests(Offline):
         one, two = _rink(), _turned(_rink(), sheet_id="other")
         self.assertEqual(self.rinks({1: one, 3: two}, frozenset()), {1: one, 3: two})
 
-    def test_the_fixed_ice_plane_brings_the_map_of_its_camera(self) -> None:
-        got = self.rinks({0: None, 1: None, 2: _rink()}, frozenset({1, 2}))
-        self.assertEqual({k: v.sheet_id for k, v in got.items()}, {1: "r1", 2: "drawn"})
+    def test_a_source_is_told_of_its_plane_and_of_the_maps_made_before_it(self) -> None:
+        self.rinks({0: _turned(_rink(), sheet_id="found-1"), 1: _rink(), 2: None}, frozenset({2}))
+        asked = [(0, False, []), (1, False, ["found-1"]), (2, True, ["found-1"])]
+        self.assertEqual(self.asked, asked)
 
     def test_a_film_that_cannot_be_probed_costs_nothing(self) -> None:
         self.probe.side_effect = RuntimeError
@@ -417,9 +464,7 @@ class CameraTests(Offline):
     def test_each_probe_gets_only_the_time_left(self) -> None:
         with patch("processor.game_record.probe", side_effect=OSError) as probed:
             for left, most in ((60, 20), (5, 5)):
-                game_record.find_rinks(
-                    {"feeds": []}, [{}], {0}, frozenset(), monotonic() + left
-                )
+                game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic() + left)
                 self.assertEqual(probed.call_args.kwargs["timeout"], most)
             probed.reset_mock()
             game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic())
