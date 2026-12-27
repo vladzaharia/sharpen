@@ -148,6 +148,10 @@ export async function run(h, size) {
       await t.page.getByRole("button", { name: "Close" }).first().click();
     // Read after the players: "List" stands under the row, and reaching it scrolls a phone.
     await t.page.getByRole("dialog").waitFor({ state: "detached" });
+    // A dialog on its way out still holds the page where it stood.
+    await t.page.waitForFunction(
+      () => !document.querySelector(".layer-leaving"),
+    );
     const top = await seen();
     await t.page.getByRole("button", { name: /^Ortiz, 7, not marked/ }).click();
     const dialog = t.page.getByRole("dialog", {
@@ -165,6 +169,9 @@ export async function run(h, size) {
       .getByRole("main")
       .getByText(/need 6 more/i)
       .waitFor();
+    await t.page.waitForFunction(
+      () => !document.querySelector(".layer-leaving"),
+    );
     assert.deepEqual(await seen(), top);
     await noOverflow(t, "elig-roll");
     await shot(t, "elig-roll");

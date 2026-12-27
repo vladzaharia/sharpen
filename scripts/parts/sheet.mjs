@@ -211,9 +211,25 @@ export async function check({ page }) {
     await focused(page, rink);
     assert.equal(await rink.inputValue(), "North");
   }
+  // The page hears of a new width a frame later, and it is measured from that
+  // height: the keyboard comes after, as it does on a phone.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
   // The keyboard of a phone takes half of the screen.
   await page.setViewportSize({ width, height: 420 });
   const send = button(form, "Add game");
+  // While a phone's keyboard is up the act leaves the sheet to the field: it is back without it.
+  const keys =
+    height - 420 > 150 &&
+    (await page.evaluate(() => matchMedia("(pointer: coarse)").matches));
+  if (keys) {
+    await send.waitFor({ state: "hidden" });
+    await rink.blur();
+  }
   await send.scrollIntoViewIfNeeded();
   // The sheet follows the smaller window a moment later.
   await page.waitForFunction(

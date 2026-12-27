@@ -283,6 +283,8 @@ export async function checkKeyboardDraft(page, receipt) {
     // Complete a layout at each pose. Driving both folds in one frame
     // would give ResizeObserver two identical outer sizes.
     await dialog.evaluate(afterLayout);
+    // A sheet that moves to the side leaves itself behind, over the words, for a moment.
+    await page.waitForFunction(() => !document.querySelector(".layer-leaving"));
     const layout = await draft.evaluate(
       (field, { bottom, top }) => {
         const layer = field.closest('[role="dialog"], .shell-side--task');
@@ -377,6 +379,10 @@ export async function checkKeyboardDraft(page, receipt) {
           actions:
             visible(layer.querySelector('[type="submit"]')) &&
             footer.bottom <= panel.bottom + 1,
+          // While a phone's keyboard is up, the act leaves a sheet to the field.
+          away:
+            document.documentElement.hasAttribute("data-keyboard") &&
+            layer.matches(".sheet, .modal"),
         };
       },
       { bottom: top + height / scale, top },
@@ -428,7 +434,11 @@ export async function checkKeyboardDraft(page, receipt) {
           "Keep the panel independent of the text",
         );
     } else if (scale === 1) {
-      assert.ok(layout.actions, "Show the full action");
+      assert.equal(
+        layout.actions,
+        !layout.away,
+        layout.away ? "The act leaves while one types" : "Show the full action",
+      );
       if (width >= 960 && points > 17) {
         assert.ok(
           layout.ring && layout.lines >= 2,
@@ -465,6 +475,7 @@ export async function checkKeyboardDraft(page, receipt) {
         );
       continue;
     }
+    if (layout.away) continue;
     // On the shortest screens or at large type a swipe still reaches the actions.
     await dialog.evaluate((layer) => {
       layer.scrollTop = layer.scrollHeight;
@@ -486,6 +497,17 @@ export async function checkKeyboardDraft(page, receipt) {
       { start: top, end: top + height / scale },
     );
   }
+  // The keyboard goes, and the act is back.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    Object.defineProperties(visualViewport, {
+      height: { configurable: true, value: innerHeight },
+      offsetTop: { configurable: true, value: 0 },
+    });
+    document.activeElement?.blur();
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await dialog.locator('[type="submit"]').waitFor();
 }
 
 export async function checkNative(browser, origin) {

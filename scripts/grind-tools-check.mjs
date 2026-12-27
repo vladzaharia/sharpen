@@ -326,11 +326,17 @@ export async function checkGrindTools(browser, origin, fixture) {
     assert.ok(
       await rack.evaluate((list) => list.scrollWidth <= list.clientWidth),
     );
+    // A phone has Scan in the bar at the bottom, so the head's own is put away.
+    const scan = band.getByRole("link", {
+      name: "Scan",
+      exact: true,
+      includeHidden: true,
+    });
+    assert.equal(await scan.isVisible(), false);
     assert.equal(
-      new URL(
-        await by("link", "Scan", band).getAttribute("href"),
-        page.url(),
-      ).searchParams.get("scan"),
+      new URL(await scan.getAttribute("href"), page.url()).searchParams.get(
+        "scan",
+      ),
       "1",
     );
     await by("button", "More", band).click();
