@@ -578,7 +578,7 @@
     flex-direction: column;
     padding: 4px 0 calc(var(--rise) + 20px);
   }
-  .stride-season__rail > .ui-poster {
+  .stride-season__rail > :is(.ui-poster, .parts-season-waits) {
     margin-inline: var(--pad) var(--pad-r);
   }
   .stride-season__rail-rack {
@@ -602,7 +602,7 @@
   .stride-season__rail-rack li {
     margin-block-start: calc(var(--rise) * (1 - (var(--i) + 0.5) / var(--n)));
   }
-  .stride-season__rail-rack a {
+  .stride-season__rail-rack :is(a, li > div) {
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -617,7 +617,7 @@
     font-stretch: 80%;
     text-decoration: none;
   }
-  .stride-season__rail-rack a::before {
+  .stride-season__rail-rack :is(a, li > div)::before {
     content: "";
     position: absolute;
     inset-block-start: -5px;

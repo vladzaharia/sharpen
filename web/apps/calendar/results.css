@@ -62,7 +62,7 @@
   }
   /* The record's right end stands higher than its left: the room it climbs into is its own, so
      it never lies over the views above it. */
-  .calendar-results__kept > .ui-poster:first-child {
+  .calendar-results__kept > :is(.ui-poster, .parts-season-waits):first-child {
     margin-block-start: var(--rise);
   }
   .calendar-results__season {
@@ -98,8 +98,15 @@
     gap: 4px;
     block-size: calc(var(--unit) * (var(--above) + var(--below)) + 40px);
     margin-block-start: 26px;
+    /* A season of close games is drawn lower: the list under it stands where it always does. */
+    margin-block-end: calc(78px - var(--unit) * (var(--above) + var(--below)));
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
+  }
+  /* While it is read: the line alone, in the room of a usual season. */
+  .calendar-results__margins[data-waiting] {
+    --above: 5;
+    --below: 1;
   }
   .calendar-results__margins::before {
     content: "";
@@ -193,6 +200,11 @@
       --unit: min(20px, var(--goal));
       gap: 9px;
       block-size: calc(var(--unit) * (var(--above) + var(--below)) + 44px);
+      margin-block-end: calc(
+        120px -
+        var(--unit) *
+        (var(--above) + var(--below))
+      );
     }
     .calendar-results__margins .crest {
       inline-size: min(100%, 38px);

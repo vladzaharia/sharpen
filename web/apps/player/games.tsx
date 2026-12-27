@@ -11,6 +11,7 @@ import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
 import { Stall } from "../../parts/season/pictures";
 import { teamField } from "../../parts/season/results";
 import { SeasonPick } from "../../parts/season/top";
+import { LeadWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
 import { Failed, useFailedPaint } from "../../shell/failed";
@@ -23,6 +24,7 @@ import { PlayerPage } from "./app";
 import { gamesParams, gamesSearch, keptResults } from "./game-search";
 import { LeadGame, leadOf } from "./games-lead";
 import { Upcoming } from "./games-upcoming";
+import { usePlayerIdentity } from "./identity";
 import { firstRead } from "./next/opening";
 import { NoTeam } from "./no-team";
 import { ALL_TEAMS } from "./preferred-team";
@@ -89,6 +91,7 @@ export function GamesPage() {
     !teams.length &&
     !data.games.length &&
     !data.leaders;
+  const { ownTeam } = usePlayerIdentity();
   const me = useQuery({ ...meQuery(guild), enabled: leaders || alone });
   const asking = alone && firstRead(me);
   const person = alone && !asking ? me.data : undefined;
@@ -182,7 +185,7 @@ export function GamesPage() {
           teams.some((entry) => entry.id === game.teamId)),
     );
   // Every view stands on its team's color, and one without games on steel. Before it is in,
-  // the page has none.
+  // it stands on the color of the team it was opened for, or the person's own.
   const lost = useFailedPaint();
   const unread = failed && !waiting && (leaders || !(shown || data));
   const field = unread
@@ -191,13 +194,14 @@ export function GamesPage() {
       ? teamless
         ? "accent"
         : teamField(bare ? undefined : color)
-      : undefined;
-  useTop(field ?? null);
+      : teamField(results && team !== ownTeam?.id ? undefined : ownTeam?.color);
+  useTop(field);
   // With no game played and none ahead the page has said it: no second panel repeats it.
   const beside =
     results &&
     !unread &&
-    (coming.isError ||
+    (waiting ||
+      coming.isError ||
       (!!coming.data &&
         (coming.data.games.length > 0 || !!shown?.games.length)));
   return (
@@ -296,7 +300,7 @@ export function GamesPage() {
               />
             </GameClock>
           ) : waiting ? (
-            <div className="player-lead" data-waiting />
+            <LeadWaits />
           ) : (
             <Poster lines={["No games", "coming up"]} />
           ))
@@ -344,6 +348,7 @@ export function GamesPage() {
       </SeasonGames>
       {beside && (
         <NextPane
+          hold={waiting}
           waiting={waiting}
           read={{
             data: coming.data,

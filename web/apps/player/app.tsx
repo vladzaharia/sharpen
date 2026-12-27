@@ -215,7 +215,8 @@ export function StrideFrame() {
       ? header.numeral
       : undefined);
   // Without a choice, training opens for the team that its page would take.
-  const training = honeTeam ?? preference.preferred ?? header?.teams[0];
+  const ownTeam = preference.preferred ?? header?.teams[0];
+  const training = honeTeam ?? ownTeam;
   // Without a team its page is still a place of the menu, by its plain name.
   const level =
     levelOf(training) ??
@@ -321,6 +322,7 @@ export function StrideFrame() {
       data: me,
       isLoading: identity.isLoading,
       preferredTeamId: preferred?.id,
+      ownTeam,
       failed: teamOn ? (identity.error ?? undefined) : undefined,
       retry: () => void identity.refetch(),
     }),
@@ -328,6 +330,7 @@ export function StrideFrame() {
       me,
       identity.isLoading,
       preferred?.id,
+      ownTeam,
       teamOn,
       identity.error,
       identity.refetch,

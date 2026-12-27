@@ -22,7 +22,6 @@ import { Place } from "../../shell/place";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
-import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import {
@@ -38,6 +37,7 @@ import {
   clubSearch,
   dateShort,
   GameClock,
+  PlayerLoading,
   useNow,
   useWrite,
 } from "./shared";
@@ -52,7 +52,7 @@ import {
   SkatesProvider,
 } from "./skates/context";
 import { Elsewhere, FormRefused } from "./skates/deck-parts";
-import { Hero } from "./skates/hero";
+import { Hero, HeroWaits } from "./skates/hero";
 import { HomeDeck } from "./skates/home";
 import { LostBlade } from "./skates/lost-blade";
 import { askingOf, RequestDeck } from "./skates/request";
@@ -96,13 +96,25 @@ export function SharpeningPage() {
       ) : query.isError ? (
         <Unread key={guild} retry={() => void query.refetch()} />
       ) : (
-        <Place id="skates" title={TITLE} paint="black" bare>
-          {/* A bare place runs under the header, so the wait stands clear of it. */}
-          <div className="stride-skates__wait">
-            <Pending page />
-          </div>
-        </Place>
+        <Waits />
       )}
+    </>
+  );
+}
+
+/** The page while it is read: the pair in its holder on the ice, and the lines under it. */
+function Waits() {
+  return (
+    <>
+      <Place id="skates" title={TITLE} paint="accent" bare>
+        <div className="stride-skates">
+          <HeroWaits />
+          <div className="stride-skates__page stride-skates__wait">
+            <PlayerLoading hero={false} />
+          </div>
+        </div>
+      </Place>
+      <Beside>{null}</Beside>
     </>
   );
 }

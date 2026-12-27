@@ -24,6 +24,18 @@
   .stride-leaders__figure {
     margin: 0;
   }
+  /* The number, while it is read. */
+  .stride-leaders__art[data-loading]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: 27%;
+    inline-size: 34cqi;
+    block-size: 56%;
+    background: var(--ink);
+    opacity: 0.16;
+    transform: skewY(var(--cut));
+  }
   .stride-leaders__figure > :is(b, span):not(.sr-only) {
     position: absolute;
     z-index: 1;

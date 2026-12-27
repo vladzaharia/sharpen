@@ -21,9 +21,11 @@ import { FilmSeason } from "../../parts/season/film";
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
 import { SeasonNone } from "../../parts/season/season-none";
+import { CardWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { Failed, useFailedPaint } from "../../shell/failed";
 import { meQuery, type PlayerMe, type Read } from "./api";
+import { usePlayerIdentity } from "./identity";
 import { dayWord } from "./next/words";
 import { ALL_TEAMS } from "./preferred-team";
 import { SeasonBack } from "./season-back";
@@ -37,7 +39,7 @@ import {
 import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
 import { ShareSeason } from "./season-share";
 import { PickTask, RecordTask } from "./season-tasks";
-import { TeamFailed, TeamRail, useMates } from "./season-team";
+import { TeamFailed, TeamRail, TeamWaits, useMates } from "./season-team";
 import { clubSearch, useNow } from "./shared";
 import { SuspendedStrip, useSuspension } from "./suspension";
 
@@ -48,6 +50,7 @@ export function SeasonPage() {
   const { guild, view } = useSeasonPlace();
   const me = useQuery(meQuery(guild));
   const lost = useFailedPaint();
+  const team = usePlayerIdentity().ownTeam;
   if (me.data)
     return (
       <Ready
@@ -56,24 +59,23 @@ export function SeasonPage() {
         failed={me.isError ? () => void me.refetch() : undefined}
       />
     );
+  const failed = me.isError || me.isPaused;
+  const look = lookOf(team, true);
   return (
     <SeasonFrame
       of="me"
       title={MY_SEASON}
       view={view === "team" ? "team" : "me"}
-      paint={me.isError || me.isPaused ? lost : undefined}
-      waits={!me.isError && !me.isPaused}
+      paint={failed ? lost : look.hero}
+      waits={!failed}
     >
-      {me.isError && refused(me.error) ? (
+      {failed ? (
+        // Without a signal the read waits rather than fails.
         <SeasonFailed error={me.error} retry={() => void me.refetch()} />
+      ) : view === "team" ? (
+        <TeamWaits team={team} />
       ) : (
-        <Waits
-          error={me.error}
-          // Without a signal the read waits rather than fails.
-          retry={
-            me.isError || me.isPaused ? () => void me.refetch() : undefined
-          }
-        />
+        <CardWaits look={look} colors={look.dark} />
       )}
     </SeasonFrame>
   );
@@ -82,17 +84,6 @@ export function SeasonPage() {
 const SeasonFailed = (read: { error: unknown; retry: () => void }) => (
   <Failed under scene="unread" what="your season" {...read} />
 );
-
-/** Until it is known who, and what they played: nothing that could turn out wrong. */
-function Waits({ error, retry }: { error?: Error | null; retry?: () => void }) {
-  return retry ? (
-    <SeasonFailed error={error} retry={retry} />
-  ) : (
-    <span className="sr-only" role="status">
-      Loading
-    </span>
-  );
-}
 
 const ShareButton = (props: { disabled?: boolean; onClick?: () => void }) => (
   <Button variant="primary" size="big" wide {...props}>
@@ -163,10 +154,14 @@ function Ready({
         of="me"
         title={MY_SEASON}
         view="me"
-        paint={retry ? lost : undefined}
+        paint={retry ? lost : look.hero}
         waits={!retry}
       >
-        <Waits retry={retry} />
+        {retry ? (
+          <SeasonFailed error={null} retry={retry} />
+        ) : (
+          <CardWaits look={look} colors={look.dark} />
+        )}
       </SeasonFrame>
     );
   const teamPicker = (
@@ -279,7 +274,9 @@ function Ready({
                 Calendar
               </Link>
             </SeasonNone>
-          ) : goals.waiting ? null : (
+          ) : goals.waiting || (mates.read.isLoading && !mates.read.data) ? (
+            <TeamWaits team={team} />
+          ) : (
             <>
               <SeasonGoalsLink goals={goals.goals} team={team.id} over="team" />
               {teamLost ? (

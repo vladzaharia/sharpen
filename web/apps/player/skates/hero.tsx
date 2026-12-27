@@ -212,3 +212,26 @@ export function Hero({ asking }: { asking: string }) {
     </div>
   );
 }
+
+/** The holder and the bare ice, while the pair is read. */
+export const HeroWaits = () => (
+  <div
+    {...paintProps("accent")}
+    data-dress="flush"
+    className="stride-skates__hero"
+    aria-busy="true"
+  >
+    <div className="stride-skates__slope">
+      <div {...paintProps("black")} className="stride-skates__holder">
+        <button type="button" disabled>
+          <IceSkate aria-hidden />
+          <span>My skates</span>
+        </button>
+      </div>
+      <Blade className="" label="" blades={[{ hollow: FLAT }]} />
+      <p {...paintProps("snow")} className="stride-skates__ice">
+        <span>{"\u00a0"}</span>
+      </p>
+    </div>
+  </div>
+);

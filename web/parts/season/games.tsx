@@ -15,6 +15,7 @@ import { Cup, Lamp, Whistle } from "./pictures";
 import { ComingGames, ResultList, SeasonRecord } from "./results";
 import { SeasonNone } from "./season-none";
 import { SeasonSwitch, type SeasonTabsProps } from "./season-switch";
+import { RecordWaits } from "./waits";
 
 /** A read as far as the season shows it. */
 export type SeasonRead = {
@@ -132,6 +133,7 @@ export function SeasonGames<V extends string>({
           data-none={bare || undefined}
           data-failed={lost || undefined}
           data-lead={(!!lead && !bare) || undefined}
+          aria-busy={(waiting && !shown) || undefined}
           {...(field && paintProps(field))}
           data-dress={
             bare || lead || (results && shown && !recordOf(shown.games))
@@ -147,6 +149,7 @@ export function SeasonGames<V extends string>({
                 <div className="calendar-results__failed">{failure}</div>
               )}
           {!bare && lead}
+          {results && !shown && waiting && field && <RecordWaits />}
           {(bare || (results && shown)) && (
             <div
               className="calendar-results__kept"

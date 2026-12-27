@@ -856,7 +856,7 @@
       padding-top: 8px;
     }
     .stride-skates__steel {
-      height: var(--steel-h, clamp(250px, 40dvh, 460px));
+      height: var(--steel-h, clamp(220px, 32dvh, 400px));
     }
     .stride-skates__deck {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -874,9 +874,6 @@
     }
     .stride-skates__deck.is-booked > .is-alone.is-alone {
       grid-column: 2 / -1;
-    }
-    .stride-skates__steel.is-booked {
-      --steel-h: clamp(190px, 25dvh, 340px);
     }
     .stride-skates__deck
       > :is(
@@ -1057,8 +1054,6 @@
 
 @layer screens {
   .stride-skates__wait {
-    display: grid;
-    align-content: center;
-    min-block-size: 70svh;
+    padding-block-start: 24px;
   }
 }

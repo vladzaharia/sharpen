@@ -27,10 +27,9 @@
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 14px 40px;
+    /* Two lines, the place and the answer: as tall before the game is read as after. */
+    min-block-size: 27.75rem;
     scroll-margin-block-start: calc(var(--head, 0px) + var(--safe-top, 0px));
-  }
-  .player-lead[data-waiting] {
-    min-block-size: 27rem;
   }
   .player-lead__says {
     position: relative;
@@ -255,10 +254,16 @@
       24px;
   }
 
+  @container (min-width: 36rem) {
+    .player-lead {
+      min-block-size: 31.875rem;
+    }
+  }
   @container (min-width: 44rem) {
     .player-lead {
       grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
       grid-template-rows: auto 1fr;
+      min-block-size: 33.375rem;
     }
     .player-lead__says {
       /* The words climb into room of their own. */
