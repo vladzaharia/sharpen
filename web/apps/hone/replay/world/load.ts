@@ -228,6 +228,15 @@ type PathList = [
   last: number,
 ][];
 
+/** The film's true colors by color code. */
+export type Kits = Partial<Record<number, string>>;
+export function kitsOf({ sides, kits }: Pick<Game["head"], "sides" | "kits">) {
+  const found: Kits = {};
+  if (sides.a && kits?.a) found[sides.a] = kits.a;
+  if (sides.b && kits?.b) found[sides.b] = kits.b;
+  return found;
+}
+
 /** How a player looks at a moment: between two stretches, no number. */
 export function looks(
   game: Pick<Game, "head" | "paths">,
@@ -238,16 +247,19 @@ export function looks(
   for (const row of numbers)
     stretches.set(row[0], [...(stretches.get(row[0]) ?? []), row]);
   const shirts = [game.head.sides.a, game.head.sides.b] as const;
+  const kits = kitsOf(game.head);
   return (id: number, at: number): Look => {
     const m = Math.floor(at * RATE + 0.5);
     const path = paths.get(id);
     const worn = stretches.get(id)?.find((row) => m >= row[3] && m <= row[4]);
     const side = path?.[3] ?? null;
+    const color = worn?.[2] ?? (side ? shirts[side === "a" ? 0 : 1] : null);
     return {
       side,
       kind: path?.[1] ?? "unknown",
       kindSure: path?.[2] ?? 0,
-      color: worn?.[2] ?? (side ? shirts[side === "a" ? 0 : 1] : null),
+      color,
+      kit: color ? kits[color] : undefined,
       number: worn?.[1] ?? null,
       sure: worn?.[5] ?? 0,
     };

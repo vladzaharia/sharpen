@@ -62,6 +62,7 @@ import { type OpeningPath, routeTarget } from "./route-open";
 import { onlyPrint, paintShirts } from "./shirts";
 import styles from "./surface.css?url";
 import { extendTrail, paintTrail, type SkateTrail } from "./trail";
+import type { Kits } from "./world/load";
 
 // Values are per-replay number and sweater-colour keys, including #0.
 export type JerseyList = { revision: number; numbers: number[] };
@@ -106,6 +107,7 @@ type Settings = {
   showPuck?: boolean;
   puckFocus?: number;
   focus?: ReplayFocus;
+  kits?: Kits;
   /** The print of the player the stop on screen is about. */
   cited?: number;
   onManualChange?: (manual: boolean) => void;
@@ -291,6 +293,7 @@ function observations(
   trail?: SkateTrail,
   puck?: Point[],
   cited?: ReplaySpot,
+  kits?: Kits,
 ) {
   const unit = Math.max(1, Math.min(1.6 * density, ctx.canvas.width / 720));
   const left = (ctx.canvas.width - width) / 2,
@@ -419,6 +422,7 @@ function observations(
       font,
       accent,
       following ?? cited,
+      kits,
     );
   }
   ctx.restore();
@@ -736,6 +740,7 @@ export function mountSurface(
         settings.skateLine ? following?.trail : undefined,
         puck,
         about,
+        settings.kits,
       );
     const paused =
       settings.onViewChange &&
@@ -1349,6 +1354,7 @@ export function mountSurface(
         focusChanged ||
         next.pano !== settings.pano ||
         next.overlay !== settings.overlay;
+      const dyed = next.kits !== settings.kits;
       const newLens =
         settings.lens?.some((v, i) => v !== next.lens?.[i]) ||
         !!next.lens !== !!settings.lens;
@@ -1365,7 +1371,7 @@ export function mountSurface(
         clear();
         if (manual) reset();
       }
-      if (changed || selectionChanged || lineChanged) {
+      if (changed || selectionChanged || lineChanged || dyed) {
         if (next.overlay || next.focus || next.puckPaths?.length) {
           const style = getComputedStyle(layer);
           accent = style.color;
@@ -1486,6 +1492,7 @@ export function ReplaySurface({
   showPuck,
   puckFocus,
   focus,
+  kits,
   onManualChange,
   onFollowChange,
   onSearching,
@@ -1526,6 +1533,7 @@ export function ReplaySurface({
       showPuck,
       puckFocus,
       focus,
+      kits,
       onManualChange,
       onFollowChange,
       onSearching,
@@ -1545,6 +1553,7 @@ export function ReplaySurface({
     showPuck,
     puckFocus,
     focus,
+    kits,
     onManualChange,
     onFollowChange,
     onSearching,

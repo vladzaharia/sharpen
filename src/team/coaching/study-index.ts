@@ -27,6 +27,7 @@ import {
 } from "./replay-highlights";
 import { type ReplayPlay, validPlays } from "./replay-plays";
 import { type ReplayLocation, replayLocation } from "./replays";
+import { followColors } from "./scrimmage-sweaters";
 import {
   addMotion,
   finishMotion,
@@ -638,6 +639,8 @@ export async function drainStudies(
         work.id,
         work.lease,
       );
+      if (kept.motion && work.source.startsWith("scrimmage-"))
+        followColors(sql, work.team_id, work.source.slice(10), kept.motion);
       // Session jerseys may be linked before a corrected recording finishes.
       // Competitive colors still need a fresh staff confirmation.
       if (

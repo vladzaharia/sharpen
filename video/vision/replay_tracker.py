@@ -275,7 +275,7 @@ class Segment:
     frames: list[_Row] = field(default_factory=list)
     waiting: dict[ContactPoint, _Return] = field(default_factory=dict)
     first: int = 0
-    cloth: list[tuple[ContactPoint, Image, int]] = field(default_factory=list)
+    cloth: list[tuple[ContactPoint, Image]] = field(default_factory=list)
     kits: sweater.Kits = field(default_factory=sweater.Kits)
     pending: list[_Overlay] = field(default_factory=list)
     confirmed: set[int] = field(default_factory=set)
@@ -289,8 +289,8 @@ class Segment:
 
     def _shades(self) -> None:
         # A five-second local ice baseline; the film's two sweater colors carry on.
-        codes = self.kits.read([row[1] for row in self.cloth], [row[2] for row in self.cloth])
-        for (point, _, _), code in zip(self.cloth, codes, strict=True):
+        codes = self.kits.read([row[1] for row in self.cloth])
+        for (point, _), code in zip(self.cloth, codes, strict=True):
             point.color = code
         self.cloth.clear()
 
@@ -320,9 +320,7 @@ class Segment:
                     break
         self.frames.append(_Row(at, cut, points))
         if fabrics is not None:
-            self.cloth.extend(
-                (p, f, round(at * 10)) for p, f in zip(points, fabrics, strict=True) if p.strong
-            )
+            self.cloth.extend((p, f) for p, f in zip(points, fabrics, strict=True) if p.strong)
             if len(self.frames) % _ICE_BATCH == 0:
                 self._shades()
         if len(self.frames) == _BLOCK:
@@ -380,6 +378,7 @@ class Segment:
             marks = by_tick.get(points[0].tick, []) if points else []
             if frame.cut:
                 self.waiting.clear()
+            worn: dict[int, set[int]] = {}
             for m in marks:
                 p = m.point
                 prior = self.waiting.pop(p, None)
@@ -411,6 +410,9 @@ class Segment:
                 else:
                     self.serial += 1
                     serial = self.serial
+                if m.color:
+                    # Before joins: a wrong one would pass two people off as one path.
+                    worn.setdefault(m.color, set()).add(serial)
                 ahead = 0
                 shown = _Return(p, serial, key, color)
                 if m.following:
@@ -437,6 +439,7 @@ class Segment:
                         p.hint,
                     ]
                 )
+            self.kits.saw(worn)
             # Only the next measured return can consume an outstanding link.
             if points:
                 self.waiting = {

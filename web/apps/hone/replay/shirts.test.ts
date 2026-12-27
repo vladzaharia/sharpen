@@ -25,11 +25,13 @@ function draw(
     selected,
     width = 768,
     density = 1,
+    kits,
   }: {
     view?: Camera | null;
     selected?: ReplaySpot;
     width?: number;
     density?: number;
+    kits?: Partial<Record<number, string>>;
   } = {},
 ) {
   const height = width * (view ? 9 / 16 : 1 / 2);
@@ -71,11 +73,21 @@ function draw(
     "system-ui",
     accent,
     selected,
+    kits,
   );
   return { ink, tags, strokes, labels: tags.map((t) => t.text) };
 }
 
 describe("jersey readings", () => {
+  it("samples the film's true color of a sweater where the record has one", () => {
+    const white = mark();
+    white[8] = 1;
+    const { ink, labels } = draw([white], { kits: { 1: "#4d8bba" } });
+    expect(ink.fills).toContain("#4d8bba");
+    expect(ink.fills).not.toContain("#ffffff");
+    expect(labels).toEqual(["#37"]);
+  });
+
   it("shows a distinct sweater sample for each numbered color and no sample when unknown", () => {
     const one = mark(0, 1300);
     const two = mark(0, 2200);

@@ -1,3 +1,4 @@
+import { chartColors } from "./chart-colors";
 import { shirtColors } from "./replay-print";
 import { sameSession, scrimmageJob } from "./scrimmage-conflicts";
 
@@ -32,6 +33,47 @@ export const sweaterAgrees = (link: string, color: string) => `NOT EXISTS (
     AND ((assigned.person_id=${link}.person_id AND assigned.color<>${color})
       OR (assigned.person_id<>${link}.person_id AND assigned.color=${color}))
 )`;
+
+// A later reading may call our sweaters by another color. A confirmation is of
+// one of ours, so when its color is gone from the film it moves to the color the
+// chart shows our skaters in.
+export function followColors(
+  sql: Sql,
+  team: string,
+  date: string,
+  motion: string,
+) {
+  const [row] = sql
+    .exec<{ report: string }>(
+      "SELECT report FROM hone_scrimmages WHERE team_id=? AND local_date=?",
+      team,
+      date,
+    )
+    .toArray();
+  if (!row) return;
+  const read = JSON.parse(motion) as {
+    jerseys: { number: number; color: number }[];
+  };
+  const [ours] = chartColors(JSON.parse(row.report), read).values();
+  if (ours === undefined) return;
+  const chosen = sql.exec<{ number: number; color: number }>(
+    "SELECT number,color FROM hone_scrimmage_colors WHERE team_id=? AND local_date=?",
+    team,
+    date,
+  );
+  for (const { number, color } of chosen.toArray())
+    if (
+      !read.jerseys.some((j) => j.color === color) &&
+      read.jerseys.some((j) => j.number === number && j.color === ours)
+    )
+      sql.exec(
+        "UPDATE hone_scrimmage_colors SET color=? WHERE team_id=? AND local_date=? AND number=?",
+        ours,
+        team,
+        date,
+        number,
+      );
+}
 
 export function initSweaters(sql: Sql) {
   // An ignored UPDATE may still run BEFORE triggers. Retire only actual changes.

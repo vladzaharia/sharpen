@@ -32,6 +32,8 @@ export type PlayerLook = {
   heading: number | null;
   side: Side;
   color: number | null;
+  /** The film's true color of this sweater. */
+  kit?: string;
   number: number | null;
   kind: Kind;
   chosen: boolean;
@@ -277,6 +279,7 @@ export function playerFigure(): PlayerFigure {
     const goalie = look.kind === "goalie";
     const striped = look.kind === "official";
     const color = striped ? 1 : look.color;
+    const kit = striped ? undefined : look.kit;
     const worked = look.as === "worked";
     const tint = (c: string) =>
       worked ? new Color(c).lerp(new Color(ICE), 0.3) : new Color(c);
@@ -310,7 +313,7 @@ export function playerFigure(): PlayerFigure {
           fragmentShader: CLOTHED,
           uniforms: {
             grow: { value: 0 },
-            cloth: { value: tint(clothOf(color)) },
+            cloth: { value: tint(kit ?? clothOf(color)) },
             trim: { value: tint(striped ? "#15181b" : trimOf(color)) },
             neck: { value: tint("#0a1116") },
             pad: { value: tint("#f1f4f5") },
@@ -327,7 +330,9 @@ export function playerFigure(): PlayerFigure {
             vertexShader: MIRROR,
             fragmentShader: MIRRORED,
             uniforms: {
-              cloth: { value: tint(striped ? "#8a9096" : clothOf(color)) },
+              cloth: {
+                value: tint(striped ? "#8a9096" : (kit ?? clothOf(color))),
+              },
             },
             transparent: true,
             depthWrite: false,
@@ -345,6 +350,7 @@ export function playerFigure(): PlayerFigure {
     if (look.number !== null && !striped && !look.ghost) {
       const number = print({
         color: look.as === "hollow" ? 1 : (color ?? 0),
+        kit: look.as === "hollow" ? undefined : kit,
         number: look.number,
         faint: look.faint === true,
       });
@@ -403,14 +409,15 @@ export function playerFigure(): PlayerFigure {
       turn =
         ((look.facing?.deg ?? look.heading ?? 90) * Math.PI) / 180 +
         Math.PI / 2;
-      const { as, heading, side, color, number, kind, chosen, moved, faint } =
-        look;
+      const { as, heading, side, color, kit, number } = look;
+      const { kind, chosen, moved, faint } = look;
       const next = JSON.stringify([
         look.ghost,
         as,
         heading === null,
         side,
         color,
+        kit,
         number,
         kind,
         chosen,

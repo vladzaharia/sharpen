@@ -28,6 +28,7 @@ import {
   cloth,
   ease,
   inkOn,
+  inkOnKit,
   lean,
   nextSeen,
   note,
@@ -118,21 +119,23 @@ const Rink = memo(function Rink({
 /** One sweater, around the middle of where he is. */
 const Shirt = memo(function Shirt({
   color,
+  kit,
   number,
   kind,
   hollow,
   faded,
   stripes,
-}: Pick<Look, "color" | "number" | "kind"> & {
+}: Pick<Look, "color" | "kit" | "number" | "kind"> & {
   hollow: boolean;
   /** His place was worked out, not seen: the cloth fades, never the number. */
   faded: boolean;
   stripes: string;
 }) {
   const official = kind === "official";
-  const fill = official ? "#f3f7f8" : cloth(color);
-  const team = official || fill === "#ffffff" ? "#4a5560" : fill;
-  const ink = official ? "#0b1013" : inkOn(fill);
+  const fill = official ? "#f3f7f8" : (kit ?? cloth(color));
+  // White cloth would leave no outline on the ice.
+  const team = official || color === 1 ? "#4a5560" : fill;
+  const ink = official ? "#0b1013" : kit ? inkOnKit(kit) : inkOn(fill);
   return (
     <g strokeLinejoin="round">
       <g opacity={faded ? 0.7 : 1}>
@@ -183,6 +186,7 @@ const Player = memo(function Player({
   y,
   k,
   color,
+  kit,
   number,
   kind,
   known,
@@ -227,7 +231,7 @@ const Player = memo(function Player({
         <path
           d="M28-8 41 0 28 8Z"
           transform={`rotate(${heading})`}
-          fill={hollow ? cloth(color) : "#121a1f"}
+          fill={hollow ? (kit ?? cloth(color)) : "#121a1f"}
           opacity={hollow ? 0.5 : 0.92}
           data-wedge
         />
@@ -235,6 +239,7 @@ const Player = memo(function Player({
       <g>
         <Shirt
           color={color}
+          kit={kit}
           number={number}
           kind={kind}
           hollow={hollow}
@@ -1049,6 +1054,7 @@ export function Above(props: AboveProps) {
               k={k}
               side={one.look.side}
               color={one.look.color}
+              kit={one.look.kit}
               number={one.look.number}
               sure={one.look.sure}
               kind={one.look.kind}

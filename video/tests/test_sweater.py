@@ -102,13 +102,22 @@ class Sweaters(unittest.TestCase):
 
     def test_a_film_reads_two_true_colors_once_five_sweaters_of_each_showed_them(self) -> None:
         looks = [fabric(c, gain=g) for c in ("74c3e9", "61428d") for g in (0.7, 0.85, 1.0)] * 4
-        # One look an instant never counts as five sweaters; twelve at once do.
-        for at_once, shown in ((1, set()), (12, {Color.LIGHT_BLUE, Color.PURPLE})):
-            kits = Kits()
-            moments = [i // at_once for i in range(48)]
-            codes = kits.read(looks * 2, moments)
-            self.assertEqual(set(codes), {Color.LIGHT_BLUE, Color.PURPLE})
-            self.assertEqual(set(kits.colors()), shown)
+        kits = Kits()
+        self.assertEqual(set(kits.read(looks * 2)), {Color.LIGHT_BLUE, Color.PURPLE})
+        both = (Color.LIGHT_BLUE, Color.PURPLE)
+        # Any number of paths that were never on the ice together may be one person.
+        for path in range(20):
+            kits.saw({code: {path} for code in both})
+        self.assertEqual(kits.colors(), {})
+        # Five who were never all there at once, but each beside every other.
+        for a in range(5):
+            for b in range(a):
+                if (a, b) != (4, 0):
+                    kits.saw({code: {100 + a, 100 + b} for code in both})
+        self.assertEqual(kits.colors(), {})
+        kits.saw({Color.LIGHT_BLUE: {100, 104}})
+        self.assertEqual(set(kits.colors()), {Color.LIGHT_BLUE})
+        kits.saw({Color.PURPLE: {100, 104}})
         for code, true in ((Color.LIGHT_BLUE, "74c3e9"), (Color.PURPLE, "61428d")):
             seen = bytes.fromhex(kits.colors()[code][1][1:])
             # As drawn beside this ice; the folds take a little light.

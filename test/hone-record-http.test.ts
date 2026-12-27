@@ -83,6 +83,21 @@ const manifest: ReplayManifest = {
   parts: [0, 20, 40].map((start) => ({ start, seconds: 20 })),
 };
 
+/** Every answer of a record, the head first. */
+const parts = [
+  "head",
+  "numbers&minute=0",
+  "numbers&minute=1",
+  "paths",
+  "clock",
+  "shifts",
+  "plays",
+  "places&minute=0",
+  "places&minute=1",
+  "movement&minute=0",
+  "movement&minute=1",
+];
+
 async function storeRecord() {
   await film().put(headKey(prefix), JSON.stringify(head));
   for (const [name, some] of Object.entries(files))
@@ -275,24 +290,30 @@ describe("What each viewer gets of a record", () => {
   it("lets a side's true color change nothing but itself, though its code says otherwise", async () => {
     const { ask, wear } = await setup();
     await wear(22);
-    const answers = async (kits?: Head["kits"]) => {
+    const answers = async (a: string) => {
+      const kits = { a };
       await film().put(headKey(prefix), JSON.stringify({ ...head, kits }));
-      const sent = await Promise.all(
-        ["record=head", "record=shifts", "record=paths"].map(async (query) =>
-          (await ask(query)).text(),
-        ),
-      );
-      return { sent, ours: await db((sql) => ownColor(sql, job)) };
+      const sent = await (await good(ask("record=head"))).text();
+      expect(sent).toContain(`"kits":{"a":"${a}"}`);
+      const rest = [];
+      for (const query of [...parts.slice(1), "map"])
+        rest.push(
+          new Uint8Array(
+            await (
+              await good(
+                ask(query === "map" ? "part=0&map=1" : `record=${query}`),
+              )
+            ).arrayBuffer(),
+          ),
+        );
+      return {
+        head: sent.replace(`"kits":{"a":"${a}"}`, ""),
+        rest,
+        ours: await db((sql) => ownColor(sql, job)),
+      };
     };
-    // Code 1 is white; the true color beside it is black.
-    const plain = await answers();
-    const told = await answers({ a: "#101010" });
-    expect(told.sent[0]).toContain('"kits":{"a":"#101010"}');
-    const without = told.sent.map((text) =>
-      text.replace(',"kits":{"a":"#101010"}', ""),
-    );
-    expect(without).toEqual(plain.sent);
-    expect(told.ours).toBe(plain.ours);
+    // Side a's code is 1, white: one record's true color agrees, one is black.
+    expect(await answers("#101010")).toEqual(await answers("#f2f2f0"));
   });
 
   it("gives a player speeds only of the moments that are surely theirs", async () => {
@@ -569,20 +590,6 @@ describe("Who gets nothing of a record", () => {
 
 // The conditions security gave for this address.
 describe("A record at its public address", () => {
-  const parts = [
-    "head",
-    "numbers&minute=0",
-    "numbers&minute=1",
-    "paths",
-    "clock",
-    "shifts",
-    "plays",
-    "places&minute=0",
-    "places&minute=1",
-    "movement&minute=0",
-    "movement&minute=1",
-  ];
-
   it("tells the numbers of our own people by the minute, cut to it, to everybody the same", async () => {
     const { ask, as } = await setup();
     const minute = (n: number, app = "player") =>

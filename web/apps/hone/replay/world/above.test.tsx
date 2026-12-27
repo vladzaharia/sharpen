@@ -67,6 +67,18 @@ describe("the view from above", () => {
     expect(count(page, /data-id="/)).toBe(record.present(20).ids.length - 1);
   });
 
+  it("draws a side in the film's true color and writes on it by contrast", () => {
+    const worn = { ...head, kits: { a: "#3c3653" } };
+    const page = draw({
+      head: worn,
+      look: looks({ head: worn, paths: loaded.paths?.[0] }, [
+        [1, 18, 1, 0, 699, 99],
+      ]),
+    });
+    expect(page).toContain('fill="#3c3653"');
+    expect(page).toContain('fill="#ffffff">18</text>');
+  });
+
   it("offers nothing to drag while the film plays", () => {
     expect(draw({ playing: true })).not.toContain("hone-world__grab");
   });

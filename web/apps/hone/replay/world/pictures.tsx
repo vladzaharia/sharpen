@@ -5,7 +5,7 @@ import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import { replayClock } from "../clock";
 import type { Camera } from "../lens";
 import { Above } from "./above";
-import { useRecord } from "./load";
+import { kitsOf, useRecord } from "./load";
 import { moves } from "./move";
 import { nextSeen } from "./seen";
 import type { Space as SpaceView } from "./space";
@@ -130,6 +130,7 @@ export function usePictures({
     id,
     now,
   );
+  const kits = useMemo(() => head && kitsOf(head), [head]);
   const [wanted, want] = useState<Picture>("film");
   const [had, keep] = useState<string>();
   const [chosen, choose] = useState<number>();
@@ -278,6 +279,7 @@ export function usePictures({
   return {
     offered,
     covered: shown !== "film",
+    kits,
     over,
     field,
     switch: offered ? (

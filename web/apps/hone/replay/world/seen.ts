@@ -44,6 +44,22 @@ export function inkOn(hex: string) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? "#0b1013" : "#ffffff";
 }
 
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Of the same two inks, the one with the higher contrast on a film's true color. */
+export function inkOnKit(hex: string) {
+  const cloth = luminance(hex) + 0.05;
+  return cloth / (luminance("#0b1013") + 0.05) > 1.05 / cloth
+    ? "#0b1013"
+    : "#ffffff";
+}
+
 export type Skater = {
   id: number;
   /** Feet on the drawing: from the far boards down. */

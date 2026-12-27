@@ -313,8 +313,9 @@ class Kits:
     def __init__(self) -> None:
         self.looks: list[NDArray[np.float64]] = []
         self.kits: list[NDArray[np.float64]] = []
-        self.most: list[int] = []  # of each kit, the sweaters seen at one moment
         self.found = 0
+        # By code, each path of that color and the paths it was on the ice with.
+        self.beside: dict[int, dict[int, set[int]]] = {}
 
     def _find(self) -> None:
         looks = np.stack(self.looks)
@@ -328,23 +329,17 @@ class Kits:
             kit = np.median(looks[np.linalg.norm(looks - start, axis=1) < _NEAR], axis=0)
             kits.append(kit)
             count = np.where(np.linalg.norm(probes - kit, axis=1) < 2 * _NEAR, 0, count)
-        most = [0] * len(kits)
-        for old, seen in zip(self.kits, self.most, strict=True):
-            for i, kit in enumerate(kits):
-                if np.linalg.norm(old - kit) < _NEAR:
-                    most[i] = max(most[i], seen)
-        self.kits, self.most, self.found = kits, most, len(looks)
+        self.kits, self.found = kits, len(looks)
 
     def _kit(self, look: NDArray[np.float64]) -> int | None:
         far = [float(np.linalg.norm(look - kit)) for kit in self.kits]
         return int(np.argmin(far)) if far and min(far) < 1.5 * _NEAR else None
 
-    def read(self, grids: list[Image], moments: list[int] | None = None) -> list[int]:
+    def read(self, grids: list[Image]) -> list[int]:
         """A code a look: its side's color where it is near one, else its own name.
 
-        The ice comes from box edges, never jersey colours. moments says which
-        looks are of one instant. Each look is one provisional reading; agreement
-        over time and paths is required later.
+        The ice comes from box edges, never jersey colours. Each look is one
+        provisional reading; agreement over time and paths is required later.
         """
         if not grids:
             return []
@@ -356,26 +351,38 @@ class Kits:
         if len(self.looks) >= 40 and grown:
             self._find()
         near = [None if x is None else self._kit(x) for x in looks]
-        if moments is not None:
-            at: dict[tuple[int, int], int] = {}
-            for moment, kit in zip(moments, near, strict=True):
-                if kit is not None:
-                    at[moment, kit] = at.get((moment, kit), 0) + 1
-            for (_, kit), seen in at.items():
-                self.most[kit] = max(self.most[kit], seen)
         return [
             0 if x is None else int(name_of(x if i is None else self.kits[i]))
             for x, i in zip(looks, near, strict=True)
         ]
 
+    def saw(self, worn: dict[int, set[int]]) -> None:
+        """The paths on the ice at one instant, by their color."""
+        for code, paths in worn.items():
+            beside = self.beside.setdefault(code, {})
+            for path in paths:
+                beside.setdefault(path, set()).update(paths - {path})
+
     def colors(self) -> dict[int, tuple[int, str]]:
-        """By name, each side color's true hex for drawing, and how many wore it at once."""
+        """By name, each side color's true hex for drawing, and how many paths wore it."""
         out: dict[int, tuple[int, str]] = {}
-        for kit, most in zip(self.kits, self.most, strict=True):
+        for kit in self.kits:
             code = int(name_of(kit))
-            if code and most >= _SWEATERS and code not in out:
-                out[code] = most, _hex(kit)
+            beside = self.beside.get(code, {})
+            if code and code not in out and _apart(beside, set(beside), _SWEATERS):
+                out[code] = len(beside), _hex(kit)
         return out
+
+
+def _apart(beside: dict[int, set[int]], among: set[int], count: int) -> bool:
+    """Whether count of these paths were each on the ice with all the others: so many people."""
+    if not count:
+        return True
+    among = {p for p in among if len(beside[p]) >= count - 1}
+    while len(among) >= count:
+        if _apart(beside, among & beside[among.pop()], count - 1):
+            return True
+    return False
 
 
 def classify(grids: list[Image]) -> list[int]:
