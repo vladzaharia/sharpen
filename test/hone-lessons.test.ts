@@ -162,7 +162,7 @@ describe("From rehearsal to a decision", () => {
     const chip = topicLesson("scout5");
     expect.assert(delay && chip);
     expect(previewDrill(25, delay.ice)?.roles).toEqual(["Point", "Back up"]);
-    expect(previewDrill(25, delay.ice)?.target).toContain("No speed match");
+    expect(previewDrill(25, delay.ice)?.target).toContain("stop under control");
     expect(activity(25, 2, false, true).progression).toContain(
       "choose when to glide",
     );

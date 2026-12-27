@@ -2,16 +2,17 @@
 
 import { sweaterName } from "../../packages/ui/src/sweater-name";
 import { GROUP_NAMES, iceRestriction, KIND_NAMES } from "../copy";
-import { clockParts } from "../core/game-clock";
+import { clockParts, dayOfDate } from "../core/game-clock";
 import type { Core } from "../core/module";
-import { list } from "../discord/parts";
+import { list, name } from "../discord/parts";
+import { textEmoji } from "../emojis";
 import { accountNames, accountNumbers } from "../people/facts";
 import { teamClub } from "../pictures/club";
 import type { PictureClub, PictureSpec } from "../pictures/spec";
 import { teamOn } from "../team/discord-controls";
-import { type ArenaWeek, listedSessions } from "./arena-week";
+import { type ArenaWeek, canSayWent, listedSessions } from "./arena-week";
 import { iceAudience } from "./labels";
-import { localDate } from "./time";
+import { addDays, localDate } from "./time";
 import { type Session, type SessionKind, sessionKey } from "./types";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -138,6 +139,31 @@ export const whenAt = (time: IceTime, today: string) => {
   const when = whenOf(time, today);
   return `${when}${/^[a-z]/.test(when) ? " at" : ""} ${tied(time.clock)}`;
 };
+/** A time that has begun: "tonight at 7:00 PM", "Sat 7:00 PM", and with its date once the same weekday is here again. */
+export const wentAt = (time: IceTime, today: string) =>
+  time.date > addDays(today, -7)
+    ? whenAt(time, today)
+    : `${dayOfDate(time.date, today)}, ${tied(time.clock)}`;
+
+/** The times that have begun and can still be marked "I went", the earliest first. */
+export const wentTimes = (week: ArenaWeek, times: IceTime[]) =>
+  times.filter(({ session }) =>
+    canSayWent(session.startsAt, week.pack.timeZone, week.now),
+  );
+
+/** What the post says of the ice that was: who of the club went to the latest time somebody went to. */
+export function wentLine(week: ArenaWeek, times: IceTime[], skating: Skating) {
+  const last = times.findLast((time) => time.started && club(time).length);
+  return (
+    last &&
+    `${textEmoji("answer_in")} ${few(called(club(last), skating, name))} went ${wentAt(last, week.today)}`
+  );
+}
+
+/** The latest time that began today: until the day is over the post offers "I went" for it. */
+export const justBegun = (week: ArenaWeek, times: IceTime[]) =>
+  times.findLast((time) => time.started && time.date === week.today);
+
 export const upper = (words: string) =>
   words.charAt(0).toUpperCase() + words.slice(1);
 export const plural = (count: number, one: string) =>

@@ -1,9 +1,4 @@
 @layer screens {
-  @media (max-width: 47.99em) {
-    .hone-keys__mini:is(.hone-room[data-view="heat"] *) {
-      display: none;
-    }
-  }
   .hone-keys__tape {
     position: relative;
     height: calc(var(--k-play-strip) + 4px);
