@@ -5,7 +5,7 @@ import type { Message } from "../protocol";
 import { type ArenaWeek, horizonOf, listedSessions } from "./arena-week";
 import { forgetMessage } from "./cleanup";
 import { followedRinks, PACKS, packOf, rinkSource } from "./packs/index";
-import { arenaMessage } from "./render";
+import { iceMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import {
   followTimes,
@@ -452,7 +452,7 @@ const arenaKind = (kind: SessionKind): PostKind => ({
     if (replaced(core, post, kind, id, pack, now)) return null;
     if (id.part > 1) return null;
     const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
-    return week && arenaMessage(week, skatingOf(core, week));
+    return week && iceMessage([week], skatingOf(core, week));
   },
   phase(core: Core, post: Post): string {
     const id = parseArenaPostId(post.id);

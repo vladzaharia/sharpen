@@ -9,6 +9,9 @@ import type { DoneWorkout, Drill, ExerciseSet } from "./faces/training";
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
 const ART_VERSION = 6;
 export const PICTURE_FILE = "ticket.png";
+/** The file of a message's first, second, … picture. */
+export const pictureFile = (at: number) =>
+  at ? `ticket-${at + 1}.png` : PICTURE_FILE;
 /** What the picture says to a reader who cannot see it, as long as Discord takes it. */
 export const described = (spec: { alt: string }) => spec.alt.slice(0, 1024);
 export const MOVING_FILE = "ticket.gif";
@@ -60,13 +63,16 @@ export type GamePicture = {
   theirs?: number;
   how?: "overtime" | "shootout";
 };
-type IcePicture = { us: PictureClub; kind: "stick-puck" | "drop-in" };
-export type WeekPicture = IcePicture & {
-  /** Seven days: open ice, the club goes, it goes without a goalie, every time full, over, or no ice. */
+export type DayPart = "morning" | "afternoon" | "evening";
+export type WeekPicture = {
+  kind: "stick-puck" | "drop-in";
+  /** Seven days: the next with ice, another with ice, over, or none to go to. */
   days: {
     day: string;
     date: string;
-    ice: "open" | "club" | "hole" | "full" | "over" | "none";
+    ice: "next" | "open" | "over" | "none";
+    /** When there is ice that day, each part once, in the day's order. */
+    parts: DayPart[];
   }[];
 };
 /** The faces of one game. */

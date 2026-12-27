@@ -31,7 +31,12 @@ import {
   withoutEmoji,
 } from "../discord-layout";
 import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
-import { described, PICTURE_FILE, type PictureSpec } from "../pictures/spec";
+import {
+  described,
+  PICTURE_FILE,
+  type PictureSpec,
+  pictureFile,
+} from "../pictures/spec";
 import { type Message, type MessageRows, noMentions } from "../protocol";
 
 const V2 = 32768;
@@ -596,20 +601,46 @@ export const ticket = (
   );
 };
 
-/** The same message as a card of its own, set off from what stands around it by its edge. */
-export const card = (message: Message, edge: number): Message => ({
-  ...message,
-  components: [
-    {
+/** A list of like things, each a card with its picture and its words, under one first line and over one row of answers. */
+export const cardsOf = (given: {
+  say: string;
+  /** The color of every card's edge. */
+  edge: number;
+  cards: readonly { face?: Face; words: string }[];
+  /** What stands under the cards. */
+  after?: string;
+  buttons?: Rows;
+}): Message => {
+  const pictures: Face[] = [];
+  const cards = given.cards.map(({ face, words }): Part => {
+    if (face) pictures.push(face);
+    const url = `attachment://${pictureFile(pictures.length - 1)}`;
+    return {
       type: 17,
-      accent_color: edge,
-      components: message.components as Extract<
-        NonNullable<Message["components"]>[number],
-        { type: 17 }
-      >["components"],
-    },
-  ],
-});
+      accent_color: given.edge,
+      components: [
+        ...(face
+          ? [
+              {
+                type: 12 as const,
+                items: [{ media: { url }, description: described(face) }],
+              },
+            ]
+          : []),
+        { type: 10, content: words },
+      ],
+    };
+  });
+  return {
+    ...message([
+      head({ say: given.say }),
+      ...cards,
+      given.after ? text(given.after) : undefined,
+      ...rows(given.buttons),
+    ]),
+    ...(pictures.length && { pictures }),
+  };
+};
 
 /** Words with a small picture beside them. */
 const beside = (content: string, { url, description }: Thumb): Part => ({

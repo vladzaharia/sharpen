@@ -15,7 +15,7 @@ import { renderSession } from "./sharpening/discord-session";
 import { sessionGame } from "./sharpening/words";
 import { followedRinks, PACKS } from "./stick-puck/packs";
 import { arenaWeekOf } from "./stick-puck/posts";
-import { arenaMessage } from "./stick-puck/render";
+import { iceMessage } from "./stick-puck/render";
 import { publishAt, weekStarts } from "./stick-puck/schedule";
 import { kindChannel, spSettings } from "./stick-puck/settings";
 import { skatingOf } from "./stick-puck/times";
@@ -450,7 +450,7 @@ function weekExample(
   const { week, at, channelId, arena } = first;
   return {
     built: {
-      message: arenaMessage(arena, skatingOf(core, arena)),
+      message: iceMessage([arena], skatingOf(core, arena)),
       at,
       channelId,
       zone,
