@@ -199,7 +199,7 @@ export default function Subs({
 
   const page = (children: ReactNode, footer?: ReactNode, over?: ReactNode) => (
     <Task
-      {...SHARED}
+      sheet={SHARED.sheet}
       title={SUBS}
       paint={fieldPaint(team)}
       // Beside the page both hear Escape: with something over the list it goes back to it.
@@ -319,7 +319,7 @@ function Person({
   const [sure, setSure] = useState(false);
   return (
     <Task
-      {...SHARED}
+      sheet={SHARED.sheet}
       title={sub.name}
       paint={look.hero}
       onClose={onClose}
