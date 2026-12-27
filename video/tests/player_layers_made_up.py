@@ -16,7 +16,7 @@ from record_made_up import made_up, steps
 from vision.record.form import MINUTE, check_head, check_parts, made
 from vision.record.steady import puck_figure
 
-FILE = Path(__file__).parents[2] / "test" / "fixtures" / "player-layers.json"
+FILE = Path(__file__).parents[2] / "test" / "fixtures" / "record" / "player-layers.json"
 SECONDS = 70
 END = SECONDS * 10
 FILES = 2
