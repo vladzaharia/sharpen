@@ -152,6 +152,11 @@ export { brandKey, signedServer } from "./server-brand";
 import { todaysInteraction } from "./discord/old-ids";
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
+import {
+  type DoorEnv,
+  doorPath,
+  filmDoors,
+} from "./team/coaching/places/doors";
 import { dmGuild } from "./team/dm";
 import { USER_AGENT } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
@@ -1483,6 +1488,9 @@ export default {
         headers: { ...security, Location: url.href },
       });
     }
+    // Before anything that reads a session. The runner and the coordinator answer these doors.
+    if (url.pathname.startsWith(doorPath))
+      return filmDoors(request, env as unknown as DoorEnv);
     if (!sourcesOffChecked) {
       sourcesOffChecked = true;
       const unknown = unknownSourcesOff(env);
