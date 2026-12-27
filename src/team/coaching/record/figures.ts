@@ -898,7 +898,7 @@ function reduce(
 async function season(
   sql: Sql,
   bucket: R2Bucket,
-  places: Places,
+  places: Pick<Places, "film">,
   who: () => Viewer,
   { season, person }: { season?: string; person?: string },
 ): Promise<SeasonAnswer> {
@@ -1016,5 +1016,5 @@ export function figures(
   who: () => Viewer,
   ask: { season?: string; person?: string } = {},
 ): Promise<SeasonAnswer> {
-  return places.season(asker, () => season(sql, bucket, places, who, ask));
+  return places.season(asker, (own) => season(sql, bucket, own, who, ask));
 }

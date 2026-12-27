@@ -769,13 +769,32 @@ describe("Places for films", () => {
     const some = held();
     const all = Array.from({ length: 28 }, () => places.film(some.work));
     await expect(places.film(some.work)).rejects.toBeInstanceOf(Busy);
-    await expect(
-      places.season("p", () => places.film(some.work)),
-    ).rejects.toThrow(Busy);
     expect(some.running()).toBe(4);
     await some.end();
     await Promise.all(all);
     expect(some.most()).toBe(4);
+  });
+
+  it("let the running season wait behind a full line, and no other season", async () => {
+    const places = new Places();
+    const some = held();
+    let go = () => {};
+    const started = new Promise<void>((done) => {
+      go = done;
+    });
+    const running = places.season("p", async (own) => {
+      await started;
+      await own.film(some.work);
+    });
+    const all = Promise.all([
+      running,
+      ...Array.from({ length: 28 }, () => places.film(some.work)),
+    ]);
+    await expect(places.season("q", some.work)).rejects.toBeInstanceOf(Busy);
+    go();
+    await vi.advanceTimersByTimeAsync(0);
+    await some.end();
+    await all;
   });
 
   it("keep one waiting season for a person, the newest", async () => {

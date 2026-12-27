@@ -23,17 +23,22 @@ export class Places {
     return this.take(this.films, work);
   }
 
-  season<T>(of: string, work: () => Promise<T>) {
-    return this.take(this.seasons, work, of);
+  /** `work` asks for its films through `own`: the season that is running may always wait. */
+  season<T>(of: string, work: (own: Pick<Places, "film">) => Promise<T>) {
+    const own: Pick<Places, "film"> = {
+      film: (one) => this.take(this.films, one, undefined, true),
+    };
+    return this.take(this.seasons, () => work(own), of);
   }
 
   private async take<T>(
     line: Line,
     work: () => Promise<T>,
     of?: string,
+    sure?: boolean,
   ): Promise<T> {
     if (line.free) line.free--;
-    else await this.wait(line, of);
+    else await this.wait(line, of, sure);
     try {
       return await work();
     } finally {
@@ -43,10 +48,10 @@ export class Places {
     }
   }
 
-  private wait(line: Line, of?: string) {
+  private wait(line: Line, of?: string, sure?: boolean) {
     const older = of ? line.waiting.findIndex((turn) => turn.of === of) : -1;
     const ahead = this.films.waiting.length + this.seasons.waiting.length;
-    if (older < 0 && ahead >= mostWaiting) throw new Busy();
+    if (!sure && older < 0 && ahead >= mostWaiting) throw new Busy();
     return new Promise<void>((come, giveUp) => {
       const turn: Turn = {
         of,
