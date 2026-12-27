@@ -8,7 +8,7 @@ const penaltiesPage = async (t, url) => {
 
 /** Penalties on Wrap-up. */
 export async function run(h, size) {
-  const { open, shot, url, game } = h;
+  const { open, shot, url, game, now } = h;
   // Penalties on After: empty, rows, a held difference, the add sheet and the remove confirm.
   {
     const line = (id, personId, number, name, over = {}) => ({
@@ -25,7 +25,9 @@ export async function run(h, size) {
       removable: true,
       ...over,
     });
+    // Wrap-up opens with the puck drop.
     const penaltiesOf = (extra) => ({
+      startsAt: now - 2 * 3600,
       status: "final",
       penalties: { league: false, rows: [], held: null, ...extra },
     });
@@ -91,7 +93,12 @@ export async function run(h, size) {
     await empty.context.close();
 
     const early = await open(size, (s) => {
-      s.games = [game("g1", { penalties: penaltiesOf({}).penalties })];
+      s.games = [
+        game("g1", {
+          startsAt: now - 600,
+          penalties: penaltiesOf({}).penalties,
+        }),
+      ];
     });
     await penaltiesPage(early, url);
     await early.page.getByRole("heading", { name: "No penalties" }).waitFor();

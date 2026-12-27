@@ -123,23 +123,28 @@ export async function accountControls(page, shot) {
   await toPlace(page, "Settings");
   await row("Account").click();
   await onAccount(page).waitFor();
-  // Share the current subpage, even after navigating inside the same WebView.
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, "share", {
-      configurable: true,
-      value: async (data) => {
-        window.sharedPage = data;
-      },
+  // Settings is nothing to share. Beside the page, the pane still shares the current subpage, even
+  // after navigating inside the same WebView.
+  if (page.viewportSize().width < 1100) {
+    assert.equal(await button(page, "Share link").count(), 0);
+  } else {
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data) => {
+          window.sharedPage = data;
+        },
+      });
     });
-  });
-  await button(page, "Share link").click();
-  assert.equal(new URL(page.url()).searchParams.get("tab"), "account");
-  assert.deepEqual(await page.evaluate(() => window.sharedPage), {
-    url: page.url(),
-  });
-  await page.evaluate(() => {
-    delete navigator.share;
-  });
+    await button(page, "Share link").click();
+    assert.equal(new URL(page.url()).searchParams.get("tab"), "account");
+    assert.deepEqual(await page.evaluate(() => window.sharedPage), {
+      url: page.url(),
+    });
+    await page.evaluate(() => {
+      delete navigator.share;
+    });
+  }
   assert.equal(await page.getByRole("link", { name: /^Open in / }).count(), 0);
   const origin = new URL(page.url()).origin;
   for (const [name, path] of [["Delete account", "/signin?delete=account"]]) {

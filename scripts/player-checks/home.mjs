@@ -101,7 +101,7 @@ const quiet = (home) => {
 
 /** What stands first in each state, and what it lets a person do. */
 const states = [
-  ["day", { shows: ["Running late", "Directions", "Locker room 3"] }],
+  ["day", { shows: ["Running late", "Directions", "Room 3"] }],
   [
     "out",
     {
