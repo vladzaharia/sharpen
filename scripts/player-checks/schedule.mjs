@@ -371,7 +371,8 @@ async function agenda(browser, origin, output, width) {
   }
   dialog = await filters(page);
   await only(dialog, "Practices");
-  assert.ok(await button(dialog, "Show 0").isDisabled(), "nothing to go to");
+  // It is said before the press, and may still be carried into another month.
+  assert.ok(await button(dialog, "Show 0").isEnabled(), "Show 0 is shut");
   // A saved link can still ask for what no longer stands.
   const none = new URL(page.url());
   none.searchParams.set("include", "practice");

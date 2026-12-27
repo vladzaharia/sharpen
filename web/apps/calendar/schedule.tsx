@@ -263,7 +263,11 @@ export function Calendar({
   useTurn(list, view === "agenda" ? day : "", !pending);
   useRise(list, view === "month" ? day : only);
   const [open, setOpen, openPlan] = useOpenDay(visible);
-  useBoardFold(position.ref, open, `${week} ${only} ${pending}`);
+  useBoardFold(
+    position.ref,
+    open,
+    `${week} ${only} ${pending} ${!shown.length}`,
+  );
   // Narrower than this, the month would squeeze the days: its button opens it.
   const monthBeside = useMedia("(min-width: 80em)") && !lost;
   const { pane } = useFrame();
@@ -321,7 +325,9 @@ export function Calendar({
     !gone &&
     !visible.some(({ item }) => item.key === asked);
 
-  const hasBoard = view === "agenda" && !finds?.shut && !lost;
+  // The week stays only over something that passes under it.
+  const hasBoard =
+    view === "agenda" && !finds?.shut && !lost && shown.length > 0;
 
   return (
     <FindsIce value={!!finder?.can && ice.types.length > 0}>
