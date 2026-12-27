@@ -26,7 +26,7 @@ VENUE = "Test Arena"
 SURFACE = "North"
 CDN = "livebarn-prod-vod-media.s3.amazonaws.com"
 LINK = (
-    f"https://{CDN}/test.mp4?response-content-type=video%2Fmp4"
+    f"https://{CDN}/test.mp4?response-content-type=application%2Fforce-download"
     "&X-Amz-Security-Token=one-file&X-Amz-Signature=private-link"
 )
 ACCOUNT = "/user/getAccount"
@@ -110,7 +110,7 @@ class LiveBarnTests(unittest.TestCase):
             self.assertEqual(host, CDN)
             self.assertEqual(set(headers), {"Accept"})
             self.assertEqual(method, "GET")
-            self.assertRegex(path, r"^/test-\d+\.mp4\?response-.*&X-Amz-Signature=private-link$")
+            self.assertRegex(path, r"^/test-\d+\.mp4\?.*X-Amz-Signature=private-link$")
             self.log.append(("GET", "file"))
             self.file_count += 1
             if self.file_count == self.broken_file and self.file_response is not None:
@@ -542,6 +542,8 @@ class LiveBarnTests(unittest.TestCase):
     def test_every_link_must_be_valid_and_unique_before_spending(self) -> None:
         for link, code in [
             (f"https://{CDN}/file.m3u8", "unsupported"),
+            (f"https://{CDN}/file.mp4?response-content-type=text%2Fhtml", "unsupported"),
+            (f"https://{CDN}/file.mp4?response-content-type=", "unsupported"),
             ("https://other.example/manifest", "unsafe_url"),
             (LINK.replace("test.mp4", "test-1.mp4"), "ambiguous_media"),
         ]:
@@ -550,6 +552,10 @@ class LiveBarnTests(unittest.TestCase):
             self.assertEqual(error.charged_minutes, 0)
         self.assertFalse(any(method == "PUT" for method, _ in self.log))
         self.assertEqual(self.file_count, 0)
+
+    def test_a_link_without_a_type_goes_on(self) -> None:
+        self.link = LINK.replace("response-content-type=application%2Fforce-download&", "")
+        self.assertEqual(len(self.client.download(self.quote(), self.folder, max_minutes=90)), 3)
 
     def test_failed_batch_with_repeated_content_is_not_coverage(self) -> None:
         self.broken_file = 2

@@ -27,6 +27,14 @@ API_BASE = "/api/v2.0.0"
 RETURN = "https://watch.livebarn.com/authorize"
 # The one place LiveBarn hands its files out from, its own bucket. Never a whole shared domain.
 FILE_HOST = "livebarn-prod-vod-media.s3.amazonaws.com"
+# What a file may be called. The last is what the bucket says. What it is, its first bytes and
+# ffprobe say.
+_TYPES = {
+    "video/mp4",
+    "application/mp4",
+    "application/octet-stream",
+    "application/force-download",
+}
 _CREDENTIALS = {
     "accesstoken",
     "refreshtoken",
@@ -315,6 +323,9 @@ class Transport:
         route = unquote(parsed.path).casefold()
         if "amlst:" in route or route.endswith((".m3u8", ".m3u", ".mpd", ".ts", ".m4s")):
             raise LiveBarnError("unsupported")
+        # The link names the type the file will come as. One we refuse is refused before it is paid.
+        if any(k.casefold() == "response-content-type" and v not in _TYPES for k, v in fields):
+            raise LiveBarnError("unsupported")
         return FILE_HOST, parsed.path + ("?" + parsed.query if parsed.query else "")
 
     @staticmethod
@@ -326,13 +337,7 @@ class Transport:
         size = 0
         prefix = bytearray()
         with _open("GET", *link, {"Accept": "video/mp4, application/octet-stream"}) as response:
-            if response.headers.get_content_type() not in {
-                "video/mp4",
-                "application/mp4",
-                "application/octet-stream",
-                # What LiveBarn's bucket says. What the file is, its first bytes and ffprobe say.
-                "application/force-download",
-            }:
+            if response.headers.get_content_type() not in _TYPES:
                 raise LiveBarnError("unsupported")
             length = _length(response, limit)
             if not length or response.getheader("Content-Range"):
