@@ -5,10 +5,11 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Button, Poster, Sweater } from "../../../packages/ui/src";
+import { Button, Crest, Poster, Sweater } from "../../../packages/ui/src";
 import { PLACE } from "../../../packages/ui/src/numerals";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { SHIRT, SLEEVE } from "../../../packages/ui/src/sweater";
+import { clubCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { useSignal } from "../../offline/signal";
 import { lookOf } from "../../parts/season/look";
@@ -55,7 +56,7 @@ export function Unread({
   const [last, setLast] = useState(now);
   if (now && now !== last) setLast(now);
   const state = now ?? last;
-  const { ownTeam } = usePlayerIdentity();
+  const { ownTeam, teams = [undefined] } = usePlayerIdentity();
   const look = lookOf(ownTeam, true);
   const key = sewn
     ? undefined
@@ -99,8 +100,28 @@ export function Unread({
           <>
             <div className="stride-season__none stride-me__card">
               <Sweater number="" colors={look.dark} />
-              <WordsWait lines={["First", "Lastname"]} />
+              <WordsWait bare lines={["First", "Last"]} />
             </div>
+            {teams.length > 0 && (
+              <div
+                className="stride-season__card-foot stride-me__teams"
+                {...paintProps(look.foot)}
+                aria-hidden="true"
+              >
+                <ul>
+                  {teams.map((team, index) => (
+                    <li key={team?.id ?? index}>
+                      {team && (
+                        <>
+                          <Crest team={clubCrest(team)} size={36} decorative />
+                          <b>{team.name}</b>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <span className="sr-only" role="status">
               Loading
             </span>

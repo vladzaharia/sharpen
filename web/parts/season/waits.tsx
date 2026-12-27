@@ -9,13 +9,16 @@ import styles from "./waits.css?url";
 export const WordsWait = ({
   lines,
   cap,
+  bare,
 }: {
   lines: string[];
   cap?: number;
+  /** Without the small word above. */
+  bare?: boolean;
 }) => (
-  <div className="parts-season-waits" aria-hidden="true">
+  <div className="parts-waits" aria-hidden="true">
     <Styles href={styles} />
-    <Poster lede={"\u00a0"} lines={lines} cap={cap} />
+    <Poster lede={bare ? undefined : "\u00a0"} lines={lines} cap={cap} />
   </div>
 );
 
