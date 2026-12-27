@@ -109,7 +109,7 @@
     font-size: max(12px, 0.68em);
   }
   /* In a table too the brand's name stays on the line of the size. */
-  .ui-data-table .grind-rings-page__cut small {
+  .grind-rings-page__cut:where(.ui-data-table *) small {
     display: inline;
     color: inherit;
   }

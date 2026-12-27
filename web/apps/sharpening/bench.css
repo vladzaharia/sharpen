@@ -305,7 +305,8 @@
     border-radius: var(--radius);
     transform: none;
   }
-  :is(.grind-bench, .grind-bench__session) .grind-bench__done {
+  .grind-bench .grind-bench__done,
+  .grind-bench__session .grind-bench__done {
     min-block-size: 76px;
     font-size: min(2rem, 12vw);
     font-stretch: 74%;
@@ -767,7 +768,8 @@
       white-space: nowrap;
       font-size: inherit;
     }
-    :is(.grind-bench, .grind-bench__session) .grind-bench__done {
+    .grind-bench .grind-bench__done,
+    .grind-bench__session .grind-bench__done {
       min-block-size: 0;
       block-size: var(--big);
       font-size: min(2rem, 8.4vw);
