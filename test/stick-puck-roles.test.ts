@@ -409,7 +409,7 @@ describe("skater or goalie on a drop-in", () => {
     calls.length = 0;
     await pass();
     expect(patches()).toHaveLength(1);
-    expect(JSON.stringify(patches()[0]?.body)).toContain("in goal");
+    expect(JSON.stringify(patches()[0]?.body)).toContain("In goal: ");
   });
 
   it("asks for as on a going drop-in pick, and ignores it elsewhere", async () => {

@@ -276,7 +276,7 @@ describe("icePick", () => {
     expect(await alarm()).not.toBeNull();
     await pass();
     expect(patches()).toHaveLength(1);
-    expect(JSON.stringify(patches()[0]?.body)).toContain("skates tomorrow");
+    expect(JSON.stringify(patches()[0]?.body)).toContain("Going: ");
   });
 
   it("edits the arena message once per real change", async () => {

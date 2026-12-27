@@ -386,7 +386,9 @@
   },
   "calledOff": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["### Cancelled: Thu 9:30 PM vs Northshore"],
+    "lines": [
+      "### Cancelled: Thu 9:30 PM vs Northshore"
+    ],
     "rows": [
       [
         {
@@ -419,7 +421,9 @@
   },
   "thread": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["**Ice Owls: Captains' messages are in #captains now**"],
+    "lines": [
+      "**Ice Owls: Captains' messages are in #captains now**"
+    ],
     "rows": [
       [
         {
@@ -461,7 +465,9 @@
   },
   "started": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["**Winter 2026 has started**"],
+    "lines": [
+      "**Winter 2026 has started**"
+    ],
     "rows": [
       [
         {
@@ -585,7 +591,9 @@
   },
   "testDm": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["**Messages from your teams reach you here**"],
+    "lines": [
+      "**Messages from your teams reach you here**"
+    ],
     "rows": [
       [
         {
@@ -715,7 +723,9 @@
   },
   "duty": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"],
+    "lines": [
+      "{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"
+    ],
     "rows": [
       [
         {
@@ -872,7 +882,9 @@
   },
   "claimLinked": {
     "sent": "Dec 9, 4:00 PM",
-    "lines": ["**Ice Owls: you are Dunlop, number 7**"],
+    "lines": [
+      "**Ice Owls: you are Dunlop, number 7**"
+    ],
     "rows": [
       [
         {
@@ -884,7 +896,9 @@
   },
   "claimDeclined": {
     "sent": "Dec 9, 4:00 PM",
-    "lines": ["**Ice Owls: you are not Dunlop, number 7**"],
+    "lines": [
+      "**Ice Owls: you are not Dunlop, number 7**"
+    ],
     "rows": [
       [
         {
@@ -896,7 +910,9 @@
   },
   "claimPassed": {
     "sent": "Dec 9, 4:00 PM",
-    "lines": ["**Ice Owls: Dunlop, number 7 is somebody else**"],
+    "lines": [
+      "**Ice Owls: Dunlop, number 7 is somebody else**"
+    ],
     "rows": [
       [
         {
@@ -1091,7 +1107,9 @@
   },
   "hollowAvailable": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": ["### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"],
+    "lines": [
+      "### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"
+    ],
     "rows": [
       [
         {
@@ -1126,7 +1144,9 @@
   },
   "notSharpened": {
     "sent": "Dec 17, 8:10 PM",
-    "lines": ["### Your skates were not sharpened. Ask @Hollander why"],
+    "lines": [
+      "### Your skates were not sharpened. Ask @Hollander why"
+    ],
     "rows": [
       [
         {
@@ -1142,7 +1162,9 @@
   },
   "requestDone": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": ["{{e:complete}} **Your request for 7/16″ is done**"],
+    "lines": [
+      "{{e:complete}} **Your request for 7/16″ is done**"
+    ],
     "rows": [
       [
         {
@@ -1158,7 +1180,9 @@
   },
   "requestDismissed": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": ["**Your request for 5/8″ FIRE was dismissed**"],
+    "lines": [
+      "**Your request for 5/8″ FIRE was dismissed**"
+    ],
     "rows": [
       [
         {
@@ -1321,49 +1345,41 @@
     ]
   },
   "stick": {
+    "accent": 2055935,
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Hollander and Germaine skate today at 7:00 AM",
-      "-# Stick and Puck. Sno-King Kirkland. 1 h 45 min each",
-      "{{e:clock}} Today 5:00 AM, 9:00 AM"
+      "### Stick and Puck, Dec 14 to 20",
+      "**Sno-King Kirkland**",
+      "-# 1 h 45 min each",
+      "**Today 5:00 AM**",
+      "**Today 7:00 AM**. Going: Hollander and Germaine",
+      "**Today 9:00 AM**"
     ],
     "rows": [
       [
         {
-          "label": "I'm going 7:00 AM",
+          "label": "I'm going",
           "style": 3
-        },
-        {
-          "label": "Another time",
-          "style": 2
-        },
-        {
-          "label": "{{e:venue}} Arena site",
-          "style": 5
         }
       ]
     ]
   },
   "drop": {
+    "accent": 8378111,
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Hollander skates today at 7:00 AM. Goalie?",
-      "-# Drop-in, Lunch hockey. Sno-King Kirkland. 1 h 45 min each",
-      "{{e:clock}} Today 5:00 AM (Novice), 9:00 AM (Novice)"
+      "### Drop-in, Dec 14 to 20",
+      "**Sno-King Kirkland**",
+      "-# 1 h 45 min each",
+      "**Today 5:00 AM**, Novice",
+      "**Today 7:00 AM**, Lunch hockey. Going: Hollander. Goalie needed",
+      "**Today 9:00 AM**, Novice"
     ],
     "rows": [
       [
         {
-          "label": "I'm going 7:00 AM",
+          "label": "I'm going",
           "style": 3
-        },
-        {
-          "label": "I'm in goal",
-          "style": 1
-        },
-        {
-          "label": "Another time",
-          "style": 2
         }
       ]
     ]

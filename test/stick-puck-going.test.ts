@@ -15,7 +15,13 @@ import type { Interaction } from "../src/protocol";
 import { arenaOptions, setPicks } from "../src/stick-puck/going";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs/index";
-import { arenaWeekOf, goingFor, spWeek } from "../src/stick-puck/posts";
+import {
+  arenaWeekOf,
+  goingFor,
+  spWeek,
+  weekPostId,
+} from "../src/stick-puck/posts";
+import { goingWeekId, wentWeekId } from "../src/stick-puck/render";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
 import {
@@ -137,7 +143,9 @@ const press = (
   user: string,
   values?: string[],
   id = nextId(),
-  source: "public" | "private" = custom_id.startsWith("sp:going:")
+  source: "public" | "private" = /^sp:(going|ice-going|ice-went):/.test(
+    custom_id,
+  )
     ? "public"
     : "private",
 ): Interaction =>
@@ -212,7 +220,8 @@ const rev = (rink: string) =>
           rink,
           WEEK,
         )
-        .one().going_rev,
+        // A rink has a row from the first pick on.
+        .toArray()[0]?.going_rev ?? 0,
   );
 const rows = (user?: string) =>
   runInDurableObject(workshop(), (_instance, state) =>
@@ -390,8 +399,11 @@ describe("the private Going message", () => {
     );
     expect(allSelects(open).map((s) => unstamped(s.custom_id))).toEqual([
       PICK("kraken"),
-      `sp:going-went:${WEEK}:kraken`,
     ]);
+    // The times that were are a list of their own.
+    expect(buttons(open).map((b) => b.custom_id)).toContain(
+      `sp:going-past:${WEEK}:kraken`,
+    );
     const [menu] = selects(open);
     expect(menu?.min_values).toBe(0);
     expect(menu?.max_values).toBe(10);
@@ -849,7 +861,7 @@ describe("going end to end", () => {
     expect(left).toEqual(["other:1"]);
   });
 
-  it("names three people who skate and counts the rest from the fourth on", async () => {
+  it("names the people who go, without telling them", async () => {
     const [a] = unstarted("kraken") as [string];
     for (const user of [MAYA, THEO, JUN])
       await handled(press(PICK("kraken"), user, [a]));
@@ -859,14 +871,16 @@ describe("going end to end", () => {
     await handled(press(PICK("kraken"), SAM, [a]));
     const post = await inCore((core) => {
       const row = core.storage.sql
-        .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${WEEK}:kraken`)
+        .exec<Post>(
+          "SELECT * FROM posts WHERE id = ?",
+          weekPostId("stick-puck", WEEK),
+        )
         .one();
       return JSON.stringify(spWeek.render(core, row));
     });
     // A post names people without telling them.
     expect(post).toContain('"parse":[]');
-    expect(post).toContain("5 skate");
-    expect(post).toContain("Kim, Rae, Tay, Bo and Dee");
+    expect(post).toContain("Going: Kim, Rae, Tay, Bo and Dee");
   });
 
   it("keeps a long arena's week in one message however many go", async () => {
@@ -884,16 +898,16 @@ describe("going end to end", () => {
         );
     });
     await pass();
-    const ids = await runInDurableObject(workshop(), (_instance, state) =>
-      state.storage.sql
+    const ids = await inCore((core) =>
+      core.storage.sql
         .exec<{ id: string }>(
-          "SELECT id FROM posts WHERE id LIKE ? ORDER BY id",
-          `sp:${WEEK}:snoking-renton%`,
+          "SELECT id FROM posts WHERE subject = ? AND module = 'stick-puck'",
+          WEEK,
         )
         .toArray()
         .map((r) => r.id),
     );
-    expect(ids).toEqual([`sp:${WEEK}:snoking-renton`]);
+    expect(ids).toEqual([weekPostId("stick-puck", WEEK)]);
     const post = await inCore((core) => {
       const row = core.storage.sql
         .exec<Post>("SELECT * FROM posts WHERE id = ?", ids[0] as string)
@@ -901,7 +915,7 @@ describe("going end to end", () => {
       return spWeek.render(core, row);
     });
     expect(messageViolations(post as never)).toEqual([]);
-    expect(JSON.stringify(post)).toContain(BUTTON("snoking-renton"));
+    expect(JSON.stringify(post)).toContain(goingWeekId("stick-puck", WEEK));
   });
 
   it("still shows a member who left the server as a mention, and nothing throws", async () => {
@@ -913,7 +927,10 @@ describe("going end to end", () => {
     );
     const rendered = await inCore((core) => {
       const post = core.storage.sql
-        .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${WEEK}:kraken`)
+        .exec<Post>(
+          "SELECT * FROM posts WHERE id = ?",
+          weekPostId("stick-puck", WEEK),
+        )
         .one();
       return JSON.stringify(spWeek.render(core, post));
     });
@@ -955,5 +972,102 @@ describe("going end to end", () => {
     vi.setSystemTime(at("2026-12-28T17:00:00Z"));
     await pass(3);
     expect(await rows()).toEqual([]);
+  });
+});
+
+describe("the week's own buttons", () => {
+  const GOING = goingWeekId("stick-puck", WEEK);
+  const WENT = wentWeekId("stick-puck", WEEK);
+  const chosen = (id: string) => id.replace(/^(sp:ice-\w+)/, "$1-rink");
+  const menu = (reply: Reply) => allSelects(reply)[0];
+
+  it("asks which rink, with what each has ahead, and opens that rink's list", async () => {
+    const asked = await handled(press(GOING, MAYA));
+    expect(asked.type).toBe(4);
+    expect((asked.data.flags as number) & 64).toBe(64);
+    expect(messageViolations(asked.data as never)).toEqual([]);
+    expect(words(asked)).toContain("Which rink?");
+    expect(menu(asked)?.custom_id).toBe(chosen(GOING));
+    const options = menu(asked)?.options ?? [];
+    expect(options.map((o) => o.value).sort()).toEqual(
+      RINKS.filter((id) => unstarted(id).length).sort(),
+    );
+    const kraken = options.find((o) => o.value === "kraken");
+    expect(kraken?.label).toBe(
+      SEATTLE.rinks.find((r) => r.id === "kraken")?.name,
+    );
+    expect(kraken?.description?.replaceAll("\u00a0", " ")).toMatch(
+      new RegExp(
+        `^${unstarted("kraken").length} times?, next .*\\d{1,2}:\\d{2} [AP]M`,
+      ),
+    );
+    const list = await handled(press(chosen(GOING), MAYA, ["kraken"]));
+    expect(allSelects(list).map((s) => unstamped(s.custom_id))).toEqual([
+      PICK("kraken"),
+    ]);
+    // Looking writes nothing.
+    expect(await rows()).toEqual([]);
+  });
+
+  it("asks which rink for the times that were, and opens those", async () => {
+    vi.setSystemTime(at(TUESDAY) + 2 * 86_400_000);
+    const asked = await handled(press(WENT, MAYA));
+    expect(menu(asked)?.custom_id).toBe(chosen(WENT));
+    for (const { description } of menu(asked)?.options ?? [])
+      expect(description).toMatch(/^\d+ past times?, last /);
+    const list = await handled(press(chosen(WENT), MAYA, ["kraken"]));
+    expect(unstamped(allSelects(list)[0]?.custom_id)).toBe(
+      `sp:going-went:${WEEK}:kraken`,
+    );
+    expect(await rows()).toEqual([]);
+  });
+
+  it("opens the one rink's list at once", async () => {
+    feed.sessions = sessionsOf("kraken");
+    feed.version++;
+    await pass();
+    const list = await handled(press(GOING, MAYA));
+    expect(allSelects(list).map((s) => unstamped(s.custom_id))).toEqual([
+      PICK("kraken"),
+    ]);
+  });
+
+  it("refuses a rink nobody offered, a week that is over and an id that is none", async () => {
+    for (const input of [
+      press(chosen(GOING), MAYA, ["nowhere"]),
+      press(chosen(GOING), MAYA, []),
+      press(chosen(GOING), MAYA, [`kraken:x'; DROP TABLE posts`]),
+      press(goingWeekId("stick-puck", "2026-11-02"), MAYA),
+      press("sp:ice-going:sp:2026-12-15", MAYA),
+      press("sp:ice-going:xx:2026-12-14", MAYA),
+    ]) {
+      const reply = await handled(input);
+      expect((reply.data.flags as number) & 64).toBe(64);
+      expect(allSelects(reply)).toEqual([]);
+    }
+    expect(await rows()).toEqual([]);
+  });
+
+  it("only ever sets who presses: an id or a value that names someone else changes nothing for them", async () => {
+    const [a] = unstarted("kraken") as [string];
+    await handled(press(PICK("kraken"), THEO, [a]));
+    const was = await rows();
+    // The lists of the week, by someone else, write for nobody.
+    await handled(press(GOING, MAYA));
+    await handled(press(WENT, MAYA));
+    await handled(press(chosen(GOING), MAYA, ["kraken"]));
+    await handled(press(chosen(WENT), MAYA, ["kraken"]));
+    await handled(press(`sp:going-past:${WEEK}:kraken`, MAYA));
+    // A made-up id or value with a member in it.
+    await handled(press(`${GOING}:${THEO}`, MAYA));
+    await handled(press(chosen(GOING), MAYA, [THEO]));
+    await handled(press(`${PICK("kraken")}:${THEO}`, MAYA, []));
+    await handled(press(PICK("kraken"), MAYA, [THEO]));
+    expect(await rows()).toEqual(was);
+    // A save by one leaves the other's alone, in both directions.
+    await handled(press(PICK("kraken"), MAYA, [a]));
+    expect((await rows()).map((r) => r.user_id)).toEqual([THEO, MAYA]);
+    await handled(press(PICK("kraken"), MAYA, []));
+    expect(await rows()).toEqual(was);
   });
 });

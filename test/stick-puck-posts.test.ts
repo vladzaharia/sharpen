@@ -21,7 +21,7 @@ import { CLEANUP_TRIES } from "../src/stick-puck/cleanup";
 import { setPicks } from "../src/stick-puck/going";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs/index";
-import { spWeek } from "../src/stick-puck/posts";
+import { spWeek, weekPostId } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
 import {
@@ -55,6 +55,9 @@ const OTHER_CHANNEL = "100000000000000778";
 const MINUTE_MS = 60_000;
 const at = (iso: string) => Date.parse(iso);
 const RINKS = SEATTLE.rinks.map((r) => r.id);
+/** The one post of a kind for the week that is coming. */
+const THE_POST = weekPostId("stick-puck", WEEK);
+const DROP_IN_POST = weekPostId("drop-in", WEEK);
 
 /** The RinkFeed port, faked: the snapshots it serves per week and the weeks it was asked for. */
 const feed = {
@@ -128,18 +131,27 @@ const sent = (method: string) => calls.filter((c) => c.method === method);
 // Clocks and counts are tied with hard spaces.
 const text = (call: Call | undefined) =>
   JSON.stringify(call?.body ?? {}).replaceAll("\u00a0", " ");
-/** How many times the post says: the ones it names and the ones it counts. */
-const open = (call: Call | undefined) => {
-  const words = [...text(call).matchAll(/"content":"(.*?)(?<!\\)"/g)]
-    .map((found) => found[1])
-    .join("\n");
-  return (
-    (words.match(/\d{1,2}:\d{2} [AP]M/g)?.length ?? 0) +
-    Number(words.match(/(\d+) more time/)?.[1] ?? 0)
-  );
+/** The rinks a post names, in the order it names them. */
+const named = (call: Call | undefined) =>
+  SEATTLE.rinks
+    .map(({ id, name }) => ({ id, at: text(call).indexOf(name) }))
+    .filter((rink) => rink.at >= 0)
+    .toSorted((a, b) => a.at - b.at)
+    .map(({ id }) => id);
+/** The card of one rink, as it reads. */
+const card = (call: Call | undefined, id = "kraken") => {
+  const name = SEATTLE.rinks.find((r) => r.id === id)?.name ?? id;
+  const components = (call?.body.components ?? []) as { type: number }[];
+  return components
+    .filter(({ type }) => type === 17)
+    .map((container) => JSON.stringify(container).replaceAll("\u00a0", " "))
+    .filter((words) => words.includes(name))
+    .join();
 };
-const named = (call: Call) =>
-  SEATTLE.rinks.find((r) => text(call).includes(r.name))?.id;
+/** How many times a card says: the ones it names and the ones it counts. */
+const open = (words: string) =>
+  (words.match(/\d{1,2}:\d{2} [AP]M/g)?.length ?? 0) +
+  Number(words.match(/(\d+) more/)?.[1] ?? 0);
 
 const configure = async (patch: Parameters<typeof saveSpSettings>[1] = {}) => {
   await runInDurableObject(workshop(), (_instance, state) => {
@@ -206,25 +218,22 @@ describe("weekly posts", () => {
     await configure();
   });
 
-  it("posts the current week at once and the next at the post time, in pack order, one per arena", async () => {
+  it("posts the current week at once and the next at the post time, one post with every rink in pack order", async () => {
     await pass();
-    expect(sent("POST")).toHaveLength(RINKS.length);
-    expect((await spPosts()).every((p) => p.id.startsWith(`sp:${PAST}:`))).toBe(
-      true,
-    );
+    expect(sent("POST")).toHaveLength(1);
+    expect((await spPosts()).map((p) => p.id)).toEqual([
+      weekPostId("stick-puck", PAST),
+    ]);
     now("2026-12-14T01:59:00Z");
     await pass();
-    expect(sent("POST")).toHaveLength(RINKS.length);
+    expect(sent("POST")).toHaveLength(1);
     now("2026-12-14T02:00:00Z");
     calls.length = 0;
     await pass();
-    expect(sent("POST").map(named)).toEqual(RINKS);
-    expect(sent("POST").every((c) => c.url.includes(CHANNEL))).toBe(true);
-    // Last week's messages go once the new ones stand.
-    expect(calls.map((c) => c.method)).toEqual([
-      ...RINKS.map(() => "POST"),
-      ...RINKS.map(() => "DELETE"),
-    ]);
+    // Last week's message goes before the new one comes.
+    expect(calls.map((c) => c.method)).toEqual(["DELETE", "POST"]);
+    expect(named(sent("POST")[0])).toEqual(RINKS);
+    expect(sent("POST")[0]?.url).toContain(CHANNEL);
     for (const call of sent("POST"))
       expect(call.body.allowed_mentions).toEqual({ parse: [] });
   });
@@ -249,7 +258,7 @@ describe("weekly posts", () => {
       expect(Math.min(...wakes)).toBe(at(sunday));
       now(sunday);
       await pass();
-      expect(await messagesOf(monday)).toHaveLength(RINKS.length);
+      expect(await messagesOf(monday)).toHaveLength(1);
     },
   );
 
@@ -279,12 +288,15 @@ describe("weekly posts", () => {
       );
       now(sunday);
       await pass();
-      const posted = sent("POST").find((c) => named(c) === "kraken");
-      expect(text(posted)).toContain("tomorrow");
+      const posted = sent("POST").at(-1);
+      expect(card(posted)).toMatch(/tomorrow/i);
       const next = await runInDurableObject(workshop(), (_instance, state) => {
         const core = { storage: state.storage };
         const post = state.storage.sql
-          .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${monday}:kraken`)
+          .exec<Post>(
+            "SELECT * FROM posts WHERE id = ?",
+            weekPostId("stick-puck", monday),
+          )
           .one();
         return Math.min(
           ...spWeek.edges(core, post).filter((time) => time > Date.now()),
@@ -294,9 +306,9 @@ describe("weekly posts", () => {
       calls.length = 0;
       vi.setSystemTime(at(midnight) + 1000);
       await pass();
-      const edited = sent("PATCH").find((c) => named(c) === "kraken");
-      expect(text(edited)).toContain("today");
-      expect(text(edited)).not.toContain("tomorrow");
+      const edited = sent("PATCH").at(-1);
+      expect(card(edited)).toMatch(/today/i);
+      expect(card(edited)).not.toMatch(/tomorrow/i);
     },
   );
 
@@ -306,31 +318,28 @@ describe("weekly posts", () => {
     now("2026-12-16T20:00:00Z");
     await pass();
     const old = await messagesOf(WEEK);
-    expect(old).toHaveLength(RINKS.length);
+    expect(old).toHaveLength(1);
     // Thursday 6:00 PM.
     now("2026-12-18T02:00:00Z");
     calls.length = 0;
-    const lastStart = (id: string) =>
-      Math.max(...arenaWeek(id, 0).sessions.map((s) => s.startsAt)) * 1000;
-    const waiting = RINKS.filter((id) => lastStart(id) > Date.now());
-    expect(waiting.length).toBeGreaterThan(0);
+    const last = Math.max(...fixtureSessions().map((s) => s.startsAt)) * 1000;
+    expect(last).toBeGreaterThan(Date.now());
     await pass();
-    expect(sent("POST")).toHaveLength(RINKS.length);
-    expect(sent("DELETE")).toHaveLength(RINKS.length - waiting.length);
+    expect(sent("POST")).toHaveLength(1);
+    expect(sent("DELETE")).toHaveLength(0);
     await evictDurableObject(workshop());
     fakeDrawing();
     calls.length = 0;
     await pass();
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
-    vi.setSystemTime(Math.max(...waiting.map(lastStart)) + 1000);
+    vi.setSystemTime(last);
     await pass();
     expect(sent("POST")).toHaveLength(0);
-    expect(sent("DELETE")).toHaveLength(waiting.length);
-    expect(old).toEqual(expect.arrayContaining(deletedIds()));
-    expect(
-      (await spPosts()).filter((p) => p.active).map((p) => p.id.split(":")[1]),
-    ).toEqual(RINKS.map(() => "2026-12-21"));
+    expect(deletedIds()).toEqual(old);
+    expect((await spPosts()).filter((p) => p.active).map((p) => p.id)).toEqual([
+      weekPostId("stick-puck", "2026-12-21"),
+    ]);
   });
 
   it("shows a week half listed through its last listed day, and all of it once the rest is listed", async () => {
@@ -345,28 +354,26 @@ describe("weekly posts", () => {
     feed.weeks.set(WEEK, listed("2026-12-16"));
     now("2026-12-14T02:00:00Z");
     await pass();
-    const half = sent("POST").filter((c) => text(c).includes("Listed through"));
-    expect(half.map(named)).toEqual(["kraken"]);
-    expect(text(half[0])).toContain("Listed through Wed Dec 16");
-    const some = open(half[0]);
+    const [half] = sent("POST");
+    expect(text(half).match(/Listed through/g)).toHaveLength(1);
+    expect(card(half)).toContain("Listed through Wed Dec 16");
+    const some = open(card(half));
     expect(some).toBeGreaterThan(0);
     calls.length = 0;
     feed.weeks.set(WEEK, listed("2026-12-20"));
     now("2026-12-14T03:00:00Z");
     await pass();
     expect(sent("POST")).toHaveLength(0);
-    expect(sent("PATCH").map(named)).toEqual(["kraken"]);
-    expect(open(sent("PATCH")[0])).toBeGreaterThan(some);
+    expect(sent("PATCH")).toHaveLength(1);
+    expect(open(card(sent("PATCH")[0]))).toBeGreaterThan(some);
     expect(text(sent("PATCH")[0])).not.toContain("Listed through");
   });
 
   it("posts only the week that is coming when first set up on a Sunday after the post time", async () => {
     now("2026-12-14T02:05:00Z");
     await pass();
-    expect(sent("POST").map(named)).toEqual(RINKS);
-    expect((await spPosts()).map((p) => p.id)).toEqual(
-      RINKS.map((id) => `sp:${WEEK}:${id}`),
-    );
+    expect(sent("POST").map(named)).toEqual([RINKS]);
+    expect((await spPosts()).map((p) => p.id)).toEqual([THE_POST]);
     expect(sent("DELETE")).toHaveLength(0);
     // The week that is over waits for nothing: the next wake is not now.
     const wake = await runInDurableObject(workshop(), (_instance, state) =>
@@ -383,14 +390,14 @@ describe("weekly posts", () => {
     calls.length = 0;
     await configure({ channelId: OTHER_CHANNEL });
     await pass();
-    expect(sent("POST").map(named)).toEqual(RINKS);
-    expect(sent("POST").every((c) => c.url.includes(OTHER_CHANNEL))).toBe(true);
+    expect(sent("POST").map(named)).toEqual([RINKS]);
+    expect(sent("POST")[0]?.url).toContain(OTHER_CHANNEL);
     expect(deletedIds()).toEqual(old);
   });
 
   it("posts a message deleted in Discord again once, and stops the second time", async () => {
     expectLogs("post_unavailable");
-    // An edit that would say the same is not sent, so each step changes what Kraken's post shows.
+    // An edit that would say the same is not sent, so each step changes what the post says of Kraken.
     const spotted = async (left: number, time: string) => {
       const sessions = fixtureSessions().map((s) =>
         s.rinkId === "kraken" ? { ...s, spots: { left, capacity: 34 } } : s,
@@ -409,27 +416,23 @@ describe("weekly posts", () => {
     });
     calls.length = 0;
     await spotted(0, "2026-12-14T02:05:00Z");
-    expect(sent("POST").map(named)).toEqual(["kraken"]);
+    expect(sent("POST")).toHaveLength(1);
     calls.length = 0;
     await spotted(20, "2026-12-14T02:10:00Z");
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("POST")).toHaveLength(0);
-    const kraken = `sp:${WEEK}:kraken`;
-    expect((await spPosts()).find((p) => p.id === kraken)?.active).toBe(0);
+    expect((await spPosts()).find((p) => p.id === THE_POST)?.active).toBe(0);
   });
 
-  it("creates each post once under duplicate ticks and after a restart mid-tick", async () => {
+  it("creates the post once under duplicate ticks and after a restart mid-tick", async () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     for (let i = 0; i < 3; i++)
       await runInDurableObject(workshop(), (_instance, state) =>
         stickPuckTick({ storage: state.storage, rinks }),
       );
-    const ids = (await spPosts()).map((p) => p.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.filter((id) => id.startsWith(`sp:${WEEK}:`))).toHaveLength(
-      RINKS.length,
-    );
+    expect((await spPosts()).map((p) => p.id)).toEqual([THE_POST]);
+    expect(sent("POST")).toHaveLength(1);
     // The Worker restarts after the pull and before the rows are written: nothing is posted twice.
     calls.length = 0;
     await runInDurableObject(workshop(), (_instance, state) => {
@@ -437,21 +440,21 @@ describe("weekly posts", () => {
     });
     await pass();
     expect(sent("POST")).toHaveLength(0);
-    expect(new Set((await spPosts()).map((p) => p.id)).size).toBe(RINKS.length);
+    expect((await spPosts()).map((p) => p.id)).toEqual([THE_POST]);
   });
 
-  it("edits only the arena whose schedule changed", async () => {
+  it("edits the post once when one arena's schedule changed", async () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     calls.length = 0;
     feed.weeks.set(WEEK, snapshotOf(WEEK, fixtureSessions(["kraken"]), "w2"));
     now("2026-12-14T02:05:00Z");
     await pass();
-    expect(sent("PATCH").map(named)).toEqual(["kraken"]);
+    expect(sent("PATCH")).toHaveLength(1);
     expect(sent("POST")).toHaveLength(0);
   });
 
-  it("edits only the arena whose spots changed", async () => {
+  it("edits the post once when one arena's spots changed", async () => {
     const spotted = (left: number) =>
       fixtureSessions().map((s) =>
         s.rinkId === "kraken" ? { ...s, spots: { left, capacity: 34 } } : s,
@@ -463,7 +466,7 @@ describe("weekly posts", () => {
     feed.weeks.set(WEEK, snapshotOf(WEEK, spotted(0), "s2"));
     now("2026-12-14T02:05:00Z");
     await pass();
-    expect(sent("PATCH").map(named)).toEqual(["kraken"]);
+    expect(sent("PATCH")).toHaveLength(1);
     expect(sent("POST")).toHaveLength(0);
   });
 
@@ -509,7 +512,7 @@ describe("weekly posts", () => {
     expect(sent("POST")).toHaveLength(0);
   });
 
-  it("edits the arena once when a session with spots starts, with no feed change", async () => {
+  it("edits the post once when a session with spots starts, with no feed change", async () => {
     // A week of few times says each one's spots.
     const sessions = [
       ...fixtureSessions(["kraken"]),
@@ -522,22 +525,13 @@ describe("weekly posts", () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     const first = sessions.find((s) => s.rinkId === "kraken") as Session;
-    const count = (list: Call[]) => open(list.at(-1));
-    const before = count(
-      sent("POST")
-        .filter((c) => named(c) === "kraken")
-        .slice(-1),
-    );
+    const before = open(card(sent("POST").at(-1)));
     expect(before).toBeGreaterThan(0);
     calls.length = 0;
     vi.setSystemTime(first.startsAt * 1000 + MINUTE_MS);
     await pass();
-    // Each arena whose time started is edited once.
-    const all = sent("PATCH").map(named);
-    expect(new Set(all).size).toBe(all.length);
-    const edits = sent("PATCH").filter((c) => named(c) === "kraken");
-    expect(edits).toHaveLength(1);
-    expect(count(edits)).toBe(before - 1);
+    expect(sent("PATCH")).toHaveLength(1);
+    expect(open(card(sent("PATCH")[0]))).toBe(before - 1);
     calls.length = 0;
     await pass();
     expect(calls).toHaveLength(0);
@@ -551,14 +545,12 @@ describe("weekly posts", () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     const first = sessions.find((s) => s.rinkId === "kraken") as Session;
-    const before = sent("POST")
-      .filter((c) => named(c) === "kraken")
-      .at(-1);
+    const before = open(card(sent("POST").at(-1)));
     calls.length = 0;
     vi.setSystemTime(first.startsAt * 1000 + MINUTE_MS);
     await pass();
-    const edit = sent("PATCH").find((c) => named(c) === "kraken");
-    expect(open(edit)).toBe(open(before) - 1);
+    expect(sent("PATCH")).toHaveLength(1);
+    expect(open(card(sent("PATCH")[0]))).toBe(before - 1);
     calls.length = 0;
     await pass();
     expect(calls).toHaveLength(0);
@@ -579,33 +571,28 @@ describe("weekly posts", () => {
     expect(standing.every((p) => p.message_id && p.active)).toBe(true);
   });
 
-  it("drops past days at local midnight and retires the posts at the week's end", async () => {
+  it("drops past days at local midnight and gives way to the next week, one without times too", async () => {
     now("2026-12-14T02:00:00Z");
     await pass();
-    const first = sent("POST")
-      .filter((c) => named(c) === "kraken")
-      .at(-1);
-    expect(text(first)).toContain("Stick and Puck tomorrow at 5:00 AM");
+    const old = await messagesOf(WEEK);
+    const first = card(sent("POST").at(-1));
+    expect(first).toContain("Tomorrow 5:00 AM");
     calls.length = 0;
     now("2026-12-16T08:00:01Z");
     await pass();
-    const edited = sent("PATCH").find((c) => named(c) === "kraken");
+    const edited = card(sent("PATCH")[0]);
     expect(open(edited)).toBeLessThan(open(first));
-    expect(text(edited)).toContain("Stick and Puck today at 5:00 AM");
-    // With no next week listed, the post says so for a week, then goes.
+    expect(edited).toContain("Today 5:00 AM");
     calls.length = 0;
-    now("2026-12-21T08:00:01Z");
+    now("2026-12-21T02:00:00Z");
     await pass();
-    expect(text(sent("PATCH").find((c) => named(c) === "kraken"))).toContain(
-      "is over for this week",
-    );
-    now("2026-12-28T08:00:01Z");
-    await pass();
-    expect(
-      (await spPosts())
-        .filter((p) => p.id.startsWith(`sp:${WEEK}:`))
-        .every((p) => !p.active),
-    ).toBe(true);
+    expect(deletedIds()).toEqual(old);
+    expect(sent("POST").map(text)).toEqual([
+      expect.stringContaining("No Stick and Puck for Dec 21 to 27"),
+    ]);
+    expect((await spPosts()).filter((p) => p.active).map((p) => p.id)).toEqual([
+      weekPostId("stick-puck", "2026-12-21"),
+    ]);
   });
 
   it.each(["the channel changes", "its message is deleted"])(
@@ -630,10 +617,9 @@ describe("weekly posts", () => {
       // Thursday 6:00 PM: next week's post goes out.
       now("2026-12-18T02:00:00Z");
       await pass();
-      const waiting = RINKS.filter((id) =>
-        arenaWeek(id, 0).sessions.some((s) => s.startsAt * 1000 > Date.now()),
-      );
-      expect(waiting.length).toBeGreaterThan(0);
+      expect(
+        fixtureSessions().some((s) => s.startsAt * 1000 > Date.now()),
+      ).toBe(true);
       calls.length = 0;
       if (why === "the channel changes") {
         await configure({ channelId: OTHER_CHANNEL });
@@ -653,10 +639,9 @@ describe("weekly posts", () => {
       const standing = (await spPosts())
         .filter((p) => p.active && p.message_id)
         .filter((p) => p.id.startsWith(`sp:${WEEK}:`));
-      expect(standing.map((p) => p.id).sort()).toEqual(
-        waiting.map((id) => `sp:${WEEK}:${id}`).sort(),
-      );
-      expect(sent("POST").length).toBeGreaterThanOrEqual(waiting.length);
+      expect(standing.map((p) => p.id)).toEqual([THE_POST]);
+      // With the channel, the next week's post moves too.
+      expect(sent("POST")).toHaveLength(why === "the channel changes" ? 2 : 1);
     },
   );
   it("posts the current week in the new channel at once when the channel changes", async () => {
@@ -669,16 +654,14 @@ describe("weekly posts", () => {
     const standing = (await spPosts()).filter(
       (p) => p.active && p.message_id && p.channel_id === OTHER_CHANNEL,
     );
-    expect(standing.map((p) => p.id).sort()).toEqual(
-      RINKS.map((id) => `sp:${WEEK}:${id}`).sort(),
-    );
-    expect(new Set(fresh.map(named))).toEqual(new Set(RINKS));
-    // The old channel's messages go.
+    expect(standing.map((p) => p.id)).toEqual([THE_POST]);
+    expect(fresh.map(named)).toEqual([RINKS]);
+    // The old channel's message goes.
     expect(
       sent("DELETE").filter((c) =>
         c.url.includes(`/channels/${CHANNEL}/messages/`),
       ),
-    ).toHaveLength(RINKS.length);
+    ).toHaveLength(1);
     expect(await cleanupRows()).toEqual([]);
   });
 
@@ -696,7 +679,7 @@ describe("weekly posts", () => {
     expect(await cleanupRows()).toEqual([]);
     await turnModule(true);
     await pass();
-    expect(sent("PATCH").map(named)).toEqual(["kraken"]);
+    expect(sent("PATCH")).toHaveLength(1);
     expect(sent("DELETE")).toHaveLength(0);
   });
 
@@ -715,15 +698,15 @@ describe("weekly posts", () => {
           )
           .toArray(),
       );
-    expect(await unposted()).toHaveLength(RINKS.length);
+    expect(await unposted()).toHaveLength(1);
     await turnModule(false);
     calls.length = 0;
     await pass();
     expect(sent("POST")).toHaveLength(0);
-    expect(await unposted()).toHaveLength(RINKS.length);
+    expect(await unposted()).toHaveLength(1);
     await turnModule(true);
     await pass();
-    expect(sent("POST")).toHaveLength(RINKS.length);
+    expect(sent("POST")).toHaveLength(1);
     expect(await unposted()).toEqual([]);
   });
 
@@ -741,9 +724,9 @@ describe("weekly posts", () => {
     );
     now("2026-12-14T02:00:00Z");
     await pass();
-    const ids = (await spPosts()).map((p) => p.id);
-    expect(ids.filter((id) => id.endsWith(":2"))).toEqual([]);
-    const post = sent("POST").find((c) => named(c) === "snoking-renton");
+    expect((await spPosts()).map((p) => p.id)).toEqual([THE_POST]);
+    const [post] = sent("POST");
+    expect(named(post)).toEqual(RINKS);
     expect(messageViolations(post?.body as never)).toEqual([]);
   });
 });
@@ -783,13 +766,12 @@ describe("retired posts", () => {
     now("2026-12-14T02:00:00Z");
     await configure();
     await pass();
-    // Last week's messages went as these were posted.
     calls.length = 0;
   });
 
   it("deletes an expired week once under duplicate ticks", async () => {
     const week = await messagesOf(WEEK);
-    expect(week).toHaveLength(RINKS.length);
+    expect(week).toHaveLength(1);
     now("2026-12-28T08:00:01Z");
     await pass();
     expect(deletedIds()).toEqual(week);
@@ -799,7 +781,7 @@ describe("retired posts", () => {
       runDurableObjectAlarm(workshop()),
     ]);
     await pass(2);
-    expect(sent("DELETE")).toHaveLength(RINKS.length);
+    expect(sent("DELETE")).toHaveLength(1);
     expect(await cleanupRows()).toEqual([]);
   });
 
@@ -817,7 +799,7 @@ describe("retired posts", () => {
     now("2026-12-28T08:00:01Z");
     await pass();
     const first = sent("DELETE").length;
-    expect(first).toBeGreaterThanOrEqual(RINKS.length);
+    expect(first).toBeGreaterThanOrEqual(1);
     expect(await cleanupRows()).toEqual([]);
     now("2026-12-28T12:00:00Z");
     await pass();
@@ -841,17 +823,17 @@ describe("retired posts", () => {
     await pass(2);
     const tries = () =>
       sent("DELETE").filter((c) => week.some((id) => c.url.endsWith(id)));
-    expect(tries()).toHaveLength(RINKS.length);
+    expect(tries()).toHaveLength(1);
     // Not again before the backoff.
     await pass();
-    expect(tries()).toHaveLength(RINKS.length);
+    expect(tries()).toHaveLength(1);
     for (let day = 1; day < 7; day++) {
       vi.setSystemTime(
         Date.parse("2026-12-28T08:00:00Z") + day * 24 * 3_600_000,
       );
       await pass(1);
     }
-    expect(tries()).toHaveLength(RINKS.length * CLEANUP_TRIES);
+    expect(tries()).toHaveLength(CLEANUP_TRIES);
     expect(await cleanupRows()).toEqual([]);
   });
 
@@ -863,7 +845,7 @@ describe("retired posts", () => {
          SELECT ?, kind, channel_id, '100000000000000999', expires_at, publish_at, 0, module, subject
          FROM posts WHERE id = ?`,
         part2,
-        `sp:${WEEK}:snoking-renton`,
+        THE_POST,
       ),
     );
     now("2026-12-14T02:05:00Z");
@@ -875,34 +857,42 @@ describe("retired posts", () => {
     });
   });
 
-  it("deletes the message of a post retired on purpose even when its last edit had failed, and keeps one that gave up", async () => {
-    const renton = `sp:${WEEK}:snoking-renton`;
-    const kraken = `sp:${WEEK}:kraken`;
-    const rowOf = async (id: string) =>
-      (await spPosts()).find((p) => p.id === id);
-    const kept = (await rowOf(kraken))?.message_id;
-    const gone = (await rowOf(renton))?.message_id as string;
-    // One post's last edit failed in passing; the other gave up (the channel refused it).
-    await runInDurableObject(workshop(), (_instance, state) => {
+  it("deletes the message of a post retired on purpose even when its last edit had failed", async () => {
+    const week = await messagesOf(WEEK);
+    await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql.exec(
         "UPDATE posts SET last_error = 'Discord kept failing. Repost to try again.' WHERE id = ?",
-        renton,
-      );
+        THE_POST,
+      ),
+    );
+    now("2026-12-21T02:00:00Z");
+    await pass();
+    expect((await spPosts()).find((p) => p.id === THE_POST)).toMatchObject({
+      active: 0,
+      message_id: null,
+    });
+    expect(deletedIds()).toEqual(week);
+  });
+
+  it("keeps the message of a post that gave up while its week lasts", async () => {
+    const [kept] = await messagesOf(WEEK);
+    await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql.exec(
         "UPDATE posts SET active = 0, last_error = ? WHERE id = ?",
         POST_DENIED,
-        kraken,
-      );
-    });
-    calls.length = 0;
+        THE_POST,
+      ),
+    );
     await pass();
-    expect(await rowOf(kraken)).toMatchObject({ active: 0, message_id: kept });
+    expect((await spPosts()).find((p) => p.id === THE_POST)).toMatchObject({
+      active: 0,
+      message_id: kept,
+    });
     expect(deletedIds()).toEqual([]);
-    // The next week's posts stand: this week's go.
+    // The next week still comes, once.
     now("2026-12-21T02:00:00Z");
     await pass();
-    expect(await rowOf(renton)).toMatchObject({ active: 0, message_id: null });
-    expect(deletedIds()).toContain(gone);
+    expect(sent("POST")).toHaveLength(1);
   });
 
   it("deletes the messages when the area is cleared", async () => {
@@ -935,10 +925,10 @@ describe("a week the feed cannot give", () => {
       );
     });
     await pass();
-    expect(sent("POST").map(named).sort()).toEqual([...RINKS].sort());
+    expect(sent("POST").map(named)).toEqual([RINKS]);
   });
 
-  it("ends a tick that died between the feed and the write with one row per arena and the newer snapshot", async () => {
+  it("ends a tick that died between the feed and the write with one row and the newer snapshot", async () => {
     expectLogs("module_tick_failed");
     // The second week's answer never comes: the tick dies before anything is written.
     feed.weeks.set(WEEK, snapshotOf(WEEK, fixtureSessions(), "old"));
@@ -959,9 +949,7 @@ describe("a week the feed cannot give", () => {
     const rows = (await spPosts()).filter((p) =>
       p.id.startsWith(`sp:${WEEK}:`),
     );
-    expect(rows.map((r) => r.id).sort()).toEqual(
-      RINKS.map((id) => `sp:${WEEK}:${id}`).sort(),
-    );
+    expect(rows.map((r) => r.id)).toEqual([THE_POST]);
     const version = await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql
         .exec<{ version: string }>(
@@ -992,15 +980,15 @@ describe("an arena that cannot be read", () => {
     );
   };
 
-  it("is logged with its rink and leaves the other arenas posted", async () => {
-    expectLogs("post_render_failed");
+  it("is logged with its rink and leaves the other arenas in the post", async () => {
+    expectLogs("sp_arena_sync_failed");
     // No date can be made of this start.
     await rentonAs((base) => [{ ...base, ref: "broken", startsAt: 1e20 }]);
     const logged = vi.spyOn(console, "error");
     await pass();
-    expect(new Set(sent("POST").map(named))).toEqual(
-      new Set(RINKS.filter((id) => id !== "snoking-renton")),
-    );
+    expect(sent("POST").map(named)).toEqual([
+      RINKS.filter((id) => id !== "snoking-renton"),
+    ]);
     expect(
       logged.mock.calls.some(([line]) =>
         String(line).includes("snoking-renton"),
@@ -1014,7 +1002,8 @@ describe("an arena that cannot be read", () => {
       { ...base, ref: "long", surface: "x".repeat(4100) },
     ]);
     await pass();
-    const post = sent("POST").find((c) => named(c) === "snoking-renton");
+    const [post] = sent("POST");
+    expect(card(post, "snoking-renton")).not.toBe("");
     expect(messageViolations(post?.body as never)).toEqual([]);
   });
 });
@@ -1038,7 +1027,11 @@ describe("the parsed snapshot", () => {
       );
       recordVerified(state.storage, [CHANNEL]);
       const parse = vi.spyOn(JSON, "parse");
-      const post = { id: `sp:${WEEK}:kraken`, channel_id: CHANNEL } as Post;
+      const post = {
+        id: THE_POST,
+        subject: WEEK,
+        channel_id: CHANNEL,
+      } as Post;
       const core = { storage: state.storage };
       for (let i = 0; i < 6; i++) spWeek.phase(core, post);
       const parsedSnapshots = parse.mock.calls.filter(([text]) =>
@@ -1111,169 +1104,83 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     await configure({ dropInChannelId: OTHER_CHANNEL });
   });
 
-  // The phases the code before drop-ins stored for these posts, computed by that code at commit f83aa0d~1 for these fixtures at this time (kraken has one pick).
-  const LEGACY_PHASES: Record<string, string> = {
-    "sp:2026-12-14:everett": "a4c4d9b4:0:1:2026-12-14:0",
-    "sp:2026-12-14:kent-valley": "a4c4d9b4:0:1:2026-12-14:0",
-    "sp:2026-12-14:kraken": "fba608b1:1:1:2026-12-14:0",
-    "sp:2026-12-14:lynnwood": "f2348bc6:0:1:2026-12-14:0",
-    "sp:2026-12-14:olympicview": "e1136854:0:1:2026-12-14:0",
-    "sp:2026-12-14:snoking-kirkland": "721104d7:0:1:2026-12-14:0",
-    "sp:2026-12-14:snoking-renton": "bb26436f:0:1:2026-12-14:0",
-    "sp:2026-12-14:snoking-snoqualmie": "bbe620de:0:1:2026-12-14:0",
-  };
-
-  it("an upgraded server keeps and restyles its messages when the feed already holds new-format weeks and serves a new version", async () => {
+  it("an upgraded server gets one post for the posts of its rinks, and keeps its picks", async () => {
     await configure({ dropInChannelId: null });
     now("2026-12-14T02:00:00Z");
-    await pass();
     const kraken = fixtureSessions().find(
       (s) => s.rinkId === "kraken",
     ) as Session;
+    const key = sessionKey(kraken);
+    const skater = "900000000000000001";
+    // As the code before drop-ins left it: no kind in the stored week, a post for each rink, a pick.
+    const stored = snapshotOf(WEEK, fixtureSessions(), "old");
+    stored.sessions = stored.sessions.map(
+      ({ kind: _kind, ...rest }) => rest as Session,
+    );
+    const old = RINKS.map((id) => ({ id: `sp:${WEEK}:${id}`, said: nextId() }));
+    await sql((db) => {
+      db.exec(
+        "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, 'old', 0)",
+        WEEK,
+        JSON.stringify(stored),
+      );
+      for (const { id, said } of old)
+        db.exec(
+          `INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt, module, subject, published_phase, revision, published_revision)
+           VALUES (?, 'sp-week', ?, ?, ?, 0, 0, 'stick-puck', ?, 'fba608b1:1:1:2026-12-14:0', 1, 1)`,
+          id,
+          CHANNEL,
+          said,
+          Date.parse("2026-12-21T08:00:00Z"),
+          WEEK,
+        );
+    });
     await runInDurableObject(workshop(), (_instance, state) =>
       setPicks(
         { storage: state.storage },
         WEEK,
         "kraken",
-        "900000000000000001",
-        [sessionKey(kraken)],
-        [sessionKey(kraken)],
+        skater,
+        [key],
+        [key],
         Date.now(),
       ),
     );
-    await pass();
-    // Published by the code before drop-ins: its phases, the new-format week stored beside them.
-    await sql((db) => {
-      for (const [id, phase] of Object.entries(LEGACY_PHASES))
-        db.exec(
-          "UPDATE posts SET published_phase = ?, sent_hash = NULL WHERE id = ?",
-          phase,
-          id,
-        );
-    });
-    const before = (await spPosts()).map((p) => [p.id, p.message_id]);
-    const grouped: Session = {
-      ...kraken,
-      ref: "g-new",
-      startsAt: kraken.startsAt + 60,
-      endsAt: kraken.endsAt + 60,
-      group: "female",
-    };
-    // A new feed version: drop-in sessions and rinks, a grouped session, the same plain Stick and Puck sessions.
-    serve("new", [grouped]);
-    await evictDurableObject(workshop());
-    calls.length = 0;
-    now("2026-12-14T02:05:00Z");
-    await pass();
-    await pass();
-    expect(
-      await sql((db) =>
-        db
-          .exec<{ version: string }>(
-            "SELECT version FROM sp_weeks WHERE week_start = ?",
-            WEEK,
-          )
-          .one(),
-      ),
-    ).toEqual({ version: `new-${WEEK}` });
-    // Each message takes the new look once; nothing is posted or deleted.
-    expect([sent("POST").length, sent("DELETE").length]).toEqual([0, 0]);
-    expect(sent("PATCH").map(named)).toEqual(RINKS);
-    calls.length = 0;
-    await pass();
-    expect(calls).toHaveLength(0);
-    expect((await spPosts()).map((p) => [p.id, p.message_id])).toEqual(before);
-    expect(
-      await sql((db) => db.exec("SELECT user_id FROM sp_going").toArray()),
-    ).toEqual([{ user_id: "900000000000000001" }]);
-  });
-
-  it("an upgraded server keeps and restyles its Stick and Puck messages and picks", async () => {
-    await configure({ dropInChannelId: null });
-    now("2026-12-14T02:00:00Z");
-    await pass();
-    const kraken = fixtureSessions().find(
-      (s) => s.rinkId === "kraken",
-    ) as Session;
-    await runInDurableObject(workshop(), (_instance, state) =>
-      setPicks(
-        { storage: state.storage },
-        WEEK,
-        "kraken",
-        "900000000000000001",
-        [sessionKey(kraken)],
-        [sessionKey(kraken)],
-        Date.now(),
-      ),
-    );
-    await pass();
-    // The stored week as it was before drop-ins: no drop-in session, no drop-in-only rink, no kind anywhere.
-    await sql((db) => {
-      for (const week of [PAST, WEEK]) {
-        const row = db
-          .exec<{ snapshot: string }>(
-            "SELECT snapshot FROM sp_weeks WHERE week_start = ?",
-            week,
-          )
-          .one();
-        const old = JSON.parse(row.snapshot) as WeekSnapshot;
-        old.sessions = old.sessions
-          .filter((s) => (s.kind ?? "stick-puck") === "stick-puck" && !s.group)
-          .map(({ kind: _kind, ...rest }) => rest as Session);
-        old.rinks = old.rinks
-          .filter((r) => (r.kind ?? "stick-puck") === "stick-puck")
-          .map(({ kind: _kind, ...rest }) => rest);
-        db.exec(
-          "UPDATE sp_weeks SET snapshot = ? WHERE week_start = ?",
-          JSON.stringify(old),
-          week,
-        );
-      }
-      for (const [id, phase] of Object.entries(LEGACY_PHASES))
-        db.exec(
-          "UPDATE posts SET published_phase = ?, sent_hash = NULL WHERE id = ?",
-          phase,
-          id,
-        );
-    });
-    await evictDurableObject(workshop());
-    const before = (await spPosts()).map((p) => [p.id, p.message_id]);
-    calls.length = 0;
-    now("2026-12-14T02:05:00Z");
-    await pass();
-    await pass();
-    // Each message takes the new look once; nothing is posted or deleted.
-    expect([sent("POST").length, sent("DELETE").length]).toEqual([0, 0]);
-    expect(sent("PATCH").map(named)).toEqual(RINKS);
-    calls.length = 0;
-    await pass();
-    expect(calls).toHaveLength(0);
-    expect((await spPosts()).map((p) => [p.id, p.message_id])).toEqual(before);
-    expect((await spPosts()).map((p) => p.id)).toContain(`sp:${WEEK}:kraken`);
-    expect(
-      await sql((db) => db.exec("SELECT user_id FROM sp_going").toArray()),
-    ).toEqual([{ user_id: "900000000000000001" }]);
-    const rendered = await runInDurableObject(
-      workshop(),
-      (_instance, state) => {
-        const post = state.storage.sql
-          .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${WEEK}:kraken`)
-          .one();
-        return JSON.stringify(spWeek.render({ storage: state.storage }, post));
+    // The feed serves a new version, with a grouped session beside the same plain ones.
+    serve("new", [
+      {
+        ...kraken,
+        ref: "g-new",
+        startsAt: kraken.startsAt + 60,
+        endsAt: kraken.endsAt + 60,
+        group: "female",
       },
-    );
-    expect(rendered).toContain("<@900000000000000001>");
+    ]);
+    await pass(6);
+    expect(sent("POST").map(named)).toEqual([RINKS]);
+    expect(text(sent("POST")[0])).toContain(`<@${skater}>`);
+    expect(deletedIds()).toEqual(old.map(({ said }) => said).sort());
+    expect(sent("PATCH")).toHaveLength(0);
+    expect(calls[0]?.method).toBe("POST");
+    calls.length = 0;
+    await evictDurableObject(workshop());
+    fakeDrawing();
+    await pass();
+    expect(calls).toHaveLength(0);
+    expect(
+      await sql((db) => db.exec("SELECT user_id FROM sp_going").toArray()),
+    ).toEqual([{ user_id: skater }]);
   });
 
   it("redraws each standing post in place, once, when the picture is new", async () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     const before = (await spPosts()).map((p) => [p.id, p.message_id]);
-    expect(before.length).toBeGreaterThan(RINKS.length);
-    // As the version with the large picture left them.
+    expect(before).toHaveLength(2);
+    // As a version with another picture left them.
     await sql((db) =>
       db.exec(
-        "UPDATE posts SET published_phase = replace(published_phase, 'small:', 'strip:'), sent_hash = 'large'",
+        "UPDATE posts SET published_phase = 'strip:', sent_hash = 'large'",
       ),
     );
     calls.length = 0;
@@ -1281,41 +1188,25 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     await pass();
     await pass();
     expect([sent("POST").length, sent("DELETE").length]).toEqual([0, 0]);
-    expect(sent("PATCH").map(named).toSorted()).toEqual(
-      [...RINKS, ...DROP_RINKS].toSorted(),
-    );
+    expect(sent("PATCH").map(named)).toEqual([RINKS, DROP_RINKS]);
     expect((await spPosts()).map((p) => [p.id, p.message_id])).toEqual(before);
   });
 
   it("each kind goes to its own channel", async () => {
     now("2026-12-10T20:00:00Z");
     await pass();
-    expect(sent("POST")).toHaveLength(RINKS.length + DROP_RINKS.length);
-    const kinds = sent("POST").map((c) =>
-      c.url.includes(OTHER_CHANNEL) ? "drop-in" : "stick-puck",
-    );
-    expect(kinds).toEqual([
-      ...RINKS.map(() => "stick-puck"),
-      ...DROP_RINKS.map(() => "drop-in"),
+    expect(sent("POST").map((c) => c.url.split("/").at(-2))).toEqual([
+      CHANNEL,
+      OTHER_CHANNEL,
     ]);
-    expect(sent("POST").slice(0, RINKS.length).map(named)).toEqual(RINKS);
-    expect(sent("POST").slice(RINKS.length).map(named)).toEqual(DROP_RINKS);
-    expect(
-      sent("POST")
-        .slice(0, RINKS.length)
-        .every((c) => c.url.includes(CHANNEL)),
-    ).toBe(true);
-    const ids = (await spPosts()).map((p) => p.id);
-    expect(ids.filter((id) => id.startsWith("di:"))).toEqual(
-      DROP_RINKS.map((id) => `di:${PAST}:${id}`),
-    );
-    expect(ids.filter((id) => id.startsWith("sp:"))).toEqual(
-      RINKS.map((id) => `sp:${PAST}:${id}`),
-    );
+    expect((await spPosts()).map((p) => p.id)).toEqual([
+      weekPostId("stick-puck", PAST),
+      weekPostId("drop-in", PAST),
+    ]);
   });
 
-  it("creates each Drop-in post once under duplicate ticks and after a restart mid-tick", async () => {
-    // Two arenas are enough to tell a post made once from one made twice.
+  it("creates the Drop-in post once under duplicate ticks and after a restart mid-tick", async () => {
+    // Two arenas are enough, and take less time to draw.
     const served = ["kraken", "everett"];
     serve(
       "once",
@@ -1333,10 +1224,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
       runDurableObjectAlarm(workshop()),
     ]);
     const created = (await idsOf(`di:${WEEK}:`)).map((p) => p.id);
-    expect(new Set(created).size).toBe(created.length);
-    expect(created).toEqual(
-      expect.arrayContaining(served.map((id) => `di:${WEEK}:${id}`)),
-    );
+    expect(created).toEqual([DROP_IN_POST]);
     expect(sent("POST")).toHaveLength((await spPosts()).length);
     calls.length = 0;
     await sql((db) => db.exec("DELETE FROM sp_arenas WHERE kind = 'drop-in'"));
@@ -1349,22 +1237,17 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     );
   });
 
-  // A split message puts these two weeks over the 30-send limit. Finish the
-  // initial delivery before checking that a later edit never posts anew.
-  const publishBothWeeks = async () => {
+  const publishBothKinds = async () => {
     await pass();
-    if ((await spPosts()).some((row) => row.active && !row.message_id))
-      await runDurableObjectAlarm(workshop());
-    const rows = (await spPosts()).filter((row) => row.active);
-    expect(rows.every((row) => row.message_id)).toBe(true);
-    expect(sent("POST")).toHaveLength((await spPosts()).length);
+    expect(sent("POST")).toHaveLength(2);
+    expect((await spPosts()).every((row) => row.message_id)).toBe(true);
   };
 
   it("a drop-in change edits only that message", async () => {
     now("2026-12-14T02:00:00Z");
-    await publishBothWeeks();
+    await publishBothKinds();
     calls.length = 0;
-    const target = await urlOf(`di:${WEEK}:kraken`);
+    const target = await urlOf(DROP_IN_POST);
     const changed = dropIns().map((d) =>
       d.rinkId === "kraken" && d.spots
         ? {
@@ -1387,9 +1270,9 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
 
   it("a drop-in pick edits only the drop-in message", async () => {
     now("2026-12-14T02:00:00Z");
-    await publishBothWeeks();
+    await publishBothKinds();
     calls.length = 0;
-    const target = await urlOf(`di:${WEEK}:kraken`);
+    const target = await urlOf(DROP_IN_POST);
     const session = dropIns().find((d) => d.rinkId === "kraken") as Session;
     const reply = (await workshop().handle(
       interaction({
@@ -1412,8 +1295,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
-    // A week of many times names who goes to the time most go to.
-    expect(text(sent("PATCH")[0])).toContain("### Skater skates tomorrow at");
+    expect(card(sent("PATCH")[0])).toContain("Going: Skater");
     expect(sent("POST")).toHaveLength(0);
   });
 
@@ -1455,7 +1337,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     listed(1);
     now("2026-12-14T02:00:00Z");
     await pass();
-    const target = await urlOf(`di:${WEEK}:kraken`);
+    const target = await urlOf(DROP_IN_POST);
     calls.length = 0;
     // The arena sells the place: Sharpen notes who means to go, and turns neither away.
     const answers = await Promise.all([
@@ -1469,7 +1351,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     expect(sent("POST")).toHaveLength(0);
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
-    expect(text(sent("PATCH")[0])).toMatch(/### \S+ and \S+ skate /);
+    expect(card(sent("PATCH")[0])).toMatch(/Going: \S+ and \S+/);
     listed(0);
     now("2026-12-14T03:00:00Z");
     await pass();
@@ -1481,7 +1363,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     now("2026-12-10T20:00:00Z");
     await pass();
     const dropInMessages = (await idsOf("di:")).map((p) => p.message_id).sort();
-    expect(dropInMessages).toHaveLength(DROP_RINKS.length);
+    expect(dropInMessages).toHaveLength(1);
     calls.length = 0;
     await configure({ dropInChannelId: null });
     await pass();
@@ -1595,11 +1477,9 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     await pass();
     const bodies = sent("POST").map(text);
     expect(bodies.filter((b) => /\*\*No Stick and Puck /.test(b))).toHaveLength(
-      RINKS.length,
+      1,
     );
-    expect(bodies.filter((b) => /\*\*No Drop-in /.test(b))).toHaveLength(
-      DROP_RINKS.length,
-    );
+    expect(bodies.filter((b) => /\*\*No Drop-in /.test(b))).toHaveLength(1);
     expect(sent("POST").every((c) => c.url.includes(CHANNEL))).toBe(true);
     const dropInMessages = (await idsOf("di:")).map((p) => p.message_id).sort();
     calls.length = 0;
@@ -1629,17 +1509,16 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     );
     now("2026-12-14T02:00:00Z");
     await pass();
-    const target = await urlOf(`sp:${WEEK}:kraken`);
-    const before = open(
-      sent("POST").findLast((c) => named(c) === "kraken" && open(c) > 0),
-    );
+    const target = await urlOf(THE_POST);
+    const before = open(card(sent("POST").at(-1)));
+    expect(before).toBeGreaterThan(0);
     calls.length = 0;
     await configure({ groups: ["stick-puck:female"] });
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
     // The added time is said; its audience stands in the picker.
-    expect(open(sent("PATCH")[0])).toBe(before + 1);
+    expect(open(card(sent("PATCH")[0]))).toBe(before + 1);
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
     await runInDurableObject(workshop(), (_instance, state) =>
@@ -1660,7 +1539,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     await configure({ groups: [] });
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
-    expect(open(sent("PATCH")[0])).toBe(before);
+    expect(open(card(sent("PATCH")[0]))).toBe(before);
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
     expect(
@@ -1691,12 +1570,10 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     };
     serve("n", [chill, skahl]);
     now("2026-12-14T02:00:00Z");
-    await publishBothWeeks();
-    const target = await urlOf(`di:${WEEK}:kraken`);
+    await publishBothKinds();
+    const target = await urlOf(DROP_IN_POST);
     const before = open(
-      sent("POST").findLast(
-        (c) => named(c) === "kraken" && text(c).includes("Drop-in at"),
-      ),
+      card(sent("POST").find((c) => c.url.includes(OTHER_CHANNEL))),
     );
     calls.length = 0;
     await configure({ groups: ["drop-in:named:mh's chill"] });
@@ -1704,7 +1581,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
     // Only the chosen name's time is added; the other one, at 7:15, is not.
-    expect(open(sent("PATCH")[0])).toBe(before + 1);
+    expect(open(card(sent("PATCH")[0]))).toBe(before + 1);
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
   });
@@ -1716,6 +1593,6 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     expect(calls).toHaveLength(0);
     await turnModule(true);
     await pass();
-    expect(sent("POST")).toHaveLength(RINKS.length + DROP_RINKS.length);
+    expect(sent("POST")).toHaveLength(2);
   });
 });

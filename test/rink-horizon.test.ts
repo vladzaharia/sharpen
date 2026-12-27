@@ -4,7 +4,7 @@ import { messageSize } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
 import { type ArenaWeek, horizonOf } from "../src/stick-puck/arena-week";
 import { arenaHash } from "../src/stick-puck/posts";
-import { arenaMessage } from "../src/stick-puck/render";
+import { iceMessage } from "../src/stick-puck/render";
 import { localDate } from "../src/stick-puck/time";
 import { timesOf } from "../src/stick-puck/times";
 import { messageViolations } from "./message-rules";
@@ -177,7 +177,7 @@ describe("the arena message of a listing horizon", () => {
   });
   /** A day before the week, so the week is one still to come. */
   const EARLY = "2026-12-10";
-  const whole = (week: ArenaWeek) => arenaMessage(week);
+  const whole = (week: ArenaWeek) => iceMessage([week]);
 
   it("derives the state from one function", () => {
     const status = (listedTo?: string) => ({ listedTo });
