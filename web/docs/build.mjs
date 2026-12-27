@@ -965,26 +965,24 @@ const beside = [
   { name: "bot", title: "Our web crawler" },
   { name: "emojis", title: "Emojis" },
 ];
-// The emojis that the head of their page shows.
-const GEAR = ["fire_ring", "hollow_1_2", "duty_beer", "jersey_dark"];
 const besideCss = readFileSync(join(DIR, "../beside.css"), "utf8");
 const besideScript = readFileSync(join(DIR, "../emojis.js"), "utf8");
 const besideHashes = {};
 for (const { name, title } of beside) {
   const file = join(DIR, "..", `${name}.html`);
   const page = { path: `/${name}`, title, group: "development", file };
-  const development = [
-    { title: "Guides", path: "/docs" },
-    { title: name === "emojis" ? "Discord messages" : "Development" },
-  ];
   let whole;
   if (name === "emojis")
-    whole = plain({
-      title,
-      crumb: development,
-      cap: 10,
-      after: `<div class="stamp38 stamp38--emos" aria-hidden="true">${GEAR.map((emoji) => `<img src="/emojis/files/${emoji}.png" width="128" height="128" alt="">`).join("")}</div>`,
-      body: gallery,
+    // The gallery is one of the pages about Discord messages.
+    whole = frame({
+      page: { ...page, group: "discord" },
+      groups: navigation,
+      names: GROUP_NAMES,
+      toc: [...gallery.matchAll(/<h2 id="([^"]+)"[^>]*><span>([^<]+)/g)].map(
+        ([, id, text]) => [id, text],
+      ),
+      prev: groups.find(({ key }) => key === "discord").pages.at(-1),
+      article: gallery,
     });
   else {
     const { html, toc } = blocks(page, readFileSync(file, "utf8"));
@@ -1019,7 +1017,7 @@ for (const { name, title } of beside) {
     .replace(
       "</head>",
       name === "emojis"
-        ? '<script type="module" src="/emojis.js"></script>\n</head>'
+        ? `<link rel="alternate" type="application/json" href="/emojis/guides.json">\n<script type="module" src="/emojis.js"></script>\n</head>`
         : "</head>",
     );
   oneBlockEach(file, html, fill, name === "emojis" ? 1 : 0);

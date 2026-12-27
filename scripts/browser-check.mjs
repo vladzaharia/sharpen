@@ -1477,14 +1477,16 @@ try {
       .getByRole("combobox", { name: "Group", exact: true })
       .selectOption("hollows");
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
+    await page.getByLabel("Find an emoji", { exact: true }).fill("1/2 hollow");
+    assert.equal(await page.locator("#emoji-grid li").count(), 2);
     await page.getByLabel("Find an emoji", { exact: true }).fill("hollow_1_2");
     assert.equal(await page.locator("#emoji-grid li").count(), 1);
     // A pointer over the emoji shows its buttons, and so does a tap.
-    await page.locator("#emoji-grid li code").click();
+    await page.locator("#emoji-grid li p").click();
     const downloadPromise = page.waitForEvent("download");
     await page
       .getByRole("link", {
-        name: "Download hollow_1_2 PNG",
+        name: "Download 1/2 hollow PNG",
         exact: true,
       })
       .click();

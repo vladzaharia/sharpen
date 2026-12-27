@@ -99,6 +99,20 @@ const fetchPage = async (path: string, base = origin) => {
 };
 
 describe("the guides under /docs", () => {
+  it("frames the emojis as a page about Discord messages, and searches from their host", async () => {
+    const { html } = await fetchPage("/emojis");
+    expect(html).toContain('data-paint="ice-owls-dark"');
+    expect(html).toMatch(/<a [^>]*aria-current="[^"]+"[^>]*>Guides<\/a>/);
+    expect(html).toContain('id="drawer"');
+    expect(html).toContain('href="/emojis/guides.json"');
+    const [own, guides] = await Promise.all(
+      ["/emojis/guides.json", "/docs/search.json"].map(async (path) =>
+        (await SELF.fetch(`${origin}${path}`)).json(),
+      ),
+    );
+    expect(own).toEqual(guides);
+  });
+
   it("keeps the drill library and team film out of public guides and search", () => {
     expect(paths).not.toContain("/docs/training");
     const privateText =

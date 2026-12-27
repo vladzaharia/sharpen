@@ -12,6 +12,15 @@ export function docsHashes(path: string): PageHashes | null {
   return Object.hasOwn(csp, path) ? (csp[path] ?? null) : null;
 }
 
+/** What the guides’ search reads beside the links of the page. */
+export const docsSearch = (origin: string) =>
+  Response.json(
+    docs.search.guides.map(({ path: page, ...guide }) => ({
+      href: publicUrl(page, origin),
+      ...guide,
+    })),
+  );
+
 /** Serve what the guides’ search reads, and their packaged resources, on their own host. */
 export async function docsResource(
   path: string,
@@ -47,13 +56,7 @@ export async function docsResource(
       },
     });
   }
-  if (path === docs.search.path)
-    return Response.json(
-      docs.search.guides.map(({ path: page, ...guide }) => ({
-        href: publicUrl(page, origin),
-        ...guide,
-      })),
-    );
+  if (path === docs.search.path) return docsSearch(origin);
   const files: Record<string, string> = docs.files;
   const file = Object.hasOwn(files, path) ? files[path] : undefined;
   if (file === undefined) return null;

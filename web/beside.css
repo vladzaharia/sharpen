@@ -1,6 +1,6 @@
 /* The pages beside the guides: terms, privacy, SharpenBot, emojis. Read after docs.css. */
 
-/* ---------- Head: the mark, or some of the emojis, stands where the title ends ---------- */
+/* ---------- Head: the mark stands where the title ends ---------- */
 .stamp38 {
   display: none;
 }
@@ -25,14 +25,6 @@
   .stamp38 .mark {
     width: auto;
     height: min(18cqi, 84%);
-  }
-  .stamp38 img {
-    width: 9cqi;
-    max-width: 128px;
-    height: auto;
-  }
-  .stamp38--emos {
-    padding-top: 28px;
   }
 }
 
@@ -74,6 +66,9 @@
   font-stretch: 66%;
   word-spacing: 0.05em;
 }
+.emos__head {
+  scroll-margin-top: 14px;
+}
 #emoji-grid {
   display: grid;
   gap: 40px;
@@ -98,9 +93,6 @@
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 16px 12px;
   margin-top: 14px;
-}
-.gallery .emos code {
-  font: 650 0.8125rem / 1.25 var(--body);
 }
 .emos li {
   position: relative;
@@ -163,7 +155,7 @@
     width: 44px;
     height: 44px;
   }
-  .gallery .emos code {
+  .gallery .emos p {
     font-size: 0.75rem;
   }
   .gallery .emos li > div {
