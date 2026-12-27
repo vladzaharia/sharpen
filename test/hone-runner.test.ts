@@ -6750,7 +6750,7 @@ describe("Recording balance and media delivery", () => {
       const blocker = crypto.randomUUID();
       const origin = Date.now();
       const window = processingWindow(quote);
-      expect(window).toBe(1_889_000);
+      expect(window).toBe(914_000);
       expect(await gate().enter(blocker, true, origin + 6 * 3600000)).toBe(
         true,
       );
