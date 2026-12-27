@@ -495,7 +495,16 @@ export async function platformRoute(
     const body = await jsonObject(request, 1024).catch(() => null);
     const word = STOP_WORDS.find((one) => one === body?.word);
     if (!word) return refused("Choose what it may read.");
-    await env.HONE_COORDINATOR.getByName("installation").setStopWord(word);
+    const machine = env.HONE_COORDINATOR.getByName("installation");
+    const from = (await machine.machine()).word;
+    if (from === word) return json({ saved: true });
+    // The audit row comes first: a change that cannot be recorded does not happen.
+    try {
+      await directory.platformFilmWork(session.id, { from, to: word });
+    } catch {
+      return accessUnavailable("session");
+    }
+    await machine.setStopWord(word);
     console.log(
       JSON.stringify({
         event: "platform_action",

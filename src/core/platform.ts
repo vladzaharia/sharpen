@@ -1,4 +1,5 @@
 import { InputError } from "../model";
+import type { StopWord } from "../team/coaching/places/report";
 import type { AppChange } from "./app-versions";
 import { MODULE_IDS } from "./module-registry";
 
@@ -297,6 +298,22 @@ export function recordOperatorAction(
   });
 }
 
+/** What an operator let the film machine read: from what, to what. */
+export type FilmWorkChange = { from: StopWord; to: StopWord };
+
+export const recordFilmWork = (
+  storage: DurableObjectStorage,
+  operatorId: string,
+  change: FilmWorkChange,
+  now: number,
+) =>
+  storage.sql.exec(
+    "INSERT INTO platform_audit (at, operator_id, action, guild_id, detail) VALUES (?, ?, 'film-work', '', ?)",
+    now,
+    operatorId,
+    JSON.stringify(change),
+  );
+
 /** An operator said that these servers are gone: one row for each. */
 export const recordGone = (
   storage: DurableObjectStorage,
@@ -497,6 +514,8 @@ export type PlatformAudit = {
   name: string | null;
   /** What changed, for a row about an app's versions; its server and account are null. */
   app?: AppChange;
+  /** What changed, for a row about the film machine; its server and account are null. */
+  film?: FilmWorkChange;
   /** The operator's name; added by the read, absent when it cannot be read. */
   operatorName?: string | null;
 };
@@ -522,9 +541,11 @@ export function auditRows(storage: DurableObjectStorage, limit = 200) {
       guild_id: string;
       name: string | null;
       app: string | null;
+      film: string | null;
     }>(
       `SELECT a.id, a.at, a.operator_id, a.action, a.guild_id, s.name,
-         CASE WHEN a.action IN ('app-minimum', 'app-newest') THEN a.detail END AS app
+         CASE WHEN a.action IN ('app-minimum', 'app-newest') THEN a.detail END AS app,
+         CASE WHEN a.action = 'film-work' THEN a.detail END AS film
        FROM platform_audit a LEFT JOIN platform_servers s ON s.guild_id = a.guild_id
        ORDER BY a.id DESC LIMIT ?`,
       limit,
@@ -533,6 +554,19 @@ export function auditRows(storage: DurableObjectStorage, limit = 200) {
     .map((row): PlatformAudit => {
       const account = ACCOUNT_ACTIONS.has(row.action);
       // Named fields only: no other row's detail is ever read.
+      if (row.film) {
+        const { from, to } = JSON.parse(row.film) as FilmWorkChange;
+        return {
+          id: row.id,
+          at: row.at,
+          operatorId: row.operator_id,
+          action: row.action,
+          guildId: null,
+          accountId: null,
+          name: null,
+          film: { from, to },
+        };
+      }
       if (row.app)
         return {
           id: row.id,

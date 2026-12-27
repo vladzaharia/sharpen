@@ -59,6 +59,23 @@ describe("the operator's film page", () => {
     expect((await coordinator().machine()).word).toBe("all");
   });
 
+  it("writes each change in the audit, once", async () => {
+    const session = await person(operator);
+    await write(session, "games");
+    await write(session, "games");
+    await write(session, "none");
+    const directory = (env as unknown as Env).WORKSHOPS.getByName(
+      "member-directory",
+    );
+    const rows = (await directory.platformAudit()).filter(
+      (row) => row.action === "film-work",
+    );
+    expect(rows.map((row) => [row.operatorId, row.film])).toEqual([
+      [operator, { from: "games", to: "none" }],
+      [operator, { from: "all", to: "games" }],
+    ]);
+  });
+
   it("keeps the word and gives it back", async () => {
     const session = await person(operator);
     // Never heard from: nothing to show.
