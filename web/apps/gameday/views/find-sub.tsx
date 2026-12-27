@@ -1,15 +1,17 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { findWho, NO_SUB_GAME, SOMEONE_ELSE } from "../../../../src/copy";
 import { subWindowOpen } from "../../../../src/core/sub-window";
+import { slotKind } from "../../../../src/team/lineup-slots";
 import { type ServerClock, serverNowMs } from "../../../session-clock";
 import { Task } from "../../../shell/side";
 import { useTourPlan } from "../../../tour/context";
 import { Empty, Failure, Pending } from "../../../ui";
 import { usePageChange } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
-import { readFailure, useGameRead } from "../data";
+import { gameKey, readFailure, useGameRead } from "../data";
 import { PutIn } from "../day/put-in";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure, ToHome } from "../home";
@@ -202,6 +204,12 @@ export function FindSubPanel({
       : { steps: [] },
   );
 
+  // Read by the page or by the action below; here it is only looked at.
+  const seen = useQuery<Game>({
+    queryKey: gameKey(guild, gameId),
+    enabled: false,
+  });
+
   const surface = (children: ReactNode) => (
     <Task
       title={findWho(kind, position)}
@@ -327,6 +335,17 @@ export function FindSubPanel({
         numeral={numeral}
         asking={asking ?? null}
         accepted={accepted}
+        placed={
+          lineupEnabled === false ||
+          seen.data?.lineupEnabled === false ||
+          Boolean(
+            seen.data?.roster?.published?.slots.some(
+              (one) =>
+                one.personId === accepted?.acceptedBy?.personId &&
+                !["unplaced", "scratch"].includes(slotKind(one.slot)),
+            ),
+          )
+        }
         ended={ended}
         starting={starting}
         stopping={stopping}

@@ -765,7 +765,7 @@ export async function run(h, size) {
       },
     ];
     await t.page.goto(find);
-    await t.page.getByText("Remy is in goal", { exact: true }).waitFor();
+    await t.page.getByText("Remy said yes", { exact: true }).waitFor();
     // Those who said no or were never asked are gone.
     assert.equal(await t.page.getByText("Not asked").count(), 0);
     assert.equal(await t.page.locator(".gd-ask .list-row").count(), 0);
@@ -844,7 +844,7 @@ export async function run(h, size) {
       .getByRole("listitem")
       .filter({ hasText: fake.who("w2").name });
     const headline = t.page.getByText(
-      `${fake.who("w2").name.split(" ")[0]} is in goal`,
+      `${fake.who("w2").name.split(" ")[0]} said yes`,
       { exact: true },
     );
     const told = async (next, seen) => {

@@ -33,6 +33,7 @@ import { withMarks } from "./board/stand";
 import { useLineup } from "./board/state";
 import { AlertRows, TroubleStrip, useTrouble } from "./board/trouble";
 import { useHold } from "./board/use-hold";
+import { useRest } from "./board/use-rest";
 import { useWide } from "./board/use-wide";
 import { WhyTag } from "./board/why";
 import styles from "./board.css?url";
@@ -63,6 +64,9 @@ export function Lineup(props: ScreenProps) {
   );
   const place = useGamePlace();
   const wide = useWide();
+  const below = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  useRest(below, bar, !wide);
   const search = useSearch({ strict: false });
   const update = usePageChange();
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -527,12 +531,13 @@ export function Lineup(props: ScreenProps) {
           </div>
         </Board>
         {!wide && (
-          <div className="rally-board__people">
+          <div className="rally-board__people" ref={below}>
             {game.people.length ? list : <Empty>Nobody</Empty>}
             <DetailsPlace />
           </div>
         )}
-        <div className="rally-board__bar">
+        <div className="rally-board__bar" ref={bar}>
+          <i className="rally-board__edge" aria-hidden />
           {(enabled || (beforeStart && !lineupOpen)) && (
             <p
               className="rally-board__posted"

@@ -1,3 +1,4 @@
+import { Clock3 } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -5,14 +6,14 @@ import {
   useRef,
 } from "react";
 import {
-  BoardSlot,
   Iced,
   type IcedPlace,
   LineChange,
   Plate,
+  Sweater,
 } from "../../../../packages/ui/src";
-import { useBoardSlot } from "../../../../packages/ui/src/board";
-import { ICE } from "../../../../packages/ui/src/ice";
+import { placeWords, useBoardSlot } from "../../../../packages/ui/src/board";
+import { ICE, type SweaterColors } from "../../../../packages/ui/src/ice";
 import { move } from "../../../../packages/ui/src/motion";
 import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { firstName, markLetter } from "../day/words";
@@ -20,7 +21,13 @@ import type { Game, Person } from "../ops";
 import { type Line, type Spot, spotName } from "./model";
 import { standOf } from "./stand";
 
-const INKS = { "--ice-line": ICE.blue } as CSSProperties;
+const INKS = {
+  "--ice-line": ICE.blue,
+  "--sheet": ICE.sheet,
+  "--boards": ICE.boards,
+  "--on-sheet": ICE.ink,
+  "--open": ICE.open,
+} as CSSProperties;
 
 type People = Map<string, Person>;
 const isMe = (game: Game, person?: Person) =>
@@ -87,7 +94,81 @@ export function Seat({
   );
 }
 
-/** The line that is up, in its sweaters on whole ice. A line without positions is five numbers. */
+/** One player of a line without positions: the sweater of the ice, in a row with the others. */
+function Row({
+  game,
+  spot,
+  person,
+  name,
+  colors,
+  onSelect,
+}: {
+  game: Game;
+  spot: Spot;
+  person: Person | undefined;
+  name: string | null;
+  colors?: SweaterColors;
+  onSelect?: (spot: Spot) => void;
+}) {
+  const { state, gone } = standOf(game, person?.id);
+  const letter = markLetter(person?.mark);
+  const me = isMe(game, person);
+  const place = spotName(spot);
+  const slot = useBoardSlot({
+    id: spot.slot,
+    name,
+    place,
+    blocked: undefined,
+    pressed: undefined,
+  });
+  const shown = gone || state === "excused" ? undefined : state;
+  const face = useRef<HTMLSpanElement>(null);
+  const was = useRef(spot.personId);
+  useLayoutEffect(() => {
+    if (spot.personId && spot.personId !== was.current && face.current)
+      move(face.current, {}, { from: { translate: "0 34px" }, spring: "hop" });
+    was.current = spot.personId;
+  }, [spot.personId]);
+  return (
+    <li>
+      <button
+        type="button"
+        {...slot}
+        onClick={onSelect && (() => onSelect(spot))}
+        className="ui-iced__spot"
+        data-state={person ? shown : "open"}
+        data-me={me || undefined}
+        aria-label={placeWords({
+          place,
+          name,
+          number: person?.number,
+          letter,
+          me,
+          state,
+        })}
+      >
+        <span className="ui-iced__face" data-face="" ref={face}>
+          {person ? (
+            <Sweater number={person.number} colors={colors} />
+          ) : (
+            <Plate state="open" position={spot.mark} />
+          )}
+        </span>
+        <span className="ui-iced__who" title={person?.name}>
+          {shown === "late" && <Clock3 aria-hidden />}
+          <span className="ui-iced__words">
+            {person ? (me ? "You" : name) : "Open"}
+            {shown === "out" ? " out" : ""}
+          </span>
+          {letter && <i>{letter}</i>}
+        </span>
+        {gone && <span className="ui-iced__note">{gone}</span>}
+      </button>
+    </li>
+  );
+}
+
+/** The line that is up, in its sweaters on whole ice. Without positions they stand in rows. */
 export function LineIce({
   game,
   people,
@@ -112,23 +193,25 @@ export function LineIce({
   const under = (name: string) => sweaterNameAmong(name, names);
   if (spots.some(({ at }) => !at))
     return (
-      <div className="rally-board__numbers">
-        {spots.map((spot) => {
-          const person = people.get(spot.personId ?? "");
-          return (
-            <BoardSlot
-              key={spot.slot}
-              id={spot.slot}
-              place={spotName(spot)}
-              position={spot.mark}
-              name={person ? under(person.name) : null}
-              number={person?.number}
-              letter={markLetter(person?.mark)}
-              me={isMe(game, person)}
-              state={standOf(game, person?.id).state}
-            />
-          );
-        })}
+      <div className="rally-board__ice" style={INKS}>
+        <LineChange id={String(line?.number ?? 0)} label={label}>
+          <ul className="ui-iced rally-board__rows" aria-label={label}>
+            {spots.map((spot) => {
+              const person = people.get(spot.personId ?? "");
+              return (
+                <Row
+                  key={spot.slot}
+                  game={game}
+                  spot={spot}
+                  person={person}
+                  name={person ? under(person.name) : null}
+                  colors={colors}
+                  onSelect={onSelect}
+                />
+              );
+            })}
+          </ul>
+        </LineChange>
       </div>
     );
   const iced = spots.flatMap((spot): IcedPlace[] => {
