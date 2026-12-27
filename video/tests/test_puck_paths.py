@@ -17,6 +17,7 @@ from processor.bodies import BodiesJob
 from processor.contract import JobError
 from processor.director import Observation
 from processor.puck_paths import PuckPath, puck_paths
+from processor.saving import SaveJob
 from processor.server import Handler, Server
 from reviewer import review
 from reviewer.contract import Record, settings
@@ -347,6 +348,7 @@ class Publication(unittest.TestCase):
             server.root = Path(directory)
             (server.root / "raw").mkdir()
             server.bodies = BodiesJob(server)
+            server.saving = SaveJob(server)
             self.assertEqual(server.start(job), 202)
             assert server.worker is not None
             server.worker.join()
