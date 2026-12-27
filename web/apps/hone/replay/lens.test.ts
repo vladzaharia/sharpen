@@ -315,3 +315,87 @@ describe("camera at a movie seam", () => {
     expect(replayTickAt([now], 0.19, { end: 0.18, tick: next })).toBe(now);
   });
 });
+
+describe.each([
+  [180, 45, 3840, 960],
+  [180, 72, 3840, 1536],
+])("a picture of %i by %i degrees", (wide, high) => {
+  const level: Lens = [0, 0, 0, wide, high];
+  const real: Lens = [-1.099375, 19.887729, 0.726473, wide, high];
+  const edges = [0, 1919.5, 3839].flatMap((x) =>
+    [0, 959.5, 1919].map((y): Point => [x, y]),
+  );
+
+  it("takes a canvas pixel to its ray and back, at corners and edges", () => {
+    const view = shot([0, 0, 60], level);
+    const a = Math.tan(Math.PI / 6),
+      b = a / (16 / 9);
+    for (const [x, y] of edges) {
+      const lon = (((x + 0.5) / 3840 - 0.5) * wide * Math.PI) / 180;
+      const lat = (((y + 0.5) / 1920 - 0.5) * high * Math.PI) / 180;
+      const [u, v] = view.project(x, y) ?? [Number.NaN, Number.NaN];
+      // The ray of a level view onto a flat screen, worked out on its own.
+      expect(u).toBeCloseTo(0.5 + Math.tan(lon) / (2 * a), 6);
+      expect(v).toBeCloseTo(0.5 + Math.tan(lat) / Math.cos(lon) / (2 * b), 6);
+      const [s, t] = view.uv(u, v);
+      expect(s).toBeCloseTo((x + 0.5) / 3840, 9);
+      expect(t).toBeCloseTo((y + 0.5) / 1920, 9);
+    }
+  });
+
+  it("never shows anything outside its film", () => {
+    const around = Array.from({ length: 41 }, (_, i) => i / 40).flatMap(
+      (t): Point[] => [
+        [t, 0],
+        [t, 1],
+        [0, t],
+        [1, t],
+      ],
+    );
+    for (const source of [level, real])
+      for (const yaw of [-90, -60, -20, 0, 35, 70, 90])
+        for (const pitch of [-10, 0, 20, 45, 75])
+          for (const fov of [23, 46, 70, 94]) {
+            const view = shot([yaw, pitch, fov], source);
+            expect(view.pose[2]).toBeLessThanOrEqual(fov);
+            for (const [u, v] of around)
+              for (const n of view.uv(u, v)) {
+                expect(n).toBeGreaterThan(0);
+                expect(n).toBeLessThan(1);
+              }
+          }
+  });
+
+  it("keeps the turn when only the tilt cannot be reached", () => {
+    const [yaw, pitch] = shot([50, 70, 30], real).pose;
+    expect(yaw).toBeCloseTo(50, 3);
+    expect(pitch).toBeLessThan(19.9 + high / 2);
+  });
+});
+
+it("narrows the zoom, not the turn, when zooming out on a 4:1 film", () => {
+  const film: Lens = [-1.099375, 19.887729, 0.726473, 180, 45];
+  const [yaw, , fov] = shot([40, 16, 94], film).pose;
+  expect(yaw).toBeCloseTo(40, 3);
+  expect(fov).toBeGreaterThan(30);
+  expect(fov).toBeLessThan(72);
+});
+
+it.each([
+  ["4:1", [-1.099375, 19.887729, 0.726473, 180, 45] satisfies Lens],
+  ["2:1", lens],
+])("turns to a side of a %s film and back at the same zoom", (_, film) => {
+  let pose: Pose = [30, 15, 46];
+  for (const step of [8, -8])
+    for (let i = 0; i < 10; i++) {
+      pose = shot([pose[0] + step, pose[1], pose[2]], film).pose;
+      expect(pose[2]).toBe(46);
+    }
+});
+
+it("narrows a view too wide for a low picture", () => {
+  const [, , fov] = shot([0, 0, 94], [0, 0, 0, 180, 45]).pose;
+  expect(fov).toBeGreaterThan(65);
+  expect(fov).toBeLessThan(75);
+  expect(shot([0, 0, 94], [0, 0, 0, 180, 72]).pose[2]).toBe(94);
+});

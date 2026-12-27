@@ -3,7 +3,9 @@ import {
   type ReplaySpan,
   type ReplaySpot,
   type ReplayTick,
+  type ReplayView,
   validReplayMap,
+  viewStretch,
 } from "./replay-format";
 import {
   printColor,
@@ -136,7 +138,7 @@ export function validSightings(
 
 type Contact = Extract<ReplaySpot, { length: 15 }>;
 
-function clear(spot: Contact, spots: ReplaySpot[]) {
+function clear(spot: Contact, spots: ReplaySpot[], stretch: number) {
   const [, x, y, w, h, rx, ry, quality] = spot;
   // Keep a 2% source inset and room beside the body for a close-up.
   // Leveling a downward-facing Pano cuts more from its upper corners.
@@ -146,7 +148,7 @@ function clear(spot: Contact, spots: ReplaySpot[]) {
   if (
     quality !== 2 ||
     spot[12] !== 1 ||
-    side < Math.max(3840 * 0.02, h / 4) ||
+    side < Math.max(3840 * 0.02, (h * stretch) / 4) ||
     Math.min(top, bottom) < 1920 * 0.02 ||
     side + top < 720 ||
     side + bottom < 240 ||
@@ -166,7 +168,8 @@ function clear(spot: Contact, spots: ReplaySpot[]) {
     if (
       samePrint(spot, other) ||
       (Math.abs(x - u) <= (w + ow) / 2 && y >= v - oh && v >= y - h) ||
-      Math.hypot(x - u, y - v) < Math.max(64, Math.max(h, oh) / 2)
+      Math.hypot(x - u, (y - v) * stretch) <
+        Math.max(64, (Math.max(h, oh) * stretch) / 2)
     )
       return false;
   }
@@ -179,13 +182,13 @@ type Run = {
   start: number;
 };
 
-function gentle(run: Run, spot: Contact) {
+function gentle(run: Run, spot: Contact, stretch: number) {
   const [id, x, y, w, h, rx, ry] = run.last;
   const [, u, v, ow, oh, px, py] = spot;
   return (
     id === spot[0] &&
     run.last[13] === 1 &&
-    Math.hypot(x - u, y - v) <= Math.min(h, oh) * 0.55 &&
+    Math.hypot(x - u, (y - v) * stretch) <= Math.min(h, oh) * stretch * 0.55 &&
     Math.max(h, oh) <= Math.min(h, oh) * 1.35 &&
     Math.max(w, ow) <= Math.min(w, ow) * 1.8 &&
     (rx === null || ry === null
@@ -198,6 +201,7 @@ export function findSightings(
   ticks: ReplayTick[],
   span: ReplaySpan,
   conflicts?: Set<number>,
+  view?: ReplayView,
 ): Sighting[] {
   if (
     span.plain ||
@@ -207,6 +211,7 @@ export function findSightings(
     !validReplayMap(ticks, span)
   )
     return [];
+  const stretch = viewStretch(view);
   let prior = new Map<number, Run>();
   const best = new Map<number, Run>();
   let previous = -1;
@@ -235,7 +240,11 @@ export function findSightings(
       }
     }
     for (const spot of spots) {
-      if (spot.length !== 15 || spot[14] === null || !clear(spot, spots))
+      if (
+        spot.length !== 15 ||
+        spot[14] === null ||
+        !clear(spot, spots, stretch)
+      )
         continue;
       // An unknown color conflicts with every color in the same picture,
       // but has its own history and cannot extend a known color's run.
@@ -244,7 +253,10 @@ export function findSightings(
       // Looks come 5 or 3.75 a second, give or take a picture. Never infer an
       // observation across a gap, a missed contact or a change of local track.
       const run: Run =
-        before && step >= 150_000 && step <= 300_000 && gentle(before, spot)
+        before &&
+        step >= 150_000 &&
+        step <= 300_000 &&
+        gentle(before, spot, stretch)
           ? { ...before, last: spot, count: before.count + 1 }
           : { last: spot, count: 1, start: us };
       current.set(key, run);

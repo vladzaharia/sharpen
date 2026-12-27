@@ -1,7 +1,4 @@
-import type {
-  ReplayLens,
-  ReplaySpot,
-} from "../../../../src/team/coaching/replay-format";
+import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
 import {
   printKey,
   validColor,
@@ -10,6 +7,7 @@ import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { SkatingRead } from "../../../../src/team/coaching/study-skating";
 import type { ReplayReturn } from "../data";
 import { jerseyTargets, maxObservationSeconds } from "./follow";
+import type { Lens } from "./picture";
 import type { Window } from "./timeline";
 
 export type OpeningPath = Pick<
@@ -58,7 +56,7 @@ export function reviewedRoute(
 // duplicate sweaters or substitute for a missing number or color.
 export function routeTarget(
   route: OpeningPath,
-  lens: ReplayLens,
+  lens: Lens,
   spots: ReplaySpot[],
   measured: number | undefined,
   seconds: number,
