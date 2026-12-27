@@ -26,8 +26,8 @@ import { ENDED } from "../../team/result-form";
 import {
   CALLED_OFF,
   crestOf,
-  opponentCrest,
   type OpenGame,
+  opponentCrest,
   opponentOf,
   scoreOf,
   started,

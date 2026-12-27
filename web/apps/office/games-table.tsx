@@ -16,11 +16,11 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { dayCellCss, TimeCell } from "./day-cell";
 import {
   crestOf,
-  opponentCrest,
   type GamesView,
   type ListedGame,
   type ListedTeam,
   marksOf,
+  opponentCrest,
   resultOf,
 } from "./games-list";
 import { lacksGoalie } from "./short";

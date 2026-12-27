@@ -630,8 +630,7 @@ export const CLEAR_RANK = "Clear rank";
 /** Players page: removing a league link and undoing a join are two different actions. */
 export const UNLINK_LEAGUE = "Unlink";
 export const UNDO_JOIN = "Undo join";
-export const undoJoinTitle = (account: string) =>
-  `Undo join with ${account}?`;
+export const undoJoinTitle = (account: string) => `Undo join with ${account}?`;
 export const undoJoinBody = (account: string) =>
   `${account} gets back their own answers and lineup spots.`;
 export const linkAccountTitle = (account: string, player: string) =>
