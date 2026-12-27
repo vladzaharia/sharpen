@@ -325,9 +325,7 @@ export function Calendar({
     !gone &&
     !visible.some(({ item }) => item.key === asked);
 
-  // The week stays only over something that passes under it.
-  const hasBoard =
-    view === "agenda" && !finds?.shut && !lost && shown.length > 0;
+  const hasBoard = view === "agenda" && !finds?.shut && !lost;
 
   return (
     <FindsIce value={!!finder?.can && ice.types.length > 0}>
@@ -336,7 +334,8 @@ export function Calendar({
           className="calendar-schedule"
           {...position}
           data-open={open ? "" : undefined}
-          data-board={hasBoard ? "" : undefined}
+          // The week stays only over something that passes under it.
+          data-board={hasBoard && shown.length > 0 ? "" : undefined}
           data-lost={lost ? "" : undefined}
         >
           <Styles href={styles} />

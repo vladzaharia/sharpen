@@ -55,11 +55,6 @@ export function useBoardFold(
         if (row && row.offsetHeight > innerHeight - topOf(page) - end())
           page.setAttribute("data-folded", "");
         page.style.setProperty("--board-end", `${end()}px`);
-        // The day that had the focus stands in the other form of the week now.
-        if (day && !held?.getClientRects().length)
-          [...top.querySelectorAll<HTMLElement>(`[data-day="${day}"]`)]
-            .find((other) => other.getClientRects().length)
-            ?.focus({ preventScroll: true });
         // The list brings the row into view by itself. Only a week that has
         // folded or unfolded since moves it from there, also when the row grew
         // after it opened: a second look while the rows still travel would read
@@ -69,6 +64,11 @@ export function useBoardFold(
         if (row && head && !anew && turned && !byHand)
           intoView(head, row, "instant");
       }
+      // The day that had the focus stands in the other form of the week now.
+      if (day && !held?.getClientRects().length)
+        [...top.querySelectorAll<HTMLElement>(`[data-day="${day}"]`)]
+          .find((other) => other.getClientRects().length)
+          ?.focus({ preventScroll: true });
       if (!move) return;
       const by = before - days.getBoundingClientRect().top;
       if (by && !prefersReducedMotion())
