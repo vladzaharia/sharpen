@@ -135,7 +135,7 @@ export async function run(h, size) {
       .getByRole("link", { name: /Kraken Community Iceplex/ })
       .waitFor();
     await page(p).getByText("Meet at the east entrance").waitFor();
-    for (const name of ["Lineup", "Roll call", "Wrap-up"])
+    for (const name of ["Edit lineup", "Roll call", "Wrap-up"])
       await page(p).getByRole("link", { name, exact: true }).waitFor();
     // Squeezed to its narrowest, a way still keeps its word whole.
     assert.equal(
@@ -342,7 +342,9 @@ export async function run(h, size) {
     await focused.waitFor();
     assert.deepEqual(params(p), opened);
     await openGame();
-    await page(p).getByRole("link", { name: "Lineup", exact: true }).click();
+    await page(p)
+      .getByRole("link", { name: "Edit lineup", exact: true })
+      .click();
     await openPlace(t, "lineup").waitFor();
     assert.deepEqual(params(p), {
       ...selection,
