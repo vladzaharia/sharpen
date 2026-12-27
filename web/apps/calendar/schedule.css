@@ -42,7 +42,7 @@
     display: none;
   }
   @media (min-width: 68.75em) {
-    .player-page > .calendar-schedule[data-lost] {
+    .calendar-schedule[data-lost]:is(.player-page > *) {
       min-block-size: calc(100dvh - 16px);
     }
   }

@@ -150,11 +150,11 @@
     background: var(--snow);
   }
   /* On a light board a pale plate has a line around it. */
-  [data-scheme="light"] .calendar-week-board__mark::before {
+  .calendar-week-board__mark:is([data-scheme="light"] *)::before {
     background: var(--line-strong);
     opacity: 1;
   }
-  [data-scheme="light"] .calendar-week-board__mark i {
+  .calendar-week-board__mark:is([data-scheme="light"] *) i {
     inset-block: 1.5px;
     clip-path: polygon(
       6.5px 0,
