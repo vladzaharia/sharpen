@@ -1,19 +1,27 @@
-"""The network that finds a body: from cut-outs to points, chances and ways."""
+"""The network that finds a body: from cut-outs to points, chances and ways.
+
+Where its form for Apple's chip opens, it runs there, on the graphics in 16 bit, and several
+pieces of film are read at once. Everywhere else, and from the first look the chip fails at,
+it is the same file on processors.
+"""
 
 from __future__ import annotations
 
 import os
+import sys
 from collections import deque
 from collections.abc import Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from hashlib import sha256
 from itertools import batched
-from typing import TYPE_CHECKING, NamedTuple, Self
+from threading import Lock
+from typing import TYPE_CHECKING, NamedTuple, NoReturn, Self
 
 import numpy as np
 import numpy.typing as npt
 from processor.weights import Model, noted
 
+from vision import chip
 from vision.media import VisionError
 from vision.record.bodies.cut import Cut
 
@@ -28,6 +36,17 @@ POINTS = 24
 WAYS = 4  # The chest, the right skate, the left skate, the head.
 _BATCH = 8  # The same ones together however many processors there are.
 _TURNS = np.exp(1j * np.radians(np.arange(36) * 10.0))
+_AT_ONCE = 3  # Pieces of film read beside each other where the network runs on the chip.
+_ROW = POINTS * 3  # The chip's form gives one row for a cut-out: its points, then its ways.
+# Its row in the chip's table, by the hash of the ONNX file it was made from.
+chip._FORMS["0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e"] = chip._Form(
+    "4f1a1a0019f53c23f1fa12fdd3ca0e9fb50a89cfc0699aa8e7f80404bc57ccdb",
+    9_915_850,
+    chip._GRAPHICS,
+    "cut",
+    (_BATCH, 3, 256, 256),
+    _ROW + WAYS * 36,
+)
 
 
 class Use(NamedTuple):
@@ -52,11 +71,17 @@ class Look(NamedTuple):
     ways: Floats  # WAYS x 2: degrees from the way the camera looks at them, and how sure.
 
 
-def _open(model: Model) -> InferenceSession:
-    """The one place that opens the network: on the processor, one thread a look.
+class _NoChip(Exception):
+    pass
 
-    A graphics card or a chip would be asked for here.
-    """
+
+def _no_chip() -> NoReturn:
+    """What the chip calls for processors. They are opened here, not there."""
+    raise _NoChip
+
+
+def _open(model: Model) -> InferenceSession:
+    """The one place that opens the network on processors: one thread a look."""
     # The image sets it too. It has to stand before the runtime is first loaded.
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"
     import onnxruntime as ort
@@ -75,14 +100,21 @@ class Reader:
     def __init__(self, model: Model, side: int, processors: int) -> None:
         if sha256(model.data).hexdigest() != model.sha:
             raise VisionError("invalid_model")
+        self.model = model
+        self.lock = Lock()  # The chip takes one batch at a time.
+        self.session: InferenceSession | None = None
         try:
-            self.session = _open(model)
+            try:
+                self.chip: chip.Net | None = chip.net(model.sha, _no_chip)
+            except _NoChip:
+                self._leave_chip()
             # Some files open and fail only at their first look.
             self._read([Cut(0, 0, np.zeros((side, side, 3), np.uint8), np.eye(2, 3))])
         except Exception:  # noqa: BLE001 - whatever the runtime raises, the file is no use
             raise VisionError("invalid_model") from None
-        self.processors = processors
-        self.pool = ThreadPoolExecutor(processors)
+        self.at_once = _AT_ONCE if self.chip else 1
+        self.processors = min(processors, _AT_ONCE) if self.chip else processors
+        self.pool = ThreadPoolExecutor(self.processors)
 
     def __enter__(self) -> Self:
         return self
@@ -90,10 +122,35 @@ class Reader:
     def __exit__(self, *_: object) -> None:
         self.pool.shutdown(cancel_futures=True)
 
+    def _leave_chip(self) -> None:
+        self.session = _open(self.model)
+        self.chip = None
+        if chip.HERE:
+            print("bodies_on_processors", file=sys.stderr, flush=True)
+
+    def _answers(self, pictures: npt.NDArray[np.float32]) -> tuple[Floats, Floats]:
+        """The points and the ways of one batch."""
+        if self.chip:
+            with self.lock:
+                if self.chip:  # Another may have left it meanwhile.
+                    try:
+                        self.chip.setInput(pictures)
+                        rows = self.chip.forward()
+                        n = len(rows)
+                        return (
+                            rows[:, :_ROW].reshape(n, POINTS, 3),
+                            rows[:, _ROW:].reshape(n, WAYS, 36),
+                        )
+                    except _NoChip:
+                        self._leave_chip()
+        assert self.session
+        points, ways = self.session.run(["points", "ways"], {"cut": pictures})
+        return points, ways
+
     def _read(self, cuts: Iterable[Cut]) -> list[Look]:
         cuts = list(cuts)
         pictures = np.stack([cut.picture for cut in cuts]).transpose(0, 3, 1, 2)
-        points, ways = self.session.run(["points", "ways"], {"cut": pictures.astype(np.float32)})
+        points, ways = self._answers(pictures.astype(np.float32))
         n = len(cuts)
         if points.shape != (n, POINTS, 3) or ways.shape != (n, WAYS, 36):
             raise VisionError("invalid_model")

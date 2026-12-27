@@ -8,9 +8,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from collections import defaultdict
-from collections.abc import Collection, Iterator, Sequence
-from concurrent.futures import ProcessPoolExecutor
+from collections import defaultdict, deque
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
+from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Any, NamedTuple, Self
@@ -48,6 +49,10 @@ _FILL = (
 )  # fmt: skip
 # Each path is worked out by one thread, so that it is the same however many there are.
 _ONE_THREAD = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
+_BESIDE = 6  # Processors at most where the network runs on the chip: clips are cut beside.
+
+type Piece = tuple[int, float, Path, bytes]  # Its number, its start, its film, its map.
+type _Read = tuple[list[tuple[int, Floats]], VisionError | None]
 
 
 class _Path(NamedTuple):
@@ -92,7 +97,7 @@ def _places(rows: list[dict[str, Any]], minutes: list[int]) -> tuple[int, Floats
 
 
 class Bodies:
-    """One game's work: `with Bodies(...) as bodies`, `look` at each piece, then `finish`.
+    """One game's work: `with Bodies(...) as bodies`, `look` at the pieces, then `finish`.
 
     parts are the record's paths and places, unpacked; closed the paths that get no body
     and that the network never sees. Every end that is not the files is a VisionError.
@@ -129,6 +134,8 @@ class Bodies:
         )
         self.looks: dict[int, list[Floats]] = defaultdict(list)
         self.reader = Reader(model, self.use.side, processors)
+        if self.reader.at_once > 1:
+            self.processors = min(processors, _BESIDE)
 
     def __enter__(self) -> Self:
         return self
@@ -138,12 +145,46 @@ class Bodies:
 
     def look(self, index: int, start: float, film: Path, data: bytes) -> int:
         """Reads one piece of film that begins at `start`, with its map. How many looks."""
-        count = 0
-        wanted = self.kinds.keys()
-        for one in self.reader.read(cuts(index, start, film, data, wanted, self.use.side)):
-            self.looks[one.path].append(kept(one))
-            count += 1
-        return count
+        return self._keep(self._look((index, start, film, data)))
+
+    def look_each(self, pieces: Iterable[Piece]) -> Iterator[tuple[int, Callable[[], int]]]:
+        """Like `look` at each piece, several at once where the network runs on the chip.
+
+        For each piece in their order: its number, and what `look` would have done, to be
+        called. No more pieces are taken than are read at once, and one is done with its film
+        when it is told.
+        """
+        most = self.reader.at_once
+        waiting: deque[tuple[int, Future[_Read]]] = deque()
+        with ThreadPoolExecutor(most) as pool:
+            for piece in pieces:
+                waiting.append((piece[0], pool.submit(self._look, piece)))
+                if len(waiting) == most:
+                    index, read = waiting.popleft()
+                    yield index, partial(self._keep, read.result())
+            while waiting:
+                index, read = waiting.popleft()
+                yield index, partial(self._keep, read.result())
+
+    def _look(self, piece: Piece) -> _Read:
+        """One piece's looks, and what ended it early. Nothing of the game is changed."""
+        index, start, film, data = piece
+        got: list[tuple[int, Floats]] = []
+        cut_outs = cuts(index, start, film, data, self.kinds.keys(), self.use.side)
+        try:
+            for one in self.reader.read(cut_outs):
+                got.append((one.path, kept(one)))
+        except VisionError as error:
+            return got, error
+        return got, None
+
+    def _keep(self, read: _Read) -> int:
+        got, error = read
+        for path, one in got:
+            self.looks[path].append(one)
+        if error:
+            raise error
+        return len(got)
 
     def finish(self) -> tuple[dict[int, bytes], Made]:
         """The packed file of every minute, checked, and what the head says of them."""

@@ -19,7 +19,8 @@ from processor import bodies, contract
 from processor.server import Server
 from record_made_up import made_up
 from test_bodies_make import CLOSED, RINK, USE, looks_at, places, points_at
-from test_bodies_read import drawn, network, ticks
+from test_bodies_read import StandIn, drawn, network, on_chip, ticks
+from vision import chip
 from vision.record.bodies.join import kept
 from vision.record.bodies.make import _MOST, Bodies
 from vision.record.form import MAX_MINUTES, PARTS, check_parts, pack, unpack
@@ -68,6 +69,7 @@ class Job(unittest.TestCase):
         for one in (
             redirect_stderr(self.log),
             patch.object(bodies, "Bodies", Drawn),
+            patch.object(chip, "HERE", False),
         ):
             one.__enter__()
             self.addCleanup(one.__exit__, None, None, None)
@@ -155,7 +157,7 @@ class Job(unittest.TestCase):
         self.assertEqual(self.when("failed", "done"), {"state": "failed", "code": word})
         self.assertIn(word, CALLS["words"])
         self.assertEqual(self.call("GET", "/record/body/0")[0], 404)
-        self.assertFalse((self.root / "bodies.mp4").exists())
+        self.assertEqual(list(self.root.glob("bodies*.mp4")), [])
 
     def test_the_whole_job(self) -> None:
         self.assertEqual(self.status()["state"], "empty")
@@ -195,6 +197,15 @@ class Job(unittest.TestCase):
             self.log.getvalue(),
             r"\Abodies_done pieces=3 skipped=0 looks=30 files=\d+ seconds=\d+\n\Z",
         )
+
+    def test_on_the_chip_a_few_pieces_are_taken_before_the_first_is_done(self) -> None:
+        on_chip(self, StandIn())
+        self.begin()
+        for n in (0, 1, 3):
+            self.assertEqual(self.when("film"), {"state": "film", "next": n})
+            self.piece(n, film=self.film[:3000] if n == 1 else None)
+        self.assertEqual(self.when("done", "failed")["state"], "done")
+        self.assertEqual(list(self.root.glob("bodies*.mp4")), [])
 
     def test_a_job_that_is_stopped_ends(self) -> None:
         self.begin()
