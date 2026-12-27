@@ -54,11 +54,14 @@ struct WristSession: Codable, Sendable {
     private(set) var run: WristRun?
     private(set) var pending: [WristReceipt] = []
     private(set) var closed: [String] = []
+    /// What each finish that waits was. The phone knows, and is not told again.
+    private(set) var kinds: [String: TrainingRecipe.Kind]?
 
     var report: WristReport {
         WristReport(epoch: epoch, pending: pending, revision: revision,
                     retained: [plan?.id, run?.plan.id].compactMap { $0 })
     }
+    var waiting: Set<TrainingRecipe.Kind> { Set(pending.map { kinds?[$0.id] ?? .strength }) }
     var canStart: Bool { pending.count < 8 }
     var expires: Int? {
         let retention = pending.map { $0.at + 3 * 86400 + 1 }.min()
@@ -141,6 +144,8 @@ struct WristSession: Codable, Sendable {
             pauses: current.pauses, done: completed, edits: current.edits)
         guard receipt.matches(current.plan, now: now) else { throw TrainingProblem.invalid }
         pending.append(receipt)
+        kinds = (kinds ?? [:]).filter { id, _ in pending.contains { $0.id == id } }
+        kinds?[receipt.id] = current.plan.kind
         close(current.plan)
     }
 

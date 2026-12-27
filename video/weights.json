@@ -1,5 +1,6 @@
 {
   "finder": {
+    "job": "review",
     "live": "1870db4722539e08f5819e3e81715bbb1c7d49ed3ccdf0b0294ea6d6fef6faa5",
     "previous": "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0",
     "versions": {
@@ -20,6 +21,7 @@
     }
   },
   "numbers-first": {
+    "job": "review",
     "live": "8952803cf6f344048a2d4b4950da86bcfcac4c07297054a3b639f704b77ce232",
     "previous": null,
     "versions": {
@@ -37,6 +39,7 @@
     }
   },
   "numbers": {
+    "job": "review",
     "live": "1eecce6077ba547a7fbfb4548873f9f2427d7b94ee8dc9e1d1de67f06bb352f9",
     "previous": null,
     "versions": {
@@ -54,6 +57,7 @@
     }
   },
   "puck-a": {
+    "job": "review",
     "live": null,
     "previous": null,
     "versions": {
@@ -67,6 +71,7 @@
     }
   },
   "puck-b": {
+    "job": "review",
     "live": null,
     "previous": null,
     "versions": {
@@ -80,6 +85,7 @@
     }
   },
   "finder-wide": {
+    "job": "review",
     "live": "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0",
     "previous": null,
     "versions": {
@@ -92,7 +98,24 @@
       }
     }
   },
+  "bodies": {
+    "job": "bodies",
+    "live": "0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e",
+    "previous": null,
+    "versions": {
+      "0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e": {
+        "format": "onnx",
+        "bytes": 19709046,
+        "file": "bodynet-s.onnx",
+        "side": 256,
+        "seen": 0.6,
+        "reads": "nx3x256x256 RGB, 0 to 255: a cut-out of one player",
+        "writes": "nx24x3: 24 points there and their chances; n: the stick's line; nx4x36: the ways of chest, skates and head"
+      }
+    }
+  },
   "ink": {
+    "job": "review",
     "live": null,
     "previous": null,
     "versions": {

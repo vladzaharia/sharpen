@@ -1,6 +1,9 @@
 import manifest from "../../../video/weights.json";
 
+/** Each kind of job runs its own networks, and is given no other. */
+type Job = "review" | "bodies";
 type Part = {
+  job: string;
   live: string | null;
   versions: Record<string, { bytes: number; file: string }>;
 };
@@ -14,9 +17,12 @@ export type Weight = {
 const patience = 30_000;
 export type Handover = { until: number; tried: string[] };
 
-export function liveWeights(parts: Record<string, Part> = manifest): Weight[] {
-  return Object.entries(parts).flatMap(([part, { live, versions }]) => {
-    const version = live ? versions[live] : undefined;
+export function liveWeights(
+  of: Job,
+  parts: Record<string, Part> = manifest,
+): Weight[] {
+  return Object.entries(parts).flatMap(([part, { job, live, versions }]) => {
+    const version = live && job === of ? versions[live] : undefined;
     return live && version
       ? [{ part, sha256: live, bytes: version.bytes, file: version.file }]
       : [];
@@ -24,7 +30,7 @@ export function liveWeights(parts: Record<string, Part> = manifest): Weight[] {
 }
 
 /**
- * One time limit for every file of a review, and never more than half of what
+ * One time limit for every file of a job, and never more than half of what
  * the job has to spare over the least time it needs.
  */
 export function handover(spare: number): Handover {
@@ -73,7 +79,7 @@ export async function handWeights(
   fetch: (path: string, init: RequestInit) => Promise<Response>,
   state: Handover,
   save: () => unknown,
-  list = liveWeights(),
+  list: Weight[],
 ): Promise<boolean> {
   const left = state.until - Date.now();
   const next = list.find(({ part }) => !state.tried.includes(part));

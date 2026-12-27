@@ -752,7 +752,7 @@ async function registerRoundTrip(browser, origin, output) {
     await dialog
       .getByRole("button", { name: "Register" })
       .dispatchEvent("click");
-    await page.getByText(asSaid("Registered.")).waitFor();
+    await page.getByText(asSaid("Registered")).first().waitFor();
     await page.waitForFunction(
       () => !document.querySelector(".stride-register__form"),
     );
@@ -968,14 +968,10 @@ async function claimsChecks(browser, origin, output) {
     });
 
     // Not me: one write naming the target; the row leaves and the other stays.
-    for (const button of ["That’s me", "Not me"])
-      assert.ok(await panel.getByRole("button", { name: button }).isDisabled());
     await rows
-      .first()
-      .getByRole("radio", { name: /Jane Doe 17/ })
-      .check();
-    assert.equal(state.actions.length, 0);
-    await panel.getByRole("button", { name: "Not me" }).click();
+      .filter({ hasText: "Jane Doe" })
+      .getByRole("button", { name: "Not me" })
+      .click();
     await page.waitForFunction(
       () => document.querySelectorAll(".stride-claims li").length === 1,
     );

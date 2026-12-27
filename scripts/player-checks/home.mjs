@@ -762,7 +762,7 @@ async function subAvailability(browser, origin, output) {
   assert.deepEqual(state.actions, []);
   const controls = await openAccount(page);
   assert.equal(await signal.isChecked(), false);
-  const cutoff = controls.getByRole("button", { name: /^Puck drop before/ });
+  const cutoff = controls.getByRole("button", { name: /^Until/ });
   // The cutoff belongs to the switch, so it stands only while that is on.
   assert.equal(await cutoff.count(), 0);
   const saves = async (act) => {

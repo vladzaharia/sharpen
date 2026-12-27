@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 
 from app import SOL, TERRA, through
 from reviewer import review
@@ -222,7 +223,8 @@ class Highlights(unittest.TestCase):
         v.counts[TERRA]["input_tokens"] = 2341
         v.responses[TERRA]["usage"] = {"input_tokens": 2341, "output_tokens": 240}
         options = dict(v.options, maxClips=4, openaiMicros=4 * PAIR_LIMIT)
-        result = review(clips, v.root, options, ask=through(v.send))
+        with patch("reviewer.TOGETHER", 1):
+            result = review(clips, v.root, options, ask=through(v.send))
         self.assertEqual(result["highlights"], [self.expected, dict(self.expected, id="next")])
         self.assertEqual(result["reviewed"], 2)
         v.assert_passes(SOL, TERRA, SOL, TERRA)

@@ -3,10 +3,12 @@ import {
   FULL,
   GOALIES_FULL,
   goalieSpotsLeft,
+  I_WENT,
   iceRoomHeading,
   SKATERS_FULL,
   skaterSpotsLeft,
   spotsLeftShort,
+  TIMES_I_WENT_TO,
 } from "../copy";
 import {
   dateLabel,
@@ -21,7 +23,6 @@ import {
   scheduleRinkGuide,
 } from "../core/rink-guides";
 import {
-  type Button,
   type Buttons,
   cut,
   list,
@@ -47,6 +48,7 @@ import {
   kindName,
   noGoalie,
   plural,
+  pressAt,
   type Skating,
   shut,
   tied,
@@ -54,6 +56,7 @@ import {
   upper,
   weekday,
   wentLine,
+  wentTimes,
   whenAt,
   whenOf,
 } from "./times";
@@ -166,90 +169,31 @@ export const timeId = (
 ) =>
   `sp:${action}:${week.kind === "drop-in" ? "di" : "sp"}:${week.monday}:${week.rink.id}:${time.tag}`;
 
-/** "I went", for the latest time that began today. */
-const wentButton = (week: ArenaWeek, times: IceTime[]): Button[] => {
-  const last = justBegun(week, times);
-  return last
-    ? [
-        press("went", timeId("went", week, last), {
-          label: `I went ${whenOf(last, week.today)}`,
-        }),
-      ]
-    : [];
-};
-/** What stands under words alone once times have begun: "I went", the list and the arena's page. */
-const wentButtons = (week: ArenaWeek, times: IceTime[]) => {
-  const went = wentButton(week, times);
-  return [
-    ...went,
-    ...(times.some(({ started }) => started)
-      ? [
-          press(
-            "another",
-            goingButtonId(week.monday, week.rink.id, week.kind),
-            // Nothing is ahead: the list only asks which one it was.
-            went.length ? undefined : { label: "I went" },
-          ),
-        ]
-      : []),
-    press("site", siteOf(week)),
-  ] as unknown as Buttons;
-};
 /** The one value of all, or nothing when they differ. */
 const same = <T>(values: readonly T[]) =>
   new Set(values).size === 1 ? values[0] : undefined;
 const FIRST = 60;
 /** A group up to this size is named in full. */
 const NAMED = 8;
-const gearOf = ({ posting }: Session) =>
-  [
-    posting?.fullGear && "Full gear",
-    posting?.bringPucks && "Bring your own pucks",
-  ]
-    .filter(Boolean)
-    .join(". ");
 
 /** More times than this, on more than one day, are a week to look at. */
 const FEW = 3;
-/** As many characters of times as a phone shows in two lines. */
-const TIMES = 64;
-/** The same beside a picture, where the lines are shorter. */
-const BESIDE = 44;
+/** As many characters as a phone shows in one line, and the lines the times may take. */
+const LINE = 36;
+const LINES = 2;
 
-/** The picture: the week's days in a strip, or with few times left the one day the first line names. */
+/** The week's days in a strip. With few times left there is none: the words are the whole post. */
 function drawn(
   week: ArenaWeek,
   times: IceTime[],
   skating: Skating,
-  on: IceTime,
-): { face: PictureSpec; small: boolean } {
+): PictureSpec | undefined {
+  const ahead = times.filter(
+    (time) => !time.started && (!shut(time) || club(time).length),
+  );
+  if (ahead.length <= FEW || new Set(ahead.map(({ date }) => date)).size === 1)
+    return;
   const { name: rink } = week.rink;
-  const live = times.filter((time) => !time.started);
-  const ahead = live.filter((time) => !shut(time) || club(time).length);
-  const small =
-    ahead.length <= FEW || new Set(ahead.map(({ date }) => date)).size === 1;
-  const ours = {
-    us: skating.us ?? { name: rink, short: clubLetters(rink) },
-    kind: week.kind,
-  };
-  const what = `${kindName(week.kind)} at ${rink}`;
-  if (small) {
-    const hole = noGoalie(on);
-    const [day, date] = [weekday(on.date), dayNumber(on.date)];
-    return {
-      small,
-      face: {
-        face: "day",
-        alt: `${what}, ${dayLabel(on.date)}${hole ? ", no goalie yet" : ""}`,
-        data: {
-          ...ours,
-          day,
-          date,
-          ...(hole && { hole }),
-        },
-      },
-    };
-  }
   const days = Array.from({ length: 7 }, (_, at) => {
     const date = addDays(week.monday, at);
     const all = times.filter((time) => time.date === date);
@@ -281,36 +225,61 @@ function drawn(
       : [];
   });
   return {
-    small,
-    face: {
-      face: "week",
-      alt: `${what}, ${weekRange(week.monday, week.today)}. ${said.join(". ")}`,
-      data: { ...ours, rink, days },
+    face: "week",
+    alt: `${kindName(week.kind)} at ${rink}, ${weekRange(week.monday, week.today)}. ${said.join(". ")}`,
+    data: {
+      us: skating.us ?? { name: rink, short: clubLetters(rink) },
+      kind: week.kind,
+      days,
     },
   };
 }
 
-/** "Sat 12:30 PM, 7:00 PM. Sun 6:15 AM. 5 more times". */
-function timesLine(week: ArenaWeek, times: readonly IceTime[], room: number) {
-  let line = "";
-  let shown = 0;
-  let day = "";
-  for (const time of times) {
-    const clock = `${tied(time.clock)}${time.left === 0 ? tied(" (goalies)") : ""}`;
-    const more =
-      time.date === day
-        ? `, ${clock}`
-        : `${line && ". "}${upper(whenOf(time, week.today))} ${clock}`;
-    // The last one is as short as "1 more time".
-    if (line.length + more.length > room && shown + 1 < times.length) break;
-    line += more;
-    day = time.date;
-    shown += 1;
+/** The lines words take on a phone; what is tied stays together. */
+const linesOf = (words: string) => {
+  let lines = 1;
+  let used = 0;
+  for (const word of words.split(" ")) {
+    const wide = used && used + 1 + word.length;
+    if (wide > LINE) lines += 1;
+    used = wide > LINE || !used ? word.length : wide;
   }
-  const rest = times.length - shown;
-  return [line, rest && tied(plural(rest, "more time"))]
-    .filter(Boolean)
-    .join(". ");
+  return lines;
+};
+/** What is said of one time only, behind its clock: "(Novice)", "(goalie spots only)". */
+const bracket = (time: IceTime, own: boolean) => {
+  const said = [
+    own && plain(cut(skateName(time), 24)),
+    time.left === 0 && !!time.goalies && "goalie spots only",
+  ].filter(Boolean);
+  return said.length ? ` (${said.join(", ")})` : "";
+};
+/** "Novice Drop-in" is "Novice" among drop-ins. */
+const skateName = ({ name = "", audience }: IceTime) =>
+  name.replace(/\s*\bdrop[- ]?in\b\s*/i, " ").trim() || name || audience;
+
+/** "Sat 12:30 PM, 7:00 PM. Sun 6:15 AM. 5 more times". */
+function timesLine(
+  week: ArenaWeek,
+  times: readonly IceTime[],
+  own: boolean,
+  through: string | false,
+) {
+  const line = (shown: number) => {
+    const words = times.slice(0, shown).map((time, at) => {
+      const clock = `${time.clock}${bracket(time, own)}`;
+      return time.date === times[at - 1]?.date
+        ? `, ${tied(clock)}`
+        : `${at ? ". " : ""}${tied(`${upper(whenOf(time, week.today))} ${clock}`)}`;
+    });
+    const rest = times.length - shown;
+    return [words.join(""), rest && tied(plural(rest, "more time")), through]
+      .filter(Boolean)
+      .join(". ");
+  };
+  let shown = times.length;
+  while (shown > 1 && linesOf(`00 ${line(shown)}`) > LINES) shown -= 1;
+  return line(shown);
 }
 
 /** The time most of the club goes to, else the next one with a place to skate. */
@@ -319,11 +288,40 @@ const pressed = (live: IceTime[]) =>
     .filter((time) => time.left !== 0)
     .toSorted((a, b) => club(b).length - club(a).length)[0];
 
+/** Who of the club goes to one time: up to three by name, more as a count with the names under it. */
+function goes(week: ArenaWeek, time: IceTime, skating: Skating) {
+  const { skate, inGoal } = time;
+  const names = (ids: string[], most?: number) =>
+    few(called(ids, skating, named), most);
+  const count = skate.length + inGoal.length;
+  const at = `${whenAt(time, week.today)}${noGoalie(time) ? ". Goalie?" : ""}`;
+  const net = !!inGoal.length && `${names(inGoal)} in goal`;
+  const alone = !skate.length;
+  const line = alone
+    ? `${names(inGoal)} ${count > 1 ? "are" : "is"} in goal ${at}`
+    : `${names(skate)} ${skate.length > 1 ? "skate" : "skates"} ${at}`;
+  if (count === 1 || (count <= 3 && line.length <= FIRST))
+    return {
+      say: line,
+      crew: !alone && net ? `${textEmoji("pos_g")} ${net}` : undefined,
+    };
+  return {
+    say: `${count} skate ${at}`,
+    crew: `${textEmoji(net ? "pos_g" : "answer_in")} ${[net, !alone && names(skate, NAMED)].filter(Boolean).join(". ")}`,
+  };
+}
+
 function firstLine(
   week: ArenaWeek,
   live: IceTime[],
   skating: Skating,
-): { say: string; note?: string; said?: IceTime; on?: IceTime } {
+): {
+  say: string;
+  note?: string;
+  crew?: string;
+  said?: IceTime;
+  on?: IceTime;
+} {
   const kind = kindName(week.kind);
   const { name: rink } = week.rink;
   // A long rink name goes under the line.
@@ -344,18 +342,8 @@ function firstLine(
             .filter((time) => club(time).length)
             .toSorted((a, b) => club(b).length - club(a).length)[0];
   if (best) {
-    const going = club(best);
-    const rest = `${going.length > 1 ? "skate" : "skates"} ${whenAt(best, week.today)}${noGoalie(best) ? ". Goalie?" : ""}`;
-    const who = few(called(going, skating, named));
-    const line = `${who} ${rest}`;
-    return {
-      say:
-        line.length <= FIRST
-          ? line
-          : `${plural(going.length, "player")} ${rest}`,
-      said: best,
-      on: best,
-    };
+    const { say, crew } = goes(week, best, skating);
+    return { say, crew, said: best, on: best };
   }
   const open = next ?? live.find((time) => !shut(time));
   return open
@@ -363,74 +351,96 @@ function firstLine(
     : at(`${kind} at ${rink} is full this week`, `${kind} is full this week`);
 }
 
-/** Who else of the club goes, and when: what the first line does not say yet. */
+/** Who else of the club goes, and when: a line for each of two times, a count of more. */
 function also(
   week: ArenaWeek,
   live: IceTime[],
   skating: Skating,
   said: IceTime | undefined,
-): { line?: string; told: IceTime[] } {
+  own: boolean,
+): { lines: string[]; told: IceTime[] } {
   const more = live.filter((time) => time !== said && club(time).length);
-  const going = said ? club(said) : [];
-  // The first line names two of a larger group; the rest stand here.
-  const rest =
-    going.length > 3 && going.length <= NAMED
-      ? list(called(going, skating, named).slice(2))
-      : "";
-  if (!more.length && !rest) return { told: [] };
-  const one = (time: IceTime) =>
-    `${few(called(club(time), skating, named))} ${whenAt(time, week.today)}`;
   const mark = textEmoji("answer_in");
-  const others = list(more.map(one));
-  const line = `${mark} Also ${[rest, others].filter(Boolean).join(". ")}`;
-  if (more.length < 3 && line.length < 140) return { line, told: more };
+  if (more.length > 2)
+    return {
+      told: [],
+      lines: [
+        `${mark} ${plural(new Set(more.flatMap(club)).size, "player")} at ${plural(more.length, "other time")}`,
+      ],
+    };
   return {
-    told: [],
-    ...(more.length && {
-      line: `${mark} ${plural(new Set(more.flatMap(club)).size, "player")} at ${plural(more.length, "other time")}`,
+    told: more,
+    lines: more.map((time) => {
+      const who = few(called(club(time), skating, named));
+      const verb = !time.skate.length
+        ? time.inGoal.length > 1
+          ? "are in goal"
+          : "is in goal"
+        : club(time).length > 1
+          ? "skate"
+          : "skates";
+      return `${mark} ${who} ${verb} ${whenAt(time, week.today)}${tied(bracket(time, own))}${noGoalie(time) ? ". Goalie?" : ""}`;
     }),
   };
 }
 
+/** The presses, the one the first line asks for first. On a phone they take two rows. */
 function buttonsOf(
   week: ArenaWeek,
   live: IceTime[],
   times: IceTime[],
 ): Buttons {
-  const went = wentButton(week, times);
   const { today } = week;
   const open = live.filter((time) => !shut(time));
+  const ahead = open.length > 0 || live.some((time) => club(time).length);
+  const last = justBegun(week, times);
+  // "I went" is the answer only once nothing is ahead.
+  const went =
+    last &&
+    press("went", timeId("went", week, last), {
+      label: `${I_WENT} ${pressAt(last, today)}`,
+      ...(ahead && { look: "plain" }),
+    });
+  const past = wentTimes(week, times).filter((time) => time !== last);
   const next = pressed(live);
-  // With no skater's place left anywhere, the net is what is offered.
-  const wants = open.find(noGoalie) ?? (next ? undefined : open[0]);
+  /** "tonight" where that is the only time of the day. */
+  const at = (time: IceTime) => {
+    const when = whenOf(time, today);
+    return /^[a-z]/.test(when) &&
+      live.filter(({ date }) => date === time.date).length === 1
+      ? when
+      : pressAt(time, today);
+  };
+  const going =
+    next &&
+    press("going", timeId("go", week, next), {
+      label: `I'm going ${at(next)}`,
+    });
+  // The net of the time that is offered. With no skater's place left anywhere, the net is what is offered; any other time's is in the list.
+  const wants = next ? (noGoalie(next) ? next : undefined) : open[0];
   const goal =
     wants &&
     press("goal", timeId("goal", week, wants), {
-      label: `I'm in goal ${whenOf(wants, today)}`,
+      label: next ? "I'm in goal" : `I'm in goal ${at(wants)}`,
     });
-  const site = press("site", siteOf(week));
-  // Also with a name on a time: its owner comes off there. And who went to an earlier one says so there.
-  const another =
-    (open.length > 1 ||
-      times.length > live.length ||
-      live.some((time) => club(time).length) ||
-      // One time with both places and no press for the net: the list has it.
-      (!goal && open.some((time) => time.left !== 0 && !!time.goalies))) &&
-    press("another", goingButtonId(week.monday, week.rink.id, week.kind));
-  if (!next)
-    return [goal, ...went, another, site].filter(Boolean) as unknown as Buttons;
-  const when = whenOf(next, today);
-  const alone = live.filter(({ date }) => date === next.date).length === 1;
-  const going = press("going", timeId("go", week, next), {
-    label: `I'm going ${/^[a-z]/.test(when) && alone ? when : `${when} ${next.clock}`}`,
-  });
-  const more: Button[] = [
-    ...went,
-    ...(goal ? [goal] : []),
-    ...(another ? [another] : []),
-    ...(goal ? [] : [site]),
-  ];
-  return [going, ...more] as unknown as Buttons;
+  const others = goingButtonId(week.monday, week.rink.id, week.kind);
+  const another = ahead
+    ? // Also with a name on a time: its owner comes off there. And who went to an earlier one says so there.
+      (open.length > 1 ||
+        !!last ||
+        past.length > 0 ||
+        live.some((time) => club(time).length) ||
+        // One time with both places and no press for the net: the list has it.
+        (!goal && open.some((time) => time.left !== 0 && !!time.goalies))) &&
+      press("another", others)
+    : past.length > 0 && press("another", others, { label: TIMES_I_WENT_TO });
+  return [
+    going,
+    goal,
+    ...(ahead ? [another, went] : [went, another]),
+    // The list has it as well.
+    !goal && !went && press("site", siteOf(week)),
+  ].filter(Boolean) as unknown as Buttons;
 }
 
 /** One arena's week as its post: a small picture of its days, the next time, the others in words, and the press the first line asks for. */
@@ -469,7 +479,7 @@ export function arenaMessage(
         [long.length > FIRST && name, wentLine(week, times, skating)]
           .filter(Boolean)
           .join("\n") || undefined,
-      buttons: wentButtons(week, times),
+      buttons: buttonsOf(week, [], times),
     });
   }
   if (!ended && (!loaded(week) || !times.length)) {
@@ -492,14 +502,18 @@ export function arenaMessage(
       buttons: [site],
     });
   }
-  const { say, note, said, on } = firstLine(week, ended ? [] : live, skating);
+  const { say, note, crew, said, on } = firstLine(
+    week,
+    ended ? [] : live,
+    skating,
+  );
   if (ended) return sentence({ say, note, buttons: [site] });
   const went = wentLine(week, times, skating);
   if (!live.length)
     return sentence({
       say,
       note: [note, went].filter(Boolean).join("\n") || undefined,
-      buttons: wentButtons(week, times),
+      buttons: buttonsOf(week, [], times),
     });
   const buttons = buttonsOf(week, live, times);
   if (!on)
@@ -508,52 +522,49 @@ export function arenaMessage(
       note: [note, went, through].filter(Boolean).join("\n"),
       buttons,
     });
-  const next = pressed(live) ?? on;
-  const sessions = live.map(({ session }) => session);
   // An arena with one sheet names none.
   const sheet = showSurface(week.rink.id, 1)
-    ? same(sessions.map(({ surface }) => surface))
+    ? same(live.map(({ session }) => session.surface))
     : undefined;
   const minutes = same(live.map((time) => time.minutes));
-  const gear = same(sessions.map(gearOf));
-  // Whom the offered time is for, before anybody presses it.
-  const theirs = [next.name && plain(cut(next.name, 60)), next.audience].filter(
-    Boolean,
-  );
-  const what = [
-    theirs.join(", "),
-    [name, sheet && plain(cut(sheet, 40))].filter(Boolean).join(", "),
-    minutes !== undefined &&
-      `${length(minutes).replaceAll(" ", "\u00a0")}${live.length > 1 ? " each" : ""}`,
-    gear,
-  ].filter(Boolean);
-  const about = `${textEmoji("rink")} ${what.join(". ")}`;
-  const net =
-    !!said?.inGoal.length &&
-    `${textEmoji("pos_g")} ${few(called(said.inGoal, skating, named))} in goal`;
-  const others = also(week, live, skating, said);
-  const picture = drawn(week, times, skating, on);
-  const then = [
-    timesLine(
-      week,
-      live.filter(
-        (time) => time !== on && !shut(time) && !others.told.includes(time),
-      ),
-      picture.small ? BESIDE : TIMES,
+  // Several skates of a day carry their own names, each with its time.
+  const own = new Set(live.map(skateName)).size > 1;
+  const others = also(week, live, skating, said, own);
+  const face = drawn(week, times, skating);
+  const then = timesLine(
+    week,
+    live.filter(
+      (time) => time !== on && !shut(time) && !others.told.includes(time),
     ),
+    own,
     through,
+  );
+  // What the first line is about and whom that time is for, before anybody presses it. The strip of a week says its kind.
+  const what = [
+    !face && !say.startsWith(kind) && kind,
+    on.name && plain(cut(on.name, 60)),
+    on.audience,
+    on.left === 0 && !!on.goalies && "goalie spots only",
   ]
-    .filter(Boolean)
-    .join(". ");
-  const when = then && `${textEmoji("clock")} ${then}`;
+    .filter((one): one is string => !!one)
+    .join(", ");
+  const place = [
+    upper(what),
+    [name, sheet && tied(plain(cut(sheet, 40)))].filter(Boolean).join(", "),
+    minutes !== undefined &&
+      tied(`${length(minutes)}${live.length > 1 ? " each" : ""}`),
+  ].filter(Boolean);
   return ticket({
-    ...picture,
+    face,
     say,
-    facts: theirs.length
-      ? [about, went, net, others.line, when]
-      : justBegun(week, times)
-        ? [went, net, others.line, when, about]
-        : [net, others.line, went, when, about],
+    note: `-# ${place.join(". ")}`,
+    facts: [
+      crew,
+      ...others.lines,
+      then && `${textEmoji("clock")} ${then}`,
+      // A small post that says who goes leaves out who went.
+      (face || (!said && !others.lines.length)) && went,
+    ],
     buttons,
   });
 }

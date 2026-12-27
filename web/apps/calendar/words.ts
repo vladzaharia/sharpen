@@ -5,7 +5,6 @@ import {
   clock,
   dateLabel,
   dateRange,
-  monthAndYear,
   monthOf,
   weekdayOf,
   zoneShort,
@@ -24,13 +23,22 @@ export function weekWords(day: string, today: string) {
   return `${dayWords(day)} to ${dateLabel(last, near ? null : today)}`;
 }
 
-/** The name over the calendar. This week and a month are named by the month. */
-export function rangeWords({ day, today, view }: CalendarRange) {
-  if (view === "agenda" && day !== today) return weekWords(day, today);
-  return date(day).year === date(today).year
-    ? monthOf(day, true)
-    : monthAndYear(day);
+/** The name over the calendar. This week and a month are named by the month, and by its days
+ * where the month itself stands beside it. */
+export function rangeWords(
+  { day, today, view }: CalendarRange,
+  beside = false,
+) {
+  if (view === "agenda" && (beside || day !== today))
+    return weekWords(day, today);
+  return monthWords(day, today);
 }
+
+/** "December", and "Jan 2027" in another year: as short as the others, so one size fits all. */
+export const monthWords = (day: string, today: string) =>
+  date(day).year === date(today).year
+    ? monthOf(day, true)
+    : `${monthOf(day)} ${date(day).year}`;
 
 /** "Dec 13". */
 export const dayWords = (day: string) => dateLabel(day, null);

@@ -571,7 +571,7 @@ window.addEventListener('message', (event) => {
     await choose();
     await pickHollow();
     const preferred = await written(() => save.click());
-    await frame.getByText(asSaid("Profile saved.")).waitFor();
+    await frame.getByText(asSaid("Hollow saved")).waitFor();
     assert.equal(preferred.action, "register");
     assert.equal(preferred.hollow, "radius-5_8");
     await toOffice();

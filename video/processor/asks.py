@@ -9,12 +9,10 @@ from time import monotonic
 
 from reviewer.contract import Record, ReviewError, integer
 from reviewer.packet import encode
-from reviewer.providers import OPENAI_LIMIT, Paid, Question, Step
+from reviewer.providers import HAND_BYTES, OPENAI_LIMIT, Paid, Question, Step
 
 ANSWER_BYTES = 256 * 1024
 QUESTION_BYTES = 8 * 1024**2
-# What the app takes in hand together.
-HAND_BYTES = 16 * 1024**2
 PICTURE_BYTES = 2 * 1024**2
 TEXT_BYTES = 32 * 1024
 # The app gives OpenAI 30 seconds to count and 60 to answer. The rest is the way.

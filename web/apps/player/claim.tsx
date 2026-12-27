@@ -1,5 +1,5 @@
 import { Check, Hourglass, X } from "lucide-react";
-import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import {
   Button,
   Climb,
@@ -57,6 +57,7 @@ function useClaims(person: PlayerMe) {
         { waitForRead: true },
       );
       if (!outcome.ok) return;
+      // Every answer stands on the record itself.
       const result = outcome.data.claim;
       say(
         row,
@@ -64,8 +65,6 @@ function useClaims(person: PlayerMe) {
           ? result
           : "asked",
       );
-      // Every other answer stands on the record itself.
-      if (result === "claimed") outcome.notify("Asked a Captain");
     },
     async deny(row: LeagueSuggestion) {
       const outcome = await write(
@@ -76,7 +75,6 @@ function useClaims(person: PlayerMe) {
       );
       if (!outcome.ok) return;
       say(row, "no");
-      outcome.notify("Not you");
     },
     seen: (row: LeagueSuggestion) =>
       setKept(({ [row.target]: _, ...others }) => others),
@@ -99,50 +97,82 @@ const signOf = (said: Said) =>
     <Hourglass aria-hidden />
   );
 
+type Answering = Pick<
+  ReturnType<typeof useClaims>,
+  "busy" | "noSignal" | "claim" | "deny"
+>;
+
+/** One record: whose it may be over the whole line, and beneath it the two answers. */
+function Candidate({
+  row,
+  said,
+  busy,
+  noSignal,
+  claim,
+  deny,
+}: { row: LeagueSuggestion; said?: Said } & Answering) {
+  return (
+    <li data-wear={wearOf(row.target)}>
+      <Plate
+        number={row.numeral}
+        name={row.name}
+        label={row.numeral || undefined}
+      />
+      <b>
+        {row.name}
+        <small>{[row.teamName, row.league].filter(Boolean).join(", ")}</small>
+      </b>
+      {row.logo && (
+        <Crest
+          team={{ name: row.teamName, logoUrl: row.logo, colour: row.color }}
+          size={40}
+          decorative
+        />
+      )}
+      {said ? (
+        <span className="stride-claims__said" role="status">
+          {signOf(said)}
+          {SAID[said]}
+        </span>
+      ) : (
+        <span className="stride-claims__answer">
+          <Button
+            variant="primary"
+            blocked={noSignal}
+            disabled={busy !== null}
+            aria-label={`${THATS_ME}: ${row.name}`}
+            onClick={() => void claim(row)}
+          >
+            {THATS_ME}
+          </Button>
+          <Button
+            blocked={noSignal}
+            disabled={busy !== null}
+            aria-label={`${NOT_ME}: ${row.name}`}
+            onClick={() => void deny(row)}
+          >
+            {NOT_ME}
+          </Button>
+        </span>
+      )}
+    </li>
+  );
+}
+
 /** On Next: every record that may be this person, each answered in its own line. */
 export function ClaimRows({ person }: { person: PlayerMe }) {
-  const { claims, busy, noSignal, claim, deny } = useClaims(person);
+  const { claims, seen: _, ...answering } = useClaims(person);
   if (!claims.length) return null;
   return (
-    <section className="stride-join__claims" aria-label={CLAIM_PROMPT}>
+    <section
+      className="stride-claims stride-join__claims"
+      aria-label={CLAIM_PROMPT}
+    >
+      <Styles href={claimsCss} />
       <Climb>{CLAIM_PROMPT}</Climb>
       <ul>
-        {claims.map(({ row, said }) => (
-          <li key={row.target} data-wear={wearOf(row.target)}>
-            <Plate
-              number={row.numeral}
-              name={row.name}
-              label={row.numeral || undefined}
-            />
-            <b>
-              {row.name}
-              <small>{row.teamName}</small>
-            </b>
-            {said ? (
-              <span className="stride-join__said" role="status">
-                {signOf(said)}
-                {SAID[said]}
-              </span>
-            ) : (
-              <span className="stride-join__yours">
-                <Button
-                  variant="primary"
-                  blocked={noSignal}
-                  disabled={busy !== null}
-                  onClick={() => void claim(row)}
-                >
-                  {THATS_ME}
-                </Button>
-                <Button
-                  blocked={noSignal}
-                  disabled={busy !== null}
-                  onClick={() => void deny(row)}
-                >
-                  {NOT_ME}
-                </Button>
-              </span>
-            )}
-          </li>
+        {claims.map((one) => (
+          <Candidate key={one.row.target} {...one} {...answering} />
         ))}
       </ul>
     </section>
@@ -211,11 +241,10 @@ function ClaimCard({
   );
 }
 
-/** On the profile: one record is asked about at a time. */
+/** On the profile: what waits on somebody stands as a card, the rest is asked about. */
 export function Claims({ person }: { person: PlayerMe }) {
-  const { claims, busy, noSignal, claim, deny, seen } = useClaims(person);
-  const name = useId();
-  const [target, select] = useState<string>();
+  const { claims, seen, ...answering } = useClaims(person);
+  const { busy, noSignal, deny } = answering;
   const open = claims.filter(({ said }) => said !== "no");
   const answered = open.filter(({ said }) => said);
   // A record that waits on somebody else leaves the others to be answered.
@@ -223,10 +252,6 @@ export function Claims({ person }: { person: PlayerMe }) {
     ({ said }) => said === "taken" || said === "linked",
   );
   const asked = settled ? [] : open.filter(({ said }) => !said);
-  const several = asked.length > 1;
-  const chosen = several
-    ? asked.find(({ row }) => row.target === target)
-    : asked[0];
   if (!open.length) return null;
   return (
     <>
@@ -259,65 +284,11 @@ export function Claims({ person }: { person: PlayerMe }) {
           ) : null,
         )}
         {asked.length > 0 && (
-          <>
-            <ul>
-              {asked.map(({ row }) => {
-                const who = (
-                  <>
-                    <Crest
-                      team={{
-                        name: row.teamName,
-                        logoUrl: row.logo,
-                        colour: row.color,
-                      }}
-                      size={40}
-                      decorative
-                    />
-                    <b>
-                      {[row.name, row.numeral].filter(Boolean).join(" ")}
-                      <small>
-                        {[row.teamName, row.league].filter(Boolean).join(", ")}
-                      </small>
-                    </b>
-                  </>
-                );
-                return (
-                  <li key={row.target}>
-                    {several ? (
-                      <label>
-                        {who}
-                        <input
-                          type="radio"
-                          name={name}
-                          checked={target === row.target}
-                          disabled={busy !== null}
-                          onChange={() => select(row.target)}
-                        />
-                      </label>
-                    ) : (
-                      who
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="stride-claims__answer">
-              <Button
-                blocked={noSignal}
-                disabled={busy !== null || !chosen}
-                onClick={() => chosen && void deny(chosen.row)}
-              >
-                {NOT_ME}
-              </Button>
-              <Button
-                blocked={noSignal}
-                disabled={busy !== null || !chosen}
-                onClick={() => chosen && void claim(chosen.row)}
-              >
-                {THATS_ME}
-              </Button>
-            </div>
-          </>
+          <ul>
+            {asked.map((one) => (
+              <Candidate key={one.row.target} {...one} {...answering} />
+            ))}
+          </ul>
         )}
       </Group>
     </>

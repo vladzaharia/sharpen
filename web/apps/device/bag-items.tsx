@@ -1,7 +1,8 @@
-import { Beer, ClipboardList, GlassWater, Shirt } from "lucide-react";
+import { GlassWater, Shirt } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { DUTY_NAMES, jerseyName } from "../../../src/copy";
 import { type Agenda, deviceKey, type Plan } from "../../../src/mobile/model";
+import { namedDutySign } from "../../duty-sign";
 import { GoalieMask, Skate, Stick } from "../calendar/signs";
 import { clock } from "./timeline";
 
@@ -48,6 +49,12 @@ type Gear = {
   sign: ReactElement;
 };
 export type BagItem = Gear & { id: string };
+
+/** A duty of tonight among the facts. */
+export const dutyFact = (duty: string) => ({
+  sign: namedDutySign(duty),
+  text: /^beer$/i.test(duty) ? "Beer is on you" : duty,
+});
 
 /** Whether the roster has this player in net for the game. */
 export const inNet = (plan: Plan, agenda: Agenda) =>
@@ -116,11 +123,7 @@ function gearOf(plan: Plan, agenda: Agenda, goalie: boolean): Gear[] {
     ...(plan.duties ?? []).map((duty) => ({
       label: duty,
       words: duty,
-      sign: /^beer$/i.test(duty) ? (
-        <Beer aria-hidden />
-      ) : (
-        <ClipboardList aria-hidden />
-      ),
+      sign: namedDutySign(duty),
     })),
     ...(drop
       ? [
@@ -133,6 +136,15 @@ function gearOf(plan: Plan, agenda: Agenda, goalie: boolean): Gear[] {
       : []),
   ];
 }
+
+/** The things that both bags hold, each by its key in the one and in the other. */
+export const inBoth = (plan: Plan, agenda: Agenda, goalie: boolean) =>
+  bagItems(plan, agenda, goalie).flatMap(({ id, words }) => {
+    const twin = bagItems(plan, agenda, !goalie).find(
+      (item) => item.words === words,
+    );
+    return twin && twin.id !== id ? [{ from: id, to: twin.id }] : [];
+  });
 
 /** What goes into the bag for this game, each with the key that its tick is saved under. */
 export function bagItems(

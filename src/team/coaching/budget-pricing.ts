@@ -48,10 +48,11 @@ export const screeningBatch = 1_500;
 export const wideBatch = 1_500;
 export const filmProtocol = 3;
 
-// Only for a stored hold that paid for compute, at the rate it was made: the
-// standard-4 estimate (four processors, memory and disk), a third more for Workers
-// and transfer, and a shutdown margin. No new quote charges for compute.
-export const computeMicrosPerSecond = (3 * 112) / 2;
+// What a second of the film machine costs at most (`instanceType` in
+// cloudflare.config.ts: eight processors, memory and disk), half as much again for
+// Workers, transfer and shutdown. No new quote charges for compute. A stored hold
+// that paid for it works as long as its money lasts on this machine.
+export const computeMicrosPerSecond = (3 * 224) / 2;
 export const shutdownSeconds = 60;
 
 /** How long a job may work, in milliseconds. */

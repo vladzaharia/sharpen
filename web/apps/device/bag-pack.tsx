@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import {
   type CSSProperties,
@@ -8,9 +9,12 @@ import {
 } from "react";
 import { toast } from "../../../packages/ui/src";
 import type { Agenda, Plan } from "../../../src/mobile/model";
+import { useWorkspace } from "../../workspace";
+import { meQuery } from "../player/api";
 import {
   type BagItem,
   bagItems,
+  inBoth,
   inNet,
   otherBag,
   type Packed,
@@ -25,13 +29,21 @@ const FLIGHT = 440;
 
 /** The ticks of one bag. They live on this phone and need no signal. */
 export function useBag(plan: Plan, agenda: Agenda) {
+  // The bag lies beside the page, where the page’s own person does not reach.
+  const { guild } = useWorkspace();
+  const me = useQuery({ ...meQuery(guild), enabled: false }).data;
   const key = packedKey(agenda.scope);
   const [packed, update] = useState(() => readPacked(key, agenda.at));
   const other = otherBag(plan);
-  const goalie = inNet(plan, agenda) !== !!packed[other];
+  // A goalie by the profile gets the goalie bag first, as one in net does.
+  const net = inNet(plan, agenda) || me?.kind === "goalie";
+  const goalie = net !== !!packed[other];
   const items = bagItems(plan, agenda, goalie);
-  const change = (ids: string[], on: boolean) => {
-    const current: Packed = readPacked(key, agenda.at);
+  const change = (
+    ids: string[],
+    on: boolean,
+    current: Packed = readPacked(key, agenda.at),
+  ) => {
     for (const id of ids)
       if (on) current[id] = plan.end;
       else delete current[id];
@@ -48,7 +60,14 @@ export function useBag(plan: Plan, agenda: Agenda) {
   return {
     items,
     goalie,
-    swap: () => change([other], !packed[other]),
+    /** The skates and sticks that are in stay in. */
+    swap: () => {
+      const current = readPacked(key, agenda.at);
+      for (const { from, to } of inBoth(plan, agenda, goalie))
+        if (current[from]) current[to] = plan.end;
+        else delete current[to];
+      return change([other], !packed[other], current);
+    },
     change,
     has: (id: string) => !!packed[id],
     left: items.filter(({ id }) => !packed[id]),

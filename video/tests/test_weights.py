@@ -174,7 +174,7 @@ class HandoverTests(unittest.TestCase):
         self.assertEqual(weights.ran(), {})
 
     def test_weights_json_names_the_chips_forms(self) -> None:
-        manifest = json.loads(weights.MANIFEST.read_text())
+        manifest = json.loads(weights._MANIFEST.read_text())
         listed = {
             sha: (version["chip"]["sha256"], version["chip"]["bytes"])
             for part in manifest.values()
@@ -189,7 +189,7 @@ class HandoverTests(unittest.TestCase):
         parts = {"ink": {"versions": {"onnx": {"chip": {"sha256": want, "bytes": len(data)}}}}}
         manifest = self.server.root / "weights.json"
         manifest.write_text(json.dumps({**parts, "finder": {"versions": {"onnx": {}}}}))
-        self.enterContext(patch.object(weights, "MANIFEST", manifest))
+        self.enterContext(patch.object(weights, "_MANIFEST", manifest))
         file = f"{want}.coreml"
         with patch.object(chip, "HERE", False):
             self.assertEqual(self.put(data, want, "ink", file), 400)

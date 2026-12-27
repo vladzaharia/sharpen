@@ -15,7 +15,7 @@ type Prompt = { key: string; finish: (accepted: boolean) => void };
 
 /** Ask before saving to the offline queue, too. Store only a flag per app,
  * account and effective date. The sample club has a new identity each visit. */
-export function useTeamText() {
+export function useTeamText(accept = "Accept and share") {
   const { guild } = useWorkspace();
   const client = useQueryClient();
   const [prompt, show] = useState<Prompt | null>(null);
@@ -57,10 +57,10 @@ export function useTeamText() {
     }
     return new Promise<boolean>((finish) => show({ key: current, finish }));
   }
-  function close(accept: boolean) {
+  function close(yes: boolean) {
     if (!prompt) return;
     show(null);
-    const accepted = accept && key() === prompt.key;
+    const accepted = yes && key() === prompt.key;
     if (accepted) {
       try {
         localStorage.setItem(prompt.key, "1");
@@ -73,7 +73,7 @@ export function useTeamText() {
   const dialog = prompt && (
     <ConfirmDialog
       title="Accept the terms?"
-      confirm="Accept and share"
+      confirm={accept}
       cancel="Not now"
       onConfirm={() => close(true)}
       onClose={() => close(false)}

@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 
 from app import asking
 from processor.asks import Asks
+from processor.bodies import BodiesJob
 from processor.contract import JobError
 from processor.director import Observation
 from processor.puck_paths import PuckPath, puck_paths
@@ -345,6 +346,7 @@ class Publication(unittest.TestCase):
         ):
             server.root = Path(directory)
             (server.root / "raw").mkdir()
+            server.bodies = BodiesJob(server)
             self.assertEqual(server.start(job), 202)
             assert server.worker is not None
             server.worker.join()

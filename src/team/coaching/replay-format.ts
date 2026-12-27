@@ -61,7 +61,7 @@ export type ReplayListing = {
 };
 export const replayPartLimit = 1024;
 /** The most people in one look. One more makes the whole map unreadable. Keep in
- * sync with LIMIT in processor/director.py. */
+ * sync with PEOPLE in vision/detection.py. */
 export const lookPeople = 32;
 export const movieBytes = 64 * 1024 ** 2;
 export const mapBytes = 512 * 1024;

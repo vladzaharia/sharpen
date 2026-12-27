@@ -8,7 +8,12 @@ import WatchKit
 final class Coach: NSObject, ObservableObject, WCSessionDelegate {
     private let file = TrainingFile("training-watch.json")
     @Published private(set) var state: WristSession
-    @Published var problem: WristProblem?
+    @Published private(set) var problem: WristProblem?
+    /// What was refused, once more. Nil when only the person can mend it.
+    private(set) var again: (() -> Void)?
+    @Published private(set) var syncing = false
+    /// The session that ended last, until the next one starts.
+    @Published private(set) var logged: Logged?
     private var feedback: Task<Void, Never>?
     private var reminder: Task<Void, Never>?
     private var expiry: Task<Void, Never>?
@@ -36,6 +41,26 @@ final class Coach: NSObject, ObservableObject, WCSessionDelegate {
         }
     }
 
+    func settled() {
+        problem = nil
+        again = nil
+    }
+
+    func dismiss() { logged = nil }
+
+    private func refuse(_ kind: WristProblem, again: (() -> Void)? = nil) {
+        self.again = again
+        problem = kind
+    }
+
+    /// A run and what became of it change in one step, so that no other page shows between.
+    private func replace(_ next: WristSession) {
+        if next.run?.plan.id != state.run?.plan.id {
+            logged = next.run == nil ? Logged(state.run, in: next) : nil
+        }
+        state = next
+    }
+
     private func reload() {
         let now = Date().trainingSecond
         var fresh = file.load(WristSession.self) ?? state
@@ -49,42 +74,62 @@ final class Coach: NSObject, ObservableObject, WCSessionDelegate {
         do {
             if fresh.epoch != "" { try file.save(fresh) }
             let prior = state
-            state = fresh
+            replace(fresh)
             if prior.run != fresh.run { updateReminder() }
             scheduleExpiration()
             hapticAtEnd()
             publish()
         } catch {
-            problem = .locked
+            refuse(.locked) { [weak self] in self?.reload() }
         }
     }
 
     func publish(force: Bool = false) {
-        guard WCSession.isSupported(), WCSession.default.activationState == .activated, !state.epoch.isEmpty else { return }
         do {
-            let report = state.report
-            if !force, let sent = WCSession.default.applicationContext["training"] as? Data,
-                let prior = try? JSONDecoder().decode(WristReport.self, from: sent), prior == report { return }
-            try WCSession.default.updateApplicationContext(["training": try JSONEncoder().encode(report)])
+            try send(force: force)
         } catch {
-            problem = .unsent
+            refuse(.unsent) { [weak self] in self?.publish(force: true) }
         }
     }
 
-    func change(_ mutate: (inout WristSession, Int) throws -> Void) {
+    private func send(force: Bool) throws {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated, !state.epoch.isEmpty else { return }
+        let report = state.report
+        if !force, let sent = WCSession.default.applicationContext["training"] as? Data,
+            let prior = try? JSONDecoder().decode(WristReport.self, from: sent), prior == report { return }
+        try WCSession.default.updateApplicationContext(["training": try JSONEncoder().encode(report)])
+    }
+
+    /// The phone answers by taking what waits. Without an answer the person hears why.
+    func sync() async {
+        guard !syncing else { return }
+        syncing = true
+        defer { syncing = false }
+        let waiting = state.pending.count
+        let near = WCSession.isSupported() && WCSession.default.isReachable
+        try? send(force: true)
+        for _ in 0..<(near ? 16 : 4) {
+            try? await Task.sleep(for: .milliseconds(500))
+            if state.pending.count < waiting { return }
+        }
+        guard state.run == nil, state.plan == nil else { return }
+        refuse(near ? .unsent : .missing)
+    }
+
+    func change(_ mutate: @escaping (inout WristSession, Int) throws -> Void) {
         var next = state
         do {
             try mutate(&next, Date().trainingSecond)
             try file.save(next)
             let finished = next.pending.count > state.pending.count
-            state = next
+            replace(next)
             updateReminder()
             hapticAtEnd()
             scheduleExpiration()
             if finished { WKInterfaceDevice.current().play(.success) }
             publish()
         } catch {
-            problem = .unsaved
+            refuse(.unsaved) { [weak self] in self?.change(mutate) }
         }
     }
 
@@ -119,7 +164,7 @@ final class Coach: NSObject, ObservableObject, WCSessionDelegate {
         } else {
             let center = UNUserNotificationCenter.current()
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else {
-                problem = .silent
+                refuse(.silent)
                 return
             }
             alerts = true

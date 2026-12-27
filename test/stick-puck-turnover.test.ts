@@ -182,7 +182,8 @@ describe("one week taking over from the last", () => {
     // An arena whose times are all past says so already, and still asks who went.
     const over = calls.filter((c) => c.body.includes("is over for this week"));
     expect(over).toHaveLength(2);
-    for (const post of over) expect(post.body).toContain('"label":"I went');
+    for (const post of over)
+      expect(post.body).toMatch(/"label":"(I went \d|Times I went to")/);
     listed.failNext = true;
     vi.setSystemTime(Date.parse("2026-12-21T08:00:01Z"));
     calls.length = 0;
