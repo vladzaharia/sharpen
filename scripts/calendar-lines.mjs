@@ -18,14 +18,16 @@ export async function openLine(page, name) {
 }
 
 /** What an opened line touches: beside it from 1100 px, under it behind "Details",
- * which an open game of the team's staff has in its "More". */
+ * which an open game of the team's staff has in its "More". With nothing but its own
+ * page to touch, the way there stands among the day's actions. */
 export async function openBeside(page) {
   if (page.viewportSize().width >= 1100) return page.locator("body");
   const details = page.getByRole("button", { name: "Details", exact: true });
-  const more = page
-    .locator("section.ui-stack__body")
-    .getByRole("button", { name: "More", exact: true });
+  const opened = page.locator("section.ui-stack__body");
+  const more = opened.getByRole("button", { name: "More", exact: true });
   await details.or(more).first().waitFor();
+  if (await opened.getByRole("link", { name: / details$/ }).count())
+    return page.locator("body");
   if (await details.count()) await details.click();
   else {
     await more.click();
