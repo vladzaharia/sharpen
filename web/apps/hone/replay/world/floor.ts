@@ -716,6 +716,8 @@ export function open3d(
       ...followed(found.skaters).map((one): XY => [one.x, one.y]),
       ...reached(found),
     ].map(([x, y]) => ofRink([x, rink.width - y], rink));
+    const puck = puckAt(props.record, props.now)?.at;
+    if (puck) spots.push(ofRink(puck, rink));
     if (!spots.length)
       spots.push(ofRink([rink.length / 2, rink.width / 2], rink));
     const view = framed(camPlace(props.head), spots, rink, aspect);
@@ -891,14 +893,29 @@ export function open3d(
   let lifting: { from: View; start: number | null } | null = null;
   let fitted = 0;
 
+  const shows = (view: View, aspect: number, place: V3) => {
+    const p = project(view, aspect, place);
+    return (
+      !!p &&
+      p[0] > 0.02 &&
+      p[0] < 0.98 - safe.x / size.w &&
+      p[1] > 0.02 &&
+      p[1] < 0.98 - safe.y / size.h
+    );
+  };
+
   /** The camera's own view this frame: it follows calmly, or in steps. */
   function base(found: Scene, at: number, aspect: number): View {
     const calm = env.reduced();
     const resized = aspect !== fitted;
     // With reduced motion, a playing film is re-aimed once a second of it.
+    // The puck out of the picture is gone after, faster than the play is.
+    const puck = puckAt(props.record, props.now)?.at;
+    const lost = !!puck && !!held && !shows(held, aspect, ofRink(puck, rink));
     const due =
-      props.now !== aimedAt &&
-      (!calm || !props.playing || Math.abs(props.now - aimedAt) >= 1);
+      (lost && !(goal && shows(goal, aspect, ofRink(puck, rink)))) ||
+      (props.now !== aimedAt &&
+        (!calm || !props.playing || Math.abs(props.now - aimedAt) >= 1));
     // After a move it widens, once the finger has let go.
     const widened = props.moved !== aimedFor && drag?.as !== "player";
     if (!goal || resized || due || widened) {
@@ -918,7 +935,11 @@ export function open3d(
         };
     } else if (resized || calm) held = goal;
     else {
-      const next = toward(held, goal, 1 - Math.exp(-dt / CALM));
+      const next = toward(
+        held,
+        goal,
+        1 - Math.exp((-dt / CALM) * (lost ? 4 : 1)),
+      );
       const near =
         Math.abs(next.fov - goal.fov) < 0.1 &&
         Math.hypot(
