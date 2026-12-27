@@ -1190,6 +1190,17 @@ async function checkHomeSide(size, viewport) {
   await account.getByRole("alert").waitFor({ state: "detached" });
   await page.waitForLoadState("networkidle");
 
+  // The side's own code lost with the signal is asked for again when the signal returns.
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+  await openMore(page);
+  await context.setOffline(true);
+  await headerLink(page, "Account").click();
+  await account.getByRole("alert").waitFor();
+  await context.setOffline(false);
+  await account.getByRole("button", { name: "Sign out" }).waitFor();
+  await page.waitForLoadState("networkidle");
+
   // With no server the profile's name is dropped, and the account still opens.
   await mockPlayer(page, origin, { apps: [] });
   await page.goto(`${origin}/apps?from=app&side=profile`);
