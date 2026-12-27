@@ -430,7 +430,7 @@ export async function checkNumbers(t, _traffic, { staff = false }) {
     await page
       .getByRole("button", { name: new RegExp(`^Follow #${number}\\b`) })
       .click();
-    await exactly(page, `Angle, ${number}`).waitFor();
+    await exactly(page, `Angle, on ${number}`).waitFor();
   };
   // Number 30 plays for the other side.
   await follow(30);
@@ -486,7 +486,7 @@ export async function checkNumbers(t, _traffic, { staff = false }) {
       .allTextContents(),
     ["Changed numbers", "Wrong number"],
   );
-  await exactly(page, "Angle, 17").waitFor();
+  await exactly(page, "Angle, on 17").waitFor();
   await wrong.waitFor();
   await focused(wrong);
   await wrong.scrollIntoViewIfNeeded();
