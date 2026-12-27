@@ -423,7 +423,7 @@ function calledOff(view: GameView): Part {
         </Climb>
         <PlaceFacts who={false} rinkOnly={off} />
         <Foot className="stride-game-before__foot">
-          {forfeit ? <ToResults /> : <ToCalendar main />}
+          {forfeit ? <ToResults main /> : <ToCalendar main />}
           <Actions>
             {!off && <DirectionsAction rink={data.rink} />}
             <DetailsAction />
@@ -434,15 +434,17 @@ function calledOff(view: GameView): Part {
   };
 }
 
-export function ToResults() {
+export function ToResults({ main }: { main?: boolean }) {
   const { guild } = useWorkspace();
   return (
     <Link
-      className={ACTION}
+      className={
+        main ? buttonClass({ variant: "primary", size: "big" }) : ACTION
+      }
       to={playerPaths.schedule}
       search={clubSearch(guild, { view: "results" })}
     >
-      Results
+      <Trophy aria-hidden /> Results
     </Link>
   );
 }

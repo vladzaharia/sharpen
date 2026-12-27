@@ -57,6 +57,7 @@ export function After() {
   const steps = team && !!played && goalSteps(played).length > 0;
   // Without the goals, what can be done with the score stands on my own field.
   const apart = mine && !steps && !!scoreOf(game);
+  const settled = !!scoreOf(game) || game.result?.forfeit;
   return (
     <div className="stride-game-after" style={ON_ICE}>
       <Styles href={styles} />
@@ -73,12 +74,9 @@ export function After() {
       <section className="stride-game-after__more" aria-label="The rink">
         <PlaceFacts who={false} />
         <Foot>
-          {scoreOf(game) || game.result?.forfeit ? (
-            <ToResults />
-          ) : (
-            <ToCalendar main />
-          )}
+          {!settled && <ToCalendar main />}
           <Actions>
+            {settled && <ToResults />}
             <DetailsAction />
           </Actions>
         </Foot>
