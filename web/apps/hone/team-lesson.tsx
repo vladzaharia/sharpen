@@ -16,7 +16,7 @@ import { teamExamples } from "../../../src/team/coaching/scrimmage-review";
 import type { Scrimmage } from "../../../src/team/coaching/scrimmage-types";
 import { useRemembered } from "../../shell/memory";
 import { Styles } from "../../shell/styles";
-import { FilmRuler, FilmStill, Reel, useFilm } from "./film";
+import { FilmRuler, FilmStill, plusPaint, Reel, useFilm } from "./film";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
 import { BareIce } from "./prep-rink";
@@ -80,7 +80,7 @@ export function TeamLesson(props: Props) {
       <Styles href={styles} />
       <Block
         id="lesson"
-        paint="snow"
+        paint={plusPaint}
         shut={{ sign: <PlusMark label="Hone+" />, name, fact }}
       >
         {!(wide && item) && head}

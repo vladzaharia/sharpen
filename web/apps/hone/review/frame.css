@@ -4,6 +4,7 @@
     align-content: start;
     min-width: 0;
     min-height: 100%;
+    outline: none;
     container-type: inline-size;
   }
   .hone-frame .ui-stack__block {
@@ -239,6 +240,12 @@
   }
   .hone-frame__ice svg {
     width: min(94%, 34rem);
+  }
+  /* Across a whole wide page, the button stays in sight. */
+  @container (min-width: 900px) {
+    .hone-frame__ice ~ .ui-poster {
+      --tall: 0.11;
+    }
   }
   .hone-frame__ice rect {
     fill: var(--waiting);

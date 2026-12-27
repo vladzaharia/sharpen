@@ -43,6 +43,7 @@ vi.mock("../../../offline/signal", async (actual) => ({
   useSignal: () => ({ on: true, waiting: 0, retry: async () => true }),
 }));
 vi.mock("./scrim.css?url", () => ({ default: "/scrim.css" }));
+vi.mock("../review/frame.css?url", () => ({ default: "/frame.css" }));
 vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
 vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
