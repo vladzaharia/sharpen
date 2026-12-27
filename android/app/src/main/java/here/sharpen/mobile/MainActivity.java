@@ -66,7 +66,6 @@ public class MainActivity extends ComponentActivity {
     private final FileChooser files = new FileChooser(this);
     private String tabAttempt;
     private String linkPage;
-    private boolean signingOut;
     private int accountVersion;
     private boolean launching;
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
@@ -154,6 +153,7 @@ public class MainActivity extends ComponentActivity {
         if (state != null && routes.app(Routes.https(state.getString("destination")))) {
             destination = state.getString("destination");
         }
+        checkSession(routes.home);
         if (!SiteData.owed(this)) {
             start();
             return;
@@ -342,7 +342,7 @@ public class MainActivity extends ComponentActivity {
     /** Only called for a main-frame GET tap. The issuing document stays in memory. */
     void signIn(URI link, URI source) {
         String next = routes.browserDestination(link, source);
-        if (next == null || launching || tabAttempt != null || signingOut) return;
+        if (next == null || launching || tabAttempt != null) return;
         boolean linking = Routes.linking(Routes.signInStart(link));
         int page = navigation;
         launching = true;
@@ -399,13 +399,34 @@ public class MainActivity extends ComponentActivity {
         });
     }
 
+    // The session's cookie says who is signed in, whichever way the session ended: WebView
+    // reports no page start for the posted sign-out form. Only whether it is there is kept.
+    private void checkSession(String url) {
+        boolean had = browserMode.getBoolean("session", false);
+        boolean has = signedIn(url);
+        if (has == had) return;
+        if (had) {
+            signedOut();
+            device.signedOut();
+        } else {
+            // A sign-in goes to disk at once: an app ended next must not read as signed out.
+            SignInStore.SERIAL.execute(this::flushWebSession);
+        }
+        // Written last: an app ended halfway finds the change again at its next start.
+        browserMode.edit().putBoolean("session", has).apply();
+    }
+
+    boolean signedIn(String url) {
+        return Routes.hasSession(CookieManager.getInstance().getCookie(url));
+    }
+
     boolean switchingAccount() {
         return browserMode.getBoolean("switch", false);
     }
 
     /** A product URL alone is not evidence of a successful account switch. */
     void verifiedSession() {
-        if (signingOut || web == null || !routes.app(Routes.https(web.getUrl()))) return;
+        if (web == null || !routes.app(Routes.https(web.getUrl()))) return;
         // An owed clear must not take what somebody confirmed since then has queued.
         SiteData.settle(this);
         if (switchingAccount()) browserMode.edit().remove("switch").apply();
@@ -527,8 +548,6 @@ public class MainActivity extends ComponentActivity {
 
     void started(String url) {
         navigation++;
-        URI uri = Routes.https(url);
-        signingOut = Routes.logout(uri) || signingOut && Routes.accountHome(uri);
         document = url;
         device.started(url);
     }
@@ -546,12 +565,7 @@ public class MainActivity extends ComponentActivity {
         startRetry.finish();
         URI page = Routes.https(url);
         boolean inApp = routes.app(page);
-        // The Account form confirms sign-out with a 303 to the bare auth root.
-        if (signingOut && Routes.accountHome(page)) {
-            signedOut();
-            device.signedOut();
-        }
-        signingOut = false;
+        checkSession(url);
         // A user who reaches the sign-in screen must not be able to go Back to a former account.
         if (!inApp) {
             web.clearHistory();
@@ -611,7 +625,6 @@ public class MainActivity extends ComponentActivity {
         // Without a signal a try fails at once. It still has to be seen.
         if (trying) frame.postDelayed(rested, Math.max(0, since + SEEN - SystemClock.uptimeMillis()));
         trying = false;
-        signingOut = false;
         boolean app = message == R.string.cant_open && routes.app(Routes.https(failed));
         if (app) destination = failed;
         frame.removeCallbacks(timeout);
@@ -626,7 +639,8 @@ public class MainActivity extends ComponentActivity {
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
         recovery.setVisibility(View.VISIBLE);
         dressClock();
-        if (app) offline.load(calendarLink == null ? failed : calendarLink);
+        // The kept game names people and places. It is shown to a session only.
+        if (app && signedIn(failed)) offline.load(calendarLink == null ? failed : calendarLink);
         else offline.hide();
         back.setEnabled(home);
     }
