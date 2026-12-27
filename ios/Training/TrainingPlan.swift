@@ -40,6 +40,8 @@ struct WatchOffer: Codable, Equatable, Sendable {
         var setup: String
         var cue: String
         var steps: [String]
+        /// Where the steps after the setup begin, then where the finish does.
+        var starts: [Int]?
         var map: Map?
         var eachSide: Bool?
 
@@ -47,6 +49,13 @@ struct WatchOffer: Codable, Equatable, Sendable {
             title.trainingText(96) && setup.trainingText(128) && cue.trainingText(280)
                 && (1...18).contains(steps.count) && steps.allSatisfy { $0.trainingText(400) }
                 && map?.valid != false
+                && (starts.map { $0.count <= 2 && $0 == Set($0).sorted() && $0.allSatisfy(steps.indices.contains) && $0.first != 0 } ?? true)
+        }
+
+        /// The steps under their heads, or all of them in one part.
+        var parts: [[String]] {
+            let cuts = [0] + (starts ?? []) + [steps.count]
+            return zip(cuts, cuts.dropFirst()).map { Array(steps[$0..<$1]) }
         }
     }
 
