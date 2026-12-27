@@ -19,8 +19,8 @@
     "handed": "The place holds the lease and its pass, and has not begun.",
     "begun": "The place has begun with `program`.",
     "called": "Begun, and two calls are open: `call` reads the status, `other` puts in a file.",
-    "first piece": "As `called`, and the first of two pieces answering `call` is in.",
-    "answered": "As `called`, and `call` has its whole answer.",
+    "first piece": "As `called`, and the first of two pieces answering `call` is in: answer-first-piece.",
+    "answered": "As `called`, and `call` has its whole answer: answer.",
     "ended": "The lease has ended, with the right pass.",
     "out of order": "The app cannot answer now."
   }

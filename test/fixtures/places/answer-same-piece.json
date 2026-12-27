@@ -8,10 +8,10 @@
       "Authorization": "Bearer ppppppppppppppppppppppppppppppppppppppppppA",
       "X-Status": "200",
       "Content-Type": "application/json",
-      "Content-Length": "7",
+      "Content-Length": "9",
       "X-Hone-Program": "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
     },
-    "text": "[other]"
+    "text": "{\"state\":"
   },
   "answer": {
     "status": 204,
