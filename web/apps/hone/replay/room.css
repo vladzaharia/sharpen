@@ -427,6 +427,17 @@
     gap: 2px;
     margin-inline: -8px;
   }
+  /* The slanted title under the ways rises toward them: it keeps its distance
+     and never takes their presses. */
+  @media (max-width: 68.74em) {
+    .hone-room__modes {
+      position: relative;
+      z-index: 1;
+    }
+    .hone-room__panel--live:is(.hone-room__modes ~ *) {
+      margin-top: 14px;
+    }
+  }
   .hone-room__modes button {
     position: relative;
     isolation: isolate;

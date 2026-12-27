@@ -64,10 +64,10 @@
     --hone-ink: #ffffff;
     --hone-tint: #d8efeb;
   }
-  /* The replay's dark grounds inside a Hone+ room: the film, its keys and
-     settings, and the whole room once it turns quiet. */
+  /* The replay's dark grounds: the film, its keys and settings, and a Hone+
+     room once it turns quiet. */
   .hone-room[data-paint="plus"][data-quiet],
-  [data-paint="plus"]
+  :is([data-paint="plus"], .hone-room)
     :is(
       .hone-replay-surface,
       .hone-keys,
