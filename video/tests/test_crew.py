@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from concurrent.futures import Future
 from contextlib import closing
 from functools import cache
-from multiprocessing import heap, util
+from multiprocessing import util
 from multiprocessing.connection import Connection
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -236,7 +236,7 @@ class CrewTests(unittest.TestCase):
 
         for where, what, fails in (
             (util, "spawnv_passfds", refused),
-            (heap, "Arena", Mock(side_effect=OSError)),
+            (crew, "Arena", Mock(side_effect=OSError)),
         ):
             with self.subTest(what=what), patch.object(where, what, fails):
                 times.forget()
@@ -337,19 +337,14 @@ class ShelfTests(unittest.TestCase):
         del part
         self.assertIsNotNone(shelf.room((4, 6, 3)))
 
-    def test_with_less_shared_memory_fewer_help(self) -> None:
-        picture = np.zeros((4, 6, 3), np.uint8)
-        for helpers in (8, 4, 2, 1, -8):
-            places = helpers + crew._SPARE + crew._HELD
-            free = Mock(f_frsize=1, f_bavail=(1 << 20) + places * picture.size)
-            with (
-                self.subTest(helpers=helpers),
-                patch.object(sys, "platform", "linux"),
-                patch.object(os, "statvfs", return_value=free),
-                crew.Crew(lambda _: iter([(0, picture)]), (6, 4), None, 8, Mock(), None) as one,
-            ):
-                one._next()
-                self.assertEqual((one._count, one._lost), (helpers, helpers < 2))
+    @unittest.skipUnless(sys.platform == "linux", "Linux only")
+    def test_the_pictures_are_never_in_a_file(self) -> None:
+        # As in a container whose /dev/shm has room for nothing.
+        full = Mock(f_frsize=1, f_bavail=0)
+        with patch.object(os, "statvfs", return_value=full):
+            shelf = crew._Shelf(2)
+            self.assertIsNotNone(shelf.room((4, 6, 3)))
+        self.assertRegex(os.readlink(f"/proc/self/fd/{shelf.memory.fd}"), "^/memfd:")
 
 
 class SizeTests(unittest.TestCase):

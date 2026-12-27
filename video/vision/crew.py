@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ctypes
 import logging
 import math
 import multiprocessing
@@ -18,6 +17,7 @@ from copy import copy
 from dataclasses import dataclass
 from functools import partial
 from multiprocessing.connection import Connection
+from multiprocessing.heap import Arena
 from pathlib import Path
 from typing import Any, Self
 
@@ -47,8 +47,6 @@ _HELD = 5
 # Seconds that one answer may take, the start of the helpers with it. Every so many of
 # them the search's own time is asked.
 _LIMIT, _ASK = 60.0, 5.0
-# Where shared memory is kept on Linux. A shelf it has no room for would be a file on disk.
-_SHARED = Path("/dev/shm")
 
 
 @dataclass(slots=True)
@@ -94,14 +92,15 @@ def shrunk(native: Image, width: int, height: int) -> tuple[Image, Image]:
 
 class _Shelf:
     """Places in memory for the pictures, which every helper sees. A place is free again
-    once nobody holds its picture. Its file has no name, so nothing of a film stays behind.
+    once nobody holds its picture. It has no name, so nothing of a film stays behind.
     """
 
     def __init__(self, places: int) -> None:
         self.places = places
-        self.memory: Any = None
+        self.memory: Arena | None = None
         self.shape: tuple[int, ...] = ()
         self._free: deque[int] = deque()
+        self._start = 0  # Its address.
         self._closed = False
 
     def room(self, shape: tuple[int, ...]) -> Image | None:
@@ -110,30 +109,32 @@ class _Shelf:
         if self.memory is None and not self._closed:
             self._build(size)
             self.shape = shape
-        if self._closed:
-            return None
-        if shape != self.shape or not self._free:
+        if self.memory is None or shape != self.shape or not self._free:
             return None
         at = self._free.popleft()
-        place = np.frombuffer(self.memory, np.uint8, size, at * size)
+        place = np.frombuffer(self.memory.buffer, np.uint8, size, at * size)
         # Every part of the picture that anybody holds keeps this array.
         weakref.finalize(place, self._free.append, at)
         return place.reshape(shape)
 
     def _build(self, size: int) -> None:
-        """As many places as there is room for."""
+        """All its places, in memory that `size()` has counted. No room: it stays closed."""
+        whole = self.places * size
         try:
             if sys.platform == "linux":
-                shared = os.statvfs(_SHARED)
-                free = shared.f_bavail * shared.f_frsize - (1 << 20)
-                self.places = min(self.places, free // size)
-            if self.places > 0:
-                memory = multiprocessing.get_context("spawn").RawArray("B", self.places * size)
-                self.memory = memory
-                self._free.extend(range(self.places))
+                # Never a file. /dev/shm is small in a container, and what it has no
+                # room for would be written to a disk.
+                file = os.memfd_create("film")
+                weakref.finalize(self, os.close, file)
+                os.ftruncate(file, whole)
+                self.memory = Arena(whole, file)
+            else:
+                self.memory = Arena(whole)
         except OSError:
-            pass
-        self._closed = self.memory is None
+            self._closed = True
+            return
+        self._start = np.frombuffer(self.memory.buffer, np.uint8).ctypes.data
+        self._free.extend(range(self.places))
 
     def keep(self, image: Image) -> tuple[Image, int] | None:
         """The picture in its place, and which that is. It is copied only if it has none."""
@@ -149,7 +150,7 @@ class _Shelf:
     def _at(self, image: Image) -> int | None:
         if self.memory is None or image.shape != self.shape:
             return None
-        at, off = divmod(image.ctypes.data - ctypes.addressof(self.memory), image.size)
+        at, off = divmod(image.ctypes.data - self._start, image.size)
         return at if 0 <= at < self.places and not off else None
 
     def close(self) -> None:
@@ -159,13 +160,13 @@ class _Shelf:
 class _Helper:
     def __init__(
         self,
-        pictures: Any,
+        pictures: Arena,
         shape: tuple[int, int, int],
         small: tuple[int, int],
         colors: Palette | None,
         reads: bool,
     ) -> None:
-        self.pictures = np.frombuffer(pictures, np.uint8).reshape(-1, *shape)
+        self.pictures = np.frombuffer(pictures.buffer, np.uint8).reshape(-1, *shape)
         self.small, self.colors = small, colors
         self.detector, self.sight = Detector(), Sight()
         self.reader = numbers.reader() if reads else None
@@ -386,8 +387,7 @@ class Crew:
         pts, image = one
         if not self._lost:
             kept = self._shelf.keep(image)
-            self._count = self._shelf.places - _SPARE - _HELD
-            if kept is None or self._count < 2:
+            if kept is None:
                 self._lose()
             else:
                 image = kept[0]
