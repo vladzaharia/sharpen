@@ -1,4 +1,3 @@
-import { clock, dayLabel, daysAway } from "../../../src/core/game-clock";
 /** What a row of the settings index says, worked out from what the settings read holds. */
 
 import { counted, UNKNOWN_CHANNEL, UNKNOWN_ROLE } from "../../../src/copy";
@@ -43,7 +42,8 @@ export function leagueWords({
   return [name, teams].filter(Boolean).join(", ") || NONE;
 }
 
-export const bookWords = (on: number) => (on ? `${on} on` : NONE);
+export const bookWords = (on: number) =>
+  on ? `${counted(on, "book")} on` : NONE;
 
 /** The server's team defaults, from the values this person is given to edit. */
 export function defaultWords(own: Record<string, unknown> | undefined) {

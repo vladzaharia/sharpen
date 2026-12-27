@@ -12,6 +12,13 @@
     max-inline-size: 860px;
   }
 
+  /* A row that cannot be opened shows no way in. */
+  .office-rulebooks
+    .list-row:has(.list-row__open:disabled)
+    .list-row__last
+    > svg {
+    visibility: hidden;
+  }
   .office-rulebooks__choices b {
     font-weight: 650;
   }

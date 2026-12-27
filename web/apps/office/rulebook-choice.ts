@@ -48,7 +48,7 @@ export function teamLine(books: readonly Book[], team: BookTeam) {
   const names = namesOf(books, team.selected);
   return [
     names.length ? `Plays by: ${names.join(", ")}` : NO_RULEBOOK,
-    ...(team.id ? [team.inherited ? "As the server" : "Its own"] : []),
+    ...(team.id && team.inherited ? ["As the server"] : []),
   ].join(" · ");
 }
 
