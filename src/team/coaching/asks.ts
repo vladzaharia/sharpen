@@ -11,6 +11,7 @@ import type { FilmProfile } from "./film-limits";
 import { highlightNames } from "./replay-highlights";
 import { shirtColors } from "./replay-print";
 import definitions from "./topics.json" with { type: "json" };
+import type { PassedOver } from "./video-api";
 
 const endpoint = "https://api.openai.com/v1/responses";
 const luna = "gpt-6-luna";
@@ -81,7 +82,12 @@ type Ledger = {
   /** The film program asks the cheaper reader first. One from before asks the
    * dearer one as `read`, and its job ends as it began. */
   cheapFirst?: boolean;
+  /** The film program asks a failed question once more, and goes on without it. */
+  passesOver?: boolean;
+  /** The film program's bill, and what it became here when it was first read. */
+  bill?: { said: Bill; is: Bill };
 };
+type Bill = [openaiMicros: number, micros: number, heldMicros: number];
 type Allowance = Pick<
   BudgetQuote,
   "openaiMicros" | "clips" | "screenWindows" | "profile"
@@ -426,9 +432,14 @@ type Storage = Pick<DurableObjectStorage, "kv" | "sync">;
 const rowKey = (id: number) => `ask:${id}`;
 
 /** Before a job starts. A job without one was started by an older app and paid its own way. */
-export function openAsks({ kv }: Storage, cheapFirst = true) {
+export function openAsks(
+  { kv }: Storage,
+  cheapFirst = true,
+  passesOver = false,
+) {
   kv.put<Ledger>("asks", {
     cheapFirst,
+    passesOver,
     asked: { action: 0, wide: 0, read: 0, check: 0 },
     bytes: 0,
     paid: 0,
@@ -447,10 +458,45 @@ export function askedMost({ kv }: Storage) {
   return ledger && ledger.paid + ledger.held;
 }
 
-/** Whether the film program's bill is what was paid here. */
-export function askedFor({ kv }: Storage, openaiMicros: number) {
+/** Whether the film program's bill is what was paid here. An answer that came too
+ * late for the film program is a hold there and has its price here: the bill then
+ * takes what is written here, which is never more. Read again, it stays the same,
+ * whatever price has come since. */
+export function askedFor(
+  { kv }: Storage,
+  bill: { openaiMicros: number; passedOver?: PassedOver },
+) {
   const ledger = kv.get<Ledger>("asks");
-  return !ledger || (!ledger.held && ledger.paid === openaiMicros);
+  const { openaiMicros, passedOver } = bill;
+  if (!passedOver)
+    return !ledger || (!ledger.held && ledger.paid === openaiMicros);
+  const { micros, heldMicros } = passedOver;
+  if (
+    !ledger?.passesOver ||
+    !whole(openaiMicros, Number.MAX_SAFE_INTEGER) ||
+    !whole(micros, openaiMicros) ||
+    !whole(heldMicros, micros)
+  )
+    return false;
+  const said: Bill = [openaiMicros, micros, heldMicros];
+  const first = ledger.bill;
+  if (first) {
+    if (said.some((n, i) => n !== first.said[i])) return false;
+    [bill.openaiMicros, passedOver.micros, passedOver.heldMicros] = first.is;
+    return true;
+  }
+  const { paid, held } = ledger;
+  const less = openaiMicros - paid - held;
+  if (less < 0 || held > heldMicros || paid < openaiMicros - heldMicros)
+    return false;
+  bill.openaiMicros -= less;
+  passedOver.micros -= less;
+  passedOver.heldMicros = held;
+  kv.put<Ledger>("asks", {
+    ...ledger,
+    bill: { said, is: [bill.openaiMicros, passedOver.micros, held] },
+  });
+  return true;
 }
 
 type Work = {
@@ -471,17 +517,17 @@ const waitOut = (ms: number, signal: AbortSignal) =>
     });
   });
 
-/** How long to wait after OpenAI's "too many requests": what it says, from 1 to
- * 20 s, and not the same for all that were refused together. Nothing when the
- * account has no money left, which no waiting changes. */
-function waitAfter({ headers }: Response, value: unknown, waits: number) {
+/** Whether the account has no money left, which no waiting changes. */
+function creditSpent(value: unknown) {
   const { type, code } =
     (record(value) && record(value.error) && value.error) || {};
-  if (
-    headers.get("x-should-retry") === "false" ||
-    /quota|billing|balance|spend|usage/.test(`${type} ${code}`)
-  )
-    return;
+  return /quota|billing|balance|spend|usage/.test(`${type} ${code}`);
+}
+
+/** How long to wait after OpenAI's "too many requests": what it says, from 1 to
+ * 20 s, and not the same for all that were refused together. */
+function waitAfter({ headers }: Response, value: unknown, waits: number) {
+  if (headers.get("x-should-retry") === "false" || creditSpent(value)) return;
   const after = headers.get("Retry-After") ?? "";
   const said = [
     Number(headers.get("Retry-After-Ms")),
@@ -533,11 +579,12 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
         ? "check"
         : "read";
   const limit = askLimit(role, quote.profile);
-  const allBytes = 2 * (batches + quote.clips) * averageBytes;
+  const tries = ledger.passesOver ? 2 : 1;
+  const allBytes = tries * 2 * (batches + quote.clips) * averageBytes;
   if (
     ledger.bytes + ask.bytes > allBytes ||
     ledger.paid + ledger.held + limit > quote.openaiMicros ||
-    (counting && ledger.asked[question] >= most)
+    (counting && ledger.asked[question] >= tries * most)
   )
     return { error: "insufficient_budget" };
   ledger.bytes += ask.bytes;
@@ -558,6 +605,8 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
     kv.put("asks", now);
   };
   let value: unknown;
+  // What no other question would get past either: the film program ends the review.
+  let end: string | undefined;
   try {
     for (let waits = 0; ; waits++) {
       const response = await fetch(
@@ -577,6 +626,8 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
         value = await json(response);
         break;
       }
+      if (response.status === 401 || response.status === 403)
+        end = "key_refused";
       if (response.status !== 429) throw new Error();
       console.log(
         JSON.stringify({ event: "openai_refused", step, try: waits + 1 }),
@@ -587,6 +638,7 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
         save("refused");
       }
       const why = await json(response).catch(() => null);
+      if (creditSpent(why)) end = "credit_spent";
       const wait = waitAfter(response, why, waits);
       if (!wait || waits === 3) throw new Error();
       await waitOut(wait, until);
@@ -600,7 +652,11 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
     }
   } catch {
     const free = counting || kv.get<Row>(rowKey(id))?.state === "refused";
-    return save("done", { error: free ? "preflight_failed" : "unknown_debit" });
+    return save("done", {
+      error:
+        (ledger.passesOver && end) ||
+        (free ? "preflight_failed" : "unknown_debit"),
+    });
   }
   if (counting) {
     const answer = counted(value, model, questions[question].input);

@@ -120,5 +120,11 @@ export async function deleteNoted(core: Core): Promise<void> {
       row.channel_id,
       row.message_id,
     );
+    // A week's first post that waited for this goes out at once.
+    sql.exec(
+      "UPDATE posts SET next_attempt = 0 WHERE module = ? AND channel_id = ? AND active = 1 AND message_id IS NULL AND attempts = 0",
+      MODULE,
+      row.channel_id,
+    );
   }
 }

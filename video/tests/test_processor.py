@@ -21,13 +21,20 @@ from unittest.mock import Mock, patch
 import reviewer
 import vision
 from app import OPENAI, asking
+from processor.contract import JobError, validate
 from processor.server import Server
 from reviewer import review
 from reviewer.contract import Record
 from test_panorama import _movie
 
 START = 1_800_000_000
-EMPTY = {"state": "empty", "protocol": 3, "asks": 1, "cheapFirst": True}
+EMPTY = {
+    "state": "empty",
+    "protocol": 3,
+    "asks": 1,
+    "cheapFirst": True,
+    "passOver": True,
+}
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
 SOL = "gpt-6.2-sol"
@@ -292,6 +299,46 @@ class HTTPTests(Offline):
             self.assertEqual(api.run(request()), 202)
             self.assertEqual(api.status(), state)
             self.assertEqual(send.call_count, 4)
+
+    def test_an_empty_answer_is_asked_again_only_for_an_app_that_knows_the_receipt(self) -> None:
+        checks: list[str] = []
+
+        def once(url: str, headers: dict[str, str], body: Record) -> Record:
+            response = answer(url, headers, body)
+            if url == OPENAI and body["model"] == SOL:
+                checks.append(url)
+                if len(checks) == 1:
+                    response["output"][0]["content"][0]["text"] = "private invalid JSON"
+            return response
+
+        with self.assertRaises(JobError):
+            validate(request(passOver=False))
+        self.enterContext(patch("reviewer.PAUSE", 0))
+        for word in ({"passOver": True}, {}):
+            with self.subTest(word=word), self.service() as api:
+                checks.clear()
+                self.review.side_effect = asking(review, once)
+                self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
+                self.assertEqual(api.run(request(**word)), 202)
+                state = api.finish()
+                if not word:
+                    self.assertEqual(state["state"], "failed", state)
+                    self.assertNotIn("passedOver", state)
+                    continue
+                self.assertEqual(state["state"], "complete", state)
+                self.assertEqual(state["openaiMicros"], 5_700 + 3_800)
+                self.assertEqual(state["verificationMicros"], 3_800)
+                self.assertEqual(
+                    state["passedOver"],
+                    {
+                        "plays": 0,
+                        "action": 0,
+                        "wide": 0,
+                        "lost": {"action": 0, "wide": 0, "read": 0, "check": 1},
+                        "micros": 3_800,
+                        "heldMicros": 0,
+                    },
+                )
 
     def test_real_vision_and_reviewer_mute_the_clip_and_strip_private_fields(self) -> None:
         send = Mock(wraps=answer)

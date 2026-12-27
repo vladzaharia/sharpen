@@ -292,9 +292,16 @@ export function messageViolations(message: unknown): string[] {
     found.push(`missing Components V2 flag: ${title}`);
   if (!Array.isArray(root.components) || root.components.length === 0)
     found.push("message without a part");
-  // The rules of src/discord/parts.ts. A container is an older message that has not been drawn again yet.
-  else if (!root.components.some((part) => part?.type === 17))
-    found.push(...partViolations(root.components, title));
+  // The rules of src/discord/parts.ts, inside a card as well.
+  else
+    found.push(
+      ...partViolations(
+        root.components.flatMap((part) =>
+          part?.type === 17 ? (part.components as Node[]) : [part],
+        ),
+        title,
+      ),
+    );
   // An edit may explicitly clear legacy content and embeds on the existing message.
   if (root.content != null || (root.embeds?.length ?? 0) > 0)
     found.push(`legacy content or embeds: ${title}`);

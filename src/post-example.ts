@@ -8,17 +8,16 @@ import { InputError } from "./errors";
 import type { HollowStock } from "./hollows";
 import { productionOrigins } from "./hosts";
 import type { Reservation, SessionConfig } from "./model";
-import { PICTURE_FILE } from "./pictures/spec";
+import { pictureFile } from "./pictures/spec";
 import { type Painter, previewPicture } from "./pictures/store";
 import type { Message } from "./protocol";
 import { renderSession } from "./sharpening/discord-session";
 import { sessionGame } from "./sharpening/words";
-import { followedRinks, PACKS } from "./stick-puck/packs";
-import { arenaWeekOf } from "./stick-puck/posts";
-import { arenaMessage } from "./stick-puck/render";
+import { PACKS } from "./stick-puck/packs";
+import { iceWeeks, skatingAt } from "./stick-puck/posts";
+import { iceMessage } from "./stick-puck/render";
 import { publishAt, weekStarts } from "./stick-puck/schedule";
 import { kindChannel, spSettings } from "./stick-puck/settings";
-import { skatingOf } from "./stick-puck/times";
 import { SESSION_KINDS } from "./stick-puck/types";
 import { shownAnswers } from "./team/availability";
 import { type CardGame, opponentImage } from "./team/card";
@@ -161,18 +160,18 @@ type Raw = {
   placeholder?: string;
 };
 
-/** The components of a built message as parts. `picture` is the drawn file it names. */
+/** The components of a built message as parts. `pictures` are the drawn files it names. */
 export function exampleParts(
   message: Message,
   names: Names,
-  picture?: string,
+  pictures: ReadonlyMap<string, string> = new Map(),
 ): ExamplePart[] {
   const image = (
     url: string | undefined,
     alt: string | undefined,
   ): ExampleImage | undefined => {
     const src = url?.startsWith("attachment://")
-      ? picture
+      ? pictures.get(url)
       : url && ownImage(url);
     return src ? { src, alt: alt ?? "" } : undefined;
   };
@@ -399,7 +398,6 @@ function weekExample(
   const settings = spSettings(core.storage.sql);
   if (!settings.area) return none;
   const pack = PACKS[settings.area];
-  const rinks = followedRinks(pack, settings);
   // A week goes to the channel of its kind; without one the sender posts none.
   const kinds = SESSION_KINDS.flatMap((kind) => {
     const channelId = kindChannel(core, kind);
@@ -417,27 +415,22 @@ function weekExample(
     (week) =>
       kinds.flatMap(({ kind, channelId }) => {
         const at = Math.max(now, week.at);
-        // One post per arena: the first followed one with times still ahead.
-        const arena = rinks
-          .map((one) =>
-            arenaWeekOf(core, pack.id, week.monday, one.id, at * 1000, kind),
-          )
-          .find((one) =>
-            one?.sessions.some((session) => session.startsAt > at),
-          );
-        return arena ? [{ week, at, kind, channelId, arena }] : [];
+        const rinks = iceWeeks(core, pack.id, week.monday, kind, at * 1000);
+        return rinks.some(({ sessions }) =>
+          sessions.some((session) => session.startsAt > at),
+        )
+          ? [{ week, at, kind, channelId, rinks }]
+          : [];
       }),
   );
   // A week is read only shortly before, so a coming one is listed for every channel with a post to show.
   const out = coming.flatMap((week) =>
     kinds.flatMap(({ kind, channelId }) => {
-      const post = found.find((one) => one.kind === kind);
-      if (!post) return [];
-      const { name } = post.arena.rink;
+      if (!found.some((one) => one.kind === kind)) return [];
       return [
         {
           key: `${kind}:${week.monday}`,
-          label: kinds.length > 1 ? `${KIND_NAMES[kind]}, ${name}` : name,
+          label: KIND_NAMES[kind],
           at: week.at,
           channelId,
           messageId: null,
@@ -447,10 +440,10 @@ function weekExample(
   );
   const first = found[0];
   if (!first) return { built: null, out };
-  const { week, at, channelId, arena } = first;
+  const { week, at, channelId, rinks } = first;
   return {
     built: {
-      message: arenaMessage(arena, skatingOf(core, arena)),
+      message: iceMessage(rinks, skatingAt(core, rinks)),
       at,
       channelId,
       zone,
@@ -468,25 +461,26 @@ const base64 = (bytes: Uint8Array) => {
   return btoa(text);
 };
 
-/** The drawn picture, or none: a post reads without it when it cannot be drawn now. */
-async function examplePicture(sources: ExampleSources, message: Message) {
-  const spec = message.pictures?.[0];
-  if (
-    !spec ||
-    !JSON.stringify(message).includes(`attachment://${PICTURE_FILE}`)
-  )
-    return;
-  try {
-    const bytes = await previewPicture(sources.core, spec, sources.painter());
-    return `data:image/png;base64,${base64(bytes)}`;
-  } catch (error) {
-    console.warn(
-      JSON.stringify({
-        event: "picture_failed",
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
+/** The drawn pictures by their address; one that cannot be drawn now is left out. */
+async function examplePictures(sources: ExampleSources, message: Message) {
+  const named = JSON.stringify(message.components);
+  const drawn = new Map<string, string>();
+  for (const [at, spec] of (message.pictures ?? []).entries()) {
+    const url = `attachment://${pictureFile(at)}`;
+    if (!named.includes(url)) continue;
+    try {
+      const bytes = await previewPicture(sources.core, spec, sources.painter());
+      drawn.set(url, `data:image/png;base64,${base64(bytes)}`);
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          event: "picture_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
   }
+  return drawn;
 }
 
 /** Reads only: nothing is stored, queued or sent. */
@@ -508,7 +502,7 @@ export async function postExample(
     out,
   };
   if (!built) return answer;
-  const picture = await examplePicture(sources, built.message);
+  const pictures = await examplePictures(sources, built.message);
   answer.post = {
     parts: exampleParts(
       built.message,
@@ -518,7 +512,7 @@ export async function postExample(
         now: built.at,
         zone: built.wordsZone ?? built.zone,
       },
-      picture,
+      pictures,
     ),
     at: built.at,
     channelId: built.channelId,

@@ -141,7 +141,7 @@ class Screening:
         self.receipt = {
             "windows": len(hints),
             "frames": len(stamps),
-            "openaiMicros": self.usage.openai,
+            "openaiMicros": self.usage.openai - self.usage.passes.micros,
             "wideMicros": self.wide,
         }
         return hints
@@ -150,7 +150,10 @@ class Screening:
         self, pool: ThreadPoolExecutor, group: tuple[tuple[Window, ...], ...]
     ) -> list[dict[int, ScreenHint]]:
         # Every future has a disjoint budget. Drain a partial wave on failure.
-        # Never retry it, skip a failed interval, or keep a partial ranking.
+        # Never skip a failed interval or keep a partial ranking. With passes, a
+        # view that fails is asked once more, and then the other one decides.
+        passes = self.usage.passes
+        lost = passes.micros
         self.usage.uncertain = True
         profile = self.job.get("profile", "focused")
         action_limit, wide_limit = limits(profile)
@@ -158,7 +161,7 @@ class Screening:
             "profile": profile,
             "openaiMicros": action_limit + wide_limit,
         }
-        gate = ScreenGate(None if self.until is None else self.until - STRONG_SECONDS)
+        gate = ScreenGate(None if self.until is None else self.until - STRONG_SECONDS, passes)
 
         def send(batch: tuple[Window, ...]) -> tuple[dict[int, ScreenHint], int, int]:
             try:
@@ -181,7 +184,11 @@ class Screening:
         for batch, future in zip(group[: len(futures)], futures, strict=True):
             try:
                 answers, a, b = future.result()
-                if not integer(a, action_limit) or not integer(b, wide_limit) or not a or not b:
+                if (
+                    not integer(a, action_limit)
+                    or not integer(b, wide_limit)
+                    or not ((a and b) or passes.on)
+                ):
                     raise ReviewError("usage_exceeded", uncertain=True)
                 first += a
                 second += b
@@ -195,7 +202,8 @@ class Screening:
                 second += exc.wideMicros
             except Exception:  # noqa: BLE001 - never expose private provider diagnostics
                 failure = ReviewError("processing_failed", uncertain=True)
-        self.usage.add_models(self.job, first + second, bool(failure and failure.uncertain))
+        spent = first + second + passes.micros - lost
+        self.usage.add_models(self.job, spent, bool(failure and failure.uncertain))
         self.wide += second
         if failure:
             raise failure

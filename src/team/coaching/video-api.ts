@@ -64,7 +64,7 @@ export type Coverage = {
   intervals: { start: number; end: number }[];
   /** Time ran out in the search: a camera's film was seen only up to this game second. */
   cut?: number;
-  /** Clips chosen for review, only when time ended before the last of them. */
+  /** Clips chosen for review, only when some of them were not reviewed. */
   offered?: number;
   /** A timed sample is never a continuous census, even with a full recording. */
   screening?: {
@@ -114,12 +114,25 @@ export type ReviewedClip = {
   reads: Read[];
   samples?: ControlSample[];
 };
+/** Internal settlement only. What failed twice and was passed over, and what the
+ * questions without an answer cost: part of openaiMicros, in no other meter. */
+export type PassedOver = {
+  plays: number;
+  /** Windows of the search, by view. */
+  action: number;
+  wide: number;
+  lost: Record<"action" | "wide" | "read" | "check", number>;
+  micros: number;
+  /** Part of micros that nobody confirmed, at the most it can be. */
+  heldMicros: number;
+};
 export type AnalysisResult = {
   coverage: Coverage;
   clips: ReviewedClip[];
   reviewed: number;
-  /** Clips chosen for review, only when time ended before the last of them. */
+  /** Clips chosen for review, only when some of them were not reviewed. */
   offered?: number;
+  passedOver?: PassedOver;
   /** Independent checks, omitted when every primary review was checked. */
   crossChecks?: number;
   /** Part of openaiMicros used for the blind detailed checks (protocol 3). */

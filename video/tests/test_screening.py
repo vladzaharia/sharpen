@@ -529,7 +529,14 @@ class ScreenedHTTPTests(Offline):
     def run_job(self, **fields: Any) -> Record:
         with self.service() as api:
             self.assertEqual(
-                api.status(), {"state": "empty", "protocol": 3, "asks": 1, "cheapFirst": True}
+                api.status(),
+                {
+                    "state": "empty",
+                    "protocol": 3,
+                    "asks": 1,
+                    "cheapFirst": True,
+                    "passOver": True,
+                },
             )
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             job = order(**fields)

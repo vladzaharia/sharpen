@@ -4,8 +4,7 @@ import { sweaterName } from "../../packages/ui/src/sweater-name";
 import { GROUP_NAMES, iceRestriction, KIND_NAMES } from "../copy";
 import { clockParts, dayOfDate } from "../core/game-clock";
 import type { Core } from "../core/module";
-import { list, name } from "../discord/parts";
-import { textEmoji } from "../emojis";
+import { list } from "../discord/parts";
 import { accountNames, accountNumbers } from "../people/facts";
 import { teamClub } from "../pictures/club";
 import type { PictureClub, PictureSpec } from "../pictures/spec";
@@ -163,18 +162,15 @@ export const wentTimes = (week: ArenaWeek, times: IceTime[]) =>
     canSayWent(session.startsAt, week.pack.timeZone, week.now),
   );
 
-/** What the post says of the ice that was: who of the club went to the latest time somebody went to. */
-export function wentLine(week: ArenaWeek, times: IceTime[], skating: Skating) {
-  const last = times.findLast((time) => time.started && club(time).length);
-  return (
-    last &&
-    `${textEmoji("answer_in")} ${few(called(club(last), skating, name))} went ${wentAt(last, week.today)}`
-  );
-}
-
-/** The latest time that began today: until the day is over the post offers "I went" for it. */
-export const justBegun = (week: ArenaWeek, times: IceTime[]) =>
-  times.findLast((time) => time.started && time.date === week.today);
+/** Who of the club was on the ice this week, each once, the first to skate first. */
+export const whoWent = (times: IceTime[]) => [
+  ...new Set(
+    times
+      .filter(({ started }) => started)
+      .toSorted((a, b) => a.session.startsAt - b.session.startsAt)
+      .flatMap(club),
+  ),
+];
 
 export const upper = (words: string) =>
   words.charAt(0).toUpperCase() + words.slice(1);
