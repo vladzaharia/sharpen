@@ -2147,7 +2147,7 @@ export const SCENES: Record<
   },
   label: {
     title: ["Unknown", "label"],
-    line: "This one didn’t stick.",
+    line: "",
     action: "Scan again",
     press: "Slap it back on",
   },

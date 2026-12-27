@@ -152,7 +152,7 @@ describe("the next post as an example", () => {
     for (const who of [actor(), actor(captainRole)])
       for (const example of ["card", "reminder", "session", "week"])
         expect(await refused({ example }, who)).toBe(
-          "Operator access required.",
+          "Staff access required.",
         );
     expect(await refused({ example: "card" }, sharpener)).toBeDefined();
     expect(await refused({ example: "week" }, sharpener)).toBeDefined();

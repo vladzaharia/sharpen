@@ -802,16 +802,16 @@ describe("profile and label HTTP boundaries", () => {
     expect(await read([operator], "/api/profiles")).toHaveProperty("sync");
     // Everything else operator-only stays refused for a manager, and a plain member cannot read people.
     expect(await read([manager], "/api/sharpening-events", 403)).toEqual({
-      error: "Operator access required.",
+      error: "Staff access required.",
     });
     expect(await read([manager], "/api/profile?code=ABCDEFGH", 403)).toEqual({
-      error: "Operator access required.",
+      error: "Staff access required.",
     });
     expect(await read([], "/api/profiles", 403)).toEqual({
-      error: "Operator access required.",
+      error: "Staff access required.",
     });
     expect(await read([], person, 403)).toEqual({
-      error: "Operator access required.",
+      error: "Staff access required.",
     });
   });
 });

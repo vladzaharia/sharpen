@@ -186,7 +186,7 @@ try {
         if (!grants().scheduler)
           return r.fulfill({
             status: 403,
-            json: { error: "Operator access required." },
+            json: { error: "Staff access required." },
           });
         const {
           timeZone,
@@ -231,7 +231,7 @@ try {
           failures.push(`Forbidden write ${payload.action}`);
           return r.fulfill({
             status: 403,
-            json: { error: "Operator access required." },
+            json: { error: "Staff access required." },
           });
         }
         writes.push(payload);
