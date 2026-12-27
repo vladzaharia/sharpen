@@ -243,7 +243,7 @@ struct GlanceFace<Low: View>: View {
         }
         .frame(width: max(1, room), alignment: .leading)
         .padding(.leading, layout.inset)
-        .padding(.bottom, (layout.form == .wide ? 32 : large ? 22 : 14) * unit)
+        .padding(.bottom, (layout.form == .wide || high ? 32 : large ? 22 : 14) * unit)
         .frame(maxHeight: .infinity, alignment: .bottomLeading)
         .sloped()
     }
