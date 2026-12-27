@@ -96,11 +96,25 @@
       padding-right: calc(var(--from-cut) + 6px + var(--edge));
     }
   }
-  @media (max-height: 500px) {
+  @media (orientation: landscape) {
+    .hone-passing__slot:is(.hone-room[data-full] *) {
+      grid-area: 3 / 1 / 4 / 4;
+      align-self: end;
+      min-width: 0;
+    }
     .hone-passing:is(.hone-room[data-full] *) {
-      grid-template-columns: minmax(270px, 38%) minmax(0, 1fr);
+      grid-template-columns: minmax(250px, 38%) minmax(0, 1fr);
       align-items: center;
-      height: 54px;
+      padding-inline: 0;
+      height: 48px;
+    }
+    .hone-passing__lanes:is(.hone-room[data-full] *) button {
+      height: 44px;
+    }
+    .hone-room[data-full]
+      .hone-keys__console:has(.hone-passing__slot)
+      .hone-ice-row {
+      visibility: hidden;
     }
   }
 }

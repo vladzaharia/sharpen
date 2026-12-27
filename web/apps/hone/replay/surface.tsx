@@ -110,6 +110,8 @@ export type ReplayFocus = {
 };
 type Settings = {
   covered?: boolean;
+  /** A smaller, unmarked film alongside the play. No source clears it. */
+  inset?: { width: number; paint(source?: HTMLCanvasElement): void };
   lens?: ReplayLens;
   pano?: boolean;
   overlay?: boolean;
@@ -638,6 +640,7 @@ export function mountSurface(
     current = undefined;
     view = null;
     gpu?.clear();
+    settings.inset?.paint();
     if (backing) backing.width = 0;
     ctx.clearRect(0, 0, layer.width, layer.height);
     marked = false;
@@ -745,10 +748,11 @@ export function mountSurface(
         : undefined;
     const spots =
       !jersey && lens ? (overlay ? tick?.[4] : about ? [about] : null) : null;
-    // The overhead and 3D views still use the camera, chase and jersey
-    // readings above and below, even when they cover both canvas layers.
-    if (!settings.covered) {
+    // Only the film itself goes into the inset, before any marks. Keep
+    // camera, chase and jersey readings live even with both pictures hidden.
+    if (!settings.covered || settings.inset) {
       if (marked || !gpu) ctx.clearRect(0, 0, layer.width, layer.height);
+      marked = false;
       if (gpu) gpu.draw(view, w, h);
       else if (backing) {
         if (view) drawPerspective(ctx, backing, view);
@@ -761,6 +765,9 @@ export function mountSurface(
             height,
           );
       }
+      settings.inset?.paint(gpu ? base : layer);
+    }
+    if (!settings.covered) {
       const spot = found && project(found.at, view);
       const dot = found && spot ? { at: spot, solid: found.solid } : undefined;
       // Laid out for this very picture, so they stay put on the ice while the
@@ -862,7 +869,7 @@ export function mountSurface(
     if (!current) return;
     const { video } = current;
     if (!available(current, settings.lens)) return clear();
-    if (settings.covered) {
+    if (settings.covered && !settings.inset) {
       release();
       // Pin the decoder's frame without copying its pixels to the GPU.
       // Other engines keep the usual texture, still without painting.
@@ -1203,6 +1210,18 @@ export function mountSurface(
   };
   base.addEventListener("webglcontextlost", lost);
   base.addEventListener("webglcontextrestored", restored);
+  // Keep the tracking coordinates at full scale. When only the small
+  // picture needs the projection, draw just that many pixels.
+  const fitFilm = () => {
+    if (settings.covered && !settings.inset) return;
+    const width =
+      settings.covered && settings.inset
+        ? 16 * Math.ceil(settings.inset.width / 16)
+        : layer.width;
+    if (base.width === width) return;
+    base.width = width;
+    base.height = (width * 9) / 16;
+  };
   const resize = () => {
     const displayed = Math.min(base.clientWidth, (base.clientHeight * 16) / 9);
     if (!displayed) return withdraw();
@@ -1213,10 +1232,11 @@ export function mountSurface(
     const width = 16 * Math.max(1, Math.round(pixels / 16));
     // A remount can reuse both canvas buffers. Their CSS scale is still new.
     density = width / displayed;
-    if (width !== base.width) {
-      base.width = layer.width = width;
-      base.height = layer.height = (width * 9) / 16;
+    if (width !== layer.width) {
+      layer.width = width;
+      layer.height = (width * 9) / 16;
     }
+    fitFilm();
     paint();
   };
   const observer = new ResizeObserver(resize);
@@ -1410,7 +1430,11 @@ export function mountSurface(
       );
     },
     configure(next: Settings) {
-      const reveal = settings.covered && !next.covered;
+      const insetChanged = settings.inset !== next.inset;
+      if (insetChanged) settings.inset?.paint();
+      const reveal =
+        (settings.covered && !next.covered) ||
+        (next.inset && (insetChanged || settings.covered !== next.covered));
       const puckChanged = next.puckFocus !== settings.puckFocus;
       if (puckChanged) {
         // A synchronous seek may already have presented the requested frame.
@@ -1470,6 +1494,7 @@ export function mountSurface(
       if (changed || selectionChanged || newLens) withdrawNumbers();
       if (current && (changed || newLens || !next.opening)) opening = false;
       settings = next;
+      if (reveal) fitFilm();
       if (changed) {
         cancel();
         follow();
@@ -1639,6 +1664,7 @@ export function mountSurface(
 export function ReplaySurface({
   ref,
   covered,
+  inset,
   lens,
   pano,
   overlay,
@@ -1691,6 +1717,7 @@ export function ReplaySurface({
   useLayoutEffect(() => {
     surface.current?.configure({
       covered,
+      inset,
       lens,
       pano,
       overlay,
@@ -1714,6 +1741,7 @@ export function ReplaySurface({
     handoff.current = false;
   }, [
     covered,
+    inset,
     lens,
     pano,
     overlay,

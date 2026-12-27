@@ -429,7 +429,7 @@ class _Run:
         try:
             (recording,) = barn.download(quote, self.now, max_minutes=quote.required_minutes)
         except _ENDS:
-            charged = barn.charged_minutes or (quote.required_minutes if barn.uncertain else 0)
+            charged = quote.required_minutes if barn.uncertain else barn.charged_minutes
             self.folder.pay(_key(half), before + charged)
             raise
         finally:
@@ -439,7 +439,7 @@ class _Run:
     def _cut(self, recording: Recording, game: Game, half: tuple[int, int, int]) -> None:
         """Cuts in the folder that every start empties. What was read back goes on into the game's own."""
         piece = self.now / f"{game.game}-{half[2]}.mp4"
-        part = _part(game, recording.block)
+        part = recording.filmed(_part(game, recording.block))
         try:
             try:
                 cut(recording.path, part, piece)

@@ -60,6 +60,9 @@ public class ShellTest {
     }
 
     @Before public void start() throws Exception {
+        // A phone that is signed in already, so that the launch itself writes nothing.
+        InstrumentationRegistry.getInstrumentation().getTargetContext()
+                .getSharedPreferences("browser-mode", Context.MODE_PRIVATE).edit().putBoolean("session", true).commit();
         scenario = ActivityScenario.launch(MainActivity.class);
         AtomicReference<Shell> active = new AtomicReference<>();
         scenario.onActivity(activity -> active.set((Shell) activity));
@@ -123,6 +126,14 @@ public class ShellTest {
             activity.findViewById(R.id.retry).performClick();
         });
         received(destination);
+        CountDownLatch drawn = new CountDownLatch(1);
+        scenario.onActivity(activity -> ((WebView) activity.findViewById(R.id.web)).postVisualStateCallback(1,
+                new WebView.VisualStateCallback() {
+                    @Override public void onComplete(long request) {
+                        drawn.countDown();
+                    }
+                }));
+        assertTrue(drawn.await(15, TimeUnit.SECONDS));
         scenario.onActivity(activity -> {
             assertEquals(View.VISIBLE, activity.findViewById(R.id.web).getVisibility());
             assertFalse(activity.findViewById(R.id.problem).isShown());
@@ -477,20 +488,29 @@ public class ShellTest {
         }
     }
 
-    @Test public void accountFormRequiresTheServerReturnBeforeRetiringBrowserState() throws Exception {
-        String form = Routes.publicUrl(Routes.AUTH, "/auth/logout");
+    @Test public void onlyAFinishedPageWithoutTheSessionSignsOut() throws Exception {
         String home = Routes.publicUrl(Routes.AUTH, "/");
         scenario.onActivity(activity -> {
             WebView web = activity.findViewById(R.id.web);
-            activity.verifiedSession();
-            activity.started(form);
-            activity.loaded(web, form);
+            activity.loaded(web, home);
             assertFalse(activity.switchingAccount());
-            activity.started(form);
+            shell.signedIn = false;
             activity.loaded(web, home);
             assertTrue(activity.switchingAccount());
+            // Signing in again is no sign-out.
+            activity.verifiedSession();
+            shell.signedIn = true;
+            activity.loaded(web, home);
+            assertFalse(activity.switchingAccount());
+            // A page that failed to load decides nothing.
+            shell.signedIn = false;
+            activity.problem(R.string.cant_open, routes.home);
+            activity.loaded(web, routes.home);
+            assertFalse(activity.switchingAccount());
         });
         drainLogin();
+        // One write for the sign-out and one for the sign-in after it.
+        assertEquals(Boolean.TRUE, shell.sessionWrites.poll());
         assertEquals(Boolean.TRUE, shell.sessionWrites.poll());
         assertTrue(shell.sessionWrites.isEmpty());
         assertNull(new SignInStore(shell).read());

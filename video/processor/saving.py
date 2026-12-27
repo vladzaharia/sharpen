@@ -308,11 +308,13 @@ class SaveJob:
             for film in half.films:
                 path = pieces / f"{film.start}.mp4"
                 block = recording.block
-                part = Block(
-                    block.start_ms,
-                    block.end_ms,
-                    max(0, film.since * 1000 - block.start_ms),
-                    min(block.end_ms, film.until * 1000) - block.start_ms,
+                part = recording.filmed(
+                    Block(
+                        block.start_ms,
+                        block.end_ms,
+                        max(0, film.since * 1000 - block.start_ms),
+                        min(block.end_ms, film.until * 1000) - block.start_ms,
+                    )
                 )
                 try:
                     try:

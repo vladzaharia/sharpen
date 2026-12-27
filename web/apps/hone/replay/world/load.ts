@@ -6,6 +6,7 @@ import { tryIn } from "../../../../../src/core/game-clock";
 import {
   MINUTE,
   maxId,
+  type PartName,
   type PathRow,
   partBytes,
   RATE,
@@ -21,6 +22,7 @@ import {
 import { ApiError, isRefusal } from "../../../../client";
 import type { RawTrack } from "../../../../ice/motion/stance";
 import { ReadContext, type ReadReplay, type RecordAsset } from "../context";
+import { readReplayFile } from "../media";
 import { layers } from "./layers";
 import { kitOf } from "./seen";
 import type { Drawing, DrawingRequest } from "./stance";
@@ -113,6 +115,15 @@ async function ask(
   return answer;
 }
 
+/** A scrub can abort a request after its headers arrive. Cancel the stream
+ * too, with the same byte limit the unpacker enforces. */
+async function packedPart(name: PartName, file: Response, signal: AbortSignal) {
+  const blob = await readReplayFile(file, partBytes(name), signal);
+  const bytes = await blob.arrayBuffer();
+  signal.throwIfAborted();
+  return bytes;
+}
+
 /** The shifts this viewer is given, read once. A failure leaves none, never the
  * page. */
 async function ownShifts(
@@ -124,7 +135,11 @@ async function ownShifts(
   if (!head.parts.shifts) return [];
   try {
     const file = await ask(read, id, { record: "shifts", more: 1 }, signal);
-    const found = await unpackPart("shifts", await file.arrayBuffer(), head);
+    const found = await unpackPart(
+      "shifts",
+      await packedPart("shifts", file, signal),
+      head,
+    );
     return found as Shift[];
   } catch (error) {
     if (isRefusal(error)) throw error;
@@ -145,7 +160,11 @@ export async function loadGame(
   const { figures, today, own, twice, cuts, ...head } = answer as Answer;
   if (!validSentHead(head)) throw new Error("No record");
   const file = await ask(read, id, { record: "paths" }, signal);
-  const paths = await unpackPart("paths", await file.arrayBuffer(), head);
+  const paths = await unpackPart(
+    "paths",
+    await packedPart("paths", file, signal),
+    head,
+  );
   const some = whose(own);
   const mine = some === "all" ? [] : some;
   return {
@@ -194,9 +213,11 @@ export async function loadMinutes(
   const part = async (name: "places" | "movement" | "puck", minute: number) =>
     unpackPart(
       name,
-      await (
-        await ask(read, id, { record: name, minute }, signal)
-      ).arrayBuffer(),
+      await packedPart(
+        name,
+        await ask(read, id, { record: name, minute }, signal),
+        signal,
+      ),
       head,
     );
   const worn = async (minute: number) => {
@@ -447,9 +468,7 @@ async function readDrawings(
   // SentHead omits drawing parts. Only the record endpoint knows which
   // bodies the current viewer can see, and checks again after the read.
   const response = await ask(read, id, { record: "body", minute }, signal);
-  const packed = await response.arrayBuffer();
-  signal.throwIfAborted();
-  if (packed.byteLength > partBytes("body").packed) return [];
+  const packed = await packedPart("body", response, signal);
   const first = minute * MINUTE;
   const paths = (game.paths as PathRow[]).filter(
     ([, , , , , start, end]) => start < first + MINUTE && end >= first,
@@ -552,19 +571,16 @@ function useDrawings(
               denied();
               return;
             }
-            // An omitted, withheld or missing minute is a terminal blank.
-            const wait = waits.at(attempt);
-            if (!wait) return;
+            // ReplayAccess handles rate limits. Only retry transient errors
+            // here. A withheld or missing minute stays blank.
+            const delay = waits.at(attempt);
+            if (!delay) return;
             if (
               error instanceof ApiError &&
               error.status < 500 &&
-              error.status !== 429
+              error.status !== 408
             )
               return;
-            const delay =
-              error instanceof ApiError && error.status === 429
-                ? (error.retryAfter ?? 60_000)
-                : wait;
             const timer = setTimeout(ask, delay, attempt + 1);
             stop.signal.addEventListener("abort", () => clearTimeout(timer), {
               once: true,

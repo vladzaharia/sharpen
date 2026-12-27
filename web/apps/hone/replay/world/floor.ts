@@ -40,7 +40,7 @@ import {
   type V3,
   type View,
 } from "./camera";
-import { placeAt } from "./place";
+import { placeAt, split } from "./place";
 import { player } from "./player";
 
 export { placeAt } from "./place";
@@ -63,14 +63,14 @@ export type SpaceProps = ViewProps & {
   sample?(): number | undefined;
   trails?: { laid: Laid; shown: Shown };
   /** The film's own picture, to start from exactly. */
-  film?: Lens;
+  film?: Lens | (() => Lens | null | undefined);
   /** The camera rises before handing off to From above. */
   high?: boolean;
   /** The reader's own side: speed tags are kept to it. */
   ours?: "a" | "b" | null;
   /** The reader's own path: his speed is in teal. */
   mine?: number;
-  /** "Hollow: not seen" or "Only film until 0:37", for the switch row. */
+  /** "Outline: not seen" or "Only film until 0:37", for the switch row. */
   say?(line: string | undefined, gap: boolean): void;
   /** A tap on empty ice. */
   toggle?(): void;
@@ -507,9 +507,10 @@ export function open3d(
     clock = at;
     if (!held) {
       held = goal;
-      if (props.film && !calm)
+      const film = typeof props.film === "function" ? props.film() : props.film;
+      if (film && !calm)
         lifting = {
-          from: filmView(props.head, props.film, aspect),
+          from: filmView(props.head, film, aspect),
           start: null,
         };
     } else if (resized || calm) held = goal;
@@ -588,6 +589,12 @@ export function open3d(
         target.id !== props.chosen ||
         one.known === "hollow" ||
         props.review ||
+        split(
+          props.cuts,
+          target.id,
+          Math.round(10 * Math.min(target.at, props.now)),
+          Math.round(10 * Math.max(target.at, props.now)),
+        ) ||
         Math.abs(props.now - target.at) > 0.7
       ) {
         leaveFollow(false);
@@ -878,7 +885,17 @@ export function open3d(
     // decoder frames we sample the same continuous tracks on the render side.
     const time = input.playing ? input.sample?.() : undefined;
     const interpolate =
-      time !== undefined && time > input.now && time - input.now < 0.12;
+      time !== undefined &&
+      time > input.now &&
+      time - input.now < 0.12 &&
+      (input.chosen === undefined ||
+        !split(
+          input.cuts,
+          input.chosen,
+          Math.round(input.now * 10),
+          Math.round(time * 10),
+        ));
+    const advance = interpolate && time !== props.now;
     props = interpolate ? { ...input, now: time, found: undefined } : input;
     const up = props.high ? 1 : 0;
     if (rising) {
@@ -949,7 +966,7 @@ export function open3d(
           }),
     );
     if (
-      interpolate ||
+      advance ||
       rising ||
       back ||
       lifting ||

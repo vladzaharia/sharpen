@@ -17,6 +17,7 @@ import {
   wordOf,
 } from "../trails";
 import { Above } from "./above";
+import { Beside } from "./beside";
 import { kitsOf, useRecord } from "./load";
 import { usePassing } from "./passing";
 import { type Cuts, placeAt } from "./place";
@@ -36,9 +37,13 @@ const names: Record<Picture, string> = {
 function drawable() {
   if (typeof document === "undefined") return true;
   const canvas = document.createElement("canvas");
-  const gl = canvas.getContext("webgl2");
-  gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  return !!gl;
+  try {
+    const gl = canvas.getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  } catch {
+    return false;
+  }
 }
 
 /** The title after a move. */
@@ -150,6 +155,7 @@ export function Switch({
 /** The film page's other two pictures: what is shown, and what they share. */
 export function usePictures({
   id,
+  recorded,
   now,
   playing,
   seek = 0,
@@ -165,6 +171,8 @@ export function usePictures({
 }: {
   /** Empty: a film without the choice. */
   id: string;
+  /** The film said that it has a record. */
+  recorded?: boolean;
   now: number;
   playing: boolean;
   seek?: number;
@@ -183,7 +191,6 @@ export function usePictures({
   /** Where the film's picture looks, if it looks anywhere. */
   film?(): Camera | null | undefined;
 }) {
-  const [start, from] = useState<Camera>();
   const [wanted, want] = useState<Picture>("film");
   const [presented, show] = useState(false);
   const [loading, load] = useState(false);
@@ -259,12 +266,24 @@ export function usePictures({
   // What the view on screen has to say: an outline, or nothing to draw.
   const [said, say] = useState<string>();
   if (record && had !== id) keep(id);
-  if (away && wanted !== "film") want("film");
 
   const offered = had === id && !!id;
+  // The first read that fails lets the room go. It is not taken again for the next.
+  const [gone, goes] = useState<string>();
+  if (failed && !offered && id && gone !== id) goes(id);
+  /** The record is still read: its keys stand in their places, and nothing moves when it is here. */
+  const held = !!recorded && !!id && !offered && !failed && gone !== id;
   const gap = offered && known && !record?.present(now).ids.length;
   // Who is shown the film stays on it: nothing opens again unasked.
-  if (gap && wanted !== "film") want("film");
+  const left = gap || away || !id;
+  if (left && wanted !== "film") want("film");
+  // If the import arrives after a gap or a change of view it cannot open a
+  // new picture over the one now on screen.
+  useEffect(() => {
+    if (!left && !lesson) return;
+    asked.current++;
+    load(false);
+  }, [left, lesson]);
   const plain = gap || away || lesson || !known || !record || !head;
   const shown = plain ? "film" : rising ? "space" : wanted;
   // A climb that is cut short has no more to show.
@@ -324,7 +343,6 @@ export function usePictures({
     // 3D starts where the film looks; from above there is no such place.
     const open = () => {
       returnTo(wanted === "above" ? "above" : "film");
-      from((wanted === "film" && film?.()) || undefined);
       show(false);
       want("space");
     };
@@ -405,9 +423,10 @@ export function usePictures({
     over = (
       <Space
         {...seen}
-        film={start}
+        film={previous === "film" ? film : undefined}
         tracks={tracks}
         sample={sample}
+        passing={review ? undefined : {}}
         ready={() => show(true)}
         high={rising}
         settled={(high) => {
@@ -428,6 +447,8 @@ export function usePictures({
 
   return {
     offered,
+    /** Room for the record that is on its way. */
+    held,
     /** What the record says of the game, minute by minute. */
     layers,
     /** Where a place of the ice lies on the film. */
@@ -438,6 +459,7 @@ export function usePictures({
       shown === "above" || waitingAbove || (shown === "space" && presented),
     beneath: waitingAbove && seen && <Above {...seen} lens={film} />,
     pending: shown === "space" && !presented,
+    canPass: !!found && !review,
     passing: panel,
     three: wanted === "space" && three && !!id && !!record && known && !gap,
     kits,
@@ -448,12 +470,40 @@ export function usePictures({
     /** Where the puck lies on the film, at any time of the record held. */
     puck,
     over,
+    /** The small picture, and the film in it where something covers the film. */
+    beside: (
+      hidden: boolean,
+      paint: (canvas: HTMLCanvasElement | null) => void,
+    ) => {
+      if (!head)
+        return held ? <div className="hone-world__beside" data-held /> : null;
+      const under =
+        hidden ||
+        shown === "above" ||
+        waitingAbove ||
+        (shown === "space" && presented);
+      return (
+        <Beside
+          head={head}
+          view={(known && view) || undefined}
+          trails={drawn}
+          film={under ? paint : undefined}
+          press={
+            under
+              ? () => pick("film")
+              : offered && known && !gap
+                ? () => pick("above")
+                : undefined
+          }
+        />
+      );
+    },
     field,
     switch:
-      offered || shut ? (
+      offered || shut || held ? (
         <Switch
           shown={rising || waitingAbove ? "above" : shown}
-          gap={gap || shut}
+          gap={gap || shut || held}
           three={three}
           loading={loading || (shown === "space" && !presented)}
           line={shut ? refused : line}

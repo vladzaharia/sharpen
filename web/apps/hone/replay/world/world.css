@@ -213,7 +213,7 @@
   .hone-world__safe {
     position: absolute;
     top: var(--safe-y, 0);
-    right: var(--safe-x, 0);
+    right: 0;
     visibility: hidden;
     pointer-events: none;
   }
@@ -225,5 +225,43 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  /* The other picture, on top of the column. Its box is one and the same for
+     the rink and for the film, so nothing under it moves. */
+  .hone-world__beside {
+    flex: none;
+    display: block;
+    width: 100%;
+    aspect-ratio: 204 / 89;
+    margin: 0 0 14px;
+    padding: 0;
+    border: 0;
+    border-radius: 13.7% / 31.5%;
+    background: none;
+    cursor: pointer;
+    outline-offset: 2px;
+  }
+  .hone-world__beside[data-film="true"] {
+    border-radius: 0;
+    background: var(--film);
+  }
+  .hone-world__beside > * {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  /* The rink's outline, until the rink is known. */
+  .hone-world__beside[data-held] {
+    border: 2px solid var(--film-key);
+    cursor: default;
+  }
+  .hone-world__beside:disabled {
+    cursor: default;
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .hone-world__beside:hover:not(:disabled, :focus-visible) {
+      outline: 2px solid var(--film-dim);
+    }
   }
 }

@@ -46,6 +46,7 @@ import type { Followed, JerseyList, ReplaySurfaceHandle } from "./surface";
 import { events, type Jump, ranges, seekable, type Window } from "./timeline";
 import type { ViewProps } from "./viewer";
 import { firstWay } from "./way";
+import { copyFilm } from "./world/beside";
 
 export type DeskProps = ViewProps & {
   load: ReadReplay;
@@ -118,6 +119,19 @@ export function useDesk({
   const room = useRef<HTMLElement>(null);
   const [passed] = useState(() => new Passed());
   const picture = useRef<HTMLDivElement>(null);
+  // The small film shares the surface's last approved exposure, even at a
+  // pause or the end of a cue. Mounting it must never move the deck clock.
+  const [small, beside] = useState<HTMLCanvasElement | null>(null);
+  const inset = useMemo(
+    () =>
+      small
+        ? {
+            width: small.width,
+            paint: (source?: HTMLCanvasElement) => copyFilm(source, small),
+          }
+        : undefined,
+    [small],
+  );
   const detailPanel = useRef<HTMLDivElement>(null);
   const returnTarget = useRef<{ from: HTMLElement; row: string } | null>(null);
   const [view, angle] = useState(bookmark?.angle === "pano" ? "pano" : "auto");
@@ -1150,6 +1164,8 @@ export function useDesk({
     hold,
     leave,
     picture,
+    beside,
+    inset,
     detailPanel,
     view,
     angle,

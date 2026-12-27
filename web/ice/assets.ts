@@ -219,14 +219,14 @@ export async function loadAssets(
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
-  const key = look + "-" + detail;
+  const key = `${look}-${detail}`;
   let pending = publicModels.get(key);
   if (!pending) {
     pending = download(look, detail);
     publicModels.set(key, pending);
     pending.catch(() => publicModels.delete(key));
   }
-  const models=await pending;
+  const models = await pending;
   signal?.throwIfAborted();
   return models;
 }

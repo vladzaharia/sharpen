@@ -23,6 +23,8 @@
     padding: 0;
     border: 0;
     background: transparent;
+    /* The film keeps its colors under the pointer. */
+    box-shadow: none;
     cursor: pointer;
     /* One finger scrolls the page until the picture is held by the viewer. */
     touch-action: pan-y;

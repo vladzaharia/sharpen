@@ -45,7 +45,7 @@ export function useSharePage(of?: string) {
   async function send() {
     if (navigator.share) {
       try {
-        await navigator.share({ url });
+        await navigator.share({ title: document.title, url });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError")

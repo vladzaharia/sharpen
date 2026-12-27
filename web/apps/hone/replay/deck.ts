@@ -436,7 +436,7 @@ export class Deck {
     const slot = this.current;
     if (!slot?.ready || !this.playing || this.disposed || this.ended) return;
     const { video, part } = slot;
-    if (video.paused || video.seeking || video.readyState < 2) return;
+    if (video.paused || video.seeking || video.readyState < 3) return;
     const at = part.start + video.currentTime;
     if (at < this.start || at >= Math.min(this.end, endOf(part))) return;
     if (Math.abs(at - this.seconds) > 0.12) return;

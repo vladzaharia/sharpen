@@ -115,7 +115,7 @@ export type Scene = {
   passer?: Skater;
   origin?: Skater;
   targets?: Around["lanes"];
-  /** The chosen player's last six seconds, oldest first: none while anybody
+  /** The chosen player's recent path, oldest first: none while anybody
    * is moved. */
   trail: Trail[];
 };
@@ -172,23 +172,29 @@ export function trail(
   id: number,
   now: number,
   cuts?: Cuts,
-  steps = 30,
+  seconds = 6,
 ): Trail[] {
   const pieces: Trail[] = [];
   let open: Trail | undefined;
-  for (let back = steps; back >= 0; back--) {
-    if (split(cuts, id, Math.round(now * 10) - back * 2, Math.round(now * 10)))
-      continue;
-    const spot = record.show(id, now - back * 0.2);
+  const nowTick = now * 10;
+  const steps = seconds * 10;
+  let first = Math.ceil(nowTick - steps);
+  for (const [path, from] of cuts ?? [])
+    if (path === id && from <= Math.round(nowTick))
+      first = Math.max(first, from);
+  // Walk every actual sample. Leave a break even for a single missed tick,
+  // and carry the final segment to the exact interpolated skates.
+  for (let tick = first; tick <= Math.ceil(nowTick); tick++) {
+    const spot = placeAt(record, id, Math.min(tick / 10, now), cuts);
     if (!spot) {
       open = undefined;
       continue;
     }
     const age = Math.min(
       4,
-      1 + Math.floor((steps - back) / Math.ceil(steps / 4)),
+      1 + Math.floor((steps - nowTick + tick) / (steps / 4)),
     ) as Trail["age"];
-    const point = flip(head, [spot.x, spot.y]);
+    const point = flip(head, spot.at);
     if (open?.age === age) open.points.push(point);
     else {
       // An older stretch ends where the next one starts.
@@ -230,10 +236,9 @@ export function scene(input: SceneInput): Scene {
       off: spot.off,
       chosen: id === chosen,
       moved: !!to,
-      ...(!to &&
-        seen.kind !== "goalie" && {
-          heading: heading(record, id, now, input.cuts),
-        }),
+      ...(seen.kind !== "goalie" && {
+        heading: heading(record, id, now, input.cuts),
+      }),
     });
   }
 
@@ -319,7 +324,7 @@ export function scene(input: SceneInput): Scene {
     trail:
       input.review || chosen === undefined || moved.length
         ? []
-        : trail(record, head, chosen, now, input.cuts, passing ? 20 : 30),
+        : trail(record, head, chosen, now, input.cuts, passing ? 4 : 6),
   };
 }
 
@@ -439,7 +444,7 @@ export function note(found: Scene, until?: number) {
       ? undefined
       : `Only film until ${replayClock(until)}`;
   if (found.skaters.some((one) => one.known === "hollow"))
-    return "Hollow: not seen";
+    return "Outline: not seen";
 }
 
 /** A part of the rink to show: its middle and how much it holds, in feet. */

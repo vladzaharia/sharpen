@@ -139,6 +139,7 @@ export async function accountControls(page, shot) {
     await button(page, "Share link").click();
     assert.equal(new URL(page.url()).searchParams.get("tab"), "account");
     assert.deepEqual(await page.evaluate(() => window.sharedPage), {
+      title: await page.title(),
       url: page.url(),
     });
     await page.evaluate(() => {

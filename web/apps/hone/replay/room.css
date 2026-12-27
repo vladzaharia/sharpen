@@ -1,5 +1,13 @@
 @layer screens {
+  /* A length of the page: the parts inside the film read it as the page did. */
+  @property --film-width {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
   .hone-room {
+    /* Lighter than the keys, so that their edge shows. */
+    --block: color-mix(in srgb, var(--film-empty) 50%, var(--film));
     container-name: replay;
     align-content: start;
     gap: var(--space-sm);
@@ -13,7 +21,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    padding-top: 10px;
+    padding-top: 6px;
   }
   .hone-room__panel {
     display: grid;
@@ -46,55 +54,6 @@
     .hone-room__panel:not(:has(> *)) {
       display: none;
     }
-  }
-  .hone-room__panel--live {
-    display: flex;
-    /* A title too long for the row sends the time to its own line, never under it. */
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: min(4.8rem, 24cqi);
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
-  }
-  .hone-room__word {
-    flex: 1;
-    height: 0.9em;
-    font:
-      900 min(var(--word, 5.75rem), 27cqi, 150cqi / var(--n, 5)) / 0.9
-      var(--heading);
-    font-stretch: 62%;
-    letter-spacing: -0.014em;
-    white-space: nowrap;
-  }
-  @media (min-width: 48em) {
-    .hone-room__word {
-      --word: 8.5rem;
-    }
-  }
-  @media (min-width: 68.75em) {
-    .hone-room__word {
-      --word: min(4.25rem, 76px);
-      font-size: min(var(--word), 96cqi / var(--n, 5));
-    }
-    /* What stands beside the word keeps its place in a narrow room. */
-    .hone-room__panel--live {
-      container-type: inline-size;
-    }
-    .hone-room__word:has(
-      + :is(.hone-room__live-who:not(:empty), .hone-room__back)
-    ) {
-      flex: none;
-      font-size: min(var(--word), 56cqi / (0.36 * var(--n, 5)));
-    }
-    .hone-room__word + .hone-room__live-who {
-      flex: 0 1 auto;
-      text-wrap: balance;
-    }
-  }
-  .hone-room__word[data-past] {
-    opacity: 0.56;
   }
   .hone-room__row {
     display: flex;
@@ -174,9 +133,6 @@
     min-width: 0;
     width: min(100%, 40rem);
   }
-  .hone-room[data-view="empty"]::after {
-    content: none;
-  }
   .hone-room__games {
     margin: 0;
     padding: 0;
@@ -252,10 +208,6 @@
     --soft: color-mix(in srgb, var(--ink) 74%, var(--block));
     color: var(--soft);
   }
-  .hone-room__panel:is(.hone-room[data-view="moment"] *) {
-    --accent: var(--ink);
-    --on-accent: var(--block);
-  }
   @media (max-width: 47.99em) {
     .hone-room__name-up:is(.hone-room *) {
       display: none;
@@ -268,10 +220,7 @@
     --pic: calc(100cqi * 9 / 16 + 100cqi * var(--tan));
     --under: 146px;
   }
-  .hone-room__panel--live:is(.hone-room[data-clip] *) {
-    display: none;
-  }
-  .hone-room__block-body:is(.hone-room[data-clip]:not([data-set]) > *) {
+  .hone-room__block-body:is(.hone-room[data-clip] > *) {
     padding-top: 0;
   }
   .hone-room__panel:is(.hone-room[data-clip]:not([data-full]) *) {
@@ -302,23 +251,8 @@
   .hone-room__view {
     --at: 50;
   }
-  .hone-room[data-full]
-    .hone-room__view:not(:has([data-awake]))
-    .hone-glass__film
-    * {
+  .hone-room[data-full] .hone-room__view:not([data-awake]) .hone-glass__film * {
     cursor: none;
-  }
-  .hone-room__word > span {
-    display: block;
-    width: max-content;
-  }
-  .hone-room__live-who {
-    flex: none;
-    padding-bottom: 0.3em;
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 82%;
-    letter-spacing: -0.015em;
-    text-align: right;
   }
   @media (min-width: 68.75em) {
     .hone-room {
@@ -418,62 +352,38 @@
   ) {
     --pic: clamp(230px, 100dvh - 552px, 480px);
   }
+  /* One row right under the keys. It scrolls inside itself and never wraps. */
   .hone-room__modes {
     display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    margin-inline: -8px;
-  }
-  /* The slanted title under the ways rises toward them: it keeps its distance
-     and never takes their presses. */
-  @media (max-width: 68.74em) {
-    .hone-room__modes {
-      position: relative;
-      z-index: 1;
-    }
-    .hone-room__panel--live:is(.hone-room__modes ~ *) {
-      margin-top: 14px;
-    }
+    flex: none;
+    margin-inline: calc(var(--pad) * -1);
+    padding-inline: calc(var(--pad) - 10px);
+    border-bottom: 1px solid var(--film-rule);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
   }
   .hone-room__modes button {
-    position: relative;
-    isolation: isolate;
-    flex: 1 1 auto;
-    min-width: max-content;
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 5px;
-    min-height: 54px;
-    font: 650 var(--t-small) / 1.1 var(--body);
-    letter-spacing: -0.015em;
+    flex: none;
+    height: 48px;
+    padding: 0 10px;
+    color: var(--film-dim);
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 82%;
     white-space: nowrap;
-  }
-  .hone-room__modes svg {
-    --icon-size: 22px;
-    --icon-stroke: 2.3;
-  }
-  .hone-room__modes i {
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    transform: skewX(var(--slant)) scaleY(0);
-    transform-origin: 50% 100%;
-    background: var(--ink);
-    transition: transform 220ms var(--spring-settle);
-  }
-  .hone-room__modes button[aria-pressed="true"] i {
-    transform: skewX(var(--slant));
+    outline-offset: -4px;
   }
   .hone-room__modes button[aria-pressed="true"] {
-    color: var(--block);
-    --focus: var(--block);
-    outline-offset: -5px;
+    color: var(--film-ink);
+    box-shadow: inset 0 -4px var(--hone);
+  }
+  .hone-room__modes button:disabled {
+    color: var(--film-off);
+    opacity: 1;
   }
   @media (hover: hover) {
-    .hone-room__modes button:not([aria-pressed="true"]):hover {
-      --over: color-mix(in srgb, var(--ink) 12%, transparent);
-      background: var(--over);
+    .hone-room__modes button:hover:not(:disabled) {
+      color: var(--film-ink);
     }
   }
   .hone-room__panel[hidden] {
@@ -485,17 +395,8 @@
     font-variant-numeric: tabular-nums;
     opacity: 0.8;
   }
-  .hone-room__modes:is(.hone-room[data-view="events"] *) {
-    order: -1;
-  }
   .hone-room__block-body:is(.hone-room[data-view="events"] > *) {
     padding-bottom: 24px;
-  }
-  .hone-room__block-body:is(.hone-room[data-set] > *) {
-    padding-bottom: 0;
-  }
-  .hone-room__block-body:is(.hone-room[data-set] > *) > :not(.hone-knobs) {
-    display: none;
   }
   .hone-room[data-full] {
     clip-path: none;
@@ -533,17 +434,11 @@
     }
     .hone-room__view:is(
       .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
-          [data-set],
           [data-playing]
         )
         > *
     ) {
       --pic: calc(54dvh - var(--under) - var(--safe-bottom));
-    }
-  }
-  @media (max-height: 500px) {
-    .hone-room[data-full] {
-      --under: 152px;
     }
   }
   @media (min-width: 48em) {
@@ -574,21 +469,18 @@
     .hone-room__block-body:is(.hone-room > *) {
       gap: 14px;
     }
-    .hone-room__modes button {
-      min-height: 60px;
-    }
     .hone-room__view:is(.hone-room[data-full] > *) {
       --pad: 28px;
     }
   }
   /* One height of film, so the ways to watch under it never move. */
   @media (max-width: 68.74em) {
-    .hone-room:not([data-clip], [data-full], [data-set], [data-view="empty"]) {
+    .hone-room:not([data-clip], [data-full], [data-view="empty"]) {
       --pic: clamp(200px, 100dvh - 568px, 420px);
     }
   }
   @media (min-width: 48em) and (max-width: 68.74em) {
-    .hone-room:not([data-clip], [data-full], [data-set], [data-view="empty"]) {
+    .hone-room:not([data-clip], [data-full], [data-view="empty"]) {
       --pic: clamp(380px, 100dvh - 760px, 600px);
     }
   }
@@ -603,47 +495,37 @@
     .hone-room[data-view="heat"] {
       --ice: 248px;
     }
-    .hone-room[data-set] {
-      --pic: clamp(180px, 100dvh - 600px, 300px);
-    }
   }
   @media (min-width: 68.75em) {
-    /* What is opened beside the page lies over its tabs and its cut. */
+    /* What is opened beside the page lies over the room. */
     .hone-room:not([data-full]) {
       isolation: isolate;
     }
-    .hone-room[data-quiet]::after {
-      background: var(--hone);
-    }
-    /* As wide as the pane that the frame lays over it. */
+    /* The film, and beside it a straight column of 380 px. */
     .hone-room {
-      --across: calc(var(--aside-width) + var(--lean));
-    }
-    .hone-room,
-    .hone-room[data-view] {
-      --name: 58px;
-      --under: 232px;
-      --pic: calc(100dvh - 58px - 232px - 96px);
-    }
-    .hone-room__over:is(.hone-room:not([data-full]) *) {
-      --safe-x: var(--lean);
-    }
-    .hone-room {
+      --column: min(var(--aside-width), 428px);
+      --film-width: calc(100cqi - var(--column));
+      --rise: calc(var(--film-width) * var(--tan));
       display: grid;
-      grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) calc(
-          var(--across) -
-          var(--lean)
-        );
+      grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) var(--column);
+      column-gap: 0;
       min-height: 0;
       height: 100dvh;
       padding: 0;
       overflow: clip;
       flex: none;
       clip-path: none;
-      --rise: calc((100cqi - var(--across) + var(--lean)) * var(--tan));
     }
-    .hone-room__block-body:is(.hone-room > *) {
-      display: contents;
+    /* The picture gives way first: what stands under it is always whole. */
+    .hone-room,
+    .hone-room[data-view] {
+      --name: 58px;
+      --under: 232px;
+      --pic: clamp(
+        min(300px, 100dvh - 404px),
+        calc(100dvh - 380px - var(--rise)),
+        calc(var(--film-width) * 9 / 16)
+      );
     }
     .hone-room__name:is(.hone-room > *) {
       grid-area: 1 / 1;
@@ -656,34 +538,35 @@
     .hone-room__view:is(.hone-room > *) {
       grid-area: 2 / 1;
     }
-    .hone-room__panel:is(.hone-room *):not(.hone-room__panel--live) {
-      position: relative;
-      z-index: 3;
+    .hone-room__block-body:is(.hone-room > *) {
       grid-area: 1 / 2 / 4 / 3;
-      margin: 0 0 0 calc(var(--lean) * -1);
-      padding: calc(46px + 7rem) 28px 28px calc(var(--lean) + 24px);
-      background: var(--block);
+      gap: 0;
       min-height: 0;
-      height: 100dvh;
+      padding: calc(var(--name) + var(--space-sm)) 24px 0;
+      background: var(--block);
+    }
+    .hone-room__panel:is(.hone-room *) {
+      flex: 1;
+      min-height: 0;
+      margin-inline: -24px;
+      padding: 16px 24px 28px;
       container-type: inline-size;
       overflow-y: auto;
       scrollbar-width: thin;
       --bar: color-mix(in srgb, var(--ink) 40%, var(--block));
       scrollbar-color: var(--bar) transparent;
-      clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%);
     }
-    /* A side over the room stands where the room's own pane stood, and the
-       frame has already given it that column. */
+    /* A side over the room stands where the column stood. Its slanted edge
+       reaches into the page, and the film ends before it. */
     .hone-room:not([data-full]):is(.shell-shell[data-wing="over"] *) {
-      --across: var(--lean);
+      --column: var(--lean);
     }
-    .hone-room__panel:is(
+    .hone-room__block-body:is(
       .shell-shell[data-wing="over"] .hone-room:not([data-full]) *
-    ):not(.hone-room__panel--live) {
+    ) {
       display: none;
     }
     .hone-room :is(.hone-room__panel--clips, .hone-room__panel--games) {
-      --block: var(--film);
       --ink: var(--film-ink);
       --dim: var(--film-dim);
       color: var(--ink);
@@ -708,22 +591,10 @@
     .hone-room__row:is(.hone-room__panel--clips *) .hone-still b {
       font-size: 0.9375rem;
     }
-    .hone-room::after {
-      content: "";
-      position: absolute;
-      z-index: 4;
-      pointer-events: none;
-      top: 0;
-      bottom: 0;
-      right: calc(var(--across) - var(--lean) - 5px);
-      width: calc(var(--lean) + 5px);
-      background: var(--film);
-      clip-path: polygon(calc(100% - 5px) 0, 100% 0, 5px 100%, 0 100%);
-    }
     /* Nothing stands beside a game without film. */
     .hone-room[data-view="empty"]:not([data-full]) {
       display: flex;
-      --across: var(--lean);
+      --column: 0px;
     }
     .hone-room__none {
       min-height: 0;
@@ -732,100 +603,15 @@
       padding-inline: 28px;
     }
     .hone-room__modes:is(.hone-room *) {
-      grid-area: 1 / 2 / 4 / 3;
-      position: relative;
-      z-index: 5;
-      order: 0;
-      align-self: start;
-      margin: 78px 22px 0 18px;
+      margin-inline: -10px;
+      padding-inline: 0;
     }
     .hone-room__modes button {
-      min-height: 58px;
-    }
-    .hone-room__modes:is(.hone-room *) {
-      isolation: isolate;
-    }
-    .hone-room__modes:is(.hone-room *)::before {
-      content: "";
-      position: absolute;
-      z-index: -2;
-      inset: -78px -22px -4px -12px;
-      background: var(--block);
-    }
-    .hone-room__modes:is(
-      .hone-room:is(
-          [data-view="default"],
-          [data-view="loading"],
-          [data-view="failed"],
-          [data-view="empty"],
-          [data-view="noclip"]
-        )
-        *
-    ) {
-      --ink: var(--film-ink);
-      --dim: var(--film-dim);
-      --block: var(--film);
-      color: var(--ink);
-    }
-    .hone-room__modes:is(.hone-room[data-set] > .hone-room__block-body > *),
-    .hone-room__panel--live:is(
-      .hone-room[data-set] > .hone-room__block-body > *
-    ):not([hidden]) {
-      display: flex;
-    }
-    .hone-room__panel--live:is(
-      .hone-room[data-set] > .hone-room__block-body > *
-    ):not([hidden]) {
-      display: block;
-    }
-    .hone-room__modes:is(.hone-room[data-set] *) {
-      --ink: var(--film-ink);
-      --dim: var(--film-dim);
-      --block: var(--film);
-      color: var(--ink);
-    }
-    .hone-room__panel--live:is(.hone-room *) {
-      grid-area: 3 / 1;
-      padding: 0 calc(var(--lean) + 24px) 0 28px;
-    }
-    .hone-room__word[data-headline] {
-      --word: 4.75rem;
-    }
-    .hone-room__live-who {
-      font-size: var(--t-title);
-    }
-    .hone-room__view {
-      --from-cut: calc((var(--name) + var(--pic)) * var(--tan));
-    }
-  }
-  @media (max-width: 68.74em) {
-    .hone-room__panel--live:is(.hone-room:not([data-view="default"]) *) {
-      display: none;
-    }
-  }
-  @media (max-width: 359px) {
-    .hone-room__modes button {
-      font-size: 0.75rem;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .hone-room__modes i {
-      transition: none;
+      padding-inline: 6px;
     }
   }
   .hone-room__name:is(.hone-room *) :is(b, em) {
     font-size: min(var(--t-lead), 22px);
-  }
-  .hone-room__live-who {
-    font-size: min(var(--t-lead), 28px);
-  }
-  @media (min-width: 68.75em) {
-    .hone-room__word[data-headline] {
-      --word: min(4.75rem, 80px);
-    }
-    .hone-room__live-who {
-      font-size: min(var(--t-title), 32px);
-    }
   }
   @media (max-height: 500px) {
     .hone-room[data-full] {
@@ -839,6 +625,7 @@
     inset: 0;
     width: 100%;
     height: 100%;
+    box-shadow: none;
     pointer-events: none;
     outline-offset: -4px;
   }
@@ -853,7 +640,6 @@
   }
   .hone-room__panel--moment:is(
     .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
-        [data-set],
         [data-playing]
       )
       *
@@ -889,11 +675,6 @@
     .hone-room__panel--moment {
       align-content: start;
       gap: 22px;
-    }
-    .hone-room__panel:is(.hone-room *):is(.hone-room__panel--moment):not(
-      .hone-room__panel--live
-    ) {
-      padding-top: max(186px, 46px + 7.6rem);
     }
     .hone-room__panel--moment .hone-moments {
       align-self: start;
@@ -940,7 +721,7 @@
     position: absolute;
     z-index: 8;
     top: calc(var(--safe-top) + 8px);
-    right: calc(var(--safe-right) + 8px);
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
     display: grid;
     place-items: center;
     width: var(--control-height);
@@ -995,23 +776,14 @@
     top: calc(var(--r) + 8px);
   }
   .hone-room__over .hone-space__home {
-    bottom: calc(var(--r) + 8px);
+    bottom: calc(var(--safe-y) + 8px);
   }
-  /* In full screen it covers the film whole; the controls lie over it, as
-     they lie over the film. */
+  /* Upright in full screen the keys stand below: it covers the film whole. */
   .hone-room__over:is(.hone-room[data-full] *) {
     bottom: 0;
     clip-path: none;
   }
-  /* Over a rink the controls stay, so that nobody stands behind them: the
-     rink ends above them. Upright they stand below already. */
-  @media (orientation: landscape) {
-    .hone-room__over:is(.hone-room[data-full] *) {
-      bottom: calc(var(--under) + var(--safe-bottom));
-    }
-  }
   .hone-room__over:is(.hone-room[data-full] *) {
-    --safe-x: 0px;
     --safe-y: 0px;
   }
   .hone-room__over:is(.hone-room[data-full] *) .hone-world__all,
@@ -1028,10 +800,14 @@
   .hone-room__over > .hone-room__moved {
     position: absolute;
     left: var(--pad);
-    top: max(var(--safe-top), 6px);
+    max-width: calc(100% - 2 * var(--pad));
+    bottom: calc(var(--safe-y) + 8px);
     padding: 6px 10px;
     background: var(--black);
     color: var(--white);
+  }
+  .hone-room__over:has(.hone-room__moved) .hone-space__home {
+    bottom: calc(var(--safe-y) + 70px);
   }
   .hone-room__moved {
     display: flex;
@@ -1039,24 +815,8 @@
     gap: 12px;
   }
   .hone-room__moved p {
-    padding-bottom: 0;
-  }
-  /* The title after a move starts where an event's title does, however tall
-     the button beside it is. */
-  .hone-room__step {
-    display: flex;
-    gap: 4px;
-    align-self: flex-start;
-  }
-  .hone-room__word:has(+ .hone-room__step) {
-    font-size: min(
-      var(--word, 5.75rem),
-      max(1rem, (100cqi - 234px) * 2.3 / var(--n, 5))
-    );
-  }
-  .hone-room__word:has(+ .hone-room__step),
-  .hone-room__back {
-    align-self: flex-start;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
   }
   .hone-room__back {
     flex: none;
@@ -1070,6 +830,10 @@
     white-space: nowrap;
     cursor: pointer;
   }
+  .hone-room__step {
+    display: flex;
+    gap: 4px;
+  }
   .hone-room__step .hone-room__back {
     padding: 0 10px;
     font-size: min(1rem, 18px);
@@ -1079,14 +843,14 @@
       padding-inline: 6px;
       font-size: min(0.9375rem, 15px);
     }
+    .hone-room__over:has(.hone-room__moved) .hone-space__home {
+      bottom: calc(var(--safe-y) + 70px);
+    }
     .hone-room__moved {
       gap: 5px;
     }
     .hone-room__moved p {
       font-size: min(1rem, 16px);
-    }
-    .hone-room__word:has(+ .hone-room__step) {
-      font-size: min(2.8rem, max(1rem, (100cqi - 180px) * 2.1 / var(--n, 5)));
     }
   }
   .hone-room__back:focus-visible {
@@ -1122,11 +886,6 @@
   }
   .hone-room__pictures > [role="group"] {
     display: flex;
-  }
-  @media (min-width: 68.75em) {
-    .hone-room__pictures:is(.hone-room:not([data-full]) *) {
-      padding-right: calc(var(--from-cut) + 6px + var(--edge));
-    }
   }
   .hone-room__pictures button {
     position: relative;
@@ -1211,7 +970,7 @@
     scale: 0.93;
   }
   .hone-room__pictures button:disabled {
-    color: var(--film-off);
+    opacity: 0.45;
     scale: none;
     cursor: default;
   }
@@ -1237,6 +996,7 @@
     padding: 0 calc(var(--pad) - 4px);
     font: 750 0.8125rem / 34px var(--heading);
     font-stretch: 82%;
+    white-space: nowrap;
   }
   .hone-room__pictures-said p:empty {
     display: none;
@@ -1283,6 +1043,99 @@
   @media (max-width: 47.99em) {
     .hone-room:not([data-full]) .hone-room__view .hone-glass__stage {
       height: calc(var(--pic) - 48px);
+    }
+  }
+  .hone-room__wake {
+    display: none;
+  }
+  /* Full screen on its side. */
+  @media (orientation: landscape) {
+    .hone-room[data-full]:not([data-drawn]) {
+      --under: 106px;
+    }
+    .hone-room__view:is(.hone-room[data-full] > *) {
+      --notch: max(
+        env(safe-area-inset-left, 0px),
+        env(safe-area-inset-right, 0px)
+      );
+      --pad: max(28px, 10px + var(--notch));
+    }
+    /* A rink ends above the keys, so that nobody stands behind them. */
+    .hone-room__over:is(.hone-room[data-full] *) {
+      bottom: calc(var(--under) + var(--safe-bottom));
+    }
+    /* Nor does the film show through the keys beneath another picture. */
+    .hone-room__over:is(.hone-room[data-full] *)::after {
+      content: "";
+      position: absolute;
+      inset: 100% 0 auto;
+      height: calc(var(--under) + var(--safe-bottom));
+      background: var(--black);
+    }
+    .hone-room__over:is(.hone-room[data-full] *)
+      :is(.hone-world__all, .hone-world__hidden, .hone-space__hidden) {
+      top: calc(60px + var(--safe-top));
+    }
+    .hone-room__over:is(.hone-room[data-full] *)
+      :is(.hone-world__all, .hone-space__home) {
+      left: var(--pad);
+    }
+    .hone-room__over:is(.hone-room[data-full] *)
+      :is(.hone-world__hidden, .hone-space__hidden) {
+      right: var(--pad);
+    }
+    .hone-room__panel--moment:is(.hone-room[data-full] *) {
+      max-height: calc(
+        100dvh -
+        var(--under) -
+        var(--safe-bottom) -
+        var(--safe-top) -
+        60px
+      );
+    }
+    .hone-room__pictures:is(.hone-room[data-full] *) {
+      --veil: color-mix(in srgb, var(--film) 82%, transparent);
+      position: static;
+      grid-area: 1 / 2 / 2 / 4;
+      justify-self: end;
+      height: 44px;
+      padding: 0;
+      background: var(--veil);
+    }
+    .hone-room__pictures
+      button.hone-room__pictures-full:is(.hone-room[data-full] *) {
+      position: absolute;
+      right: calc(var(--pad) - 10px);
+      bottom: calc(6px + var(--safe-bottom));
+    }
+    .hone-room__pictures-said:is(.hone-room[data-full] *) {
+      position: absolute;
+      inset: calc(60px + var(--safe-top)) var(--pad) auto auto;
+      background: var(--film-key);
+    }
+    .hone-room__pictures-said p:is(.hone-room[data-full] *) {
+      line-height: 34px;
+    }
+    .hone-room__missed:is(.hone-room[data-full] *) {
+      grid-area: 2 / 1 / 3 / 4;
+      align-self: end;
+      justify-self: start;
+      margin-bottom: 12px;
+      background: var(--film-key);
+    }
+    /* While the keys are away the first press is for them. */
+    .hone-room__wake:is(.hone-room[data-full] *) {
+      position: absolute;
+      z-index: 9;
+      inset: 0;
+      display: block;
+      touch-action: none;
+      cursor: none;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .hone-room__view:is(.hone-room[data-full] > *) {
+      --pad: max(16px, 10px + var(--notch));
     }
   }
 }

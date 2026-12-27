@@ -37,6 +37,7 @@ export function GameLine({
   disabled,
   mine,
   reel,
+  reelName,
   hop,
 }: {
   seconds: number;
@@ -57,6 +58,8 @@ export function GameLine({
   mine?: readonly Window[];
   /** Nothing but my shifts is played: the line is about them alone. */
   reel?: Reel;
+  /** Whose shifts, where they are not mine. */
+  reelName?: string;
   hop?(to: number): void;
 }) {
   const [aim, setAim] = useState<number>();
@@ -99,7 +102,7 @@ export function GameLine({
       ref={drag.ref}
       className="hone-game-line"
       {...(reel && hop
-        ? reelSlider(reel, hop)
+        ? reelSlider(reel, hop, reelName)
         : clockSlider({
             name: "The whole game",
             range: { start: 0, end: total },

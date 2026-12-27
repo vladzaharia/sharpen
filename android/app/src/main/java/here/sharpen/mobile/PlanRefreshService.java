@@ -30,7 +30,7 @@ import org.json.JSONObject;
 /** Optional, best-effort refresh. No new session or durable credential is created. */
 public final class PlanRefreshService extends JobService {
     private static final int JOB = 719;
-    private static final String SIGNED_COOKIE = "__Secure-sharpen.session_token=";
+    private static final String SIGNED_COOKIE = Routes.SESSION;
     private static final Executor REQUESTS = Executors.newSingleThreadExecutor();
     private volatile JobParameters running;
 

@@ -68,6 +68,8 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
     private var eligible = false
     private var pending: RailSpace?
     private var keyboardScale: CGFloat?
+    /// A finger begins to drag the page from its top.
+    var dragBegan: () -> Void = {}
 
     init(view: UIView, web: WKWebView) {
         self.view = view
@@ -89,6 +91,10 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
         // UIKit lays the safe area's guide out only once it has been asked for, and
         // `update` reads its frame.
         _ = view.safeAreaLayoutGuide
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        if scrollView.contentOffset.y <= 0 { dragBegan() }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {

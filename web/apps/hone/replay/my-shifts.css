@@ -5,7 +5,7 @@
     padding: 0 16px;
     background: var(--film-key);
     color: var(--film-ink);
-    font: 800 1.0625rem / 1 var(--heading);
+    font: 800 min(1.0625rem, 25px) / 1 var(--heading);
     font-stretch: 82%;
     white-space: nowrap;
     cursor: pointer;
@@ -90,7 +90,6 @@
     color: var(--hone-ink);
   }
   .hone-my-shifts__end:is(.hone-room[data-full] *) {
-    padding-bottom: 60px;
     clip-path: none;
   }
   /* In the game a shift lies where it was played, alone they lie end to end. */
@@ -133,6 +132,27 @@
   @media (prefers-reduced-motion: reduce) {
     .hone-my-shifts__block:is(.hone-game-line *) {
       transition: background-color 160ms;
+    }
+  }
+  @media (orientation: landscape) {
+    .hone-my-shifts__key:is(.hone-room[data-full] *) {
+      grid-area: 3 / 3;
+      align-self: center;
+      margin-left: 4px;
+    }
+    .hone-my-shifts__plate:is(.hone-room[data-full] *) {
+      top: calc(12px + var(--safe-top));
+      right: 50%;
+      translate: 50% 0;
+    }
+    .hone-my-shifts__end:is(.hone-room[data-full] *) {
+      padding-bottom: calc(60px + var(--safe-bottom));
+    }
+  }
+  /* Too narrow for the score, the shift and the pictures on one line. */
+  @media (orientation: landscape) and (max-width: 760px) {
+    .hone-my-shifts__plate:is(.hone-room[data-full] *) {
+      top: calc(60px + var(--safe-top));
     }
   }
 }

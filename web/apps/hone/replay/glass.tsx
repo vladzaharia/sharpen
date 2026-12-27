@@ -1,5 +1,5 @@
 import { LocateFixed } from "lucide-react";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useRef } from "react";
 import { InFlight } from "../../../../packages/ui/src";
 import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
 import { printKey } from "../../../../src/team/coaching/replay-print";
@@ -10,14 +10,13 @@ import type { Desk } from "./use-desk";
 import type { Kits } from "./world/load";
 import type { FilmPuck } from "./world/puck";
 
-const rest = 3000;
-
 /** The picture and the little that may stand on it. Nothing does while it
  * plays, until somebody asks: a first tap wakes the glass, a second plays. */
 export function Stage({
   desk,
   covered,
   recenter,
+  awake,
   kits,
   puck,
   trails,
@@ -27,6 +26,8 @@ export function Stage({
   desk: Desk;
   /** A complete picture stands in front of the film. */
   covered?: boolean;
+  /** Whether what stands on the picture is seen. */
+  awake: boolean;
   kits?: Kits;
   /** The puck of the game's record, where the film shows it. */
   puck?: FilmPuck;
@@ -40,17 +41,11 @@ export function Stage({
   recenter: boolean;
 }) {
   const { state, net, image, index, view, fixed, own, following } = desk;
-  const [awake, wake] = useState(false);
   const online = useSignal().on;
   const off =
     desk.lost || (!online && (state.loading || Boolean(net?.unavailable)));
   const picked = useRef(false);
   const pressed = useRef<[number, number]>(undefined);
-  useEffect(() => {
-    if (!awake || !state.playing) return;
-    const sleep = setTimeout(() => wake(false), rest);
-    return () => clearTimeout(sleep);
-  }, [awake, state.playing]);
   const follows = following && !net?.netOnly && view === "auto";
   const tap = (event: MouseEvent) => {
     const { pointerType } = event.nativeEvent as PointerEvent;
@@ -68,7 +63,8 @@ export function Stage({
     )
       return;
     if (recenter || state.loading) return;
-    if (pointerType === "touch" && !awake) return wake(true);
+    // The room wakes on every press; this one was only for that.
+    if (pointerType === "touch" && !awake) return;
     desk.toggle();
   };
   return (
@@ -86,13 +82,6 @@ export function Stage({
         net?.movie ? (net.selected === "both" ? "both" : "net") : undefined
       }
       data-whole={view !== "auto" || undefined}
-      data-awake={awake || !state.playing || undefined}
-      onPointerMove={(event) => {
-        if (event.pointerType === "mouse" && !awake) wake(true);
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType === "mouse") wake(false);
-      }}
     >
       {/* The keyboard has its own button on the picture. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: see above */}
@@ -109,6 +98,7 @@ export function Stage({
         <ReplaySurface
           ref={image}
           covered={covered}
+          inset={desk.inset}
           lens={index.lens}
           pano={fixed || view === "pano"}
           overlay={desk.overlay}
@@ -180,7 +170,6 @@ export function Stage({
           aria-keyshortcuts="Space K J L , . PageUp PageDown A S T P R H F + - 0 1 2 3 4 5 6"
           onClick={desk.toggle}
         />
-        {!!desk.session && <Score desk={desk} />}
         <div className="hone-glass__foot">
           <button
             type="button"
@@ -197,20 +186,23 @@ export function Stage({
   );
 }
 
-function Score({ desk: { session, state } }: { desk: Desk }) {
+/** The score at the moment the film shows. */
+export function Score({ desk: { session, state } }: { desk: Desk }) {
   if (!session?.goals.length) return null;
   const before = session.goals.filter(
     (goal) => (goal.watchAt ?? goal.at) <= state.seconds,
   );
   const us = before.filter((goal) => goal.forTeam).length;
   return (
-    <p className="hone-glass__bug hone-glass__face">
-      <span className="hone-glass__bug-side" data-us>
-        <small>Us</small> <b>{us}</b>
-      </span>
-      <span className="hone-glass__bug-side" data-them>
-        <small>{session.opponent}</small> <b>{before.length - us}</b>
-      </span>
-    </p>
+    <div className="hone-glass">
+      <p className="hone-glass__bug hone-glass__face">
+        <span className="hone-glass__bug-side" data-us>
+          <small>Us</small> <b>{us}</b>
+        </span>
+        <span className="hone-glass__bug-side" data-them>
+          <small>{session.opponent}</small> <b>{before.length - us}</b>
+        </span>
+      </p>
+    </div>
   );
 }

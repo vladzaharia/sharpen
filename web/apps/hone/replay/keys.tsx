@@ -48,6 +48,7 @@ export function Keys({
   set,
   trails,
   passing,
+  held,
 }: {
   desk: Desk;
   open?: Opened;
@@ -55,6 +56,8 @@ export function Keys({
   /** Only where there is a record of the game. */
   trails?: TrailsChoice;
   passing?: boolean;
+  /** The record is on the way: its key stands in its place. */
+  held?: boolean;
 }) {
   const { state, first, last, go, rate, again, playAgain } = desk;
   const pace = again ? `${againSpeed}` : rate;
@@ -113,6 +116,7 @@ export function Keys({
           type="button"
           className="hone-keys__passing"
           data-passing
+          disabled={state.playing}
           aria-label="Passing"
           title="Passing"
           aria-expanded={open === "passing"}
@@ -122,7 +126,7 @@ export function Keys({
           <span>Passing</span>
         </button>
       )}
-      {trails && (
+      {(trails || held) && (
         <TrailsKey
           trails={trails}
           open={open === "trails"}
