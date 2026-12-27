@@ -122,9 +122,10 @@
     margin: 0;
     font-weight: 650;
   }
-  .stride-settings__error {
+  .stride-settings__error.stride-settings__error {
     color: var(--danger);
     font-size: var(--t-small);
+    line-height: 1.4;
     font-weight: 700;
     display: flex;
     align-items: center;

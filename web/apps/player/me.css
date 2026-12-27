@@ -345,7 +345,6 @@
     display: grid;
     gap: 8px;
   }
-  .stride-me__phone > .stride-settings__error,
   .stride-me__phone > .stride-settings__foot,
   .stride-me__phone > .stride-settings__foot > p {
     margin: 0;

@@ -790,10 +790,11 @@
       );
     }
     .home-apps__me {
-      inset-inline-end: 14px;
+      inset-inline-end: max(14px, env(safe-area-inset-right));
     }
     .home-apps:has(.home-apps__me) .shell-door__head {
-      padding-inline: 24px calc(14px + max(48px, 2.4rem));
+      padding-inline: max(24px, env(safe-area-inset-left))
+        calc(max(14px, env(safe-area-inset-right)) + max(48px, 2.4rem));
     }
     .home-apps__hem {
       --h: 112px;
@@ -1125,11 +1126,11 @@
     }
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__back {
-      padding: 4px 16px 20px;
+      padding: 4px 16px 20px max(16px, env(safe-area-inset-left));
     }
     .home-apps:is([data-state="apps"], [data-state="loading"]) .home-apps__in {
       gap: 0 12px;
-      padding-inline: 16px;
+      padding-inline: 16px max(16px, env(safe-area-inset-right));
     }
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__mark {
@@ -1174,6 +1175,55 @@
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__join {
       grid-area: 2 / 2;
+    }
+
+    /* My profile: the number stands beside the rows, and stays while they pass. */
+    .home-apps
+      .home-me:has(
+        .stride-me__hero[data-sewn] .stride-me__teams:not([data-registering])
+      ) {
+      --pad: max(24px, env(safe-area-inset-left));
+      --pad-r: max(24px, env(safe-area-inset-right));
+
+      .stride-season {
+        --rise: calc(56cqi * var(--tan));
+        --bar: calc(var(--head) + var(--safe-top) + 34px);
+
+        display: grid;
+        grid-template: auto 1fr / 44fr 56fr;
+      }
+      .stride-me__line {
+        margin-block-start: -8px;
+      }
+      .stride-me__hero {
+        display: contents;
+      }
+      .stride-me__back {
+        position: sticky;
+        inset-block-start: 0;
+        grid-area: 1 / 1 / -1 / 2;
+        align-self: start;
+        block-size: max(172px, 100dvh - var(--bar));
+        margin-block-start: var(--bar);
+      }
+      .stride-me__back > .home-apps__back {
+        padding: 12px 20px 4px var(--pad);
+      }
+      .stride-me__hero > .stride-me__teams {
+        grid-area: 1 / 2;
+        margin-block-start: calc(var(--head) + var(--safe-top) + 4px);
+        padding: calc(var(--rise) + 2px) var(--pad-r) 6px 24px;
+      }
+      .stride-me__teams li {
+        min-block-size: 48px;
+      }
+      .stride-me__hero ~ .stride-season__rest {
+        position: relative;
+        z-index: 1;
+        grid-area: 2 / 2;
+        padding: 0 var(--pad-r) 16px 24px;
+        background: var(--black);
+      }
     }
   }
 
