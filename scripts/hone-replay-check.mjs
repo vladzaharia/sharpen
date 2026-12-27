@@ -469,7 +469,7 @@ async function controls(page, traffic, id) {
   await settings(page, false);
   const skater = button(page, "Follow #85 · Light blue 1 of 1 in Auto");
   await skater.click();
-  await angleIs(page, "85");
+  await angleIs(page, "on 85");
   assert.ok(
     await button(page, "Pan and zoom video").evaluate(
       (b) => b === document.activeElement,
@@ -942,7 +942,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     .waitFor();
   // The film follows. On a phone the map has its place, and the key with it.
   await page
-    .locator(".hone-glass__unfollow:not([hidden])")
+    .locator('[data-angle][aria-label="Angle, on 85"]')
     .waitFor({ state: "attached" });
   near(await seconds(page), 29.8);
   await map.scrollIntoViewIfNeeded();
