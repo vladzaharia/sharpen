@@ -179,11 +179,22 @@
       padding-block-end: 10px;
     }
   }
-  /* Whole, so that its dark words never run past it. */
+  /* As long as every other bar. The rest of the row is a deeper tone, so that its words stay
+     readable past the bar. */
   .stride-leaders__skaters tr[data-mine] > th::before {
-    inline-size: 100%;
     background: var(--accent);
     opacity: 1;
+  }
+  .stride-leaders__skaters tr[data-mine] {
+    --rest: color-mix(in srgb, var(--accent) 62%, var(--black));
+  }
+  .stride-leaders__skaters tr[data-mine] > th::after {
+    content: "";
+    position: absolute;
+    z-index: -2;
+    inset: 0;
+    background: var(--rest);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   }
   .stride-leaders__skaters tr[data-mine] > :is(th, td) {
     color: var(--on-accent);
@@ -238,7 +249,8 @@
     }
   }
   @media (forced-colors: active) {
-    .stride-leaders__skaters tbody tr > th::before {
+    .stride-leaders__skaters tbody tr > th::before,
+    .stride-leaders__skaters tbody tr > th::after {
       display: none;
     }
     .stride-leaders__skaters tr > :is(th, td) {
