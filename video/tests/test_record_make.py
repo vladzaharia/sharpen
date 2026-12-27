@@ -218,6 +218,23 @@ class GapTests(unittest.TestCase):
         record = _unpacked(places(_draw(paths, _times(6), shake=0), _rink(), 6))
         self.assertEqual({at[2] for at in record[1].values()}, {"s"})
 
+    def test_a_short_gap_behind_another_tells_a_speed(self) -> None:
+        def told(first: float, last: float, away: bool = False) -> list[int | None]:
+            at = lambda t: (-9 + 3 * t, 1.5 + 0 * t)
+            # The other stands in front of them for as long as the gap is.
+            front = lambda t: (np.where((t > first) & (t < last), at(t)[0], 60), 0 * t)
+            hidden = (lambda i, t: i == 1 and first < t < last) if away else (lambda i, t: False)
+            looks = _draw({1: at, 2: front}, _times(8), shake=0, hidden=hidden)
+            speed = _moves(movement(looks, _rink(), 8))[1]
+            return [speed[m] for m in range(round(first * 10) + 1, round(last * 10))]
+
+        for v in told(2.9, 4.3):
+            self.assertIsNotNone(v)
+            self.assertLess(abs(v - 3), 1)
+        # Too long a gap, or one in which nobody was behind anybody.
+        self.assertIn(None, told(2.9, 5.1))
+        self.assertIn(None, told(2.9, 4.3, away=True))
+
     def test_speeds_are_counted_at_the_slower_pace(self) -> None:
         # 3.75 looks a second of film with 29.97 pictures: 8 pictures a look.
         times = np.arange(100) * 8 * 1001 / 30000

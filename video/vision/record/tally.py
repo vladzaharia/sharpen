@@ -1,7 +1,8 @@
 """The sums: tops and bottoms for each shift and for the team, from which numbers are read.
 
 Nothing here divides. A moment of one player counts only where `himself` says it was
-them and the clock says play was live. Others around them may be worked out. Somebody
+them and the clock says play was live. Speed and distance also count where they were
+worked out surely enough to have a speed. Others around them may be worked out. Somebody
 whose kind or side is not sure is on the ice on no side. Only what the list names is
 added up.
 
@@ -18,7 +19,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from .carry import Carried, NumberRow, carry
+from .carry import HIM, Carried, NumberRow, carry
 from .form import MAX_ROWS, RATE, Clock, Head, PathRow, Shift, Side, StatList, Tally
 from .judge import GameRecord, counts_as
 from .make import WORKED
@@ -50,6 +51,7 @@ class _One(NamedTuple):
     speed: Floats  # Seen or worked out.
     held: Floats  # Speed less its error.
     him: Bools  # Really seen, and surely them.
+    moved: Bools  # Surely them, and their speed is told.
     worked: Bools  # Worked out between two looks.
     loose: Bools  # On the ice, on no side: kind or side not sure.
 
@@ -120,7 +122,7 @@ def _grid(
             continue
         size = s["off"] - s["on"] + 1
         x, y, speed, held = (np.full(size, np.nan) for _ in range(4))
-        him, worked = np.zeros(size, bool), np.zeros(size, bool)
+        him, moved, worked = (np.zeros(size, bool) for _ in range(3))
         counts = np.full(size, s["kind"] != "unknown")
         loose = np.full(size, s["kind"] == "unknown" or (s["kind"] == "skater" and not s["side"]))
         for path, first, last in s["parts"]:
@@ -143,10 +145,11 @@ def _grid(
                 moving = record.movement(path, at)
                 if moving:
                     speed[i], held[i] = moving.speed, moving.speed - moving.speedOff
+                    moved[i] = (said.of(s["id"], at).sure or 0) >= HIM
         out.append(
             _One(
                 *(s["id"], s["side"], s["kind"] == "goalie", s["on"], s["off"]),
-                *(counts, x, y, speed, held, him, worked, loose),
+                *(counts, x, y, speed, held, him, moved, worked, loose),
             )
         )
     return out
@@ -245,11 +248,11 @@ def _player(
     """
     at = slice(r.on, r.off + 1)
     when = period[at]
-    judged = r.him & r.counts
+    judged, known = r.him & r.counts, r.moved & r.counts
     if live is not None:
-        judged = judged & live[at]
+        judged, known = judged & live[at], known & live[at]
     sure = judged if play is None else judged & play[at]
-    known = sure & np.isfinite(r.speed)
+    known = known if play is None else known & play[at]
     speed = np.nan_to_num(r.speed)
     if r.goalie:
         if play is not None and "goalie" in lim:
@@ -270,8 +273,9 @@ def _player(
         bridge = r.worked & r.counts & ~(r.speed <= over)
         if play is not None:
             bridge &= play[at]
-        starts = _sprints(known & (speed > over), bridge, clear, lim["sprints"]["held_s"])
-        out.by_period(r.id, when, "sprints", starts, known & clear)
+        seen = sure & np.isfinite(r.speed)
+        starts = _sprints(seen & (speed > over), bridge, clear, lim["sprints"]["held_s"])
+        out.by_period(r.id, when, "sprints", starts, seen & clear)
     if play is None:
         return
 

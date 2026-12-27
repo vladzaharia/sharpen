@@ -467,6 +467,18 @@ class MoreTests(unittest.TestCase):
         game = Game().add(1, at, how=lambda m: "w" if 105 <= m < 108 else "s")
         self.assertEqual(rows(game.tally(listed("top"), None))[1, 0, "top"], (45, 1))
 
+    def test_a_sure_speed_in_a_gap_counts_for_the_way_skated(self) -> None:
+        def skated(**more: Any) -> tuple[int, int]:
+            game = Game().add(1, still(50, 40, 20), **more)
+            return rows(game.tally(listed("distance"), ONE))[1, 1, "speed"]
+
+        gap = {"how": lambda m: "w" if 200 <= m < 215 else "s"}
+        self.assertEqual(skated(**gap), skated())
+        self.assertLess(skated(how=lambda m: "f" if 200 <= m < 215 else "s")[1], skated()[1])
+        # Whoever it may not be is still not counted.
+        game = Game().add(1, still(50, 40, 20), sure=80, **gap)
+        self.assertNotIn((1, 1, "speed"), rows(game.tally(listed("distance"), ONE)))
+
     def test_no_speed_is_taken_near_another_skater(self) -> None:
         def drawn(apart: float, **more: Any) -> dict[tuple[int, int, str], tuple[int, int]]:
             game = Game().add(1, still(50, 40, 20))

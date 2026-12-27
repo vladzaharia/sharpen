@@ -2,7 +2,8 @@
 
 A moment is film time, never a count of pictures. Every path is fitted at once,
 over whole arrays. A moment is `s` seen, `w` worked out, `f` filled in, or `-`
-a gap that means nothing, and only what was seen carries a speed.
+a gap that means nothing. A speed comes from what was seen, and from a short gap
+behind somebody else, whose places are sure enough.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ _MIDDLE_FT = 30.0
 _SHAKE, _SHAKE_UNKNOWN, _SHAKE_SPAN = 0.15, 0.4, 2.0
 _COVERED = 0.6  # The share of a box behind another from which its place is not used,
 _BEHIND = 2.6  # where clear looks at most this many seconds apart are around it.
+_SURE_GAP = 1.8  # Such a gap this long at most is worked out: about 85 of 100 places within 3 ft.
 _SECONDS = 1e6  # Keys that sort by path or piece, then time.
 _EPS = 1e-6
 _BATCH = 50_000  # Moments fitted at once.
@@ -65,7 +67,7 @@ class Moments:
     speed_gain: Floats  # How many times one look's error the curve's slope is off.
     accel_gain: Floats
     shake: Floats  # Feet a place shakes from look to look, one direction.
-    counted: Bools  # Seen in enough of the looks around for speed to be told.
+    counted: Bools  # Seen, or surely worked out, for enough of the time around to tell a speed.
     files: int
     dropped: int  # Paths left out to keep within the form's limits.
 
@@ -194,7 +196,9 @@ def solve(
     looked, placed = np.bincount(path), np.bincount(path, on)
     keep = on & ((placed >= _MIN_LOOKS) & (placed >= 0.5 * looked))[path]
     whole = ident[keep]  # A half hidden box still counts as a look at them.
-    keep &= ~_behind(rows)
+    hidden = _behind(rows)
+    covered = np.sort(rows[hidden & keep, 1] * _SECONDS + rows[hidden & keep, 0])
+    keep &= ~hidden
     blur = np.nan_to_num(np.hypot(below[0] - feet[:, 0], below[1] - feet[:, 1]))[keep]
     t, ident, feet = t[keep], ident[keep].astype(np.int64), feet[keep]
     _, path = np.unique(ident, return_inverse=True)
@@ -256,6 +260,10 @@ def solve(
 
     # Samples to fit: the looks, and lighter ones in each hole of a piece.
     dt = np.diff(t)
+    # The holes that hidden boxes left, short enough and no further than anybody skates.
+    behind = np.diff(np.searchsorted(covered, ident * _SECONDS + t)) > 0
+    behind &= (np.diff(piece) == 0) & (dt <= _SURE_GAP + _EPS) & (step <= TOP * dt)
+    how[(how == ord("f")) & (after > before) & np.r_[behind, False][before]] = ord("w")
     holes = np.where(np.diff(piece) == 0, np.maximum(np.rint(dt / LOOK) - 1, 0), 0).astype(np.int64)
     left, k = _spread(np.zeros_like(holes), holes)
     share = (k + 1) / (holes[left] + 1)
@@ -309,6 +317,15 @@ def solve(
             t[i] - wide[i] / 2, part_at[which] - AROUND
         )
         cover[k : k + _BATCH] = np.bincount(which, np.clip(each, 0, wide[i]), len(part_at))
+    # A sure gap covers its time as the looks beside it do.
+    g = np.flatnonzero(behind)
+    from_, to = t[g] + wide[g] / 2, t[g + 1] - wide[g + 1] / 2
+    ends = piece[g] * _SECONDS
+    a = np.searchsorted(ends + to, mine * _SECONDS + at - AROUND, "right")
+    b = np.searchsorted(ends + from_, mine * _SECONDS + at + AROUND, "left")
+    which, i = _spread(a, np.maximum(a, b))
+    each = np.minimum(to[i], at[which] + AROUND) - np.maximum(from_[i], at[which] - AROUND)
+    cover += np.bincount(which, np.clip(each, 0, None), len(m))
     cover /= 2 * AROUND
 
     errors = {k: 1.0 if e is None else e for k, e in rink.errors.items()}
