@@ -47,6 +47,9 @@ def film(
             "passthrough",
             "-enc_time_base",
             "1/90000",
+            # Older ffmpeg leaves the last of them without a length.
+            "-bsf:v",
+            "setts=duration=3000",
         ]
     command += ["-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high"]
     command += ["-pix_fmt", "yuv420p", "-bf", "0", "-g", "32", "-keyint_min", "32"]

@@ -268,6 +268,8 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
       string,
       unknown
     >,
+    // What answers handed over twice add to the program's bill.
+    again: undefined as number | undefined,
     // What the app itself paid for the job's questions, when not what it reports.
     paid: undefined as number | undefined,
     // What it holds for a question whose answer never came.
@@ -382,7 +384,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           Number.isSafeInteger(paid) &&
           Number(paid) <= quote.openaiMicros
         )
-          kv.put("asks", { ...asks, paid, own: paid, held });
+          kv.put("asks", { ...asks, paid, own: paid, held, again: host.again });
       };
       Object.assign(instance, {
         ctx: {
@@ -6693,6 +6695,33 @@ describe("Hone+ interrupted submissions", () => {
       },
     );
   }
+
+  it("settles at the bill it had taken when a later one conflicts", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.paid = 700;
+    h.host.again = 300;
+    const failure = { ...failedReview(false), openaiMicros: 1000 };
+    // The replay takes a second alarm, by which the bill has changed.
+    h.host.status = { ...failure, replay: manifest(false, 5) };
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({
+      known: { openaiMicros: 1000 },
+    });
+    h.host.status.openaiMicros = 900;
+    await h.step();
+    expect(h.updates.at(-1)).toMatchObject({
+      action: "failed",
+      uncertain: false,
+      usage: { openaiMicros: 1000 },
+    });
+    expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    expect(await balance()).toMatchObject({
+      heldMicros: 0,
+      spent: { openaiMicros: 1000 },
+    });
+    await closed(h);
+  });
 
   it("settles only the confirmed download blocks and model amounts on a known partial failure", async () => {
     const h = await setup();

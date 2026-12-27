@@ -13,12 +13,12 @@ from unittest.mock import Mock, patch
 
 import cv2 as cv
 import numpy as np
-from onnx import TensorProto, helper, numpy_helper
 from processor import job as job_module
 from processor import weights
 from processor.replay_delivery import OwnArchive
 from reviewer.contract import Record
 from test_rinkmap import _camera, _clicks
+from tiny_onnx import FLOAT, INT64, graph, info, model, node, tensor, whole, wholes
 from vision import pucks
 from vision.end_motion import EndScan
 from vision.media import Source, decode, probe
@@ -30,33 +30,29 @@ from vision.shape import CANVAS
 _LIGHT, _DARK = 205, 40
 
 
-def _model(nodes: list, inputs: dict[str, list], made: list[tuple[str, list]]) -> bytes:
-    ins = [helper.make_tensor_value_info(k, TensorProto.FLOAT, v) for k, v in inputs.items()]
-    out = [helper.make_tensor_value_info("out", TensorProto.FLOAT, None)]
-    const = [
-        numpy_helper.from_array(np.array(v, np.int64 if n[0] == "i" else np.float32), n)
-        for n, v in made
-    ]
-    graph = helper.make_graph(nodes, "drawn", ins, out, const)
-    opset = [helper.make_opsetid("", 17)]
-    return helper.make_model(graph, opset_imports=opset, ir_version=9).SerializeToString()
+def _model(
+    nodes: list[bytes], inputs: dict[str, list], made: list[tuple[str, list[int], list]]
+) -> bytes:
+    ins = [info(name, FLOAT, shape) for name, shape in inputs.items()]
+    const = [tensor(n, INT64 if n[0] == "i" else FLOAT, dims, v) for n, dims, v in made]
+    return model(graph("drawn", nodes, ins, [info("out", FLOAT, ["any"])], const), 9, 17, "")
 
 
 def _own() -> bytes:
     """As sure as the middle of the middle picture is dark."""
     return _model(
         [
-            helper.make_node("Slice", ["x", "i_from", "i_to", "i_axes"], ["dot"]),
-            helper.make_node("Sub", ["f_dark", "dot"], ["less"]),
-            helper.make_node("Div", ["less", "f_ten"], ["said"]),
-            helper.make_node("Reshape", ["said", "i_flat"], ["flat"]),
-            helper.make_node("Mul", ["w", "f_none"], ["none"]),
-            helper.make_node("Add", ["flat", "none"], ["out"]),
+            node("Slice", ["x", "i_from", "i_to", "i_axes"], ["dot"]),
+            node("Sub", ["f_dark", "dot"], ["less"]),
+            node("Div", ["less", "f_ten"], ["said"]),
+            node("Reshape", ["said", "i_flat"], ["flat"]),
+            node("Mul", ["w", "f_none"], ["none"]),
+            node("Add", ["flat", "none"], ["out"]),
         ],
         {"x": ["n", 5, 48, 48], "w": ["n"]},
         [
-            ("i_from", [2, 24, 24]), ("i_to", [3, 25, 25]), ("i_axes", [1, 2, 3]),
-            ("i_flat", [-1]), ("f_dark", 100), ("f_ten", 10), ("f_none", 0),
+            ("i_from", [3], [2, 24, 24]), ("i_to", [3], [3, 25, 25]), ("i_axes", [3], [1, 2, 3]),
+            ("i_flat", [1], [-1]), ("f_dark", [], [100]), ("f_ten", [], [10]), ("f_none", [], [0]),
         ],
     )  # fmt: skip
 
@@ -65,17 +61,17 @@ def _two() -> bytes:
     """As sure as a cell of the middle picture is dark."""
     return _model(
         [
-            helper.make_node("Slice", ["x", "i_from", "i_to", "i_axes"], ["mid"]),
-            helper.make_node("AveragePool", ["mid"], ["cell"], kernel_shape=[4, 4], strides=[4, 4]),
-            helper.make_node("Sub", ["f_dark", "cell"], ["less"]),
-            helper.make_node("Div", ["less", "f_ten"], ["sure"]),
-            helper.make_node("Mul", ["sure", "f_none"], ["none"]),
-            helper.make_node("Concat", ["sure", "none", "none"], ["out"], axis=1),
+            node("Slice", ["x", "i_from", "i_to", "i_axes"], ["mid"]),
+            node("AveragePool", ["mid"], ["cell"], wholes("kernel_shape", [4, 4]), wholes("strides", [4, 4])),
+            node("Sub", ["f_dark", "cell"], ["less"]),
+            node("Div", ["less", "f_ten"], ["sure"]),
+            node("Mul", ["sure", "f_none"], ["none"]),
+            node("Concat", ["sure", "none", "none"], ["out"], whole("axis", 1)),
         ],
         {"x": ["n", 5, "h", "w"]},
         [
-            ("i_from", [2]), ("i_to", [3]), ("i_axes", [1]),
-            ("f_dark", 150), ("f_ten", 10), ("f_none", 0),
+            ("i_from", [1], [2]), ("i_to", [1], [3]), ("i_axes", [1], [1]),
+            ("f_dark", [], [150]), ("f_ten", [], [10]), ("f_none", [], [0]),
         ],
     )  # fmt: skip
 

@@ -287,6 +287,7 @@ class Publication(unittest.TestCase):
         server.asks = Asks(server.lock)
         server.staging = set()
         server.worker = None
+        server.film = None
         row = transit(123_456)
 
         def build(
@@ -338,7 +339,7 @@ class Publication(unittest.TestCase):
             TemporaryDirectory() as directory,
             patch("socket.socket", side_effect=AssertionError("offline")),
             patch("processor.job.validate", side_effect=settings),
-            patch("processor.job.acquire", return_value=[{"angle": "rink"}] * 2),
+            patch("processor.job.acquire", return_value=[{"angle": "rink", "path": "0"}] * 2),
             patch("processor.job.cameras", return_value=(set(), set()) if flat else ({0, 1}, {0, 1})),
             patch("processor.replay_delivery.build_replay", side_effect=build),
             patch("vision.process", side_effect=scan),

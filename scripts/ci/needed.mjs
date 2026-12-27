@@ -102,7 +102,7 @@ export function inputs(files, read) {
       "src/team/coaching/topics.json",
       // Mounted for the film tests, which the image does not hold.
       ...files.filter((file) =>
-        /^(test\/fixtures\/(record|asks|bodies|places)\/|src\/team\/coaching\/record\/form\.ts$|video\/lab\/weights\/upload\.py$)/.test(
+        /^(test\/fixtures\/((record|asks|bodies|places)\/|places-report\.json$)|src\/team\/coaching\/record\/form\.ts$|video\/lab\/weights\/upload\.py$)/.test(
           file,
         ),
       ),

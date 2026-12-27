@@ -1675,7 +1675,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         (result.state === "failed" && result.uncertain !== false))
     ) {
       // Conflicting terminal replies invalidate the final debit. Workshop
-      // retains its last accepted checkpoint for reconciliation.
+      // retains its last accepted checkpoint, and takes nothing below it.
+      run.partial = prior;
       delete run.known;
       return this.fail(run, unconfirmed);
     }

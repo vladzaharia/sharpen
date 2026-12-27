@@ -40,7 +40,7 @@ def tensor(name: str, kind: int, dims: list[int], values: list[float]) -> bytes:
     if kind == FLOAT:
         data = field(4, struct.pack(f"<{len(values)}f", *values))
     else:
-        data = field(7, b"".join(number(int(v)) for v in values))
+        data = field(7, b"".join(number(int(v) & 2**64 - 1) for v in values))
     return b"".join(field(1, d) for d in dims) + field(2, kind) + data + field(8, name)
 
 
