@@ -148,7 +148,7 @@ export function Fixes({
             good && `Last updated ${when(good.at / 1000, zone)}`,
           ]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
           sign: crest(team(job.team), <CalendarSync />),
           action: (
             <>
@@ -191,7 +191,7 @@ export function Fixes({
         const { game } = job;
         return {
           name: gameName(team(game.teamId)?.name, game.opponent),
-          since: `Game post failed · ${stamp(game.startsAt, Date.now() / 1000, zone)}`,
+          since: `Game post failed, ${stamp(game.startsAt, Date.now() / 1000, zone)}`,
           sign: crest(team(game.teamId), <MessageSquareWarning />),
           action: go(
             "Open game",
@@ -208,7 +208,7 @@ export function Fixes({
         const { session } = job;
         return {
           name: session.description || `${MODULE_NAMES.sharpening} session`,
-          since: `${POST_FAILED_LABEL} · ${stamp(session.startsAt, Date.now() / 1000, zone)}`,
+          since: `${POST_FAILED_LABEL}, ${stamp(session.startsAt, Date.now() / 1000, zone)}`,
           sign: <MessageSquareWarning />,
           action: go(
             "Open session",
@@ -231,7 +231,7 @@ export function Fixes({
                 "games without a score",
               ),
           since: one
-            ? `No score · ${stamp(one.startsAt, Date.now() / 1000, zone)}`
+            ? `No score, ${stamp(one.startsAt, Date.now() / 1000, zone)}`
             : named(job.games.map(name)),
           sign: one ? (
             crest(team(one.teamId), <ClipboardPen />)
@@ -403,7 +403,7 @@ export function Fixes({
           name: counted(job.count, "hollow request"),
           since:
             job.names && job.since
-              ? `${named(job.names)} · since\u00a0${dayLabel(job.since / 1000, Date.now() / 1000, zone).replaceAll(" ", "\u00a0")}`
+              ? `${named(job.names)}, since\u00a0${dayLabel(job.since / 1000, Date.now() / 1000, zone).replaceAll(" ", "\u00a0")}`
               : undefined,
           sign: <Inbox />,
           action: go("Answer", <Link to="/requests" search={link} />, first),

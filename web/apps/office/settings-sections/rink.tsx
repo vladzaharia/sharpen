@@ -109,7 +109,7 @@ function RinkRows({
           const link = data.links.find((item) => item.company === company);
           const options = link ? undefined : kept(company);
           const note = link
-            ? [link.name, link.season].filter(Boolean).join(" · ")
+            ? [link.name, link.season].filter(Boolean).join(", ")
             : options === "none"
               ? RINK_NONE_FOUND
               : options === "later"

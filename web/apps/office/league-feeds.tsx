@@ -81,7 +81,7 @@ export function FeedTable({
         team.season,
       ]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
       next:
         sync.cooling(team) && team.syncOpensAt !== null
           ? `Next update ${clock(team.syncOpensAt, zone)}`
@@ -104,7 +104,7 @@ export function FeedTable({
                 role="columnheader"
                 data-kind={feed.kind}
               >
-                {feed.word}
+                {feed.word} updated
               </th>
             ))}
             <td role="cell" />

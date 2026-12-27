@@ -2762,7 +2762,7 @@ try {
       const matches = acceptDialog.getByRole("list", { name: "Matches" });
       // Team and evidence stand on one line under each name.
       assert.equal(
-        await matches.getByText(/^Blue Team · Kraken Blue\. Same /).count(),
+        await matches.getByText(/^Blue Team, Kraken Blue\. Same /).count(),
         2,
       );
       for (const row of reviewMatches) {

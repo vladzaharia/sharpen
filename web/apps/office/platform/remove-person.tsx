@@ -104,7 +104,7 @@ function Roles({ person }: { person: Look }) {
 const Stays = ({ title, items }: { title: string; items: string[] }) => (
   <div className="platform-section">
     <h4>{title}</h4>
-    <p>{items.join(" · ")}</p>
+    <p>{items.join(", ")}</p>
   </div>
 );
 
@@ -146,7 +146,7 @@ function Receipt({
           )}
         </div>
         <span>
-          {plural(records, "record")} · {left} left
+          {plural(records, "record")}, {left} left
           {kinds.length > 0 &&
             `: ${kinds.map((kind) => KINDS[kind]).join(", ")}`}
         </span>
@@ -169,7 +169,7 @@ function Receipt({
                     at !== null && dayLabel(seconds(at), Date.now() / 1000),
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(", ")}
                 />
               );
             })}

@@ -615,7 +615,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     await button(page, "Review").click();
     const matches = dialog("Accept 1 match?");
     await matches.getByText("All teams", { exact: true }).waitFor();
-    await matches.getByText(/^Blue Team · Kraken Blue\. /).waitFor();
+    await matches.getByText(/^Blue Team, Kraken Blue\. /).waitFor();
     await matches.getByText("Cara Lind", { exact: true }).waitFor();
     // Beside an open pane the list takes all the room that is left of it.
     const size = page.viewportSize();
