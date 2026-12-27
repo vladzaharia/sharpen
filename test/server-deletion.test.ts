@@ -14,6 +14,13 @@ import {
   storeMayGo,
   TEACHING_STORES,
 } from "../src/server-deletion";
+import { sha256Hex } from "../src/sha256";
+import {
+  type Lease,
+  Leases,
+  type Message,
+} from "../src/team/coaching/places/lease";
+import { HoneRunner } from "../src/team/coaching/runner";
 import { Workshop } from "../src/workshop";
 import { interaction, namespace } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -705,9 +712,8 @@ describe("the deletion", () => {
     ).toBe(2 * FILM_FOLDERS.length - 1);
   });
 
-  it("stops the film jobs still at work", async () => {
-    await server();
-    await runInDurableObject(
+  const reading = () =>
+    runInDurableObject(
       namespace().getByName(left),
       (_, { storage: { sql } }) => {
         sql.exec(
@@ -717,18 +723,106 @@ describe("the deletion", () => {
         );
       },
     );
+  const reader = () =>
+    env.HONE_RUNNERS.getByName(
+      `${filmPrefix("x", left, "team-now").split("/")[1]}:job`,
+    );
+
+  it("stops the film jobs still at work", async () => {
+    await server();
+    await reading();
     await due();
     await alarm();
     expect(await gone()).toBe(true);
-    const job = env.HONE_RUNNERS.getByName(
-      `${filmPrefix("x", left, "team-now").split("/")[1]}:job`,
-    );
+    const job = reader();
     expect(
       await runInDurableObject(job, async (_, { storage }) => [
         storage.kv.get("closed"),
         await storage.getAlarm(),
       ]),
     ).toEqual([true, null]);
+  });
+
+  it("ends the lease of a job still at work, and nothing stays of its pieces", async () => {
+    await server();
+    await reading();
+    await due();
+    const job = reader();
+    const made = new WeakMap<object, Leases>();
+    const leasesOf = (state: DurableObjectState) => {
+      const leases =
+        made.get(state) ??
+        new Leases({
+          id: state.id.toString(),
+          storage: state.storage,
+          film: env.HONE_FILM,
+          settled: async () => {},
+          ended: () => {},
+        });
+      made.set(state, leases);
+      return leases;
+    };
+    let pass = "";
+    const say = (message: Message) =>
+      runInDurableObject(job, (_, state) =>
+        leasesOf(state).answer(
+          1,
+          sha256Hex(new TextEncoder().encode(pass)),
+          message,
+        ),
+      );
+    const program = "0123456789abcdef";
+    await runInDurableObject(job, async (_, state) => {
+      const leases = leasesOf(state);
+      const film = { request: { recording: "recording", feeds: [] } };
+      await leases.open(
+        "own",
+        film as unknown as Parameters<Leases["open"]>[1],
+        { package: "package", deadline: Date.now() + DAY },
+        () => {},
+      );
+      pass = leases.hand("own")?.pass ?? "";
+    });
+    await say({ do: "begin", package: "package", program, walls: true });
+    await runInDurableObject(job, (_, state) => {
+      leasesOf(state)
+        .ask(1, "/clip/1")
+        .catch(() => {});
+    });
+    const { json } = await say({ do: "calls", have: [], paused: false });
+    const { id } = (json as { calls: [{ id: string }] }).calls[0];
+    const piece = { k: 1, of: 2, size: 4, status: 200, type: "", headers: {} };
+    const { key = "" } = await say({ do: "piece", id, piece });
+    await env.HONE_FILM.put(key, "film");
+    const held = { mark: "mark", key };
+    expect(await say({ do: "landed", id, piece, held })).toMatchObject({
+      kept: true,
+    });
+    const folder = async () =>
+      (await env.HONE_FILM.list({ prefix: "lease/" })).objects.length;
+    expect(await folder()).toBe(1);
+
+    // What the runner does with its leases when it is stopped.
+    const { stop } = HoneRunner.prototype;
+    vi.spyOn(HoneRunner.prototype, "stop").mockImplementation(async function (
+      this: HoneRunner,
+    ) {
+      const leases = leasesOf(
+        (this as unknown as { ctx: DurableObjectState }).ctx,
+      );
+      leases.end("stopped");
+      await leases.settle();
+      return stop.call(this);
+    });
+    await alarm();
+    expect(await gone()).toBe(true);
+    expect(await folder()).toBe(0);
+    expect(await say({ do: "piece", id, piece })).toEqual({ status: 410 });
+    const [lease] = await runInDurableObject(
+      job,
+      (_, { storage }) => storage.kv.get<Lease[]>("leases") ?? [],
+    );
+    expect(lease).toMatchObject({ ended: { why: "stopped" }, step: 3 });
   });
 
   it("waits when the team records did not start", async () => {

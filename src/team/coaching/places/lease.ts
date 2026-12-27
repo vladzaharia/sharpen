@@ -86,7 +86,11 @@ export type Piece = {
   headers: Record<string, string>;
 };
 /** Where a piece is, in R2 or here. `mark` tells whether a repeated one holds the same. */
-export type Held = { mark: string; key?: string; bytes?: Uint8Array };
+export type Held = {
+  mark: string;
+  key?: string;
+  bytes?: Uint8Array<ArrayBuffer>;
+};
 type Kept = Piece & Held;
 /** What all pieces of one answer have in common. */
 const common = ({ of, status, type, headers }: Piece) =>
