@@ -757,7 +757,7 @@
   /* The ends of the months beside it have no tile. */
   .calendar-schedule__month-day[data-outside]:not([data-plan]) {
     background: none;
-    color: color-mix(in oklab, var(--muted) 72%, transparent);
+    opacity: 0.72;
   }
   .calendar-schedule__month-day[data-plan] {
     background: var(--block);

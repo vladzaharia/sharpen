@@ -356,6 +356,8 @@ function Band({
   const before = game.startsAt > now;
   const may = before && duties.some((row) => row.mayEdit);
   const none = before && eligible.length === 0;
+  // Nobody has answered yet: anyone may have it, and the server names no turn.
+  const early = !none && eligible.every((seat) => seat.in === false);
   const next = open.find((row) => row.mayEdit);
   // Always one short line, so the main button does not move when a duty is given.
   const lines = none
@@ -371,13 +373,14 @@ function Band({
     ({ personId }) => !duties.some((row) => row.holder === personId),
   );
   // Who had the fewest turns comes first; among equals, whom the server names.
-  const up = next
-    ? free.toSorted(
-        (a, b) =>
-          had(a.personId) - had(b.personId) ||
-          Number(b.personId === next.next) - Number(a.personId === next.next),
-      )[0]
-    : undefined;
+  const up =
+    next && !early
+      ? free.toSorted(
+          (a, b) =>
+            had(a.personId) - had(b.personId) ||
+            Number(b.personId === next.next) - Number(a.personId === next.next),
+        )[0]
+      : undefined;
   // Said only of somebody who is alone with the fewest.
   const fewest =
     !!up &&
@@ -596,8 +599,13 @@ function Turns({
   people: { id: string; mark?: "captain" | "alternate" | null }[];
 }) {
   if (!turns.length) return null;
-  // Before the first duty of the season everybody still has an empty mark.
-  const most = Math.max(1, ...turns.map((one) => one.turns));
+  const most = Math.max(...turns.map((one) => one.turns));
+  if (!most)
+    return (
+      <Group name="Turns">
+        <p className="rally-duties__no-turns">No duties given this season</p>
+      </Group>
+    );
   return (
     <Group name="Turns" fact="fewest first">
       <RowList
@@ -664,8 +672,12 @@ function SeasonTable({
   const search = useSearch({ strict: false });
   const [every, setEvery] = useState(false);
   const more = useRef<HTMLTableRowElement>(null);
+  // A game that was played without a duty tells nothing.
   const played = season.filter(
-    ({ id, startsAt }) => startsAt <= now && !games.some((g) => g.id === id),
+    ({ id, startsAt, held }) =>
+      startsAt <= now &&
+      !games.some((g) => g.id === id) &&
+      columns.some((duty) => held[duty]),
   );
   const listed = every ? played : played.slice(0, SHOWN);
   return (
