@@ -124,6 +124,8 @@
     align-items: center;
     gap: 8px;
   }
+}
+@layer held {
   /* What decides whether they may play reads at the size of their numbers. */
   .rally-player-sheet :is(.rally-contact__playoff, .gd-discipline .game-line) {
     margin: 0;

@@ -377,11 +377,6 @@
   .grind-labels-page__two > * {
     flex: 1 1 auto;
   }
-  /* A long name breaks between its parts or with a hyphen. */
-  .grind-rings-page__pane:has(.grind-labels-page__mat) .layer-heading h2 {
-    overflow-wrap: break-word;
-    hyphens: auto;
-  }
   .grind-labels-page__foot {
     inline-size: 100%;
   }
@@ -718,5 +713,12 @@
   }
   .grind-labels-page__papers > button:active {
     opacity: 0.7;
+  }
+}
+@layer held {
+  /* A long name breaks between its parts or with a hyphen. */
+  .grind-rings-page__pane:has(.grind-labels-page__mat) .layer-heading h2 {
+    overflow-wrap: break-word;
+    hyphens: auto;
   }
 }
