@@ -22,12 +22,21 @@
     justify-content: flex-end;
     margin-inline-start: auto;
   }
-  /* One line: a long address ends in dots beside its action. */
-  .my-methods .method-value {
+  /* An address breaks before its "@", and inside a part only when that alone is too long. */
+  .my-methods .method-value,
+  .my-address,
+  .my-code-to .address-line {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+  .my-code-to .address-line > bdi {
+    overflow: visible;
+  }
+  /* The rows here stand upright, and so does the line that says they did not come. */
+  .staff-section > .failure {
+    --cut: 0deg;
+    --tan: 0;
   }
   .my-method-add {
     display: grid;

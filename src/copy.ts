@@ -1998,8 +1998,10 @@ export const REMOVE_EMAIL_TITLE = "Remove email?";
 /** What removing any way to sign in means. */
 export const REMOVE_BODY = "You can’t sign in this way until you add it again.";
 export const removeProviderBody = (_label: string) => REMOVE_BODY;
-export const removeEmailBody = (address: string) =>
-  `You can’t sign in with ${address} until you add it again.`;
+export const REMOVE_EMAIL_BODY = [
+  "You can’t sign in with ",
+  " until you add it again.",
+] as const;
 export const EMAIL_REMOVED = "Email removed.";
 export const removeProviderTitle = (label: string) => `Remove ${label}?`;
 export const providerRemoved = (label: string) => `${label} removed.`;
@@ -2085,7 +2087,10 @@ export type SceneWords = {
   press: string; // what a press on the picture does
 };
 const DUST_OFF = "Blow the dust off";
-export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
+export const SCENES: Record<
+  Exclude<SceneName, "old" | "again" | "link">,
+  SceneWords
+> = {
   missing: {
     title: ["Page not", "found"],
     line: "Wide of the net.",
