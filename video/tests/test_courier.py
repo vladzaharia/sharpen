@@ -736,7 +736,14 @@ class Jobs(Leased):
     def test_wanted_for_something_else(self) -> None:
         self.calls = [[]]
         self.free.busy_with_others = True
-        self.courier.ask()
+        serve = courier.Job.serve
+
+        def once_paused(job, process) -> None:
+            self.assertTrue(until(lambda: not job.running.is_set()))
+            serve(job, process)
+
+        with mock.patch.object(courier.Job, "serve", once_paused):
+            self.courier.ask()
         states = {seen[2]["X-State"] for seen in self.app.seen if "calls?" in seen[1]}
         self.assertEqual(states, {"paused"})
         self.assertEqual(set(self.walls.paused), {True})
