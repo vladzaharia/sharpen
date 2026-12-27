@@ -97,12 +97,11 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
       name={name}
       onBack={onBack}
       onClose={onClose}
-      tall={!own}
       // Settings are not a thing to share, though they stand in the address.
       sheet={Sheet}
       fact={name === "blocked" ? blocked : undefined}
     >
-      <PanelBody holds={own && !mine ? name : undefined}>
+      <PanelBody>
         {name === "blocked" ? (
           <BlockedPeople key={guild} guild={guild} />
         ) : name === "trips" ? (
@@ -272,7 +271,6 @@ export function Settings() {
       <Home />
       <SettingsPanel
         name="account"
-        tall
         sheet={Sheet}
         onBack={
           state.fromSettings &&

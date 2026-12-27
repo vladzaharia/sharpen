@@ -12,8 +12,8 @@ import { sample } from "./mobile-trip.mjs";
 
 // What opens beside a page leaves the page as it is: the same element, at the same place, and
 // nothing of it read again.
-/** Panels of a few controls. */
-const SHORT = ["sub-requests", "reminders", "duties"];
+/** Panels of a few controls, which a link opens before the person is read. */
+const LINKED = ["sub-requests", "reminders", "duties"];
 const SIDES = [
   "sub-requests",
   "reminders",
@@ -269,7 +269,7 @@ async function heights(browser, origin) {
       const seen = {};
       for (const side of [...SIDES, "settings"]) {
         await page.evaluate(() => window.__tall.clear());
-        // Opened by itself, as a link does: Settings before it has a height of its own.
+        // Opened by itself, as a link does.
         if (side === "sub-requests")
           await page.evaluate((side) => {
             const there = new URL(location.href);
@@ -289,18 +289,16 @@ async function heights(browser, origin) {
         await close.click();
         await close.waitFor({ state: "detached" });
       }
-      // A few controls stand as high as they are, everything else fills the phone.
-      const tall = Object.entries(seen)
-        .filter(([side]) => !SHORT.includes(side))
-        .flatMap(([, one]) => one);
+      // Settings and every panel are one height, read or not.
       assert.ok(
         Object.values(seen).every((one) => one.length === 1) &&
-          new Set(tall.map((one) => one.split(" ")[0])).size === 1,
+          new Set(Object.values(seen).map(([one]) => one.split(" ")[0]))
+            .size === 1,
         `${fails ? "failed" : "read"}: ${JSON.stringify(seen)}`,
       );
       // Opened by a link before the person is read, the height is there from the start.
       await page.unroute(OWN);
-      for (const side of SHORT) {
+      for (const side of LINKED) {
         await page.route(`${origin}/api/player/me**`, async (route) => {
           await new Promise((resolve) => setTimeout(resolve, 600));
           return fails
@@ -322,7 +320,7 @@ async function heights(browser, origin) {
           .locator(
             fails
               ? ".stride-settings button"
-              : ".stride-settings:not([data-holds])",
+              : ".stride-settings:not(:has(.pending))",
           )
           .first()
           .waitFor();

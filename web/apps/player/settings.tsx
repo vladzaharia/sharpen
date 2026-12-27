@@ -41,9 +41,6 @@ import {
 import { clubSearch } from "./shared";
 import { fromSettings, useSidePage } from "./sides";
 
-/** Few enough controls for the lower part of a phone, and as high read as unread. */
-const SHORT: PanelName[] = ["sub-requests", "reminders", "duties", "trips"];
-
 /** What Settings lists. Each row says what its panel is set to. */
 function Rows({ me }: { me: Read<PlayerMe> }) {
   const { guild } = useWorkspace();
@@ -245,16 +242,13 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
     !privacyKnown;
   // Credits have a frame of their own once they are read.
   const Body = credits && me && !waits ? Fragment : PanelBody;
-  const holds = Body === PanelBody && (waits || !me) ? { holds: name } : {};
   return (
     <SettingsPanel
       name={name}
       onBack={onBack}
       onClose={onClose}
-      // Opened from Settings, a panel keeps its height: the arrow stands where it stood.
-      tall={!!onBack || !SHORT.includes(name)}
     >
-      <Body {...holds}>
+      <Body>
         {name === "trips" && phone ? (
           <TripsBody phone={phone} player />
         ) : name === "account" ? (
