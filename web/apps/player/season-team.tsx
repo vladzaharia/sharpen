@@ -5,6 +5,7 @@ import { Sweater } from "../../../packages/ui/src";
 import { Poster } from "../../../packages/ui/src/poster";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
+import { thisNamed } from "../../parts/season/top";
 import { WordsWait } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { Failed } from "../../shell/failed";

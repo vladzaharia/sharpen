@@ -360,7 +360,7 @@ export default async function ({ browser, origin, output }) {
         await record.getByText("1 of 13").waitFor();
         assert.equal(await record.getByRole("button").count(), 0);
         // One team of two: its own numbers, then both again.
-        await page.getByRole("button", { name: "Winter 2026" }).click();
+        await page.getByRole("button", { name: "This season" }).click();
         const picker = task(page, "Team and season");
         await picker.getByText("Purple Team").click();
         await figure(page, "3 points");
@@ -1256,7 +1256,7 @@ async function profileScopes(browser, origin) {
       route.fulfill({ json: mineView }),
     );
     await page.goto(playerUrl(origin, "/profile"));
-    await page.getByRole("button", { name: "Winter 2026" }).click();
+    await page.getByRole("button", { name: "This season" }).click();
     const picker = task(page, "Team and season");
     await picker.getByText("Purple Team").click();
     await page.keyboard.press("Escape");
