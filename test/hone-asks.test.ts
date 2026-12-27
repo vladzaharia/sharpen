@@ -330,6 +330,34 @@ test("an answer is sent only for the question that was counted", async () => {
   });
 });
 
+test("one picture counted is not nine pictures bought", async () => {
+  await inObject(async (storage) => {
+    const jpeg = pictures[0] as Uint8Array;
+    const join = (...files: Uint8Array[]) => {
+      const all = new Uint8Array(files.reduce((n, f) => n + f.length, 0));
+      let at = 0;
+      for (const file of files) {
+        all.set(file, at);
+        at += file.length;
+      }
+      return all;
+    };
+    const step = (id: number, name: string, files: Uint8Array[]) =>
+      pack({ id, step: name, question: "read" }, files);
+    const nine = Array.from({ length: 9 }, () => jpeg);
+    openAsks(storage);
+    await run(storage, [step(1, "count", [join(...nine)])]);
+    expect(await run(storage, [step(1, "answer", nine)])).toMatchObject([
+      { error: "preflight_failed" },
+    ]);
+    expect(sent).toHaveLength(1);
+    // The same bytes in all, with the border between two pictures moved.
+    await run(storage, [step(2, "count", [jpeg, join(jpeg, jpeg)])]);
+    await run(storage, [step(2, "answer", [join(jpeg, jpeg), jpeg])]);
+    expect(sent).toHaveLength(2);
+  });
+});
+
 test("one question too many is not sent", async () => {
   await inObject(async (storage) => {
     openAsks(storage);

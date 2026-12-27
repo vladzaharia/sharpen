@@ -262,7 +262,13 @@ export async function readAsk(data: Uint8Array<ArrayBuffer>) {
     hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
   const digest = await sum(
     new TextEncoder().encode(
-      JSON.stringify([question, form, text, await sum(data.subarray(start))]),
+      JSON.stringify([
+        question,
+        form,
+        text,
+        pictures,
+        await sum(data.subarray(start)),
+      ]),
     ),
   );
   return {
