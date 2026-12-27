@@ -57,6 +57,8 @@ export function Way({
       className="office-setup__way"
       aria-label="Setup"
       data-stands={wide && host ? "up" : "flat"}
+      // Where the menu stands it is always night, whatever the page beside it wears.
+      data-night={wide && host ? "" : undefined}
     >
       <ol>
         {zones.map((zone, index) => {
