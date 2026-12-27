@@ -128,7 +128,6 @@ def own(paths: Sequence[Path], camera: Camera, least: float) -> list[Floats]:
             bodies[n].unsure.add(k)
             asked.append((at, n, m))
     lost: list[set[int]] = [set() for _ in bodies]
-    more: list[list[Floats]] = [[] for _ in bodies]
     for at, n, m in asked:
         a, b = bodies[n], bodies[m]
         k, q = a.row[at], b.row.get(at)
@@ -138,19 +137,9 @@ def own(paths: Sequence[Path], camera: Camera, least: float) -> list[Floats]:
         if q is None:
             if other <= _LIKE and other < _BETTER * mine:
                 lost[n].add(k)
-                b.row[at] = -1  # It has one now.
-                more[m].append(a.looks[k])
+                b.row[at] = -1  # One body is one path's.
         elif (mine, -len(a.at)) > (other, -len(b.at)):
             lost[n].add(k)
         else:
             lost[m].add(q)
-    out = []
-    for body, gone, got in zip(bodies, lost, more, strict=True):
-        looks = np.concatenate(
-            (
-                np.delete(body.looks, sorted(gone), axis=0),
-                np.reshape(got, (-1, body.looks.shape[1])),
-            )
-        )
-        out.append(looks[np.argsort(looks[:, 0], kind="stable")])
-    return out
+    return [np.delete(b.looks, sorted(gone), axis=0) for b, gone in zip(bodies, lost, strict=True)]

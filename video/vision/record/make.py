@@ -42,7 +42,6 @@ _MIDDLE_FT = 30.0
 _SHAKE, _SHAKE_UNKNOWN, _SHAKE_SPAN = 0.15, 0.4, 2.0
 _COVERED = 0.6  # The share of a box behind another from which its place is not used,
 _BEHIND = 2.6  # where clear looks at most this many seconds apart are around it.
-_SURE_GAP = 1.8  # Such a gap this long at most is worked out: about 85 of 100 places within 3 ft.
 _SECONDS = 1e6  # Keys that sort by path or piece, then time.
 _EPS = 1e-6
 _BATCH = 50_000  # Moments fitted at once.
@@ -260,10 +259,13 @@ def solve(
 
     # Samples to fit: the looks, and lighter ones in each hole of a piece.
     dt = np.diff(t)
-    # The holes that hidden boxes left, short enough and no further than anybody skates.
-    behind = np.diff(np.searchsorted(covered, ident * _SECONDS + t)) > 0
-    behind &= (np.diff(piece) == 0) & (dt <= _SURE_GAP + _EPS) & (step <= TOP * dt)
-    how[(how == ord("f")) & (after > before) & np.r_[behind, False][before]] = ord("w")
+    # The holes that hidden boxes left, short enough to be sure and no further than anybody
+    # skates, in which most of the looks were such boxes.
+    hid = np.diff(np.searchsorted(covered, ident * _SECONDS + t))  # At most one a look.
+    pictures = np.sort(film)
+    looked = np.searchsorted(pictures, t[1:] - 1e-3) - np.searchsorted(pictures, t[:-1] + 1e-3)
+    behind = (np.diff(piece) == 0) & (dt <= WORKED + _EPS) & (step <= TOP * dt)
+    behind &= 2 * hid > looked
     holes = np.where(np.diff(piece) == 0, np.maximum(np.rint(dt / LOOK) - 1, 0), 0).astype(np.int64)
     left, k = _spread(np.zeros_like(holes), holes)
     share = (k + 1) / (holes[left] + 1)

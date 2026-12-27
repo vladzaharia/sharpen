@@ -467,17 +467,19 @@ class MoreTests(unittest.TestCase):
         game = Game().add(1, at, how=lambda m: "w" if 105 <= m < 108 else "s")
         self.assertEqual(rows(game.tally(listed("top"), None))[1, 0, "top"], (45, 1))
 
-    def test_a_sure_speed_in_a_gap_counts_for_the_way_skated(self) -> None:
-        def skated(**more: Any) -> tuple[int, int]:
-            game = Game().add(1, still(50, 40, 20), **more)
-            return rows(game.tally(listed("distance"), ONE))[1, 1, "speed"]
+    def test_out_and_back_behind_another_is_neither_still_nor_moving(self) -> None:
+        # At 12 ft/s for 1.6 s: a straight way between the two sights would say they stood.
+        def counted(how: str) -> dict[tuple[int, int, str], tuple[int, int]]:
+            at = lambda m: (50.0, 40.0, 0.0 if 200 <= m < 216 else 12.0)
+            game = Game().add(1, at, how=lambda m: how if 200 <= m < 216 else "s")
+            return rows(game.tally(listed("distance", "still"), ONE))
 
-        gap = {"how": lambda m: "w" if 200 <= m < 215 else "s"}
-        self.assertEqual(skated(**gap), skated())
-        self.assertLess(skated(how=lambda m: "f" if 200 <= m < 215 else "s")[1], skated()[1])
-        # Whoever it may not be is still not counted.
-        game = Game().add(1, still(50, 40, 20), sure=80, **gap)
-        self.assertNotIn((1, 1, "speed"), rows(game.tally(listed("distance"), ONE)))
+        seen = counted("s")
+        for how in "wf":
+            got = counted(how)
+            for key, top, bottom in (("still", 16, 16), ("speed", 0, 16)):
+                was = seen[1, 1, key]
+                self.assertEqual(got[1, 1, key], (was[0] - top, was[1] - bottom))
 
     def test_no_speed_is_taken_near_another_skater(self) -> None:
         def drawn(apart: float, **more: Any) -> dict[tuple[int, int, str], tuple[int, int]]:

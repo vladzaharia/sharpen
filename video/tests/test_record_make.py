@@ -219,21 +219,32 @@ class GapTests(unittest.TestCase):
         self.assertEqual({at[2] for at in record[1].values()}, {"s"})
 
     def test_a_short_gap_behind_another_tells_a_speed(self) -> None:
-        def told(first: float, last: float, away: bool = False) -> list[int | None]:
+        def told(
+            last: float, over: tuple[float, float] = (2.9, 9), behind: bool = True
+        ) -> tuple[set[str], list[int | None]]:
+            """Nothing of them between 2.9 and `last`; `over` is when the other hides them."""
             at = lambda t: (-9 + 3 * t, 1.5 + 0 * t)
-            # The other stands in front of them for as long as the gap is.
-            front = lambda t: (np.where((t > first) & (t < last), at(t)[0], 60), 0 * t)
-            hidden = (lambda i, t: i == 1 and first < t < last) if away else (lambda i, t: False)
-            looks = _draw({1: at, 2: front}, _times(8), shake=0, hidden=hidden)
+            covers = lambda t: behind & (t > over[0]) & (t < min(over[1], last))
+            front = lambda t: (np.where(covers(t), at(t)[0], 60), 0 * t)
+            missed = lambda i, t: i == 1 and 2.9 < t < last and not covers(t)
+            looks = _draw({1: at, 2: front}, _times(8), shake=0, hidden=missed)
+            record = _unpacked(places(looks, _rink(), 8))[1]
             speed = _moves(movement(looks, _rink(), 8))[1]
-            return [speed[m] for m in range(round(first * 10) + 1, round(last * 10))]
+            gap = range(30, round(last * 10))
+            return {record[m][2] for m in gap}, [speed[m] for m in gap]
 
-        for v in told(2.9, 4.3):
+        how, speeds = told(3.5)
+        self.assertEqual(how, {"w"})
+        for v in speeds:
             self.assertIsNotNone(v)
             self.assertLess(abs(v - 3), 1)
-        # Too long a gap, or one in which nobody was behind anybody.
-        self.assertIn(None, told(2.9, 5.1))
-        self.assertIn(None, told(2.9, 4.3, away=True))
+        # A longer gap is filled, and never called sure.
+        how, speeds = told(4.3)
+        self.assertIn("f", how)
+        self.assertIn(None, speeds)
+        # One covered look among those missed says nothing, and neither does none.
+        self.assertIn(None, told(3.5, over=(3.1, 3.3))[1])
+        self.assertIn(None, told(3.5, behind=False)[1])
 
     def test_speeds_are_counted_at_the_slower_pace(self) -> None:
         # 3.75 looks a second of film with 29.97 pictures: 8 pictures a look.

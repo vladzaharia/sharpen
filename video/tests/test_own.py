@@ -45,11 +45,11 @@ class OwnTests(unittest.TestCase):
         np.testing.assert_array_equal(front, self.front)
         np.testing.assert_array_equal(back, np.delete(self.back, range(9, 12), axis=0))
 
-    def test_a_reading_goes_to_the_path_that_has_none_and_fits(self) -> None:
+    def test_a_reading_of_whoever_has_none_is_taken_away(self) -> None:
         read = self.back.copy()
         read[10, 1:] = self.front[10, 1:]
         front, back = self.own(np.delete(self.front, 10, axis=0), read)
-        np.testing.assert_array_equal(front, self.front)
+        np.testing.assert_array_equal(front, np.delete(self.front, 10, axis=0))
         np.testing.assert_array_equal(back, np.delete(self.back, 10, axis=0))
 
     def test_a_path_that_just_ended_still_has_a_place(self) -> None:
