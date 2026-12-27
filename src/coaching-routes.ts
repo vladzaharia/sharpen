@@ -129,9 +129,10 @@ export async function coachingRoute(
   const readsRecord =
     resource === "figures" ||
     resource === "number" ||
+    resource === "taps" ||
     (resource === "replay" &&
       (url.searchParams.has("record") || url.searchParams.has("minute")));
-  // A record's files and minutes, a game's figures and its numbers count together, by person. A season's figures,
+  // A record's files and minutes, a game's figures, its numbers and its questions count together, by person. A season's figures,
   // the film, its tracks and the stills do not.
   const wait =
     readsRecord &&
