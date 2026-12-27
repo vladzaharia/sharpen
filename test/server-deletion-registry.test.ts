@@ -121,6 +121,7 @@ it("names every folder of the film bucket", () => {
   ).toEqual([
     "src/coaching-routes.ts",
     "src/server-deletion.ts",
+    "src/team/coaching/record/body-work.ts",
     "src/team/coaching/runner.ts",
     "src/team/coaching/uploads.ts",
     "src/team/coaching/video-service.ts",
