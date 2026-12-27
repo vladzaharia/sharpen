@@ -8,7 +8,7 @@
         android:orientation="vertical">
         <here.sharpen.mobile.SignalField
             android:id="@+id/problem"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="1" android:accessibilityLiveRegion="polite" />
         <LinearLayout
             android:id="@+id/recovery_actions"
@@ -52,6 +52,7 @@
                 android:orientation="horizontal" android:baselineAligned="false">
                 <Button
                     android:id="@+id/directions"
+                    style="?android:attr/buttonBarButtonStyle"
                     android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                     android:layout_marginEnd="12dp" android:minHeight="48dp" android:visibility="gone"
                     android:background="@drawable/secondary" android:textColor="@color/snow"
@@ -60,6 +61,7 @@
                     android:textAllCaps="false" android:text="@string/directions" />
                 <Button
                     android:id="@+id/retry"
+                    style="?android:attr/buttonBarButtonStyle"
                     android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                     android:minHeight="48dp" android:text="@string/retry"
                     android:background="@drawable/primary" android:textColor="@color/canvas"
