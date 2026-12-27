@@ -400,7 +400,10 @@ export async function run(kinds) {
   );
   await scene(kinds, ["roll-call"], arrived, async ({ page, go, shot }) => {
     await go("/g1", "roll");
-    await page.getByText(/^\d+ here/).first().waitFor();
+    await page
+      .getByText(/^\d+ here/)
+      .first()
+      .waitFor();
     // A shorter phone keeps the controls above the tab bar whole.
     if (page.viewportSize().width < 500)
       await page.setViewportSize({ width: 375, height: 812 });
