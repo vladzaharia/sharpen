@@ -209,6 +209,8 @@
 .er[data-frame] { box-sizing: border-box; height: calc(var(--screen, 100dvh) - var(--nav, 0px) - var(--safe-bottom, 0px)); padding-top: calc(var(--head, 56px) + var(--safe-top, 0px)); }
 .er[data-frame] .er__page.er__page { --head: 0px; --drop: 0px; --clock: 0px; }
 .er[data-frame] .er__head { visibility: hidden; overflow: hidden; }
+/* Under a page's way back it gives up the height of that row. */
+@media (min-width: 48em) { .old-page__back ~ * .er[data-frame] { --screen: calc(100dvh - var(--control-height, 48px)); } }
 /* Under a page's own title and views it takes what they leave, on the page's colour. */
 .er[data-under] { flex: 1 0 300px; height: 300px; }
 .er[data-under] .er__page.er__page { --head: 0px; --drop: 0px; --clock: 0px; }
