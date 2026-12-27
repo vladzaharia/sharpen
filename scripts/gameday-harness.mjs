@@ -1306,6 +1306,11 @@ export const guide = async (t, name) => {
           document.documentElement.scrollWidth <= width
         ) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
+        // The ice line under an empty page's drawing runs on, and its field cuts it off.
+        !(
+          node.matches('.rally-team-field__art > [data-part="floor"]') &&
+          document.documentElement.scrollWidth <= width
+        ) &&
         // A slab's thumb cuts off its fill, which runs past it on purpose. The thumb itself is measured.
         !(
           node.matches(".ui-slab__thumb > i") &&

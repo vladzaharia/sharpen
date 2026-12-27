@@ -432,7 +432,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   if (!shown)
     return page(
       fieldPaint(team),
-      <TeamField page team={team} as="h2" line="No team events">
+      <TeamField page team={team} as="h2" line="No team events" art="table">
         <AddButton variant="primary" size="big" wide onClick={addEvent}>
           {EVENT_ADD}
         </AddButton>
