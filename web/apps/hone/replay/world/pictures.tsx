@@ -5,7 +5,7 @@ import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import { replayClock } from "../clock";
 import type { Camera } from "../lens";
 import { Above } from "./above";
-import { useRecord } from "./load";
+import { kitsOf, useRecord } from "./load";
 import { moves } from "./move";
 import { nextSeen } from "./seen";
 import type { Space as SpaceView } from "./space";
@@ -65,6 +65,7 @@ export function Switch({
   three,
   loading,
   line,
+  again,
   pick,
 }: {
   shown: Picture;
@@ -74,6 +75,8 @@ export function Switch({
   three: boolean;
   loading: boolean;
   line?: string;
+  /** Nothing opened: the way to ask again, shut while asking is refused. */
+  again?: { waiting: boolean; press(): void };
   pick(next: Picture): void;
 }) {
   const all: Picture[] = three ? ["film", "above", "space"] : ["film", "above"];
@@ -96,6 +99,11 @@ export function Switch({
         ))}
       </div>
       <p aria-live="polite">{line}</p>
+      {again && (
+        <button type="button" disabled={again.waiting} onClick={again.press}>
+          Try again
+        </button>
+      )}
     </div>
   );
 }
@@ -126,10 +134,18 @@ export function usePictures({
   film?(): Camera | null | undefined;
 }) {
   const [start, from] = useState<Camera>();
-  const { record, head, look, figures, known, failed, retry } = useRecord(
-    id,
-    now,
-  );
+  const {
+    record,
+    head,
+    look,
+    figures,
+    known,
+    failed,
+    refused,
+    waiting,
+    retry,
+  } = useRecord(id, now, playing);
+  const kits = useMemo(() => head && kitsOf(head), [head]);
   const [wanted, want] = useState<Picture>("film");
   const [had, keep] = useState<string>();
   const [chosen, choose] = useState<number>();
@@ -215,7 +231,7 @@ export function usePictures({
     until !== undefined
       ? `Only film until ${replayClock(until)}`
       : none
-        ? "No positions for this part"
+        ? (!known && refused) || "No positions for this part"
         : shown === "film"
           ? undefined
           : said;
@@ -275,20 +291,26 @@ export function usePictures({
       />
     );
 
+  // Refused before anything opened: the row says why all the same.
+  const shut = !offered && !!id && !!refused;
+
   return {
     offered,
     covered: shown !== "film",
+    kits,
     over,
     field,
-    switch: offered ? (
-      <Switch
-        shown={rising ? "above" : shown}
-        gap={gap}
-        three={three}
-        loading={loading}
-        line={line}
-        pick={pick}
-      />
-    ) : null,
+    switch:
+      offered || shut ? (
+        <Switch
+          shown={rising ? "above" : shown}
+          gap={gap || shut}
+          three={three}
+          loading={loading}
+          line={shut ? refused : line}
+          again={shut ? { waiting, press: retry } : undefined}
+          pick={pick}
+        />
+      ) : null,
   };
 }

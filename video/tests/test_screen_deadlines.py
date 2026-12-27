@@ -11,13 +11,13 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 import reviewer
+from app import OPENAI, through
 from reviewer.contract import Record, ReviewError
-from reviewer.providers import OPENAI
-from reviewer.screen_providers import INPUT_LIMIT, ScreenGate, screening_pair
+from reviewer.screen_providers import ScreenGate, screening_pair
 from test_processor import answer
 from test_reviewer import jpeg
 from test_screen_clock import PAIR, candidate, screened
-from test_screen_providers import COUNT_A, COUNT_B, PROMPT, SCHEMA, request_key
+from test_screen_providers import COUNT_A, COUNT_B, PROMPT, request_key
 
 
 class ScreenDeadlineTests(TestCase):
@@ -34,7 +34,7 @@ class ScreenDeadlineTests(TestCase):
         gate = ScreenGate(None)
         release, finished = Event(), Event()
         paid: list[str] = []
-        args = ([jpeg(0)], PROMPT, SCHEMA, screened("own", 1))
+        args = ([jpeg(0)], PROMPT, screened("own", 1))
 
         def send(url: str, headers: dict[str, str], body: Record) -> Record:
             if url == OPENAI:
@@ -47,7 +47,7 @@ class ScreenDeadlineTests(TestCase):
             if request_key(url, body) == COUNT_B:
                 if failure == "preflight_failed":
                     raise OSError
-                return {"input_tokens": INPUT_LIMIT + 1}
+                return {"input_tokens": 12_001}
             return send(url, headers, body)
 
         # Only the failed count can finish while its peer is blocked. Wait for
@@ -60,11 +60,11 @@ class ScreenDeadlineTests(TestCase):
             return future
 
         with ThreadPoolExecutor(1) as jobs, patch.object(ThreadPoolExecutor, "submit", observe):
-            pending = jobs.submit(screening_pair, *args, transport=failing, gate=gate)
+            pending = jobs.submit(screening_pair, *args, ask=through(failing), gate=gate)
             try:
                 finished.wait()
                 with self.assertRaises(ReviewError) as sibling:
-                    screening_pair(*args, transport=send, gate=gate)
+                    screening_pair(*args, ask=through(send), gate=gate)
             finally:
                 release.set()
             with self.assertRaises(ReviewError) as original:
@@ -104,7 +104,7 @@ class ScreenDeadlineTests(TestCase):
 
             with self.subTest(level=level, required=required), patch("reviewer.monotonic", now):
                 with self.assertRaises(ReviewError) as caught:
-                    reviewer.review([clip], root, options, transport=send)
+                    reviewer.review([clip], root, options, ask=through(send))
                 self.assertEqual(
                     [(c.args[0], c.args[2]["model"]) for c in send.call_args_list], expected
                 )

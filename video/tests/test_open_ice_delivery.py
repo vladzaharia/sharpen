@@ -11,6 +11,10 @@ from unittest.mock import DEFAULT, Mock, patch
 
 import cv2 as cv
 import numpy as np
+from app import OPENAI, SOL, TERRA, asking
+from livebarn import Quote, Recording
+from reviewer import ReviewError, review
+from reviewer.contract import Record
 from test_control import calls
 from test_jersey_anchor import BOX, shirt
 from test_open_ice import order
@@ -19,12 +23,6 @@ from test_processor_charges import authorize, pending, quoted
 from test_replay_encoder import inspect
 from test_reviewer import read, vote
 from test_screening import outcome
-
-import vision
-from livebarn import Quote, Recording
-from reviewer import ReviewError, review
-from reviewer.contract import Record
-from reviewer.providers import OPENAI, SOL, TERRA
 from vision.detection import Box, Found
 from vision.media import Image
 
@@ -155,7 +153,7 @@ class DeliveryTests(Offline):
     def verify_delivery(self, api: Local, kind: str) -> None:
         self.screen.reset_mock()
         sent = Mock(side_effect=partial(detail, kind=kind))
-        self.review.side_effect = partial(review, transport=sent)
+        self.review.side_effect = asking(review, sent)
         snapshots: list[tuple[Record, tuple[int, bytes]]] = []
 
         def inspect_screen(*args: object, **kwargs: object) -> object:
@@ -228,7 +226,7 @@ class DeliveryTests(Offline):
     def test_legacy_practice_still_has_no_archive_or_unassigned_print(self) -> None:
         job = order()
         del job["openIce"], job["archiveFirst"]
-        self.review.side_effect = partial(review, transport=partial(detail, kind="practice"))
+        self.review.side_effect = asking(review, partial(detail, kind="practice"))
         with self.service() as api:
             result = self.run_job(api, job)
             self.assertEqual(result["state"], "complete", result)

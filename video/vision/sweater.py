@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Sequence
 from enum import IntEnum
 
 import cv2 as cv
@@ -9,6 +11,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .media import Image
+from .record.form import Look, PathRow
 
 
 class Color(IntEnum):
@@ -250,3 +253,63 @@ def classify(grids: list[Image]) -> list[int]:
         return []
     ice = reference_rgb(np.stack(grids))
     return [int(measure(row, ice)) for row in grids]
+
+
+# A side's color for drawing. Names and sides are decided above and in the record; nothing
+# below is read by either.
+Trunk = tuple[float, ...]  # linear light, the ice beside it as white
+Worn = dict[int, list[tuple[int, Trunk]]]  # by path: each named look's code and trunk
+_SWEATERS = 5  # a side's color is shown only once so many of its skaters showed it
+_ICE = 228  # the ice a true color is shown beside
+
+
+def _linear(rgb: Image | NDArray[np.float32]) -> NDArray[np.float64]:
+    c = np.asarray(rgb, np.float64) / 255
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def _hex(trunk: NDArray[np.float64]) -> str:
+    c = np.clip(trunk * _linear(np.float32(_ICE)), 0, 1)
+    c = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+    return "#" + np.rint(c * 255).astype(np.uint8).tobytes().hex()
+
+
+def trunks(grids: list[Image], codes: list[int]) -> list[Trunk | None]:
+    """The trunk cloth of each named look, set against the ice classify measures."""
+    ice = reference_rgb(np.stack(grids)) if grids else None
+    if ice is None:
+        return [None] * len(grids)
+    white = _linear(ice)
+    out: list[Trunk | None] = []
+    for grid, code in zip(grids, codes, strict=True):
+        cells = cv.cvtColor(grid[4:11, 3:11], cv.COLOR_Lab2RGB)[_TORSO]
+        out.append(tuple(np.median(_linear(cells) / white, axis=0).tolist()) if code else None)
+    return out
+
+
+def side_colors(
+    sides: dict[str, int | None], rows: Sequence[PathRow], looks: Sequence[Look], worn: Worn
+) -> dict[str, str]:
+    """The one middle color of the sweaters each side's name was read from, as hex.
+
+    Over the moments with five of a side's skaters on the ice, each counted once a
+    moment from its looks of that name. So nobody weighs more than a fifth, in however
+    many paths one is. A side never seen with five at once is left out.
+    """
+    out: dict[str, str] = {}
+    for side, code in sides.items():
+        cloth: dict[int, NDArray[np.float64]] = {}
+        for ident, kind, _, of, *_ in rows:
+            if kind == "skater" and of == side:
+                seen = [trunk for named, trunk in worn.get(ident, []) if named == code]
+                if seen:
+                    cloth[ident] = np.median(seen, axis=0)
+        voices: Counter[int] = Counter()
+        for _, spots in looks:
+            here = {spot[0] for spot in spots or ()} & cloth.keys()
+            if len(here) >= _SWEATERS:
+                voices.update(here)
+        if voices:
+            all_said = np.repeat([cloth[p] for p in voices], list(voices.values()), axis=0)
+            out[side] = _hex(np.median(all_said, axis=0))
+    return out

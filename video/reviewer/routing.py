@@ -9,6 +9,7 @@ from vision.screen import Window
 from vision.selection import ScreenHint
 
 from .contract import Record
+from .providers import Ask
 from .screen_providers import ScreenGate, screening_pair
 
 _DANGER = ("rush_to_net", "slot_opens", "crease_action", "shot_or_save")
@@ -22,26 +23,6 @@ _SPANS = {
     f"{before}-{frame}": (before, frame)
     for frame in range(1, 9)
     for before in range(max(1, frame - 3), frame + 1)
-}
-_SCHEMA = {
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["windows"],
-    "properties": {
-        "windows": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["window", "frames", "cue"],
-                "properties": {
-                    "window": {"type": "integer"},
-                    "frames": {"type": "string", "enum": list(_SPANS)},
-                    "cue": {"type": "string", "enum": list(_CUES)},
-                },
-            },
-        }
-    },
 }
 _ACTION = """Scout the main play. Each window may have a different fixed crop of the rink.
 Compare the approach, decision and result in each window.
@@ -153,7 +134,7 @@ def _hint(window: Window, a: _Vote | None, b: _Vote | None) -> ScreenHint:
 
 
 def route(
-    batch: tuple[Window, ...], options: Record, *, gate: ScreenGate | None = None
+    batch: tuple[Window, ...], options: Record, *, ask: Ask, gate: ScreenGate | None = None
 ) -> tuple[dict[int, ScreenHint], int, int]:
     prompt = [_TASK]
     images: list[bytes] = []
@@ -169,7 +150,7 @@ def route(
         prompt.append(f"Window {i} images {first}-{len(images)} {times}")
     shared = "\n" + "\n".join(prompt)
     a, b, first_cost, second_cost = screening_pair(
-        images, (_ACTION + shared, _SHAPE + shared), _SCHEMA, options, gate=gate, action=action
+        images, (_ACTION + shared, _SHAPE + shared), options, ask=ask, gate=gate, action=action
     )
     hints = {
         window.index: _hint(window, x, y)

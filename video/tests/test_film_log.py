@@ -78,7 +78,7 @@ class Deaf:
         pass
 
 
-def work(root, request, usage, gate, archive):
+def work(root, request, usage, gate, archive, ask):
     with patch.object(game_record, "_one_camera", fail):
         game_record.write({}, [], root, {0: None}, {}, None, None, float("inf"))
     fail()

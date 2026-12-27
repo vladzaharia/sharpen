@@ -20,14 +20,14 @@ from unittest.mock import Mock, patch
 
 import reviewer
 import vision
+from app import OPENAI, asking
 from processor.server import Server
 from reviewer import review
 from reviewer.contract import Record
-from reviewer.providers import OPENAI
 from test_panorama import _movie
 
 START = 1_800_000_000
-EMPTY = {"state": "empty", "protocol": 3}
+EMPTY = {"state": "empty", "protocol": 3, "asks": 1}
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
 SOL = "gpt-6.2-sol"
@@ -53,7 +53,6 @@ def request(**fields: object) -> Record:
         "downloads": 0,
         "upgrade": False,
         "openaiMicros": 69_000,
-        "openaiKey": "mock-first",
         **fields,
     }
 
@@ -194,7 +193,7 @@ class Offline(unittest.TestCase):
         )
         self.client = self.enterContext(patch("processor.media.LiveBarn"))
         self.review = self.enterContext(
-            patch("reviewer.review", wraps=partial(reviewer.review, transport=answer))
+            patch("reviewer.review", wraps=asking(reviewer.review, answer))
         )
 
     @contextmanager
@@ -253,7 +252,7 @@ class HTTPTests(Offline):
                     self.assertEqual(
                         options["maxClips"], limit + (40 if level == "medium" else 0)
                     )
-                    self.assertFalse({"openaiKey", "openaiMicros"} & options.keys())
+                    self.assertNotIn("openaiMicros", options)
                     detail = self.review.call_args.args[2]
                     self.assertEqual(detail["maxClips"], limit)
                     self.assertEqual(detail["openaiMicros"], 69_000 * limit)
@@ -280,7 +279,7 @@ class HTTPTests(Offline):
             return response
 
         send = Mock(side_effect=maximum)
-        self.review.side_effect = partial(review, transport=send)
+        self.review.side_effect = asking(review, send)
         with self.service() as api:
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             self.assertEqual(api.run(request()), 202)
@@ -296,7 +295,7 @@ class HTTPTests(Offline):
 
     def test_real_vision_and_reviewer_mute_the_clip_and_strip_private_fields(self) -> None:
         send = Mock(wraps=answer)
-        self.review.side_effect = partial(review, transport=send)
+        self.review.side_effect = asking(review, send)
         with self.service() as api:
             self.assertEqual(api.status(), EMPTY)
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
@@ -313,15 +312,6 @@ class HTTPTests(Offline):
                 [(url, body["model"]) for url, _, body in calls],
                 [(COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA)],
             )
-            for url, headers, body in calls:
-                self.assertEqual(headers["Authorization"], "Bearer mock-first")
-                self.assertEqual(body["text"]["format"]["name"], "hockey")
-                self.assertEqual(body["reasoning"], {"effort": "low"})
-                if url == OPENAI:
-                    self.assertEqual(body["max_output_tokens"], 1600)
-                    self.assertIs(body["store"], False)
-                    self.assertEqual(body["service_tier"], "default")
-                    self.assertEqual(body["prompt_cache_options"], {"mode": "explicit"})
             primary, check = calls[1][2], calls[3][2]
             self.assertEqual(primary["text"], check["text"])
             self.assertEqual(len(check["input"]), 1)
@@ -401,9 +391,7 @@ class HTTPTests(Offline):
         for outcome, count in (("empty", 1), ("refusal", 1), ("malformed", 1), ("empty", 2)):
             with self.subTest(outcome=outcome, count=count), self.service() as api:
                 calls.clear()
-                self.review.side_effect = partial(
-                    review, transport=partial(send, outcome=outcome)
-                )
+                self.review.side_effect = asking(review, partial(send, outcome=outcome))
                 job = request(
                     feeds=[{**FEED, "offset": 15 * i} for i in range(count)],
                     maxClips=count,
