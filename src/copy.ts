@@ -754,8 +754,8 @@ export const TOUR_STEP_COPY = {
     body: "Open it to mark who has arrived.",
   },
   gamedayPlayer: {
-    title: "Call or text a player",
-    body: "Open their name.",
+    title: "Call or text",
+    body: "Open a player’s name.",
   },
   gamedayAlerts: {
     title: "Notices",
@@ -1679,8 +1679,8 @@ export const POST_RETRYING = "Retrying";
 /** What the Game Day screen says of a failed post, beside its Try again button; Discord's own posts say Repost. */
 export const POST_FAILED_FACT = "Discord kept failing";
 export const POST_NOT_SENT_FACT = "Couldn’t post";
-export const POST_RETRIED = "Post sent again.";
-export const LEAGUE_DECIDED = "Decided.";
+export const POST_RETRIED = "Post sent again";
+export const LEAGUE_DECIDED = "Decided";
 /** A queued answer while there is no connection; the dock says the same: not saved. */
 export const ALERT_NOT_SAVED = "Not saved";
 export const LEAGUE_DECIDING = "Deciding";

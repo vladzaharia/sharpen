@@ -119,7 +119,7 @@ export async function run(h, size) {
     .and(page.locator(":focus"))
     .waitFor();
   await page.locator('[data-tour="gd-step-roll"]').click();
-  await card("Call or text a player").waitFor();
+  await card("Call or text").waitFor();
   // No prompt over roll call. A deliberate replay resumes the current step.
   await expectSaved(t, (x) => x.status === "started" && x.step === 3);
   await page.reload();
@@ -127,7 +127,7 @@ export async function run(h, size) {
   const picker = await chooseTour(page);
   assert.equal(await coach.count(), 0);
   await button(picker, "Run a game").click();
-  await card("Call or text a player").waitFor();
+  await card("Call or text").waitFor();
   await coach.getByText("4 of 7", { exact: true }).waitFor();
   await placed("player", "gd-player");
   await next();
