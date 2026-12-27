@@ -443,9 +443,6 @@
     /* Its rail measures the pane, as it measures the place elsewhere. */
     container: shell-main / inline-size;
   }
-  .rinks-guide--side .ui-strip__fact {
-    margin-inline-start: auto;
-  }
   .rinks-guide--side > .rinks-guide__plan {
     flex: none;
     block-size: calc(344px + var(--rise));

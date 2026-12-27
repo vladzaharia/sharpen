@@ -251,6 +251,14 @@
   .rinks-plan__pin:has(> span):not([data-kind="rink"], [data-kind="town"]) {
     padding-inline: 8px 9px;
   }
+  /* A small plan has no room for a door's name over its own words: the sign says it. */
+  .rinks-plan[data-small] .rinks-plan__pin[data-kind="door"] > svg + span {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
   .rinks-plan__pin[data-kind="door"] > b {
     display: grid;
     place-items: center;
@@ -576,9 +584,7 @@
   .rinks-plan__zoom button:disabled svg {
     opacity: 0.6;
   }
-  .rinks-plan:not(:has([data-portrait]))
-    .rinks-plan__zoom
-    [data-back]:disabled {
+  .rinks-plan__zoom [data-back]:disabled {
     visibility: hidden;
   }
   @media (hover: hover) {
