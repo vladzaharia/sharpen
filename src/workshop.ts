@@ -614,6 +614,7 @@ import {
   mediaPermission,
   videoUsage,
 } from "./team/coaching/resources";
+import { autoScoutWake, runAutoScout } from "./team/coaching/scout-run";
 import {
   coachingAccess,
   coachingPanel,
@@ -13246,6 +13247,11 @@ export class Workshop extends DurableObject<Env> {
       await runModuleStep(this.ctx.storage, "film", "order", () =>
         runAutoFilm(this.leagueCore(), Math.floor(Date.now() / 1000)),
       );
+    // After own film, which goes first.
+    if (enabled.has("team") && !this.review)
+      await runModuleStep(this.ctx.storage, "film", "scout", () =>
+        runAutoScout(this.leagueCore(), Math.floor(Date.now() / 1000)),
+      );
     await this.schedule();
   }
   // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
@@ -14747,6 +14753,24 @@ export class Workshop extends DurableObject<Env> {
         film = [now + 60_000];
       }
       for (const time of film) times.push(Math.max(now + 100, time, held));
+      const scouting =
+        activeBackoff(this.ctx.storage, "film", "scout")?.until ?? 0;
+      try {
+        for (const time of autoScoutWake(
+          this.ctx.storage,
+          Math.floor(now / 1000),
+        ))
+          times.push(Math.max(now + 100, time, scouting));
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "module_wake_failed",
+            module: "scout",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        times.push(Math.max(now + 60_000, scouting));
+      }
     }
     const sends = [...enabled, "core"];
     const notices = this.ctx.storage.sql

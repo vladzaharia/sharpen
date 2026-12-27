@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
 import { FILM_KEPT } from "./admission";
+import { scoutLimitAll } from "./auto-scout";
 import type { Span } from "./film-standing";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
@@ -472,6 +473,40 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     kv.delete("sign-in-unanswered");
   }
   /** When sign-in was last held, in milliseconds. */
+  /** Scouting's month for every server together. The same claim is counted once. */
+  claimScout(key: string, month: string, micros: number, minutes: number) {
+    const { sql } = this.ctx.storage;
+    sql.exec(
+      "CREATE TABLE IF NOT EXISTS scouted(key TEXT PRIMARY KEY, month TEXT, micros INTEGER, minutes INTEGER)",
+    );
+    if (sql.exec("SELECT 1 FROM scouted WHERE key=?", key).toArray().length)
+      return true;
+    const sum = sql
+      .exec<{ micros: number; minutes: number }>(
+        "SELECT coalesce(sum(micros),0) micros,coalesce(sum(minutes),0) minutes FROM scouted WHERE month=?",
+        month,
+      )
+      .one();
+    if (
+      sum.micros + micros > scoutLimitAll.micros ||
+      sum.minutes + minutes > scoutLimitAll.minutes
+    )
+      return false;
+    sql.exec(
+      "INSERT INTO scouted VALUES(?,?,?,?)",
+      key,
+      month,
+      micros,
+      minutes,
+    );
+    return true;
+  }
+
+  /** Gives back a claim whose order was not made. */
+  releaseScout(key: string) {
+    this.ctx.storage.sql.exec("DELETE FROM scouted WHERE key=?", key);
+  }
+
   signInHold() {
     return this.ctx.storage.kv.get<Span>("sign-in-held") ?? null;
   }

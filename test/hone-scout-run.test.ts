@@ -1,0 +1,385 @@
+import { runInDurableObject } from "cloudflare:test";
+import { env as bindings } from "cloudflare:workers";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Core } from "../src/core/module";
+import type { Env } from "../src/env";
+import { scoutLimitAll, scoutMonth } from "../src/team/coaching/auto-scout";
+import { headKey, recordKey } from "../src/team/coaching/record/form";
+import { archivePrefix } from "../src/team/coaching/replays";
+import { scoutResponse } from "../src/team/coaching/scout";
+import {
+  autoScoutResponse,
+  autoScoutWake,
+  runAutoScout,
+  scoutReports,
+  sheetWait,
+} from "../src/team/coaching/scout-run";
+import { scoutFiles } from "../src/team/coaching/scout-take";
+import { leagueSources } from "../src/team/league/source";
+import { teamModule } from "../src/team/module";
+import madeUp from "./fixtures/record/made-up.json";
+import { outbound } from "./setup";
+import { seedGame, seedTeam } from "./smartmatch-golden";
+import { useTeamModule } from "./team-stub";
+
+const found = leagueSources().find((s) =>
+  s.scopes.schedule?.includes("results"),
+);
+if (!found?.league) throw new Error("Missing public schedule source");
+const provider = found.id;
+const league = found.league.refs[0] as string;
+const id = (ref: string) => JSON.stringify([provider, league, "81", ref]);
+const them = id("2");
+/** Midnight in Los Angeles. */
+const now = Date.parse("2030-01-01T08:00:00Z") / 1000;
+const guild = "scouting-run";
+const schedule = [
+  "Date,Time,Arena,Home Team,Away Team,Scoresheet",
+  '2029-12-28,3:15 PM,"Kraken Community Iceplex, Rink 2",Visitors,Visitors B,/scoresheet-complete/10',
+].join("\n");
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+function seed(sql: SqlStorage) {
+  seedTeam(sql, "t");
+  sql.exec("UPDATE teams SET name='Local' WHERE id='t'");
+  sql.exec(
+    "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('t',1,1,1)",
+  );
+  sql.exec(
+    "INSERT INTO team_game_settings(team_id,game_minutes) VALUES('t',90)",
+  );
+  sql.exec(
+    "INSERT INTO team_league_links(team_id,provider,league_ref,season_ref,league_team_ref,confirmed_by,confirmed_at) VALUES ('t',?,?,'81','1','admin',1)",
+    provider,
+    league,
+  );
+  sql.exec(
+    "INSERT INTO league_seasons(provider,league_ref,season_ref,discovered_at,state) VALUES (?,?,'81',0,'imported')",
+    provider,
+    league,
+  );
+  for (const [ref, name] of [
+    ["1", "Local"],
+    ["2", "Visitors"],
+    ["3", "Visitors B"],
+  ])
+    sql.exec(
+      "INSERT INTO league_teams(provider,league_ref,season_ref,league_team_ref,name,seen_at) VALUES(?,?,'81',?,?,1)",
+      provider,
+      league,
+      ref,
+      name,
+    );
+  // A practice in between does not hide the opponent.
+  for (const [game, kind, days] of [
+    ["practice", "practice", 1],
+    ["next", "game", 5],
+  ] as const) {
+    seedGame(sql, "t", game, days, {});
+    sql.exec(
+      `UPDATE games SET kind=?,status='scheduled',opponent='Visitors',opponent_ref='2',opponent_team_id=NULL,
+       provider=?,league_ref=?,season_ref='81',starts_at=?,ends_at=? WHERE id=?`,
+      kind,
+      provider,
+      league,
+      now + days * 86400,
+      now + days * 86400 + 5400,
+      game,
+    );
+  }
+}
+
+function harness(storage: DurableObjectStorage) {
+  const sent: { id: string; key: string; page: string }[] = [];
+  const start = vi.fn(async () => {});
+  const unused = async () => {
+    throw new Error("Unexpected operation");
+  };
+  const env = {
+    ...(bindings as Env),
+    HONE_PROCESSING: "on",
+    HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
+    HONE_LIVEBARN_PASSWORD: "test-only-password",
+    HONE_OPENAI_API_KEY: "test-only",
+    HONE_RUNNERS: { getByName: () => ({ start }) },
+  } as unknown as Env;
+  const core: Core = {
+    storage,
+    env,
+    league: {
+      guildId: guild,
+      fetch: "full",
+      feed: () => ({
+        async request(_guild, id, { key, page }) {
+          sent.push({ id, key, page });
+        },
+        image: unused,
+        scope: unused,
+        status: unused,
+        reserve: unused,
+        forget: unused,
+      }),
+    },
+  };
+  const { sql } = storage;
+  const answerSchedule = () => {
+    const asked = sent.at(-1);
+    if (!asked) throw new Error("Nothing was asked");
+    storage.transactionSync(() =>
+      scoutResponse(
+        core,
+        asked.id,
+        {
+          key: asked.key,
+          status: 200,
+          body: schedule,
+          fromCache: false,
+          fetchedAt: now * 1000,
+        },
+        now,
+      ),
+    );
+  };
+  return {
+    core,
+    env,
+    sql,
+    sent,
+    start,
+    async order(at = now) {
+      await runAutoScout(core, at);
+      answerSchedule();
+      await runAutoScout(core, at + 120);
+    },
+    jobs: () =>
+      sql
+        .exec<{ id: string; state: string }>("SELECT id,state FROM hone_jobs")
+        .toArray(),
+    report: () => scoutReports(sql, "t")[0],
+  };
+}
+type Context = ReturnType<typeof harness>;
+let servers = 0;
+const run = (
+  f: (ctx: Context, storage: DurableObjectStorage) => Promise<void>,
+) =>
+  runInDurableObject(
+    (bindings as Env).WORKSHOPS.getByName(`${guild}-${++servers}`),
+    async (_, state) => {
+      seed(state.storage.sql);
+      await f(harness(state.storage), state.storage);
+      expect(outbound).not.toHaveBeenCalled();
+    },
+  );
+
+const bytes = (text: string) =>
+  Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const prefixOf = (job: string) => archivePrefix(guild, "t", job, false);
+const stored = async (env: Env, job: string) =>
+  (await env.HONE_FILM.list({ prefix: prefixOf(job) })).objects.map(
+    (o) => o.key,
+  );
+
+/** What the runner leaves of a reading without plays, with these numbers on the film. */
+async function home(ctx: Context, numbers: unknown[]) {
+  const [job] = ctx.jobs();
+  if (!job) throw new Error("Nothing ordered");
+  const prefix = prefixOf(job.id);
+  const head = madeUp.head as unknown as {
+    parts: Record<string, { make: string; files: number }>;
+  };
+  const put = (key: string, value: string | Uint8Array) =>
+    ctx.env.HONE_FILM.put(key, value);
+  await put(headKey(prefix), JSON.stringify(head));
+  for (const [part, minutes] of Object.entries(madeUp.files))
+    for (const [n, text] of Object.entries(minutes)) {
+      const made = head.parts[part];
+      if (made)
+        await put(
+          recordKey(prefix, part as "clock", made.make, Number(n), made.files),
+          bytes(text),
+        );
+    }
+  await put(scoutFiles(prefix).tally, bytes(madeUp.tally.file));
+  await put(scoutFiles(prefix).numbers, JSON.stringify(numbers));
+  ctx.sql.exec("UPDATE hone_jobs SET state='complete',updated=?", now + 200);
+  return job.id;
+}
+const worn = (color: number, numbers: number[]) =>
+  numbers.map((n, i) => [i + 1, n, color, 3, 90, 0, 10]);
+const sheet = {
+  home: { skaters: [4, 8, 15, 16, 23, 42], goalies: [30] },
+  away: { skaters: [3, 7, 11, 19, 27, 55], goalies: [31] },
+};
+
+describe("scouting by itself", () => {
+  it("orders one game of the next opponent once, however often it runs", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      await Promise.all([
+        runAutoScout(ctx.core, now + 900),
+        runAutoScout(ctx.core, now + 900),
+      ]);
+      expect(ctx.jobs()).toMatchObject([{ state: "reserved" }]);
+      expect(ctx.start).toHaveBeenCalledTimes(1);
+      expect(ctx.report()).toMatchObject({
+        opponent: them,
+        rows: null,
+        reason: null,
+      });
+    }));
+
+  it("waits for the night", () =>
+    run(async (ctx) => {
+      await ctx.order(now + 12 * 3600);
+      expect(ctx.jobs()).toEqual([]);
+      expect(autoScoutWake(ctx.core.storage, now + 12 * 3600)).not.toEqual([]);
+    }));
+
+  it("buys nothing beyond every server's month", () =>
+    run(async (ctx) => {
+      const coordinator = ctx.env.HONE_COORDINATOR.getByName("installation");
+      expect(
+        await coordinator.claimScout(
+          "others",
+          scoutMonth(now),
+          0,
+          scoutLimitAll.minutes,
+        ),
+      ).toBe(true);
+      await ctx.order();
+      expect(ctx.jobs()).toEqual([]);
+      await coordinator.releaseScout("others");
+    }));
+
+  it("keeps figures, and no record or number, once the record is home", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      const job = await home(ctx, [
+        ...worn(1, [4, 8, 15]),
+        ...worn(6, [3, 7, 11]),
+      ]);
+      ctx.core.storage.kv.put(`hone-scout:numbers:${job}`, sheet);
+      await runAutoScout(ctx.core, now + 900);
+      await runAutoScout(ctx.core, now + 1800);
+      expect(ctx.report()).toMatchObject({ rows: [], reason: null });
+      expect(await stored(ctx.env, job)).toEqual([]);
+      expect([
+        ...ctx.core.storage.kv.list({ prefix: "hone-scout:numbers" }),
+      ]).toEqual([]);
+      expect(ctx.jobs()).toHaveLength(1);
+    }));
+
+  it("keeps only the reason when the side is not clear", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      const job = await home(ctx, worn(1, [4]));
+      ctx.core.storage.kv.put(`hone-scout:numbers:${job}`, sheet);
+      await runAutoScout(ctx.core, now + 900);
+      expect(ctx.report()).toMatchObject({ rows: null, reason: "side" });
+      expect(await stored(ctx.env, job)).toEqual([]);
+    }));
+
+  it("says the record is gone when it is, and leaves nothing", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      const job = await home(ctx, []);
+      await ctx.env.HONE_FILM.delete(headKey(prefixOf(job)));
+      ctx.core.storage.kv.put(`hone-scout:numbers:${job}`, sheet);
+      await runAutoScout(ctx.core, now + 900);
+      expect(ctx.report()).toMatchObject({ reason: "record" });
+      expect(await stored(ctx.env, job)).toEqual([]);
+    }));
+
+  it.each(["failed", "cancelled"])(
+    "keeps why a %s reading gave nothing",
+    (state) =>
+      run(async (ctx) => {
+        await ctx.order();
+        ctx.sql.exec("UPDATE hone_jobs SET state=?", state);
+        await runAutoScout(ctx.core, now + 900);
+        await runAutoScout(ctx.core, now + 1800);
+        expect(ctx.report()).toMatchObject({ reason: state });
+        expect(ctx.jobs()).toHaveLength(1);
+      }),
+  );
+
+  it("removes the record when the league has no sheet for it in time", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      const job = await home(ctx, worn(1, [4, 8, 15]));
+      await runAutoScout(ctx.core, now + 200 + sheetWait);
+      expect(ctx.report()).toMatchObject({ reason: "no_sheet" });
+      expect(await stored(ctx.env, job)).toEqual([]);
+    }));
+
+  it("takes numbers alone from a sheet that arrives", () =>
+    run(async (ctx) => {
+      const { default: body } = await import(
+        "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw"
+      );
+      ctx.core.storage.kv.put("hone-scout:sheet:k", [
+        { job: "j", provider: "khl", gameRef: "53470" },
+      ]);
+      autoScoutResponse(ctx.core, {
+        key: "k",
+        status: 200,
+        body,
+        fromCache: false,
+        fetchedAt: now * 1000,
+      });
+      const kept = ctx.core.storage.kv.get("hone-scout:numbers:j");
+      expect(JSON.stringify(kept)).toMatch(
+        /^\{"home":\{"skaters":\[[\d,]+\],"goalies":\[[\d,]*\]\},"away":/,
+      );
+    }));
+
+  it("carries on from storage after a restart in every state", () =>
+    run(async (ctx, storage) => {
+      await ctx.order();
+      const again = () => harness(storage);
+      const second = again();
+      await runAutoScout(second.core, now + 900);
+      expect(second.start).not.toHaveBeenCalled();
+      const job = await home(ctx, worn(1, [4, 8, 15]));
+      // Home, the sheet not here yet: the record waits.
+      await runAutoScout(again().core, now + 900);
+      expect(await stored(ctx.env, job)).not.toEqual([]);
+      // Settled, but stopped before the record was removed.
+      ctx.sql.exec("UPDATE hone_scout_reads SET reason='side',read_at=?", now);
+      await runAutoScout(again().core, now + 1800);
+      expect(await stored(ctx.env, job)).toEqual([]);
+      expect(ctx.jobs()).toHaveLength(1);
+    }));
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ])("holds a team's month at its edge (%i over)", (over, jobs) =>
+    run(async (ctx) => {
+      // The one game on offer is four half hours, 120 minutes.
+      ctx.sql.exec(
+        `INSERT INTO hone_scout_reads(job,team_id,opponent,game,month,micros,minutes,at,reason,cleared)
+         VALUES('spent','t','other','{}',?,0,?,?,'side',1)`,
+        scoutMonth(now),
+        600 - 120 + over,
+        now,
+      );
+      await ctx.order();
+      expect(ctx.jobs()).toHaveLength(jobs);
+    }),
+  );
+
+  it("orders nothing for a game that was cancelled", () =>
+    run(async (ctx) => {
+      ctx.sql.exec("UPDATE games SET status='cancelled' WHERE id='next'");
+      await runAutoScout(ctx.core, now);
+      expect(ctx.sent).toEqual([]);
+      expect(ctx.jobs()).toEqual([]);
+    }));
+});

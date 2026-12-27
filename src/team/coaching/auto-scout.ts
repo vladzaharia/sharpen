@@ -18,6 +18,8 @@ const lastDay = 28 * day;
 const ready = 2 * 3600;
 /** A team's month of scouting. */
 export const scoutLimit = { micros: 10_000_000, minutes: 600 };
+/** Every team's month together. */
+export const scoutLimitAll = { micros: 50_000_000, minutes: 2400 };
 /** Fetching and power for one reading, estimated. It asks OpenAI for nothing. */
 export const scoutReadingMicros = 200_000;
 
