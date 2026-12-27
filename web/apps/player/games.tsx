@@ -4,13 +4,14 @@ import { CalendarDays, CalendarOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Poster } from "../../../packages/ui/src";
 import { Button, buttonClass } from "../../../packages/ui/src/buttons";
-import { DOWNLOAD_CALENDAR } from "../../../src/copy";
+import { ALL_SEASONS, DOWNLOAD_CALENDAR } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
 import { ApiError, embedded, endpoint } from "../../client";
 import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
 import { Stall } from "../../parts/season/pictures";
 import { teamField } from "../../parts/season/results";
-import { SeasonPick } from "../../parts/season/top";
+import { playedSeasons, SeasonPick } from "../../parts/season/top";
+import { LeadWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
 import { Failed, useFailedPaint } from "../../shell/failed";
@@ -23,6 +24,7 @@ import { PlayerPage } from "./app";
 import { gamesParams, gamesSearch, keptResults } from "./game-search";
 import { LeadGame, leadOf } from "./games-lead";
 import { Upcoming } from "./games-upcoming";
+import { usePlayerIdentity } from "./identity";
 import { firstRead } from "./next/opening";
 import { NoTeam } from "./no-team";
 import { ALL_TEAMS } from "./preferred-team";
@@ -45,7 +47,19 @@ export function GamesPage() {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const isCurrent = useCurrentPage();
-  const params = gamesParams(search);
+  const identity = usePlayerIdentity();
+  const { ownTeam } = identity;
+  const asked = gamesParams(search);
+  // The leaders are of one team: the preferred one until another is picked. The server
+  // opens on the first, whose list is read under its plain address.
+  const params =
+    asked.segment === "leaders" &&
+    !asked.team &&
+    ownTeam &&
+    ownTeam.id === identity.preferredTeamId &&
+    ownTeam.id !== identity.data?.teams[0]?.id
+      ? { ...asked, team: ownTeam.id }
+      : asked;
   const { segment, team, season } = params;
   const open = useOpenView(team);
   const [skipping, setSkipping] = useState(false);
@@ -95,8 +109,10 @@ export function GamesPage() {
   const teamless =
     alone && !asking && !(person && profileTeams(person).length > 0);
   const seasons = segment === "upcoming" ? [] : (known.current?.seasons ?? []);
+  // Two leagues name the season they play in two ways.
+  const apart = results && !team && teams.length > 1 && seasons.length > 1;
   const pickedSeason =
-    season ?? (leaders ? (data?.season ?? seasons[0]?.id) : undefined);
+    season ?? (apart ? "" : (data?.season ?? seasons[0]?.id));
   // Old bookmarks can outlive a membership or a season. Recover once from
   // a rejected filter. The next read remains scoped to the current viewer.
   const missingTeam =
@@ -105,7 +121,11 @@ export function GamesPage() {
       (data && !teams.some((entry) => entry.id === team)));
   // The season list is taken from this read only once the results are drawn.
   const missingSeason =
-    data && !ahead && season && !seasons.some((entry) => entry.id === season);
+    data &&
+    !ahead &&
+    season &&
+    season !== ALL_SEASONS &&
+    !seasons.some((entry) => entry.id === season);
   useEffect(() => {
     if ((!missingTeam && !missingSeason) || !isCurrent()) return;
     void navigate({
@@ -181,8 +201,21 @@ export function GamesPage() {
           game.guest.state === "accepted" ||
           teams.some((entry) => entry.id === game.teamId)),
     );
-  // Every view stands on its team's color, and one without games on steel. Before it is in,
-  // the page has none.
+  // Before a view is in, it stands on the color it will have, or on none where only the read can say.
+  const own = identity.teams;
+  const opened =
+    own?.find(({ id }) => id === team) ??
+    (leaders ? ownTeam : own?.length === 1 ? own[0] : undefined);
+  const expected =
+    opened?.color ??
+    (segment === "upcoming" && !opened
+      ? me.data?.nextGame?.teamColor
+      : undefined);
+  const early =
+    expected || (own && (leaders ? opened : results && !opened))
+      ? teamField(expected)
+      : undefined;
+  // Every view stands on its team's color, and one without games on steel.
   const lost = useFailedPaint();
   const unread = failed && !waiting && (leaders || !(shown || data));
   const field = unread
@@ -191,13 +224,14 @@ export function GamesPage() {
       ? teamless
         ? "accent"
         : teamField(bare ? undefined : color)
-      : undefined;
+      : early;
   useTop(field ?? null);
   // With no game played and none ahead the page has said it: no second panel repeats it.
   const beside =
     results &&
     !unread &&
-    (coming.isError ||
+    (waiting ||
+      coming.isError ||
       (!!coming.data &&
         (coming.data.games.length > 0 || !!shown?.games.length)));
   return (
@@ -225,6 +259,7 @@ export function GamesPage() {
       <SeasonGames
         segment={segment}
         field={field}
+        holds
         tabs={{
           label: "Games",
           options: VIEWS,
@@ -237,8 +272,10 @@ export function GamesPage() {
         line={
           <>
             <SeasonPick
-              seasons={seasons}
-              all={!leaders}
+              seasons={
+                results ? playedSeasons(seasons, apart, ALL_SEASONS) : seasons
+              }
+              all={false}
               season={pickedSeason}
               onPick={(next) => select({ ...params, season: next })}
             />
@@ -296,7 +333,7 @@ export function GamesPage() {
               />
             </GameClock>
           ) : waiting ? (
-            <div className="player-lead" data-waiting />
+            <LeadWaits />
           ) : (
             <Poster lines={["No games", "coming up"]} />
           ))
@@ -344,6 +381,7 @@ export function GamesPage() {
       </SeasonGames>
       {beside && (
         <NextPane
+          hold={waiting}
           waiting={waiting}
           read={{
             data: coming.data,

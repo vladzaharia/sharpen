@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
+  type CSSProperties,
   createContext,
   type KeyboardEvent,
   type PointerEvent,
@@ -135,6 +136,11 @@ export function BoardSlot(place: BoardPlace) {
   const said = place.said ?? (state && states[state]);
   const slot = useBoardSlot(place);
   const open = name === null;
+  /** The letters of the longest word: a page may fit it to its place. */
+  const longest = Math.max(
+    0,
+    ...(name ?? "").split(/\s+/).map((one) => one.length),
+  );
   // With the room of a poster the letter stands beside the number and its word on its own line.
   const big = useContext(Context)?.big;
   const added =
@@ -168,7 +174,12 @@ export function BoardSlot(place: BoardPlace) {
           </span>
         )}
       </span>
-      <span className="ui-board__name" aria-hidden="true">
+      <span
+        className="ui-board__name"
+        aria-hidden="true"
+        data-long={longest > 10 || undefined}
+        style={{ "--long": longest } as CSSProperties}
+      >
         {open ? (word ?? "Open") : name}
         {added && !big ? `, ${added}` : ""}
       </span>

@@ -295,7 +295,12 @@ class LiveBarnTests(unittest.TestCase):
         self.media[0].update(beginDate="2026-06-30T23:59:59.919", duration=1_800_543)
         quote = self.quote()
         self.assertEqual((len(quote.blocks), quote.required_minutes), (3, 90))
-        self.media[0]["duration"] = 1_801_001
+        # An early clock, and a longer half hour than most, as some sheets have them.
+        self.media[0].update(beginDate="2026-06-30T23:59:45.090", duration=1_805_403)
+        self.media[1].update(beginDate="2026-06-30T22:59:45.226-07:00", duration=1_799_864)
+        self.media[3].update(beginDate="2026-07-01T06:29:45.090Z", duration=1_800_000)
+        self.assertEqual(len(self.quote().blocks), 3)
+        self.media[0]["duration"] = 1_830_001
         with self.assertRaisesRegex(LiveBarnError, "unsupported"):
             self.quote()
 

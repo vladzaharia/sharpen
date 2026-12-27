@@ -5,6 +5,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -15,6 +16,8 @@ final class Routes {
     static final String AUTH = BuildConfig.AUTH_HOST;
     static final String CALLBACK = "/native/callback";
     static final String EXCHANGE = "/auth/native/exchange";
+    /** The session cookie's name, as the server sets it (src/accounts/session.ts). */
+    static final String SESSION = "__Secure-sharpen.session_token=";
     private static final Pattern GAME = Pattern.compile(
             "/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONTACT = Pattern.compile("(tel|sms):\\+?[0-9]{3,18}");
@@ -220,8 +223,9 @@ final class Routes {
         };
     }
 
-    static boolean accountHome(URI uri) {
-        return is(uri, AUTH, "/") && uri.getRawQuery() == null && uri.getRawFragment() == null;
+    /** Whether a cookie header names the server's session. The value is never looked at. */
+    static boolean hasSession(String cookies) {
+        return cookies != null && Arrays.stream(cookies.split(";")).anyMatch(field -> field.trim().startsWith(SESSION));
     }
 
     static boolean logout(URI uri) {

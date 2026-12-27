@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -16,9 +16,15 @@ PACIFIC = "America/Los_Angeles"
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 MINUTE = 60_000
 HALF_HOUR = 30 * MINUTE
-# Every second half hour LiveBarn lists is 1,800,543 ms long, the others 1,799,476.
-OVERRUN = 1_000
+# The cameras' clocks run by themselves. Of 26 evenings at six sheets (November 29 to December 20, 2026) every
+# half hour began 4 to 15 seconds before the full one, and the longest was 5.4 seconds over.
+OVERRUN = 30_000
 MAX_BLOCKS = 12
+# A camera that restarts leaves a hole in its half hour, which is then two or three recordings.
+MAX_HOLE = MINUTE
+MAX_PARTS = 3
+# LiveBarn may round each part's minutes up.
+MOST_MINUTES = 31
 
 ErrorCode = Literal[
     "invalid_interval",
@@ -60,6 +66,8 @@ class LiveBarnError(Exception):
         self.step: Step | None = None
         self.charged_minutes = 0
         self.uncertain = False
+        # Of the charge, the half hours bought in parts, and what those cost.
+        self.parted = (0, 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +116,19 @@ class Recording:
     byte_count: int
     sha256: str
     charged_minutes: int
+    # Where a restarted camera left nothing, from and to, in milliseconds after the block's start.
+    holes: tuple[tuple[int, int], ...] = ()
+
+    def filmed(self, block: Block) -> Block:
+        """A cut of this recording with no edge in a hole: it ends where the film stops and
+        begins where it goes on."""
+        first, last = block.trim_start_ms, block.trim_end_ms
+        for stop, again in self.holes:
+            if stop <= first < again:
+                first = again
+            if stop < last <= again:
+                last = stop
+        return replace(block, trim_start_ms=first, trim_end_ms=last)
 
 
 def zone(name: str) -> ZoneInfo:
@@ -158,6 +179,16 @@ def milliseconds(value: Instant, zone_name: str = PACIFIC) -> int:
         return (instant - EPOCH) // timedelta(milliseconds=1)
     except (TypeError, ValueError, OverflowError):
         raise LiveBarnError("invalid_interval") from None
+
+
+def middle_of(start_ms: int) -> tuple[int, int]:
+    """The part of a half hour that lies in one recording, however far off its camera's clock may be."""
+    return start_ms + OVERRUN, start_ms + HALF_HOUR - OVERRUN
+
+
+def is_half_hour(block: Block, start_ms: int) -> bool:
+    """Whether a recording is the one of this half hour."""
+    return abs(block.start_ms - start_ms) <= OVERRUN
 
 
 def plan_blocks(

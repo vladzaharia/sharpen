@@ -1,4 +1,4 @@
-import { Lock, Users, WifiOff } from "lucide-react";
+import { Lock, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, InFlight } from "../../ui";
 import { type DockKey, type DockLine, dockLine, type Sync } from "./dock-line";
@@ -26,11 +26,6 @@ function shown(
       ) : (
         <Button onClick={() => void discard()}>Discard</Button>
       ),
-    };
-  if (key === "offline")
-    return {
-      icon: <WifiOff size={16} aria-hidden />,
-      text: `Offline${ops.length ? ` · ${ops.length} not saved` : ""}`,
     };
   if (key === "conflict")
     return {

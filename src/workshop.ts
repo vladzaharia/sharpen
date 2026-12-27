@@ -29,6 +29,7 @@ import {
 } from "./channel-permissions";
 import {
   ACCESS_ERRORS,
+  ALL_SEASONS,
   CA_ONLY,
   CAL_LINK_REFUSED,
   CAL_ZONE_REFUSED,
@@ -4115,6 +4116,7 @@ export class Workshop extends DurableObject<Env> {
     const rally = params.surface === "gameday";
     const { teams, seasons } = reply as PlayerGames;
     if (rally && !params.season && seasons?.length) return reply;
+    if (params.season === ALL_SEASONS) return reply;
     const onFilm = this.onFilm(
       actor,
       rally ? "gameday" : "player",

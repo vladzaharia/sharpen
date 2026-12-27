@@ -1,18 +1,12 @@
-import {
-  CircleHelp,
-  Film as FilmSign,
-  Flame,
-  Layers,
-  Route as RouteSign,
-} from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { Way } from "./way";
 
 const ways = [
-  { way: "film", name: "Film", Sign: FilmSign },
-  { way: "question", name: "Question", Sign: CircleHelp },
-  { way: "line", name: "Skate line", Sign: RouteSign },
-  { way: "heat", name: "Heat map", Sign: Flame },
-  { way: "events", name: "Events", Sign: Layers },
+  { way: "film", name: "Clips" },
+  { way: "question", name: "Question" },
+  { way: "line", name: "Skate line" },
+  { way: "heat", name: "Heat map" },
+  { way: "events", name: "Events" },
 ] as const;
 
 export function Ways({
@@ -24,9 +18,20 @@ export function Ways({
   set(way: Way): void;
   off: Partial<Record<Way, boolean>>;
 }) {
+  const row = useRef<HTMLElement>(null);
+  // The row scrolls inside itself: the open one never stands outside of it.
+  useEffect(() => {
+    const line = row.current;
+    const open = line?.children[ways.findIndex((one) => one.way === way)];
+    if (!line || !open) return;
+    const edge = line.getBoundingClientRect();
+    const box = open.getBoundingClientRect();
+    if (box.left < edge.left) line.scrollLeft -= edge.left - box.left;
+    else if (box.right > edge.right) line.scrollLeft += box.right - edge.right;
+  }, [way]);
   return (
-    <nav className="hone-room__modes" aria-label="Ways to watch">
-      {ways.map(({ way: id, name, Sign }) => (
+    <nav ref={row} className="hone-room__modes" aria-label="Ways to watch">
+      {ways.map(({ way: id, name }) => (
         <button
           key={id}
           type="button"
@@ -34,9 +39,7 @@ export function Ways({
           disabled={off[id]}
           onClick={() => set(id)}
         >
-          <i aria-hidden />
-          <Sign aria-hidden />
-          <span>{name}</span>
+          {name}
         </button>
       ))}
     </nav>

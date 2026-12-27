@@ -379,7 +379,7 @@ export function Queue({ props }: { props: ScreenProps }) {
     let line = `${words.theirs}. ${words.mine}.`;
     let { keep, replace } = words;
     if (only.kind === "mvp") {
-      line = `${words.theirs}.`;
+      line = `MVP: ${words.theirs}`;
       keep = `Keep ${name(only.current?.personId) || "nobody"}`;
       replace = `Use ${name(only.mine) || "nobody"}`;
     } else if (only.kind === "answer") {

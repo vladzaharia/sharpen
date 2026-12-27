@@ -12,6 +12,10 @@ from .planning import (
     EPOCH,
     HALF_HOUR,
     MAX_BLOCKS,
+    MAX_HOLE,
+    MAX_PARTS,
+    MINUTE,
+    MOST_MINUTES,
     OVERRUN,
     Block,
     LiveBarnError,
@@ -153,8 +157,21 @@ def _media_id(row: Row) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Media:
+    """A half hour as it is bought: one recording, or the two or three around a camera's restarts."""
+
     block: Block
-    media_id: str = field(repr=False)
+    parts: tuple[tuple[Block, str], ...] = field(repr=False)
+
+
+def _restarted(end: int, following: int) -> bool:
+    """Whether the camera broke off and began again within one half hour.
+
+    A recording that begins near a full half hour is that half hour's own, not a restart."""
+    return (
+        0 < following - end <= MAX_HOLE
+        and end // HALF_HOUR == (following - 1) // HALF_HOUR
+        and OVERRUN < following % HALF_HOUR < HALF_HOUR - OVERRUN
+    )
 
 
 def select(
@@ -162,7 +179,7 @@ def select(
 ) -> tuple[Media, ...]:
     begin = windows[0].start_ms + windows[0].trim_start_ms
     finish = windows[-1].start_ms + windows[-1].trim_end_ms
-    candidates = []
+    listed = []
     for row in _rows(data):
         if row.get("feedModeId") != feed:
             continue
@@ -173,11 +190,26 @@ def select(
             raise LiveBarnError("invalid_location")
         start = _start(row.get("beginDate"), location.time_zone)
         duration = row.get("duration")
-        if type(duration) is not int or not 0 < duration <= HALF_HOUR + OVERRUN:
+        if type(duration) is not int or duration <= 0:
             raise LiveBarnError("unsupported")
-        end = start + duration
-        if start >= finish or end <= begin:
-            continue
+        listed.append((start, start + duration, row))
+
+    # The list also has the evening's others. What is odd about them is no matter here.
+    wanted = [item for item in listed if item[0] < finish and item[1] > begin]
+    others = [item for item in listed if item not in wanted]
+    # A half hour is bought whole: also the parts that lie outside what was asked for.
+    while more := [
+        other
+        for other in others
+        if any(_restarted(other[1], item[0]) or _restarted(item[1], other[0]) for item in wanted)
+    ]:
+        wanted += more
+        others = [other for other in others if other not in more]
+
+    candidates = []
+    for start, end, row in wanted:
+        if end - start > HALF_HOUR + OVERRUN:
+            raise LiveBarnError("unsupported")
         if (
             any(
                 row.get(key) is not None and row[key] is not False
@@ -197,18 +229,34 @@ def select(
         if start == following or stop <= end or end - following > 30_000:
             raise LiveBarnError("ambiguous_media")
 
+    halves: list[list[tuple[int, int, str]]] = []
+    for item in candidates:
+        if halves and _restarted(halves[-1][-1][1], item[0]):
+            halves[-1].append(item)
+        else:
+            halves.append([item])
+
     cursor = begin
     result: list[Media] = []
-    for index, (start, end, media_id) in enumerate(candidates):
+    for index, half in enumerate(halves):
+        start, end = half[0][0], half[-1][1]
+        if len(half) > 1:
+            if len(half) > MAX_PARTS:
+                raise LiveBarnError("incomplete")
+            # Refused before anything is bought: the parts must not cost more than the half hour.
+            most = sum((stop - at + MINUTE - 1) // MINUTE for at, stop, _ in half)
+            if most > MOST_MINUTES or end - start > HALF_HOUR + OVERRUN:
+                raise LiveBarnError("unsupported")
         if start > cursor:
             raise LiveBarnError("incomplete")
-        if index + 1 < len(candidates) and candidates[index + 1][0] <= begin:
+        if index + 1 < len(halves) and halves[index + 1][0][0] <= begin:
             # An earlier file overruns the boundary but adds no unique time.
             continue
         stop = min(end, finish)
-        result.append(Media(Block(start, end, cursor - start, stop - start), media_id))
+        parts = tuple((Block(at, to, 0, to - at), key) for at, to, key in half)
+        result.append(Media(Block(start, end, cursor - start, stop - start), parts))
         cursor = stop
-        if cursor == finish:
+        if cursor >= finish:
             break
     if cursor != finish:
         # The list ends early: the rest of the game is not there yet. A hole before a later

@@ -20,9 +20,10 @@ import {
 import type { WaitlistRead } from "../../../src/team/gameday-bench";
 import { get } from "../../client";
 import { LIVE_POLL_MS } from "../../poll";
-import { clock, dayLabel } from "../../team/format";
+import { clock, dayLabel, plural } from "../../team/format";
 import { Button, ConfirmDialog, Failure } from "../../ui";
 import { readFailure, retryRead, waitlistKey } from "./data";
+import { firstName } from "./day/words";
 import type { Game, WaitlistPayload } from "./ops";
 import { isWaitlistPayload } from "./ops";
 import { useRallyQueues } from "./queues";
@@ -278,7 +279,7 @@ export function WaitlistPanel({
       })}
       {!frozen && anyway && asked && (
         <ConfirmDialog
-          title={`${anyway.seat === "goalies" ? "Goalies" : "Skaters"} ${anyway.in + 1} of ${anyway.max}`}
+          title={`Move ${firstName(asked.name)} in anyway?`}
           confirm={WAITLIST_MOVE_IN_ANYWAY}
           onConfirm={() => {
             move("move-in", anyway, true);
@@ -286,7 +287,14 @@ export function WaitlistPanel({
           }}
           onClose={clearAnyway}
         >
-          <strong>{asked.name}</strong>
+          <p>
+            That makes{" "}
+            {plural(
+              anyway.in + 1,
+              anyway.seat === "goalies" ? "goalie" : "skater",
+            )}{" "}
+            for {plural(anyway.max, "place")}
+          </p>
         </ConfirmDialog>
       )}
     </div>

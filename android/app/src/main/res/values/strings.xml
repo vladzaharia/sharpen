@@ -25,19 +25,20 @@
     <string name="keep">Keep</string>
     <string name="remove">Remove</string>
     <string name="directions">Directions</string>
-    <string name="game_offline">No signal, updated %1$s</string>
+    <string name="game_saved">Saved %1$s</string>
+    <string name="game_starts">Starts %1$s</string>
     <string name="game_pack">Pack %1$s</string>
     <string name="game_leave">Leave %1$s</string>
     <string name="game_arrive">Arrive %1$s</string>
     <string name="game_dress">Dressed by %1$s</string>
-    <string name="game_jersey">Jersey · %1$s</string>
+    <string name="game_jersey">%1$s jersey</string>
     <string name="dark_jersey">Dark jersey</string>
     <string name="light_jersey">Light jersey</string>
     <string name="game_published">Published %1$s</string>
     <string name="game_room">Locker room %1$s</string>
     <plurals name="game_duties">
-        <item quantity="one">Duty · %1$s</item>
-        <item quantity="other">Duties · %1$s</item>
+        <item quantity="one">Duty: %1$s</item>
+        <item quantity="other">Duties: %1$s</item>
     </plurals>
     <string name="changes">Schedule changes</string>
     <string name="reminders">Game reminders</string>

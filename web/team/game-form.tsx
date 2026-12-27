@@ -189,6 +189,7 @@ function GameFields({
 }) {
   return (
     <div className="form-grid form-grid--two form-grid--top">
+      {opponent}
       <StartFields schedule={schedule} timeZone={timeZone} />
       <Field label="Rink">
         <input name="rink" maxLength={RINK_MAX} {...bound("rink")} />
@@ -216,7 +217,6 @@ function GameFields({
           />
         </Field>
       )}
-      {opponent}
       {length && (
         <Field label="Length" suffix="min">
           <input
@@ -355,7 +355,7 @@ export function AddGameForm({
                 />
               )}
               {!opponentTeam && (
-                <Field label="Team name">
+                <Field label={others.length ? "Opponent name" : "Opponent"}>
                   <input
                     name="opponent"
                     required

@@ -46,6 +46,7 @@ import type { Followed, JerseyList, ReplaySurfaceHandle } from "./surface";
 import { events, type Jump, ranges, seekable, type Window } from "./timeline";
 import type { ViewProps } from "./viewer";
 import { firstWay } from "./way";
+import { copyFilm } from "./world/beside";
 
 export type DeskProps = ViewProps & {
   load: ReadReplay;
@@ -118,6 +119,13 @@ export function useDesk({
   const room = useRef<HTMLElement>(null);
   const [passed] = useState(() => new Passed());
   const picture = useRef<HTMLDivElement>(null);
+  /** The film small beside another picture: a copy, made as it is drawn. */
+  const small = useRef<HTMLCanvasElement>(null);
+  const beside = useCallback((canvas: HTMLCanvasElement | null) => {
+    small.current = canvas;
+    // Film that stands still draws once more for it.
+    if (canvas) deck.current?.redraw();
+  }, []);
   const detailPanel = useRef<HTMLDivElement>(null);
   const returnTarget = useRef<{ from: HTMLElement; row: string } | null>(null);
   const [view, angle] = useState(bookmark?.angle === "pano" ? "pano" : "auto");
@@ -628,7 +636,9 @@ export function useDesk({
           skipped,
           d.preview,
         );
-        passed.take(picture.current?.querySelector("canvas"), t);
+        const film = picture.current?.querySelector("canvas");
+        passed.take(film, t);
+        copyFilm(film, small.current);
         setDrawn(true);
       },
       clear: (join) => image.current?.clear(join),
@@ -1148,6 +1158,7 @@ export function useDesk({
     hold,
     leave,
     picture,
+    beside,
     detailPanel,
     view,
     angle,

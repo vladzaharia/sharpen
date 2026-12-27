@@ -68,7 +68,4 @@
     background: none;
     color: inherit;
   }
-  .hone-stand[data-clip]::after {
-    content: none;
-  }
 }
