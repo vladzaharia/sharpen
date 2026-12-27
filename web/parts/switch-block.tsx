@@ -50,7 +50,7 @@ function Sub({ name = "Available to sub", on = false, ...look }: Look) {
     >
       <SwitchBlockValue
         sign={<Clock />}
-        label="Puck drop before"
+        label="Until"
         value={open ? "9:15" : "8:00"}
         unit="PM"
         open={open}

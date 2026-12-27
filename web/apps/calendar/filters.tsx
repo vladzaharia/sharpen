@@ -12,6 +12,7 @@ import {
 } from "../../../packages/ui/src";
 import { Slab, type SlabOption } from "../../../packages/ui/src/slab";
 import { CALENDAR_ICE_NAMES } from "../../../src/copy";
+import { monthOf } from "../../../src/core/game-clock";
 import { rinkGuideFor, scheduleRinkGuide } from "../../../src/core/rink-guides";
 import { useRinkBrowser } from "../../rinks/browse";
 import { Task } from "../../shell/side";
@@ -115,7 +116,7 @@ export function CalendarFilter({
   const possible = categoriesFor(choices).flatMap((type): What[] =>
     type === "team" ? ["game", "practice", "event"] : [type],
   );
-  const { visible } = calendarRows(
+  const { visible, byDay } = calendarRows(
     { ...choices, teamId },
     range,
     filters,
@@ -123,7 +124,14 @@ export function CalendarFilter({
     now,
   );
   const [role, setRole] = useState(finder?.role ?? "all");
-  const count = finder ? finder.count(filters, role) : visible.length;
+  // The month shows all of its days, the list only those from the chosen one on.
+  const shown =
+    range.view === "month"
+      ? [...byDay]
+          .filter(([day]) => monthOf(day) === monthOf(range.day))
+          .flatMap(([, items]) => items)
+      : visible;
+  const count = finder ? finder.count(filters, role) : shown.length;
   // None picked is all of them, and then all are lit.
   const picked = pickedKinds(filters);
   function pick(next: What[]) {
@@ -167,12 +175,13 @@ export function CalendarFilter({
               apply(finder ? { ...filters, mode: held.mode } : filters, teamId);
             }}
           >
-            {count ? `Show ${count}` : "Nothing to show"}
+            {count == null ? "Show" : `Show ${count}`}
           </Button>
         </>
       }
     >
-      <div className="calendar-schedule__filter">
+      {/* Opened, it asks for nothing: the field further down brings no keyboard. */}
+      <div className="calendar-schedule__filter" data-landing="" tabIndex={-1}>
         {!finder &&
           (staff ? (
             <StaffSwitch
@@ -218,35 +227,21 @@ export function CalendarFilter({
           )}
         {teams.length > 1 && (
           <Group name="Teams">
-            <fieldset
-              className="calendar-schedule__filter-list"
-              aria-label="Teams"
-            >
-              {teams.map((team) => (
-                <Checkbox
-                  key={team.id}
-                  label={
-                    <>
-                      <Crest team={team} size={32} decorative />
-                      {team.name}
-                    </>
-                  }
-                  checked={
-                    teamId
-                      ? team.id === teamId
-                      : filters.teams.includes(team.id)
-                  }
-                  onCheckedChange={() =>
-                    teamId
-                      ? setTeamId(team.id)
-                      : update({
-                          ...filters,
-                          teams: toggle(filters.teams, team.id),
-                        })
-                  }
-                />
-              ))}
-            </fieldset>
+            <Chips
+              label="Teams"
+              single={!!teamId}
+              options={teams.map((team) => ({
+                value: team.id,
+                label: team.name,
+                sign: <Crest team={team} size={24} decorative />,
+              }))}
+              value={teamId ? [teamId] : filters.teams}
+              onChange={(next) =>
+                teamId
+                  ? next[0] && setTeamId(next[0])
+                  : update({ ...filters, teams: next })
+              }
+            />
           </Group>
         )}
         {ice.types.length > 0 && ice.arenas.length > 0 && (

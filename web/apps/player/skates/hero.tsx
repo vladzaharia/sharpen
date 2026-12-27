@@ -125,11 +125,18 @@ export function Hero({ asking }: { asking: string }) {
   let aria = `${pair?.name ?? "My skates"}: ${other ? `${other.is} ${hollowWords(other.hollow)}` : steel.hollow ? `${hollowWords(steel.hollow)} hollow` : "hollow not known"}${pair ? `, ${used} of ${plural(pair.interval, "skate")}` : ""}`;
 
   const reserving = deck.is === "reserve";
-  if (reserving) mode = "is-reserve";
-  if (deck.is === "change") {
-    mode = "is-change";
-    const from = label(onSkates) ?? label(told) ?? steel.hollow ?? undefined;
-    const to = label(want) ?? available[0]?.label ?? FLAT;
+  const from = label(onSkates) ?? label(told) ?? steel.hollow ?? undefined;
+  const to = label(want) ?? available[0]?.label ?? FLAT;
+  // What I get stands beside what I have, wherever the two are not the same.
+  const both =
+    deck.is === "change" ||
+    (reserving &&
+      !!from &&
+      from !== to &&
+      available.some(({ id }) => id === want));
+  if (reserving) mode = both ? "is-reserve is-both" : "is-reserve";
+  if (both) {
+    if (!reserving) mode = "is-change";
     const says = sense(from, to);
     blades = [
       from
@@ -160,10 +167,7 @@ export function Hero({ asking }: { asking: string }) {
           : "No hollows",
     };
   } else if (pair && used !== null)
-    ice = {
-      say: dueWords(used, pair.interval),
-      by: `${used} of ${plural(pair.interval, "skate")}`,
-    };
+    ice = { say: dueWords(used, pair.interval) };
   else if (cutDay) ice = { say: "Last sharpened", by: cutDay };
   else ice = { say: "Never sharpened here" };
 
@@ -196,16 +200,13 @@ export function Hero({ asking }: { asking: string }) {
           blades={blades}
         />
         <p
-          {...paintProps(due && (atHome || reserving) ? "warning" : "snow")}
-          className={`stride-skates__ice${deck.is === "change" ? " is-two" : ""}${deck.is === "change" ? " is-chosen" : ""}`}
+          {...paintProps(
+            due && !both && (atHome || reserving) ? "warning" : "snow",
+          )}
+          className={`stride-skates__ice${both ? " is-two is-chosen" : ""}`}
         >
           <span>{ice.say}</span>
-          {ice.by &&
-            (deck.is === "change" ? (
-              <span>{ice.by}</span>
-            ) : (
-              <small>{ice.by}</small>
-            ))}
+          {ice.by && (both ? <span>{ice.by}</span> : <small>{ice.by}</small>)}
         </p>
       </div>
     </div>

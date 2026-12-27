@@ -316,9 +316,7 @@ export async function run(h, size) {
   await button(what, "Team events").click();
   await button(what, "Stick and Puck").click();
   await sheet.getByRole("checkbox", { name: /Iceplex/ }).check();
-  await sheet
-    .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
-    .click();
+  await sheet.getByRole("button", { name: /^Show \d+$/ }).click();
   await page.waitForURL((u) => u.searchParams.has("rinks"));
   await page
     .getByRole("button", { name: /^Filter, All events, .*Iceplex/ })
@@ -428,10 +426,8 @@ export async function run(h, size) {
   assert.deepEqual(params(page), selection);
 
   await filter.click();
-  await sheet.getByRole("checkbox", { name: "Evergreens" }).check();
-  await sheet
-    .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
-    .click();
+  await sheet.getByRole("button", { name: "Evergreens" }).click();
+  await sheet.getByRole("button", { name: /^Show \d+$/ }).click();
   await strip(row(page, "game-g2")).getByText("South Sound").waitFor();
   assert.deepEqual(params(page), { ...selection, team: "t2" });
   assert.equal(await game.count(), 0);
@@ -467,9 +463,7 @@ export async function run(h, size) {
     // The pane beside the days is only there from 1100 px; below it the filter has the choice.
     await filter.click();
     await sheet.getByRole("radio", { name: "No reply" }).click();
-    await sheet
-      .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
-      .click();
+    await sheet.getByRole("button", { name: /^Show \d+$/ }).click();
   } else await button(page, "All replies").click();
   await page.waitForURL((u) => u.searchParams.get("mode") === "asks");
   if (size[1] >= 1100) {
@@ -493,9 +487,7 @@ export async function run(h, size) {
     assert.equal(params(page).mode, "all");
     await filter.click();
     await sheet.getByRole("radio", { name: "My plans" }).click();
-    await sheet
-      .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
-      .click();
+    await sheet.getByRole("button", { name: /^Show \d+$/ }).click();
     await page
       .getByRole("region", { name: "Days" })
       .getByText("Nothing on")

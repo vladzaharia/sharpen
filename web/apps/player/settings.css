@@ -69,10 +69,20 @@
     border-block-end: 1px solid var(--rule);
     font-weight: 600;
   }
-  .stride-settings__said {
-    min-block-size: 1lh;
-    margin: 0;
-    font-weight: 650;
+  .stride-settings__until {
+    margin-block-start: 14px;
+  }
+  .stride-settings__until .ui-slab {
+    margin-block: 4px 2px;
+  }
+  .stride-settings__time {
+    display: grid;
+    justify-items: center;
+    line-height: 1.1;
+  }
+  .stride-settings__time small {
+    font-size: var(--t-small);
+    font-weight: 600;
   }
   .stride-settings__ranks {
     margin: 6px 0 0;
@@ -94,6 +104,23 @@
     flex: 9999 1 13rem;
     min-inline-size: 0;
   }
+  /* The three rows stay where they are when a goalie has no use for them. */
+  .stride-settings__ranks:is(.stride-positions > *) {
+    margin-block-start: 14px;
+    transition: opacity var(--time-fade) linear;
+
+    &[inert] {
+      opacity: 0.28;
+    }
+    &[data-wrong] .ui-slab {
+      box-shadow: 0 0 0 2px var(--danger);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stride-settings__ranks:is(.stride-positions > *) {
+      transition: none;
+    }
+  }
   .stride-settings__clear {
     display: flex;
     align-items: center;
@@ -109,6 +136,9 @@
     align-items: center;
     gap: 6px;
     margin: 8px 0 0;
+  }
+  .stride-settings__error:is(.stride-positions > *) {
+    min-block-size: 1.4em;
   }
   .stride-settings__foot {
     display: flex;
@@ -148,7 +178,7 @@
   /* A short sheet has the height of its controls before they arrive. */
   .stride-settings:where(.shell-side--sheet *) {
     &[data-holds="sub-requests"] {
-      min-block-size: 276px;
+      min-block-size: 278px;
     }
     &[data-holds="reminders"] {
       min-block-size: 136px;

@@ -193,11 +193,11 @@ describe("a trip whose game changed", () => {
     expect(lostTrip([], undefined)).toBeUndefined();
   });
   it("says that a game moved", () => {
-    expect(spotWords(true, "7:15 PM")).toBe("Time changed, was 7:15 PM.");
+    expect(spotWords(true, "7:15 PM")).toBe("Time changed, was 7:15 PM");
     expect(spotWords(false, "7:15 PM")).toBe(
-      "Time changed, was 7:15 PM. Your spot isn’t confirmed.",
+      "Time changed, was 7:15 PM. Your spot isn’t confirmed",
     );
-    expect(spotWords(false, "")).toBe("Your spot isn’t confirmed.");
+    expect(spotWords(false, "")).toBe("Your spot isn’t confirmed");
     expect(spotWords(true, "")).toBeUndefined();
   });
   it("asks again about a moved game that is still ahead", () => {
