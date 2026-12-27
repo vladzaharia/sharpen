@@ -253,13 +253,16 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     body: string;
   }[] = [];
   let beforePost: () => unknown;
+  let settle: () => void;
   const host = {
     film,
     weights: undefined as R2Bucket | undefined,
     coordinator: (env as Env).HONE_COORDINATOR,
     responses: new Map<string, () => Response>(),
     checkpoint: undefined as unknown,
-    status: { state: "empty", protocol: 3 } as Record<string, unknown>,
+    status: { state: "empty", protocol: 3, asks: 1 } as Record<string, unknown>,
+    // What the app itself paid for the job's questions, when not what it reports.
+    paid: undefined as number | undefined,
     loseAck: false,
     // The Workshop takes the call, and its reply never arrives.
     broken: undefined as ((update: Update) => boolean) | undefined,
@@ -289,6 +292,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
         const headers = new Headers(init.headers);
         const auth = headers.get("Authorization");
         const object = headers.get("X-Hone-Object");
+        if (path === "/ask") return new Response(null, { status: 409 });
         traffic.push({
           method,
           path,
@@ -300,7 +304,10 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
         if (path === "/authorize") return new Response(null, { status: 204 });
         const respond = host.responses.get(path);
         if (respond) return respond();
-        if (path === "/status") return Response.json(host.status);
+        if (path === "/status") {
+          settle();
+          return Response.json(host.status);
+        }
         if (method === "PUT") return new Response(null, { status: 204 });
         if (path === "/run") {
           host.checkpoint = beforePost();
@@ -348,7 +355,13 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
   }));
   const step = async () => {
     await runInDurableObject(stub, (instance, state) => {
-      beforePost = () => state.storage.kv.get("run");
+      const { kv } = state.storage;
+      beforePost = () => kv.get("run");
+      settle = () => {
+        const asks = kv.get<object>("asks");
+        const paid = host.paid ?? host.status.openaiMicros;
+        if (asks && paid !== undefined) kv.put("asks", { ...asks, paid });
+      };
       Object.assign(instance, {
         ctx: {
           storage: state.storage,
@@ -570,7 +583,6 @@ describe("Hone+ runner", () => {
         maxClips: h.quote.clips,
         upgrade: false,
         openaiMicros: h.quote.openaiMicros,
-        openaiKey: runtime.HONE_OPENAI_API_KEY,
       },
     ]);
     const { run } = await h.snapshot();
@@ -907,9 +919,9 @@ async function closed(h: Harness) {
     const run = JSON.parse(body);
     expect(h.quote.protocol).toBe(3);
     expect(run).toMatchObject({
-      openaiKey: runtime.HONE_OPENAI_API_KEY,
       openaiMicros: h.quote.openaiMicros,
     });
+    expect(run).not.toHaveProperty("openaiKey");
     expect(run).not.toHaveProperty("anthropicKey");
     expect(run).not.toHaveProperty("anthropicMicros");
     expect(run).not.toHaveProperty("skills");
@@ -1246,7 +1258,6 @@ describe("Hone+ receipts and private media", () => {
         maxClips: h.quote.clips,
         upgrade: false,
         openaiMicros: h.quote.openaiMicros,
-        openaiKey: runtime.HONE_OPENAI_API_KEY,
         livebarnEmail: runtime.HONE_LIVEBARN_EMAIL,
         livebarnPassword: runtime.HONE_LIVEBARN_PASSWORD,
       },
@@ -1378,7 +1389,6 @@ describe("Hone+ receipts and private media", () => {
         maxClips: deep.quote.clips,
         openaiMicros: deep.quote.openaiMicros,
         upgrade: true,
-        openaiKey: runtime.HONE_OPENAI_API_KEY,
       },
     ]);
     expect(deep.quote).not.toHaveProperty("screenWindows");
@@ -1816,7 +1826,7 @@ describe("Hone+ timeline screening", () => {
       await h.step();
       for (let i = 0; i < staged; i++) await h.step();
       await evictDurableObject(h.stub);
-      h.host.status = { state: "empty", protocol: 2 };
+      h.host.status = { state: "empty", protocol: 2, asks: 1 };
       await h.step();
       expect(h.traffic.map((t) => t.path)).toEqual([
         "/status",
@@ -1848,7 +1858,7 @@ describe("Hone+ timeline screening", () => {
         h.host.status =
           protocol === undefined
             ? { state: "empty" }
-            : { state: "empty", protocol };
+            : { state: "empty", protocol, asks: 1 };
         await h.start();
         await h.step();
         await evictDurableObject(h.stub);
@@ -2552,6 +2562,59 @@ describe("Hone+ timeline screening", () => {
       await rejected(h, report);
     },
   );
+
+  it.each([
+    ["an image that asks OpenAI itself", "incompatible"],
+    ["an image that asks in another way", "incompatible"],
+    ["no key", "missing_key"],
+  ])("stages nothing with %s", async (reason, error) => {
+    const h = await setup();
+    if (reason === "no key") h.host.runtime.HONE_OPENAI_API_KEY = "";
+    else
+      h.host.status = {
+        state: "empty",
+        protocol: 3,
+        ...(reason.includes("another") && { asks: 2 }),
+      };
+    await h.start();
+    await h.step();
+    await h.step();
+    expect(h.traffic.map((t) => t.path)).toEqual(["/status"]);
+    expect(h.updates.at(-1)).toMatchObject({
+      action: "failed",
+      uncertain: false,
+      error,
+      usage: { openaiMicros: 0 },
+    });
+    expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    await closed(h);
+  });
+
+  it.each([-1, 1])(
+    "holds the money when the film program's bill is off by %i",
+    async (off) => {
+      const h = await setup();
+      await launch(h);
+      const result = complete();
+      h.host.status = result;
+      h.host.paid = result.openaiMicros + off;
+      await h.step();
+      expect(h.updates.at(-1)).toEqual({ action: "failed", uncertain: true });
+      expect(h.traffic.some((t) => t.path.startsWith("/clip/"))).toBe(false);
+    },
+  );
+
+  it("ends a job that an older app started, with the bill of its own container", async () => {
+    const h = await setup();
+    await launch(h);
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      storage.kv.delete("asks");
+    });
+    h.host.status = complete();
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
 
   it("accepts both detailed review limits on top of the actual screening charges", async () => {
     const h = await setup();
@@ -7899,7 +7962,6 @@ describe("Open ice runner", () => {
           downloads,
           footageMinutes: seconds / 60,
           upgrade: false,
-          openaiKey: policy.HONE_OPENAI_API_KEY,
           livebarnEmail: policy.HONE_LIVEBARN_EMAIL,
           livebarnPassword: policy.HONE_LIVEBARN_PASSWORD,
         },

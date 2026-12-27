@@ -1,0 +1,554 @@
+import { runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  type AskForm,
+  answerAsks,
+  askBody,
+  askCost,
+  askedFor,
+  askLimit,
+  askLimits,
+  askModel,
+  askPrice,
+  askText,
+  clearAsks,
+  openAsks,
+  type Question,
+  questions,
+  readAsk,
+  reviewForm,
+  screenForm,
+  validKey,
+} from "../src/team/coaching/asks";
+import example from "./fixtures/asks/example.json" with { type: "json" };
+
+const key = "test-only-openai";
+const names = Object.keys(questions) as Question[];
+const profiles = {
+  focused: undefined,
+  balanced: "balanced",
+  detailed: "detailed",
+} as const;
+const quote = {
+  openaiMicros: 2 * 69_000 + 60_000,
+  clips: 2,
+  screenWindows: 8,
+  profile: "detailed" as const,
+};
+const bytes = (text: string) =>
+  Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const pictures = example.question.pictures.map(bytes);
+const form = example.question.header.form;
+
+function pack(change: Record<string, unknown> = {}, files = pictures) {
+  const text = new TextEncoder().encode(example.question.text);
+  const header = new TextEncoder().encode(
+    JSON.stringify({
+      ...example.question.header,
+      pictures: files.map((p) => p.length),
+      ...change,
+    }),
+  );
+  const size = new Uint8Array(4);
+  new DataView(size.buffer).setUint32(0, header.length);
+  const parts = [size, header, text, ...files];
+  const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    data.set(part, at);
+    at += part.length;
+  }
+  return data;
+}
+const paid = (model: string, inputs = 1_000, outputs = 100, more = {}) => ({
+  model,
+  status: "completed",
+  output: [
+    {
+      type: "message",
+      status: "completed",
+      content: [{ type: "output_text", text: '{"phase":"live"}' }],
+    },
+  ],
+  usage: { input_tokens: inputs, output_tokens: outputs, ...more },
+});
+
+type Files = Uint8Array<ArrayBuffer>[];
+type Sent = { url: string; init: RequestInit; body: Record<string, unknown> };
+let sent: Sent[] = [];
+let openai: (call: Sent) => Response | Promise<Response>;
+let logs: string[] = [];
+beforeEach(() => {
+  sent = [];
+  logs = [];
+  openai = ({ url, body }) =>
+    Response.json(
+      url.endsWith("/input_tokens")
+        ? { input_tokens: 1_000 }
+        : paid(String(body.model)),
+    );
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const call = { url, init, body: JSON.parse(String(init.body)) };
+    sent.push(call);
+    return openai(call);
+  });
+  for (const level of ["log", "info", "warn", "error", "debug"] as const)
+    vi.spyOn(console, level).mockImplementation((...parts) => {
+      logs.push(parts.map(String).join(" "));
+    });
+});
+afterEach(() => {
+  expect(logs).toEqual([]);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+let object = 0;
+const inObject = (body: (storage: DurableObjectStorage) => Promise<void>) =>
+  runInDurableObject(
+    env.HONE_RUNNERS.get(env.HONE_RUNNERS.idFromName(`asks-${object++}`)),
+    (_: unknown, state: DurableObjectState) => body(state.storage),
+  );
+
+/** The film program's list: these questions in this order, then the job is over. */
+function program(list: Uint8Array[], accept = () => 204) {
+  const waiting = [...list];
+  const answers: Record<string, unknown>[] = [];
+  const container = async (path: string, init?: RequestInit) => {
+    if (path === "/answer") {
+      const status = accept();
+      if (status === 204) answers.push(JSON.parse(String(init?.body)));
+      return new Response(null, { status });
+    }
+    const next = waiting.shift();
+    return next
+      ? new Response(next as Uint8Array<ArrayBuffer>)
+      : new Response(null, { status: 409 });
+  };
+  return { answers, container };
+}
+async function run(
+  storage: DurableObjectStorage,
+  list: Uint8Array[],
+  allowed = quote as Omit<typeof quote, "profile">,
+  accept?: () => number,
+) {
+  const { answers, container } = program(list, accept);
+  await answerAsks({
+    storage,
+    quote: allowed,
+    key,
+    container,
+    signal: new AbortController().signal,
+  });
+  return answers;
+}
+
+test("both programs agree on the forms, models, limits and prices", () => {
+  expect(JSON.stringify(screenForm)).toBe(example.screen);
+  for (const row of example.forms)
+    expect(JSON.stringify(reviewForm(row.form))).toBe(row.schema);
+  for (const { model, inputs, outputs, micros } of example.prices)
+    expect(askPrice(model, inputs, outputs)).toBe(micros);
+  expect(askLimits).toEqual(example.bytes);
+  for (const name of names) {
+    const { input, output, pictures } = questions[name];
+    expect([input, output]).toEqual(example.tokens[name]);
+    expect(pictures).toBe(example.pictures[name]);
+    for (const [word, profile] of Object.entries(profiles)) {
+      const at = word as keyof typeof profiles;
+      const model = askModel(name, profile);
+      const screens = example.limits.screens[at];
+      const limit = {
+        read: example.limits.read,
+        check: example.limits.check,
+        action: screens[0],
+        wide: screens[1],
+      }[name];
+      expect(askLimit(name, profile)).toBe(limit);
+      expect(askPrice(model, input, output)).toBe(limit);
+      const expected = example.models[name];
+      expect(model).toBe(
+        typeof expected === "string" ? expected : expected[at],
+      );
+    }
+  }
+});
+
+test("a question is read as its parts and sent as our own request", async () => {
+  const data = bytes(example.question.bytes);
+  expect(pack()).toEqual(data);
+  const ask = await readAsk(data);
+  if ("error" in ask) throw new Error("refused");
+  expect(ask).toMatchObject({
+    id: 7,
+    step: "answer",
+    question: "check",
+    form,
+    text: example.question.text,
+    pictures,
+  });
+  const model = askModel("check");
+  const body = {
+    model,
+    input: [
+      {
+        role: "user",
+        content: [
+          { type: "input_text", text: example.question.text },
+          ...example.question.pictures.map((data) => ({
+            type: "input_image",
+            detail: "high",
+            image_url: `data:image/jpeg;base64,${data}`,
+          })),
+        ],
+      },
+    ],
+    reasoning: { effort: "low" },
+    text: {
+      format: {
+        type: "json_schema",
+        schema: reviewForm(form),
+        name: "hockey",
+        strict: true,
+      },
+    },
+  };
+  expect(askBody({ ...ask, step: "count" }, model)).toEqual(body);
+  // No tools, files, earlier answer or field of the film program's own.
+  expect(askBody(ask, model)).toEqual({
+    ...body,
+    max_output_tokens: 1_600,
+    store: false,
+    service_tier: "default",
+    prompt_cache_options: { mode: "explicit" },
+  });
+});
+
+test("a large picture is written out whole", async () => {
+  const large = new Uint8Array(100_001).fill(77);
+  large.set([0xff, 0xd8, 0xff]);
+  const ask = await readAsk(pack({}, [large]));
+  if ("error" in ask) throw new Error("refused");
+  const [message] = askBody(ask, "m").input;
+  const picture = message?.content[1];
+  if (!picture || !("image_url" in picture)) throw new Error("no picture");
+  expect(bytes(picture.image_url.split(",")[1] ?? "")).toEqual(large);
+});
+
+const text = (words: string) =>
+  new TextEncoder().encode(words) as Uint8Array<ArrayBuffer>;
+test.each<[string, Record<string, unknown>, Files?]>([
+  ["an address for a picture", {}, [text("https://example.invalid/a.jpg")]],
+  ["another kind of picture", {}, [Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 1)]],
+  ["a picture given as words", { pictures: ["https://example.invalid"] }],
+  ["no picture", {}, []],
+  ["too many pictures", {}, Array(10).fill(pictures[0])],
+  ["a picture that is too large", { pictures: [askLimits.picture + 1] }],
+  ["text that is too long", { text: askLimits.text + 1 }],
+  ["a size that is not the size", { text: 3 }],
+  ["a tool", { tools: [{ type: "web_search" }] }],
+  ["an earlier answer", { previous_response_id: "resp_1" }],
+  ["a model", { model: "gpt-6.2-sol" }],
+  ["an unknown question", { question: "constructor" }],
+  ["a form of its own", { form: { type: "object" } }],
+  ["an address in the form", { form: { ...form, metrics: ["https://x"] } }],
+  ["a field more in the form", { form: { ...form, tools: [] } }],
+  ["a review's form on a search", { question: "wide" }],
+])("a question with %s is refused and never sent", async (_, change, files) => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const data = pack({ step: "count", ...change }, files);
+    expect(await run(storage, [data])).toEqual([
+      { id: 7, step: "count", error: "packet_limit" },
+    ]);
+    expect(sent).toEqual([]);
+  });
+});
+
+test("a question is counted, then answered, and paid once", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    openai = ({ url, init, body }) => {
+      expect(url).toBe(
+        `https://api.openai.com/v1/responses${sent.length === 1 ? "/input_tokens" : ""}`,
+      );
+      expect(new Headers(init.headers).get("Authorization")).toBe(
+        `Bearer ${key}`,
+      );
+      expect(init.redirect).toBe("error");
+      // The most it can cost is in storage before the call leaves.
+      expect(storage.kv.get("asks")).toMatchObject(
+        sent.length === 1
+          ? { asked: { check: 1 }, held: 0 }
+          : { asked: { check: 1 }, held: 23_000 },
+      );
+      return Response.json(
+        sent.length === 1 ? { input_tokens: 9 } : paid(String(body.model)),
+      );
+    };
+    expect(await run(storage, [pack({ step: "count" })])).toEqual([
+      { id: 7, step: "count", tokens: 9 },
+    ]);
+    expect(await run(storage, [pack()])).toEqual([
+      { id: 7, step: "answer", micros: 1_500, text: '{"phase":"live"}' },
+    ]);
+    expect(sent).toHaveLength(2);
+    expect(askedFor(storage, 1_500)).toBe(true);
+    expect(askedFor(storage, 1_499)).toBe(false);
+    // Nothing of the answer stays, and a late second delivery is not sent.
+    expect(JSON.stringify([...storage.kv.list()])).not.toContain("phase");
+    expect(await run(storage, [pack()])).toEqual([
+      { id: 7, step: "answer", error: "unknown_debit" },
+    ]);
+    expect(sent).toHaveLength(2);
+    clearAsks(storage);
+    expect([...storage.kv.list({ prefix: "ask" })]).toEqual([]);
+  });
+});
+
+test("an answer is sent only for the question that was counted", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    expect(await run(storage, [pack()])).toMatchObject([
+      { error: "preflight_failed" },
+    ]);
+    await run(storage, [pack({ step: "count" })]);
+    for (const other of [
+      pack({}, [...pictures].reverse()),
+      pack({ question: "read" }),
+      pack({ form: { ...form, event: false } }),
+    ])
+      expect(await run(storage, [other])).toMatchObject([
+        { error: "preflight_failed" },
+      ]);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+test("one question too many is not sent", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const count = (id: number, question: Question, form: AskForm | null) =>
+      pack({ id, step: "count", question, form });
+    const list = [
+      count(1, "check", form),
+      count(2, "check", form),
+      count(3, "check", form),
+      count(4, "wide", null),
+      count(5, "wide", null),
+      count(6, "wide", null),
+    ];
+    const answers = await run(storage, list);
+    const refused = answers.filter((a) => a.error === "insufficient_budget");
+    expect(refused.map((a) => a.id).sort()).toEqual([3, 6]);
+    expect(sent).toHaveLength(4);
+  });
+});
+
+test("more money or bytes than the job has are not sent", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const poor = { ...quote, openaiMicros: 24_000 };
+    const count = (id: number) => pack({ id, step: "count" });
+    await run(storage, [count(1), count(2)], poor);
+    await run(storage, [pack({ id: 1 })], poor);
+    expect(await run(storage, [pack({ id: 2 })], poor)).toEqual([
+      { id: 2, step: "answer", error: "insufficient_budget" },
+    ]);
+    expect(sent).toHaveLength(3);
+    const ledger = storage.kv.get<{ bytes: number }>("asks");
+    storage.kv.put("asks", { ...ledger, bytes: 64 * 1024 ** 2 });
+    expect(await run(storage, [pack({ id: 2 })])).toMatchObject([
+      { error: "insufficient_budget" },
+    ]);
+    expect(sent).toHaveLength(3);
+  });
+});
+
+test.each([
+  ["count", "preflight_failed", 0],
+  ["answer", "unknown_debit", 23_000],
+] as const)(
+  "after a restart a cut off %s is not sent again",
+  async (step, error, held) => {
+    await inObject(async (storage) => {
+      openAsks(storage);
+      if (step === "answer") await run(storage, [pack({ step: "count" })]);
+      const before = sent.length;
+      // The object goes away with the call under way: nothing more is written.
+      let gone = () => {};
+      const left = new Promise<void>((resolve) => {
+        gone = resolve;
+      });
+      openai = () => {
+        gone();
+        return new Promise<Response>(() => {});
+      };
+      void run(storage, [pack({ step })]);
+      await left;
+      expect(sent).toHaveLength(before + 1);
+      expect(await run(storage, [pack({ step })])).toEqual([
+        { id: 7, step, error },
+      ]);
+      expect(sent).toHaveLength(before + 1);
+      expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
+      // Unanswered counts as paid at its limit, so no lower bill is believed.
+      expect(askedFor(storage, 0)).toBe(!held);
+    });
+  },
+);
+
+test("a paid answer whose delivery failed is delivered again, not sent again", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    await run(storage, [pack({ step: "count" })]);
+    expect(await run(storage, [pack()], quote, () => 500)).toEqual([]);
+    expect(await run(storage, [pack()])).toEqual([
+      { id: 7, step: "answer", micros: 1_500, text: '{"phase":"live"}' },
+    ]);
+    expect(sent).toHaveLength(2);
+  });
+});
+
+test("the same question given twice at once is sent once", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const count = pack({ step: "count" });
+    expect(await run(storage, [count, count])).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+test("no more than two questions are in hand", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    let open = 0;
+    let most = 0;
+    const release: (() => void)[] = [];
+    openai = () => {
+      most = Math.max(most, ++open);
+      return new Promise((resolve) => {
+        release.push(() => {
+          open--;
+          resolve(Response.json({ input_tokens: 5 }));
+        });
+        if (release.length % 2 === 0) for (const go of release.splice(0)) go();
+      });
+    };
+    const roomy = { ...quote, clips: 4 };
+    const list = [1, 2, 3, 4].map((id) => pack({ id, step: "count" }));
+    expect(await run(storage, list, roomy)).toHaveLength(4);
+    expect(most).toBe(2);
+  });
+});
+
+test.each<[string, () => Response, string]>([
+  ["is refused", () => new Response(null, { status: 429 }), "unknown_debit"],
+  ["is too long", () => new Response("x".repeat(262_145)), "unknown_debit"],
+  ["is no JSON", () => new Response("no"), "unknown_debit"],
+  [
+    "is over its limit",
+    () => Response.json(paid(askModel("check"), 15_001)),
+    "usage_exceeded",
+  ],
+])("an answer that %s stays held at its limit", async (_, answer, error) => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    await run(storage, [pack({ step: "count" })]);
+    openai = answer;
+    expect(await run(storage, [pack()])).toEqual([
+      { id: 7, step: "answer", error },
+    ]);
+    expect(storage.kv.get("asks")).toMatchObject({ held: 23_000, paid: 0 });
+  });
+});
+
+test.each<[unknown, Record<string, unknown>]>([
+  [{ input_tokens: 0 }, { error: "packet_limit" }],
+  [{ input_tokens: 15_001 }, { error: "packet_limit" }],
+  [{ input_tokens: "9" }, { error: "packet_limit" }],
+  [{ error: { message: "x" }, input_tokens: 9 }, { error: "preflight_failed" }],
+  [{ model: "other", input_tokens: 9 }, { error: "preflight_failed" }],
+  [{}, { error: "preflight_failed" }],
+  [{ input_tokens: 15_000 }, { tokens: 15_000 }],
+])("a count of %j is %j", async (value, answer) => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    openai = () => Response.json(value);
+    expect(await run(storage, [pack({ step: "count" })])).toEqual([
+      { id: 7, step: "count", ...answer },
+    ]);
+  });
+});
+
+test("only a receipt that can be checked has a price", () => {
+  const model = askModel("check");
+  const cost = (value: unknown) => askCost(value, "check", model);
+  const usage = (more: object) => cost(paid(model, 1_000, 100, more));
+  expect(cost(paid(model))).toBe(1_500);
+  expect(cost(paid(`${model}-2026-10-01`))).toBe(1_500);
+  expect(usage({ total_tokens: 1_100 })).toBe(1_500);
+  expect(usage({ output_tokens_details: { reasoning_tokens: 100 } })).toBe(
+    1_500,
+  );
+  for (const bad of [
+    paid(`${model}-mini`),
+    { ...paid(model), usage: undefined },
+    { ...paid(model), service_tier: "priority" },
+  ])
+    expect(cost(bad)).toBe("unknown_debit");
+  for (const bad of [
+    { total_tokens: 1_101 },
+    { input_tokens_details: { cached_tokens: 1 } },
+    { input_tokens_details: { cache_write_tokens: 1 } },
+    { input_tokens_details: { cache_write_tokens_details: { a: 1 } } },
+    { output_tokens_details: { reasoning_tokens: 101 } },
+  ])
+    expect(usage(bad)).toBe("unknown_debit");
+  for (const [inputs, outputs] of [
+    [0, 1],
+    [15_001, 1],
+    [1, 1_601],
+    [1.5, 1],
+  ])
+    expect(cost(paid(model, inputs, outputs))).toBe("usage_exceeded");
+});
+
+test("an answer goes back as words of limited length", () => {
+  const said = (content: unknown, more = {}) =>
+    askText({
+      status: "completed",
+      output: [{ type: "reasoning" }, { type: "message", content }],
+      ...more,
+    });
+  const words = (value: unknown) => [{ type: "output_text", text: value }];
+  expect(said(words("{}"))).toBe("{}");
+  expect(said(words("x".repeat(askLimits.answer)))).toHaveLength(
+    askLimits.answer,
+  );
+  expect(said(words("é".repeat(askLimits.answer)))).toBe("");
+  expect(said(words(4))).toBe("");
+  expect(said([{ type: "refusal", refusal: "no" }])).toBeNull();
+  expect(said(words("{}"), { status: "incomplete" })).toBeNull();
+});
+
+test("a job that ended keeps nothing of a late answer", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    await run(storage, [pack({ step: "count" })]);
+    openai = ({ body }) => {
+      clearAsks(storage);
+      return Response.json(paid(String(body.model)));
+    };
+    await run(storage, [pack()]);
+    expect([...storage.kv.list({ prefix: "ask" })]).toEqual([]);
+  });
+});
+
+test("a key is printable and without a space", () => {
+  expect(validKey(key)).toBe(true);
+  for (const bad of ["", " a", "a\nb", "é", "a".repeat(4_097), undefined])
+    expect(validKey(bad)).toBe(false);
+});
