@@ -158,7 +158,7 @@ class OwnArchive:
                 ready(index, halves.bought, **halves.said())
 
         return grow_replay(
-            halves.records(inputs),
+            halves.records(inputs, deadline),
             len(inputs),
             job,
             self.dest,

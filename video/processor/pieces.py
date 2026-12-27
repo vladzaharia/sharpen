@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import hashlib
 import math
-import os
 import re
-from collections.abc import Iterator
+import shutil
+from collections.abc import Callable, Iterator, Mapping
 from io import BufferedIOBase
 from pathlib import Path
+from tempfile import mkstemp
 from threading import Condition, Lock
 from time import monotonic
 from typing import NamedTuple
@@ -35,8 +36,21 @@ PART_WAIT = 20 * 60
 HALF_WAIT = 3 * 3600
 # The schedule's half hour, and what a recording may hold past it.
 BLOCK_SECONDS = 1801
+# How far a half hour's film may be from the seconds named for it: a picture, and what a
+# recording may be short.
+_EDGE = 0.5
+# Two times written with six decimals.
+_ROUNDED = 0.00001
+_SPARE = 512 * 1024**2  # Left free on the disk.
 _CHUNK = 256 * 1024
 _NUMBER = re.compile(r"(0|[1-9][0-9]{0,5})(\.[0-9]{1,6})?")
+
+
+class Late(VisionError):
+    """The time to wait was up. The half hour may still be on its way."""
+
+    def __init__(self, i: int) -> None:
+        super().__init__("incomplete", i)
 
 
 class Arrivals:
@@ -68,7 +82,7 @@ class Arrivals:
                 lambda: i in self._there or self._failed is not None, left
             )
             if i not in self._there:
-                raise self._failed or VisionError("incomplete", i)
+                raise self._failed or Late(i)
             return self._there[i]
 
 
@@ -131,7 +145,6 @@ class Film(Arrivals):
         self.folder = folder
         folder.mkdir(mode=0o700, exist_ok=True)
         self.parts: dict[int, _Part] = {}
-        self._taking: set[int] = set()
         self._size = 0
         self._have = 0
         self._patience = wait
@@ -149,7 +162,7 @@ class Film(Arrivals):
         return self.folder / f"{n}.mp4"
 
     def put(
-        self, n: int, headers: dict[str, str], size: int, body: BufferedIOBase
+        self, n: int, headers: Mapping[str, str], size: int, body: BufferedIOBase
     ) -> int:
         block = _number(headers.get("X-Hone-Block", ""), self.count - 1)
         at = _number(headers.get("X-Hone-At", ""), MAX_SECONDS)
@@ -167,45 +180,75 @@ class Film(Arrivals):
         if size > FILM_BYTES:
             return 413
         with self._changed:
-            if self._failed or n in self._taking:
+            if self._failed:
                 return 409
-            old = self.parts.get(n)
-            if old is None:
-                if self._size + size > MAX_BYTES:
-                    return 413
-                self._size += size
-            self._taking.add(n)
+            if self._size + size > MAX_BYTES:
+                return 413
+            self._size += size
         hashed = hashlib.sha256()
-        path = self.path(n)
-        done = False
+        # Every upload has its own file until it is whole: one that hangs holds up no other.
+        path = None
+        kept = False
         try:
             remaining = size
-            # A part that is here stays as it is. The same one again is only compared.
-            with (path if old is None else Path(os.devnull)).open("wb") as file:
+            handle, name = mkstemp(dir=self.folder)
+            path = Path(name)
+            with open(handle, "wb") as file:
                 while remaining and (chunk := body.read(min(remaining, _CHUNK))):
                     hashed.update(chunk)
                     file.write(chunk)
                     remaining -= len(chunk)
-            done = not remaining
-        except OSError:
-            pass
-        finally:
+            if remaining:
+                return 400
             part = _Part(int(block), at, seconds, last == "1", size, hashed.digest())
             with self._changed:
-                self._taking.discard(n)
-                if old is None:
-                    if done:
-                        self.parts[n] = part
-                        while self._have in self.parts:
-                            self._have += 1
-                        self._heard = monotonic()
-                        self._changed.notify_all()
-                    else:
-                        self._size -= size
-                        path.unlink(missing_ok=True)
-        if not done:
+                # A part that is here stays as it is. The same one again is only compared.
+                if n in self.parts:
+                    return 204 if self.parts[n] == part else 409
+                if self._failed:
+                    return 409
+                if not self._fits(n, part):
+                    return 400
+                path.replace(self.path(n))
+                kept = True
+                self.parts[n] = part
+                while self._have in self.parts:
+                    self._have += 1
+                self._heard = monotonic()
+                self._changed.notify_all()
+            return 204
+        except OSError:
             return 400
-        return 204 if old is None or old == part else 409
+        finally:
+            if not kept:
+                with self._changed:
+                    self._size -= size
+                if path:
+                    path.unlink(missing_ok=True)
+
+    def _fits(self, n: int, part: _Part) -> bool:
+        """Whether a part lies where its half hour and the parts beside it leave room."""
+        half = self.halves[part.block]
+        end, stop = part.at + part.seconds, half.offset + half.seconds
+        before, after = self.parts.get(n - 1), self.parts.get(n + 1)
+        return (
+            half.offset - _EDGE <= part.at
+            and end <= stop + _EDGE
+            and (not part.last or end >= stop - _EDGE)
+            and (n > 0 or self._opens(part))
+            and (before is None or self._follows(before, part))
+            and (after is None or self._follows(part, after))
+        )
+
+    def _opens(self, part: _Part) -> bool:
+        return part.block == 0 and part.at <= self.halves[0].offset + _EDGE
+
+    def _follows(self, one: _Part, two: _Part) -> bool:
+        if not one.last:
+            return two.block == one.block and two.at >= one.at + one.seconds - _ROUNDED
+        return (
+            two.block == one.block + 1 and two.at <= self.halves[two.block].offset + _EDGE
+        )
 
     def _of(self, i: int) -> list[int] | None:
         """The parts of one half hour, once they are all here."""
@@ -227,12 +270,13 @@ class Film(Arrivals):
             while (found := self._of(i)) is None:
                 if self._failed:
                     raise self._failed
-                left = self._heard + self._patience - monotonic()
-                if until is not None:
-                    left = min(left, until - monotonic())
+                now = monotonic()
+                left = self._heard + self._patience - now
                 if left <= 0:
                     raise VisionError("incomplete", i)
-                self._changed.wait(left)
+                if until is not None and until <= now:
+                    raise Late(i)
+                self._changed.wait(left if until is None else min(left, until - now))
             parts = [(self.path(n), self.parts[n].at) for n in found]
         with self._joining:
             return self._join(i, parts)
@@ -242,7 +286,17 @@ class Film(Arrivals):
             if i in self._there:
                 return self._there[i]
         target = self.folder / f"rink-{i}.mp4"
-        join(parts, target, i)
+        try:
+            size = sum(path.stat().st_size for path, _ in parts)
+            if shutil.disk_usage(self.folder).free < size + _SPARE:
+                raise VisionError("media_io", i)
+            join(parts, target, i)
+        except (OSError, VisionError) as error:
+            # Nothing that still comes mends it.
+            target.unlink(missing_ok=True)
+            broken = error if isinstance(error, VisionError) else VisionError("media_io", i)
+            self.fail(broken)
+            raise broken from None
         for path, _ in parts:  # The half hour lies here once.
             path.unlink()
         record = {"path": str(target), "offset": parts[0][1]}
@@ -250,7 +304,16 @@ class Film(Arrivals):
         return record
 
 
-def inputs(order: Arrivals, until: float | None = None) -> Iterator[Record]:
-    """Each half hour as {"path", "offset"}, in order, waiting for the one not yet here."""
+def inputs(
+    order: Arrivals, until: Callable[[int], float] | None = None
+) -> Iterator[Record]:
+    """Each half hour as {"path", "offset"}, in order, waiting for the one not yet here.
+
+    It ends before the last once the time to wait for one, `until`, is up.
+    """
     for i in range(order.count):
-        yield order.wait(i, until)
+        try:
+            record = order.wait(i, until and until(i))
+        except Late:
+            return
+        yield record

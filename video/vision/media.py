@@ -338,6 +338,12 @@ def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
     The parts stand beside each other, each with the time it begins at. A part starts
     at zero, so the list says how far the next one is from it.
     """
+    for path, _ in parts:
+        # Anything else may be a list itself, which names the same film many times over.
+        with path.open("rb") as file:
+            if file.read(8)[4:] != b"ftyp":
+                raise VisionError("invalid_video", index)
+    most = sum(path.stat().st_size for path, _ in parts) + 1024**2
     lines = ["ffconcat version 1.0"]
     for i, (path, at) in enumerate(parts):
         lines.append(f"file '{path.name}'")
@@ -347,7 +353,7 @@ def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
     try:
         listed.write_text("\n".join(lines) + "\n")
         guards = list(_GUARDS)
-        guards[guards.index("-format_whitelist") + 1] += ",concat"
+        guards[guards.index("-format_whitelist") + 1] = "concat,mov,mp4,m4a,3gp,3g2,mj2"
         _run(
             [
                 *_FFMPEG,
@@ -369,12 +375,16 @@ def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
                 "copy",
                 "-video_track_timescale",
                 str(US),
+                "-fs",
+                str(most),
                 str(target),
             ],
             index,
             "invalid_video",
             600,
         )
+        if target.stat().st_size >= most:
+            raise VisionError("invalid_video", index)
     except OSError:
         raise VisionError("media_io", index) from None
     finally:

@@ -226,8 +226,15 @@ def _candidates(
             hooks["recording"] = record
     if present < len(inputs):
         assert halves.order is not None
+        latest = pace.last(export_by, options["maxClips"])
+
+        def search_until(i: int) -> float:
+            # As the search's own end, for the film before this half hour.
+            before = inputs[i]["offset"] if "screenWindows" in job else 0
+            return latest - pace.ranking(min(options["gameSeconds"], before))
+
         # Once the search's time is up it waits for no later half hour.
-        coming = pieces.inputs(halves.order, None if deadline is None else export_by)
+        coming = pieces.inputs(halves.order, None if deadline is None else search_until)
         hooks["arriving"] = islice(coming, present, None)
     receipt = None
     # Leaving waits for the recording, so it also survives a failed search.
@@ -254,7 +261,8 @@ def _candidates(
         record().result()
     if halves.order is not None:
         # What the search did not come to is filled in too: the replay reads this list.
-        for i, film in enumerate(halves.records(films)):
+        needed = None if deadline is None else deadline - _DELIVERY
+        for i, film in enumerate(halves.records(films, needed)):
             films[i].update(film)
         halves.check()
     if pano and own_replay(job):

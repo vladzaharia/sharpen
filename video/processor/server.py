@@ -60,6 +60,7 @@ class Server(ThreadingHTTPServer):
         self.bodies = BodiesJob(self)
         # The film of a job that is handed it half hour by half hour, and does not fetch it.
         self.film: Film | None = None
+        self.halves: Halves | None = None
         # The caller of a job that stands by has said to go on.
         self._go = False
         super().__init__(address, Handler)
@@ -79,6 +80,8 @@ class Server(ThreadingHTTPServer):
             self.lock.notify_all()
         if self.film:
             self.film.fail(VisionError("incomplete"))
+        if self.halves:
+            self.halves.stop(VisionError("incomplete"))
         super().server_close()
         if self.worker:
             self.worker.join()
@@ -244,9 +247,8 @@ class Server(ThreadingHTTPServer):
 
         def process() -> None:
             # Newer Worker code can collect this answer after a deploy.
-            halves = Halves(self.film, fetch=bool(fetch))
             result = {
-                **execute(self.root, job, self, self.asks, halves),
+                **execute(self.root, job, self, self.asks, self.halves),
                 "protocol": 3,
             }
             with self.lock:
@@ -262,6 +264,7 @@ class Server(ThreadingHTTPServer):
                 self.asks.running = True
                 if found:
                     self.film = Film(found, self.root / "film")
+                self.halves = Halves(self.film, fetch=bool(fetch))
                 self.worker = Thread(target=process)
                 self.worker.start()
             return 202
@@ -348,8 +351,7 @@ class Handler(BaseHTTPRequestHandler):
             if size := self._length():
                 film = self.server.film
                 if piece[1] == "film" and film:
-                    headers = dict(self.headers.items())
-                    self._reply(film.put(int(piece[2]), headers, size, self.rfile))
+                    self._reply(film.put(int(piece[2]), self.headers, size, self.rfile))
                     return
                 jobs = self.server.bodies
                 put = jobs.put_map if piece[1] == "map" else jobs.put_film

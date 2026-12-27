@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 from livebarn import LiveBarnError
 from livebarn.planning import Block, Recording
 from processor.media import Halves
-from processor.pieces import Arrivals, Film
+from processor.pieces import Arrivals, Film, inputs
 from processor.pieces import Block as Half
 from processor.replay import build_replay, grow_replay
 from test_pieces import film, trimmed
@@ -113,8 +113,18 @@ class HalfHourTests(unittest.TestCase):
             halves.check()
         self.assertEqual(client.download.call_count, 1)
 
+    def test_a_program_that_closes_ends_the_wait_and_buys_no_more(self) -> None:
+        halves, inputs, client, go = self.bought(None)
+        halves.stop(VisionError("incomplete"))
+        with self.assertRaisesRegex(VisionError, "incomplete"):
+            list(halves.records(inputs))
+        self.assertFalse(client.download.call_args.kwargs["wanted"]())
+        go.set()
+        self.assertTrue(halves.close())
+
     def test_no_wait_past_the_searchs_time(self) -> None:
         orders = Arrivals(1), Film([Half(0, 20)], self.root / "film")
         for order in orders:
             with self.assertRaises(VisionError):
                 order.wait(0, monotonic())
+            self.assertEqual(list(inputs(order, lambda _: monotonic())), [])

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from fractions import Fraction
@@ -185,7 +186,16 @@ def collect(
 
     def arrive() -> bool:
         nonlocal film
-        if coming is None or (src := next(coming.sources, None)) is None:
+        if coming is None:
+            return False
+        clock = pace.clock if pace else time.monotonic
+        began = clock()
+        src = next(coming.sources, None)
+        waited = clock() - began
+        for one in (pace, reading, times):
+            if one is not None:
+                one.waited(waited)
+        if src is None:
             return False
         sources.append(src)
         film += src.duration_ms / 1000 - expected.pop(0)
@@ -198,12 +208,20 @@ def collect(
     def in_turn() -> Iterator[tuple[bytes, Source]]:
         yield from _scan_order(present, provider_start)
         i = len(present)
-        while i < len(sources) or arrive():
+        # What comes later is one camera's next half hour. It is no copy of an earlier one,
+        # which is all that their order and the opening's check below are for.
+        while i < len(sources) or (
+            not (pace is not None and (pace.cut or pace.up())) and arrive()
+        ):
             src, i = sources[i], i + 1
             if src.window and src.window.first >= src.window.stop:
                 continue
             with src.path.open("rb") as file:
                 yield hashlib.file_digest(file, "sha256").digest(), src
+        if expected and pace is not None and not pace.cut:
+            # The time ran out between two half hours.
+            pace.cut = True
+            unseen.append((False, max((end for _, end in spans), default=0)))
 
     context = Context()
 
@@ -227,7 +245,7 @@ def collect(
     # The cameras the time ran out on: the rink's before others, seen up to when.
     unseen: list[tuple[bool, int]] = []
     if pace is not None:
-        if not any(s.angle == "rink" and s.panorama for s in sources):
+        if not any(s.angle == "rink" for s in sources):
             # The looks are timed on the rink camera's picture: the first one there.
             arrive()
         rink = next((s for s in sources if s.angle == "rink" and s.panorama), None)

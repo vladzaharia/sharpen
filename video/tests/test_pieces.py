@@ -14,7 +14,7 @@ from http.client import HTTPConnection
 from io import BytesIO
 from pathlib import Path
 from threading import Thread
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from test_vision import COLORS, make_video
 
@@ -251,14 +251,14 @@ def ask(
 class Uploads(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.film = Film([Half(0, 20), Half(1800, 20)], self.root / "film", wait=0.05)
+        self.film = Film([Half(0, 40), Half(1800, 20)], self.root / "film", wait=0.05)
 
     def put(self, n: int, data: bytes = b"part", block: int = 0, **headers: str) -> int:
         values = {"X-Hone-Block": str(block), "X-Hone-At": "0", "X-Hone-Seconds": "20"}
         return self.film.put(n, values | headers, len(data), BytesIO(data))
 
     def test_a_part_is_taken_once(self) -> None:
-        self.assertEqual(self.put(1), 204)
+        self.assertEqual(self.put(1, **{"X-Hone-At": "20"}), 204)
         self.assertEqual(self.film.have, 0)
         self.assertEqual(self.put(0), 204)
         self.assertEqual(self.put(0), 204)
@@ -280,6 +280,94 @@ class Uploads(unittest.TestCase):
         self.assertEqual(short, 400)
         self.assertEqual((self.film.have, self.film.path(0).exists()), (0, False))
 
+    def test_a_part_lies_where_its_half_hour_and_its_neighbours_leave_room(self) -> None:
+        last = {"X-Hone-Last": "1"}
+        for n, block, at, more in (
+            (0, 0, "1", {}),  # Not where the first half hour begins.
+            (0, 1, "1800", {}),  # Not the first half hour.
+            (0, 0, "5000", {}),
+            (0, 0, "0", last),  # The half hour is longer.
+            (0, 0, "30", {}),  # Past its end.
+        ):
+            with self.subTest(n=n, block=block, at=at):
+                self.assertEqual(self.put(n, block=block, **{"X-Hone-At": at}, **more), 400)
+        self.assertEqual(self.put(0), 204)
+        self.assertEqual(self.put(1, **{"X-Hone-At": "19"}), 400)
+        self.assertEqual(self.put(1, block=1, **{"X-Hone-At": "1800"}), 400)
+        self.assertEqual(self.put(1, **{"X-Hone-At": "20"}, **last), 204)
+        # After the last of a half hour comes the next one, from its start.
+        self.assertEqual(self.put(2, **{"X-Hone-At": "20"}), 400)
+        self.assertEqual(self.put(2, block=1, **{"X-Hone-At": "1801"}), 400)
+        self.assertEqual(self.put(2, block=1, **{"X-Hone-At": "1800"}, **last), 204)
+        self.assertEqual(self.put(3, block=1, **{"X-Hone-At": "1800"}), 400)
+        self.assertEqual(self.film.have, 3)
+        self.assertEqual({p.name for p in self.film.folder.iterdir()}, {"0.mp4", "1.mp4", "2.mp4"})
+
+    def test_a_part_comes_again_while_its_broken_upload_still_hangs(self) -> None:
+        test, answers = self, []
+
+        class Hanging(BytesIO):
+            def read(self, size: int | None = -1) -> bytes:
+                if self.tell():
+                    answers.append(test.put(0))
+                    return b""
+                return super().read(2)
+
+        headers = {"X-Hone-Block": "0", "X-Hone-At": "0", "X-Hone-Seconds": "20"}
+        self.assertEqual(self.film.put(0, headers, 4, Hanging(b"part")), 400)
+        self.assertEqual((answers, self.film.have), ([204], 1))
+        self.assertEqual(self.film.path(0).read_bytes(), b"part")
+        self.assertEqual(len(list(self.film.folder.iterdir())), 1)
+
+    def whole(self, data: bytes) -> None:
+        self.assertEqual(self.put(0, data), 204)
+        last = {"X-Hone-At": "20", "X-Hone-Last": "1"}
+        self.assertEqual(self.put(1, data, **last), 204)
+
+    def test_a_list_is_no_part(self) -> None:
+        self.whole(b"ffconcat version 1.0\nfile 0.mp4\nfile 0.mp4\n")
+        with (
+            patch("vision.media._run", side_effect=AssertionError("opened")),
+            self.assertRaisesRegex(VisionError, "invalid_video"),
+        ):
+            self.film.wait(0)
+
+    def test_a_failed_join_leaves_no_file_and_ends_the_film(self) -> None:
+        def broken(command: list[str], *_: object) -> None:
+            Path(command[-1]).write_bytes(b"half")
+            raise VisionError("invalid_video", 0)
+
+        self.whole(b"\0\0\0\x18ftypisom")
+        with (
+            patch("vision.media._run", side_effect=broken),
+            self.assertRaisesRegex(VisionError, "invalid_video"),
+        ):
+            self.film.wait(0)
+        self.assertFalse((self.film.folder / "rink-0.mp4").exists())
+        self.assertEqual(self.put(2, block=1, **{"X-Hone-At": "1800"}), 409)
+
+    def test_a_joined_file_past_its_parts_size_is_refused(self) -> None:
+        def grown(command: list[str], *_: object) -> None:
+            most = int(command[command.index("-fs") + 1])
+            with open(command[-1], "wb") as file:
+                file.truncate(most)
+
+        self.whole(b"\0\0\0\x18ftypisom")
+        with (
+            patch("vision.media._run", side_effect=grown),
+            self.assertRaisesRegex(VisionError, "invalid_video"),
+        ):
+            self.film.wait(0)
+
+    def test_a_full_disk_is_seen_before_the_join(self) -> None:
+        self.whole(b"\0\0\0\x18ftypisom")
+        with (
+            patch("processor.pieces.shutil.disk_usage", return_value=Mock(free=1024)),
+            patch("processor.pieces.join", side_effect=AssertionError("joined")),
+            self.assertRaisesRegex(VisionError, "media_io"),
+        ):
+            self.film.wait(0)
+
     def test_the_program_takes_parts_and_says_how_many_it_has(self) -> None:
         with Server(("127.0.0.1", 0), "test", self.root) as server:
             server.film = self.film
@@ -287,8 +375,8 @@ class Uploads(unittest.TestCase):
             thread = Thread(target=server.serve_forever)
             thread.start()
             try:
-                headers = {"Authorization": "Bearer test", "X-Hone-Block": "0"}
-                headers |= {"X-Hone-At": "0", "X-Hone-Seconds": "20"}
+                headers = {"Authorization": "Bearer test", "x-hone-block": "0"}
+                headers |= {"x-hone-at": "0", "X-HONE-SECONDS": "20"}
                 self.assertEqual(
                     ask(server, "PUT", "/film/0", b"part", headers)[0], 204
                 )

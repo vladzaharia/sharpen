@@ -27,7 +27,6 @@ from vision.confine import CODECS, confined
 from vision.media import MAX_BYTES, Source, VisionError, media_env, probe
 from vision.shape import MAX_PIXELS
 
-from . import pieces
 from .contract import JobError, require
 from .pieces import HALF_WAIT, Arrivals, Film
 
@@ -982,11 +981,17 @@ class Halves:
         self._error: BaseException | None = None
         self._unwanted = Event()
 
-    def records(self, inputs: list[Record]) -> Iterator[Record]:
+    def records(self, inputs: list[Record], until: float | None = None) -> Iterator[Record]:
         """Each input as a file, in order, waiting for the ones not yet here."""
         assert self.order is not None
-        for i, record in enumerate(pieces.inputs(self.order)):
-            yield {**inputs[i], **record}
+        for i in range(self.order.count):
+            yield {**inputs[i], **self.order.wait(i, until)}
+
+    def stop(self, error: Exception) -> None:
+        """Nobody wants the rest: no more is bought, and whoever waits gets `error`."""
+        self._unwanted.set()
+        if self.order is not None:
+            self.order.fail(error)
 
     def listed(self, parts: int) -> None:
         """The replay now holds `parts` files, the next half hour's included."""
@@ -1032,6 +1037,8 @@ class Halves:
         """Buy and cut beside whatever follows. Returns once the first half hour is cut."""
         start = job["startsAt"] * 1000
         self.order = order = Arrivals(len(quote.blocks))
+        if self._unwanted.is_set():
+            order.fail(VisionError("incomplete"))
         self._blocks = [
             {
                 "angle": "rink",
@@ -1111,8 +1118,8 @@ class Halves:
                     require(not pano or (shape and shape.projected) == first, "invalid_video")
                     order.give(i, record)
             except Empty:
-                self._unwanted.set()
-                order.fail(JobError("time_limit"))
+                self._error = self._error or JobError("time_limit")
+                self.stop(self._error)
             except BaseException as error:  # noqa: BLE001 - whoever waits must hear of it
                 self._unwanted.set()
                 self._error = self._error or error

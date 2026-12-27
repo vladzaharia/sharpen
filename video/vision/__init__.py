@@ -400,6 +400,8 @@ def process(
             assert arriving is not None
             for i in range(present, len(inputs)):
                 if (record := next(arriving, None)) is None:
+                    if pace is not None and pace.seen:
+                        return  # The search's time is up: it ends with what it has seen.
                     raise VisionError("incomplete", i)
                 # The caller's list is filled in: what follows the search reads it.
                 inputs[i].update(record)
