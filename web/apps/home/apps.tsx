@@ -309,7 +309,7 @@ export function MyApps() {
               </Link>
             )}
             {/* The switcher holds the picker too, and both would open on one press. */}
-            {!chooser.open && <ThemeButton theme={theme} />}
+            {!chooser.open && <ThemeButton theme={theme} end />}
             {state === "apps" && sharing && (
               <button
                 type="button"

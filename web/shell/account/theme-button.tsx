@@ -23,6 +23,7 @@ function ThemeDialog({
 }: {
   theme: ProductTheme;
   anchor: React.RefObject<HTMLButtonElement | null>;
+  end?: boolean;
   onClose: () => void;
 }) {
   const looks = useLooks(theme);
@@ -30,6 +31,7 @@ function ThemeDialog({
     <ChoiceDialog
       {...dialog}
       title={title}
+      paint="accent"
       heading={
         <>
           <h1 tabIndex={-1}>Theme</h1>
@@ -51,9 +53,12 @@ function ThemeDialog({
 export function ThemeButton({
   theme,
   settings = false,
+  end,
 }: {
   theme: ProductTheme;
   settings?: boolean;
+  /** Its button stands at the right, so on a wide screen it hangs there. */
+  end?: boolean;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const selection = useId();
@@ -101,6 +106,7 @@ export function ThemeButton({
           <ThemeDialog
             theme={theme}
             anchor={anchor}
+            end={end}
             onClose={() => router.history.back()}
           />
         </Suspense>

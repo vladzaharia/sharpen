@@ -40,15 +40,6 @@ export function kitStyle(colors: Partial<SweaterColors>): CSSProperties {
   } as CSSProperties;
 }
 
-/** What the panel's own buttons stand on. */
-export const yokeOf = ({
-  primary,
-  secondary = primary,
-}: Partial<SweaterColors>) =>
-  primary && secondary
-    ? sweaterKit({ primary, secondary }).yoke
-    : PLAIN["--yoke"];
-
 function Cloth() {
   const mesh = useId();
   return (
