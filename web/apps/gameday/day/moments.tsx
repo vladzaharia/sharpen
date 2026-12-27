@@ -355,6 +355,8 @@ export function WrapBody({ job, turn }: { job: WrapJob; turn: Turn }) {
   const named = game.goalRows?.filter(({ scorer }) => isNamed(scorer)).length;
   const mvp = effectiveMvp(game, props.ops);
   const enter = !score && mayEnter(game, now * 1000);
+  // A practice has no score to wait for.
+  const dark = !score && !isPractice(game);
   return (
     <>
       {score && (
@@ -368,10 +370,17 @@ export function WrapBody({ job, turn }: { job: WrapJob; turn: Turn }) {
           lines={
             score
               ? [wonWords(home.team.name, against(game), score)]
-              : ["Game", "over"]
+              : dark
+                ? ["Game over"]
+                : ["Game", "over"]
           }
         />
       </div>
+      {dark && (
+        <div className="rally-day__board rally-day__board--dark">
+          <ScoreEntry {...teamsOf(props)} value={null} readOnly />
+        </div>
+      )}
       {score && !isPractice(game) && (
         <Facts
           items={[
