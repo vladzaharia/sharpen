@@ -1285,7 +1285,7 @@ async function openFilm(t) {
   await t.page.getByRole("slider").first().waitFor();
 }
 
-/** The replay's own controls: keys, the Follow row and the bar that
+/** The replay's own controls: keys, angles and the bar that
  * stays when the film is scrolled away.
  * @param {Harness} t */
 async function replayControls(t) {
