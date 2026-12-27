@@ -14150,9 +14150,11 @@ export class Workshop extends DurableObject<Env> {
           );
           return;
         }
-        // The message has these pictures: an edit that names them keeps them, and none is sent again.
+        // Several pictures that the message has already stay with an edit that names them. A single one goes with every edit.
         let kept =
-          !!post.message_id && !!pictures && post.picture_key === pictures;
+          drawn.length > 1 &&
+          !!post.message_id &&
+          post.picture_key === pictures;
         // Discord may take an edit and its answer be lost: until it answers, what the message says and shows is unknown.
         if (post.message_id)
           this.ctx.storage.sql.exec(

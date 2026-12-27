@@ -464,9 +464,7 @@ describe("the card's picture", () => {
     expect(await kept()).toHaveLength(1);
     const [post] = await posts();
     expect(post?.published_revision).toBe(post?.revision);
-    // The message keeps the picture it has: nothing is sent again.
-    expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
-    expect(post?.attachment_id).toBe("f1");
+    expect(post?.attachment_id).toBe("f2");
   });
 
   it("makes one message when a restart falls between the send and its write", {
