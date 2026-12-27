@@ -351,6 +351,8 @@ function Problem({
   ];
   if (!said.length)
     return teams ? <span className="platform-phone">{teams}</span> : null;
+  // Beside an open side a row is one line: the name and one problem.
+  if (short) return <span className="platform-problem">{said[0]}</span>;
   return (
     // The row opens the server; nothing pressed here, or in the dialog, does.
     // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps presses in
@@ -362,9 +364,7 @@ function Problem({
       <span className="platform-problem">
         {write.error && write.variables?.action.startsWith("retry/")
           ? write.error.message
-          : short && said.length > 1
-            ? `${said[0]}, ${said.length - 1} more`
-            : said.join(". ")}
+          : said.join(". ")}
       </span>
       {paused ? (
         <Button
@@ -580,7 +580,7 @@ function Directory({
               { key: "teams", label: "Teams", num: true },
               { key: "sessions", label: "Sessions", num: true, extra: true },
               { key: "active", label: "Last active", extra: true },
-            ]}
+            ].slice(0, opened ? 2 : undefined)}
             onOpen={(id) => open(String(id))}
             rows={listed.map((server) => {
               const summary = server.summary;
@@ -633,7 +633,7 @@ function Directory({
                   summary?.lastInteractionAt
                     ? lately(summary.lastInteractionAt)
                     : "",
-                ],
+                ].slice(0, opened ? 2 : undefined),
               };
             })}
           />
