@@ -126,10 +126,6 @@
   .grind-requests-page__asks .grind-rings-page__cut {
     font-size: var(--t-lead);
   }
-  .grind-requests-page__asks .grind-rings-page__cut small {
-    display: inline;
-    color: inherit;
-  }
   /* A name folds between its words; only one longer than this breaks inside. */
   .grind-requests-page__asks-player {
     display: block;

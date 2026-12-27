@@ -108,6 +108,11 @@
   .grind-rings-page__cut small {
     font-size: max(12px, 0.68em);
   }
+  /* In a table too the brand's name stays on the line of the size. */
+  .ui-data-table .grind-rings-page__cut small {
+    display: inline;
+    color: inherit;
+  }
 
   /* The band */
   .grind-rings-page__place {
@@ -394,7 +399,7 @@
   /* The panes */
   .grind-rings-page__two {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr));
     gap: 8px;
     inline-size: 100%;
   }
