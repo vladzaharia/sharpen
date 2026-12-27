@@ -219,7 +219,7 @@ describe("I'm going for drop-ins", () => {
   it("the button opens a picker of drop-ins only", async () => {
     const reply = await handled(press(BUTTON, MAYA));
     expect(reply.type).toBe(4);
-    expect(words(reply)).toContain("Which Drop-ins are you going to?");
+    expect(words(reply)).toContain("Which Drop-in?");
     const [menu] = selects(reply);
     expect(unstamped(menu?.custom_id)).toBe(`${PICK}`);
     const options = menu?.options ?? [];

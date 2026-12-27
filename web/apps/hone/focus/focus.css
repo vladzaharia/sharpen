@@ -39,11 +39,6 @@
     --reel: clamp(188px, 26dvh, 380px);
     gap: 0;
   }
-  /* A drawn play is as tall as its width makes it: held to the film's height */
-  .hf-film .hone-reel--drill .hone-rink {
-    inline-size: 100%;
-    max-block-size: var(--reel);
-  }
   @media (min-width: 48em) {
     .hf-film {
       --reel: clamp(188px, 100dvh - 610px, 380px);

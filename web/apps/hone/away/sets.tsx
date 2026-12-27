@@ -30,6 +30,18 @@ export type Changes = Record<
   { exercise: ExerciseId; set: number; fields: Fields }
 >;
 export type Apply = (action: Action) => Promise<boolean>;
+/** Only what names a dumbbell is lifted by weight. */
+export const weighted = (x: Exercise) => /dumbbell/i.test(x.equipment);
+/** What an empty weight means. */
+export const bare = (x: Exercise) =>
+  x.equipment === "None" ? "Bodyweight" : "No weight";
+/** A set still to come, with the weight of the one before it. A weight that was planned stays. */
+function ahead(line: Movement, set: number) {
+  const own = line.sets[set];
+  if (!own || own.order || own.grams !== undefined) return own;
+  const before = line.sets.slice(0, set).findLast((s) => s.order);
+  return before?.grams === undefined ? own : { ...own, grams: before.grams };
+}
 function parse(
   fields: Fields,
   x: Exercise,
@@ -56,7 +68,8 @@ function parse(
 export function updates(lines: Movement[], edits: Changes, unit: LoadUnit) {
   const result: SetEdit[] = [];
   for (const { exercise, set, fields } of Object.values(edits)) {
-    const original = lines.find((l) => l.id === exercise)?.sets[set];
+    const line = lines.find((l) => l.id === exercise);
+    const original = line && ahead(line, set);
     const dose =
       original && parse(fields, movementFor(exercise), original, unit);
     if (!dose) return;
@@ -82,7 +95,7 @@ export function setState(
 ) {
   const x = movementFor(line.id);
   const { label, max } = measure(x);
-  const attempt = line.sets[set] as Attempt;
+  const attempt = ahead(line, set) as Attempt;
   const id = `${x.id}-${set}`;
   const original = display(attempt, unit);
   const fields = edits[id]?.fields ?? original;
@@ -125,6 +138,7 @@ export function Dial({
   value,
   step,
   unit,
+  none,
   disabled,
   change,
 }: {
@@ -133,12 +147,16 @@ export function Dial({
   value: string;
   step: number;
   unit: string;
+  /** What it says with no number in it. */
+  none?: string;
   disabled: boolean;
   change: (value: string) => void;
 }) {
   const number = Number(value.replace(",", ".")) || 0;
-  const to = (by: number) =>
-    change(String(Math.max(0, Math.round((number + by) * 100) / 100)));
+  const to = (by: number) => {
+    const next = Math.max(0, Math.round((number + by) * 100) / 100);
+    change(next || !none ? String(next) : "");
+  };
   return (
     <div className="hone-workout__dial">
       <button
@@ -149,19 +167,19 @@ export function Dial({
       >
         <Minus aria-hidden />
       </button>
-      <label>
+      <label data-none={(none && !value) || undefined}>
         <input
           aria-label={label}
           inputMode={step < 5 && unit === "reps" ? "numeric" : "decimal"}
           autoComplete="off"
-          placeholder="—"
+          placeholder={none ?? "—"}
           size={4}
           disabled={disabled}
           value={value}
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => change(e.currentTarget.value)}
         />
-        <span aria-hidden>{unit}</span>
+        {(value || !none) && <span aria-hidden>{unit}</span>}
       </label>
       <button
         type="button"
@@ -202,7 +220,8 @@ export function Tiles({
     <ol className="hone-workout__tiles" aria-label={`Sets, ${x.title}`}>
       {line.sets.map((attempt, set) => {
         const fields =
-          edits[`${x.id}-${set}`]?.fields ?? display(attempt, unit);
+          edits[`${x.id}-${set}`]?.fields ??
+          display(ahead(line, set) ?? attempt, unit);
         const done = !!attempt.order;
         const said = `${fields.value}${timed ? " s" : ""}`;
         return (
@@ -225,23 +244,18 @@ export function Tiles({
                 .join(" · ")}
               onClick={() => pick(set)}
             >
-              {done ? (
-                <Check aria-hidden />
-              ) : (
-                <>
-                  <b>
-                    {fields.value}
-                    {timed && <span> s</span>}
-                  </b>
-                  <small>
-                    {fields.kind !== "Working"
-                      ? fields.kind
-                      : sides
-                        ? "each side"
-                        : fields.load && `${fields.load} ${unit}`}
-                  </small>
-                </>
-              )}
+              <b>
+                {fields.value}
+                {timed && <span> s</span>}
+              </b>
+              <small>
+                {done && <Check aria-hidden />}
+                {fields.load
+                  ? `${fields.load} ${unit}`
+                  : fields.kind !== "Working"
+                    ? fields.kind
+                    : sides && !done && "each side"}
+              </small>
             </button>
           </li>
         );
@@ -336,25 +350,32 @@ export function SetTask({
       }
     >
       <div className="hone-workout__form">
-        <TextField
-          label={timed ? "Seconds" : "Reps"}
-          aria-label={`${name} · ${timed ? "seconds" : "reps"}`}
-          inputMode="numeric"
-          autoComplete="off"
-          value={fields.value}
-          disabled={busy}
-          onChange={(e) => patch({ value: e.currentTarget.value })}
-        />
-        <TextField
-          label={`Load, ${unit}`}
-          aria-label={`${name} · ${unit}`}
-          inputMode="decimal"
-          autoComplete="off"
-          value={fields.load}
-          disabled={busy}
-          error={invalid ?? null}
-          onChange={(e) => patch({ load: e.currentTarget.value })}
-        />
+        <div className="hone-workout__pair">
+          <TextField
+            label={timed ? "Seconds" : "Reps"}
+            aria-label={`${name} · ${timed ? "seconds" : "reps"}`}
+            inputMode="numeric"
+            autoComplete="off"
+            value={fields.value}
+            disabled={busy}
+            onChange={(e) => patch({ value: e.currentTarget.value })}
+          />
+          <TextField
+            label={`Load, ${unit}`}
+            aria-label={`${name} · ${unit}`}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder={bare(x)}
+            value={fields.load}
+            disabled={busy}
+            onChange={(e) => patch({ load: e.currentTarget.value })}
+          />
+        </div>
+        {invalid && (
+          <p className="hone-workout__invalid" role="alert">
+            {invalid}
+          </p>
+        )}
         {sides && <strong>Each side</strong>}
         <Segmented
           label="Set type"
@@ -368,9 +389,10 @@ export function SetTask({
           <p className="hone-workout__last">
             Last time{" "}
             <b>
-              {[weightText(previous.grams, unit), previous.value]
+              {[previous.value, weightText(previous.grams, unit)]
                 .filter(Boolean)
                 .join(" × ")}
+              {previous.grams !== undefined && ` ${unit}`}
             </b>
           </p>
         )}

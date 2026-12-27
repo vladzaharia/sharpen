@@ -28,6 +28,19 @@
     cursor: pointer;
     outline-offset: 2px;
   }
+  .hone-drills__row :is(button, a):focus-visible {
+    z-index: 1;
+    outline: 3px solid var(--ink);
+  }
+  .hone-drills__row :is(button, a):active {
+    opacity: 0.75;
+  }
+  @media (hover: hover) {
+    .hone-drills__row :is(button, a):hover > .hone-drills__name {
+      text-decoration: underline 2px;
+      text-underline-offset: 3px;
+    }
+  }
   /* The row leans, so each press reaches as far up and down as its lean. */
   .hone-drills__row :is(button, a) {
     position: relative;
@@ -43,7 +56,7 @@
     overflow: clip;
     inline-size: var(--still, 100%);
     block-size: var(--frame, 82px);
-    background: var(--sheet);
+    background: var(--hone-ice, var(--sheet));
   }
   /* The strip climbs, the ice in it stands upright. */
   .hone-drills__still > svg {
@@ -66,6 +79,12 @@
       100% calc(100% - var(--lift)),
       0 100%
     );
+  }
+  /* In a row the skaters stand clear of the strip's leaning edges. */
+  .hone-drills__row .hone-drills__still > svg {
+    inset: 7%;
+    inline-size: 86%;
+    block-size: 86%;
   }
   .hone-drills__still--cut > svg {
     inset: 0;

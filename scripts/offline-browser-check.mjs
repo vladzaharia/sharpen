@@ -7,6 +7,7 @@ import { json } from "node:stream/consumers";
 import { Temporal } from "@js-temporal/polyfill";
 import { holidayOn, marked } from "../src/core/holidays.ts";
 import { chromium, webkit } from "./browsers.mjs";
+import { fixture as training } from "./hone-browser-fixture.mjs";
 import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
 import { guildId, mockPlayer } from "./player-checks/fixture.mjs";
@@ -448,6 +449,12 @@ async function playerApi(rename = (text) => text) {
     },
     "/api/player/games/g1": {
       json: { csrf: "csrf", guildId, ...payload("upcoming", now) },
+    },
+    "/api/player/hone": {
+      json: {
+        ...training({ id: "t1", name: "Ice Hogs", hone: "training" }, false),
+        guildId,
+      },
     },
   };
   return async ({ url, method }, body = {}) => {
@@ -1125,8 +1132,15 @@ async function lostCode(browser) {
   await context.setOffline(false);
   await page.locator('[data-scene="offline"]').waitFor({ state: "detached" });
   await page.getByRole("main").getByRole("heading").first().waitFor();
-  assert.equal(await page.locator("[data-scene]").count(), 0);
   if (folder) await page.screenshot({ path: `${folder}/lost-code-back.png` });
+  assert.deepEqual(
+    await page
+      .locator("[data-scene]")
+      .evaluateAll((scenes) =>
+        scenes.map(({ dataset, textContent }) => [dataset.scene, textContent]),
+      ),
+    [],
+  );
   net.api = null;
   await context.close();
 }

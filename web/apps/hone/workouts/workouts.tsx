@@ -10,8 +10,6 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import {
-  Action,
-  Actions,
   Button,
   ConfirmDialog,
   Empty,
@@ -60,7 +58,15 @@ import {
   strong,
   type Work,
 } from "./model";
-import { Beside, LineRow, Lineup, Place, Start, WorkoutRow } from "./parts";
+import {
+  Beside,
+  LineRow,
+  Lineup,
+  Place,
+  Roll,
+  Start,
+  WorkoutRow,
+} from "./parts";
 
 export type Browse = Room & {
   filters: Filters;
@@ -257,41 +263,68 @@ export function Workouts(room: Browse) {
                   : change("start", work.id)
               }
             />
-            <Actions>
-              <Action sign={<Shuffle />} onClick={() => open("generate")}>
-                Build one
-              </Action>
-              <Action sign={<Repeat />} onClick={() => open("routines")}>
-                Routines
-              </Action>
-              <Action sign={<ListChecks />} onClick={() => open("plan")}>
-                Workout plan
-              </Action>
-              {state.active ? (
-                <Action
-                  sign={<Trash2 />}
-                  disabled={busy}
-                  onClick={() => ask("discard")}
-                >
-                  Discard
-                </Action>
-              ) : (
-                <Action
-                  sign={<Plus />}
-                  disabled={busy}
-                  onClick={async () => {
-                    if (await send({ op: "workout", move: "empty" }))
-                      open("active");
-                  }}
-                >
-                  Start empty
-                </Action>
-              )}
-            </Actions>
+            {state.active && (
+              <Button
+                variant="quiet"
+                disabled={busy}
+                onClick={() => ask("discard")}
+              >
+                <Trash2 aria-hidden />
+                Discard
+              </Button>
+            )}
           </Foot>
+          <Roll sheet={work.sheet} open={open} />
         </>
       }
     >
+      <RowList label="Other ways to begin" cells={{ lead: true, fact: true }}>
+        <ListRow
+          open={<button type="button" onClick={() => open("generate")} />}
+          lead={<Shuffle aria-hidden />}
+          name="Build one"
+          fact={<ChevronRight aria-hidden />}
+        />
+        <ListRow
+          open={<button type="button" onClick={() => open("routines")} />}
+          lead={<Repeat aria-hidden />}
+          name="Routines"
+          meta={
+            state.routines?.length
+              ? `${state.routines.length} saved`
+              : undefined
+          }
+          fact={<ChevronRight aria-hidden />}
+        />
+        <ListRow
+          open={<button type="button" onClick={() => open("plan")} />}
+          lead={<ListChecks aria-hidden />}
+          name="Workout plan"
+          meta={
+            state.plan?.length
+              ? plural(state.plan.length, "exercise")
+              : undefined
+          }
+          fact={<ChevronRight aria-hidden />}
+        />
+        {!state.active && (
+          <ListRow
+            open={
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  if (await send({ op: "workout", move: "empty" }))
+                    open("active");
+                }}
+              />
+            }
+            lead={<Plus aria-hidden />}
+            name="Start empty"
+            fact={<ChevronRight aria-hidden />}
+          />
+        )}
+      </RowList>
       <Group
         name={first ? "Pick your own" : "All workouts"}
         fact={String(list.length)}

@@ -147,7 +147,7 @@ describe("Practice library", () => {
       markup(-1)
         .replace(/<[^>]+>/g, " ")
         .replace(/\s+/g, " "),
-    ).toContain("Drill unavailable");
+    ).toContain("Drill not found");
   });
 });
 

@@ -7,7 +7,7 @@ import type { Pair, Rack, Ring, Swap, Tally } from "./faces/sharpening";
 import type { DoneWorkout, Drill, ExerciseSet } from "./faces/training";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
-const ART_VERSION = 5;
+const ART_VERSION = 6;
 export const PICTURE_FILE = "ticket.png";
 /** What the picture says to a reader who cannot see it, as long as Discord takes it. */
 export const described = (spec: { alt: string }) => spec.alt.slice(0, 1024);
@@ -62,20 +62,12 @@ export type GamePicture = {
 };
 type IcePicture = { us: PictureClub; kind: "stick-puck" | "drop-in" };
 export type WeekPicture = IcePicture & {
-  rink: string;
   /** Seven days: open ice, the club goes, it goes without a goalie, every time full, over, or no ice. */
   days: {
     day: string;
     date: string;
     ice: "open" | "club" | "hole" | "full" | "over" | "none";
   }[];
-};
-/** One day, beside the words of a week with few times left. */
-export type DayPicture = IcePicture & {
-  day: string;
-  date: string;
-  /** The club goes and nobody of it is in goal. */
-  hole?: boolean;
 };
 /** The faces of one game. */
 export type GameSpec = {
@@ -99,7 +91,6 @@ export type GameSpec = {
 export type PictureSpec =
   | GameSpec
   | { face: "week"; alt: string; data: WeekPicture }
-  | { face: "day"; alt: string; data: DayPicture }
   | { face: "rack"; alt: string; data: Rack }
   | { face: "pair"; alt: string; data: Pair }
   | { face: "swap"; alt: string; data: Swap }
