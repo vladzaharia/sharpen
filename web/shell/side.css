@@ -78,6 +78,9 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .shell-side--touches:has(~ .shell-side--touches) {
+      visibility: visible;
+      opacity: 0;
+      pointer-events: none;
       animation: shell-side-out 120ms ease-in;
     }
     .shell-side--touches ~ .shell-side--touches {
@@ -86,11 +89,7 @@
   }
   @keyframes shell-side-out {
     from {
-      visibility: visible;
-    }
-    to {
-      visibility: visible;
-      opacity: 0;
+      opacity: 1;
     }
   }
   @keyframes shell-side-in {
