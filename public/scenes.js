@@ -122,7 +122,7 @@ const SCENES = {
       wet = max(wet, x - 122); s.line("wet", `M${s.L - 20} 0H${wet}V6H${s.L - 20}z`); s.line("wet2", `M${s.L - 20} 1.500H${wet - 30}V3.500H${s.L - 20}z`); x0 = x;
     };
     /* [when, x, size, light?] */
-    const smoke = (t, list) => puffs.forEach((c, i) => { const p = list[i], u = p ? (t - p[0]) / 1100 : -1; c.setAttribute("class", p && p[3] ? "steam" : "puff"); s.move(c, u < 0 || u > 1 ? { o: 0 } : { x: p[1] - 46 * u - 20 * seed(i), y: (p[4] || -186) - 92 * out(u), s: p[2] * (.5 + 1.5 * out(u)), o: 1 - inn(u) }); });
+    const smoke = (t, list) => puffs.forEach((c, i) => { const p = list[i], u = p ? (t - p[0]) / 1100 : -1; c.setAttribute("class", p && p[3] ? "steam" : "puff"); s.move(c, u < 0 || u > 1 ? { o: 0 } : { x: p[1] - 46 * u - 20 * seed(i), y: (p[4] || -154) - 30 * out(u), s: p[2] * (.5 + 1.1 * out(u)), o: 1 - inn(u) }); });
     const chug = (t) => -abs(sin(t / 75)) * 3;
     const arrive = () => { wet = -400; return { d: 4950, f(t) {
       const go = t < 2050, x = kf(t, s.L - 150, [2050, 214, (p) => 1 - (1 - p) ** 1.7], [2150, 226, out], [2350, 220], [2450, 236, out], [2750, 234], [4000, REST + 6, (p) => p ** 2.2], [4350, REST, spring]);
