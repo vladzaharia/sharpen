@@ -137,22 +137,16 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
           <Pending />
         ) : (
           <SettingsList>
-            {(mine || inTeam) && (
+            {(mine || unread) && (
               <SettingsGroup label="Messages and people">
-                {(mine || unread) && (
-                  <>
-                    <SettingsRow
-                      panel="sub-requests"
-                      value={
-                        mine?.prefs && SUB_REQUESTS[mine.prefs.subRequests]
-                      }
-                    />
-                    <SettingsRow
-                      panel="reminders"
-                      value={mine?.prefs && levelName(mine.prefs.reminders)}
-                    />
-                  </>
-                )}
+                <SettingsRow
+                  panel="sub-requests"
+                  value={mine?.prefs && SUB_REQUESTS[mine.prefs.subRequests]}
+                />
+                <SettingsRow
+                  panel="reminders"
+                  value={mine?.prefs && levelName(mine.prefs.reminders)}
+                />
               </SettingsGroup>
             )}
             {(trips || book || open) && (
