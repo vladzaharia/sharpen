@@ -52,30 +52,37 @@ export function roll(element, value) {
   }
 }
 
-/** Choices that do not fit side by side stand on one another. */
+/** Choices that do not fit side by side stand on one another; an answer
+ * gives up its sign first. */
 const wordsIn = (element) => {
   const range = document.createRange();
   range.selectNodeContents(element);
   return range.getBoundingClientRect().width;
 };
+const SIGN = 27;
 const roomy = (slab) => {
   if (!slab.offsetWidth) return;
   slab.removeAttribute("data-tall");
-  slab.toggleAttribute(
-    "data-tall",
-    $$("button", slab).some(
-      (button) =>
-        button.offsetWidth && wordsIn(button) > button.clientWidth - 2,
-    ),
+  slab.setAttribute("data-bare", "");
+  const spare = Math.min(
+    ...$$("button", slab)
+      .filter((button) => button.offsetWidth)
+      .map((button) => button.clientWidth - 16 - wordsIn(button)),
   );
+  slab.toggleAttribute("data-tall", spare < 0);
+  slab.toggleAttribute("data-bare", spare >= 0 && spare < SIGN);
 };
-const widths = new WeakMap();
+const sizes = new WeakMap();
+const sizeOf = (element) => `${element.offsetWidth} ${element.offsetHeight}`;
+// In the next frame: a slab that turns changes its own height.
 const sized = new ResizeObserver((entries) => {
-  for (const { target, contentRect } of entries)
-    if (target.isConnected && widths.get(target) !== contentRect.width) {
-      widths.set(target, contentRect.width);
+  requestAnimationFrame(() => {
+    for (const { target } of entries) {
+      if (!target.isConnected || sizes.get(target) === sizeOf(target)) continue;
       roomy(target);
+      sizes.set(target, sizeOf(target));
     }
+  });
 });
 
 /** One choice of a few. `pick` sets it; a press also tells `onPick`. */
