@@ -383,12 +383,12 @@
     font-stretch: 88%;
     letter-spacing: 0;
   }
-  /* The date stands once for all things of its day. */
+  /* Every line says its day; a further one of the same day says it quietly. */
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
     .calendar-schedule__day[data-more]
     .calendar-schedule__day-date {
-    visibility: hidden;
+    color: var(--muted);
   }
   .calendar-schedule__day-sign {
     --crest: 36px;
@@ -815,6 +815,9 @@
     display: none;
   }
   .calendar-schedule__filter-list {
+    /* Chosen is snow here, as on the chips above. */
+    --on: var(--snow);
+    --on-ink: var(--ground);
     display: grid;
     gap: 10px;
     min-inline-size: 0;

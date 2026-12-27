@@ -10,11 +10,7 @@ import {
 } from "react";
 import { Poster } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
-import {
-  RULEBOOK,
-  ruleTopicName,
-  SIGNALS_TITLE,
-} from "../../../src/copy";
+import { RULEBOOK, ruleTopicName, SIGNALS_TITLE } from "../../../src/copy";
 import { ruleKey } from "../../../src/mobile/model";
 import { searchRules } from "../../../src/team/rules/search";
 import { RULE_TOPICS } from "../../../src/team/rules/seed/types";

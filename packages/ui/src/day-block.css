@@ -17,6 +17,10 @@
   .nr-day b {
     white-space: nowrap;
   }
+  .nr-day[data-month] b {
+    font-size: 1.125rem;
+    line-height: 1.33;
+  }
   /* The day with the sign of its plan beside it, as a short row leads. */
   .nr-day-lead {
     display: grid;

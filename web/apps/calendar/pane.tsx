@@ -1,15 +1,8 @@
 import type { ComponentProps, ReactNode } from "react";
-import {
-  Button,
-  DayBlock,
-  Group,
-  ListRow,
-  RowList,
-} from "../../../packages/ui/src";
+import { Button, Group, type ListRow, RowList } from "../../../packages/ui/src";
 import { UPCOMING } from "../../../src/copy";
-import { weekdayOf } from "../../../src/core/game-clock";
-import { clock } from "../player/shared";
 import { calendarDay } from "./dates";
+import { DayRow } from "./day-row";
 import type {
   CalendarFilters,
   CalendarItem,
@@ -19,7 +12,6 @@ import type {
 import { MonthPicker } from "./month";
 import { waiting } from "./selection";
 import { waitsOf } from "./waits";
-import { dayNumberOn } from "./words";
 
 const SHOWN = 4;
 const AHEAD = 6;
@@ -125,7 +117,7 @@ export function CalendarPane({
   );
 }
 
-/** One of the days to come, small: its day, who it is, what it asks and when. */
+/** One of the days to come, small. */
 export function ComingRow({
   item,
   look,
@@ -142,20 +134,17 @@ export function ComingRow({
   on: string;
   open: ComponentProps<typeof ListRow>["open"];
 }) {
-  const day = calendarDay(startsAt, zone);
   return (
-    <ListRow
+    <DayRow
       item={item}
-      data-bar={waitsOf(look)}
-      lead={
-        <span className="nr-day-lead">
-          <DayBlock weekday={weekdayOf(day)} date={dayNumberOn(day, on)} />
-          {look.sign}
-        </span>
-      }
+      sign={look.sign}
       name={`${look.versus ? "vs " : ""}${look.name}`}
-      meta={look.off ?? look.states?.[0]?.text}
-      fact={clock(startsAt, zone)}
+      place={look.off ? undefined : look.place}
+      line={look.off ?? look.states?.[0]?.text}
+      bar={waitsOf(look)}
+      startsAt={startsAt}
+      zone={zone}
+      on={on}
       open={open}
     />
   );
