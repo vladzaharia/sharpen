@@ -195,7 +195,6 @@ export function Frame({
   desk?: Desk;
   onKeyDown?: (event: React.KeyboardEvent) => void;
 }) {
-  const wide = useWide();
   const [choosing, choose] = useState(false);
   const goals = desk?.session?.goals;
   const result = heading?.fact ?? (goals?.length ? outcome(goals) : undefined);
@@ -222,8 +221,6 @@ export function Frame({
       data-playing={desk?.state.playing || undefined}
       data-off={desk ? undefined : ""}
       data-drawn={(view === "answer" && side === "do") || undefined}
-      // Beside the film its own pane lies under the right end of the header.
-      data-head={wide && heading && view !== "empty" ? "ground" : undefined}
       onKeyDown={onKeyDown}
     >
       {sheets.map((href) => (
