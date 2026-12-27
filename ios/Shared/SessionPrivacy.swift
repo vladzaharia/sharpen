@@ -121,11 +121,20 @@ enum SessionCookie {
         return bytes.base64EncodedString() == signature
     }
 
+    // Where the cookies come from. Only a test build can put another source in WebKit's place.
+    typealias Source = @MainActor @Sendable (WKHTTPCookieStore) async -> [HTTPCookie]
+    static let webKit: Source = { await $0.allCookies() }
+    #if DEBUG
+        @MainActor static var source: Source = webKit
+    #else
+        static let source: Source = webKit
+    #endif
+
     /// On a cold launch, iOS 27.2 can crash in cookies(for:) while WebKit
     /// loads app-bound domains. Background refresh may run before any navigation.
     @MainActor
     static func read(_ store: WKHTTPCookieStore, for endpoint: URL) async -> [HTTPCookie] {
-        matching(await store.allCookies(), for: endpoint)
+        matching(await source(store), for: endpoint)
     }
 
     private static func matching(_ cookies: [HTTPCookie], for endpoint: URL) -> [HTTPCookie] {

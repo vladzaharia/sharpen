@@ -24,6 +24,7 @@ final class AppController: UIViewController {
     private var comparingSession: Task<Void, Never>?
     /// Nothing loads until the start has compared the session's cookie with what it had.
     private var starting = false
+    private var owedClear: Task<Void, Never>?
     private var restoredProcess = false
     private var startRetry = StartRetry()
     private var pendingRetry: Task<Void, Never>?
@@ -115,12 +116,27 @@ final class AppController: UIViewController {
             )
         }
         starting = true
+        // An owed clear needs no cookie.
+        if AppWebSession.owesClear { owedClear = AppWebSession.clearSiteData() }
+        compareAtStart()
+    }
+
+    /// Nothing loads before the session's cookie is known. After a while without an answer the
+    /// cover offers another read, and the first answer to come goes on.
+    private func compareAtStart() {
+        let unanswered = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled && starting { cover.fail("Can’t load \(product.name)", showHome: false) }
+        }
         comparingSession = Task {
             await compareSession()
-            // A session that has ended put a fresh controller in this one's place.
-            guard web.navigationDelegate != nil else { return }
+            unanswered.cancel()
+            guard !Task.isCancelled else { return }
             // Nothing loads until the owed clear has had another go.
-            if AppWebSession.owesClear { await AppWebSession.wait(for: AppWebSession.clearSiteData()) }
+            if let owedClear { await AppWebSession.wait(for: owedClear) }
+            // Another read may have gone on already, and a session that has ended put a fresh
+            // controller in this one's place.
+            guard starting, web.navigationDelegate != nil else { return }
             starting = false
             load(retryURL)
         }
@@ -233,6 +249,7 @@ final class AppController: UIViewController {
 
     private func retry() {
         restoredProcess = false
+        if starting { return compareAtStart() }
         load(retryURL)
     }
 
@@ -626,7 +643,8 @@ extension AppController: WKHTTPCookieStoreObserver {
             there = SessionCookie.there(list, for: product.home, at: Date())
             if there || !SessionPrivacy.current.hadSession { break }
         }
-        guard !Task.isCancelled else { return }
+        // A page that has been put aside says nothing any more.
+        guard !Task.isCancelled, web.navigationDelegate != nil else { return }
         SessionPrivacy.current.compare(cookie: there, readable: UIApplication.shared.isProtectedDataAvailable) {
             device.clear(signedOut: true)
             cover.removeCard()
