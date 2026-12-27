@@ -128,8 +128,10 @@ struct ClimbingField: View {
                 if let leaving, motion.away < 1 {
                     GeometryReader { room in
                         WristField(face: leaving)
-                            .background(alignment: .leading) {
-                                Color.black.frame(width: room.size.width).offset(x: -6 * Wrist.unit)
+                            // As tall as the place, so a taller field beneath comes with the sweep and not before it.
+                            .background(alignment: .topLeading) {
+                                Color.black.frame(width: room.size.width, height: room.size.height)
+                                    .offset(x: -6 * Wrist.unit)
                             }
                             .offset(x: room.size.width * motion.away,
                                     y: -room.size.width * motion.away * FaceStyle.slope)

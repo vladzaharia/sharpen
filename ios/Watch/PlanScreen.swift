@@ -41,6 +41,10 @@ struct PlanScreen: View {
     var body: some View {
         Button("Start \(plan.name)") { coach.change { try $0.start($1) } }
             .buttonStyle(WristButton())
+            // White beneath the title would make it hard to read.
+            .visualEffect { view, place in
+                view.opacity(min(1, max(0, place.frame(in: .scrollView).maxY / place.size.height)))
+            }
         WholeName(name: plan.title, plus: plan.kind == .strength)
         if plan.cards.count > 1 {
             VStack(spacing: 5 * Wrist.unit) {
@@ -147,7 +151,7 @@ struct AlertsRow: View {
         WristRow { Task { await coach.toggleAlerts() } } label: {
             Image(systemName: coach.alerts ? "bell.fill" : "bell.slash")
                 .frame(width: WristRowSign.width)
-            Text("Timer alerts")
+            Text("Timer alerts").lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             Text(coach.alerts ? "On" : "Off").foregroundStyle(Wrist.quiet)
         }
