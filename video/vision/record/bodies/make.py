@@ -43,7 +43,9 @@ from vision.rinkmap import Camera, Rink, read
 from vision.rinks import MAPS
 
 _MOST = 24 * 1024 * 1024  # Bytes, packed: all files of a game.
-_FILL = ("chances.json", "fill.py", "join.py", "space.py", "write.py")
+_FILL = (
+    "chances.json", "cut.py", "fill.py", "join.py", "make.py", "read.py", "space.py", "write.py",
+)  # fmt: skip
 # Each path is worked out by one thread, so that it is the same however many there are.
 _ONE_THREAD = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 

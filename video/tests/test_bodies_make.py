@@ -15,6 +15,7 @@ from processor.weights import Model
 from record_made_up import made_up
 from test_bodies_read import drawn, network, ticks
 from vision.media import VisionError
+from vision.record.bodies import make
 from vision.record.bodies.fill import Body, fill
 from vision.record.bodies.join import join, kept
 from vision.record.bodies.make import Bodies
@@ -177,14 +178,13 @@ class Filling(unittest.TestCase):
             )
         )
 
-    def test_a_size_of_their_own_is_refused(self) -> None:
+    def test_a_path_with_a_size_of_its_own_goes_without(self) -> None:
         body, _ = self.filled(slice(None))
         spots, _, _ = stood(120)
         level = np.column_stack((spots, np.zeros(120)))[:, None]
         for size in (0.98, 1.02):
             own = body._replace(points=level + (body.points - level) * size)
-            with self.assertRaisesRegex(VisionError, "^invalid_body_size$"):
-                write(0, spots, np.ones(120, bool), "skater", own)
+            self.assertIsNone(write(0, spots, np.ones(120, bool), "skater", own))
 
 
 class Game(unittest.TestCase):
@@ -217,6 +217,14 @@ class Game(unittest.TestCase):
     def test_another_least_chance_is_another_make(self) -> None:
         with game(1) as one, game(1, use=USE._replace(seen=0.7)) as two:
             self.assertNotEqual(one.made["make"], two.made["make"])
+
+    def test_the_make_stands_for_every_file_of_the_folder(self) -> None:
+        folder = Path(make.__file__).parent
+        known = {folder / "__init__.py", USUAL_FILE}  # The usual file goes in by its own.
+        self.assertEqual(
+            {folder / name for name in make._FILL},
+            {*folder.glob("*.py"), *folder.glob("*.json")} - known,
+        )
 
     def test_every_other_end_has_a_fixed_word(self) -> None:
         good = network()

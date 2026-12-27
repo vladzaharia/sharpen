@@ -31,14 +31,14 @@ TOKEN = "a-run"
 
 
 class Drawn(Bodies):
-    """The drawn rink, and at the end what a network without a fault would have read."""
+    """The drawn rink, and at the end what a network without a fault would have read, if it read any."""
 
     def __init__(self, *args: Any) -> None:
         super().__init__(*args, known=[RINK], use=USE)
 
     def finish(self):
         for ident, (first, kind, spots) in places().items():
-            if ident in self.kinds:
+            if self.looks and ident in self.kinds:
                 way = np.unwrap(np.arctan2(*np.gradient(spots, axis=0).T[::-1]))
                 points = points_at(spots, way, kind)
                 said = looks_at(ident, first, points, spots, way, self.camera)
@@ -193,7 +193,7 @@ class Job(unittest.TestCase):
         self.stop()
         self.assertRegex(
             self.log.getvalue(),
-            r"\Abodies_done pieces=3 looks=30 files=\d+ seconds=\d+\n\Z",
+            r"\Abodies_done pieces=3 skipped=0 looks=30 files=\d+ seconds=\d+\n\Z",
         )
 
     def test_a_job_that_is_stopped_ends(self) -> None:
@@ -238,17 +238,24 @@ class Job(unittest.TestCase):
         self.assertEqual(self.put("/film/0", self.film), 204)
         self.assertEqual(self.when("film"), {"state": "film", "next": 1})
 
-    def test_broken_film(self) -> None:
+    def test_broken_pieces_are_skipped_and_counted(self) -> None:
         self.begin()
-        self.when("film")
-        self.piece(0, film=self.film[:3000])
-        self.ended("invalid_video")
+        for n, broken in ((0, {"film": self.film[:3000]}), (1, {"boxes": b"{}"}), (3, {})):
+            self.assertEqual(self.when("film"), {"state": "film", "next": n})
+            self.piece(n, **broken)
+        self.assertEqual(self.when("done", "failed")["state"], "done")
+        self.stop()
+        self.assertRegex(
+            self.log.getvalue(),
+            r"\Abodies_done pieces=3 skipped=2 looks=10 files=\d+ seconds=\d+\n\Z",
+        )
 
-    def test_a_broken_map(self) -> None:
+    def test_a_game_of_broken_pieces_only(self) -> None:
         self.begin()
-        self.when("film")
-        self.piece(0, boxes=b"{}")
-        self.ended("invalid_map")
+        for n in (0, 1, 3):
+            self.assertEqual(self.when("film"), {"state": "film", "next": n})
+            self.piece(n, film=self.film[:3000])
+        self.ended("no_bodies")
 
     def test_wrong_weights(self) -> None:
         self.assertEqual(self.weights("0" * 64), 400)

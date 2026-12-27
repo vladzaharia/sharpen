@@ -32,7 +32,7 @@ LINES = (
     r"media_tools_unavailable",
     r"film_fault",
     r"film_times \{.*\}",  # Its keys and values are checked below.
-    r"bodies_done pieces=\d+ looks=\d+ files=\d+ seconds=\d+",
+    r"bodies_done pieces=\d+ skipped=\d+ looks=\d+ files=\d+ seconds=\d+",
     r"bodies_failed [a-z_]+ seconds=\d+",
 )
 # Every place in the program that can write to the log, as its source line stands.

@@ -33,7 +33,6 @@
     "decode_failed",
     "failed",
     "invalid_bodies",
-    "invalid_body_size",
     "invalid_map",
     "invalid_model",
     "invalid_record",
