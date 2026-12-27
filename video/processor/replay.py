@@ -6,6 +6,7 @@ import json
 import math
 import os
 import shutil
+import sys
 import tempfile
 import time
 from bisect import bisect_left
@@ -308,8 +309,8 @@ def _bytes(part: Part) -> int:
     return sum(part.clock.sizes[part.first : part.stop])
 
 
-def _verify(path: Path, part: Part) -> tuple[int, Record, list[Record]]:
-    """The size of a part's file, its stream and its packets, once they are what was planned."""
+def _verify(path: Path, part: Part) -> tuple[int, list[Record]]:
+    """The size of a part's file and its packets, once they are what was planned."""
     size = path.stat().st_size
     require(0 < size <= CLIP_BYTES, "output_limit")
     with path.open("rb") as movie:
@@ -325,11 +326,10 @@ def _verify(path: Path, part: Part) -> tuple[int, Record, list[Record]]:
                 "-v",
                 "error",
                 *_LOCAL,
-                "-show_data",
                 "-show_entries",
                 (
-                    "stream=codec_type,codec_name,width,height,pix_fmt,time_base,duration_ts,"
-                    "extradata:packet=pts,duration,flags,pos,size:packet_side_data="
+                    "stream=codec_type,codec_name,width,height,pix_fmt,time_base,duration_ts:"
+                    "packet=pts,duration,flags,pos,size:packet_side_data="
                 ),
                 "-of",
                 "json",
@@ -363,15 +363,26 @@ def _verify(path: Path, part: Part) -> tuple[int, Record, list[Record]]:
             and "C" not in packet["flags"],
             "invalid_video",
         )
-    return size, stream, packets
+    return size, packets
 
 
-def _settings(stream: Record) -> tuple[bytes, ...]:
-    """The picture settings of a stream, from the hex dump of its `avcC`.
+def _settings(path: Path, local: Iterable[str]) -> tuple[bytes, ...]:
+    """The picture settings of a film's pictures, from the hex dump of its `avcC`.
+
+    A probe of its own: `-show_data` dumps every packet that is listed with it, which on
+    real film takes longer than decoding what is checked.
 
     Empty where its units are not led by four bytes of length, which `_units` reads.
     """
-    dump = stream.get("extradata", "").splitlines()
+    data = _local(
+        [
+            *("ffprobe", "-v", "error", *local, "-select_streams", "v:0"),
+            *("-show_data", "-show_entries", "stream=extradata", "-of", "json"),
+            str(path),
+        ],
+        20,
+    )
+    dump = json.loads(data)["streams"][0].get("extradata", "").splitlines()
     box = bytes.fromhex("".join(x.partition(": ")[2].partition("  ")[0] for x in dump))
     if len(box) < 7 or box[0] != 1 or box[4] & 3 != 3:
         return ()
@@ -398,7 +409,7 @@ def _units(data: bytes) -> bytes:
     return b"".join(kept)
 
 
-def _same(path: Path, part: Part, stream: Record, packets: list[Record]) -> bool:
+def _same(path: Path, part: Part, packets: list[Record]) -> bool:
     """Fail unless each picture of a copied part is the film's own, byte for byte.
 
     False where the film's form does not let them be compared.
@@ -406,18 +417,10 @@ def _same(path: Path, part: Part, stream: Record, packets: list[Record]) -> bool
     clock = part.clock
     source = clock.source
     if clock.settings is None:
-        data = _local(
-            [
-                *("ffprobe", "-v", "error", *source.local, "-select_streams", "v:0"),
-                *("-show_data", "-show_entries", "stream=extradata", "-of", "json"),
-                str(source.path),
-            ],
-            20,
-        )
-        clock.settings = _settings(json.loads(data)["streams"][0])
+        clock.settings = _settings(source.path, source.local)
     if not clock.settings or min(clock.places[part.first : part.stop]) < 0:
         return False
-    require(_settings(stream) == clock.settings, "invalid_video")
+    require(_settings(path, _LOCAL) == clock.settings, "invalid_video")
     with source.path.open("rb") as film, path.open("rb") as copy:
         for i, packet in enumerate(packets, part.first):
             film.seek(clock.places[i])
@@ -470,11 +473,15 @@ def _archive(
         for i, p in enumerate(group, index):
             require(time.monotonic() < deadline, "time_limit")
             path = folder / f"{i}.mp4"
-            written, stream, packets = _verify(path, p)
+            written, packets = _verify(path, p)
             size += written
             if p.copied:
                 # A copy that is the film's own, byte for byte, need only start.
-                check = _decode_first if _same(path, p, stream, packets) else _decode
+                if _same(path, p, packets):
+                    check = _decode_first
+                else:
+                    print("replay_decoded", file=sys.stderr)
+                    check = _decode
                 check(path, _left(end))
         return size
 
