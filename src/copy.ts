@@ -1486,7 +1486,8 @@ export const disciplineCountsLine = (
   threePenalty: number,
   majors: number,
   months: number,
-) => `3-penalty games ${threePenalty} · Majors ${majors} · ${months} months`;
+) =>
+  `${counted(threePenalty, "game")} with 3 penalties, ${counted(majors, "major")} in ${months} months`;
 export const nextThreePenaltyLine = (games: number, openEnded: boolean) =>
   `Next 3-penalty game: ${games}${openEnded ? "+" : ""} ${games === 1 ? "game" : "games"}`;
 /** Game Day banners and the Discord alerts for the same two open states. */
