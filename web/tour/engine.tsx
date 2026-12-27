@@ -318,7 +318,10 @@ const around = (boxes: readonly DOMRect[]) => {
 const litBox = (anchor: Element, tan: number) => {
   // An anchor on a block that holds more than the thing names its parts.
   const parts = anchor.getAttribute("data-tour-frame");
-  if (parts) return around([...anchor.querySelectorAll(parts)].map(wordsOf));
+  if (parts)
+    return around(
+      [...anchor.querySelectorAll(parts)].map((node) => wordsOf(node)),
+    );
   // The link of a row is stretched over the whole row, sign and arrow too.
   const row = anchor.matches(".list-row__open") && anchor.closest(".list-row");
   if (row) return row.getBoundingClientRect();
