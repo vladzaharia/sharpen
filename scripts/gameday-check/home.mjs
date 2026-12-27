@@ -433,7 +433,7 @@ async function today(h, size) {
     await t.context.close();
   }
 
-  // A pick who answers while the button is in view: it keeps his name and sends nothing.
+  // A pick who answers while the button is in view: the button turns to who is left.
   {
     let server;
     const t = await open(size, (s) => {
@@ -461,19 +461,13 @@ async function today(h, size) {
       .getByRole("group", { name: "No reply" })
       .getByRole("button", { name: "Wu, 88" })
       .waitFor({ state: "detached" });
-    assert.equal(await nudge.isDisabled(), true);
-    assert.equal(
-      await t.page.getByRole("button", { name: /^Nudge all/ }).count(),
-      0,
-    );
-    await nudge.click({ force: true });
+    await nudge.waitFor({ state: "detached" });
     // The player leaves the board in motion; the picture is of the rest.
     await t.page.waitForTimeout(1500);
     await shot(t, "nudge-gone");
-    assert.equal(
-      t.writes.filter(({ action }) => action === "game-nudge").length,
-      0,
-    );
+    const rest = t.page.getByRole("button", { name: /^Nudge / });
+    assert.equal(await rest.count(), 1, "one Nudge on the screen");
+    assert.equal(await rest.isDisabled(), false);
     await t.context.close();
   }
 

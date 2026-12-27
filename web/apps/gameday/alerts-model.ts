@@ -8,6 +8,7 @@ import {
   INELIGIBLE_IN_LINEUP,
   isOnIt,
   issueTag,
+  KEEP_OURS,
   LEAGUE_DECIDED,
   leagueChangeNote,
   leagueChangeTitle,
@@ -16,6 +17,7 @@ import {
   POST_RETRIED,
   SUSPENDED_IN_LINEUP,
   scheduleTitle,
+  USE_LEAGUE,
 } from "../../../src/copy";
 import type { Game, GamePayload } from "./ops";
 
@@ -182,10 +184,16 @@ export const receipt = (need: Need, payload: AlertOp, certain = true) => {
 };
 
 /** A settled need says what came of it: a post that went out no longer says it failed. */
-export const settledWords = (need: Need, done: string) =>
-  need.key === "post"
-    ? { title: done.replace(/\.$/, "") }
-    : { title: need.title, note: done };
+export const settledWords = (need: Need, done: string) => {
+  const said = done.replace(/\.$/, "");
+  if (need.key === "post") return { title: said };
+  const what = need.key.startsWith("league:")
+    ? /^League (\w+) differs$/.exec(need.title)?.[1]
+    : undefined;
+  if (what && said === USE_LEAGUE) return { title: `League ${what} used` };
+  if (what && said === KEEP_OURS) return { title: `Our ${what} kept` };
+  return { title: need.title, note: done };
+};
 
 /** The needs whose answer is waiting in the queue, by need key. */
 export function pendingKeys(ops: { payload: object }[], gameId: string) {

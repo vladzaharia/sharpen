@@ -337,7 +337,7 @@ export async function run(h, size) {
       (p) => p.action === "league-decide",
     );
     assert.equal(decided.decision, "apply");
-    await panel.getByText(asSaid("Use league.")).waitFor();
+    await panel.getByText("League result used").waitFor();
     await shot(t, "alerts-home-answered");
     await t.context.close();
   }

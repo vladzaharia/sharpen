@@ -68,7 +68,7 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
       )}
       <Touches of={job.id} title="Games" paint="steel">
         {plus && <HoneFooter staff team={home.team.id} game={game.id} />}
-        <GamesPane />
+        <GamesPane nudged={game.id} />
       </Touches>
     </>
   );
@@ -140,7 +140,10 @@ function NextGame({ game, turn }: { game: Week["game"]; turn: Turn }) {
             disabled={!online || busy}
             onClick={() => void nudge()}
           >
-            Nudge {silent}
+            Nudge{" "}
+            {silent === 1 && standing.nudge.people[0]
+              ? firstName(standing.nudge.people[0].name)
+              : silent}
           </Button>
         ) : (
           <Link
