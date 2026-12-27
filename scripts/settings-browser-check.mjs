@@ -488,7 +488,7 @@ try {
         sharpener
           ? r.fulfill({
               status: 403,
-              json: { error: "Operator access required." },
+              json: { error: "Staff access required." },
             })
           : r.fulfill({ json: read() }),
       );

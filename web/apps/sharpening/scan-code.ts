@@ -2,11 +2,11 @@ import { legacyAppOrigin, originOf } from "../../../src/hosts";
 import { labelCode } from "../../../src/labels";
 import { CANONICAL_ORIGIN } from "../../../src/origin";
 
-export const LABEL_ERROR = "Use a Sharpen QR label.";
+export const LABEL_ERROR = "Use a Sharpen label.";
 export const CODE_ERROR = "Enter a 12-character label code.";
-export const OPERATOR_ERROR = "Operator access required for this label.";
+export const OTHER_CLUB_ERROR = "This is another club’s label.";
 export const LOOKUP_ERROR = "Unable to look up this label.";
-const REVOKED_ERROR = "This QR code was revoked.";
+const REVOKED_ERROR = "This label was revoked.";
 const CHANGED_ERROR = "This label's assignment changed.";
 export const LARGEST_PHOTO = 12 * 1024 * 1024;
 
@@ -41,7 +41,7 @@ export type FaultKind =
   | "toobig"
   | "noqr"
   | "revoked"
-  | "operator"
+  | "otherclub"
   | "signin";
 
 /** Which screen a refused lookup is. */
@@ -49,7 +49,7 @@ export function faultOf(message: string, status?: number): FaultKind {
   if (status === 401) return "signin";
   if (status === 404) return "unknown";
   if (message === REVOKED_ERROR) return "revoked";
-  if (message === OPERATOR_ERROR) return "operator";
+  if (message === OTHER_CLUB_ERROR) return "otherclub";
   if (status === 403) return "unavailable";
   return "lookup";
 }

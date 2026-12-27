@@ -134,7 +134,7 @@ export function labelSvg(
   theme: LabelTheme = "dark",
 ) {
   if (profile && !profile.codes.some((c) => c.code === code))
-    throw new InputError("QR code not found.");
+    throw new InputError("Label not found.");
   if (variant !== "compact" && !profile?.registered_at)
     throw new InputError(
       "Assign a registered profile before printing a player label.",

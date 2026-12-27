@@ -556,7 +556,13 @@ export function PairBody({
           <Ring id={hollow} figures left={own && own.left / own.full} />
           <figcaption>
             {isFire(hollow) && "FIRE, "}
-            {was ? "Changed" : isFire(hollow) ? "no change" : "No change"}
+            {was
+              ? isFire(hollow)
+                ? "changed"
+                : "Changed"
+              : isFire(hollow)
+                ? "no change"
+                : "No change"}
           </figcaption>
         </figure>
         {!!context?.profile.history.length && (

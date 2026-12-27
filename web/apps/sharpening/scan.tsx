@@ -99,7 +99,7 @@ export const FAULTS: Record<FaultKind, Screen> = {
   notsharpen: {
     sign: QrCode,
     lines: ["Not a Sharpen label"],
-    line: "Use a Sharpen QR label.",
+    line: "Use a Sharpen label.",
     ways: ["again"],
   },
   toobig: {
@@ -110,19 +110,18 @@ export const FAULTS: Record<FaultKind, Screen> = {
   },
   noqr: {
     sign: Image,
-    lines: ["No QR code found"],
+    lines: ["No label found"],
     ways: ["photo", "again"],
   },
   revoked: {
     sign: CircleAlert,
     lines: ["Label revoked"],
-    line: "This QR code was revoked.",
     ways: ["next", "find"],
   },
-  operator: {
+  otherclub: {
     sign: CircleAlert,
-    lines: ["Operator access required"],
-    ways: ["again"],
+    lines: ["Another club’s label"],
+    ways: ["next", "find"],
   },
   signin: { sign: LogIn, lines: ["Sign in again"], ways: ["signin"] },
 };
@@ -134,6 +133,7 @@ const READ: FaultKind[] = [
   "lookup",
   "notsharpen",
   "revoked",
+  "otherclub",
 ];
 
 /** The picture of the camera between the two cuts, with the mark a label is held in. */
@@ -316,6 +316,7 @@ export function ScanBody({
           </Said>
         ) : view.kind === "unassigned" ? (
           <Said
+            key="unassigned"
             lines={["Unassigned label"]}
             line={
               <code>

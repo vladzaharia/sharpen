@@ -196,7 +196,7 @@ export async function profileRoute(
         await env.WORKSHOPS.getByName("label-directory").resolveLabel(code);
       return guildId
         ? Response.json({ guildId })
-        : jsonError("QR code not found.", 404);
+        : jsonError("Label not found.", 404);
     }
   }
   if (url.pathname === "/api/profile-servers" && request.method === "GET") {
@@ -590,7 +590,7 @@ export async function profileRoute(
       });
     }
     if (url.pathname === "/api/label-details" && !operator)
-      return jsonError("Operator access required.", 403);
+      return jsonError("Staff access required.", 403);
     if (url.pathname === "/api/label-details")
       return Response.json({
         ...(await workshop.labelDetails(
@@ -625,7 +625,7 @@ export async function profileRoute(
             url.searchParams.get("id") !== auth.actor.id &&
             !(await managesPeople())))
       )
-        return jsonError("Operator access required.", 403);
+        return jsonError("Staff access required.", 403);
       const profile = await workshop.profile(
         auth.actor,
         url.searchParams.get("id") || auth.actor.id,
@@ -687,8 +687,8 @@ export async function profileRoute(
     } else if (url.pathname === "/api/profiles") {
       // The people list is a manager's too, to open a person for their phone number.
       if (!operator && !(await managesPeople()))
-        return jsonError("Operator access required.", 403);
-    } else if (!operator) return jsonError("Operator access required.", 403);
+        return jsonError("Staff access required.", 403);
+    } else if (!operator) return jsonError("Staff access required.", 403);
     if (url.pathname === "/api/event-roster")
       return Response.json(
         await workshop.eventRoster(
@@ -735,7 +735,7 @@ export async function profileRoute(
               offset,
               url.searchParams.get("number") ?? undefined,
             );
-      if (!page) return jsonError("Operator access required.", 403);
+      if (!page) return jsonError("Staff access required.", 403);
       return Response.json({
         timeZone: await workshop.timeZone(),
         ...page,
@@ -1024,7 +1024,7 @@ export async function profileRoute(
         payload.action !== "positions-save") ||
         (payload.profileId && payload.profileId !== auth.actor.id))
     )
-      return jsonError("Operator access required.", 403);
+      return jsonError("Staff access required.", 403);
     // A player sets only their preference: a sharpener records the physical cut.
     if (!operator) {
       delete payload.currentHollow;

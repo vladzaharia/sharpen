@@ -400,7 +400,9 @@
   .grind-sessions__ticks i[data-on] {
     background: var(--muted);
   }
+  /* They stand on the paint too, where the muted ink is too faint. */
   .grind-sessions__faults {
+    --muted: currentColor;
     margin-block-end: 16px;
   }
 
@@ -511,6 +513,19 @@
     block-size: var(--plate);
   }
 
+  /* Choosing another range does not pull the page down with it. */
+  @media (max-width: 47.99em) {
+    .grind-sessions__list {
+      min-block-size: 70svh;
+    }
+    .grind-sessions__acts > .grind-sessions__scan {
+      display: none;
+    }
+  }
+  .grind-sessions__acts > [data-destructive] {
+    color: var(--error);
+  }
+
   @container (width >= 760px) {
     .grind-sessions__columns {
       display: grid;
@@ -523,7 +538,7 @@
     }
     .grind-sessions__columns[data-behind] > div {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
       gap: 26px 56px;
       align-items: start;
     }

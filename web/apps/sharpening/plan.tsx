@@ -526,7 +526,7 @@ function PlanForm({
         {importing && lines ? (
           <>
             <div className="grind-plan__paste">
-              <Field label="date | time | name | slots">
+              <Field label="Date, time, name, slots">
                 <textarea
                   ref={paste}
                   name="schedule"
@@ -639,7 +639,6 @@ function PlanForm({
                 problem={problem}
                 busy={busy}
               />
-              <h2>Post</h2>
               <Post
                 tour={quiet}
                 input={input}
