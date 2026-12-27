@@ -256,7 +256,20 @@ export function Touches({
   beside?: boolean;
   children: ReactNode;
 }) {
-  const { quiet } = usePane();
+  const { quiet: open } = usePane();
+  // What leaves keeps its "Details" where it stood; the next one draws its own.
+  const [quiet, setQuiet] = useState<HTMLElement | null>(null);
+  useLayoutEffect(
+    () =>
+      setQuiet((now) =>
+        now?.closest("[data-gone]")
+          ? now
+          : open?.closest("[data-gone]")
+            ? null
+            : (open ?? null),
+      ),
+    [open],
+  );
   const last = useLastPane();
   const inSheet = useContext(SideInSheet);
   const wide = last.wide && !inSheet;

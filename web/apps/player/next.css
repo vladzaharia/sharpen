@@ -687,6 +687,16 @@
     flex: 1 1 max-content;
     margin-block: -4px;
   }
+  /* A tablet: the answer stands at one height, with three ways under it or four. */
+  @media (min-width: 48em) and (max-width: 68.74em) and (min-height: 48em) {
+    .stride-next
+      .ui-foot:has(> .ui-actions-row:not(:only-child)):not(
+        :has(> .stride-next__leave)
+      )
+      > * {
+      flex-basis: 100%;
+    }
+  }
   .stride-next .ui-foot > .ui-actions-row {
     flex-wrap: nowrap;
     white-space: nowrap;
