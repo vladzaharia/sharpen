@@ -502,7 +502,7 @@ test("a last search leaves whole, and no more than six are in hand", async () =>
   });
 });
 
-test("one play refused among six leaves only its own cost open", async () => {
+test("one play lost among six leaves only its own cost open", async () => {
   await inObject(async (storage) => {
     openAsks(storage);
     const exact = { ...quote, openaiMicros: 6 * 69_000, clips: 6 };
@@ -515,7 +515,7 @@ test("one play refused among six leaves only its own cost open", async () => {
     const others = openai;
     let calls = 0;
     openai = (call) =>
-      ++calls === 3 ? new Response(null, { status: 429 }) : others(call);
+      ++calls === 3 ? new Response(null, { status: 500 }) : others(call);
     const answers = await run(storage, wave("answer"), exact);
     expect(answers.filter((a) => a.micros === 3_000)).toHaveLength(5);
     expect(answers.filter((a) => a.error === "unknown_debit")).toHaveLength(1);
@@ -525,6 +525,194 @@ test("one play refused among six leaves only its own cost open", async () => {
       paid: 15_000,
     });
   });
+});
+
+const refusal = (
+  headers: Record<string, string> = {},
+  error: object = { type: "requests", code: "rate_limit_exceeded" },
+) => Response.json({ error }, { status: 429, headers });
+
+/** Runs them with time passing, and says how long it was. */
+async function timed(answers: Promise<Record<string, unknown>[]>) {
+  const start = Date.now();
+  await vi.runAllTimersAsync();
+  return { answers: await answers, ms: Date.now() - start };
+}
+
+test.each(["count", "answer"] as const)(
+  "a %s refused once is sent again, for the same money",
+  async (step) => {
+    await inObject(async (storage) => {
+      openAsks(storage);
+      if (step === "answer") await run(storage, [pack({ step: "count" })]);
+      const before = sent.length;
+      const usual = openai;
+      openai = (call) =>
+        sent.length === before + 1
+          ? refusal({ "Retry-After": "7" })
+          : usual(call);
+      const { answers, ms } = await timed(run(storage, [pack({ step })]));
+      expect(answers).toMatchObject([
+        step === "count" ? { tokens: 1_000 } : { micros: 1_500 },
+      ]);
+      expect(ms).toBeGreaterThanOrEqual(7_000);
+      expect(ms).toBeLessThanOrEqual(8_000);
+      const [first, again] = sent.slice(before);
+      expect(sent).toHaveLength(before + 2);
+      expect(again?.body).toEqual(first?.body);
+      expect(storage.kv.get("asks")).toMatchObject({
+        asked: { check: 1 },
+        held: 0,
+        paid: step === "count" ? 0 : 1_500,
+      });
+    });
+  },
+);
+
+test.each<[Record<string, string>, number]>([
+  [{ "Retry-After-Ms": "2500", "Retry-After": "9" }, 2_500],
+  [{ "Retry-After": "Tue, 01 Jan 2030 12:00:05 GMT" }, 5_000],
+  [{ "Retry-After": "0" }, 1_000],
+  [{ "Retry-After-Ms": "20" }, 1_000],
+  [{ "Retry-After": "600" }, 19_000],
+  [{ "Retry-After": "soon" }, 1_000],
+  [{}, 1_000],
+])("after a refusal with %j the wait is right", async (headers, least) => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const usual = openai;
+    openai = (call) => (sent.length === 1 ? refusal(headers) : usual(call));
+    vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
+    const { ms } = await timed(run(storage, [pack({ step: "count" })]));
+    expect(sent).toHaveLength(2);
+    expect(ms).toBeGreaterThanOrEqual(least);
+    expect(ms).toBeLessThanOrEqual(least + 1_000);
+  });
+});
+
+test.each([
+  ["count", "preflight_failed", 0],
+  ["answer", "unknown_debit", 23_000],
+] as const)(
+  "a %s refused four times in a row is not sent a fifth time",
+  async (step, error, held) => {
+    await inObject(async (storage) => {
+      openAsks(storage);
+      if (step === "answer") await run(storage, [pack({ step: "count" })]);
+      const before = sent.length;
+      openai = () => refusal();
+      const { answers } = await timed(run(storage, [pack({ step })]));
+      expect(answers).toEqual([{ id: 7, step, error }]);
+      expect(sent).toHaveLength(before + 4);
+      expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
+    });
+  },
+);
+
+test.each<[string, () => Response]>([
+  [
+    "no quota",
+    () =>
+      refusal({}, { type: "insufficient_quota", code: "insufficient_quota" }),
+  ],
+  [
+    "no credit",
+    () => refusal({ "Retry-After": "2" }, { code: "credit_balance_exhausted" }),
+  ],
+  [
+    "a spend limit",
+    () => refusal({}, { code: "organization_spend_limit_exceeded" }),
+  ],
+  ["a word not to", () => refusal({ "x-should-retry": "false" })],
+  ["an overload", () => Response.json({}, { status: 503 })],
+])("with %s nothing is sent again", async (_, answer) => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    await run(storage, [pack({ step: "count" })]);
+    openai = answer;
+    const count = pack({ id: 8, step: "count" });
+    expect(await timed(run(storage, [count]))).toEqual({
+      answers: [{ id: 8, step: "count", error: "preflight_failed" }],
+      ms: 0,
+    });
+    expect(await timed(run(storage, [pack()]))).toEqual({
+      answers: [{ id: 7, step: "answer", error: "unknown_debit" }],
+      ms: 0,
+    });
+    expect(sent).toHaveLength(3);
+  });
+});
+
+test.each(["the job is cancelled", "the question's time ends"])(
+  "when %s during a wait nothing is sent again",
+  async (why) => {
+    await inObject(async (storage) => {
+      openAsks(storage);
+      await run(storage, [pack({ step: "count" })]);
+      const job = new AbortController();
+      const time = new AbortController();
+      const cancelled = why === "the job is cancelled";
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+        ms === 60_000 ? time.signal : new AbortController().signal,
+      );
+      openai = () => refusal({ "Retry-After": "20" });
+      const { answers, container } = program([pack()]);
+      const { signal } = job;
+      const done = answerAsks({ storage, quote, key, container, signal });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(sent).toHaveLength(2);
+      (cancelled ? job : time).abort();
+      // No time passes any more: the wait ends by itself.
+      await done;
+      expect(vi.getTimerCount()).toBe(0);
+      expect(sent).toHaveLength(2);
+      expect(answers).toEqual(
+        cancelled ? [] : [{ id: 7, step: "answer", error: "unknown_debit" }],
+      );
+      expect(storage.kv.get("asks")).toMatchObject({ held: 23_000, paid: 0 });
+    });
+  },
+);
+
+test("six refused at once come back apart, with the same answers and money", async () => {
+  const exact = { ...quote, openaiMicros: 6 * 69_000, clips: 6 };
+  const jpeg = pictures[0] as Files[0];
+  // Each play has its own number of pictures, and so its own price.
+  const wave = (step: string) =>
+    Array.from({ length: 6 }, (_, i) =>
+      pack({ id: i + 1, step, question: "read" }, Array(i + 1).fill(jpeg)),
+    );
+  const size = ({ body }: Sent) =>
+    (body.input as { content: unknown[] }[])[0]?.content.length ?? 0;
+  const play = async (refused: boolean) => {
+    let result: unknown;
+    await inObject(async (storage) => {
+      openAsks(storage);
+      for (const step of ["count", "answer"]) {
+        const before = sent.length;
+        const at: number[] = [];
+        openai = (call) => {
+          if (refused && sent.length <= before + 6) return refusal();
+          at.push(Date.now());
+          return Response.json(
+            step === "count"
+              ? { input_tokens: 5 }
+              : paid(String(call.body.model), 1_000 * size(call)),
+          );
+        };
+        const { answers } = await timed(run(storage, wave(step), exact));
+        expect(sent.slice(before, before + 6).map(size)).toEqual([
+          2, 3, 4, 5, 6, 7,
+        ]);
+        expect(sent).toHaveLength(before + (refused ? 12 : 6));
+        if (refused) expect(new Set(at).size).toBeGreaterThan(1);
+        answers.sort((a, b) => Number(a.id) - Number(b.id));
+        result = { answers, ledger: storage.kv.get("asks") };
+      }
+    });
+    return result;
+  };
+  expect(await play(true)).toEqual(await play(false));
 });
 
 test.each([
@@ -651,7 +839,7 @@ test("after many failures the questions are still answered", async () => {
 });
 
 test.each<[string, () => Response, string]>([
-  ["is refused", () => new Response(null, { status: 429 }), "unknown_debit"],
+  ["fails", () => new Response(null, { status: 500 }), "unknown_debit"],
   ["is too long", () => new Response("x".repeat(262_145)), "unknown_debit"],
   ["is no JSON", () => new Response("no"), "unknown_debit"],
   [

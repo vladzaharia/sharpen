@@ -448,7 +448,39 @@ type Work = {
   signal: AbortSignal;
 };
 
-/** One question, sent at most once for each step, whatever happens to this object. */
+const waitOut = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    });
+  });
+
+/** How long to wait after OpenAI's "too many requests": what it says, from 1 to
+ * 20 s, and not the same for all that were refused together. Nothing when the
+ * account has no money left, which no waiting changes. */
+function waitAfter({ headers }: Response, value: unknown, waits: number) {
+  const { type, code } =
+    (record(value) && record(value.error) && value.error) || {};
+  if (
+    headers.get("x-should-retry") === "false" ||
+    /quota|billing|balance|spend|usage/.test(`${type} ${code}`)
+  )
+    return;
+  const after = headers.get("Retry-After") ?? "";
+  const said = [
+    Number(headers.get("Retry-After-Ms")),
+    Number(after) * 1_000,
+    Date.parse(after) - Date.now(),
+  ].find((ms) => ms > 0);
+  const wait = said ?? 1_000 * 2 ** waits;
+  return Math.min(Math.max(wait, 1_000), 19_000) + Math.random() * 1_000;
+}
+
+/** One question, sent at most once for each step, whatever happens to this object.
+ * Only one that OpenAI refused as too many is sent again. */
 async function reply(work: Work, ask: Ask): Promise<Reply> {
   const { storage, quote, key, signal } = work;
   const { kv } = storage;
@@ -493,27 +525,38 @@ async function reply(work: Work, ask: Ask): Promise<Reply> {
   await storage.sync();
   signal.throwIfAborted();
   const model = askModel(question, quote.profile);
+  // The waits are part of the question's own time.
+  const until = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(counting ? 30_000 : 60_000),
+  ]);
   let value: unknown;
   try {
-    const response = await fetch(endpoint + (counting ? "/input_tokens" : ""), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify(askBody(ask, model)),
-      redirect: "error",
-      signal: AbortSignal.any([
-        signal,
-        AbortSignal.timeout(counting ? 30_000 : 60_000),
-      ]),
-    });
-    if (response.status !== 200) throw new Error();
-    value = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(
-        await limited(response, replyBytes),
-      ),
-    );
+    for (let waits = 0; ; waits++) {
+      const response = await fetch(
+        endpoint + (counting ? "/input_tokens" : ""),
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify(askBody(ask, model)),
+          redirect: "error",
+          signal: until,
+        },
+      );
+      if (response.status !== 200 && response.status !== 429) throw new Error();
+      value = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(
+          await limited(response, replyBytes),
+        ),
+      );
+      if (response.status === 200) break;
+      const wait = waitAfter(response, value, waits);
+      if (!wait || waits === 3) throw new Error();
+      await waitOut(wait, until);
+    }
   } catch {
     return save("done", {
       error: counting ? "preflight_failed" : "unknown_debit",
