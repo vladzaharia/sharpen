@@ -814,9 +814,21 @@ describe("Who gets nothing of a record", () => {
       await answer.body?.cancel();
     }
     expect(await said(full, "u")).toBe(false);
+    expect(await said("clip-20000000-0000-4000-8000-000000000004")).toBe(false);
     as(other);
     expect(await said()).toBe(false);
     as(member);
+    // A replay kept without its review has its record too.
+    await db((sql) =>
+      sql.exec(
+        "UPDATE hone_jobs SET state='failed',active=0,coverage=json_set(coverage,'$.replayOnly',json('true'))",
+      ),
+    );
+    expect(await said()).toBe(true);
+    for (const plus of [0, 1]) {
+      await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=?", plus));
+      expect(await said()).toBe(!!plus);
+    }
     await film().put(`${prefix}record/head.json`, "{}");
     expect(await said()).toBe(false);
     // The film itself is there all the same.

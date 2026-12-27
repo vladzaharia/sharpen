@@ -201,6 +201,21 @@ export async function metadata(
   return file.json().catch(() => undefined);
 }
 
+/** Only a word beside the film: a read that fails or takes long says no, and never holds the film. */
+async function hasRecord(bucket: R2Bucket, prefix: string) {
+  const over = new AbortController();
+  try {
+    return await Promise.race([
+      recordHead(bucket, prefix).then((head) => !!head?.parts.places.files),
+      scheduler.wait(1000, { signal: over.signal }).then(() => false),
+    ]);
+  } catch {
+    return false;
+  } finally {
+    over.abort();
+  }
+}
+
 // A fresh Workshop grant is required for every object, even during a seek.
 // Part numbers are resolved against the same authorized window as the index.
 // Digits, jumps and one sweater's motion also need the grant of the record:
@@ -226,11 +241,7 @@ export async function replayResponse(
   const puck = query.get("puck");
   // Only Workshop can grant a full replay. An own-game clip can resolve
   // to the same archive without a window, but cannot request shirts.
-  const full =
-    (loc.history || (loc.fullGame && loc.expected?.mapped)) &&
-    !loc.master &&
-    !window &&
-    !loc.required;
+  const full = wholeReplay(loc) && (loc.history || loc.expected?.mapped);
   if (
     [
       "id",
@@ -285,9 +296,7 @@ export async function replayResponse(
       `${prefix}${loc.master ? "master.json" : "index.json"}`,
       manifestBytes,
     ),
-    first &&
-      wholeReplay(loc) &&
-      recordHead(bucket, prefix).then((head) => !!head?.parts.places.files),
+    first && wholeReplay(loc) && hasRecord(bucket, prefix),
   ]);
   if (
     !validReplayManifest(manifest) ||
