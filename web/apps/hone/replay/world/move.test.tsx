@@ -29,6 +29,7 @@ const places: Record<number, [number, number]> = {
 };
 const record: GameRecord = {
   judge: () => null,
+  puck: () => null,
   movement: () => ({
     speed: 10,
     speedOff: 1,

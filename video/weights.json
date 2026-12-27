@@ -48,20 +48,6 @@
       }
     }
   },
-  "puck-a": {
-    "job": "review",
-    "live": null,
-    "previous": null,
-    "versions": {
-      "a87ea5b9a9a3f40dbcaaf9e4ecfb2e1b59a98922689c17c0015b12b6bd42335c": {
-        "format": "onnx",
-        "bytes": 104109862,
-        "file": "puck-a.onnx",
-        "reads": "1x3x1280x1280 RGB, 0 to 1",
-        "writes": "1x33600x5: corners, chance"
-      }
-    }
-  },
   "puck-b": {
     "job": "review",
     "live": null,
@@ -73,6 +59,20 @@
         "file": "puck-b.onnx",
         "reads": "nx5x48x48 gray, 0 to 255, and a puck's width there in pixels",
         "writes": "n: whether the spot is the puck"
+      }
+    }
+  },
+  "puck-judge": {
+    "job": "review",
+    "live": null,
+    "previous": null,
+    "versions": {
+      "d34d590ff3ee91a3b3350ba05186cfb23527df4afd7b71acbf2b5fd1178cc089": {
+        "format": "onnx",
+        "bytes": 147976,
+        "file": "puck-judge.onnx",
+        "reads": "x, y, s: n looks x 12 places; z: n x 12 x 13 numbers of each place",
+        "writes": "n x 12: log-odds that a place is the puck"
       }
     }
   },
