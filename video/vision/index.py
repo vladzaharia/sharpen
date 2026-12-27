@@ -6,6 +6,7 @@ import hashlib
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from fractions import Fraction
+from typing import NamedTuple
 
 from . import numbers, times
 from .continuity import Context
@@ -153,6 +154,13 @@ def _scan_order(
             yield digest, src
 
 
+class Coming(NamedTuple):
+    """Cameras not here yet: the film each should hold, and its source once it is."""
+
+    seconds: list[float]
+    sources: Iterator[Source]
+
+
 def collect(
     sources: list[Source],
     colors: Palette | None,
@@ -165,9 +173,38 @@ def collect(
     screen: Frames | None = None,
     pace: Pace | None = None,
     recording: Recording | None = None,
+    coming: Coming | None = None,
 ) -> tuple[Record, list[Proposal]]:
-    if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
+    """Search every camera in turn. What `coming` brings is added to `sources`."""
+    present = list(sources)
+    expected = list(coming.seconds) if coming else []
+    many = len(present) + len(expected) > 1
+    film = sum(s.duration_ms for s in present) / 1000 + sum(expected)
+    if film * 1000 > MAX_FEED_MS:
         raise VisionError("input_limit")
+
+    def arrive() -> bool:
+        nonlocal film
+        if coming is None or (src := next(coming.sources, None)) is None:
+            return False
+        sources.append(src)
+        film += src.duration_ms / 1000 - expected.pop(0)
+        if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
+            raise VisionError("input_limit")
+        if pace is not None:
+            pace.film = film
+        return True
+
+    def in_turn() -> Iterator[tuple[bytes, Source]]:
+        yield from _scan_order(present, provider_start)
+        i = len(present)
+        while i < len(sources) or arrive():
+            src, i = sources[i], i + 1
+            if src.window and src.window.first >= src.window.stop:
+                continue
+            with src.path.open("rb") as file:
+                yield hashlib.file_digest(file, "sha256").digest(), src
+
     context = Context()
 
     def record(index: int, at: float, rows: list[list[int]], cut: bool) -> None:
@@ -185,12 +222,14 @@ def collect(
     seen = set()
     sequences: list[tuple[int, bytes]] = []
     reading = numbers.reader()
-    film = sum(s.duration_ms for s in sources) / 1000
     looked = 0.0
     times.put("film", film / 60)
     # The cameras the time ran out on: the rink's before others, seen up to when.
     unseen: list[tuple[bool, int]] = []
     if pace is not None:
+        if not any(s.angle == "rink" and s.panorama for s in sources):
+            # The looks are timed on the rink camera's picture: the first one there.
+            arrive()
         rink = next((s for s in sources if s.angle == "rink" and s.panorama), None)
         # Timed first: the recording then takes a share of the processors.
         with times.span("blank"):
@@ -199,9 +238,9 @@ def collect(
         if recording is not None:
             recording(pace.recorded)
     times.looked(0, pace is not None and pace.beside, pace and pace.rate)
-    for digest, src in _scan_order(sources, provider_start):
+    for digest, src in in_turn():
         src.pace = pace
-        if len(sources) > 1:
+        if many:
             # Conflicting clocks are not additional footage. Keep the first
             # clock with actual samples and never transplant observations.
             if digest in seen:
@@ -250,7 +289,7 @@ def collect(
             unseen.append((src.angle != "rink", seen_to))
         if not scanned:
             continue
-        if len(sources) > 1:
+        if many:
             seen.add(digest)
         count += scanned
         if any(

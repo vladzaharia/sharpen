@@ -15,7 +15,7 @@ from time import monotonic
 
 from livebarn import Quote
 from reviewer.contract import Record
-from vision.media import MAX_BYTES
+from vision.media import MAX_BYTES, VisionError
 from vision.record.form import MAX_MINUTES
 
 from . import weights
@@ -26,6 +26,7 @@ from .contract import NAME, ORDER_BYTES, JobError, bodies_order, decode
 from .evidence import listed
 from .game_record import record_path
 from .job import execute
+from .pieces import Film
 
 RECORDING_TIMEOUT = 180
 PROGRAM = "X-Hone-Program"
@@ -55,6 +56,8 @@ class Server(ThreadingHTTPServer):
         self.staging: set[str] = set()
         self.size = 0
         self.bodies = BodiesJob(self)
+        # The film of a job that is handed it half hour by half hour, and does not fetch it.
+        self.film: Film | None = None
         super().__init__(address, Handler)
 
     @property
@@ -70,6 +73,8 @@ class Server(ThreadingHTTPServer):
             self._closing = True
             self.asks.close()
             self.lock.notify_all()
+        if self.film:
+            self.film.fail(VisionError("incomplete"))
         super().server_close()
         if self.worker:
             self.worker.join()
@@ -295,6 +300,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if piece := re.fullmatch(r"/(map|film)/(0|[1-9][0-9]{0,3})", self.path):
             if size := self._length():
+                film = self.server.film
+                if piece[1] == "film" and film:
+                    headers = dict(self.headers.items())
+                    self._reply(film.put(int(piece[2]), headers, size, self.rfile))
+                    return
                 jobs = self.server.bodies
                 put = jobs.put_map if piece[1] == "map" else jobs.put_film
                 self._reply(put(int(piece[2]), size, self.rfile))
@@ -367,6 +377,9 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             status = self.server.status
         if self.path == "/status":
+            film = self.server.film
+            if film and status["state"] == "running":
+                status = {**status, "film": {"have": film.have}}
             self._reply(200, status)
             return
         if self.server.bodies.started:

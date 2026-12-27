@@ -332,6 +332,55 @@ def probe(
         raise VisionError("invalid_video", index) from None
 
 
+def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
+    """Put the replay's parts of one half hour together again without encoding any picture.
+
+    The parts stand beside each other, each with the time it begins at. A part starts
+    at zero, so the list says how far the next one is from it.
+    """
+    lines = ["ffconcat version 1.0"]
+    for i, (path, at) in enumerate(parts):
+        lines.append(f"file '{path.name}'")
+        if i + 1 < len(parts):
+            lines.append(f"duration {parts[i + 1][1] - at:.6f}")
+    listed = parts[0][0].parent / f"join-{index}.txt"
+    try:
+        listed.write_text("\n".join(lines) + "\n")
+        guards = list(_GUARDS)
+        guards[guards.index("-format_whitelist") + 1] += ",concat"
+        _run(
+            [
+                *_FFMPEG,
+                "-v",
+                "error",
+                *guards,
+                "-f",
+                "concat",
+                "-safe",
+                "1",
+                # Each part's own parameters go ahead of its key pictures.
+                "-auto_convert",
+                "1",
+                "-i",
+                str(listed),
+                "-map",
+                "0:v:0",
+                "-c:v",
+                "copy",
+                "-video_track_timescale",
+                str(US),
+                str(target),
+            ],
+            index,
+            "invalid_video",
+            600,
+        )
+    except OSError:
+        raise VisionError("media_io", index) from None
+    finally:
+        listed.unlink(missing_ok=True)
+
+
 def repeated_opening(src: Source) -> bool:
     """Verify a suspected extra exposure before shifting the scan cadence."""
     if src.window and src.window.first:
