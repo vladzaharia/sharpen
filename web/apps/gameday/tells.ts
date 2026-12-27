@@ -11,7 +11,7 @@ export type RallyTold = {
   /** People of this team who are suspended, once that page was read. */
   suspended?: { team: string; count: number };
   /** The roll call of the game it shows. */
-  roll?: { game: string } & Pick<Roll, "here" | "total">;
+  roll?: { game: string } & Omit<Roll, "missing">;
   /** The alerts of the game shown, for the bell in the header. */
   alerts?: { count: number; open(): void };
 };
@@ -38,7 +38,12 @@ export function useToldJobs(
         pinned,
       })),
     },
-    roll: roll && { game: roll.game, here: roll.here, total: roll.total },
+    roll: roll && {
+      game: roll.game,
+      here: roll.here,
+      late: roll.late,
+      total: roll.total,
+    },
   } satisfies Partial<RallyTold>);
   useLayoutEffect(() => {
     tell({ todo: undefined, roll: undefined, ...JSON.parse(told) });

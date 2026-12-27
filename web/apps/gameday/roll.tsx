@@ -56,6 +56,8 @@ import {
   eligibleAmong,
   inStartWindow,
   justChanged,
+  rollCount,
+  rollWords,
   shortBy,
   suspendedOf,
 } from "./roll-bar";
@@ -243,13 +245,11 @@ export function RollMarks({
   const [changing, setChanging] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const locked = confirmed && !changing;
-  const count = (status: Attendance) =>
-    ids.filter((id) => statusOf(id) === status).length;
-  const here = count("here") + count("late");
-  const late = count("late");
-  const total = `${here} of ${ids.length} ${practice ? "came" : played ? "played" : "here"}`;
+  const total = rollWords(
+    rollCount(ids.map(statusOf)),
+    practice ? "came" : played ? "played" : "here",
+  );
   const left = [
-    late && `${late} late`,
     missing.length && `${missing.length} to mark`,
     onTheWayWords(mark.coming),
     !mark.begun && time.beforeStart && !practice && goalieMissing(game)

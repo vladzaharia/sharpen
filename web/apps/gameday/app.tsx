@@ -127,7 +127,7 @@ export function RallyFrame() {
       openGoal: next.startsAt > now && goalieMissing(next),
       roll:
         roll?.game === next.id && roll.total
-          ? { here: roll.here, total: roll.total }
+          ? { here: roll.here, late: roll.late, total: roll.total }
           : undefined,
     } satisfies RallySnapshot["game"]);
   const crest =

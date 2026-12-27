@@ -1,3 +1,15 @@
+/** Who is here, everywhere the same: who came late is said beside it, not in it. */
+export const rollCount = (marks: readonly (string | null | undefined)[]) => ({
+  here: marks.filter((mark) => mark === "here").length,
+  late: marks.filter((mark) => mark === "late").length,
+});
+
+/** "13 here, 2 late". */
+export const rollWords = (
+  { here, late }: { here: number; late?: number },
+  word = "here",
+) => `${here} ${word}${late ? `, ${late} late` : ""}`;
+
 type Issued = {
   id: string;
   issues: { kind: string; hard: boolean }[];

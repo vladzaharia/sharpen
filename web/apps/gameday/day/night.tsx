@@ -19,6 +19,7 @@ import { type DayGame, rallyJobs } from "../jobs";
 import { effectiveAnswers, effectiveLineup, moveOp } from "../lineup-model";
 import { PlayerSheet } from "../player-sheet";
 import { ConflictReview } from "../review";
+import { rollCount } from "../roll-bar";
 import type { GameStep } from "../steps";
 import { useGamePlace } from "../tactics";
 import { useToldJobs } from "../tells";
@@ -69,9 +70,8 @@ export function GameNight({
     people: game.people,
   });
   const rows = useRollRows(props);
-  const here = rows.ids.filter((id) => rows.statusOf(id) === "here").length;
   const roll = {
-    here,
+    ...rollCount(rows.ids.map(rows.statusOf)),
     total: rows.ids.length,
     missing: rows.missing.length,
   };
