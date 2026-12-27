@@ -27,7 +27,7 @@ from reviewer.contract import Record
 from test_panorama import _movie
 
 START = 1_800_000_000
-EMPTY = {"state": "empty", "protocol": 3, "asks": 1}
+EMPTY = {"state": "empty", "protocol": 3, "asks": 1, "fetch": 1}
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
 SOL = "gpt-6.2-sol"

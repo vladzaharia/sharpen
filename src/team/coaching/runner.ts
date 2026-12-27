@@ -7,6 +7,7 @@ import {
   askedMost,
   asksVersion,
   clearAsks,
+  type Out,
   openAsks,
   validKey,
 } from "./asks";
@@ -130,7 +131,8 @@ type Complete = Debits & {
   numbers?: unknown;
 };
 type Status =
-  | { state: "empty"; protocol?: number; asks?: number }
+  /** With `fetch` it knows that field of `/run`, and `film`. */
+  | { state: "empty"; protocol?: number; asks?: number; fetch?: number }
   | {
       state: "running";
       downloads?: number;
@@ -177,6 +179,8 @@ type Run = {
   /** The lease of the place that reads instead of the container. What is said here
    * of a film program is then about the one there. */
   away?: number;
+  /** Since when its film program says nothing, while its courier still asks. */
+  mute?: number;
   /** Such a place had the job, whether or not it still has. */
   moved?: true;
   /** The container is stopped and its place given up: all of the film is in R2. */
@@ -240,6 +244,8 @@ const IDLE = 45 * SECOND;
 /** The same for a container that only downloads: calls to the other place come between. */
 const IDLE_BESIDE = 5 * 60 * SECOND;
 const chooseWait = 15 * SECOND;
+/** A place whose film program says nothing for this long loses the job. */
+const muteWait = 5 * 60 * SECOND;
 /** Between looks at an offer that is not taken yet. */
 const offerLook = 3 * SECOND;
 /** How long a game's record may take, and what is left of the job's time for
@@ -561,8 +567,10 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   }
   private writes = new Set<Promise<unknown>>();
   /** The film bucket, counting the writes that have not ended. One given up, or
-   * cut off by a restart, can still land: the count then stays up. */
-  private film(): R2Bucket {
+   * cut off by a restart, can still land: the count then stays up.
+   * With `once`, for the one other place a job goes to, a file is written only where
+   * none is: its late write never replaces a file of the container that reads after it. */
+  private film(once = false): R2Bucket {
     const { kv } = this.ctx.storage;
     const bucket = this.env.HONE_FILM;
     const count = (by: number) =>
@@ -573,7 +581,13 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       put: (...args: Parameters<R2Bucket["put"]>) => {
         this.open();
         count(1);
-        const work = bucket.put(...args);
+        const [key, value, options] = args;
+        const work = once
+          ? bucket.put(key, value, {
+              ...options,
+              onlyIf: { etagDoesNotMatch: "*" },
+            })
+          : bucket.put(key, value, options);
         this.writes.add(work);
         // Once the job is closed nothing more is kept of it.
         const ended = () => {
@@ -1058,6 +1072,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   }
   /** For each place, so that the next one's begins while the last answers come in. */
   private asking = new Map<number, Promise<void>>();
+  /** The next place's same question waits for the answer the last one's still brings. */
+  private out: Out = new Map();
   /** Beside the alarm, which may be hours into a transfer when a question comes. */
   private answer(
     job: Dispatch,
@@ -1073,6 +1089,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       key,
       container,
       signal: this.stopping.signal,
+      out: this.out,
     }).finally(() => this.asking.delete(place));
     this.asking.set(place, work);
   }
@@ -1176,6 +1193,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       "reads",
       "chooseAt",
       "away",
+      "mute",
     ] as const)
       delete run[key];
     Object.assign(run, { staged: 0, received: 0, stored: [] });
@@ -1295,12 +1313,13 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     }
     if (!this.leases.current()?.program) return;
     await container.destroy().catch(() => {});
+    if (container.running) return 5000;
     const gone = await this.tried(
       run,
       "leave",
-      this.answered(this.coordinator().leave(this.ctx.id.toString())).then(
-        () => true,
-      ),
+      this.answered(
+        this.coordinator().leave(this.ctx.id.toString(), Date.now()),
+      ).then(() => true),
     );
     if (!gone) return this.pause(run);
     run.parked = true;
@@ -1391,6 +1410,14 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     const result = await fetch("/status")
       .then((r) => (r.ok ? r.json<Status>() : null))
       .catch(() => null);
+    if (result) delete run.mute;
+    else if (run.away) {
+      // A pause has its own limit.
+      if (this.leases.current()?.paused) delete run.mute;
+      else run.mute ??= Date.now();
+      if (Date.now() - (run.mute ?? Date.now()) >= muteWait)
+        return this.leave(run);
+    }
     if (!result) {
       if (run.away || run.launched || Date.now() - (run.started ?? 0) < 90000)
         return this.next(run, 5000);
@@ -1408,7 +1435,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       if (
         result.protocol !== filmProtocol ||
         result.asks !== asksVersion ||
-        job.quote.protocol !== filmProtocol
+        job.quote.protocol !== filmProtocol ||
+        ((run.away || run.given) && !result.fetch)
       )
         return this.fail(run, preflight(run, "incompatible"));
       if (!validKey(this.env.HONE_OPENAI_API_KEY))
@@ -1487,6 +1515,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       // Another place may read what the container still has to download.
       const stands =
         !run.away &&
+        !!result.fetch &&
         leaves(job) &&
         body.archiveFirst &&
         (film?.length ?? 0) < job.quote.downloads;
@@ -1680,7 +1709,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         if (
           check.allowed &&
           !(await transferParts(
-            timed(this.film()),
+            timed(this.film(!!run.away)),
             fetch,
             job,
             result.replay,
@@ -1837,7 +1866,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       }
       const body = media.body;
       await delivery(() =>
-        timed(this.film()).put(key, body, {
+        timed(this.film(!!run.away)).put(key, body, {
           httpMetadata: {
             contentType: mime,
             cacheControl: "private, no-store",
@@ -1865,7 +1894,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         try {
           if (
             (await copyStills(
-              timed(this.film()),
+              timed(this.film(!!run.away)),
               fetch,
               `/stills/${c.id}`,
               key,
@@ -1899,7 +1928,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       run.revision ??= check.revision;
       if (
         !(await transferParts(
-          timed(this.film()),
+          timed(this.film(!!run.away)),
           fetch,
           job,
           keep.replay,

@@ -263,7 +263,10 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     coordinator: (env as Env).HONE_COORDINATOR,
     responses: new Map<string, () => Response>(),
     checkpoint: undefined as unknown,
-    status: { state: "empty", protocol: 3, asks: 1 } as Record<string, unknown>,
+    status: { state: "empty", protocol: 3, asks: 1, fetch: 1 } as Record<
+      string,
+      unknown
+    >,
     // What the app itself paid for the job's questions, when not what it reports.
     paid: undefined as number | undefined,
     // What it holds for a question whose answer never came.
@@ -1886,7 +1889,7 @@ describe("Hone+ timeline screening", () => {
         h.host.status =
           protocol === undefined
             ? { state: "empty" }
-            : { state: "empty", protocol, asks: 1 };
+            : { state: "empty", protocol, asks: 1, fetch: 1 };
         await h.start();
         await h.step();
         await evictDurableObject(h.stub);
@@ -8587,7 +8590,7 @@ describe("Hone+ growing film index", () => {
   // The container is gone; a new one is started and told to run.
   async function lose(h: Harness) {
     h.container.running = false;
-    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
     await h.step();
     await evictDurableObject(h.stub);
     await h.step();
@@ -8721,7 +8724,7 @@ describe("Hone+ growing film index", () => {
     const h = await setup();
     await firstHalf(h);
     h.container.running = false;
-    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
     await h.step();
     let instance: { stop(): Promise<void> } | undefined;
     await runInDurableObject(h.stub, (i) => {
@@ -8854,7 +8857,7 @@ describe("Hone+ growing film index", () => {
   it("waits for a new program that misses one status", async () => {
     const h = await setup();
     await firstHalf(h);
-    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
     await h.step();
     await runInDurableObject(h.stub, (_, { storage }) => {
       expect(storage.kv.get("run")).toMatchObject({
@@ -8970,9 +8973,9 @@ describe("Hone+ a game at another place", () => {
           note("free");
           await real().free(token);
         },
-        leave: async (token: string) => {
+        leave: async (token: string, said: number) => {
           note("leave");
-          await real().leave(token);
+          await real().leave(token, said);
         },
         enter: async (...args: [string, boolean, number]) => {
           note("enter");
@@ -9001,6 +9004,9 @@ describe("Hone+ a game at another place", () => {
       run: undefined as Record<string, unknown> | undefined,
       film: [] as number[],
       asked: [] as string[],
+      paused: false,
+      /** The film program answers nothing, while its courier still asks. */
+      hangs: false,
       /** Takes no more parts than these, and says nothing about the next. */
       parts: 9,
       questions: [] as Uint8Array<ArrayBuffer>[],
@@ -9014,7 +9020,7 @@ describe("Hone+ a game at another place", () => {
             const { status, json } = await say({
               do: "calls",
               have: [],
-              paused: false,
+              paused: at.paused,
             });
             if (status === 410) return;
             const { calls = [] } = (json ?? {}) as { calls?: About[] };
@@ -9032,8 +9038,14 @@ describe("Hone+ a game at another place", () => {
     const reply = async (path: string, body: string): Promise<Response> => {
       const none = new Response(null, { status: 204 });
       if (path === "/status") {
+        if (at.hangs) return new Response(null, { status: 503 });
         if (!at.run)
-          return Response.json({ state: "empty", protocol: 3, asks: 1 });
+          return Response.json({
+            state: "empty",
+            protocol: 3,
+            asks: 1,
+            fetch: 1,
+          });
         const { openaiMicros } = at.status ?? {};
         if (typeof openaiMicros === "number")
           await runInDurableObject(h.stub, (_, { storage: { kv } }) => {
@@ -9322,7 +9334,7 @@ describe("Hone+ a game at another place", () => {
     await until(at.step, () => at.film.length === 9);
     const { deadline } = await kept(h);
     vi.setSystemTime(Date.now() + 6 * minute);
-    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
     await until(h.step, () => runs(h).length === 2);
     expect(calls.filter((name) => name === "enter")).toHaveLength(2);
     expect(h.container.start).toHaveBeenCalledTimes(2);
@@ -9341,7 +9353,7 @@ describe("Hone+ a game at another place", () => {
     await at.begin();
     await until(at.step, () => at.film.length === 5);
     h.container.running = false;
-    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
     await until(at.step, () => runs(h).length === 2);
     expect(await leases(h)).toMatchObject([
       { ended: { why: "stopped" } },
@@ -9359,7 +9371,117 @@ describe("Hone+ a game at another place", () => {
     expect(begun.map(({ status }) => status).toSorted()).toEqual([200, 404]);
   });
 
-  it("pays an answer once, whichever place asks for it", async () => {
+  it("reads in the container when its image does not know the other places", async () => {
+    const h = await setup();
+    const { calls } = choosing(h, own);
+    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    await launch(h);
+    expect(runs(h)).toHaveLength(1);
+    expect(runs(h)[0]).not.toHaveProperty("fetch");
+    h.host.status = { state: "running", downloads: 2, master: whole };
+    await endsAtContainer(h);
+    expect(calls).not.toContain("choose");
+    expect(files(h, /^\/read$/)).toEqual([]);
+  });
+
+  it("never sends film to an image that does not know it", async () => {
+    const h = await setup();
+    await away(h, { place: "wait" });
+    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    await until(h.step, async () => (await h.snapshot()).closed);
+    expect(await h.job()).toMatchObject({ state: "failed" });
+    expect(runs(h)).toHaveLength(1);
+  });
+
+  it("moves on when the program there hangs, but not in a pause", async () => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    at.hangs = true;
+    const later = async () => {
+      vi.setSystemTime(Date.now() + 2 * minute);
+      await at.say({ do: "calls", have: ["none"], paused: at.paused });
+      await at.step();
+    };
+    await at.step();
+    await later();
+    // An answer in between begins the count again, and so does a pause.
+    at.hangs = false;
+    await at.step();
+    at.hangs = true;
+    await later();
+    await later();
+    at.paused = true;
+    for (let i = 0; i < 4; i++) await later();
+    at.paused = false;
+    await later();
+    await later();
+    expect((await leases(h))[0]?.ended).toBeUndefined();
+    await later();
+    await later();
+    await until(h.step, () => files(h, /^\/read$/).length);
+    expect(await leases(h)).toMatchObject([
+      { ended: { why: "program" } },
+      { place: "container" },
+    ]);
+    await endsAtContainer(h);
+  });
+
+  it("moves on after two hours, however much is said there", async () => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    const end = (await leases(h))[0]?.until ?? 0;
+    while (Date.now() + 5 * minute < end) {
+      vi.setSystemTime(Date.now() + 5 * minute);
+      await at.say({ do: "calls", have: ["none"], paused: false });
+    }
+    await at.step();
+    expect((await leases(h))[0]?.ended).toBeUndefined();
+    vi.setSystemTime(end);
+    await until(h.step, () => files(h, /^\/read$/).length);
+    expect(await leases(h)).toMatchObject([
+      { ended: { why: "time" } },
+      { place: "container" },
+    ]);
+    await endsAtContainer(h);
+  });
+
+  it("never replaces a file of the container with a late one from there", async () => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    h.host.status = loading(2);
+    await until(at.step, () => at.film.length === 9);
+    const put = vi.spyOn(env.HONE_FILM, "put");
+    at.status = { ...complete(), replay: whole };
+    await until(at.step, async () => (await h.snapshot()).closed);
+    const wrote = put.mock.calls.filter(([key]) =>
+      key.startsWith(ownPrefix(h)),
+    );
+    expect(wrote.map(([key]) => key)).toContain(`${ownPrefix(h)}index.json`);
+    for (const [, , options] of wrote)
+      expect(options?.onlyIf).toEqual({ etagDoesNotMatch: "*" });
+    put.mockRestore();
+    // The store keeps to it: the first file stays, whoever comes after.
+    const key = `${ownPrefix(h)}late`;
+    const once = { onlyIf: { etagDoesNotMatch: "*" } };
+    expect(await film.put(key, "container")).not.toBeNull();
+    expect(await film.put(key, "late", once)).toBeNull();
+    expect(await (await film.get(key))?.text()).toBe("container");
+    await film.delete(key);
+    expect(await film.put(key, "first", once)).not.toBeNull();
+  });
+
+  it.each([
+    ["had it", false],
+    ["still waits for it", true],
+  ])("pays an answer once when the place before %s", async (_, waits) => {
     const question = (step: string) => {
       const words = new TextEncoder().encode("What?");
       const header = new TextEncoder().encode(
@@ -9376,8 +9498,10 @@ describe("Hone+ a game at another place", () => {
       new DataView(size.buffer).setUint32(0, header.length);
       return Uint8Array.of(...size, ...header, ...words, 0xff, 0xd8, 0xff, 1);
     };
-    const paid = vi.fn(async (url: string, init: RequestInit) =>
-      Response.json(
+    let held = waits;
+    const paid = vi.fn(async (url: string, init: RequestInit) => {
+      while (held && url.endsWith("/responses")) await scheduler.wait(1);
+      return Response.json(
         url.endsWith("/input_tokens")
           ? { input_tokens: 9 }
           : {
@@ -9392,8 +9516,10 @@ describe("Hone+ a game at another place", () => {
               ],
               usage: { input_tokens: 9, output_tokens: 9 },
             },
-      ),
-    );
+      );
+    });
+    const sent = () =>
+      paid.mock.calls.filter(([url]) => url.endsWith("/responses"));
     vi.stubGlobal("fetch", paid);
     try {
       const h = await setup();
@@ -9401,13 +9527,13 @@ describe("Hone+ a game at another place", () => {
       const at = await place(h);
       await at.begin();
       at.questions.push(question("count"), question("answer"));
-      await until(at.step, () => at.answers.length === 2);
       const text = '{"windows":[]}';
-      expect(at.answers[1]).toMatchObject({ id: 1, text });
-      const before = paid.mock.calls.filter(([url]) =>
-        url.endsWith("/responses"),
-      );
-      expect(before).toHaveLength(1);
+      if (waits) await until(at.step, () => sent().length);
+      else {
+        await until(at.step, () => at.answers.length === 2);
+        expect(at.answers[1]).toMatchObject({ id: 1, text });
+      }
+      expect(sent()).toHaveLength(1);
       await h.stub.drop("own");
       const here = [question("count"), question("answer")];
       const answers: Record<string, unknown>[] = [];
@@ -9425,11 +9551,11 @@ describe("Hone+ a game at another place", () => {
         return new Response(null, { status: 204 });
       });
       h.host.status = loading(1);
-      await until(h.step, () => answers.length === 2);
+      await until(h.step, () => !here.length);
+      held = false;
+      await vi.waitFor(() => expect(answers).toHaveLength(2));
       expect(answers[1]).toMatchObject({ id: 1, text });
-      expect(
-        paid.mock.calls.filter(([url]) => url.endsWith("/responses")),
-      ).toEqual(before);
+      expect(sent()).toHaveLength(1);
     } finally {
       vi.unstubAllGlobals();
     }

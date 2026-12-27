@@ -24,7 +24,7 @@ from reviewer.contract import Record, ReviewError
 from reviewer.providers import Ask, unasked
 from reviewer.routing import route
 from reviewer.screen_providers import ScreenGate, screening_pair
-from test_processor import FEED, START, Offline, answer, request
+from test_processor import EMPTY, FEED, START, Offline, answer, request
 from vision.screen import Still, Window
 from vision.selection import ScreenHint
 
@@ -528,7 +528,7 @@ class ScreenedHTTPTests(Offline):
 
     def run_job(self, **fields: Any) -> Record:
         with self.service() as api:
-            self.assertEqual(api.status(), {"state": "empty", "protocol": 3, "asks": 1})
+            self.assertEqual(api.status(), EMPTY)
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             job = order(**fields)
             self.assertEqual(api.run(job), 202)

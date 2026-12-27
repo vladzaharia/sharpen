@@ -47,7 +47,7 @@ class Server(ThreadingHTTPServer):
         (self.root / "raw").mkdir(mode=0o700)
         self.lock = Condition()
         # Signal support for a single OpenAI allowance before any film is staged.
-        self.status: Record = {"state": "empty", "protocol": 3, "asks": 1}
+        self.status: Record = {"state": "empty", "protocol": 3, "asks": 1, "fetch": 1}
         # In every answer: another one means that this program began anew and holds nothing.
         self.program = secrets.token_hex(8)
         self.asks = Asks(self.lock)
@@ -63,6 +63,8 @@ class Server(ThreadingHTTPServer):
         # The film of a job that is handed it half hour by half hour, and does not fetch it.
         self.film: Film | None = None
         self.halves: Halves | None = None
+        # A caller that sends neither `fetch` nor `film` takes the replay only whole.
+        self._grows = False
         # The caller of a job that stands by has said to go on.
         self._go = False
         if isinstance(address, socket):  # Already listening: behind walls none can be opened.
@@ -150,6 +152,8 @@ class Server(ThreadingHTTPServer):
             self._running(downloads=downloads, **done)
 
     def master_ready(self, index: Record, downloads: int, **more: object) -> None:
+        if index.get("more") and not self._grows:
+            return
         with self.lock:
             self._running(downloads=downloads, master=index, **more)
 
@@ -282,6 +286,7 @@ class Server(ThreadingHTTPServer):
                 self.asks.running = True
                 if found:
                     self.film = Film(found, self.root / "film")
+                self._grows = bool(fetch or film)
                 self.halves = Halves(self.film, fetch=bool(fetch))
                 self.worker = Thread(target=process)
                 self.worker.start()

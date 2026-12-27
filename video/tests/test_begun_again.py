@@ -104,12 +104,26 @@ class BegunAgain(Offline):
         index = {k: whole["replay"][k] for k in ("version", "seconds", "parts")}
         ends = [sum(p["start"] < 40 for p in index["parts"]), len(index["parts"])]
         self.assertLess(ends[0], ends[1])
+        # A Worker from before this knows no growing replay: nothing of it is shown.
+        early = Event()
+        self.addCleanup(early.set)
+        with self.service() as api:
+            self.sells(2, early)
+            self.assertEqual(api.run(dict(job)), 202)
+            self.assertEqual(authorize(api, pending(api)["key"], True), 204)
+            while not api.server.halves.said()["fetched"]:
+                self.assertTrue(api.server.worker.is_alive())
+                api.server.worker.join(0.05)
+            status = api.status()
+            self.assertEqual({"master", "downloads"} & set(status), set())
+            early.set()
+            api.finish()
         # A container that is lost after the first half hour: what was read from it till then.
         lost = Event()
         self.addCleanup(lost.set)
         with self.service() as api:
             self.sells(2, lost)
-            self.assertEqual(api.run(dict(job)), 202)
+            self.assertEqual(api.run({**job, "fetch": True}), 202)
             self.assertEqual(authorize(api, pending(api)["key"], True), 204)
             status = self.published(api)
             self.assertEqual((status["fetched"], status["downloads"]), (ends[:1], 1))

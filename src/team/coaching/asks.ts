@@ -498,12 +498,16 @@ async function keptKey(ask: Ask, model: string) {
   return `kept:${hex(new Uint8Array(sum))}`;
 }
 
+/** The questions now out, by what they say: the same one waits for the first. */
+export type Out = Map<string, { start?: number; reply: Promise<Reply> }>;
 type Work = {
   storage: Storage;
   quote: Allowance;
   key: string;
   container: (path: string, init?: RequestInit) => Promise<Response>;
   signal: AbortSignal;
+  /** Shared by the places a job had. */
+  out?: Out;
 };
 
 const waitOut = (ms: number, signal: AbortSignal) =>
@@ -723,11 +727,9 @@ function fits(question: InHand) {
 /** Answers a job's questions until it has none left. One call at a time asks for
  * the next, and what it brings is answered beside the others. */
 export async function answerAsks(work: Work) {
-  const { storage, container, signal } = work;
+  const { storage, container, signal, out = new Map() as Out } = work;
   const { kv } = storage;
   const inHand = new Map<string, Promise<void>>();
-  // The questions now out, by what they say: the same one waits for the first.
-  const out = new Map<string, { start?: number; reply: Promise<Reply> }>();
   const once = async (ask: Ask, mine: InHand) => {
     const model = askModel(ask.question, work.quote.profile);
     const name = await keptKey(ask, model);
@@ -808,7 +810,9 @@ export async function answerAsks(work: Work) {
       await Promise.race(inHand.values());
       continue;
     }
-    const mine: InHand = { bytes: 0, since: 0, start: undefined };
+    // Before it is asked: the wait for room can outlast this film program.
+    const { start } = kv.get<Ledger>("asks") ?? {};
+    const mine: InHand = { bytes: 0, since: 0, start };
     const late = new AbortController();
     // Longer than the film program holds a call that has no question for it.
     let end = setTimeout(() => late.abort(), 30_000);
@@ -829,7 +833,6 @@ export async function answerAsks(work: Work) {
           until.throwIfAborted();
         }
         const ask = await readAsk(await limited(response, mine.bytes));
-        mine.start = kv.get<Ledger>("asks")?.start;
         const name = `${mine.start}:${ask.id}:${ask.step}`;
         if (inHand.has(name)) hand.delete(mine);
         else inHand.set(name, handle(ask, name, mine));

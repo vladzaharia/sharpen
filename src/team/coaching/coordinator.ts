@@ -74,7 +74,13 @@ export function canonicalBlocks(job: Dispatch, quote: RecordingQuote) {
   );
 }
 
-type Lease = { until: number; recording: boolean; blocks?: string[] };
+type Lease = {
+  until: number;
+  recording: boolean;
+  blocks?: string[];
+  /** When it was last entered. */
+  since?: number;
+};
 type Waiting = { recording: boolean; seen: number };
 /** The one body job of the installation. It takes a place only while no review needs it. */
 type Body = { token: string; until: number };
@@ -219,7 +225,12 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     // A request can arrive after its job has ended.
     if (kv.get<Record<string, number>>("ended")?.[token]) return false;
     const leases = this.leases();
-    if (leases[token]) return true;
+    const mine = leases[token];
+    if (mine) {
+      mine.since = now;
+      kv.put("leases", leases);
+      return true;
+    }
     // A runner asks every 15 seconds. One that stopped asking loses its place.
     const waiting = Object.entries(
       kv.get<Record<string, Waiting>>("waiting") ?? {},
@@ -246,7 +257,11 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       Object.fromEntries(waiting.filter(([key]) => key !== token)),
     );
     // Outlive a stopped runner and its last container inactivity window.
-    leases[token] = { until: deadline + handInWindow + 120000, recording };
+    leases[token] = {
+      until: deadline + handInWindow + 120000,
+      recording,
+      since: now,
+    };
     this.ctx.storage.sql.exec("DELETE FROM blocks WHERE expires<=?", now);
     kv.put("leases", leases);
     return true;
@@ -287,9 +302,11 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     });
     return true;
   }
-  /** A job goes on without its container. It keeps the blocks it claimed and may enter again. */
-  leave(token: string) {
+  /** A job goes on without its container. It keeps the blocks it claimed and may enter again.
+   * One said before it did is late: a call given up can still arrive. */
+  leave(token: string, said: number) {
     const leases = this.leases();
+    if ((leases[token]?.since ?? 0) > said) return;
     delete leases[token];
     this.ctx.storage.kv.put("leases", leases);
   }
