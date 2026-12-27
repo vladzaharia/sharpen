@@ -961,6 +961,7 @@ swap_back() {
         fi
         supplies
     fi
+    [ ! -f "$NEW/sudoers.before" ] || mv -f "$NEW/sudoers.before" "$ROOT$SUDOERS"
     forget "old:$before"
     forget "untried:$newer"
     rm -rf "$NEW"
@@ -994,6 +995,9 @@ update() {
     note "untried:$newer"
     swap "$LIVE" || die "The new code could not be put in place."
     supplies
+    # The new set-up's rule for sudo, with the one before at hand for a failed trial.
+    [ ! -f "$ROOT$SUDOERS" ] || cp -p "$ROOT$SUDOERS" "$NEW/sudoers.before"
+    sudo_rule
     logs_and_words
     trial
     forget "untried:$newer"

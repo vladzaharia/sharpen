@@ -555,6 +555,20 @@ class UpdateTests(MadeUpMac):
         self.assertIn(f"installed {ONE}", self.done("update", ONE))
         self.assertNotIn("untried", (self.root / "opt/hone/record").read_text())
 
+    def test_update_writes_the_sudo_rule_and_a_failed_trial_takes_it_back(self) -> None:
+        self.installed()
+        (rule,) = (self.root / "etc/sudoers.d").iterdir()
+        before = "".join(line for line in rule.read_text().splitlines(True) if "!use_pty" not in line)
+        rule.chmod(0o600)
+        rule.write_text(before)
+        self.newer()
+        self.tell(walls=False)
+        self.assertNotEqual(self.run_script("update", TWO).returncode, 0)
+        self.assertEqual(rule.read_text(), before)
+        self.tell(walls=True)
+        self.done("update", TWO)
+        self.assertIn("!use_pty", rule.read_text())
+
     def test_a_courier_that_is_slow_to_end_is_waited_for(self) -> None:
         self.installed()
         self.tell(lingers=2)
