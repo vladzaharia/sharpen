@@ -84,6 +84,11 @@ def rink_of(source: Source, until: float) -> Rink | None:
     return rink
 
 
+def own_rink() -> Rink | None:
+    """The sheet surveyed by hand, its camera as it was that day."""
+    return next((m for m in maps() if m.sheet_id == "r1"), None)
+
+
 def find_rinks(
     job: Record,
     inputs: list[Record],
@@ -110,7 +115,7 @@ def find_rinks(
             # The fixed ice plane passes only for the camera r1 was surveyed
             # from (their paint columns agree within 3 pixels at 3840).
             if rink is None and i in planes:
-                rink = next((m for m in maps() if m.sheet_id == "r1"), None)
+                rink = own_rink()
         except Exception:  # noqa: BLE001, S112 - the search never ends a review
             continue
         if rink is not None:

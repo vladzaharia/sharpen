@@ -215,6 +215,11 @@ def _finders(
         rinks = game_record.find_rinks(job, inputs, here, frozenset(), found)
         if monotonic() < found:  # A search cut short may have seen fewer pictures.
             known.update(rinks)
+        # Snow over the dots hides our own rink from that search, and its ice plane names it
+        # only when the film was seen. So the finders look at an unknown sheet as at ours. If
+        # it is another, the record has no map, or one of its own, and so no wrong place.
+        if (ours := game_record.own_rink()) is not None:
+            rinks = {i: rinks.get(i, ours) for i in here}
         # The camera that made the first half hour makes the later ones. The record looks for
         # each one's own map, and leaves out what was seen where the camera had turned.
         if 0 in rinks:
