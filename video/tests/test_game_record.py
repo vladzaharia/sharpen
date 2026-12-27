@@ -33,6 +33,7 @@ from test_record_puck import judge
 from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
+from vision import Cutting
 from vision.media import VisionError, probe
 from vision.record import build
 from vision.record import form as record_form
@@ -274,14 +275,23 @@ class JobRecordTests(Offline):
             self.reviewed(api, archiveFirst=True)
         self.assertEqual(set(seen), {True})
 
-    def test_a_record_step_that_fails_ends_the_job_with_its_answers_paid(self) -> None:
-        with patch("processor.job._record", side_effect=RuntimeError), self.service() as api:
-            result = self.reviewed(api, archiveFirst=True)
-            self.assertEqual((result["state"], result["uncertain"]), ("failed", False), result)
+    def test_a_record_step_that_fails_leaves_the_paid_review(self) -> None:
+        def fail(_: object, archive: Any, *__: object) -> None:
+            (archive.dest / "record").mkdir()
+            archive.record = {"record": {}}
+            raise RuntimeError
+
+        log = io.StringIO()
+        with patch("processor.job._record", fail), self.service() as api:
+            with redirect_stderr(log):
+                result = self.reviewed(api, archiveFirst=True)
+            self.assertEqual(result["state"], "complete", result)
             self.assertGreater(result["openaiMicros"], 0)
-            root = api.server.root
-            self.assertEqual({p.name for p in (root / "out").iterdir()}, {"replay"})
-            self.assertFalse((root / "work").exists())
+            self.assertTrue(result["clips"])
+            self.assertIn("replay", result)
+            self.assertNotIn("record", result)
+            self.assertFalse((api.server.root / "out" / "replay" / "record").exists())
+        self.assertEqual(log.getvalue().split().count("record_failed"), 1)
         self.assertFalse([t.name for t in enumerate_threads() if "ThreadPool" in t.name])
 
     def test_a_cut_that_fails_beside_the_reading_leaves_what_was_paid(self) -> None:
@@ -306,6 +316,38 @@ class JobRecordTests(Offline):
             self.assertEqual((result["openaiMicros"], result["uncertain"]), (1900, False))
             self.assertNotIn("record", result)
             self.assertEqual({p.name for p in (api.server.root / "out").iterdir()}, {"replay"})
+
+    def test_a_failed_cut_is_named_before_its_missing_files(self) -> None:
+        """The files are gone before the cut has told of its failure."""
+        gone, read, rmtree = Event(), Event(), shutil.rmtree
+
+        def remove(path: Any, *args: Any, **kwargs: Any) -> None:
+            rmtree(path, *args, **kwargs)
+            if Path(path).name.startswith("vision-"):
+                gone.set()
+                self.assertTrue(read.wait(60))
+
+        def paid(*_: object, **__: object) -> None:
+            self.assertTrue(gone.wait(60))
+            raise ReviewError("invalid_clip")
+
+        stop = Cutting.stop
+
+        def stopped(cutting: Cutting) -> None:
+            if not read.is_set():
+                self.assertIsNone(cutting.failure)
+            stop(cutting)
+            read.set()
+
+        self.review.side_effect = paid
+        with (
+            patch("vision.render", side_effect=VisionError("time_limit")),
+            patch("vision.shutil.rmtree", remove),
+            patch.object(Cutting, "stop", stopped),
+            self.service() as api,
+        ):
+            result = self.reviewed(api, archiveFirst=True)
+        self.assertEqual((result["state"], result["error"]), ("failed", "time_limit"))
 
     def test_near_the_limit_the_record_leaves_the_review_its_pair(self) -> None:
         # 150 s for delivery: the first window has 50 s over a pair, the second none.

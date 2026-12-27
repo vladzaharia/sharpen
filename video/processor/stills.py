@@ -298,9 +298,29 @@ def _clip_wants(
     return wants
 
 
-def _until(deadline: float | None) -> float:
-    until = monotonic() + ALLOWANCE
-    return until if deadline is None else min(until, deadline - _MARGIN)
+class Allowance:
+    """The time for all stills of one job. It passes only while some are drawn, and once
+    for those drawn together. Entering tells until when."""
+
+    def __init__(self, deadline: float | None) -> None:
+        self._last = math.inf if deadline is None else deadline - _MARGIN
+        self._left: float = ALLOWANCE
+        self._lock = threading.Lock()
+        self._drawing = 0
+        self._since = 0.0
+
+    def __enter__(self) -> float:
+        with self._lock:
+            if not self._drawing:
+                self._since = monotonic()
+            self._drawing += 1
+            return min(self._since + self._left, self._last)
+
+    def __exit__(self, *_: object) -> None:
+        with self._lock:
+            self._drawing -= 1
+            if not self._drawing:
+                self._left -= monotonic() - self._since
 
 
 def draw(
@@ -310,12 +330,11 @@ def draw(
     replay: Record,
     sources: list[int],
     pano: set[int],
-    deadline: float | None,
+    allowance: Allowance,
 ) -> list[list[Any]]:
     """The stills of one published clip, one movie after the other."""
     pack = _Pack(out / "stills" / "clip" / clip["id"], CLIP_PACK, [])
-    until = _until(deadline)
-    with suppress(Exception):
+    with allowance as until, suppress(Exception):
         pack.path.parent.mkdir(parents=True, exist_ok=True)
         film = _Film(out / "replay", replay, sources, pano)
         _render(_clip_wants(out, clip, original, film, False, pack), until, alone=True)
@@ -331,15 +350,14 @@ def cut(
     sources: list[int],
     pano: set[int],
     upgrade: bool,
-    deadline: float | None,
+    allowance: Allowance,
     drawn: dict[str, list[list[Any]]] | None = None,
 ) -> list[list[Any]]:
     """Add `stills` to each pictured clip and return those of the highlights. `drawn` has
     those of the clips that were drawn with their answer."""
-    until = _until(deadline)
     drawn = drawn or {}
     highlights: list[list[Any]] = []
-    with suppress(Exception):
+    with allowance as until, suppress(Exception):
         for clip in clips:
             if drawn.get(clip["id"]):
                 clip["stills"] = drawn[clip["id"]]

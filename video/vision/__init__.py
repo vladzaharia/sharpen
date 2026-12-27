@@ -70,7 +70,7 @@ class Cutting:
         self._changed = threading.Condition()
         self._thread: threading.Thread | None = None
         self._ready: set[str] = set()
-        self._ended = self._stopped = False
+        self._ended = self.stopped = False
         self.failure: VisionError | None = None
 
     def __enter__(self) -> Self:
@@ -105,11 +105,11 @@ class Cutting:
         with self._changed:
             self._ready.add(clip["id"])
             self._changed.notify_all()
-            return not self._stopped
+            return not self.stopped
 
     def stop(self) -> None:
         with self._changed:
-            self._stopped = True
+            self.stopped = True
 
     def wait(self, clip: Record) -> bool:
         """Wait until this clip is cut. False: it is not one of the clips after all."""
@@ -217,8 +217,10 @@ def _export(
     expected: str | None,
     skaters_only: bool,
     cutting: Cutting | None = None,
+    told: Callable[[list[Record]], list[Record]] = lambda clips: clips,
 ) -> list[Record]:
-    """With `cutting` all planned clips, at once: it tells which are cut, or left out."""
+    """With `cutting` all planned clips, at once: it tells which are cut, or left out.
+    `told` is given the clips that are cut, once all are."""
     if not picks:
         return []
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -227,7 +229,7 @@ def _export(
     root = Path(tempfile.mkdtemp(dir=output, prefix="vision-"))
     if cutting is None:
         make = partial(_evidence, root=root, expected=expected, skaters_only=skaters_only)
-        return _cut(root, make, picks)
+        return told(_cut(root, make, picks))
     try:
         plans = [_plan(pick, root, expected, skaters_only) for pick in picks]
     except BaseException:
@@ -238,7 +240,7 @@ def _export(
         plan[1]()
         return plan[0]
 
-    cutting.begin(lambda: _cut(root, one, plans, cutting.ready))
+    cutting.begin(lambda: told(_cut(root, one, plans, cutting.ready)))
     return [clip for clip, _ in plans]
 
 
@@ -546,6 +548,17 @@ def process(
         if pace is not None:
             # Best first: what there is no time to render comes off the end.
             picks = picks[: pace.clips(len(picks))]
+        limits = list(dict.fromkeys(limits))
+
+        def told(clips: list[Record]) -> list[Record]:
+            if len(clips) < len(picks) and not (cutting and cutting.stopped):
+                limits.append(
+                    "The export size limit excluded only candidates for later review."
+                    if review_limit is not None and len(clips) >= review_limit
+                    else "The export size limit excluded some clips from this review."
+                )
+            return clips
+
         export = partial(
             _export,
             picks,
@@ -554,18 +567,14 @@ def process(
             # observations to distinguish an opponent reusing the same digits.
             None if inspect_prints and colors is not None else expected,
             skaters_only,
+            cutting,
+            told,
         )
-        clips = _timed(export) if cutting is None else export(cutting)
+        clips = _timed(export) if cutting is None else export()
     except cv.error:
         raise VisionError("vision_failed") from None
     except OSError:
         raise VisionError("media_io") from None
-    if len(clips) < len(picks):
-        limits.append(
-            "The export size limit excluded only candidates for later review."
-            if review_limit is not None and len(clips) >= review_limit
-            else "The export size limit excluded some clips from this review."
-        )
     _abstentions(report, clips[:review_limit], limits, colors is not None)
     planes = [s.index for s in sources if s.replay_tracking and s.measured_plane]
     # Internal measurements only. Publication checks the chosen camera on
@@ -579,7 +588,7 @@ def process(
     return {
         "coverage": report,
         "clips": clips,
-        "limitations": list(dict.fromkeys(limits)),
+        "limitations": limits,  # Clips still being cut may add one.
         **({"icePlanes": planes} if planes else {}),
         **({"transits": motion} if motion else {}),
     }

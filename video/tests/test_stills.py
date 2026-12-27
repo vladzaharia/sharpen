@@ -107,7 +107,7 @@ class StillsTests(unittest.TestCase):
             [0],
             {0} if pano else set(),
             upgrade,
-            deadline,
+            stills.Allowance(deadline),
         )
 
     def pictures(self, name: str, entries: list[list[object]]) -> list[bytes]:
@@ -213,6 +213,31 @@ class StillsTests(unittest.TestCase):
         ):
             self.cut(rows, pano=False)
         self.assertIn(sum(len(r.get("stills", [])) for r in rows), range(1, 8))
+
+    def test_all_stills_of_a_job_share_one_allowance(self) -> None:
+        now = [0.0]
+        with patch.object(stills, "monotonic", lambda: now[0]):
+            allowance = stills.Allowance(500.0)
+            with allowance as until:
+                self.assertEqual(until, 120)
+                now[0] = 50
+                with allowance as beside:  # Drawn together: the same end.
+                    self.assertEqual(beside, 120)
+                    now[0] = 70
+            now[0] = 300  # Nothing was drawn meanwhile.
+            with allowance as until:
+                self.assertEqual(until, 350)
+                now[0] = 350
+            with allowance as until:
+                self.assertEqual(until, 350)
+            row = clip()
+            self.assertEqual(
+                stills.draw(self.out, row, {"inputIndex": 0}, self.replay, [0], set(), allowance),
+                [],
+            )
+            now[0] = 0
+            with stills.Allowance(100.0) as until:
+                self.assertEqual(until, 40)
 
     def test_broken_film_costs_only_its_own_pictures(self) -> None:
         (self.out / "b").write_bytes(b"not film")

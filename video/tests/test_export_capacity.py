@@ -101,7 +101,7 @@ class ExportCapacityTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in together], [c["id"] for c in alone])
         self.check_files([*alone, *together])
 
-    def beside(self, quota: int, use: Callable[[vision.Cutting, list[Record]], None]) -> None:
+    def beside(self, quota: int, use: Callable[[vision.Cutting, list[Record]], None]) -> list[str]:
         """Hand over the planned clips while they are cut."""
         with (
             patch("vision.probe", return_value=self.pool[0].source),
@@ -111,9 +111,11 @@ class ExportCapacityTests(unittest.TestCase):
             vision.Cutting() as cutting,
         ):
             options = {"maxClips": 4, "context": "scout", "side": "home", "colors": COLORS}
-            use(cutting, vision.process([{}], self.out, options, cutting=cutting)["clips"])
+            result = vision.process([{}], self.out, options, cutting=cutting)
+            use(cutting, result["clips"])
         self.assertIsNotNone(cutting._thread)
         self.assertFalse(cutting._thread.is_alive())
+        return [note for note in result["limitations"] if "export size limit" in note]
 
     def test_clips_cut_beside_their_reading_are_the_same_prefix(self) -> None:
         for together, quota in ((1, 25), (3, 25), (1, 20), (3, 1000)):
@@ -136,7 +138,8 @@ class ExportCapacityTests(unittest.TestCase):
                     self.check_files(clips)
 
                 with patch.object(chip, "TOGETHER", together):
-                    self.beside(quota, use)
+                    notes = self.beside(quota, use)
+                self.assertEqual(len(notes), len(expected) < 4)
                 shutil.rmtree(next(f for f in self.out.iterdir() if f != self.previous.parent))
 
     def test_a_clip_is_there_while_the_next_is_cut(self) -> None:
@@ -186,7 +189,7 @@ class ExportCapacityTests(unittest.TestCase):
             first.set()
 
         with patch.object(self, "render", hold):
-            self.beside(1000, use)
+            self.assertEqual(self.beside(1000, use), [])
         self.assertEqual(len(self.rendered), 1)
 
     def test_medium_never_promotes_a_cache_candidate_or_reselects_audits(self) -> None:

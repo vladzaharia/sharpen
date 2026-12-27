@@ -48,6 +48,7 @@ WRITES = Counter(
         ("processor/game_record.py", 'print("record_no_rink", file=sys.stderr)'): 1,
         ("processor/game_record.py", "print(word, file=sys.stderr)"): 1,
         ("processor/job.py", 'print("puck_finders_failed", file=sys.stderr)'): 1,
+        ("processor/job.py", 'print("record_failed", file=sys.stderr)'): 1,
         ("processor/job.py", 'print("record_no_puck", file=sys.stderr)'): 1,
         ("processor/media.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,
         ("livebarn/signin.py", 'print("sign_in_browser_without_sandbox", file=sys.stderr)'): 1,

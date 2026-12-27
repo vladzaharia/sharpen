@@ -181,8 +181,9 @@ def review(
                 break
             if late:
                 if plays:
-                    rest = {c["id"] for c in clips[place + 1 : maximum] if eligible(c)}
-                    return len(plays) + 1 + len(rest - seen)
+                    rest = {c["id"]: c for c in clips[place + 1 : maximum] if eligible(c)}
+                    there = options.get("cut", lambda _: True)  # Not left out by its size.
+                    return len(plays) + 1 + sum(there(rest[key]) for key in rest.keys() - seen)
                 raise ReviewError("timeout")
             if until is not None:
                 # What this play may need for its delivery, those under way must leave too.

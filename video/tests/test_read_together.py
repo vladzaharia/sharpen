@@ -295,6 +295,15 @@ class Together(unittest.TestCase):
             result = self.review(desk, reviewUntil=1000)
         self.assertEqual([a["clip"] for a in result["answers"]], [f"play-{i}" for i in range(6)])
         self.assertEqual((result["reviewed"], result["offered"]), (6, 10))
+        # Those that the size limit left out were never offered.
+        now[0] = 0
+        desk = self.desk(*[(NOTHING, None)] * 10)
+        desk.before = before
+        with patch("reviewer.monotonic", lambda: now[0]):
+            result = self.review(
+                desk, reviewUntil=1000, cut=lambda clip: clip["id"] not in ("play-8", "play-9")
+            )
+        self.assertEqual((result["reviewed"], result["offered"]), (6, 8))
 
     def test_a_play_under_way_counts_as_kept_until_it_is_read(self) -> None:
         words = [(SEEN, SEEN), (NOTHING, None), (NOTHING, None), *[(SEEN, SEEN)] * 5]

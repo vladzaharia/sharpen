@@ -468,7 +468,7 @@ def _run(
         except reviewer.ReviewError as exc:
             usage.add_models(job, exc.openaiMicros, exc.uncertain)
             cutting.stop()
-            if cutting.failure:
+            if not cutting.done() and cutting.failure:
                 raise cutting.failure from None  # What ended the reading.
             raise
         usage.add_models(job, result["openaiMicros"])
@@ -478,13 +478,16 @@ def _run(
 
     made: dict[str, Record] = {}
     drawn: dict[str, list[list[Any]]] = {}
+    drawing = stills.Allowance(deadline)
     if index := archive.index:
         originals = {clip["id"]: clip for clip in offered}
         batch, registry = batch_scope(scope, offered), topics()
 
         def record() -> None:
             # It has the processors after the clips, and is not made for a job they fail.
-            if cutting.done():
+            if not cutting.done():
+                return
+            try:
                 _record(
                     job,
                     archive,
@@ -495,6 +498,10 @@ def _run(
                     deadline,
                     _AFTER_RECORD,
                 )
+            except Exception:  # noqa: BLE001 - the review is paid for, the replay stands
+                archive.record = {}
+                shutil.rmtree(archive.dest / "record", ignore_errors=True)
+                print("record_failed", file=sys.stderr)
 
         def keep(row: Record) -> None:
             if not cutting.done():
@@ -503,7 +510,7 @@ def _run(
             clip = publish_clip(row, original, work, out, batch, registry)
             with times.span("stills"):
                 drawn[clip["id"]] = stills.draw(
-                    out, clip, original, index, archive.sources, pano, deadline
+                    out, clip, original, index, archive.sources, pano, drawing
                 )
             made[clip["id"]] = clip
 
@@ -555,7 +562,7 @@ def _run(
     cached = cache.pack(root / "packet", work, job, scope, report, pending) if pending else 0
     with times.span("stills"):
         pictured = stills.cut(
-            out, clips, offered, moments, replay, sources, pano, job["upgrade"], deadline, drawn
+            out, clips, offered, moments, replay, sources, pano, job["upgrade"], drawing, drawn
         )
     kept = evidence.record(out, job, result, offered, candidates, clips, observations)
     # A handed-over file that ran takes the place of the image's hash for its part.
