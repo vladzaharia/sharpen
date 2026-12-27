@@ -1,0 +1,48 @@
+{
+  "paths": {
+    "status": "/status",
+    "weights": "/weights/{sha}",
+    "record": "/record/{part}/{n}",
+    "order": "/bodies",
+    "map": "/map/{n}",
+    "film": "/film/{n}",
+    "file": "/record/body/{n}"
+  },
+  "program": "X-Hone-Program",
+  "states": ["empty", "working", "film", "done", "failed"],
+  "order": ["head", "lens", "pieces", "closed"],
+  "piece": ["n", "start", "seconds"],
+  "made": {
+    "keys": ["make", "of", "from", "files"],
+    "of": ["bodies", "fill", "told", "usual"],
+    "from": ["paths", "places"]
+  },
+  "limits": {
+    "orderBytes": 524288,
+    "filmBytes": 67108864,
+    "mapBytes": 524288,
+    "pieces": 1024,
+    "pieceSeconds": 20.1,
+    "seconds": 14400,
+    "minutes": 240,
+    "recordBytes": { "paths": 524288, "places": 131072 },
+    "fileBytes": 327680,
+    "gameBytes": 25165824
+  },
+  "words": [
+    "decode_failed",
+    "failed",
+    "invalid_bodies",
+    "invalid_body_size",
+    "invalid_map",
+    "invalid_model",
+    "invalid_record",
+    "invalid_video",
+    "missing_ffmpeg",
+    "no_bodies",
+    "no_piece",
+    "no_record",
+    "stopped",
+    "unknown_rink"
+  ]
+}

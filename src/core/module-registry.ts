@@ -589,6 +589,7 @@ const CALLS: Record<string, Owner> = {
     "honeIce",
     "honePrivacy",
     "honeLifecycle",
+    "honeBodies",
     "dismissAnnouncement",
     "peopleBlocks",
     "joinView",

@@ -1,0 +1,262 @@
+"""From what the network says of drawn people to the files of the record."""
+
+from __future__ import annotations
+
+import gzip
+import json
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from processor.weights import Model
+from record_made_up import made_up
+from test_bodies_read import drawn, network, ticks
+from vision.media import VisionError
+from vision.record.bodies.fill import Body, fill
+from vision.record.bodies.join import join, kept
+from vision.record.bodies.make import Bodies
+from vision.record.bodies.read import Look, Use
+from vision.record.bodies.space import HEEL, TOE, USUAL_FILE, Floats, beat, figure, film, usual
+from vision.record.bodies.write import Written, write
+from vision.record.body import ANKLE, STEP_A_FOOT
+from vision.record.form import check_parts, unpack
+from vision.rinkmap import Camera
+from vision.rinks import maps
+
+HEAD, PARTS = made_up()
+CAMERA = Camera(0, 0, 0, 0, 0, 0, 0.0008, 960, 1920)  # Where it hangs is the head's.
+RINK = replace(maps()[0], sheet_id="made-up", version=1, camera=CAMERA)
+CLOSED = 4
+USE = Use(256, 0.6)
+
+
+def stood(n: int, kind: str = "skater") -> tuple[Floats, Floats, Floats]:
+    """Somebody who goes in a bow, hands and stick with them: spots, way and points."""
+    t = np.arange(n) / 10
+    spots = np.stack((100 + 60 * np.sin(t / 6), 45 + 25 * np.cos(t / 5)), 1)
+    way = np.unwrap(np.arctan2(*np.gradient(spots, axis=0).T[::-1]))
+    return spots, way, points_at(spots, way, kind)
+
+
+def points_at(spots: Floats, way: Floats, kind: str) -> Floats:
+    n = len(spots)
+    speed, still, one = np.full(n, 14.0), np.zeros(n), np.ones(n)
+    stance = usual(speed, still, still, np.cumsum(beat(speed)) / 10, one, 1, kind, still, way)
+    return figure(stance, spots, 1, kind == "goalie", one)
+
+
+def looks_at(
+    path: int, first: int, points: Floats, spots: Floats, way: Floats, camera: Camera
+) -> list[Look]:
+    """What a network without a fault says of them, at every second moment."""
+    out = []
+    for i in range(first % 2, len(points), 2):
+        ahead = np.array([np.cos(way[i]), np.sin(way[i]), 0])
+        feet = [
+            points[i, ankle] + along * ahead - [0, 0, ANKLE]
+            for ankle in (0, 5)
+            for along in (-HEEL, TOE)
+        ]
+        nobody = np.zeros((3, 3))
+        there = film(camera, np.concatenate((points[i, :14], feet, nobody, points[i, 14:])))
+        chance = np.array([0.95] * 18 + [0] * 3 + [0.95] * 3)
+        toward = np.arctan2(spots[i, 1] - camera.y, spots[i, 0] - camera.x)
+        turn = np.degrees(way[i] - toward - np.pi)
+        ways = np.tile([turn, 0.9], (4, 1))
+        at = (first + i) / 10
+        out.append(Look(path, at, np.column_stack((there, chance)), ways))  # type: ignore[arg-type]
+    return out
+
+
+def places() -> dict[int, tuple[int, str, Floats]]:
+    """Path, first moment, kind and spots, of whoever has a place all the time."""
+    out = {}
+    for ident, kind, _, _, _, first, last in PARTS["paths"][0]:
+        rows = [(n, r) for n in PARTS["places"] for r in PARTS["places"][n] if r["id"] == ident]
+        spots = np.concatenate([np.cumsum([r["x"], r["y"]], 1).T / 10 for _, r in rows])
+        if len(spots) == last - first + 1 and all(set(r["how"]) <= set("swf") for _, r in rows):
+            out[ident] = (first, kind, spots)
+    return out
+
+
+def game(processors: int, model: Model | None = None, **other: Any) -> Bodies:
+    return Bodies(
+        model or network(),
+        HEAD,
+        PARTS,
+        {CLOSED},
+        processors,
+        **{"known": [RINK], "use": USE} | other,
+    )
+
+
+def told(processors: int) -> tuple[dict[int, bytes], dict[int, Floats]]:
+    """The drawn game with everybody read, and where they were."""
+    truth = {}
+    with game(processors) as bodies:
+        for ident, (first, kind, spots) in places().items():
+            if ident not in bodies.kinds:
+                continue
+            way = np.unwrap(np.arctan2(*np.gradient(spots, axis=0).T[::-1]))
+            points = points_at(spots, way, kind)
+            truth[ident] = points
+            said = looks_at(ident, first, points, spots, way, bodies.camera)
+            bodies.looks[ident] = [kept(look) for look in said]
+        return bodies.finish()[0], truth
+
+
+def opened(row: dict[str, Any]) -> Floats:
+    values = np.array(row["body"] + (row["stick"] or [[0] * len(row["body"][0])] * 9))
+    return np.cumsum(values, 1).T.reshape(-1, 17, 3) / STEP_A_FOOT
+
+
+class Space(unittest.TestCase):
+    def test_the_page_has_the_same_usual_stances(self) -> None:
+        page = json.loads(USUAL_FILE.read_text())
+        zero, n = np.zeros(8), page["stride"]
+        for name, kind, speed, phase, amp in (
+            ("standing", "skater", 0, zero, zero),
+            ("goalie", "goalie", 0, zero, zero),
+            ("striding", "skater", n, np.arange(8) / 8, zero + 1),
+        ):
+            stance = usual(np.full(8, float(speed)), zero, zero, phase, amp, 1, kind, zero, zero)
+            made = (
+                figure(stance, np.zeros((8, 2)), 1, kind == "goalie", zero + 1).reshape(8, 51) * 100
+            )
+            np.testing.assert_allclose(np.broadcast_to(page[name], (8, 51)), made, atol=0.51)
+
+    def test_a_point_above_the_ice_hides_the_ice_behind_it(self) -> None:
+        camera = Camera(10, -20, 15, 0.1, -0.35, 0.02, 0.0008, 960, 1920)
+        x, y, z = np.array([5.0, 60.0]), np.array([30.0, 8.0]), np.array([0.0, 4.0])
+        far = 15 / (15 - z)
+        behind = camera.feet(*camera.picture(x, y, z))
+        np.testing.assert_allclose(behind, (10 + (x - 10) * far, -20 + (y + 20) * far))
+
+
+class Filling(unittest.TestCase):
+    camera = Camera(100, -20, 25, 0, -0.45, 0, 0.0008, 960, 1920)
+
+    def filled(self, keep: slice | list[int], kind: str = "skater") -> tuple[Body, Floats]:
+        spots, way, points = stood(120, kind)
+        looks = np.array([kept(k) for k in looks_at(1, 0, points, spots, way, self.camera)])
+        body = fill(
+            join(kind, 0, spots, looks[keep], self.camera, USE.seen), self.camera, (100, 42.5)
+        )
+        assert body is not None
+        return body, points
+
+    def test_what_was_seen_is_found_again(self) -> None:
+        for kind in ("skater", "goalie"):
+            body, points = self.filled(slice(None), kind)
+            miss = np.linalg.norm(body.points - points, axis=2)[2:-2] * 12
+            self.assertLess(np.median(miss), 3)
+
+    def test_the_letters_say_where_a_point_comes_from(self) -> None:
+        keep = [*range(10), *range(14, 20), *range(40, 60)]  # Away 0.8 s and 4 s.
+        body, _ = self.filled(keep)
+        spots, _, _ = stood(120)
+        rows = write(0, spots, np.ones(120, bool), "skater", body)
+        text = rows.how[:, 0].tobytes().decode()
+        self.assertEqual(text[:20], "s" * 10 + "f" * 4 + "s" * 6)
+        self.assertEqual(text[20:], "f" * 20 + "s" * 20)
+        body, _ = self.filled([*range(10), *range(13, 60)])
+        rows = write(0, spots, np.ones(120, bool), "skater", body)
+        self.assertEqual(rows.how[:, 0].tobytes().decode()[8:15], "sswwwss")
+        self.assertTrue((rows.sure[10:13, :] < ord("9")).all())
+
+    def test_nobody_read_gives_no_body(self) -> None:
+        spots, _, _ = stood(50)
+        self.assertIsNone(
+            fill(
+                join("skater", 0, spots, np.zeros((0, 72)), self.camera, USE.seen),
+                self.camera,
+                (100, 42.5),
+            )
+        )
+
+    def test_a_size_of_their_own_is_refused(self) -> None:
+        body, _ = self.filled(slice(None))
+        spots, _, _ = stood(120)
+        level = np.column_stack((spots, np.zeros(120)))[:, None]
+        for size in (0.98, 1.02):
+            own = body._replace(points=level + (body.points - level) * size)
+            with self.assertRaisesRegex(VisionError, "^invalid_body_size$"):
+                write(0, spots, np.ones(120, bool), "skater", own)
+
+
+class Game(unittest.TestCase):
+    def test_the_files_hold_who_was_seen_and_nobody_closed(self) -> None:
+        files, truth = told(1)
+        with game(1) as bodies:
+            head = {**HEAD, "parts": {**HEAD["parts"], "body": bodies.made}}
+        rows = {n: unpack("body", data, head) for n, data in files.items()}
+        check_parts({**PARTS, "body": rows}, head)
+        self.assertNotIn(CLOSED, truth)
+        self.assertEqual({r["id"] for one in rows.values() for r in one["rows"]}, set(truth))
+        starts, miss = places(), []
+        for n, one in rows.items():
+            for r in one["rows"]:
+                first, kind, spots = starts[r["id"]]
+                at = 2 * (300 * n + r["from"] + np.arange(len(r["how"][0]))) - first
+                found = opened(r)
+                found[:, :, :2] += spots[at][:, None]
+                marks = 14 if r["stick"] is None else 17
+                self.assertEqual(r["stick"] is None, kind == "official")
+                apart = np.linalg.norm(found - truth[r["id"]][at], axis=2)[:, :marks]
+                miss.append(apart.ravel() * 12)
+        self.assertLess(np.median(np.concatenate(miss)), 3)
+
+    def test_more_processors_write_the_same_bytes(self) -> None:
+        one = told(1)[0]
+        self.assertEqual(one, told(2)[0])
+        self.assertEqual(one, told(4)[0])
+
+    def test_another_least_chance_is_another_make(self) -> None:
+        with game(1) as one, game(1, use=USE._replace(seen=0.7)) as two:
+            self.assertNotEqual(one.made["make"], two.made["make"])
+
+    def test_every_other_end_has_a_fixed_word(self) -> None:
+        good = network()
+        with self.assertRaisesRegex(VisionError, "^unknown_rink$"):
+            game(1, known=[])
+        with self.assertRaisesRegex(VisionError, "^invalid_model$"):
+            game(1, Model(good.data, "0" * 64))
+        with self.assertRaisesRegex(VisionError, "^invalid_model$"):
+            game(1, use=None)  # `weights.json` does not know this network.
+        with tempfile.TemporaryDirectory() as folder, game(1) as bodies:
+            path = Path(folder) / "0.mp4"
+            drawn(path)
+            self.assertEqual(bodies.look(0, 0, path, b"[]"), 0)
+            with self.assertRaisesRegex(VisionError, "^invalid_map$"):
+                bodies.look(0, 0, path, b"{}")
+            self.assertEqual(bodies.look(0, 0, path, ticks((3, CLOSED))), 10)
+            self.assertEqual(set(bodies.looks), {3})
+            path.write_bytes(path.read_bytes()[:3000])
+            with self.assertRaisesRegex(VisionError, "^invalid_video$"):
+                bodies.look(0, 0, path, ticks((3,)))
+            # The tiny network finds nobody whole: no body, and so no file.
+            bodies.looks.clear()
+            with self.assertRaisesRegex(VisionError, "^no_bodies$"):
+                bodies.finish()
+
+    def test_too_many_at_once_leave_out_officials_and_the_least_seen(self) -> None:
+        with game(1) as bodies:
+            one = Written(
+                0,
+                np.zeros((4, 57), np.int64),
+                np.full((4, 20), ord("f"), np.uint8),
+                np.full((4, 20), ord("5"), np.uint8),
+                True,
+            )
+            done = dict.fromkeys(range(1, 44), one)
+            files = bodies._files(done, list(range(1, 44)))
+        self.assertEqual(len(files), bodies.made["files"])
+        rows = json.loads(gzip.decompress(files[0]))["rows"]
+        self.assertEqual([r["id"] for r in rows], list(range(1, 41)))
+
+
+if __name__ == "__main__":
+    unittest.main()

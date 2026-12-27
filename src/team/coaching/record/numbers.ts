@@ -74,6 +74,41 @@ export function initNumbers(sql: Sql) {
   END`);
 }
 
+type BodyRow = {
+  state: string;
+  tries: number;
+  next_at: number;
+  cut: string;
+  run: string | null;
+};
+/** Taken before the film's row is written again: what is under way goes on, and finds the change by itself. */
+const bodyRow = (sql: Sql, team: string, film: string) =>
+  sql
+    .exec<BodyRow>(
+      "SELECT state,tries,next_at,cut,run FROM hone_bodies WHERE team_id=? AND film=?",
+      team,
+      film,
+    )
+    .toArray()[0];
+
+/** A record that was written again has lost its bodies, so they begin anew. No earlier than an hour from now. */
+function awaitBodies(sql: Sql, team: string, film: string, before?: BodyRow) {
+  const kept =
+    before?.state === "waiting" || before?.state === "running"
+      ? before
+      : undefined;
+  sql.exec(
+    "INSERT INTO hone_bodies(team_id,film,state,tries,next_at,cut,run) VALUES(?,?,?,?,?,?,?)",
+    team,
+    film,
+    kept?.state ?? "waiting",
+    kept?.tries ?? 0,
+    kept?.next_at ?? Math.floor(Date.now() / 1000) + 3600,
+    before?.cut ?? "[]",
+    kept?.run ?? null,
+  );
+}
+
 /** A stretch somebody changed by hand, found by its path and first moment. `number` null: they can't tell. */
 export type Fix = {
   path: number;
@@ -472,6 +507,7 @@ export function writeNumbers(
       .filter((row) => row[1] === null)
       .map((row) => row[0]),
   );
+  const bodies = bodyRow(sql, team, film);
   const closed = close(next, parts, hiddenIn(sql, team, film, true), laid);
   sql.exec(
     "DELETE FROM hone_path_films WHERE team_id=? AND film=?",
@@ -492,6 +528,7 @@ export function writeNumbers(
   // The study counted by the changes on the set before. One that is gone now would leave it under the wrong number.
   if (changes.length)
     readFilmAgain(sql, team, film, Math.floor(Date.now() / 1000));
+  if (record) awaitBodies(sql, team, film, bodies);
   return true;
 }
 

@@ -659,6 +659,11 @@ export const PLACES: Record<string, Place> = {
     },
     plain: "team_id film path first moment at",
   },
+  hone_bodies: {
+    kind: "film",
+    plain: "team_id film state tries next_at cut run",
+  },
+  hone_budget_bodies: { kind: "film", plain: "run team_id month held spent" },
   hone_forgotten: {
     kind: "film",
     stays: {
