@@ -1,0 +1,68 @@
+@layer screens {
+  .hone-is-you {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+    color: var(--film-ink);
+    --rule: var(--film-rule);
+    --muted: var(--film-dim);
+    --focus: var(--film-ink);
+  }
+  .hone-is-you__head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--control-height);
+  }
+  .hone-is-you__back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--control-height);
+    height: var(--control-height);
+    /* Its own room hangs out, so the arrow stands on the edge. */
+    margin-left: -10px;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    --icon-size: 24px;
+  }
+  .hone-is-you__title {
+    flex: 1;
+    min-width: 0;
+    font: 850 min(var(--t-title), 38px) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-is-you__title:focus {
+    outline: none;
+  }
+  .hone-is-you__head > span {
+    flex: none;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-is-you__shift {
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-is-you__less {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  /* Its height is there before its words are, so nothing under it moves. */
+  .hone-is-you__said {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: var(--control-height);
+  }
+  .hone-is-you__row,
+  .hone-is-you__answers {
+    --list-inset: 0px;
+  }
+}

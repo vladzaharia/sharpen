@@ -291,9 +291,13 @@ export function layers({
 
   return {
     /** Ten points a second from `from` to `to`, oldest first, all of them. */
-    trail(who: { shift: number } | string, from: number, to: number): Point[] {
+    trail(
+      who: { shift: number } | { path: number } | string,
+      from: number,
+      to: number,
+    ): Point[] {
       const shift =
-        typeof who === "string"
+        typeof who === "string" || "path" in who
           ? undefined
           : ordered.find((s) => s.id === who.shift);
       const points: Point[] = [];
@@ -304,7 +308,11 @@ export function layers({
             ? ofPuck(m)
             : typeof who === "string"
               ? ofKey(who, m)
-              : ofShift(shift, m),
+              : "path" in who
+                ? isHeld(minute(m))
+                  ? ofPath(who.path, m)
+                  : gap(m / RATE)
+                : ofShift(shift, m),
         );
       return points;
     },
