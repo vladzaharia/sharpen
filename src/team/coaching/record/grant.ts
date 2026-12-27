@@ -114,7 +114,7 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
     const color = ownColor(sql, id.slice(5));
     return color === undefined ? [] : [{ number: null, color }];
   }
-  return sweatersOf(
+  return wornIn(
     sql,
     a.teamId,
     id,
@@ -123,7 +123,7 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
 }
 
 /** The sweaters these people wear in a film, each with who: in a game, in our color alone. */
-function sweatersOf(
+function wornIn(
   sql: Sql,
   teamId: string,
   id: string,
@@ -217,7 +217,7 @@ export function namesGrant(
     { number: number; color: number; who: Set<string> }
   >();
   const people = linked.toArray().map((r) => r.person_id);
-  for (const { person_id, number, color } of sweatersOf(
+  for (const { person_id, number, color } of wornIn(
     sql,
     viewer.teamId,
     id,
