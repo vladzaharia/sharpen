@@ -86,6 +86,10 @@
     flex: 1 1 auto;
     min-inline-size: 0;
   }
+  /* A score never parts at its dash. */
+  .rally-roll__meanwhile > span > span {
+    white-space: nowrap;
+  }
   .rally-roll__meanwhile .button {
     min-block-size: 48px;
     padding-inline: 4px;

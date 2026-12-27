@@ -495,9 +495,13 @@ function LeagueSays({ props }: { props: ScreenProps }) {
           },
         }))}
       >
-        {league
-          ? `League: ${asSaid(league)}`
-          : [need.title, need.note].filter(Boolean).join(". ")}
+        {league ? (
+          <>
+            League: <span>{asSaid(league)}</span>
+          </>
+        ) : (
+          [need.title, need.note].filter(Boolean).join(". ")
+        )}
       </Meanwhile>
     );
   });
