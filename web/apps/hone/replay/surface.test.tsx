@@ -6,7 +6,7 @@ import type {
   ReplayTick,
 } from "../../../../src/team/coaching/replay-format";
 import * as deck from "./deck";
-import { camera, focusCamera, videoMesh } from "./lens";
+import { camera, focusCamera, type Lens, videoMesh } from "./lens";
 import {
   contact,
   type JerseyList,
@@ -69,6 +69,19 @@ function frame(overrides: Partial<HTMLVideoElement> = {}) {
 }
 
 describe("decoded frames", () => {
+  it("takes a calibrated frame in the shape of its span", () => {
+    for (const [videoHeight, high] of [
+      [960, 45],
+      [1536, 72],
+    ] as const) {
+      const spanned: Lens = [...lens, 180, high];
+      const video = frame({ videoHeight });
+      expect(replayFrameAllowed(video, 0, spanned, tick)).toBe(true);
+      expect(replayFrameAllowed(video, 0, lens, tick)).toBe(false);
+      expect(replayFrameAllowed(frame(), 0, spanned, tick)).toBe(false);
+    }
+  });
+
   it("requires a ready blob, a current timestamp, and a matched map for a calibrated frame", () => {
     expect(replayFrameAllowed(frame(), 0, lens, tick)).toBe(true);
     expect(

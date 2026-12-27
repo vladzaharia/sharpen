@@ -1,9 +1,7 @@
-import type {
-  ReplayLens,
-  ReplayTick,
-} from "../../../../src/team/coaching/replay-format";
+import type { ReplayTick } from "../../../../src/team/coaching/replay-format";
+import { across, down, type Lens, share, spanOf } from "./picture";
 
-export type Lens = ReplayLens;
+export type { Lens };
 export type Pose = [yaw: number, pitch: number, fov: number];
 export type Point = [number, number];
 export type Mark = { x: number; y: number };
@@ -183,9 +181,28 @@ function inBasis(v: Vector, b: Basis): Vector {
   return [dot(v, b[0]), dot(v, b[1]), dot(v, b[2])];
 }
 
-function sourceRay(x: number, y: number): Vector {
-  const lon = ((x + 0.5) / 3840 - 0.5) * Math.PI;
-  const lat = (((y + 0.5) / 1920 - 0.5) * Math.PI) / 2;
+// The span of a lens's picture in radians, and how far a view may reach in it.
+// Leave two native pixels beyond the outermost texel centre. Longitude is
+// bounded by the corners. Latitude can also peak inside each edge.
+function bounds(lens: Lens) {
+  const [wide, high] = spanOf(lens).map((degrees) => degrees * rad) as [
+    number,
+    number,
+  ];
+  const margin = (2.5 * wide) / across;
+  return {
+    wide,
+    high,
+    horizontal: Math.tan(wide / 2 - margin),
+    vertical: Math.sin(high / 2 - margin),
+  };
+}
+type Bounds = ReturnType<typeof bounds>;
+
+function sourceRay(x: number, y: number, { wide, high }: Bounds): Vector {
+  const [u, v] = share(x, y);
+  const lon = (u - 0.5) * wide;
+  const lat = (v - 0.5) * high;
   return [
     Math.sin(lon) * Math.cos(lat),
     Math.sin(lat),
@@ -193,12 +210,13 @@ function sourceRay(x: number, y: number): Vector {
   ];
 }
 
-// Leave two native pixels beyond the outermost texel centre. Longitude is
-// bounded by the corners. Latitude can also peak inside each edge.
-const margin = (2.5 * Math.PI) / 3840;
-const horizontal = Math.tan(Math.PI / 2 - margin);
-const vertical = Math.sin(Math.PI / 4 - margin);
-function edgeFits(y: number, slope: number, span: number, q: number) {
+function edgeFits(
+  y: number,
+  slope: number,
+  span: number,
+  q: number,
+  vertical: number,
+) {
   if (y === 0) return true;
   const t = (q * slope) / y;
   return (
@@ -207,7 +225,12 @@ function edgeFits(y: number, slope: number, span: number, q: number) {
   );
 }
 
-function fits([r, d, f]: Basis, a: number, b: number) {
+function fits(
+  [r, d, f]: Basis,
+  a: number,
+  b: number,
+  { horizontal, vertical }: Bounds,
+) {
   const corner = vertical * Math.sqrt(1 + a * a + b * b);
   for (let i = -1; i <= 1; i += 2) {
     for (let j = -1; j <= 1; j += 2) {
@@ -220,8 +243,8 @@ function fits([r, d, f]: Basis, a: number, b: number) {
         return false;
     }
     if (
-      !edgeFits(f[1] + i * a * r[1], d[1], b, 1 + a * a) ||
-      !edgeFits(f[1] + i * b * d[1], r[1], a, 1 + b * b)
+      !edgeFits(f[1] + i * a * r[1], d[1], b, 1 + a * a, vertical) ||
+      !edgeFits(f[1] + i * b * d[1], r[1], a, 1 + b * b, vertical)
     )
       return false;
   }
@@ -240,37 +263,85 @@ export type Camera = {
 export function camera(lens: Lens, requested: Pose): Camera | null {
   if (!lens.every(Number.isFinite) || !requested.every(Number.isFinite))
     return null;
-  const source = axes(...lens);
+  const source = axes(lens[0], lens[1], lens[2]);
+  const picture = bounds(lens);
+  // A picture with its own span can be too low or too narrow for a view that
+  // every 2:1 film holds.
+  const spanned = lens.length > 3;
   const yaw = clamp(requested[0], -90, 90),
     pitch = clamp(requested[1], -10, 75);
-  const fov = clamp(requested[2], 23, 94);
-  const a = Math.tan((fov * rad) / 2),
+  let fov = clamp(requested[2], 23, 94);
+  let a = Math.tan((fov * rad) / 2),
     b = a / aspect;
-  function at(amount: number) {
-    const y = lens[0] + amount * (yaw - lens[0]);
-    const p = lens[1] + amount * (pitch - lens[1]);
+  function at(y: number, p: number) {
     const [right, down, forward] = axes(y, p);
     const basis: Basis = [
       inBasis(right, source),
       inBasis(down, source),
       inBasis(forward, source),
     ];
-    return fits(basis, a, b) ? { y, p, basis } : null;
+    return fits(basis, a, b, picture) ? { y, p, basis } : null;
   }
-  let view = at(1);
-  if (!view) {
-    view = at(0);
-    if (!view) return null;
-    let low = 0,
+  type View = NonNullable<ReturnType<typeof at>>;
+  // As far from a view that fits toward one that may not as still fits.
+  function toward(from: View, y: number, p: number) {
+    const whole = at(y, p);
+    if (whole) return whole;
+    let view = from,
+      low = 0,
       high = 1;
     for (let i = 0; i < 16; i++) {
-      const amount = (low + high) / 2;
-      const candidate = at(amount);
+      const t = (low + high) / 2;
+      const candidate = at(
+        from.y + t * (y - from.y),
+        from.p + t * (p - from.p),
+      );
       if (candidate) {
         view = candidate;
-        low = amount;
-      } else high = amount;
+        low = t;
+      } else high = t;
     }
+    return view;
+  }
+  let axis = at(lens[0], lens[1]);
+  if (!axis && spanned) {
+    let low = 0,
+      high = fov;
+    for (let i = 0; i < 16; i++) {
+      fov = (low + high) / 2;
+      a = Math.tan((fov * rad) / 2);
+      b = a / aspect;
+      if (at(lens[0], lens[1])) low = fov;
+      else high = fov;
+    }
+    fov = low;
+    a = Math.tan((fov * rad) / 2);
+    b = a / aspect;
+    axis = at(lens[0], lens[1]);
+  }
+  let view = at(yaw, pitch);
+  if (!view) {
+    if (!axis) return null;
+    if (spanned) {
+      // Keep the turn before the tilt: go along the picture's middle first.
+      const middle = (y: number) =>
+        Math.atan(Math.tan(lens[1] * rad) * Math.cos((y - lens[0]) * rad)) /
+        rad;
+      let low = 0,
+        high = 1,
+        along = axis;
+      for (let i = 0; i < 16; i++) {
+        const t = i ? (low + high) / 2 : 1;
+        const y = lens[0] + t * (yaw - lens[0]);
+        const candidate = at(y, middle(y));
+        if (candidate) {
+          along = candidate;
+          low = t;
+        } else high = t;
+        if (low === 1) break;
+      }
+      view = toward(along, along.y, pitch);
+    } else view = toward(axis, yaw, pitch);
   }
   const {
     y,
@@ -287,12 +358,12 @@ export function camera(lens: Lens, requested: Pose): Camera | null {
         Y = f[1] + x * r[1] + z * d[1],
         Z = f[2] + x * r[2] + z * d[2];
       return [
-        0.5 + Math.atan2(X, Z) / Math.PI,
-        0.5 + (2 * Math.atan2(Y, Math.sqrt(X * X + Z * Z))) / Math.PI,
+        0.5 + Math.atan2(X, Z) / picture.wide,
+        0.5 + Math.atan2(Y, Math.sqrt(X * X + Z * Z)) / picture.high,
       ];
     },
     project(x, y) {
-      const ray = sourceRay(x, y);
+      const ray = sourceRay(x, y, picture);
       const depth = dot(f, ray);
       if (depth <= 0) return null;
       return [
@@ -328,7 +399,7 @@ export function camera(lens: Lens, requested: Pose): Camera | null {
 }
 
 export function onPano({ x, y }: Mark) {
-  return x >= 0 && x < 3840 && y >= 0 && y < 1920;
+  return x >= 0 && x < across && y >= 0 && y < down;
 }
 
 // Keep the original shot for unselected marks. A requested freeze frame
@@ -349,16 +420,18 @@ export function focusCamera(
       candidate.project(x, y)?.every((n) => n >= 0.075 && n <= 0.925),
     );
   if (!close && !inspect && !play && contains(view)) return view;
-  const [right, down, forward] = axes(...view.lens);
+  const { lens } = view;
+  const [right, under, forward] = axes(lens[0], lens[1], lens[2]);
+  const picture = bounds(lens);
   let left = Infinity,
     top = Infinity,
     bottom = -Infinity,
     end = -Infinity;
   for (const { x, y } of points) {
-    const [a, b, c] = sourceRay(x, y);
-    const u = a * right[0] + b * down[0] + c * forward[0];
-    const v = a * right[1] + b * down[1] + c * forward[1];
-    const w = a * right[2] + b * down[2] + c * forward[2];
+    const [a, b, c] = sourceRay(x, y, picture);
+    const u = a * right[0] + b * under[0] + c * forward[0];
+    const v = a * right[1] + b * under[1] + c * forward[1];
+    const w = a * right[2] + b * under[2] + c * forward[2];
     const yaw = Math.atan2(u, w) / rad,
       pitch = Math.atan2(v, Math.hypot(u, w)) / rad;
     left = Math.min(left, yaw);
@@ -412,6 +485,7 @@ export function mesh(cols: number, rows: number) {
   function update(view: Camera) {
     if (
       last?.pose.every((value, i) => value === view.pose[i]) &&
+      last.lens.length === view.lens.length &&
       last.lens.every((value, i) => value === view.lens[i])
     )
       return false;

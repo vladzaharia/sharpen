@@ -7,6 +7,7 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import { aboveSkates, targetSize } from "./follow";
 import type { Camera, Point } from "./lens";
+import { across, down, share } from "./picture";
 
 // These are literal fabric samples, independent of a viewer's team theme.
 // The same label is also spelled out in the picker and tap targets.
@@ -77,7 +78,8 @@ function skater(
       body.bottom = Math.max(body.bottom, p[1]);
     }
   }
-  const whole = x - w / 2 > 0 && x + w / 2 < 3840 && y - h > 0 && y < 1919;
+  const whole =
+    x - w / 2 > 0 && x + w / 2 < across && y - h > 0 && y < down - 1;
   return { spot, head, feet, body, whole };
 }
 
@@ -162,7 +164,10 @@ export function paintShirt(
   const w = width / density,
     h = height / density;
   const project = (x: number, y: number): Point | null => {
-    if (!view) return [((x + 0.5) * w) / 3840, ((y + 0.5) * h) / 1920];
+    if (!view) {
+      const [u, v] = share(x, y);
+      return [u * w, v * h];
+    }
     const p = view.project(x, y);
     return p && [p[0] * w, p[1] * h];
   };

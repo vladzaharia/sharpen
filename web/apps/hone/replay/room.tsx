@@ -12,7 +12,10 @@ import { Crest } from "../../../../packages/ui/src/crest";
 import { Group } from "../../../../packages/ui/src/group";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
-import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
+import {
+  type ReplaySpot,
+  viewStretch,
+} from "../../../../src/team/coaching/replay-format";
 import { printNumber } from "../../../../src/team/coaching/replay-print";
 import { filmClock } from "../../../../src/team/film-facts";
 import listStyles from "../../../parts/season/figures.css?url";
@@ -420,6 +423,7 @@ export function Room({
     },
     toggle: desk.toggle,
     film: () => desk.image.current?.shown?.(),
+    span: desk.index.view,
   });
   const { ask, names: ours } = useNames(desk.id, pictures.offered);
   const nameOf = (one: Pick<Chosen, "side" | "number">) =>
@@ -488,8 +492,18 @@ export function Room({
   const find = (spot: ReplaySpot) => {
     const { layers, film } = pictures;
     if (!layers || !film) return false;
-    const one = pressed(spot, ice.list, (one) =>
-      chaseOf("", lineOf(layers, one.mine ? undefined : one.key), film).at(now),
+    const stretch = viewStretch(desk.index.view);
+    const one = pressed(
+      spot,
+      ice.list,
+      (one) =>
+        chaseOf(
+          "",
+          lineOf(layers, one.mine ? undefined : one.key),
+          film,
+          stretch,
+        ).at(now),
+      stretch,
     );
     if (one) tap(one);
     return !!one;

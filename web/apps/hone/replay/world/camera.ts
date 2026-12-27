@@ -2,7 +2,9 @@ import type {
   SentHead,
   XY,
 } from "../../../../../src/team/coaching/record/form";
+import type { ReplayView } from "../../../../../src/team/coaching/replay-format";
 import type { Camera as Lens } from "../lens";
+import { spanOf } from "../picture";
 
 // Where the 3D view looks from. World axes are feet: x along the rink from
 // centre ice, y up, z toward the boards on the camera's side.
@@ -65,9 +67,9 @@ export function camPlace(head: SentHead): V3 {
 }
 
 /** A ray of the film's panorama, in the camera's own axes. */
-const ray = ([U, V]: [number, number]): V3 => {
-  const lon = (U - 0.5) * Math.PI;
-  const lat = ((V - 0.5) * Math.PI) / 2;
+const ray = ([U, V]: [number, number], [wide, high]: ReplayView): V3 => {
+  const lon = (U - 0.5) * wide * RAD;
+  const lat = (V - 0.5) * high * RAD;
   return [
     Math.sin(lon) * Math.cos(lat),
     Math.sin(lat),
@@ -80,9 +82,10 @@ const ray = ([U, V]: [number, number]): V3 => {
  * is kept, whatever the shape of the box.
  */
 export function filmView(head: SentHead, film: Lens, aspect: number): View {
-  const f = ray(film.uv(0.5, 0.5));
+  const span = spanOf(film.lens);
+  const f = ray(film.uv(0.5, 0.5), span);
   const edge = (u: number, v: number) => {
-    const d = ray(film.uv(u, v));
+    const d = ray(film.uv(u, v), span);
     return sub(times(d, 1 / dot(d, f)), f);
   };
   const across = edge(1, 0.5);

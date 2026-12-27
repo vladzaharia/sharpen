@@ -3,6 +3,10 @@ import { flushSync } from "react-dom";
 import { toast } from "../../../../../packages/ui/src";
 import type { XY } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
+import {
+  type ReplayView,
+  viewStretch,
+} from "../../../../../src/team/coaching/replay-format";
 import { chaseOf } from "../chase";
 import { replayClock } from "../clock";
 import type { Camera } from "../lens";
@@ -136,6 +140,7 @@ export function usePictures({
   leave,
   toggle,
   film,
+  span,
 }: {
   /** Empty: a film without the choice. */
   id: string;
@@ -154,6 +159,8 @@ export function usePictures({
   toggle(): void;
   /** Where the film's picture looks, if it looks anywhere. */
   film?(): Camera | null | undefined;
+  /** The film's span, where its index names one. */
+  span?: ReplayView;
 }) {
   const [start, from] = useState<Camera>();
   const {
@@ -170,15 +177,15 @@ export function usePictures({
   } = useRecord(id, now, playing);
   const kits = useMemo(() => head && kitsOf(head), [head]);
   const puck = useMemo(
-    () => (record && head ? filmPuck(record, head) : undefined),
-    [record, head],
+    () => (record && head ? filmPuck(record, head, span) : undefined),
+    [record, head, span],
   );
   // The two lines on the ice, and which of them this device wants.
   const [word, setWord] = useState(readTrails);
   const steady = !!layers?.puck?.steady;
   const at = useMemo(
-    () => head && ((place: XY) => onFilm(head, place)),
-    [head],
+    () => head && ((place: XY) => onFilm(head, place, span)),
+    [head, span],
   );
   // A teammate's key ends with the shift, and the lines are read anew with the next.
   const theirs = who && !who.mine ? who.key : undefined;
@@ -191,8 +198,9 @@ export function usePictures({
         who.mine ? "me" : `${who.number ?? who.key}`,
         lineOf(layers, theirs),
         at,
+        viewStretch(span),
       ),
-    [who, layers, at, theirs],
+    [who, layers, at, theirs, span],
   );
   const drawn = useMemo(() => {
     if (!layers || !at) return;

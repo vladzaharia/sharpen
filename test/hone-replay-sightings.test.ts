@@ -444,6 +444,29 @@ describe("Private sighting format", () => {
     ])
       expect(validSightings([[100, 82, color]], index)).toBe(false);
   });
+  it("takes a span only beside a lens, and only one a picture can have", () => {
+    const index = manifest(1);
+    for (const view of [
+      [180, 45],
+      [180, 72],
+      [120, 90],
+    ])
+      expect(validReplayManifest({ ...index, view })).toBe(true);
+    for (const view of [
+      [0, 45],
+      [181, 45],
+      [180, 0],
+      [180, 91],
+      [180, NaN],
+      [180],
+      [180, 45, 1],
+      "180x45",
+      null,
+    ])
+      expect(validReplayManifest({ ...index, view })).toBe(false);
+    const { lens: _, ...flat } = index;
+    expect(validReplayManifest({ ...flat, view: [180, 45] })).toBe(false);
+  });
   it("uses the incoming part at a tolerated one-microsecond overlap, never a rounded future start", () => {
     const joined: ReplayManifest = {
       ...manifest(2),
