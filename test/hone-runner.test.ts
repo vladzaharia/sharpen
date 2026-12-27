@@ -5626,6 +5626,8 @@ describe("Hone+ replay transfer", () => {
       });
 
       it("delivers the review without it when our color cannot be read", async () => {
+        // Nor can the sure numbers be held against the sheet.
+        expectLogs("film_sheet_check_failed");
         const h = await reviewed();
         const rename = (from: string, to: string) =>
           db((sql) => {
