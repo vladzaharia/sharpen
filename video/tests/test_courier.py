@@ -25,7 +25,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from places import courier, house, job, locks, machine, package, relay, settings
+from places import courier, house, job, locks, machine, package, relay, report, settings
 from places.link import Link, Refused, exchange
 
 FIXTURES = Path(__file__).parents[2] / "test/fixtures/places"
@@ -155,6 +155,7 @@ class Free:
         self.says = "free"
         self.busy_with_others = False
         self.full = self.broken = False
+        self.found = {"why": "none", "disk": 40, "memory": 16, "heat": "cool"}
 
     def state(self) -> str:
         return self.says
@@ -351,7 +352,7 @@ def own_form(request: dict) -> bool:
     size = int(headers.get("Content-Length", -1))
     body = request.get("json")
     if path == "/api/film/work":
-        return method == "POST" and body["state"] in ("free", "busy", "paused") and size <= 200
+        return method == "POST" and body["state"] in ("free", "busy", "paused") and size <= 400
     found = re.fullmatch(r"/api/film/leases/([^/]+)/(.*)", path)
     if not found or not courier.LEASE.fullmatch(found[1]):
         return False
@@ -1171,6 +1172,64 @@ class Refusals(Case):
         self.app.queue = [(200, {}, b"x" * (settings.MAX_JSON + 1))]
         with self.assertRaises(Refused):
             self.courier.work("free", None)
+
+    def test_the_report_is_the_shared_shape(self) -> None:
+        said = json.loads((FIXTURES.parent / "places-report.json").read_text())
+        shape = {
+            "numbers": {name: list(at) for name, at in report.NUMBERS.items()},
+            "words": {name: list(words) for name, words in report.WORDS.items()},
+            "flags": list(report.FLAGS),
+            "last": {name: list(at) for name, at in report.LAST.items()},
+        }
+        self.assertEqual(shape, said["limits"])
+        self.assertTrue(all(report.allowed(good) for good in said["good"]))
+        self.assertFalse(any(report.allowed(bad) for bad in said["bad"]))
+        self.free.found = {"why": "a name", "disk": 10**9, "memory": -1, "heat": "cool"}
+        self.assertTrue(report.allowed(self.courier.report("none")))
+
+    def test_the_apps_stop_word_is_written(self) -> None:
+        kept = self.home.parent / "stop-app" / "word"
+        self.courier.app_stop = kept
+        self.courier.stops = (kept,)
+        for said, word in (("games", "games"), ("none", "none"), ("Stop!", "none"), ("all", "all")):
+            self.app.queue.append((204, {"X-Word": said, "X-Package": VALUES["package"]}, b""))
+            self.courier.ask()
+            self.assertEqual(kept.read_text(), word)
+            self.assertEqual(self.courier.game is None, word == "all")
+
+    def test_too_old_takes_nothing(self) -> None:
+        self.install()
+        self.app.queue.append((426, {"X-Word": "all", "X-Package": "a" * 64}, b""))
+        self.assertEqual(self.courier.ask(), settings.ASK_EVERY)
+        self.assertEqual(len(self.app.seen), 1)
+        self.assertIn("too_old", self.said.getvalue())
+
+    def test_the_app_changes_nothing_that_is_installed(self) -> None:
+        self.install()
+
+        def installed() -> dict[str, bytes]:
+            return {
+                str(path): path.read_bytes()
+                for path in self.home.rglob("*")
+                if path.is_file() and path.name != "game"
+            }
+
+        before = installed()
+        named = {
+            "X-Courier": "99",
+            "X-Version": "99",
+            "X-Hash": "a" * 64,
+            "X-Address": "https://example.invalid/courier",
+            "Location": "https://example.invalid/courier",
+            "X-Package": VALUES["package"],
+        }
+        body = json.dumps({"courier": 99, "hash": "a" * 64, "url": named["Location"]}).encode()
+        for status in (204, 302, 426, 200):
+            self.app.queue.append((status, named, body))
+            self.courier.ask()
+        self.assertEqual({path for _, path, *_ in self.app.seen}, {"/api/film/work"})
+        self.assertEqual(self.walls.programs, [])
+        self.assertEqual(installed(), before)
 
     def test_malformed_work(self) -> None:
         for handed in [

@@ -19,28 +19,43 @@ import {
   type Piece,
   saidHeaders,
 } from "./lease";
+import { oldestCourier, type Report, reportOf, type StopWord } from "./report";
 
 export type WorkState = "free" | "busy" | "paused";
 /** What the runner's object answers: `Leases.hand` and `Leases.answer`. */
 export interface LeaseRunner extends Rpc.DurableObjectBranded {
   hand(place: "own"): Handed | null | Promise<Handed | null>;
   lease(n: number, hash: string, message: Message): Promise<Answer>;
+  /** `Leases.drop`. */
+  drop(place: "own", offered?: boolean): boolean | Promise<boolean>;
 }
+export type Said = {
+  state: WorkState;
+  package: string | null;
+  report?: Report;
+  origin?: string;
+};
+export type Found = {
+  package: string;
+  /** Its open lease waits for the place. */
+  runner?: string;
+  /** Holds `own`, where no `runner` is named. */
+  holder?: string;
+  /** The stop word, where it is not `all`. */
+  word?: StopWord;
+};
 /** What the coordinator answers a place that asks for work. */
 export interface WorkCoordinator extends Rpc.DurableObjectBranded {
   /** Notes what the place says, names the package it should have, and the runner whose open lease waits for it. */
-  work(said: {
-    state: WorkState;
-    package: string | null;
-  }):
-    | { package: string; runner?: string }
-    | Promise<{ package: string; runner?: string }>;
+  work(said: Said): Found | Promise<Found>;
+  /** A question came while the place had a lease. */
+  lost(): void | Promise<void>;
 }
 export type DoorEnv = {
   HONE_FILM: R2Bucket;
   HONE_RUNNERS: DurableObjectNamespace<LeaseRunner>;
   HONE_COORDINATOR: DurableObjectNamespace<WorkCoordinator>;
-  /** The SHA-256 of the lasting key. Without it no key opens the door. */
+  /** The SHA-256 of the lasting key, two while it is changed. Without one no key opens the door. */
   HONE_OWN_KEY_HASH?: string;
 };
 
@@ -178,30 +193,65 @@ async function store(
   throw put.reason;
 }
 
-async function work(request: Request, env: DoorEnv, hash: string) {
-  if (!env.HONE_OWN_KEY_HASH || !constantTimeEqual(hash, env.HONE_OWN_KEY_HASH))
-    return say(404);
+/** Whether the hash is one of the key's. Both are compared, whichever fits. */
+function opens(hash: string, kept = "") {
+  return kept
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((one) => constantTimeEqual(hash, one))
+    .includes(true);
+}
+
+async function work(
+  request: Request,
+  env: DoorEnv,
+  hash: string,
+  origin: string,
+) {
+  if (!opens(hash, env.HONE_OWN_KEY_HASH)) return say(404);
   const said = await form(request);
   if (typeof said === "number") return say(said);
   const { protocol, state, package: has } = said;
+  // An old courier's other numbers may be of another shape: its version alone counts.
+  const version = (said.report as { courier?: unknown } | null)?.courier;
+  const old = Number.isInteger(version) && Number(version) < oldestCourier;
+  const report = old ? { courier: Number(version) } : reportOf(said.report);
   if (
-    protocol !== filmProtocol ||
-    (state !== "free" && state !== "busy" && state !== "paused") ||
-    (has !== null && !(typeof has === "string" && packageId.test(has)))
+    !report ||
+    (!old &&
+      (protocol !== filmProtocol ||
+        (state !== "free" && state !== "busy" && state !== "paused") ||
+        (has !== null && !(typeof has === "string" && packageId.test(has)))))
   )
     return say(400);
-  const found = await env.HONE_COORDINATOR.getByName("installation").work({
-    state,
-    package: has,
+  const coordinator = env.HONE_COORDINATOR.getByName("installation");
+  const found = await coordinator.work({
+    state: old ? "busy" : (state as WorkState),
+    package: old ? null : (has as string | null),
+    report,
+    origin,
   });
+  const runnerOf = (id: string) =>
+    env.HONE_RUNNERS.get(env.HONE_RUNNERS.idFromString(id));
+  // The place runs one job at a time and asks only between them.
+  const holder = found.runner ?? found.holder;
+  const lost = !!holder && (await runnerOf(holder).drop("own"));
+  if (lost) await coordinator.lost();
+  const word = found.word ?? "all";
+  if (old) return say(426, { "X-Word": word });
   const runner =
-    state === "free" && has === found.package ? found.runner : undefined;
-  const handed =
-    runner &&
-    (await env.HONE_RUNNERS.get(env.HONE_RUNNERS.idFromString(runner)).hand(
-      "own",
-    ));
-  return handed ? json(handed) : say(204, { "X-Package": found.package });
+    !lost && state === "free" && has === found.package
+      ? found.runner
+      : undefined;
+  const handed = runner && (await runnerOf(runner).hand("own"));
+  return handed
+    ? say(
+        200,
+        { "Content-Type": "application/json", "X-Word": word },
+        JSON.stringify(handed),
+      )
+    : say(204, { "X-Package": found.package, "X-Word": word });
 }
 
 async function lease(request: Request, env: DoorEnv, url: URL, hash: string) {
@@ -268,7 +318,7 @@ export async function filmDoors(
   try {
     if (url.pathname === `${doorPath}work`)
       return request.method === "POST"
-        ? await work(request, env, hash)
+        ? await work(request, env, hash, url.origin)
         : say(404);
     return await lease(request, env, url, hash);
   } catch (error) {

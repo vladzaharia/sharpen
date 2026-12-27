@@ -48,6 +48,8 @@ class Walls(Protocol):
 
 
 class Free(Protocol):
+    found: dict[str, object]
+
     def state(self) -> State: ...
 
     def watch(self, now: Callable[[], float]) -> Callable[[], Seen]: ...

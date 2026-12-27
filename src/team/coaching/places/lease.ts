@@ -265,6 +265,15 @@ export class Leases {
     return { lease: `${this.#holder.id}.${lease.n}`, pass, until };
   }
 
+  /** Ends this place's open lease once it has its pass, or with `offered` also before. */
+  drop(place: keyof typeof limits, offered = false): boolean {
+    this.#check();
+    const lease = this.current();
+    if (lease?.place !== place || !(offered || lease.pass)) return false;
+    this.end("stopped");
+    return true;
+  }
+
   /** Step 1. From here on its pass opens nothing. */
   end(why: Ending) {
     const lease = this.current();

@@ -14,6 +14,8 @@ SHARED = Path("/Users/Shared/hone-courier" if sys.platform == "darwin" else "/va
 # The user the walls run the film program as.
 FILM_USER = "hone-film"
 
+# What the app is told this courier is. A new courier is installed, never sent.
+VERSION = 1
 ASK_EVERY = 30
 BACKOFF = (1, 2, 4, 8, 15)  # The last one repeats.
 APP_TIMEOUT = 60  # Silence.
@@ -56,4 +58,6 @@ HOUSE_FILE = SHARED / "house.json"
 # replaces the file whole (writes beside it and renames).
 STOP_AGAIN = 0.1  # Before an empty stop file is believed.
 SIGNAL_AGAIN = 5  # Between two sendings of pause or go.
-STOP_FILES = (SHARED / "stop-here" / "word", SHARED / "stop-app" / "word")
+# The courier writes the second one from the app's answers.
+APP_STOP = SHARED / "stop-app" / "word"
+STOP_FILES = (SHARED / "stop-here" / "word", APP_STOP)

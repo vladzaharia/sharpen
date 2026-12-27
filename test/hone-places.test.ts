@@ -102,6 +102,9 @@ const standIn = {
     hand(this: object, place: "own") {
       return leasesOf(this).hand(place);
     },
+    drop(this: object, place: "own", offered?: boolean) {
+      return leasesOf(this).drop(place, offered);
+    },
     lease(this: object, n: number, hash: string, message: Message) {
       const answer = leasesOf(this).answer(n, hash, message);
       hooks.heard?.(message);
@@ -109,21 +112,22 @@ const standIn = {
     },
   },
   coordinator: {
+    lost() {},
     work(state: (typeof said)[number]) {
       said.push(state);
       return hooks.work;
     },
   },
 };
-const { work } = HoneCoordinator.prototype;
+const { work, lost } = HoneCoordinator.prototype;
 beforeEach(() => {
   Object.assign(HoneRunner.prototype, standIn.runner);
   Object.assign(HoneCoordinator.prototype, standIn.coordinator);
 });
 afterEach(() => {
-  for (const name of ["hand", "lease"])
+  for (const name of ["hand", "drop", "lease"])
     Reflect.deleteProperty(HoneRunner.prototype, name);
-  Object.assign(HoneCoordinator.prototype, { work });
+  Object.assign(HoneCoordinator.prototype, { work, lost });
   for (const name of Object.keys(hooks)) Reflect.deleteProperty(hooks, name);
   said.length = 0;
 });
@@ -481,7 +485,7 @@ describe("a lease", () => {
     const rows = JSON.stringify(await runner.rows());
     expect(rows).not.toContain(handed.pass);
     expect(rows).toContain(sha256Hex(new TextEncoder().encode(handed.pass)));
-    expect(said).toEqual([
+    expect(said).toMatchObject([
       { state: "free", package: v.package },
       { state: "free", package: v.package },
     ]);
