@@ -57,16 +57,18 @@ describe("How they play", () => {
       entry({ ours: [figure("shift", 48), figure("length", 64, 6)] }),
     ]);
     expect(html).toContain('data-sides="2"');
-    for (const word of ["1 min 5 s", "48 s", "32 ft", "47%", "6 min"])
+    for (const word of ["1 min 5 s", "48 s", "32 ft", "47%", "6\u00a0min"])
       expect(html).toContain(word);
     expect(html).not.toContain("Side to side");
+    // Ours of the gap and the faceoffs are not told.
+    expect(html.match(/Not enough film/g)).toHaveLength(2);
   });
 
   it("has no column for us without figures of our own", () => {
     const html = render([entry()]);
     expect(html).toContain('data-sides="1"');
     expect(html).not.toContain("Blue Team");
-    expect(html).toContain("From 14 min of film");
+    expect(html).toContain("From 14\u00a0min of film");
   });
 
   it.each([

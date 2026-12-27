@@ -19,7 +19,10 @@ const measure = (id: Figure["id"], value: number) =>
       ? `${value} s`
       : `${Math.floor(value / 60)} min${value % 60 ? ` ${value % 60} s` : ""}`
     : `${value} ft`;
-const film = (minutes: number) => `From ${minutes} min of film`;
+// The number stays on the line of its unit.
+const minutesOf = (minutes: number) => `${minutes}\u00a0min`;
+const film = (minutes: number) => `From ${minutesOf(minutes)} of film`;
+const short = "Not enough film";
 /** The minutes most figures of one side rest on. */
 const usual = (figures: Figure[]) => {
   const of = (m: number) => figures.filter((f) => f.minutes === m).length;
@@ -67,7 +70,7 @@ export function HowTheyPlay({
             {!report
               ? "No scouting report yet"
               : report.state === "figures"
-                ? "Not enough film"
+                ? short
                 : facts[report.state]}
             {action}
           </>
@@ -110,6 +113,8 @@ function Table({ theirs, ours }: { theirs: Side; ours?: Side }) {
       );
       return { team, figures: shown, usual: usual(shown) };
     });
+  // A cell left empty beside a figure looks like a fault.
+  const untold = <small className="hone-how__untold">{short}</small>;
   // Said once where it is the same for both, else under each crest.
   const shared = sides.every((s) => s.usual === sides[0]?.usual)
     ? sides[0]?.usual
@@ -118,7 +123,7 @@ function Table({ theirs, ours }: { theirs: Side; ours?: Side }) {
     const minutes = side.figures.find((f) => f.id === id)?.minutes;
     return (
       minutes !== undefined &&
-      minutes !== side.usual && <small>{minutes} min</small>
+      minutes !== side.usual && <small>{minutesOf(minutes)}</small>
     );
   };
   const rows = theirs.figures.filter((f) => f.id !== "faceoffs");
@@ -149,7 +154,11 @@ function Table({ theirs, ours }: { theirs: Side; ours?: Side }) {
                   const value = side.figures.find((f) => f.id === id)?.value;
                   return (
                     <td key={at === 0 ? "theirs" : "ours"}>
-                      {typeof value === "number" && <b>{measure(id, value)}</b>}
+                      {typeof value === "number" ? (
+                        <b>{measure(id, value)}</b>
+                      ) : (
+                        untold
+                      )}
                       {differs(side, id)}
                     </td>
                   );
@@ -164,7 +173,9 @@ function Table({ theirs, ours }: { theirs: Side; ours?: Side }) {
               <th scope="rowgroup">{SCOUT_FIGURES.faceoffs}</th>
               {sides.map((side, at) => (
                 <td key={at === 0 ? "theirs" : "ours"}>
-                  {differs(side, "faceoffs")}
+                  {side.figures.some((f) => f.id === "faceoffs")
+                    ? differs(side, "faceoffs")
+                    : untold}
                 </td>
               ))}
             </tr>

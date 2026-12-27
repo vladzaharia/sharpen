@@ -372,6 +372,17 @@
   .hone-prep__list:has(> .hone-prep__pick) {
     padding-block-start: calc(var(--head, 56px) + var(--safe-top) + 18px);
   }
+  /* The quiet words of a shared part take the white ground's own grey. */
+  .hone-prep__list[data-paint] {
+    --muted: var(--paint-dim);
+  }
+  /* The fact stands under the name and climbs with it. */
+  .hone-how .ui-climb[data-wraps] {
+    transform: skewY(var(--slope));
+  }
+  .hone-how .ui-climb[data-wraps]::before {
+    content: "";
+  }
   .hone-how {
     scroll-margin-block-start: var(--control-height);
   }
@@ -419,6 +430,10 @@
     display: block;
     color: var(--dim);
     font: 600 var(--t-meta, 0.8125rem) / 1.3 var(--body);
+  }
+  .hone-how .hone-how__untold {
+    max-inline-size: 6em;
+    margin-inline-start: auto;
   }
   .hone-how tbody th {
     font-weight: 700;
