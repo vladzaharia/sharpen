@@ -61,9 +61,7 @@ class Highlights(unittest.TestCase):
         for kind in KINDS:
             with self.subTest(kind=kind):
                 v.calls.clear()
-                v.answers(
-                    vote(event=event(kind=kind)), vote(event=event(kind=kind, confidence=95))
-                )
+                v.answers(vote(event=event(kind=kind)), vote(event=event(kind=kind, confidence=95)))
                 self.assertEqual(
                     v.run_review(),
                     {
@@ -74,7 +72,7 @@ class Highlights(unittest.TestCase):
                         "verificationMicros": CHECK_MICROS,
                     },
                 )
-                v.assert_passes(SOL, TERRA)
+                v.assert_passes(TERRA, SOL)
 
     def test_no_mutation_or_link_to_coaching_decision(self) -> None:
         v = self.v
@@ -101,9 +99,7 @@ class Highlights(unittest.TestCase):
         self.assertEqual(v.run_review(), legacy)
 
     def test_event_agreement_independent_of_read_disagreement(self) -> None:
-        self.v.answers(
-            vote(read(), event=event()), vote(read(decision=3, after=4), event=event())
-        )
+        self.v.answers(vote(read(), event=event()), vote(read(decision=3, after=4), event=event()))
         result = self.v.run_review()
         self.assertEqual(result["clips"], [])
         self.assertEqual(result["highlights"], [self.expected])
@@ -144,12 +140,12 @@ class Highlights(unittest.TestCase):
                     self.assertNotIn("highlights", result)
                     self.assertEqual(result["reviewed"], 1)
                     if a == good:
-                        self.v.assert_passes(SOL, TERRA)
+                        self.v.assert_passes(TERRA, SOL)
                         self.assertNotIn("crossChecks", result)
                         self.assertEqual(result["openaiMicros"], PAIR_MICROS)
                         self.assertEqual(result["verificationMicros"], CHECK_MICROS)
                     else:
-                        self.v.assert_passes(SOL)
+                        self.v.assert_passes(TERRA)
                         self.assertEqual(result["crossChecks"], 0)
                         self.assertEqual(result["openaiMicros"], PRIMARY_MICROS)
                         self.assertEqual(result["verificationMicros"], 0)
@@ -196,21 +192,21 @@ class Highlights(unittest.TestCase):
                 result = self.v.run_review()
                 self.assertNotIn("highlights", result)
                 self.assertEqual(result["crossChecks"], 0)
-                self.v.assert_passes(SOL)
+                self.v.assert_passes(TERRA)
         self.v.answers(vote(event=event(), events=[event(kind="shot")]))
         self.assertNotIn("highlights", self.v.run_review())
 
     def test_only_completed_paid_pairs_once_per_clip_in_funded_prefix(self) -> None:
         v = self.v
         v.answers(vote(event=event()))
-        v.responses[TERRA]["status"] = "incomplete"
+        v.responses[SOL]["status"] = "incomplete"
         result = v.run_review()
         self.assertNotIn("highlights", result)
         self.assertEqual(result["reviewed"], 1)
         self.assertEqual(result["openaiMicros"], PAIR_MICROS)
         self.assertEqual(result["verificationMicros"], CHECK_MICROS)
-        v.assert_passes(SOL, TERRA)
-        v.responses[TERRA]["status"] = "completed"
+        v.assert_passes(TERRA, SOL)
+        v.responses[SOL]["status"] = "completed"
         v.calls.clear()
         clips = [
             dict(v.clip, id="dark", quality=64),
@@ -220,16 +216,16 @@ class Highlights(unittest.TestCase):
             dict(v.clip, id="unfunded"),
         ]
         # One extra input token on each verification affects both meters.
-        v.counts[TERRA]["input_tokens"] = 2341
-        v.responses[TERRA]["usage"] = {"input_tokens": 2341, "output_tokens": 240}
+        v.counts[SOL]["input_tokens"] = 2341
+        v.responses[SOL]["usage"] = {"input_tokens": 2341, "output_tokens": 240}
         options = dict(v.options, maxClips=4, openaiMicros=4 * PAIR_LIMIT)
         with patch("reviewer.TOGETHER", 1):
             result = review(clips, v.root, options, ask=through(v.send))
         self.assertEqual(result["highlights"], [self.expected, dict(self.expected, id="next")])
         self.assertEqual(result["reviewed"], 2)
-        v.assert_passes(SOL, TERRA, SOL, TERRA)
-        self.assertEqual(result["openaiMicros"], 2 * (PAIR_MICROS + 1))
-        self.assertEqual(result["verificationMicros"], 2 * (CHECK_MICROS + 1))
+        v.assert_passes(TERRA, SOL, TERRA, SOL)
+        self.assertEqual(result["openaiMicros"], 2 * (PAIR_MICROS + 2))
+        self.assertEqual(result["verificationMicros"], 2 * (CHECK_MICROS + 2))
 
     def test_scope_cannot_be_overridden_by_clip_or_response(self) -> None:
         v = self.v
@@ -249,7 +245,7 @@ class Highlights(unittest.TestCase):
                 self.assertEqual(result["reviewed"], 1)
                 self.assertNotIn("highlights", result)
                 self.assertEqual(result["crossChecks"], 0)
-                v.assert_passes(SOL)
+                v.assert_passes(TERRA)
                 # A valid coaching read can trigger verification, never unlock an event.
                 v.calls.clear()
                 phase = "drill" if kind == "practice" else "live"
@@ -273,9 +269,7 @@ class Highlights(unittest.TestCase):
         v = self.v
         source = [82, 82.2, 82.4, 82.8, 85.100001, 85.133333, 86.5, 89.733333]
         v.options.update(kind="scrimmage", numbers=[], jerseyColors=None)
-        v.clip.update(
-            start=82, at=source[4], detailAt=source[5], end=90, tracks=[], closeups=True
-        )
+        v.clip.update(start=82, at=source[4], detailAt=source[5], end=90, tracks=[], closeups=True)
         v.images(source, 1280, 720)
         images = frames(v.clip, v.root.resolve())
         question = packet(settings(v.options), v.clip, images, topics(), [])
@@ -347,11 +341,9 @@ class Highlights(unittest.TestCase):
         result = v.run_review()
         self.assertEqual(result["highlights"][0]["kind"], "goal")
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
-        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
-        self.assertEqual(
-            (result["openaiMicros"], result["verificationMicros"]), (69_000, 23_000)
-        )
-        v.assert_passes(SOL, TERRA)
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (23_000, 46_000))
+        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (69_000, 46_000))
+        v.assert_passes(TERRA, SOL)
         for _, _, body in v.calls:
             self.assertEqual(body["text"]["format"]["schema"], _schema(q.form))
         self.assertIn("event", _schema(q.form)["required"])

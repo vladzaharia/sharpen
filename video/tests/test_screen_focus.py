@@ -107,8 +107,7 @@ class ScreenFocusTests(unittest.TestCase):
             frame.players[1].side = "home"
         original = self.export(select([p], 1, "home")[0])
         views = [
-            replace(f, at=row["at"])
-            for f, row in zip(self.frames, original["frames"], strict=True)
+            replace(f, at=row["at"]) for f, row in zip(self.frames, original["frames"], strict=True)
         ]
         actors = tracks(original, self.scope)
         plain = packet(self.scope, original, views, self.registry, actors)
@@ -137,7 +136,7 @@ class ScreenFocusTests(unittest.TestCase):
 
     def test_all_levels_prioritize_only_existing_views_without_marking_requests(self) -> None:
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
-        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (23_000, 46_000))
         actors = [Track({0, 7}, {0, 7}, None, set())]
         for level, kind, legacy_times in (
             ("own", "game", [0, 1, 2, 4, 7]),
@@ -159,7 +158,7 @@ class ScreenFocusTests(unittest.TestCase):
                 plain = packet(scope, self.clip, result.frames, self.registry, actors)
                 first, check = bodies(result)
                 self.assertEqual((first, check), bodies(plain))
-                self.assertEqual((first["model"], check["model"]), (SOL, TERRA))
+                self.assertEqual((first["model"], check["model"]), (TERRA, SOL))
                 first_views = first["input"][0]["content"]
                 check_views = check["input"][0]["content"]
                 self.assertEqual(first_views[1:], check_views[1:])
@@ -169,9 +168,7 @@ class ScreenFocusTests(unittest.TestCase):
 
     def test_invalid_duplicate_and_audit_hints_leave_the_packet_unchanged(self) -> None:
         def question(**updates: object) -> Packet:
-            return packet(
-                self.scope, dict(self.clip, **updates), self.frames, self.registry, []
-            )
+            return packet(self.scope, dict(self.clip, **updates), self.frames, self.registry, [])
 
         # With one spare view, gap filling chooses 2. True must not nominate time 1.
         subset = [self.frames[i] for i in (0, 2, 4, 7)]
@@ -271,8 +268,8 @@ class ScreenFocusTests(unittest.TestCase):
         self.assertEqual(result["clips"], [])
         self.assertNotIn("highlights", result)
         self.assertEqual(result["crossChecks"], 0)
-        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (7862, 0))
+        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (3931, 0))
         self.assertEqual(
             [(c[0], c[2]["model"]) for c in v.calls],
-            [(OPENAI + "/input_tokens", SOL), (OPENAI, SOL)],
+            [(OPENAI + "/input_tokens", TERRA), (OPENAI, TERRA)],
         )

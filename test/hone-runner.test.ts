@@ -2548,7 +2548,8 @@ describe("Hone+ timeline screening", () => {
       { openaiMicros: 2_200, verificationMicros: 2_001 },
     ],
     ["primary under minimum", reviewCost(1, 1, 200)],
-    ["primary over maximum", reviewCost(2 * openaiPacket + 1, 1, 200)],
+    // A film program from before read with the dearer one.
+    ["primary over maximum", reviewCost(2 * verificationPacket + 1, 1, 200)],
     ["verification under minimum", reviewCost(2, 0, 200)],
     ["verification over maximum", reviewCost(2, verificationPacket + 1, 200)],
     ["verification charge at zero", { crossChecks: 0, verificationMicros: 1 }],
@@ -2674,7 +2675,8 @@ describe("Hone+ timeline screening", () => {
   it.each([
     [2, 1, 2],
     [2, 2, 1],
-    [1, openaiPacket + 1, 1],
+    // A film program from before read with the dearer one.
+    [1, verificationPacket + 1, 1],
     [1, 1, verificationPacket + 1],
     [0, -1, 0],
     [0, 0, -1],
@@ -2925,7 +2927,8 @@ describe("Hone+ timeline screening", () => {
         ...unscreened(1, 0),
         crossChecks: 0,
         clips: [],
-        ...reviewCost(openaiPacket + 1, 0),
+        // A film program from before read with the dearer one.
+        ...reviewCost(verificationPacket + 1, 0),
       },
     ],
   ] as const)(

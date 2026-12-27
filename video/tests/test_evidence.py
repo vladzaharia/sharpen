@@ -13,15 +13,12 @@ from app import asking
 from processor import evidence
 from reviewer import review
 from reviewer.contract import REGISTRY, Record
-from test_processor import TERRA, Offline, answer, request
+from test_processor import SOL, Offline, answer, request
 
 
 def table(body: bytes) -> list[Record]:
     data = json.loads(body)
-    assert (
-        data["format"] == 1
-        and data["columns"] == evidence.COLUMNS[data["part"]].split()
-    )
+    assert data["format"] == 1 and data["columns"] == evidence.COLUMNS[data["part"]].split()
     return [dict(zip(data["columns"], row, strict=True)) for row in data["rows"]]
 
 
@@ -39,9 +36,7 @@ class ReviewTests(Offline):
                 set(versions),
                 {"numbers", "prompts", "topics", "rules", "reader", "checker"},
             )
-            self.assertEqual(
-                versions["topics"], sha256(REGISTRY.read_bytes()).hexdigest()
-            )
+            self.assertEqual(versions["topics"], sha256(REGISTRY.read_bytes()).hexdigest())
             bodies = {}
             for file in result["evidence"]:
                 code, body = api.call("GET", "/evidence/" + file["name"])
@@ -56,18 +51,14 @@ class ReviewTests(Offline):
             self.assertEqual(picked["clip"], result["clips"][0]["id"])
             self.assertEqual((picked["offered"], picked["outcome"]), (True, "agreed"))
             self.assertEqual([row["reader"] for row in bodies["review-0"]], [1, 2])
-            self.assertEqual(
-                [row["metric"] for row in bodies["reads-0"]], ["touch", "touch"]
-            )
+            self.assertEqual([row["metric"] for row in bodies["reads-0"]], ["touch", "touch"])
 
     def test_a_rejected_answer_is_kept(self) -> None:
         def split(url: str, headers: dict[str, str], body: Record) -> Record:
             reply = answer(url, headers, body)
-            if "output" in reply and body["model"] == TERRA:
+            if "output" in reply and body["model"] == SOL:
                 content = reply["output"][0]["content"][0]
-                content["text"] = content["text"].replace(
-                    '"decision": 2', '"decision": 1'
-                )
+                content["text"] = content["text"].replace('"decision": 2', '"decision": 1')
             return reply
 
         self.review.side_effect = asking(review, split)
@@ -75,9 +66,7 @@ class ReviewTests(Offline):
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             self.assertEqual(api.run(request()), 202)
             result = api.finish()
-            self.assertEqual(
-                (result["state"], result["clips"]), ("complete", []), result
-            )
+            self.assertEqual((result["state"], result["clips"]), ("complete", []), result)
             select = table(api.call("GET", "/evidence/select-0")[1])
             self.assertIn("disagreed", [row["outcome"] for row in select])
             reads = table(api.call("GET", "/evidence/reads-0")[1])
@@ -91,9 +80,7 @@ class ReviewTests(Offline):
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             self.assertEqual(api.run(request()), 202)
             result = api.finish()
-            self.assertEqual(
-                (result["state"], len(result["clips"])), ("complete", 1), result
-            )
+            self.assertEqual((result["state"], len(result["clips"])), ("complete", 1), result)
             self.assertNotIn("evidence", result)
             self.assertFalse((api.server.root / "out" / "evidence").exists())
 
@@ -129,9 +116,7 @@ class TableTests(TestCase):
             tables,
         )
         self.assertNotIn("Jane", json.dumps(tables, allow_nan=False))
-        self.assertEqual(
-            tables["review"], [["c-1", 1, None, None, 80, None, None, None]]
-        )
+        self.assertEqual(tables["review"], [["c-1", 1, None, None, 80, None, None, None]])
         self.assertEqual(tables["reads"][0][2:4], ["home", None])
         self.assertEqual([row[4] for row in tables["control"]], ["home", None])
 

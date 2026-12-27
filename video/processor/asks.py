@@ -9,7 +9,7 @@ from time import monotonic
 
 from reviewer.contract import Record, ReviewError, integer
 from reviewer.packet import encode
-from reviewer.providers import HAND_BYTES, OPENAI_LIMIT, Paid, Question, Step
+from reviewer.providers import ANSWER_LIMIT, HAND_BYTES, Paid, Question, Step
 
 ANSWER_BYTES = 256 * 1024
 QUESTION_BYTES = 8 * 1024**2
@@ -145,7 +145,7 @@ def _reply(step: str, body: Record) -> Paid | ReviewError | None:
     if step == "count":
         valid = body.keys() == {"tokens"} and integer(body["tokens"], 10**6)
         return Paid() if valid else None
-    if body.keys() != {"micros", "text"} or not integer(body["micros"], OPENAI_LIMIT):
+    if body.keys() != {"micros", "text"} or not integer(body["micros"], ANSWER_LIMIT):
         return None
     micros, text = body["micros"], body["text"]
     if not micros or not (text is None or isinstance(text, str)):

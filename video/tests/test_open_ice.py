@@ -138,16 +138,14 @@ class PrintTests(unittest.TestCase):
             self.v.options["kind"] = kind
             self.v.calls.clear()
             (clip,) = self.result(numberConfidence=92)["clips"]
-            self.v.assert_passes(SOL, TERRA)
+            self.v.assert_passes(TERRA, SOL)
             first, second = (self.v.calls[i][2] for i in (1, 3))
             self.assertEqual(first["input"], second["input"])
             self.assertNotRegex(json.dumps(first["input"][0]["content"][0]), r"private|#0|#14")
             props = first["text"]["format"]["schema"]["properties"]
             self.assertEqual("event" in props, kind == "scrimmage")
             self.assertNotIn("unit", props["reads"]["items"]["properties"])
-            self.assertNotIn(
-                "goalieSet", props["reads"]["items"]["properties"]["metric"]["enum"]
-            )
+            self.assertNotIn("goalieSet", props["reads"]["items"]["properties"]["metric"]["enum"])
             self.assertEqual(
                 clip["reads"],
                 [

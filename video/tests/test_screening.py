@@ -171,9 +171,7 @@ class RoutingTests(TestCase):
         batch = (picture(0), picture(1, True), picture(3), picture(8))
         first = outcome(("reset", 1), ("reset", 2), ("rush_to_net", 3), ("steady", 4))
         second = outcome(("reset", 2), ("reset", 1), ("shot_or_save", 2), ("outlet_opens", 7))
-        with patch(
-            "reviewer.routing.screening_pair", return_value=(first, second, 9, 8)
-        ) as ask:
+        with patch("reviewer.routing.screening_pair", return_value=(first, second, 9, 8)) as ask:
             hints, a, b = route(batch, {}, ask=unasked)
         self.assertEqual((a, b), (9, 8))
         self.assertEqual(
@@ -281,9 +279,7 @@ class RoutingTests(TestCase):
 
     def test_one_clear_sequence_outranks_abstentions_and_ordinary_disagreement(self) -> None:
         first = outcome(("obstructed", 2), ("reset", 3), ("pressure", 7), ("shot_or_save", 4))
-        second = outcome(
-            ("backcheck", 6), ("steady", 2), ("coverage_switch", 3), ("obstructed", 5)
-        )
+        second = outcome(("backcheck", 6), ("steady", 2), ("coverage_switch", 3), ("obstructed", 5))
         with patch("reviewer.routing.screening_pair", return_value=(first, second, 1, 1)):
             hints = route(tuple(picture(i) for i in range(4)), {}, ask=unasked)[0]
         self.assertEqual([h.priority for h in hints.values()], [3, 2, 3, 4])
@@ -345,9 +341,7 @@ class RoutingTests(TestCase):
                     with self.assertRaisesRegex(JobError, "insufficient_budget"):
                         validate({**job, "openaiMicros": budget - 1})
                     with self.assertRaises(ReviewError):
-                        validate(
-                            {**job, "maxClips": clips + 1, "openaiMicros": budget + 69_000}
-                        )
+                        validate({**job, "maxClips": clips + 1, "openaiMicros": budget + 69_000})
 
     def test_net_camera_funds_only_its_visible_game_clock(self) -> None:
         feed = {"offset": 7, "angle": "goalie", "seconds": 10}
@@ -405,9 +399,7 @@ class RoutingTests(TestCase):
             "intervals": [{"start": 0.5, "end": 2}, {"start": 19, "end": 20.125}],
             "sampledFrames": 12,
         }
-        self.assertEqual(
-            _schedule((1100000, 19100000), report), {0: (1100000,), 2: (19100000,)}
-        )
+        self.assertEqual(_schedule((1100000, 19100000), report), {0: (1100000,), 2: (19100000,)})
         for times in (
             (1100000,),
             (),
@@ -445,10 +437,7 @@ class RoutingTests(TestCase):
                     error.wideMicros = 11
                     raise error
                 return (
-                    {
-                        w.index: ScreenHint(1, w.stills[1].at_us, w.stills[1].source)
-                        for w in batch
-                    },
+                    {w.index: ScreenHint(1, w.stills[1].at_us, w.stills[1].source) for w in batch},
                     100,
                     200,
                 )
@@ -528,7 +517,9 @@ class ScreenedHTTPTests(Offline):
 
     def run_job(self, **fields: Any) -> Record:
         with self.service() as api:
-            self.assertEqual(api.status(), {"state": "empty", "protocol": 3, "asks": 1})
+            self.assertEqual(
+                api.status(), {"state": "empty", "protocol": 3, "asks": 1, "cheapFirst": True}
+            )
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             job = order(**fields)
             self.assertEqual(api.run(job), 202)
@@ -574,7 +565,7 @@ class ScreenedHTTPTests(Offline):
         self.assertEqual(result["reviewed"], 1)
         self.assertEqual(result["screening"]["windows"], 1)
         self.assertEqual(result["openaiMicros"], 2845 + 5700)
-        self.assertEqual(result["verificationMicros"], 1900)
+        self.assertEqual(result["verificationMicros"], 3800)
         self.assertEqual(result["screening"]["wideMicros"], 1445)
         self.assertNotIn("replay", result)
         self.assertFalse(result["cache"])
@@ -623,7 +614,7 @@ class ScreenedHTTPTests(Offline):
         budget = 69_000 + 2 * reserve
         result = self.run_job(openaiMicros=budget, **options)
         self.assertEqual(result["state"], "complete", result)
-        self.assertEqual(detail, [(COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA)])
+        self.assertEqual(detail, [(COUNT, TERRA), (OPENAI, TERRA), (COUNT, SOL), (OPENAI, SOL)])
         self.assertEqual(result["reviewed"], 1)
         self.assertNotIn("crossChecks", result)
         receipt = result["screening"]
@@ -640,7 +631,7 @@ class ScreenedHTTPTests(Offline):
             },
         )
         self.assertEqual(result["openaiMicros"], action + wide + 5700)
-        self.assertEqual(result["verificationMicros"], 1900)
+        self.assertEqual(result["verificationMicros"], 3800)
         self.assertNotIn("wideMicros", result)
         self.assertEqual(self.paths, expected)
         self.assertEqual(self.ask.call_count, 1)
@@ -655,8 +646,7 @@ class ScreenedHTTPTests(Offline):
         review_options = self.review.call_args.args[2]
         self.assertEqual(review_options["openaiMicros"], budget - action - wide)
         self.assertFalse(
-            {"anthropicMicros", "anthropicKey", "pairedReview", "profile"}
-            & review_options.keys()
+            {"anthropicMicros", "anthropicKey", "pairedReview", "profile"} & review_options.keys()
         )
         self.assertEqual(result["clips"][0]["reads"][0]["metric"], "touch")
         self.assertFalse(result["coverage"]["complete"])
@@ -698,13 +688,13 @@ class ScreenedHTTPTests(Offline):
         self.review.side_effect = asking(review, abstain)
         result = self.run_job(profile="detailed", openaiMicros=129_000)
         self.assertEqual(result["state"], "complete", result)
-        self.assertEqual(calls, [(COUNT, SOL), (OPENAI, SOL)])
+        self.assertEqual(calls, [(COUNT, TERRA), (OPENAI, TERRA)])
         self.assertEqual((result["reviewed"], result["crossChecks"]), (1, 0))
         self.assertEqual(result["clips"], [])
         self.assertNotIn("highlights", result)
         self.assertEqual(result["screening"]["wideMicros"], 1445)
         self.assertEqual(result["verificationMicros"], 0)
-        self.assertEqual(result["openaiMicros"], 1400 + 1445 + 3800)
+        self.assertEqual(result["openaiMicros"], 1400 + 1445 + 1900)
 
     def test_screening_failure_never_starts_strong_calls(self) -> None:
         def lose(url: str, headers: dict[str, str], body: Record, *, lost: str) -> Record:
@@ -719,9 +709,7 @@ class ScreenedHTTPTests(Offline):
                 self.ask.reset_mock()
                 self.ask.side_effect = asking(screening_pair, partial(lose, lost=lost))
                 result = self.run_job(profile="balanced", openaiMicros=102_000)
-                self.assertEqual(
-                    (result["state"], result["error"]), ("failed", "unknown_debit")
-                )
+                self.assertEqual((result["state"], result["error"]), ("failed", "unknown_debit"))
                 self.assertTrue(result["uncertain"])
                 self.assertTrue(result["committed"])
                 self.assertEqual(result["openaiMicros"], confirmed)

@@ -741,7 +741,8 @@ describe("Screening ledger", () => {
                 ...report,
                 actual: {
                   ...actual,
-                  openaiMicros: openaiPacket + 1,
+                  // A film program from before read with the dearer one.
+                  openaiMicros: verificationPacket + 1,
                 },
               },
               now,

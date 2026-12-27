@@ -49,7 +49,7 @@ class DetailPacketTests(unittest.TestCase):
 
     def test_each_interior_hd_frame_survives_without_marking_either_request(self) -> None:
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
-        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (23_000, 46_000))
         for t in TIMES[1:-1]:
             with self.subTest(detail=t):
                 clip = dict(self.clip, detailAt=t)
@@ -145,9 +145,7 @@ class DetailPacketTests(unittest.TestCase):
                 self.assertLessEqual({0, 1, 4, 6, 7.8}, {f.at for f in original.frames})
             for t in (DETAIL, {"goal": True}):
                 with self.subTest(level=level, kind=kind, angle=angle, detail=t):
-                    forged = dict(
-                        clip, detailAt=t, kind="scrimmage", level="own", skatersOnly=True
-                    )
+                    forged = dict(clip, detailAt=t, kind="scrimmage", level="own", skatersOnly=True)
                     result = packet(scope, forged, self.frames, self.topics, self.actors)
                     self.assertEqual(result, original)
 

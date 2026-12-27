@@ -104,7 +104,7 @@ class ReplayMoments(unittest.TestCase):
         saved = deepcopy(result)
         self.assertEqual(self.export(result, v.clip), [self.expected])
         self.assertEqual((result, v.clip), (saved, original))
-        v.assert_passes(SOL, TERRA)
+        v.assert_passes(TERRA, SOL)
 
         # Agreeing on the coaching decision cannot resolve a disputed exposure.
         v.answers(vote(cue, event=event), vote(cue, event=dict(event, frames=[2, 4, 5])))
@@ -144,7 +144,7 @@ class ReplayMoments(unittest.TestCase):
                 self.assertEqual(
                     replay_moments(paid, offered, self.scope, self.replay, [0, 0, 0]), []
                 )
-                v.assert_passes(SOL, TERRA)
+                v.assert_passes(TERRA, SOL)
 
     def test_game_playoff_and_scrimmage_landmarks_need_no_actor_or_read(self) -> None:
         for kind in ("game", "playoff", "scrimmage"):
@@ -206,9 +206,7 @@ class ReplayMoments(unittest.TestCase):
                     )
         for stamp in (self.hit["at"], self.clip["at"]):
             self.assertEqual(
-                self.export(
-                    dict(self.paid, highlights=[dict(self.hit, before=stamp)]), self.clip
-                ),
+                self.export(dict(self.paid, highlights=[dict(self.hit, before=stamp)]), self.clip),
                 [],
             )
 
@@ -297,7 +295,7 @@ class GeneratedLandmarks(unittest.TestCase):
                 self.assertEqual(done["state"], "complete", done)
                 self.assertEqual((done["reviewed"], done["clips"]), (1, []))
                 self.assertNotIn("crossChecks", done)
-                v.assert_passes(SOL, TERRA)
+                v.assert_passes(TERRA, SOL)
                 export.assert_called_once()
                 reviewed, (clip,), _, replay, sources = export.call_args.args
                 self.assertEqual((replay, sources), (done["replay"], [0]))

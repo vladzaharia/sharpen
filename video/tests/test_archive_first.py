@@ -222,7 +222,7 @@ class ArchiveFirstTests(Offline):
                 # A home-side read is out of scope in a skater-only scrimmage.
                 self.assertEqual(
                     (result["openaiMicros"], result["verificationMicros"]),
-                    (3800, 0) if kind == "scrimmage" else (5700, 1900),
+                    (1900, 0) if kind == "scrimmage" else (5700, 3800),
                 )
                 self.assertFalse(result["coverage"]["complete"])
                 self.assertEqual(result["coverage"]["intervals"], [{"start": 0, "end": 4}])
@@ -290,7 +290,7 @@ class ArchiveFirstTests(Offline):
 
     def test_known_and_uncertain_model_failures_preserve_only_verified_playback(self) -> None:
         def failure(url: str, headers: dict[str, str], body: Record, *, lost: bool) -> Record:
-            verification = url == OPENAI and body["model"] == TERRA
+            verification = url == OPENAI and body["model"] == SOL
             if verification and lost:
                 raise OSError("private response lost")
             reply = answer(url, headers, body)
@@ -311,7 +311,7 @@ class ArchiveFirstTests(Offline):
                     {k: v for k, v in result.items() if k != "numbers"},
                     "unknown_debit" if uncertain else "invalid_response",
                     downloads=1,
-                    total=3800 if uncertain else 5700,
+                    total=1900 if uncertain else 5700,
                     uncertain=uncertain,
                 )
                 self.assert_replay(api, result, mapped=True, duration=4)
@@ -320,15 +320,13 @@ class ArchiveFirstTests(Offline):
                 self.client.return_value.download.assert_called_once()
                 self.assertEqual(
                     [(c.args[0], c.args[2]["model"]) for c in transport.call_args_list],
-                    [(COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA)],
+                    [(COUNT, TERRA), (OPENAI, TERRA), (COUNT, SOL), (OPENAI, SOL)],
                 )
 
     def test_interrupted_map_write_leaves_only_the_silent_master(self) -> None:
         snapshots = []
 
-        def interrupt(
-            index: Record, rows: list[Observation], dest: Path, **_: object
-        ) -> None:
+        def interrupt(index: Record, rows: list[Observation], dest: Path, **_: object) -> None:
             (dest / "0.json").write_bytes(b"[")
             snapshots.append(playback(api))
             raise OSError("private map error")
@@ -351,9 +349,7 @@ class ArchiveFirstTests(Offline):
             result: Record, offered: list[Record], root: Path, out: Path, scope: Scope
         ) -> None:
             (clip,) = publish(result, offered, root, out, scope)
-            staged.append(
-                ((out / clip["id"]).is_file(), api.call("GET", "/clip/" + clip["id"]))
-            )
+            staged.append(((out / clip["id"]).is_file(), api.call("GET", "/clip/" + clip["id"])))
             raise OSError("private publish error")
 
         with self.service() as api, patch("processor.job.publish", side_effect=interrupt):
@@ -436,9 +432,7 @@ class ArchiveFirstTests(Offline):
             self.assertEqual(transport.call_count, 4)
             self.assertEqual((result["reviewed"], len(result["clips"])), (1, 1))
             self.assertEqual(result["offered"], 2)
-            self.assertEqual(
-                (result["openaiMicros"], result["verificationMicros"]), (5700, 1900)
-            )
+            self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (5700, 3800))
             self.assertEqual(
                 result["replay"]["parts"],
                 [{"start": 0, "seconds": 4, "plain": True}, {"start": 15, "seconds": 4}],
@@ -481,9 +475,7 @@ class ArchiveFirstTests(Offline):
             for i, job in enumerate(jobs):
                 with self.subTest(case=i), self.service() as api:
                     result = self.upload(api, job, self.film)
-                    self.assert_failed(
-                        api, result, "invalid_job", archived=False, committed=False
-                    )
+                    self.assert_failed(api, result, "invalid_job", archived=False, committed=False)
             scan.assert_not_called()
             self.client.assert_not_called()
             self.review.assert_not_called()
@@ -508,9 +500,7 @@ class ArchiveFirstTests(Offline):
         with patch("vision.process", side_effect=search) as scan:
             with self.service() as api:
                 result = self.upload(api, job, self.pano[:32])
-                self.assert_failed(
-                    api, result, "invalid_video", archived=False, committed=False
-                )
+                self.assert_failed(api, result, "invalid_video", archived=False, committed=False)
             scan.assert_not_called()
             with self.service() as api, patch("processor.replay._verify", side_effect=reject):
                 split = request(archiveFirst=True, feeds=[PANO, {**FEED, "offset": 10}])
@@ -535,9 +525,7 @@ class ArchiveFirstTests(Offline):
                 patch("vision.process", wraps=vision.process, side_effect=observe),
             ):
                 snapshots.clear()
-                job = request(
-                    archiveFirst=True, endsAt=START + 4, feeds=[feed], jerseyColors=None
-                )
+                job = request(archiveFirst=True, endsAt=START + 4, feeds=[feed], jerseyColors=None)
                 result = self.upload(api, job, self.film)
                 self.assertEqual(snapshots, [({"state": "running"}, (404, b""), (404, b""))])
                 self.assertEqual(result["state"], "complete", result)

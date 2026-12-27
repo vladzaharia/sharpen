@@ -1,4 +1,4 @@
-"""Both readers receive the same ordered views. Only the second gets checks."""
+"""Both readers receive the same ordered views. Only the first gets checks."""
 
 from __future__ import annotations
 
@@ -62,11 +62,7 @@ def _schema(form: Record) -> Record:
         sideConfidence=integer,
         kit=indices,
         number=integer,
-        **(
-            {"sweater": {"type": "integer", "enum": list(range(len(SWEATERS)))}}
-            if session
-            else {}
-        ),
+        **({"sweater": {"type": "integer", "enum": list(range(len(SWEATERS)))}} if session else {}),
         **({} if form["openIce"] else {"unit": indices}),
         digits=indices,
         numberConfidence=integer,
@@ -91,9 +87,7 @@ def _schema(form: Record) -> Record:
         )
     if form["event"]:
         # Strict schemas require every field. "none" is an explicit abstention.
-        fields["event"] = _object(
-            kind=_enum("none", *KINDS), frames=indices, confidence=integer
-        )
+        fields["event"] = _object(kind=_enum("none", *KINDS), frames=indices, confidence=integer)
     return _object(**fields)
 
 
@@ -132,7 +126,9 @@ def _standard(scope: Scope, angle: str, groups: dict[str, Record]) -> list[str]:
         if scope.level == "own":
             mapping += f"{other}=contrasting opponent. "
         else:
-            mapping += f"{other} kit {'/'.join(scope.colors[other])}. No player numbers: use -1 and []. "
+            mapping += (
+                f"{other} kit {'/'.join(scope.colors[other])}. No player numbers: use -1 and []. "
+            )
         mapping += (
             f"kit=all frames confirming {scope.side} uniform, even on opposite reads. "
             "Require repeated clear matches. Never infer from ends/schedule."
@@ -225,9 +221,7 @@ class Packet:
         return text + 1024 + sum(f.patches + 32 for f in images)
 
 
-def _motion(
-    scope: Scope, clip: Record, frames: list[Frame]
-) -> tuple[float, float, float] | None:
+def _motion(scope: Scope, clip: Record, frames: list[Frame]) -> tuple[float, float, float] | None:
     """A proposed picture order, never a play label or a possession vote."""
     cue = clip.get("motionCue")
     if (
@@ -401,10 +395,9 @@ def packet(
         while True:
             done = checked(build(kept))
             trial = replace(done, prompt=done.prompt + _STRIP, strip=strip)
-            if (
-                trial.input_bound() <= INPUT_LIMIT
-                and trial.checks.count("\n") >= final.checks.count("\n")
-            ):
+            if trial.input_bound() <= INPUT_LIMIT and trial.checks.count(
+                "\n"
+            ) >= final.checks.count("\n"):
                 return trial
             if len(kept) <= 5 or not fillers:
                 break

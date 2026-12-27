@@ -27,7 +27,7 @@ from reviewer.contract import Record
 from test_panorama import _movie
 
 START = 1_800_000_000
-EMPTY = {"state": "empty", "protocol": 3, "asks": 1}
+EMPTY = {"state": "empty", "protocol": 3, "asks": 1, "cheapFirst": True}
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
 SOL = "gpt-6.2-sol"
@@ -93,7 +93,7 @@ def synthetic(path: Path, rate: str = "10") -> bytes:
 
 
 def answer(url: str, headers: dict[str, str], body: Record) -> Record:
-    if body["model"] not in (SOL, TERRA) or url not in (COUNT, OPENAI):
+    if body["model"] not in (TERRA, SOL) or url not in (COUNT, OPENAI):
         raise AssertionError("unexpected detail request")
     if url == COUNT:
         return {"input_tokens": 1400}
@@ -185,9 +185,7 @@ class Offline(unittest.TestCase):
         # HTTPServer.server_bind otherwise does a reverse DNS lookup even for loopback.
         self.enterContext(patch("socket.getfqdn", return_value="localhost"))
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
-        self.enterContext(
-            patch("socket.create_connection", side_effect=AssertionError("network"))
-        )
+        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
         self.login = self.enterContext(
             patch("processor.media.sign_in", return_value="test-session")
         )
@@ -231,9 +229,7 @@ class HTTPTests(Offline):
                     patch("vision.process", wraps=vision.process) as scan,
                 ):
                     self.review.reset_mock()
-                    job = request(
-                        level=level, maxClips=count, openaiMicros=69_000 * count - short
-                    )
+                    job = request(level=level, maxClips=count, openaiMicros=69_000 * count - short)
                     self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
                     self.assertEqual(api.run(job), 202)
                     state = api.finish()
@@ -249,9 +245,7 @@ class HTTPTests(Offline):
                     scan.assert_called_once()
                     self.review.assert_called_once()
                     options = scan.call_args.args[2]
-                    self.assertEqual(
-                        options["maxClips"], limit + (40 if level == "medium" else 0)
-                    )
+                    self.assertEqual(options["maxClips"], limit + (40 if level == "medium" else 0))
                     self.assertNotIn("openaiMicros", options)
                     detail = self.review.call_args.args[2]
                     self.assertEqual(detail["maxClips"], limit)
@@ -261,7 +255,7 @@ class HTTPTests(Offline):
                     )
                     self.assertEqual(state["reviewed"], 1)
                     self.assertEqual(
-                        (state["openaiMicros"], state["verificationMicros"]), (5700, 1900)
+                        (state["openaiMicros"], state["verificationMicros"]), (5700, 3800)
                     )
 
     def test_full_token_receipts_include_verification_once_even_on_refusal(self) -> None:
@@ -274,7 +268,7 @@ class HTTPTests(Offline):
                 "output_tokens": 1600,
                 "output_tokens_details": {"reasoning_tokens": 1000},
             }
-            if body["model"] == TERRA:
+            if body["model"] == SOL:
                 response["output"][0]["content"] = [{"type": "refusal"}]
             return response
 
@@ -288,7 +282,7 @@ class HTTPTests(Offline):
             self.assertEqual((state["reviewed"], state["clips"]), (1, []))
             self.assertNotIn("crossChecks", state)
             self.assertEqual(state["openaiMicros"], 69_000)
-            self.assertEqual(state["verificationMicros"], 23_000)
+            self.assertEqual(state["verificationMicros"], 46_000)
             self.assertEqual(api.run(request()), 202)
             self.assertEqual(api.status(), state)
             self.assertEqual(send.call_count, 4)
@@ -305,19 +299,17 @@ class HTTPTests(Offline):
             self.assertEqual(result["reviewed"], 1, result)
             self.assertNotIn("crossChecks", result)
             self.assertEqual(result["openaiMicros"], 5700)
-            self.assertEqual(result["verificationMicros"], 1900)
+            self.assertEqual(result["verificationMicros"], 3800)
             self.assertNotIn("screening", result)
             calls = [c.args for c in send.call_args_list]
             self.assertEqual(
                 [(url, body["model"]) for url, _, body in calls],
-                [(COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA)],
+                [(COUNT, TERRA), (OPENAI, TERRA), (COUNT, SOL), (OPENAI, SOL)],
             )
             primary, check = calls[1][2], calls[3][2]
             self.assertEqual(primary["text"], check["text"])
             self.assertEqual(len(check["input"]), 1)
-            self.assertEqual(
-                primary["input"][0]["content"][1:], check["input"][0]["content"][1:]
-            )
+            self.assertEqual(primary["input"][0]["content"][1:], check["input"][0]["content"][1:])
             self.assertFalse(result["cache"])
             self.assertEqual(result["coverage"]["seconds"], 4)
             self.assertFalse(result["coverage"]["complete"])
@@ -401,11 +393,11 @@ class HTTPTests(Offline):
                     self.assertEqual(api.call("PUT", f"/input/{i}", films[i])[0], 204)
                 self.assertEqual(api.run(job), 202)
                 result = api.finish()
-                expected = [(COUNT, SOL), (OPENAI, SOL)] * count
+                expected = [(COUNT, TERRA), (OPENAI, TERRA)] * count
                 if count == 2:
-                    expected.extend([(COUNT, TERRA), (OPENAI, TERRA)])
+                    expected.extend([(COUNT, SOL), (OPENAI, SOL)])
                 self.assertEqual(calls, expected)
-                self.assertEqual(result["openaiMicros"], 3800 * count + 1900 * (count - 1))
+                self.assertEqual(result["openaiMicros"], 1900 * count + 3800 * (count - 1))
                 self.assertEqual(api.run(job), 202)
                 self.assertEqual(api.status(), result)
                 self.assertEqual(calls, expected)
@@ -416,15 +408,13 @@ class HTTPTests(Offline):
                     self.assertFalse(result["uncertain"])
                     continue
                 self.assertEqual(result["state"], "complete", result)
-                self.assertEqual(result["verificationMicros"], 1900 * (count - 1))
+                self.assertEqual(result["verificationMicros"], 3800 * (count - 1))
                 self.assertEqual(result["reviewed"], count)
                 self.assertEqual(result["crossChecks"], count - 1)
                 self.assertNotIn("highlights", result)
                 offered = self.review.call_args.args[0]
                 self.assertEqual(len(offered), count)
-                self.assertEqual(
-                    [c["id"] for c in result["clips"]], [c["id"] for c in offered[1:]]
-                )
+                self.assertEqual([c["id"] for c in result["clips"]], [c["id"] for c in offered[1:]])
 
     def test_authentication_and_no_request_logs(self) -> None:
         output = io.StringIO()
