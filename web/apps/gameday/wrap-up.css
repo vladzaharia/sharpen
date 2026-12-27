@@ -17,8 +17,11 @@
     color: var(--white);
   }
   /* A finished board has crests and figures; the line above and the words below it name the
-     teams. While it is typed on, a name stays off the red line. */
-  .rally-wrap-up__score .ui-score-entry[data-static] .ui-score-entry__name {
+     teams. While it is typed on, a name stays off the red line, and while it is saved it holds
+     its height: a second tap must not meet what moved up. */
+  .rally-wrap-up__score:where(:not(:has(+ .rally-wrap-up__save)))
+    .ui-score-entry[data-static]
+    .ui-score-entry__name {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -31,11 +34,14 @@
   }
   /* The winner stays as large as both stood, so its crest keeps off the edge of the ice and
      the actions under a finished wrap-up stand on the first screen. */
-  .rally-wrap-up__score .ui-score-entry[data-static] {
+  .rally-wrap-up__score:where(:not(:has(+ .rally-wrap-up__save)))
+    .ui-score-entry[data-static] {
     --tall: 225px;
     --grown: 1;
   }
-  .rally-wrap-up__score .ui-score-entry[data-static] .ui-score-entry__half {
+  .rally-wrap-up__score:where(:not(:has(+ .rally-wrap-up__save)))
+    .ui-score-entry[data-static]
+    .ui-score-entry__half {
     --crest: min(18cqi, 76px);
     --wide: min(20cqi, 92px);
   }
