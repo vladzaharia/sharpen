@@ -410,7 +410,7 @@ const screens = [
           ? { width: 414, height: 1040 }
           : { width: 1440, height: 1330 },
       ),
-    ready: (p) => p.getByRole("region", { name: "Messages" }).waitFor(),
+    ready: (p) => p.locator(".office-messages input").first().waitFor(),
     // On a phone the sheet ends below the fold: show its last rows.
     act: (p, kind) =>
       kind === "phone" &&
