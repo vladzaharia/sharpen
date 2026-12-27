@@ -73,7 +73,12 @@ const list = (pages, current) =>
 const search = (id) =>
   `<search class="seek38"><div class="find38"><label class="find__box"><span class="vh">Find a guide</span>${icon("search")}<input class="input" type="search" placeholder="Find a guide" autocomplete="off" enterkeyhint="search" aria-describedby="${id}"></label><button class="find38__x" type="button" aria-label="Clear" hidden>${icon("x")}</button></div><p class="vh" id="${id}" role="status"></p></search>`;
 // The one empty form of a search, the rinks' too: the fact, the button, the net.
-const none = `<div class="nohits" hidden><p>No guides found</p><button class="btn" type="button">Clear search</button><div class="nohits__net">${SCENE_ART.missing}</div></div>`;
+// A search has no score, so the net stands without its board.
+const net = SCENE_ART.missing.replace(
+  /<g data-p="board"[\s\S]*?(?=<g data-p="net")/,
+  "",
+);
+const none = `<div class="nohits" hidden><p>No guides found</p><button class="btn" type="button">Clear search</button><div class="nohits__net">${net}</div></div>`;
 // The second one on a page names its own netting.
 const beside = none.replaceAll("er-mesh", "er-mesh-2");
 

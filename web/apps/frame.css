@@ -50,7 +50,12 @@
       inset: 0 0 auto;
       block-size: calc(100vw * 1.25 + env(safe-area-inset-top));
       background: var(--map-land);
-      clip-path: polygon(0 0, 100% 0, 100% calc(100% - 100vw * var(--tan)), 0 100%);
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - 100vw * var(--tan)),
+        0 100%
+      );
     }
     &::after {
       content: "Rink guides";
