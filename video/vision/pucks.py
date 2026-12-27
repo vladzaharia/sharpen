@@ -67,7 +67,9 @@ _THREADS = 3  # For "own". "two" has one, reading and preparing another.
 _AHEAD = 8  # Looks under way. More would only hold more pictures.
 _MEMORY = 3 << 30  # Bytes.
 _STALL, _END = 10.0, 20.0  # Seconds. The search waits 20 for its own pictures.
-_HOLD, _HOLD_SHARE = 60.0, 0.1  # Seconds the search may wait for the finders, and of the film.
+# Seconds the search may wait for the finders, and of the film. Finders that work well held it
+# an eighth of the film (measured on a whole hour); this only ends those that stand still.
+_HOLD, _HOLD_SHARE = 60.0, 0.25
 
 
 class Band(NamedTuple):
