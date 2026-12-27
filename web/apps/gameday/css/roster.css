@@ -273,7 +273,15 @@
 @layer screens {
   /* ---------- how to reach them ---------- */
   .rally-roster__reach {
+    /* A shade of the field they stand on, in every look. */
+    --reach: color-mix(in oklab, var(--ink) 20%, var(--block));
     margin-block-start: 4px;
+  }
+  .rally-roster__reach .ui-actions-row__item.ui-actions-row__item {
+    min-block-size: 60px;
+    border-radius: 6px;
+    background: var(--reach);
+    color: var(--ink);
   }
   .rally-roster__reach .rally-contact {
     gap: 4px;
@@ -284,8 +292,8 @@
     min-block-size: 60px;
     padding-inline: 6px;
     border-radius: 6px;
-    background: var(--black);
-    color: var(--white);
+    background: var(--reach);
+    color: var(--ink);
     font: 800 var(--t-lead) / 1 var(--heading);
     font-stretch: 82%;
   }
@@ -297,7 +305,7 @@
     opacity: 0.45;
   }
   .rally-roster__reach .rally-contact__action:not(:disabled):hover {
-    background: var(--black);
+    background: var(--reach);
     filter: brightness(1.12);
   }
   .rally-roster__reach .rally-contact__action:first-child:not(:disabled):hover {
@@ -331,9 +339,11 @@
     }
   }
   /* The player whose card is open at the side. */
-  .rally-roster .stride-season__rail-rack a[aria-current] {
-    background: var(--block);
-    box-shadow: inset 0 -4px 0 var(--accent);
+  .rally-roster .stride-season__rail-rack a[aria-current] b {
+    padding: 2px 9px;
+    background: var(--accent);
+    color: var(--on-accent);
+    clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
   }
 }
 
@@ -349,8 +359,9 @@
       min-block-size: 0;
       margin-inline: calc(var(--layer-start, 0px) * -1)
         calc(var(--layer-end, 0px) * -1);
-      margin-block-start: calc(var(--rise) * -1 - 18px);
-      padding-block-start: var(--rise);
+      margin-block-start: calc(var(--rise) * -1 - 30px);
+      padding-block-start: calc(var(--rise) + 12px);
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     }
     /* The season and what keeps them off the ice stand under the field. */
     &:has(> .rally-roster__season) {
