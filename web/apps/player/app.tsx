@@ -392,6 +392,7 @@ export function StrideFrame() {
       app="player"
       level={level}
       entries={entries}
+      marked={facts.marked}
       answers={beyond}
       onSeek={onSeek}
       jobs={jobs}
