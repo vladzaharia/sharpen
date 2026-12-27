@@ -16,8 +16,9 @@ PACIFIC = "America/Los_Angeles"
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 MINUTE = 60_000
 HALF_HOUR = 30 * MINUTE
-# Every second half hour LiveBarn lists is 1,800,543 ms long, the others 1,799,476.
-OVERRUN = 1_000
+# The cameras' clocks run by themselves. Of 26 evenings at six sheets (November 29 to December 20, 2026) every
+# half hour began 4 to 15 seconds before the full one, and the longest was 5.4 seconds over.
+OVERRUN = 30_000
 MAX_BLOCKS = 12
 
 ErrorCode = Literal[
@@ -158,6 +159,16 @@ def milliseconds(value: Instant, zone_name: str = PACIFIC) -> int:
         return (instant - EPOCH) // timedelta(milliseconds=1)
     except (TypeError, ValueError, OverflowError):
         raise LiveBarnError("invalid_interval") from None
+
+
+def middle_of(start_ms: int) -> tuple[int, int]:
+    """The part of a half hour that lies in one recording, however far off its camera's clock may be."""
+    return start_ms + OVERRUN, start_ms + HALF_HOUR - OVERRUN
+
+
+def is_half_hour(block: Block, start_ms: int) -> bool:
+    """Whether a recording is the one of this half hour."""
+    return abs(block.start_ms - start_ms) <= OVERRUN
 
 
 def plan_blocks(
