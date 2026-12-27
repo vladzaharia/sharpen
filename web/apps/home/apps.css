@@ -3,6 +3,26 @@
   .home-apps {
     --room: 0px;
     --bar: max(56px, 2.7rem);
+    position: relative;
+  }
+  /* Safari paints what is above the page like what sticks to its top. That is a piece of the yoke,
+     for as long as the head is there. */
+  .home-apps__sky {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    block-size: 48px;
+    pointer-events: none;
+  }
+  .home-apps__sky > i {
+    position: sticky;
+    top: 0;
+    display: block;
+    block-size: 6px;
+    background: var(--yoke, var(--kept-yoke, var(--th-yoke, var(--ground))));
+  }
+  .home-apps:not(:has(.home-cloth)) .home-apps__sky {
+    display: none;
   }
   .home-apps .shell-door {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -55,6 +75,12 @@
     color: var(--plate-ink, var(--snow));
     /* The sweater hangs on the page's axis. */
     --sewn: 50cqi;
+  }
+  /* Under the sweater the rows lie on the rack's black, in every theme. */
+  @media (max-width: 1099.98px) {
+    .home-apps .home-me .stride-me__row small {
+      color: var(--soft);
+    }
   }
   .home-apps .home-me .stride-season {
     margin-block-start: 0;

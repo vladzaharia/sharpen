@@ -249,6 +249,10 @@ export function MyApps() {
       {/* For what arrives with the list: a sheet asked for then would take the page away again. */}
       <Styles href={account} />
       <Styles href={accountBlock} />
+      {/* Safari reads the color once per element: another yoke needs another one. */}
+      <div className="home-apps__sky" aria-hidden="true">
+        <i key={sewn ? JSON.stringify(style) : ""} />
+      </div>
       {mine && chooser.dialog}
       <Door
         back={
