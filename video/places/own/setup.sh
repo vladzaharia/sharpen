@@ -28,6 +28,9 @@ fi
 export PATH
 export LC_ALL=C
 
+# Our two accounts may not read the folder somebody happens to start this in.
+cd /
+
 say() { printf '%s: %s\n' "$1" "$2"; }
 
 gigabytes() { awk -v bytes="$1" 'BEGIN { printf "%.0f GB", bytes / 1000000000 }'; }
