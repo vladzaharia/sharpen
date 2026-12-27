@@ -14,7 +14,15 @@ import { Above, type AboveProps, leftOut } from "./above";
 import { Beside, copyFilm } from "./beside";
 import { filmView, ofRink, project } from "./camera";
 import { looks } from "./load";
-import { apart, ease, followed, playPart, type Skater, scene } from "./seen";
+import {
+  apart,
+  ease,
+  followed,
+  note,
+  playPart,
+  type Skater,
+  scene,
+} from "./seen";
 
 const head = sentHead(madeUp.head as unknown as Head);
 const loaded: Loaded = {};
@@ -161,6 +169,9 @@ describe("the view from above", () => {
     expect(record.show(1, at)?.as).toBe("hollow");
     expect(draw({ now: at })).toContain('data-hollow="true"');
     expect(draw({ now: 20 })).not.toContain("data-hollow");
+    expect(note({ skaters: [{ known: "hollow" }] } as never)).toBe(
+      "Outline: not seen",
+    );
   });
 
   it("counts who is on the ice and not drawn", () => {
