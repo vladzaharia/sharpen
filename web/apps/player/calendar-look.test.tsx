@@ -100,9 +100,11 @@ describe("my answer on a line of Stride", () => {
   it("says the waitlist on the shut strip", () => {
     const look = strideLook(
       { kind: "game", game: full } as Parameters<typeof strideLook>[0],
-      { now: NOW, tripOf: () => undefined, me: {} } as unknown as Parameters<
-        typeof strideLook
-      >[1],
+      {
+        now: NOW,
+        tripOf: () => undefined,
+        me: { teams: [] },
+      } as unknown as Parameters<typeof strideLook>[1],
     );
     expect(look.shut.fact).toBe("Waitlist, 2nd");
   });
