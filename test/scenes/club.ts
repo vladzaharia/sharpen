@@ -1,7 +1,7 @@
 import { recordVerified } from "../../src/core/slots";
 import { ICE_OWLS, player, SUB_GOALIES } from "../../src/review/cast";
 import { setPicks } from "../../src/stick-puck/going";
-import { SEATTLE } from "../../src/stick-puck/packs/seattle";
+import { PACKS } from "../../src/stick-puck/packs/index";
 import { saveSpSettings } from "../../src/stick-puck/settings";
 import { localDate, mondayOf } from "../../src/stick-puck/time";
 import {
@@ -288,7 +288,20 @@ const weekOf = (at: number) => mondayOf(localDate(at, "America/Los_Angeles"));
 const listing =
   (
     times: IceTime[],
-    { read = true, ...status }: { read?: boolean; listedTo?: string } = {},
+    {
+      read = true,
+      listedTo,
+      listed,
+      area = "seattle",
+    }: {
+      read?: boolean;
+      listedTo?: string;
+      /** How far single rinks list, where it differs. */
+      listed?: Record<string, string>;
+      area?: "seattle" | "vancouver";
+      /** Followed rinks that have none of these times. */
+      follow?: string[];
+    } = {},
   ) =>
   async (from: string): Promise<WeekSnapshot> => ({
     from,
@@ -296,13 +309,13 @@ const listing =
     sessions: times
       .map((time) => session(time))
       .filter(({ startsAt }) => weekOf(startsAt) === from),
-    rinks: SEATTLE.rinks.flatMap(({ id }) =>
+    rinks: PACKS[area].rinks.flatMap(({ id }) =>
       (["stick-puck", "drop-in"] as const).map((kind) => ({
         id,
         kind,
         fetchedAt: read ? Date.now() : null,
         stale: !read,
-        ...status,
+        listedTo: listed?.[id] ?? listedTo,
       })),
     ),
   });
@@ -319,7 +332,7 @@ const session = ({
   rinkId: rink,
   ref: at,
   kind,
-  ...(kind === "stick-puck" && { surface: "Rink 3" }),
+  ...(kind === "stick-puck" && rink === "kraken" && { surface: "Rink 3" }),
   startsAt: clock(at),
   endsAt: clock(at) + 75 * 60,
   ...(left !== undefined && { spots: { left, capacity: 34 } }),
@@ -335,15 +348,17 @@ export const iceTimes =
   (...what: Parameters<typeof listing>): Add =>
   async (bench) => {
     relist(bench, ...what);
-    const [times] = what;
+    const [times, { area = "seattle", follow = [] } = {}] = what;
     await bench.inServer((_, sql) =>
       saveSpSettings(
         sql,
         {
-          area: "seattle",
+          area,
           groups: [
-            "drop-in:45-plus",
-            "drop-in:female",
+            // Vancouver offers neither group.
+            ...(area === "seattle"
+              ? (["drop-in:45-plus", "drop-in:female"] as const)
+              : []),
             ...times.flatMap(({ group, name }) =>
               group === "named" && name
                 ? [`drop-in:named:${name.toLowerCase()}` as const]
@@ -361,8 +376,11 @@ export const iceTimes =
             all: false,
             regions: [],
             rinks: [
-              ...new Set(times.map(({ rink }) => rink ?? "kraken")),
-            ].concat(times.length ? [] : ["kraken"]),
+              ...new Set([
+                ...times.map(({ rink }) => rink ?? "kraken"),
+                ...follow,
+              ]),
+            ].concat(times.length || follow.length ? [] : ["kraken"]),
           },
         },
         admin.id,
