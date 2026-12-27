@@ -82,6 +82,10 @@ export default defineConfig({
         worker: "sharpen",
         exportName: "HoneRunner",
       }),
+      // The SHA-256 of the key `own` asks for work with. Empty: it gets none.
+      HONE_OWN_KEY_HASH: bindings.secret(),
+      // The SHA-256 of the film package of this release. Empty: `own` gets no job.
+      HONE_PACKAGE: bindings.text<string>(process.env.HONE_PACKAGE || ""),
       HONE_PROCESSING: bindings.text<string>(buildVideo ? "on" : "off"),
       HONE_OPENAI_API_KEY: bindings.secret(),
       HONE_LIVEBARN_EMAIL: bindings.secret(),
