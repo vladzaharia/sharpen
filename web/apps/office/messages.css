@@ -181,6 +181,26 @@
   .office-messages__scroll {
     overflow-x: auto;
   }
+  /* The team views and the week fade where more lies past an edge, as the chips do. */
+  @supports (animation-timeline: scroll()) {
+    .office-messages__teams .ui-slab,
+    .office-messages__scroll {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--office-cut-start),
+        #000 calc(100% - var(--office-cut-end)),
+        transparent
+      );
+      animation:
+        office-cut-start linear both,
+        office-cut-end linear both;
+      animation-timeline: scroll(self inline), scroll(self inline);
+      animation-range:
+        0 28px,
+        calc(100% - 28px) 100%;
+    }
+  }
   .office-messages__lanes {
     width: 100%;
     border-collapse: collapse;
@@ -287,5 +307,31 @@
       gap: 0.25rem;
       white-space: nowrap;
     }
+  }
+}
+@property --office-cut-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --office-cut-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes office-cut-start {
+  from {
+    --office-cut-start: 0px;
+  }
+  to {
+    --office-cut-start: 28px;
+  }
+}
+@keyframes office-cut-end {
+  from {
+    --office-cut-end: 28px;
+  }
+  to {
+    --office-cut-end: 0px;
   }
 }
