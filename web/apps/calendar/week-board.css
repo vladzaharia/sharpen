@@ -1,8 +1,8 @@
 @layer screens {
-  /* On a phone the days are as low as a finger can still tell apart. */
+  /* The days share out what a screen's height leaves over its head and the first of the list. */
   .calendar-week-board {
-    --label: 52px;
-    --row: 28px;
+    --label: 3.25rem;
+    --row: clamp(1.75rem, (100svh - 560px) / 7, 2.25rem);
     min-inline-size: 0;
     margin-block-start: 6px;
   }
@@ -68,7 +68,7 @@
   }
   .calendar-week-board__date small {
     display: inline-block;
-    inline-size: 30px;
+    inline-size: 1.875rem;
     color: var(--muted);
     font: 650 var(--t-small) / 1 var(--body);
   }
@@ -94,14 +94,12 @@
     box-shadow: inset 0 0 0 1.5px var(--line-strong);
     color: var(--frost);
   }
-  .calendar-week-board__plan > * {
-    inline-size: 18px;
-    block-size: 18px;
-  }
   .calendar-week-board__mark {
     --least: 24px;
     position: absolute;
-    inset-block: 2px;
+    --high: calc((100% - 4px) / var(--lanes, 1));
+    inset-block: calc(2px + var(--high) * var(--lane, 0)) auto;
+    block-size: calc(var(--high) - (var(--lanes, 1) - 1) * 1px);
     z-index: 2;
     min-inline-size: var(--least);
     border: 0;
@@ -121,9 +119,11 @@
     background: var(--paint);
     clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   }
-  .calendar-week-board__mark :is(svg, img) {
-    inline-size: 17px;
-    block-size: 17px;
+  .calendar-week-board__mark :is(svg, img),
+  .calendar-week-board__plan > * {
+    --sign: clamp(17px, var(--row) * 0.6, 32px);
+    inline-size: min(var(--sign), var(--row) / var(--lanes, 1) - 4px);
+    block-size: min(var(--sign), var(--row) / var(--lanes, 1) - 4px);
   }
   .calendar-week-board__mark::before {
     content: "";
@@ -246,10 +246,11 @@
   }
   .calendar-week-board__fold small {
     color: var(--muted);
-    font: 650 var(--t-small) / 1 var(--body);
+    /* Seven stand side by side, so a letter and a number have an upper size. */
+    font: 650 min(var(--t-small), 5cqi) / 1 var(--body);
   }
   .calendar-week-board__fold b {
-    font: 850 1.375rem / 1 var(--heading);
+    font: 850 min(1.375rem, 8cqi) / 1 var(--heading);
     font-stretch: 74%;
     font-variant-numeric: tabular-nums;
   }
@@ -292,9 +293,6 @@
     .calendar-week-board__fold {
       display: grid;
     }
-    .calendar-week-board__fold b {
-      font-size: min(1.375rem, 10cqi);
-    }
     .calendar-week-board__fold small > span {
       display: none;
     }
@@ -309,23 +307,21 @@
   }
   @container (min-width: 640px) {
     .calendar-week-board {
-      --label: 66px;
-      --row: 34px;
+      --label: 6rem;
+      --row: clamp(2.125rem, (100svh - 500px) / 7, 4.5rem);
+    }
+    .calendar-week-board__date {
+      font-size: clamp(1.0625rem, var(--row) * 0.42, 1.625rem);
     }
     .calendar-week-board__date small {
-      inline-size: 34px;
+      inline-size: 2.625rem;
+      font-size: var(--t-body);
     }
-    .calendar-week-board__plan > *,
-    .calendar-week-board__mark :is(svg, img) {
-      inline-size: 21px;
-      block-size: 21px;
+    .calendar-week-board__mark {
+      --least: 36px;
     }
-  }
-  @media (min-height: 1200px) {
-    @container (min-width: 640px) {
-      .calendar-week-board {
-        --row: 42px;
-      }
+    .calendar-week-board__mark i {
+      --least: 32px;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
