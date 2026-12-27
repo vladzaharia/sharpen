@@ -79,9 +79,10 @@ const currentPlace = (page) =>
   page
     .getByRole("navigation", { name: "Places" })
     .locator("[aria-current=page]");
-/** The sheet the rink's plan stands on: lit on arrival, pressed once chosen. */
+/** The sheet the rink's plan stands on: lit on arrival, ours where my room is lit, pressed once
+ * chosen. */
 const standing = (id) =>
-  `.rinks-plan__view:not([data-old]) [data-pin="${id}"]:is([data-lit], [aria-pressed="true"])`;
+  `.rinks-plan__view:not([data-old]) [data-pin="${id}"]:is([data-lit], [data-ours], [aria-pressed="true"])`;
 const query = (page) => new URL(page.url()).searchParams;
 
 async function openCalendar(
