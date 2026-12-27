@@ -4,17 +4,13 @@
     margin: 0;
   }
   .hf-film,
-  .hf-pick,
   .hf-habits,
   .hf-stand,
-  .hf-below,
-  .hf-study,
-  .hf-training,
-  .hf-stack,
   .hf-lead,
+  .hf-samples,
   .hf-sample,
-  .hf-reading,
-  .hf-progress,
+  .hf-counts,
+  .hf-others,
   .hf-finder {
     display: grid;
     min-inline-size: 0;
@@ -22,15 +18,11 @@
     align-content: start;
     gap: var(--space-sm);
   }
-  .hf-line,
-  .hf-actions {
+  .hf-line {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: var(--control-gap);
-  }
-  .hf-line {
     justify-content: space-between;
+    gap: var(--space);
   }
   .hf-line > * {
     min-inline-size: 0;
@@ -77,16 +69,6 @@
   }
   .hf-full {
     margin-inline-start: auto;
-  }
-  .hf-pick {
-    --muted: var(--dim);
-    gap: var(--space-xs);
-  }
-  /* What was seen and what to do about it stand on the page's own ground */
-  .hf-below {
-    --muted: var(--dim);
-    gap: calc(var(--space) * 1.5);
-    padding: var(--space) var(--pad) calc(var(--pad) * 1.5);
   }
   .hf-row {
     display: flex;
@@ -177,69 +159,92 @@
     font-stretch: 76%;
     white-space: nowrap;
   }
-  .hf-stand > .button {
-    inline-size: 100%;
-    min-block-size: 56px;
-    white-space: normal;
+  /* What the play is, and the one thing to do about it */
+  .hf-lead {
+    padding-block-start: calc(100cqi * var(--tan) * 0.5);
   }
   .hf-lead p {
+    max-inline-size: 34rem;
     font-size: var(--text-lg);
+    line-height: 1.35;
+  }
+  .hf-stand {
+    justify-items: start;
+    padding-block: 6px 14px;
+  }
+  /* What the film says, a game a row */
+  .hf-samples {
+    gap: 0;
+  }
+  .hf-sample {
+    gap: 2px;
+    border-block-start: 1px solid
+      color-mix(in srgb, currentcolor 26%, transparent);
+    padding-block: 12px;
+  }
+  .hf-sample strong {
+    font: 800 1.0625rem / 1.2 var(--heading);
+    font-stretch: 84%;
+  }
+  .hf-sample small {
+    display: block;
+    margin-block-start: 3px;
+    font: 500 var(--text-sm) / 1.3 var(--body);
+    font-stretch: 100%;
   }
   .hf-count {
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 76%;
     white-space: nowrap;
   }
-  .hf-study,
-  .hf-training {
-    gap: var(--space);
+  .hf-watch {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 22px;
   }
-  .hf-progress,
-  .hf-reading,
-  .hf-sample {
-    gap: var(--space-xs);
-  }
-  .hf-sample,
-  .hf-task,
-  .hf-progress {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-  }
-  .hf-history > summary {
-    font-weight: var(--weight-strong);
-    min-block-size: var(--control-height);
+  .hf-watch button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 1rem / 1.2 var(--body);
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
     cursor: pointer;
   }
-  .hf-history .hf-sample {
-    color: var(--ink);
-    font-size: var(--text-md);
-    padding-block: var(--space-sm);
+  .hf-watch button:hover {
+    text-decoration-thickness: 2px;
   }
-  .hf-task {
-    display: grid;
-    grid-template-columns: min(31%, 8rem) minmax(0, 1fr);
+  .hf-watch button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .hf-history {
+    border-block-start: 1px solid
+      color-mix(in srgb, currentcolor 26%, transparent);
+  }
+  .hf-history > summary {
+    min-block-size: 48px;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+  .hf-counts {
+    gap: 6px;
+  }
+  .hf-others > header {
+    display: flex;
     align-items: center;
-    gap: var(--space-sm) var(--space);
+    justify-content: space-between;
+    gap: var(--space);
   }
-  .hf-task > svg {
-    display: block;
-    block-size: auto;
-    inline-size: 100%;
-    border-radius: var(--radius);
-  }
-  .hf-actions > .button {
-    flex: 1 1 100%;
-    max-inline-size: 100%;
-    white-space: normal;
-  }
-  .hf-task > .hf-actions,
-  .hf-task > p,
-  .hf-task > .button {
-    grid-column: 1 / -1;
-  }
-  .hf-task .hf-meta {
-    display: block;
-    margin-block-start: var(--space-xs);
+  .hf-others .hf-still {
+    inline-size: 78px;
   }
   .hf-finder .hf-still {
     inline-size: 72px;
@@ -247,26 +252,16 @@
   .hf-filters {
     display: grid;
     min-inline-size: 0;
-    align-items: end;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-    gap: var(--space-sm);
+    gap: 22px;
+    margin-block: 10px 6px;
   }
   @container (inline-size >= 45rem) {
-    .hf-pick {
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-      gap: 18px;
-      align-items: center;
-    }
     .hf-habit {
       grid-template-columns: 78px minmax(0, 1fr) auto auto;
       min-block-size: 56px;
     }
     .hf-habits .hf-still {
       inline-size: 78px;
-    }
-    .hf-below {
-      grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-      gap: calc(var(--space) * 1.5);
     }
   }
   @container (inline-size < 21rem) {
@@ -317,10 +312,4 @@
   .hf-finder .list-row:has([aria-current="true"]) {
     background: var(--accent-tint);
   }
-}
-
-/* Outside the layers: the bar on paint sets its thumb in a later layer. */
-.hf-finder .ui-slab {
-  --thumb-fill: var(--hone);
-  --thumb-ink: var(--black);
 }

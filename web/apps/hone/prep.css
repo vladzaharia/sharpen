@@ -159,7 +159,7 @@
   }
   .hone-prep__map {
     /* The ice of the coach's board: white, its lines in day colors. */
-    --film-ice: var(--snow);
+    --film-ice: var(--film-ink);
     --film-red: var(--day-red);
     --film-blue: var(--day-blue);
     position: relative;
@@ -215,7 +215,7 @@
   }
   .hone-prep__map > button b {
     padding: 5px 9px;
-    background: var(--steel);
+    background: var(--film-key);
     color: var(--white);
     font: 750 0.8125rem / 1 var(--heading);
     font-stretch: 84%;
@@ -241,8 +241,8 @@
   @container habit-map (width < 620px) {
     .hone-prep__map > button b {
       padding: 4px 6px;
-      font-size: 0.75rem;
-      font-stretch: 76%;
+      font-size: 0.8125rem;
+      font-stretch: 78%;
     }
   }
   @container habit-map (width < 480px) {
@@ -288,9 +288,14 @@
     font-size: 0.85em;
     font-stretch: 84%;
   }
-  .hone-prep__sample small {
+  /* "2 of 3 retrievals", then how many games that was in. */
+  .hone-prep__sample :is(small, .hone-prep__of) {
+    flex: none;
     color: var(--dim);
-    font-size: var(--t-meta);
+    font: 600 0.9375rem / 1.3 var(--body);
+  }
+  .hone-prep__sample small::before {
+    content: "· ";
   }
   /* What the count beside it counts. */
   .hone-prep__of {
@@ -356,6 +361,7 @@
   /* The habits under the open one, each with its count. */
   .hone-prep__list {
     display: grid;
+    align-content: start;
     gap: 14px;
     padding: 18px var(--pad-r) 18px var(--pad);
     background: var(--block);

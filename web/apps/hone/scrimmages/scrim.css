@@ -158,11 +158,11 @@
     --stair: 46px;
     --bench: 38px;
     --clock: max(24px, 1.5rem);
-    --cloud: color-mix(in oklab, var(--black) 34%, var(--snow));
+    --cloud: color-mix(in oklab, var(--black) 34%, var(--film-ink));
     margin-block-start: calc(var(--rise) * -1);
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
     padding: 1px 0;
-    background: var(--snow);
+    background: var(--film-ink);
     color: var(--black);
     clip-path: polygon(
       0 var(--rise),
@@ -218,7 +218,7 @@
     min-inline-size: 2.2rem;
     block-size: calc(var(--tab) - 4px);
     border: 2px solid var(--black);
-    background: var(--snow);
+    background: var(--film-ink);
     transform: translateX(-50%) skewX(var(--slant));
   }
   .hone-scrim__tabs b {
@@ -229,7 +229,7 @@
   }
   .hone-scrim__tabs [data-ours] {
     background: var(--black);
-    color: var(--snow);
+    color: var(--film-ink);
   }
   .hone-scrim__tabs [data-on] {
     z-index: 1;
@@ -288,7 +288,7 @@
     block-size: 13px;
     border-radius: 50%;
     background: var(--day-red);
-    box-shadow: 0 0 0 2.5px var(--snow);
+    box-shadow: 0 0 0 2.5px var(--film-ink);
     translate: -50% 0;
   }
   .hone-scrim__lane {
@@ -343,7 +343,7 @@
   }
   .hone-scrim__hour[data-many] [data-mine]::after {
     background: var(--black);
-    color: var(--snow);
+    color: var(--film-ink);
   }
   .hone-scrim__teeth {
     position: relative;
@@ -608,7 +608,7 @@
     overflow: hidden;
     border: 3px solid var(--film-key);
     border-radius: 34px;
-    background: var(--snow);
+    background: var(--film-ink);
     color: var(--black);
   }
   .hone-scrim__zones > div {
@@ -631,7 +631,7 @@
   .hone-scrim__zones [data-zone="Neutral"] > * {
     position: relative;
     padding-inline: 3px;
-    background: var(--snow);
+    background: var(--film-ink);
   }
   .hone-scrim__zones dd {
     margin: 0;
@@ -656,7 +656,7 @@
   .hone-scrim__shared li {
     flex: 0 0 54px;
   }
-  .hone-scrim__shared button {
+  .hone-scrim__shared li > * {
     display: grid;
     align-content: end;
     justify-items: center;
@@ -913,7 +913,7 @@
   .hone-scrim__lead {
     inline-size: 74px;
     block-size: 34px;
-    background: var(--snow);
+    background: var(--film-ink);
     clip-path: polygon(0 6px, 100% 0, 100% calc(100% - 6px), 0 100%);
   }
   .hone-scrim__lead rect {

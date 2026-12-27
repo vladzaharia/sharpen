@@ -886,7 +886,7 @@ describe("Findings and coaching from team film", () => {
       scouts: [],
       matchups: [],
     };
-    expect(html(p)).toContain("1 finding");
+    expect(html(p)).toContain("2 of 3");
     expect(html(p)).not.toContain("7 teaching plays");
     p.page = "coaching";
     expect(html(p)).toMatch(/Start [A-Z][^<]*</);

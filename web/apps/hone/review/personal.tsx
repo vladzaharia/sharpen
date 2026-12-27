@@ -442,7 +442,7 @@ export function PlayerReview({
         act={act ?? back}
         ways={act ? [back] : []}
       >
-        <AlsoRows rows={rows} own={false} busy={surface.busy} />
+        <AlsoRows rows={rows} title="Also from film" busy={surface.busy} />
       </Quiet>
     </>
   );

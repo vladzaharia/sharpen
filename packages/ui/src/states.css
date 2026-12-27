@@ -187,6 +187,10 @@
     inline-size: 100%;
     min-block-size: 0;
   }
+  /* A place that has no name yet waits under the line alone. */
+  .pending__slab:has(> .pending__name:empty) {
+    display: none;
+  }
   .pending__slab {
     --rise: calc(100cqi * var(--tan));
     --top: var(--rise);

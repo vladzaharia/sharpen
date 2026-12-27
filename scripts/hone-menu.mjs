@@ -216,6 +216,8 @@ export const mainPlace = (page) =>
  * @param {import("playwright-core").Page} page @param {string} state */
 export async function reached(page, state) {
   const size = page.viewportSize();
+  // What was closed takes the touches until it is gone.
+  await page.locator(".layer-leaving").waitFor({ state: "detached" });
   const place = await mainPlace(page);
   await page.setViewportSize({ width: 360, height: 640 });
   const covered = await page.evaluate(() =>

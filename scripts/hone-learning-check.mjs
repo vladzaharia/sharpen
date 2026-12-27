@@ -290,6 +290,8 @@ export function checkLearning(capture) {
     const focus = staff ? "Game focus" : "My focus";
     const name = staff ? "outlet" : "entry";
     const screen = page.locator(".hone-film-focus");
+    // Under the film, and beside the page where there is room.
+    const side = page.locator(".hone-frame__side");
     // One of the actions under the film that leads the home.
     const entry = page
       .locator('.hone-home [data-job="clips"]')
@@ -344,8 +346,8 @@ export function checkLearning(capture) {
       await button("Back").click();
       await heading(focus);
     }
-    const drill = screen
-      .locator(".hf-training")
+    const drill = side
+      .locator(".hone-frame__drill")
       .getByRole("button", { name: /^Start /, exact: false })
       .first();
     const title = (await drill.textContent())?.slice("Start ".length);
@@ -356,7 +358,7 @@ export function checkLearning(capture) {
     await button("Back").click();
     await heading(focus);
     for (const kind of staff ? ["Session"] : ["Session", "Workout"]) {
-      const link = screen.getByRole("button", {
+      const link = side.getByRole("button", {
         name: new RegExp(`^${kind} ·`),
       });
       const full = (await link.getAttribute("aria-label"))?.split(" · ")[2];
@@ -370,11 +372,11 @@ export function checkLearning(capture) {
       await button("Back").click();
       await heading(focus);
     }
-    const exercise = screen.getByRole("button", { name: /^TrainAway ·/ });
+    const exercise = side.getByRole("button", { name: /^TrainAway ·/ });
     if (staff) {
       assert.equal(await exercise.count(), 0);
       assert.equal(
-        await screen
+        await side
           .getByRole("button", { name: /^(Workout|Practice solo)/ })
           .count(),
         0,

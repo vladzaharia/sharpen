@@ -1,4 +1,4 @@
-import { Eye, Film, Play, Target, Tv } from "lucide-react";
+import { Film, Play, Target, Tv } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { BlockProps } from "../../../../packages/ui/src";
 import {
@@ -187,7 +187,7 @@ function Body({
         <Actions>
           {jump && (
             <Action
-              sign={<Tv />}
+              sign={<Play />}
               onClick={() =>
                 jump({ kind: "replay", id: game.id, at: moment.decision })
               }
@@ -196,7 +196,7 @@ function Body({
             </Action>
           )}
           <Action
-            sign={<Eye />}
+            sign={<Film />}
             onClick={() => go(staff ? "team" : "findings")}
           >
             {REVIEWS}
@@ -215,7 +215,7 @@ function Body({
               {staff ? "Game focus" : "My focus"}
             </Action>
           )}
-          <Action sign={<Film />} onClick={() => go("replays")}>
+          <Action sign={<Tv />} onClick={() => go("replays")}>
             Game replays
           </Action>
         </Actions>

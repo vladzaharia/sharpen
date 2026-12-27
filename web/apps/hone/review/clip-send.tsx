@@ -5,7 +5,6 @@ import {
   Actions,
   Button,
   MenuLink,
-  Notice,
   Refusal,
   TextArea,
   toast,
