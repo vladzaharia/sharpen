@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark on black, whatever the shade's own ground is. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><size android:width="48dp" android:height="48dp" /><solid android:color="@color/widget_ground" /></shape></item>
+    <item android:drawable="@drawable/app_mark" android:gravity="center" android:width="29dp" android:height="29dp" />
+</layer-list>
