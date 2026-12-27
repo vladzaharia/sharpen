@@ -1,6 +1,7 @@
 import { sha256Hex } from "../../sha256";
 import { expectVideo, scoutVideos } from "./evidence";
 import type { Dispatch } from "./jobs";
+import { type Ask, stored } from "./places/lease";
 import { keysForRecord } from "./record/store";
 import {
   contextSeconds,
@@ -145,7 +146,7 @@ export const stillsWait = 15_000;
 // Throws only when the film could not be read or written in time.
 export async function copyStills(
   bucket: R2Bucket,
-  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  fetch: (path: string, init?: { signal?: AbortSignal }) => Promise<Response>,
   path: string,
   key: string,
   limit: number,
@@ -394,7 +395,7 @@ export async function rewindMaster(
 /** Hands stored parts to a film program that begins again: at most four a call, from the first it lacks. */
 export async function sendFilm(
   bucket: R2Bucket,
-  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  fetch: (path: string, init?: Ask) => Promise<Response>,
   job: Dispatch,
   halves: number[],
   given: number,
@@ -406,7 +407,8 @@ export async function sendFilm(
   for (let n = have; n < Math.min(given, have + 4); n++) {
     const part = index.parts[n];
     const half = halves.findIndex((end) => n < end);
-    const movie = await delivery(() => bucket.get(`${prefix}${n}.mp4`));
+    const key = `${prefix}${n}.mp4`;
+    const movie = await delivery(() => bucket.get(key));
     expectVideo(part && half >= 0 && movie);
     const r = await delivery(() =>
       fetch(`/film/${n}`, {
@@ -419,7 +421,7 @@ export async function sendFilm(
           "X-Hone-Seconds": part.seconds.toFixed(6),
           ...(halves[half] === n + 1 && { "X-Hone-Last": "1" }),
         },
-        body: movie.body,
+        body: stored(bucket, key, movie),
       }),
     );
     await r.body?.cancel();

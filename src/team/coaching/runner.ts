@@ -33,6 +33,8 @@ import {
   type Ticket,
   type Update,
 } from "./jobs";
+import type { LeaseRunner } from "./places/doors";
+import { type Ask, Leases, type Message, opened, stored } from "./places/lease";
 import type { BodyJob } from "./record/bodies";
 import { BodyWork } from "./record/body-work";
 import type { NumberRow } from "./record/carry";
@@ -412,9 +414,19 @@ const preflight = (run: Run, error: string): Update =>
             : emptyUsage(),
       };
 
-export class HoneRunner extends DurableObject<Env> {
+export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
+  private leases: Leases;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.leases = new Leases({
+      id: ctx.id.toString(),
+      storage: ctx.storage,
+      film: env.HONE_FILM,
+      // A write that was given up is not waited for.
+      settled: () =>
+        this.answered(Promise.allSettled(this.writes)).catch(() => {}),
+      ended: () => void ctx.storage.setAlarm(Date.now()),
+    });
     if (ctx.container?.running)
       ctx.blockConcurrencyWhile(
         () => ctx.container?.setInactivityTimeout(IDLE) ?? Promise.resolve(),
@@ -437,6 +449,16 @@ export class HoneRunner extends DurableObject<Env> {
   }
   stopBody(): Promise<void> {
     return this.bodies.stop();
+  }
+  /** The next three are for the doors: a place takes its lease, speaks within it, and loses it. */
+  hand(place: "own") {
+    return this.leases.hand(place);
+  }
+  lease(n: number, hash: string, message: Message) {
+    return this.leases.answer(n, hash, message);
+  }
+  drop(place: "own", offered?: boolean) {
+    return this.leases.drop(place, offered);
   }
   async start(ticket: Ticket): Promise<void> {
     const { storage } = this.ctx;
@@ -478,6 +500,7 @@ export class HoneRunner extends DurableObject<Env> {
     await storage.deleteAlarm();
     await this.sweep();
   }
+  private writes = new Set<Promise<unknown>>();
   /** The film bucket, counting the writes that have not ended. One given up, or
    * cut off by a restart, can still land: the count then stays up. */
   private film(): R2Bucket {
@@ -492,8 +515,10 @@ export class HoneRunner extends DurableObject<Env> {
         this.open();
         count(1);
         const work = bucket.put(...args);
+        this.writes.add(work);
         // Once the job is closed nothing more is kept of it.
         const ended = () => {
+          this.writes.delete(work);
           if (!kv.get("closed")) count(-1);
         };
         work.then(ended, ended).catch(() => {});
@@ -914,11 +939,9 @@ export class HoneRunner extends DurableObject<Env> {
       ? filmBlocks(this.env.HONE_FILM, job, halves)
       : undefined;
   }
-  private fetcher(run: Run, container: Container) {
-    const port = container.getTcpPort(8080);
-    return (path: string, init: RequestInit = {}) => {
-      const headers = new Headers(init.headers);
-      headers.set("Authorization", `Bearer ${run.token}`);
+  /** Asks the film program in the container, or the one that reads by a lease. */
+  private fetcher(run: Run, from: Container | number) {
+    return async (path: string, init: Ask = {}) => {
       const deadline = AbortSignal.timeout(
         Math.max(1, (run.deadline ?? 0) - Date.now()),
       );
@@ -927,8 +950,20 @@ export class HoneRunner extends DurableObject<Env> {
       // The files read from the container, not what is sent to it.
       if (!init.method && /^\/(clip\/|replay\/|cache$)/.test(path))
         signals.push(AbortSignal.timeout(transferLimit(path)));
-      return port.fetch(`http://hone.internal${path}`, {
-        ...init,
+      if (typeof from === "number") {
+        const asks = path.startsWith("/ask?");
+        // Its questions end with it. Answers under way are still taken in and kept.
+        if (asks && this.leases.current()?.n !== from)
+          return new Response(null, { status: 409 });
+        // One that takes calls and answers none must not hold the alarm.
+        if (!asks) signals.push(AbortSignal.timeout(transferLimit(".mp4")));
+        const signal = AbortSignal.any(signals);
+        return this.leases.ask(from, path, { ...init, signal });
+      }
+      const headers = new Headers(init.headers);
+      headers.set("Authorization", `Bearer ${run.token}`);
+      return from.getTcpPort(8080).fetch(`http://hone.internal${path}`, {
+        ...(await opened(init)),
         headers,
         redirect: "error",
         signal: AbortSignal.any(signals),
@@ -1001,7 +1036,7 @@ export class HoneRunner extends DurableObject<Env> {
               "X-Hone-Object": objectId,
               "Content-Type": "application/octet-stream",
             },
-            body: file.body,
+            body: stored(this.env.HONE_FILM, key, file),
           }),
         );
         if (r.status >= 500) {

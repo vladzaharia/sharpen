@@ -1,4 +1,5 @@
 import manifest from "../../../video/weights.json";
+import { type Ask, stored } from "./places/lease";
 
 /** Each kind of job runs its own networks, and is given no other. */
 type Job = "review" | "bodies";
@@ -40,7 +41,7 @@ export function handover(spare: number): Handover {
 
 async function send(
   bucket: R2Bucket,
-  fetch: (path: string, init: RequestInit) => Promise<Response>,
+  fetch: (path: string, init: Ask) => Promise<Response>,
   { part, sha256, bytes, file }: Weight,
   signal: AbortSignal,
 ) {
@@ -63,7 +64,7 @@ async function send(
       "X-Hone-Part": part,
       "X-Hone-File": file,
     },
-    body: object.body,
+    body: stored(bucket, sha256, object, sha256),
     signal,
   });
   await reply.body?.cancel();
@@ -76,7 +77,7 @@ async function send(
  */
 export async function handWeights(
   bucket: R2Bucket | undefined,
-  fetch: (path: string, init: RequestInit) => Promise<Response>,
+  fetch: (path: string, init: Ask) => Promise<Response>,
   state: Handover,
   save: () => unknown,
   list: Weight[],

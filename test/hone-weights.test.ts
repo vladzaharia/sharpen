@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { type Ask, opened, stored } from "../src/team/coaching/places/lease";
 import { validVersions } from "../src/team/coaching/run-evidence";
 import {
   handover,
@@ -18,16 +19,25 @@ const bucket = () => env.HONE_WEIGHTS;
 
 function container(status = 204) {
   const put: { path: string; headers: Headers; body: string }[] = [];
-  const fetch = async (path: string, init: RequestInit) => {
+  const fetch = async (path: string, init: Ask) => {
     put.push({
       path,
       headers: new Headers(init.headers),
-      body: await new Response(init.body).text(),
+      body: await new Response((await opened(init)).body).text(),
     });
     return new Response(null, { status });
   };
   return { put, fetch };
 }
+
+it("reads a file anew for every try after the first", async () => {
+  await env.HONE_WEIGHTS.put("again", "x");
+  const file = (await env.HONE_WEIGHTS.get("again")) as R2ObjectBody;
+  const put = stored(env.HONE_WEIGHTS, "again", file);
+  await (await put.open()).cancel();
+  expect(await new Response(await put.open()).text()).toBe("x");
+  expect(await new Response(await put.open()).text()).toBe("x");
+});
 
 describe("handing model files to the container", () => {
   it("names a version that exists, and goes back by one line", () => {

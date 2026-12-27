@@ -113,12 +113,38 @@ export type Put = {
   sha?: string;
   open(): Promise<ReadableStream>;
 };
-type Ask = {
+export type Ask = {
   method?: string;
   headers?: HeadersInit;
   body?: string | Put;
   signal?: AbortSignal;
 };
+/** A file of a bucket: the one just read is sent first, any later try reads it anew. */
+export function stored(
+  bucket: R2Bucket,
+  key: string,
+  { size, body }: R2ObjectBody,
+  sha?: string,
+): Put {
+  let first: ReadableStream | undefined = body;
+  return {
+    length: size,
+    ...(sha && { sha }),
+    open: async () => {
+      const file = first ?? (await bucket.get(key))?.body;
+      first = undefined;
+      if (!file) throw new Error("A file is gone");
+      return file;
+    },
+  };
+}
+/** For a program that is asked with `fetch` itself. */
+export const opened = async ({ body, ...init }: Ask): Promise<RequestInit> => ({
+  ...init,
+  ...(body !== undefined && {
+    body: typeof body === "string" ? body : await body.open(),
+  }),
+});
 type Call = {
   /** The lease it belongs to. */
   n: number;

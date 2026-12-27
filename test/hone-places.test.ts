@@ -120,13 +120,13 @@ const standIn = {
   },
 };
 const { work, lost } = HoneCoordinator.prototype;
+const { hand, drop, lease } = HoneRunner.prototype;
 beforeEach(() => {
   Object.assign(HoneRunner.prototype, standIn.runner);
   Object.assign(HoneCoordinator.prototype, standIn.coordinator);
 });
 afterEach(() => {
-  for (const name of ["hand", "drop", "lease"])
-    Reflect.deleteProperty(HoneRunner.prototype, name);
+  Object.assign(HoneRunner.prototype, { hand, drop, lease });
   Object.assign(HoneCoordinator.prototype, { work, lost });
   for (const name of Object.keys(hooks)) Reflect.deleteProperty(hooks, name);
   said.length = 0;
