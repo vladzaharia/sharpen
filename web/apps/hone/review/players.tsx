@@ -295,7 +295,7 @@ export function Players({
         head={HEAD}
         surface={surface}
         ways={ways}
-        lines={["Recording", "unavailable"]}
+        lines={["Film", "not found"]}
         act={{ label: "All games", sign: Film, go: () => choose() }}
       />
     ) : (

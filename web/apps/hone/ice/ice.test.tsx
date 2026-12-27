@@ -630,7 +630,7 @@ describe("Open ice film", () => {
     expect(html).not.toMatch(/<input[^>]*disabled/);
     expect(html).toMatch(/disabled.*>Match my jersey/);
     expect(html).not.toMatch(
-      /hidden-person|Hidden name|personal observation|Remove match|Of you/,
+      /hidden-person|Hidden name|of your plays|Remove match|Yours/,
     );
     expect(approval({ event, print: taken }, event)).toBeUndefined();
     expect(approval({ event, print: blue }, event)).toEqual({
@@ -651,7 +651,7 @@ describe("Open ice film", () => {
       const event = { ...replay, prints: [red, print], personal: 1 };
       const html = markup(event);
       expect(html).toMatch(/My jersey.*Blue 0/);
-      expect(html).toContain("1 personal observation");
+      expect(html).toContain("1 of your plays");
       expect(html).toContain("Watch 0:37");
       expect(html).toContain("Remove match");
       expect(html).not.toContain("Matched automatically");
@@ -686,7 +686,7 @@ describe("Open ice film", () => {
       version: undefined,
     });
     expect(html).toContain("Watch 0:00");
-    expect(html).toContain("0 personal observations");
+    expect(html).toContain("0 of your plays");
     expect(html).not.toContain("Remove match");
     for (const prints of [
       [blue, blue],

@@ -259,6 +259,33 @@
     font-size: 0.8125rem;
     font-weight: 600;
   }
+  /* Three on a phone: the name has the width of its column, under number and role. */
+  @media (max-width: 47.99em) {
+    .hone-runner__who[data-three] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px 12px;
+    }
+    .hone-runner__who[data-three] > li {
+      --plate: 30px;
+      display: grid;
+      grid-template-columns: var(--plate) minmax(0, 1fr);
+      align-content: start;
+      gap: 5px 8px;
+    }
+    .hone-runner__who[data-three] > li > span {
+      display: contents;
+    }
+    .hone-runner__who[data-three] small {
+      grid-area: 1 / 2;
+      align-self: center;
+      line-height: 1.1;
+    }
+    .hone-runner__who[data-three] b {
+      grid-area: 2 / 1 / auto / span 2;
+      font-size: 0.9375rem;
+      line-height: 1.1;
+    }
+  }
 
   .hone-runner__gloves {
     display: flex;

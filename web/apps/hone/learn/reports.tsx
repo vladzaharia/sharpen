@@ -523,7 +523,7 @@ export function CoachingPage({
       <Bare
         {...page}
         props={props}
-        says="Recording unavailable"
+        says="Film not found"
         action={
           <Button
             variant="primary"
@@ -608,7 +608,7 @@ export function Reports({
           }
         >
           {stale
-            ? "Recording unavailable."
+            ? "Film not found"
             : goalies
               ? "No goalie footage reviewed."
               : "No observations yet."}
@@ -672,7 +672,7 @@ export function Reports({
             </Button>
           }
         >
-          Recording unavailable.
+          Film not found
         </Empty>
       ) : session && recap ? (
         <Recordings
@@ -690,7 +690,7 @@ export function Reports({
           fallback={<RecapFocus recap={recap} selection={selection} />}
         />
       ) : !findings.length && !recap ? (
-        <Empty>No clear observations.</Empty>
+        <Empty>{date ? "Nothing from this game yet" : "Nothing yet"}</Empty>
       ) : (
         <Readings selection={selection} />
       )}

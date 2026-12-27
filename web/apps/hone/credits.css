@@ -40,12 +40,17 @@
     padding-inline-start: var(--pad);
   }
   .hone-credits__name > b {
+    flex: 1 1 0;
     min-inline-size: min-content;
+    padding-block: 4px;
     font-weight: inherit;
+    line-height: 1;
+    overflow-wrap: break-word;
+    text-wrap: balance;
   }
   .hone-credits__name > em {
+    flex: none;
     margin-inline-start: auto;
-    padding-inline-start: 8px;
     font: inherit;
     font-stretch: inherit;
     white-space: nowrap;
@@ -681,6 +686,17 @@
   /* With no room above, the paint still holds the name's lean. */
   .hone-credits[data-beside] .hone-credits__left {
     display: flow-root;
+  }
+  /* Under the climbing head the field climbs too, one cut below it. */
+  .hone-credits[data-beside]:where(.layer-body *) .hone-credits__left {
+    --band-top: 14px;
+    margin-block-start: calc(-10px - var(--rise));
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
   }
   /* The side's edges are not the screen's: a failure stands with the words. */
   .hone-credits[data-beside] .failure {

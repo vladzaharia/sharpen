@@ -467,7 +467,11 @@ export function Coaching({
     return recap ? (
       <RecapHabit {...page} selection={selection} recap={recap} />
     ) : (
-      <Bare {...page} props={selection.props} says="No clear observations" />
+      <Bare
+        {...page}
+        props={selection.props}
+        says={date ? "Nothing from this game yet" : "Nothing yet"}
+      />
     );
   const { f, setup, missed } = pick;
   const topic = topics[f.key];
@@ -679,7 +683,7 @@ export function NoFilm({
       props={props}
       says={
         stale
-          ? "Recording unavailable"
+          ? "Film not found"
           : goalies
             ? "No goalie footage reviewed"
             : "No observations yet"

@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { VideoReview } from "../../../../src/team/coaching/video-api";
 import { post, workspaceKey } from "../../../client";
-import { stamp } from "../../../team/format";
+import { when } from "../../../ui";
 import { uploadVideo } from "../upload";
 import { type Desk, failure, path } from "./api";
 import { feedsFor } from "./media";
@@ -116,7 +116,7 @@ export function useOrder(desk: Desk, targets: Target[]) {
     const date = game?.startsAt ?? request.fixture?.startsAt;
     return {
       name: title,
-      title: date ? `${title} · ${stamp(date, Date.now() / 1000)} PT` : title,
+      title: date ? `${title} · ${when(date)}` : title,
       request: { ...request, id, feeds },
     };
   }

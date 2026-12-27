@@ -272,7 +272,7 @@ export function Match({
       </div>
       {items.length > 0 && (
         <Board
-          empty={["No clear", "observations"]}
+          empty={["Nothing yet"]}
           surface={surface}
           paint={paintOf(theirs)}
           start="rink"

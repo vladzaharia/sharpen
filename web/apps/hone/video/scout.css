@@ -17,7 +17,6 @@
       grid-area: 1 / 1;
       margin: 0;
       color: var(--dim);
-      text-wrap: pretty;
     }
     .hone-scout__says > p[data-off] {
       visibility: hidden;
@@ -103,6 +102,17 @@
   .hone-scout .failure__line {
     background: var(--ink);
     color: var(--paint);
+  }
+  .hone-scout__saved {
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    padding-block: 10px 14px;
+  }
+  .hone-scout__saved > p {
+    margin: 0;
+    font: 800 1.375rem / 1.1 var(--heading);
+    font-stretch: 86%;
   }
   .hone-scout__count {
     margin: 0;

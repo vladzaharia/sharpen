@@ -202,7 +202,7 @@ export function Opponent({
         selected={selected}
         choose={(key) => select({ name: "opponent", id, game, key, lead })}
         label="Habits"
-        empty={["No clear", "observations"]}
+        empty={["Nothing yet"]}
         seen={
           read && (
             <Seen read={read} own={data.name} zone={data.timeZone}>
@@ -526,7 +526,7 @@ export function Meeting({
         })
       }
       label="In this game"
-      empty={["No clear", "observations"]}
+      empty={["Nothing yet"]}
     >
       <section {...paintProps("snow")} className="hone-prep__list">
         <Control times={data.evidence?.times} game={game} />
