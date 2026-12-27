@@ -72,7 +72,19 @@ type Row = {
   /** Kept until the film program has it: a paid answer is not lost. */
   reply?: Reply;
 };
+/** What OpenAI said to a question, kept until the job ends so that a film program
+ * that starts again is not paid for a second time. */
+type Kept = ({ tokens: number } | { micros: number; text: string | null }) & {
+  /** The start whose bill has its price. */
+  start?: number;
+};
 type Ledger = {
+  /** Which film program of the job asks. `asked` and `bytes` are its own. */
+  start?: number;
+  /** Asked twice by one film program: on its bill again, but not paid again. */
+  again?: number;
+  /** The part of `held` left by film programs before this one. */
+  before?: number;
   asked: Record<Question, number>;
   bytes: number;
   paid: number;
@@ -422,19 +434,37 @@ export function validKey(key: unknown): key is string {
 type Storage = Pick<DurableObjectStorage, "kv" | "sync">;
 const rowKey = (id: number) => `ask:${id}`;
 
-/** Before a job starts. A job without one was started by an older app and paid its own way. */
-export function openAsks({ kv }: Storage) {
-  kv.put<Ledger>("asks", {
+/** A page at a time: kept answers are large. */
+function drop({ kv }: Storage, prefix: string) {
+  for (;;) {
+    const page = [...kv.list({ prefix, limit: 128 })];
+    if (!page.length) return;
+    for (const [key] of page) kv.delete(key);
+  }
+}
+
+/** Before a film program starts. A job without one was started by an older app and
+ * paid its own way. What was paid, held and answered belongs to the job; the new
+ * program numbers its questions from the beginning. What is still held stays
+ * counted as spent, and no longer keeps this program's bill from being believed:
+ * an answer under way turns it into what was paid, a lost one never does. */
+export function openAsks(storage: Storage) {
+  const before = storage.kv.get<Ledger>("asks");
+  drop(storage, "ask:");
+  storage.kv.put<Ledger>("asks", {
+    start: (before?.start ?? 0) + 1,
     asked: { action: 0, wide: 0, read: 0, check: 0 },
     bytes: 0,
-    paid: 0,
-    held: 0,
+    paid: before?.paid ?? 0,
+    held: before?.held ?? 0,
+    before: before?.held ?? 0,
   });
 }
 
-export function clearAsks({ kv }: Storage) {
-  for (const [key] of [...kv.list({ prefix: "ask:" })]) kv.delete(key);
-  kv.delete("asks");
+export function clearAsks(storage: Storage) {
+  drop(storage, "ask:");
+  drop(storage, "kept:");
+  storage.kv.delete("asks");
 }
 
 /** The most the questions can have cost. Nothing for a job that paid its own way. */
@@ -443,10 +473,29 @@ export function askedMost({ kv }: Storage) {
   return ledger && ledger.paid + ledger.held;
 }
 
-/** Whether the film program's bill is what was paid here. */
+/** Whether the film program's bill is no more than what was paid here. One that
+ * started again may not ask all of it again. */
 export function askedFor({ kv }: Storage, openaiMicros: number) {
   const ledger = kv.get<Ledger>("asks");
-  return !ledger || (!ledger.held && ledger.paid === openaiMicros);
+  return (
+    !ledger ||
+    (ledger.held === (ledger.before ?? 0) &&
+      openaiMicros <= ledger.paid + (ledger.again ?? 0))
+  );
+}
+
+/** All that is sent but the words and pictures, which the digest has. */
+async function keptKey(ask: Ask, model: string) {
+  const sent = [
+    ask.step,
+    ask.digest,
+    askBody({ ...ask, text: "", pictures: [] }, model),
+  ];
+  const sum = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(sent)),
+  );
+  return `kept:${hex(new Uint8Array(sum))}`;
 }
 
 type Work = {
@@ -489,17 +538,26 @@ function waitAfter({ headers }: Response, value: unknown, waits: number) {
 }
 
 /** One question, sent at most once for each step, whatever happens to this object.
- * Only one that OpenAI refused as too many is sent again. */
-async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
+ * Only one that OpenAI refused as too many is sent again, and one already answered
+ * is not sent. `lost`: the same words just left, and their price is not known. */
+async function reply(
+  work: Work,
+  ask: Ask,
+  { since, start }: InHand,
+  name: string,
+  lost: boolean,
+): Promise<Reply> {
   const { storage, quote, key, signal } = work;
   const { kv } = storage;
   const ledger = kv.get<Ledger>("asks");
   if (!ledger) throw new Error();
+  // Its film program is gone, and nothing has left for it.
+  if (ledger.start !== start) return { error: "preflight_failed" };
   const { id, step, question, digest } = ask;
   const row = kv.get<Row>(rowKey(id));
   const save = (state: Row["state"], answer?: Reply) => {
-    // A job that ended keeps nothing.
-    if (kv.get("asks"))
+    // A job that ended keeps nothing, and a new film program has its own rows.
+    if (kv.get<Ledger>("asks")?.start === start)
       kv.put<Row>(rowKey(id), { question, digest, state, reply: answer });
     return answer as Reply;
   };
@@ -523,12 +581,29 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
     question === "read" || question === "check" ? quote.clips : batches;
   const limit = askLimit(question, quote.profile);
   const allBytes = 2 * (batches + quote.clips) * averageBytes;
+  const kept = kv.get<Kept>(name);
   if (
-    ledger.bytes + ask.bytes > allBytes ||
-    ledger.paid + ledger.held + limit > quote.openaiMicros ||
-    (counting && ledger.asked[question] >= most)
+    (counting && ledger.asked[question] >= most) ||
+    (!kept &&
+      (ledger.bytes + ask.bytes > allBytes ||
+        ledger.paid + ledger.held + limit > quote.openaiMicros))
   )
     return { error: "insufficient_budget" };
+  if (kept) {
+    if ("tokens" in kept) {
+      ledger.asked[question]++;
+      kv.put("asks", ledger);
+      return save("counted", { tokens: kept.tokens });
+    }
+    const { micros, text } = kept;
+    if (kept.start === start) {
+      ledger.again = (ledger.again ?? 0) + micros;
+      kv.put("asks", ledger);
+    }
+    kv.put<Kept>(name, { micros, text, start });
+    return save("done", { micros, text });
+  }
+  if (lost) return save("done", { error: "unknown_debit" });
   ledger.bytes += ask.bytes;
   if (counting) ledger.asked[question]++;
   else ledger.held += limit;
@@ -543,10 +618,16 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
     const now = kv.get<Ledger>("asks");
     if (!now) return;
     now.held += held;
+    if (now.start !== start) now.before = (now.before ?? 0) + held;
     now.paid += micros;
     kv.put("asks", now);
   };
+  // A job that ended keeps nothing.
+  const keep = (answer: Kept) => {
+    if (kv.get("asks")) kv.put<Kept>(name, answer);
+  };
   let value: unknown;
+  let holding = !counting;
   try {
     for (let waits = 0; ; waits++) {
       const response = await fetch(
@@ -573,6 +654,7 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
       // Free, so nothing is held for it while it waits.
       if (!counting) {
         book(-limit);
+        holding = false;
         save("refused");
       }
       const why = await json(response).catch(() => null);
@@ -583,25 +665,27 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
       if ((askedMost(storage) ?? Infinity) + limit > quote.openaiMicros)
         throw new Error();
       book(limit);
+      holding = true;
       save("answering");
       await storage.sync();
       until.throwIfAborted();
     }
   } catch {
-    const free = counting || kv.get<Row>(rowKey(id))?.state === "refused";
-    return save("done", { error: free ? "preflight_failed" : "unknown_debit" });
+    return save("done", {
+      error: holding ? "unknown_debit" : "preflight_failed",
+    });
   }
   if (counting) {
     const answer = counted(value, model, questions[question].input);
+    if ("tokens" in answer) keep(answer);
     return save("tokens" in answer ? "counted" : "done", answer);
   }
   const micros = askCost(value, question, model);
   if (typeof micros === "string") return save("done", { error: micros });
   book(-limit, micros);
-  return save("done", {
-    micros,
-    text: askText(value as Record<string, unknown>),
-  });
+  const text = askText(value as Record<string, unknown>);
+  keep({ micros, text, start });
+  return save("done", { micros, text });
 }
 
 /** What the film program says it sends. Without a word it may be the largest. */
@@ -620,7 +704,7 @@ const pause = (failures: number) =>
 
 /** After this long the film program has given up a question that it gave. */
 const given = 64_000;
-type InHand = { bytes: number; since: number };
+type InHand = { bytes: number; since: number; start: number | undefined };
 /** The questions of all jobs in this process, in the order they came. */
 const hand = new Set<InHand>();
 
@@ -642,12 +726,43 @@ export async function answerAsks(work: Work) {
   const { storage, container, signal } = work;
   const { kv } = storage;
   const inHand = new Map<string, Promise<void>>();
+  // The questions now out, by what they say: the same one waits for the first.
+  const out = new Map<string, { start?: number; reply: Promise<Reply> }>();
+  const once = async (ask: Ask, mine: InHand) => {
+    const model = askModel(ask.question, work.quote.profile);
+    const name = await keptKey(ask, model);
+    const first = out.get(name);
+    const answer = (async () => {
+      const got = await first?.reply.catch(() => undefined);
+      const lost =
+        first?.start === mine.start &&
+        !!got &&
+        "error" in got &&
+        got.error === "unknown_debit";
+      return reply(work, ask, mine, name, lost);
+    })();
+    const next = { start: mine.start, reply: answer };
+    out.set(name, next);
+    try {
+      return await answer;
+    } finally {
+      if (out.get(name) === next) out.delete(name);
+    }
+  };
   // A question goes to one reader once. A new name asks for all that are open.
   let by = crypto.randomUUID();
   const soon = () => AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
-  const deliver = async (id: number, step: Step, answer: Reply) => {
+  // Only to the film program that asked: the next one reuses its numbers.
+  const stale = (start: number | undefined) =>
+    kv.get<Ledger>("asks")?.start !== start;
+  const deliver = async (
+    id: number,
+    step: Step,
+    answer: Reply,
+    start: number | undefined,
+  ) => {
     const body = JSON.stringify({ id, step, ...answer });
-    for (let failures = 0; !signal.aborted; failures++) {
+    for (let failures = 0; !signal.aborted && !stale(start); failures++) {
       const status = await container("/answer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -659,6 +774,7 @@ export async function answerAsks(work: Work) {
       );
       // 409: the film program no longer waits for it.
       if (status < 500) {
+        if (stale(start)) return;
         const row = kv.get<Row>(rowKey(id));
         if (step === "answer" && row?.reply)
           kv.put<Row>(rowKey(id), { ...row, reply: undefined });
@@ -676,9 +792,8 @@ export async function answerAsks(work: Work) {
       await deliver(
         ask.id,
         ask.step,
-        "error" in ask
-          ? { error: ask.error }
-          : await reply(work, ask, mine.since),
+        "error" in ask ? { error: ask.error } : await once(ask, mine),
+        mine.start,
       );
     } catch {
       by = crypto.randomUUID();
@@ -693,7 +808,7 @@ export async function answerAsks(work: Work) {
       await Promise.race(inHand.values());
       continue;
     }
-    const mine = { bytes: 0, since: 0 };
+    const mine: InHand = { bytes: 0, since: 0, start: undefined };
     const late = new AbortController();
     // Longer than the film program holds a call that has no question for it.
     let end = setTimeout(() => late.abort(), 30_000);
@@ -714,7 +829,8 @@ export async function answerAsks(work: Work) {
           until.throwIfAborted();
         }
         const ask = await readAsk(await limited(response, mine.bytes));
-        const name = `${ask.id}:${ask.step}`;
+        mine.start = kv.get<Ledger>("asks")?.start;
+        const name = `${mine.start}:${ask.id}:${ask.step}`;
         if (inHand.has(name)) hand.delete(mine);
         else inHand.set(name, handle(ask, name, mine));
       } else if (response.status !== 204) throw new Error();

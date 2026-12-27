@@ -43,8 +43,14 @@ const bytes = (text: string) =>
 const pictures = example.question.pictures.map(bytes);
 const form = example.question.header.form;
 
-function pack(change: Record<string, unknown> = {}, files = pictures) {
+/** Each number has words of its own, of the same length, unless `words` says whose. */
+function pack(
+  change: Record<string, unknown> = {},
+  files = pictures,
+  words = Number(change.id ?? 7),
+) {
   const text = new TextEncoder().encode(example.question.text);
+  if (words !== 7) text[text.length - 1] = 48 + (words % 64);
   const header = new TextEncoder().encode(
     JSON.stringify({
       ...example.question.header,
@@ -304,15 +310,14 @@ test("a question is counted, then answered, and paid once", async () => {
     ]);
     expect(sent).toHaveLength(2);
     expect(askedFor(storage, 1_500)).toBe(true);
-    expect(askedFor(storage, 1_499)).toBe(false);
-    // Nothing of the answer stays, and a late second delivery is not sent.
-    expect(JSON.stringify([...storage.kv.list()])).not.toContain("phase");
+    expect(askedFor(storage, 1_501)).toBe(false);
+    // A late second delivery is not sent.
     expect(await run(storage, [pack()])).toEqual([
       { id: 7, step: "answer", error: "unknown_debit" },
     ]);
     expect(sent).toHaveLength(2);
     clearAsks(storage);
-    expect([...storage.kv.list({ prefix: "ask" })]).toEqual([]);
+    expect([...storage.kv.list()]).toEqual([]);
   });
 });
 
@@ -1153,4 +1158,129 @@ test("a key is printable and without a space", () => {
   expect(validKey(key)).toBe(true);
   for (const bad of ["", " a", "a\nb", "é", "a".repeat(4_097), undefined])
     expect(validKey(bad)).toBe(false);
+});
+
+const both = (id: number) => [
+  pack({ id, step: "count" }, pictures, 7),
+  pack({ id, step: "answer" }, pictures, 7),
+];
+const said = { micros: 1_500, text: '{"phase":"live"}' };
+
+test("a film program that starts again is answered from what is kept", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const [count, answer] = both(1) as [Uint8Array, Uint8Array];
+    await run(storage, [count]);
+    await run(storage, [answer]);
+    openAsks(storage);
+    // No money is left for a question, and none is needed.
+    const poor = { ...quote, openaiMicros: 1_500 };
+    const [again, then] = both(9) as [Uint8Array, Uint8Array];
+    expect(await run(storage, [again], poor)).toMatchObject([{ id: 9 }]);
+    expect(await run(storage, [then], poor)).toEqual([
+      { id: 9, step: "answer", ...said },
+    ]);
+    expect(sent).toHaveLength(2);
+    expect(storage.kv.get("asks")).toMatchObject({ paid: 1_500, held: 0 });
+    expect(askedFor(storage, 1_500)).toBe(true);
+    expect(askedFor(storage, 1_501)).toBe(false);
+    // One that asks less than was paid for is confirmed too.
+    openAsks(storage);
+    expect(askedFor(storage, 0)).toBe(true);
+    expect(askedMost(storage)).toBe(1_500);
+    clearAsks(storage);
+    expect([...storage.kv.list()]).toEqual([]);
+  });
+});
+
+test("the same question twice at once is one request", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const two = (step: string) =>
+      [1, 2].map((id) => pack({ id, step }, pictures, 7));
+    expect(await run(storage, two("count"))).toHaveLength(2);
+    expect(await run(storage, two("answer"))).toEqual(
+      expect.arrayContaining([
+        { id: 1, step: "answer", ...said },
+        { id: 2, step: "answer", ...said },
+      ]),
+    );
+    expect(sent).toHaveLength(2);
+    expect(storage.kv.get("asks")).toMatchObject({ paid: 1_500, held: 0 });
+    // Both are on the program's bill.
+    expect(askedFor(storage, 3_000)).toBe(true);
+    expect(askedFor(storage, 3_001)).toBe(false);
+  });
+});
+
+test("another profile is another question", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    const wide = pack({ step: "count", question: "wide", form: null });
+    await run(storage, [wide]);
+    openAsks(storage);
+    const balanced = {
+      ...quote,
+      profile: "balanced",
+    } as unknown as typeof quote;
+    await run(storage, [wide], balanced);
+    openAsks(storage);
+    await run(storage, [wide]);
+    expect(sent).toHaveLength(2);
+  });
+});
+
+test("an answer under way when the program dies is kept, not handed to the next", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    await run(storage, [pack({ step: "count" })]);
+    let answer = (_: Response) => {};
+    openai = () =>
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      });
+    const { answers, container } = program([pack()]);
+    const { signal } = new AbortController();
+    const done = answerAsks({ storage, quote, key, container, signal });
+    await until(() => sent.length === 2);
+    openAsks(storage);
+    answer(Response.json(paid(askModel("check"))));
+    await done;
+    expect(answers).toEqual([]);
+    expect(await run(storage, [pack({ step: "count" })])).toHaveLength(1);
+    expect(await run(storage, [pack()])).toEqual([
+      { id: 7, step: "answer", ...said },
+    ]);
+    expect(sent).toHaveLength(2);
+    expect(storage.kv.get("asks")).toMatchObject({ paid: 1_500, held: 0 });
+    expect(askedFor(storage, 1_500)).toBe(true);
+  });
+});
+
+test("a question lost with the program stays counted and holds up nothing", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    await run(storage, [pack({ step: "count" })]);
+    const usual = openai;
+    openai = () => new Promise<Response>(() => {});
+    void run(storage, [pack()]);
+    await until(() => sent.length === 2);
+    expect(askedFor(storage, 0)).toBe(false);
+    openAsks(storage);
+    openai = usual;
+    expect(askedFor(storage, 0)).toBe(true);
+    expect(askedMost(storage)).toBe(23_000);
+    // The same number for another question is that question's own.
+    const other = (step: string) =>
+      pack({ step, form: { ...form, event: false } });
+    await run(storage, [other("count")]);
+    expect(await run(storage, [other("answer")])).toEqual([
+      { id: 7, step: "answer", ...said },
+    ]);
+    expect(sent).toHaveLength(4);
+    expect(storage.kv.get("asks")).toMatchObject({ held: 23_000, paid: 1_500 });
+    expect(askedFor(storage, 1_500)).toBe(true);
+    expect(askedFor(storage, 1_501)).toBe(false);
+    expect(askedMost(storage)).toBe(24_500);
+  });
 });
