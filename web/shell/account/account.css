@@ -115,8 +115,8 @@
     }
   }
   .shell-account__bar svg {
-    width: 21px;
-    height: 21px;
+    width: calc(21 * var(--icon));
+    height: calc(21 * var(--icon));
     stroke-width: 2.3;
   }
   .shell-account__id {
@@ -568,8 +568,8 @@
   }
   .shell-account__door svg {
     display: block;
-    width: 23px;
-    height: 23px;
+    width: calc(23 * var(--icon));
+    height: calc(23 * var(--icon));
     stroke-width: 2.1;
   }
   @media (hover: hover) {
@@ -870,8 +870,8 @@
     border-bottom: 0;
   }
   .shell-account__rows svg {
-    width: 22px;
-    height: 22px;
+    width: calc(22 * var(--icon));
+    height: calc(22 * var(--icon));
   }
 
   .shell-account__stripe:where([data-volume="calm"] *):is(

@@ -22,8 +22,8 @@
     gap: 8px;
   }
   .ui-cost__left svg {
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     stroke-width: 3.2;
   }
 }

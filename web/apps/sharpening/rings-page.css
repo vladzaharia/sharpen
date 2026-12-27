@@ -616,7 +616,7 @@
   }
   .grind-rings-page__wheel .grind-rings-page__cut small {
     display: block;
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .grind-rings-page__fold {
     margin-block-start: 4px;

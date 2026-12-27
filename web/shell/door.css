@@ -110,7 +110,7 @@
   .shell-door__server {
     block-size: 1.2em;
     overflow: hidden;
-    font: 700 var(--t-small) / 1.2 var(--body);
+    font: 700 min(var(--t-small), 17px) / 1.2 var(--body);
     white-space: nowrap;
     text-overflow: ellipsis;
   }

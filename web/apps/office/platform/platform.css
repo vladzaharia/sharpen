@@ -100,6 +100,9 @@
     padding-block: 6px;
   }
   /* A server's plate stands beside its name, as a team's does. */
+  .office-platform .platform-servers {
+    container-type: inline-size;
+  }
   .office-platform .platform-servers .platform-who {
     display: flex;
   }
@@ -321,6 +324,14 @@
     }
     .office-platform .platform-servers .platform-fix > button {
       grid-area: 1 / 2 / span 2;
+    }
+    /* Large text: the button under its server. */
+    @container (max-width: 15rem) {
+      .office-platform .platform-servers .platform-fix > button {
+        grid-area: auto / 1;
+        justify-self: start;
+        margin: 6px 0 4px 40px;
+      }
     }
     .office-platform .platform-accounts tbody td {
       display: block;

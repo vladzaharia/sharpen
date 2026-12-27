@@ -120,8 +120,8 @@
     letter-spacing: 0;
   }
   .hone-credits__low > svg {
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
     stroke-width: 2.6;
   }
   .hone-credits__tank {
@@ -411,8 +411,8 @@
   }
   .hone-credits__kinds > li > svg {
     justify-self: center;
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
   }
   .hone-credits__kinds i {
     block-size: 18px;
@@ -432,7 +432,7 @@
   }
   .hone-credits__rows > li {
     display: grid;
-    grid-template-columns: 36px 88px minmax(0, 1fr) auto;
+    grid-template-columns: max(36px, 1.9rem) 88px minmax(0, 1fr) auto;
     align-items: center;
     gap: 0 12px;
     min-block-size: 64px;
@@ -550,8 +550,8 @@
   }
   .hone-credits__others svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
   }
 
   @media (max-width: 374px) {
@@ -566,8 +566,25 @@
       padding-inline: 11px;
     }
     .hone-credits__rows > li {
-      grid-template-columns: 34px 72px minmax(0, 1fr) auto;
+      grid-template-columns: max(34px, 1.9rem) 72px minmax(0, 1fr) auto;
       gap: 0 9px;
+    }
+  }
+  /* Large text: the words under the sign and the amount. */
+  @container (max-width: 15rem) {
+    .hone-credits__rows > li {
+      grid-template-columns: max(34px, 1.9rem) 72px minmax(0, 1fr);
+      gap: 4px 12px;
+    }
+    .hone-credits__rows > li > .hone-credits__day {
+      grid-row: span 2;
+    }
+    .hone-credits__rows > li > span:nth-child(3) {
+      grid-area: 2 / 2 / auto / -1;
+    }
+    .hone-credits__rows > li > em {
+      grid-area: 1 / 3;
+      justify-self: end;
     }
   }
   @media (max-width: 767px) and (max-height: 780px) {

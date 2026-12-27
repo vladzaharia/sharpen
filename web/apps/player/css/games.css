@@ -162,8 +162,8 @@
   }
   .player-game__states svg {
     flex: none;
-    inline-size: 16px;
-    block-size: 16px;
+    inline-size: calc(16 * var(--icon));
+    block-size: calc(16 * var(--icon));
   }
   .player-game__states [data-waits="answer"] {
     color: var(--warning);

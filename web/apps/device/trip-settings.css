@@ -210,8 +210,8 @@
   }
   .device-trip-settings__no svg {
     flex: none;
-    width: 16px;
-    height: 16px;
+    width: calc(16 * var(--icon));
+    height: calc(16 * var(--icon));
     margin-block-start: 1px;
     color: var(--danger);
   }

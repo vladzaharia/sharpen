@@ -377,8 +377,8 @@
   }
   .access-stop__panel .button > svg {
     flex: none;
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
   }
   .access-stop__panel .button--primary {
     min-block-size: 60px;
@@ -458,8 +458,8 @@
     cursor: default;
   }
   .access-stop__account svg {
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
   }
   @media (hover: hover) {
     .access-stop__panel .button--secondary:hover:not(:disabled),

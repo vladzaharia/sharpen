@@ -44,7 +44,7 @@
   }
   .office-settings__row {
     display: grid;
-    grid-template-columns: 21px minmax(0, 1fr) 18px;
+    grid-template-columns: calc(21 * var(--icon)) minmax(0, 1fr) 18px;
     align-items: center;
     gap: 14px;
     min-block-size: 58px;
@@ -116,8 +116,8 @@
   }
   .office-settings__locked > svg {
     flex: none;
-    inline-size: 15px;
-    block-size: 15px;
+    inline-size: calc(15 * var(--icon));
+    block-size: calc(15 * var(--icon));
   }
 
   .office-settings__switches > li {
@@ -143,8 +143,8 @@
   }
   .office-settings__effect > li > svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
     margin-block-start: 2px;
   }
   .office-settings__effect-count {

@@ -206,6 +206,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  @container office-games (inline-size <= 15rem) {
+    .office-games__who small {
+      overflow-x: visible;
+      white-space: normal;
+    }
+  }
   .office-games__who small > b {
     margin-inline-end: 8px;
   }

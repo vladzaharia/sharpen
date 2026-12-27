@@ -382,8 +382,8 @@
   }
   .calendar-schedule__trouble > svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
     color: var(--warning);
   }
   .calendar-schedule__trouble[data-failed] > svg {
@@ -570,8 +570,8 @@
   }
   .calendar-schedule__day-line svg {
     flex: none;
-    inline-size: 17px;
-    block-size: 17px;
+    inline-size: calc(17 * var(--icon));
+    block-size: calc(17 * var(--icon));
     stroke-width: 2.8;
   }
   /* On the narrowest phones the words and the place take the sign's room. */
@@ -866,7 +866,8 @@
   .calendar-schedule__month-count {
     position: absolute;
     inset: auto auto 7px 7px;
-    font: 750 var(--t-small) / 1 var(--body);
+    /* The sign stands beside it in one cell. */
+    font: 750 min(var(--t-small), var(--display-rem)) / 1 var(--body);
     font-stretch: 100%;
     letter-spacing: 0;
   }

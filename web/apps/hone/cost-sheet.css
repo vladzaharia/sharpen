@@ -40,8 +40,8 @@
     gap: 8px;
   }
   .hone-cost-sheet__then svg {
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     stroke-width: 3.2;
   }
   .hone-cost-sheet__then > small {
@@ -53,8 +53,8 @@
   }
   .hone-cost-sheet__then > small > svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
     stroke-width: 2.4;
   }
   .hone-cost-sheet[data-short] .hone-cost-sheet__then > small {
@@ -79,8 +79,8 @@
     font-weight: 600;
   }
   .hone-cost-sheet__payer > small > svg {
-    inline-size: 14px;
-    block-size: 14px;
+    inline-size: calc(14 * var(--icon));
+    block-size: calc(14 * var(--icon));
     stroke-width: 3;
   }
   .hone-cost-sheet__payer > small[data-short] {
@@ -135,8 +135,8 @@
   }
   .hone-cost-sheet__line-short > svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     color: var(--danger);
   }
   .hone-cost-sheet__line {

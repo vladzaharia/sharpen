@@ -44,6 +44,8 @@
     --on-accent: var(--theme-on-accent, #000000);
     --accent-tint: var(--theme-accent-tint, #2b3421);
     --t-title: 1.75rem;
+    --display-rem: min(1rem, max(16px, 5.5cqi));
+    --icon: calc(min(1rem, 24px) / 16);
     --pad: 16px;
     --head: 56px;
     --nav: 60px;
@@ -68,6 +70,91 @@
     --time-everything-out: 180ms;
     --time-digits: 340ms;
     --time-fade: 120ms;
+  }
+
+  :where(svg.lucide[width="12"]) {
+    inline-size: calc(12 * var(--icon));
+    block-size: calc(12 * var(--icon));
+  }
+
+  :where(svg.lucide[width="13"]) {
+    inline-size: calc(13 * var(--icon));
+    block-size: calc(13 * var(--icon));
+  }
+
+  :where(svg.lucide[width="14"]) {
+    inline-size: calc(14 * var(--icon));
+    block-size: calc(14 * var(--icon));
+  }
+
+  :where(svg.lucide[width="15"]) {
+    inline-size: calc(15 * var(--icon));
+    block-size: calc(15 * var(--icon));
+  }
+
+  :where(svg.lucide[width="16"]) {
+    inline-size: calc(16 * var(--icon));
+    block-size: calc(16 * var(--icon));
+  }
+
+  :where(svg.lucide[width="17"]) {
+    inline-size: calc(17 * var(--icon));
+    block-size: calc(17 * var(--icon));
+  }
+
+  :where(svg.lucide[width="18"]) {
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
+  }
+
+  :where(svg.lucide[width="19"]) {
+    inline-size: calc(19 * var(--icon));
+    block-size: calc(19 * var(--icon));
+  }
+
+  :where(svg.lucide[width="20"]) {
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
+  }
+
+  :where(svg.lucide[width="21"]) {
+    inline-size: calc(21 * var(--icon));
+    block-size: calc(21 * var(--icon));
+  }
+
+  :where(svg.lucide[width="22"]) {
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
+  }
+
+  :where(svg.lucide[width="23"]) {
+    inline-size: calc(23 * var(--icon));
+    block-size: calc(23 * var(--icon));
+  }
+
+  :where(svg.lucide[width="24"]) {
+    inline-size: calc(24 * var(--icon));
+    block-size: calc(24 * var(--icon));
+  }
+
+  :where(svg.lucide[width="25"]) {
+    inline-size: calc(25 * var(--icon));
+    block-size: calc(25 * var(--icon));
+  }
+
+  :where(svg.lucide[width="26"]) {
+    inline-size: calc(26 * var(--icon));
+    block-size: calc(26 * var(--icon));
+  }
+
+  :where(svg.lucide[width="27"]) {
+    inline-size: calc(27 * var(--icon));
+    block-size: calc(27 * var(--icon));
+  }
+
+  :where(svg.lucide[width="28"]) {
+    inline-size: calc(28 * var(--icon));
+    block-size: calc(28 * var(--icon));
   }
 
   @supports (animation-timing-function: linear(0, 1)) {

@@ -1363,8 +1363,8 @@
     font-stretch: 86%;
   }
   .hone-workouts__does > .button > svg {
-    inline-size: 19px;
-    block-size: 19px;
+    inline-size: calc(19 * var(--icon));
+    block-size: calc(19 * var(--icon));
     stroke-width: 2.5;
   }
   .hone-workouts__does > .hone-workouts__go {

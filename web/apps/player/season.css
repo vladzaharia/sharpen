@@ -63,8 +63,8 @@
   }
   .stride-season__trouble > svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     color: var(--danger);
   }
 
@@ -409,8 +409,8 @@
     white-space: nowrap;
   }
   .stride-season__card-told em svg {
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
   }
   .stride-season__card-do {
     --on: var(--accent);
@@ -675,8 +675,8 @@
   }
   .stride-season__record > svg {
     flex: none;
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
   }
   .stride-season__facts {
     margin: 0;

@@ -21,8 +21,8 @@
   }
   .office-extra__rows svg {
     flex: none;
-    inline-size: 17px;
-    block-size: 17px;
+    inline-size: calc(17 * var(--icon));
+    block-size: calc(17 * var(--icon));
     color: var(--muted);
   }
   .office-extra__rows-words {
@@ -70,8 +70,8 @@
     position: absolute;
     inset: 0;
     margin: auto;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   .office-extra__quiet-now {
     position: absolute;
@@ -169,7 +169,7 @@
   /* The index's row: sign, name, value beside it, arrow. */
   .office-extra__links > a {
     display: grid;
-    grid-template-columns: 21px 167px minmax(0, 1fr) 18px;
+    grid-template-columns: calc(21 * var(--icon)) 167px minmax(0, 1fr) 18px;
     align-items: center;
     gap: 2px 14px;
     min-block-size: 58px;
@@ -188,7 +188,7 @@
   /* A phone sets the value beneath the name. */
   @container (inline-size < 30rem) {
     .office-extra__links > a {
-      grid-template-columns: 21px minmax(0, 1fr) 18px;
+      grid-template-columns: calc(21 * var(--icon)) minmax(0, 1fr) 18px;
     }
     .office-extra__links strong:has(+ svg) {
       grid-column: auto;
@@ -209,8 +209,8 @@
   }
   .office-extra__links svg {
     flex: none;
-    inline-size: 21px;
-    block-size: 21px;
+    inline-size: calc(21 * var(--icon));
+    block-size: calc(21 * var(--icon));
     color: var(--muted);
   }
   .office-extra__links strong {
@@ -236,8 +236,8 @@
   }
   .office-extra__noarea > svg {
     flex: none;
-    inline-size: 17px;
-    block-size: 17px;
+    inline-size: calc(17 * var(--icon));
+    block-size: calc(17 * var(--icon));
   }
   .office-extra__noarea > strong {
     flex: 1;
@@ -277,8 +277,8 @@
     cursor: pointer;
   }
   .office-extra__rinks-unfold > svg {
-    inline-size: 16px;
-    block-size: 16px;
+    inline-size: calc(16 * var(--icon));
+    block-size: calc(16 * var(--icon));
   }
   .office-extra__rinks-unfold[aria-expanded="true"] > svg {
     transform: scaleY(-1);

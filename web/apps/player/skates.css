@@ -195,9 +195,10 @@
   .stride-skates__ice {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 14px;
+    gap: 6px 14px;
     margin: 0;
     padding: 12px var(--pad-r) 13px var(--pad);
     background: var(--block);
@@ -575,8 +576,8 @@
     color: var(--warning);
   }
   .stride-skates__sum > span > svg {
-    width: 20px;
-    height: 20px;
+    width: calc(20 * var(--icon));
+    height: calc(20 * var(--icon));
     stroke-width: 2.4;
   }
 
@@ -727,8 +728,8 @@
   }
   .stride-skates__sticker > svg {
     flex: none;
-    width: 20px;
-    height: 20px;
+    width: calc(20 * var(--icon));
+    height: calc(20 * var(--icon));
     color: var(--accent);
   }
   .stride-skates__sticker p {

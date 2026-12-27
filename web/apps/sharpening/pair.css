@@ -312,7 +312,7 @@
 
   .grind-pair__jot {
     display: grid;
-    grid-template-columns: 22px minmax(0, 1fr);
+    grid-template-columns: calc(22 * var(--icon)) minmax(0, 1fr);
     gap: 10px;
     margin: 0;
     font-weight: 650;
@@ -323,8 +323,8 @@
     margin-block-start: 14px;
   }
   .grind-pair__jot svg {
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     margin-block-start: 1px;
     stroke-width: 2.5;
   }

@@ -367,8 +367,8 @@
     font-stretch: 74%;
   }
   .grind-bench__evening svg {
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   /* A phone has Scan in the bar under the thumb. */
   @media (max-width: 47.99em) {

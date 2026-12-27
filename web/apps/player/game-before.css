@@ -195,7 +195,7 @@
   }
   .stride-game-before__units li {
     flex: 1;
-    max-width: 84px;
+    max-width: 5.25rem;
     min-width: 0;
   }
   .stride-game-before__who {

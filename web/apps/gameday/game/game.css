@@ -250,8 +250,8 @@
   }
   .rally-game__note > svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
   }
   .rally-game__figures {
     display: flex;
@@ -335,8 +335,8 @@
     font-weight: 750;
   }
   .rally-game__mvp p > span > svg {
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   .rally-game__mvp strong {
     font: 850 var(--t-title) / 1.05 var(--heading);

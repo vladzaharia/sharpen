@@ -99,8 +99,8 @@
   }
   .rally-events-page__facts svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   .rally-events-page__facts a {
     display: inline-flex;
