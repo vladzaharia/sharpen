@@ -8793,7 +8793,7 @@ describe("Hone+ growing film index", () => {
     await h.step();
     expect((await h.snapshot()).closed).toBeFalsy();
     for (let i = 0; i < 6 && !(await h.snapshot()).closed; i++) await h.step();
-    expect(got.filter((path) => path === "/film/0")).toHaveLength(4);
+    expect(got.filter((path) => path === "/film/0")).toHaveLength(3);
     expect(await h.job()).toMatchObject({ state: "failed" });
   });
 
@@ -8808,5 +8808,58 @@ describe("Hone+ growing film index", () => {
         started: expect.any(Number),
       });
     });
+  });
+
+  it("begins again after the store does not answer a lost container", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.host.status = reading(2);
+    h.host.responses.set(
+      "/replay/8.mp4",
+      () => new Response(null, { status: 503 }),
+    );
+    await h.step();
+    let failures = 2;
+    h.host.film = {
+      get: async (key: string) => {
+        if (failures-- > 0) throw new Error("Network connection lost.");
+        return film.get(key);
+      },
+      put: film.put.bind(film),
+      delete: film.delete.bind(film),
+    } as unknown as R2Bucket;
+    h.container.running = false;
+    await h.step();
+    expect((await h.snapshot()).closed).toBeFalsy();
+    await lose(h);
+    expect(h.posts().at(-1).film.blocks).toHaveLength(1);
+  });
+
+  it("writes no run back for a job stopped while the recording is released", async () => {
+    const h = await setup();
+    await launch(h);
+    let instance: { stop(): Promise<void> } | undefined;
+    await runInDurableObject(h.stub, (i) => {
+      instance = i as unknown as typeof instance;
+    });
+    const real = () => (env as Env).HONE_COORDINATOR.getByName("installation");
+    let stopped = false;
+    h.host.coordinator = {
+      getByName: () => ({
+        release: async (
+          ...args: [string, number | null, boolean]
+        ): Promise<unknown> => {
+          if (args[1] !== null && !stopped) {
+            stopped = true;
+            await instance?.stop();
+          }
+          return real().release(...args);
+        },
+      }),
+    } as unknown as Env["HONE_COORDINATOR"];
+    h.host.status = { state: "running", downloads: 2, master: whole };
+    await h.step();
+    expect(stopped).toBe(true);
+    expect((await h.snapshot()).run).toBeUndefined();
   });
 });

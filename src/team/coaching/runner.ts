@@ -1108,6 +1108,8 @@ export class HoneRunner extends DurableObject<Env> {
           });
           if (!check) return this.again(run);
           if (!check.allowed) return this.finish(run, unconfirmed);
+          // Kept even when the send fails: the program got this far.
+          run.fed = have;
           await sendFilm(
             this.env.HONE_FILM,
             fetch,
@@ -1116,7 +1118,7 @@ export class HoneRunner extends DurableObject<Env> {
             run.given,
             have,
           );
-          Object.assign(run, { fed: have, stalls: tries });
+          run.stalls = tries;
           return this.next(run, tries ? SECOND * 2 ** tries : 1);
         }
         run.fed = have;
@@ -1171,6 +1173,8 @@ export class HoneRunner extends DurableObject<Env> {
         // Saved before any write: cleanup goes by what is saved.
         master.master = true;
         run.master = master;
+        // A stop during the calls above has removed the run: it stays removed.
+        this.open();
         this.ctx.storage.kv.put("run", run);
         if (!master.published) {
           const check = await this.ask(run, {
