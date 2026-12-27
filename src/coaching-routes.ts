@@ -6,6 +6,7 @@ import {
   validJsonWrite,
   validOrigin,
 } from "./auth";
+import { tryIn } from "./core/game-clock";
 import type { Env } from "./env";
 import { InputError } from "./errors";
 import {
@@ -124,11 +125,12 @@ export async function coachingRoute(
     resource === "number" ||
     (resource === "replay" &&
       (url.searchParams.has("record") || url.searchParams.has("minute")));
-  // Every way of reading a game's record counts together, by person.
+  // A record's files and minutes, a game's figures and its numbers count together, by person. A season's figures,
+  // the film, its tracks and the stills do not.
   const wait =
     readsRecord &&
     (await waitInWindow(env, `record:${actor.id}`, readsAnHour, 3_600_000));
-  if (wait) return tooManyRequests(wait);
+  if (wait) return tooManyRequests(wait, tryIn(wait * 1000));
   if (resource === "replay") {
     const query = url.searchParams;
     const id = query.get("id") ?? "";

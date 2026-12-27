@@ -11,13 +11,20 @@ const longestRead_ms = 30_000;
 /** What one person may read of the records of games in an hour. */
 export const readsAnHour = 900;
 
-async function inTime<T>(work: () => Promise<T>) {
+/** `over` says that the answer was given up: work that goes on writes nothing. */
+type Work<T> = (over: () => boolean) => Promise<T>;
+
+async function inTime<T>(work: Work<T>) {
+  let over = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      work(),
+      work(() => over),
       new Promise<never>((_, stop) => {
-        timer = setTimeout(() => stop(new Busy()), longestRead_ms);
+        timer = setTimeout(() => {
+          over = true;
+          stop(new Busy());
+        }, longestRead_ms);
       }),
     ]);
   } finally {
@@ -37,7 +44,7 @@ export class Places {
   private readonly films: Line = { free: atOnce, waiting: [] };
   private readonly seasons: Line = { free: 1, waiting: [] };
 
-  film<T>(work: () => Promise<T>) {
+  film<T>(work: Work<T>) {
     return this.take(this.films, () => inTime(work));
   }
 

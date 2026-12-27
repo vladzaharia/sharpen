@@ -1,5 +1,13 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
@@ -36,6 +44,7 @@ import {
   readChanged,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
+import { Busy } from "../src/team/coaching/record/places";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import { historyPrefix, replayLocation } from "../src/team/coaching/replays";
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
@@ -2089,6 +2098,38 @@ describe("a wrong number, put right by hand", () => {
       forgetFilm(sql, "t-a", now);
       expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
     });
+  });
+
+  it("saves nothing once the answer was given up", async () => {
+    await filmed();
+    await expect(
+      runInDurableObject(workshop(), (_, ctx) =>
+        changeNumber(
+          ctx.storage,
+          film(),
+          captain,
+          "game-first",
+          to(19),
+          () => true,
+        ),
+      ),
+    ).rejects.toBeInstanceOf(Busy);
+    await db((sql) => expect(fixed(sql)).toBe(0));
+  });
+
+  it("goes on scheduling when a film cannot be read again", async () => {
+    await filmed();
+    await change(to(19));
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await runInDurableObject(workshop(), async (instance, ctx) => {
+      ctx.storage.sql.exec(
+        "UPDATE hone_path_films SET seen=NULL,parts='broken'",
+      );
+      await (instance as unknown as { schedule(): Promise<void> }).schedule();
+      await ctx.storage.deleteAlarm();
+    });
+    expect(said).toHaveBeenCalledWith("hone-film-reread-failed");
+    said.mockRestore();
   });
 
   it("takes one of two changes made at once", async () => {

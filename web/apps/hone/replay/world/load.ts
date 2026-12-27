@@ -2,6 +2,7 @@
 // Anything out of form means there is no record, never a broken page. Nothing
 // goes into storage, the address or a log.
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { tryIn } from "../../../../../src/core/game-clock";
 import {
   MINUTE,
   maxId,
@@ -14,6 +15,7 @@ import {
   type GameRecord,
   openRecord,
 } from "../../../../../src/team/coaching/record/judge";
+import { ApiError } from "../../../../client";
 import { type Asset, ReadContext, type ReadReplay } from "../context";
 import type { Look, Whose } from "./view";
 
@@ -168,7 +170,7 @@ export async function loadMinutes(
       return { places, movement, numbers };
     }),
   );
-  if (found[0]?.status !== "fulfilled") throw new Error("No record");
+  if (found[0]?.status !== "fulfilled") throw found[0]?.reason;
   return new Map(
     wanted
       .flatMap((minute, i): [number, Minute][] => {
@@ -254,6 +256,10 @@ export function looks(
   };
 }
 
+/** Milliseconds a place gone to must stand before it is asked for: a drag passes
+ * many, and each would count against what one person may read in an hour. */
+const stands = 250;
+
 const nobody: Whose = [];
 const nothing = (): Look => ({
   side: null,
@@ -265,7 +271,7 @@ const nothing = (): Look => ({
 });
 
 /** The record of replay `id` around film time `now`, in seconds. */
-export function useRecord(id: string, now: number) {
+export function useRecord(id: string, now: number, playing = false) {
   const read = useContext(ReadContext);
   const [game, setGame] = useState<{ id: string; game: Game }>();
   const [loaded, setLoaded] = useState<{
@@ -274,11 +280,26 @@ export function useRecord(id: string, now: number) {
     minutes: number[];
     numbers: NumberRow[];
   }>();
-  // The latest ask brought nothing for the moment at hand.
-  const [failed, fail] = useState(false);
+  // The latest ask brought nothing for the moment at hand; words say why, if
+  // they can.
+  const [failed, fail] = useState<boolean | string>(false);
   const [games, askGame] = useState(0);
   const [parts, askPart] = useState(0);
   const minute = Math.floor(Math.max(0, now || 0) / (MINUTE / RATE));
+  const [stood, stand] = useState(minute);
+  // Film that plays on into the next minute does not wait.
+  const on = playing && minute === stood + 1;
+  // The minute to ask for; none while the place still moves.
+  const at = on || minute === stood ? minute : undefined;
+  useEffect(() => {
+    if (minute === stood) return;
+    if (on) {
+      stand(minute);
+      return;
+    }
+    const timer = setTimeout(stand, stands, minute);
+    return () => clearTimeout(timer);
+  }, [minute, stood, on]);
   const mine = game?.id === id ? game.game : undefined;
   const ready = loaded?.id === id ? loaded : undefined;
   // What is held is read when the minute changes, and does not ask again.
@@ -306,15 +327,16 @@ export function useRecord(id: string, now: number) {
     const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     fail(false);
+    if (at === undefined) return;
     const get = (tried: number) => {
       const again = () => {
         const wait = waits.at(tried);
         if (wait) timer = setTimeout(get, wait, tried + 1);
       };
-      loadMinutes(read, id, mine, minute, kept.current, stop.signal)
+      loadMinutes(read, id, mine, at, kept.current, stop.signal)
         .then((found) => {
           if (stop.signal.aborted) return;
-          const { held, record } = fitting(mine, minute, found);
+          const { held, record } = fitting(mine, at, found);
           kept.current = held;
           const numbers = [...held.values()].flatMap((m) => m.numbers ?? []);
           setLoaded(
@@ -322,12 +344,16 @@ export function useRecord(id: string, now: number) {
           );
           fail(!record);
           const blank = [...held.values()].some((m) => !m.numbers);
-          if (blank || held.size < around(mine, minute).length) again();
+          if (blank || held.size < around(mine, at).length) again();
         })
-        .catch(() => {
+        .catch((error) => {
           if (stop.signal.aborted) return;
           setLoaded(undefined);
-          fail(true);
+          fail(
+            error instanceof ApiError && error.status === 429
+              ? tryIn(error.retryAfter)
+              : true,
+          );
           again();
         });
     };
@@ -336,7 +362,7 @@ export function useRecord(id: string, now: number) {
       stop.abort();
       clearTimeout(timer);
     };
-  }, [read, id, mine, minute, parts]);
+  }, [read, id, mine, at, parts]);
 
   const retry = () => (mine ? askPart : askGame)((n) => n + 1);
   // What failed offline is asked for again once the page can reach it.
@@ -371,7 +397,9 @@ export function useRecord(id: string, now: number) {
       ready.minutes.includes(
         Math.min(minute, mine.head.parts.places.files - 1),
       ),
-    failed,
+    failed: !!failed,
+    /** Why the last ask brought nothing, where there are words for it. */
+    refused: typeof failed === "string" ? failed : undefined,
     retry,
   };
 }

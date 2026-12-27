@@ -8,6 +8,7 @@ import { recordHead, recordPart } from "./feet";
 import { type PathRow, RATE } from "./form";
 import { ourRows, recordGrant } from "./grant";
 import { filmOf, fixesOf, putFix, readFilmAgain, readOf } from "./numbers";
+import { Busy } from "./places";
 
 const refused = "That number can't be changed here.";
 const moved = "Film changed. Try again.";
@@ -131,11 +132,14 @@ export async function changeNumber(
   access: Access,
   id: string,
   body: Record<string, unknown>,
+  over?: () => boolean,
 ): Promise<Changed | undefined> {
   const { sql } = storage;
   const ask = await look(sql, bucket, access, id);
   if (!ask) return;
   return storage.transactionSync(() => {
+    // Asked here, where no timer comes between: either saved and said so, or neither.
+    if (over?.()) throw new Busy();
     const seen = ask();
     return seen && change(sql, seen, body);
   });

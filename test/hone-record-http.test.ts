@@ -1563,6 +1563,9 @@ describe("What one person may read of records in an hour", () => {
       const refused = await reply;
       expect(refused.status).toBe(429);
       const wait = Number(refused.headers.get("Retry-After"));
+      expect(await refused.json()).toEqual({
+        error: expect.stringMatching(/^Try again in /),
+      });
       expect(wait).toBeGreaterThan(0);
       expect(wait).toBeLessThanOrEqual(3600);
     }

@@ -126,10 +126,8 @@ export function usePictures({
   film?(): Camera | null | undefined;
 }) {
   const [start, from] = useState<Camera>();
-  const { record, head, look, figures, known, failed, retry } = useRecord(
-    id,
-    now,
-  );
+  const { record, head, look, figures, known, failed, refused, retry } =
+    useRecord(id, now, playing);
   const [wanted, want] = useState<Picture>("film");
   const [had, keep] = useState<string>();
   const [chosen, choose] = useState<number>();
@@ -215,7 +213,7 @@ export function usePictures({
     until !== undefined
       ? `Only film until ${replayClock(until)}`
       : none
-        ? "No positions for this part"
+        ? (!known && refused) || "No positions for this part"
         : shown === "film"
           ? undefined
           : said;

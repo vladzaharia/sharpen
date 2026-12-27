@@ -3630,13 +3630,13 @@ export class Workshop extends DurableObject<Env> {
       access();
       const { storage } = this.ctx;
       const bucket = this.env.HONE_FILM;
-      const result = await this.figurePlaces.film(async () => {
-        if (!body) return numberFixes(storage.sql, bucket, access, id);
-        const changed = await changeNumber(storage, bucket, access, id, body);
-        // The study of the film is due again.
-        if (changed) await this.schedule();
-        return changed;
-      });
+      const result = await this.figurePlaces.film(async (over) =>
+        body
+          ? changeNumber(storage, bucket, access, id, body, over)
+          : numberFixes(storage.sql, bucket, access, id),
+      );
+      // The study of the film is due again. Not held against the time: it is saved by now.
+      if (body && result) await this.schedule();
       return { result };
     } catch (error) {
       if (error instanceof Busy) return { result: "busy" } as const;
