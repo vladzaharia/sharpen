@@ -399,9 +399,8 @@ function Live({
     if (options.vibrate) feel("tick");
     change(more);
   };
-  const cells = {
-    "--cols": who.length === 4 ? 2 : Math.min(who.length, 3),
-  } as CSSProperties;
+  const cols = who.length === 4 ? 2 : Math.min(who.length, 3);
+  const cells = { "--cols": cols } as CSSProperties;
   const spent = 1 - left / run.total;
   const done = skated(run, left);
 
@@ -490,7 +489,12 @@ function Live({
           on={running && !rest && !reading}
         />
         {who.length > 0 && (
-          <ul className="hone-runner__who" style={cells} aria-label="Roles">
+          <ul
+            className="hone-runner__who"
+            data-three={cols === 3 || undefined}
+            style={cells}
+            aria-label="Roles"
+          >
             {who.map(({ name, letter, role }) => {
               const person = personAt(name.index);
               return (
