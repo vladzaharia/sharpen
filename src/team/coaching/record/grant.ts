@@ -289,6 +289,45 @@ export const ourRows = (
     among(grant.ours, number, color),
   );
 
+/**
+ * `ourRows` as carried, from moment `first` to `last`: each stretch of a path over which a number of our own is said,
+ * also before and after where it was read. Rows [path, number, color, first, last, sure].
+ */
+export function carriedRows(
+  grant: Pick<RecordGrant, "game" | "ours" | "numbers">,
+  record: GameRecord,
+  shifts: readonly Shift[],
+  sides: Head["sides"],
+  paths: readonly PathRow[],
+  first: number,
+  last: number,
+) {
+  const { rows, fits } = sided(grant, sides, paths);
+  const said = carry(record, shifts, rows);
+  const out: number[][] = [];
+  for (const [path, , , , , from, to] of paths) {
+    let open: number[] | undefined;
+    for (let m = Math.max(from, first); m <= Math.min(to, last); m++) {
+      const { number, color, sure } = said.at(path, m / RATE);
+      if (
+        number === null ||
+        color === null ||
+        sure === null ||
+        !among(grant.ours, number, color) ||
+        !fits(path, color)
+      )
+        open = undefined;
+      else if (open?.[1] === number && open[2] === color && open[5] === sure)
+        open[4] = m;
+      else {
+        open = [path, number, color, m, m, sure];
+        out.push(open);
+      }
+    }
+  }
+  return out;
+}
+
 /** The same for the map, the jumps and one sweater's chart. Where the team plays itself they tell every number. */
 export const toldBy = (grant: RecordGrant): Told => ({
   // A stretch nobody can tell has no number to show.

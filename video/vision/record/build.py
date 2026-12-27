@@ -249,14 +249,18 @@ def build(
             add("puck", puck, after | {"paths": parts["paths"]["make"]}, seen=seen)
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)
-            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
-            figure = puck_figure(head, written | {"puck": files}, times)
-            if figure:
-                head["puck"] = figure
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
             parts.pop("puck", None)
             packed.pop("puck", None)
             print("record_no_puck", file=sys.stderr)
+        else:
+            try:
+                times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+                figure = puck_figure(head, written | {"puck": files}, times)
+                if figure:
+                    head["puck"] = figure
+            except Exception:  # noqa: BLE001 - the part stands without the head's figure of it
+                print("record_no_puck_figure", file=sys.stderr)
     try:
         record = open_record(head, {k: written[k] for k in ("places", "movement")})
         times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None

@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import gzip
+import io
 import json
 import shutil
 import tempfile
 import unittest
-from unittest import mock
 from collections.abc import Callable
+from contextlib import redirect_stderr
 from math import pi
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import numpy as np
 
@@ -23,6 +25,7 @@ from vision.record.form import Look, check_head, record_file, unpack
 from vision.record.judge import open_record
 from vision.record.make import places
 from vision.record.movement import movement
+from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Camera, Rink, Sheet
 
 PICTURE = (3840, 1920)
@@ -335,6 +338,23 @@ class FormTests(unittest.TestCase):
             self.assertEqual(set(colored.pop("kits")), {"a", "b"})
             self.assertEqual((colored, same_numbers, same_files), (head, numbers, files))
 
+    def test_a_puck_figure_that_cannot_be_worked_out_leaves_the_puck(self) -> None:
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in _draw({}, _times(20))]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        found = [(1 + n / 10, 1900.0 + n, 900.0, 0.9) for n in range(20)]
+        seen = Sightings(Finder([(0.0, 20.0)], found))
+        log = io.StringIO()
+        broken = mock.patch("vision.record.build.puck_figure", side_effect=RuntimeError("x"))
+        with tempfile.TemporaryDirectory() as temp, broken, redirect_stderr(log):
+            folder = Path(temp)
+            (folder / "0.json").write_text(json.dumps(ticks))
+            of = {"map": "drawn.1", "rules": "1"}
+            head, _ = build(index, folder, _rink(), of, {}, {}, sightings=seen)
+            self.assertTrue(list((folder / "record").glob("puck-*")))
+        self.assertIn("puck", head["parts"])
+        self.assertNotIn("puck", head)
+        self.assertEqual(log.getvalue(), "record_no_puck_figure\n")
+
     def test_build_writes_the_record_beside_the_maps(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(12)}
         # One is out of sight for half a minute and comes back over a minute's end.
@@ -365,7 +385,9 @@ class FormTests(unittest.TestCase):
                 (head["v"], head["seconds"], head["rate"], head["looks"]), (1, 120, 10, 5)
             )
             self.assertIn([100, 42.5], head["rink"]["dots"])
-            self.assertEqual(set(head["parts"]), {"places", "movement", "paths", "shifts", "clock", "tally"})
+            self.assertEqual(
+                set(head["parts"]), {"places", "movement", "paths", "shifts", "clock", "tally"}
+            )
             self.assertEqual(head["parts"]["places"]["files"], 2)
             # The form takes every file, and reads them together.
             read: dict[str, dict[int, Any]] = {}

@@ -100,10 +100,9 @@ export function layers({
       0,
       Math.min(Math.floor(moment / MINUTE), head.parts.places.files - 1),
     );
-  const isHeld = (n: number) => {
-    const one = held.get(n);
-    return !!one?.places && (!head.parts.puck || one.puck !== undefined);
-  };
+  /** The places are there. The puck's part is only the puck's: without it a
+   * skater is drawn all the same. */
+  const isHeld = (n: number) => !!held.get(n)?.places;
 
   const gap = (at: number): Point => ({
     at,

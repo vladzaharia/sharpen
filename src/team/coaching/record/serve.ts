@@ -14,7 +14,13 @@ import {
   sentHead,
   unpackPart,
 } from "./form";
-import { figuresOf, ourRows, type Readers, type RecordGrant } from "./grant";
+import {
+  carriedRows,
+  figuresOf,
+  ourRows,
+  type Readers,
+  type RecordGrant,
+} from "./grant";
 import { type GameRecord, openRecord } from "./judge";
 
 const words = ["id", "team", "guild", "record", "minute", "more"];
@@ -58,6 +64,41 @@ async function worn(
   } catch {
     return;
   }
+}
+
+/**
+ * One minute's numbers of our own, carried. Where the shifts cannot carry them, only where they were read.
+ */
+async function numbersIn(
+  bucket: R2Bucket,
+  grant: RecordGrant,
+  head: Head,
+  paths: PathRow[],
+  n: number,
+): Promise<number[][]> {
+  const [first, last] = [n * MINUTE, (n + 1) * MINUTE - 1];
+  const shifts = await recordPart(bucket, grant.prefix, head, "shifts");
+  if (shifts)
+    try {
+      const record = openRecord(head, {});
+      return carriedRows(
+        ...[grant, record, shifts as Shift[], head.sides, paths],
+        ...[first, last],
+      );
+    } catch {
+      // Rows that do not fit the shifts are still told as they were read.
+    }
+  return ourRows(grant, head.sides, paths).flatMap(
+    ([path, number, color, , sure, from, to]) =>
+      number !== null && color !== null && from <= last && first <= to
+        ? [
+            [
+              ...[path, number, color],
+              ...[Math.max(from, first), Math.min(to, last), sure],
+            ],
+          ]
+        : [],
+  );
 }
 
 /** Speeds only at moments whose figures the viewer may see. Nothing: it cannot be read. */
@@ -197,20 +238,7 @@ export async function recordResponse(
     const paths = await recordPart(bucket, prefix, head, "paths");
     if (!paths) return missing();
     // Never the whole game at once: that is everybody's ice time, ready to add up.
-    const [first, last] = [n * MINUTE, (n + 1) * MINUTE - 1];
-    return told(
-      ourRows(grant, head.sides, paths as PathRow[]).flatMap(
-        ([path, number, color, , sure, from, to]) =>
-          from <= last && first <= to
-            ? [
-                [
-                  ...[path, number, color],
-                  ...[Math.max(from, first), Math.min(to, last), sure],
-                ],
-              ]
-            : [],
-      ),
-    );
+    return told(await numbersIn(bucket, grant, head, paths as PathRow[], n));
   }
   if (name === "movement") {
     const rows = await movement(bucket, grant, head, n);

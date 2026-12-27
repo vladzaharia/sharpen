@@ -188,10 +188,18 @@ def game() -> dict[str, Any]:
     }
     # As the page is sent it.
     sent = {name: {"files": part["files"]} for name, part in head["parts"].items()}
+    # As stored: each number read on a part of its path only. `numbers` is what the page is
+    # sent of them, carried over the shifts.
+    read = [
+        [id, number, colors[side], 30, 90, first + (last - first) // 4, first + (last - first) // 2]
+        for id, kind, side, first, last, _, number in SKATERS
+        if number is not None and side and kind in ("skater", "goalie")
+    ]
     return {
         "head": {**head, "parts": sent},
         "paths": paths,
         **text,
+        "read": read,
         "numbers": numbers,
         # As sent to who played: mine are marked.
         "shifts": [{**s, "mine": True} if s["id"] in MINE else s for s in shifts],

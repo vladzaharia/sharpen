@@ -134,6 +134,24 @@ describe("a trail", () => {
     expect(of.held(62, 63)).toBe(false);
   });
 
+  it("needs no puck for a skater, only for the puck", () => {
+    const { puck: _, ...minute } = held.get(0) as Minutes extends Map<
+      number,
+      infer M
+    >
+      ? M
+      : never;
+    const lost = layers({
+      ...given,
+      held: new Map([[0, minute]]),
+      record: openRecord(head, { places: { 0: drawn.places["0"] } }),
+    });
+    expect(lost.held(0, 59)).toBe(true);
+    expect(lost.trail(me, 5, 5)[0]?.as).toBe("there");
+    expect(lost.trail("a 17", 5, 5)[0]?.as).toBe("there");
+    expect(lost.trail("puck", 1, 1)[0]?.as).toBe("none");
+  });
+
   it("gives no speed where movement is not held", () => {
     const still = layers({
       ...given,
