@@ -35,11 +35,14 @@ struct ScheduleView: View {
         let games = entry.schedule
         if let first = games.first, lead(games.count) {
             let rest = Array(games.dropFirst())
-            GlanceFace(glance: glance(first), layout: layout, fill: fill(rest.count)) {
+            // The end alone is not worth a row over the days after it.
+            let clocks = clocks(first)
+            let timed = rest.count < 4 && clocks.count > 1
+            GlanceFace(glance: glance(first), layout: layout, fill: fill(rest.count, times: timed)) {
                 if rest.isEmpty {
                     alone(first)
                 } else {
-                    if layout.form == .tall, rest.count < 4 { times(first) }
+                    if layout.form == .tall, timed { times(clocks) }
                     ScheduleList(entry: entry, games: rest, layout: layout, first: layout.form == .large, most: 74)
                 }
             }
@@ -78,11 +81,11 @@ struct ScheduleView: View {
         }
     }
 
-    private func fill(_ rest: Int) -> CGFloat? {
+    private func fill(_ rest: Int, times: Bool) -> CGFloat? {
         switch layout.form {
         case .large: rest > 1 ? 168 : 196
         case .tall:
-            rest == 0 ? 286 : min(296, max(196, 462 - 66 * CGFloat(rest) - (rest < 4 ? 62 : 0)))
+            rest == 0 ? 286 : min(296, max(196, 462 - 66 * CGFloat(rest) - (times ? 62 : 0)))
         default: nil
         }
     }
@@ -147,19 +150,30 @@ struct ScheduleView: View {
                     FaceRow(title: $0.target.label(practice: state.practice), value: state.time($0.time))
                 }, layout: layout, most: 58)
         } else {
-            times(game).frame(maxHeight: .infinity)
+            times(clocks(game)).frame(maxHeight: .infinity)
         }
     }
 
     /// The puck drop stands over the day already.
-    private func times(_ game: GlanceGame) -> some View {
+    private func clocks(_ game: GlanceGame) -> [Clock] {
         let state = game.state
-        let shown: [GameDay.Target] = [.leave, .arrive, .end]
-        let steps = GameDay.remaining(state, at: entry.displayDate).filter { shown.contains($0.target) }
-        return ClockRow(
-            clocks: steps.map {
-                Clock(label: $0.target.label(practice: state.practice), value: Phrase(state, $0.time, period: false))
-            }, scale: layout.scale)
+        let captain = state.captain == true
+        let steps: [(String, Date?)] = [
+            (GameDay.Target.leave.label(practice: false), state.leave),
+            (GameDay.Target.arrive.label(practice: false), state.arrive),
+            ("Roll call", captain ? state.rollCall : nil),
+            (GameDay.Target.dress.label(practice: false), captain ? state.dress : nil),
+        ]
+        let ahead = steps.compactMap { label, time in
+            time.flatMap { entry.displayDate < $0 && $0 < state.start ? (label, $0) : nil }
+        }
+        return (ahead + [(GameDay.Target.end.label(practice: false), state.end)]).map {
+            Clock(label: $0.0, value: Phrase(state, $0.1, period: false))
+        }
+    }
+
+    private func times(_ clocks: [Clock]) -> some View {
+        ClockRow(clocks: clocks, scale: layout.scale)
         .padding(.top, 6 * unit)
     }
 }
