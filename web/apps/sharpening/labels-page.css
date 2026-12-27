@@ -369,6 +369,19 @@
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
   }
+  /* A button keeps its words: the main one wraps under and takes the width. */
+  .grind-labels-page__two {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .grind-labels-page__two > * {
+    flex: 1 1 auto;
+  }
+  /* A long name breaks between its parts or with a hyphen. */
+  .grind-rings-page__pane:has(.grind-labels-page__mat) .layer-heading h2 {
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
   .grind-labels-page__foot {
     inline-size: 100%;
   }
