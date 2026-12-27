@@ -4759,30 +4759,6 @@ html:has(.site) {
   .night s-clock {
     font-size: 7rem;
   }
-  .h-app {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-    column-gap: 48px;
-    align-items: center;
-  }
-  .h-app > :is(.points, .h-goes) {
-    grid-column: 1 / -1;
-  }
-  .h-app--flip .h-app__say {
-    order: 2;
-  }
-  .h-app--flip .shots {
-    order: 1;
-  }
-  .h-app--flip > :is(.points, .h-goes) {
-    order: 3;
-  }
-  .h-app .shots__stage {
-    margin-inline: 0;
-    overflow: visible;
-  }
-  .h-app__say .h-lead {
-    max-width: 25em;
-  }
   .h-shot {
     width: 312px;
   }
@@ -4957,6 +4933,40 @@ html:has(.site) {
   align-self: end;
   margin-bottom: calc(var(--rise) * -0.4 - 8px);
 }
+/* Two columns only where a heading and three phones both have room. */
+@media (min-width: 1200px) {
+  .h-app {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    column-gap: 48px;
+    align-items: center;
+  }
+  .h-app > :is(.points, .h-goes) {
+    grid-column: 1 / -1;
+  }
+  .h-app--flip .h-app__say {
+    order: 2;
+  }
+  .h-app--flip .shots {
+    order: 1;
+  }
+  .h-app--flip > :is(.points, .h-goes) {
+    order: 3;
+  }
+  .h-app .shots__stage {
+    margin-inline: 0;
+    overflow: visible;
+  }
+  .h-app__say .h-lead {
+    max-width: 25em;
+  }
+  .h-app--wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .h-app:not(.h-app--wide) .h-shot {
+    width: min(312px, 21.5cqi);
+  }
+}
+
 @media (max-width: 767px) {
   .four .four__art {
     display: none;
@@ -5395,7 +5405,7 @@ html:has(.site) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@container main (max-width: 62rem) {
+@container main (max-width: 77rem) {
   .plans__say.plans__say,
   .h-app--wide .h-app__say.h-app__say {
     grid-template-columns: minmax(0, 1fr);
@@ -5750,5 +5760,27 @@ html:has(.site) {
     justify-content: start;
     justify-items: start;
     gap: 12px;
+  }
+}
+/* Four steps abreast: the score leaves the step's number its corner. */
+@media (min-width: 1100px) {
+  .four .four__post {
+    gap: 0.7cqi;
+  }
+  .four__post b {
+    font-size: min(4.5rem, 5cqi);
+  }
+  .four__post s-crest {
+    --s-size: min(44px, 3.2cqi);
+  }
+}
+/* Seven days beside the night's card: a team's name stays whole. */
+@media (min-width: 1100px) and (max-width: 1365px) {
+  .seven button,
+  .seven .is-free {
+    padding-inline: 8px 4px;
+  }
+  .seven__what {
+    font-size: 1.45cqi;
   }
 }
