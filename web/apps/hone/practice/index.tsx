@@ -47,6 +47,7 @@ import {
   type Skate,
   samePlan,
   toggleDrill,
+  WARM_UP,
 } from "./session";
 
 type Page =
@@ -589,7 +590,7 @@ function Workspace(props: Props) {
           <p>
             {long.choice.x.title} takes {long.choice.x.minutes} min. Your plan
             is {plan.setup.minutes} min, with {duration(plan.drills)} planned
-            and 4 for warm-up and resets.
+            and {WARM_UP} for warm-up and resets.
           </p>
         </ConfirmDialog>
       )}

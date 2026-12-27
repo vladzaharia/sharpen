@@ -100,6 +100,14 @@ export function duration(ids: number[]) {
   return ids.reduce((sum, i) => sum + (drills[i]?.minutes ?? 0), 0);
 }
 
+/** Minutes of every plan that no drill takes: warm-up, water and resets. */
+export const WARM_UP = 4;
+
+/** The ice time a plan takes, its warm-up with it. An empty one takes none. */
+export function planned(ids: number[]) {
+  return ids.length ? duration(ids) + WARM_UP : 0;
+}
+
 export function validTime(minutes: number) {
   return Number.isInteger(minutes) && minutes >= 5 && minutes <= 120;
 }
@@ -119,7 +127,7 @@ export function issue(i: number, setup: IceSetup) {
 export function canSave({ setup, drills: ids }: Draft) {
   return (
     validTime(setup.minutes) &&
-    duration(ids) <= setup.minutes - 4 &&
+    duration(ids) <= setup.minutes - WARM_UP &&
     ids.every((i) => fitsSession(i, setup))
   );
 }
@@ -128,14 +136,14 @@ export function canBuild(setup: IceSetup) {
   return (
     validTime(setup.minutes) &&
     drills.some(
-      (d, i) => d.minutes <= setup.minutes - 4 && fitsSession(i, setup),
+      (d, i) => d.minutes <= setup.minutes - WARM_UP && fitsSession(i, setup),
     )
   );
 }
 
 /** The minutes a plan needs to take this drill too, when it has too few. */
 export function longer({ setup, drills: ids }: Draft, i: number) {
-  const needs = duration([...ids, i]) + 4;
+  const needs = planned([...ids, i]);
   return !ids.includes(i) && needs > setup.minutes ? needs : undefined;
 }
 
@@ -161,7 +169,7 @@ export function toggleDrill(
   if (setup.small && !setup.goalie && !smallArea(i)) setup.small = false;
   if (setup.basics && !ratingFor(activity(i, setup.people, setup.goalie)).basic)
     setup.basics = false;
-  setup.minutes = Math.min(120, Math.max(setup.minutes, duration(ids) + 4));
+  setup.minutes = Math.min(120, Math.max(setup.minutes, planned(ids)));
   return {
     ...plan,
     drills: ids,

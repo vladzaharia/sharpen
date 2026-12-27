@@ -46,6 +46,7 @@
   }
   .hone-plan__rows .ui-reorder__item {
     padding-block: 0;
+    overflow-wrap: break-word;
   }
   /* The dots stand under the edge of the number above. */
   .hone-plan__rows .ui-reorder__grip {
@@ -92,6 +93,32 @@
     font-stretch: 64%;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .hone-plan__rows em > small {
+    font: 700 var(--t-small) / 1 var(--body);
+  }
+  /* The same piece as in the bar above. */
+  .hone-plan__warm {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-block-size: 56px;
+    margin: 0;
+    padding-inline-end: 48px;
+    border-block-end: 1px solid var(--rail);
+  }
+  .hone-plan__warm > i {
+    flex: none;
+    inline-size: 22px;
+    block-size: 16px;
+    margin-inline-start: 3px;
+    background: currentColor;
+    opacity: 0.55;
+    transform: skewX(var(--slant));
+  }
+  .hone-plan__warm > b {
+    font: 800 1.1875rem / 1.05 var(--heading);
+    font-stretch: 84%;
   }
   .hone-plan__free {
     display: flex;
@@ -168,6 +195,61 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     padding: 0;
     list-style: none;
+  }
+
+  /* Every way on from the plan in even columns. */
+  .hone-plan__tools {
+    container-type: inline-size;
+    margin-block-start: 10px;
+  }
+  .hone-plan__tools > .ui-actions-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+    gap: 6px 4px;
+  }
+  @container (inline-size < 16rem) {
+    .hone-plan__tools > .ui-actions-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .hone-plan__shared.hone-plan__shared {
+      grid-template:
+        "who" auto "time" auto "ice" auto "people" auto "words" auto "do" auto /
+        minmax(0, 1fr);
+    }
+    .hone-plan__shared > em {
+      margin-block: 10px 0;
+    }
+    /* The handle stands in the lower line too. */
+    .hone-plan__rows .ui-reorder__row {
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr);
+      gap: 0;
+    }
+    .hone-plan__rows .ui-reorder__item {
+      grid-area: 1 / 1 / 2 / 3;
+    }
+    .hone-plan__rows .ui-reorder__grip {
+      z-index: 1;
+      grid-area: 1 / 1;
+      align-self: end;
+      inline-size: 36px;
+      margin-block-end: 24px;
+    }
+    .hone-plan__row > .hone-library__row.hone-library__row {
+      padding-inline-start: 36px;
+    }
+    .hone-plan__row > .hone-library__row > .hone-library__name {
+      margin-inline-start: -36px;
+    }
+    .hone-plan__row > .hone-library__row > em {
+      margin-inline: 0 48px;
+      white-space: normal;
+    }
+  }
+  .hone-plan__after {
+    display: grid;
+    gap: 28px;
+    padding-block-start: 20px;
   }
 
   /* Drills that still fit. */
@@ -433,7 +515,6 @@
     margin: 0;
     font: 850 1.5rem / 1 var(--heading);
     font-stretch: 78%;
-    overflow-wrap: anywhere;
   }
   .hone-plan__shared > em {
     margin-block-end: max(0px, 100cqi * var(--tan) * 0.5 - 6px);
@@ -468,7 +549,6 @@
   .hone-plan__shared > p > b {
     font: 800 1.125rem / 1.15 var(--heading);
     font-stretch: 84%;
-    overflow-wrap: anywhere;
   }
   .hone-plan__shared > p {
     grid-area: words;

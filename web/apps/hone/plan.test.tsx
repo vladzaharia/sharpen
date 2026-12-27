@@ -131,8 +131,8 @@ describe("The plan", () => {
   it("shows the drills in order, their minutes and what is left for warm-up", () => {
     const html = render(editor(group));
     const text = html.replace(/<[^>]*>/g, "");
-    expect(text).toContain("14 of 18 min");
-    expect(text).toContain("Keep 4 min for warm-up");
+    expect(text).toContain("18 of 18 min");
+    expect(text).toContain("Warm-up and resets");
     expect(html).toMatch(/Across and set.*Post to angle/);
     expect(html).not.toContain("Add to plan");
     expect(html.match(/aria-label="Actions for /g)).toHaveLength(2);

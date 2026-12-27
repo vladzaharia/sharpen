@@ -55,9 +55,9 @@ import {
   canSave,
   type Draft,
   type DrillChoice,
-  duration,
   type Editor,
   type PlanActions,
+  planned,
   type Skate,
 } from "./practice/session";
 
@@ -173,9 +173,9 @@ function Sessions(props: View) {
     Boolean,
   ).length;
   const looking = !!f.query?.trim() || narrow > 0;
-  const planned = plan.drills.length > 0;
+  const own = plan.drills.length > 0;
   // Your own plan stands first. Without one, the session for your next ice does.
-  const lead = planned
+  const lead = own
     ? undefined
     : nextSession(sessionRows({}, goalie), props.editor.state.priorities);
   const ice = iceLine(props.nextIce, props.editor.staff);
@@ -202,7 +202,7 @@ function Sessions(props: View) {
     <>
       <Band {...headOf(props.title)}>
         {tabs}
-        {planned ? (
+        {own ? (
           <div className="hone-library__first">
             <Strip
               drills={drillsOf(plan.drills, plan.setup)}
@@ -210,7 +210,7 @@ function Sessions(props: View) {
             />
             <Poster
               as="p"
-              lede={`${duration(plan.drills)} of ${plan.setup.minutes} min`}
+              lede={`${planned(plan.drills)} of ${plan.setup.minutes} min`}
               lines={[planName]}
             />
             <div className="hone-library__duo">
@@ -604,7 +604,6 @@ function Drills(props: View) {
     (["category", "size", "space", "intensity", "level"] as const).filter(
       (key) => f[key] && f[key] !== allDrills[key],
     ).length + Number(collected);
-  const used = duration(plan.drills);
   const wide = useSide();
   return (
     <>
@@ -620,7 +619,7 @@ function Drills(props: View) {
             <span>
               <span>{props.planName}</span>
               <span>
-                {used} of {plan.setup.minutes} min
+                {planned(plan.drills)} of {plan.setup.minutes} min
               </span>
             </span>
             <PlanBar plan={plan} />
