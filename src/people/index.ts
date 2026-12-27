@@ -498,10 +498,15 @@ export type PeopleQuery = {
   team?: string;
   known?: Known;
   show?: PeopleShow;
-  sort?: "name" | "number";
+  sort?: "name" | "number" | Stat;
   dir?: "asc" | "desc";
   offset: number;
 };
+
+const SORTS = ["name", "number"] as const;
+/** What a season counts. Only a manager is shown it, so only a manager sorts by it. */
+const STATS = ["games", "goals", "assists"] as const;
+type Stat = (typeof STATS)[number];
 
 const SHARPENER_SHOWS = new Set<PeopleShow>(["registered"]);
 
@@ -522,7 +527,7 @@ export function peopleQuery(
     known: viewer.manager ? one(asked.known, KNOWN) : undefined,
     show:
       show && (viewer.manager || SHARPENER_SHOWS.has(show)) ? show : undefined,
-    sort: one(asked.sort, ["name", "number"] as const),
+    sort: one(asked.sort, viewer.manager ? [...SORTS, ...STATS] : SORTS),
     dir: one(asked.dir, ["asc", "desc"] as const),
     offset: Number.isSafeInteger(offset) && offset > 0 ? offset : 0,
   };
@@ -545,6 +550,15 @@ function order(query: PeopleQuery) {
       if (!a.number || !b.number)
         return Number(!a.number) - Number(!b.number) || byName(a, b);
       return sign * (Number(a.number) - Number(b.number)) || byName(a, b);
+    };
+  const stat = query.sort;
+  if (stat)
+    return (a: Entry, b: Entry) => {
+      // Somebody without a count stands last either way.
+      const [mine, theirs] = [a.stats?.[stat] ?? null, b.stats?.[stat] ?? null];
+      if (mine === null || theirs === null)
+        return Number(mine === null) - Number(theirs === null) || byName(a, b);
+      return sign * (mine - theirs) || byName(a, b);
     };
   return (a: Entry, b: Entry) =>
     Number(b.shows.has("decide")) - Number(a.shows.has("decide")) ||

@@ -51,7 +51,7 @@ export function Door({
   const more = useId();
   const [top, setTop] = useState<Field | null>(null);
   const [said, setSaid] = useState("");
-  const strip = useStrip(signal.on);
+  const strip = useStrip(signal.on, signal.waiting);
   useStripRoom(root, strip.shown);
   const three = useMedia(media.three);
   const [aside, setAside] = useState<HTMLElement | null>(null);

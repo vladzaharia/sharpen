@@ -583,6 +583,7 @@ const CALLS: Record<string, Owner> = {
     "honeRecord",
     "honeRecordAnswer",
     "honeFigures",
+    "honeSeasonFigures",
     "honeNumber",
     "honeVideo",
     "honeIce",

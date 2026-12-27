@@ -51,3 +51,15 @@
     margin: 0;
   }
 }
+@layer features {
+  /* What was just said stands above the bar of what is selected, not on it. */
+  @media (width < 48em) {
+    .toast-viewport:where(:root:has(.ui-data-table__bulk) *) {
+      --app-nav-clearance: calc(
+        var(--nav, 0px) +
+        env(safe-area-inset-bottom) +
+        78px
+      );
+    }
+  }
+}

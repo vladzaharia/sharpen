@@ -355,7 +355,11 @@ function Season({
                 <ul className="office-season__short">
                   {short.map(({ team, player, minimum }) => (
                     <li key={`${team.teamId}:${player.personId}`}>
-                      <Plate number={player.number ?? ""} size={34} />
+                      <Plate
+                        number={player.number}
+                        name={player.name}
+                        size={34}
+                      />
                       <span className="office-season__short-who">
                         <b>{player.name}</b>
                         <small>{team.name}</small>

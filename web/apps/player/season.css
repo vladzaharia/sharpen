@@ -409,12 +409,6 @@
     inline-size: 20px;
     block-size: 20px;
   }
-  @media (hover: hover) {
-    .stride-season__card-told:hover b {
-      text-decoration: underline;
-      text-underline-offset: 4px;
-    }
-  }
   .stride-season__card-do {
     --on: var(--accent);
     --on-ink: var(--on-accent);
@@ -656,10 +650,6 @@
     .stride-season__rail-rack a:hover .ui-sweater {
       rotate: calc(var(--cut) * 0.8);
     }
-    .stride-season__rail-rack a:hover b {
-      text-decoration: underline;
-      text-underline-offset: 3px;
-    }
   }
 
   /* ---------- the pieces beside it ---------- */
@@ -738,12 +728,6 @@
   .stride-season__figures small {
     font: 600 var(--t-small) / 1.15 var(--body);
   }
-  @media (hover: hover) {
-    .stride-season__record:hover small {
-      text-decoration: underline;
-      text-underline-offset: 3px;
-    }
-  }
   .stride-season__best {
     display: block;
     container-type: inline-size;
@@ -787,12 +771,6 @@
   }
   .stride-season__best > p > b {
     font: inherit;
-  }
-  @media (hover: hover) {
-    .stride-season__best:hover b {
-      text-decoration: underline;
-      text-underline-offset: 4px;
-    }
   }
   /* Asked for: the words stand where the button stood, as high as it was. */
   .stride-season__team .list-row__action {

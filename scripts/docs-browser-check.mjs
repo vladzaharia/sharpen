@@ -336,13 +336,13 @@ try {
       const running = () =>
         page.evaluate(
           (reduce) =>
-            document
-              .getAnimations()
-              .filter(
-                (a) =>
-                  a.playState === "running" &&
-                  !(reduce && /color|^opacity$/.test(a.transitionProperty)),
-              ).length,
+            document.getAnimations().filter(
+              (a) =>
+                a.playState === "running" &&
+                // A head that follows the scroll stands still with it.
+                a.timeline === document.timeline &&
+                !(reduce && /color|^opacity$/.test(a.transitionProperty)),
+            ).length,
           reduce,
         );
       for (const [name, route] of Object.entries(pages)) {

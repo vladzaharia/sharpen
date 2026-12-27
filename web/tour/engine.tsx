@@ -189,6 +189,8 @@ function headingOf(anchor: HTMLElement) {
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const PRESSED = "a[href], button";
+
 const actionOf = (anchor: HTMLElement | null | undefined) =>
   anchor?.matches(focusable)
     ? anchor
@@ -197,7 +199,35 @@ const actionOf = (anchor: HTMLElement | null | undefined) =>
         "input[type=radio]:checked:not(:disabled)",
       ) ??
       anchor?.querySelector<HTMLElement>(focusable) ??
-      anchor?.closest("label")?.control);
+      anchor?.closest("label")?.control ??
+      // The words of a strip: the strip is what is pressed.
+      anchor?.closest<HTMLElement>(PRESSED));
+
+/** Whether a step may press this for somebody: a way in, never a field, a choice or a button
+ * that sends a form. */
+const opens = (control: HTMLElement | null | undefined) =>
+  !!control?.matches(PRESSED) &&
+  !control.matches("[role], [aria-pressed], [aria-checked], [type=submit]") &&
+  !(
+    control instanceof HTMLButtonElement &&
+    control.type !== "button" &&
+    control.form
+  );
+
+/** What a step's button says: the page's own word for the act. A row of several facts, or a
+ * control without words, is only opened. */
+const actName = (control: HTMLElement | null | undefined) => {
+  const named = control?.getAttribute("aria-labelledby")?.split(" ")[0];
+  const words = (
+    control?.textContent?.trim() ||
+    (named && document.getElementById(named)?.textContent?.trim()) ||
+    control?.getAttribute("aria-label") ||
+    ""
+  ).replace(/\s+/g, " ");
+  return words && words.length <= 18 && !/\d{2}/.test(words)
+    ? words
+    : TOUR_COPY.open;
+};
 
 const HEADLINE = ".ui-poster";
 // A headline that climbs stands above its own box, and seldom fills it: the light takes in its words.
@@ -503,7 +533,10 @@ export default function TourEngine({
         // A press on a control that is off does nothing, so the step stays.
         !event.target.closest(":disabled, [aria-disabled=true]") &&
         // A way through to the anchor, such as the button of its sheet, is not its use.
-        event.target.closest(selector)?.matches(":not([data-tour-through])")
+        (
+          event.target.closest(selector) ??
+          event.target.closest(PRESSED)?.querySelector(selector)
+        )?.matches(":not([data-tour-through])")
       )
         dispatch({ type: "used" });
     };
@@ -575,10 +608,13 @@ export default function TourEngine({
       if (watched !== anchor) {
         if (watched) {
           watching.unobserve(watched);
-          // A responsive replacement may live in a different scroll area.
+          const layer = anchor.closest(DIALOG);
+          // A responsive replacement may live in a different scroll area, and the step's
+          // own control may stand low in the sheet that its way in has just opened.
           if (
-            !watched.isConnected &&
-            state.tour?.steps[state.index]?.within === "pane"
+            (!watched.isConnected &&
+              state.tour?.steps[state.index]?.within === "pane") ||
+            (layer && !layer.contains(watched))
           )
             reveal(anchor);
         }
@@ -966,20 +1002,23 @@ export default function TourEngine({
             </Button>
           )}
           {view.step.kind === "do" ? (
-            // Move only keyboard focus. A person always activates their
-            // control themselves, including when it opens a real dialog.
+            // It presses the page's own control, under that control's name, and only one that
+            // opens something. To any other it leads the keys, and the person presses it.
             <Button
               className="tour-card__act--go"
               disabled={busy}
               onClick={() => {
                 if (tour.overview) dispatch({ type: "skip" });
-                else
-                  actionOf(anchorOf(tour, state.index))?.focus({
-                    preventScroll: true,
-                  });
+                else {
+                  const control = actionOf(anchorOf(tour, state.index));
+                  if (opens(control)) control?.click();
+                  else control?.focus({ preventScroll: true });
+                }
               }}
             >
-              {tour.overview ? TOUR_COPY.skip : TOUR_COPY.focus}
+              {tour.overview
+                ? TOUR_COPY.skip
+                : actName(actionOf(anchorOf(tour, state.index)))}
             </Button>
           ) : (
             <Button

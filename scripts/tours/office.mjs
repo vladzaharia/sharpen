@@ -90,6 +90,12 @@ async function staff(page, origin, club, writes) {
               embedded: "browser",
               servers: [{ ...server, guildId, context: "" }],
             },
+            {
+              id: "player",
+              route: "/apps/player",
+              embedded: "browser",
+              servers: [{ ...server, guildId, context: "" }],
+            },
           ],
         });
       case "/api/dashboard":
@@ -333,14 +339,8 @@ export async function office({
     };
     const next = () => button(coach(page), "Next").click();
     const activate = async (name) => {
-      await button(coach(page), "Focus").click();
-      assert.ok(
-        await target(page, name).evaluate((el) =>
-          el.contains(document.activeElement),
-        ),
-        name,
-      );
-      await page.keyboard.press("Enter");
+      await target(page, name).waitFor();
+      await coach(page).locator(".tour-card__act--go").click();
     };
     const done = async () => {
       const saved = page.waitForResponse((response) => {

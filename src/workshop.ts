@@ -3384,24 +3384,44 @@ export class Workshop extends DurableObject<Env> {
       actor,
     );
   }
+  /**
+   * A read that takes long asks more than once, with one `asked` for all of it. The first question stores the roles
+   * of the request. A later one stores nothing, and roles stored since the first are newer than the request's.
+   */
   private honeActor(
-    actor: Actor,
+    request: Actor,
     surface: HoneSurface,
     team: unknown,
+    asked?: { stored?: string },
   ): CoachingActor {
-    const who = this.teamGamesWho(actor);
     const sql = this.ctx.storage.sql;
+    const stored = () =>
+      sql
+        .exec<{ roles: string }>(
+          "SELECT roles FROM profiles WHERE discord_id=?",
+          request.id,
+        )
+        .toArray()[0]?.roles ?? "[]";
+    const since = asked?.stored === undefined ? undefined : stored();
+    const actor =
+      since === undefined || since === asked?.stored
+        ? request
+        : { ...request, roles: JSON.parse(since) as string[] };
+    const who = this.teamGamesWho(actor);
     const settings = this.settings();
     const { captainRoleId, alternateRoleId } = settings;
     const readOnly = this.suspended();
     // Recipients recheck a session owner's cached rank. Remember a verified
     // loss of roles even when that change denies this request.
-    if (!readOnly)
-      sql.exec(
-        "UPDATE profiles SET roles=?1 WHERE discord_id=?2 AND roles<>?1",
-        JSON.stringify(actor.roles),
-        actor.id,
-      );
+    if (since === undefined) {
+      if (!readOnly)
+        sql.exec(
+          "UPDATE profiles SET roles=?1 WHERE discord_id=?2 AND roles<>?1",
+          JSON.stringify(actor.roles),
+          actor.id,
+        );
+      if (asked) asked.stored = stored();
+    }
     const admin = computeAccess(
       actor,
       settings,
@@ -3632,8 +3652,9 @@ export class Workshop extends DurableObject<Env> {
     sweater?: { number: number; color: number },
   ) {
     let denied = true;
+    const asked = {};
     const who = () => {
-      const who = this.honeActor(actor, surface, team);
+      const who = this.honeActor(actor, surface, team, asked);
       denied = false;
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
@@ -3686,8 +3707,9 @@ export class Workshop extends DurableObject<Env> {
     of: { season?: string; person?: string },
   ) {
     let denied = true;
+    const asked = {};
     const who = () => {
-      const who = this.honeActor(actor, surface, team);
+      const who = this.honeActor(actor, surface, team, asked);
       denied = false;
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");

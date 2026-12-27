@@ -202,7 +202,8 @@ async function bench(browser, width) {
     );
   const more = async (item) => {
     await click("More", front);
-    await by("menuitem", item).click();
+    // A sheet on a phone, a menu elsewhere.
+    await by("menuitem", item).or(by("button", item)).first().click();
   };
   // The scanner: a tool beside the sidebar, in the bar on a phone.
   const scan = () =>
@@ -214,9 +215,9 @@ async function bench(browser, width) {
   };
   const pickHollow = async (name = /^5\/8/) => {
     // A desktop has the tiles open beside the pair.
-    if (!(await by("button", "Hollow", front).isVisible()))
+    if (!(await by("button", "Change hollow", front).isVisible()))
       return front.getByRole("button", { name }).first().click();
-    await click("Hollow", front);
+    await click("Change hollow", front);
     const hollows = task(/’s hollow$/);
     // The sheet takes no press in the first moment it opens.
     await page.waitForTimeout(400);

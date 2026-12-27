@@ -10,6 +10,7 @@ import {
   shouldOffer,
   TOUR_PAGES,
   TOUR_SHELL,
+  TOURS,
   type TourDescriptor,
   type TourProgress,
   tourProblems,
@@ -474,6 +475,38 @@ describe("tour checks", () => {
       "tour demo step 3: /nowhere is not a tour page",
       'tour demo step 4: no data-tour="availability-save" on /games/$gameId in the web source',
       "tour demo: id used twice",
+    ]);
+  });
+});
+
+// A do step's button presses the page's own control. A new one is a decision: it may open
+// something, and never answer, choose or save for somebody.
+describe("steps that press for somebody", () => {
+  it("are these, and each only opens something", () => {
+    const pressed = TOURS.flatMap(({ steps }) => steps)
+      .filter(({ kind }) => kind === "do")
+      .flatMap(({ anchor, narrowAnchor }) => [anchor, narrowAnchor ?? []])
+      .flat();
+    expect([...new Set(pressed)].sort()).toEqual([
+      "gd-step-after",
+      "gd-step-lineup",
+      "gd-step-roll",
+      "grind-done",
+      "grind-empty-walk",
+      "grind-open-receipt",
+      "grind-walk",
+      "hollows-availability",
+      "office-choose-area",
+      "office-ice-posts",
+      "office-ice-rinks",
+      "office-next-game",
+      "office-week-link",
+      "player-game-details",
+      "player-ice-time",
+      "player-register",
+      "player-reserve",
+      "sessions-schedule",
+      "teams-add",
     ]);
   });
 });

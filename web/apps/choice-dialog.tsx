@@ -7,6 +7,8 @@ import {
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
+import { move } from "../../packages/ui/src";
+import { leave } from "../../packages/ui/src/layer-stack";
 import { useBackCloses } from "../shell/layers";
 import { focusAfterDialog, IconButton } from "../ui";
 
@@ -49,6 +51,14 @@ export function ChoiceDialog({
     // Safari does not focus a button on pointer activation. Set the native return target.
     trigger.focus({ preventScroll: true });
     panel.showModal();
+    // It comes from the edge it hangs on, and goes back there.
+    const away = () =>
+      !matchMedia("(min-width: 44rem) and (height > 29rem)").matches
+        ? "0 100%"
+        : panel.dataset.align === "end"
+          ? "100% 0"
+          : "-100% 0";
+    move(panel, { translate: "0 0" }, { from: { translate: away() }, ms: 280 });
     // Older WebKit lacks closedby. Neither the panel padding nor a drag ending outside dismisses.
     const outside = (event: PointerEvent) => {
       const box = panel.getBoundingClientRect();
@@ -76,6 +86,10 @@ export function ChoiceDialog({
       panel.removeEventListener("pointerdown", start);
       panel.removeEventListener("pointerup", finish);
       panel.close();
+      leave([panel], () => {
+        panel.setAttribute("open", "");
+        return [move(panel, { translate: away() }, { ms: 200 })];
+      });
     };
   }, [anchor]);
   // Loading owns initial focus. A later response must not take it from

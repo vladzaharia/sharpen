@@ -7,12 +7,13 @@ import {
   NO_GOALIE,
   OPPONENT_FALLBACK,
 } from "../../../src/copy";
+import { daysAway, monthDay, shortDay } from "../../../src/core/game-clock";
 import type { Search } from "../../router";
 import { Styles } from "../../shell/styles";
-import { calledOffKey, dayLabel } from "../../team/format";
+import { calledOffKey, dayLabel, monthLabel } from "../../team/format";
 import { gameSearch } from "../../team/schedule";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { DayCell, dayCellCss, TimeCell } from "./day-cell";
+import { dayCellCss, TimeCell } from "./day-cell";
 import {
   crestOf,
   type GamesView,
@@ -26,6 +27,41 @@ import { lacksGoalie } from "./short";
 /** When a game still to be played stood before it moved. */
 const wasAt = (game: ListedGame) =>
   game.status === "scheduled" ? game.previous_starts_at : null;
+
+/** "Fri 8": its month stands over it. Where it was before, struck through. */
+function GameDay({
+  at,
+  was,
+  now,
+  zone,
+}: {
+  at: number;
+  was: number | null;
+  now: number;
+  zone: string;
+}) {
+  const away = daysAway(at, now, zone);
+  const moved = was !== null && daysAway(was, now, zone) !== away;
+  return (
+    <span className="office-day-cell" data-moved={moved || undefined}>
+      {moved && (
+        <s>
+          <span className="sr-only">Moved from </span>
+          <b>
+            {monthLabel(was, zone) === monthLabel(at, zone)
+              ? shortDay(was, zone)
+              : monthDay(was, null, zone)}
+          </b>
+        </s>
+      )}
+      <span>
+        <b>
+          {away === 0 ? "Today" : away === 1 ? "Tomorrow" : shortDay(at, zone)}
+        </b>
+      </span>
+    </span>
+  );
+}
 
 function Opponent({
   game,
@@ -64,6 +100,7 @@ function Opponent({
       )}
       <span>
         <Link
+          className="office-games__name"
           to="/games/$gameId"
           params={{ gameId: game.id }}
           search={gameSearch(filters, guild)}
@@ -71,16 +108,13 @@ function Opponent({
           tabIndex={-1}
           data-tour={next ? "office-next-game" : undefined}
         >
-          {name}
+          <span>{name}</span>
           <span className="sr-only">
             {" "}
             {dayLabel(game.starts_at, Date.now() / 1000, timeZone)}
           </span>
         </Link>
         <small>
-          {!practice && game.home === 0 && (
-            <span className="office-games__road">{AWAY}</span>
-          )}
           {marksOf(game).map((mark) => (
             <b key={mark.word} data-tone={mark.tone}>
               {game.problem === "held" && mark.tone === "warning" ? (
@@ -101,6 +135,9 @@ function Opponent({
             <b className="office-games__short" data-tone="danger">
               {NO_GOALIE}
             </b>
+          )}
+          {!practice && game.home === 0 && (
+            <span className="office-games__road">{AWAY}</span>
           )}
           {team && <span className="office-games__club">{team.name}</span>}
           {rink && (
@@ -123,7 +160,7 @@ export function GamesTable({
   nextId,
   current,
   filters,
-  oneTeam,
+  oneTeam: chosen,
   onOpen,
 }: {
   data: GamesView;
@@ -133,11 +170,12 @@ export function GamesTable({
   nextId?: string;
   current?: string;
   filters: Search;
-  /** Only one team is in view: its name on each row says nothing. */
+  /** One team is chosen: its name on each row says nothing. */
   oneTeam: boolean;
   onOpen: (gameId: string) => void;
 }) {
   const teams = new Map(data.teams.map((item) => [item.id, item]));
+  const oneTeam = chosen || new Set(games.map((game) => game.team_id)).size < 2;
   // Who is coming has its columns only when the read knows it.
   const seats = upcoming && games.some((game) => game.seats);
   return (
@@ -150,6 +188,7 @@ export function GamesTable({
       <Styles href={dayCellCss} />
       <DataTable
         label="Games"
+        fold
         columns={[
           { key: "day", label: "Day" },
           { key: "time", label: "Time" },
@@ -180,10 +219,11 @@ export function GamesTable({
                 ? "Practice"
                 : rival?.name || game.opponent || OPPONENT_FALLBACK
             }, ${dayLabel(game.starts_at, Date.now() / 1000, data.timeZone)}`,
+            group: monthLabel(game.starts_at, data.timeZone),
             className: off ? "office-games__off" : undefined,
             current: game.id === current,
             cells: [
-              <DayCell
+              <GameDay
                 key="day"
                 at={game.starts_at}
                 was={wasAt(game)}
@@ -218,9 +258,11 @@ export function GamesTable({
                 filters={filters}
               />,
               <span key="rink" className="office-games__place">
-                {[game.rink.trim(), lockerRoomName(game.locker_room)]
-                  .filter(Boolean)
-                  .join(", ")}
+                <span>
+                  {[game.rink.trim(), lockerRoomName(game.locker_room)]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
               </span>,
               ...(seats
                 ? [

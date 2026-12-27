@@ -37,7 +37,7 @@ function Person({
       {open ? (
         <i aria-hidden className="office-game__gap" />
       ) : (
-        <Plate number={number ?? ""} size={36} />
+        <Plate number={number} name={name} size={36} />
       )}
       <span className="office-game__what">
         <b>{name}</b>
