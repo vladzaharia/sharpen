@@ -2132,8 +2132,7 @@ export const variants: Record<string, Variant> = {
       "B checks behind and backs up a few strides between the lane and the middle.",
       "B stops a stride short of the cone. Reset and swap after five turns.",
     ],
-    target:
-      "Hold the inside lane and stop under control on 4 of 5 turns. No speed match in this version.",
+    target: "Hold the inside lane and stop under control on 4 of 5 turns.",
     space:
       "Check the space behind B. A calls stop if anyone enters the lane or stopping area.",
     show: {
