@@ -738,10 +738,13 @@ supplies() {
         <"$LIVE/video/places/own/requirements.txt"
 }
 
+# The last line has sudo become the program. Left above it as root, sudo is what the courier watches,
+# so no job ever counts as the film's user's and the walls' trial fails.
 sudo_rule() {
     cat >"$NEW/sudoers" <<EOF
 $COURIER_ACCOUNT ALL=($FILM_ACCOUNT) NOPASSWD: $PROGRAMS/live/video/places/film *
 Defaults!$PROGRAMS/live/video/places/film env_keep += "HONE_RUN_TOKEN HONE_YOLOX_PATH"
+Defaults!$PROGRAMS/live/video/places/film !pam_session, !pam_setcred, !use_pty
 EOF
     visudo -c -q -f "$NEW/sudoers" || die "The rule for sudo does not check."
     note sudoers
