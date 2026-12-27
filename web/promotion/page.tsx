@@ -334,8 +334,10 @@ function Stores({
           </tr>
         </thead>
         <tbody>
-          {(["appStore", "testFlight", "googlePlay", "android"] as const).map(
-            (channel) => (
+          {(["appStore", "testFlight", "googlePlay", "android"] as const)
+            // A store that no app is in yet says nothing and takes no row.
+            .filter((channel) => apps.some((app) => data[app][channel]))
+            .map((channel) => (
               <tr key={channel}>
                 <th scope="row">{destinations[channel]}</th>
                 {apps.map((app) => {
@@ -349,23 +351,25 @@ function Stores({
                         >
                           Open
                         </ExternalLink>
-                      ) : url === false ? (
-                        channel === "testFlight" ? (
-                          "Closed"
-                        ) : channel === "android" ? (
-                          "Missing"
-                        ) : (
-                          "Not listed"
-                        )
                       ) : (
-                        "Unknown"
+                        <>
+                          <span aria-hidden="true">–</span>
+                          <span className="sr-only">
+                            {url === null
+                              ? "Unknown"
+                              : channel === "testFlight"
+                                ? "Closed"
+                                : channel === "android"
+                                  ? "Missing"
+                                  : "Not listed"}
+                          </span>
+                        </>
                       )}
                     </td>
                   );
                 })}
               </tr>
-            ),
-          )}
+            ))}
         </tbody>
       </table>
       <Button variant="quiet" disabled={fetching} onClick={refresh}>

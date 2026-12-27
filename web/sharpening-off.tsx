@@ -1,26 +1,12 @@
 import type { ReactNode } from "react";
-import { Poster } from "../packages/ui/src";
-import { NoSkateArt } from "./apps/player/skates/skate-art";
+import { EmptyPage } from "./apps/office/states";
+import { Sign } from "./shell/sign";
 
-/** The closed page: the fact, the skate greyed out and one way on. Grind's stands on steel, Front Office's is calm. */
-export function SharpeningOff({
-  calm = false,
-  action,
-}: {
-  calm?: boolean;
-  action: ReactNode;
-}) {
+/** The closed page: the fact and one way on, in the form of any page with nothing on it. */
+export function SharpeningOff({ action }: { action: ReactNode }) {
   return (
-    <div
-      className="sharpening-off"
-      data-calm={calm || undefined}
-      data-paint={calm ? undefined : "steel"}
-    >
-      <Poster lines={["Sharpening", "is off"]} cap={calm ? 0.14 : 0.2} />
-      <div className="sharpening-off__art">
-        <NoSkateArt />
-      </div>
-      <div className="sharpening-off__action">{action}</div>
-    </div>
+    <EmptyPage sign={<Sign of="skates" />} action={action}>
+      Sharpening is off
+    </EmptyPage>
   );
 }
