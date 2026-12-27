@@ -700,6 +700,7 @@ describe("Hone+ identities", () => {
           color: 14,
           goalie: 0,
           disputed: 1,
+          sheet: 0,
         },
         {
           job: "review-g2",
@@ -708,6 +709,7 @@ describe("Hone+ identities", () => {
           color: 2,
           goalie: 1,
           disputed: 0,
+          sheet: 0,
         },
       ]);
       expect(reads("pa")).toEqual([]);
