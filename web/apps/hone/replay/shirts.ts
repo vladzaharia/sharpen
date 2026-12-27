@@ -154,6 +154,8 @@ export function paintShirts(
   font: string,
   accent: string,
   selected?: ReplaySpot,
+  /** The film's true colors by color code, where the game's record has them. */
+  kits?: Partial<Record<number, string>>,
 ): void {
   if (!(width > 0 && height > 0 && density > 0) || !spots.some(reading)) return;
   // The caller already translated to the picture. Keep clearance in CSS
@@ -236,7 +238,9 @@ export function paintShirts(
     const focus = spot === selected;
     const text = tagText(spot, spots);
     if (written.has(text)) continue;
-    const swatch = validColor(spot[8]) ? fabric[spot[8]] : undefined;
+    const swatch = validColor(spot[8])
+      ? (kits?.[spot[8]] ?? fabric[spot[8]])
+      : undefined;
     const offset = swatch ? 6 : 0;
     const half =
       Math.ceil(ctx.measureText(text).width / 2) + (focus ? 7 : 5) + offset;

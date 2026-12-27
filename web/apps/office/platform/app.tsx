@@ -139,6 +139,7 @@ function Frame() {
           sign: <Server size={28} aria-hidden />,
         }}
         themeTeams={[]}
+        themeTeamId={null}
         sides={inboxSides}
         account={<Operator />}
       >

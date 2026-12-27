@@ -88,4 +88,3 @@ export function createWipe({
     blocked: (server: string) => part({ server, names: true }),
   };
 }
-export type Wipe = ReturnType<typeof createWipe>;

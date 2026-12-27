@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { clipLocation, evidence } from "../src/team/coaching/evidence";
 import { assignedNumbers } from "../src/team/coaching/identity";
+import { readChanged } from "../src/team/coaching/record/numbers";
 import { printKey } from "../src/team/coaching/replay-print";
 import type { Runtime } from "../src/team/coaching/resources";
 import { reviewOrder } from "../src/team/coaching/review-order";
@@ -405,12 +406,18 @@ describe("Dated links and analyzed scrimmages", () => {
       sql.exec(
         "INSERT OR REPLACE INTO profiles(discord_id,person_id) VALUES('t-d','t-d')",
       );
+      // Read once at the revision it has, as when the change was made.
+      readChanged(sql, now);
+      sql.exec(
+        "UPDATE hone_studies SET status='ready' WHERE source='game-job'",
+      );
       linkScrimmage(sql, captain, {
         version: scrimmageHistory(sql, captain)?.version,
         dates: [session.date],
         number: 8,
         person: "t-d",
       });
+      readChanged(sql, now);
       expect(
         sql
           .exec("SELECT status FROM hone_studies WHERE source='game-job'")

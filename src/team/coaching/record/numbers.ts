@@ -3,6 +3,7 @@ import {
   filmFolder,
   forgottenIn,
   hiddenIn,
+  leftOutOf,
   type Mark,
   marked,
   recordingFolder,
@@ -164,8 +165,16 @@ export const fixesOf = (sql: Sql, team: string, film: string) =>
         .toArray()
     : [];
 
-/** Empties and queues the study of a film, which is kept under its review or its day. */
-function readFilmAgain(sql: Sql, team: string, film: string, now: number) {
+/**
+ * Empties and queues the study of a film, which is kept under its review or its day, and keeps who was left out of it
+ * then.
+ */
+export function readFilmAgain(
+  sql: Sql,
+  team: string,
+  film: string,
+  now: number,
+) {
   const [study] = sql
     .exec<{ source: string | null }>(
       `SELECT CASE WHEN f.job IS NULL THEN 'scrimmage-'||s.local_date ELSE f.film END source
@@ -175,21 +184,60 @@ function readFilmAgain(sql: Sql, team: string, film: string, now: number) {
       film,
     )
     .toArray();
-  if (study?.source) readStudyAgain(sql, team, study.source, now);
+  if (!study?.source) return;
+  readStudyAgain(sql, team, study.source, now);
+  keepSeen(
+    sql,
+    team,
+    film,
+    stampOf(sql, team),
+    digest(shutIn(sql, team, film)),
+  );
 }
 
+/** `seen` is what the team's films went by, and who is left out of this one. */
+const stampOf = (sql: Sql, team: string) => digest(leftOutOf(sql, team));
+const keepSeen = (
+  sql: Sql,
+  team: string,
+  film: string,
+  stamp: string,
+  shut: string,
+) =>
+  sql.exec(
+    "UPDATE hone_path_films SET seen=? WHERE team_id=? AND film=?",
+    `${stamp}:${shut}`,
+    team,
+    film,
+  );
+
 /**
- * Somebody may have been left out, or be back. A change by hand put what was counted of them under another number, which
- * no mark covers, so every film with a change is studied again.
+ * Somebody may have been left out, or a sweater may be theirs by now. A change by hand put what was counted of them under
+ * another number, which no mark covers, so a film with a change is studied again when who is left out of it moved. Its
+ * state does not count: a new set of numbers reads it again by itself. A film is only worked through when what its team's
+ * films go by moved since it was last looked at, or its numbers are new. One that fails is left for the next time.
  */
-export function readFixedAgain(sql: Sql, now: number) {
+export function readChanged(sql: Sql, now: number) {
   if (!hasFixes(sql)) return;
-  for (const { team, film } of sql
-    .exec<{ team: string; film: string }>(
-      "SELECT DISTINCT team_id team,film FROM hone_number_fixes",
+  const stamps = new Map<string, string>();
+  for (const { team, film, seen } of sql
+    .exec<{ team: string; film: string; seen: string | null }>(
+      `SELECT team_id team,film,seen FROM hone_path_films
+        WHERE (team_id,film) IN (SELECT team_id,film FROM hone_number_fixes)`,
     )
-    .toArray())
-    readFilmAgain(sql, team, film, now);
+    .toArray()) {
+    try {
+      const stamp = stamps.get(team) ?? stampOf(sql, team);
+      stamps.set(team, stamp);
+      const [before, was] = seen?.split(":") ?? [];
+      if (before === stamp || !filmState(sql, team, film)) continue;
+      const shut = digest(shutIn(sql, team, film));
+      if (shut === was) keepSeen(sql, team, film, stamp, shut);
+      else readFilmAgain(sql, team, film, now);
+    } catch {
+      console.error("hone-film-reread-failed");
+    }
+  }
 }
 
 export function putFix(sql: Sql, team: string, film: string, fix: Fix) {
@@ -546,18 +594,21 @@ export function filmRevision(
 ): string | undefined {
   const found = filmState(sql, team, film);
   if (!found) return;
+  return digest([found.state, ...shutIn(sql, team, film)]);
+}
+
+const digest = (value: unknown) =>
+  sha256Hex(new TextEncoder().encode(JSON.stringify(value)));
+
+/** The marks of a film and the paths that are closed: who is left out of it. */
+function shutIn(sql: Sql, team: string, film: string) {
   const closed = numbersForMaking(sql, team, film)
     ?.filter((row) => row[1] === null)
     .map((row) => row[0]);
-  return sha256Hex(
-    new TextEncoder().encode(
-      JSON.stringify([
-        found.state,
-        hiddenIn(sql, team, film, true).map((m) => [m.number, m.color]),
-        closed ?? [],
-      ]),
-    ),
-  );
+  return [
+    hiddenIn(sql, team, film, true).map((m) => [m.number, m.color]),
+    closed ?? [],
+  ];
 }
 
 /** Takes the numbers of forgotten players out of the table itself, in every film of a team that has a mark. */

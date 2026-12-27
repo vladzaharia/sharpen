@@ -214,31 +214,6 @@ const dayNumber = (game: CardGame) =>
     game.starts_at * 1000,
   ).toZonedDateTimeISO(game.time_zone).day;
 
-/** In, Maybe, Out and Note in that order; the player's current answer is the primary button. */
-export function answerButtons(
-  guildId: string,
-  gameId: string,
-  current: Answer | undefined,
-  kind?: "af",
-): MessageRows[number] {
-  const button = (action: Answer | "note", label: string) =>
-    ({
-      type: 2,
-      style: action === current ? 1 : 2,
-      label,
-      custom_id: dmId(guildId, withKind(kind, gameId), action),
-    }) as const;
-  return {
-    type: 1,
-    components: [
-      button("in", "In"),
-      button("maybe", "Maybe"),
-      button("out", "Out"),
-      button("note", "Note"),
-    ],
-  };
-}
-
 export const remindersButton = (guildId: string): MessageRows[number] => ({
   type: 1,
   components: [

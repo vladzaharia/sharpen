@@ -47,7 +47,6 @@ import { maximums } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
-export const GAME_KINDS = ["game", "playoff", "scrimmage", "practice"] as const;
 /** A person adds these by hand; a league game's kind is the league's. */
 const MANUAL_KINDS = ["game", "scrimmage", "practice"];
 const DEFAULT_MINUTES = 75;
@@ -252,8 +251,6 @@ export function onGameChanged(listener: Listener): () => void {
 const emit = (change: GameChange) => {
   for (const listener of [...listeners]) listener(change);
 };
-/** How long a card keeps its Moved line. */
-export const MOVED_LINE_SECONDS = 48 * 3600;
 
 /** The DMs of a change go to players only once the game's season has started (design 7.5). */
 const seasonStarted = (sql: Sql, game: GameRow) =>

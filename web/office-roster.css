@@ -1,22 +1,6 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  .page-heading h1:has(.roster-count) {
-    gap: var(--space-sm);
-    flex-wrap: wrap;
-    overflow-wrap: break-word;
-  }
-  .roster-count {
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-    order: 1;
-  }
-  .roster-count:empty {
-    display: none;
-  }
-}
-
-@layer features {
   .roster-conflict,
   .roster-facts {
     display: grid;

@@ -14,7 +14,7 @@ from .evidence import batch_scope, candidates, consensus, repeated, tracks
 from .frames import eligible, frames, strip
 from .highlights import candidate_event, highlight
 from .packet import packet
-from .providers import OPENAI_LIMIT, VERIFICATION_LIMIT, Meters, Transport, post
+from .providers import OPENAI_LIMIT, VERIFICATION_LIMIT, Ask, Meters
 
 __all__ = ["ReviewError", "review"]
 
@@ -47,7 +47,7 @@ def review(
     output_dir: str | os.PathLike[str],
     options: Record,
     *,
-    transport: Transport = post,
+    ask: Ask,
 ) -> Record:
     """Review the funded prefix of vision.process output in its original order.
 
@@ -55,7 +55,6 @@ def review(
     different, counts paid independent reviews. With keepAnswers, answers holds
     what both readers said about every reviewed clip, rejected or not. A ReviewError with
     uncertain=True must retain the reservation, even if one meter is known.
-    Transport receives (url, headers, JSON object) and returns a JSON object.
     """
     scope = settings(options)
     if not isinstance(clips, list) or not isinstance(output_dir, (str, os.PathLike)):
@@ -112,7 +111,8 @@ def review(
                 answers = meters.ask(
                     question,
                     options,
-                    transport,
+                    ask,
+                    until,
                     partial(_remaining, until),
                     partial(_candidate, scope, registry, clip["angle"], len(question.frames)),
                 )

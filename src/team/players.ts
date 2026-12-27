@@ -52,16 +52,6 @@ export function playerPage(
 
 export type Status =
   "conflict" | "review" | "league-only" | "not-on-league" | "ignored";
-export const STATUS_FILTERS = [
-  "review",
-  "conflict",
-  "league-only",
-  "not-on-league",
-  "suspended",
-  "likely",
-  "ignored",
-] as const;
-export type StatusFilter = (typeof STATUS_FILTERS)[number];
 export type PlayerFilter = { team?: string; status?: string };
 
 type TeamRef = { id: string; name: string; logo_emoji_id: string | null };

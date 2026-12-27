@@ -289,7 +289,7 @@ export default async function decisions({ browser, origin, output }) {
     .filter({ hasText: /Wed Dec 9/ })
     .waitFor();
   await main.getByRole("button", { name: "Maybe", exact: true }).click();
-  await page.getByText(asSaid("Maybe for Thursday.")).first().waitFor();
+  await page.getByText(asSaid("Maybe for today.")).first().waitFor();
   assert.equal(state.actions.at(-1).action, "still-in");
   assert.equal(state.actions.at(-1).expectedVersion, 4);
   row.previousStartsAt = null;

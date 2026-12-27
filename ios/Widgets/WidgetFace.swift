@@ -99,6 +99,7 @@ struct WidgetFace: View {
                         EmptyFace(entry: entry, layout: layout)
                     }
                 }
+                .background { if mode == .tinted { KeptColor.shade } }
             }
             .lineLimit(1)
         } else {

@@ -2543,6 +2543,20 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Who was left out of a film with changes when it was last studied.
+    name: "team-0106-film-revision",
+    run(sql) {
+      if (
+        !sql
+          .exec(
+            "SELECT 1 FROM pragma_table_info('hone_path_films') WHERE name='seen'",
+          )
+          .toArray().length
+      )
+        sql.exec("ALTER TABLE hone_path_films ADD COLUMN seen TEXT");
+    },
+  },
+  {
     // Whether a film's bodies are made.
     name: "team-0107-hone-bodies",
     run(sql) {

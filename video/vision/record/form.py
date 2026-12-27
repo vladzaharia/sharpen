@@ -80,6 +80,7 @@ class Head(TypedDict):
     rink: RinkForm
     cam: Cam
     sides: Sides
+    kits: NotRequired[dict[str, str]]  # a side's true color, for drawing only
     parts: dict[str, Made]
     prior: NotRequired[dict[str, Made]]
 
@@ -369,18 +370,30 @@ def _cam(v: object) -> bool:
     )
 
 
+def _kits(v: object, sides: Sides) -> bool:
+    """One lower-case hex a side, only for a side whose color is known."""
+    return type(v) is dict and all(
+        k in ("a", "b")
+        and sides[k] is not None
+        and type(c) is str
+        and re.fullmatch("#[0-9a-f]{6}", c) is not None
+        for k, c in v.items()
+    )
+
+
 def check_head(raw: object) -> Head:
     """The head as given, or a ValueError. A part of a later version is left alone."""
     known = ("v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts")
     if (
         type(raw) is not dict
-        or not _fields(raw, *known, *(["prior"] if "prior" in raw else []))
+        or not _fields(raw, *known, *(k for k in ("prior", "kits") if k in raw))
         or not all(_int(raw[k], n, n) for k, n in (("v", 1), ("rate", RATE), ("looks", 5)))
         or not _number(raw["seconds"], 0.001, MAX_MINUTES * 60)
         or not _rink(raw["rink"])
         or not _cam(raw["cam"])
         or not _fields(raw["sides"], "a", "b")
         or not all(c is None or _int(c, 1, 16) for c in raw["sides"].values())
+        or ("kits" in raw and not _kits(raw["kits"], raw["sides"]))
         or not _parts(raw["parts"], raw["seconds"])
         or ("prior" in raw and not _parts(raw["prior"], raw["seconds"]))
         or len(json.dumps(raw, separators=(",", ":"))) > HEAD_BYTES

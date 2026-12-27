@@ -191,12 +191,13 @@ describe("the steps that build a server's tables", () => {
       for (const [module, steps] of LISTS)
         runMigrations(
           storage,
-          // The later steps build on this one.
+          // The later steps change tables of this one.
           steps.filter(
             (step) =>
               ![
                 "team-0103-film-numbers",
                 "team-0104-number-fixes",
+                "team-0106-film-revision",
                 "team-0107-hone-bodies",
               ].includes(step.name),
           ),

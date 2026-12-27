@@ -128,7 +128,7 @@ const states = [
         home.hero.game.reconfirm = true;
         home.hero.game.previousStartsAt = home.hero.game.startsAt - 1500;
       },
-      shows: ["In", "Maybe", "Out"],
+      shows: ["Still in", "Maybe", "Out"],
     },
   ],
   ["started", { scenario: "started", shows: ["Game", "Rink guide"] }],
@@ -273,15 +273,13 @@ async function answers(browser, origin) {
   await done;
   await press("Running late");
   done = actionDone(page, (action) => action.action === "running-late");
-  await press("10");
+  await press("10 min");
   await done;
   assert.equal(state.actions.at(-1).minutes, 10);
-  await main.getByRole("button", { name: "Done" }).click();
   await main.getByRole("button", { name: /10 min/ }).click();
   done = actionDone(page, (action) => action.action === "on-time");
   await press("On time");
   await done;
-  await main.getByRole("button", { name: "Done" }).click();
 
   await press("Add note");
   await page.getByRole("dialog").getByRole("textbox").waitFor();
@@ -321,7 +319,7 @@ async function heldAnswer(browser, origin) {
         : route.fallback(),
   );
   await main.getByText("Running late", { exact: true }).first().click();
-  await main.getByText("10", { exact: true }).first().click();
+  await main.getByText("10 min", { exact: true }).first().click();
   await page
     .getByRole("alert")
     .getByText(asSaid("Not on this team."))
@@ -498,7 +496,7 @@ async function otherJobs(browser, origin) {
 
   await main.getByRole("button", { name: /New time, in or out/ }).click();
   done = actionDone(page, (action) => action.action === "still-in");
-  await main.getByRole("button", { name: "In", exact: true }).last().click();
+  await main.getByRole("button", { name: "Still in", exact: true }).click();
   await done;
 
   // Nothing is reserved before the hollow is sent.

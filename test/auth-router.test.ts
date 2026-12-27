@@ -5,7 +5,6 @@ import { type AppServer, accountIdentity } from "../src/apps";
 import { APP_NAMES } from "../src/core/app-names";
 import { setModule } from "../src/core/module-registry";
 import { Profiles } from "../src/profiles";
-import { avatarUrl } from "../src/protocol";
 import { signedInPage } from "../src/web-routes";
 import { guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
@@ -450,19 +449,6 @@ describe("the auth page", () => {
     ).toBe(
       `https://auth.sharpen.here/?next=${encodeURIComponent(`/go?guild=${guildId}`)}&guild=${guildId}`,
     );
-  });
-});
-
-describe("avatar URL", () => {
-  it("uses the picture when there is a hash, the default one otherwise", () => {
-    const hash = "b".repeat(32);
-    expect(avatarUrl("100000000000000004", hash)).toBe(
-      "https://cdn.discordapp.com/avatars/100000000000000004/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png?size=128",
-    );
-    for (const none of [undefined, null, "", "not-a-hash"])
-      expect(avatarUrl("100000000000000004", none)).toBe(
-        "https://cdn.discordapp.com/embed/avatars/0.png",
-      );
   });
 });
 

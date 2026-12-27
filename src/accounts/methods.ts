@@ -231,9 +231,6 @@ export const ACCOUNT_METHODS: readonly (SignInMethod | EmailMethod)[] = [
 export const accountMethodId = (value: unknown) =>
   ACCOUNT_METHODS.find((method) => method.id === value)?.id;
 
-export const methodById = (id: string) =>
-  SIGN_IN_METHODS.find((method) => method.id === id);
-
 /** Every method this environment can offer, in registry order. Nothing else is shown, routed or listed. */
 export const readyMethods = (env: Env): (SignInMethod | EmailMethod)[] =>
   ACCOUNT_METHODS.filter((method) => method.ready(env));

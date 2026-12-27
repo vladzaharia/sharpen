@@ -5,7 +5,7 @@
  *   ticket({
  *     face,                                       // the drawn picture, with its alt text
  *     say: "Northshore at Iceplex, Rink 2",       // the first line, at most 60 characters
- *     facts: [["clock", "Puck drop", left(startsAt)]],
+ *     facts: [["clock", "Puck drop", "9:30 PM"]],
  *     buttons: answers((answer) => `tm:game:${id}:${answer}`),
  *   })
  *
@@ -42,7 +42,6 @@ type Row = Extract<Part, { type: 1 }>;
 type RowOf = Row["components"][number];
 type Section = Extract<Part, { type: 9 }>;
 export type Button = Extract<RowOf, { type: 2 }>;
-export type Select = Extract<RowOf, { type: 3 }>;
 /** One row: a fifth button does not compile. */
 export type Buttons =
   | readonly [Button]
@@ -81,8 +80,6 @@ export const atMost = (written: readonly string[], most = 20) =>
     : list(written);
 export const names = (people: readonly string[], most = 20) =>
   atMost(people.map(name), most);
-/** "in 2 days", counted by the reader's own phone. */
-export const left = (at: number) => `<t:${Math.floor(at / 1000)}:R>`;
 /** Without a label only the value stands beside its emoji. */
 export const fact = (emoji: EmojiName, label: string, value: string) =>
   `${textEmoji(emoji)} ${label ? `**${label}:** ` : ""}${value}`;

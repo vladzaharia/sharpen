@@ -174,9 +174,6 @@
     .rg-event[data-game] .rg-event-info {
       font-size: var(--text-sm);
     }
-    .rg-event[data-game] .rg-game-actions .button {
-      flex: 1 1 auto;
-    }
   }
   @container venue (max-width: 17rem) {
     .rg-event[data-game] .rg-event-layout {
@@ -250,7 +247,7 @@
   .rg-event[data-compact] .rg-preview-caption > span {
     display: none;
   }
-  .rg-event[data-compact] :is(.rg-event-tools, .rg-game-actions) {
+  .rg-event[data-compact] .rg-event-tools {
     grid-column: 1 / -1;
     align-self: auto;
   }
@@ -260,32 +257,6 @@
   }
   .rg-event[data-compact] .rg-event-tools .button {
     padding-inline: var(--space-sm);
-  }
-  .rg-event[data-compact] .rg-game-actions {
-    padding: 0;
-    margin: 0;
-    justify-content: start;
-    gap: var(--space-sm);
-    font-size: var(--text-sm);
-    text-align: start;
-    min-block-size: var(--target);
-  }
-  .rg-event[data-compact] .rg-game-actions > span {
-    display: grid;
-    flex: 1 1 6rem;
-  }
-  .rg-event[data-compact] .rg-game-actions strong {
-    color: var(--ink);
-    font-size: var(--text-action);
-  }
-  .rg-event[data-compact] .rg-game-actions .button {
-    padding-inline: var(--space-sm);
-    font-size: var(--text-sm);
-    color: var(--accent);
-    background: transparent;
-  }
-  .rg-event[data-compact] .rg-game-actions .button:hover {
-    background: var(--steel);
   }
   @container venue (width < 21rem) {
     .rg-event[data-compact] .rg-event-layout {

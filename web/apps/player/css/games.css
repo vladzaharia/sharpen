@@ -309,4 +309,9 @@
       background: Highlight;
     }
   }
+  /* A question lands above the answer it asks about. */
+  body:has(.stride-next__answer, .stride-game-before__foot) .modal--confirm {
+    align-self: start;
+    margin-block-start: 17dvh;
+  }
 }

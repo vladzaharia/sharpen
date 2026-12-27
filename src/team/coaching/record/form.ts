@@ -45,6 +45,8 @@ export type Head = {
     off: number;
   };
   sides: { a: number | null; b: number | null };
+  /** A side's true color as a hex. It is drawn and nothing else: the code in `sides` decides. */
+  kits?: { a?: string; b?: string };
   parts: Parts;
   prior?: Parts;
 };
@@ -389,6 +391,16 @@ const cam = (v: unknown) =>
   [v.yaw, v.pitch, v.roll].every((n) => number(n, -6.3, 6.3)) &&
   number(v.off, 0, 100);
 
+const kits = (v: unknown, sides: Record<string, unknown>) =>
+  row(v) &&
+  Object.entries(v).every(
+    ([k, c]) =>
+      (k === "a" || k === "b") &&
+      sides[k] !== null &&
+      typeof c === "string" &&
+      /^#[0-9a-f]{6}$/.test(c),
+  );
+
 function validBase(v: unknown): v is Row & { seconds: number } {
   return (
     row(v) &&
@@ -396,6 +408,7 @@ function validBase(v: unknown): v is Row & { seconds: number } {
       v,
       ...["v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts"],
       ...(Object.hasOwn(v, "prior") ? ["prior"] : []),
+      ...(Object.hasOwn(v, "kits") ? ["kits"] : []),
     ) &&
     v.v === 1 &&
     v.rate === RATE &&
@@ -404,7 +417,8 @@ function validBase(v: unknown): v is Row & { seconds: number } {
     rink(v.rink) &&
     cam(v.cam) &&
     fields(v.sides, "a", "b") &&
-    [v.sides.a, v.sides.b].every((c) => c === null || int(c, 1, 16))
+    [v.sides.a, v.sides.b].every((c) => c === null || int(c, 1, 16)) &&
+    (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides))
   );
 }
 

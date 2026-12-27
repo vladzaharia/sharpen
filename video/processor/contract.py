@@ -8,7 +8,7 @@ from typing import Any
 
 from reviewer.contract import Record, Scope, integer, settings, topics
 from reviewer.frames import numeric
-from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT, credentials
+from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT
 from reviewer.screen_providers import limits
 from vision import MAX_INPUTS
 
@@ -23,7 +23,7 @@ VISION_FIELDS = {
     "maxClips",
     "openIce",
 }
-REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros", "openaiKey"}
+REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros"}
 JOB_FIELDS = REVIEW_FIELDS | {
     "screenWindows",
     "profile",
@@ -91,7 +91,6 @@ def validate(job: Record) -> Scope:
         require(integer(job["windowSeconds"], 86400) and job["windowSeconds"] > 0)
     if "archiveFirst" in job:
         require(job["archiveFirst"] is True and own_replay(job) and job.get("upgrade") is False)
-    credentials(job)
     topics()
     limit = job["maxClips"]
     require(

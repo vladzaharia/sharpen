@@ -6,15 +6,14 @@ import os
 import unittest
 from copy import deepcopy
 from fractions import Fraction
-from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
+from app import SOL, TERRA, asking, through
 from processor.job import execute
 from processor.moments import replay_moments
 from reviewer import review
 from reviewer.contract import Record, settings
-from reviewer.providers import SOL, TERRA
 from test_control import fixture
 from test_processor import request, synthetic
 from test_retained_cache import manifest
@@ -137,7 +136,7 @@ class ReplayMoments(unittest.TestCase):
                 v.calls.clear()
                 v.answers(vote(event={"kind": kind, "frames": [2, 3, 5], "confidence": 95}))
                 paid = review(
-                    [*offered, proposal("unfunded")], v.root, options, transport=v.send
+                    [*offered, proposal("unfunded")], v.root, options, ask=through(v.send)
                 )
                 self.assertEqual((paid["clips"], paid["reviewed"]), ([], 1))
                 self.assertEqual(paid["highlights"], [claim(self.clip, kind)])
@@ -291,7 +290,7 @@ class GeneratedLandmarks(unittest.TestCase):
                 v.calls.clear()
                 v.answers(vote(event=event), vote(event=event if agree else None))
                 with (
-                    patch("reviewer.review", partial(review, transport=v.send)),
+                    patch("reviewer.review", asking(review, v.send)),
                     patch("processor.job.replay_moments", wraps=replay_moments) as export,
                 ):
                     done = execute(root, job)
