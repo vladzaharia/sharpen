@@ -68,6 +68,8 @@ export async function run(kinds) {
           .filter({ visible: true })
           .first()
           .click();
+        await page.getByRole("link", { name: /^Rink guide, Iceplex/ }).click();
+        await page.getByText("Room 11").first().waitFor();
         await page.waitForTimeout(1500);
         await shot("game-map");
         await calendar({ api, server, go, page });
