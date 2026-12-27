@@ -17,17 +17,39 @@
     min-block-size: calc(max(var(--control-height), 2.75rem) + 17px);
     padding-inline: var(--list-inset);
   }
+  /* With large text the sign still stands beside its name, and the control under it. */
+  @container list-rows (max-width: 14rem) {
+    .list-rows .my-methods {
+      grid-auto-rows: auto;
+    }
+    .list-rows .my-methods > .list-row:has(.list-row__lead) .list-row__text {
+      grid-column: 2 / -1;
+      grid-row: 1;
+    }
+    .list-rows .my-methods > .list-row:has(.list-row__lead) .list-row__end {
+      grid-row: 2;
+    }
+  }
   /* Link, Add and Remove end on one line. */
   .my-methods :is(.list-row__end, .list-row__action) {
     justify-content: flex-end;
     margin-inline-start: auto;
   }
-  /* One line: a long address ends in dots beside its action. */
-  .my-methods .method-value {
+  /* An address breaks before its "@", and inside a part only when that alone is too long. */
+  .my-methods .method-value,
+  .my-address,
+  .my-code-to .address-line {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+  .my-code-to .address-line > bdi {
+    overflow: visible;
+  }
+  /* The rows here stand upright, and so does the line that says they did not come. */
+  .staff-section > .failure {
+    --cut: 0deg;
+    --tan: 0;
   }
   .my-method-add {
     display: grid;

@@ -133,6 +133,10 @@
   );
   --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
   --collar-y: 25px;
+  /* The sign has one place and one size on every step: right under the piping. */
+  --mark: 84px;
+  --mark-y: calc(var(--drop) + var(--yoke-h) + 10px);
+  --poster-y: max(60px, 3rem);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -159,17 +163,13 @@
   --ink: var(--th-cloth-ink, #f3f7f8);
   --mesh: 0.16;
 }
+/* In the light the sweater keeps the app's own colour. */
 [data-scheme="light"] .auth {
-  --cloth: var(--theme-ground);
-  --yoke: var(--primary);
-  --pipe: var(--accent);
-  --rib: var(--accent);
-  --num: var(--accent);
-  --rim: #fff;
-  --ink: var(--theme-snow);
-  --bar-ink: #000;
-  --plate-ink: #000;
-  --act: var(--primary);
+  --cloth: var(--th-cloth, var(--theme-own));
+  --rib: var(--th-rib, var(--theme-own));
+  --ink: var(--th-cloth-ink, #000);
+  --act: var(--theme-own);
+  --shackle: var(--theme-own);
 }
 /* The rest a special theme lays on the sweater, as on a poster and a field. */
 [data-worn] .auth-stage:not([data-plain]) .auth-big > span {
@@ -248,10 +248,6 @@
 /* On a club's shoulders it keeps its own colour: their cloth can be as dark. */
 .auth .site-lockup path:last-child {
   fill: var(--shackle, var(--cloth));
-}
-/* On a light page the header is already the cloth. */
-[data-scheme="light"] .auth .site-lockup path:last-child {
-  fill: currentColor;
 }
 @media (forced-colors: active) {
   .auth .site-lockup path:last-child {
@@ -388,7 +384,7 @@
   grid-auto-rows: auto;
   align-content: end;
   min-inline-size: 0;
-  padding: calc(var(--safe-top) + max(60px, 3rem)) var(--side) 20px;
+  padding: calc(var(--safe-top) + var(--poster-y)) var(--side) 20px;
   color: var(--ink);
   container-type: inline-size;
 }
@@ -397,19 +393,16 @@
   min-block-size: 74px;
   container: emblem / size;
 }
+.auth-emblem:has(> .auth-back) {
+  --back-y: calc(var(--mark-y) - var(--poster-y));
+  min-block-size: calc(var(--back-y) + var(--mark) + 14px);
+}
 .auth-back {
   position: absolute;
-  inset: 0;
+  inset: var(--back-y) 0 auto;
   inline-size: 100%;
-  block-size: 100%;
-  padding: var(--back-top, 24px) 0 var(--back-end, 18px);
+  block-size: var(--mark);
   overflow: visible;
-}
-/* The words come first: on a short page the back is only cloth. */
-@container emblem (block-size <= 138px) {
-  .auth-back {
-    display: none;
-  }
 }
 .twill-holes {
   fill: none;
@@ -486,7 +479,6 @@
 /* The server that sent them: its name on the plate, its own picture on the shoulder. */
 .auth-poster:has(> .entry-server) {
   --plate: max(34px, 1.9rem);
-  --back-top: calc(var(--plate) + 32px);
 }
 .auth-poster > .entry-server {
   display: contents;
@@ -616,23 +608,23 @@
   --share: 0.2;
 }
 [data-step="code"] .auth-big {
-  --share: 0.19;
+  --share: 0.15;
 }
 [data-step="link"] .auth-big {
   --share: 0.3;
 }
-/* One thing to say: its picture stays as big as the mark on Sign in. */
-[data-step="say"] {
-  --art: 176px;
-  --back-top: max(24px, (100cqh - var(--art)) / 2);
-  --back-end: max(18px, (100cqh - var(--art)) / 2);
-}
-[data-step="handoff"] {
-  --back-top: 0px;
-  --back-end: 0px;
-}
 [data-step="handoff"] .auth-poster {
   padding: calc(var(--safe-top) + max(58px, 3rem)) var(--side) 16px;
+}
+/* Their own name and number are the whole back. */
+[data-step="handoff"] .auth-emblem {
+  min-block-size: 74px;
+}
+[data-step="handoff"] .auth-back {
+  display: block;
+  inset: 0;
+  block-size: 100%;
+  translate: none;
 }
 
 /* Nothing works: the mark hangs off its stitches, or is only the holes it left. */
@@ -645,12 +637,6 @@
     translate: 2px 4px;
   }
 }
-/* On a short page the hanging mark keeps clear of the words. */
-@container emblem (block-size <= 220px) {
-  .auth-back:has(.is-loose) {
-    padding-block-end: 36px;
-  }
-}
 .is-loose .twill-holes,
 .is-bare .twill-holes {
   opacity: 0.9;
@@ -661,7 +647,7 @@
 
 /* ---------- Two patches and the seam between them ---------- */
 .auth-poster:has(.auth-seam) {
-  padding-block-start: 134px;
+  padding-block-start: calc(var(--safe-top) + var(--mark-y));
   grid-template-rows: minmax(min-content, 1fr);
 }
 .auth-emblem:has(.auth-seam) {
@@ -783,7 +769,19 @@
     :has([aria-invalid="true"], [aria-describedby="sign-in-error"])
   )
   > .field-error {
-  display: none;
+  visibility: hidden;
+}
+/* What went wrong has its room from the start: nothing moves when it is said. */
+[data-step="code"] .auth-poster:not(:has(> .field-error))::after {
+  block-size: 46px;
+  margin-block: 13px 4px;
+  content: "";
+}
+[data-step="code"] .auth-poster > .auth-said {
+  margin-block: 8px;
+}
+[data-step="code"] .auth-poster > .field-error {
+  margin-block: 13px 4px;
 }
 .auth-sign {
   flex: none;
@@ -802,7 +800,8 @@
   display: block;
   min-inline-size: 0;
   contain: none;
-  overflow-wrap: anywhere;
+  /* An address breaks before its "@", and inside a part only when that alone is too long. */
+  overflow-wrap: break-word;
   white-space: normal;
 }
 .auth .address-line > bdi {
@@ -834,6 +833,7 @@
   border: 0;
   border-radius: 8px;
   background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
   color: var(--snow);
   font: 700 1rem / 1.2 var(--body);
   letter-spacing: normal;
@@ -844,6 +844,7 @@
   block-size: 22px;
 }
 .auth-panel .button:is(.button--discord, .button--primary) {
+  box-shadow: none;
   min-block-size: 60px;
   font: 800 1.25rem / 1.1 var(--heading);
   font-stretch: 88%;
@@ -1060,11 +1061,12 @@
   .auth-stage[data-step] {
     flex-basis: 480px;
   }
-  .auth-poster {
-    padding-block: 84px 34px;
+  .auth {
+    --mark: 120px;
+    --poster-y: 84px;
   }
-  .auth-poster:has(.auth-seam) {
-    padding-block-start: 176px;
+  .auth-poster {
+    padding-block-end: 34px;
   }
   .auth-big {
     font-size: min(
@@ -1074,9 +1076,6 @@
       var(--share) /
       (0.8 * var(--lines, 1))
     );
-  }
-  [data-step="say"] {
-    --art: 250px;
   }
   [data-step="handoff"] .auth-poster {
     padding: 74px 40px 34px;
@@ -1137,18 +1136,13 @@
   }
 }
 
-/* A low tablet has no cloth to spare: the strip that says a code was wrong has its room from the start. */
+/* A low tablet has no cloth to spare. */
 @media (768px <= width < 1100px) and (560px < height <= 1000px) {
   [data-step="code"] .auth-big {
     --share: 0.135;
   }
   .auth-poster > .auth-code {
     inline-size: 84%;
-  }
-  [data-step="code"] .auth-poster:not(:has(> .field-error))::after {
-    block-size: 46px;
-    margin-block: 14px;
-    content: "";
   }
 }
 
@@ -1163,6 +1157,8 @@
     --yoke-h: 190px;
     --collar-w: 245px;
     --collar-y: 56px;
+    --mark: min(124px, 14svh);
+    --poster-y: 100px;
     display: grid;
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) var(--way);
     block-size: 100dvh;
@@ -1197,17 +1193,17 @@
     inset-block-end: -200px;
   }
   .auth-poster {
-    padding: 100px calc(var(--lean) + 12px) 84px 48px;
+    padding: var(--poster-y) calc(var(--lean) + 12px) 84px 48px;
+  }
+  /* Centred under the collar, not between the poster's uneven margins. */
+  .auth-back {
+    translate: calc(var(--lean) / 2 - 18px) 0;
   }
   .auth-poster:has(.auth-seam) {
     align-content: center;
-    padding-block-start: 210px;
   }
   [data-step="code"] .auth-poster {
     padding-block-end: 60px;
-  }
-  [data-step="say"] {
-    --art: min(270px, 30vh);
   }
   [data-step="handoff"] .auth-poster {
     padding: 112px calc(var(--lean) * 0.7) 40px 40px;
@@ -1229,6 +1225,13 @@
     padding: 10px 48px;
     font-size: var(--t-lead, 1.25rem);
   }
+  [data-step="code"] .auth-poster:not(:has(> .field-error))::after {
+    block-size: 58px;
+    margin-block: 14px 10px;
+  }
+  [data-step="code"] .auth-poster > :is(.auth-said, .field-error) {
+    margin-block: 14px 10px;
+  }
   .auth-opening {
     margin-block: 0 10px;
   }
@@ -1236,7 +1239,10 @@
     grid-area: 1 / 2;
     align-content: center;
     min-block-size: 0;
-    padding: 72px 64px 24px 24px;
+    /* Beside the cut, which leans away from it. */
+    z-index: 4;
+    margin-inline-start: calc(var(--lean) * -0.45);
+    padding: 72px calc(64px + var(--lean) * 0.45) 24px 24px;
     overflow-y: auto;
     scrollbar-width: none;
   }
@@ -1295,8 +1301,12 @@
   .auth-poster:has(.auth-seam) {
     padding-block: 64px 36px;
   }
-  .auth-emblem {
+  /* The words come first: on a short page the back is only cloth. */
+  .auth-emblem:has(> .auth-back) {
     min-block-size: 40px;
+  }
+  .auth-back {
+    display: none;
   }
   .auth-seam,
   [data-step="say"] .auth-seam {
@@ -1332,8 +1342,15 @@
   [data-step="code"] .auth-poster {
     padding-block-end: 12px;
   }
-  [data-step="code"] .auth-emblem {
+  .auth-emblem:has(> .auth-back) {
     min-block-size: 34px;
+  }
+  .auth-back {
+    display: none;
+  }
+  [data-step="code"] .auth-poster:not(:has(> .field-error))::after {
+    block-size: 34px;
+    margin-block: 6px 14px;
   }
   [data-step="code"] .auth-big {
     font-size: 2rem;

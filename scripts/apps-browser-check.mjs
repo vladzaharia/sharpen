@@ -439,10 +439,14 @@ try {
           await page.getByRole("link", { name: "Front Office" }).waitFor();
         }
       }
+      // Beside the apps, two empty places would say nothing: the cloth is plain.
       if (name !== "none")
         await page.waitForFunction(
-          () =>
-            document.querySelector("svg.home-apps__back")?.getBBox().width > 0,
+          (drawn) =>
+            document.querySelector("svg.home-apps__back")?.getBBox().width >
+              0 ===
+            drawn,
+          name === "several" || size !== "desktop",
         );
       const overflow = await page.evaluate(
         () =>
@@ -662,10 +666,11 @@ try {
     );
     await page.goto(`${origin}/apps`);
     await page
-      .getByRole("heading", { name: "Your apps didn’t load" })
+      .getByRole("heading", { name: "Couldn’t load your apps" })
       .waitFor();
-    await page.getByRole("alert").getByText("Sharpen is unavailable").waitFor();
     await page.getByRole("button", { name: "Try again" }).waitFor();
+    // The server's own words are for a refusal, not for a break.
+    assert.equal(await page.getByText("Sharpen is unavailable").count(), 0);
     await page.screenshot({ path: `${output}/launcher-error-${size}.png` });
     await page.getByRole("button", { name: "Try again" }).click();
     await playerName(page, "Morgan Lee", "00").waitFor();
@@ -782,6 +787,9 @@ async function checkSaved() {
       // What was answered is on the phone once a page of an app has confirmed its person.
       await page.goto(`${origin}/sessions?guild=${first}`);
       await page.waitForFunction(() => localStorage["sharpen-holder"]);
+      // The old address goes on to My profile by itself, and has to be done with that.
+      await page.waitForURL(({ pathname }) => pathname === "/apps/me");
+      await page.waitForLoadState("networkidle");
       await open();
       assert.equal(await strip.count(), 0, `${name} ${size} fresh`);
       // A slow answer is a wait, not a lost signal: the saved list stands in for it and nobody hears
@@ -1168,7 +1176,10 @@ async function checkHomeSide(size, viewport) {
   await page.goto(home);
   await playerName(page, "Kim", "19").waitFor();
   await openMore(page);
+  // The side's code comes ahead of the press. Without it there is no account to say anything.
+  const code = page.waitForResponse((got) => /\/account-side/.test(got.url()));
   await headerLink(page, "Account").focus();
+  await code;
   await page.waitForLoadState("networkidle");
   await context.setOffline(true);
   await page.route(`${origin}/api/**`, noSignal);

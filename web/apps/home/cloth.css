@@ -92,6 +92,22 @@
     stroke-width: 1.6;
     opacity: 0.35;
   }
+  /* The name of My profile stands on the yoke: larger text takes the yoke down with it. */
+  @media (max-width: 47.99em) {
+    .home-apps:has(.home-me) .home-cloth {
+      --yoke-h: max(134px, 7.4rem);
+    }
+  }
+  /* What the browser kept is an ordinary theme's: a special one that came since says its own. */
+  [data-worn] .home-cloth {
+    --kept-cloth: initial;
+    --kept-yoke: initial;
+    --kept-pipe: initial;
+  }
+  /* A long name takes the collar's room. */
+  .home-apps[data-long] .cloth-collar {
+    display: none;
+  }
   /* No room between the name and the menu. */
   @media (max-width: 22.4em) {
     .home-cloth .cloth-collar {

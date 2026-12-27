@@ -1943,7 +1943,7 @@ export const PASSWORD_LABEL = "Password";
 export const PASSWORD_WRONG = "Incorrect email or password.";
 export const linkContinueTitle = (app: string) => `Sign in to ${app}`;
 export const LINK_IN_APP = "Enter the code in the app";
-export const LINK_ELSEWHERE = "Enter the code where you asked";
+export const LINK_ELSEWHERE = "Enter the code on the device you started on";
 export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
 export const LINK_WITH_DISCORD = "Link with Discord";
 export const linkEmailTitle = (address: string, name: string) =>
@@ -2001,8 +2001,10 @@ export const REMOVE_EMAIL_TITLE = "Remove email?";
 /** What removing any way to sign in means. */
 export const REMOVE_BODY = "You can’t sign in this way until you add it again.";
 export const removeProviderBody = (_label: string) => REMOVE_BODY;
-export const removeEmailBody = (address: string) =>
-  `You can’t sign in with ${address} until you add it again.`;
+export const REMOVE_EMAIL_BODY = [
+  "You can’t sign in with ",
+  " until you add it again.",
+] as const;
 export const EMAIL_REMOVED = "Email removed.";
 export const removeProviderTitle = (label: string) => `Remove ${label}?`;
 export const providerRemoved = (label: string) => `${label} removed.`;
@@ -2078,6 +2080,8 @@ export type SceneName =
   | "denied"
   | "label"
   | "expired"
+  | "again"
+  | "link"
   | "old";
 export type SceneWords = {
   title: readonly [string, string];
@@ -2086,7 +2090,10 @@ export type SceneWords = {
   press: string; // what a press on the picture does
 };
 const DUST_OFF = "Blow the dust off";
-export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
+export const SCENES: Record<
+  Exclude<SceneName, "old" | "again" | "link">,
+  SceneWords
+> = {
   missing: {
     title: ["Page not", "found"],
     line: "Wide of the net.",
@@ -2148,12 +2155,12 @@ export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
     press: "Sound the horn",
   },
 };
-/** Each failed sign-in step has its own drawing: the door, the old film and the label that fell off. */
+/** Each failed sign-in step has its own drawing: the lock, the old film and the seam that tears. */
 export const SIGN_IN_AGAIN_SCENE: SceneWords = {
   title: ["Sign in", "again"],
   line: "",
   action: SIGN_IN,
-  press: SCENES.denied.press,
+  press: "Try the key",
 };
 export const OUT_OF_DATE_SCENE: SceneWords = {
   title: ["This page is", "out of date"],
@@ -2165,7 +2172,7 @@ export const linkFailedScene = (label: string): SceneWords => ({
   title: ["Couldn’t", `link ${label}`],
   line: "",
   action: BACK_TO_ACCOUNT,
-  press: SCENES.label.press,
+  press: "Sew it again",
 });
 // A part of a page that the server did not answer, on its card.
 export const PART_DOWN: SceneWords = {
