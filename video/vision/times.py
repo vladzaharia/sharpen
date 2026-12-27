@@ -35,6 +35,7 @@ _KEYS = (
     "puck_open",  # The puck finders: opened, and what they held the search back.
     "puck_held",
     "read",
+    "off_chip",  # Networks on processors although there is a chip. None: there is none.
     "waves",
     "wave_mid",
     "wave_max",

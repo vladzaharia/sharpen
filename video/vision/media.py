@@ -976,6 +976,8 @@ def _render(
         ],
         src.index,
         "render_failed",
+        # A clip is about eight seconds of film. Five at a time took two seconds each, and
+        # twelve on a machine with ten times the work it could do.
         90,
     )
     if strip and cut:

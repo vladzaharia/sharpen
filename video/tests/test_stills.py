@@ -208,7 +208,7 @@ class StillsTests(unittest.TestCase):
         clock = iter([0.0] * 8)
         # The clock counts looks, so one movie at a time.
         with (
-            patch.object(chip, "HERE", False),
+            patch.object(chip, "TOGETHER", 1),
             patch.object(stills, "monotonic", lambda: next(clock, 1e9)),
         ):
             self.cut(rows, pano=False)
@@ -276,11 +276,11 @@ class FrameTests(unittest.TestCase):
     def test_several_movies_at_a_time_fill_the_packs_the_same(self) -> None:
         films = [footage(self.root / f"{i}.mp4", 10 * i) for i in range(1, 5)]
         made = []
-        for here in (False, True):
-            shared, own = self.pack(f"shared-{here}", 40_000), self.pack(f"own-{here}")
+        for count in (1, 5):
+            shared, own = self.pack(f"shared-{count}", 40_000), self.pack(f"own-{count}")
             wants = [w for film in films for w in self.wants(film, shared, [0.5, 0.0], "sl")]
             wants += self.wants(films[0], own, [0.3])
-            with patch.object(chip, "HERE", here):
+            with patch.object(chip, "TOGETHER", count):
                 self.render(wants)
             made.append([(p.entries, p.path.read_bytes()) for p in (shared, own)])
         self.assertGreater(len(made[0][0][0]), 1)

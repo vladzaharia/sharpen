@@ -11,7 +11,17 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 MAX_BYTES = 120_000_000
-PARTS = ("finder", "numbers-first", "numbers", "puck-b", "puck-c", "puck-judge", "finder-wide", "bodies")
+PARTS = (
+    "finder",
+    "numbers-first",
+    "numbers",
+    "puck-b",
+    "puck-c",
+    "puck-judge",
+    "finder-wide",
+    "bodies",
+    "ink",
+)
 FILE = re.compile(r"[a-z0-9][a-z0-9-]{0,60}\.onnx")
 SHA = re.compile(r"[0-9a-f]{64}")
 # The only parts `src/team/coaching/run-evidence.ts` accepts in a review's versions.
@@ -141,9 +151,23 @@ def check(data: bytes, size: int, digest: str) -> None:
     check_onnx(data)
 
 
+def _is_form(name: str, digest: str, size: int) -> bool:
+    """Whether weights.json lists this form of the part for a chip like the one here."""
+    from vision import chip
+
+    if not chip.HERE:
+        return False
+    try:
+        listed = json.loads(_MANIFEST.read_bytes())[name]["versions"].values()
+    except OSError:
+        return False
+    return {"sha256": digest, "bytes": size} in [version.get("chip") for version in listed]
+
+
 def take(root: Path, body: BufferedIOBase, size: int, digest: str, name: str, file: str) -> int:
     """Keep one handed-over file, only when all of it is what it should be."""
-    if name not in PARTS or not SHA.fullmatch(digest) or not FILE.fullmatch(file):
+    form = name in PARTS and file == f"{digest}.coreml" and _is_form(name, digest, size)
+    if name not in PARTS or not SHA.fullmatch(digest) or not (form or FILE.fullmatch(file)):
         return 400
     if size > MAX_BYTES:
         return 413
@@ -152,9 +176,15 @@ def take(root: Path, body: BufferedIOBase, size: int, digest: str, name: str, fi
     try:
         folder.mkdir(mode=0o700, exist_ok=True)
         data = body.read(size)
-        check(data, size, digest)
+        if form:
+            if sha256(data).hexdigest() != digest:
+                raise Refused("hash")
+        else:
+            check(data, size, digest)
         part.write_bytes(data)
         part.replace(folder / file)
+        if form:
+            return 204  # `vision/chip.py` finds it by its hash.
         note = {"file": file, "bytes": size, "sha256": digest}
         (folder / f"{name}.json").write_text(json.dumps(note))
     except (OSError, Refused):
