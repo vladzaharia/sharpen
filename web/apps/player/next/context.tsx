@@ -7,6 +7,8 @@ import type { Trip } from "../trip";
 
 export type Home = {
   data: Read<PlayerHome>;
+  /** The zone of a game's rink, where it is not mine: every time in `data` is at my clock. */
+  rinks: ReadonlyMap<string, string>;
   me?: PlayerMe;
   now: number;
   ahead: Ahead[];

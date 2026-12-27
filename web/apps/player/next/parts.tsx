@@ -28,6 +28,7 @@ import {
 } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
+import { zoneShort } from "../../../../src/core/game-clock";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { roomName } from "../../../../src/core/rink-words";
 import { sideOfRink } from "../../../rinks/browse";
@@ -41,6 +42,7 @@ import { rinkOf } from "../game/state";
 import { askedBench } from "../game/who-words";
 import type { Night } from "../jobs";
 import { clock, opponentTeam, ownTeam } from "../shared";
+import { useHome } from "./context";
 import {
   isPractice,
   opponentOf,
@@ -273,6 +275,20 @@ export const inAction = (sign: ReactElement, words: string) => (
     <span data-whole={words.includes("-") || undefined}>{words}</span>
   </>
 );
+
+/** The page reads at my clock; the rink's own time stands once beneath the big one. */
+export function AtRink({ game: { id, startsAt } }: { game: PlayerGameRow }) {
+  const zone = useHome().rinks.get(id);
+  return (
+    zone && (
+      <Climb>
+        {oneZone(
+          `${clock(startsAt, zone)} ${zoneShort(startsAt, zone)} at the rink`,
+        )}
+      </Climb>
+    )
+  );
+}
 
 /** The same game at my clock, when I am in another zone. */
 export function Away({ game }: { game: PlayerGameRow }) {

@@ -46,7 +46,7 @@ import { NightPane } from "./night";
 import { NoGoalie } from "./no-goalie";
 import {
   ACTION,
-  Away,
+  AtRink,
   crestOf,
   DirectionsAction,
   gameLine,
@@ -339,7 +339,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
         data-tour="player-game-time"
       >
         <Poster cap={lowered(job, row)} {...lead(job, row, home)} />
-        <Away game={game} />
+        <AtRink game={game} />
       </div>
       {row.waitlist && !out && <Waiting game={game} waitlist={row.waitlist} />}
       {!!row.mine?.movedUpAt && game.state === "scheduled" && (
