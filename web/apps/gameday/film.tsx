@@ -1,12 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
-import {
-  Fault,
-  Group,
-  ListRow,
-  Plate,
-  RowList,
-} from "../../../packages/ui/src";
+import { Group, ListRow, Plate, RowList } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
 import type { FilmSkip } from "../../../src/team/coaching/admission";
@@ -37,18 +31,19 @@ const PHASE_OPTIONS = (Object.keys(PHASES) as Phase[]).map((value) => ({
 }));
 /** What an automatic order lacked, and the desk's way to make it good. */
 const missingFilm: Record<FilmSkip, [fact: string, action: string]> = {
-  colors: ["Jersey colors are missing.", "Choose colors"],
-  side: ["Home or away is missing.", "Choose side"],
-  opponent: ["The opponent is missing.", "Order film"],
-  credits: ["Not enough monthly team credits.", "Order film"],
-  rink: ["No LiveBarn at this rink.", "Upload video"],
-  reviewed: ["Film for this ice time is already ordered.", "Open review"],
-  long: ["The game is too long for an automatic review.", "Upload video"],
-  unavailable: ["Film could not be ordered.", "Order film"],
+  colors: ["Jersey colors are missing", "Choose colors"],
+  side: ["Home or away is missing", "Choose side"],
+  opponent: ["The opponent is missing", "Order film"],
+  credits: ["Not enough monthly team credits", "Order film"],
+  rink: ["No LiveBarn at this rink", "Upload video"],
+  reviewed: ["Film for this ice time is already ordered", "Open review"],
+  long: ["The game is too long for an automatic review", "Upload video"],
+  unavailable: ["Film could not be ordered", "Order film"],
 };
 /** One player's notes: the cue of the phase, then what stands behind it. */
 function PlayerNotes({
   reviews,
+  people,
   review,
   phase,
   timeZone,
@@ -57,6 +52,7 @@ function PlayerNotes({
   onClose,
 }: {
   reviews: Review[];
+  people: ScreenProps["game"]["people"];
   review: Review;
   phase: Phase;
   timeZone: string;
@@ -66,6 +62,30 @@ function PlayerNotes({
 }) {
   const r = review;
   const { ice, longest, average, zones, overlaps, source } = filmFacts(r);
+  const facts: [name: string, words: string | undefined][] = [
+    ["Goals on ice", `${r.goalsFor} for · ${r.goalsAgainst} against`],
+    [
+      "Shift lengths",
+      r.role === "skater" && r.shiftSeconds && r.shiftSeconds.length > 1
+        ? r.shiftSeconds.map(filmClock).join(" · ")
+        : undefined,
+    ],
+    [
+      "Time by zone",
+      zones.map((z) => `${z.percent}% ${z.label.toLowerCase()}`).join(" · "),
+    ],
+    // Somebody without a name here is left out: a bare number tells a captain nothing.
+    ...overlaps.flatMap(({ number, time }): [string, string][] => {
+      const name =
+        reviews.find((one) => one.number === number)?.name ??
+        people.find((one) => one.number === String(number))?.name;
+      return name ? [[`With ${name.split(" ").at(-1)}`, time]] : [];
+    }),
+    ["Focus", r.focus],
+    ["Film report", r.plan.strength],
+    ["Drill", r.plan.drill],
+    ["Track", r.plan.measure],
+  ];
   return (
     <Task
       title="Player notes"
@@ -107,98 +127,44 @@ function PlayerNotes({
           onChange={setPhase}
         />
         <div className="gd-film-cue">
-          <Plate number={String(r.number)} size={44} />
-          <div>
-            <h3>{r.plan[phase]}</h3>
-            <p>
-              {dayLabel(r.startsAt, Date.now() / 1000, timeZone)} ·{" "}
-              {r.role === "goalie"
-                ? `${ice} in net`
-                : [
-                    `${ice} on ice`,
-                    plural(r.shifts, "shift"),
-                    average && `${average} average`,
-                    average && longest && `${longest} longest`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-            </p>
-          </div>
+          <h3>{r.plan[phase]}</h3>
+          <p>{dayLabel(r.startsAt, Date.now() / 1000, timeZone)}</p>
         </div>
+        <GameFigures
+          items={[
+            { label: r.role === "goalie" ? "In net" : "On ice", value: ice },
+            ...(r.role === "goalie"
+              ? []
+              : [
+                  {
+                    label: r.shifts === 1 ? "Shift" : "Shifts",
+                    value: r.shifts,
+                  },
+                  ...(average ? [{ label: "Average", value: average }] : []),
+                  ...(average && longest
+                    ? [{ label: "Longest", value: longest }]
+                    : []),
+                ]),
+          ]}
+        />
+        {r.official && (
+          <Group name="League stats" heading="h3">
+            <GameFigures
+              items={
+                r.official.goalie
+                  ? goalieLine(r.official.saves, null, r.official.goalsAgainst)
+                  : skaterLine(
+                      r.official.goals,
+                      r.official.assists,
+                      r.official.points,
+                      r.official.pim,
+                    )
+              }
+            />
+          </Group>
+        )}
         <dl className="gd-film-facts">
-          {r.official && (
-            <div>
-              <dt>League stats</dt>
-              <dd>
-                <GameFigures
-                  items={
-                    r.official.goalie
-                      ? goalieLine(
-                          r.official.saves,
-                          null,
-                          r.official.goalsAgainst,
-                        )
-                      : skaterLine(
-                          r.official.goals,
-                          r.official.assists,
-                          r.official.points,
-                          r.official.pim,
-                        )
-                  }
-                />
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>On ice</dt>
-            <dd>
-              {r.goalsFor} for · {r.goalsAgainst} against
-            </dd>
-          </div>
-          {r.role === "skater" &&
-            r.shiftSeconds &&
-            r.shiftSeconds.length > 1 && (
-              <div>
-                <dt>Shift lengths</dt>
-                <dd>{r.shiftSeconds.map(filmClock).join(" · ")}</dd>
-              </div>
-            )}
-          {r.role === "skater" && !!r.estimatedEdges && (
-            <div>
-              <dt>Times</dt>
-              <dd>
-                {r.estimatedEdges === 1
-                  ? "1 estimated start or end"
-                  : `${r.estimatedEdges} estimated starts or ends`}
-              </dd>
-            </div>
-          )}
-          {zones.length > 0 && (
-            <div>
-              <dt>Located time{r.located !== undefined && ` ${r.located}%`}</dt>
-              <dd>
-                {zones
-                  .map((z) => `${z.percent}% ${z.label.toLowerCase()}`)
-                  .join(" · ")}
-              </dd>
-            </div>
-          )}
-          {overlaps.length > 0 && (
-            <div>
-              <dt>Shared ice</dt>
-              <dd>
-                {overlaps.map((p) => `#${p.number} (${p.time})`).join(" · ")}
-              </dd>
-            </div>
-          )}
-          {(
-            [
-              ["Focus", r.focus],
-              ["Film report", r.plan.strength],
-              ["Drill", r.plan.drill],
-              ["Track", r.plan.measure],
-            ] as const
-          ).map(
+          {facts.map(
             ([name, words]) =>
               words && (
                 <div key={name}>
@@ -272,26 +238,23 @@ export function GameFilm({
       <Styles href={mark} />
       <Styles href={plus} />
       {film.missing && (
-        <ul className="gd-film-missing">
-          <Fault
-            name={missingFilm[film.missing][0]}
-            action={
-              (film.missing !== "reviewed" || film.reviewed) && (
-                <HoneLink
-                  staff
-                  team={game.teamId}
-                  section="video"
-                  game={film.reviewed ?? game.id}
-                >
-                  {film.missing === "long" &&
-                  game.endsAt - game.startsAt <= rinkFilmMinutes * 60
-                    ? "Order film"
-                    : missingFilm[film.missing][1]}
-                </HoneLink>
-              )
-            }
-          />
-        </ul>
+        <div className="gd-film-missing">
+          <strong>{missingFilm[film.missing][0]}</strong>
+          {(film.missing !== "reviewed" || film.reviewed) && (
+            <HoneLink
+              staff
+              team={game.teamId}
+              section="video"
+              game={film.reviewed ?? game.id}
+              className={buttonClass({ variant: "secondary" })}
+            >
+              {film.missing === "long" &&
+              game.endsAt - game.startsAt <= rinkFilmMinutes * 60
+                ? "Order film"
+                : missingFilm[film.missing][1]}
+            </HoneLink>
+          )}
+        </div>
       )}
       {film.note && <p className="gd-film-note">{film.note}</p>}
       {scout.length > 0 && (
@@ -350,6 +313,7 @@ export function GameFilm({
       {shown && (
         <PlayerNotes
           reviews={reviews}
+          people={game.people}
           review={shown}
           phase={phase}
           timeZone={game.timeZone}
