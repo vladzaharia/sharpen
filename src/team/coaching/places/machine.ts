@@ -1,3 +1,4 @@
+import type { FilmWorkLine } from "../../../core/platform";
 import { platformOperators } from "../../../core/platform-operators";
 import { discordRequest } from "../../../discord";
 import { press, sentence } from "../../../discord/parts";
@@ -47,8 +48,36 @@ export class MachineNotes {
   word(): StopWord {
     return this.#storage.kv.get<StopWord>("word") ?? "all";
   }
-  setWord(word: StopWord) {
-    this.#storage.kv.put("word", word);
+  /**
+   * Sets the word for an operator who saw `seen`, and in the same write the line the audit is told from.
+   * A word that already stands is left as it is.
+   */
+  setWord(
+    to: StopWord,
+    seen: StopWord,
+    operatorId: string,
+  ): "saved" | "changed" {
+    return this.#storage.transactionSync(() => {
+      const from = this.word();
+      if (from === to) return "saved";
+      if (from !== seen) return "changed";
+      this.#storage.kv.put("word", to);
+      this.#storage.kv.put("untold", [
+        ...this.untold(),
+        { id: crypto.randomUUID(), operatorId, at: Date.now(), from, to },
+      ]);
+      return "saved";
+    });
+  }
+  /** Changes the audit does not have yet. */
+  untold() {
+    return this.#storage.kv.get<FilmWorkLine[]>("untold") ?? [];
+  }
+  audited(id: string) {
+    this.#storage.kv.put(
+      "untold",
+      this.untold().filter((line) => line.id !== id),
+    );
   }
   /** Of the listed hashes, the one first used last is the new one; an hour later the others are refused. */
   keyed(hash: string, listed: string[]): boolean {
@@ -101,9 +130,12 @@ export class MachineNotes {
     if (Date.now() - last.at < awayAfter)
       return this.#storage.setAlarm(last.at + awayAfter);
     // Once: the next question sets the next alarm. One that did not go out is tried again.
+    // The alarm also rings for other retries, so what was told of is kept.
+    if (this.#storage.kv.get<number>("awayTold") === last.at) return;
     await this.tell("away");
     if (this.#owed().includes("away"))
       await this.#storage.setAlarm(Date.now() + hour);
+    else this.#storage.kv.put("awayTold", last.at);
   }
   #told() {
     return this.#storage.kv.get<Partial<Record<Trouble, number>>>("told") ?? {};

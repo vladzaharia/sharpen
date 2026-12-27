@@ -10,6 +10,8 @@ import { oldestCourier, type StopWord } from "./places/report";
 import { within } from "./record/store";
 
 export const processorSlots = 2;
+/** When the audit or a game being read is tried again. */
+const retryAfter = 60_000;
 /** How long a finished review has to be taken, past the job's time if need be. */
 export const handInWindow = 600_000;
 export type RecordingQuote = {
@@ -117,17 +119,55 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     return { ...this.notes.now(), ...(reading && { reading }) };
   }
   /** The operator's stop word. Under `none` a game being read ends at once and goes on elsewhere. */
-  async setStopWord(word: StopWord) {
-    this.notes.setWord(word);
-    const holder = this.places.holder();
-    if (word !== "none" || !holder) return;
-    const runners = this.env
-      .HONE_RUNNERS as unknown as DurableObjectNamespace<LeaseRunner>;
-    await runners.get(runners.idFromString(holder)).drop("own", true);
-    this.places.free(holder);
+  async setStopWord(to: StopWord, seen: StopWord, operatorId: string) {
+    const result = this.notes.setWord(to, seen, operatorId);
+    if (result === "saved") {
+      // Before anything is tried: what is left undone is found again.
+      await this.soon();
+      await this.follow();
+    }
+    return result;
   }
   async alarm() {
     await this.notes.alarm();
+    await this.follow();
+  }
+  /** What follows from the stored word and its lines: the audit, and a game moved away. */
+  private async follow() {
+    let left = false;
+    const failed = (event: string) => {
+      left = true;
+      console.error(JSON.stringify({ event }));
+    };
+    const directory = this.env.WORKSHOPS.getByName("member-directory");
+    for (const line of this.notes.untold())
+      try {
+        await directory.platformFilmWork(line);
+        this.notes.audited(line.id);
+      } catch {
+        failed("film_audit_failed");
+      }
+    const holder = this.notes.word() === "none" && this.places.holder();
+    if (holder)
+      try {
+        const runners = this.env
+          .HONE_RUNNERS as unknown as DurableObjectNamespace<LeaseRunner>;
+        await within(
+          Promise.resolve(
+            runners.get(runners.idFromString(holder)).drop("own", true),
+          ),
+          AbortSignal.timeout(yieldWait),
+        );
+        this.places.free(holder);
+      } catch {
+        failed("film_move_failed");
+      }
+    if (left) await this.soon();
+  }
+  private async soon() {
+    const at = Date.now() + retryAfter;
+    const set = await this.ctx.storage.getAlarm();
+    if (set === null || set > at) await this.ctx.storage.setAlarm(at);
   }
   choose(...job: Parameters<Choosing["choose"]>) {
     return this.places.choose(...job);

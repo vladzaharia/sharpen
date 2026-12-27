@@ -301,18 +301,31 @@ export function recordOperatorAction(
 /** What an operator let the film machine read: from what, to what. */
 export type FilmWorkChange = { from: StopWord; to: StopWord };
 
-export const recordFilmWork = (
+/** One change as the machine's coordinator wrote it down, to be told to the audit. */
+export type FilmWorkLine = FilmWorkChange & {
+  id: string;
+  operatorId: string;
+  at: number;
+};
+
+/** One row for each line, however often it is told. */
+export function recordFilmWork(
   storage: DurableObjectStorage,
-  operatorId: string,
-  change: FilmWorkChange,
-  now: number,
-) =>
+  { id, operatorId, at, from, to }: FilmWorkLine,
+) {
+  const detail = JSON.stringify({ id, from, to });
   storage.sql.exec(
-    "INSERT INTO platform_audit (at, operator_id, action, guild_id, detail) VALUES (?, ?, 'film-work', '', ?)",
-    now,
+    `INSERT INTO platform_audit (at, operator_id, action, guild_id, detail)
+     SELECT ?, ?, 'film-work', '', ?
+     WHERE NOT EXISTS (
+       SELECT 1 FROM platform_audit WHERE action = 'film-work' AND detail = ?
+     )`,
+    at,
     operatorId,
-    JSON.stringify(change),
+    detail,
+    detail,
   );
+}
 
 /** An operator said that these servers are gone: one row for each. */
 export const recordGone = (

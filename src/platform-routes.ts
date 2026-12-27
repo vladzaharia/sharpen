@@ -494,17 +494,13 @@ export async function platformRoute(
       return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
     const body = await jsonObject(request, 1024).catch(() => null);
     const word = STOP_WORDS.find((one) => one === body?.word);
-    if (!word) return refused("Choose what it may read.");
-    const machine = env.HONE_COORDINATOR.getByName("installation");
-    const from = (await machine.machine()).word;
-    if (from === word) return json({ saved: true });
-    // The audit row comes first: a change that cannot be recorded does not happen.
-    try {
-      await directory.platformFilmWork(session.id, { from, to: word });
-    } catch {
-      return accessUnavailable("session");
-    }
-    await machine.setStopWord(word);
+    const seen = STOP_WORDS.find((one) => one === body?.seen);
+    if (!word || !seen) return refused("Choose what it may read.");
+    const result = await env.HONE_COORDINATOR.getByName(
+      "installation",
+    ).setStopWord(word, seen, session.id);
+    if (result === "changed")
+      return Response.json({ error: APP_REFUSED.changed }, { status: 409 });
     console.log(
       JSON.stringify({
         event: "platform_action",

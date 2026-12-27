@@ -188,7 +188,7 @@ import {
   type DepartureHold,
   DIRECTORY_ACTIONS,
   departed,
-  type FilmWorkChange,
+  type FilmWorkLine,
   findServer,
   finishGeneration,
   HEARTBEAT_MS,
@@ -1778,10 +1778,10 @@ export class Workshop extends DurableObject<Env> {
         );
   }
   /** Directory side: an operator changed what the film machine may read. */
-  platformFilmWork(operatorId: string, change: FilmWorkChange) {
+  platformFilmWork(line: FilmWorkLine) {
     this.directoryOnly();
-    if (!isSnowflake(operatorId)) throw new InputError("Unknown action.");
-    recordFilmWork(this.ctx.storage, operatorId, change, Date.now());
+    if (!isSnowflake(line.operatorId)) throw new InputError("Unknown action.");
+    recordFilmWork(this.ctx.storage, line);
   }
   /** Directory side: an operator's first use of administrator access on a server. Idempotent. */
   recordOperatorAdmin(operatorId: string, guildId: string) {

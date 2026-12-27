@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import {
   Badge,
   ConfirmDialog,
@@ -15,9 +15,9 @@ import { FILM_WORK } from "../../../../src/copy";
 import { length } from "../../../../src/core/game-clock";
 import type { MachineNow } from "../../../../src/team/coaching/places/machine";
 import type { StopWord } from "../../../../src/team/coaching/places/report";
-import { get, post } from "../../../client";
+import { ApiError, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
-import { Changes, SaveBar } from "../../../shell/save-bar";
+import { Changes, SaveBar, useSaveShortcut } from "../../../shell/save-bar";
 import saveBar from "../../../shell/save-bar.css?url";
 import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
@@ -37,11 +37,11 @@ const WORDS = (Object.keys(FILM_WORK) as StopWord[]).map((value) => ({
   label: FILM_WORK[value],
 }));
 const BUSY: Record<string, string> = {
-  house: "other work",
-  memory: "low memory",
-  disk: "low disk",
-  heat: "running hot",
-  test: "a test",
+  house: "Busy with something else",
+  memory: "Low on memory",
+  disk: "Low on space",
+  heat: "Too warm",
+  test: "Running a test",
 };
 const FAILED: Record<
   NonNullable<MachineNow["failures"]>[number]["what"],
@@ -50,7 +50,7 @@ const FAILED: Record<
   walls: "Safety check failed",
   film: "Film could not be deleted",
   away: "No word for 12 hours",
-  lease: "A game ended early: a restart or a copied key",
+  lease: "A game ended early. Without a restart, make a new key",
 };
 /** How a game ended, where it did not simply finish. */
 const ENDED: Record<string, string> = {
@@ -71,12 +71,11 @@ function now({ reading, word, last, tooOld }: MachineNow) {
   const why = last.report?.why ?? "none";
   if (word === "none") return { line: "Stopped" };
   if (why === "stopped") return { line: "Stopped on the machine" };
-  if (why === "walls")
-    return { line: "Taking no games: safety check failed", failed: true };
+  if (why === "walls") return { line: "Taking no games: safety check failed" };
   if (why === "unclean" || last.report?.left)
     return { line: "Taking no games: film not deleted", failed: true };
   if (tooOld) return { line: "Taking no games" };
-  if (BUSY[why]) return { line: `Busy with your own things: ${BUSY[why]}` };
+  if (BUSY[why]) return { line: BUSY[why] };
   return { line: last.state === "free" ? "Free" : "Busy" };
 }
 
@@ -85,7 +84,10 @@ function wrong({ last, tooOld }: MachineNow) {
   const disk = last?.report?.disk;
   return [
     tooOld && "The machine needs the new program",
-    disk !== undefined && disk < room && `Too little room: ${disk} GB free`,
+    disk !== undefined &&
+      disk < room &&
+      // The line above may already say what the number is of.
+      `${last?.report?.why === "disk" ? "" : "Low on space: "}${disk} GB free`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -116,22 +118,35 @@ export function MachinePage() {
 function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
   const client = useQueryClient();
   const form = useId();
-  // What is chosen and not saved; nothing means the saved word.
-  const [chosen, setChosen] = useState<StopWord>();
+  // What is chosen and not saved, and the saved word it was chosen over.
+  const [draft, setDraft] = useState<{ word: StopWord; from: StopWord }>();
   const [asked, setAsked] = useState(false);
   const read = ["platform", "film"];
   const refresh = () => client.invalidateQueries({ queryKey: read });
   const write = useMutation({
-    mutationFn: (word: StopWord) =>
-      post<{ saved: true }>("/api/platform/film", "", csrf, { word }),
+    mutationFn: (change: { word: StopWord; seen: StopWord }) =>
+      post<{ saved: true }>("/api/platform/film", "", csrf, change),
     onSuccess: async () => {
       await refresh();
       void client.invalidateQueries({ queryKey: ["platform", "audit"] });
-      setChosen(undefined);
+      setDraft(undefined);
       toast("Film saved", "success", "platform:film");
     },
+    onError: async (error) => {
+      if (!(error instanceof ApiError) || error.status !== 409) return;
+      toast(error.message, "error", "platform:film");
+      setDraft(undefined);
+      write.reset();
+      await refresh();
+    },
   });
-  const word = chosen ?? machine.word;
+  // Another operator changed the word: what was chosen over the old one goes.
+  if (draft && !write.isPending && draft.from !== machine.word)
+    setDraft(undefined);
+  const word = draft?.word ?? machine.word;
+  const save = () => {
+    if (draft) write.mutate({ word: draft.word, seen: draft.from });
+  };
   const dirty = word !== machine.word;
   const blocked = useBlocker({
     withResolver: true,
@@ -139,24 +154,7 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
     enableBeforeUnload: dirty && !write.isPending,
     shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname,
   });
-  useEffect(() => {
-    const save = (event: KeyboardEvent) => {
-      if (
-        event.key.toLowerCase() !== "s" ||
-        !(event.metaKey || event.ctrlKey) ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return;
-      event.preventDefault();
-      if (!document.querySelector('[role="dialog"], [role="alertdialog"]'))
-        document
-          .querySelector<HTMLFormElement>(`form[id="${form}"]`)
-          ?.requestSubmit();
-    };
-    window.addEventListener("keydown", save);
-    return () => window.removeEventListener("keydown", save);
-  }, [form]);
+  useSaveShortcut(form);
   const diffs = dirty
     ? [
         {
@@ -170,15 +168,14 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
     : [];
   const discard = () => {
     write.reset();
-    setChosen(undefined);
+    setDraft(undefined);
     toast("Changes discarded", "neutral", {
       scope: "platform:film",
-      undo: () => setChosen(word),
+      undo: () => setDraft(draft),
     });
   };
   const { line, failed } = now(machine);
   const last = machine.last?.report?.last;
-  const lastFailed = last?.ended === "walls" || last?.ended === "program";
   const failures = machine.failures.slice(-5).reverse();
   return (
     <>
@@ -191,7 +188,7 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
             event.preventDefault();
             if (!dirty || write.isPending) return;
             if (word === "none" && machine.reading) setAsked(true);
-            else write.mutate(word);
+            else save();
           }}
         >
           <Segmented
@@ -201,11 +198,11 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
             disabled={write.isPending}
             onValueChange={(next) => {
               write.reset();
-              setChosen(next as StopWord);
+              setDraft({ word: next as StopWord, from: machine.word });
             }}
           />
         </Form>
-        <RowList label="Film" cells={{ badge: failed || lastFailed }}>
+        <RowList label="Film" cells={{ badge: failed }}>
           <ListRow
             item="now"
             className="list-row--wrap"
@@ -224,7 +221,6 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              badge={lastFailed && <Badge tone="error">Failed</Badge>}
             />
           )}
           {failures.map(({ at, what }) => (
@@ -264,12 +260,12 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
       )}
       {asked && dirty && (
         <ConfirmDialog
-          title="Stop all film work?"
+          title="Stop the film machine?"
           confirm="Stop"
           tone="danger"
           onConfirm={() => {
             setAsked(false);
-            write.mutate("none");
+            save();
           }}
           onClose={() => setAsked(false)}
         />
