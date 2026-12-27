@@ -9,7 +9,8 @@ from pathlib import Path
 import numpy as np
 import tiny_onnx
 from vision.record import search
-from vision.record.puck import Moment, People, Places, find, worth_showing
+from vision.record.form import Clock
+from vision.record.puck import Moment, People, Places, find, minutes, only_in_play, worth_showing
 
 LOOKS = 120
 REAL = Path.home() / "hone-measure" / "weights" / "puck-judge.onnx"
@@ -176,6 +177,21 @@ class PuckPath(unittest.TestCase):
             share = search._spots(t, at, 20, np.ones(20, bool), lo, hi, cell)
             self.assertTrue((share >= 0).all())
             self.assertTrue((share <= 2).all())
+
+    def test_no_puck_is_seen_outside_the_periods(self) -> None:
+        one = Moment(1.0, 2.0, "s", 0.9, 0.1, ((7, 0.8),), 20.0, 0.99)
+        way = [one, None, one, one, one]
+        clock: Clock = {"periods": [{"from": 2, "to": 3, "left": None}], "stops": []}
+        out = only_in_play(way, clock)
+        self.assertEqual(out[1:4], [None, one, one])
+        for m in (out[0], out[4]):
+            assert m is not None
+            self.assertEqual((m.x, m.y, m.how, m.speed, m.who, m.free), (1, 2, "w", None, (), 1))
+            self.assertLess(m.sure, 0.5)
+        self.assertEqual("".join(r["how"] for r in minutes(out, [])[0]["runs"]), "wssw")
+        # Where nothing is known of play, all stays.
+        self.assertEqual(only_in_play(way, None), way)
+        self.assertEqual(only_in_play(way, {"periods": [], "stops": []}), way)
 
     def test_the_search_stops_when_the_time_is_up(self) -> None:
         def late() -> None:

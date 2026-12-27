@@ -18,7 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from . import search
-from .form import MINUTE, RATE, PuckMinute, PuckRun
+from .form import MINUTE, RATE, Clock, PuckMinute, PuckRun
 
 Floats = NDArray[np.float64]
 Ints = NDArray[np.int64]
@@ -318,6 +318,25 @@ def _speed(x: Floats, y: Floats, seen: NDArray[np.bool_], at: int) -> tuple[floa
 
 def _chance(m: Moment) -> float:
     return m.sure if m.weight is None else m.weight
+
+
+# In a warm-up a third of what was called seen could be found again (December 27, 2026):
+# many pucks, and the search follows one.
+_OUTSIDE = 0.3
+
+
+def only_in_play(way: Sequence[Moment | None], clock: Clock | None) -> list[Moment | None]:
+    """Outside the periods no puck is seen, and none is sure. Without a period, nothing is
+    known of play, and all stays."""
+    if clock is None or not clock["periods"]:
+        return list(way)
+    out: list[Moment | None] = []
+    for t, m in enumerate(way):
+        if m is not None and not any(p["from"] <= t <= p["to"] for p in clock["periods"]):
+            sure = min(m.sure, _OUTSIDE)
+            m = replace(m, how="w", sure=sure, free=1.0, who=(), speed=None, weight=sure)
+        out.append(m)
+    return out
 
 
 _JUMP_FT = 12.0
