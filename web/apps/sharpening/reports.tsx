@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download } from "lucide-react";
+import type { ReactNode } from "react";
 import { Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { SelectField } from "../../../packages/ui/src/forms";
@@ -371,60 +372,124 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
           ))}
         </ul>
       )}
-      <section aria-label="Usage by hollow">
-        <div className="grind-reports__scroll">
-          <table className="grind-reports__table">
-            <thead>
-              <tr>
-                <th scope="col">Hollow</th>
-                <th scope="col">Reserved</th>
-                <th scope="col">Sharpened</th>
-                <th scope="col">{CYCLES_LEFT}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {hollows.map((item) => {
-                return (
-                  <tr key={item.id} data-wear={wearOf(item.id)}>
-                    <th scope="row">
-                      <span>
-                        <Ring id={item.id} />
-                        {cutWords(item.id)}
-                      </span>
-                    </th>
-                    <td data-none={!item.reserved || undefined}>
-                      {item.reserved}
-                    </td>
-                    <td data-none={!item.completed || undefined}>
-                      {item.completed}
-                    </td>
-                    <Left hollow={item} />
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Counts
+        label="Usage by hollow"
+        by="hollow"
+        heads={["Hollow", "Reserved", "Sharpened", CYCLES_LEFT]}
+        parts
+        rows={hollows.map((item) => ({
+          id: item.id,
+          face: (
+            <span>
+              <Ring id={item.id} />
+              <Named
+                name={cutWords(item.id)}
+                also={[
+                  [item.reserved, "reserved"],
+                  [item.completed, "sharpened"],
+                ]}
+              />
+            </span>
+          ),
+          counts: [item.reserved, item.completed],
+          last: cyclesLeft(item),
+          full: item.cycle_capacity ?? 0,
+        }))}
+      />
     </>
   );
 }
 
-/** What the ring has left, with its bar where there is room. */
-function Left({ hollow }: { hollow: Dashboard["hollows"][number] }) {
-  const left = cyclesLeft(hollow);
-  const capacity = hollow.cycle_capacity ?? 0;
+type CountRow = {
+  id: string;
+  face: ReactNode;
+  counts: [number, number];
+  last: number;
+  /** What the bar measures the last count against. */
+  full: number;
+};
+
+/** One row for each hollow or person. Where it is narrow, two counts go under
+ * the name and the last one stands large over its bar. */
+function Counts({
+  label,
+  by,
+  heads,
+  rows,
+  parts,
+}: {
+  label: string;
+  by: "hollow" | "people";
+  heads: [string, string, string, string];
+  rows: CountRow[];
+  /** Says in words what the last count is a part of. */
+  parts?: boolean;
+}) {
+  // As wide as the longest number, so that every bar starts on one line.
+  const digits = String(Math.max(...rows.map((row) => row.last))).length;
   return (
-    <td>
-      <span>
-        <i
-          aria-hidden="true"
-          style={{ ["--part" as string]: capacity ? left / capacity : 0 }}
-        />
-        {left}
-        <small> of {capacity}</small>
-      </span>
-    </td>
+    <section aria-label={label} className="grind-reports__counts">
+      <table
+        className="grind-reports__table"
+        data-by={by}
+        style={{ ["--digits" as string]: digits }}
+      >
+        <thead>
+          <tr>
+            {heads.map((head) => (
+              <th key={head} scope="col">
+                {head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id} data-wear={wearOf(row.id)}>
+              <th scope="row">{row.face}</th>
+              {row.counts.map((count, i) => (
+                <td key={heads[i + 1]} data-none={!count || undefined}>
+                  {count}
+                </td>
+              ))}
+              <td data-none={!row.last || undefined}>
+                <span>
+                  <i
+                    aria-hidden="true"
+                    data-tape={by === "people" || undefined}
+                    style={{
+                      ["--part" as string]: row.full ? row.last / row.full : 0,
+                    }}
+                  />
+                  <b>{row.last}</b>
+                  {parts && <small> of {row.full}</small>}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** The name, and under it in a narrow row what has no column there. */
+function Named({
+  name,
+  also,
+}: {
+  name: string;
+  also: [count: number, word: string][];
+}) {
+  const said = also
+    .filter(([count]) => count)
+    .map(([count, word]) => `${count}\u00a0${word}`)
+    .join(", ");
+  return (
+    <span className="grind-reports__name">
+      <b>{name}</b>
+      {said && <small> {said}</small>}
+    </span>
   );
 }
 
@@ -442,28 +507,6 @@ const numbers = (data: Dashboard) =>
       ),
   ]);
 
-function Worn({
-  worn,
-  name,
-}: {
-  name?: string | null;
-  worn?: { number?: string | null; letter?: "C" | "A" | null };
-}) {
-  return (
-    <Plate
-      number={worn?.number}
-      name={name}
-      letter={worn?.letter ?? undefined}
-      size={28}
-      label={
-        worn?.number
-          ? wornWords(worn.number, worn.letter ?? undefined)
-          : undefined
-      }
-    />
-  );
-}
-
 function People({
   persons,
   most,
@@ -478,68 +521,49 @@ function People({
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  // A plate keeps the names in line; where nobody wears a number there is none.
-  const plates =
-    !quiet || persons.some((person) => worn.get(person.id)?.number);
   return (
-    <section aria-label="Sharpenings by person">
-      <div className="grind-reports__scroll">
-        <table className="grind-reports__table">
-          <thead>
-            <tr>
-              <th scope="col">Person</th>
-              <th scope="col">Reserved</th>
-              <th scope="col">Cancelled</th>
-              <th scope="col">Sharpened</th>
-            </tr>
-          </thead>
-          <tbody>
-            {persons.map((person) => (
-              <tr key={person.id} data-wear={wearOf(person.id)}>
-                <th scope="row">
-                  {quiet ? (
-                    <SideLink side={`person/${person.id}`}>
-                      {plates && (
-                        <Worn worn={worn.get(person.id)} name={person.name} />
-                      )}
-                      {person.name}
-                    </SideLink>
-                  ) : (
-                    <Link
-                      to="/people"
-                      search={{
-                        ...scopedSearch(search, guild),
-                        player: person.id,
-                      }}
-                    >
-                      {plates && (
-                        <Worn worn={worn.get(person.id)} name={person.name} />
-                      )}
-                      {person.name}
-                    </Link>
-                  )}
-                </th>
-                <td data-none={!person.reservations || undefined}>
-                  {person.reservations}
-                </td>
-                <td data-none={!person.cancellations || undefined}>
-                  {person.cancellations}
-                </td>
-                <td data-none={!person.completed || undefined}>
-                  <span>
-                    <i
-                      aria-hidden="true"
-                      data-tape
-                      style={{ ["--part" as string]: person.completed / most }}
-                    />
-                    {person.completed}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <Counts
+      label="Sharpenings by person"
+      by="people"
+      heads={["Person", "Reserved", "Cancelled", "Sharpened"]}
+      rows={persons.map((person) => {
+        const { number, letter } = worn.get(person.id) ?? {};
+        const face = (
+          <>
+            <Plate
+              number={number}
+              name={person.name}
+              letter={letter ?? undefined}
+              label={
+                number ? wornWords(number, letter ?? undefined) : undefined
+              }
+            />
+            <Named
+              name={person.name}
+              also={[
+                [person.reservations, "reserved"],
+                [person.cancellations, "cancelled"],
+              ]}
+            />
+          </>
+        );
+        return {
+          id: person.id,
+          face: quiet ? (
+            <SideLink side={`person/${person.id}`}>{face}</SideLink>
+          ) : (
+            <Link
+              to="/people"
+              search={{ ...scopedSearch(search, guild), player: person.id }}
+            >
+              {face}
+            </Link>
+          ),
+          counts: [person.reservations, person.cancellations],
+          last: person.completed,
+          full: most,
+        };
+      })}
+    />
   );
 }
