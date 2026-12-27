@@ -113,22 +113,6 @@ export function Place({
       data-tabs={tab ? "" : undefined}
     >
       <FilmStyles href={styles} />
-      {tab && (
-        // In the flow, so tabs that stack at large text push the field down.
-        <nav
-          className="hone-workouts__tabs"
-          aria-label="Workouts"
-          inert={waiting}
-        >
-          <Slab
-            label="Show"
-            options={tabs}
-            value={tab}
-            onChange={browse}
-            views
-          />
-        </nav>
-      )}
       <PageBack onBack={back}>
         <button
           type="button"
@@ -150,6 +134,21 @@ export function Place({
         heading={named ? "p" : "h1"}
         fact={fact}
       >
+        {tab && (
+          <nav
+            className="hone-workouts__tabs"
+            aria-label="Workouts"
+            inert={waiting}
+          >
+            <Slab
+              label="Show"
+              options={tabs}
+              value={tab}
+              onChange={browse}
+              views
+            />
+          </nav>
+        )}
         {stale}
         {tab && tab !== "sessions" && running && (
           <div className="hone-workouts__running">{running}</div>
@@ -309,22 +308,37 @@ export function Lineup({
   const key = idsOf(sheet).join();
   const ids = useMemo(() => key.split(",") as ExerciseId[], [key]);
   return (
-    <MovingLine
-      key={key}
-      ids={ids}
-      className={open ? "" : "hone-workouts__line--bare"}
-    >
-      {open &&
-        ((laid, moving, again) => (
-          <Names
-            laid={laid as Laid & { spots: LineSpot[] }}
-            moving={moving}
-            again={again}
-            sheet={sheet}
-            open={open}
-          />
-        ))}
-    </MovingLine>
+    <>
+      <MovingLine
+        key={key}
+        ids={ids}
+        className={open ? "" : "hone-workouts__line--bare"}
+      >
+        {open &&
+          ((laid, moving, again) => (
+            <Names
+              laid={laid as Laid & { spots: LineSpot[] }}
+              moving={moving}
+              again={again}
+              sheet={sheet}
+              open={open}
+            />
+          ))}
+      </MovingLine>
+      {/* Only at large text, where no name has room under its body. */}
+      {open && (
+        <ol className="hone-workouts__roll">
+          {sheet.lines.map((l) => (
+            <li key={l.id}>
+              <button type="button" onClick={() => open(l.id)}>
+                <span>{movementFor(l.id).title}</span>
+                <span>{short(l)}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
   );
 }
 
