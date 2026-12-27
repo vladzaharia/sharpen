@@ -114,7 +114,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
   const match = button("Match my jersey");
   const shared = details
     .locator("dl")
-    .filter({ hasText: /Clips12Reviewed1:38Observations7/ });
+    .filter({ hasText: /Clips12Reviewed1:38Plays7/ });
   const example = button("Watch 0:04 · Wall receptions");
   /** @param {boolean} matched */
   async function review(matched) {
@@ -134,7 +134,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
   const noPersonal = async () =>
     assert.doesNotMatch(
       (await details.textContent()) ?? "",
-      /Going|My jersey|personal observation/,
+      /Going|My jersey|of your plays/,
     );
   /** A poster draws its picture from the film of its own session, when it is
    * seen. No other film is read.
@@ -211,7 +211,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       })
       .waitFor();
     await wears("Light blue 85");
-    await details.getByText("1 personal observation").waitFor();
+    await details.getByText("1 of your plays").waitFor();
     await button("Watch 0:12").waitFor();
     await button("Watch 16:54").waitFor();
     await button("Watch 47:17").waitFor();
@@ -403,9 +403,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     drop.version = "d".repeat(32);
     await button("Match jersey").click();
     await wears("Blue 0");
-    await details
-      .getByText("1 personal observation", { exact: true })
-      .waitFor();
+    await details.getByText("1 of your plays", { exact: true }).waitFor();
     await openRail("Other jerseys");
     await details
       .getByRole("group", { name: "Jersey to watch", exact: true })
@@ -540,7 +538,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       );
       await match.waitFor();
       assert.equal(
-        await details.getByText(/My jersey|personal observation/).count(),
+        await details.getByText(/My jersey|of your plays/).count(),
         0,
       );
       await button("Back").click();
