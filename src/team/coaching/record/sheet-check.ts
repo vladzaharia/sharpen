@@ -42,13 +42,13 @@ export function checkSheet(
       jerseyRecords(sql, team, JSON.stringify([found.game])).get(found.game) ??
       []
     ).filter((r) => r.sheet);
-    const sheet = new Set(
-      listed.flatMap(({ number }) =>
-        number !== null && number >= 0 && !marked(marks, number, color ?? null)
-          ? [number]
-          : [],
-      ),
-    );
+    const sheet = new Set<number>();
+    for (const { number } of listed) {
+      // One we may not read, also of somebody hidden, left out or forgotten: their sweater would count as off.
+      if (number === null || number < 0) return;
+      if (marked(marks, number, color ?? null)) return;
+      sheet.add(number);
+    }
     if (sheet.size < fewest) return;
     const changed = new Set(corrected.map((f) => `${f.path}/${f.first}`));
     const on = { ticks: 0, stretches: 0 };
@@ -82,10 +82,6 @@ export function checkSheet(
         offStretches: off.stretches,
         sheetNumbers: sheet.size,
         sheetNumbersSeen: seen.size,
-        // Without a number we may read, these players' sweaters count as off.
-        sheetWithoutNumber: listed.filter(
-          ({ number }) => number === null || !sheet.has(number),
-        ).length,
         offNumbers: wrong.size,
         offOneDigitOfSheet: near(oneDigitOf),
         offOneDigitDifferent: near(oneDigitOff),

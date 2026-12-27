@@ -510,7 +510,8 @@ export function writeNumbers(
       .map((row) => row[0]),
   );
   const bodies = bodyRow(sql, team, film);
-  const closed = close(next, parts, hiddenIn(sql, team, film, true), laid);
+  const hidden = hiddenIn(sql, team, film, true);
+  const closed = close(next, parts, hidden, laid);
   sql.exec(
     "DELETE FROM hone_path_films WHERE team_id=? AND film=?",
     team,
@@ -531,7 +532,7 @@ export function writeNumbers(
   if (changes.length)
     readFilmAgain(sql, team, film, Math.floor(Date.now() / 1000));
   if (record) awaitBodies(sql, team, film, bodies);
-  if (found.job) checkSheet(sql, team, film, found.job, closed, fixes, gone);
+  if (found.job) checkSheet(sql, team, film, found.job, closed, fixes, hidden);
   return true;
 }
 

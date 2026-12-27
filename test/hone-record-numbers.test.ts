@@ -2254,7 +2254,6 @@ describe("the sure numbers against the official sheet", () => {
         offStretches: 0,
         sheetNumbers: 6,
         sheetNumbersSeen: 5,
-        sheetWithoutNumber: 0,
         offNumbers: 0,
         offOneDigitOfSheet: 0,
         offOneDigitDifferent: 0,
@@ -2276,15 +2275,6 @@ describe("the sure numbers against the official sheet", () => {
     });
   });
 
-  it("tells how many on the sheet have no number it may read", async () => {
-    // 30 played, but stands on the sheet without a number.
-    expect(await line(["9", "17", "10", "22", "88", ""])).toMatchObject({
-      offStretches: 1,
-      sheetNumbers: 5,
-      sheetWithoutNumber: 1,
-    });
-  });
-
   it("leaves out a row that was changed by hand", async () => {
     const found = await line(["9", "17", "10", "30", "22"], {
       before: (sql) =>
@@ -2298,9 +2288,46 @@ describe("the sure numbers against the official sheet", () => {
   it.each([
     ["without a sheet", [], "game"],
     ["with a sheet of four numbers", ["9", "17", "10", "30"], "game"],
+    [
+      "with one on it without a number",
+      ["9", "17", "10", "30", "22", ""],
+      "game",
+    ],
     ["for a scrimmage", ["9", "17", "10", "30", "22"], "scrimmage"],
   ])("says nothing %s", async (_, numbers, kind) => {
     expect(await checked(numbers, { kind })).toEqual({ log: [], error: [] });
+  });
+
+  it("says nothing of a game where somebody on the sheet was forgotten", async () => {
+    const forget = (sql: SqlStorage) =>
+      sql.exec(
+        "INSERT INTO hone_forgotten(team_id,film,number,color,at) VALUES('t','game-first',9,1,1)",
+      );
+    expect(
+      await checked(["9", "17", "10", "30", "22"], { before: forget }),
+    ).toEqual({ log: [], error: [] });
+  });
+
+  it("counts only our sweaters", async () => {
+    // The other sweaters hold one sure stretch, of a 10.
+    expect(
+      await line(["9", "17", "10", "30", "22"], {
+        before: (sql) => colors(sql, "first", 6, 1),
+      }),
+    ).toMatchObject({
+      onSeconds: 4.1,
+      onStretches: 1,
+      offStretches: 0,
+      noside: 0,
+    });
+  });
+
+  it("counts nobody's when it does not know our color", async () => {
+    expect(
+      await line(["9", "17", "10", "30", "22"], {
+        before: (sql) => colors(sql, "first", 0, 0),
+      }),
+    ).toMatchObject({ onStretches: 0, offStretches: 0, noside: 6 });
   });
 
   it("leaves the film done when the count fails", async () => {
