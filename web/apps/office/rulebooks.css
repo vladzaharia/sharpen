@@ -7,9 +7,28 @@
     font-size: var(--text-md);
   }
   .office-rulebooks {
+    --list-inset: 0px;
     display: grid;
     gap: 24px;
-    max-inline-size: 860px;
+  }
+  /* Without a way in it is a line to read, in the ink of the line above it. */
+  .office-rulebooks .list-row__open:disabled {
+    cursor: default;
+    opacity: 1;
+  }
+  /* The form of a settings row: the value in the column where every other page has it. */
+  @container (inline-size >= 480px) {
+    .office-rulebooks .list-row__text {
+      grid-template-columns: 200px minmax(0, 1fr);
+      align-items: center;
+      gap: 0 16px;
+    }
+    .office-rulebooks .list-row__lead + .list-row__text {
+      grid-template-columns: 160px minmax(0, 1fr);
+    }
+    .office-rulebooks .list-row__meta {
+      font-size: inherit;
+    }
   }
 
   /* A row that cannot be opened shows no way in. */

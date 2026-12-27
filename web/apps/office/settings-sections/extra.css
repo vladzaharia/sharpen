@@ -166,10 +166,6 @@
   .office-extra__links {
     container-type: inline-size;
   }
-  /* Rows of the same list as the form's: nothing stands between them. */
-  .office-form > .settings-main > .office-extra__links:first-of-type {
-    margin-block-start: -16px;
-  }
   /* The index's row: sign, name, value beside it, arrow. */
   .office-extra__links > a {
     display: grid;

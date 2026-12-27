@@ -43,7 +43,10 @@
   }
   .office-roles__rows > li[data-open] > .office-roles__row {
     background: var(--raised);
-    box-shadow: inset 3px 0 0 var(--accent);
+    /* The bar stands beside the row, where a changed row has it: never on the sign. */
+    box-shadow:
+      -11px 0 0 var(--raised),
+      -14px 0 0 var(--accent);
   }
   .office-roles__row > span {
     min-inline-size: 0;

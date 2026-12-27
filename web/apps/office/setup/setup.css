@@ -597,8 +597,9 @@
       display: none;
     }
     /* Without a signal the strip stands first in the column, whole, and the ice begins below it. */
-    .shell-shell__places:has(.shell-signal[data-where="side"])
-      > .office-setup__way[data-stands="up"] {
+    .office-setup__way[data-stands="up"]:is(
+      .shell-shell__places:has(.shell-signal[data-where="side"]) > *
+    ) {
       inset-block-start: calc(
         var(--head) +
         var(--safe-top) +
