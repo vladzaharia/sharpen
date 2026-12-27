@@ -12,6 +12,8 @@ export type AheadRowProps = {
   timeZone: string;
   title: ReactNode;
   marker?: CrestTeam | null;
+  /** What the calendar draws for it, where no team stands for it. */
+  sign?: ReactNode;
   place?: ReactNode;
   /** One thing about me: what waits, or my answer. */
   line?: ReactNode;
@@ -26,6 +28,7 @@ export function AheadRow({
   now,
   title,
   marker,
+  sign,
   timeZone,
   ...row
 }: AheadRowProps & { now: number }) {
@@ -37,7 +40,7 @@ export function AheadRow({
         marker ? (
           <Crest team={marker} size={32} decorative />
         ) : (
-          <Cone size={32} />
+          (sign ?? <Cone size={32} />)
         )
       }
       bar={bar || undefined}

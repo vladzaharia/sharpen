@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CalendarX, IceSkate, Package, Ticket, Users } from "lucide-react";
+import { IceSkate, Package, Users } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import {
   Crest,
@@ -464,12 +464,8 @@ export function aheadRow(
       bar,
       startsAt: row.startsAt,
       timeZone,
-      title: (
-        <>
-          {look.sign}
-          {session.kindName}
-        </>
-      ),
+      title: session.kindName,
+      sign: look.sign,
       place: session.rinkName,
       line: word,
       open: onCalendar(row.startsAt, timeZone, { iceTime: session.key }),
@@ -483,16 +479,8 @@ export function aheadRow(
     bar,
     startsAt: row.startsAt,
     timeZone: zone,
-    title: (
-      <>
-        {row.event.cancelled ? (
-          <CalendarX aria-hidden />
-        ) : (
-          <Ticket aria-hidden />
-        )}
-        {row.event.title}
-      </>
-    ),
+    title: row.event.title,
+    sign: look.sign,
     place: look.place,
     line: row.event.cancelled
       ? "Cancelled"
