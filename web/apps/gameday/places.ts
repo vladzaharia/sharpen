@@ -14,7 +14,6 @@ import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
 import type { Bar } from "../../../src/shell/places";
 import { signFor } from "../../shell/meanings";
-import type { Roll } from "./jobs";
 import { rollWords } from "./roll-bar";
 
 type Search = Record<string, string | undefined>;
@@ -35,7 +34,7 @@ export type RallySnapshot = {
     practice: boolean;
     lineup: boolean;
     openGoal: boolean;
-    roll?: Omit<Roll, "missing">;
+    roll?: { here: number; late?: number; total: number };
   };
   counts?: { players: number; subs: number; week: number };
   /** The record of the season, once it is read and has a score. */

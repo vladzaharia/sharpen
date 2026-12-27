@@ -1,5 +1,5 @@
 /* The ice is the page: the line that is up stands on it, the others wait on their benches. */
-@layer screens {
+@layer held {
   /* What was just said stands above the bar and its receipt, not on them. */
   @media (width < 48em) {
     .toast-viewport:where(:root:has(.rally-board__bar) *) {
@@ -15,6 +15,16 @@
     .shell-shell__main:has(.rally-board__bar)::after {
       content: none;
     }
+  }
+  @media (min-width: 37.5em) and (max-width: 47.99em) and (max-height: 30em) {
+    .toast-viewport:where(:root:has(.rally-board__bar) *) {
+      --app-nav-clearance: 0px;
+      margin-inline-end: 228px;
+    }
+  }
+}
+@layer screens {
+  @media (width < 48em) {
     .rally-board > .rally-board__people {
       padding-block-end: calc(40px + var(--toast, 0px));
     }
@@ -1152,19 +1162,17 @@
       padding-inline-start: 62px;
     }
     /* The way back stands before the sign. */
-    .shell-shell:has(.shell-header__back) .rally-board__rink .rally-board__say {
+    .rally-board__rink
+      .rally-board__say:is(.shell-shell:has(.shell-header__back) *) {
       padding-inline-start: 92px;
     }
-    .shell-shell:has(.shell-header__back)
-      :is(.rally-board__say .ui-poster__field, .rally-board__when) {
+    .rally-board__say
+      .ui-poster__field:is(.shell-shell:has(.shell-header__back) *),
+    .rally-board__when:is(.shell-shell:has(.shell-header__back) *) {
       gap: 6px;
     }
     .rally-board__all[data-off] .ui-poster {
       --tall: 0.054;
-    }
-    .toast-viewport:where(:root:has(.rally-board__bar) *) {
-      --app-nav-clearance: 0px;
-      margin-inline-end: 228px;
     }
   }
   /* A small phone: the head in one line gives the whole rink and the next line their room.
