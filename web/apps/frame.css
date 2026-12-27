@@ -148,7 +148,7 @@
     [data-app="dashboard"]
       :is(.first-frame, .shell-shell__main)
       .pending--page {
-      inset-block-start: 0;
+      inset-block-start: var(--safe-own, 0px);
     }
     [data-app="dashboard"]
       :is(.first-frame, .shell-shell__main)
@@ -172,9 +172,6 @@
     inline-size: 26px;
     block-size: 26px;
     background: var(--app-mark) center / contain no-repeat;
-  }
-  [data-scheme="light"] .first-frame__mark {
-    background-image: var(--app-mark-ink);
   }
   @media (forced-colors: active) and (prefers-color-scheme: light) {
     .first-frame__mark {
@@ -226,7 +223,7 @@
     :root:not([data-volume="calm"], [data-app="launcher"])
       :is(.first-frame, .shell-shell__main)
       .pending--page {
-      inset-block-start: 0;
+      inset-block-start: var(--safe-own, var(--safe-top));
     }
     :root:not([data-volume="calm"], [data-app="launcher"])
       :is(.first-frame, .shell-shell__main)
@@ -275,6 +272,65 @@
       padding-block-start: 16px;
     }
     /* The camera fills what the header leaves, so the header does not lie on it. */
+  }
+}
+/* A phone folded around its camera, as the installed app reports it: everything keeps
+   out of the column beside the system's controls, and the four stand in it,
+   from the first frame on (`public/asset-guard.js` keeps the column).
+   In no layer: it goes before what the bar and the header say of themselves. */
+:root[data-sharpen-rail] {
+  container: rail-page / inline-size;
+}
+:root[data-sharpen-rail] .shell-shell {
+  padding-inline: var(--sharpen-inset-left) var(--sharpen-inset-right);
+}
+:root[data-sharpen-rail] .first-frame {
+  inset-inline: var(--sharpen-inset-left) var(--sharpen-inset-right);
+}
+@media (max-width: 47.99em) {
+  :root[data-sharpen-rail]
+    :is(
+      :is(.shell-shell, .first-frame) > .shell-header,
+      .shell-shell > .shell-signal,
+      .shell-everything[data-view],
+      .shell-bar
+    ) {
+    inset-inline: var(--sharpen-inset-left) var(--sharpen-inset-right);
+  }
+  /* The system may report the same column as a safe area. It is paid once. */
+  :root[data-sharpen-rail] :is(.shell-shell, .first-frame) > .shell-header {
+    padding-inline: 8px;
+  }
+  :root[data-sharpen-rail] .shell-bar {
+    padding-inline: 0;
+  }
+  /* With text too large for the column the four stay at the bottom. */
+  @container rail-page (inline-size >= 26rem) {
+    :is(.shell-shell, .first-frame) {
+      --nav: 0px;
+    }
+    :root[data-sharpen-rail] :is(.shell-shell, .first-frame) .shell-bar {
+      inset: var(--sharpen-rail-top) var(--rail-right)
+        var(--sharpen-rail-bottom) var(--rail-left);
+      grid-template: none / minmax(0, 1fr);
+      align-content: start;
+      inline-size: var(--rail-width-available);
+      padding: 0;
+      overflow: clip;
+    }
+    :is(.shell-shell, .first-frame) .shell-bar__place {
+      block-size: 72px;
+      font-size: 0.75rem;
+    }
+    .shell-shell .shell-bar__thumb {
+      inset: 0 0 auto;
+      inline-size: 100%;
+      block-size: 72px;
+      translate: 0 calc(var(--at) * 100%);
+    }
+    .shell-shell .shell-bar .shell-bar__thumb > i {
+      inset: 6px 0;
+    }
   }
 }
 @layer features {

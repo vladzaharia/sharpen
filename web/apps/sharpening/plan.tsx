@@ -773,7 +773,7 @@ function PlanForm({
         <ConfirmDialog
           title="Discard changes?"
           tone="danger"
-          confirm="Discard changes"
+          confirm="Discard"
           cancel="Keep editing"
           onConfirm={question.proceed}
           onClose={question.reset}

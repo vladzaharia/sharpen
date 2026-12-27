@@ -295,6 +295,7 @@ export function SelectField({
   required,
   disabled,
   empty,
+  error,
   className = "",
 }: {
   label: string;
@@ -307,6 +308,8 @@ export function SelectField({
   required?: boolean;
   disabled?: boolean;
   empty?: string;
+  /** What a save said against the choice; the caller takes it away with the next one. */
+  error?: string | null;
   className?: string;
 }) {
   const id = useId();
@@ -316,7 +319,7 @@ export function SelectField({
   const selected = options.find((option) => option.value === value);
   // A required choice that was not made says so after a save, as a Field does.
   const [invalid, setInvalid] = useState(false);
-  const message = invalid && !value ? "Required." : null;
+  const message = error || (invalid && !value ? "Required." : null);
   return (
     <div
       className={`field ${className}`}

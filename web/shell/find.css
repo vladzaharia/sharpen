@@ -75,22 +75,39 @@
     outline: none;
   }
   .shell-find[data-view="page"] {
-    --words: min(4.75rem, 19.2vw);
+    /* Without the column of a folded phone. */
+    --across: calc(
+      100vw -
+      var(--sharpen-inset-left, 0px) -
+      var(--sharpen-inset-right, 0px)
+    );
+    --words: min(4.75rem, 0.176 * var(--across));
 
     block-size: calc(
       var(--words) *
       1.12 +
       6px +
-      (100vw - 2 * var(--pad)) *
+      (var(--across) - 2 * var(--pad)) *
       var(--tan)
     );
     margin: 0 var(--pad) 8px;
   }
   .shell-find[data-view="page"] .shell-find__field {
     inset: auto auto 6px 0;
+    inline-size: calc(100% - 38px);
     block-size: calc(var(--words) * 1.12);
     caret-color: var(--accent);
     transform-origin: 0 100%;
+  }
+  .shell-find[data-view="page"] > .shell-find__close {
+    inset-block-start: calc(var(--words) * 0.56 - 22px);
+    inset-inline-end: -10px;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  .shell-find[data-view="page"] > .shell-find__close > svg {
+    inline-size: 26px;
+    block-size: 26px;
   }
   .shell-find[data-view="page"] .shell-find__field::placeholder {
     color: var(--line-strong);

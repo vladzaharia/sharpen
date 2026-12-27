@@ -1,11 +1,13 @@
 import {
   CalendarCheck,
   CalendarDays,
-  CheckCheck,
   ContactRound,
+  ListTodo,
   ScanLine,
   Search,
 } from "lucide-react";
+import { TRAINING } from "../../src/copy";
+import { Sign } from "../shell/sign";
 import { Pending, sideHere } from "../ui";
 import { Cloth } from "./home/cloth";
 
@@ -36,7 +38,7 @@ export function FirstFrame({
             data-for="player gameday sharpening"
           >
             <span className="shell-bar__sign">
-              <CheckCheck />
+              <ListTodo />
             </span>
             <span>Next</span>
           </span>
@@ -64,8 +66,13 @@ export function FirstFrame({
             </span>
             <span>Calendar</span>
           </span>
-          <span className="shell-bar__place" data-for="player gameday" />
           <span className="shell-bar__place" data-for="gameday" />
+          <span className="shell-bar__place" data-for="player gameday">
+            <span className="shell-bar__sign">
+              <Sign of="training" />
+            </span>
+            <span>{TRAINING}</span>
+          </span>
           <span className="shell-bar__place">
             <span className="shell-bar__sign">
               <Search />

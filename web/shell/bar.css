@@ -102,7 +102,11 @@
       grid-template: none / minmax(0, 1fr);
       align-content: start;
       inline-size: var(--rail);
-      padding: calc(var(--safe-top) + 12px) 0 var(--safe-bottom);
+      padding: calc(var(--safe-top) + 12px + var(--dots-foot, 0px)) 0
+        var(--safe-bottom);
+    }
+    .shell-bar:is(:root[data-window-dots] *) {
+      --dots-foot: 32px;
     }
     .shell-bar__place {
       block-size: 72px;
@@ -110,7 +114,7 @@
       font-size: min(0.8125rem, calc(var(--rail) / 6));
     }
     .shell-bar__thumb {
-      inset: calc(var(--safe-top) + 12px) 0 auto;
+      inset: calc(var(--safe-top) + 12px + var(--dots-foot, 0px)) 0 auto;
       inline-size: 100%;
       block-size: 72px;
       translate: 0 calc(var(--at) * 100%);

@@ -1,4 +1,8 @@
 @layer shell {
+  /* The dots of an iPad's window: `public/asset-guard.js` sees that they are there. */
+  .shell-header:is(:root[data-window-dots] *) {
+    --dots: 72px;
+  }
   /* It lies on the field under it and lets every press beside its buttons through. */
   .shell-header {
     --end: max(8px, env(safe-area-inset-right));
@@ -10,8 +14,15 @@
     align-items: center;
     justify-content: space-between;
     block-size: var(--head-own);
-    padding-inline: max(8px, env(safe-area-inset-left)) var(--end);
+    padding-inline: max(8px, env(safe-area-inset-left), var(--dots, 0px))
+      var(--end);
     pointer-events: none;
+  }
+  /* Beside the rail the dots stand over the rail, which begins under them. */
+  @media (min-width: 37.5em) and (max-width: 47.99em) {
+    .shell-header:is(:root[data-window-dots] *) {
+      --dots: 0px;
+    }
   }
   .shell-header__side {
     display: flex;
@@ -204,7 +215,11 @@
     .shell-header {
       --end: max(16px, env(safe-area-inset-right));
 
-      padding-inline-start: max(12px, env(safe-area-inset-left));
+      padding-inline-start: max(
+        12px,
+        env(safe-area-inset-left),
+        var(--dots, 0px)
+      );
     }
     /* The left end stands on the directory. */
     .shell-header__side:not(.shell-header__side--right) {
@@ -216,7 +231,7 @@
       /* Its ends stand over those of the field under it. */
       inline-size: calc(
         var(--aisle) -
-        max(12px, env(safe-area-inset-left)) -
+        max(12px, env(safe-area-inset-left), var(--dots, 0px)) -
         12px
       );
     }

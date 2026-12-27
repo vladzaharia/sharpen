@@ -212,11 +212,11 @@ const parts = {
     // Another row takes the pane only once the typed words are given up.
     const score = rows(page).first().getByRole("cell").last();
     await score.click();
-    await exact(ask, "button", "Cancel").click();
+    await exact(ask, "button", /^(Cancel|Keep editing)$/).click();
     await ask.waitFor({ state: "hidden" });
     assert.equal(await words.inputValue(), "Wolves");
     await score.click();
-    await exact(ask, "button", "Discard changes").click();
+    await exact(ask, "button", /^Discard( changes)?$/).click();
     await page.waitForURL(/\/games\/[^/?]+/);
     await adding.waitFor({ state: "hidden" });
     // Nothing is typed in the game that opened, so Add game follows at once.

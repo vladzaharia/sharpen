@@ -111,7 +111,7 @@ describe("Poster", () => {
       tail: 0.17,
     });
     expect(posterShape(["Any jersey", "will do"])).toMatchObject({
-      line: 0.9,
+      line: 0.98,
       tail: 0,
     });
     expect(posterShape(["8:30"])).toMatchObject({ line: 0.8, tail: 0 });

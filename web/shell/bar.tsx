@@ -1,5 +1,6 @@
-import { CheckCheck, ListTodo, Search } from "lucide-react";
+import { ListTodo, Search } from "lucide-react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { TRAINING } from "../../src/copy";
 import type { Entry } from "../../src/shell/directory";
 import type { Level } from "../../src/shell/level";
 import { trainingName } from "../../src/shell/level";
@@ -36,7 +37,6 @@ export function Bar({
   level,
   at,
   count,
-  known = true,
   hrefOf,
   onGo,
   onEverything,
@@ -46,8 +46,6 @@ export function Bar({
   /** The one that is lit. */
   at: BarPlace | undefined;
   count: Tally;
-  /** Whether anyone has told what waits yet. */
-  known?: boolean;
   hrefOf(to: string): string;
   onGo(event: MouseEvent<HTMLAnchorElement>, to: string): void;
   onEverything(): void;
@@ -74,7 +72,6 @@ export function Bar({
   const all: BarPlace[] = [
     "next",
     "main",
-    // Its room is kept while nobody knows its name, so that the others do not move.
     ...(training ? (["training"] as const) : []),
     "everything",
   ];
@@ -104,29 +101,24 @@ export function Bar({
               <span aria-hidden="true">
                 <Slats {...count} />
               </span>
-            ) : known ? (
-              <CheckCheck aria-hidden="true" />
             ) : (
               <ListTodo aria-hidden="true" />
             ),
             "Next",
           )}
       {main ? entry("main", main) : <span className="shell-bar__place" />}
+      {/* Until the team is known it is Training, as in the first frame. */}
       {training &&
-        (level ? (
-          link(
-            "training",
-            training.to,
-            level === "plus" ? (
-              <HoneMark plus size={24} />
-            ) : (
-              <PlaceSign sign={training.sign} name={training.name} />
-            ),
-            trainingName(level),
-          )
-        ) : (
-          <span className="shell-bar__place" />
-        ))}
+        link(
+          "training",
+          training.to,
+          level === "plus" ? (
+            <HoneMark plus size={24} />
+          ) : (
+            <PlaceSign sign={training.sign} name={training.name} />
+          ),
+          level ? trainingName(level) : TRAINING,
+        )}
       <button
         type="button"
         className="shell-bar__place"
