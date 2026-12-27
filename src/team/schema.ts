@@ -2519,8 +2519,8 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
-    // Whether a film's bodies are made, and who said yes to theirs.
-    name: "team-0106-hone-bodies",
+    // Whether a film's bodies are made.
+    name: "team-0107-hone-bodies",
     run(sql) {
       initBodyBudget(sql);
       initBodies(sql);

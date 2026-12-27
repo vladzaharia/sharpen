@@ -146,8 +146,6 @@ export default defineConfig({
       LEAGUE_LINK_KEYS: bindings.secret(),
       // Server ids a platform operator has allowed to use calendar links, comma separated. Empty or unset means none.
       LEAGUE_URL_SERVERS: bindings.secret(),
-      // Teams whose films get bodies without asking each person, as <server>:<team>, comma separated. Empty or unset means none.
-      HONE_BODY_TEAMS: bindings.secret(),
       // Hosts (and their subdomains) no calendar link may name, comma or space separated: names that lead back into the product.
       LEAGUE_URL_DENY: bindings.secret(),
       // The deployed commit, reported by /health. scripts/deploy.mjs sets SHARPEN_COMMIT; "dev" everywhere else.

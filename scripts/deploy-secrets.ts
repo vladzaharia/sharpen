@@ -27,7 +27,6 @@ export function deploymentSecrets(
     "HONE_OPENAI_API_KEY",
     "HONE_LIVEBARN_EMAIL",
     "HONE_LIVEBARN_PASSWORD",
-    "HONE_BODY_TEAMS",
     "RALLY_ACTIVITY_KEY",
     "PLATFORM_OPERATORS",
     "LEAGUE_LINK_KEY",

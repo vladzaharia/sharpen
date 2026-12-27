@@ -6,6 +6,7 @@ import {
   headKey,
   type Made,
   PARTS,
+  partBytes,
   recordKey,
 } from "../src/team/coaching/record/form";
 import {
@@ -43,7 +44,7 @@ const take = async (
     container(from),
     prefix,
     head,
-    (path) => shut.includes(path),
+    new Set(shut),
     0,
     never,
   );
@@ -111,6 +112,32 @@ describe("the bodies of a game in the store", () => {
     expect((await named(prefix)).parts.body).toBeUndefined();
   });
 
+  it("are refused in a file that is too large, or cut short", async () => {
+    const prefix = await keep();
+    const from = await minutes();
+    const file = from["0"] as Uint8Array;
+    /** The same file with a comment in its packing: it reads as before. */
+    const padded = (size: number) => {
+      const some = new Uint8Array(size).fill(97);
+      some[size - 1] = 0;
+      const all = new Uint8Array(file.length + size);
+      all.set(file.subarray(0, 10));
+      all[3] = 16;
+      all.set(some, 10);
+      all.set(file.subarray(10), 10 + size);
+      return all;
+    };
+    const over = partBytes("body").packed + 1 - file.length;
+    for (const bad of [padded(over), file.subarray(0, -9)])
+      await expect(take(prefix, { ...from, "0": bad })).resolves.toBe(
+        "refused",
+      );
+    expect((await named(prefix)).parts.body).toBeUndefined();
+    await expect(
+      take(prefix, { ...from, "0": padded(over - 1) }),
+    ).resolves.toBe("done");
+  });
+
   it("are refused with somebody in them who may not be", async () => {
     const prefix = await keep();
     await expect(take(prefix, await minutes(), [5])).resolves.toBe("refused");
@@ -144,7 +171,7 @@ describe("the bodies of a game in the store", () => {
       await bucket().put(recordKey(prefix, "body", body.make, n, 90), filled);
     const fetch = container({ "80": empty, "81": empty });
     await expect(
-      transferBody(bucket(), fetch, prefix, many, () => false, 80, never),
+      transferBody(bucket(), fetch, prefix, many, new Set(), 80, never),
     ).resolves.toBe("refused");
     expect(fetch).toHaveBeenCalledTimes(2);
   });

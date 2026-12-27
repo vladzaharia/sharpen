@@ -340,25 +340,6 @@ export function numbersForMaking(
   );
 }
 
-/** The paths with a number that stay open when these sweaters are closed as well, one by one over their whole length. */
-export function openPaths(
-  sql: Sql,
-  team: string,
-  film: string,
-  marks: (rows: readonly NumberRow[]) => Mark[],
-): number[] {
-  const found = stored(sql, team, film);
-  if (!found) return [];
-  const rows = close(found.rows, found.parts, hiddenIn(sql, team, film, true));
-  return [
-    ...new Set(
-      close(rows, found.parts, marks(rows))
-        .filter((row) => row[1] !== null)
-        .map((row) => row[0]),
-    ),
-  ];
-}
-
 /**
  * The numbers every reader gets. Nothing: not done yet. Whoever is left out by now is closed here as well. No row says
  * that a path is closed, and none lies on a shift that touches one: a number there would be carried onto it.

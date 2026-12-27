@@ -149,7 +149,12 @@ describe("the steps that build a server's tables", () => {
       for (const [module, steps] of LISTS)
         runMigrations(
           storage,
-          steps.filter((step) => step.name !== "team-0103-film-numbers"),
+          steps.filter(
+            ({ name }) =>
+              !["team-0103-film-numbers", "team-0107-hone-bodies"].includes(
+                name,
+              ),
+          ),
           module,
         );
       expect([...shape(storage.sql)].sort()).not.toEqual(fresh);

@@ -5,15 +5,11 @@ import type { Core } from "../../../core/module";
 import { features } from "../../../credits/catalog";
 import { creditBalance } from "../../../credits/ledger";
 import type { Env } from "../../../env";
-import { sha256Hex } from "../../../sha256";
 import { lineupSettings } from "../../smartmatch/method";
 import { bodyCosts, budgetMonth, holdBody, settleBody } from "../budget";
 import { computeMicrosPerSecond } from "../budget-pricing";
-import type { Mark } from "../forgotten";
-import { assignedNumbers } from "../identity";
 import { filmReady, keyOf } from "../resources";
-import { isGame, ownColor } from "./grant";
-import { filmRevision, numbersForMaking, openPaths } from "./numbers";
+import { filmRevision, numbersForMaking } from "./numbers";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -41,12 +37,6 @@ export function initBodies(sql: Sql) {
     cut TEXT NOT NULL DEFAULT '[]', run TEXT,
     PRIMARY KEY(team_id,film),
     FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
-  );
-  -- Who said yes to their body in a team's films. Asked for every team but the owner's.
-  CREATE TABLE IF NOT EXISTS hone_body_yes (
-    team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
-    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-    at INTEGER NOT NULL, PRIMARY KEY(team_id,person_id)
   )`);
 }
 
@@ -68,13 +58,6 @@ export function awaitOldBodies(sql: Sql) {
   );
 }
 
-/** The owner's teams, as `<server>:<team>` in `HONE_BODY_TEAMS` (space or comma separated). Every other asks each person. */
-export const asksNobody = (
-  env: { HONE_BODY_TEAMS?: string },
-  guild: string,
-  team: string,
-) => (env.HONE_BODY_TEAMS ?? "").split(/[\s,]+/).includes(`${guild}:${team}`);
-
 export type BodyTicket = {
   guildId: string;
   teamId: string;
@@ -87,64 +70,11 @@ export type BodyJob = BodyTicket & {
   revision: string;
   /** Paths that are closed: never looked at, never drawn. */
   closed: number[];
-  /** With a value, bodies of these paths alone. */
-  only?: number[];
 };
 export type BodyUpdate =
   | { action: "check"; revision: string }
   | { action: "done"; revision: string; seconds: number }
   | { action: "end"; why: keyof typeof again; seconds: number };
-
-/**
- * Whose body may be made and shown. Closed paths never. Where people are asked, only paths whose every number is one of
- * somebody who said yes, and of nobody who did not: a path nobody read a number on, or whose color is not known, is
- * nobody's yes. Nothing: the film is gone.
- */
-export function bodyPaths(
-  sql: Sql,
-  asks: boolean,
-  team: string,
-  film: string,
-): Pick<BodyJob, "revision" | "closed" | "only"> | undefined {
-  const revision = filmRevision(sql, team, film);
-  const rows = numbersForMaking(sql, team, film);
-  if (!revision || !rows) return;
-  const closed = rows.filter((row) => row[1] === null).map((row) => row[0]);
-  if (!asks) return { revision, closed };
-  // In a game a number is noted without its color: it is one of ours, so in ours alone.
-  const game = isGame(sql, film);
-  const own = game ? ownColor(sql, film.slice("game-".length)) : 0;
-  const yes = new Set(
-    sql
-      .exec<{ number: number }>(
-        `SELECT a.number FROM (${assignedNumbers()} AND 'game-'||n.job=?1 AND j.team_id=?2) a
-          WHERE NOT EXISTS (SELECT 1 FROM hone_numbers o WHERE o.job=a.job AND o.number=a.number%100
-            AND (o.color=0 OR a.number<100 OR o.color=a.number/100)
-            AND o.person_id NOT IN (SELECT person_id FROM hone_body_yes WHERE team_id=?2))`,
-        film,
-        team,
-      )
-      .toArray()
-      .flatMap(({ number }) =>
-        own === undefined ? [] : [game ? (number % 100) + 100 * own : number],
-      ),
-  );
-  const only = openPaths(sql, team, film, (all) =>
-    all.flatMap(([, number, color]): Mark[] => {
-      if (number === null) return [];
-      return color !== null && yes.has(number + 100 * color)
-        ? []
-        : [{ number, color: color ?? 0 }];
-    }),
-  ).sort((a, b) => a - b);
-  return {
-    revision: sha256Hex(
-      new TextEncoder().encode(JSON.stringify([revision, only])),
-    ),
-    closed,
-    only,
-  };
-}
 
 /** Bodies count in the team's compute as a review does. A month has room for one game's as often as for its review. */
 function hasRoom(sql: Sql, team: string, now: number) {
@@ -189,12 +119,10 @@ function begin(core: Core, env: Env, guild: string, now: number) {
     run,
     prefix: `replays/${keyOf(guild, row.team_id)}/${row.film}/`,
     // A film that went has no revision: the runner finds that out before it does anything.
-    ...(bodyPaths(
-      sql,
-      !asksNobody(env, guild, row.team_id),
-      row.team_id,
-      row.film,
-    ) ?? { revision: "", closed: [] }),
+    revision: filmRevision(sql, row.team_id, row.film) ?? "",
+    closed: (numbersForMaking(sql, row.team_id, row.film) ?? [])
+      .filter((path) => path[1] === null)
+      .map((path) => path[0]),
   });
   const [running] = sql
     .exec<Row & { next_at: number }>(
@@ -219,7 +147,6 @@ function begin(core: Core, env: Env, guild: string, now: number) {
       filmReady(env) &&
       lineupSettings(sql, row.team_id).honePlusEnabled &&
       next.revision &&
-      next.only?.length !== 0 &&
       hasRoom(sql, row.team_id, now)
     ) {
       holdBody(
@@ -256,7 +183,6 @@ export async function deliverBodies(core: Core) {
  */
 export function commitBodies(
   storage: DurableObjectStorage,
-  asks: boolean,
   active: boolean,
   { teamId, film, run }: BodyTicket,
   update: BodyUpdate,
@@ -296,7 +222,7 @@ export function commitBodies(
       !active ||
       row?.state !== "running" ||
       !lineupSettings(sql, teamId).honePlusEnabled ||
-      bodyPaths(sql, asks, teamId, film)?.revision !== update.revision
+      filmRevision(sql, teamId, film) !== update.revision
     )
       return false;
     if (update.action === "done") {

@@ -349,7 +349,7 @@ export class BodyWork {
     fetch: ReturnType<BodyWork["fetcher"]>,
   ) {
     const { env } = this.on();
-    const { prefix, closed, only } = work.job;
+    const { prefix, closed } = work.job;
     work.weights ??= handover((work.until ?? 0) - Date.now());
     if (
       await handWeights(env.HONE_WEIGHTS, fetch, work.weights, () =>
@@ -378,7 +378,6 @@ export class BodyWork {
           lens: work.lens,
           pieces: work.pieces,
           closed,
-          only,
         }),
       }),
     );
@@ -394,13 +393,12 @@ export class BodyWork {
     work.writing = true;
     await this.keep(work);
     const closed = new Set(job.closed);
-    const only = job.only && new Set(job.only);
     const at = await transferBody(
       this.on().env.HONE_FILM,
       this.fetcher(work),
       job.prefix,
       named,
-      (id) => closed.has(id) || only?.has(id) === false,
+      closed,
       work.at,
       this.making.signal,
     );

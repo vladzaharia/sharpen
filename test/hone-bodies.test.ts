@@ -22,7 +22,6 @@ import { forgetFilm } from "../src/team/coaching/forget";
 import {
   type BodyJob,
   type BodyUpdate,
-  bodyPaths,
   bodyRunner,
   deliverBodies,
 } from "../src/team/coaching/record/bodies";
@@ -67,7 +66,6 @@ const policy = {
   HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
   HONE_LIVEBARN_PASSWORD: "test-only-password",
   HONE_OPENAI_API_KEY: "test-only-openai",
-  HONE_BODY_TEAMS: `${guildId}:t`,
 };
 /** Twenty seconds a piece. The third is from a flat camera and has no map. */
 const replay: ReplayManifest = {
@@ -685,6 +683,24 @@ describe("a film that changes under them", () => {
     expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
   });
 
+  it("names nothing when the film is deleted just before the head is written", async () => {
+    const m = await begun();
+    await m.go(at("name"));
+    const put = vi.fn(async (...args: Parameters<R2Bucket["put"]>) => {
+      await db((sql) => sql.exec("DELETE FROM hone_path_films"));
+      const files = (await real.HONE_FILM.list({ prefix })).objects;
+      await real.HONE_FILM.delete(files.map((o) => o.key));
+      return real.HONE_FILM.put(...args);
+    });
+    m.host.film = { ...bound(), put } as unknown as R2Bucket;
+    await m.step();
+    expect(put.mock.calls.map(([key]) => key)).toEqual([headKey(prefix)]);
+    m.host.film = real.HONE_FILM;
+    await m.go();
+    expect((await real.HONE_FILM.list({ prefix })).objects).toEqual([]);
+    expect(await row()).toBeUndefined();
+  });
+
   it("leaves nothing of a film that was deleted, also of a write that lands late", async () => {
     const m = await begun();
     await m.go(at("take"));
@@ -739,82 +755,6 @@ describe("a film that changes under them", () => {
     await tick();
     await m.go();
     expect(await row()).toMatchObject({ state: "waiting", tries: 2 });
-    await nothing();
-  });
-});
-
-describe("a team that is not the owner's", () => {
-  const asking = () =>
-    runInDurableObject(workshop(), (instance) => {
-      Object.assign(instance, {
-        env: { ...real, ...policy, HONE_BODY_TEAMS: "" },
-      });
-    });
-  const yes = (person: string) =>
-    db((sql) =>
-      sql.exec("INSERT INTO hone_body_yes VALUES ('t',?,?)", person, now),
-    );
-  const open = () => db((sql) => bodyPaths(sql, true, "t", film)?.only);
-
-  it("gets no bodies before somebody says yes", async () => {
-    await asking();
-    const m = await machine();
-    later(3600);
-    await tick({ HONE_BODY_TEAMS: "" });
-    expect((await m.work()).body).toBeUndefined();
-    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
-  });
-
-  it("gets those of the people who said yes alone", async () => {
-    await yes("t-a");
-    // Path 1 is 9 and later 17, who said nothing.
-    await expect(open()).resolves.not.toContain(1);
-    await yes("t-b");
-    await expect(open()).resolves.toContain(1);
-    // Whose number 9 is, is not known without our color, and theirs is another's.
-    const colors = (home: number, away: number) =>
-      db((sql) =>
-        sql.exec(
-          "UPDATE hone_studies SET home_color=?,away_color=? WHERE source='game-first'",
-          ...[home, away],
-        ),
-      );
-    await colors(6, 1);
-    await expect(open()).resolves.not.toContain(1);
-    await colors(1, 6);
-    // Two people noted on one sweater: one yes is not enough.
-    const other = (sql: string) => db((on) => on.exec(sql));
-    await other(
-      "INSERT INTO hone_numbers(job,number,person_id,goalie,color) VALUES ('first',9,'t-d',0,1)",
-    );
-    await expect(open()).resolves.not.toContain(1);
-    await other("DELETE FROM hone_numbers WHERE color=1");
-    await asking();
-    const m = await machine();
-    later(3600);
-    await tick({ HONE_BODY_TEAMS: "" });
-    const only = (await m.work()).body?.job.only;
-    expect(only).toContain(1);
-    expect(only).not.toContain(2);
-    // The made-up bodies hold path 2 as well: refused.
-    await m.go();
-    expect(m.host.posts[0]).toMatchObject({ only });
-    expect(await row()).toMatchObject({ state: "waiting", tries: 1 });
-    await nothing();
-  });
-
-  it("keeps nothing when a yes is taken back in the middle", async () => {
-    await yes("t-a");
-    await yes("t-b");
-    await asking();
-    const m = await machine();
-    later(3600);
-    await tick({ HONE_BODY_TEAMS: "" });
-    await m.go(at("take"));
-    await db((sql) =>
-      sql.exec("DELETE FROM hone_body_yes WHERE person_id='t-b'"),
-    );
-    await m.go();
     await nothing();
   });
 });

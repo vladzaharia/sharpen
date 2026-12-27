@@ -578,7 +578,6 @@ import {
   reconcileFilm,
 } from "./team/coaching/reconciliation";
 import {
-  asksNobody,
   type BodyTicket,
   type BodyUpdate,
   bodiesWake,
@@ -3732,7 +3731,6 @@ export class Workshop extends DurableObject<Env> {
       return update.action === "end";
     const held = commitBodies(
       this.ctx.storage,
-      !asksNobody(this.env, ticket.guildId, ticket.teamId),
       !this.teamOff() && !this.suspended(),
       ticket,
       update,
