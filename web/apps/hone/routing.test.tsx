@@ -670,9 +670,7 @@ describe("Back from a review drill", () => {
       resume,
       data: { ...staff.data, evidence: undefined },
     });
-    expect(withdrawn.replace(/<[^>]+>/g, " ")).toMatch(
-      /Recording\s+unavailable/,
-    );
+    expect(withdrawn.replace(/<[^>]+>/g, " ")).toMatch(/Film\s+not found/);
     expect(withdrawn).not.toMatch(/Robin|Wu|1 of 5/);
   });
 

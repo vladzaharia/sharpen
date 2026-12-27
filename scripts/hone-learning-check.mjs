@@ -230,7 +230,7 @@ export function checkTeaching(capture) {
         await page.getByText("During your shift 1").waitFor();
         assert.doesNotMatch(
           (await page.locator(".hone-root").textContent()) ?? "",
-          /No observations|No clear observations/,
+          /No observations|Nothing from this game yet|Nothing yet/,
         );
         await capture(t, `stride-archive-${screen.toLowerCase()}`);
       }

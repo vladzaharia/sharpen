@@ -640,7 +640,7 @@ export function checkCoaching(capture) {
       gone.searchParams.set("section", "coaching");
       gone.searchParams.set("game", "gone");
       await page.goto(gone.href);
-      await page.getByText("unavailable").waitFor();
+      await page.getByText("Film not found").first().waitFor();
       const on = await button("All dates").last().boundingBox();
       const tall = page.viewportSize()?.height ?? 0;
       assert.ok(on && on.y + on.height <= tall, `All dates ends below ${tall}`);

@@ -580,10 +580,10 @@ export function Video(
           <Poster
             lines={
               plain
-                ? ["No clear", "observations"]
+                ? ["Nothing from", "this game yet"]
                 : none
                   ? ["No clips yet"]
-                  : ["Recording", "unavailable"]
+                  : ["Film", "not found"]
             }
             cap={0.16}
           />
