@@ -342,6 +342,7 @@ class Job(unittest.TestCase):
     def test_a_refused_sign_in_has_its_own_word(self) -> None:
         for step, word in (
             ("password", "sign_in_refused"),
+            ("unanswered", "sign_in_unanswered"),
             ("sign_in_page", "sign_in_failed"),
             ("token", "sign_in_failed"),
         ):

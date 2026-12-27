@@ -214,8 +214,8 @@ class SaveJob:
                 print(f"livebarn_refused_{error.step}", file=sys.stderr)
             # Refused only when LiveBarn itself turned the password down. Anything else, a page that
             # is down or a token not issued, may be tried again.
-            code = "sign_in_refused" if error.step == "password" else "sign_in_failed"
-            raise JobError(code) from None
+            words = {"password": "sign_in_refused", "unanswered": "sign_in_unanswered"}
+            raise JobError(words.get(error.step or "", "sign_in_failed")) from None
         return LiveBarn(session, limits=LIMITS)
 
     def _quote(self, client: LiveBarn, half: Half, row: Record, folder: Path) -> Quote | None:
