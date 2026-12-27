@@ -2,6 +2,7 @@
 // what a refused one leaves. Nothing here is drawn, sent or played.
 import { tryIn } from "../../../../src/core/game-clock";
 import type {
+  TapAnswered,
   TapPress,
   TapQuestion,
   TapShift,
@@ -80,8 +81,8 @@ export const shiftCount = (count: number) =>
   count === 1 ? "1 shift" : `${count} shifts`;
 
 /** What a player saw when asked, and so the time by which they know the shift. */
-type Seen = TapShift & { clip?: { from: number } };
-export const into = ({ from, clip }: Seen) => replayClock(clip?.from ?? from);
+type Seen = TapShift & Pick<TapAnswered, "clip">;
+export const into = ({ clip }: Seen) => replayClock(clip.from);
 
 export const askedShift = (shift: Seen) =>
   `Shift ${shift.number} of ${shift.of}, ${into(shift)} into the film`;

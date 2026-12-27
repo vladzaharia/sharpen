@@ -22,10 +22,10 @@ const shift = (number: number, from: number) => ({
   of: 6,
   from,
   to: from + 40,
+  clip: { from: from + 2, to: from + 8 },
 });
 const ask = (number: number, from: number) => ({
   ...shift(number, from),
-  clip: { from: from + 2, to: from + 8 },
   path: number,
   with: [],
 });
@@ -101,8 +101,6 @@ describe("a press that was not kept", () => {
 
 describe("the words", () => {
   it("say the shift, its place in the film and what an answer did", () => {
-    expect(askedShift(shift(5, 522))).toBe("Shift 5 of 6, 8:42 into the film");
-    expect(answeredShift(shift(5, 522))).toBe("Shift 5, 8:42");
     const late = { ...shift(5, 520), clip: { from: 522.9, to: 534 } };
     expect(askedShift(late)).toBe("Shift 5 of 6, 8:42 into the film");
     expect(answeredShift(late)).toBe("Shift 5, 8:42");
