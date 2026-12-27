@@ -3,24 +3,54 @@
 from __future__ import annotations
 
 import os
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
+from threading import Event
 from time import monotonic
 
 from vision import times
 
 from .contract import Record, ReviewError, Scope, settings, topics
-from .evidence import batch_scope, candidates, consensus, repeated, tracks
+from .evidence import Track, batch_scope, candidates, consensus, repeated, tracks
 from .frames import eligible, frames, strip
 from .highlights import candidate_event, highlight
-from .packet import packet
-from .providers import OPENAI_LIMIT, VERIFICATION_LIMIT, Ask, Meters
+from .packet import Packet, encode, packet
+from .providers import (
+    HAND_BYTES,
+    OPENAI_LIMIT,
+    TOGETHER,
+    VERIFICATION_LIMIT,
+    Ask,
+    Meters,
+)
 
 __all__ = ["ReviewError", "review"]
 
 
-def _remaining(until: float | None, needed: int) -> None:
-    if until is not None and monotonic() + needed > until:
+@dataclass(eq=False, slots=True)
+class _Play:
+    # While it is read, the clip itself: it may be kept and take time to deliver.
+    kept: Record | None
+    # When it has to have ended, and the bytes of its question.
+    until: float | None
+    size: int
+    event: Record | None = None
+    answer: Record = field(default_factory=dict)
+
+
+def _size(question: Packet) -> int:
+    pictures = [*question.frames, *([question.strip] if question.strip else [])]
+    words = len((question.prompt + question.checks).encode()) + len(encode(question.form))
+    # With room for the names and sizes that go before them.
+    return 1024 + words + sum(len(frame.jpeg) for frame in pictures)
+
+
+def _remaining(play: _Play, stopped: Event, needed: int) -> None:
+    if stopped.is_set():
+        raise ReviewError("cancelled")
+    if play.until is not None and monotonic() + needed > play.until:
         raise ReviewError("timeout")
 
 
@@ -49,7 +79,10 @@ def review(
     *,
     ask: Ask,
 ) -> Record:
-    """Review the funded prefix of vision.process output in its original order.
+    """Review the funded prefix of vision.process output, several plays at once.
+
+    Plays begin and are returned in their original order. The first failure lets
+    no play ask anything new, and every answer under way is waited for.
 
     reviewed counts primary reviews including abstentions. crossChecks, if
     different, counts paid independent reviews. With keepAnswers, answers holds
@@ -64,16 +97,42 @@ def review(
         raise ReviewError("insufficient_budget")
     registry = topics()
     meters = Meters()
-    result: list[Record] = []
-    highlights: list[Record] = []
-    kept: list[Record] = []
-    reviewed = 0
+    plays: list[_Play] = []
+    failures: list[Exception] = []
+    stopped = Event()
     offered = 0
-    measurements: list[tuple[str, int]] = []
     seen: set[str] = set()
-    try:
-        scope = batch_scope(scope, clips[:maximum])
-        root = Path(output_dir).resolve()
+
+    def failed(failure: Exception) -> None:
+        failures.append(failure)
+        stopped.set()
+
+    def read(play: _Play, clip: Record, question: Packet, actors: list[Track]) -> None:
+        try:
+            with times.span("play"):
+                answers = meters.ask(
+                    question,
+                    options,
+                    lambda asked, step: ask(asked, step, play.until),
+                    partial(_remaining, play, stopped),
+                    partial(_candidate, scope, registry, clip["angle"], len(question.frames)),
+                )
+            play.event = highlight(scope, clip, question.frames, *answers)
+            agreed = consensus(scope, clip, registry, question.frames, actors, *answers)
+            play.answer = {
+                "clip": clip["id"],
+                "times": [frame.at for frame in question.frames],
+                "first": answers[0],
+                "second": answers[1],
+                "outcome": _outcome(answers, bool(agreed), bool(play.event)),
+            }
+            play.kept = agreed or None
+        except Exception as failure:  # noqa: BLE001 - raised below, when none is under way
+            failed(failure)
+
+    def begin(pool: ThreadPoolExecutor, root: Path) -> int:
+        """Begin every play that can end in time. How many were offered, if not all."""
+        under_way: dict[Future[None], _Play] = {}
         for place, clip in enumerate(clips[:maximum]):
             if not eligible(clip) or clip["id"] in seen:
                 continue
@@ -93,47 +152,49 @@ def review(
             ):
                 continue
             question = packet(scope, clip, sequence, registry, actors, strip(clip, root))
-            # Reserve for two independent 30s counts and 60s generations,
-            # with 15 seconds in reserve. Do not start a pair
-            # that cannot fit, or retry an interrupted pair.
-            until = (
-                options["scoutUntil"](result, clip)
-                if "scoutUntil" in options
-                else options.get("reviewUntil")
-            )
-            if until is not None and monotonic() + 195 > until:
-                if reviewed:
-                    rest = {c["id"] for c in clips[place + 1 : maximum] if eligible(c)}
-                    offered = reviewed + 1 + len(rest - seen)
-                    break
-                raise ReviewError("timeout")
-            with times.span("play"):
-                answers = meters.ask(
-                    question,
-                    options,
-                    ask,
-                    until,
-                    partial(_remaining, until),
-                    partial(_candidate, scope, registry, clip["angle"], len(question.frames)),
+            size = _size(question)
+            while True:
+                under_way = {f: p for f, p in under_way.items() if not f.done()}
+                until = (
+                    options["scoutUntil"]([kept for p in plays if (kept := p.kept)], clip)
+                    if "scoutUntil" in options
+                    else options.get("reviewUntil")
                 )
-            reviewed += 1
-            if options.get("measureReview") is True:
-                measurements.append((clip["id"], len(question.frames)))
-            event = highlight(scope, clip, question.frames, *answers)
-            if event:
-                highlights.append(event)
-            agreed = consensus(scope, clip, registry, question.frames, actors, *answers)
-            if agreed:
-                result.append(agreed)
-            kept.append(
-                {
-                    "clip": clip["id"],
-                    "times": [frame.at for frame in question.frames],
-                    "first": answers[0],
-                    "second": answers[1],
-                    "outcome": _outcome(answers, bool(agreed), bool(event)),
-                }
-            )
+                # Reserve for two independent 30s counts and 60s generations,
+                # with 15 seconds in reserve. Do not start a pair
+                # that cannot fit, or retry an interrupted pair.
+                late = until is not None and monotonic() + 195 > until
+                hand = size + sum(p.size for p in under_way.values())
+                room = len(under_way) < TOGETHER and hand <= HAND_BYTES
+                if stopped.is_set() or not under_way or (room and not late):
+                    break
+                wait(under_way, return_when=FIRST_COMPLETED)
+            if stopped.is_set():
+                break
+            if late:
+                if plays:
+                    rest = {c["id"] for c in clips[place + 1 : maximum] if eligible(c)}
+                    return len(plays) + 1 + len(rest - seen)
+                raise ReviewError("timeout")
+            if until is not None:
+                # What this play may need for its delivery, those under way must leave too.
+                for other in under_way.values():
+                    other.until = min(until, other.until or until)
+            play = _Play(clip, until, size)
+            under_way[pool.submit(read, play, clip, question, actors)] = play
+            plays.append(play)
+        return 0
+
+    try:
+        scope = batch_scope(scope, clips[:maximum])
+        with ThreadPoolExecutor(TOGETHER) as pool:
+            try:
+                offered = begin(pool, Path(output_dir).resolve())
+            except Exception as failure:  # noqa: BLE001 - raised below, when none is under way
+                failed(failure)
+        if failures:
+            # A certain failure never hides an unknown debit.
+            raise next((f for f in failures if getattr(f, "uncertain", False)), failures[0])
     except ReviewError as failure:
         failure.openaiMicros = meters.openai
         failure.verificationMicros = meters.verification
@@ -143,15 +204,24 @@ def review(
         error.openaiMicros = meters.openai
         error.verificationMicros = meters.verification
         raise error from None
+    highlights = [play.event for play in plays if play.event]
     return {
-        "clips": result,
+        "clips": [play.kept for play in plays if play.kept],
         **({"highlights": highlights} if highlights else {}),
-        "reviewed": reviewed,
+        "reviewed": len(plays),
         # Only when time ended before every offered play was reviewed.
         **({"offered": offered} if offered else {}),
-        **({"answers": kept} if options.get("keepAnswers") is True else {}),
-        **({"crossChecks": meters.checks} if meters.checks != reviewed else {}),
-        **({"measurements": measurements} if options.get("measureReview") is True else {}),
+        **(
+            {"answers": [play.answer for play in plays]}
+            if options.get("keepAnswers") is True
+            else {}
+        ),
+        **({"crossChecks": meters.checks} if meters.checks != len(plays) else {}),
+        **(
+            {"measurements": [(play.answer["clip"], len(play.answer["times"])) for play in plays]}
+            if options.get("measureReview") is True
+            else {}
+        ),
         "openaiMicros": meters.openai,
         "verificationMicros": meters.verification,
     }
