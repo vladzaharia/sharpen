@@ -1,0 +1,155 @@
+.seg:has(input[value="codex"]) {
+  width: min(100%, 610px);
+}
+.seg:has(input[value="codex"]) span {
+  white-space: nowrap;
+  padding: 0 6px;
+}
+.stage[data-view="codex"] {
+  touch-action: none;
+}
+body:has(.stage[data-view="codex"]) #bones {
+  display: none;
+}
+.rigbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.rigbar :is(button, select) {
+  font-size: 13px;
+  padding-inline: 10px;
+  cursor: pointer;
+  min-width: 0;
+}
+.rigbar :is(button, select):disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+.rigbar input {
+  width: min(150px, 25vw);
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+.rig-source {
+  color: var(--muted);
+  font-size: 13px;
+  padding-inline: 4px;
+}
+[data-entry="codex"][data-loading] canvas {
+  visibility: hidden;
+}
+.rig-message button {
+  pointer-events: auto;
+  margin-left: 12px;
+}
+[data-entry="codex"] canvas:last-of-type {
+  pointer-events: none;
+}
+[data-entry="codex"][data-camera="top"] canvas:first-child,
+[data-entry="codex"][data-camera="free"] canvas:first-child {
+  cursor: grab;
+}
+[data-entry="codex"][data-camera="free"] canvas:first-child:active {
+  cursor: grabbing;
+}
+[data-entry="codex"][data-camera="pair"]::before,
+[data-entry="codex"][data-camera="pair"]::after,
+.rig-message {
+  position: absolute;
+  z-index: 1;
+  background: var(--surface);
+  padding: 5px 9px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 650;
+  pointer-events: none;
+}
+[data-entry="codex"][data-camera="pair"]::before {
+  content: "Film";
+  top: 8px;
+  left: 8px;
+}
+[data-entry="codex"][data-camera="pair"]::after {
+  content: "3D";
+  right: 8px;
+  top: 8px;
+}
+[data-entry="codex"][data-narrow="true"][data-camera="pair"]::after {
+  top: calc(50% + 8px);
+  left: 8px;
+  right: auto;
+}
+.rig-message {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+@media (max-width: 600px) {
+  .seg:has(input[value="codex"]) {
+    height: auto;
+    min-height: var(--control);
+  }
+  .seg:has(input[value="codex"]) label {
+    min-width: 0;
+    flex: auto;
+  }
+  .seg:has(input[value="codex"]) span {
+    font-size: 12px;
+    padding-inline: 4px;
+    white-space: normal;
+    text-align: center;
+  }
+  .rigbar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .rigbar :is(button, select) {
+    padding-inline: 6px;
+    font-size: 12px;
+    width: 100%;
+    text-overflow: ellipsis;
+  }
+  .rigbar input {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+.rig-extra {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.stage[data-view="codex"][data-pen="true"]
+  :is(.layer, [data-entry] canvas:first-child),
+.stage[data-view="codex"][data-pen="true"]
+  [data-entry]
+  canvas:first-child:active {
+  cursor: crosshair;
+}
+@media (max-width: 600px) {
+  .rig-extra {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+}
+
+@media (max-width: 600px) {
+  .rig-source {
+    grid-column: 1 / -1;
+  }
+  .rigbar :is(button, select) {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+}

@@ -18,6 +18,7 @@
     "parts:shots": "node scripts/parts-shots.mjs",
     "build": "cf build",
     "build:ui": "node scripts/build-ui.mjs",
+    "ice:build": "node scripts/ice/build.mjs",
     "check:ui": "node scripts/build-client.mjs --check-ui",
     "build:label-digits": "uv run scripts/build-label-digits.py",
     "deploy": "node scripts/deploy.mjs",
