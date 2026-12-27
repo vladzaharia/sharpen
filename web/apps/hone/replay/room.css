@@ -329,6 +329,25 @@
     --accent: var(--hone);
     --on-accent: var(--hone-ink);
   }
+  /* The replay's dark grounds take the bright teal in a light theme too. */
+  :root[data-scheme="light"] .hone-room[data-quiet],
+  :root[data-scheme="light"]
+    .hone-room
+    :is(
+      .hone-replay-surface,
+      .hone-keys,
+      .hone-keys__console,
+      .hone-keys__tape,
+      .hone-knobs,
+      .hone-game-line
+    ) {
+    --hone: #12e8ca;
+    --hone-ink: #000000;
+    --hone-tint: #0d2f2b;
+    --hone-accent: #12e8ca;
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+  }
   .hone-room {
     --pad-r: var(--pad);
   }
