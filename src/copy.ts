@@ -1985,6 +1985,7 @@ export const EMAIL_INVALID = "Enter an email address.";
 export const CODE_WRONG = "That code didn’t work. Check it.";
 export const CODE_EXPIRED = "That code has expired.";
 export const CODE_TRIES = "Too many tries. Get a new code.";
+export const GET_NEW_CODE = "Get a new code";
 export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
 export const LINK_EXPIRED = "This link has expired";
 export const SIGN_IN = "Sign in";

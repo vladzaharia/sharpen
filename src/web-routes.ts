@@ -22,7 +22,6 @@ import {
   CODE_LABEL,
   CODE_SENT_AGAIN,
   CODE_SENT_TO,
-  CODE_TRIES,
   CODE_WRONG,
   CONTINUE,
   EMAIL_ALREADY,
@@ -30,6 +29,7 @@ import {
   EMAIL_LABEL,
   EMAIL_LIMITED,
   EMAIL_TAKEN,
+  GET_NEW_CODE,
   LINK_CANCEL,
   LINK_ELSEWHERE,
   LINK_EXPIRED,
@@ -529,7 +529,6 @@ const stepError = (id: string, message: string | undefined) =>
 const STEP_ERRORS = {
   invalid: EMAIL_INVALID,
   expired: CODE_EXPIRED,
-  tries: CODE_TRIES,
   wrong: CODE_WRONG,
 } as const;
 
@@ -555,7 +554,9 @@ function emailForm(
         ? EMAIL_LIMITED
         : step.kind === "password"
           ? PASSWORD_WRONG
-          : STEP_ERRORS[step.error];
+          : step.error === "tries"
+            ? undefined
+            : STEP_ERRORS[step.error];
   const error = (id: string) => stepError(id, message);
   const form = (
     body: string,
@@ -587,7 +588,7 @@ function emailForm(
         <input id="sign-in-email" type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="go"${step.typed ? ` value="${escapeHtml(step.typed.slice(0, 254))}"` : ""}${failed ? ' autofocus aria-describedby="sign-in-error"' : ""}${step.error === "invalid" ? ' aria-invalid="true"' : ""} required>
         ${field ? error("sign-in-error") : ""}
       </div>`,
-    step.error === "expired" || step.error === "tries" ? SEND_CODE : CONTINUE,
+    step.error === "expired" ? SEND_CODE : CONTINUE,
     hidden("step", "email"),
     "secondary",
   );
@@ -677,25 +678,29 @@ export function signInPage(
         : undefined
       : undefined;
   // A refused "Send again" keeps the code page: the code already sent still works there.
-  if (step.error === "limited" && step.kind !== "code") {
+  // Too many tries has one form. A code tried too often has no wait: a new one is the way on.
+  const spent = step.error === "tries";
+  if (spent || (step.error === "limited" && step.kind !== "code")) {
     const restart = `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`;
     const at = (path: string) => (origin ? publicUrl(path, origin) : path);
+    const waits = spent ? "" : " data-wait-for";
+    const label = spent ? GET_NEW_CODE : SCENES.limited.action;
     // A typed address is asked for again in one press; a password is not kept.
     const acts =
       step.kind === "email" && step.typed
-        ? `<form method="post" action="${escapeHtml(at(sheet ? `/signin?sheet=${encodeURIComponent(sheet)}` : "/signin"))}"><input type="hidden" name="next" value="${escapeHtml(next)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(step.typed)}"><button type="submit" class="er__btn" data-wait-for>${SCENES.limited.action}</button></form>${moreActs(`<a href="${escapeHtml(at(restart))}">${USE_ANOTHER_EMAIL}</a>`)}`
-        : `<a class="er__btn" data-wait-for href="${escapeHtml(at(restart))}">${SCENES.limited.action}</a>`;
+        ? `<form method="post" action="${escapeHtml(at(sheet ? `/signin?sheet=${encodeURIComponent(sheet)}` : "/signin"))}"><input type="hidden" name="next" value="${escapeHtml(next)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(step.typed)}"><button type="submit" class="er__btn"${waits}>${label}</button></form>${moreActs(`<a href="${escapeHtml(at(restart))}">${USE_ANOTHER_EMAIL}</a>`)}`
+        : `<a class="er__btn"${waits} href="${escapeHtml(at(restart))}">${label}</a>`;
     return scenePage({
       origin,
       title,
       theme,
       app,
-      status: 429,
+      status: spent ? 400 : 429,
       brand: "auth",
       scene: "limited",
       words: SCENES.limited,
-      line: nextTry(SIGN_IN_WAIT_SECONDS),
-      wait: SIGN_IN_WAIT_SECONDS,
+      line: spent ? "" : nextTry(SIGN_IN_WAIT_SECONDS),
+      wait: spent ? 0 : SIGN_IN_WAIT_SECONDS,
       acts,
     });
   }
