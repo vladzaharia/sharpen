@@ -2018,6 +2018,30 @@ describe("the Kraken Hockey League's jobs", () => {
         ]);
       }));
 
+    it.each([1, 2])(
+      "reads a sheet first whole at %i h once more at 12 hours",
+      (whole) =>
+        inServer((core, sql) => {
+          const game = ended(sql, 1);
+          sql.exec(
+            "UPDATE games SET status = 'final', goals_for = 1, goals_against = 0, result_source = 'league' WHERE id = ?",
+            game.id,
+          );
+          for (let hours = 1; hours <= whole; hours++)
+            plan(core, game.ends + hours * HOUR);
+          stage(core, refOf(game), ["summary", "scoresheet", "team-stats"]);
+          for (const hours of [whole + 1, 3])
+            plan(core, game.ends + hours * HOUR);
+          expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([]);
+          plan(core, game.ends + 12 * HOUR);
+          expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([
+            `game-sheet:${game.id}:h12:scoresheet | 4`,
+            `game-sheet:${game.id}:h12:summary | 4`,
+            `game-sheet:${game.id}:h12:team-stats | 4`,
+          ]);
+        }),
+    );
+
     it("reads the sheet pages for a Captain's score the league was asked about and the Captain kept, and only the pages missing", () =>
       inServer((core, sql) => {
         const game = ended(sql, 3);
@@ -2132,8 +2156,8 @@ describe("the Kraken Hockey League's jobs", () => {
     it("plans eight requests a week for a team when everything arrives at 3 h, and when the score never does", async () => {
       expect(await requestsInAWeek("all")).toBe(8);
       expect(await requestsInAWeek("nothing")).toBe(8);
-      // Nothing more is read once the sheet is in.
-      expect(await requestsInAWeek("all", 1)).toBe(6);
+      // A sheet in within the first hour is read once more, at 12 h: three pages.
+      expect(await requestsInAWeek("all", 1)).toBe(9);
     });
 
     it("plans seventeen requests a week for a team when the score arrives and the sheet never does", async () => {

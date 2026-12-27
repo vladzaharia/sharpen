@@ -62,6 +62,8 @@ const server = createServer({ key, cert }, async (request, response) => {
     if (name === "refused") return send(400, second);
     if (name === "blocked") return send(429, second);
     if (name === "down") return send(503, second);
+    if (name === "bare") return send(429, "Too many requests");
+    if (name === "walled") return send(403, "<h1>Request blocked</h1>");
     // A page here hands out a token itself. It must not be taken.
     if (name === "own_token")
       return send(

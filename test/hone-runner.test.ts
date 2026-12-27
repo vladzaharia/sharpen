@@ -8597,6 +8597,30 @@ describe("a refused LiveBarn sign-in", () => {
     expect(own.container.start).toHaveBeenCalledOnce();
   });
 
+  it("does not end a job whose film is stored when it begins again", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    await coordinator().refuseSignIn();
+    const h = await setup();
+    await h.start();
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<object>("run");
+      storage.kv.put("run", { ...run, master: { published: true } });
+    });
+    await h.step();
+    expect(h.container.start).toHaveBeenCalledOnce();
+    expect(await h.job()).not.toMatchObject({ state: "failed" });
+  });
+
+  it("keeps a hold when an older claim is heard again", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const blocks = ["b".repeat(64)];
+    await coordinator().enter("older", true, Date.now() + 60_000);
+    await coordinator().authorize("older", blocks);
+    await coordinator().refuseSignIn();
+    expect(await coordinator().authorize("older", blocks)).toBe(true);
+    expect(await coordinator().maySignIn()).toBe(false);
+  });
+
   it("takes an older container's word as before and holds nothing", async () => {
     const h = await refusedBy("unauthorized");
     expect(await h.job()).toMatchObject({
@@ -8631,6 +8655,24 @@ describe("a refused LiveBarn sign-in", () => {
       vi.setSystemTime(new Date("2026-12-02T20:00:00Z"));
       await coordinator().unansweredSignIn("three");
       expect(await coordinator().maySignIn()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("adds up holds that follow one another", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const at = (when: string) => vi.setSystemTime(new Date(when));
+      // 6 AM in Los Angeles is 14:00 UTC.
+      at("2026-12-01T20:00:00Z");
+      await coordinator().refuseSignIn();
+      at("2026-12-02T15:00:00Z");
+      await coordinator().refuseSignIn();
+      const held = await coordinator().signInHold();
+      // 18 hours of the first and 23 of the second.
+      expect((held?.until ?? 0) - (held?.from ?? 0)).toBe(41 * 3_600_000);
     } finally {
       vi.useRealTimers();
     }

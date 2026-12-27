@@ -1324,6 +1324,47 @@ it("stops asking for a recording after it is no longer kept", () =>
     expect(order(storage, now + HOUR + 1)).toBeUndefined();
   }));
 
+it("says that a recording was never found after the last ask", () =>
+  run((storage) => {
+    const { sql } = storage;
+    ended(sql, 48 * HOUR - 10 * MINUTE);
+    expect(failed(storage, started(storage), "not_ready")).toEqual({
+      state: "failed",
+    });
+    expect(rows(sql, "SELECT error FROM hone_jobs")).toEqual([
+      { error: "No recording found." },
+    ]);
+    expect(spent(sql)).toBe(0);
+    expect(autoFilmWake(sql, now)).toEqual([]);
+  }));
+
+it("orders a game whose wait for film a refused sign-in outlasted", async () => {
+  const coordinator = () =>
+    (bindings as unknown as Env).HONE_COORDINATOR.getByName("installation");
+  const morning = nextSignIn(now * 1000) / 1000;
+  await run(({ sql }) => ended(sql, 47 * HOUR));
+  expectLogs("livebarn_sign_in_refused");
+  vi.setSystemTime(now * 1000);
+  try {
+    await coordinator().refuseSignIn();
+    await run(async (storage) => {
+      const { core, started } = served(storage);
+      await runAutoFilm(core, now);
+      expect(started).toEqual([]);
+      vi.setSystemTime(morning * 1000);
+      // Past the 48 hours the recording is asked for.
+      expect(morning - (now - 47 * HOUR)).toBeGreaterThan(48 * HOUR);
+      await runAutoFilm(core, morning);
+      expect(started).toHaveLength(1);
+    });
+  } finally {
+    vi.useRealTimers();
+    await runInDurableObject(coordinator(), (_, { storage }) =>
+      storage.kv.delete("sign-in-held"),
+    );
+  }
+});
+
 it("does not ask quickly again after a refused sign-in", () =>
   run((storage) => {
     const { sql } = storage;
@@ -1399,7 +1440,11 @@ it("ends an order a refused sign-in stopped as if never made, and refuses one by
   run((storage) => {
     const { sql } = storage;
     ended(sql, HOUR);
-    for (const error of ["sign_in_refused", "login_held"]) {
+    for (const error of [
+      "sign_in_refused",
+      "sign_in_unanswered",
+      "login_held",
+    ]) {
       forget(sql);
       const id = started(storage);
       expect(failed(storage, id, error)).toEqual({ state: "cancelled" });

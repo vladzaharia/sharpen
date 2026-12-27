@@ -32,12 +32,23 @@ const returning = (request) =>
   request.frame() === request.frame().page().mainFrame() &&
   new URL(request.url()).origin === back;
 
-/** LiveBarn's login saying wrong login or blocked: its answer to the form itself.
- * A server error, a bot check's status or a page that is missing says neither. */
-const turnedDown = (answer) =>
-  new URL(answer.url()).origin === login &&
-  answer.request().method() === "POST" &&
-  [400, 401, 403, 429].includes(answer.status());
+/** LiveBarn's login saying wrong login or blocked: its answer to the form
+ * itself. A 403 may also be a bot check standing in front of the login, so it
+ * counts only with the login's own form or error. A server error says neither. */
+const turnedDown = async (answer) => {
+  if (
+    new URL(answer.url()).origin !== login ||
+    answer.request().method() !== "POST"
+  )
+    return false;
+  if (answer.status() !== 403) return [400, 401, 429].includes(answer.status());
+  return (
+    !answer.headers()["x-amzn-waf-action"] &&
+    /name="(username|password)"|data-error-code|id="error-element/.test(
+      await answer.text().catch(() => ""),
+    )
+  );
+};
 
 /** The one-use code, only from the web app's exact return address. */
 function codeFrom(request) {
@@ -112,8 +123,8 @@ export async function signIn(email, password, cookies, browserType) {
             (answer) =>
               answer.status() >= 400 && answer.request().isNavigationRequest(),
           )
-          .then((answer) => {
-            if (turnedDown(answer)) step = "password";
+          .then(async (answer) => {
+            if (await turnedDown(answer)) step = "password";
             throw new Error(step);
           }),
       ]),
