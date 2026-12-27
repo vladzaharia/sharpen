@@ -21,9 +21,23 @@ from vision.confine import confined, enclosed
 
 VIDEO = Path(__file__).parents[1]
 MAC = sys.platform == "darwin"
-WHOLE = all(find_spec(name) for name in ("cv2", "onnxruntime", "cryptography")) and bool(
-    shutil.which("ffmpeg")
-)
+
+
+def media() -> str:
+    """The folder of an ffmpeg the walls can let run: on a Mac one that brings all it needs."""
+    found = shutil.which("ffmpeg")
+    if found and MAC:
+        asked = subprocess.run(
+            ["/usr/bin/otool", "-L", found], capture_output=True, text=True, check=False
+        )
+        links = [line.split()[0] for line in asked.stdout.splitlines() if line.startswith("\t")]
+        if not all(link.startswith(("/usr/lib/", "/System/")) for link in links) or not links:
+            return ""
+    return str(Path(found).parent) if found else ""
+
+
+MEDIA = media()
+WHOLE = all(find_spec(name) for name in ("cv2", "onnxruntime", "cryptography")) and bool(MEDIA)
 
 
 def on_a_card() -> bool:
@@ -51,12 +65,12 @@ def as_film(shared: Path, command: list[str], walled: bool = True) -> list[str]:
         raise AssertionError("A test would signal every process of this user")
     code = (
         "import sys; from pathlib import Path; sys.path.insert(0, sys.argv.pop(1)); import film;"
-        "film.SHARED = Path(sys.argv.pop(1));"
+        "film.SHARED = Path(sys.argv.pop(1)); film.TOOLS = sys.argv.pop(1);"
         + ("" if walled else "film.walled = lambda inner, *_: inner;")
         + "film.main(sys.argv[1:])"
     )
     python = [sys.executable, "-I", "-S", "-c", code]
-    return [*python, str(walls.HERE), str(shared), *command[1:]]
+    return [*python, str(walls.HERE), str(shared), MEDIA, *command[1:]]
 
 
 @unittest.skipUnless(sys.platform == "linux", "The filter is Linux's own")
@@ -147,6 +161,7 @@ class WholeTests(unittest.TestCase):
         self.addCleanup(self.end)
         changes = [
             patch.dict(os.environ, {"HONE_YOLOX_PATH": str(self.weights)}),
+            patch.object(film, "TOOLS", MEDIA),
             # Nothing leaves this machine should a wall be open.
             patch.object(walls, "OUTSIDE", ("127.0.0.2", 9)),
             patch.object(walls, "_app", return_value=("127.0.0.3", 9)),

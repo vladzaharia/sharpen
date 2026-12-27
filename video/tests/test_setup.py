@@ -1,0 +1,399 @@
+"""The set-up script of the courier, against a made-up root and stand-ins. No root, no network."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from importlib.util import find_spec
+from pathlib import Path
+
+SCRIPT = Path(__file__).parents[1] / "places" / "own" / "setup.sh"
+
+# Every stand-in writes down its call, then answers what the file of answers says.
+STAND_IN = """#!/bin/sh
+name=${0##*/}
+printf '%s %s\\n' "$name" "$*" >>"$CALLS"
+case "$name $*" in
+"fdesetup status") echo "FileVault is Off." ;;
+"pmset -g custom") printf 'AC Power:\\n sleep 0\\n autorestart 1\\n' ;;
+"stat -f %Su "*) echo root ;;
+"defaults read "*) echo 0 ;;
+"diskutil apfs listSnapshots "*) echo "No snapshots" ;;
+"tmutil isexcluded "*) echo "[Included] x" ;;
+"tmutil latestbackup") echo "latestbackup requires Full Disk Access" >&2; exit 80 ;;
+"df "*) printf 'head\\ndisk 1 1 30000000 1%% /\\n' ;;
+"dscl "*) exit 56 ;;
+"launchctl print "*) exit 113 ;;
+"netstat "*) echo "tcp4 0 0 127.0.0.1.8787 *.* LISTEN" ;;
+esac
+"""
+
+NAMES = [
+    "fdesetup",
+    "pmset",
+    "stat",
+    "defaults",
+    "diskutil",
+    "tmutil",
+    "df",
+    "sysctl",
+    "sw_vers",
+    "dscl",
+    "launchctl",
+    "netstat",
+    "xcode-select",
+]
+
+
+@unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
+class LookTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.top = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.top, True)
+        self.root = self.top / "root"
+        self.stubs = self.top / "stubs"
+        self.calls = self.top / "calls"
+        self.root.mkdir()
+        self.stubs.mkdir()
+        for name in NAMES:
+            (self.stubs / name).write_text(STAND_IN)
+            (self.stubs / name).chmod(0o755)
+
+    def run_script(self, *words: str) -> subprocess.CompletedProcess[str]:
+        env = {
+            "PATH": f"{self.stubs}:/usr/bin:/bin",
+            "HOME": str(self.top),
+            "HONE_ROOT": str(self.root),
+            "CALLS": str(self.calls),
+        }
+        return subprocess.run(
+            ["/bin/sh", str(SCRIPT), *words], env=env, capture_output=True, text=True, check=False
+        )
+
+    def test_look_says_one_line_each_and_calls_nothing_that_writes(self) -> None:
+        (self.root / "opt/hone").mkdir(parents=True)
+        before = sorted(self.top.rglob("*"))
+        done = self.run_script("look")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        said = dict(line.split(": ", 1) for line in done.stdout.splitlines())
+        self.assertEqual(said["FileVault"], "no")
+        self.assertEqual(said["Time Machine is on"], "no")
+        self.assertEqual(said["full disk access over this connection"], "no")
+        self.assertEqual(said["free disk"], "31 GB")
+        self.assertEqual(said["memory"], "cannot tell")
+        self.assertEqual(said["/opt/hone is free"], "no")
+        self.assertEqual(said["/usr/local/bin/hone is free"], "yes")
+        self.assertEqual(said["port 8787 is free here"], "no")
+        self.assertEqual(sorted(self.top.rglob("*")), sorted([*before, self.calls]))
+        reading = (
+            "fdesetup status",
+            "pmset -g ",
+            "stat -f ",
+            "defaults read ",
+            "diskutil apfs listSnapshots ",
+            "tmutil destinationinfo",
+            "tmutil listlocalsnapshotdates ",
+            "tmutil isexcluded ",
+            "tmutil latestbackup",
+            "df ",
+            "sysctl -n ",
+            "sw_vers ",
+            "dscl . -read ",
+            "launchctl print ",
+            "netstat ",
+            "xcode-select -p",
+        )
+        for call in self.calls.read_text().splitlines():
+            self.assertTrue(call.startswith(reading), call)
+
+
+VIDEO = Path(__file__).parents[1]
+ONE, TWO = "1" * 40, "2" * 40
+STOOD_IN = [
+    "chown",
+    "curl",
+    "defaults",
+    "diskutil",
+    "dscl",
+    "git",
+    "launchctl",
+    "otool",
+    "pkill",
+    "pmset",
+    "sudo",
+    "tmutil",
+    "visudo",
+]
+FFMPEG = """#!/bin/sh
+case "$*" in
+*"framemd5 -") for frame in 0 1 2 3 4 5 6 7 8 9; do echo "0, $frame, $frame, 1, 9, abc"; done ;;
+*) echo film ;;
+esac
+"""
+
+
+@unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
+class InstallTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.top = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.top, True)
+        self.root = self.top / "root"
+        for folder in (
+            "etc",
+            "Users/Shared",
+            "Applications",
+            "usr/local",
+            "Library/LaunchDaemons",
+        ):
+            (self.root / folder).mkdir(parents=True)
+        (self.root / "etc/sudoers").write_text("#includedir /private/etc/sudoers.d\n")
+        stubs = self.top / "stubs"
+        stubs.mkdir()
+        stand_in = stubs / "stand_in"
+        code = (VIDEO / "tests/setup_stand_in.py").read_text()
+        stand_in.write_text(f"#!{sys.executable} -IS\n{code}")
+        stand_in.chmod(0o755)
+        for name in STOOD_IN:
+            (stubs / name).symlink_to(stand_in)
+        self.make_tree()
+        self.tell(
+            power={"sleep": "1", "autorestart": "0"},
+            time_machine=0,
+            snapshots="No snapshots",
+            excluded=False,
+            accounts={},
+            loaded=[],
+            walls=True,
+            outside=False,
+            on_main=[ONE, TWO],
+            fail=None,
+        )
+
+    def make_tree(self) -> None:
+        """What the script would fetch: the code, and small parts with their true hashes."""
+        parts = self.top / "parts"
+        parts.mkdir()
+        (parts / "python/bin").mkdir(parents=True)
+        (parts / "python/bin/python3").write_text("#!/bin/sh\nexit 0\n")
+        (parts / "python/bin/python3").chmod(0o755)
+        subprocess.run(["tar", "-czf", "python.tar.gz", "python"], cwd=parts, check=True)
+        for name in ("ffmpeg", "ffprobe"):
+            with zipfile.ZipFile(parts / f"{name}.zip", "w") as made:
+                made.writestr(name, FFMPEG)
+        (parts / "yolox.onnx").write_bytes(b"weights")
+        tree = self.top / "tree"
+        for name in ("places", "vision", "livebarn", "processor", "reviewer"):
+            shutil.copytree(
+                VIDEO / name, tree / "video" / name, ignore=shutil.ignore_patterns("*.pyc")
+            )
+        (tree / "src/team/coaching").mkdir(parents=True)
+        (tree / "src/team/coaching/topics.json").write_text("{}")
+        lines = []
+        for name, file in (
+            ("python", "python.tar.gz"),
+            ("ffmpeg", "ffmpeg.zip"),
+            ("ffprobe", "ffprobe.zip"),
+            ("weights", "yolox.onnx"),
+        ):
+            found = hashlib.sha256((parts / file).read_bytes()).hexdigest()
+            lines.append(f"{name} 1 {found} https://example.invalid/{file}")
+        (tree / "video/places/own/parts.txt").write_text("\n".join(lines) + "\n")
+
+    def tell(self, **changes: object) -> None:
+        path = self.top / "state.json"
+        state = json.loads(path.read_text()) if path.exists() else {}
+        path.write_text(json.dumps(state | changes))
+
+    def state(self) -> dict:
+        return json.loads((self.top / "state.json").read_text())
+
+    def run_script(self, *words: str) -> subprocess.CompletedProcess[str]:
+        env = {
+            "PATH": f"{self.top}/stubs:/usr/bin:/bin",
+            "HOME": str(self.top),
+            "HONE_ROOT": str(self.root),
+            "STAND_IN": str(self.top),
+            "SUDO_USER": "everyday",
+        }
+        return subprocess.run(
+            ["/bin/sh", str(SCRIPT), *words], env=env, capture_output=True, text=True, check=False
+        )
+
+    def done(self, *words: str) -> str:
+        done = self.run_script(*words)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done.stdout
+
+    def machine(self) -> tuple:
+        """All that the script may change. Two empty folders of the system's aside."""
+        state = self.state()
+        files = sorted(
+            str(path.relative_to(self.root))
+            for path in self.root.rglob("*")
+            if str(path.relative_to(self.root)) not in ("etc/sudoers.d", "etc/newsyslog.d", "var")
+            and str(path.relative_to(self.root)) != "var/log"
+        )
+        kept = ("power", "excluded", "accounts", "loaded")
+        return (files, *(state[name] for name in kept))
+
+    def changed_nothing(self, before: tuple, said: str, *words: str) -> None:
+        done = self.run_script(*words)
+        self.assertNotEqual(done.returncode, 0, done.stdout)
+        self.assertIn(said, done.stderr)
+        self.assertEqual(self.machine(), before)
+
+    def test_install_twice_then_key_then_remove_leaves_all_as_before(self) -> None:
+        before = self.machine()
+        self.assertIn("the courier is not started", self.done("install", ONE))
+        once = self.machine()
+        self.assertEqual(self.state()["loaded"], [])
+        self.assertEqual(self.state()["power"], {"sleep": "0", "autorestart": "1"})
+        self.assertTrue(self.state()["excluded"])
+        self.done("install", ONE)
+        self.assertEqual(self.machine(), once)
+
+        said = self.done("key").strip()
+        kept = self.root / "Users/Shared/hone-courier/home/.hone-courier"
+        key = (kept / "key.new").read_text()
+        self.assertEqual(said, hashlib.sha256(key.encode()).hexdigest())
+        self.assertEqual((kept / "key.new").stat().st_mode & 0o077, 0)
+        self.assertNotIn(key, (self.top / "calls").read_text())
+        self.done("key", "use")
+        self.assertEqual((kept / "key").read_text(), key)
+        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
+
+        word = self.root / "usr/local/bin/hone"
+        word.write_text(word.read_text().replace("folder=", f"folder={self.root}"))
+        subprocess.run([word, "stop"], check=True)
+        stopped = self.root / "Users/Shared/hone-courier/stop-here/word"
+        self.assertEqual(stopped.read_text(), "none\n")
+
+        self.assertEqual(self.done("remove"), "left: nothing\n")
+        self.assertEqual(self.machine(), before)
+
+    def test_each_step_that_fails_takes_back_all_of_the_run(self) -> None:
+        before = self.machine()
+        for fail in (
+            "git --git-dir",
+            "curl ",
+            "-create /Groups/hone-film",
+            "-create /Users/hone-film UserShell",
+            "-create /Users/hone-courier IsHidden",
+            "chown hone-courier",
+            "sudo ",
+            "visudo ",
+            "pmset -c sleep",
+            "pmset -c autorestart",
+            "launchctl bootstrap",
+        ):
+            with self.subTest(fail=fail):
+                self.tell(fail=fail)
+                done = self.run_script("install", ONE)
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertIsNone(self.state()["fail"], "the step was never reached")
+                self.assertEqual(self.machine(), before, done.stderr)
+        self.tell(walls=False)
+        self.changed_nothing(before, "The walls did not hold", "install", ONE)
+
+    def test_a_refused_exclusion_is_said_and_no_failure(self) -> None:
+        self.tell(fail="tmutil addexclusion")
+        self.assertIn("out of Time Machine was refused", self.done("install", ONE))
+        self.assertEqual(self.done("remove"), "left: nothing\n")
+
+    def test_it_stops_before_it_changes_anything(self) -> None:
+        before = self.machine()
+        for said, changes, commit in (
+            ("Time Machine is on", {"time_machine": 1}, ONE),
+            ("A snapshot", {"snapshots": "Name: one"}, ONE),
+            ("not on main", {}, "3" * 40),
+            ("Libraries lead outside", {"outside": True}, ONE),
+            ("whole number", {}, "main"),
+        ):
+            with self.subTest(said=said):
+                self.tell(time_machine=0, snapshots="No snapshots", outside=False)
+                self.tell(**changes)
+                self.changed_nothing(before, said, "install", commit)
+        (self.top / "parts/yolox.onnx").write_bytes(b"other")
+        self.tell(outside=False)
+        self.changed_nothing(before, "Wrong hash: weights", "install", ONE)
+
+    def test_what_was_there_before_is_never_taken_over_or_removed(self) -> None:
+        self.tell(accounts={"/Users/hone-film": {"UniqueID": "450"}})
+        self.changed_nothing(self.machine(), "was there before", "install", ONE)
+        self.assertEqual(self.done("remove"), "Nothing was set up here.\n")
+        self.tell(accounts={})
+        (self.root / "Users/Shared/hone-courier").mkdir()
+        self.changed_nothing(self.machine(), "was there before", "install", ONE)
+
+    def test_settings_that_were_already_so_are_left_by_remove(self) -> None:
+        self.tell(power={"sleep": "0", "autorestart": "1"}, excluded=True)
+        self.done("install", ONE)
+        self.done("remove")
+        self.assertNotIn("pmset -c", (self.top / "calls").read_text())
+        self.assertNotIn("removeexclusion", (self.top / "calls").read_text())
+
+    def test_a_broken_off_install_is_finished_by_the_next_or_removed(self) -> None:
+        before = self.machine()
+        record = self.root / "opt/hone/record"
+        record.parent.mkdir(parents=True)
+        # As a run that was killed leaves it: written down, and only partly made.
+        record.write_text("opt\nprograms\ngroup:hone-film\n")
+        self.tell(accounts={"/Groups/hone-film": {"PrimaryGroupID": "455"}})
+        self.assertEqual(self.done("remove"), "left: nothing\n")
+        self.assertEqual(self.machine()[0], before[0])
+        record.parent.mkdir(parents=True)
+        record.write_text("opt\nprograms\ngroup:hone-film\n")
+        self.tell(accounts={"/Groups/hone-film": {"PrimaryGroupID": "455"}})
+        self.done("install", ONE)
+        self.assertEqual(self.state()["accounts"]["/Users/hone-film"]["UniqueID"], "455")
+
+    def test_an_update_that_fails_its_trial_puts_the_old_code_back(self) -> None:
+        self.done("install", ONE)
+        self.done("key")
+        self.done("key", "use")
+        program = self.root / "opt/hone/video/places/settings.py"
+        old = program.read_text()
+        (self.top / "tree/video/places/settings.py").write_text(old + "# newer\n")
+        self.tell(walls=False)
+        self.assertNotEqual(self.run_script("update", TWO).returncode, 0)
+        self.assertEqual(program.read_text(), old)
+        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
+        self.assertFalse((self.root / "opt/hone/old").exists())
+        self.tell(walls=True)
+        self.done("update", TWO)
+        self.assertEqual(program.read_text(), old + "# newer\n")
+        self.assertIn(f"commit={TWO}", (self.root / "opt/hone/record").read_text())
+
+    @unittest.skipUnless(
+        all(find_spec(name) for name in ("cv2", "numpy", "onnxruntime", "cryptography")),
+        "Needs the film program's Python packages",
+    )
+    def test_what_is_installed_holds_all_that_the_courier_and_the_trial_import(self) -> None:
+        self.done("install", ONE)
+        code = "import sys; sys.path.insert(0, '.'); import places.courier, places.own.first_trial"
+        done = subprocess.run(
+            [sys.executable, "-B", "-c", code],
+            cwd=self.root / "opt/hone/video",
+            env={"HOME": str(self.top), "PATH": "/usr/bin:/bin", "ORT_DISABLE_TELEMETRY": "1"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_the_parts_name_the_weights_of_the_image(self) -> None:
+        own = (VIDEO / "places/own/parts.txt").read_text().split()
+        image = (VIDEO / "Dockerfile").read_text()
+        self.assertIn(own[-2], image)
+        self.assertIn(own[-1], image)
+
+
+if __name__ == "__main__":
+    unittest.main()

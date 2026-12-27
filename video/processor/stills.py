@@ -10,6 +10,7 @@ from bisect import bisect_right
 from collections.abc import Iterator
 from contextlib import closing, suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from time import monotonic
 from typing import IO, Any
@@ -19,6 +20,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from reviewer.contract import Record
+from vision import chip
 from vision.confine import confined
 from vision.media import media_env
 from vision.shape import Shape
@@ -212,24 +214,31 @@ def _render(wants: list[_Want], until: float) -> None:
     groups: dict[tuple[int, Path], list[_Want]] = {}
     for want in sorted(wants, key=lambda w: w.order):
         groups.setdefault((want.order, want.movie), []).append(want)
-    for (_, movie), group in groups.items():
-        if monotonic() >= until:
-            return
-        # Frames arrive by time; the pack is filled in the order of the wants.
-        drawn: dict[int, list[tuple[str, bytes]]] = {}
-        # One broken movie or pose costs only its own pictures.
-        with suppress(Exception):
-            with closing(_frames(movie, sorted({w.seek for w in group}), until)) as frames:
-                for seeks, frame in frames:
-                    for i, want in enumerate(group):
-                        if want.seek in seeks and monotonic() < until:
-                            drawn[i] = _draw(want, frame)
-                    del frame
-                    if monotonic() >= until:
-                        break
-        for i, want in enumerate(group):
-            for size, data in drawn.get(i, []):
-                want.pack.add(want.at, size, data)
+    # Frames arrive by time; the packs are filled in the order of the wants.
+    with closing(chip.each(partial(_pictures, until=until), groups.values())) as made:
+        for group, drawn in zip(groups.values(), made, strict=True):
+            for i, want in enumerate(group):
+                for size, data in drawn.get(i, []):
+                    want.pack.add(want.at, size, data)
+
+
+def _pictures(group: list[_Want], until: float) -> dict[int, list[tuple[str, bytes]]]:
+    """What one movie shows, by the place of each want in the group."""
+    drawn: dict[int, list[tuple[str, bytes]]] = {}
+    if monotonic() >= until:
+        return drawn
+    # One broken movie or pose costs only its own pictures.
+    with suppress(Exception):
+        seeks_of = sorted({w.seek for w in group})
+        with closing(_frames(group[0].movie, seeks_of, until)) as frames:
+            for seeks, frame in frames:
+                for i, want in enumerate(group):
+                    if want.seek in seeks and monotonic() < until:
+                        drawn[i] = _draw(want, frame)
+                del frame
+                if monotonic() >= until:
+                    break
+    return drawn
 
 
 class _Film:

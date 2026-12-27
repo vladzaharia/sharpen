@@ -1,0 +1,402 @@
+"""The small networks on Apple's chip, where there is one.
+
+ONNX Runtime cannot plan the number reader there. So each network has a second form,
+Core ML's own, made in one fixed size and compiled beforehand. It is tied by hash to the
+ONNX file it was made from, and a new ONNX file runs on processors until its form is made.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import io
+import os
+import platform
+import sys
+import tempfile
+import threading
+import zipfile
+from collections import deque
+from collections.abc import Callable, Generator, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from ctypes import c_long, c_void_p
+from functools import cache, partial
+from hashlib import sha256
+from itertools import islice
+from pathlib import Path
+from time import monotonic
+from typing import Any, NamedTuple, Protocol
+
+import numpy as np
+from numpy.typing import NDArray
+
+from . import times
+
+HERE = sys.platform == "darwin" and platform.machine() == "arm64"
+_MOST = 6
+
+
+def cpus() -> int:
+    """How many processors one step of a job may keep busy. The machine with the chip is
+    somebody's own and does other things too."""
+    count = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    return min(_MOST, count) if HERE else count
+
+
+# Clips are cut and stills drawn so many at a time. On ten processors and more three were
+# hardly slower than five, one much. Each movie keeps two processors busy.
+TOGETHER = max(1, cpus() // 2) if HERE else 1
+# Seconds that opening all forms together and one answer may take in a process. The puck
+# finders' process has the same, while the others open. Behind walls that forbid Apple's own
+# cache an opening takes twelve. A helper's first look has sixty in all: this and three
+# answers that hang still fit.
+_OPEN, _ANSWER = 20.0, 10.0
+# Core ML's own numbers for where a network may run and for the kinds of value.
+_GRAPHICS, _NEURAL = 1, 3
+_FLOAT32 = 65568
+_KINDS = {65552: np.float16, _FLOAT32: np.float32}
+
+
+class Net(Protocol):
+    """What the readers ask of a network, on processors or on the chip."""
+
+    def setInput(self, blob: Any, /) -> None: ...
+    def forward(self) -> Any: ...
+
+
+class _Form(NamedTuple):
+    sha: str  # Of the file `<sha>.coreml` beside the weights: the compiled folder, zipped.
+    size: int
+    units: int
+    name: str  # The network's one input.
+    shape: tuple[int, ...]  # Always this many at once.
+    width: int  # Values it gives for each.
+    chances: bool  # They are chances. If not, any number.
+
+
+# By the hash of the ONNX file.
+_FORMS = {
+    "8952803cf6f344048a2d4b4950da86bcfcac4c07297054a3b639f704b77ce232": _Form(
+        "f25124c81afd151cf6840d80eb6c4b674579d51d91b7b275faad26e796da6d24",
+        563_745,
+        _NEURAL,
+        "input",
+        (8, 3, 112, 128),
+        101,
+        True,
+    ),
+    "1eecce6077ba547a7fbfb4548873f9f2427d7b94ee8dc9e1d1de67f06bb352f9": _Form(
+        "1a937e02f6d59ea46ac0ee19b006fc9f6faf35805ae78600f2982edb24794783",
+        15_807_937,
+        _GRAPHICS,
+        "input",
+        (8, 3, 112, 128),
+        101,
+        True,
+    ),
+    "1f1533eb471dcb902494e23f2fa888dc9e4776ab3030e66e379beff90559962f": _Form(
+        "38c1325a97ed1ac90af959c5b2529f236ebaec28d234bdb8c0e68d150ed0b617",
+        1_463_203,
+        _NEURAL,
+        "cloth",
+        (16, 1, 56, 64),
+        76,
+        False,
+    ),
+    # Its answer is one row for a cut-out: the points, then the ways.
+    "0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e": _Form(
+        "0c127dcb25c99ae5de551203609cd4fc8e8cb866355000b0ad55fd44b6c77561",
+        19_657_299,
+        _GRAPHICS,
+        "cut",
+        (8, 3, 256, 256),
+        24 * 3 + 4 * 36,
+        False,
+    ),
+}
+
+
+class _Failed(Exception):
+    pass
+
+
+_spent = 0.0  # Seconds that this process has been opening forms.
+# The ONNX files that this job ran on processors although there is a chip, here or in a helper.
+_off: set[str] = set()
+
+
+def off() -> frozenset[str]:
+    return frozenset(_off)
+
+
+def left(shas: Iterable[str]) -> None:
+    """These run on processors from now on. The job's line of times says how many."""
+    _off.update(shas)
+    if HERE:
+        times.put("off_chip", len(_off))
+
+
+def forget() -> None:
+    """Before each job."""
+    global _spent
+    _spent = 0.0
+    _off.clear()
+    _model.cache_clear()
+
+
+def within[Made](seconds: float, work: Callable[[], Made]) -> Made:
+    """What `work` gives. A library's call that hangs cannot be stopped, only left behind."""
+    done: list[Made] = []
+    failed: list[Exception] = []
+
+    def call() -> None:
+        try:
+            done.append(work())
+        except Exception as error:  # noqa: BLE001 - raised again by the caller
+            failed.append(error)
+
+    thread = threading.Thread(target=call, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if failed:
+        raise failed[0]
+    if not done:
+        raise TimeoutError
+    return done[0]
+
+
+@cache
+def _objc() -> ctypes.CDLL:
+    lib = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+    ctypes.CDLL("/System/Library/Frameworks/CoreML.framework/CoreML")
+    lib.objc_getClass.restype = lib.sel_registerName.restype = c_void_p
+    lib.objc_getClass.argtypes = lib.sel_registerName.argtypes = [ctypes.c_char_p]
+    lib.objc_autoreleasePoolPush.restype = c_void_p
+    lib.objc_autoreleasePoolPop.argtypes = [c_void_p]
+    return lib
+
+
+def _tell(to: str | int, message: str, *given: Any, gives: Any = c_void_p) -> Any:
+    """One Objective-C message. Every value given has its C type; a text is a class.
+
+    An Objective-C exception would end this process, and nothing here can catch one. Every
+    file is checked by its hash and every question has its one shape, so none is expected.
+    The search asks for ink at every look, too often to go through another process.
+    """
+    lib = _objc()
+    whom = lib.objc_getClass(to.encode()) if isinstance(to, str) else to
+    if not whom:
+        raise _Failed
+    send = ctypes.CFUNCTYPE(gives, c_void_p, c_void_p, *map(type, given))(
+        ctypes.cast(lib.objc_msgSend, c_void_p).value or 0
+    )
+    return send(whom, lib.sel_registerName(message.encode()), *given)
+
+
+def _made(to: str | int, message: str, *given: Any) -> int:
+    """A message that gives an object, or nothing when it failed."""
+    if not (made := _tell(to, message, *given)):
+        raise _Failed
+    return int(made)
+
+
+def _text(text: str) -> c_void_p:
+    return c_void_p(_made("NSString", "stringWithUTF8String:", ctypes.c_char_p(os.fsencode(text))))
+
+
+def _whole(numbers: tuple[int, ...]) -> c_void_p:
+    row = _made("NSMutableArray", "array")
+    for number in numbers:
+        value = _made("NSNumber", "numberWithLong:", c_long(number))
+        _tell(row, "addObject:", c_void_p(value), gives=None)
+    return c_void_p(row)
+
+
+def _numbers(row: int) -> tuple[int, ...]:
+    return tuple(
+        _tell(_made(row, "objectAtIndex:", c_long(i)), "longValue", gives=c_long)
+        for i in range(_tell(row, "count", gives=c_long))
+    )
+
+
+class _Model:
+    """One opened form. Core ML wants one question at a time."""
+
+    def __init__(self, form: _Form, data: bytes) -> None:
+        self._form, self._lock = form, threading.Lock()
+        lib = _objc()
+        pool = lib.objc_autoreleasePoolPush()
+        try:
+            with tempfile.TemporaryDirectory(suffix=".mlmodelc") as folder:
+                with zipfile.ZipFile(io.BytesIO(data)) as packed:
+                    packed.extractall(folder)
+                where = _made("NSURL", "fileURLWithPath:", _text(folder))
+                how = _made(_made("MLModelConfiguration", "new"), "autorelease")
+                _tell(how, "setComputeUnits:", c_long(form.units), gives=None)
+                model = _made(
+                    "MLModel",
+                    "modelWithContentsOfURL:configuration:error:",
+                    c_void_p(where),
+                    c_void_p(how),
+                    c_void_p(),
+                )
+                # Kept for as long as this process, which has one job and opens each once.
+                self._model = _made(model, "retain")
+                # Some files open and fail only at their first look. Let that one be blank.
+                self.read(np.zeros(form.shape, np.float32))
+        finally:
+            lib.objc_autoreleasePoolPop(pool)
+
+    def read(self, batch: NDArray[np.float32]) -> NDArray[np.float32]:
+        """One whole batch, of the form's own size."""
+        with self._lock:
+            return self._read(batch)
+
+    def _read(self, batch: NDArray[np.float32]) -> NDArray[np.float32]:
+        form = self._form
+        lib = _objc()
+        pool = lib.objc_autoreleasePoolPush()
+        try:
+            strides = tuple(step // batch.itemsize for step in batch.strides)
+            cells = _made(
+                _made(
+                    _made("MLMultiArray", "alloc"),
+                    "initWithDataPointer:shape:dataType:strides:deallocator:error:",
+                    c_void_p(batch.ctypes.data),
+                    _whole(batch.shape),
+                    c_long(_FLOAT32),
+                    _whole(strides),
+                    c_void_p(),
+                    c_void_p(),
+                ),
+                "autorelease",
+            )
+            named = _made(
+                "NSDictionary",
+                "dictionaryWithObject:forKey:",
+                c_void_p(cells),
+                _text(form.name),
+            )
+            given = _made(
+                _made(
+                    _made("MLDictionaryFeatureProvider", "alloc"),
+                    "initWithDictionary:error:",
+                    c_void_p(named),
+                    c_void_p(),
+                ),
+                "autorelease",
+            )
+            said = _made(self._model, "predictionFromFeatures:error:", c_void_p(given), c_void_p())
+            name = _made(_made(said, "featureNames"), "anyObject")
+            value = _made(said, "featureValueForName:", c_void_p(name))
+            return _copied(_made(value, "multiArrayValue"), form)
+        finally:
+            lib.objc_autoreleasePoolPop(pool)
+
+
+def _copied(cells: int, form: _Form) -> NDArray[np.float32]:
+    shape = form.shape[0], form.width
+    kind = _KINDS.get(_tell(cells, "dataType", gives=c_long))
+    if kind is None or _numbers(_made(cells, "shape")) != shape:
+        raise _Failed
+    # The chip may leave room after each row.
+    size = np.dtype(kind).itemsize
+    strides = tuple(step * size for step in _numbers(_made(cells, "strides")))
+    span = sum((n - 1) * step for n, step in zip(shape, strides, strict=True)) + size
+    data = (ctypes.c_char * span).from_address(_made(cells, "dataPointer"))
+    out = np.ndarray(shape, kind, data, strides=strides).astype(np.float32)
+    if not np.isfinite(out).all():
+        raise _Failed
+    return out
+
+
+class _Chip:
+    """The form for as long as it answers, then the same network on processors."""
+
+    def __init__(self, sha: str, model: _Model, processors: Callable[[], Net]) -> None:
+        self._sha, self._model, self._processors = sha, model, processors
+        self._net: Net | None = None
+        self._given = np.zeros(_FORMS[sha].shape, np.float32)
+
+    def setInput(self, blob: NDArray[np.float32], /) -> None:
+        self._given = blob
+
+    def forward(self) -> NDArray[np.float32]:
+        if self._sha not in _off:
+            try:
+                return self._read()
+            except (_Failed, TimeoutError):
+                left([self._sha])
+        if self._net is None:
+            self._net = self._processors()
+        self._net.setInput(self._given)
+        return np.asarray(self._net.forward(), np.float32)
+
+    def _read(self) -> NDArray[np.float32]:
+        form = _FORMS[self._sha]
+        most = form.shape[0]
+        out = []
+        for i in range(0, len(self._given), most):
+            part = self._given[i : i + most]
+            batch = np.zeros(form.shape, np.float32)
+            batch[: len(part)] = part
+            said = within(_ANSWER, partial(self._model.read, batch))
+            if form.chances and not ((said >= 0) & (said <= 1.001)).all():
+                raise _Failed
+            out.append(said[: len(part)])
+        return np.concatenate(out)
+
+
+def each[Given, Made](make: Callable[[Given], Made], given: Iterable[Given]) -> Generator[Made]:
+    """`make` of each, in order: several at a time on the chip's machine, elsewhere one when
+    it is asked for. Closed early, it starts no more and waits for those that run.
+    """
+    if TOGETHER == 1:
+        yield from map(make, given)
+        return
+    todo = iter(given)
+    pool = ThreadPoolExecutor(TOGETHER)
+    try:
+        # Behind a slow one only so many are made, and lie on the disk.
+        asked = deque(pool.submit(make, one) for one in islice(todo, 2 * TOGETHER))
+        while asked:
+            made = asked.popleft().result()
+            asked.extend(pool.submit(make, one) for one in islice(todo, 1))
+            yield made
+    finally:
+        pool.shutdown(cancel_futures=True)
+
+
+@cache
+def _model(sha: str, folder: str) -> _Model:
+    """The form of this ONNX file, opened once for everybody in this process."""
+    form = _FORMS.get(sha)
+    if form is None:
+        raise _Failed
+    with (Path(folder) / f"{form.sha}.coreml").open("rb") as file:
+        data = file.read(form.size + 1)
+    # Opened from the bytes that were checked, never read a second time.
+    if sha256(data).hexdigest() != form.sha:
+        raise _Failed
+    global _spent
+    if _spent >= _OPEN:
+        raise TimeoutError
+    began = monotonic()
+    try:
+        return within(_OPEN - _spent, partial(_Model, form, data))
+    finally:
+        _spent += monotonic() - began
+
+
+def net(sha: str, processors: Callable[[], Net]) -> Net:
+    """The network of this ONNX file on the chip, or what `processors` opens."""
+    folder = os.environ.get("HONE_MODELS")
+    if not HERE or not folder:
+        return processors()
+    if sha not in _off:
+        try:
+            chip = _Chip(sha, _model(sha, folder), processors)
+            left(())
+            return chip
+        except (OSError, _Failed):  # A time-out is an OSError too.
+            left([sha])
+    return processors()

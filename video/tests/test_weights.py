@@ -31,6 +31,7 @@ from tiny_onnx import (
     subgraph,
 )
 from tiny_onnx import model as onnx_model
+from vision import chip
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "lab" / "weights"))
 import upload
@@ -171,6 +172,42 @@ class HandoverTests(unittest.TestCase):
         (self.server.root / "weights" / "a.onnx").write_bytes(GOOD[:-1])
         self.assertIsNone(weights.ready(self.server.root, "finder"))
         self.assertEqual(weights.ran(), {})
+
+    def test_weights_json_names_the_chips_forms(self) -> None:
+        manifest = json.loads(weights._MANIFEST.read_text())
+        listed = {
+            sha: (version["chip"]["sha256"], version["chip"]["bytes"])
+            for part in manifest.values()
+            for sha, version in part["versions"].items()
+            if "chip" in version
+        }
+        self.assertEqual(listed, {sha: form[:2] for sha, form in chip._FORMS.items()})
+
+    def test_a_form_is_taken_by_its_listed_hash_and_only_where_there_is_a_chip(self) -> None:
+        data, folder = b"a compiled form", self.server.root / "weights"
+        want, other = digest(data), digest(b"!" + data)
+        parts = {"ink": {"versions": {"onnx": {"chip": {"sha256": want, "bytes": len(data)}}}}}
+        manifest = self.server.root / "weights.json"
+        manifest.write_text(json.dumps({**parts, "finder": {"versions": {"onnx": {}}}}))
+        self.enterContext(patch.object(weights, "_MANIFEST", manifest))
+        file = f"{want}.coreml"
+        with patch.object(chip, "HERE", False):
+            self.assertEqual(self.put(data, want, "ink", file), 400)
+        self.assertFalse(folder.exists())
+        with patch.object(chip, "HERE", True):
+            for body, sha, part, name in (
+                (b"b" + data[1:], want, "ink", file),
+                (data + b"!", want, "ink", file),
+                (data, other, "ink", f"{other}.coreml"),
+                (data, want, "ink", f"{other}.coreml"),
+                (data, want, "finder", file),
+                (data, want, "other", file),
+            ):
+                self.assertEqual(self.put(body, sha, part, name), 400)
+            self.assertEqual(list(folder.iterdir()), [])
+            self.assertEqual(self.put(data, want, "ink", file), 204)
+        self.assertEqual([f.name for f in folder.iterdir()], [file])
+        self.assertEqual((folder / file).read_bytes(), data)
 
     def test_a_job_points_the_readers_at_the_folder_and_forgets_the_last_run(self) -> None:
         self.put(GOOD, digest(GOOD))

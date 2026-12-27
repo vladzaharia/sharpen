@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import math
 import os
-import threading
 import time
 import weakref
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 
 import cv2 as cv
@@ -23,7 +22,7 @@ import numpy as np
 from numpy.typing import NDArray
 from processor import weights
 
-from . import times
+from . import chip, times
 from .detection import FINDERS, Box
 from .media import Image
 
@@ -72,7 +71,7 @@ class Numbers:
     """
 
     def __init__(
-        self, first: cv.dnn.Net, second: cv.dnn.Net, shas: Sequence[tuple[str, str]] = ()
+        self, first: chip.Net, second: chip.Net, shas: Sequence[tuple[str, str]] = ()
     ) -> None:
         self._first, self._second, self._shas = first, second, shas
         self._picture: weakref.ref[Image] | None = None
@@ -262,12 +261,12 @@ class Numbers:
         rest = iter(own)
         return [next(rest) if row is None else row for row in rows]
 
-    def _chances(self, net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32] | None:
+    def _chances(self, net: chip.Net, cuts: list[Image]) -> NDArray[np.float32] | None:
         if self.failed:
             return None
         began = time.monotonic()
         try:
-            out = _timed(net, cuts)
+            out = chip.within(CALL, partial(_chances, net, cuts))
         except (cv.error, ValueError, TimeoutError):
             # A model's file never ends a review. Today's reader goes on.
             self._miss()
@@ -404,26 +403,7 @@ def _cut(picture: Image, box: Box) -> Image:
     return np.asarray(cut, np.uint8)
 
 
-def _timed(net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32]:
-    done: list[NDArray[np.float32] | Exception] = []
-
-    def call() -> None:
-        try:
-            done.append(_chances(net, cuts))
-        except Exception as error:  # noqa: BLE001 - raised again by the caller
-            done.append(error)
-
-    thread = threading.Thread(target=call, daemon=True)
-    thread.start()
-    thread.join(CALL)
-    if not done:
-        raise TimeoutError
-    if isinstance(done[0], Exception):
-        raise done[0]
-    return done[0]
-
-
-def _chances(net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32]:
+def _chances(net: chip.Net, cuts: list[Image]) -> NDArray[np.float32]:
     """Always eight at once, the last eight filled up with zeros."""
     out = []
     for i in range(0, len(cuts), _BATCH):
@@ -442,6 +422,7 @@ def forget() -> None:
     """Before each job: its own time for reading."""
     finish_by(math.inf)
     _open.cache_clear()
+    chip.forget()
 
 
 def finish_by(until: float) -> None:
@@ -466,9 +447,10 @@ def _open(folder: str) -> Numbers | None:
         try:
             # The classic engine cannot load the reader. For bytes, OpenCV 5.0 takes the
             # new one whichever is asked for.
-            net = cv.dnn.readNetFromONNX(np.frombuffer(model.data, np.uint8), cv.dnn.ENGINE_NEW)
+            whole = np.frombuffer(model.data, np.uint8)
+            net = chip.net(model.sha, partial(cv.dnn.readNetFromONNX, whole, cv.dnn.ENGINE_NEW))
             # Some files open and fail only at their first look. Let that one be blank.
-            _timed(net, [np.zeros((112, 128, 3), np.uint8)])
+            chip.within(CALL, partial(_chances, net, [np.zeros((112, 128, 3), np.uint8)]))
         except (cv.error, ValueError, TimeoutError):
             return None
         nets.append(net)

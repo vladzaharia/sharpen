@@ -302,10 +302,11 @@ export async function storeTally(
   if (!put) await drop();
 }
 
-/** The part each of these must fit, at the same number. */
+/** The part each of these must fit: its file of the same number, or its only one. */
 const needs: Partial<Record<PartName, PartName>> = {
   movement: "places",
   shifts: "paths",
+  puck: "paths",
 };
 
 /**
@@ -423,15 +424,14 @@ export async function transferRecord(
     const other = needs[f.part];
     const made = other && kept.parts[other];
     if (other && made) {
-      const file = await within(
-        bucket.get(keyOfFile(prefix, { ...f, part: other, make: made.make })),
-        wait(),
-      );
+      const n = PARTS[other].minutes ? f.n : 0;
+      const of = { ...f, part: other, n, make: made.make };
+      const file = await within(bucket.get(keyOfFile(prefix, of)), wait());
       if (!file) return refuse();
       const before = await within(file.arrayBuffer(), wait());
       try {
         const parts: Loaded = {
-          [other]: { [f.n]: await unpackPart(other, before, kept) },
+          [other]: { [n]: await unpackPart(other, before, kept) },
           [f.part]: { [f.n]: value },
         };
         checkParts(parts, kept);

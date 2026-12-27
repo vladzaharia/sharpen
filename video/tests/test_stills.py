@@ -18,6 +18,7 @@ import numpy as np
 from processor import stills
 from processor.director import _Camera
 from reviewer.contract import Record
+from vision import chip
 
 LENS = [0.0, 20.0, 0.0]
 MARK = (2500, 1100)
@@ -205,7 +206,11 @@ class StillsTests(unittest.TestCase):
         rows = [clip(), clip("b")]
         (self.out / "b").write_bytes(self.flat)
         clock = iter([0.0] * 8)
-        with patch.object(stills, "monotonic", lambda: next(clock, 1e9)):
+        # The clock counts looks, so one movie at a time.
+        with (
+            patch.object(chip, "TOGETHER", 1),
+            patch.object(stills, "monotonic", lambda: next(clock, 1e9)),
+        ):
             self.cut(rows, pano=False)
         self.assertIn(sum(len(r.get("stills", [])) for r in rows), range(1, 8))
 
@@ -267,6 +272,20 @@ class FrameTests(unittest.TestCase):
         self.assertEqual([e[0] for e in pack.entries], [2.0, 0.0, 1.05, 1.0])
         np.testing.assert_array_equal(self.picture(pack, 2), self.picture(pack, 3))
         self.assertFalse(np.array_equal(self.picture(pack, 0), self.picture(pack, 1)))
+
+    def test_several_movies_at_a_time_fill_the_packs_the_same(self) -> None:
+        films = [footage(self.root / f"{i}.mp4", 10 * i) for i in range(1, 5)]
+        made = []
+        for count in (1, 5):
+            shared, own = self.pack(f"shared-{count}", 40_000), self.pack(f"own-{count}")
+            wants = [w for film in films for w in self.wants(film, shared, [0.5, 0.0], "sl")]
+            wants += self.wants(films[0], own, [0.3])
+            with patch.object(chip, "TOGETHER", count):
+                self.render(wants)
+            made.append([(p.entries, p.path.read_bytes()) for p in (shared, own)])
+        self.assertGreater(len(made[0][0][0]), 1)
+        self.assertLess(len(made[0][0][0]), 16)
+        self.assertEqual(made[0], made[1])
 
     def test_a_full_pack_keeps_the_first_wants_not_the_earliest_times(self) -> None:
         film = footage(self.root / "film.mp4", 30)

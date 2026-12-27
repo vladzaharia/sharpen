@@ -5,20 +5,19 @@
 (deny default)
 (import "dyld-support.sb")
 
-; Reads: the system, the media tools' libraries, Python, the program and its weights.
+; Reads: the system, Python, the two media tools, the program and its weights.
 ; Not /System/Volumes: every home folder can be reached through it.
 (allow file-read* file-test-existence file-map-executable
   (require-all (subpath "/System") (require-not (subpath "/System/Volumes")))
   (subpath "/usr/lib")
   (subpath "/usr/share")
-  (subpath "/opt/homebrew/Cellar")
-  (subpath "/opt/homebrew/opt")
-  (subpath "/opt/homebrew/lib")
   (subpath (param "ENV"))
   (subpath (param "PYTHON"))
   (subpath (param "PROGRAM"))
   (literal (param "WEIGHTS"))
-  (literal (param "TRIAL")))
+  (literal (param "TRIAL"))
+  (literal (param "FFMPEG"))
+  (literal (param "FFPROBE")))
 (allow file-read* file-test-existence
   (literal "/") (literal "/dev/urandom") (literal "/dev/random"))
 (allow file-read* file-test-existence file-write-data (literal "/dev/null"))
@@ -29,6 +28,8 @@
   (path-ancestors (param "PROGRAM"))
   (path-ancestors (param "WEIGHTS"))
   (path-ancestors (param "TRIAL"))
+  (path-ancestors (param "FFMPEG"))
+  (path-ancestors (param "FFPROBE"))
   (path-ancestors (param "JOB")))
 
 ; Writes: the job folder. Its rights stay as they are, so the courier can delete all of it.

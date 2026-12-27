@@ -8,6 +8,7 @@ from pathlib import Path
 from reviewer.contract import Record
 from vision import times
 from vision.media import probe
+from vision.pucks import Pucks
 from vision.record.build import Reads
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
@@ -110,6 +111,7 @@ class OwnArchive:
         self.sources: list[int] = []
         self.planes: frozenset[int] = frozenset()
         self.transits: object = None
+        self.pucks: Pucks | None = None
 
     def prepare(
         self,

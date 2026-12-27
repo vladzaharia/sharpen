@@ -26,7 +26,15 @@ function build() {
     encoding: "utf8",
   }).trim();
   run(process.execPath, ["scripts/build-client.mjs"], buildEnv);
-  run("cf", ["build"], { ...buildEnv, SHARPEN_COMMIT: commit });
+  const env = { ...buildEnv, SHARPEN_COMMIT: commit };
+  // The package is a file of the same release that names it. A rollback's older commit has none.
+  if (existsSync("scripts/ci/film-package.sh"))
+    env.HONE_PACKAGE = execFileSync(
+      "bash",
+      ["scripts/ci/film-package.sh", "public/film"],
+      { env: buildEnv, encoding: "utf8" },
+    ).trim();
+  run("cf", ["build"], env);
 }
 
 function carryAssets() {

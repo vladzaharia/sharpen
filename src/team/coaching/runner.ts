@@ -1456,6 +1456,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           run.weights,
           () => this.ctx.storage.kv.put("run", run),
           liveWeights("review"),
+          !!run.away && this.leases.current()?.place === "own",
         );
         if (more) return this.next(run, 1);
       }

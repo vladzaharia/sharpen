@@ -30,7 +30,11 @@
         "bytes": 1074832,
         "file": "numbers-first-look.onnx",
         "reads": "8x3x112x128 BGR, 0 to 255",
-        "writes": "8x101 chances: the number, or nothing to read"
+        "writes": "8x101 chances: the number, or nothing to read",
+        "chip": {
+          "sha256": "f25124c81afd151cf6840d80eb6c4b674579d51d91b7b275faad26e796da6d24",
+          "bytes": 563745
+        }
       }
     }
   },
@@ -44,21 +48,11 @@
         "bytes": 23479815,
         "file": "numbers-reader.onnx",
         "reads": "8x3x112x128 BGR, 0 to 255",
-        "writes": "8x101 chances: the number, or nothing to read"
-      }
-    }
-  },
-  "puck-a": {
-    "job": "review",
-    "live": null,
-    "previous": null,
-    "versions": {
-      "a87ea5b9a9a3f40dbcaaf9e4ecfb2e1b59a98922689c17c0015b12b6bd42335c": {
-        "format": "onnx",
-        "bytes": 104109862,
-        "file": "puck-a.onnx",
-        "reads": "1x3x1280x1280 RGB, 0 to 1",
-        "writes": "1x33600x5: corners, chance"
+        "writes": "8x101 chances: the number, or nothing to read",
+        "chip": {
+          "sha256": "1a937e02f6d59ea46ac0ee19b006fc9f6faf35805ae78600f2982edb24794783",
+          "bytes": 15807937
+        }
       }
     }
   },
@@ -73,6 +67,34 @@
         "file": "puck-b.onnx",
         "reads": "nx5x48x48 gray, 0 to 255, and a puck's width there in pixels",
         "writes": "n: whether the spot is the puck"
+      }
+    }
+  },
+  "puck-c": {
+    "job": "review",
+    "live": null,
+    "previous": null,
+    "versions": {
+      "ad0f85f897551552891608d4616ee90c6164ff49e218c5d066e3c04515a92846": {
+        "format": "onnx",
+        "bytes": 3141885,
+        "file": "puck-c-float.onnx",
+        "reads": "1x5xhxw gray, 0 to 255, two pictures apart; sides are multiples of 16",
+        "writes": "3 x h/4 x w/4: log-odds of the puck, and where in the cell"
+      }
+    }
+  },
+  "puck-judge": {
+    "job": "review",
+    "live": null,
+    "previous": null,
+    "versions": {
+      "d34d590ff3ee91a3b3350ba05186cfb23527df4afd7b71acbf2b5fd1178cc089": {
+        "format": "onnx",
+        "bytes": 147976,
+        "file": "puck-judge.onnx",
+        "reads": "x, y, s: n looks x 12 places; z: n x 12 x 13 numbers of each place",
+        "writes": "n x 12: log-odds that a place is the puck"
       }
     }
   },
@@ -102,7 +124,29 @@
         "side": 256,
         "seen": 0.6,
         "reads": "nx3x256x256 RGB, 0 to 255: a cut-out of one player",
-        "writes": "nx24x3: 24 points there and their chances; n: the stick's line; nx4x36: the ways of chest, skates and head"
+        "writes": "nx24x3: 24 points there and their chances; n: the stick's line; nx4x36: the ways of chest, skates and head",
+        "chip": {
+          "sha256": "0c127dcb25c99ae5de551203609cd4fc8e8cb866355000b0ad55fd44b6c77561",
+          "bytes": 19657299
+        }
+      }
+    }
+  },
+  "ink": {
+    "job": "review",
+    "live": null,
+    "previous": null,
+    "versions": {
+      "1f1533eb471dcb902494e23f2fa888dc9e4776ab3030e66e379beff90559962f": {
+        "format": "onnx",
+        "bytes": 1424075,
+        "file": "digits.onnx",
+        "reads": "nx1x56x64 gray, less 110, over 56",
+        "writes": "nx76",
+        "chip": {
+          "sha256": "38c1325a97ed1ac90af959c5b2529f236ebaec28d234bdb8c0e68d150ed0b617",
+          "bytes": 1463203
+        }
       }
     }
   }

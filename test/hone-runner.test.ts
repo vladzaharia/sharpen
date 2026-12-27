@@ -850,8 +850,9 @@ const forgetLedger = (h: Harness) =>
 // Gives every live model file as one byte of the stated size.
 function weightStore() {
   const list = liveWeights("review");
+  const files = list.flatMap(({ chip, ...w }) => (chip ? [w, chip] : [w]));
   const get = vi.fn(async (key: string) => ({
-    size: list.find((w) => w.sha256 === key)?.bytes,
+    size: files.find((w) => w.sha256 === key)?.bytes,
     body: new Response("x").body,
   }));
   return {
@@ -9173,6 +9174,23 @@ describe("Hone+ a game at another place", () => {
     expect(runs(h)).toHaveLength(1);
     expect(calls.filter((name) => name === "choose")).toHaveLength(1);
     expect((await at.begin()).status).toBe(410);
+  });
+
+  it("is given every network, then the forms for the chip", async () => {
+    const h = await setup();
+    const store = weightStore();
+    await away(h);
+    h.host.weights = store.bucket;
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.run);
+    const chips = liveWeights("review").flatMap(({ chip }) =>
+      chip ? [`/weights/${chip.sha256}`] : [],
+    );
+    expect(chips.length).toBeGreaterThan(0);
+    expect(at.asked.filter((call) => call.includes("/weights/"))).toEqual(
+      [...store.paths, ...chips].map((path) => `PUT ${path}`),
+    );
   });
 
   it("waits for a place while the download goes on, then reads here", async () => {

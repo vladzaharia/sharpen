@@ -17,6 +17,7 @@ from vision import times
 from vision.media import _FFMPEG, Source, _run, probe
 from vision.record.build import Reads, build
 from vision.record.form import check_head, record_file
+from vision.record.sightings import Sightings
 from vision.rinkmap import Rink, clear_picture, moments
 from vision.rinks import find, maps
 from vision.shape import CANVAS
@@ -24,7 +25,8 @@ from vision.sweater import Worn
 
 from .director import Hints
 
-# Rink search and record together. At 75 minutes they take seconds.
+# Rink search and record together. At 75 minutes they take seconds. The puck takes minutes
+# more: a caller that hands sightings over adds vision.record.build.PUCK_SECONDS to this.
 SECONDS = 120
 # A longer film gets no record: the making takes 1 GB at 75 minutes of a full
 # rink and grows with the length, beside everything else the job holds.
@@ -134,6 +136,7 @@ def write(
     reads: Reads,
     until: float,
     worn: Worn | None = None,
+    sightings: Sightings | None = None,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -150,7 +153,17 @@ def write(
         rink, blind = _one_camera(index, sources, rinks)
         of = {**of, "map": f"{rink.sheet_id}.{rink.version}"}
         head, numbers = build(
-            index, dest, rink, of, hints, reads, blind=blind, check=check, worn=worn
+            index,
+            dest,
+            rink,
+            of,
+            hints,
+            reads,
+            blind=blind,
+            check=check,
+            worn=worn,
+            sightings=sightings,
+            until=until,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
@@ -174,13 +187,14 @@ def record(
     reads: Reads,
     until: float,
     worn: Worn | None = None,
+    sightings: Sightings | None = None,
 ) -> Record:
     """Rink search and record together, stopped at until."""
     if index["seconds"] > MAX_FILM:
         return {"numbers": []}
     with times.span("record"):
         rinks = find_rinks(job, inputs, pano & set(sources), planes, until)
-        return write(index, sources, dest, rinks, of, hints, reads, until, worn)
+        return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings)
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:

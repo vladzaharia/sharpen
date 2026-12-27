@@ -6,13 +6,16 @@ type Job = "review" | "bodies";
 type Part = {
   job: string;
   live: string | null;
-  versions: Record<string, { bytes: number; file: string }>;
+  versions: Record<string, { bytes: number; file: string; chip?: Form }>;
 };
+/** A network's form for Apple's chip, for a place of our own that has one. */
+type Form = { sha256: string; bytes: number };
 export type Weight = {
   part: string;
   sha256: string;
   bytes: number;
   file: string;
+  chip?: Form;
 };
 // The longest all the files together may take.
 const patience = 30_000;
@@ -24,9 +27,9 @@ export function liveWeights(
 ): Weight[] {
   return Object.entries(parts).flatMap(([part, { job, live, versions }]) => {
     const version = live && job === of ? versions[live] : undefined;
-    return live && version
-      ? [{ part, sha256: live, bytes: version.bytes, file: version.file }]
-      : [];
+    if (!live || !version) return [];
+    const { bytes, file, chip } = version;
+    return [{ part, sha256: live, bytes, file, ...(chip && { chip }) }];
   });
 }
 
@@ -70,10 +73,21 @@ async function send(
   await reply.body?.cancel();
 }
 
+/** The networks' forms for the chip, each under its part. */
+const forms = (list: Weight[]): Weight[] =>
+  list.flatMap(({ part, chip }) =>
+    chip ? [{ part, ...chip, file: `${chip.sha256}.coreml` }] : [],
+  );
+// What `tried` keeps: a part's network and its form are sent once each.
+const sent = ({ part, file }: Weight) =>
+  file.endsWith(".coreml") ? `${part}.coreml` : part;
+
 /**
- * Hands the container one more model file, and says whether to come back for the
- * next. A model that does not arrive never stops a review: the image's runs
- * instead. `save` keeps the part's name before it is sent, so none is sent twice.
+ * Hands the film program one more model file, and says whether to come back for
+ * the next. A model that does not arrive never stops a review: the image's runs
+ * instead. `save` keeps the file's name before it is sent, so none is sent twice.
+ * A place of our own also gets the forms for the chip, after every network:
+ * without one that network runs on processors.
  */
 export async function handWeights(
   bucket: R2Bucket | undefined,
@@ -81,16 +95,18 @@ export async function handWeights(
   state: Handover,
   save: () => unknown,
   list: Weight[],
+  own = false,
 ): Promise<boolean> {
   const left = state.until - Date.now();
-  const next = list.find(({ part }) => !state.tried.includes(part));
+  const all = own ? [...list, ...forms(list)] : list;
+  const next = all.find((w) => !state.tried.includes(sent(w)));
   if (!bucket || !next || left <= 0) return false;
-  state.tried.push(next.part);
+  state.tried.push(sent(next));
   await save();
   try {
     await send(bucket, fetch, next, AbortSignal.timeout(left));
   } catch {
-    // The container checks what it was given. Nothing here depends on it.
+    // The film program checks what it was given. Nothing here depends on it.
   }
   return true;
 }

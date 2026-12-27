@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import shutil
@@ -26,14 +27,17 @@ from reviewer.contract import Record
 from test_panorama import _movie
 from test_processor import FEED, Local, Offline, request
 from test_record_make import _draw, _skater, _times
+from test_record_puck import judge
 from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
 from vision.media import VisionError, probe
+from vision.record import build
 from vision.record import form as record_form
 from vision.record import make as record_make
 from vision.record.form import check_head, unpack
 from vision.record.make import solve
+from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Rink, survey
 from vision.rinks import find
 from vision.shape import CANVAS
@@ -301,6 +305,10 @@ class JobRecordTests(Offline):
                 job_module._record(OWN, archive, index, [], [], {0}, deadline)
                 until = made.call_args.args[-1]
                 self.assertAlmostEqual(until - monotonic(), game_record.SECONDS, delta=5)
+            with patch.object(archive, "pucks", object()), patch.object(job_module, "_sightings"):
+                job_module._record(OWN, archive, index, [], [], {0}, None)
+            until = made.call_args.args[-1] - monotonic()
+            self.assertAlmostEqual(until, game_record.SECONDS + build.PUCK_SECONDS, delta=5)
             job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 160)
             self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), 10, delta=5)
             made.reset_mock()
@@ -418,9 +426,7 @@ class CameraTests(Offline):
     def test_each_probe_gets_only_the_time_left(self) -> None:
         with patch("processor.game_record.probe", side_effect=OSError) as probed:
             for left, most in ((60, 20), (5, 5)):
-                game_record.find_rinks(
-                    {"feeds": []}, [{}], {0}, frozenset(), monotonic() + left
-                )
+                game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic() + left)
                 self.assertEqual(probed.call_args.kwargs["timeout"], most)
             probed.reset_mock()
             game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic())
@@ -502,6 +508,61 @@ class LongGameTests(Offline):
             self.assertIn("places", made["record"]["parts"])
             self.assertNotIn("clock", made["record"]["parts"])
             self.assertFalse((folder / "record" / "clock").exists())
+
+    def test_the_puck_is_in_the_record_only_with_sightings_that_hold(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(12))
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            ticks = [[0, 0, 0, 0, spots] for _, spots in looks]
+            (folder / "0.json").write_text(json.dumps(ticks))
+            index = {"version": 1, "seconds": 12, "parts": [{"start": 0, "seconds": 12}]}
+            # At the feet of the one skater, in every look.
+            # A puck sliding past the one skater, seen ten times a second.
+            _, u, v = looks[0][1][0][:3]
+            found = [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(120)]
+            finder = Finder([(0, 12)], found)
+            wrong = Finder([(0, 12)], [(1, -5, 0, 0.9)])
+
+            def made(sightings: Sightings | None, left: float = 3600) -> tuple[dict, str]:
+                log = io.StringIO()
+                with redirect_stderr(log):
+                    got = game_record.write(
+                        index, [0], folder, {0: _rink()}, {}, {}, {}, monotonic() + left,
+                        sightings=sightings,
+                    )  # fmt: skip
+                return got["record"]["parts"], log.getvalue()
+
+            without, said = made(None)
+            self.assertEqual((("puck" in without), said), (False, ""))
+            full = Sightings(finder, finder, judge())
+            for short in (Sightings(finder, wrong, judge()), Sightings(finder, None, judge())):
+                self.assertEqual(made(short), (without, "record_no_puck\n"))
+            self.assertEqual(made(Sightings(finder, finder)), (without, "record_no_puck\n"))
+            # A slow search: it takes these seconds of the record's time, which has this much
+            # left. The puck gives up with time to write; the record stands.
+            for left, takes in ((3600, 300), (150, 121)):
+                late = [0.0]
+
+                def clock(late: list[float] = late) -> float:
+                    return monotonic() + late[0]
+
+                def slow(*args: object, takes: int = takes, late: list[float] = late) -> None:
+                    late[0] = takes
+                    args[-1]()  # The search's own look at the time.
+
+                with (
+                    patch("vision.record.build.find", slow),
+                    patch("vision.record.build.monotonic", clock),
+                    patch("processor.game_record.monotonic", clock),
+                ):
+                    self.assertEqual(made(full, left), (without, "record_no_puck\n"))
+            parts, said = made(full)
+            self.assertEqual(said, "")
+            self.assertEqual({k: v for k, v in parts.items() if k != "puck"}, without)
+            file = folder / "record" / record_form.record_file("puck", parts["puck"]["make"], 0, 1)
+            minute = json.loads(gzip.decompress(file.read_bytes()))
+            self.assertIn("s", "".join(run["how"] for run in minute["runs"]))
+            self.assertEqual({row[2] for row in minute["who"]}, {1})
 
     def test_15_minutes_stay_under_800_kb(self) -> None:
         looks = _draw({i: _skater(i, x) for i, x in enumerate(range(-66, 67, 12), 1)}, _times(900))

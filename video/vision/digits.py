@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 
+from . import chip
 from .detection import Box
 from .media import Image
 
@@ -98,6 +100,16 @@ def _score(logits: NDArray[np.float32]) -> list[Guess]:
     ]
 
 
+def _opened(model: bytes) -> cv.dnn.Net:
+    # Give OpenCV the exact bytes we verified, never a second read by path.
+    # For bytes OpenCV 5.0 takes its new engine, whichever one is asked for.
+    net = cv.dnn.readNetFromONNX(np.frombuffer(model, dtype=np.uint8), cv.dnn.ENGINE_CLASSIC)
+    if net.empty():
+        raise ValueError("Invalid jersey model")
+    net.enableWinograd(True)
+    return net
+
+
 class Reader:
     """Load the bundled model once. A call returns guesses in native box order."""
 
@@ -108,14 +120,7 @@ class Reader:
             model = Path(__file__).with_name("digits.onnx").read_bytes()
             if not model or sha256(model).hexdigest() != digest:
                 raise ValueError("Invalid jersey model")
-            # Give OpenCV the exact bytes we verified, never a second read by path.
-            # For bytes OpenCV 5.0 takes its new engine, whichever one is asked for.
-            self._net = cv.dnn.readNetFromONNX(
-                np.frombuffer(model, dtype=np.uint8), cv.dnn.ENGINE_CLASSIC
-            )
-            if self._net.empty():
-                raise ValueError("Invalid jersey model")
-            self._net.enableWinograd(True)
+            self._net = chip.net(digest, partial(_opened, model))
             # The importer defers input and output shape checks until the first forward.
             self._forward(np.zeros((1, 56, 64), np.uint8))
         except (OSError, cv.error):

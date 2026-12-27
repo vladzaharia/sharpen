@@ -82,7 +82,13 @@ export function inputs(files, read) {
   const built = reached([...site, "scripts/build-client.mjs"], files, read);
   const jobs = {
     static: files,
-    build: [...how, ...built, ...film, "scripts/ci/film-image.sh"],
+    build: [
+      ...how,
+      ...built,
+      ...film,
+      "scripts/ci/film-image.sh",
+      "scripts/ci/film-package.sh",
+    ],
     video: [
       ...how,
       ...film,
@@ -99,7 +105,7 @@ export function inputs(files, read) {
     lab: [
       ...how,
       ...files.filter((file) =>
-        /^(lab|video)\/|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$/.test(
+        /^(lab|video)\/|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$|^scripts\/ci\/film-package\.sh$/.test(
           file,
         ),
       ),
