@@ -2110,11 +2110,17 @@ try {
           name: "Players",
           exact: true,
         });
+        // What has just left the page still takes the touches for a moment, and a
+        // forced click does not wait for that.
+        const free = () =>
+          page.locator(".layer-leaving").waitFor({ state: "detached" });
         // The team's views share one row; the Hone+ one is named by its mark.
         const view = async (name) => {
           const option = teamPane
             .getByRole("radiogroup", { name: "Team sections" })
             .getByRole("radio", { name, exact: true });
+          await option.waitFor();
+          await free();
           await option.click({ force: true });
           await option.and(page.locator(":checked")).waitFor();
         };
@@ -2214,6 +2220,7 @@ try {
           "Traditional",
         ]);
         await screenshot("team-lineup-method");
+        await free();
         const methodSet = await written(() =>
           method
             .getByRole("radio", { name: "Traditional", exact: true })
