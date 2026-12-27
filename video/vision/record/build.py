@@ -20,6 +20,7 @@ from .form import (
     Head,
     Made,
     RinkForm,
+    Shift,
     check_parts,
     made,
     pack,
@@ -81,8 +82,12 @@ def build(
 
     reads are every number reading, for the shifts, and are never written. closed
     are the paths of forgotten players: no number may reach them. blind are the
-    spans of film with no places. check raises when the time is used up. worn is the
-    skaters' trunk cloth, from which each side's color for drawing is taken.
+    spans of film with no places. worn is the skaters' trunk cloth, from which each
+    side's color for drawing is taken.
+
+    check raises when the time is used up. Before the places are solved that ends the
+    record. After them the places, movement and paths are always written, and only the
+    parts not yet begun are left out, and the log names them: shifts, clock, tally.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -93,14 +98,22 @@ def build(
     ]
     check()
     moments = solve(looks, rink, seconds, blind)
-    check()
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
     places = place_rows(moments, rink)
-    check()
     rows, sides = paths(looks, places, hints, rink.sheet.length, rink.sheet.width)
     out = folder / "record"
     parts: dict[str, Made] = {}
+    late: list[str] = []  # Left out for want of time.
+
+    def begins(name: str) -> bool:
+        """Whether there is time for this part, which the record can do without."""
+        try:
+            check()
+        except TimeoutError:
+            late.append(name)
+        return name not in late
+
     packed: dict[str, list[bytes]] = {}
 
     def add(name: str, files: list[Any], from_: dict[str, str], **more: str) -> None:
@@ -111,16 +124,21 @@ def build(
     after = {"places": parts["places"]["make"]}
     add("movement", move_rows(moments), after)
     length, width = rink.sheet.length, rink.sheet.width
-    whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
-    whole, rows = settle(
-        whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
-    )
+    whole: list[Shift] = []
+    numbers: list[NumberRow] = []
+    shifted = begins("shifts")
+    if shifted:
+        whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
+        whole, rows = settle(
+            whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
+        )
     # Other readings, or somebody forgotten, make other shifts, which judge the paths,
-    # and so does other trunk cloth.
-    asked = json.dumps([sorted(reads.items()), sorted(closed), sorted((worn or {}).items())])
+    # and so does other trunk cloth. Without shifts nothing judged them.
+    asked = json.dumps([sorted(reads.items()), sorted(closed), sorted((worn or {}).items()), *late])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
     add("paths", [rows], after, told=told)
-    add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
+    if shifted:
+        add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
     # puck: write "puck" here, after the clock.
     camera = rink.camera
     head: Head = {
@@ -149,28 +167,31 @@ def build(
     # Nothing is written that a reader would refuse.
     written = {k: {n: unpack(k, data, head) for n, data in enumerate(v)} for k, v in packed.items()}
     check_parts(written, head)
-    try:
-        record = open_record(head, {"places": written["places"]})
-        add("clock", [clock(record, head, rows)], after | {"paths": parts["paths"]["make"]})
-        unpack("clock", packed["clock"][0], head)
-    except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
-        parts.pop("clock", None)
-        packed.pop("clock", None)
-        print("record_no_clock", file=sys.stderr)
-    try:
-        record = open_record(head, {k: written[k] for k in ("places", "movement")})
-        times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
-        counted = tally(record, head, whole, times, read_stats(), numbers=numbers, paths=rows)
-        made_from = {k: parts[k]["make"] for k in ("shifts", "movement", "clock") if k in parts}
-        add("tally", [counted], after | made_from)
-        unpack("tally", packed["tally"][0], head)
-    except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
-        parts.pop("tally", None)
-        packed.pop("tally", None)
-        print("record_no_tally", file=sys.stderr)
+    if begins("clock"):
+        try:
+            record = open_record(head, {"places": written["places"]})
+            add("clock", [clock(record, head, rows)], after | {"paths": parts["paths"]["make"]})
+            unpack("clock", packed["clock"][0], head)
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            parts.pop("clock", None)
+            packed.pop("clock", None)
+            print("record_no_clock", file=sys.stderr)
+    if begins("tally") and shifted:
+        try:
+            record = open_record(head, {k: written[k] for k in ("places", "movement")})
+            times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+            counted = tally(record, head, whole, times, read_stats(), numbers=numbers, paths=rows)
+            made_from = {k: parts[k]["make"] for k in ("shifts", "movement", "clock") if k in parts}
+            add("tally", [counted], after | made_from)
+            unpack("tally", packed["tally"][0], head)
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            parts.pop("tally", None)
+            packed.pop("tally", None)
+            print("record_no_tally", file=sys.stderr)
+    if late:
+        print("record_out_of_time", *late, file=sys.stderr)
     for name, blobs in packed.items():
         for n, data in enumerate(blobs):
-            check()
             file = out / record_file(name, parts[name]["make"], n, len(blobs))
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(data)

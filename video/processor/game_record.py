@@ -24,14 +24,26 @@ from vision.sweater import Worn
 
 from .director import Hints
 
-# Rink search and record together. At 75 minutes they take seconds.
+# Rink search and record together, for a film of up to half an hour. 75 minutes of
+# a full rink take 80 s on a fast machine, a film's processors are slower.
 SECONDS = 120
+_SHORT = 30 * 60
+_SLOWER = 8 / 60  # Seconds more for each second of a longer film: 75 minutes get 480.
+_SHARE = 1 / 20  # Of a job's window, at most: the clips and the review need the rest.
 # A longer film gets no record: the making takes 1 GB at 75 minutes of a full
 # rink and grows with the length, beside everything else the job holds.
 MAX_FILM = 90 * 60
 _PICTURES = 12  # A clear picture needs nine.
 _PICTURE_SECONDS = 15
 _SAME_TURN = 0.004  # Radians, about 5 pixels.
+
+
+def seconds(job: Record) -> float:
+    """The time this job keeps for rink search and record, the same wherever it is kept."""
+    longer = max(0, job["endsAt"] - job["startsAt"] - _SHORT) * _SLOWER
+    if "windowSeconds" in job:
+        longer = min(longer, max(0, job["windowSeconds"] * _SHARE - SECONDS))
+    return SECONDS + longer
 
 
 def rink_of(source: Source, until: float) -> Rink | None:
