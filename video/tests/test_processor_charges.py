@@ -14,6 +14,7 @@ import vision
 from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
 from processor.contract import JobError, validate
 from processor.job import execute
+from processor.media import Usage
 from reviewer.contract import Record
 from test_processor import FEED, START, Local, Offline, request, synthetic
 from vision.media import probe
@@ -56,6 +57,20 @@ def authorize(api: Local, key: str, allow: bool) -> int:
 
 
 class ChargeTests(Offline):
+    def test_a_half_hour_counts_once_however_it_is_rounded(self) -> None:
+        for minutes, limit, downloads in [
+            (0, 3, 0), (29, 1, 1), (31, 1, 1), (87, 3, 3), (93, 3, 3),
+            (28, 1, None), (45, 3, None), (94, 3, None), (120, 3, None), (True, 3, None),
+        ]:  # fmt: skip
+            with self.subTest(minutes=minutes, limit=limit):
+                usage = Usage()
+                if downloads is None:
+                    with self.assertRaisesRegex(JobError, "charge_unconfirmed"):
+                        usage.debited(minutes, limit)
+                else:
+                    usage.debited(minutes, limit)
+                    self.assertEqual(usage.downloads, downloads)
+
     def test_malformed_or_unfunded_requests_never_acquire_or_dispatch(self) -> None:
         for job in (
             recording(maxClips=0),

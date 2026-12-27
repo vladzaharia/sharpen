@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ import unittest
 import uuid
 from datetime import date
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 from livebarn import Block, LiveBarnError, Quote, Recording
@@ -26,10 +28,11 @@ from . import folder as folders
 from . import games, index, saving
 from .cut import CutError, cut
 from .folder import Folder
-from .index import Lab, LabError, Unreachable, digest
+from .index import Lab, LabError, Unreachable
 from .saving import LIMITS, Stopped, choose, finish, save
 
-SAVE = ("save", "1", "--for", "test", "--text-live", "2020-01-01")
+SAVE = ("save", "1", "--for", "test", "--spend", "60", "--text-live", "2020-01-01")
+LOGIN = ("me@example.com", "made-up password")
 HALF = 1_800_000
 END = 1_861_920_000_000  # 2029-01-01
 RED, BLUE = "red", "blue"
@@ -77,14 +80,21 @@ class Server:
         self.teams = ["Chiefs", "Bulldogs"]
         self.done = True
         self.asked: list[str] = []
+        # The key it takes, the one before, and which requests go to a place that still has that one.
+        self.key: str = "key"
+        self.old: str | None = None
+        self.stale: list[bool] = []
+        self.open_to_all = False
 
     # One connection for each request, as http.client has them.
     def request(self, method, path, body, headers):
-        assert headers == {"Authorization": "Bearer key"}
         action = path.split("/")[1]
         self.asked.append(action)
         if action in self.down:
             raise OSError
+        key = self.old if self.stale and self.stale.pop(0) else self.key
+        if not self.open_to_all and headers != {"Authorization": f"Bearer {key}"}:
+            return self.reply(401, b"")
         # So many times the bucket fails, and then it works again.
         if self.broken.get(action):
             self.broken[action] -= 1
@@ -238,9 +248,55 @@ def simple_cut(recordings, folder):
     return film
 
 
+class Cf:
+    """Stands in for `cf`: takes the key on stdin and gives it to the stand-in store."""
+
+    def __init__(self, server: Server):
+        self.server = server
+        self.commands: list[list[str]] = []
+        self.options: list[dict] = []
+        self.keys: list[str] = []
+        self.logged_in = True
+        self.works = True
+        self.takes_hold = True
+        self.at_change = lambda _number: None
+
+    def __call__(self, command, **options):
+        def done(code, out):
+            return subprocess.CompletedProcess(command, code, out, "CF-WORDS")
+
+        if command[1:3] == ["auth", "whoami"]:
+            return done(0, json.dumps({"authenticated": self.logged_in, "email": "CF-WORDS"}))
+        self.commands.append(command)
+        self.options.append(options)
+        self.keys.append(options["input"])
+        self.at_change(len(self.keys))
+        if not (self.logged_in and self.works):
+            return done(1, "CF-WORDS")
+        if self.takes_hold:
+            self.server.old, self.server.key = self.server.key, options["input"]
+        return done(0, "CF-WORDS")
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0
+
+    def __call__(self):
+        return self.now
+
+    def wait(self, seconds):
+        self.now += seconds
+
+
 class Films(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "films"
+        self.env = self.root.parent / "made-up.env"
+        self.env.write_text(f"LIVEBARN_EMAIL={LOGIN[0]}\nLIVEBARN_PASSWORD={LOGIN[1]}\n")
+        # The program takes these over.
+        for stop in index.STOPS:
+            self.addCleanup(signal.signal, stop, signal.getsignal(stop))
         self.server = Server()
         self.waited: list[int] = []
         self.lab = Lab("key", connect=lambda: self.server, wait=self.waited.append)
@@ -258,15 +314,11 @@ class Films(unittest.TestCase):
     def here(self) -> list[str]:
         return sorted(str(path.relative_to(self.root)) for path in self.root.rglob("*") if path.name != ".lock")
 
-    def save(self, barn, typed=None, numbers=(1,), again=""):
-        """`typed` answers the question before the first film is taken, `again` the one about paying twice."""
+    def save(self, barn, spend=120, numbers=(1,), again=""):
+        """`again` answers the question about paying twice."""
         wanted = [read(self.allowed, number, "training") for number in numbers]
-
-        def ask(question):
-            return again if "pay again" in question else "yes" if typed is None else typed
-
         with mock.patch("lab.films.saving.cut", simple_cut):
-            save(self.lab, self.folder, self.allowed, wanted, barn, self.said.append, ask)
+            save(self.lab, self.folder, self.allowed, wanted, barn, self.said.append, lambda _q: again, spend)
 
     def next_start(self):
         """What `save` does before it asks for the LiveBarn login."""
@@ -277,17 +329,20 @@ class Films(unittest.TestCase):
             finish(self.lab, self.folder, status, self.said.append)
 
 
-    def run_program(self, *arguments) -> tuple[int, str]:
+    def main(self, *arguments) -> tuple[int, str]:
         shown = io.StringIO()
         with (
-            mock.patch.object(program, "read_key", lambda: "key"),
             mock.patch.object(program, "Folder", lambda: Folder(self.root)),
-            mock.patch.object(program, "Lab", lambda _key: self.lab),
-            mock.patch("sys.argv", ["films", *arguments]),
+            mock.patch("sys.argv", ["films", "--env", str(self.env), "--cf", "cf", *arguments]),
             contextlib.redirect_stdout(shown),
             contextlib.redirect_stderr(shown),
         ):
             return program.main(), shown.getvalue()
+
+    def run_program(self, *arguments) -> tuple[int, str]:
+        """A command, without the steps for its key. KeyTest has those."""
+        with mock.patch.object(program, "one_key", lambda *_given: contextlib.nullcontext(self.lab)):
+            return self.main(*arguments)
 
 
 class ChoosingTest(Films):
@@ -386,12 +441,18 @@ class SavingTest(Films):
         self.assertEqual({film["purpose"] for film in self.server.films.values()}, {"training"})
         self.assertEqual(self.said[-1], "120 min charged.")
 
-    def test_nothing_is_taken_without_the_yes_or_the_minutes(self):
-        for barn, typed in ((Barn(), ""), (Barn(), "60"), (Barn(), "y"), (Barn(left=59), "yes")):
-            with self.subTest(typed), self.assertRaisesRegex(Stopped, "Nothing was taken"):
-                self.save(barn, typed)
+    def test_nothing_is_spent_when_it_would_cost_more_than_may_be_spent(self):
+        for barn, spend, why in (
+            (Barn(), 59, "60 min are needed and 59 may be spent"),
+            (Barn(left=59), 120, "60 min are needed and 59 are left"),
+        ):
+            with self.subTest(why), self.assertRaisesRegex(Stopped, f"{why}. Nothing was taken."):
+                self.save(barn, spend)
             self.assertEqual(barn.spent, [])
         self.assertEqual(self.server.asked, [])
+        barn = Barn()
+        self.save(barn, 60)
+        self.assertEqual(barn.spent, [60])
 
     def test_a_game_that_is_gone_from_livebarn_is_passed_over(self):
         barn = Barn()
@@ -493,7 +554,7 @@ class SavingTest(Films):
             mock.patch.object(saving, "cut", mock.Mock(side_effect=CutError("The cut film is not the game."))),
             self.assertRaisesRegex(Stopped, "is not the game. It is paid for and kept"),
         ):
-            save(self.lab, self.folder, self.allowed, wanted, Barn(), self.said.append, lambda _question: "yes")
+            save(self.lab, self.folder, self.allowed, wanted, Barn(), self.said.append, lambda _q: "", 60)
         status, _ = program.tidy(self.lab, self.folder, self.said.append)
         film = program.found(status, 1)
         removed = self.lab.call("remove", film=film["id"], reason="wrong_game")
@@ -569,13 +630,8 @@ class SavingTest(Films):
         with (
             mock.patch.object(program.subprocess, "Popen", return_value=awake) as started,
             mock.patch.object(program, "take", take),
-            mock.patch.object(program, "read_key", lambda: "key"),
-            mock.patch.object(program, "Folder", lambda: Folder(self.root)),
-            mock.patch.object(program, "Lab", lambda _key: self.lab),
-            mock.patch("sys.argv", ["films", *SAVE]),
-            contextlib.redirect_stderr(io.StringIO()),
         ):
-            self.assertEqual(program.main(), 1)
+            self.assertEqual(self.run_program(*SAVE)[0], 1)
         self.assertEqual(started.call_args.args[0][:2], ["/usr/bin/caffeinate", "-i"])
         self.assertEqual((seen, awake.terminate.called, awake.wait.called), ([False], True, True))
 
@@ -690,7 +746,7 @@ class CopyTest(Films):
         self.assertEqual((code, self.server.bucket), (0, {}))
         self.assertIn("Their games stay out from now on.", shown)
 
-    def test_the_daily_job_needs_no_credential_and_no_index(self):
+    def test_the_daily_job_needs_no_key_and_no_index(self):
         for name in ("20200101", "29990101"):
             (self.root / f"{name}-{uuid.uuid4()}").mkdir()
         (self.root / ".paid.json").write_text("{}")
@@ -720,7 +776,7 @@ class CopyTest(Films):
         python = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else sys.executable
         job = [python, "-I", "-B", folders.__file__]
         for _day in range(2):
-            self.assertEqual(subprocess.run(job, env={"HOME": str(home)}).returncode, 1)
+            self.assertEqual(subprocess.run(job, check=False, env={"HOME": str(home)}).returncode, 1)
             self.assertEqual([path for path in (stuck, *due) if path.exists()], [stuck])
 
         self.close()
@@ -749,8 +805,6 @@ class CopyTest(Films):
         with (
             mock.patch.object(program, "awake", contextlib.nullcontext),
             mock.patch.object(program, "choose", return_value=["a game"]),
-            mock.patch("builtins.input", return_value="me"),
-            mock.patch.object(program.getpass, "getpass", return_value="secret"),
             mock.patch("livebarn.signin.sign_in", side_effect=LiveBarnError("sign_in")) as sign_in,
         ):
             self.job.return_value = False
@@ -767,7 +821,7 @@ class CopyTest(Films):
         self.close()
         for purpose in ((), ("--for",), ("--for", ""), ("--for", "scouting"), ("--for", "training,test")):
             for ask in (
-                ("save", "2", "--text-live", "2020-01-01"),
+                ("save", "2", "--spend", "60", "--text-live", "2020-01-01"),
                 ("copy", "1", "--reason", "label"),
                 ("change", "1"),
             ):
@@ -777,9 +831,9 @@ class CopyTest(Films):
 
     def test_nothing_is_saved_before_the_text_has_been_up_for_two_days(self):
         self.close()
-        with mock.patch.object(program, "read_key") as key, mock.patch.object(program, "take") as take:
+        with mock.patch.object(program, "one_key") as key, mock.patch.object(program, "take") as take:
             for live in ("", " ", "soon", "2999-01-01"):
-                code, shown = self.run_program(*SAVE[:-1], live)
+                code, shown = self.main(*SAVE[:-1], live)
                 self.assertEqual((code, "Hone+ text" in shown or "not a day" in shown), (1, True))
             self.assertEqual((key.called, take.called, self.server.asked), (False, False, []))
         with self.assertRaises(SystemExit):
@@ -795,13 +849,15 @@ class CopyTest(Films):
         with (
             mock.patch.object(program, "awake", contextlib.nullcontext),
             mock.patch.object(program, "choose", lambda *given: choose(*given, read=read)),
-            mock.patch("builtins.input", return_value="yes"),
-            mock.patch.object(program.getpass, "getpass", return_value="secret"),
+            mock.patch("builtins.input", side_effect=AssertionError("nobody is there to answer")),
+            mock.patch("sys.stdin.isatty", return_value=False),
             mock.patch("livebarn.signin.sign_in") as sign_in,
             mock.patch("livebarn.LiveBarn", return_value=barn),
             mock.patch.object(saving, "cut", simple_cut),
         ):
             code, shown = self.run_program(*ask)
+        if sign_in.called:
+            self.assertEqual(sign_in.call_args.args, LOGIN)
         return code, shown, sign_in.called, barn.spent
 
     def test_a_game_is_paid_for_once_whatever_it_is_asked_for_again(self):
@@ -817,6 +873,70 @@ class CopyTest(Films):
         self.assertEqual((code, signed_in, spent), (1, False, []))
         self.assertIn("1 is saved for test and not for training.", shown)
         self.assertEqual([film["purpose"] for film in self.server.films.values()], ["test"])
+
+    def test_each_game_is_named_and_nothing_is_spent_above_what_may_be_spent(self):
+        self.close()
+        for spend in ((), ("--spend",), *(("--spend", text) for text in ("0", "-1", "1.5", "060", " 60", "all"))):
+            with self.subTest(spend), self.assertRaises(SystemExit):
+                self.run_program("save", "1", "--for", "test", "--text-live", "2020-01-01", *spend)
+        for named in ((), ("all",), ("1,2",), ("1-2",)):
+            with self.subTest(named), self.assertRaises(SystemExit):
+                self.run_program("save", *named, *SAVE[2:])
+        self.assertEqual(self.server.asked, [])
+        two = ("save", "1", "2", *SAVE[2:5])
+        code, shown, _, spent = self.save_through_the_program(*two, "119", *SAVE[6:])
+        self.assertEqual((code, spent), (1, []))
+        self.assertIn("120 min are needed and 119 may be spent. Nothing was taken.", shown)
+        self.assertNotIn("begin", self.server.asked)
+        code, shown, _, spent = self.save_through_the_program(*two, "1000", *SAVE[6:])
+        self.assertEqual((code, spent), (0, [60, 60]))
+
+    def test_without_a_person_nothing_is_paid_for_twice(self):
+        with self.assertRaises(Stopped):
+            self.save(Barn(fail=LiveBarnError("download_failed")))
+        self.close()
+        code, shown, _, spent = self.save_through_the_program(*SAVE)
+        self.assertEqual((code, spent), (1, []))
+        self.assertIn("not paid for again", shown)
+
+    def test_only_the_two_lines_of_the_login_are_kept(self):
+        self.env.write_text(
+            "OTHER=1\n# LIVEBARN_PASSWORD=old\nexport LIVEBARN_EMAIL = \"me@example.com\"\n"
+            "LIVEBARN_PASSWORD='made up'\nLIVEBARN_PASSWORD_OLD=no\n"
+        )
+        before = dict(os.environ)
+        self.assertEqual(program.login(str(self.env)), ("me@example.com", "made up"))
+        self.assertEqual(dict(os.environ), before)
+
+    def test_a_login_that_cannot_be_read_is_said_in_fixed_words(self):
+        for data, said in (
+            (b"", "There is no LiveBarn login"),
+            (b"LIVEBARN_EMAIL=me\nLIVEBARN_PASSWORD=\n", "There is no LiveBarn login"),
+            (b"LIVEBARN_PASSWORD=hidden\n\xff\n", "could not be read"),
+            (None, "could not be read"),
+        ):
+            self.env.unlink(missing_ok=True)
+            if data is not None:
+                self.env.write_bytes(data)
+            with self.subTest(data), self.assertRaisesRegex(Stopped, said) as caught:
+                program.login(str(self.env))
+            self.assertNotIn("hidden", str(caught.exception))
+            self.assertTrue(caught.exception.__suppress_context__ or caught.exception.__context__ is None)
+
+    def test_a_sign_in_that_breaks_shows_nothing_of_the_login(self):
+        self.close()
+        for error, why in ((LiveBarnError("unauthorized"), "unauthorized"), (RuntimeError(LOGIN[1]), "failed")):
+            with (
+                self.subTest(why),
+                mock.patch.object(program, "awake", contextlib.nullcontext),
+                mock.patch.object(program, "choose", return_value=["a game"]),
+                mock.patch("livebarn.signin.sign_in", side_effect=error),
+            ):
+                code, shown = self.run_program(*SAVE)
+            self.assertEqual(code, 1)
+            self.assertIn(f"LiveBarn did not let you in: {why}. Nothing was taken.", shown)
+            self.assertNotIn(LOGIN[1], shown)
+            self.assertNotIn("Traceback", shown)
 
     def test_a_purpose_changes_only_when_the_owner_types_it(self):
         film = self.server.add_film()
@@ -840,19 +960,13 @@ class CopyTest(Films):
         shown = self.run_program("list")[1]
         self.assertRegex(shown, r"1  2026-12-29  Chiefs - Bulldogs  for test, asked for 2028-12-3[01]  until 20")
 
-    def test_without_the_credential_ended_copies_still_go(self):
+    def test_without_a_key_ended_copies_still_go(self):
         (self.root / f"20200101-{uuid.uuid4()}").mkdir()
         self.close()
-        with mock.patch.object(index.subprocess, "run", return_value=mock.Mock(returncode=128, stdout="")):
-            shown = io.StringIO()
-            with (
-                mock.patch.object(program, "Folder", lambda: Folder(self.root)),
-                mock.patch("sys.argv", ["films", "list"]),
-                contextlib.redirect_stdout(io.StringIO()),
-                contextlib.redirect_stderr(shown),
-            ):
-                self.assertEqual(program.main(), 1)
-        self.assertIn("macOS gave no credential", shown.getvalue())
+        with mock.patch.object(index.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="")):
+            code, shown = self.main("list")
+        self.assertEqual((code, self.server.asked), (1, []))
+        self.assertIn("cf did not change the store's key.", shown)
         self.assertEqual(self.here(), [])
 
     def test_a_file_the_index_does_not_know_is_deleted(self):
@@ -913,7 +1027,7 @@ class OnlyTheOwnerTest(Films):
     """A film comes in when the owner starts `save`, and in no other way."""
 
     # Every file that may name this program or its lab. A new one is a new way in, and needs the owner's yes.
-    KNOWN = {
+    KNOWN: ClassVar = {
         ".github/workflows/check.yml",
         "lab/cloudflare.config.ts",
         "lab/src/index.ts",
@@ -942,9 +1056,8 @@ class OnlyTheOwnerTest(Films):
             ]
             for name in names:
                 path = Path(folder, name)
-                if path.suffix in self.CODE:
-                    if path.is_file() and self.NAMES.search(path.read_bytes()):
-                        found.add(str(path.relative_to(self.REPOSITORY)))
+                if path.suffix in self.CODE and path.is_file() and self.NAMES.search(path.read_bytes()):
+                    found.add(str(path.relative_to(self.REPOSITORY)))
         self.assertIn("video/lab/films/__main__.py", found)
         self.assertEqual(found - self.KNOWN, set())
 
@@ -1007,43 +1120,187 @@ class IndexTest(Films):
             self.lab.call("status")
         self.assertEqual(caught.exception.code, "wrong_credential")
 
-    def test_the_credential_is_never_shown_or_on_a_command_line(self):
-        kept: dict[str, str] = {}
-        asked = []
 
-        def keychain(command, **options):
-            asked.append(command[1])
-            self.assertNotIn(kept.get("key", "\0"), command)
-            if command[1] == "delete-generic-password":
-                kept.clear()
-            if command[1] == "-i":
-                self.assertEqual(command, ["/usr/bin/security", "-i"])
-                # An empty list of trusted programs: macOS asks the owner at every use.
-                self.assertIn(' -T "" ', options["input"])
-                kept["key"] = options["input"].split('-w "')[1].split('"')[0]
-            found = "key" in kept
-            shows = kept["key"] if found and command[-1] == "-w" else ""
-            return subprocess.CompletedProcess(command, 0 if found else 44, shows + "\n", "")
+class KeyTest(Films):
+    """Each run has a key of its own, and none lasts. Everything here runs the real steps for it."""
 
-        shown = io.StringIO()
-        with (
-            mock.patch.object(index.subprocess, "run", keychain),
-            mock.patch("sys.argv", ["films", "key"]),
-            contextlib.redirect_stdout(shown),
-            contextlib.redirect_stderr(shown),
+    REMOVE = ("remove-game", "1", "--reason", "team_asked")
+
+    def setUp(self):
+        super().setUp()
+        self.clock = Clock()
+        self.cf = Cf(self.server)
+        self.enterContext(mock.patch.object(index.subprocess, "run", self.cf))
+
+    def made(self, key: str) -> Lab:
+        return Lab(key, lambda: self.server, self.clock.wait, self.clock)
+
+    def start(self, *arguments) -> tuple[int, str]:
+        with mock.patch.object(program, "Lab", self.made):
+            return self.main(*arguments)
+
+    def film(self):
+        self.server.add_file(self.server.add_film())
+        self.close()
+
+    def assert_replaced(self):
+        """The store has the last key that was made, and it is not the one the run used."""
+        self.assertEqual(self.server.key, self.cf.keys[-1])
+        self.assertNotEqual(self.cf.keys[-1], self.cf.keys[0])
+
+    def test_the_lock_is_taken_before_a_key_is_made(self):
+        code, shown = self.start("list")
+        self.assertEqual((code, self.cf.commands, self.server.asked), (1, [], []))
+        self.assertIn("Another run is at work.", shown)
+
+    def test_each_run_has_its_own_key_and_ends_with_another(self):
+        self.close()
+        self.assertEqual((self.start("list")[0], self.start("list")[0]), (0, 0))
+        self.assertEqual(len(set(self.cf.keys)), 4)
+        self.assertTrue(all(len(key) >= 32 for key in self.cf.keys))
+        self.assert_replaced()
+        with self.assertRaisesRegex(LabError, "wrong_credential"):
+            self.made(self.cf.keys[-2]).call("status")
+
+    def test_the_key_goes_to_cf_on_stdin_and_nowhere_else(self):
+        self.close()
+        code, shown = self.start("list")
+        self.assertEqual(code, 0)
+        words = ["cf", "workers", "secrets", "update", "LAB_KEY"]
+        words += ["--worker", "sharpen-hone-lab", "--type", "secret_text"]
+        self.assertEqual(self.cf.commands, [words, words])
+        for options in self.cf.options:
+            self.assertEqual((options["cwd"], options["start_new_session"], options["capture_output"]), ("/", True, True))
+            self.assertNotIn("env", options)
+        self.assertNotIn("CF-WORDS", shown)
+        files = b"".join(path.read_bytes() for path in self.root.parent.rglob("*") if path.is_file())
+        for key in self.cf.keys:
+            self.assertNotIn(key, shown)
+            self.assertNotIn(key.encode(), files)
+            self.assertNotIn(key, os.environ.values())
+
+    def test_old_and_new_places_answering_side_by_side(self):
+        self.server.old, self.server.key = "key", "new"
+        self.server.stale = [True, True, False, False, False, False, True]
+        lab = self.made("new")
+        lab.prove(self.made("made-up"))
+        # Two refusals, two good rounds, one refusal, and then five good rounds in a row.
+        self.assertEqual(len(self.server.asked), 2 + 4 + 1 + 10)
+        self.server.stale = [True, True]
+        self.assertEqual(lab.call("status")["films"], [])
+        self.clock.now = index.SWITCH
+        self.server.stale = [True]
+        with self.assertRaisesRegex(LabError, "wrong_credential"):
+            lab.call("status")
+
+    def test_a_run_ends_when_the_new_key_is_not_taken_and_no_second_one_is_made(self):
+        def old_one_stays():
+            self.cf.takes_hold = False
+
+        def anything_is_taken():
+            self.server.open_to_all = True
+
+        def nothing_answers():
+            self.server.down = {"status"}
+
+        self.film()
+        for breaks, said, seconds in (
+            (old_one_stays, "did not answer to the new key", index.SWITCH),
+            (anything_is_taken, "did not answer to the new key", index.PROOF),
+            (nothing_answers, "The index does not answer.", index.PROOF),
         ):
-            self.assertEqual(program.main(), 0)
-            first = kept["key"]
-            self.assertEqual(program.main(), 1)
-            self.assertEqual(kept["key"], first)
-            asked.clear()
-            with mock.patch("sys.argv", ["films", "key", "--new"]):
-                self.assertEqual(program.main(), 0)
-            # A changed item would keep the programs that an earlier one trusted.
-            self.assertLess(asked.index("delete-generic-password"), asked.index("-i"))
-        self.assertNotEqual(kept["key"], first)
-        self.assertGreaterEqual(len(first), 32)
-        self.assertNotIn(first, shown.getvalue())
+            with self.subTest(breaks.__name__):
+                self.cf.takes_hold, self.server.open_to_all, self.server.down = True, False, set()
+                self.cf.keys.clear()
+                self.clock.now = 0
+                breaks()
+                code, shown = self.start(*self.REMOVE)
+                self.assertEqual((code, len(self.cf.keys), self.clock.now), (1, 2, seconds))
+                self.assertIn(said, shown)
+                self.assertNotIn("remove", self.server.asked)
+
+    def test_a_login_that_ran_out_is_said_and_nothing_is_done(self):
+        def broken(_number):
+            raise OSError
+
+        self.film()
+        for changes, said in (
+            ({"logged_in": False}, "The cf login has run out. Run npx cf auth login"),
+            ({"works": False}, "cf did not change the store's key."),
+            ({"at_change": broken}, "cf did not run to its end."),
+        ):
+            with self.subTest(said), mock.patch.multiple(self.cf, **changes):
+                code, shown = self.start(*self.REMOVE)
+                self.assertEqual((code, self.server.asked, len(self.server.bucket)), (1, [], 1))
+                self.assertIn(said, shown)
+                self.assertNotIn("bytes", shown)
+                self.assertNotIn("CF-WORDS", shown)
+
+    def test_a_key_that_could_not_be_replaced_is_an_error(self):
+        def runs_out(number):
+            self.cf.logged_in = number % 2 == 1
+
+        self.film()
+        self.cf.at_change = runs_out
+        self.server.done = False
+        code, shown = self.start(*self.REMOVE)
+        # What went wrong first stays said.
+        self.assertEqual(code, 1)
+        self.assertIn("Not all is gone", shown)
+        self.assertIn("The key of this run was not replaced; the next run replaces it.", shown)
+        self.server.done, self.cf.logged_in = True, True
+        self.cf.keys.clear()
+        code, shown = self.start(*self.REMOVE)
+        self.assertEqual((code, self.server.bucket), (1, {}))
+        self.assertIn("The cf login has run out.", shown)
+        self.assertIn("The key of this run was not replaced; the next run replaces it.", shown)
+
+    def test_a_stop_at_each_step_still_ends_with_a_new_key(self):
+        def ctrl_c_in_cf(number):
+            if number == 1:
+                raise KeyboardInterrupt
+
+        def killed(*_body):
+            signal.raise_signal(signal.SIGTERM)
+
+        def closed(*_body):
+            signal.raise_signal(signal.SIGHUP)
+
+        def pressed(*_body):
+            signal.raise_signal(signal.SIGINT)
+
+        self.film()
+        for step, patch in (
+            ("the key is given", mock.patch.object(self.cf, "at_change", ctrl_c_in_cf)),
+            ("the key is tried", mock.patch.object(self.server, "on_status", killed)),
+            ("a command, by kill", mock.patch.object(self.server, "on_remove", killed)),
+            ("a command, by a closed terminal", mock.patch.object(self.server, "on_remove", closed)),
+            ("a command, by Ctrl-C", mock.patch.object(self.server, "on_remove", pressed)),
+        ):
+            with self.subTest(step), patch:
+                self.cf.keys.clear()
+                code, shown = self.start(*self.REMOVE)
+                self.assertEqual((code, len(self.cf.keys)), (1, 2))
+                self.assertIn("Stopped.", shown)
+                self.assert_replaced()
+
+    def test_a_question_without_a_keyboard_changes_nothing(self):
+        with mock.patch.object(program, "run", side_effect=EOFError):
+            self.assertEqual(
+                self.main("list"), (1, "Nobody is there to type yes. Nothing was changed.\n")
+            )
+
+    def test_a_second_stop_does_not_keep_the_key_from_being_replaced(self):
+        def again(number):
+            if number == 2:
+                for stop in index.STOPS:
+                    signal.raise_signal(stop)
+
+        self.close()
+        self.cf.at_change = again
+        self.assertEqual(self.start("list")[0], 0)
+        self.assert_replaced()
+        self.assertEqual({signal.getsignal(stop) for stop in index.STOPS}, {signal.default_int_handler})
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is missing")
@@ -1093,8 +1350,8 @@ class CutTest(Films):
             subprocess.run(
                 ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format_tags", "-of", "json", str(film)],
                 check=True, stdout=subprocess.PIPE,
-            ).stdout  # fmt: skip
-        )
+            ).stdout
+        )  # fmt: skip
         self.assertEqual([stream["codec_type"] for stream in facts["streams"]], ["video"])
         self.assertNotIn("title", facts["format"].get("tags", {}))
 
