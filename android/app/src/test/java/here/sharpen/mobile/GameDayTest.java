@@ -85,11 +85,11 @@ public class GameDayTest {
         assertFalse(game.active(at(100))); // Ordinary game surfaces still end with ice time.
         assertTrue(GameDay.eligible(game, false, at(100)));
         GameDay day = GameDay.at(game, at(-180));
-        assertEquals(6, day.milestones());
+        assertEquals(5, day.milestones());
         for (int index = 0; index < 8; index++) {
             GameDay step = GameDay.at(game, day.steps().get(index).time() - 1);
             assertEquals(index, step.completed());
-            assertEquals(index > 0 && index < 6, step.showProgress());
+            assertEquals(index < 5, step.showProgress());
             assertEquals(day.steps().get(index).time(), step.refreshAt(step.target().time() - 1));
         }
     }

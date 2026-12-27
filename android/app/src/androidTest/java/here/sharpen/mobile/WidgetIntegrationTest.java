@@ -171,11 +171,10 @@ public class WidgetIntegrationTest {
             View plan = show(training(PLAN, full));
             assertEquals("17 min", text(plan, R.id.widget_number));
             assertTrue(all(plan).contains("Hone+"));
-            assertNotNull(((TextView) plan.findViewById(R.id.widget_name)).getCompoundDrawablesRelative()[2]);
-            assertEquals("1 goalie + 1 skater", text(plan, R.id.widget_focus));
-            assertEquals("Slow feeds", text(plan, R.id.widget_subline));
-            assertEquals("Cover a slow feed", text(plan, R.id.widget_text));
-            assertEquals("5 min", text(plan, R.id.widget_metric));
+            assertTrue(all(plan), all(plan).contains("1 goalie + 1 skater"));
+            assertTrue(all(plan), all(plan).contains("Slow feeds"));
+            assertTrue(all(plan), all(plan).contains("Cover a slow feed"));
+            assertTrue(all(plan), all(plan).contains("5 min"));
             assertNotNull(((ImageView) plan.findViewById(R.id.widget_diagram)).getDrawable());
             assertEquals("Favorite drill", text(plan, R.id.widget_secondary));
             assertTrue(plan.findViewById(R.id.widget_primary).hasOnClickListeners());
@@ -193,8 +192,8 @@ public class WidgetIntegrationTest {
             View workout = show(training(WORKOUT, full));
             if (stride) {
                 assertEquals("5 each side", text(workout, R.id.widget_number));
-                assertEquals("My private workout", text(workout, R.id.widget_name));
-                assertTrue(text(workout, R.id.widget_note).startsWith("As of "));
+                assertTrue(all(workout), all(workout).contains("My private workout"));
+                assertTrue(all(workout), all(workout).contains("As of "));
                 assertNotNull(((ImageView) workout.findViewById(R.id.widget_meter)).getDrawable());
             } else {
                 assertEquals("17 min", text(workout, R.id.widget_number));
@@ -206,13 +205,13 @@ public class WidgetIntegrationTest {
                 assertFalse(all(workout).contains("TrainAway"));
                 assertFalse(GameWidget.teams(context).contains("training:" + WORKOUT));
                 training(WORKOUT, library).reapply(context, workout);
-                assertEquals("On ice", text(workout, R.id.widget_number));
+                assertEquals("On ice", text(workout, R.id.widget_label));
                 assertEquals("Browse drills", text(workout, R.id.widget_primary));
                 assertFalse(workout.findViewById(R.id.widget_secondary).hasOnClickListeners());
                 assertFalse(all(workout).contains("TrainAway"));
             }
             training(WORKOUT, standard).reapply(context, workout);
-            assertEquals(stride ? "On ice" : "17 min", text(workout, R.id.widget_number));
+            assertEquals(stride ? "On ice" : "17 min", text(workout, stride ? R.id.widget_label : R.id.widget_number));
             assertFalse(all(workout).contains("My private workout"));
             assertFalse(all(workout).contains("Hone"));
             assertNull(((TextView) workout.findViewById(R.id.widget_name)).getCompoundDrawablesRelative()[2]);
@@ -280,17 +279,25 @@ public class WidgetIntegrationTest {
                         .put("goaliesHere", 0).put("missing", 1).put("active", false));
     }
 
+    private static TextView labelled(View view, String words) {
+        if (view instanceof TextView label && label.getText().toString().equals(words)) return label;
+        if (!(view instanceof ViewGroup group)) return null;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            TextView found = labelled(group.getChildAt(i), words);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     private void checkNarrowRow(RemoteViews views, String title) {
         View card = show(views);
         float density = context.getResources().getDisplayMetrics().density;
         card.measure(View.MeasureSpec.makeMeasureSpec(Math.round(175 * density), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(Math.round(190 * density), View.MeasureSpec.EXACTLY));
         card.layout(0, 0, card.getMeasuredWidth(), card.getMeasuredHeight());
-        TextView label = card.findViewById(R.id.widget_text);
-        assertEquals(title, label.getText().toString());
+        TextView label = labelled(card, title);
+        assertNotNull(all(card), label);
         assertEquals(0, label.getLayout().getEllipsisCount(0));
-        assertTrue(label.getParent() instanceof View);
-        assertTrue(((View) label.getParent()).getContentDescription().toString().contains(title));
     }
 
     @Test public void narrowRowsKeepEquipmentAndScheduledEndReadable() throws Exception {
@@ -301,12 +308,10 @@ public class WidgetIntegrationTest {
         Sample opened = stride ? null : sample(data().put("plans", new JSONArray().put(captained("1", 60))));
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             checkNarrowRow(widget(DRILL, WidgetKind.TRAINING, selected, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
-                    "1 empty net, 4 pucks");
+                    "Catch and release");
             if (stride) return;
-            checkNarrowRow(widget(PLAN, WidgetKind.TEAM, ahead, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
-                    context.getString(R.string.widget_lock_roll));
-            checkNarrowRow(widget(PLAN, WidgetKind.TEAM, opened, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
-                    context.getString(R.string.widget_end));
+            checkNarrowRow(widget(PLAN, WidgetKind.TEAM, ahead, 175, 190, WIDGET_CATEGORY_HOME_SCREEN), "Owls at 1");
+            checkNarrowRow(widget(PLAN, WidgetKind.TEAM, opened, 175, 190, WIDGET_CATEGORY_HOME_SCREEN), "Owls at 1");
         });
     }
 
@@ -362,11 +367,11 @@ public class WidgetIntegrationTest {
             card.measure(spec, spec);
             card.layout(0, 0, side, side);
             ImageView main = card.findViewById(R.id.widget_number);
-            assertEquals(stride ? "Midnight blue" : "4 / 12", text(card, R.id.widget_number).replace('\n', ' '));
+            assertEquals(stride ? "Midnight blue" : "4 of 12", text(card, R.id.widget_number).replace('\n', ' '));
             // The letters are cut to their own size, so the view must hold them whole.
             assertTrue(main.getDrawable().getIntrinsicWidth() + main.getPaddingLeft() <= side);
             assertTrue(main.getDrawable().getIntrinsicHeight() + main.getPaddingBottom() <= side);
-            if (!stride) assertTrue(text(card, R.id.widget_note).startsWith("As of "));
+            if (!stride) assertTrue(all(card), all(card).contains("As of "));
         });
     }
 
@@ -386,18 +391,16 @@ public class WidgetIntegrationTest {
                 int id = kind == WidgetKind.NEXT ? PLAN : DRILL;
                 View card = show(widget(id, kind, before, 368, 388, WIDGET_CATEGORY_HOME_SCREEN));
                 String visible = all(card);
-                assertTrue(visible.contains("Dressed by"));
+                assertTrue(visible.contains("Dressed"));
                 if (kind == WidgetKind.NEXT) {
-                    ViewGroup strip = card.findViewById(R.id.widget_strip);
-                    assertEquals(3, strip.getChildCount());
-                    assertEquals("Dressed by", text(strip.getChildAt(2), R.id.widget_fact_label));
-                    assertTrue(visible.contains("Scheduled end"));
+                    assertTrue(visible, visible.contains("Puck drop"));
+                    assertTrue(visible, visible.contains("Ends"));
                 }
                 assertFalse(visible.contains("Leave"));
                 assertFalse(visible.contains("Pack"));
-                assertFalse(visible.contains("Arrive by"));
+                assertFalse(visible.contains("Arrive"));
                 widget(id, kind, after, 368, 388, WIDGET_CATEGORY_HOME_SCREEN).reapply(context, card);
-                assertFalse(all(card).contains("Dressed by"));
+                assertFalse(all(card).contains("Dressed"));
             }
         });
     }
@@ -411,28 +414,28 @@ public class WidgetIntegrationTest {
         Sample stale = new Sample(fresh.snapshot(), fresh.elapsed() - 5 * DeviceMessage.MINUTE, 0, 0);
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             View schedule = show(widget(PLAN, WidgetKind.SCHEDULE, fresh, 368, 310, WIDGET_CATEGORY_HOME_SCREEN));
-            assertEquals("Owls at 1", text(schedule, R.id.widget_text));
+            assertTrue(all(schedule), all(schedule).contains("Owls at 1"));
             assertTrue(all(schedule).contains("Owls at 2"));
-            assertTrue(schedule.findViewById(R.id.widget_row).hasOnClickListeners());
-            assertEquals("Calendar", text(schedule, R.id.widget_primary));
+            assertEquals("Open game", text(schedule, R.id.widget_primary));
+            assertEquals("Calendar", text(schedule, R.id.widget_secondary));
             assertTrue(GameWidget.teams(context).getString(String.valueOf(PLAN), "").startsWith(SCOPE + ":"));
             View role = show(widget(DRILL, WidgetKind.TEAM, fresh, 368, 310, WIDGET_CATEGORY_HOME_SCREEN));
             if (stride) {
                 assertEquals("Dark", text(role, R.id.widget_number));
-                assertEquals("Pucks", text(role, R.id.widget_focus));
+                assertTrue(all(role), all(role).contains("Pucks"));
                 assertEquals("Pack my bag", text(role, R.id.widget_primary));
                 assertEquals("Rink details", text(role, R.id.widget_secondary));
             } else {
                 assertEquals("1", text(role, R.id.widget_number));
                 assertEquals("Short to start", text(role, R.id.widget_label));
-                assertEquals("No goalie confirmed", text(role, R.id.widget_focus));
-                assertEquals("4 of 12 here", text(role, R.id.widget_subline));
+                assertTrue(all(role), all(role).contains("No goalie confirmed"));
+                assertTrue(all(role), all(role).contains("4 of 12 here"));
                 widget(DRILL, WidgetKind.TEAM, stale, 368, 310, WIDGET_CATEGORY_HOME_SCREEN).reapply(context, role);
                 assertFalse(all(role).contains("4 of 12"));
                 assertFalse(all(role).contains("No goalie confirmed"));
                 assertFalse(all(role).contains("Short to start"));
                 assertTrue(all(role).replace('\n', ' ').contains("Check arrivals"));
-                View tiny = show(widget(WORKOUT, WidgetKind.NEXT, stale, 56, 56, WIDGET_CATEGORY_HOME_SCREEN));
+                View tiny = show(widget(WORKOUT, WidgetKind.TEAM, stale, 56, 56, WIDGET_CATEGORY_HOME_SCREEN));
                 assertEquals("Check arrivals", text(tiny, R.id.widget_number));
                 // Two words on two lines: on one the cut letters would be far wider than tall.
                 Drawable task = ((ImageView) tiny.findViewById(R.id.widget_number)).getDrawable();

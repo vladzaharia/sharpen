@@ -7,6 +7,7 @@ import { embedded } from "../client";
 import { appWindow } from "../hosts";
 import { ConfirmDialog, IconButton, Sheet, toast } from "../ui";
 import { useCurrentPage } from "../use-current-page";
+import { sharePage } from "./device/bridge";
 
 function usePagePath() {
   const { pathname, searchStr } = useLocation();
@@ -50,7 +51,7 @@ export function useSharePage(of?: string) {
         if (error instanceof DOMException && error.name === "AbortError")
           return;
       }
-    }
+    } else if (await sharePage(url)) return;
     if (!current()) return;
     try {
       await navigator.clipboard.writeText(url);

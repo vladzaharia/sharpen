@@ -4,6 +4,11 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Drawable;
+import android.text.SpannableString;
+import android.text.format.DateFormat;
+import android.text.style.ImageSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -77,10 +82,16 @@ final class OfflineGame {
     private void render(Sample copy, Plan game) {
         if (glance != null) glance.accept(game);
         text(R.id.game_title, game.title());
-        text(R.id.game_start, GameTime.when(game, game.start()));
+        SpannableString start = new SpannableString(GameTime.day(game, game.start()) + "\n"
+                + GameTime.clock(game, game.start(), DateFormat.is24HourFormat(activity)));
+        start.setSpan(new RelativeSizeSpan(2.6f), start.toString().indexOf('\n') + 1, start.length(), 0);
+        text(R.id.game_start, start);
         text(R.id.game_place, game.place());
         text(R.id.game_updated, activity.getString(glance == null ? R.string.game_offline : R.string.updated_at,
-                GameTime.when(game, copy.snapshot().at())));
+                GameTime.sameDay(game, copy.snapshot().at(), copy.now()) ? GameTime.noticeClock(game, copy.snapshot().at())
+                        : GameTime.noticeWhen(game, copy.snapshot().at())));
+        ((TextView) recovery.findViewById(R.id.game_updated)).setCompoundDrawablesRelativeWithIntrinsicBounds(
+                glance == null ? R.drawable.no_signal : 0, 0, 0, 0);
         long until = Math.min(game.end(), copy.snapshot().expires());
         List<String> rows = new ArrayList<>();
         if (game.captain()) {
@@ -113,11 +124,18 @@ final class OfflineGame {
         if (!game.spot().isEmpty()) rows.add(game.spot());
         if (!game.duties().isEmpty()) rows.add(GameLabels.duties(activity, game.duties()));
         if (!game.bench().isEmpty()) {
-            rows.add(activity.getString(R.string.game_published, GameTime.when(game, game.published())));
+            rows.add(activity.getString(R.string.game_published, GameTime.noticeWhen(game, game.published())));
             rows.addAll(game.bench());
         }
         text(R.id.game_details, String.join("\n", rows));
-        View map = recovery.findViewById(R.id.directions);
+        TextView map = recovery.findViewById(R.id.directions);
+        SpannableString label = new SpannableString("\u00a0  " + activity.getString(R.string.directions));
+        Drawable sign = activity.getDrawable(R.drawable.directions);
+        int side = Math.round(map.getTextSize() * 1.15f);
+        sign.setBounds(0, 0, side, side);
+        label.setSpan(new ImageSpan(sign, ImageSpan.ALIGN_BASELINE), 0, 1, 0);
+        map.setText(label);
+        map.setContentDescription(activity.getString(R.string.directions));
         Intent directions = GameTime.directions(game);
         map.setVisibility(directions == null ? View.GONE : View.VISIBLE);
         map.setOnClickListener(view -> {
@@ -135,9 +153,9 @@ final class OfflineGame {
         recovery.postDelayed(expires, Math.max(1, until - copy.now()));
     }
 
-    private void text(int id, String value) {
+    private void text(int id, CharSequence value) {
         TextView target = recovery.findViewById(id);
         target.setText(value);
-        target.setVisibility(value.isEmpty() ? View.GONE : View.VISIBLE);
+        target.setVisibility(value.length() == 0 ? View.GONE : View.VISIBLE);
     }
 }

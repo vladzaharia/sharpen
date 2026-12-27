@@ -1,6 +1,6 @@
 package here.sharpen.mobile;
 
-/** Insets in physical pixels. Exclude only a separating hinge, never a flat crease. */
+/** Insets in physical pixels. Exclude only a hinge that hides a part of the window, never a crease. */
 record WindowSpace(int left, int top, int right, int bottom) {
     private static final int COMPACT_HEIGHT_DP = 320;
 

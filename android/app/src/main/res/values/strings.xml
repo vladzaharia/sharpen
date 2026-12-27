@@ -25,7 +25,7 @@
     <string name="keep">Keep</string>
     <string name="remove">Remove</string>
     <string name="directions">Directions</string>
-    <string name="game_offline">Offline · Updated %1$s</string>
+    <string name="game_offline">No signal, updated %1$s</string>
     <string name="game_pack">Pack %1$s</string>
     <string name="game_leave">Leave %1$s</string>
     <string name="game_arrive">Arrive %1$s</string>
@@ -63,7 +63,7 @@
     <string name="answer_out">Out</string>
     <string name="leave_now">Time to leave</string>
     <string name="pack_now">Time to pack</string>
-    <string name="pack_at">Pack at %1$s</string>
+    <string name="pack_at">Pack %1$s</string>
     <string name="leave_by">Leave by %1$s</string>
     <string name="pack_bag">Pack my bag</string>
     <string name="my_bag">My bag</string>
@@ -89,7 +89,7 @@
     <string name="roll_title">Roll call · As of %1$s</string>
     <string name="roll_as_of">As of %1$s</string>
     <string name="roll_call">Roll call</string>
-    <string name="roll_arrivals">Here %1$d/%2$d</string>
+    <string name="roll_arrivals">Here %1$d of %2$d</string>
     <plurals name="roll_goalies">
         <item quantity="one">%1$d goalie</item>
         <item quantity="other">%1$d goalies</item>
@@ -138,9 +138,9 @@
     <string name="bench_unavailable">Can’t print this lineup</string>
     <string name="next_game">Next game</string>
     <string name="widget_schedule">Schedule</string>
-    <string name="widget_lock">Lock Screen</string>
-    <string name="widget_lock_choose">Choose a Lock Screen view</string>
-    <string name="widget_lock_confirm">Show %1$s on the Lock Screen?</string>
+    <string name="widget_lock">Lock screen</string>
+    <string name="widget_lock_choose">Choose a lock screen view</string>
+    <string name="widget_lock_confirm">Show %1$s on the lock screen?</string>
     <string name="widget_lock_trip">Anyone can see game, practice and trip times while this device is locked.</string>
     <string name="widget_lock_schedule">Anyone can see game and practice times while this device is locked.</string>
     <string name="widget_lock_team">Anyone can see game, practice and roll call times, team counts and goalie coverage while this device is locked.</string>
@@ -152,7 +152,6 @@
     <string name="widget_hone_plus" translatable="false">Hone+</string>
     <string name="widget_auto">Next up</string>
     <string name="widget_ice_plan">Ice plan</string>
-    <string name="widget_first">First · %1$s</string>
     <string name="widget_sample_team">Sample team</string>
     <string name="widget_sample_practice">Sample practice</string>
     <string name="widget_sample_training">Sample plan</string>
@@ -177,23 +176,25 @@
     </plurals>
     <string name="widget_here">Here</string>
     <string name="widget_expected">Expected</string>
-    <string name="widget_of">%1$d of %2$d</string>
     <string name="widget_replies">To reply</string>
     <string name="widget_short">Short to start</string>
     <string name="widget_dark">Dark</string>
     <string name="widget_light">Light</string>
     <string name="widget_jersey">Jersey</string>
-    <string name="widget_rink">Rink</string>
     <string name="widget_sample">Sample game</string>
-    <string name="widget_pack">Pack at</string>
-    <string name="widget_leave">Leave by</string>
-    <string name="widget_arrive">Arrive by</string>
-    <string name="widget_dressed">Dressed by</string>
+    <string name="widget_pack">Pack</string>
+    <string name="widget_leave">Leave</string>
+    <string name="widget_arrive">Arrive</string>
+    <string name="widget_dressed">Dressed</string>
     <string name="widget_game">Puck drop</string>
     <string name="widget_practice">Practice</string>
-    <string name="widget_end">Scheduled end</string>
+    <string name="widget_end">Ends</string>
     <string name="widget_return">Head home</string>
-    <string name="widget_back">Home around</string>
+    <string name="widget_back">Home</string>
+    <string name="widget_opens">Opens</string>
+    <string name="widget_lineup">Lineup</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_tonight">Tonight</string>
     <string name="calendar">Calendar</string>
     <string name="choose_team">Choose team</string>
     <string name="all_teams">All teams</string>
@@ -203,7 +204,10 @@
     <string name="updated_at">Updated %1$s</string>
     <string name="log_skate">Log a skate</string>
     <string name="kit">My kit</string>
+    <string name="no_signal">No signal</string>
+    <string name="rink_guides">Rink guides</string>
     <string name="search_rink_rules">Rinks and rules</string>
+    <string name="widget_no_game">No game</string>
     <string name="no_game">No upcoming game</string>
     <string name="open_game">Open game</string>
     <string name="no_matches">No matches</string>
@@ -242,4 +246,5 @@
     <string name="live_lineup_posted">Lineup posted</string>
     <string name="live_goalie_here">Goalie here</string>
     <item name="web" type="id" />
+    <item name="start" type="id" />
 </resources>

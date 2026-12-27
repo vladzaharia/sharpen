@@ -61,7 +61,7 @@ public class WidgetDataTest {
     }
 
     private static WidgetSurface.Look look(int paint, boolean mark) {
-        return new WidgetSurface.Look(paint, new int[5], null, null, mark, false, null);
+        return new WidgetSurface.Look(paint, null, null, mark, false, null);
     }
 
     @Test public void trainingIsOptionalValidatedAndMinimized() throws JSONException {

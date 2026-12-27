@@ -22,9 +22,9 @@ record LiveNotice(String title, String text, boolean moved) {
     }
 
     /** A number follows its lede. Stride joins two phrases; Rally leads the facts with the second. */
-    private static LiveNotice said(boolean stride, String lede, String word, List<String> facts, boolean moved) {
-        // Only a bare number needs its lede. "4 short" already says what it counts.
-        boolean number = word.matches("\\d[^a-z]*( of \\d+)?");
+    private static LiveNotice said(boolean stride, String lede, String word, boolean time, List<String> facts, boolean moved) {
+        // Only a time or a bare number needs its lede. "4 short" already says what it counts.
+        boolean number = time || word.matches("\\d[^a-z]*( of \\d+)?");
         String title = word.isEmpty() ? lede : number ? lede + " " + word : stride ? lede + ", " + word : lede;
         List<String> line = new ArrayList<>();
         if (!stride && !number && !word.isEmpty()) line.add(word);
@@ -40,7 +40,7 @@ record LiveNotice(String title, String text, boolean moved) {
         boolean moved = moved(plan, night);
         GameDay.Stage stage = day.target().stage();
         String rink = moved ? RinkWords.moved(plan.place(), night) : null;
-        String clock = GameTime.chip(plan, day.target().time(), use24);
+        String clock = GameTime.timeline(plan, day.target().time(), use24);
         String lede = context.getString(switch (stage) {
             case PACK -> R.string.live_pack;
             case LEAVE -> R.string.live_leave;
@@ -90,7 +90,7 @@ record LiveNotice(String title, String text, boolean moved) {
                 };
         List<String> known = new ArrayList<>();
         for (String fact : facts) if (!fact.isEmpty() && known.size() < 3) known.add(fact);
-        return said(true, lede, word, known, moved);
+        return said(true, lede, word, word.equals(clock), known, moved);
     }
 
     /** A Captain is never told a locker room, and nobody is named. */
@@ -164,8 +164,9 @@ record LiveNotice(String title, String text, boolean moved) {
                 facts.add(0, card.title());
             }
         }
+        if (roll == null && game && !moved) facts.add(plan.opponent().trim());
         facts.add(stamp);
         facts.removeIf(String::isEmpty);
-        return said(false, lede, word, facts.subList(0, Math.min(3, facts.size())), moved);
+        return said(false, lede, word, false, facts.subList(0, Math.min(3, facts.size())), moved);
     }
 }
