@@ -531,7 +531,7 @@ async function controls(page, traffic, id) {
   await page.keyboard.press("Escape");
   await seen.waitFor({ state: "hidden" });
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await way(page, "Film");
+  await way(page, "Clips");
   await goTo(page, 76);
   await frame(page, "green");
   near(await seconds(page), 76);
@@ -546,7 +546,7 @@ async function heatPlaysOn(page) {
   const ways = page.getByRole("navigation", { name: "Ways to watch" });
   const heat = ways.getByRole("button", { name: "Heat map", exact: true });
   if (!(await heat.count()) || (await heat.isDisabled())) return;
-  await way(page, "Film");
+  await way(page, "Clips");
   await playback(page, "Play").click();
   await advancing(page, await seconds(page));
   await heat.click();
@@ -555,7 +555,7 @@ async function heatPlaysOn(page) {
     const time = document.querySelector(".hone-keys__clock time");
     return Number(time?.getAttribute("datetime")?.slice(2, -1)) >= from + 0.5;
   }, from);
-  await way(page, "Film");
+  await way(page, "Clips");
   await playback(page, "Pause").click();
   await playback(page, "Play").waitFor();
 }
@@ -648,7 +648,7 @@ async function keepsPlace(page) {
   const row = button(page, goal);
   await (byKey ? row.press("Enter") : row.click());
   assert.deepEqual(await focused(), ["Question", byKey ? "solid" : "none"]);
-  await way(page, "Film");
+  await way(page, "Clips");
   assert.ok((await focused())[0], "The pressed row has the focus again");
   await way(page, "Events");
   await button(page, goal).click();
@@ -669,7 +669,7 @@ async function keepsPlace(page) {
   assert.equal(await room.getAttribute("data-full"), "true");
   await page.keyboard.press("Escape");
   await readAgain.done();
-  await way(page, "Film");
+  await way(page, "Clips");
 }
 
 /** The line of a clip that stands by itself. @param {Page} page */
@@ -1006,7 +1006,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await button(page, "Watch highlight").waitFor();
   near(await seconds(page), 32);
   // Leaving the question hands the focus back to the row that asked it.
-  await way(page, "Film");
+  await way(page, "Clips");
   assert.match(
     (await page.evaluate(() => document.activeElement?.textContent)) ?? "",
     /^Shot/,
@@ -1044,7 +1044,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   assert.equal(await chart.locator('[data-mark="highlight"]').count(), 3);
   await page.keyboard.press("Escape");
   await chart.waitFor({ state: "hidden" });
-  await way(page, "Film");
+  await way(page, "Clips");
   await privateScreen(page);
   await way(page, "Events");
   await button(page, "Outlet support").first().click();
@@ -1132,7 +1132,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
 /** The game line's own two keys, from the stretch with the puck: moments only,
  * and on past a question that starts before it is listed. @param {Page} page */
 async function steps(page) {
-  await way(page, "Film");
+  await way(page, "Clips");
   await goTo(page, 36);
   const press = async (/** @type {string} */ name) => {
     await button(page, name).click();

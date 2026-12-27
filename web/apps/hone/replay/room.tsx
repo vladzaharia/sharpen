@@ -40,7 +40,6 @@ import figuresStyles from "./figures.css?url";
 import { AllFiguresSide, FilmNumbers, useFilmNumbers } from "./film-numbers";
 import { GameLine } from "./game-line";
 import gameLineStyles from "./game-line.css?url";
-import { atEvent, controlLabels } from "./game-log";
 import { Stage } from "./glass";
 import glassStyles from "./glass.css?url";
 import { IceMap, Missed } from "./ice-map";
@@ -78,14 +77,12 @@ import { Sightings } from "./sightings";
 import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
 import { FilmStrip } from "./strip";
-import { replayClock } from "./timeline";
 import { lineOf } from "./trails";
 import { TrailsPanel } from "./trails-key";
 import type { Desk } from "./use-desk";
 import { useWide } from "./use-wide";
 import {
   firstWay,
-  happened,
   heldSwitch,
   nearestStudy,
   neighbor,
@@ -692,26 +689,6 @@ export function Room({
     if (names.decision) more[decision] = names.decision;
     if (names.after) more[after] = names.after;
   }
-  const word = happened(log.entries, now);
-  // Between two things the film shows, the nearest one stands with its time.
-  const near =
-    neighbor(log.entries, now + 2, -1) ?? neighbor(log.entries, now, 1);
-  const opened =
-    stop &&
-    log.entries.find(
-      (entry) => (entry.moment ?? entry.play ?? entry.highlight) === stop,
-    );
-  const live =
-    opened?.name ??
-    word?.name ??
-    (desk.control
-      ? desk.control.control === "player"
-        ? "Your puck"
-        : controlLabels[desk.control.control]
-      : near?.name);
-  const beside =
-    (opened ? replayClock(atEvent(opened)) : word?.detail) ??
-    (!word && !desk.control && near ? replayClock(atEvent(near)) : undefined);
   const report = !!desk.report && !studying;
   const onIce =
     desk.report &&
@@ -922,9 +899,9 @@ export function Room({
           {pictures.over && (
             <div className="hone-room__over">
               {pictures.over}
-              {desk.wide && pictures.field && (
+              {pictures.field && (
                 <div className="hone-room__moved">
-                  <p className="hone-room__live-who">{pictures.field.text}</p>
+                  <p>{pictures.field.text}</p>
                   <Back back={pictures.field.back} id={pictures.field.id} />
                 </div>
               )}
@@ -1093,41 +1070,14 @@ export function Room({
         {open === "settings" && <Knobs desk={desk} close={shut} />}
         {/* Upright, the ways to watch stand right under the film. */}
         {!aside && ways}
-        <section
-          className="hone-room__panel hone-room__panel--live"
-          aria-label="On the film now"
-        >
-          {pictures.field ? (
-            <>
-              <p
-                className="hone-room__word"
-                style={
-                  { "--n": pictures.field.text.length } as React.CSSProperties
-                }
-              >
-                {pictures.field.text}
-              </p>
-              <Back back={pictures.field.back} id={pictures.field.id} />
-            </>
-          ) : aside && mapped && way === "heat" ? (
+        {aside && mapped && way === "heat" && !setting && (
+          <section
+            className="hone-room__panel hone-room__panel--live"
+            aria-label="Heat map"
+          >
             <div className="hone-rink__live" ref={setZone} />
-          ) : (
-            <>
-              <p
-                className="hone-room__word"
-                data-past={(!opened && !word && !desk.control) || undefined}
-                style={
-                  {
-                    "--n": Math.max(3, live?.length ?? 0),
-                  } as React.CSSProperties
-                }
-              >
-                {live}
-              </p>
-              <p className="hone-room__live-who">{beside}</p>
-            </>
-          )}
-        </section>
+          </section>
+        )}
         {aside && !setting && ways}
         {!(aside && setting) && panel}
         {!aside && mapped && (
