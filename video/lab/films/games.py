@@ -1,4 +1,4 @@
-"""One league game from the public calendar, and the list of leagues it may come from."""
+"""One game or session from the public calendar, and the list of what may be saved."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from pathlib import Path
 HOST = "api.daysmartrecreation.com"
 LIST = Path(__file__).parents[3] / "lab" / "leagues.json"
 MAX_BODY = 1_000_000
-# What a game may be asked for. The lab knows the same two words.
-PURPOSES = ("training", "test")
+# What a game may be asked for. The lab knows the same words.
+PURPOSES = ("training", "test", "scouting")
 
 
 class NotAllowed(Exception):
@@ -40,7 +40,7 @@ class Game:
 
 
 class Allowed:
-    """The reviewed list of adult divisions and sheets. The lab reads the same file."""
+    """The reviewed list: adult divisions, sheets, and the film for scouting. The lab reads the same file."""
 
     def __init__(self, path: Path = LIST):
         data = json.loads(path.read_text())
@@ -48,6 +48,8 @@ class Allowed:
         self._type = data["type"]
         self._divisions = {entry["id"] for entry in data["divisions"]}
         self._sheets = {entry["id"]: entry for entry in data["sheets"]}
+        self._sessions = {entry["id"]: entry for entry in data["sessions"]}
+        self._scouting = {entry["game"]: entry for entry in data["scouting"]}
 
     def require(self, game: Game, division: int | None = None) -> None:
         divisions = {game.home.division, game.away.division}
@@ -58,6 +60,37 @@ class Allowed:
             or game.type != self._type
             or game.sheet not in self._sheets
             or not divisions <= self._divisions
+        ):
+            raise NotAllowed
+
+    def scouted(self, number: int) -> Game:
+        """The film for scouting as the list has it, with the moments it starts and ends."""
+        entry = self._scouting.get(number)
+        if not entry:
+            raise NotAllowed
+        facts = {name: entry[name] for name in ("game", "type", "sheet", "start", "end")}
+        sides = {name: Side(**entry[name]) for name in ("home", "away")}
+        return Game(calendar=self.calendar, **facts, **sides, purpose="scouting")
+
+    def is_session(self, game: Game) -> bool:
+        return game.type != self._type
+
+    def require_session(self, session: Game, facts: dict, about: dict) -> None:
+        """The calendar still has it at the time, on the sheet and for the class the list has, and for adults only."""
+        league = self._sessions[session.home.division]
+        listed = self._scouting[session.game]["listed"]
+        rules = about["attributes"]
+        if (
+            facts["event_type_id"] != session.type
+            or _number(facts["resource_id"]) != session.sheet
+            or (_time(facts["start"]), _time(facts["end"])) != (listed["start"], listed["end"])
+            or _number(facts["hteam_id"]) != session.home.id
+            or session.home.id not in league["teams"]
+            or facts["vteam_id"] is not None
+            or {_number(facts["league_id"]), _number(about["id"])} != {league["id"]}
+            or rules["name"] != league["name"]
+            or _number(rules["min_age"]) < 18
+            or _day(rules["max_birthdate"]) > league["bornBy"]
         ):
             raise NotAllowed
 
@@ -100,8 +133,17 @@ def _time(value: object) -> str:
     return value
 
 
+def _day(value: object) -> str:
+    if not isinstance(value, str) or not re.match(r"(19|20)\d\d-\d\d-\d\d", value):
+        raise ValueError
+    return value[:10]
+
+
 def read_game(allowed: Allowed, number: int, purpose: str, fetch=_fetch) -> Game:
-    """The game as the calendar has it, and only when its league is on the list."""
+    """The game as the calendar has it, and only when its league is on the list.
+
+    For scouting the game itself is on the list, and the calendar must still say the same."""
+    listed = allowed.scouted(number) if purpose == "scouting" else None
     data = fetch(
         f"/v1/events/{number}?company={allowed.calendar}&include=homeTeam,visitingTeam"
     )
@@ -110,6 +152,10 @@ def read_game(allowed: Allowed, number: int, purpose: str, fetch=_fetch) -> Game
         facts = event["attributes"]
         if _number(event["id"]) != number:
             raise ValueError
+        if listed and allowed.is_session(listed):
+            league = fetch(f"/v1/leagues/{listed.home.division}?company={allowed.calendar}")
+            allowed.require_session(listed, facts, league["data"])
+            return listed
         teams = {
             _number(item["id"]): item["attributes"]
             for item in data["included"]
@@ -136,6 +182,8 @@ def read_game(allowed: Allowed, number: int, purpose: str, fetch=_fetch) -> Game
         )
         division = facts["league_id"]
         allowed.require(game, None if division is None else _number(division))
+        if listed and game != listed:
+            raise NotAllowed
         return game
     except (KeyError, TypeError, ValueError):
         raise ValueError(f"The calendar's answer for {number} could not be read.") from None

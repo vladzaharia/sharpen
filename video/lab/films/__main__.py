@@ -15,7 +15,7 @@ from .games import PURPOSES, Allowed
 from .index import STOPS, Lab, LabError, NoKey, Unreachable, digest, one_key, set_key
 from .saving import LIMITS, Stopped, choose, day, finish, last_day, save
 
-OPEN_REASONS = ("check", "label", "train", "test")
+OPEN_REASONS = ("check", "label", "train", "test", "scout")
 REMOVE_REASONS = ("person_asked", "team_asked", "rink_asked", "wrong_game")
 DAILY = "here.sharpen.hone-films-expire"
 # The only two lines of .env that are read.
@@ -173,7 +173,7 @@ def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, purpose
 
 
 def change(lab: Lab, status: dict, game: int, purpose: str, say, ask) -> None:
-    """The owner asks for a saved game again, for the other purpose."""
+    """The owner asks for a saved game again, for another purpose."""
     film = found(status, game, "saved")
     if film["purpose"] == purpose:
         raise Stopped(f"{game} is already saved for {purpose}.")
@@ -201,7 +201,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--env", required=True, metavar="file", help="the .env with the LiveBarn login")
     parser.add_argument("--cf", required=True, metavar="program", help="the cf that gives the store its key")
     commands = parser.add_subparsers(dest="command", required=True)
-    saving = commands.add_parser("save", help="save the games that were asked for")
+    saving = commands.add_parser("save", help="save the games and sessions that were asked for")
     saving.add_argument("games", type=int, nargs="+", metavar="game")
     saving.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
     saving.add_argument("--text-live", required=True, metavar="day", help="when the Hone+ text went live")

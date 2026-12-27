@@ -15,18 +15,22 @@ import sys
 import tempfile
 import unittest
 import uuid
-from datetime import date
+from dataclasses import replace
+from datetime import date, datetime
 from pathlib import Path
 from typing import ClassVar
 from unittest import mock
+from zoneinfo import ZoneInfo
 
-from livebarn import Block, LiveBarnError, Quote, Recording
+from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
 from livebarn.catalog import resolve
+from livebarn.planning import milliseconds
 
 from . import __main__ as program
+from . import cut as cutting
 from . import folder as folders
 from . import games, index, saving
-from .cut import CutError, cut
+from .cut import CutError, cut, join
 from .folder import Folder
 from .index import Lab, LabError, Unreachable
 from .saving import LIMITS, Stopped, choose, finish, save
@@ -44,14 +48,15 @@ def answer(number: int, league: int = 3218, sheet: int = 1, kind: str = "g") -> 
     def team(key: int, name: str) -> dict:
         return {"type": "teams", "id": str(key), "attributes": {"name": name, "league_id": league}}
 
+    day = "2026-12-30" if number == 2 else "2026-12-29"
     return {
         "data": {
             "id": str(number),
             "attributes": {
                 "event_type_id": kind,
                 "resource_id": sheet,
-                "start": "2026-12-29T20:15:00",
-                "end": "2026-12-29T21:30:00",
+                "start": f"{day}T20:15:00",
+                "end": f"{day}T21:00:00",
                 "hteam_id": 11,
                 "vteam_id": 12,
                 "league_id": None,
@@ -218,34 +223,50 @@ class Server:
 class Barn:
     """LiveBarn's public interface, with a drawn half hour for each block."""
 
-    def __init__(self, minutes=60, left=500, fail: BaseException | None = None, charged=None, bit_rate=8_000_000):
-        self.minutes, self.left, self.fail, self.bit_rate = minutes, left, fail, bit_rate
-        self.charged = minutes if charged is None else charged
+    def __init__(self, left=500, fail: BaseException | None = None, charged=30, bit_rate=8_000_000, late=0):
+        self.left, self.fail, self.charged, self.bit_rate, self.late = left, fail, charged, bit_rate, late
         self.charged_minutes, self.uncertain = 0, False
         self.spent: list[int] = []
+        # Each half hour it was asked to load, as the calendar's clock has it.
+        self.loaded: list[tuple[int, str]] = []
 
     def quote(self, venue, surface, start, end, *, view):
-        assert (venue, surface, view) == (1227, 2270, "pano")
-        blocks = tuple(Block(n * HALF, (n + 1) * HALF, 0, HALF) for n in range(self.minutes // 30))
-        return Quote(1227, 2270, view, blocks, self.left, 0, self.minutes * 60_000, self.bit_rate)
+        assert view == "pano"
+        blocks = tuple(
+            replace(block, start_ms=block.start_ms + self.late, end_ms=block.end_ms + self.late)
+            for block in plan_blocks(start, end)
+        )
+        return Quote(venue, surface, view, blocks, self.left, milliseconds(start), milliseconds(end), self.bit_rate)
+
+    def film(self, _start: str, path: Path) -> None:
+        path.write_bytes(b"recording")
 
     def download(self, quote, directory, *, max_minutes):
+        (block,) = quote.blocks
+        start = datetime.fromtimestamp(block.start_ms / 1000, ZoneInfo("America/Los_Angeles")).strftime("%H:%M")
         self.spent.append(max_minutes)
+        self.loaded.append((quote.surface_id, start))
         self.charged_minutes = self.charged
-        path = Path(directory) / "half-hour.mp4"
-        path.write_bytes(b"recording")
+        path = Path(tempfile.mkdtemp(prefix="livebarn-", dir=directory)) / "1.mp4"
+        self.film(start, path)
         if self.fail:
             raise self.fail
-        return (Recording(path, quote.blocks[0], 9, "", max_minutes),)
+        return (Recording(path, block, 9, "", max_minutes),)
 
 
-def simple_cut(recordings, folder):
-    for recording in recordings:
-        assert recording.path.read_bytes() == b"recording" and isinstance(recording.block, Block)
-        recording.path.unlink()
-    film = folder / "film.mp4"
+def simple_cut(recording, block, piece):
+    assert recording.read_bytes() == b"recording" and isinstance(block, Block)
+    piece.write_bytes(b"piece")
+
+
+def simple_join(pieces, film):
+    assert {piece.read_bytes() for piece in pieces} == {b"piece"}
     film.write_bytes(b"the game")
-    return film
+
+
+def simple():
+    """Stands in for ffmpeg."""
+    return mock.patch.multiple(saving, cut=simple_cut, join=simple_join)
 
 
 class Cf:
@@ -317,7 +338,7 @@ class Films(unittest.TestCase):
     def save(self, barn, spend=120, numbers=(1,), again=""):
         """`again` answers the question about paying twice."""
         wanted = [read(self.allowed, number, "training") for number in numbers]
-        with mock.patch("lab.films.saving.cut", simple_cut):
+        with simple():
             save(self.lab, self.folder, self.allowed, wanted, barn, self.said.append, lambda _q: again, spend)
 
     def next_start(self):
@@ -325,9 +346,8 @@ class Films(unittest.TestCase):
         self.close()
         self.folder = Folder(self.root)
         status, _ = program.tidy(self.lab, self.folder, self.said.append)
-        with mock.patch("lab.films.saving.cut", simple_cut):
+        with simple():
             finish(self.lab, self.folder, status, self.said.append)
-
 
     def main(self, *arguments) -> tuple[int, str]:
         shown = io.StringIO()
@@ -357,8 +377,9 @@ class ChoosingTest(Films):
         def other(allowed, number, purpose):
             raise games.NotAllowed
 
-        with self.assertRaisesRegex(Stopped, "5 is not in an allowed league. Nothing was taken."):
+        with self.assertRaisesRegex(Stopped, "No game to save. Nothing was taken."):
             self.choose(5, read=other)
+        self.assertEqual(self.said, ["5 is not on the list of what may be saved."])
         self.assertEqual(self.server.asked, ["status"])
 
     def test_an_event_of_another_league_is_refused(self):
@@ -403,11 +424,26 @@ class ChoosingTest(Films):
             with self.subTest(found), self.assertRaisesRegex(ValueError, "answer for 5 could not be read"):
                 games.read_game(self.allowed, 5, "test", fetch=fetch)
 
-    def test_one_game_that_stays_out_stops_them_all(self):
+    def test_one_that_may_not_be_saved_does_not_stop_the_others(self):
+        def some(allowed, number, purpose):
+            if number == 3:
+                raise games.NotAllowed
+            if number == 4:
+                raise ValueError("The calendar's answer for 4 could not be read.")
+            return read(allowed, number, purpose)
+
         self.server.refuse = {"2": "left_out"}
-        with self.assertRaisesRegex(Stopped, "2 stays out. Nothing was taken."):
-            self.choose(1, 2)
-        self.assertEqual([(game.game, game.purpose) for game in self.choose(1)], [(1, "test")])
+        self.assertEqual([(game.game, game.purpose) for game in self.choose(3, 2, 4, 1, read=some)], [(1, "test")])
+        self.assertEqual(
+            self.said,
+            [
+                "3 is not on the list of what may be saved.",
+                "The calendar's answer for 4 could not be read.",
+                "2 stays out.",
+            ],
+        )
+        with self.assertRaisesRegex(Stopped, "No game to save. Nothing was taken."):
+            self.choose(2)
 
     def test_a_game_asked_for_twice_is_one_game(self):
         self.assertEqual([game.game for game in self.choose(1, 1)], [1])
@@ -415,25 +451,31 @@ class ChoosingTest(Films):
         self.assertEqual([game.game for game in self.choose(1, 2)], [2])
         self.assertEqual(self.said, ["1 is already saved for test."])
 
-    def test_a_saved_game_is_not_asked_for_again_for_the_other_purpose(self):
+    def test_a_saved_game_is_not_asked_for_again_for_another_purpose(self):
         film = self.server.add_film(purpose="test")
-        with self.assertRaisesRegex(Stopped, "saved for test and not for training.* change 1 --for training"):
-            self.choose(1, 2, purpose="training")
-        self.assertEqual((self.server.asked, self.server.films[film]["purpose"]), (["status"], "test"))
+        self.assertEqual([game.game for game in self.choose(1, 2, purpose="training")], [2])
+        self.assertRegex(self.said[0], "1 is saved for test and not for training. change 1 --for training")
+        self.assertEqual(self.server.films[film]["purpose"], "test")
+        # What is for scouting has no way out.
+        self.server.films[film]["purpose"] = "scouting"
+        self.said.clear()
+        with self.assertRaisesRegex(Stopped, "No game to save"):
+            self.choose(1, purpose="training")
+        self.assertEqual(self.said, ["1 is saved for scouting and not for training."])
 
 
 class SavingTest(Films):
     def test_a_saved_game_is_in_the_bucket_and_nowhere_else(self):
         barn = Barn()
         self.save(barn, numbers=(1, 2))
-        self.assertEqual(barn.spent, [60, 60])
+        self.assertEqual(barn.spent, [30] * 4)
         self.assertEqual(list(self.server.bucket.values()), [b"the game"] * 2)
         self.assertEqual({film["state"] for film in self.server.films.values()}, {"saved"})
         self.assertEqual((self.here(), self.folder.paid()), ([".paid.json"], {}))
         self.assertEqual(
             self.said[:3],
             [
-                f"  60 min  {game}  2026-12-29 20:15  Chiefs - Bulldogs  Kraken Community Iceplex, Rink 1  for training"
+                f"  60 min  {game}  2026-12-{28 + game} 20:15  Chiefs - Bulldogs  Kraken Community Iceplex, Rink 1  for training"
                 for game in (1, 2)
             ]
             + [" 120 min in all. 500 min are left now, 380 after."],
@@ -452,7 +494,7 @@ class SavingTest(Films):
         self.assertEqual(self.server.asked, [])
         barn = Barn()
         self.save(barn, 60)
-        self.assertEqual(barn.spent, [60])
+        self.assertEqual(barn.spent, [30, 30])
 
     def test_a_game_that_is_gone_from_livebarn_is_passed_over(self):
         barn = Barn()
@@ -471,9 +513,9 @@ class SavingTest(Films):
     def test_a_game_left_out_since_the_check_is_not_downloaded(self):
         barn = Barn()
         self.server.refuse = {"begin": "left_out"}
-        with self.assertRaisesRegex(Stopped, "stays out"):
+        with self.assertRaisesRegex(Stopped, "Not saved: 1. 0 min charged."):
             self.save(barn)
-        self.assertEqual(barn.spent, [])
+        self.assertEqual((barn.spent, self.said[-1]), ([], "1 stays out. It was not saved."))
 
     def test_a_failed_download_leaves_nothing_behind_and_says_what_it_cost(self):
         barn = Barn(fail=LiveBarnError("download_failed"), charged=30)
@@ -493,8 +535,7 @@ class SavingTest(Films):
                 real = barn.download
 
                 def download(quote, directory, *, max_minutes, barn=barn, real=real, fail=fail):
-                    barn.fail = fail if barn.spent else None
-                    barn.charged = 30 if barn.spent else 60
+                    barn.fail = fail if len(barn.spent) == 2 else None
                     return real(quote, directory, max_minutes=max_minutes)
 
                 barn.download = download
@@ -508,7 +549,7 @@ class SavingTest(Films):
         self.server.broken = {"file": 1, "part": 3, "finish": 2}
         self.save(barn)
         self.assertEqual(self.waited, [5, 5, 15, 30, 5, 15])
-        self.assertEqual((barn.spent, list(self.server.bucket.values())), ([60], [b"the game"]))
+        self.assertEqual((barn.spent, list(self.server.bucket.values())), ([30, 30], [b"the game"]))
 
     def test_a_paid_film_waits_here_and_is_never_charged_again(self):
         for action in ("file", "part", "finish"):
@@ -518,14 +559,14 @@ class SavingTest(Films):
                 self.server.down = {action}
                 with self.assertRaisesRegex(Stopped, "paid for and kept on this Mac .* 60 min charged"):
                     self.save(barn, numbers=(1, 2))
-                self.assertEqual(len(barn.spent), 1)
+                self.assertEqual(len(barn.spent), 2)
                 with self.assertRaisesRegex(Stopped, "kept on this Mac until .* Nothing more was charged"):
                     self.next_start()
                 self.server.down = set()
                 self.next_start()
                 self.assertEqual(self.said[-1], "Saved 1. Nothing more was charged.")
                 self.assertEqual(list(self.server.bucket.values()), [b"the game"])
-                self.assertEqual((len(barn.spent), self.here(), self.folder.paid()), (1, [".paid.json"], {}))
+                self.assertEqual((len(barn.spent), self.here(), self.folder.paid()), (2, [".paid.json"], {}))
 
     def test_an_upload_goes_on_where_it_stopped(self):
         with mock.patch.object(index, "PART", 3):
@@ -548,18 +589,31 @@ class SavingTest(Films):
         self.assertEqual(self.server.asked, ["status", "finish", "file", "part", "finish"])
         self.assertEqual(list(self.server.bucket.values()), [b"the game"])
 
-    def test_a_film_that_cannot_be_cut_is_kept_and_can_be_given_up(self):
-        wanted = [read(self.allowed, 1, "test")]
-        with (
-            mock.patch.object(saving, "cut", mock.Mock(side_effect=CutError("The cut film is not the game."))),
-            self.assertRaisesRegex(Stopped, "is not the game. It is paid for and kept"),
-        ):
-            save(self.lab, self.folder, self.allowed, wanted, Barn(), self.said.append, lambda _q: "", 60)
-        status, _ = program.tidy(self.lab, self.folder, self.said.append)
-        film = program.found(status, 1)
-        removed = self.lab.call("remove", film=film["id"], reason="wrong_game")
-        program.report(self.lab, self.folder, [removed], self.said.append)
-        self.assertEqual((self.here(), self.folder.paid()), ([".paid.json"], {}))
+    def test_a_half_hour_that_cannot_be_cut_is_not_kept_and_the_others_go_on(self):
+        def broken(recording, block, piece):
+            simple_cut(recording, block, piece)
+            if piece.name.startswith("1-"):
+                raise CutError("The cut film is not the game.")
+
+        with simple(), mock.patch.object(saving, "cut", broken):
+            wanted = [read(self.allowed, number, "test") for number in (1, 2)]
+            with self.assertRaisesRegex(Stopped, "Not saved: 1. 90 min charged."):
+                save(self.lab, self.folder, self.allowed, wanted, Barn(), self.said.append, lambda _q: "", 120)
+        self.assertIn("1: The cut film is not the game. It was not saved.", self.said)
+        self.assertEqual([film["game"] for film in self.server.films.values()], ["kraken-2"])
+        self.assertEqual((self.here(), self.folder.paid()), ([".paid.json"], {"1": 30}))
+
+    def test_a_film_the_store_refuses_waits_here_and_a_second_one_ends_the_run(self):
+        wanted = [read(self.allowed, number, "test") for number in (1, 2, 3)]
+        self.server.refuse = {"finish": "failed"}
+        barn = Barn()
+        with simple(), self.assertRaisesRegex(Stopped, "The index refused 3: failed.* 60 min charged."):
+            save(self.lab, self.folder, self.allowed, wanted, barn, self.said.append, lambda _q: "", 120)
+        # The other one keeps the next start from nothing.
+        self.server.refuse = {}
+        self.next_start()
+        self.assertEqual(self.said[-2:], [f"Saved {n}. Nothing more was charged." for n in (1, 3)])
+        self.assertEqual((len(barn.spent), self.folder.paid()), (2, {}))
 
     def test_a_paid_game_that_was_lost_is_charged_again_only_when_the_owner_says_so(self):
         with self.assertRaises(Stopped):
@@ -572,7 +626,7 @@ class SavingTest(Films):
         self.assertTrue(self.said[-1].endswith("not paid for again"))
         barn = Barn()
         self.save(barn, again="1")
-        self.assertEqual((barn.spent, self.folder.paid()), ([60], {}))
+        self.assertEqual((barn.spent, self.folder.paid()), ([30, 30], {}))
 
     def test_a_crash_at_the_charge_counts_as_paid(self):
         class Crash(BaseException):
@@ -581,14 +635,20 @@ class SavingTest(Films):
         with self.assertRaises(Crash):
             self.save(Barn(fail=Crash()))
         self.next_start()
-        self.assertEqual((self.server.films, self.here(), self.folder.paid()), ({}, [".paid.json"], {"1": 60}))
+        self.assertEqual((self.server.films, self.here(), self.folder.paid()), ({}, [".paid.json"], {"1": 30}))
 
     def test_the_size_and_the_disk_are_checked_before_a_charge(self):
         # The largest sheet on the list fits. Its half hour is about 2.7 GB.
-        self.save(Barn(minutes=90, bit_rate=12_100_000))
-        for barn in (Barn(bit_rate=16_000_000), Barn(minutes=300, bit_rate=12_100_000), Barn(bit_rate=None)):
-            with self.subTest(barn.bit_rate), self.assertRaisesRegex(Stopped, "No game to save"):
-                self.save(barn, numbers=(2,))
+        self.save(Barn(bit_rate=12_100_000))
+        for barn, end in (
+            (Barn(bit_rate=16_000_000), "2026-12-30T21:00:00"),
+            (Barn(bit_rate=12_100_000), "2026-12-31T01:15:00"),
+            (Barn(bit_rate=None), "2026-12-30T21:00:00"),
+        ):
+            wanted = [replace(read(self.allowed, 2, "test"), end=end)]
+            with self.subTest((barn.bit_rate, end)), self.assertRaisesRegex(Stopped, "No game to save"):
+                save(self.lab, self.folder, self.allowed, wanted, barn, self.said.append, lambda _q: "", 900)
+            self.assertTrue(self.said[-1].endswith("too large, or its size is not listed"))
             self.assertEqual(barn.spent, [])
         for free, asked in (([10**9], 1), ([10**12, 10**9], 2)):
             barn = Barn()
@@ -596,9 +656,10 @@ class SavingTest(Films):
             with (
                 self.subTest(asked),
                 mock.patch.object(saving.shutil, "disk_usage", disk),
-                self.assertRaisesRegex(Stopped, "2 needs 14 GB free on this Mac"),
+                self.assertRaises(Stopped) as stopped,
             ):
                 self.save(barn, numbers=(2,))
+            self.assertIn("2 needs 14 GB free on this Mac", "".join([*self.said[-1:], str(stopped.exception)]))
             self.assertEqual((barn.spent, disk.call_count), ([], asked))
 
     def test_the_limits_for_the_saver(self):
@@ -819,7 +880,7 @@ class CopyTest(Films):
     def test_a_request_without_a_known_purpose_is_none(self):
         self.server.add_file(self.server.add_film())
         self.close()
-        for purpose in ((), ("--for",), ("--for", ""), ("--for", "scouting"), ("--for", "training,test")):
+        for purpose in ((), ("--for",), ("--for", ""), ("--for", "scout"), ("--for", "training,test")):
             for ask in (
                 ("save", "2", "--spend", "60", "--text-live", "2020-01-01"),
                 ("copy", "1", "--reason", "label"),
@@ -853,7 +914,7 @@ class CopyTest(Films):
             mock.patch("sys.stdin.isatty", return_value=False),
             mock.patch("livebarn.signin.sign_in") as sign_in,
             mock.patch("livebarn.LiveBarn", return_value=barn),
-            mock.patch.object(saving, "cut", simple_cut),
+            simple(),
         ):
             code, shown = self.run_program(*ask)
         if sign_in.called:
@@ -863,7 +924,7 @@ class CopyTest(Films):
     def test_a_game_is_paid_for_once_whatever_it_is_asked_for_again(self):
         self.close()
         code, shown, _, spent = self.save_through_the_program(*SAVE)
-        self.assertEqual((code, spent), (0, [60]))
+        self.assertEqual((code, spent), (0, [30, 30]))
         self.assertIn("for test", shown)
         code, shown, signed_in, spent = self.save_through_the_program(*SAVE)
         self.assertEqual((code, signed_in, spent), (0, False, []))
@@ -889,7 +950,7 @@ class CopyTest(Films):
         self.assertIn("120 min are needed and 119 may be spent. Nothing was taken.", shown)
         self.assertNotIn("begin", self.server.asked)
         code, shown, _, spent = self.save_through_the_program(*two, "1000", *SAVE[6:])
-        self.assertEqual((code, spent), (0, [60, 60]))
+        self.assertEqual((code, spent), (0, [30] * 4))
 
     def test_without_a_person_nothing_is_paid_for_twice(self):
         with self.assertRaises(Stopped):
@@ -1077,7 +1138,9 @@ class OnlyTheOwnerTest(Films):
         lab = self.REPOSITORY / "lab" / "src"
         if lab.is_dir():
             sources = "".join(path.read_text() for path in lab.glob("*.ts"))
-            self.assertEqual((sources.count("INTO films"), sources.count("this.begin(")), (1, 1))
+            # The rows of the first table move into the second. That makes no film.
+            made = sources.replace("INSERT INTO films SELECT * FROM films_before;", "")
+            self.assertEqual((made.count("INTO films"), sources.count("this.begin(")), (1, 1))
 
     def test_every_other_command_leaves_the_films_as_they_are(self):
         self.server.add_file(self.server.add_film())
@@ -1303,19 +1366,18 @@ class KeyTest(Films):
         self.assertEqual({signal.getsignal(stop) for stop in index.STOPS}, {signal.default_int_handler})
 
 
-@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is missing")
-class CutTest(Films):
-    def draw(self, name: str, *colours: tuple[str, float]) -> Path:
+class Drawn(Films):
+    def draw(self, name: str, *colours: tuple[str, float], rate: int = 10) -> Path:
         """A film with sound, one colour after another, and a whole picture every second."""
         path = self.root / name
         inputs = [
             word
             for colour, seconds in colours
-            for word in ("-f", "lavfi", "-i", f"color={colour}:s=64x64:r=10:d={seconds}")
+            for word in ("-f", "lavfi", "-i", f"color={colour}:s=64x64:r={rate}:d={seconds}")
         ]
         total = sum(seconds for _, seconds in colours)
         subprocess.run(
-            ["ffmpeg", "-v", "error", *inputs, "-f", "lavfi", "-i", f"sine=d={total}",
+            ["ffmpeg", "-nostdin", "-v", "error", *inputs, "-f", "lavfi", "-i", f"sine=r=8000:d={total}",
              "-filter_complex", f"{''.join(f'[{n}:v]' for n in range(len(colours)))}concat=n={len(colours)}[v]",
              "-map", "[v]", "-map", f"{len(colours)}:a", "-c:v", "libx264", "-g", "10", "-bf", "2",
              "-pix_fmt", "yuv420p", "-metadata", "title=Rink", str(path)],
@@ -1332,20 +1394,20 @@ class CutTest(Films):
         ).stdout  # fmt: skip
         return [RED if data[n] > data[n + 2] else BLUE for n in range(0, len(data), 3)]
 
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is missing")
+class CutTest(Drawn):
     def test_only_the_game_is_kept_and_without_sound(self):
         first = self.draw("first.mp4", (RED, 3.5), (BLUE, 4.5))
         second = self.draw("second.mp4", (BLUE, 4), (RED, 3))
-        film = cut(
-            (
-                Recording(first, Block(0, 8000, 3500, 8000), 0, "", 30),
-                Recording(second, Block(8000, 15000, 0, 4000), 0, "", 30),
-            ),
-            self.root,
-        )
-        colours = self.colours(film)
-        self.assertEqual(set(colours), {BLUE})
-        self.assertGreaterEqual(len(colours), 75)
-        self.assertEqual(self.here(), ["film.mp4", "pieces.ffconcat"])
+        pieces = [self.root / "1-0.mp4", self.root / "1-1.mp4"]
+        cut(first, Block(0, 8000, 3500, 8000), pieces[0])
+        cut(second, Block(8000, 15000, 0, 4000), pieces[1])
+        film = self.root / "film.mp4"
+        join(pieces, film)
+        for path in (*pieces, film):
+            self.assertEqual(set(self.colours(path)), {BLUE})
+        self.assertGreaterEqual(len(self.colours(film)), 75)
         facts = json.loads(
             subprocess.run(
                 ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format_tags", "-of", "json", str(film)],
@@ -1354,6 +1416,298 @@ class CutTest(Films):
         )  # fmt: skip
         self.assertEqual([stream["codec_type"] for stream in facts["streams"]], ["video"])
         self.assertNotIn("title", facts["format"].get("tags", {}))
+
+    def test_a_picture_from_before_that_is_stored_behind_the_first_is_no_start(self):
+        """A player skips it, but a copy would hold it."""
+        stored = [
+            cutting.Picture(*facts)
+            for facts in ((0, 0, True, "a"), (4.0, 1, True, "b"), (3.4, 2, False, "c"), (5.0, 3, True, "d"))
+        ]
+        self.assertEqual(cutting._first_picture(stored, 3.5), 3)
+        self.assertEqual(cutting._first_picture(stored[:2], 3.5), 1)
+        for start in (5.1, -21):
+            with self.subTest(start), self.assertRaisesRegex(CutError, "no picture to start from"):
+                cutting._first_picture(stored if start > 0 else stored[1:], start)
+
+    def test_a_copy_with_hidden_pictures_from_before_is_refused(self):
+        """ffmpeg's quick way steps back to an earlier picture and only tells the player to skip it."""
+        film = self.draw("first.mp4", (RED, 3.5), (BLUE, 4.5))
+        real = cutting._run
+
+        def quick(tool, words, seconds):
+            if tool == "ffmpeg":
+                place = words.index("-ss")
+                start = words.index("-i")
+                words = [*words[:start], "-ss", "3.4", *words[start:place], *words[place + 2 :]]
+            return real(tool, words, seconds)
+
+        piece = self.root / "1-0.mp4"
+        with mock.patch.object(cutting, "_run", quick), self.assertRaisesRegex(CutError, "is not the game"):
+            cut(film, Block(0, 8000, 3500, 8000), piece)
+        self.assertIn(RED, self.colours(piece))
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is missing")
+class ScoutingTest(Drawn):
+    """The sessions share a sheet with children, so nothing from before 16:20 may be left anywhere."""
+
+    FIRST, SECOND = 375395, 375419
+    # Each half hour is drawn once for all the tests.
+    films: ClassVar[dict[tuple, bytes]] = {}
+
+    def entry(self, number: int) -> dict:
+        return next(row for row in json.loads(games.LIST.read_text())["scouting"] if row["game"] == number)
+
+    def session(self, path: str, *, league=(), **facts) -> dict:
+        """The calendar's answers about a session and its class."""
+        if path.startswith("/v1/leagues/"):
+            rules = {"name": "Adult Learn to Play (Fall 26)", "min_age": 18, "max_birthdate": "2008-09-27"}
+            return {"data": {"id": "3082", "attributes": {**rules, **dict(league)}}}
+        number = int(re.match(r"/v1/events/(\d+)", path)[1])
+        entry = self.entry(number)
+        return {
+            "data": {
+                "id": str(number),
+                "attributes": {
+                    "event_type_id": "c", "resource_id": 3, **entry["listed"],
+                    "hteam_id": entry["home"]["id"], "vteam_id": None, "league_id": 3082, **facts,
+                },
+            },
+            "included": [],
+        }  # fmt: skip
+
+    def scouted(self, *numbers: int) -> list[games.Game]:
+        return [games.read_game(self.allowed, number, "scouting", fetch=self.session) for number in numbers]
+
+    def take(self, barn, *numbers: int, spend=180) -> None:
+        save(self.lab, self.folder, self.allowed, self.scouted(*numbers), barn, self.said.append, lambda _q: "", spend)
+
+    def test_a_film_outside_the_list_is_refused_before_anything_is_asked(self):
+        fetch = mock.Mock()
+        with self.assertRaises(games.NotAllowed):
+            games.read_game(self.allowed, 1, "scouting", fetch=fetch)
+        self.assertFalse(fetch.called)
+
+    def test_a_game_on_the_list_is_the_one_the_calendar_has(self):
+        entry = self.entry(399135)
+        teams = [
+            {"type": "teams", "id": str(side["id"]),
+             "attributes": {"name": side["name"], "league_id": side["division"]}}
+            for side in (entry["home"], entry["away"])
+        ]  # fmt: skip
+        facts = {
+            "event_type_id": "g", "resource_id": entry["sheet"], "start": entry["start"], "end": entry["end"],
+            "hteam_id": entry["home"]["id"], "vteam_id": entry["away"]["id"], "league_id": None,
+        }  # fmt: skip
+
+        def ask(**other):
+            data = {"id": "399135", "attributes": {**facts, **other}}
+            return games.read_game(
+                self.allowed, 399135, "scouting", fetch=lambda _path: {"data": data, "included": teams}
+            )
+
+        game = ask()
+        self.assertEqual((game.purpose, game.start, game.home.name), ("scouting", entry["start"], teams[0]["attributes"]["name"]))
+        for other in (
+            {"start": "2026-11-29T10:00:00"},
+            {"end": "2026-11-29T23:59:00"},
+            {"resource_id": 1 if entry["sheet"] != 1 else 2},
+            {"hteam_id": facts["vteam_id"], "vteam_id": facts["hteam_id"]},
+        ):
+            with self.subTest(other), self.assertRaises(games.NotAllowed):
+                ask(**other)
+
+    def test_a_session_starts_and_ends_as_the_list_says(self):
+        first, second = self.scouted(self.FIRST, self.SECOND)
+        self.assertEqual((first.start[11:], first.end[11:]), ("16:20:00", "17:32:00"))
+        self.assertEqual((second.start[11:], second.end[11:]), ("17:32:00", "18:38:00"))
+        self.assertEqual([side.name for side in (first.home, first.away)], ["Blue", "Purple"])
+        self.assertEqual([side.name for side in (second.home, second.away)], ["White", "Red"])
+        for purpose in ("training", "test"):
+            with self.subTest(purpose), self.assertRaises((games.NotAllowed, ValueError)):
+                games.read_game(self.allowed, self.FIRST, purpose, fetch=self.session)
+
+    def test_a_session_of_anybody_but_these_adults_is_refused(self):
+        for facts in (
+            {"league": {"name": "Learn to Play (Fall 26)"}},
+            {"league": {"min_age": 17}},
+            {"league": {"max_birthdate": "2008-09-28"}},
+            {"start": "2026-11-29T16:00:00"},
+            {"end": "2026-11-29T17:30:00"},
+            {"resource_id": 2},
+            {"event_type_id": "g"},
+            {"hteam_id": 13311},
+            {"vteam_id": 13311},
+            {"league_id": 3083},
+        ):
+            with self.subTest(facts), self.assertRaises(games.NotAllowed):
+                games.read_game(
+                    self.allowed, self.FIRST, "scouting", fetch=lambda path, facts=facts: self.session(path, **facts)
+                )
+
+    def test_a_half_hour_of_two_sessions_is_loaded_once(self):
+        barn, parts = Barn(), []
+
+        def watched(recording, block, piece):
+            self.assertEqual(len(list(self.root.glob("now/livebarn-*/1.mp4"))), 1)
+            parts.append((piece.name[:6], block.trim_start_ms // 1000, block.trim_end_ms // 1000))
+            simple_cut(recording, block, piece)
+
+        with simple(), mock.patch.object(saving, "cut", watched):
+            self.take(barn, self.SECOND, self.FIRST)
+        self.assertEqual([start for _, start in barn.loaded], ["16:00", "16:30", "17:00", "17:30", "18:00", "18:30"])
+        first, second = str(self.FIRST), str(self.SECOND)
+        self.assertEqual(
+            parts,
+            [(first, 1200, 1800), (first, 0, 1800), (first, 0, 1800), (first, 0, 120),
+             (second, 120, 1800), (second, 0, 1800), (second, 0, 480)],
+        )  # fmt: skip
+        self.assertEqual([line[:7] for line in self.said[:3]], [" 120 mi", "  60 mi", " 180 mi"])
+        self.assertEqual({film["purpose"] for film in self.server.films.values()}, {"scouting"})
+        self.assertEqual((self.here(), self.folder.paid()), ([".paid.json"], {}))
+
+    def test_a_failure_of_one_does_not_stop_the_others(self):
+        barn = Barn()
+        real = barn.download
+
+        def download(quote, directory, *, max_minutes):
+            barn.fail = LiveBarnError("incomplete") if len(barn.spent) == 1 else None
+            return real(quote, directory, max_minutes=max_minutes)
+
+        barn.download = download
+        with simple(), self.assertRaisesRegex(Stopped, f"Not saved: {self.FIRST}. 150 min charged."):
+            self.take(barn, self.FIRST, self.SECOND)
+        self.assertEqual([film["game"] for film in self.server.films.values()], [f"kraken-{self.SECOND}"])
+        self.assertEqual((self.here(), self.folder.paid()), ([".paid.json"], {str(self.FIRST): 60}))
+
+    def test_a_refused_account_ends_the_run(self):
+        for code in ("unauthorized", "restricted", "insufficient_allowance", "charge_unconfirmed"):
+            self.setUp()
+            barn = Barn(fail=LiveBarnError(code), charged=0)
+            with self.subTest(code), simple(), self.assertRaisesRegex(Stopped, f"{code}.* 0 min charged"):
+                self.take(barn, self.FIRST, self.SECOND)
+            self.assertEqual((len(barn.spent), self.here()), (1, [".paid.json"]))
+
+    def test_one_that_livebarn_cannot_price_is_passed_over_and_a_second_refusal_ends_it(self):
+        for code, asked in (("location_not_found", 2), ("incomplete", 2), ("restricted", 2), ("unauthorized", 1)):
+            barn = Barn()
+            barn.quote = mock.Mock(side_effect=LiveBarnError(code))
+            with self.subTest(code), self.assertRaises(Stopped):
+                self.take(barn, self.FIRST, self.SECOND)
+            self.assertEqual((barn.quote.call_count, barn.spent), (asked, []))
+
+    def test_a_recording_whose_clock_is_wrong_is_refused(self):
+        for late in (-180_000, 180_000):
+            barn = Barn(late=late)
+            with self.subTest(late), self.assertRaisesRegex(Stopped, "No game to save"):
+                self.take(barn, self.FIRST)
+            self.assertEqual(barn.spent, [])
+            self.assertTrue(self.said[-1].endswith("LiveBarn's clock is wrong there"))
+        # Also when it is wrong only at the second look, just before the charge.
+        barn = Barn()
+        real = barn.quote
+
+        def quote(*place, view):
+            answer = real(*place, view=view)
+            barn.late = -180_000
+            return answer
+
+        barn.quote = quote
+        with simple(), self.assertRaisesRegex(Stopped, "Not saved"):
+            self.take(barn, self.FIRST)
+        self.assertEqual((barn.spent, self.here()), ([], []))
+
+    def half_hour(self, start: str, path: Path) -> None:
+        """Red is the ice of other people: until 16:20, and from 17:32."""
+        colours = {"16:00": ((RED, 1200), (BLUE, 600)), "17:30": ((BLUE, 120), (RED, 1680))}
+        ice = colours.get(start, ((BLUE, 1800),))
+        if ice not in self.films:
+            self.films[ice] = self.draw("drawn.mp4", *ice, rate=1).read_bytes()
+            (self.root / "drawn.mp4").unlink()
+        path.write_bytes(self.films[ice])
+
+    def drawn(self) -> Barn:
+        barn = Barn()
+        barn.film = self.half_hour
+        return barn
+
+    def strange(self) -> list[str]:
+        """The films on this Mac that hold a picture of other people."""
+        return [name for name in self.here() if name.endswith(".mp4") and RED in self.colours(self.root / name)]
+
+    def test_the_stored_film_has_no_picture_and_no_sound_of_other_people(self):
+        self.take(self.drawn(), self.FIRST)
+        (data,) = self.server.bucket.values()
+        film = self.root / "stored.mp4"
+        film.write_bytes(data)
+        colours = self.colours(film)
+        self.assertEqual(set(colours), {BLUE})
+        self.assertGreater(len(colours), 72 * 60 - 60)
+        streams = cutting._pictures(film, "-ignore_editlist", "1")[0]
+        self.assertEqual((streams, self.here()), (["video"], [".paid.json", "stored.mp4"]))
+
+    def killed(self, what: mock._patch) -> None:
+        """A run that ends with no clean-up at all, as when the power goes."""
+        child = os.fork()
+        if not child:
+            try:
+                with what:
+                    self.take(self.drawn(), self.FIRST)
+            finally:
+                os._exit(1)
+        self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), -signal.SIGKILL)
+
+    def test_a_kill_leaves_nothing_of_other_people_after_the_next_start(self):
+        def die(*_given):
+            os.kill(os.getpid(), signal.SIGKILL)
+
+        def then_die(real):
+            def step(*given):
+                real(*given)
+                die()
+
+            return step
+
+        # What a run that is killed draws is lost with it.
+        for start in ("16:00", "16:30", "17:30"):
+            self.half_hour(start, self.root / "once.mp4")
+        (self.root / "once.mp4").unlink()
+        half_hour = self.half_hour
+        for step, what, raw, whole in (
+            ("loading", mock.patch.object(self, "half_hour", then_die(half_hour)), 1, 0),
+            ("before a cut", mock.patch.object(saving, "cut", die), 1, 0),
+            ("after a cut", mock.patch.object(saving, "cut", then_die(cut)), 1, 0),
+            ("joining", mock.patch.object(saving, "join", die), 0, 0),
+            ("joined", mock.patch.object(saving, "join", then_die(join)), 0, 0),
+            ("sending", mock.patch.object(self.lab, "put", die), 0, 1),
+        ):
+            with self.subTest(step):
+                # The owner has said yes to paying again.
+                self.folder.pay(str(self.FIRST), 0)
+                self.killed(what)
+                # Other people are only ever in the half hour being cut, and only in the folder that goes first.
+                strange = self.strange()
+                self.assertEqual(len(strange), raw)
+                self.assertTrue(all(name.startswith("now/livebarn-") for name in strange))
+                kept = [name for name in self.here() if name.endswith("/film.mp4")]
+                self.assertEqual(len(kept), whole)
+                # The daily job does the same, without the index and without a key.
+                self.folder.expire(folders.today())
+                self.assertEqual((self.strange(), (self.root / "now").exists()), ([], False))
+        # What was cut and paid for is sent by the next start.
+        film = self.server.add_film("saving", game=self.FIRST, purpose="scouting")
+        self.server.films[kept[0][9:45]] = {**self.server.films.pop(film), "id": kept[0][9:45]}
+        self.next_start()
+        self.assertEqual(self.said[-1], f"Saved {self.FIRST}. Nothing more was charged.")
+        self.assertEqual((self.here(), len(self.server.bucket)), ([".paid.json"], 1))
+
+    def test_every_start_empties_the_folder_before_anything_else(self):
+        self.close()
+        (self.root / "now" / "livebarn-x").mkdir(parents=True)
+        (self.root / "now" / "livebarn-x" / "1.mp4").write_bytes(b"recording")
+        self.backups.return_value = False
+        self.assertEqual(self.run_program("list")[0], 1)
+        self.assertEqual((self.here(), self.server.asked), ([], []))
 
 
 if __name__ == "__main__":
