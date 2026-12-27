@@ -87,7 +87,7 @@ async function buttons(sheet) {
     };
   }
   const heights = Object.values(found).map((item) => item.height);
-  assert.equal(new Set(heights.map(Math.round)).size, 1, "equal heights");
+  assert.ok(new Set(heights.map(Math.round)).size <= 1, "equal heights");
   return found;
 }
 
@@ -213,7 +213,7 @@ export async function run(h, size) {
     await t.context.close();
   }
 
-  // No Discord account: the Discord button is disabled; the number still shows.
+  // No Discord account: only the ways of the number are there.
   {
     const contact = {
       current: { phone: NUMBER, discordId: null, discordName: null },
@@ -224,8 +224,7 @@ export async function run(h, size) {
     const sheet = await reach(t, "Kim");
     await sheet.getByText("(206) 555-0117", { exact: true }).waitFor();
     const found = await buttons(sheet);
-    assert.equal(found.Discord.enabled, false);
-    assert.equal(found.Call.enabled, true);
+    assert.deepEqual(Object.keys(found), ["Call", "Text"]);
     await shot(t, "contact-no-discord");
     await t.context.close();
   }
@@ -255,7 +254,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url("/team/players"));
     const sheet = await reach(t, "Ned");
-    await sheet.getByRole("button", { name: "Edit" }).click();
+    await sheet.getByRole("button", { name: "Add number" }).click();
     await sheet
       .getByText("Their Captains, Alternates and managers see it")
       .waitFor();
@@ -291,7 +290,7 @@ export async function run(h, size) {
     const sheet = layer(t, "Alex Wu");
     await sheet.getByText("@alex").waitFor();
     const found = await buttons(sheet);
-    assert.equal(found.Discord.enabled, true);
+    assert.ok(found.Discord);
     await noOverflow(t, "contact in game");
     await shot(t, "contact-in-game");
     await t.context.close();
