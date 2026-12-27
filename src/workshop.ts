@@ -595,7 +595,11 @@ import {
   gamesOnFilm,
 } from "./team/coaching/record/figures";
 import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
-import { bodyGrant, recordGrant } from "./team/coaching/record/grant";
+import {
+  bodyGrant,
+  namesGrant,
+  recordGrant,
+} from "./team/coaching/record/grant";
 import { outdateBodies, readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
 import { recordResponse } from "./team/coaching/record/serve";
@@ -3635,6 +3639,7 @@ export class Workshop extends DurableObject<Env> {
           this.recordFor(ask, id).result,
           new URLSearchParams(search),
           () => this.ofRecord(ask, id, bodyGrant).result,
+          () => this.ofRecord(ask, id, namesGrant).result,
         ),
       );
     } catch (error) {
