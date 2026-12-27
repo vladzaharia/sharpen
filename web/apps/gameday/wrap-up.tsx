@@ -7,7 +7,6 @@ import {
   Flag,
   type LucideIcon,
   Pencil,
-  Shield,
   ShieldAlert,
   Siren,
   Tally5,
@@ -41,16 +40,18 @@ import { Slab } from "../../../packages/ui/src/slab";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import {
   ALERT_NOT_SAVED,
-  OUTCOME_WORDS,
   resultAction,
   UNOFFICIAL,
   wonScore,
 } from "../../../src/copy";
+import { lateMark } from "../../../src/core/results";
+import { useBackCloses } from "../../shell/layers";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
 import { Button, ConfirmDialog } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { RallyActions } from "../device/phone";
+import { finalMark, wonWords } from "../player/game/final";
 import { needsOf, pendingKeys } from "./alerts-model";
 import { useAttendance } from "./attendance";
 import {
@@ -97,7 +98,10 @@ const ENDED = [
   { value: "OT", label: "Overtime" },
   { value: "SO", label: "Shootout" },
 ] satisfies { value: Ended; label: string }[];
-const words = ({ home, away }: Score) => `${home}–${away}`;
+const digits = ({ home, away }: Score) => `${home}–${away}`;
+/** "3–2 OT": the score with how it was decided. */
+const words = (score: Score, decidedIn?: string | null) =>
+  [digits(score), lateMark(decidedIn)].filter(Boolean).join(" ");
 
 /** The one row of quiet actions under a job: what it adds, the game's pages, "Details". */
 function Quiet({
@@ -186,7 +190,8 @@ function ResultBody({
   const [ended, setEnded] = useState<Ended>(
     (queued?.decidedIn ?? saved?.decidedIn ?? "REG") as Ended,
   );
-  const [asking, setAsking] = useState(false);
+  // The page is read again before a second press could send the score twice.
+  const saving = useRef(false);
   const [won, setWon] = useState(false);
   const board = useRef<HTMLElement>(null);
   const [opened] = useState(() => ({ score, ended }));
@@ -198,8 +203,9 @@ function ResultBody({
         ended !== opened.ended),
     onUnsaved,
   );
-  const save = async (score: Score) => {
-    setAsking(false);
+  const save = async () => {
+    if (!score || saving.current) return;
+    saving.current = true;
     setWon(true);
     const sent = await send({
       action: "result-enter",
@@ -211,7 +217,8 @@ function ResultBody({
     });
     if (sent === "waits")
       toast(ALERT_NOT_SAVED, "neutral", { scope: "result" });
-    if (sent === "saved") toast(words(score), "success", { scope: "result" });
+    if (sent === "saved")
+      toast(words(score, ended), "success", { scope: "result" });
     if (sent === "saved" && winner(score) === "home" && board.current)
       await outcome(board.current, { kind: "win", hold: 1200 });
     else feel("light");
@@ -226,7 +233,7 @@ function ResultBody({
         // The board fills the screen: a card beside all of it would have no room.
         data-tour-control='[data-side="home"] .ui-score-entry__by'
         data-club-name={homeOf(props).team?.name}
-        data-final={score ? wonScore(words(score)) : undefined}
+        data-final={score ? wonScore(digits(score)) : undefined}
       >
         <ScoreEntry
           ref={board}
@@ -251,28 +258,18 @@ function ResultBody({
           className="rally-roll__main"
           data-tour="gd-enter-score"
           disabled={!score || won}
-          onClick={() => setAsking(true)}
+          onClick={() => void save()}
         >
           Save score
         </Button>
         <Quiet props={props} />
       </div>
-      {asking && score && (
-        <ConfirmDialog
-          title={`Save ${words(score)}?`}
-          confirm="Save score"
-          onClose={() => setAsking(false)}
-          onConfirm={() => void save(score)}
-        >
-          <p>
-            {homeOf(props).team?.name} {score.home}, {against(game)}{" "}
-            {score.away}
-          </p>
-        </ConfirmDialog>
-      )}
     </>
   );
 }
+
+const numeral = (number?: string | number | null) =>
+  Number.parseInt(String(number ?? ""), 10) || 1000;
 
 function scoreOf({ game, ops }: ScreenProps): Score | null {
   const { queued, saved } = shownResult(game, ops);
@@ -299,9 +296,10 @@ function MvpBody({
 }) {
   const { game, ops, send } = props;
   const mvp = effectiveMvp(game, ops);
-  const candidates = game.people.filter((person) =>
-    game.mvpCandidates.includes(person.id),
-  );
+  // By number, as in "Who scored?".
+  const candidates = game.people
+    .filter((person) => game.mvpCandidates.includes(person.id))
+    .toSorted((a, b) => numeral(a.number) - numeral(b.number));
   const [pick, setPick] = useState(mvp?.id ?? null);
   // The MVP this was opened on. One named after that is the server's to answer, never overwritten.
   const [seen] = useState(() => {
@@ -498,15 +496,6 @@ function LeagueSays({ props }: { props: ScreenProps }) {
   });
 }
 
-const wonWords = (props: ScreenProps, score: Score) => {
-  const side = winner(score);
-  return side === "home"
-    ? `${homeOf(props).team?.name} win`
-    : side === "away"
-      ? `${against(props.game)} win`
-      : OUTCOME_WORDS.tied;
-};
-
 function FinalBody({
   props,
   came,
@@ -538,7 +527,8 @@ function FinalBody({
   const us = home.data?.team.name ?? homeOf(props).team?.name ?? "";
   const them = against(game);
   const { queued, saved } = shownResult(game, ops);
-  const steps = goalsOf(game, score, queued?.decidedIn ?? saved?.decidedIn);
+  const decidedIn = queued?.decidedIn ?? saved?.decidedIn;
+  const steps = goalsOf(game, score, decidedIn);
   const { read, duties, nameOf } = useDuties({
     guild,
     team: game.teamId,
@@ -581,16 +571,11 @@ function FinalBody({
         )}
         <div className="rally-wrap-up__facts">
           {score ? (
-            <Climb as="h2">{wonWords(props, score)}</Climb>
+            <Climb as="h2">{wonWords(us, them, score)}</Climb>
           ) : (
             <Poster cap={0.1} lines={practice ? [came] : ["No score yet"]} />
           )}
           <ul>
-            {score && game.result?.unofficial && (
-              <li>
-                <Shield aria-hidden /> Unofficial
-              </li>
-            )}
             {star && (
               <li>
                 <Trophy aria-hidden /> {firstName(star.name)} is MVP
@@ -626,7 +611,8 @@ function FinalBody({
               us,
               them,
               score,
-              decidedIn: queued?.decidedIn ?? saved?.decidedIn,
+              decidedIn,
+              day: playedOn(game),
               steps,
               mvp: mvp?.name,
             })}
@@ -735,6 +721,8 @@ export function WrapUp(props: ScreenProps) {
     setPassed(after);
     setOpen(latest.current(after, job));
   };
+  // Editing a saved score is a step into the wrap-up: the way back ends on the final.
+  useBackCloses(!!saved && open === "result", () => turn("final"));
   // The same marks stand here, but nobody arrives any more.
   useTourPlan("rallyRoll", { steps: [] });
   useTourPlan(
@@ -751,20 +739,29 @@ export function WrapUp(props: ScreenProps) {
           ? {
               subject: game.id,
               steps: ["gd-score-fields", "gd-score-decision", "gd-enter-score"],
+              // The board stands open: an offer would lie over what is pressed now.
+              offer: false,
             }
           : { steps: [] },
   );
-  if (roll.closed)
+  // Until the first whistle there is nothing to wrap up.
+  const early = game.startsAt * 1000 > time.nowMs && !score;
+  if (roll.closed || (early && !practice))
     return (
       <BenchPage props={props} title="Wrap-up" paint="steel" full>
-        <ShutBlock props={props} name="Wrap-up" opens={props.time.opens} />
+        <ShutBlock
+          props={props}
+          name="Wrap-up"
+          opens={game.startsAt}
+          tour="gd-score-fields"
+        />
       </BenchPage>
     );
   const team = paintOf(props);
   const penalties = game.penalties.rows.length;
   const facts = score && (
     <>
-      {words(score)}
+      {words(score, decidedIn)}
       {saved?.unofficial && !queued && <small>{UNOFFICIAL}</small>}
     </>
   );
@@ -830,7 +827,16 @@ export function WrapUp(props: ScreenProps) {
       fact: practice ? came : facts,
       opened: lineOf(props, {
         name: practice ? undefined : against(game),
-        fact: game.result?.source === "league" ? "League result" : "Final",
+        fact: (
+          <>
+            {finalMark({ decidedIn })}
+            {game.result?.source === "league" ? (
+              <small>league result</small>
+            ) : (
+              saved?.unofficial && !queued && <small>{UNOFFICIAL}</small>
+            )}
+          </>
+        ),
       }),
     },
   };
@@ -851,9 +857,7 @@ export function WrapUp(props: ScreenProps) {
               <ScoreEntry {...teamsOf(props)} value={score} readOnly />
             </div>
           ) : (
-            <div data-tour="gd-score-fields">
-              <Poster cap={0.1} lines={["No score yet"]} />
-            </div>
+            <Poster cap={0.1} lines={["No score yet"]} />
           )}
           <Quiet props={props} />
         </>
@@ -999,19 +1003,14 @@ export function WrapUp(props: ScreenProps) {
               <Block
                 key={job}
                 id={job}
-                paint={paint}
+                // Only what stands open, and the night's end, has a colour of its own.
+                paint={job === open || job === "final" ? paint : "steel"}
                 shut={{
                   sign: <Icon aria-hidden />,
                   name,
                   fact: fact || undefined,
                 }}
                 opened={opened}
-                // Before the puck drops there is no score to enter: the tour points at its line.
-                tour={
-                  job === "result" && !may && open !== job
-                    ? "gd-score-fields"
-                    : undefined
-                }
               >
                 {body[job]()}
               </Block>

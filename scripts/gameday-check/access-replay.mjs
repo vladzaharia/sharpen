@@ -63,10 +63,6 @@ export async function run(h, size) {
     await wrap.getByRole("textbox", { name: "Blue Team, goals" }).fill("1");
     await wrap.getByRole("textbox", { name: "Wolves, goals" }).fill("0");
     await wrap.getByRole("button", { name: "Save score" }).click();
-    await page
-      .getByRole("dialog", { name: "Save 1–0?" })
-      .getByRole("button", { name: "Save score" })
-      .click();
     await wrap.getByText(/1 not saved/).waitFor();
     assert.ok(await original.evaluate((node) => node.isConnected));
     assert.equal(t.writes.length, 0);

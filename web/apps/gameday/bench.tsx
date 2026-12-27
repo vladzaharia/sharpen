@@ -28,7 +28,7 @@ import {
 } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { paintProps } from "../../../packages/ui/src/paint";
-import { shortDay } from "../../../src/core/game-clock";
+import { dayLabel } from "../../../src/core/game-clock";
 import { DetailsPlace, Place } from "../../shell/place";
 import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -70,9 +70,9 @@ export const lineOf = (props: Of, more?: Parameters<typeof gameLine>[2]) =>
 export const paintOf = (props: Of): Paint =>
   props.game.team ? ourPaint(homeOf(props)) : "accent";
 
-/** "Thu 17": the day it was played. */
+/** "Thu Dec 17": the day it was played. */
 export const playedOn = ({ startsAt, timeZone }: Of["game"]) =>
-  shortDay(startsAt, timeZone);
+  dayLabel(startsAt, null, timeZone);
 
 /** The other parts of this game, each one press away. */
 export function useTabLink({ game, guild }: ScreenProps) {
@@ -469,10 +469,13 @@ export function ShutBlock({
   props,
   opens,
   name,
+  tour,
 }: {
   props: ScreenProps;
   opens?: number;
   name: string;
+  /** What a tour points at while the page is shut. */
+  tour?: string;
 }) {
   const { game, guild } = props;
   const search = useSearch({ strict: false });
@@ -490,7 +493,7 @@ export function ShutBlock({
   if (early)
     return (
       <OneBlock id="early" heading={name} paint="steel" opened={lineOf(props)}>
-        <div className="rally-roll__early">
+        <div className="rally-roll__early" data-tour={tour}>
           <Poster cap={0.1} lines={[name]} />
           {opens && (
             <Climb as="p">
@@ -511,10 +514,9 @@ export function ShutBlock({
           <Ways
             props={props}
             tabs={["lineup", name === "Roll call" ? "after" : "roll"]}
-          />
-          <Actions>
+          >
             <BenchDetails />
-          </Actions>
+          </Ways>
         </div>
       </OneBlock>
     );
