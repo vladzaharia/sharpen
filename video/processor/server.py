@@ -140,6 +140,10 @@ class Server(ThreadingHTTPServer):
             self.lock.notify_all()
             return 204
 
+    def buying(self, **said: object) -> None:
+        with self.lock:
+            self._running(**said)
+
     def downloaded(self, downloads: int) -> None:
         with self.lock:
             done = {"fetching": False} if "fetching" in self.status else {}
@@ -242,14 +246,19 @@ class Server(ThreadingHTTPServer):
         found = None if film is None else blocks(film)
         if (
             fetch not in (None, True)
-            or (film is not None and (found is None or fetch))
+            or (film is not None and found is None)
             # Both are for a team's own recording, whose replay is made from the start.
             or ((fetch or film) and not (job.get("archiveFirst") and job.get("feeds") == []))
             or ((fetch or film) and not job.get("recording"))
-            # The half hours after those brought here are bought.
+            # The half hours after those brought here are bought. With all here there is
+            # nothing to fetch.
             or (
                 found is not None
-                and (type(n := job.get("downloads")) is not int or len(found) > n)
+                and (
+                    type(n := job.get("downloads")) is not int
+                    or len(found) > n
+                    or (fetch and len(found) == n)
+                )
             )
         ):
             return 400

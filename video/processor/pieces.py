@@ -15,6 +15,7 @@ import math
 import re
 import shutil
 from collections.abc import Callable, Iterator, Mapping
+from email.message import Message
 from io import BufferedIOBase
 from pathlib import Path
 from tempfile import mkstemp
@@ -165,7 +166,7 @@ class Film(Arrivals):
         return self.folder / f"{n}.mp4"
 
     def put(
-        self, n: int, headers: Mapping[str, str], size: int, body: BufferedIOBase
+        self, n: int, headers: Mapping[str, str] | Message, size: int, body: BufferedIOBase
     ) -> int:
         block = _number(headers.get("X-Hone-Block", ""), len(self.halves) - 1)
         at = _number(headers.get("X-Hone-At", ""), MAX_SECONDS)
