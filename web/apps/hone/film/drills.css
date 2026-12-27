@@ -74,9 +74,9 @@
   .hone-drills__name {
     position: relative;
     padding: 10px 6px 0 0;
-    font: 750 0.9375rem / 1.1 var(--heading);
+    font: 750 min(0.9375rem, 7cqi) / 1.1 var(--heading);
     font-stretch: 84%;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     text-wrap: balance;
   }
   .hone-drills__name::before {

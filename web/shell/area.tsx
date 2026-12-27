@@ -22,6 +22,7 @@ import type { Search } from "../router";
 import { usePane } from "./frame";
 import { SIDE } from "./history";
 import { closeSide } from "./layers";
+import { onSignalBack } from "./online";
 import { Addressed, Task } from "./side";
 
 // What a person opened has one field in the address, written like a path: `settings/duties`.
@@ -62,12 +63,6 @@ export function sidePart(load: () => Promise<ComponentType<SideProps>>) {
       held.Part = own();
     },
   });
-}
-
-/** Runs `run` each time the browser says that the signal is back. */
-export function onSignalBack(run: () => void, target: EventTarget = window) {
-  target.addEventListener("online", run);
-  return () => target.removeEventListener("online", run);
 }
 
 /** A side that could not be drawn. Code lost with the signal is asked for again when the signal

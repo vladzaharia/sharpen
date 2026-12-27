@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Temporal } from "@js-temporal/polyfill";
+import { asSaid } from "../said.mjs";
 import { server as subs } from "./subs.mjs";
 
 function vacancy(h, game) {
@@ -43,7 +44,7 @@ export async function run(h, size) {
   const minute = 60;
   // Same Workshop deadlines on a fast phone, an accurate tablet and a slow desktop.
   const skew = { phone: 3600, tablet: 0, desktop: -3600 }[size[0]];
-  const { open, now, url, lineupGame, shot, goPlace } = h;
+  const { open, now, url, lineupGame, shot } = h;
   // The goalie action is available as soon as Home loads, before the sub list.
   if (size[0] === "phone") {
     const game = lineupGame();
@@ -274,7 +275,7 @@ export async function run(h, size) {
       ["t1", "g1", "goalie", "order"],
     );
     await t.advance(8 * minute * 1000);
-    await sheet.getByText("Too close to the game to ask.").waitFor();
+    await sheet.getByText(asSaid("Too close to the game to ask.")).waitFor();
     assert.ok(
       await p.getByRole("button", { name: "Start asking" }).isDisabled(),
     );
@@ -381,7 +382,7 @@ export async function run(h, size) {
       document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
     );
     try {
-      await p.getByText("Too close to the game to ask.").waitFor();
+      await p.getByText(asSaid("Too close to the game to ask.")).waitFor();
       assert.ok(
         await p.getByRole("button", { name: "Start asking" }).isDisabled(),
       );
@@ -399,9 +400,7 @@ export async function run(h, size) {
     await p.getByText("in 30 min", { exact: true }).waitFor();
     // The score is not offered before the puck drops.
     const score = p.getByRole("button", { name: "Save score" });
-    const final = p.getByRole("button", { name: /^Final score/ });
     await goTo(p, "Wrap-up");
-    await final.click();
     await p.getByText("No score yet").first().waitFor();
     assert.equal(await score.count(), 0);
     await p.goBack();
@@ -416,7 +415,6 @@ export async function run(h, size) {
     assert.equal((await (await refresh).json()).unchanged, true);
     await p.getByText("in 29 min", { exact: true }).waitFor();
     await goTo(p, "Wrap-up");
-    await final.click();
     assert.equal(await score.count(), 0);
     await p.goBack();
     // The lineup has been seen once, so the phone holds it without a signal.
@@ -424,7 +422,7 @@ export async function run(h, size) {
     await p.getByRole("button", { name: "Update lineup" }).waitFor();
     await p.goBack();
     await t.context.setOffline(true);
-    await p.getByText("No signal.").first().waitFor();
+    await p.getByText(asSaid("No signal.")).first().waitFor();
     await t.advance((29 * minute - 11) * 1000);
     await p.getByText("On now", { exact: true }).waitFor();
     await goTo(p, "Wrap-up");

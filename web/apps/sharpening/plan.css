@@ -361,12 +361,6 @@
   .grind-plan__form :is(input, select, textarea, button) {
     scroll-margin-block: 80px 110px;
   }
-  .grind-plan__foot button[type="submit"]:disabled {
-    border-color: transparent;
-    background: var(--accent);
-    color: var(--on-accent);
-    opacity: 0.5;
-  }
   .grind-plan__foot p {
     display: flex;
     align-items: center;

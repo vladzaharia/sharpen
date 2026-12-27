@@ -5,6 +5,7 @@ import {
   openClubs,
 } from "../account-controls.mjs";
 import { days } from "../calendar-lines.mjs";
+import { asSaid } from "../said.mjs";
 
 /** Home says who is here and leads to roll call; the board there and the lineup are interactive,
  * with the same game, player and server. */
@@ -105,19 +106,7 @@ export async function run(h, size) {
       }),
     );
     await p.goto(url());
-    // Below the desktop what stands beside the page is behind "Details".
-    if (size[0] !== "desktop")
-      await p.getByRole("button", { name: "Details", exact: true }).click();
-    const rollRow = p
-      .getByRole("list", { name: "Pages of the game" })
-      .getByRole("listitem")
-      .filter({ hasText: "0 of 6 here" })
-      .getByRole("link");
-    await rollRow.waitFor();
-    if (size[0] !== "desktop") {
-      await p.keyboard.press("Escape");
-      await rollRow.waitFor({ state: "hidden" });
-    }
+    await p.locator(".rally-day__first").first().waitFor();
     await accountTrigger(p)
       .and(p.getByRole("button", { name: "My account, Kim Lee 19" }))
       .getByText("19", { exact: true })
@@ -142,9 +131,14 @@ export async function run(h, size) {
     await closeAccount(p);
 
     await p.goto(url());
-    if (size[0] !== "desktop")
-      await p.getByRole("button", { name: "Details", exact: true }).click();
-    await rollRow.click();
+    // The place says how many are here, so its name is more than two words.
+    if (size[0] === "phone")
+      await p.getByRole("button", { name: "Everything", exact: true }).click();
+    await p
+      .getByRole("link", { name: /^Roll call/ })
+      .filter({ visible: true })
+      .first()
+      .click();
     await p.waitForURL(/gameday\/g1\?.*tab=roll/);
     const board = p.locator(".rally-roll__page");
     await board.getByText("0 of 6 here").waitFor();
@@ -195,7 +189,9 @@ export async function run(h, size) {
       await board.getByRole("radio", { name: "Here" }).isChecked(),
       "a press marks here",
     );
-    const mark = board.getByRole("button", { name: "Park, 12, not marked" });
+    const mark = board.getByRole("button", {
+      name: "Park, 12, running late, not marked",
+    });
     await mark.focus();
     const send = t.answered((payload) => payload.action === "attendance-mark");
     await mark.press("Enter");
@@ -346,7 +342,7 @@ export async function run(h, size) {
       if (state === "offline") {
         await t.context.setOffline(true);
         // The shell says it, once: the roll call adds a line only for what is not saved.
-        await p.getByText("No signal.").first().waitFor();
+        await p.getByText(asSaid("No signal.")).first().waitFor();
         assert.equal(await p.locator(".rally-roll__meanwhile").count(), 0);
         holds(await geometry(), "offline");
         await header.getByText("0 of 6 here").waitFor();

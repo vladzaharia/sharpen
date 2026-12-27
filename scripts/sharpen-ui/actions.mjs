@@ -42,7 +42,7 @@ async function exportLine(page) {
   const copy = button(root, "Copy line");
   await button(root, "Blue").click();
   await copy.press("Enter");
-  await root.getByRole("status").filter({ hasText: "Copied." }).waitFor();
+  await root.getByRole("status").filter({ hasText: "Copied" }).waitFor();
   assert.equal(
     await page.evaluate(() => window.lastCopy),
     "81 Rozanov\n21 Hunter\n16 Boiziau",

@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const button = (page, name) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
+const FINISH = /^Mark \d+ here and finish$/;
 const dialog = (page, name) => page.getByRole("dialog", { name });
-/** "All showed" stands under the list of players. */
+/** The mark for everybody left stands under the list of players. */
 const confirmAll = async (h, t) => {
   await h.openList(t);
-  await button(t.page, "All showed").click();
-  const all = dialog(t.page, "All showed");
-  await button(all, "All showed").click();
+  await button(t.page, FINISH).click();
+  const all = dialog(t.page, /here and finish\?$/);
+  await button(all, FINISH).click();
 };
 /** The filters of the list say how many stand under each. */
 const filters = async (h, t, ...names) => {
@@ -25,7 +27,7 @@ const allClosed = async (p) => {
   assert.equal(
     await button(
       p,
-      /Find player|More for|All showed|Choose MVP|Confirm attendance|Mark here/,
+      /Find player|More for|here and finish|Choose MVP|Confirm attendance|Mark here/,
     ).count(),
     0,
   );
@@ -51,6 +53,7 @@ export async function run(h, size) {
     const p = t.page;
     await p.clock.install({ time: now * 1000 });
     await p.goto(`${url("/g1")}&tab=${tab}`);
+    if (tab === "after") await button(p, /^Who played\?/).click();
     const kim = await h.findPlayer(t, "Kim Lee");
     const clear = t.answered((body) => body.action === "attendance-mark");
     await button(kim, "Here").click();
@@ -58,7 +61,7 @@ export async function run(h, size) {
       (await clear).request().postDataJSON().checkedSuspensions,
       [],
     );
-    await p.getByText("#19 Kim Lee · Here").waitFor();
+    await p.getByText("Lee here", { exact: true }).waitFor();
     await h.findPlayer(t, "Sam Ortiz");
     const change = (of) => {
       g.people = g.people.map((person) =>
@@ -105,7 +108,7 @@ export async function run(h, size) {
     const late = t.answered((body) => body.action === "attendance-mark");
     await button(warning, "Mark late").click();
     assert.equal((await late).request().postDataJSON().status, "late");
-    await p.getByText("#7 Sam Ortiz Jr · Late").waitFor();
+    await p.getByText("Jr late").waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
@@ -124,13 +127,14 @@ export async function run(h, size) {
     const p = t.page;
     await p.goto(url("/g1"));
     await filters(h, t, "All 2", "Here 1", "Not marked 1");
-    await button(p, "All showed").click();
-    const all = dialog(p, "All showed");
-    await all.getByText("Mark 1 player here and confirm.").waitFor();
+    await button(p, FINISH).click();
+    const all = dialog(p, /here and finish\?$/);
+    await all.getByText("Kim Lee").waitFor();
     await button(all, "Cancel").click();
     await h.closeList(t);
     await shot(t, "attendance-recovered");
     await button(p, "Wrap-up").click();
+    await button(p, /^Who played\?/).click();
     await filters(h, t, "Not marked 1");
     await button(p, "Here 1").click();
     const rows = p.getByRole("list", { name: "Players" }).getByRole("listitem");
@@ -153,10 +157,11 @@ export async function run(h, size) {
     await button(p, /Kim Lee/).click();
     const chosen = h.layer(t, "Kim Lee");
     await button(chosen, "Here").click();
-    await p.getByText("#19 Kim Lee · Here").waitFor();
+    await p.getByText("Lee here", { exact: true }).waitFor();
     await filters(h, t, "All 1", "Here 1");
     await h.closeList(t);
     await button(p, "Wrap-up").click();
+    await button(p, /^Who played\?/).click();
     await filters(h, t, "Here 1");
     await p
       .getByRole("list", { name: "Players" })
@@ -185,6 +190,7 @@ export async function run(h, size) {
     });
     const p = t.page;
     await p.goto(`${url("/g1")}&tab=${tab}`);
+    if (tab === "after") await button(p, /^Who played\?/).click();
     const kim = await h.findPlayer(t, "Kim Lee");
     const result = t.answered((body) => body.action === "attendance-mark");
     await button(kim, "Here").click();
@@ -196,13 +202,13 @@ export async function run(h, size) {
     await noFilter(h, t, /^Here \d/);
     await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
-    assert.equal(await p.getByText("#19 Kim Lee · Here").count(), 0);
+    assert.equal(await p.getByText("Lee here", { exact: true }).count(), 0);
     await shot(t, `attendance-${tab}-refused`);
     const refuse = t.server.action;
     t.server.action = null;
     const retry = await h.findPlayer(t, "Kim Lee");
     await button(retry, "Here").click();
-    await p.getByText("#19 Kim Lee · Here").waitFor();
+    await p.getByText("Lee here", { exact: true }).waitFor();
     await p
       .locator(".toast", { hasText: "Eligibility changed" })
       .waitFor({ state: "detached" });
@@ -220,7 +226,7 @@ export async function run(h, size) {
     // A refused Undo leaves the acknowledged mark in place without offering a second Undo.
     const late = await h.findPlayer(t, "Kim Lee");
     await button(late, "Late").click();
-    await p.getByText("#19 Kim Lee · Late").waitFor();
+    await p.getByText("Lee late").waitFor();
     t.server.action = refuse;
     const refused = t.answered(
       (body) => body.action === "attendance-mark" && body.status === null,
@@ -243,7 +249,7 @@ export async function run(h, size) {
     await p.goto(`${url("/g1")}&tab=roll`);
     const turn = (tab) => p.goto(`${url("/g1")}&tab=${tab}`);
     const shut = (words) =>
-      p.getByText(words).filter({ visible: true }).first().waitFor();
+      p.getByText(asSaid(words)).filter({ visible: true }).first().waitFor();
     await shut(/^Opens /);
     await allClosed(p);
     await turn("after");
@@ -302,6 +308,7 @@ export async function run(h, size) {
     await p.goto(`${url("/g1")}&tab=after`);
     const next = p.getByRole("link", { name: "Next game" });
     if (!award) {
+      await button(p, /^MVP/).click();
       // Everybody was a no-show: there is nobody to pick, and the night still ends.
       await p.getByText("Mark who played, then pick").waitFor();
       assert.equal(await button(p, "Save MVP").count(), 0);

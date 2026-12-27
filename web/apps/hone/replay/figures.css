@@ -17,6 +17,12 @@
     margin: 0;
     padding: 0;
     list-style: none;
+    /* The film's own ground and ink: on a phone the page around it is painted, with an ink for that paint. */
+    --surface: var(--film);
+    --ink: var(--film-ink);
+    --muted: var(--film-dim);
+    --rule: var(--film-rule);
+    color: var(--ink);
     display: flex;
     flex-wrap: wrap;
     gap: 1px;
@@ -30,9 +36,6 @@
     flex: 1 1 30%;
     min-width: 0;
     background: var(--surface);
-    /* On the room's paint the words around it are dark. These are not. */
-    --ink: var(--snow);
-    color: var(--ink);
   }
   .hone-figures__cell,
   .hone-figures__all,

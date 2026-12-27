@@ -296,7 +296,7 @@
     transform-origin: 0 0;
   }
   .hone-plan__hook {
-    outline: 0 solid var(--focus, var(--accent));
+    outline: 0 solid var(--focus, var(--ink));
     outline-offset: -2px;
     --s: min(124px, 100cqi / var(--n) - 4px);
     position: relative;

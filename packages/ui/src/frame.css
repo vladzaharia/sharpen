@@ -177,7 +177,7 @@
       padding: 0;
       overflow: visible;
       gap: clamp(0px, 0.5dvw, 10px);
-      --focus: var(--accent);
+      --focus: var(--ink);
     }
     .app-nav > :is(a, button) {
       flex-direction: row;

@@ -193,8 +193,7 @@
         0 100%
       );
     }
-    .toast::before,
-    .toast-sign::before {
+    .toast::before {
       content: none;
     }
     .toast-line {
@@ -205,11 +204,10 @@
       letter-spacing: 0;
     }
     .toast-sign {
-      margin-inline: 0 10px;
-      color: inherit;
+      margin-inline: 0 20px;
     }
-    .toast--neutral .toast-sign {
-      color: inherit;
+    .toast-sign::before {
+      inline-size: calc(max(24px, env(safe-area-inset-left)) + 32px);
     }
     .toast-sign > svg {
       inline-size: 20px;

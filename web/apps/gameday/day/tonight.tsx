@@ -1,14 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import {
-  BookOpen,
-  ClipboardCheck,
-  Clock3,
-  MapPin,
-  Rows3,
-  Shirt,
-  StickyNote,
-  Trophy,
-} from "lucide-react";
+import { Clock3, MapPin, Rows3, Shirt, StickyNote } from "lucide-react";
 import type { ReactNode } from "react";
 import { Actions, Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { nightWord } from "../../../../src/core/game-clock";
@@ -36,12 +27,15 @@ export function Tonight({
   first = "lines",
   person,
   above,
+  drawn,
 }: {
   of: string;
   first?: First;
   person?: string;
   /** What only the open job has, over everything else. */
   above?: ReactNode;
+  /** The open job draws the line itself: the side only changes it. */
+  drawn?: boolean;
 }) {
   const { zone, online, guild } = useDay();
   const { game, props } = useNight();
@@ -69,7 +63,7 @@ export function Tonight({
       <div className="rally-day__pane">
         {above}
         {lead}
-        <LinePicker />
+        <LinePicker drawn={drawn} />
         {online && (
           <RallyActions game={props.game} rollCall={props.step === "roll"} />
         )}
@@ -85,10 +79,10 @@ export function Tonight({
   );
 }
 
-/** Where and when, the pages of the game, and what changes the game itself. */
+/** Where and when, and what changes the game itself. */
 function TheGame({ children }: { children: ReactNode }) {
   const { zone, now } = useDay();
-  const { game, acts, roll } = useNight();
+  const { game, acts } = useNight();
   const open = useGameLink(game);
   const jersey = jerseyWords(game);
   const rink = [game.rink, game.lockerRoom ?? game.room?.label]
@@ -114,29 +108,16 @@ function TheGame({ children }: { children: ReactNode }) {
         )}
         {note && <ListRow lead={<StickyNote aria-hidden />} name={note} />}
       </RowList>
-      <RowList label="Pages of the game" cells={ROW}>
-        <ListRow
-          lead={<Rows3 aria-hidden />}
-          name={game.lineupEnabled === false ? "Replies" : "Lineup"}
-          open={<Link {...open("lineup")} />}
-        />
-        <ListRow
-          lead={<ClipboardCheck aria-hidden />}
-          name="Roll call"
-          meta={roll.total ? `${roll.here} of ${roll.total} here` : undefined}
-          open={<Link {...open("roll")} />}
-        />
-        <ListRow
-          lead={<Trophy aria-hidden />}
-          name="Wrap-up"
-          open={<Link {...open("after")} />}
-        />
-        <ListRow
-          lead={<BookOpen aria-hidden />}
-          name="Game details"
-          open={<Link {...open("game")} />}
-        />
-      </RowList>
+      {/* The menu has the other pages. It has no lineup where the team keeps none. */}
+      {game.lineupEnabled === false && (
+        <RowList label="Pages of the game" cells={ROW}>
+          <ListRow
+            lead={<Rows3 aria-hidden />}
+            name="Replies"
+            open={<Link {...open("lineup")} />}
+          />
+        </RowList>
+      )}
       <Actions>
         {children}
         <DirectionsAction rink={String(game.rink ?? "")} />

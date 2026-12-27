@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertReadable, assertToastClear } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 /** The same box, give or take the half pixel a scrolled page rounds away. */
@@ -18,12 +19,12 @@ const line = (page, name) =>
     .getByRole("listitem")
     .filter({ hasText: name });
 
-/** Roll call: a sweater takes the chosen mark, All showed, offline, held saves and conflicts. */
+/** Roll call: a sweater takes the chosen mark, everybody at once, offline, held saves and conflicts. */
 export async function run(h, size) {
   const { open, shot, noOverflow, samMarkedKim, url, now, game, people } = h;
   const roll = `${url("/g1")}&tab=roll`;
   const disc = h.sweater;
-  // Marking, All showed.
+  // Marking one, then everybody left.
   {
     const t = await open(size);
     const p = t.page;
@@ -70,8 +71,19 @@ export async function run(h, size) {
       },
     );
     assert.match(first.opId, /^[0-9a-f-]{36}$/);
-    await p.getByText("#19 Kim Lee · Here").waitFor();
-    await p.getByText(/Next, /).waitFor();
+    await p.getByText("Lee here", { exact: true }).waitFor();
+    // The turn goes on along the bench, and to nobody who is marked.
+    assert.equal(
+      await p.locator(".rally-roll__board [data-next]").count(),
+      1,
+      "one player is next",
+    );
+    assert.equal(await kim.getAttribute("data-next"), null);
+    // Who is on the way wears a clock, and is still to be marked.
+    assert.equal(
+      await disc(t, "Jo Park").getAttribute("aria-label"),
+      "Park, 12, running late, not marked",
+    );
     if (size[0] === "phone") {
       const plate = kim.locator(".ui-plate");
       const before = (await plate.boundingBox()).width;
@@ -137,11 +149,11 @@ export async function run(h, size) {
     assert.equal(max.personId, "p7");
     assert.equal(max.status, "here");
     await h.openList(t);
-    await button(p, "All showed").click();
+    await p.getByRole("button", { name: /^Mark \d+ here and finish$/ }).click();
     const all = await t.written(() =>
       p
-        .getByRole("dialog", { name: "All showed" })
-        .getByRole("button", { name: "All showed" })
+        .getByRole("dialog", { name: /here and finish\?$/ })
+        .getByRole("button", { name: /^Mark \d+ here and finish$/ })
         .click(),
     );
     assert.equal(all.action, "attendance-all-showed");
@@ -225,10 +237,10 @@ export async function run(h, size) {
     await shot(t, "rollcall-offline");
     const before = t.writes.length;
     await t.context.setOffline(false);
-    await t.page.getByText("2 changes saved.").waitFor();
+    await t.page.getByText(asSaid("2 changes saved.")).waitFor();
     await assertToastClear(t.page, `offline ${size[0]}`);
     // A press on it puts it away.
-    await t.page.getByText("2 changes saved.").click();
+    await t.page.getByText(asSaid("2 changes saved.")).click();
     await t.page.locator(".toast").waitFor({ state: "detached" });
     const seen = t.writes.slice(before);
     assert.deepEqual(
@@ -309,7 +321,7 @@ export async function run(h, size) {
     const t = await open(size, samMarkedKim);
     await t.page.goto(roll);
     await disc(t, "Kim Lee").click();
-    await meanwhile(t).getByText("Sam: Kim is late.").waitFor();
+    await meanwhile(t).getByText(asSaid("Sam: Kim is late.")).waitFor();
     await shot(t, "rollcall-conflict");
     const replaced = await t.written(() => button(t.page, "Use here").click());
     assert.equal(replaced.status, "here");
@@ -341,7 +353,7 @@ export async function run(h, size) {
       () => kim.click(),
       (p) => p.personId === "p1" && ++attempts === 2,
     );
-    await t.page.getByText("#19 Kim Lee · Here").waitFor();
+    await t.page.getByText("Lee here", { exact: true }).waitFor();
     await t.page
       .getByText(/^(1 mark waits|Sending 1)/)
       .waitFor({ state: "detached" });

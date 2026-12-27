@@ -11,6 +11,7 @@ import { chromium, webkit } from "./browsers.mjs";
 import { checkGrants } from "./credit-checks.mjs";
 import { checkInboxes } from "./inbox-checks.mjs";
 import { targetSize } from "./office-navigation.mjs";
+import { asSaid } from "./said.mjs";
 import { checkUpdateStrip } from "./update-strip-checks.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -814,7 +815,7 @@ try {
       // A retry that fails from the list says why in its own row.
       failed = "Couldn’t retry the posts.";
       await firstFix.getByRole("button", { name: "Retry posts" }).click();
-      await firstFix.getByText(failed, { exact: true }).waitFor();
+      await firstFix.getByText(asSaid(failed, true), { exact: true }).waitFor();
       failed = undefined;
       writes.length = 0;
       await firstFix.getByRole("link").click();
@@ -870,7 +871,7 @@ try {
         );
         await posts.click();
         await page
-          .getByText("This page is out of date.", { exact: true })
+          .getByText(asSaid("This page is out of date.", true))
           .first()
           .waitFor();
         await page
@@ -905,7 +906,7 @@ try {
         dialog.getByRole("button", { name: label, exact: true });
       assert.ok(await confirm("Pause").isDisabled());
       await dialog.getByRole("textbox").fill("Wrong team");
-      await dialog.getByText("Type the server name.").waitFor();
+      await dialog.getByText(asSaid("Type the server name.")).waitFor();
       assert.ok(await confirm("Pause").isDisabled());
       assert.equal(
         await dialog.getByRole("textbox").getAttribute("aria-invalid"),
@@ -952,7 +953,9 @@ try {
       await openAction("Remove Sharpen");
       await page
         .getByText(
-          "The server is paused and Sharpen leaves. Its records are deleted after 90 days. Add Sharpen again before then, then resume.",
+          asSaid(
+            "The server is paused and Sharpen leaves. Its records are deleted after 90 days. Add Sharpen again before then, then resume.",
+          ),
         )
         .waitFor();
       await noOverflow("remove dialog");
@@ -985,7 +988,9 @@ try {
         await page.screenshot({ path: `${output}/retry-pending-${name}.png` });
         busy.resolve();
         busy = undefined;
-        const warning = page.getByRole("alert").filter({ hasText: failed });
+        const warning = page
+          .getByRole("alert")
+          .filter({ hasText: asSaid(failed) });
         await warning.waitFor();
         assert.equal(await page.locator(".toast").count(), 0);
         await page.screenshot({ path: `${output}/retry-refused-${name}.png` });
@@ -1165,7 +1170,7 @@ try {
       await removing.getByRole("button", { name: /Sam Reed · #19/ }).waitFor();
       await removeShot("found");
       await choose();
-      await removing.getByText(refused).waitFor();
+      await removing.getByText(asSaid(refused)).waitFor();
       assert.ok(await press.isDisabled());
       await removeShot("refused");
       await closeRemoving();
@@ -1207,7 +1212,7 @@ try {
       stale = true;
       const beforeRemoving = writes.length;
       await forGood.click();
-      await sure.getByText("These numbers changed.").waitFor();
+      await sure.getByText(asSaid("These numbers changed.")).waitFor();
       await removeShot("changed");
       await forGood.click();
       await removing.getByText("Finishing").waitFor();
@@ -1415,19 +1420,22 @@ try {
         // The open dialog turns to the ID; what was typed no longer confirms.
         const typed = dialog.getByRole("textbox", { name: "Server ID" });
         await typed.waitFor();
-        await dialog.getByText("Type the server ID.").waitFor();
+        await dialog.getByText(asSaid("Type the server ID.")).waitFor();
         assert.ok(await confirm("Remove Sharpen").isDisabled());
         await dialog.getByRole("button", { name: "Cancel" }).click();
         await page.getByRole("heading", { name: servers[0].id }).waitFor();
         await openAction("Remove Sharpen");
         assert.equal(await typed.inputValue(), "");
         await typed.fill(servers[0].name);
-        await dialog.getByText("Type the server ID.").waitFor();
+        await dialog.getByText(asSaid("Type the server ID.")).waitFor();
         assert.ok(await confirm("Remove Sharpen").isDisabled());
         await typed.fill(servers[0].id);
         failed = "Couldn’t remove Sharpen from this server. It stays paused.";
         await confirm("Remove Sharpen").click();
-        await dialog.getByRole("alert").filter({ hasText: failed }).waitFor();
+        await dialog
+          .getByRole("alert")
+          .filter({ hasText: asSaid(failed) })
+          .waitFor();
         assert.equal(await typed.inputValue(), servers[0].id);
         await page.screenshot({ path: `${output}/remove-failed-${name}.png` });
         failed = undefined;
@@ -1501,7 +1509,7 @@ try {
       ]) {
         accountList = state;
         await page.goto(`${origin}/platform/accounts`);
-        await page.getByText(says).waitFor();
+        await page.getByText(asSaid(says)).waitFor();
         await noOverflow(`accounts, ${state}`);
         await shot(state);
       }
@@ -1558,7 +1566,7 @@ try {
       await field.fill(skater.discordId);
       await people.getByText(skater.name, { exact: true }).waitFor();
       await field.fill("nobody");
-      await page.getByText("No matching accounts.").waitFor();
+      await page.getByText(asSaid("No matching accounts.")).waitFor();
       assert.equal(await people.count(), 0);
       await noOverflow("no accounts match");
       await shot("empty");
@@ -1639,7 +1647,7 @@ try {
       await signOut.click();
       await confirmation.waitFor();
       await confirmation
-        .getByText("They'll need to sign in again on every device.")
+        .getByText(asSaid("They'll need to sign in again on every device."))
         .waitFor();
       assert.deepEqual(
         (await confirmation.getByRole("button").allTextContents()).slice(-2),
@@ -1674,7 +1682,9 @@ try {
       await confirmButton.press("Enter");
       assert.equal(accountSignOuts.length, 1);
       release();
-      await page.getByText(`${long.name} is signed out everywhere.`).waitFor();
+      await page
+        .getByText(asSaid(`${long.name} is signed out everywhere.`))
+        .waitFor();
       await confirmation.waitFor({ state: "hidden" });
       assert.equal(accountSignOuts.length, 1);
       assert.equal(
@@ -1720,7 +1730,9 @@ try {
         name: `Remove email from ${skater.name}?`,
       });
       await removeEmail.click();
-      await removal.getByText("They can no longer sign in with it.").waitFor();
+      await removal
+        .getByText(asSaid("They can no longer sign in with it."))
+        .waitFor();
       assert.deepEqual(
         (await removal.getByRole("button").allTextContents()).slice(-2),
         ["Cancel", "Remove email"],
@@ -1734,7 +1746,9 @@ try {
       await removal
         .getByRole("button", { name: "Remove email", exact: true })
         .click();
-      await page.getByText(`Email removed from ${skater.name}.`).waitFor();
+      await page
+        .getByText(asSaid(`Email removed from ${skater.name}.`))
+        .waitFor();
       await removal.waitFor({ state: "hidden" });
       assert.equal(removedMethods.length, 1);
       assert.equal(

@@ -94,9 +94,9 @@
     gap: 8px;
     min-inline-size: 0;
     margin-inline-start: auto;
-    font-size: 0.8125rem;
+    font-size: 1.0625rem;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.15;
     text-align: end;
   }
   /* The words fold in their own height: the board under them does not move. */
@@ -107,7 +107,7 @@
     /* A long name ends in an ellipsis before it can grow the row. */
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 2;
     overflow: hidden;
   }
   .rally-roll__saved > .button {
@@ -117,11 +117,20 @@
   .rally-roll__unsent {
     position: absolute;
     inset-block-start: calc(100% - 10px);
-    font-size: 0.8125rem;
+    font-size: min(0.8125rem, 4.2vw);
     display: inline-flex;
     align-items: center;
     gap: 6px;
     font-weight: 700;
+  }
+  /* With a signal it is said only once it takes a while. */
+  .rally-roll__unsent[data-online] {
+    animation: rally-roll-slow 1ms 1.5s both;
+  }
+  @keyframes rally-roll-slow {
+    from {
+      opacity: 0;
+    }
   }
   .rally-roll__unsent > svg {
     inline-size: 20px;
@@ -133,12 +142,37 @@
     outline-offset: 3px;
     border-radius: 9px;
   }
+  /* On the way: a clock in the plate's own ink, opposite the letter. The colors of
+     the marks stay free for the marks. */
+  .rally-roll__board [data-clock] .ui-board__plate::after {
+    position: absolute;
+    z-index: 1;
+    inset: calc(var(--tick) * -0.35) auto auto calc(var(--tick) * -0.35);
+    inline-size: var(--tick);
+    block-size: var(--tick);
+    border-radius: 50%;
+    /* Two hands on a plain disc. */
+    background:
+      linear-gradient(var(--block, var(--ground)) 0 0) 50% 33% / 12% 40%
+      no-repeat,
+      linear-gradient(var(--block, var(--ground)) 0 0) 66% 53% / 30% 12%
+      no-repeat,
+      var(--ink, currentColor);
+    box-shadow: 0 0 0 2px var(--block, var(--ground));
+    content: "";
+  }
   .rally-roll__foot {
     display: grid;
     gap: 8px;
     margin-block-start: 14px;
   }
   .rally-roll__foot--choose {
+    background: var(--block);
+  }
+  /* A floor as wide as the page: no sweater shows between two buttons. */
+  .rally-roll__foot--marks {
+    margin: 6px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    padding: 8px var(--pad-r) 0 var(--pad);
     background: var(--block);
   }
   .rally-roll__foot--marks,
@@ -179,6 +213,10 @@
     font-size: var(--t-lead, 1.125rem);
     font-weight: 750;
     white-space: nowrap;
+  }
+  /* Its button is gone and its place is not: the other one neither moves nor grows. */
+  .rally-roll__main[data-gone] {
+    visibility: hidden;
   }
   .rally-roll__main[aria-disabled] {
     opacity: 0.62;

@@ -177,7 +177,7 @@ export function GameDetails(props: ScreenProps) {
       paint: "black",
       shut: {
         sign: <Trophy aria-hidden />,
-        name: "Game recap",
+        name: "Wrap-up",
         fact: own.goalRows?.length
           ? plural(own.goalRows.length, "goal")
           : undefined,
@@ -196,7 +196,7 @@ export function GameDetails(props: ScreenProps) {
       paint: "steel",
       shut: {
         sign: <UserCheck aria-hidden />,
-        name: "Attendance",
+        name: "Roll call",
         fact: rollCall.at ? rollCallBy(rollCall.by) : undefined,
       },
       children: (

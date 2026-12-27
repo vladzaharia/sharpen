@@ -14,6 +14,7 @@ import {
   watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
 import { mockAccount } from "../my-sign-in-check.mjs";
+import { asSaid } from "../said.mjs";
 
 const now = Date.parse("2026-12-11T01:15:00Z") / 1000;
 const startsAt = now + 2 * 3600;
@@ -172,12 +173,13 @@ export async function run(h, size) {
     await page.keyboard.press("Escape");
     await bench.waitFor({ state: "hidden" });
     plan.roll.active = true;
-    // Roll call is a row of today, reached without leaving the app.
+    // Roll call is a place of the game, reached without leaving the app.
     await page.getByRole("link", { name: /^Change game, / }).click();
-    if (size[1] < 1100) await button(page, "Details").first().click();
+    if (size[0] === "phone") await button(page, "Everything").click();
     await page
-      .locator(".rally-day__pane")
       .getByRole("link", { name: /^Roll call/ })
+      .filter({ visible: true })
+      .first()
       .click();
     // Below the desktop width the trip's button stands beside roll call, behind Details.
     if (size[1] < 1100) await button(page, "Details").click();
@@ -411,7 +413,7 @@ export async function run(h, size) {
         { times: 1 },
       );
       await page.reload();
-      const failure = page.getByText("Couldn’t refresh schedule.");
+      const failure = page.getByText(asSaid("Couldn’t refresh schedule."));
       await failure.waitFor();
       await button(page, "Try again").click();
       await button(page, "Calendar sync").waitFor();

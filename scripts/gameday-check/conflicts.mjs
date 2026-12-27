@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertToastClear } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 
 /** Someone else changed it first. */
 export async function run(h, size) {
@@ -15,6 +16,7 @@ export async function run(h, size) {
   {
     const t = await open(size);
     await t.page.goto(`${url("/g1")}&tab=after`);
+    await t.page.getByRole("button", { name: /^Who played\?/ }).click();
     await h.sweater(t, "Kim Lee").waitFor();
     await t.context.setOffline(true);
     await (await h.findPlayer(t, "Kim Lee"))
@@ -101,7 +103,7 @@ export async function run(h, size) {
     });
     await publish.and(t.page.locator(":disabled")).waitFor();
     // Whose answer it is, what they said and what mine would be.
-    await meanwhile.getByText("Sam answered in for Max.").waitFor();
+    await meanwhile.getByText(asSaid("Sam answered in for Max.")).waitFor();
     await meanwhile.getByRole("button", { name: "Keep in" }).waitFor();
     assert.equal(t.writes.length, before, "a held row sends nothing more");
     await noOverflow(t, "answer conflict");
@@ -134,6 +136,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
     // The wrap-up's own block: a sweater is chosen, then saved.
+    await t.page.getByRole("button", { name: /^MVP/ }).click();
     await t.page
       .getByRole("group", { name: "MVP" })
       .getByRole("button", { name: /^Lee, 19/ })

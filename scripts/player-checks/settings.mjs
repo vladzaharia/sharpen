@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { toPlace } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 import {
   actionDone,
   guildId,
@@ -429,7 +430,7 @@ export default async function ({ browser, origin, output }) {
     await page.screenshot({ path: `${output}/settings-large-320.png` });
     await all.focus();
     await page.keyboard.press("ArrowDown");
-    await page.getByText("Reminders: your night.").waitFor();
+    await page.getByText(asSaid("Reminders: your night.")).waitFor();
     assert.equal(state.actions.at(-1).reminders, "gameday");
     const gameDay = choice(page, "Discord reminders", "Your night");
     assert.ok(await gameDay.isChecked());
@@ -591,7 +592,7 @@ export default async function ({ browser, origin, output }) {
   await save.click();
   await page
     .locator(".field-error")
-    .getByText("Enter a valid phone number.")
+    .getByText(asSaid("Enter a valid phone number."))
     .waitFor();
   assert.equal(await phone.inputValue(), "(206) 555-0000");
 
@@ -600,7 +601,7 @@ export default async function ({ browser, origin, output }) {
   const confirm = page.getByRole("dialog", {
     name: "Clear phone number?",
   });
-  await confirm.getByText("Only you can add a number again.").waitFor();
+  await confirm.getByText(asSaid("Only you can add a number again.")).waitFor();
   await button(confirm, "Keep number").click();
   await confirm.waitFor({ state: "hidden" });
   assert.notEqual(state.actions.at(-1).phone, "");
@@ -666,10 +667,7 @@ export default async function ({ browser, origin, output }) {
   };
   await page.route(actionUrl, sendDm);
   await testDm.click();
-  await page
-    .getByText("Couldn’t save that.", { exact: true })
-    .first()
-    .waitFor();
+  await page.getByText(asSaid("Couldn’t save that.", true)).first().waitFor();
   const sent = actionDone(page, (body) => body.action === "test-dm");
   await testDm.click();
   await sent;
@@ -767,7 +765,7 @@ export default async function ({ browser, origin, output }) {
     assert.ok(await pucks.evaluate((node) => node === document.activeElement));
     const beer = page.getByRole("switch", { name: "Beer" }).first();
     await beer.click();
-    await page.getByText("Blue Team, Beer off.", { exact: true }).waitFor();
+    await page.getByText(asSaid("Blue Team, Beer off.", true)).waitFor();
     assert.equal(await beer.isChecked(), false);
     assert.equal(
       await pucks.isChecked(),
@@ -804,12 +802,14 @@ export default async function ({ browser, origin, output }) {
   // Reminders and sub requests say what they bring and write one value.
   await toPanel(page, origin, "reminders");
   await pick(page, "Discord reminders", "Your night");
-  await page.getByText("Reminders: your night.").waitFor({ state: "attached" });
+  await page
+    .getByText(asSaid("Reminders: your night."))
+    .waitFor({ state: "attached" });
   assert.equal(state.actions.at(-1).reminders, "gameday");
   await toPanel(page, origin, "sub-requests");
   await pick(page, "Sub requests", "My teams");
   await page
-    .getByText("Sub requests: my teams.")
+    .getByText(asSaid("Sub requests: my teams."))
     .waitFor({ state: "attached" });
   assert.equal(state.actions.at(-1).subRequests, "teams");
   await page.getByText("Only teams that list you as a sub").waitFor();
@@ -822,7 +822,9 @@ export default async function ({ browser, origin, output }) {
   await choice(page, "Sub requests", "Off").scrollIntoViewIfNeeded();
   const before = await top();
   await pick(page, "Sub requests", "Off");
-  await page.getByText("Sub requests: off.").waitFor({ state: "attached" });
+  await page
+    .getByText(asSaid("Sub requests: off."))
+    .waitFor({ state: "attached" });
   await heading(page, "Sub positions").waitFor({ state: "hidden" });
   await settled(page);
   // The foot of a sheet may stand on a part of a pixel.
@@ -862,7 +864,7 @@ export default async function ({ browser, origin, output }) {
     route.fulfill({ status: 400, json: { error: "Couldn’t save that." } }),
   );
   await page.getByRole("switch", { name: "Snacks" }).first().click();
-  await page.getByText("Couldn’t save that.").first().waitFor();
+  await page.getByText(asSaid("Couldn’t save that.")).first().waitFor();
   await page.waitForFunction(
     () =>
       !document.querySelector(
@@ -930,7 +932,9 @@ async function emptyPreferences(browser, origin) {
       }),
     );
     await pick(page, "Sub requests", "Off");
-    await page.getByText("Sub requests: off.").waitFor({ state: "attached" });
+    await page
+      .getByText(asSaid("Sub requests: off."))
+      .waitFor({ state: "attached" });
     await position("Center").waitFor({ state: "hidden" });
     assert.equal(state.actions.length, 4);
     assert.equal(state.actions.at(-1).subRequests, "off");

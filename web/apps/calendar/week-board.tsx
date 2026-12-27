@@ -258,7 +258,10 @@ export function WeekBoard({
               data-today={today || undefined}
               onClick={() => chooseDay(day)}
             >
-              <small>{weekday}</small>
+              <small>
+                {weekday.slice(0, 1)}
+                <span>{weekday.slice(1)}</span>
+              </small>
               <b>{date}</b>
               <span>
                 {held.slice(0, HELD).map(({ key, plate }) => (

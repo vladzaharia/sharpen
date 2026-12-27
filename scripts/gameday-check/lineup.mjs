@@ -124,12 +124,12 @@ export async function run(h, size) {
       .getByRole("heading", { name: "Lineup", exact: true })
       .waitFor();
     // The goal still has its goalie, so all five wait behind the strip over the benches.
-    const strip = t.page.getByRole("status").filter({ hasText: "to settle" });
-    await strip.getByText("5 to settle").waitFor();
+    const strip = t.page.getByRole("status").filter({ hasText: "notices" });
+    await strip.getByText("5 notices").waitFor();
     await noOverflow(t, "lineup");
     await shot(t, "lineup-alerts");
     await strip.getByRole("button", { name: "Review" }).click();
-    const settle = layer(t, "To settle");
+    const settle = layer(t, "Notices");
     await settle.getByText("Sam Ortiz dropped out late").waitFor();
     await settle.getByText("Jo Park can make it after all").waitFor();
     await settle.getByText("Dana Cruz is out").waitFor();
@@ -422,7 +422,7 @@ export async function run(h, size) {
     await pick("Hone");
     await t.page
       .locator(".toast-title", {
-        hasText: "Your last change is still being saved.",
+        hasText: "Your last change is still being saved",
       })
       .waitFor();
     assert.equal(
@@ -467,7 +467,7 @@ export async function run(h, size) {
     await pick("Traditional");
     await t.page
       .locator(".toast-title", {
-        hasText: "The method can't change for this game.",
+        hasText: "The method can't change for this game",
       })
       .waitFor();
     await radio("Hone").focus();

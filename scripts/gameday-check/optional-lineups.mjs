@@ -31,9 +31,12 @@ export async function run(h, size) {
     await pane.waitFor();
     return pane;
   };
-  const openLineup = async (page) =>
-    (await today(page))
-      .getByRole("link", { name: /^(Lineup|Replies)$/ })
+  /** The lineup is a place of the game: in the bar, or beside the page on a desktop. */
+  const openLineup = (page) =>
+    page
+      .getByRole("link", { name: /^(Lineup|Replies)/ })
+      .filter({ visible: true })
+      .first()
       .click();
   const team = p.getByRole("switch", { name: "Team lineups" });
   const match = p.getByRole("switch", { name: "Match positions" });
@@ -128,10 +131,8 @@ export async function run(h, size) {
   );
   await noOverflow(t, "replies on home");
   await shot(t, "lineup-off-home");
-  await p
-    .locator(".rally-day__pane")
-    .getByRole("link", { name: "Replies", exact: true })
-    .click();
+  if (size[0] !== "desktop") await p.keyboard.press("Escape");
+  await openLineup(p);
   await p
     .getByRole("list", { name: "Players" })
     .getByRole("button", { name: /Kim Lee$/ })

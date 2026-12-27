@@ -9,6 +9,7 @@ import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { ICE_OWLS, player, SUB_GOALIES } from "../src/review/cast.ts";
 import { assertReadable } from "./browser-media.mjs";
+import { asSaid } from "./said.mjs";
 
 const owl = (name) => player(ICE_OWLS, name).name;
 const DUNLOP = owl("Dunlop");
@@ -70,7 +71,10 @@ export async function checkDownloads(page, app) {
 }
 
 const said = (page, text) =>
-  page.locator(".toast").getByText(text, { exact: true }).waitFor();
+  page
+    .locator(".toast")
+    .getByText(asSaid(text, true), { exact: true })
+    .waitFor();
 const undo = (page) =>
   page.locator(".toast").getByRole("button", { name: "Undo" }).click();
 

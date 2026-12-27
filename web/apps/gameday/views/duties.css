@@ -23,6 +23,9 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
+  .rally-duties__unnamed {
+    visibility: hidden;
+  }
   .rally-duties__crates {
     /* The slats keep their colors in the bright theme too. */
     --snow: var(--solid-ink);

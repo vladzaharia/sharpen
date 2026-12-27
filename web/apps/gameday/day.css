@@ -312,6 +312,37 @@
   .rally-day .ui-strip[data-form="open"] .ui-strip__words {
     flex-wrap: nowrap;
   }
+  /* Large text: the name has the line, and the clock the next one. */
+  @container (inline-size < 14rem) {
+    .rally-day .ui-strip[data-form="open"] .ui-strip__words {
+      flex-wrap: wrap;
+    }
+    .rally-day .ui-strip[data-form="open"] .ui-strip__name {
+      min-inline-size: min-content;
+      white-space: normal;
+    }
+  }
+  /* A phone on its side: the players stand beside the headline, so that what
+     asks them is in sight. */
+  @media (orientation: landscape) and (max-width: 68.74em) and (
+      max-height: 30em
+    ) {
+    .rally-day
+      .ui-stack__body:has(
+        > .rally-day__first + :is(.rally-day__pick, .rally-day__beside)
+      ) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+      align-items: end;
+    }
+    .rally-day
+      .ui-stack__body
+      > .rally-day__first:has(+ :is(.rally-day__pick, .rally-day__beside))
+      ~ :not(.rally-day__pick, .rally-day__beside) {
+      grid-column: 1 / -1;
+    }
+  }
   /* The games of the week end at the foot of the window: the open field takes the rest. */
   .rally-day .shell-next__jobs:has(> .shell-next__under) {
     display: flex;
@@ -374,6 +405,84 @@
   .rally-day__menu {
     display: grid;
     gap: 8px;
+    margin-block-start: 8px;
+  }
+  /* Rink, room and sweater under the words of a job. The job itself comes first
+     on a short screen. */
+  .rally-day__where {
+    margin-block: 14px 10px;
+  }
+  @media (max-width: 47.99em) and (max-height: 43.75em) {
+    .rally-day__where {
+      display: none;
+    }
+  }
+  /* A few players fill the field they stand in. */
+  .rally-day__few {
+    container: rally-few / inline-size;
+    flex: 1 1 auto;
+    display: grid;
+    align-items: center;
+  }
+  .rally-day__few > .ui-board {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px;
+  }
+  .rally-day__few[data-few] > .ui-board {
+    display: grid;
+  }
+  .rally-day__few .rally-day__few-slot {
+    --sweater: 100%;
+    inline-size: min(calc((100cqi - 14px) / 2), 20rem);
+    padding: 10px;
+  }
+  .rally-day__few:is([data-count="3"], [data-count="4"]) .rally-day__few-slot {
+    inline-size: min(calc((100cqi - 14px) / 2), 14rem);
+  }
+  @container rally-few (min-width: 48rem) {
+    .rally-day__few:is([data-count="3"], [data-count="4"])
+      .rally-day__few-slot {
+      inline-size: calc((100cqi - 42px) / 4);
+    }
+  }
+  .rally-day__few-goalie {
+    position: absolute;
+    inset: 8px 8px auto auto;
+    display: grid;
+    place-items: center;
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: 6px;
+    background: var(--ink, currentColor);
+    color: var(--block, var(--ground));
+    font: 850 1.375rem / 1 var(--heading);
+  }
+  .rally-day__few-slot[aria-pressed="true"] {
+    outline: 3px solid var(--ink, currentColor);
+    outline-offset: -3px;
+  }
+  .rally-day__grown[data-few] > .ui-board {
+    --plate: 4.75rem;
+    --tick: 26px;
+  }
+  .rally-day__grown[data-few="4"] > .ui-board {
+    --plate: 6rem;
+    --tick: 30px;
+  }
+  .rally-day__grown[data-few] > .ui-board .ui-board__line,
+  .rally-day__grown[data-few] > .ui-board .ui-board__places {
+    grid-template-columns: repeat(auto-fit, minmax(max(6rem, 30%), 1fr));
+  }
+  @media (min-width: 48em) {
+    .rally-day__grown[data-few] > .ui-board {
+      --plate: 6.5rem;
+      --tick: 32px;
+    }
+    .rally-day__grown[data-few="4"] > .ui-board {
+      --plate: 8rem;
+    }
   }
   /* A door: a page that has no game to show. Its word on the field, one thing
      on the ice line, and the ways on along the black floor under it. */

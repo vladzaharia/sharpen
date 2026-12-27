@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 /** The waitlist on the Lineup step: moves in, up, down and back, the full seat, a stale move and the empty list. */
 export async function run(h, size) {
@@ -10,7 +11,7 @@ export async function run(h, size) {
   };
   const names = (t) =>
     t.page.getByRole("list", { name: "Skaters" }).locator(".list-row__name");
-  const toast = (t, text) => t.page.getByText(text).first().waitFor();
+  const toast = (t, text) => t.page.getByText(asSaid(text)).first().waitFor();
 
   // Up and down reorder; Move in at a full seat asks first; the move shows its answer.
   {
@@ -86,7 +87,7 @@ export async function run(h, size) {
     assert.ok(["p1", "p3"].includes(back.personId));
     await t.page
       .locator(".ui-group__head")
-      .filter({ hasText: /^Skaters\s*1 of 1$/ })
+      .filter({ hasText: /^Skaters\s*1 of 1 in$/ })
       .waitFor();
     await names(t).nth(1).waitFor();
     assert.equal(await names(t).count(), 2);

@@ -427,8 +427,9 @@ export const rollCallBy = (by?: string | null) =>
 /** Marks that are still on this device only. */
 export const Unsent = ({ count, online }: { count: number; online: boolean }) =>
   count > 0 && (
-    <span className="rally-roll__unsent">
-      <CloudOff aria-hidden />
+    // With a signal it is gone in a moment: only a slow one is worth a line.
+    <span className="rally-roll__unsent" data-online={online || undefined}>
+      {!online && <CloudOff aria-hidden />}
       {online
         ? `Sending ${plural(count, "mark")}`
         : `${plural(count, "mark")} ${count === 1 ? "waits" : "wait"} for a signal`}
@@ -447,14 +448,20 @@ export function OneBlock({
   id: string;
   paint: Paint;
   heading: string;
-  opened: { sign?: ReactElement; name: string; fact?: ReactNode };
+  opened: { sign?: ReactElement; name: ReactNode; fact?: ReactNode };
   children: ReactNode;
   /** The line of the page after this one, under the block: a press goes there. */
   next?: { sign: ReactElement; name: string; tour?: string; go: () => void };
 }) {
   return (
     <Stack label={heading} open={id} onOpen={(job) => job !== id && next?.go()}>
-      <Block id={id} paint={paint} pinned shut={opened} opened={opened}>
+      <Block
+        id={id}
+        paint={paint}
+        pinned
+        shut={{ name: heading }}
+        opened={opened}
+      >
         {children}
       </Block>
       {next && (
