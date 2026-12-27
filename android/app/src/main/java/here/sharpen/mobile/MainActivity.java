@@ -200,6 +200,7 @@ public class MainActivity extends ComponentActivity {
         settings.setSupportZoom(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
+        textSize(getResources().getConfiguration());
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(client());
         web.setWebChromeClient(files);
@@ -208,6 +209,11 @@ public class MainActivity extends ComponentActivity {
         WebClient.guardServiceWorkers(routes);
         frame.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** The phone's own text size, as the engine takes it when it starts, at most double. */
+    private void textSize(Configuration now) {
+        web.getSettings().setTextZoom(Math.min(200, Math.round(now.fontScale * 100)));
     }
 
     /** Keeps what scrolls under the clock readable, and its signs light or dark to match. */
@@ -665,6 +671,7 @@ public class MainActivity extends ComponentActivity {
         // The edge-to-edge setup dresses the bars again after this.
         frame.post(this::dressClock);
         if (web != null) {
+            textSize(next);
             web.requestLayout();
             web.invalidate();
         }
