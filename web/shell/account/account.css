@@ -127,6 +127,15 @@
     gap: 8px 14px;
     min-height: 172px;
   }
+  /* No sweater: the club stands right under the corner buttons. */
+  .shell-account__id:has(> .shell-account__where:only-child) {
+    min-height: 0;
+    padding-top: 2.5rem;
+  }
+  .shell-account__where:only-child {
+    padding-top: 0;
+    translate: none;
+  }
   .shell-account__number {
     --sweater: 172px;
     transform-origin: 0 100%;
@@ -544,6 +553,12 @@
   }
   .shell-account__main > .shell-account__doors {
     margin-top: 0;
+  }
+  /* Many doors stand in equal columns, not in a long row and a short one. */
+  .shell-account__doors[data-even] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(4.1rem, 1fr));
+    gap: 2px;
   }
   .shell-account__main > .shell-account__doors:first-child {
     padding-top: calc(var(--rise) * 0.55 + 8px);
