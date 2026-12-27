@@ -132,7 +132,7 @@ const states = [
     },
   ],
   ["started", { scenario: "started", shows: ["Game", "Rink guide"] }],
-  ["final", { scenario: "final", shows: ["Game", "Results"] }],
+  ["final", { scenario: "final", shows: ["Open recap", "Results"] }],
   [
     "no score",
     {
@@ -141,7 +141,7 @@ const states = [
         home.hero.game.result = null;
         home.hero.game.myLine = null;
       },
-      shows: ["No score reported", "Game"],
+      shows: ["No score reported", "Open recap"],
     },
   ],
   [
