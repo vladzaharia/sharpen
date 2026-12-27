@@ -13,6 +13,7 @@ import base64
 import copy
 import gzip
 import json
+import math
 import sys
 from collections.abc import Callable
 from itertools import accumulate, pairwise
@@ -38,7 +39,7 @@ def steps(values: list[list[int]]) -> list[list[int]]:
 
 
 def digit(sure: float) -> str:
-    return str(min(9, max(1, int(sure * 10))))
+    return str(min(9, int(sure * 10)))
 
 
 def unwrapped(degrees: list[float]) -> list[int]:
@@ -193,6 +194,23 @@ def bad(good: dict[str, Any]) -> list[tuple[str, bytes]]:
 
         return change
 
+    def own_length(value: dict[str, Any]) -> None:
+        """A stick of 4.5 ft, between the two usual ones."""
+        held = [list(accumulate(one)) for one in value["stick"]]
+        for i in range(len(held[0])):
+            butt, heel = ([held[3 * p + k][i] for k in range(3)] for p in (0, 1))
+            long = math.dist(butt, heel)
+            for k in range(3):
+                held[k][i] = round(heel[k] + (butt[k] - heel[k]) * 4.5 * STEP_A_FOOT / long)
+        value["stick"][:3] = [[one[0], *(b - a for a, b in pairwise(one))] for one in held[:3]]
+
+    def nothing(value: dict[str, Any]) -> None:
+        """A row in which nothing was ever seen."""
+        size = len(value["how"][0])
+        for name in ("body", "skates", "head", "stick"):
+            value[name] = [[0] * size for _ in value[name]]
+        value["how"], value["sure"] = ["-" * size] * 20, ["0" * size] * 20
+
     def stepped(value: dict[str, Any]) -> None:
         without(range(20), 1)(value)
         value["body"][0][1] += 1
@@ -230,6 +248,8 @@ def bad(good: dict[str, Any]) -> list[tuple[str, bytes]]:
         ("shoulders off the hips", changed(lambda r: moved(r, range(6, 14), 2, 16))),
         ("a stick too short", changed(lambda r: moved(r, range(1), 2, -30))),
         ("a stick too far", changed(lambda r: moved(r, range(3), 0, 300))),
+        ("a stick of its own length", changed(own_length)),
+        ("a row of nothing", changed(nothing)),
         ("half a body", changed(without(range(1), 1))),
         ("a step where nothing is", changed(stepped)),
         ("marks of a stick that is not there", put(("stick",), None)),
@@ -270,7 +290,7 @@ def main(source: str) -> None:
 
     broken = bad(good)
     assert not refused(pack(good))
-    assert len(broken) == 40 == len({name for name, _ in broken})
+    assert len(broken) == 42 == len({name for name, _ in broken})
     kept = [name for name, data in broken if not refused(data)]
     assert not kept, kept
 

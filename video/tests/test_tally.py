@@ -8,6 +8,8 @@ import sys
 import time
 import unittest
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from typing import Any
 from unittest.mock import patch
 
@@ -513,23 +515,32 @@ class MoreTests(unittest.TestCase):
         self.assertEqual(early("late", "long"), {1, 3})
 
 
+def long_game() -> tuple[float, int, int]:
+    """75 minutes added up: the processor's seconds, the rows, the peak in bytes."""
+    moments = 75 * MINUTE
+    game = Game(moments)
+    for n in range(12):
+        game.add(
+            n + 1,
+            lambda m, n=n: (20 + 12 * n + m % 50 / 10, 10 + 5 * n, m % 21),
+            side="ab"[n % 2],
+            kind="goalie" if n >= 10 else "skater",
+        )
+    began = time.process_time()
+    out = game.tally(listed(*FIRST, *SECOND), play((0, moments - 1)))
+    seconds = time.process_time() - began
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return seconds, len(out["rows"]), peak * (1 if sys.platform == "darwin" else 1024)
+
+
 class LongGameTests(unittest.TestCase):
     def test_75_minutes_in_time_and_memory(self) -> None:
-        moments = 75 * MINUTE
-        game = Game(moments)
-        for n in range(12):
-            game.add(
-                n + 1,
-                lambda m, n=n: (20 + 12 * n + m % 50 / 10, 10 + 5 * n, m % 21),
-                side="ab"[n % 2],
-                kind="goalie" if n >= 10 else "skater",
-            )
-        began = time.process_time()
-        out = game.tally(listed(*FIRST, *SECOND), play((0, moments - 1)))
-        self.assertLess(time.process_time() - began, 60)
-        self.assertTrue(out["rows"])
-        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        self.assertLess(peak * (1 if sys.platform == "darwin" else 1024), 2**30)
+        # In a process of its own: a peak is of a process's whole life.
+        with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as own:
+            seconds, rows, peak = own.submit(long_game).result()
+        self.assertLess(seconds, 60)
+        self.assertTrue(rows)
+        self.assertLess(peak, 2**30)
 
 
 if __name__ == "__main__":
