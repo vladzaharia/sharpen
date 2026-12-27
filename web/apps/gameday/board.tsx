@@ -39,6 +39,7 @@ import { AlertRows, TroubleStrip, useTrouble } from "./board/trouble";
 import { useWide } from "./board/use-wide";
 import { WhyTag } from "./board/why";
 import styles from "./board.css?url";
+import { TABS } from "./day/parts";
 import { timeParts } from "./day/words";
 import type { ScreenProps } from "./frame";
 import { PlayerSheet } from "./player-sheet";
@@ -147,7 +148,14 @@ export function Lineup(props: ScreenProps) {
         : stamp(said, Date.now() / 1000, game.timeZone)
       : null,
   });
-  const next = nextOf({ enabled, beforeStart, roster, board });
+  const next = nextOf({
+    enabled,
+    beforeStart,
+    roster,
+    board,
+    rolled: !!game.rollCall?.at,
+  });
+  const goes = next === "after" ? "after" : "roll";
   const publish = async () => {
     if (await it.run(isPublished ? "roster-update" : "roster-publish")) shut();
   };
@@ -218,8 +226,8 @@ export function Lineup(props: ScreenProps) {
       Turn on lineups
     </Button>
   ) : (
-    <Button variant="primary" onClick={() => onStep("roll")}>
-      Next: Roll call
+    <Button variant="primary" onClick={() => onStep(goes)}>
+      Next: {TABS[goes].words}
     </Button>
   );
 
@@ -531,7 +539,12 @@ export function Lineup(props: ScreenProps) {
           </div>
         )}
         <div className="rally-board__bar">
-          {!inBar && <Ways props={props} tabs={["roll", "after"]} />}
+          {!inBar && (
+            <Ways
+              props={props}
+              tabs={(["roll", "after"] as const).filter((tab) => tab !== next)}
+            />
+          )}
           {inBar ? (
             <>
               <SwapsInBar swaps={swaps} quiet={quiet} people={people} />

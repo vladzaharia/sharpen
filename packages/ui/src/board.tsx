@@ -348,6 +348,7 @@ export function Board({
       hand = document.createElement("span");
       hand.className = "ui-board__hand";
       hand.setAttribute("aria-hidden", "true");
+      if (slot.dataset.name) hand.dataset.name = slot.dataset.name;
       // The top layer is not cut by the slope of what the board stands in.
       hand.popover = "manual";
       hand.appendChild(face.cloneNode(true));
