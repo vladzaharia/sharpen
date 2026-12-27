@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Binoculars,
   CalendarDays,
   ChartColumn,
   CirclePlay,
@@ -8,7 +9,6 @@ import {
   Gauge,
   GitCompare,
   ListChecks,
-  Megaphone,
   NotebookPen,
   Swords,
   Target,
@@ -291,7 +291,7 @@ export function Team({
     staff &&
       !!data.evidence?.scouts.length && {
         name: "Scouting",
-        sign: Megaphone,
+        sign: Binoculars,
         go: () => open({ name: "scouting" }),
       },
     direct && {
