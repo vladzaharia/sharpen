@@ -67,7 +67,7 @@ export function needsOf(game: Snapshot): Need[] {
       answers: post.retryable
         ? [
             {
-              label: "Retry",
+              label: "Try again",
               payload: { action: "post-retry", gameId: game.id },
               primary: true,
             },
@@ -170,17 +170,16 @@ export function needsOf(game: Snapshot): Need[] {
 export const hasNeeds = (game: Snapshot) => needsOf(game).length > 0;
 
 export const receipt = (need: Need, payload: AlertOp, certain = true) => {
-  if (payload.action === "post-retry") return POST_RETRIED;
+  if (payload.action === "post-retry") return POST_RETRIED.replace(/\.$/, "");
   if (payload.action === "susp-review")
-    return payload.decision === "apply"
-      ? `${DISC_ADDED}.`
-      : `${DISC_DISMISSED}.`;
+    return payload.decision === "apply" ? DISC_ADDED : DISC_DISMISSED;
   // On the game screen the answer joins the queue and can lose the race, so it says only that it is decided.
-  if (!certain) return LEAGUE_DECIDED;
+  const decided = LEAGUE_DECIDED.replace(/\.$/, "");
+  if (!certain) return decided;
   const label = need.answers.find(
     (answer) => answer.payload === payload,
   )?.label;
-  return label ? `${label}.` : LEAGUE_DECIDED;
+  return label ?? decided;
 };
 
 /** A settled need says what came of it: a post that went out no longer says it failed. */

@@ -198,7 +198,7 @@
     opacity: 1;
   }
   .stride-leaders__skaters tr[data-mine] {
-    --rest: color-mix(in srgb, var(--accent) 62%, var(--black));
+    --rest: color-mix(in srgb, var(--accent) 82%, var(--black));
   }
   .stride-leaders__skaters tr[data-mine] > th::after {
     content: "";

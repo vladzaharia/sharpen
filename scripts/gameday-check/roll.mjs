@@ -320,13 +320,13 @@ export async function run(h, size) {
     await none(t);
     refuse = true;
     await disc(t, "Sam Ortiz").click();
-    await button(t.page, "Discard 1 mark").click();
-    await t.page.getByRole("button", { name: "Discard all" }).waitFor();
+    await button(t.page, "Discard 1 change").click();
+    await t.page.getByRole("button", { name: "Discard 1 change" }).waitFor();
     await shot(t, "rollcall-held-discard");
-    await t.page.getByRole("button", { name: "Discard all" }).click();
+    await t.page.getByRole("button", { name: "Discard 1 change" }).click();
     await none(t);
     await t.page
-      .getByRole("button", { name: "Discard all" })
+      .getByRole("button", { name: "Discard 1 change" })
       .waitFor({ state: "detached" });
     await noOverflow(t, `held ${size[0]}`);
     await t.context.close();

@@ -41,7 +41,7 @@ function Refused({ props, message }: { props: ScreenProps; message: string }) {
           disabled: busy || !online,
         },
         {
-          label: `Discard ${plural(ops.length, marks ? "mark" : "change")}`,
+          label: `Discard ${plural(ops.length, "change")}`,
           onClick: () => void discard(),
           disabled: busy,
         },

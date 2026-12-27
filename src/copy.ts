@@ -746,19 +746,19 @@ export const TOUR_STEP_COPY = {
     body: "Check replies first, then arrivals at roll call.",
   },
   gamedayLineup: {
-    title: "Team lineups",
-    body: "Open the team’s lineup choices or check replies.",
+    title: "Set your lines",
+    body: "Open it to choose who skates where.",
   },
   gamedayRoll: {
     title: "Mark arrivals",
     body: "Open it to mark who has arrived.",
   },
   gamedayPlayer: {
-    title: "Player sheet",
-    body: "Open a sheet to call, text or use Discord.",
+    title: "Call or text a player",
+    body: "Open their name.",
   },
   gamedayAlerts: {
-    title: "Alerts",
+    title: "Notices",
     body: "Eligibility and changed times or rinks show here.",
   },
   gamedayWrap: {
@@ -1550,7 +1550,6 @@ export const ASK_AGAIN = "Ask again";
 /** The second in line is asked before the first. */
 export const NEXT_FIRST = "Next first";
 export const SOMEONE_ELSE = "Someone else";
-export const ASK_START = "Start asking";
 export const ASK_STOP = "Stop asking";
 /** A Captain passes on what the sub answered outside the app. */
 export const SAID_YES = "Said yes";

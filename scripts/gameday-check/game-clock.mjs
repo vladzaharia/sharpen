@@ -266,7 +266,9 @@ export async function run(h, size) {
     await sheet.getByText(closes).waitFor();
     assert.doesNotMatch(await sheet.textContent(), /20 minutes each/);
     await shot(t, "urgent-order");
-    await p.getByRole("button", { name: "Start asking" }).click();
+    await p
+      .getByRole("button", { name: /^Ask (all \d+|\d+ (team subs?|from .+))$/ })
+      .click();
     await sheet.getByText(/^Asking Ann until/).waitFor();
     assert.equal(fake.state.posts.length, 1);
     const request = fake.state.posts[0];
@@ -277,7 +279,11 @@ export async function run(h, size) {
     await t.advance(8 * minute * 1000);
     await sheet.getByText(asSaid("Too close to the game to ask.")).waitFor();
     assert.ok(
-      await p.getByRole("button", { name: "Start asking" }).isDisabled(),
+      await p
+        .getByRole("button", {
+          name: /^Ask (all \d+|\d+ (team subs?|from .+))$/,
+        })
+        .isDisabled(),
     );
     assert.equal(await sheet.getByText("Up now").count(), 0);
     assert.equal(
@@ -333,7 +339,11 @@ export async function run(h, size) {
     };
     await turns(3600);
     assert.ok(
-      await sheet.getByRole("button", { name: "Start asking" }).isEnabled(),
+      await sheet
+        .getByRole("button", {
+          name: /^Ask (all \d+|\d+ (team subs?|from .+))$/,
+        })
+        .isEnabled(),
     );
     await t.advance(4 * minute * 1000);
     // Inside a day the turns are twenty minutes.
@@ -384,7 +394,11 @@ export async function run(h, size) {
     try {
       await p.getByText(asSaid("Too close to the game to ask.")).waitFor();
       assert.ok(
-        await p.getByRole("button", { name: "Start asking" }).isDisabled(),
+        await p
+          .getByRole("button", {
+            name: /^Ask (all \d+|\d+ (team subs?|from .+))$/,
+          })
+          .isDisabled(),
       );
     } finally {
       pending.resolve();
@@ -461,7 +475,9 @@ export async function run(h, size) {
     await p.clock.install({ time: (now + skew) * 1000 });
     await p.goto(url());
     await p.getByRole("link", { name: "Find goalie" }).click();
-    await p.getByRole("button", { name: "Start asking" }).click();
+    await p
+      .getByRole("button", { name: /^Ask (all \d+|\d+ (team subs?|from .+))$/ })
+      .click();
     const sheet = p.getByRole(size[1] < 1100 ? "dialog" : "region", {
       name: "Find goalie",
     });

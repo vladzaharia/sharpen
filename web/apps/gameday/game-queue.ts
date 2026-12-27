@@ -159,9 +159,10 @@ export function useGameQueue(session: QueueSession) {
       onDrop(op, error) {
         if (isDiscipline(op.payload)) {
           const message = (error as Error).message;
-          toast_error(
-            /changed/i.test(message) ? CHANGED_SHOWING_LATEST : message,
-          );
+          // The Suspensions page says a changed ruling itself.
+          const changed = /changed/i.test(message);
+          if (!changed || !window.location.pathname.includes("discipline"))
+            toast_error(changed ? CHANGED_SHOWING_LATEST : message);
           return refreshDiscipline(client, guild, op.payload);
         }
         const dropped = op.payload as Payload;

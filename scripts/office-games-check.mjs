@@ -137,11 +137,14 @@ const parts = {
       adding.getByRole("radio", { name, exact: true }).check({ force: true });
     const submit = () => exact(adding, "button", "Add game").click();
     await kind("Game");
-    await adding.getByLabel("Team name").fill("Wolves");
+    await adding.getByLabel("Opponent name").fill("Wolves");
     await kind("Practice");
-    assert.equal(await adding.getByLabel("Team name").count(), 0);
+    assert.equal(await adding.getByLabel("Opponent name").count(), 0);
     await kind("Game");
-    assert.equal(await adding.getByLabel("Team name").inputValue(), "Wolves");
+    assert.equal(
+      await adding.getByLabel("Opponent name").inputValue(),
+      "Wolves",
+    );
     await adding.getByLabel("Date").fill("2031-03-09");
     await adding.getByLabel("Time").fill("02:30");
     const gap = "2:30 AM does not exist on that day.";
@@ -205,7 +208,7 @@ const parts = {
     await rows(page).first().waitFor();
     const add = exact(page, "button", "Add game").first();
     const adding = pane(page, "Add game");
-    const words = adding.getByLabel("Team name");
+    const words = adding.getByLabel("Opponent name");
     const ask = page.getByRole("dialog", { name: "Discard changes?" });
     await add.click();
     await words.fill("Wolves");
