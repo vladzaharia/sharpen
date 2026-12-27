@@ -332,7 +332,7 @@ test("widget instructions lead with the right task for each role", () => {
     );
     assert.match(
       flight,
-      app === "Stride" ? /Pack at, Leave by/ : /Next game beside Roll call/,
+      app === "Stride" ? /Pack, Leave by/ : /Next game beside Roll call/,
     );
     assert.match(play, /Quick Settings/);
     assert.match(androidNotes("1006"), /Save to Health Connect/);
