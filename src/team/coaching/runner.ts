@@ -86,7 +86,7 @@ import {
   validStills,
 } from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
-import { type Handover, handover, handWeights } from "./weights";
+import { type Handover, handover, handWeights, liveWeights } from "./weights";
 
 type Debits = {
   openaiMicros: number;
@@ -948,6 +948,7 @@ export class HoneRunner extends DurableObject<Env> {
           fetch,
           run.weights,
           () => this.ctx.storage.kv.put("run", run),
+          liveWeights("review"),
         );
         if (more) return this.next(run, 1);
       }

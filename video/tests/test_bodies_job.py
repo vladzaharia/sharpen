@@ -103,6 +103,7 @@ class Job(unittest.TestCase):
             if size is not None and body:
                 connection.sock.shutdown(1)  # The upload breaks off.
             answer = connection.getresponse()
+            self.program = answer.headers[CALLS["program"]]
             return answer.status, answer.read()
         finally:
             connection.close()
@@ -204,6 +205,21 @@ class Job(unittest.TestCase):
         self.assertEqual(self.server.status, {"state": "failed", "code": "stopped"})
         self.assertFalse((self.root / "bodies.mp4").exists())
         self.assertRegex(self.log.getvalue(), r"\Abodies_failed stopped seconds=\d+\n\Z")
+
+    def test_every_start_of_the_program_has_a_mark_of_its_own(self) -> None:
+        self.status()
+        first = self.program
+        self.record()
+        self.assertEqual(self.program, first)
+        self.stop()
+        with tempfile.TemporaryDirectory() as folder:
+            self.server = Server(("127.0.0.1", 0), TOKEN, Path(folder))
+            self.thread = Thread(target=self.server.serve_forever)
+            self.thread.start()
+            self.assertEqual(self.status()["state"], "empty")
+            self.stop()
+        self.assertRegex(first, r"\A[0-9a-f]{16}\Z")
+        self.assertNotEqual(self.program, first)
 
     def test_a_piece_that_never_comes(self) -> None:
         with patch.object(bodies, "PIECE_WAIT", 0.2):

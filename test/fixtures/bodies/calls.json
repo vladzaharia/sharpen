@@ -8,6 +8,7 @@
     "film": "/film/{n}",
     "file": "/record/body/{n}"
   },
+  "program": "X-Hone-Program",
   "states": ["empty", "working", "film", "done", "failed"],
   "order": ["head", "lens", "pieces", "closed"],
   "piece": ["n", "start", "seconds"],

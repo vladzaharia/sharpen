@@ -9,7 +9,7 @@ import {
   type ReplaySpan,
   validReplayManifest,
 } from "../replay-format";
-import { type Handover, handover, handWeights } from "../weights";
+import { type Handover, handover, handWeights, liveWeights } from "../weights";
 import { type BodyJob, type BodyUpdate, bodyLimit } from "./bodies";
 import { type Head, headKey, type Made, recordKey, validHead } from "./form";
 import {
@@ -33,6 +33,8 @@ const fileWait = 45 * second;
 /** Failures in a row of one step. A container has over a minute to come up. */
 const patience = 6;
 const filesAStep = 24;
+/** How often a job is begun in one try, as often as a review's film is sent. */
+const maxBegins = 3;
 
 type Piece = Pick<ReplaySpan, "start" | "seconds"> & { n: number };
 type Work = {
@@ -52,11 +54,16 @@ type Work = {
   head?: Head;
   lens?: ReplayManifest["lens"];
   pieces: Piece[];
+  /** The program in the container, by the mark of its start, and how many there were. */
+  program?: string;
+  begins: number;
   weights?: Handover;
   /** Files of the record handed to the container, and files of bodies taken from it. */
   sent: number;
   made?: Made;
   at: number;
+  /** When the Workshop was last asked while the container worked. */
+  asked?: number;
   /** Files are being written, and when a write was last given up. */
   writing?: boolean;
   lost?: number;
@@ -91,6 +98,7 @@ export class BodyWork {
         token: crypto.randomUUID(),
         stage: "enter",
         pieces: [],
+        begins: 0,
         sent: 0,
         at: 0,
         fails: 0,
@@ -103,7 +111,7 @@ export class BodyWork {
   async yield() {
     const work = this.stored();
     if (work && !work.end && work.stage !== "name" && work.stage !== "done")
-      await this.halt(work);
+      await this.end(work, "busy");
     await this.shut();
   }
 
@@ -111,7 +119,7 @@ export class BodyWork {
   async stop() {
     const work = this.stored();
     if (!work) return;
-    if (!work.end) await this.halt(work);
+    if (!work.end) await this.end(work, "busy");
     await this.shut();
   }
 
@@ -163,11 +171,8 @@ export class BodyWork {
     work.end = { why, seconds: this.seconds(work) };
     work.fails = 0;
     this.making.abort();
-    await this.keep(work);
-  }
-  private async halt(work: Work) {
-    await this.end(work, "busy");
-    await this.on().ctx.storage.setAlarm(Date.now() + 1);
+    // The container is paid for until then.
+    await this.keep(work, 1);
   }
   private seconds({ seconds, began }: Work) {
     if (seconds !== undefined) return seconds;
@@ -318,15 +323,41 @@ export class BodyWork {
     if (!reply.ok) throw new Error("Not accepted");
   }
 
+  /**
+   * What the container says of itself. A program that began anew holds nothing: the job goes back to the record, in the
+   * same try, on the same hold and within the same time. Nothing is returned then.
+   */
+  private async status(work: Work, fetch: ReturnType<BodyWork["fetcher"]>) {
+    const reply = await fetch("/status");
+    if (!reply.ok) throw new Error("No status");
+    const status = await reply.json<Status>();
+    const program = reply.headers.get("X-Hone-Program") ?? "";
+    if (status.state !== "empty" || program === work.program) return status;
+    if (work.begins >= maxBegins) return void (await this.end(work, "failed"));
+    work.begins++;
+    work.program = program;
+    work.stage = "film";
+    work.sent = work.at = 0;
+    delete work.weights;
+    delete work.made;
+    await this.next(work);
+  }
+
   private async film(work: Work) {
     const { head, job, pieces } = work;
     if (!head) return this.end(work, "failed");
     const fetch = this.fetcher(work);
-    const reply = await fetch("/status");
-    if (!reply.ok) throw new Error("No status");
-    const status = await reply.json<Status>();
+    const status = await this.status(work, fetch);
+    if (!status) return;
     if (status.state === "empty") return this.hand(work, head, fetch);
-    if (status.state === "working") return this.next(work, 5 * second);
+    if (status.state === "working") {
+      // Also while it makes the files: that takes minutes, and it asks for no piece.
+      if (Date.now() - (work.asked ?? 0) >= watch) {
+        if (!(await this.holds(work))) return this.end(work, "changed");
+        work.asked = Date.now();
+      }
+      return this.next(work, 5 * second);
+    }
     if (status.state === "film") {
       const { next } = status;
       if (!pieces.some(({ n }) => n === next)) return this.end(work, "failed");
@@ -342,7 +373,7 @@ export class BodyWork {
     await this.next(work);
   }
 
-  /** The models, the record as it is stored, and what to do. No name and no number. */
+  /** The model, the record as it is stored, and what to do. No name and no number. */
   private async hand(
     work: Work,
     head: Head,
@@ -352,8 +383,12 @@ export class BodyWork {
     const { prefix, closed } = work.job;
     work.weights ??= handover((work.until ?? 0) - Date.now());
     if (
-      await handWeights(env.HONE_WEIGHTS, fetch, work.weights, () =>
-        this.keep(work),
+      await handWeights(
+        env.HONE_WEIGHTS,
+        fetch,
+        work.weights,
+        () => this.keep(work),
+        liveWeights("bodies"),
       )
     )
       return this.next(work);
@@ -388,6 +423,8 @@ export class BodyWork {
     const { head, made, job } = work;
     const named = head && made && withBody(head, made);
     if (!named) return this.end(work, "form");
+    const fetch = this.fetcher(work);
+    if (!(await this.status(work, fetch))) return;
     // The step before was cut off: a file of it may still be on its way.
     if (work.writing) work.lost = Date.now();
     work.writing = true;
@@ -395,7 +432,7 @@ export class BodyWork {
     const closed = new Set(job.closed);
     const at = await transferBody(
       this.on().env.HONE_FILM,
-      this.fetcher(work),
+      fetch,
       job.prefix,
       named,
       closed,

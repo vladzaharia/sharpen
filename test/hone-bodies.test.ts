@@ -48,6 +48,7 @@ import {
   replayPartLimit,
 } from "../src/team/coaching/replay-format";
 import { keyOf } from "../src/team/coaching/resources";
+import { liveWeights } from "../src/team/coaching/weights";
 import { teamModule } from "../src/team/module";
 import calls from "./fixtures/bodies/calls.json" with { type: "json" };
 import {
@@ -220,6 +221,11 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
   const host = {
     files: files ?? (await minutes()),
     film: real.HONE_FILM,
+    weights: undefined as R2Bucket | undefined,
+    /** Which start of the container's program this is. */
+    program: 0,
+    /** What the program was given since then. */
+    holds: new Set<string>(),
     traffic: [] as string[],
     auth: new Set<string | null>(),
     posts: [] as Record<string, unknown>[],
@@ -232,11 +238,17 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
     /** The Workshop takes the word, and its answer is lost. */
     after: undefined as ((update: BodyUpdate) => unknown) | undefined,
   };
+  /** The program in the container begins anew and knows nothing. */
+  const restart = () => {
+    host.program++;
+    host.left = undefined;
+    host.holds.clear();
+  };
   const container = {
     running: false,
     start: vi.fn((_options: ContainerStartupOptions) => {
       container.running = true;
-      host.left = undefined;
+      restart();
     }),
     destroy: vi.fn(async () => {
       container.running = false;
@@ -257,13 +269,22 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
                 : host.left.length
                   ? { state: "film", next: host.left[0] }
                   : { state: "done", body: host.body },
+              { headers: { [calls.program]: String(host.program) } },
             )
           );
         if (path === "/bodies") {
           const post = JSON.parse(body);
+          // As the real one: without the whole record there is no job.
+          for (const [part, { files }] of Object.entries<{ files: number }>({
+            paths: post.head.parts.paths,
+            places: post.head.parts.places,
+          }))
+            for (let n = 0; n < files; n++)
+              expect(host.holds).toContain(`/record/${part}/${n}`);
           host.posts.push(post);
           host.left = post.pieces.map(({ n }: { n: number }) => n);
         }
+        if (init.method === "PUT") host.holds.add(path);
         if (path.startsWith("/film/")) host.left?.shift();
         const file = host.files[path.split("/")[3] as string];
         if (path.startsWith("/record/body/"))
@@ -279,7 +300,7 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
         env: {
           ...real,
           HONE_FILM: host.film,
-          HONE_WEIGHTS: undefined,
+          HONE_WEIGHTS: host.weights,
           WORKSHOPS: {
             getByName: (guild: string) => ({
               async honeBodies(ticket: BodyJob, update: BodyUpdate) {
@@ -328,7 +349,7 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
     throw new Error("It goes on for ever");
   };
   await dress();
-  return { stub, host, container, dress, work, step, go };
+  return { stub, host, container, restart, dress, work, step, go };
 }
 /** An hour after the review the Workshop begins the try. */
 async function begun(files?: Record<string, Uint8Array>) {
@@ -475,6 +496,84 @@ describe("the bodies of a film", () => {
     expect(m.container.start).toHaveBeenCalledOnce();
     expect(await stored()).toEqual(head);
     expect(await row()).toMatchObject({ state: "done", tries: 0 });
+  });
+
+  describe("whose container's program begins anew", () => {
+    const [network] = liveWeights("bodies");
+    const weights = {
+      get: async () => ({
+        size: network?.bytes,
+        body: new Response("x").body,
+      }),
+    } as unknown as R2Bucket;
+    const handed = (m: Awaited<ReturnType<typeof begun>>) =>
+      m.host.traffic.filter((t) => t.startsWith("PUT /weights/"));
+
+    const moments: Record<
+      string,
+      (m: Awaited<ReturnType<typeof begun>>, body: { stage: string }) => boolean
+    > = {
+      "with the network": (m) => handed(m).length === 1,
+      "with the record": (m) => m.host.posts.length === 1,
+      "in the middle of the film": (m) =>
+        m.host.traffic.includes("PUT /film/1"),
+      "with the files made": (m) => m.host.left?.length === 0,
+      "before a file is taken from it": (_, body) => body.stage === "take",
+    };
+    it.each(Object.keys(moments))(
+      "go on from the record, %s, and are paid once",
+      async (when) => {
+        const m = await begun();
+        m.host.weights = weights;
+        const first = (await m.work()).body;
+        await m.go((body) => moments[when]?.(m, body) ?? false);
+        m.restart();
+        const { held } = await costs();
+        await m.go(at("name"));
+        const last = (await m.work()).body;
+        expect(last?.token).toBe(first?.token);
+        expect(last?.job.run).toBe(first?.job.run);
+        // Its own network, and no other, once for each program.
+        expect(handed(m)).toEqual(
+          Array(2).fill(`PUT /weights/${network?.sha256}`),
+        );
+        expect((await costs()).held).toBe(held);
+        await m.go();
+        expect(m.container.start).toHaveBeenCalledOnce();
+        expect(await stored()).toEqual(head);
+        expect(await bodies()).toHaveLength(2);
+        expect(await row()).toMatchObject({ state: "done", tries: 0 });
+        expect((await costs()).held).toBe(0);
+      },
+    );
+
+    it("begin three times in one try, and that try counts once", async () => {
+      const m = await begun();
+      for (let n = 1; n <= 3; n++) {
+        await m.go(() => m.host.posts.length === n);
+        m.restart();
+      }
+      await m.go(ended);
+      expect(m.host.posts).toHaveLength(3);
+      expect(m.container.start).toHaveBeenCalledOnce();
+      expect(await row()).toMatchObject({ state: "waiting", tries: 1 });
+      const { held, spent } = await costs();
+      expect(held).toBe(0);
+      expect(spent).toBeGreaterThan(0);
+      await nothing();
+    });
+
+    it("have no more time for it", async () => {
+      const m = await begun();
+      const until = async () =>
+        ((await m.work()).body as { until?: number } | undefined)?.until;
+      await m.go(() => m.host.posts.length === 1);
+      const before = await until();
+      later(3600);
+      m.restart();
+      await m.go(() => m.host.posts.length === 2);
+      expect(await until()).toBe(before);
+    });
   });
 
   it("are done when only the last answers were lost", async () => {
@@ -714,6 +813,24 @@ describe("a film that changes under them", () => {
     m.host.film = real.HONE_FILM;
     await m.go(ended);
     await nothing();
+  });
+
+  it("ends the container within a minute while it makes the files", async () => {
+    const m = await begun();
+    m.host.status = () => Response.json({ state: "working" });
+    await m.go(at("film"));
+    for (let n = 0; n < 4; n++) await m.step();
+    expect(m.container.running).toBe(true);
+    const asked = m.host.updates.length;
+    const since = Date.now();
+    await forget();
+    while (m.container.running) await m.step();
+    expect(Date.now() - since).toBeLessThan(60_000);
+    // Not at every look at the container.
+    expect(m.host.updates.length - asked).toBeLessThanOrEqual(2);
+    await m.go(ended);
+    await nothing();
+    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
   });
 
   it("leaves a new record alone", async () => {

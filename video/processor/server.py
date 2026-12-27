@@ -28,6 +28,7 @@ from .game_record import record_path
 from .job import execute
 
 RECORDING_TIMEOUT = 180
+PROGRAM = "X-Hone-Program"
 
 
 class Server(ThreadingHTTPServer):
@@ -42,6 +43,8 @@ class Server(ThreadingHTTPServer):
         self.lock = Condition()
         # Signal support for a single OpenAI allowance before any film is staged.
         self.status: Record = {"state": "empty", "protocol": 3, "asks": 1}
+        # In every answer: another one means that this program began anew and holds nothing.
+        self.program = secrets.token_hex(8)
         self.asks = Asks(self.lock)
         self.worker: Thread | None = None
         self._closing = False
@@ -254,6 +257,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(size))
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", "no-store")
+        self.send_header(PROGRAM, self.server.program)
         self.send_header("Connection", "close")
         self.end_headers()
 
