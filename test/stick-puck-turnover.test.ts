@@ -114,6 +114,8 @@ beforeEach(async () => {
       if (discord.loses) throw new TypeError("Network connection lost");
       return Response.json({ id });
     }
+    // The read of the line Discord writes under a pin; here it writes none.
+    if (method === "GET") return Response.json([]);
     calls.push({ method, id: named, body });
     if (!channel.has(named))
       return Response.json(
