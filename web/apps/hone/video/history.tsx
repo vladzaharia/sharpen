@@ -12,7 +12,6 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import type { VideoJob } from "../../../../src/team/coaching/video-api";
 import { post } from "../../../client";
-import { EmptyRowMenu } from "../../../list";
 import { RowMenu, RowMenuItem } from "../../../row-menu";
 import { when } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
