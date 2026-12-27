@@ -62,6 +62,7 @@ import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
 import { reelSaid, ShiftsKey, ShiftsOver } from "./my-shifts";
 import shiftsStyles from "./my-shifts.css?url";
+import { rowOf, useNames } from "./names";
 import type { Chosen } from "./on-ice";
 import { Overview } from "./overview";
 import { angleName, PictureRow } from "./picture-row";
@@ -419,10 +420,13 @@ export function Room({
     toggle: desk.toggle,
     film: () => desk.image.current?.shown?.(),
   });
+  const { names: ours } = useNames(desk.id, pictures.offered);
+  const nameOf = (one: Pick<Chosen, "side" | "number">) =>
+    rowOf(ours, one)?.[2];
   const trails = pictures.trails && {
     ...pictures.trails,
     ...(who && !who.mine
-      ? { number: who.number, name: wordFor(who) }
+      ? { number: who.number, name: nameOf(who) ?? wordFor(who) }
       : { number: desk.skater?.number ?? desk.report?.number }),
   };
   const people = pictures.offered;
@@ -1021,6 +1025,7 @@ export function Room({
               )}
               chosen={who}
               me={me}
+              nameOf={nameOf}
               wide={desk.wide}
               pick={(one) => {
                 follow(one);
@@ -1035,12 +1040,14 @@ export function Room({
               <OnTheIce
                 six={ice.six}
                 chosen={who}
+                nameOf={nameOf}
                 playing={state.playing}
                 press={tap}
               />
               <div className="hone-ice-row__line">
                 <WhoKey
                   chosen={who}
+                  nameOf={nameOf}
                   out={ice.out}
                   me={me}
                   open={open === "follow"}

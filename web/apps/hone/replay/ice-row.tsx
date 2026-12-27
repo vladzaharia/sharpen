@@ -44,8 +44,13 @@ export function useOnIce(
 const worn = ({ number }: Pick<Place, "number">) =>
   number === null ? <Shirt aria-hidden /> : number;
 
+/** What a sweater is called: the name where one is told. */
+export type NameOf = (
+  who: Pick<Place, "side" | "number">,
+) => string | undefined;
+
 /** A sweater, in words. */
-export function named(place: Place | null) {
+export function named(place: Place | null, name?: string) {
   if (!place) return "Nobody";
   const { number, mine, gone } = place;
   const who = mine
@@ -54,18 +59,22 @@ export function named(place: Place | null) {
       : `${number} You`
     : number === null
       ? "Skater without a number"
-      : `Number ${number}`;
+      : name
+        ? `${number} ${name}`
+        : `Number ${number}`;
   return gone ? `${who}, off the ice` : who;
 }
 
 /** One place of the six. Whoever comes in rolls over the one who left. */
 function IceKey({
   place,
+  name,
   followed,
   playing,
   press,
 }: {
   place: Place | null;
+  name?: string;
   followed: boolean;
   playing: boolean;
   press(): void;
@@ -88,7 +97,7 @@ function IceKey({
     <button
       type="button"
       className="hone-ice-row__key"
-      aria-label={named(place)}
+      aria-label={named(place, name)}
       aria-pressed={place && !off ? followed : undefined}
       aria-disabled={off || undefined}
       disabled={!place}
@@ -126,7 +135,9 @@ export function OnTheIce({
   chosen,
   playing,
   press,
+  nameOf,
 }: {
+  nameOf: NameOf;
   six: Six;
   chosen?: Chosen;
   playing: boolean;
@@ -140,6 +151,7 @@ export function OnTheIce({
           // biome-ignore lint/suspicious/noArrayIndexKey: the place is the key
           key={i}
           place={place}
+          name={place ? nameOf(place) : undefined}
           followed={!!chosen && !!place && same(chosen, place)}
           playing={playing}
           press={() => place && press(place)}
@@ -163,7 +175,9 @@ export function WhoKey({
   me,
   open,
   press,
+  nameOf,
 }: {
+  nameOf: NameOf;
   chosen?: Chosen;
   out: boolean;
   /** I played, with this number where it is known. */
@@ -172,7 +186,8 @@ export function WhoKey({
   press(): void;
 }) {
   const who = chosen?.mine ? { number: me?.number ?? chosen.number } : chosen;
-  const word = chosen && !chosen.mine ? wordFor(chosen) : "You";
+  const word =
+    chosen && !chosen.mine ? (nameOf(chosen) ?? wordFor(chosen)) : "You";
   const shown = who ?? me;
   return (
     <button
@@ -228,7 +243,9 @@ export function FollowList({
   wide,
   pick,
   close,
+  nameOf,
 }: {
+  nameOf: NameOf;
   people: readonly Chosen[];
   chosen?: Chosen;
   me?: { number: number | null };
@@ -271,7 +288,7 @@ export function FollowList({
             onClick={() => pick(who)}
           >
             <Tile who={who} />
-            {wordFor(who)}
+            {nameOf(who) ?? wordFor(who)}
           </button>
         </li>
       ))}
