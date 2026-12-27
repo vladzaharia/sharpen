@@ -174,6 +174,22 @@ class BesideTests(unittest.TestCase):
         self.assertTrue(made.up)
         return made
 
+    def test_finders_that_do_not_open_in_time_are_lost_and_the_search_goes_on(self) -> None:
+        for open_in, own in ((0, _own()), (20, b"no network")):
+            with self.subTest(open_in=open_in), patch.object(pucks.chip, "_OPEN", open_in):
+                made = Pucks(own, _two(), {0: self.rink}, 60, here=False)
+                self.addCleanup(made.stop)
+                self.assertIsNone(made.begin(self.source()))
+                made.end()
+                self.assertFalse(made.up)
+                self.assertTrue(made.lost)
+
+    def test_finders_that_no_film_asked_are_not_lost(self) -> None:
+        made = self.finders()
+        made.end()
+        self.assertFalse(made.up)
+        self.assertFalse(made.lost)
+
     def read(self, src: Source, beside: Pucks | None) -> list[tuple[int, str]]:
         ends: list[tuple[int, str]] = []
 
@@ -193,7 +209,7 @@ class BesideTests(unittest.TestCase):
         self.assertEqual(self.read(self.source(), finders), alone)
         self.read(self.source(1, 1.0), finders)  # Laps the first by half a second.
         finders.end()
-        self.assertFalse(finders.up)
+        self.assertFalse(finders.up or finders.lost)
         parts = [{"start": 0, "seconds": 1.5}, {"start": 1.0, "seconds": 1.5}]
         seen = finders.seen(parts, [0, 1], 60)
         assert seen is not None
@@ -223,6 +239,7 @@ class BesideTests(unittest.TestCase):
         finders.begin = dying  # type: ignore[method-assign]
         self.assertEqual(self.read(self.source(), finders), alone)
         finders.end()
+        self.assertTrue(finders.lost)
         self.assertIsNone(finders.seen([{"start": 0, "seconds": 1.5}], [0], 60))
         self.assertFalse(finders.wants(self.source()))
 
@@ -271,22 +288,19 @@ class JobTests(unittest.TestCase):
             patch.object(job_module.chip, "HERE", here),
             patch.object(job_module, "own_replay", return_value=True),
             patch.object(weights, "ready", side_effect=lambda _, part: made[part]),
-            patch.object(weights, "opened") as opened,
             patch.object(job_module.game_record, "find_rinks", return_value={0: 1}) as rinks,
             patch.object(job_module, "Pucks") as finders,
         ):
             got = job_module._finders(self.job, [{}], {0}, 3600, time.monotonic() + left)
-            return got, opened, rinks, finders
+            return got, rinks, finders
 
     def test_they_run_on_the_chip_with_all_three_networks_and_room(self) -> None:
-        got, opened, _, finders = self.start()
+        got, _, finders = self.start()
         self.assertIs(got, finders.return_value)
-        self.assertEqual([c.args[0] for c in opened.call_args_list], list(job_module._PUCK))
         for less in ({"here": False}, {"left": 3000}, *({p: None} for p in job_module._PUCK)):
             with self.subTest(less):
-                got, opened, rinks, finders = self.start(**less)
+                got, rinks, finders = self.start(**less)
                 self.assertIsNone(got)
-                opened.assert_not_called()
                 rinks.assert_not_called()
                 finders.assert_not_called()
 
@@ -299,13 +313,16 @@ class JobTests(unittest.TestCase):
         with (
             patch.dict(os.environ, {"HONE_MODELS": "/none/models"}),
             patch.object(weights, "ready", return_value=judge),
+            patch.object(weights, "opened") as opened,
         ):
             for wrong in ({"return_value": None}, {"side_effect": ValueError}):
                 archive.pucks.seen = Mock(**wrong)
                 self.assertIsNone(job_module._sightings(archive, replay, []))
+            opened.assert_not_called()
             archive.pucks.seen = Mock(return_value=("own", "two"))
             got = job_module._sightings(archive, replay, [])
         assert got is not None
+        self.assertEqual([c.args[0] for c in opened.call_args_list], list(job_module._PUCK))
         self.assertEqual((got.own, got.two, got.judge), ("own", "two", b"judge"))
 
 

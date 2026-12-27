@@ -32,6 +32,7 @@ from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
 from vision.media import VisionError, probe
+from vision.record import build
 from vision.record import form as record_form
 from vision.record import make as record_make
 from vision.record.form import check_head, unpack
@@ -304,6 +305,10 @@ class JobRecordTests(Offline):
                 job_module._record(OWN, archive, index, [], [], {0}, deadline)
                 until = made.call_args.args[-1]
                 self.assertAlmostEqual(until - monotonic(), game_record.SECONDS, delta=5)
+            with patch.object(archive, "pucks", object()), patch.object(job_module, "_sightings"):
+                job_module._record(OWN, archive, index, [], [], {0}, None)
+            until = made.call_args.args[-1] - monotonic()
+            self.assertAlmostEqual(until, game_record.SECONDS + build.PUCK_SECONDS, delta=5)
             job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 160)
             self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), 10, delta=5)
             made.reset_mock()

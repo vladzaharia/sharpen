@@ -20,6 +20,7 @@ from reviewer.contract import Record, ReviewError
 from test_processor import FEED, START, answer, request
 from test_replay_encoder import clip
 from test_reviewer import jpeg
+from vision.record.build import PUCK_SECONDS
 from vision.screen import Still, Window
 
 ORIGIN = 1_000
@@ -239,6 +240,27 @@ class ScreenClockTests(TestCase):
         # The record, a pair and ten seconds follow the clips.
         self.assertEqual(export_by + overtime, ORIGIN + 10800 - 150 - 120 - 205)
         self.assertEqual(overtime, 320)
+
+    def test_the_puck_has_its_room_only_beside_a_whole_search(self) -> None:
+        def room(here: bool, seconds: int) -> tuple[int, float]:
+            with (
+                TemporaryDirectory() as folder,
+                patch("processor.job.monotonic", return_value=ORIGIN),
+                patch("processor.job.chip.HERE", here),
+                patch("processor.job._puck_models", return_value=[object()]),
+                patch("processor.job._candidates", side_effect=JobError("invalid_coverage")) as run,
+            ):
+                root = Path(folder).resolve()
+                (root / "raw").mkdir()
+                order = {**screened("own", 40, seconds=28 * 60), "archiveFirst": True}
+                job.execute(root, {**order, "windowSeconds": seconds})
+            puck, export_by, overtime = run.call_args.args[-4:-1]
+            return puck, export_by + overtime
+
+        _, without = room(False, 10800)
+        self.assertEqual(room(True, 10800), (PUCK_SECONDS, without - PUCK_SECONDS))
+        # A window too short for the whole search and the puck.
+        self.assertEqual(room(True, 2700), room(False, 2700))
 
     def test_the_recording_starts_after_the_blank_looks_and_is_awaited(self) -> None:
         order = screened("own", 1, seconds=8)

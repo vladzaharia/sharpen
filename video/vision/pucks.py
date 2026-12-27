@@ -33,7 +33,7 @@ import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 
-from . import chip
+from . import chip, times
 from .confine import private
 from .crew import _follow_parent
 from .media import Image, Source
@@ -66,7 +66,7 @@ _REST_EVERY, _REST, _REST_LEAST = 60, 15, 5  # The resting picture: of so many, 
 _THREADS = 3  # For "own". "two" has one, reading and preparing another.
 _AHEAD = 8  # Looks under way. More would only hold more pictures.
 _MEMORY = 3 << 30  # Bytes.
-_OPEN, _STALL, _END = 90.0, 10.0, 20.0  # Seconds. The search waits 20 for its own pictures.
+_STALL, _END = 10.0, 20.0  # Seconds. The search waits 20 for its own pictures.
 _HOLD, _HOLD_SHARE = 60.0, 0.1  # Seconds the search may wait for the finders, and of the film.
 
 
@@ -507,6 +507,8 @@ class Pucks:
         self._asking = False
         self._over = threading.Event()
         self._process: Any = None
+        self._opened: bool | None = None  # None: nobody has waited for it.
+        self.lost = False  # They were asked, and did not come to their end.
         if not self._grounds:
             return
         context = multiprocessing.get_context("spawn")
@@ -517,20 +519,29 @@ class Pucks:
         self._process = context.Process(target=_live, args=args, daemon=True)
         with theirs:
             self._process.start()
-        try:
-            ready = self._link.poll(_OPEN)
-            if ready:
-                self._link.recv()
-        except (OSError, EOFError):
-            ready = False
-        if not ready:
-            self.stop()
-            return
-        threading.Thread(target=self._watch, daemon=True).start()
+        self._by = time.monotonic() + chip._OPEN
 
     @property
     def up(self) -> bool:
         return self._process is not None and self._process.is_alive()
+
+    def _ready(self) -> bool:
+        """Whether the networks are open. They open while the search opens its own, and only
+        the first film waits for what is left of their time."""
+        if self._opened is None:
+            with times.span("puck_open"):
+                try:
+                    self._opened = self._link.poll(max(0, self._by - time.monotonic()))
+                    if self._opened:
+                        self._link.recv()
+                except (OSError, EOFError):
+                    self._opened = False
+            if self._opened:
+                threading.Thread(target=self._watch, daemon=True).start()
+            else:
+                self.lost = True
+                self.stop()
+        return self._opened
 
     def wants(self, src: Source) -> bool:
         """Only the pictures the networks were taught on: thirty a second, of a known rink."""
@@ -538,7 +549,7 @@ class Pucks:
 
     def begin(self, src: Source) -> tuple[str, int] | None:
         """The filter that makes the pictures of this film, and the pipe to write them to."""
-        if not self.wants(src):
+        if not self.wants(src) or not self._ready():
             return None
         of = self._grounds[src.index]
         self._close()
@@ -597,11 +608,13 @@ class Pucks:
 
     def end(self) -> None:
         """All that was seen, once the search is over."""
-        if self.up:
+        if self._opened:
             with suppress(OSError, EOFError):
                 self._link.send(None)
                 if self._link.poll(_END):
                     self._films = self._link.recv()
+        if self._process is not None and self._films is None:
+            self.lost |= bool(self._opened) or not self.up
         self.stop()
 
     def stop(self) -> None:

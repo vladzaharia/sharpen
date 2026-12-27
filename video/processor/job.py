@@ -22,6 +22,7 @@ from reviewer.providers import Ask, unasked
 from vision import chip, numbers, pace, times
 from vision.joins import End
 from vision.pucks import Pucks
+from vision.record import build
 from vision.record.sightings import Sightings
 
 from . import cache, evidence, game_record, stills, weights
@@ -51,7 +52,7 @@ from .screening import (
 )
 
 _DELIVERY = 150
-# The finders and the judge of the search: all of them, or the record has no puck.
+# The finders and the judge of the search.
 _PUCK = "puck-b", "puck-c", "puck-judge"
 # What the runner gives a job that names no window of its own.
 _RUNNER_SECONDS = 6 * 3600
@@ -101,7 +102,8 @@ def _record(
     if not own_replay(job) or "lens" not in replay:
         return
     # Never time that delivery, or keep seconds of later work, will need.
-    until = monotonic() + game_record.SECONDS
+    puck = build.PUCK_SECONDS if archive.pucks is not None else 0
+    until = monotonic() + game_record.SECONDS + puck
     if deadline is not None:
         until = min(until, deadline - _DELIVERY - keep)
     if until <= monotonic():
@@ -132,6 +134,12 @@ def _record(
     )
 
 
+def _puck_models(root: Path) -> list[weights.Model] | None:
+    """The finders' files and the judge's: all of them, or the record has no puck."""
+    models = [model for part in _PUCK if (model := weights.ready(root, part)) is not None]
+    return models if len(models) == len(_PUCK) else None
+
+
 def _finders(
     job: Record, inputs: list[Record], pano: set[int], seconds: int, until: float
 ) -> Pucks | None:
@@ -143,37 +151,34 @@ def _finders(
     left = until - monotonic()
     if not chip.HERE or not own_replay(job) or not pano or left < seconds:
         return None
-    root = Path(os.environ["HONE_MODELS"]).parent
-    own, two, judge = (weights.ready(root, part) for part in _PUCK)
-    if own is None or two is None or judge is None:
+    models = _puck_models(Path(os.environ["HONE_MODELS"]).parent)
+    if models is None:
         return None
-    finders = None
     try:
-        with times.span("puck_open"):
-            found = monotonic() + game_record.SECONDS
-            rinks = game_record.find_rinks(job, inputs, pano, frozenset(), found)
-            finders = Pucks(own.data, two.data, rinks, seconds)
+        found = monotonic() + game_record.SECONDS
+        rinks = game_record.find_rinks(job, inputs, pano, frozenset(), found)
+        finders = Pucks(models[0].data, models[1].data, rinks, seconds)
     except Exception:  # noqa: BLE001 - the review and the record stand without them
         print("puck_finders_failed", file=sys.stderr)
-    if finders is None or not finders.up:
+        chip.left(_PUCK[:2])
         return None
-    for part, model in zip(_PUCK, (own, two, judge), strict=True):
-        weights.opened(part, model.sha)
-    return finders
+    return finders if finders.up else None
 
 
 def _sightings(archive: OwnArchive, replay: Record, sources: list[int]) -> Sightings | None:
     if archive.pucks is None:
         return None
     try:
-        judge = weights.ready(Path(os.environ["HONE_MODELS"]).parent, _PUCK[2])
+        models = _puck_models(Path(os.environ["HONE_MODELS"]).parent)
         seen = archive.pucks.seen(replay["parts"], sources, replay["seconds"])
     except Exception:  # noqa: BLE001 - the rest of the record stands without the puck
-        seen = None
-    if seen is None or judge is None:
+        seen = models = None
+    if seen is None or models is None:
         print("record_no_puck", file=sys.stderr)
         return None
-    return Sightings(*seen, judge.data)
+    for part, model in zip(_PUCK, models, strict=True):
+        weights.opened(part, model.sha)
+    return Sightings(*seen, models[2].data)
 
 
 def _candidates(
@@ -188,6 +193,7 @@ def _candidates(
     observations: list[Observation],
     archive: OwnArchive,
     deadline: float | None,
+    puck: int,
     export_by: float,
     overtime: float,
     ask: Ask,
@@ -259,7 +265,7 @@ def _candidates(
         end = _review_until(job, deadline, archive, job["maxClips"])
         # The record is made between the screening and the review.
         if end is not None and (late or archive.index) and pano:
-            end -= game_record.SECONDS
+            end -= game_record.SECONDS + (puck if pucks is not None else 0)
         return end
 
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
@@ -269,7 +275,7 @@ def _candidates(
             # The search starts it, once it has timed its blank looks.
             hooks["recording"] = record
     receipt = None
-    pucks = _finders(job, inputs, pano, options["gameSeconds"], export_by)
+    pucks = _finders(job, inputs, pano, options["gameSeconds"], export_by) if puck else None
     if pucks is not None:
         hooks["pucks"] = archive.pucks = pucks
     # Leaving waits for the recording, so it also survives a failed search.
@@ -293,6 +299,8 @@ def _candidates(
             if pucks is not None:
                 pucks.end()
                 times.put("puck_held", pucks.held.value)
+                if pucks.lost:
+                    chip.left(_PUCK[:2])
             record()  # A search that failed before it started the recording leaves one too.
         record().result()
     if pano and own_replay(job):
@@ -331,12 +339,18 @@ def _run(
     # The clips are rendered by then.
     export_by = (deadline or monotonic() + _RUNNER_SECONDS) - _DELIVERY
     overtime = 0.0
+    # What the record needs beside its own seconds, where the finders of the puck may run.
+    puck = build.PUCK_SECONDS if chip.HERE and own_replay(job) and _puck_models(root) else 0
     if deadline is not None:
         # The record and one model reading follow too. A window with no room for
         # them is left as it is: the review says so itself if it cannot run.
         until = _review_until(job, deadline, archive, job["maxClips"])
         screened = "screenWindows" in job
         held = until - game_record.SECONDS - STRONG_SECONDS - screened * MINIMUM_SECONDS
+        # The puck is the first to give way: it is looked for only beside a whole search.
+        if held - puck < monotonic() + job["endsAt"] - job["startsAt"]:
+            puck = 0
+        held -= puck
         # A window with little room: the record gives way, then the search, never
         # the review's pair, nor the ranking's room before it.
         latest = until - (
@@ -346,7 +360,7 @@ def _run(
         if end > monotonic():
             export_by = end
         # The last wave needs its room ahead of it. Once it is ranked, clips can use it.
-        overtime = max(0, until - game_record.SECONDS - _AFTER_RECORD - export_by)
+        overtime = max(0, until - game_record.SECONDS - puck - _AFTER_RECORD - export_by)
     # The search of the film comes first, then its ranking: reading numbers gives way.
     ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
     numbers.finish_by(pace.last(export_by, job["maxClips"]) - ranked)
@@ -362,6 +376,7 @@ def _run(
         observations,
         archive,
         deadline,
+        puck,
         export_by,
         overtime,
         ask,

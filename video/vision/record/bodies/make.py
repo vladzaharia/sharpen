@@ -10,15 +10,15 @@ import json
 import os
 from collections import defaultdict, deque
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
-from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from functools import partial
-from multiprocessing import get_context
 from pathlib import Path
 from typing import Any, NamedTuple, Self
 
 import numpy as np
 from processor.weights import Model
 
+from vision.crew import _Pool
 from vision.media import VisionError
 from vision.record.bodies.cut import cuts
 from vision.record.bodies.fill import fill
@@ -49,7 +49,6 @@ _FILL = (
 )  # fmt: skip
 # Each path is worked out by one thread, so that it is the same however many there are.
 _ONE_THREAD = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
-_BESIDE = 6  # Processors at most where the network runs on the chip: clips are cut beside.
 
 type Piece = tuple[int, float, Path, bytes]  # Its number, its start, its film, its map.
 type _Read = tuple[list[tuple[int, Floats]], VisionError | None]
@@ -122,8 +121,6 @@ class Bodies:
         self.kinds = {p[0]: p[1] for p in paths if p[1] != "other" and p[0] not in closed}
         self.reader = Reader(model, self.use.side, processors)
         many = self.reader.at_once > 1  # On the chip, which rounds otherwise.
-        if many:
-            self.processors = min(processors, _BESIDE)
         told = json.dumps(sorted(closed), separators=(",", ":"))
         here = Path(__file__).parent
         self.made: Made = made(
@@ -191,9 +188,12 @@ class Bodies:
         """The packed file of every minute, checked, and what the head says of them."""
         tasks = list(self._paths())
         os.environ.update(dict.fromkeys(_ONE_THREAD, "1"))
-        with ProcessPoolExecutor(self.processors, get_context("spawn")) as pool:
-            found = zip(tasks, pool.map(_written, tasks), strict=True)
-            done = {task.ident: one for task, one in found if one is not None}
+        pool = _Pool(self.processors, None)
+        try:
+            asked = [(task.ident, pool.submit(_written, task)) for task in tasks]
+            done = {ident: one for ident, told in asked if (one := told.result()) is not None}
+        finally:
+            pool.stop()
         # Officials go first where there are too many, then who was seen least.
         order = sorted(done, key=lambda p: (self.kinds[p] == "official", -len(self.looks[p]), p))
         files = self._files(done, order)

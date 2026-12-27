@@ -158,9 +158,8 @@ class BodiesJob:
         parts = self._loaded(order.head)
         chip.forget()
         os.environ["HONE_MODELS"] = str(self.server.root / "weights")
-        processors = getattr(os, "process_cpu_count", os.cpu_count)() or 1
         looks = skipped = 0
-        with Bodies(model, order.head, parts, order.closed, processors) as bodies:
+        with Bodies(model, order.head, parts, order.closed, chip.cpus()) as bodies:
             for n, told in bodies.look_each(self._pieces(order)):
                 try:
                     looks += told()

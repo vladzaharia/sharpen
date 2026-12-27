@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 import tempfile
 import unittest
 from dataclasses import replace
@@ -215,6 +216,26 @@ class Game(unittest.TestCase):
         one = told(1)[0]
         self.assertEqual(one, told(2)[0])
         self.assertEqual(one, told(4)[0])
+
+    def test_the_files_are_filled_where_semaphores_are_refused(self) -> None:
+        one = told(1)[0]
+        with patch("_multiprocessing.SemLock", side_effect=PermissionError) as refused:
+            self.assertEqual(told(2)[0], one)
+        refused.assert_not_called()
+
+    def test_nothing_in_the_film_program_asks_for_a_semaphore(self) -> None:
+        video = Path(make.__file__).parents[3]
+        asks = re.compile(
+            r"ProcessPoolExecutor"
+            r"|multiprocessing[\w.]* import .*\b(Pool|Manager|queues|synchronize)"
+            r"|(context|multiprocessing|get_context\(.*\))\."
+            r"(Barrier|BoundedSemaphore|Condition|Event|JoinableQueue|Lock|Manager|Pool|Queue|RLock"
+            r"|Semaphore|SimpleQueue|Value|Array)\b"
+        )
+        for folder in ("processor", "vision", "reviewer", "livebarn"):
+            for file in (video / folder).rglob("*.py"):
+                with self.subTest(file=file.name):
+                    self.assertIsNone(asks.search(file.read_text()))
 
     def test_pieces_read_beside_each_other_are_kept_in_their_order(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

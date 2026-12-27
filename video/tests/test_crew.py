@@ -411,7 +411,7 @@ class ShelfTests(unittest.TestCase):
 class SizeTests(unittest.TestCase):
     def test_processors_and_memory_say_how_many_help(self) -> None:
         for cpus, memory, limit, helpers in (
-            (8, 64, None, 8),
+            (12, 64, None, 12),
             (4, 64, "max", 4),
             (8, 64, 8, 3),
             (8, 4, None, 1),
@@ -423,6 +423,17 @@ class SizeTests(unittest.TestCase):
                 patch.object(os, "process_cpu_count", return_value=cpus, create=True),
                 patch.object(os, "sysconf", side_effect=[1 << 12, memory << 18]),
                 patch.object(Path, "read_text", return_value=said),
+                patch.object(chip, "HERE", False),
+            ):
+                self.assertEqual(crew.size(), helpers)
+
+    def test_on_the_chips_machine_the_rest_of_the_job_keeps_a_processor(self) -> None:
+        for cpus, helpers in ((12, 5), (4, 3), (1, 1)):
+            with (
+                self.subTest(cpus=cpus),
+                patch.object(os, "process_cpu_count", return_value=cpus, create=True),
+                patch.object(os, "sysconf", side_effect=[1 << 12, 64 << 18]),
+                patch.object(chip, "HERE", True),
             ):
                 self.assertEqual(crew.size(), helpers)
 

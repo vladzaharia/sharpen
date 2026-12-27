@@ -32,13 +32,23 @@ from numpy.typing import NDArray
 from . import times
 
 HERE = sys.platform == "darwin" and platform.machine() == "arm64"
+_MOST = 6
+
+
+def cpus() -> int:
+    """How many processors one step of a job may keep busy. The machine with the chip is
+    somebody's own and does other things too."""
+    count = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    return min(_MOST, count) if HERE else count
+
+
 # Clips are cut and stills drawn so many at a time. On ten processors and more three were
 # hardly slower than five, one much. Each movie keeps two processors busy.
-_CPUS = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-TOGETHER = max(1, min(5, _CPUS // 2)) if HERE else 1
-# Seconds that opening all forms together and one answer may take in a process. Behind walls
-# that forbid Apple's own cache an opening takes twelve. A helper's first look has sixty in
-# all: this and three answers that hang still fit.
+TOGETHER = max(1, cpus() // 2) if HERE else 1
+# Seconds that opening all forms together and one answer may take in a process. The puck
+# finders' process has the same, while the others open. Behind walls that forbid Apple's own
+# cache an opening takes twelve. A helper's first look has sixty in all: this and three
+# answers that hang still fit.
 _OPEN, _ANSWER = 20.0, 10.0
 # Core ML's own numbers for where a network may run and for the kinds of value.
 _GRAPHICS, _NEURAL = 1, 3
