@@ -142,6 +142,8 @@ export const EMOJI_MEANING = {
   film: "A film",
   undo: "Take back what you just did",
   phone: "A phone number",
+  helpful: "What was said helped",
+  not_helpful: "What was said did not help",
   hone_plus: "A part of Hone+",
 } as const;
 /** The families named by prefix (hollow sizes, jersey digits); each has one meaning too. */
