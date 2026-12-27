@@ -48,7 +48,6 @@ import {
 import { sampleTime } from "../../../../src/team/coaching/time";
 import { useRinkBrowser } from "../../../rinks/browse";
 import { eventVenue } from "../../../rinks/place";
-import { plural } from "../../../team/format";
 import { Choose, CostSheet, type CostSheetProps } from "../cost-sheet";
 import { FilmStill, plusPaint } from "../film";
 import { PlusMark } from "../mark";

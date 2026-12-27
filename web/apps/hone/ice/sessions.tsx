@@ -83,7 +83,7 @@ export function Sessions({
         meta={own ? `${time}, ${rink}` : `${kind}, ${rink}`}
         fact={
           state === "Reviewed" ? (
-            <Play className="hone-ice__seen" aria-hidden />
+            <Play className="hone-ice__reviewed" aria-hidden />
           ) : (
             state && (
               <span

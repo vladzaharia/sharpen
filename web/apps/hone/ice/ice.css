@@ -413,9 +413,11 @@
     display: grid;
     gap: 10px;
   }
-  .hone-ice__seen {
+  /* The mark of a session with film. */
+  .hone-ice__reviewed {
     inline-size: 20px;
     block-size: 20px;
+    color: var(--dim);
   }
   .hone-ice__jumps {
     display: grid;
