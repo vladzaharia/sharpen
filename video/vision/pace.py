@@ -99,6 +99,12 @@ class Pace:
         self._mark = self.clock(), self.done
         self.beside = False
 
+    def waited(self, seconds: float) -> None:
+        """The search stood still for so long, for film not yet here: no look was slow."""
+        at, before = self._mark
+        # The recording may have been made meanwhile, and the mark set anew.
+        self._mark = min(at + seconds, self.clock()), before
+
     def searched(self, done: float) -> None:
         """Film seconds looked at. After each minute the need is worked out again."""
         self.done = done

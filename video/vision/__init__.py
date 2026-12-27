@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import time
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
@@ -17,9 +18,9 @@ import cv2 as cv
 from . import times
 from .closeups import layouts
 from .end_motion import EndScan
-from .index import Recording, collect, coverage
+from .index import Coming, Recording, collect, coverage
 from .jersey import palette
-from .media import MAX_FEED_MS, US, Record, VisionError, probe, render
+from .media import MAX_FEED_MS, US, Record, Source, VisionError, probe, render
 from .motion_cue import movement
 from .pace import Pace
 from .screen import Frames
@@ -262,6 +263,7 @@ def process(
     export_in: float | None = None,
     overtime: float = 0,
     recording: Recording | None = None,
+    arriving: Iterator[Record] | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
@@ -291,6 +293,9 @@ def process(
     search looks less often when it must, renders fewer clips, gives up numbers and,
     last, ends early with coverage["cut"]. observe can come minutes of film later,
     or never. overtime is what the clips may take beyond it once all is ranked.
+    The last inputs may still be on their way: each has no path yet, is a rink
+    camera and says the `seconds` it should hold. `arriving` yields their path and
+    offset in their order, and may wait. The search begins with what is there.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
     if observe is not None and not callable(observe):
@@ -328,23 +333,35 @@ def process(
         panorama = options.get("panorama") is True
         first = options.get("providerStart", len(inputs))
         marked = [raw.get("panorama", panorama) for raw in inputs]
-        sources = [
-            probe(i, raw, panorama=marked[i], ordered=marked[i] and i >= first)
-            for i, raw in enumerate(inputs)
-        ]
+        present = next((i for i, raw in enumerate(inputs) if "path" not in raw), len(inputs))
+        later = inputs[present:]
+        if later and (
+            arriving is None
+            or any(
+                "path" in raw
+                or raw.get("angle") != "rink"
+                or type(raw.get("offset")) not in (int, float)
+                or type(raw.get("seconds")) not in (int, float)
+                or not 0 < raw["seconds"] <= MAX_FEED_MS // 1000
+                for raw in later
+            )
+        ):
+            raise VisionError("invalid_input", present)
         # An explicit empty roster is still authorized own-team footage.
         # A missing or wholly invalid mapping cannot opt a source in.
         unlinked = options.get("numbers") == [] and options.get("level") == "own"
         inspect_prints = options.get("level") == "own" and (bool(numbers) or unlinked)
-        if options.get("level") == "own":
-            for source in sources:
+
+        def open_source(i: int) -> Source:
+            source = probe(
+                i, inputs[i], panorama=marked[i], ordered=marked[i] and i >= first
+            )
+            if options.get("level") == "own":
                 source.check_prints = True
-        if kind in ("practice", "scrimmage") and inspect_prints:
-            for source in sources:
+            if kind in ("practice", "scrimmage") and inspect_prints:
                 source.review_sweaters = True
-        if "gameSeconds" in options:
-            for source in sources:
-                source.restrict(inputs[source.index]["offset"], options["gameSeconds"])
+            if "gameSeconds" in options:
+                source.restrict(inputs[i]["offset"], options["gameSeconds"])
                 # Deliberately require an explicit own-game grant here. An
                 # omitted level is enough for legacy review, never for shirts.
                 source.replay_tracking = (
@@ -377,6 +394,20 @@ def process(
                     and 29.9 <= source.fps <= 30.1
                 ):
                     source.end_scan = EndScan()
+            return source
+
+        def arrivals() -> Iterator[Source]:
+            assert arriving is not None
+            for i in range(present, len(inputs)):
+                if (record := next(arriving, None)) is None:
+                    if pace is not None and pace.seen:
+                        return  # The search's time is up: it ends with what it has seen.
+                    raise VisionError("incomplete", i)
+                # The caller's list is filled in: what follows the search reads it.
+                inputs[i].update(record)
+                yield open_source(i)
+
+        sources = [open_source(i) for i in range(present)]
         if not goalie_review:
             sources = [s for s in sources if s.angle == "rink"]
         if colors is not None:
@@ -387,9 +418,25 @@ def process(
             limits.append(
                 "Behind-net timing uses the supplied offset. Synchronization and ends are unverified."
             )
+        coming = None
+        if later:
+            # What the game holds of each half hour, until its film says.
+            whole = options.get("gameSeconds")
+            coming = Coming(
+                [
+                    raw["seconds"]
+                    if whole is None
+                    else max(
+                        0, min(raw["offset"] + raw["seconds"], whole) - max(raw["offset"], 0)
+                    )
+                    for raw in later
+                ],
+                arrivals(),
+            )
         pace = None
         if export_in is not None:
             film = sum(s.duration_ms for s in sources) / 1000
+            film += sum(coming.seconds) if coming else 0
             ranked = screening.frames.seconds if screening is not None else 0
             pace = Pace(
                 time.monotonic() + export_in, maximum, film, ranked=ranked, overtime=overtime
@@ -406,6 +453,7 @@ def process(
                 pace=pace,
                 **({"recording": recording} if recording else {}),
                 **({"screen": screening.frames} if screening is not None else {}),
+                **({"coming": coming} if coming else {}),
             )
         hints = screening.rank(report) if screening is not None else None
         review_limit = options.get("reviewClips")

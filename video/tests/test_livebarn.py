@@ -196,6 +196,20 @@ class LiveBarnTests(unittest.TestCase):
         self.assertNotIn("https:", str(self.probe.call_args))
         self.assertNotIn(BEARER, str(self.probe.call_args))
 
+    def test_half_hours_that_are_here_are_neither_asked_for_nor_paid(self) -> None:
+        quote = self.quote()
+        for skip in (-1, 3, True):
+            with self.assertRaisesRegex(LiveBarnError, "incomplete"):
+                self.client.download(quote, self.folder, max_minutes=90, skip=skip)
+            quote = self.quote()
+        self.log.clear()
+        files = self.client.download(quote, self.folder, max_minutes=60, skip=1)
+        self.assertEqual([f.block for f in files], list(quote.blocks[1:]))
+        self.assertEqual(self.client.charged_minutes, sum(f.charged_minutes for f in files))
+        self.assertEqual(self.usage["used"], 270)
+        self.assertEqual(sum(method == "PUT" for method, _ in self.log), 2)
+        self.assertEqual(self.probe.call_count, 2)
+
     def test_pano_view(self) -> None:
         quote = self.client.quote(1, 12, START, "2026-06-30T23:30", "pano")
         self.assertEqual(quote.required_minutes, 30)

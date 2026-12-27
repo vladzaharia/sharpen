@@ -7,6 +7,7 @@ import json
 import re
 import secrets
 import shutil
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
 from pathlib import Path
@@ -17,7 +18,7 @@ from time import monotonic
 
 from livebarn import Quote
 from reviewer.contract import Record
-from vision.media import MAX_BYTES
+from vision.media import MAX_BYTES, VisionError
 from vision.record.form import MAX_MINUTES
 
 from . import weights
@@ -28,6 +29,8 @@ from .contract import NAME, ORDER_BYTES, JobError, bodies_order, decode
 from .evidence import listed
 from .game_record import record_path
 from .job import execute
+from .media import Halves
+from .pieces import Film, blocks
 
 RECORDING_TIMEOUT = 180
 PROGRAM = "X-Hone-Program"
@@ -57,6 +60,11 @@ class Server(ThreadingHTTPServer):
         self.staging: set[str] = set()
         self.size = 0
         self.bodies = BodiesJob(self)
+        # The film of a job that is handed it half hour by half hour, and does not fetch it.
+        self.film: Film | None = None
+        self.halves: Halves | None = None
+        # The caller of a job that stands by has said to go on.
+        self._go = False
         if isinstance(address, socket):  # Already listening: behind walls none can be opened.
             BaseServer.__init__(self, address.getsockname(), Handler)
             self.socket = address
@@ -76,6 +84,10 @@ class Server(ThreadingHTTPServer):
             self._closing = True
             self.asks.close()
             self.lock.notify_all()
+        if self.film:
+            self.film.fail(VisionError("incomplete"))
+        if self.halves:
+            self.halves.stop(VisionError("incomplete"))
         super().server_close()
         if self.worker:
             self.worker.join()
@@ -130,11 +142,34 @@ class Server(ThreadingHTTPServer):
 
     def downloaded(self, downloads: int) -> None:
         with self.lock:
-            self.status = {"state": "running", "downloads": downloads}
+            done = {"fetching": False} if "fetching" in self.status else {}
+            self._running(downloads=downloads, **done)
 
-    def master_ready(self, index: Record, downloads: int) -> None:
+    def master_ready(self, index: Record, downloads: int, **more: object) -> None:
         with self.lock:
-            self.status = {"state": "running", "downloads": downloads, "master": index}
+            self._running(downloads=downloads, master=index, **more)
+
+    def _running(self, **more: object) -> None:
+        # The download and the replay report side by side: neither drops the other's.
+        old = self.status if self.status.get("state") == "running" else {}
+        self.status = {**old, "state": "running", **more}
+
+    def read(self) -> int:
+        with self.lock:
+            if self.worker is None or self._closing:
+                return 409
+            self._go = True
+            self.lock.notify_all()
+            return 204
+
+    def wake(self) -> None:
+        with self.lock:
+            self.lock.notify_all()
+
+    def stand_by(self, failed: Callable[[], bool], seconds: float) -> bool:
+        with self.lock:
+            self.lock.wait_for(lambda: self._go or self._closing or failed(), seconds)
+            return self._go
 
     def put(
         self, name: str, size: int, body: BufferedIOBase, object_id: str | None = None
@@ -203,9 +238,28 @@ class Server(ThreadingHTTPServer):
         return weights.take(self.root, body, size, digest, name, file)
 
     def start(self, job: Record) -> int:
+        fetch, film = job.pop("fetch", None), job.pop("film", None)
+        found = None if film is None else blocks(film)
+        if (
+            fetch not in (None, True)
+            or (film is not None and (found is None or fetch))
+            # Both are for a team's own recording, whose replay is made from the start.
+            or ((fetch or film) and not (job.get("archiveFirst") and job.get("feeds") == []))
+            or ((fetch or film) and not job.get("recording"))
+            # The half hours after those brought here are bought.
+            or (
+                found is not None
+                and (type(n := job.get("downloads")) is not int or len(found) > n)
+            )
+        ):
+            return 400
+
         def process() -> None:
             # Newer Worker code can collect this answer after a deploy.
-            result = {**execute(self.root, job, self, self.asks), "protocol": 3}
+            result = {
+                **execute(self.root, job, self, self.asks, self.halves),
+                "protocol": 3,
+            }
             with self.lock:
                 self.status = result
                 self.asks.close()
@@ -217,6 +271,9 @@ class Server(ThreadingHTTPServer):
             if self.worker is None:
                 self.status = {"state": "running"}
                 self.asks.running = True
+                if found:
+                    self.film = Film(found, self.root / "film")
+                self.halves = Halves(self.film, fetch=bool(fetch))
                 self.worker = Thread(target=process)
                 self.worker.start()
             return 202
@@ -301,6 +358,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if piece := re.fullmatch(r"/(map|film)/(0|[1-9][0-9]{0,3})", self.path):
             if size := self._length():
+                film = self.server.film
+                if piece[1] == "film" and film:
+                    self._reply(film.put(int(piece[2]), self.headers, size, self.rfile))
+                    return
                 jobs = self.server.bodies
                 put = jobs.put_map if piece[1] == "map" else jobs.put_film
                 self._reply(put(int(piece[2]), size, self.rfile))
@@ -331,6 +392,7 @@ class Handler(BaseHTTPRequestHandler):
             "/run": 65536,
             "/authorize": 512,
             "/answer": ANSWER_BYTES,
+            "/read": 64,
             "/bodies": ORDER_BYTES,
         }
         if self.path not in limits:
@@ -352,6 +414,8 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(400)
         elif self.path == "/authorize":
             self._reply(self.server.authorize(data))
+        elif self.path == "/read":
+            self._reply(self.server.read() if data == {} else 400)
         elif self.path == "/answer":
             self._reply(self.server.asks.answer(data))
         elif self.path == "/bodies":
@@ -373,6 +437,9 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             status = self.server.status
         if self.path == "/status":
+            film = self.server.film
+            if film and status["state"] == "running":
+                status = {**status, "film": {"have": film.have}}
             self._reply(200, status)
             return
         if self.server.bodies.started:

@@ -159,6 +159,21 @@ class Rates(unittest.TestCase):
         p.searched(240)
         self.assertEqual(p.rate, 3.75)
 
+    def test_waiting_for_film_is_no_slow_look(self) -> None:
+        for recorded in (False, True):
+            with self.subTest(recorded=recorded):
+                p, clock = pace(film=600)
+                p.start(None, beside=2 if recorded else 0)
+                clock.now = 300
+                if recorded:  # In the middle of the wait.
+                    p.recorded()
+                    clock.now = 400
+                p.waited(clock.now)
+                clock.now += 50
+                p.searched(60)
+                self.assertEqual(p._seconds[0], 50 / 300)
+                self.assertEqual(p.rate, 5)
+
     def test_the_end_holds_while_the_recording_is_made(self) -> None:
         p, clock = pace()
         p.start(None, beside=2)
@@ -272,6 +287,50 @@ class Cameras(unittest.TestCase):
                 report, _ = index.collect(sources, None, True, [], pace=pace()[0])
         self.assertEqual(report["intervals"], [{"start": 0, "end": 10}])
         self.assertEqual(report["cut"], 4)
+
+    def halves(self, scanned: Callable[..., object], clock: Clock, coming: object) -> dict:
+        """The report of a search whose second half hour is still on its way."""
+        search = Pace(1090, 10, 20, clock)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "rink"
+            path.write_text("rink")
+            fields = (0, path, "rink", 0, 10_000, 640, 360, Fraction(1, 1000), 30, 0)
+
+            def looked(src, detector, colors, proposals, spans, observe, **hook):
+                search.seen = True
+                return scanned(src, spans)
+
+            with patch("vision.index._index", looked), patch("vision.index.Detector"):
+                sources = [media.Source(*fields)]
+                report, _ = index.collect(
+                    sources, None, True, [], pace=search, coming=index.Coming([10], coming)
+                )
+        self.assertTrue(search.cut)
+        return report
+
+    def test_a_search_out_of_time_asks_for_no_later_half_hour(self) -> None:
+        clock = Clock()
+
+        def scanned(src: media.Source, spans: list) -> tuple[int, bytes]:
+            clock.now = 2000
+            spans.append((0, 10_000_000))
+            return 1, b""
+
+        def coming():
+            raise AssertionError("asked")
+            yield
+
+        self.assertEqual(self.halves(scanned, clock, coming())["cut"], 10)
+
+    def test_a_search_whose_time_ends_while_it_waits_keeps_what_it_saw(self) -> None:
+        clock = Clock()
+
+        def scanned(src: media.Source, spans: list) -> tuple[int, bytes]:
+            spans.append((0, 10_000_000))
+            return 1, b""
+
+        report = self.halves(scanned, clock, iter(()))
+        self.assertEqual((report["cut"], report["seconds"]), (10, 10))
 
     def test_the_blank_looks_are_timed_before_the_recording_starts(self) -> None:
         order: list[str] = []

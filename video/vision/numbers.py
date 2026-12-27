@@ -175,6 +175,12 @@ class Numbers:
             return None
         return {box: said for box, said in found.items() if said is not None}
 
+    def waited(self, seconds: float) -> None:
+        """The search stood still for so long, for film not yet here."""
+        if self._began is not None:
+            at, done, spent = self._began
+            self._began = at + seconds, done, spent
+
     def searched(self, done: float, film: float, *, steady: bool = True) -> None:
         """How much of the job's film is looked at. Reading never costs the search its end:
         once the rest of the film alone, without reading, takes all the time that is left,

@@ -80,6 +80,12 @@ class Times:
                 self._values.setdefault("rate0", rate)
                 self._values["rate1"] = rate
 
+    def waited(self, seconds: float) -> None:
+        """Film that was not yet here: no part of the seconds a film minute."""
+        with self._lock:
+            if self._looked:
+                self._looked = self._looked[0] + seconds, self._looked[1]
+
     def line(self) -> str:
         with self._lock:
             values = {**self._values, "total": self.clock() - self._began}
@@ -147,6 +153,12 @@ def looked(done: float, beside: bool = False, rate: float | None = None) -> None
     with suppress(Exception):
         if _job:
             _job.looked(done, beside, rate)
+
+
+def waited(seconds: float) -> None:
+    with suppress(Exception):
+        if _job:
+            _job.waited(seconds)
 
 
 @contextmanager
