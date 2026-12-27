@@ -286,7 +286,7 @@ function EditPhone({
       setError(
         failure instanceof ApiError && failure.status > 0
           ? failure.message
-          : "No signal.",
+          : "No signal",
       );
       setBusy(false);
     }

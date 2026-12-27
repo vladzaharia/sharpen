@@ -181,7 +181,7 @@ async function checkSignal(page) {
     .first();
   await page.context().setOffline(true);
   const strip = page.locator(".signal");
-  await strip.getByText(asSaid("No signal.", true)).waitFor();
+  await strip.getByText(asSaid("No signal", true)).waitFor();
   assert.equal(await add.getAttribute("aria-disabled"), "true");
   const before = page.url();
   await add.click({ force: true });
