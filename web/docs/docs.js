@@ -484,7 +484,10 @@
         big.src = phone ? img.currentSrc : link.href;
         big.alt = img.alt;
         // A phone's screen shows at the size that it has in the hand.
-        box.classList.toggle("is-phone", phone || Boolean(link.closest(".phone")));
+        box.classList.toggle(
+          "is-phone",
+          phone || Boolean(link.closest(".phone")),
+        );
         big.width = img.naturalWidth || img.width;
         big.height = img.naturalHeight || img.height;
         big.style.setProperty("--ratio", big.width / big.height);
