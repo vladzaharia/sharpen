@@ -107,7 +107,7 @@ class Detector:
             data = path.read_bytes()
             if hashlib.sha256(data).hexdigest() != _MODEL_SHA256:
                 raise VisionError("invalid_model")
-            # On the processors, one thread: the same answers on every machine.
+            # On the processors, one thread.
             self.net = _open(data, chips=False)
         except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
             raise VisionError("invalid_model") from None
@@ -303,7 +303,7 @@ def _whole_rink(part: str) -> InferenceSession | None:
         session = _open(model.data)
         # Some files open and fail only at their first look. Let that one be blank.
         _find_whole(session, np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
-    except Exception:  # noqa: BLE001 - as above, and a runtime that does not load
+    except Exception:  # noqa: BLE001 - as above
         return None
     weights.opened(part, model.sha)
     # A review's `finder` is the file that looked, not the image's, which did not. Where

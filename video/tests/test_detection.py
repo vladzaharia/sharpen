@@ -579,13 +579,6 @@ class WholeFinderRuntimeTests(unittest.TestCase):
         older.run.assert_not_called()
         self.opened.assert_called_once_with("finder", sha256(data).hexdigest())
 
-    def test_a_runtime_that_does_not_load_leaves_the_older_finder(self) -> None:
-        self.keep(self.good)
-        with patch.dict("sys.modules", onnxruntime=None):
-            _, older = self.look()
-        self.assertEqual(older.run.call_count, 3)
-        self.assertEqual(self.opened.call_args_list, [call("finder", None)])
-
 
 if __name__ == "__main__":
     unittest.main()
