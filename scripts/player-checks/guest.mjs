@@ -231,7 +231,7 @@ export default async function ({ browser, origin, output }) {
     // Passing is for good, so it is asked about first. Back sends nothing.
     const dialog = page.getByRole("dialog");
     await button("Can’t play").tap();
-    await dialog.getByRole("button", { name: "Keep spot", exact: true }).tap();
+    await dialog.getByRole("button", { name: "Go back", exact: true }).tap();
     await dialog.waitFor({ state: "detached" });
     assert.equal(state.actions.length, 0);
     await button("Can’t play").tap();

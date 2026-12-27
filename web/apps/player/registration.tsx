@@ -117,7 +117,7 @@ export function useRegistration(
   const wrong = () => ({
     ...(asksIdentity && !name.trim() ? { name: "Enter a name" } : {}),
     ...(asksIdentity && needsNumber && !/^\d{1,2}$/.test(number.trim())
-      ? { number: "Enter 0–99 or 00" }
+      ? { number: "Enter 0–99" }
       : {}),
     ...(asksIdentity && asksTeamName && !me.registered && !custom.trim()
       ? { customTeam: "Enter a team name" }
