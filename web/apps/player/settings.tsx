@@ -41,7 +41,13 @@ import { clubSearch } from "./shared";
 import { fromSettings, useSidePage } from "./sides";
 
 /** Few enough controls for the lower part of a phone. */
-const SHORT: PanelName[] = ["sub-requests", "reminders", "duties"];
+const SHORT: PanelName[] = [
+  "sub-requests",
+  "reminders",
+  "duties",
+  "trips",
+  "blocked",
+];
 
 /** What Settings lists. Each row says what its panel is set to. */
 function Rows({ me }: { me: Read<PlayerMe> }) {
