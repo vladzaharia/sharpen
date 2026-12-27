@@ -414,7 +414,7 @@ export function PersonPane({
             onClose={() => ask({ kind: "league" })}
             title={`${UNLINK_LEAGUE} ${name} from the league?`}
             confirm={UNLINK_LEAGUE}
-            cancel="Keep link"
+            cancel="Cancel"
             tone="danger"
             onConfirm={() =>
               run(
@@ -448,7 +448,7 @@ export function PersonPane({
             onClose={() => ask({ kind: "history" })}
             title={undoJoinTitle(row.merge.name || "the account")}
             confirm={UNDO_JOIN}
-            cancel="Keep joined"
+            cancel="Cancel"
             onConfirm={() =>
               run(
                 {
@@ -1017,7 +1017,7 @@ export function PersonPane({
           {...confirmProps}
           title={removePlayerTitle(name)}
           confirm={PLAYER_REMOVE}
-          cancel="Keep player"
+          cancel="Cancel"
           tone="danger"
           onConfirm={() =>
             run(
@@ -1035,7 +1035,7 @@ export function PersonPane({
           {...confirmProps}
           title={`${replaces ? "Move" : "Link"} ${chipText(moving)}?`}
           confirm={replaces ? "Move link" : MATCH_ACCEPT}
-          cancel={replaces ? "Keep current" : "Cancel"}
+          cancel="Cancel"
           onConfirm={() => link(moving, !!replaces)}
         >
           <dl className="roster-facts">
@@ -1073,7 +1073,7 @@ export function PersonPane({
           onClose={() => setClearing(undefined)}
           title={`Clear ${name}'s rank?`}
           confirm="Clear letter"
-          cancel="Keep letter"
+          cancel="Cancel"
           tone="danger"
           onConfirm={() =>
             run(rankWrite(clearing.team, personId as string), () =>

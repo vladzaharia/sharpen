@@ -319,11 +319,15 @@
     }
     .office-platform .platform-servers .platform-problem,
     .office-platform .platform-servers td > .platform-phone {
-      grid-column: 1;
+      grid-column: 1 / -1;
       padding-inline-start: 40px;
     }
     .office-platform .platform-servers .platform-fix > button {
-      grid-area: 1 / 2 / span 2;
+      grid-area: 1 / 2;
+    }
+    /* The date of a long row stands on its first line. */
+    .office-platform .platform-inbox tbody tr > .num {
+      align-self: start;
     }
     /* Large text: the button under its server. */
     @container (max-width: 15rem) {
@@ -495,12 +499,6 @@
     padding-inline: 0;
     background: none;
   }
-  /* A list's words start and end where the page's do; only its row's plate runs past. */
-  @media (width >= 48em) {
-    .office-platform .ui-data-table {
-      margin-inline: -10px;
-    }
-  }
   /* Large text on a phone: the time goes under the case instead of squeezing it. */
   @media (width < 48em) {
     @container data-table (max-width: 20rem) {
@@ -554,6 +552,10 @@
     justify-content: flex-end;
     gap: 8px 16px;
     width: 100%;
+  }
+  /* In a side the last button is as wide as the side. */
+  .office-platform.office-remove__foot button {
+    flex: 1 1 100%;
   }
   .office-platform.office-remove__foot p {
     flex: 1 1 14rem;

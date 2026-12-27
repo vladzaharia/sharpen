@@ -176,7 +176,7 @@ function RinkRows({
           title={rinkRemoveTitle(removed.name)}
           tone="danger"
           confirm={RINK_REMOVE}
-          cancel="Keep the link"
+          cancel="Cancel"
           busy={write.isPending}
           error={write.error}
           onClose={() => setRemoving(null)}

@@ -3462,7 +3462,7 @@ try {
         await screenshot(index === 4 ? "league-cancel" : "league-remove");
         await confirm
           .getByRole("button", {
-            name: index === 4 ? "Keep game" : "Keep player",
+            name: index === 4 ? "Keep game" : "Cancel",
             exact: true,
           })
           .click();
