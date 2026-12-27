@@ -10,6 +10,8 @@ import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
 from pathlib import Path
+from socket import socket
+from socketserver import BaseServer
 from threading import Condition, Thread
 from time import monotonic
 
@@ -31,7 +33,7 @@ RECORDING_TIMEOUT = 180
 class Server(ThreadingHTTPServer):
     daemon_threads = False
 
-    def __init__(self, address: tuple[str, int], token: str, root: Path):
+    def __init__(self, address: tuple[str, int] | socket, token: str, root: Path):
         if not token or not token.isascii() or not token.isprintable() or " " in token:
             raise ValueError("missing_run_token")
         self.authorization = b"Bearer " + token.encode("ascii")
@@ -49,7 +51,11 @@ class Server(ThreadingHTTPServer):
         self.slots: dict[str, tuple[str | None, int]] = {}
         self.staging: set[str] = set()
         self.size = 0
-        super().__init__(address, Handler)
+        if isinstance(address, socket):  # Already listening: behind walls none can be opened.
+            BaseServer.__init__(self, address.getsockname(), Handler)
+            self.socket = address
+        else:
+            super().__init__(address, Handler)
 
     def handle_error(self, request: object, client_address: object) -> None:
         # socketserver's default exception printer includes request details.

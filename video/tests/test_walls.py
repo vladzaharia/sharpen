@@ -1,0 +1,284 @@
+import http.client
+import os
+import pwd
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from importlib.util import find_spec
+from pathlib import Path
+from unittest.mock import patch
+
+from places import walls
+from vision.confine import confined, enclosed
+
+VIDEO = Path(__file__).parents[1]
+MAC = sys.platform == "darwin"
+WHOLE = all(find_spec(name) for name in ("cv2", "onnxruntime", "cryptography")) and bool(
+    shutil.which("ffmpeg")
+)
+
+
+def on_a_card() -> bool:
+    """Root and the film's user, so that the whole trial can be carried out."""
+    names = {user.pw_name for user in pwd.getpwall()}
+    return not MAC and os.getuid() == 0 and walls.FILM_USER in names
+
+
+CARD = on_a_card()
+TRIAL = unittest.skipUnless(MAC or CARD, "Needs root and the film's user, as on a card")
+
+
+def listening() -> socket.socket:
+    one = socket.socket()
+    one.bind(("127.0.0.1", 0))
+    one.listen()
+    return one
+
+
+@unittest.skipUnless(sys.platform == "linux", "The filter is Linux's own")
+class FilterTests(unittest.TestCase):
+    def inside(self, code: str, **how: object) -> subprocess.CompletedProcess[str]:
+        command = enclosed([sys.executable, "-I", "-c", code])
+        return subprocess.run(  # type: ignore[call-overload]
+            command, capture_output=True, text=True, timeout=30, check=False, **how
+        )
+
+    def test_no_way_opens_or_turns_a_socket(self) -> None:
+        for code in (
+            "socket.socket()",
+            "socket.socket(socket.AF_UNIX)",
+            "socket.socketpair()",
+            "socket.socket(fileno=0).connect(('127.0.0.1', 9))",
+            "socket.socket(fileno=0).bind(('127.0.0.1', 0))",
+            "socket.socket(fileno=0).listen()",
+            "socket.socket(fileno=0).sendto(b'x', 0x20000000, ('127.0.0.1', 9))",
+            "socket.socket(fileno=0).sendmsg([b'x'], [], 0x20000000, ('127.0.0.1', 9))",
+            # A program that was started from there, too.
+            "subprocess.run([sys.executable, '-c', 'import socket; socket.socket()'], check=True)",
+        ):
+            with self.subTest(code=code), listening() as handed:
+                done = self.inside(f"import socket, subprocess, sys; {code}", stdin=handed)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("PermissionError", done.stderr)
+
+    def test_no_file_of_another_process_can_be_taken(self) -> None:
+        call = "libc.syscall(438, -1, 0, 0) == -1 and ctypes.get_errno()"
+        code = f"import ctypes; libc = ctypes.CDLL(None, use_errno=True); print({call})"
+        for command in (enclosed, confined):
+            with self.subTest(command=command.__name__):
+                done = subprocess.run(
+                    command([sys.executable, "-I", "-c", code]),
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                self.assertEqual(done.stdout.strip(), "1", done.stderr)
+
+    def test_the_handed_socket_still_answers(self) -> None:
+        code = "import socket; one, _ = socket.socket(fileno=0).accept(); one.sendall(b'here')"
+        with listening() as handed:
+            process = subprocess.Popen(
+                enclosed([sys.executable, "-I", "-c", code]), stdin=handed.fileno()
+            )
+            with socket.create_connection(handed.getsockname(), timeout=30) as one:
+                self.assertEqual(one.recv(4), b"here")
+            self.assertEqual(process.wait(timeout=30), 0)
+
+
+class WholeTests(unittest.TestCase):
+    """With a package and a small model. As this user where the film's own is not there."""
+
+    def setUp(self) -> None:
+        if not WHOLE:
+            self.skipTest("Needs the film program's Python packages and FFmpeg")
+        folder = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, folder)
+        folder.chmod(0o711)
+        self.program = folder / "package"
+        topics = self.program / "src/team/coaching/topics.json"
+        topics.parent.mkdir(parents=True)
+        shutil.copy(VIDEO.parent / "src/team/coaching/topics.json", topics)
+        for name in ("livebarn", "processor", "reviewer", "vision"):
+            shutil.copytree(VIDEO / name, self.program / "video" / name)
+        (folder / "weights").mkdir()
+        self.weights = folder / "weights/one.onnx"
+        self.weights.write_bytes(b"weights")
+        self.key = folder / "private/key"
+        self.key.parent.mkdir(mode=0o700)
+        self.key.write_text("key")
+        self.key.chmod(0o600)
+        self.jobs = folder / "jobs"
+        self.jobs.mkdir(mode=0o711)
+        self.job = self.new_job()
+        self.started: list[subprocess.Popen[bytes]] = []
+        self.addCleanup(self.end)
+        changes = [
+            patch.dict(os.environ, {"HONE_YOLOX_PATH": str(self.weights)}),
+            # Nothing leaves this machine should a wall be open.
+            patch.object(walls, "OUTSIDE", ("127.0.0.2", 9)),
+            patch.object(walls, "_app", return_value=("127.0.0.3", 9)),
+        ]
+        if not CARD:
+            changes += [
+                patch.object(walls, "FILM_USER", pwd.getpwuid(os.getuid()).pw_name),
+                patch.object(walls, "_open", self.open),
+                patch.object(walls, "sweep", self.end),
+            ]
+        for change in changes:
+            change.start()
+            self.addCleanup(change.stop)
+
+    def new_job(self) -> Path:
+        return Path(tempfile.mkdtemp(dir=self.jobs))
+
+    def open(self, command: list[str], **how: object) -> subprocess.Popen[bytes]:
+        self.started.append(subprocess.Popen(command, **how))  # type: ignore[call-overload]
+        return self.started[-1]
+
+    def end(self) -> bool:
+        for process in self.started:
+            process.kill()
+            process.wait(timeout=10)
+        return walls.sweep() if CARD else True
+
+    @TRIAL
+    def test_every_wall_holds_and_the_program_works(self) -> None:
+        self.assertEqual(walls._wrong(self.program, self.job, self.key), [])
+        self.assertTrue(walls.sweep())
+        shutil.rmtree(self.job)
+        self.assertTrue(walls.tried(self.program, self.new_job(), self.key))
+
+    @TRIAL
+    def test_the_trial_sees_every_wall_that_is_open(self) -> None:
+        with listening() as handed, listening() as other:
+            about = {
+                "courier": [os.getpid()],
+                "addresses": [other.getsockname()],
+                "files": [str(self.weights)],
+                "folders": [str(self.weights.parent)],
+                "closed": [str(self.job)],
+                "programs": [sys.executable],
+            }
+            walls._give(self.job)
+            with patch.object(walls, "_inside", lambda command, *_: command):
+                wrong = walls._asked("refusals", about, self.program, self.job, handed)
+        expected = {"signal", "network", "datagram", "turned", "read", "list", "write", "program"}
+        # Another user is a wall of its own on a card.
+        self.assertEqual(expected - set(wrong), {"signal"} if CARD else set())
+
+    @TRIAL
+    def test_what_cannot_be_tried_has_failed(self) -> None:
+        self.assertFalse(walls.tried(self.program, self.job, self.key.with_name("none")))
+        with patch.dict(os.environ, {"HONE_YOLOX_PATH": ""}):
+            self.assertFalse(walls.tried(self.program, self.new_job(), self.key))
+        with patch.object(walls, "sweep", return_value=False):
+            self.assertFalse(walls.tried(self.program, self.new_job(), self.key))
+        self.end()
+
+    @TRIAL
+    def test_a_program_that_does_not_serve_fails(self) -> None:
+        (self.program / "video/processor/server.py").write_text("raise RuntimeError\n")
+        wrong = walls._wrong(self.program, self.job, self.key)
+        self.assertEqual(wrong, ["python", "serving"])
+
+    def test_the_program_answers_only_with_its_token_and_leaves_nothing(self) -> None:
+        with listening() as handed:
+            port = handed.getsockname()[1]
+            process = walls.start(self.program, self.job, handed)
+        said = {}
+        for token in (process.token, "other"):
+            for _ in range(300):
+                there = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+                try:
+                    there.request("GET", "/status", headers={"Authorization": f"Bearer {token}"})
+                    said[token] = there.getresponse().status
+                    break
+                except OSError:
+                    self.assertIsNone(process.poll())
+                    time.sleep(0.1)
+                finally:
+                    there.close()
+        self.assertEqual(said[process.token], 200)
+        self.assertNotEqual(said["other"], 200)
+        self.assertTrue(walls.sweep())
+        self.assertIsNotNone(process.process.wait(timeout=10))
+        shutil.rmtree(self.job)
+
+
+class LeftBehindTests(unittest.TestCase):
+    """What a program leaves so that an ordinary delete fails, and the sweep that opens it."""
+
+    @TRIAL
+    def test_closed_folders_and_locked_files_can_be_deleted_after_a_sweep(self) -> None:
+        with tempfile.TemporaryDirectory() as top:
+            jobs, outside = Path(top) / "jobs", Path(top) / "outside"
+            inner = jobs / "one/closed/inner"
+            inner.mkdir(parents=True)
+            outside.write_text("kept")
+            outside.chmod(0o640)
+            (jobs / "one/link").symlink_to(outside)
+            (inner / "file").write_text("x")
+            (inner / "locked").write_text("x")
+            (jobs / "one/locked").write_text("x")
+            (inner / "file").chmod(0)
+            if MAC:
+                os.chflags(jobs / "one/locked", stat.UF_IMMUTABLE)
+                os.chflags(inner / "locked", stat.UF_IMMUTABLE)
+                os.chflags(outside, stat.UF_IMMUTABLE)
+                rule = "everyone deny list,search,delete,delete_child"
+                subprocess.run(["/bin/chmod", "+a", rule, str(inner)], check=True)
+            inner.chmod(0)
+            inner.parent.chmod(0)
+            if MAC:
+                with self.assertRaises(PermissionError):
+                    shutil.rmtree(jobs / "one")
+            with (
+                patch.object(walls, "JOBS", jobs),
+                patch.object(walls, "_alive", return_value=False),
+                patch.object(walls, "_open", subprocess.Popen),
+            ):
+                self.assertTrue(walls.sweep())
+            shutil.rmtree(jobs / "one")
+            self.assertEqual(stat.S_IMODE(outside.stat().st_mode), 0o640)
+            if MAC:
+                self.assertEqual(outside.stat().st_flags, stat.UF_IMMUTABLE)
+                os.chflags(outside, 0)
+
+
+class HandedSocketTests(unittest.TestCase):
+    def test_only_a_socket_that_listens_here_is_taken(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            listening() as here,
+            socket.create_connection(here.getsockname()) as joined,
+            socket.socket() as nowhere,
+        ):
+            for one, error in ((nowhere, ValueError), (joined, OSError)):
+                with self.assertRaises(error):
+                    walls.start(Path(folder), Path(folder), one)
+
+    def test_nobody_is_ended_when_nobody_can_tell_who_is_left(self) -> None:
+        with (
+            patch.object(walls, "_alive", side_effect=KeyError),
+            patch.object(walls, "_signal") as signal,
+        ):
+            self.assertFalse(walls.sweep())
+        signal.assert_not_called()
+
+    def test_a_process_that_stays_is_not_a_clean_machine(self) -> None:
+        with (
+            patch.object(walls, "_alive", return_value=True),
+            patch.object(walls, "_signal"),
+            patch.object(walls.time, "sleep"),
+        ):
+            self.assertFalse(walls.sweep())
+
+
+if __name__ == "__main__":
+    unittest.main()
