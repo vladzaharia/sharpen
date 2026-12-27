@@ -415,8 +415,10 @@ export function useGameActions({
   // The screen shows the new state, so no toast repeats it.
   const act = (action: "game-cancel" | "game-restore") =>
     void op.run({ action, gameId: game.id }, close);
-  const menu = (
+  /** One row: what the page has of its own stands before the game's. */
+  const menu = (lead?: ReactNode) => (
     <Actions>
+      {lead}
       <RulebookLink game team={game.teamId} className={ACTION}>
         {inAction(<BookOpen aria-hidden />, RULEBOOK)}
       </RulebookLink>
