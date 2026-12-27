@@ -38,6 +38,15 @@ export const samePerson = (sql: Sql, personId: string) =>
     .toArray()
     .map((row) => row.id);
 
+/** Whether film leaves this person out by now, under any id they were joined to. */
+export const leftOut = (sql: Sql, personId: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM lineup_excluded WHERE person_id IN (SELECT value FROM json_each(?)) LIMIT 1",
+      JSON.stringify(samePerson(sql, personId)),
+    )
+    .toArray().length > 0;
+
 const THEIRS = "IN (SELECT value FROM json_each(?1))";
 const ACCOUNTS = `IN (SELECT discord_id FROM profiles WHERE person_id ${THEIRS})`;
 const FILM_SUBJECTS =
@@ -71,7 +80,7 @@ const ACTED: [table: string, column: string, where: string][] = [
     "actor_id",
     `actor_id ${ACCOUNTS} AND subject IN ${FILM_SUBJECTS}`,
   ],
-  ["hone_paths", "corrected_by", `corrected_by ${ACCOUNTS}`],
+  ["hone_number_fixes", "by", `by ${ACCOUNTS}`],
 ];
 const LINKED = {
   hone_numbers: `person_id ${THEIRS}`,
@@ -283,7 +292,7 @@ function markFilms(sql: Sql, people: string, now: number) {
   const sweaters = sweatersOf(sql, people);
   for (const sweater of sweaters) markForgotten(sql, sweater, now);
   const teams = new Set(sweaters.map((s) => s.team_id));
-  for (const team of teams) clearMarked(sql, team);
+  for (const team of teams) clearMarked(sql, team, now);
   return teams;
 }
 

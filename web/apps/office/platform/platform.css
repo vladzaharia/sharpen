@@ -9,12 +9,6 @@
   .office-platform .platform-who {
     text-decoration: none;
   }
-  @media (hover: hover) {
-    .office-platform .platform-who:hover bdi {
-      text-decoration: underline;
-      text-underline-offset: 3px;
-    }
-  }
   /* One line of a longer text, cut where its column ends: the column does not grow with it. */
   .office-platform .platform-line {
     display: block;
@@ -391,11 +385,6 @@
     }
     .office-platform .platform-by {
       grid-column: 1 / -1;
-    }
-  }
-  @media (hover: hover) {
-    .office-platform .platform-log a:hover {
-      background: var(--surface);
     }
   }
 

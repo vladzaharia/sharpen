@@ -597,7 +597,7 @@ function Roster({
               data-chosen={selected === row.id || undefined}
             >
               <time>{row.time}</time>
-              <Plate number={row.number} />
+              <Plate number={row.number} name={row.name} />
               <div>
                 <strong>{row.name}</strong>
                 {row.small && <small data-wide>{row.small}</small>}

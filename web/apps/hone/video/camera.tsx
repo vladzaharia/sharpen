@@ -353,6 +353,7 @@ function Upload({
               type="text"
               inputMode="numeric"
               pattern="[0-9]{1,2}"
+              data-invalid="Use 0 to 99, or 00."
               required
               maxLength={2}
               value={target.number}

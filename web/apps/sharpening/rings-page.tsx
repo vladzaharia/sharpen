@@ -383,7 +383,7 @@ function Row({
           className="grind-rings-page__left"
           data-tour={first && !grind ? "office-ring-cycles" : undefined}
         >
-          <strong>{left}</strong> cycles
+          <strong>{left}</strong> {left === 1 ? "cycle" : "cycles"}
         </span>
         <span className="grind-rings-page__pairs">
           {status === "empty"

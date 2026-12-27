@@ -31,13 +31,8 @@ export const NEWS: Record<
         say: "Your games and plans still open.",
       },
       {
-        name: "Message a teammate",
-        say: "Open a teammate and press Message.",
-      },
-      {
         name: "Answer on Next",
         say: "In or out, right on the first page.",
-        tour: "strideAnswer",
       },
     ],
   },

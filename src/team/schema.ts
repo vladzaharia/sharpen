@@ -6,7 +6,7 @@ import { initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
-import { initNumbers } from "./coaching/record/numbers";
+import { initNumberFixes, initNumbers } from "./coaching/record/numbers";
 import {
   chartNumber,
   legacyScrimmageEligible,
@@ -2515,6 +2515,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     run(sql) {
       marksOfGames(sql);
       initNumbers(sql);
+    },
+  },
+  {
+    // A wrong number is put right beside what was read, so it can be taken back.
+    name: "team-0104-number-fixes",
+    run(sql) {
+      initNumberFixes(sql);
     },
   },
   {

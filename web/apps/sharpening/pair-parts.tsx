@@ -4,13 +4,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, IconButton, TextField } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
-import {
-  cycles,
-  NOT_ON_OFFER,
-  PASSES,
-  PASSES_PER_BLADE,
-  passes as passesWord,
-} from "../../../src/copy";
+import { cycles, NOT_ON_OFFER, PASSES_PER_BLADE } from "../../../src/copy";
 import type { Hollow } from "../../client";
 import { Ring } from "../../hollows/ring";
 import { signInUrl } from "../../workspace";
@@ -204,7 +198,7 @@ export function PassStep({
             value={draft.passes ?? String(passes)}
             disabled={locked}
             aria-invalid={!valid || undefined}
-            onFocus={({ target }) => target.select()}
+            onClick={({ currentTarget }) => currentTarget.select()}
             onChange={({ target }) =>
               keep({ ...draft, passes: target.value.replace(/\D/g, "") })
             }
@@ -214,7 +208,7 @@ export function PassStep({
             }
           />
           <span aria-hidden="true">
-            {passes === 1 ? passesWord(1).replace(/^\d+\s/u, "") : PASSES}
+            {passes === 1 ? "pass per blade" : PASSES_PER_BLADE.toLowerCase()}
           </span>
         </label>
         <IconButton

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import list from "../../../../src/team/coaching/record/stats.json";
-import { pickSix, readFigures, type Shown } from "./figures";
+import list from "../../../src/team/coaching/record/stats.json";
+import { inSide, pickSix, readFigures, type Shown } from "./figures";
 
 // As the server answers: each row with its name and unit.
 const row = (
@@ -30,11 +30,11 @@ describe("the film's numbers", () => {
   it("rounds a time first and then takes its unit, by one rule", () => {
     const text = (id: string, value: number, more?: Partial<Shown>) =>
       readFigures([row(id, value, more)])[0]?.text;
-    // A shift or a rest: seconds under three minutes.
-    expect([text("shift", 120), text("rest", 60)]).toEqual(["120 s", "60 s"]);
-    expect([text("shift", 179.4), text("rest", 179.6)]).toEqual([
-      "179 s",
-      "3 min",
+    // A shift or a rest: seconds up to a minute and a half.
+    expect([text("shift", 90), text("rest", 60)]).toEqual(["90 s", "60 s"]);
+    expect([text("shift", 90.6), text("rest", 128)]).toEqual([
+      "2 min",
+      "2 min",
     ]);
     // Time added up: minutes from the first one.
     expect([text("ice", 594), text("ice", 596), text("change", 900)]).toEqual([
@@ -47,8 +47,10 @@ describe("the film's numbers", () => {
     // The range is in the unit of the value.
     const range = (value: number, low: number, high: number) =>
       readFigures([row("shift", value, { low, high })])[0]?.range;
-    expect(range(170, 150, 200)).toBe("150 to 200 s");
+    expect(range(80, 70, 100)).toBe("70 to 100 s");
     expect(range(200, 150, 250)).toBe("3 to 4 min");
+    // Both ends the same in that unit: no range.
+    expect(range(128, 110, 140)).toBeUndefined();
   });
 
   it("writes the name, the unit and the speeds that the answer carries", () => {
@@ -157,6 +159,12 @@ describe("the film's numbers", () => {
     expect([all[0]?.range, all[3]?.range]).toEqual(["12 to 15", "1.9 to 3.1"]);
   });
 
+  it("says a length and a width as one number with one unit", () => {
+    const [shape] = readFigures([row("long_wide", [62.2, 33.8])]);
+    expect(shape?.text).toBe("62 by 34 ft");
+    expect(shape?.range).toBeUndefined();
+  });
+
   it("names the five teammates with the longest time together", () => {
     const rows = [200, 360, 100, 240, 300, 130].map((seconds, i) =>
       row("together", seconds, {
@@ -176,4 +184,51 @@ describe("the film's numbers", () => {
     ]);
     expect(readFigures([row("together", null, { why: "few" })])).toEqual([]);
   });
+});
+
+it("lists the single figures ahead of the groups", () => {
+  const { six, rest } = pickSix({
+    about: "player",
+    figures: [
+      ...["shift", "rest", "late", "still", "crowd", "sprints"].map((id) =>
+        row(id, 1),
+      ),
+      row("together", 600, { unit: "seconds", with: 9 }),
+      ...[0.4, 0.3, 0.2, 0.1].map((value) =>
+        row("pace", value, { bounds: [5, 10, 15] }),
+      ),
+      row("top", 1),
+    ],
+  });
+  expect(ids(inSide({ six, rest }))).toEqual(["top", "together", "pace"]);
+});
+
+it("keeps a figure without a number only where the next one does not take its place", () => {
+  const answer = {
+    about: "player" as const,
+    figures: [
+      "shift",
+      "rest",
+      "late",
+      "still",
+      "crowd",
+      "sprints",
+      "double",
+    ].map((id) =>
+      row(id, 1, id === "rest" ? { value: null, why: "few" } : undefined),
+    ),
+  };
+  const ids = (figures: { id: string }[]) => figures.map((figure) => figure.id);
+  expect(ids(pickSix(answer).six)).toContain("rest");
+  const seen = pickSix(answer, true);
+  expect(ids(seen.six)).toEqual([
+    "shift",
+    "late",
+    "still",
+    "crowd",
+    "sprints",
+    "double",
+  ]);
+  // "All figures" still has it.
+  expect(ids(inSide(seen))).toContain("rest");
 });

@@ -2,20 +2,24 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import getpass
+import functools
 import os
+import re
+import signal
 import subprocess
 import sys
 from datetime import date, datetime, timedelta
 
 from .folder import Folder, today
 from .games import PURPOSES, Allowed
-from .index import Lab, LabError, Unreachable, digest, has_key, make_key, read_key
+from .index import STOPS, Lab, LabError, NoKey, Unreachable, digest, one_key, set_key
 from .saving import LIMITS, Stopped, choose, day, finish, last_day, save
 
 OPEN_REASONS = ("check", "label", "train", "test")
 REMOVE_REASONS = ("person_asked", "team_asked", "rink_asked", "wrong_game")
 DAILY = "here.sharpen.hone-films-expire"
+# The only two lines of .env that are read.
+LOGIN = re.compile(r"\s*(?:export\s+)?(LIVEBARN_EMAIL|LIVEBARN_PASSWORD)\s*=\s*(.*?)\s*")
 
 
 def end(folder: Folder, say) -> None:
@@ -112,7 +116,7 @@ def report(lab: Lab, folder: Folder, removed: list[dict], say) -> None:
 def daily_job() -> bool:
     """Whether macOS has the job that deletes ended copies."""
     job = f"gui/{os.getuid()}/{DAILY}"
-    return subprocess.run(["/bin/launchctl", "print", job], capture_output=True).returncode == 0
+    return subprocess.run(["/bin/launchctl", "print", job], check=False, capture_output=True).returncode == 0
 
 
 def need_daily_job() -> None:
@@ -186,14 +190,28 @@ def change(lab: Lab, status: dict, game: int, purpose: str, say, ask) -> None:
     say(f"{game} is for {purpose} now.")
 
 
+def minutes(text: str) -> int:
+    if not re.fullmatch(r"[1-9][0-9]*", text):
+        raise argparse.ArgumentTypeError("a whole number of minutes, 1 or more")
+    return int(text)
+
+
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python3 -m lab.films")
+    parser.add_argument("--env", required=True, metavar="file", help="the .env with the LiveBarn login")
+    parser.add_argument("--cf", required=True, metavar="program", help="the cf that gives the store its key")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("key", help="make the credential").add_argument("--new", action="store_true")
     saving = commands.add_parser("save", help="save the games that were asked for")
     saving.add_argument("games", type=int, nargs="+", metavar="game")
     saving.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
     saving.add_argument("--text-live", required=True, metavar="day", help="when the Hone+ text went live")
+    saving.add_argument(
+        "--spend",
+        type=minutes,
+        required=True,
+        metavar="minutes",
+        help="nothing is spent if the games cost more; the charge may be a minute more for each half hour",
+    )
     changing = commands.add_parser("change", help="change what a saved game is for")
     changing.add_argument("game", type=int)
     changing.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
@@ -226,82 +244,106 @@ def awake():
         program.wait()
 
 
-def take(lab: Lab, folder: Folder, status: dict, numbers: list[int], purpose: str) -> None:
+def login(path: str) -> tuple[str, str]:
+    """The LiveBarn login from .env. No other line is kept, and nothing goes to the environment."""
+    found = {}
+    try:
+        with open(path, encoding="utf-8") as lines:
+            for line in lines:
+                if match := LOGIN.fullmatch(line):
+                    value = match[2]
+                    if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+                        value = value[1:-1]
+                    found[match[1]] = value
+    except (OSError, ValueError):
+        # What the error would say may hold bytes of the file.
+        raise Stopped("The .env with the LiveBarn login could not be read. Nothing was taken.") from None
+    email, password = found.get("LIVEBARN_EMAIL"), found.get("LIVEBARN_PASSWORD")
+    if not email or not password:
+        raise Stopped("There is no LiveBarn login in .env. Nothing was taken.")
+    return email, password
+
+
+def take(lab: Lab, folder: Folder, status: dict, options: argparse.Namespace) -> None:
     need_daily_job()
     finish(lab, folder, status, print)
     allowed = Allowed()
-    games = choose(lab, allowed, numbers, purpose, print)
+    games = choose(lab, allowed, options.games, options.purpose, print)
     if not games:
         return
     from livebarn import LiveBarn, LiveBarnError
     from livebarn.signin import sign_in
 
+    email, password = login(options.env)
     try:
-        session = sign_in(input("LiveBarn email: ").strip(), getpass.getpass("LiveBarn password: "))
+        session = sign_in(email, password)
         barn = LiveBarn(session, limits=LIMITS)
-    except LiveBarnError as error:
-        raise Stopped(f"LiveBarn did not let you in: {error.code}. Nothing was taken.") from None
-    save(lab, folder, allowed, games, barn, print, input)
+    # Whatever breaks here has had the password, so nothing of it is shown.
+    except Exception as error:  # noqa: BLE001
+        why = error.code if isinstance(error, LiveBarnError) else "failed"
+        raise Stopped(f"LiveBarn did not let you in: {why}. Nothing was taken.") from None
+    finally:
+        del email, password
+    # Without a person at the keyboard nothing is paid for a second time.
+    again = input if sys.stdin.isatty() else lambda _question: ""
+    save(lab, folder, allowed, games, barn, print, again, options.spend)
 
 
 def run(options: argparse.Namespace) -> None:
-    if options.command == "key":
-        if has_key() and not options.new:
-            raise Stopped("There is a credential already. --new replaces it; deploy the lab after that.")
-        make_key()
-        print("The credential is in the keychain.")
-        return
+    # The folder's lock is taken first: two runs would change each other's key.
     folder = Folder()
     try:
         end(folder, print)
         folder.check_backups()
         if options.command == "save":
             need_text_live(options.text_live, date.today())
-        key = read_key()
-        if not key:
-            raise Stopped("macOS gave no credential. Nothing more was done.")
-        lab = Lab(key)
-        status, _ = tidy(lab, folder, print)
-        if options.command == "save":
-            with awake():
-                take(lab, folder, status, options.games, options.purpose)
-        elif options.command == "list":
-            show(status, print)
-        elif options.command == "log":
-            for row in lab.call("log"):
-                when = datetime.fromtimestamp(row["at"] / 1000).strftime("%Y-%m-%d %H:%M")
-                print(f"{when}  {row['action']}  {row['reason']}  {row['film'] or ''}  {row['file'] or ''}")
-        elif options.command == "copy":
-            copy(lab, folder, status, options.game, options.reason, options.purpose, print)
-        elif options.command == "change":
-            change(lab, status, options.game, options.purpose, print, input)
-        elif options.command == "remove-game":
-            film = found(status, options.game)
-            report(lab, folder, [lab.call("remove", film=film["id"], reason=options.reason)], print)
-        else:
-            answer = lab.call(
-                "leave-out",
-                team=options.team,
-                number=options.number,
-                **{"from": str(options.start), "to": str(options.end) if options.end else None},
-                reason=options.reason,
-            )
-            print(left_out(answer, options.team))
-            report(lab, folder, answer["removed"], print)
+        with one_key(functools.partial(set_key, options.cf), Lab, print) as lab:
+            status, _ = tidy(lab, folder, print)
+            if options.command == "save":
+                with awake():
+                    take(lab, folder, status, options)
+            elif options.command == "list":
+                show(status, print)
+            elif options.command == "log":
+                for row in lab.call("log"):
+                    when = datetime.fromtimestamp(row["at"] / 1000).strftime("%Y-%m-%d %H:%M")
+                    print(f"{when}  {row['action']}  {row['reason']}  {row['film'] or ''}  {row['file'] or ''}")
+            elif options.command == "copy":
+                copy(lab, folder, status, options.game, options.reason, options.purpose, print)
+            elif options.command == "change":
+                change(lab, status, options.game, options.purpose, print, input)
+            elif options.command == "remove-game":
+                film = found(status, options.game)
+                report(lab, folder, [lab.call("remove", film=film["id"], reason=options.reason)], print)
+            else:
+                answer = lab.call(
+                    "leave-out",
+                    team=options.team,
+                    number=options.number,
+                    **{"from": str(options.start), "to": str(options.end) if options.end else None},
+                    reason=options.reason,
+                )
+                print(left_out(answer, options.team))
+                report(lab, folder, answer["removed"], print)
     finally:
         folder.close()
 
 
 def main() -> int:
     os.umask(0o077)
+    # A kill or a closed terminal ends a run as Ctrl-C does, so the key is replaced.
+    for stop in STOPS:
+        signal.signal(stop, signal.default_int_handler)
     try:
         run(arguments())
     except Unreachable:
         print("The index does not answer. Nothing more was done.", file=sys.stderr)
     except LabError as error:
         print(f"The index refused: {error.code}.", file=sys.stderr)
-    except (Stopped, ValueError, OSError) as error:
+    except (Stopped, NoKey, ValueError, OSError) as error:
         print(error, file=sys.stderr)
+    except EOFError:
+        print("Nobody is there to type yes. Nothing was changed.", file=sys.stderr)
     except KeyboardInterrupt:
         print("Stopped.", file=sys.stderr)
     else:

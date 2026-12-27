@@ -216,8 +216,8 @@
   }
   .grind-sessions__do > .button {
     min-block-size: 68px;
-    border-color: var(--ink);
-    background: var(--ink);
+    border-color: transparent;
+    --button: var(--ink);
     color: var(--on-ink);
     font-size: var(--t-lead);
   }
@@ -324,6 +324,15 @@
     min-block-size: 68px;
     font: 800 var(--t-body) / 1.2 var(--heading);
     font-stretch: 84%;
+  }
+  /* The whole row answers, its count and its menu with it. */
+  @media (hover: hover) {
+    .grind-sessions__row:has(> button:hover) {
+      box-shadow: inset 0 0 0 100vmax var(--wash);
+    }
+    .grind-sessions__row > button:hover {
+      box-shadow: none;
+    }
   }
   .grind-sessions__row + .grind-sessions__row {
     border-block-start: 1px solid var(--line);
@@ -604,5 +613,12 @@
   }
 }
 
+/* What can be pressed has a corner for its wash. */
 @layer screens {
+  .grind-sessions__row > button {
+    border-radius: var(--radius);
+  }
+  .grind-sessions__row :is(button, a):focus-visible {
+    outline-offset: -2px;
+  }
 }

@@ -75,6 +75,7 @@ export function useMySeason(
     season: older ? season : undefined,
     name: seasons.find(({ id }) => id === (season ?? seasons[0]?.id))?.name,
     games,
+    onFilm: data?.onFilm,
     line,
     stats,
     goalie: !!line && !!person && inGoal(person.kind, line),

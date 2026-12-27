@@ -5,6 +5,19 @@
     object-fit: contain;
     aspect-ratio: 1;
   }
+  /* On its own color a logo is told from the field by an edge in the ink, along
+     its own outline. */
+  [data-paint] {
+    --crest-edge: none;
+  }
+  [data-paint="team"] {
+    --crest-edge: drop-shadow(1.25px 0 var(--ink))
+      drop-shadow(-1.25px 0 var(--ink)) drop-shadow(0 1.25px var(--ink))
+      drop-shadow(0 -1.25px var(--ink));
+  }
+  .crest--logo {
+    filter: var(--crest-edge, none);
+  }
   .crest__initials {
     font-family: var(--heading);
     font-weight: 850;
