@@ -1,0 +1,4 @@
+#!/bin/sh -p
+# The one command sudo starts as the film's user. Every path is whole and fixed here: Python
+# takes its libraries from the name it was started by, and that name must not be the caller's.
+exec /opt/hone/python/bin/python3 -I -S /opt/hone/video/places/film.py "$@"

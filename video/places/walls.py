@@ -4,9 +4,12 @@ On a machine of our own (macOS) `sandbox-exec` with `own.sb`; on a rented card (
 courier is root in a container that is thrown away) the filter of `vision/confine.py` and file
 rights. Both come from the courier's own copy, never from a package that was fetched.
 
-On macOS the courier may start exactly `python -I -S <this folder>/film.py` as the film's user,
-by a rule in sudoers that keeps HONE_RUN_TOKEN and HONE_YOLOX_PATH. This folder and that Python
-belong to root.
+On macOS the courier runs from /opt/hone/video with the Python of /opt/hone/python. sudoers lets it
+start `/opt/hone/video/places/film *` as the film's user, nothing else, and keeps HONE_RUN_TOKEN
+and HONE_YOLOX_PATH. All of /opt/hone belongs to root and only root writes it, and so with the
+Python that environment was made from and every library either of them loads (`otool -L`):
+Homebrew's Python will not do, its libraries belong to whoever installed them. The weights lie in
+`weights` beside the packages and the jobs.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +47,8 @@ PROGRAMS = ("/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/lo
 TRIAL_TIME = 90
 JOBS = film.SHARED / "jobs"  # On macOS, where the courier makes them.
 SPARE = 64_998  # A user number nobody has.
+# Two at once would stop each other's helper, which is the film's user too.
+_SIGNALLING = threading.Lock()
 RIGHTS = (
     "list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,"
     "writeextattr,readsecurity,read,write,delete,file_inherit,directory_inherit"
@@ -94,7 +100,7 @@ def _fresh(job: Path) -> None:
 
 
 def _film(*words: str) -> list[str]:
-    return [sys.executable, "-I", "-S", str(HERE / "film.py"), *words]
+    return [str(HERE / "film"), *words]
 
 
 def _begin(
@@ -310,11 +316,16 @@ def _signal(what: str) -> None:
     )
 
 
+def _state(pid: int) -> int | None:
+    """On macOS, of any user's process: the short form is the one that others may read."""
+    held = (ctypes.c_uint32 * 16)()  # proc_bsdshortinfo; its fourth number is the state.
+    size = ctypes.CDLL(None).proc_pidinfo(pid, 13, ctypes.c_uint64(1), held, ctypes.sizeof(held))
+    return held[3] if size == ctypes.sizeof(held) else None
+
+
 def _ended(pid: int) -> bool:
     """On macOS: whether a process that is still listed only waits for its parent."""
-    held = ctypes.create_string_buffer(136)  # proc_bsdinfo; its second number is the state.
-    size = ctypes.CDLL(None).proc_pidinfo(pid, 3, ctypes.c_uint64(1), held, len(held))
-    return size == len(held) and int.from_bytes(held.raw[4:8], sys.byteorder) == 5  # SZOMB
+    return _state(pid) == 5  # SZOMB
 
 
 def _thread_alive(status: Path, user: bytes) -> bool:
@@ -349,13 +360,14 @@ def _alive() -> bool:
 def sweep() -> bool:
     """Ends every process of the film's user. False while one is left, or nobody can tell."""
     try:
-        _alive()
-        for _ in range(20):
-            _signal("stop")  # First, so that none starts another while they are ended.
-            _signal("end")
-            if not _alive():
-                return _loosen()
-            time.sleep(0.1)
+        with _SIGNALLING:
+            _alive()
+            for _ in range(20):
+                _signal("stop")  # First, so that none starts another while they are ended.
+                _signal("end")
+                if not _alive():
+                    return _loosen()
+                time.sleep(0.1)
         return False
     except (OSError, KeyError, subprocess.SubprocessError):
         return False
@@ -363,4 +375,5 @@ def sweep() -> bool:
 
 def pause(on: bool) -> None:
     """Stops the film's processes while the machine is needed otherwise, or lets them go on."""
-    _signal("stop" if on else "go")
+    with _SIGNALLING:
+        _signal("stop" if on else "go")

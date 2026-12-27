@@ -34,10 +34,10 @@ _MACHINES = {
 }
 # For the whole program, which may fork: socket to pidfd_getfd as above, then connect, bind,
 # listen and socketpair, because a listening socket that is shut can be turned outward, and
-# shmget, msgget and semget, because what they make stays after the last process has ended.
+# shmget, msgget, semget and mq_open, because what they make stays after the last process has ended.
 _WHOLE = {
-    "x86_64": (41, 101, 310, 311, 425, 438, 42, 49, 50, 53, 29, 68, 64),
-    "aarch64": (198, 117, 270, 271, 425, 438, 203, 200, 201, 199, 194, 186, 190),
+    "x86_64": (41, 101, 310, 311, 425, 438, 42, 49, 50, 53, 29, 68, 64, 240),
+    "aarch64": (198, 117, 270, 271, 425, 438, 203, 200, 201, 199, 194, 186, 190, 180),
 }
 # sendto, sendmsg, sendmmsg and where each has its flags: one flag connects as it sends.
 _SENDS = {

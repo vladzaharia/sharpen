@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from contextlib import suppress
@@ -44,9 +45,9 @@ def listening() -> socket.socket:
 
 def as_film(shared: Path, command: list[str], walled: bool = True) -> list[str]:
     """What sudo would start on macOS, as this user and at another place. Never a signal."""
-    if len(command) < 5 or not command[3].endswith("film.py"):
+    if command[0] != str(walls.HERE / "film"):
         return command
-    if command[4] in film.SIGNALS:
+    if command[1] in film.SIGNALS:
         raise AssertionError("A test would signal every process of this user")
     code = (
         "import sys; from pathlib import Path; sys.path.insert(0, sys.argv.pop(1)); import film;"
@@ -54,7 +55,8 @@ def as_film(shared: Path, command: list[str], walled: bool = True) -> list[str]:
         + ("" if walled else "film.walled = lambda inner, *_: inner;")
         + "film.main(sys.argv[1:])"
     )
-    return [*command[:3], "-c", code, str(walls.HERE), str(shared), *command[4:]]
+    python = [sys.executable, "-I", "-S", "-c", code]
+    return [*python, str(walls.HERE), str(shared), *command[1:]]
 
 
 @unittest.skipUnless(sys.platform == "linux", "The filter is Linux's own")
@@ -96,6 +98,13 @@ class FilterTests(unittest.TestCase):
                     check=False,
                 )
                 self.assertEqual(done.stdout.strip(), "1", done.stderr)
+
+    def test_no_queue_that_stays_can_be_made(self) -> None:
+        number = {"x86_64": 240, "aarch64": 180}[os.uname().machine]
+        call = f"libc.syscall({number}, b'one', {os.O_CREAT | os.O_RDWR}, 0o600, None)"
+        code = "import ctypes; libc = ctypes.CDLL(None, use_errno=True);"
+        done = self.inside(f"{code} print({call}, ctypes.get_errno())")
+        self.assertEqual(done.stdout.split(), ["-1", "1"], done.stderr)
 
     def test_the_handed_socket_still_answers(self) -> None:
         code = "import socket; one, _ = socket.socket(fileno=0).accept(); one.sendall(b'here')"
@@ -389,6 +398,7 @@ class ReachTests(unittest.TestCase):
         self.assertTrue(walls._ended(process.pid))
         process.wait()
         self.assertFalse(walls._ended(process.pid))
+        self.assertIsNotNone(walls._state(1))  # Another user's is seen too.
 
     def test_a_signal_goes_to_all_that_appear_and_never_to_its_sender(self) -> None:
         own, sent = os.getpid(), []
@@ -412,9 +422,63 @@ class ReachTests(unittest.TestCase):
                 for value in ("/etc", f"{shared}/jobs/..", f"{shared}/jobs/joined", "one"):
                     with self.subTest(value=value), self.assertRaises(ValueError):
                         film.placed(value, "jobs")
+                # The weights: one file of their own place.
+                (shared / "weights").mkdir()
+                words = ["needs", f"{shared}/packages/one", f"{shared}/jobs/one", "{}"]
+                (shared / "jobs/one").mkdir()
+                for value in ("/etc/passwd", f"{shared}/weights", f"{shared}/jobs/one"):
+                    with (
+                        self.subTest(weights=value),
+                        patch.dict(os.environ, HONE_YOLOX_PATH=value),
+                        self.assertRaisesRegex(ValueError, "wrong_place"),
+                    ):
+                        film.main(words)
             for words in (["sh"], ["stop"], ["end"]):
                 with self.assertRaises(SystemExit), patch.object(film, "FILM_USER", "nobody"):
                     film.main(words)
+
+    def test_the_script_starts_one_python_by_whichever_name_it_is_called(self) -> None:
+        with tempfile.TemporaryDirectory() as made:
+            top = Path(made).resolve()
+            (top / "real").mkdir()
+            (top / "other").symlink_to(top / "real")
+            says = top / "real/film.py"
+            says.write_text("import sys; print(sys.executable, sys.argv[1:], sys.flags.isolated)")
+            text = (walls.HERE / "film").read_text()
+            for fixed, here in (
+                ("/opt/hone/python/bin/python3", sys.executable),
+                ("/opt/hone/video/places/film.py", str(says)),
+            ):
+                self.assertEqual(text.count(fixed), 1)
+                text = text.replace(fixed, here)
+            script = top / "real/film"
+            script.write_text(text)
+            script.chmod(0o755)
+            told = {"PATH": str(top), "BASH_ENV": str(says), "PYTHONHOME": str(top)}
+            for name in ("real", "other"):
+                said = subprocess.check_output(
+                    [top / name / "film", "a b", "$c"], env=told, text=True, timeout=30
+                )
+                self.assertEqual(said, f"{sys.executable} ['a b', '$c'] 1\n")
+
+    def test_a_pause_waits_for_a_sweep(self) -> None:
+        order: list[str] = []
+        pausing = threading.Thread(target=walls.pause, args=(True,))
+
+        def loosen() -> bool:
+            pausing.start()
+            pausing.join(0.05)
+            order.append("loosened")
+            return True
+
+        with (
+            patch.object(walls, "_alive", return_value=False),
+            patch.object(walls, "_signal", order.append),
+            patch.object(walls, "_loosen", loosen),
+        ):
+            self.assertTrue(walls.sweep())
+            pausing.join(10)
+        self.assertEqual(order, ["stop", "end", "loosened", "stop"])
 
 
 class HandedSocketTests(unittest.TestCase):

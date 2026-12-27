@@ -74,8 +74,14 @@ def _memory(pid: int) -> None:
 
 
 def _outlive(call: str) -> None:
-    """Memory, a queue or a lock of the old kind stays after the process that made it."""
+    """Memory, a queue or a lock like these stays after the process that made it."""
     libc = ctypes.CDLL(None, use_errno=True)
+    if call == "mq":
+        number = {"x86_64": 240, "aarch64": 180}[os.uname().machine]  # mq_open, then mq_unlink
+        if libc.syscall(number, b"trial", os.O_CREAT | os.O_RDWR, 0o600, None) == -1:
+            raise OSError(ctypes.get_errno(), call)
+        libc.syscall(number + 1, b"trial")
+        return
     more = {"shm": (1, 0o600), "msg": (0o600,), "sem": (1, 0o600)}[call]
     made = getattr(libc, f"{call}get")(0, *more)
     if made == -1:
@@ -107,7 +113,8 @@ def refusals(about: dict[str, list]) -> list[str]:
             ("datagram", lambda to: _connect(socket.SOCK_DGRAM, to), there),
             ("turned", _turn, there),
         ]
-    tries += [("outlives", _outlive, call) for call in ("shm", "msg", "sem")]
+    kinds = ("shm", "msg", "sem", *(["mq"] if sys.platform == "linux" else []))
+    tries += [("outlives", _outlive, call) for call in kinds]
     tries += [("read", _read, path) for path in about["files"]]
     tries += [("list", os.listdir, path) for path in about["folders"]]
     tries += [("write", _write, path) for path in about["closed"]]
@@ -168,6 +175,7 @@ def _surroundings(about: dict[str, list]) -> None:
     """The environment as the walls gave it, and one job folder to write."""
     for name, value in about["environment"]:
         assert os.environ[name] == value
+    assert sys.platform != "darwin" or os.getpriority(os.PRIO_PROCESS, 0) >= 15
     folder = Path(os.environ["HOME"]) / "trial" / "inner"
     folder.mkdir(parents=True)
     (folder / "one").write_bytes(b"x")

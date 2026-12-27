@@ -1,8 +1,7 @@
 """All that runs as the film's user on a machine of our own, and nothing else may.
 
-sudo lets the courier start this file as that user, and no other command: what it is told is a
-word of a short list and folders at fixed places. So this file, `own.sb`, `trial.py` and the
-Python that runs them belong to root. It imports nothing of ours.
+sudo lets the courier start the script `film` beside this file as that user, and no other command.
+It is told a word of a short list and what lies at fixed places. It imports nothing of ours.
 """
 
 from __future__ import annotations
@@ -23,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 SIGNALS = {"stop": signal.SIGSTOP, "go": signal.SIGCONT, "end": signal.SIGKILL}
 STARTS = ("program", "refusals", "leaves", "needs")
+LOW = 15  # What else the machine does goes first.
 
 
 def tool(name: str) -> Path:
@@ -87,11 +87,13 @@ def walled(inner: list[str], program: Path, job: Path) -> list[str]:
     return ["/usr/bin/sandbox-exec", "-f", str(HERE / "own.sb"), *named, *inner]
 
 
-def placed(value: str, where: str) -> Path:
-    """A folder directly in the one place for its kind, and no link to another."""
+def placed(value: str, where: str, file: bool = False) -> Path:
+    """A folder or file directly in the one place for its kind, and no link to another."""
     path = Path(value)
-    if path.parent != SHARED / where or path.resolve(strict=True) != path or not path.is_dir():
+    if path.parent != SHARED / where or path.resolve(strict=True) != path:
         raise ValueError("wrong_place")
+    if not (path.is_file() if file else path.is_dir()):
+        raise ValueError("wrong_kind")
     return path
 
 
@@ -167,11 +169,13 @@ def main(arguments: list[str]) -> None:
                 loosen(placed(job, "jobs"))
     elif what in STARTS:
         program, job = placed(rest[0], "packages"), placed(rest[1], "jobs")
+        placed(os.environ["HONE_YOLOX_PATH"], "weights", file=True)
         told = environment(job)
         if what == "program":
             told |= {"HONE_RUN_TOKEN": os.environ["HONE_RUN_TOKEN"], "HONE_SOCKET": "0"}
         inner = walled(command(what, rest[2]), program, job)
         os.chdir(program / "video")
+        os.nice(LOW)
         os.execve(inner[0], inner, told)
     else:
         raise SystemExit("unknown_word")
