@@ -40,7 +40,7 @@ export const examples = [
       Options:
         "Pass native select props and options with id and name. Set empty to label a blank choice.",
       SelectField:
-        "Pass label, options, value and onValueChange. Each SelectOption takes value, label and optional content. Optional props include name, required, disabled, empty, hideLabel, renderValue and className.",
+        "Pass label, options, value and onValueChange. Each SelectOption takes value, label and optional content. Optional props include name, required, disabled, empty, error, hideLabel, renderValue and className. Set error for a rejected choice and clear it when the choice changes.",
     },
     types: {
       SelectOption: "Supply value and label. Add content for a richer choice.",
