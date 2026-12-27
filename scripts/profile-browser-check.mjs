@@ -2118,7 +2118,7 @@ try {
         // What has just left the page still takes the touches for a moment, and a
         // forced click does not wait for that.
         const free = () =>
-          page.locator(".layer-leaving").waitFor({ state: "detached" });
+          page.waitForFunction(() => !document.querySelector(".layer-leaving"));
         // The team's views share one row; the Hone+ one is named by its mark.
         const view = async (name) => {
           const option = teamPane
