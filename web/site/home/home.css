@@ -1160,7 +1160,7 @@ hr {
   justify-content: center;
   gap: 7px;
   min-width: 0;
-  min-height: var(--slab-h);
+  min-height: max(var(--slab-h), 2.2em);
   padding-inline: 4px;
   font: 750 var(--t-body) / 1.1 var(--heading);
   font-stretch: 90%;
@@ -1257,7 +1257,7 @@ hr {
 .slab--answer button s-icon {
   display: none;
 }
-.slab--answer button[aria-pressed="true"] s-icon {
+.slab--answer:not([data-bare]) button[aria-pressed="true"] s-icon {
   display: inline-block;
 }
 .meter {
@@ -3140,6 +3140,19 @@ html:has(.site) {
     overflow-wrap: normal;
   }
 }
+@container main (max-width: 16.5rem) {
+  .gets .download-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gets .download-links > a:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@container main (max-width: 11rem) {
+  .gets .download-links {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .shots {
   min-width: 0;
 }
@@ -3281,7 +3294,7 @@ html:has(.site) {
 }
 .seven button {
   display: grid;
-  grid-template-columns: 58px 36px minmax(0, 1fr) auto;
+  grid-template-columns: 58px 36px minmax(min-content, 1fr) auto;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -3480,6 +3493,7 @@ html:has(.site) {
 .h-ice {
   position: relative;
   width: 100%;
+  container-type: inline-size;
 }
 .h-ice > s-ice {
   --s-boards: #7c8a93;
@@ -3506,7 +3520,7 @@ html:has(.site) {
   border-radius: 5px;
   background: #f8fbfc;
   color: #04182e;
-  font: 800 1.0625rem / 1.15 var(--heading);
+  font: 800 min(1.0625rem, 5.6cqi) / 1.15 var(--heading);
   font-stretch: 84%;
 }
 .h-ice__spot {
@@ -3616,7 +3630,7 @@ html:has(.site) {
 .line2__man {
   display: grid;
   justify-items: center;
-  width: 84px;
+  width: max(84px, 3.8rem);
 }
 .line2__man s-sweater {
   inline-size: 100%;
@@ -3782,7 +3796,7 @@ html:has(.site) {
   inline-size: 100%;
 }
 .h-net__remy b {
-  font: 850 1.5rem / 1 var(--heading);
+  font: 850 min(1.5rem, 7cqi) / 1 var(--heading);
   font-stretch: 78%;
 }
 .h-out__net[data-beat="0"] .h-net__dee,
@@ -4380,7 +4394,7 @@ html:has(.site) {
     transform: none;
   }
   .h-moved {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(min-content, 0.9fr) minmax(0, 1.1fr);
     gap: 40px;
     align-items: center;
   }
@@ -4786,7 +4800,7 @@ html:has(.site) {
     font-size: 2.25rem;
   }
   .h-ice__man b {
-    font-size: 1.375rem;
+    font-size: min(1.375rem, 5.6cqi);
   }
   .h-out__net {
     max-width: 640px;
@@ -4842,7 +4856,7 @@ html:has(.site) {
   margin-top: 2px;
 }
 .beats li {
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: max(96px, 4.3rem) minmax(0, 1fr);
 }
 .beats li s-clock {
   padding-top: 1px;
@@ -5259,7 +5273,7 @@ html:has(.site) {
     font-size: min(3rem, 3.35cqi);
   }
   .seven__what {
-    font-size: min(1.375rem, 1.9cqi);
+    font-size: min(1.375rem, 1.72cqi);
   }
   .seven__time {
     font-size: min(1rem, 1.5cqi);
@@ -5389,6 +5403,22 @@ html:has(.site) {
     inset: 0 -4px;
     background: var(--accent);
     transform: skewX(var(--slant));
+  }
+  /* Large text: the names take two rows, and the one shown is filled. */
+  @container main (max-width: 16.5rem) {
+    .run__tabs {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .run__tabs a:last-child:nth-child(even) {
+      grid-column: 1 / -1;
+    }
+    .run__tabs a[aria-current] {
+      background: var(--accent);
+    }
+    .run__lit {
+      display: none;
+    }
   }
   .run__row {
     display: flex;
