@@ -5,11 +5,19 @@ import type { Core } from "../../../core/module";
 import { features } from "../../../credits/catalog";
 import { creditBalance } from "../../../credits/ledger";
 import type { Env } from "../../../env";
+import { sha256Hex } from "../../../sha256";
 import { lineupSettings } from "../../smartmatch/method";
-import { bodyCosts, budgetMonth, holdBody, settleBody } from "../budget";
+import {
+  bodyCosts,
+  budgetMonth,
+  freeLostBodies,
+  holdBody,
+  settleBody,
+} from "../budget";
 import { computeMicrosPerSecond } from "../budget-pricing";
 import { filmReady, keyOf } from "../resources";
-import { filmRevision, numbersForMaking } from "./numbers";
+import { closedIn, filmRevision, hasBodies } from "./numbers";
+import { tidyBodies } from "./store";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -18,7 +26,8 @@ export const bodyLimit = 3 * 3600;
 const holdMicros = bodyLimit * computeMicrosPerSecond;
 /** What the bodies of one game cost at most, as a rule. A team's month has room for as many as it has reviews. */
 const gameMicros = 650_000;
-const maxTries = 3;
+/** By how the last one ended. A review and a change of the film may end more of them than a failure. */
+const maxTries = { failed: 3, form: 3, changed: 6, busy: 6 } as const;
 const day = 86_400;
 /** After a try: longer than a write that was given up can still take to land (`lateWait`). */
 const again = { busy: 900, changed: 3600, failed: 3600, form: 3600 } as const;
@@ -27,14 +36,15 @@ const resend = 300;
 
 /**
  * A film's bodies: whether they are still to be made, and how often that failed. The row goes with the film's numbers.
- * `cut` holds the paths still to be cut out of their files; `run` names the try that is under way, or was the last.
+ * `shut` holds the paths that were closed when they were made; `run` names the try that is under way, or was the last.
+ * `stale`: somebody who is left out by now may be in the files. Nothing begins before those are gone (`outdateBodies`).
  */
 export function initBodies(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_bodies (
     team_id TEXT NOT NULL, film TEXT NOT NULL,
     state TEXT NOT NULL CHECK(state IN ('waiting','running','done','without')),
     tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL,
-    cut TEXT NOT NULL DEFAULT '[]', run TEXT,
+    shut TEXT NOT NULL DEFAULT '[]', seen TEXT, stale INTEGER NOT NULL DEFAULT 0, run TEXT,
     PRIMARY KEY(team_id,film),
     FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
   )`);
@@ -86,11 +96,27 @@ function hasRoom(sql: Sql, team: string, now: number) {
 
 type Row = { team_id: string; film: string; run: string | null };
 
+/** The film as its bodies see it: a mark for the other team closes a path here as well, unlike in its record. */
+function revisionOf(sql: Sql, team: string, film: string) {
+  const revision = filmRevision(sql, team, film);
+  return (
+    revision &&
+    sha256Hex(
+      new TextEncoder().encode(
+        JSON.stringify([revision, closedIn(sql, team, film)]),
+      ),
+    )
+  );
+}
+
+const folderOf = (guild: string, { team_id, film }: Row) =>
+  `replays/${keyOf(guild, team_id)}/${film}/`;
+
 /** While one is under way nothing else begins, so nothing else wakes the server. */
 export function bodiesWake(sql: Sql) {
   const { wake } = sql
     .exec<{ wake: number | null }>(
-      `SELECT coalesce(min(CASE WHEN state='running' THEN next_at END),min(CASE WHEN state='waiting' THEN next_at END)) wake
+      `SELECT coalesce(min(CASE WHEN state='running' THEN next_at END),min(CASE WHEN state='waiting' AND stale=0 THEN next_at END)) wake
         FROM hone_bodies`,
     )
     .one();
@@ -99,10 +125,12 @@ export function bodiesWake(sql: Sql) {
 
 /**
  * Begins the newest game that is due, one at a time in a server; the coordinator keeps it to one in the installation. A
- * film that may not have bodies now is asked again tomorrow. That is no try.
+ * film that may not have bodies now is asked again tomorrow, with a word in the log. That is no try. A team without Hone+
+ * has none, also with credits that were granted to it: it was never sent what we say of them.
  */
 function begin(core: Core, env: Env, guild: string, now: number) {
   const { sql } = core.storage;
+  freeLostBodies(sql, now - 2 * bodyLimit);
   const put = (row: Row, state: string, next: number, run: string | null) =>
     sql.exec(
       "UPDATE hone_bodies SET state=?,next_at=?,run=? WHERE team_id=? AND film=?",
@@ -117,12 +145,10 @@ function begin(core: Core, env: Env, guild: string, now: number) {
     teamId: row.team_id,
     film: row.film,
     run,
-    prefix: `replays/${keyOf(guild, row.team_id)}/${row.film}/`,
+    prefix: folderOf(guild, row),
     // A film that went has no revision: the runner finds that out before it does anything.
-    revision: filmRevision(sql, row.team_id, row.film) ?? "",
-    closed: (numbersForMaking(sql, row.team_id, row.film) ?? [])
-      .filter((path) => path[1] === null)
-      .map((path) => path[0]),
+    revision: revisionOf(sql, row.team_id, row.film) ?? "",
+    closed: closedIn(sql, row.team_id, row.film) ?? [],
   });
   const [running] = sql
     .exec<Row & { next_at: number }>(
@@ -137,27 +163,74 @@ function begin(core: Core, env: Env, guild: string, now: number) {
   for (const row of sql
     .exec<Row>(
       `SELECT b.team_id,b.film,b.run FROM hone_bodies b JOIN hone_path_films f USING(team_id,film)
-        LEFT JOIN hone_jobs j ON j.id=f.job WHERE b.state='waiting' AND b.next_at<=?
+        LEFT JOIN hone_jobs j ON j.id=f.job WHERE b.state='waiting' AND b.stale=0 AND b.next_at<=?
         ORDER BY j.starts_at DESC,b.film`,
       now,
     )
     .toArray()) {
     const next = job(row, crypto.randomUUID());
-    if (
-      filmReady(env) &&
-      lineupSettings(sql, row.team_id).honePlusEnabled &&
-      next.revision &&
-      hasRoom(sql, row.team_id, now)
-    ) {
+    const why = !filmReady(env)
+      ? "off"
+      : !lineupSettings(sql, row.team_id).honePlusEnabled
+        ? "plan"
+        : !next.revision
+          ? "film"
+          : !hasRoom(sql, row.team_id, now) && "room";
+    if (!why) {
       holdBody(
         sql,
         { teamId: row.team_id, run: next.run, micros: holdMicros },
         now,
       );
       put(row, "running", now + resend, next.run);
+      sql.exec(
+        "UPDATE hone_bodies SET shut=? WHERE run=?",
+        JSON.stringify(next.closed),
+        next.run,
+      );
       return next;
     }
+    console.log(JSON.stringify({ event: "film_bodies_wait", code: why }));
     put(row, "waiting", now + day, row.run);
+  }
+}
+
+const staleRows = (sql: Sql) =>
+  hasBodies(sql)
+    ? sql
+        .exec<Row & { state: string; next_at: number }>(
+          "SELECT team_id,film,run,state,next_at FROM hone_bodies WHERE stale=1",
+        )
+        .toArray()
+    : [];
+/** Files somebody may be in who is left out by now are still there: a removal is not proven. */
+export const holdsStale = (sql: Sql) => staleRows(sql).length > 0;
+
+export const staleWake = (sql: Sql) =>
+  staleRows(sql)
+    .filter((row) => row.state !== "running")
+    .map((row) => row.next_at * 1000);
+
+/** Also in a server that is paused. What fails is tried again in some minutes. */
+export async function dropStale(
+  { sql }: DurableObjectStorage,
+  bucket: R2Bucket,
+  guild: string,
+) {
+  const now = Math.floor(Date.now() / 1000);
+  for (const row of staleRows(sql)) {
+    if (row.state === "running" || row.next_at > now) continue;
+    let left = 0;
+    try {
+      await tidyBodies(bucket, folderOf(guild, row));
+    } catch {
+      console.error(JSON.stringify({ event: "film_bodies_not_removed" }));
+      left = 1;
+    }
+    sql.exec(
+      "UPDATE hone_bodies SET stale=?,next_at=? WHERE team_id=? AND film=? AND stale=1 AND state<>'running'",
+      ...[left, now + (left ? resend : again.changed), row.team_id, row.film],
+    );
   }
 }
 
@@ -202,8 +275,10 @@ export function commitBodies(
       settleBody(sql, run, update.seconds * computeMicrosPerSecond);
       if (row?.state !== "running") return true;
       const { why } = update;
-      const tries = row.tries + (why === "failed" || why === "form" ? 1 : 0);
-      const left = tries >= maxTries;
+      // Whatever ended it: once its container began, it was paid for.
+      const counts = why === "failed" || why === "form" || update.seconds > 0;
+      const tries = row.tries + (counts ? 1 : 0);
+      const left = tries >= maxTries[why];
       if (left)
         console.log(JSON.stringify({ event: "film_bodies_left", code: why }));
       sql.exec(
@@ -222,14 +297,14 @@ export function commitBodies(
       !active ||
       row?.state !== "running" ||
       !lineupSettings(sql, teamId).honePlusEnabled ||
-      filmRevision(sql, teamId, film) !== update.revision
+      revisionOf(sql, teamId, film) !== update.revision
     )
       return false;
     if (update.action === "done") {
       settleBody(sql, run, update.seconds * computeMicrosPerSecond);
-      // Whoever was to be cut out of the files before is not in these.
       sql.exec(
-        "UPDATE hone_bodies SET state='done',cut='[]' WHERE team_id=? AND film=?",
+        "UPDATE hone_bodies SET state='done',shut=?,stale=0 WHERE team_id=? AND film=?",
+        JSON.stringify(closedIn(sql, teamId, film) ?? []),
         teamId,
         film,
       );

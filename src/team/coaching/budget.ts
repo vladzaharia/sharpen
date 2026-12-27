@@ -234,7 +234,7 @@ function openMonth(sql: Sql, teamId: string, month: string) {
 export function initBodyBudget(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_budget_bodies (
     run TEXT PRIMARY KEY, team_id TEXT NOT NULL, month TEXT NOT NULL,
-    held INTEGER NOT NULL CHECK(held>0), spent INTEGER CHECK(spent BETWEEN 0 AND held)
+    held INTEGER NOT NULL CHECK(held>0), spent INTEGER CHECK(spent BETWEEN 0 AND held), at INTEGER NOT NULL
   )`);
 }
 
@@ -258,11 +258,12 @@ export function holdBody(
   const month = budgetMonth(now);
   openMonth(sql, teamId, month);
   sql.exec(
-    "INSERT INTO hone_budget_bodies(run,team_id,month,held) VALUES(?,?,?,?)",
+    "INSERT INTO hone_budget_bodies(run,team_id,month,held,at) VALUES(?,?,?,?,?)",
     run,
     teamId,
     month,
     micros,
+    now,
   );
 }
 
@@ -272,6 +273,15 @@ export function settleBody(sql: Sql, run: string, micros: number) {
     "UPDATE hone_budget_bodies SET spent=min(held,max(0,?)) WHERE run=? AND spent IS NULL",
     Math.ceil(micros),
     run,
+  );
+}
+
+/** The film went before the start of its try arrived, so nobody tells its end. `before`: any other has told it by now. */
+export function freeLostBodies(sql: Sql, before: number) {
+  sql.exec(
+    `UPDATE hone_budget_bodies SET spent=0 WHERE spent IS NULL AND at<=?
+      AND run NOT IN (SELECT run FROM hone_bodies WHERE state='running' AND run IS NOT NULL)`,
+    before,
   );
 }
 

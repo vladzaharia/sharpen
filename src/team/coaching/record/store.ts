@@ -567,8 +567,10 @@ export async function nameBody(
   const named = file.etag === etag ? withBody(head, body) : undefined;
   if (!named) return false;
   const there = new Set((await listRecord(bucket, prefix)).map((o) => o.key));
-  if (!keysForRecord(prefix, named).every((key) => there.has(key)))
-    return false;
+  // What they stand on. Another part may be written anew meanwhile, which is nothing to them.
+  const { places, paths } = named.parts;
+  const under = filesOf({ places, paths, body });
+  if (!under.every((f) => there.has(keyOfFile(prefix, f)))) return false;
   return !!(await within(
     bucket.put(headKey(prefix), JSON.stringify(named), {
       ...options,

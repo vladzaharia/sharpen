@@ -84,6 +84,10 @@ describe("the bodies of a game in the store", () => {
     const { body, ...parts } = (await named(prefix)).parts;
     expect(body).toEqual(madeBody);
     expect({ ...(await named(prefix)), parts }).toEqual(before);
+    // Another part may be written anew meanwhile.
+    const { clock } = parts;
+    if (!clock) throw new Error("No clock");
+    await bucket().delete(recordKey(prefix, "clock", clock.make, 0, 1));
     // An answer that was lost: said again, it is the same.
     await expect(nameBody(bucket(), prefix, began, madeBody)).resolves.toBe(
       true,

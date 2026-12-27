@@ -584,6 +584,8 @@ import {
   type BodyUpdate,
   bodiesWake,
   commitBodies,
+  dropStale,
+  staleWake,
 } from "./team/coaching/record/bodies";
 import {
   figures,
@@ -592,7 +594,7 @@ import {
 } from "./team/coaching/record/figures";
 import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
 import { recordGrant } from "./team/coaching/record/grant";
-import { readChanged } from "./team/coaching/record/numbers";
+import { outdateBodies, readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
 import { recordResponse } from "./team/coaching/record/serve";
 import {
@@ -12919,12 +12921,15 @@ export class Workshop extends DurableObject<Env> {
     if (await this.deleteDeparted()) return;
     // A removal goes on whether the server is paused, left or without its team part.
     const serverId = this.serverIdOrNull();
-    if (serverId)
+    if (serverId) {
+      if (!this.review)
+        await dropStale(this.ctx.storage, this.env.HONE_FILM, serverId);
       await continueRemovals({
         storage: this.ctx.storage,
         env: this.env,
         serverId,
       });
+    }
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -14520,10 +14525,12 @@ export class Workshop extends DurableObject<Env> {
     const cleanup = this.serverIdOrNull()
       ? replayCleanupWake(this.ctx.storage.sql)
       : undefined;
+    outdateBodies(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+    const stale = this.serverIdOrNull() ? staleWake(this.ctx.storage.sql) : [];
     if (halted(this.ctx.storage.kv)) {
       clearActivities(this.ctx.storage);
       const core = { storage: this.ctx.storage };
-      const wake = [...rinkWake(core), ...withdrawalWake(core)];
+      const wake = [...stale, ...rinkWake(core), ...withdrawalWake(core)];
       if (cleanup !== undefined) wake.push(cleanup);
       const removal = removalWake(this.ctx.storage);
       if (removal !== undefined) wake.push(removal);
@@ -14546,6 +14553,7 @@ export class Workshop extends DurableObject<Env> {
     if (!teamBroken({ storage: this.ctx.storage }))
       readChanged(this.ctx.storage.sql, Math.floor(now / 1000));
     const times = [
+      ...stale.map((at) => Math.max(now + 100, at)),
       ...this.absenceWake(now),
       ...this.heldWake(now),
       ...this.oldTripsDue(now),

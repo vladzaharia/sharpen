@@ -24,6 +24,8 @@ import {
   type BodyUpdate,
   bodyRunner,
   deliverBodies,
+  dropStale,
+  holdsStale,
 } from "../src/team/coaching/record/bodies";
 import type { NumberRow } from "../src/team/coaching/record/carry";
 import {
@@ -35,7 +37,11 @@ import {
   type Shift,
   unpackPart,
 } from "../src/team/coaching/record/form";
-import { writeNumbers } from "../src/team/coaching/record/numbers";
+import {
+  closedIn,
+  outdateBodies,
+  writeNumbers,
+} from "../src/team/coaching/record/numbers";
 import {
   bodyBytes,
   lateWait,
@@ -178,14 +184,14 @@ type Row = {
   tries: number;
   next_at: number;
   run: string;
-  cut: string;
+  shut: string;
 };
 const row = (of = film) =>
   db(
     (sql) =>
       sql
         .exec<Row>(
-          "SELECT state,tries,next_at,run,cut FROM hone_bodies WHERE film=?",
+          "SELECT state,tries,next_at,run,shut FROM hone_bodies WHERE film=?",
           of,
         )
         .toArray()[0],
@@ -193,13 +199,15 @@ const row = (of = film) =>
 const costs = () => db((sql) => bodyCosts(sql, "t", budgetMonth(seconds())));
 /** What the Workshop does each time it wakes. */
 const tick = (over: Partial<typeof policy> = {}) =>
-  runInDurableObject(workshop(), (_, { storage }) =>
-    deliverBodies({
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    outdateBodies(storage.sql, seconds());
+    await dropStale(storage, real.HONE_FILM, guildId);
+    await deliverBodies({
       storage,
       env: { ...real, ...policy, ...over },
       league: { guildId },
-    } as unknown as Core),
-  );
+    } as unknown as Core);
+  });
 const stored = async () =>
   (await (await real.HONE_FILM.get(headKey(prefix)))?.json<Head>()) as Head;
 const bodies = async () =>
@@ -380,7 +388,7 @@ describe("the bodies of a film", () => {
     expect(await bodies()).toEqual(
       [0, 1].map((n) => recordKey(prefix, "body", madeBody.make, n, 2)),
     );
-    expect(await row()).toMatchObject({ state: "done", tries: 0, cut: "[]" });
+    expect(await row()).toMatchObject({ state: "done", tries: 0, shut: "[]" });
     const { held, spent } = await costs();
     expect(held).toBe(0);
     expect(spent).toBeGreaterThan(0);
@@ -614,7 +622,7 @@ describe("the queue", () => {
     const m = await begun();
     expect((await m.work()).body).toBeUndefined();
     expect(await row()).toEqual({
-      ...{ state: "waiting", tries: 0, run: null, cut: "[]" },
+      ...{ state: "waiting", tries: 0, run: null, shut: "[]" },
       next_at: now + 3600 + 86400,
     });
     vi.setSystemTime(Date.UTC(2030, 1, 2));
@@ -623,13 +631,43 @@ describe("the queue", () => {
   });
 
   it("begins nothing for a team that turned Hone+ off, or without a processor", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     later(3600);
     await tick({ HONE_PROCESSING: "" });
     expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    // Also with credits that were granted to it.
     await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
     later(86400);
     await tick();
     expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    expect(log.mock.calls).toEqual([
+      ['{"event":"film_bodies_wait","code":"off"}'],
+      ['{"event":"film_bodies_wait","code":"plan"}'],
+    ]);
+  });
+
+  it("frees the room of a film that went before its start arrived", async () => {
+    await machine();
+    later(3600);
+    // The runner cannot be reached.
+    await runInDurableObject(workshop(), async (_, { storage }) => {
+      const core = {
+        ...{ storage, league: { guildId } },
+        env: {
+          ...{ ...real, ...policy },
+          HONE_RUNNERS: {
+            getByName: () => ({ startBody: () => Promise.reject(Error()) }),
+          },
+        },
+      } as unknown as Core;
+      await expect(deliverBodies(core)).rejects.toThrow();
+    });
+    await db((sql) => sql.exec("DELETE FROM hone_path_films"));
+    await tick();
+    expect((await costs()).held).toBeGreaterThan(0);
+    later(6 * 3600);
+    await tick();
+    expect(await costs()).toEqual({ held: 0, spent: 0 });
   });
 
   it("leaves a film without bodies after three tries, in one fixed word", async () => {
@@ -684,21 +722,47 @@ describe("a review beside them", () => {
     );
     expect(m.container.running).toBe(false);
     await m.go(ended);
-    // It is no failure, and begins anew.
-    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    // Its container was paid for.
+    expect(await row()).toMatchObject({ state: "waiting", tries: 1 });
     await nothing();
     await m.go();
     later(900);
     await tick();
     await m.go();
-    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    // This time none began.
+    expect(await row()).toMatchObject({ state: "waiting", tries: 1 });
     expect(m.container.start).toHaveBeenCalledOnce();
     await coordinator().release("review-1", null, true);
     later(900);
     await tick();
     await m.go();
-    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+    expect(await row()).toMatchObject({ state: "done", tries: 1 });
     expect(await stored()).toEqual(head);
+  });
+
+  it("ends them six times at most", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await coordinator().enter("review-1", false, until());
+    const m = await begun();
+    for (let n = 1; n <= 6; n++) {
+      await m.go((body) => body.stage === "film" && !!m.host.posts.length);
+      await coordinator().enter("review-2", false, until());
+      await m.go(ended);
+      expect(await row()).toMatchObject({
+        state: n < 6 ? "waiting" : "without",
+        tries: n,
+      });
+      await coordinator().release("review-2", null, true);
+      m.host.posts = [];
+      await m.go();
+      later(900);
+      await tick();
+    }
+    expect((await m.work()).body).toBeUndefined();
+    expect(m.container.start).toHaveBeenCalledTimes(6);
+    expect(log.mock.calls).toEqual([
+      ['{"event":"film_bodies_left","code":"busy"}'],
+    ]);
   });
 
   it("ends them in the middle of a file", async () => {
@@ -717,7 +781,7 @@ describe("a review beside them", () => {
     expect(entered).toBe(true);
     await m.go();
     await nothing();
-    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    expect(await row()).toMatchObject({ state: "waiting", tries: 1 });
   });
 
   it("lets bodies that are already taken go on", async () => {
@@ -787,8 +851,13 @@ describe("a film that changes under them", () => {
       await forget();
       await m.go(ended);
       await nothing();
-      expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+      // Its container was paid for.
+      expect(await row()).toMatchObject({ state: "waiting", tries: 1 });
       await m.go();
+      later(3600);
+      await tick();
+      expect((await m.work()).body).toBeUndefined();
+      expect(await db(holdsStale)).toBe(false);
       later(3600);
       await tick();
       expect((await m.work()).body?.job.closed).toContain(1);
@@ -830,7 +899,7 @@ describe("a film that changes under them", () => {
     expect(m.host.updates.length - asked).toBeLessThanOrEqual(2);
     await m.go(ended);
     await nothing();
-    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    expect(await row()).toMatchObject({ state: "waiting", tries: 1 });
   });
 
   it("leaves a new record alone", async () => {
@@ -842,7 +911,7 @@ describe("a film that changes under them", () => {
     await m.go();
     expect(JSON.stringify(await stored())).toBe(anew);
     await expect(bodies()).resolves.toEqual([]);
-    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    expect(await row()).toMatchObject({ state: "waiting", tries: 1 });
   });
 
   it("names nothing when the film is deleted just before the head is written", async () => {
@@ -918,5 +987,111 @@ describe("a film that changes under them", () => {
     await m.go();
     expect(await row()).toMatchObject({ state: "waiting", tries: 2 });
     await nothing();
+  });
+});
+
+describe("somebody who is left out once they are done", () => {
+  const done = async () => {
+    const m = await begun();
+    await m.go();
+    expect(await row()).toMatchObject({ state: "done" });
+    return m;
+  };
+  const leaveOut = () =>
+    db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)"),
+    );
+  const ways: Record<string, () => Promise<unknown>> = {
+    "is forgotten": () => db((sql) => forgetFilm(sql, "t-a", seconds())),
+    "is left out": leaveOut,
+    // Number 9 of the other team, in their color.
+    "is of the other team": () =>
+      db((sql) =>
+        sql.exec(
+          `INSERT INTO hone_forgotten(team_id,film,number,color,at) VALUES('t',?,?,-1,1)`,
+          film,
+          rows.find((r) => r[2] === 6 && r[1] !== null)?.[1],
+        ),
+      ),
+  };
+
+  it.each(Object.keys(ways))(
+    "goes from the files, and they are made without them, when somebody %s",
+    async (way) => {
+      const m = await done();
+      await ways[way]?.();
+      await tick();
+      await nothing();
+      expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+      expect((await m.work()).body).toBeUndefined();
+      later(3600);
+      await tick();
+      const { shut } = (await row()) as Row;
+      const closed = (await m.work()).body?.job.closed;
+      expect(closed?.length).toBeGreaterThan(0);
+      expect(JSON.parse(shut)).toEqual(closed);
+    },
+  );
+
+  it("holds the proof of a removal until the files are gone", async () => {
+    await done();
+    await ways["is forgotten"]?.();
+    expect(await db(holdsStale)).toBe(true);
+    const drop = (bucket: R2Bucket) =>
+      runInDurableObject(workshop(), (_, { storage }) =>
+        dropStale(storage, bucket, guildId),
+      );
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await drop({
+      ...bound(),
+      list: () => Promise.reject(new Error(prefix)),
+      get: () => Promise.reject(new Error(prefix)),
+    } as unknown as R2Bucket);
+    expect(said.mock.calls).toEqual([['{"event":"film_bodies_not_removed"}']]);
+    expect(await db(holdsStale)).toBe(true);
+    await drop(real.HONE_FILM);
+    // Not before its time.
+    expect(await db(holdsStale)).toBe(true);
+    later(300);
+    await drop(real.HONE_FILM);
+    expect(await db(holdsStale)).toBe(false);
+    await nothing();
+  });
+
+  it("goes also in a server that is paused, by its own alarm", async () => {
+    await done();
+    await leaveOut();
+    await runInDurableObject(workshop(), async (instance, { storage }) => {
+      storage.kv.put("suspended", { at: 1 });
+      await (instance as unknown as { schedule(): Promise<void> }).schedule();
+    });
+    await runDurableObjectAlarm(workshop());
+    await nothing();
+    expect(await db(holdsStale)).toBe(false);
+  });
+
+  it("costs nothing to let back in", async () => {
+    await leaveOut();
+    const { rows: all } = JSON.parse(
+      await new Response(
+        new Blob([(await minutes())["0"] as Uint8Array<ArrayBuffer>])
+          .stream()
+          .pipeThrough(new DecompressionStream("gzip")),
+      ).text(),
+    ) as { rows: { id: number }[] };
+    const closed = await db((sql) => closedIn(sql, "t", film));
+    const m = await begun({
+      ...(await minutes()),
+      "0": await gz({
+        v: 1,
+        rows: all.filter(({ id }) => !closed?.includes(id)),
+      }),
+    });
+    await m.go();
+    expect(await row()).toMatchObject({ state: "done" });
+    await db((sql) => sql.exec("DELETE FROM lineup_excluded"));
+    await tick();
+    expect(await row()).toMatchObject({ state: "done" });
+    await expect(bodies()).resolves.toHaveLength(2);
   });
 });
