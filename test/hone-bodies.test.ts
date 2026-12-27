@@ -30,15 +30,26 @@ import {
   type Head,
   headKey,
   type PathRow,
+  partBytes,
   recordKey,
   type Shift,
   unpackPart,
 } from "../src/team/coaching/record/form";
 import { writeNumbers } from "../src/team/coaching/record/numbers";
-import { lateWait, withBody } from "../src/team/coaching/record/store";
-import type { ReplayManifest } from "../src/team/coaching/replay-format";
+import {
+  bodyBytes,
+  lateWait,
+  withBody,
+} from "../src/team/coaching/record/store";
+import {
+  mapBytes,
+  movieBytes,
+  type ReplayManifest,
+  replayPartLimit,
+} from "../src/team/coaching/replay-format";
 import { keyOf } from "../src/team/coaching/resources";
 import { teamModule } from "../src/team/module";
+import calls from "./fixtures/bodies/calls.json" with { type: "json" };
 import {
   aside,
   gz,
@@ -398,6 +409,40 @@ describe("the bodies of a film", () => {
       "PUT /film/1",
       "PUT /film/3",
     ]);
+  });
+
+  it("ask the container only what its own side knows, within its limits", async () => {
+    const m = await begun();
+    await m.go();
+    const paths = Object.values(calls.paths).map(
+      (path) =>
+        new RegExp(`^${path.replace(/\{\w+\}/g, "(paths|places|\\d+)")}$`),
+    );
+    for (const call of m.host.traffic) {
+      const path = call.split(" ")[1] ?? "";
+      expect(paths.some((known) => known.test(path))).toBe(true);
+    }
+    const [post] = m.host.posts;
+    expect(Object.keys(post ?? {}).sort()).toEqual([...calls.order].sort());
+    const [piece] = (post?.pieces ?? []) as object[];
+    expect(Object.keys(piece ?? {}).sort()).toEqual([...calls.piece].sort());
+    expect(calls.limits).toMatchObject({
+      filmBytes: movieBytes,
+      mapBytes,
+      pieces: replayPartLimit,
+      recordBytes: {
+        paths: partBytes("paths").packed,
+        places: partBytes("places").packed,
+      },
+      fileBytes: partBytes("body").packed,
+      gameBytes: bodyBytes,
+    });
+    // The longest words the container names: the network's hash.
+    const of = Object.fromEntries(
+      calls.made.of.map((k) => [k, "a".repeat(64)]),
+    );
+    const head = await stored();
+    expect(withBody(head as Head, { ...madeBody, of })).toBeDefined();
   });
 
   it("know a start that comes twice, or after its try", async () => {
