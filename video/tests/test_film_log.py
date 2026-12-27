@@ -25,7 +25,7 @@ LINES = (
     r"record_no_tally",
     r"record_shifts_hurried",
     r"record_no_time",
-    r"record_out_of_time( shifts)?( clock)?( tally)?",
+    r"record_out_of_time( clock)? tally",
     r"record_failed",
     r"record_paths_over_limit \d+",
     r"livebarn_refused_(sign_in_page|password|token|account)",
