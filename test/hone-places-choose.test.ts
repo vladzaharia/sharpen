@@ -2,6 +2,7 @@ import {
   env as bindings,
   createExecutionContext,
   evictDurableObject,
+  runInDurableObject,
 } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
@@ -17,19 +18,28 @@ const current = env.HONE_PACKAGE;
 const other = "b".repeat(64);
 const minute = 60_000;
 type Job = Parameters<Choosing["choose"]>[1];
-const recording = {
-  request: { recording: "recording", feeds: [] },
-} as unknown as Job;
+/** A recording of this much film. */
+const film = (minutes: number) =>
+  ({
+    request: { recording: "recording", feeds: [] },
+    startsAt: 0,
+    endsAt: minutes * 60,
+  }) as unknown as Job;
+const recording = film(75);
 const pass = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
 
 function newCoordinator() {
   const stub = env.HONE_COORDINATOR.getByName(crypto.randomUUID());
-  const deadline = () => Date.now() + 60 * minute;
+  const deadline = () => Date.now() + 360 * minute;
   return {
     ask: (state: WorkState = "free", has: string | null = current) =>
       stub.work({ state, package: has }),
-    choose: (token: string, job = recording) =>
-      stub.choose(token, job, deadline()),
+    choose: (token: string, job = recording, until = deadline()) =>
+      stub.choose(token, job, until),
+    rows: () =>
+      runInDurableObject(stub, (_, { storage }) =>
+        Object.keys(storage.kv.get<object>("chosen") ?? {}),
+      ),
     free: (token: string) => stub.free(token),
     release: (token: string) => stub.release(token, null, true),
     restart: () => evictDurableObject(stub),
@@ -37,12 +47,14 @@ function newCoordinator() {
 }
 const own = { place: "own", package: current };
 const container = { place: "container" };
+const wait = { place: "wait" };
 
 describe("choosing where a job is read", () => {
   it("gives one of two waiting jobs to the one place", async () => {
     const c = newCoordinator();
     expect(await c.ask()).toEqual({ package: current });
     expect(await c.choose("first")).toEqual(own);
+    // 75 minutes of film are more than 45 to wait for.
     expect(await c.choose("second")).toEqual(container);
     expect(await c.choose("first")).toEqual(own);
     expect(await c.ask()).toEqual({ package: current, runner: "first" });
@@ -116,6 +128,8 @@ describe("choosing where a job is read", () => {
     pass(6 * 60);
     await c.free("silent");
     expect(await c.choose("silent")).toEqual(container);
+    expect(await c.choose("late")).toEqual(wait);
+    pass(91);
     expect(await c.choose("late")).toEqual(container);
     await c.ask();
     expect(await c.choose("silent")).toEqual(container);
@@ -139,6 +153,7 @@ describe("choosing where a job is read", () => {
     await c.ask();
     await c.choose("first");
     await c.free("first");
+    await c.ask();
     await c.choose("second");
     await c.free("first");
     expect(await c.ask()).toEqual({ package: current, runner: "second" });
@@ -151,10 +166,81 @@ describe("choosing where a job is read", () => {
     await c.choose("ended");
     await c.release("ended");
     expect(await c.choose("ended")).toEqual(container);
+    await c.ask();
     expect(await c.choose("next")).toEqual(own);
-    pass(60 * 60);
+    pass(360 * 60);
     expect(await c.ask()).toEqual({ package: current });
     expect(await c.choose("after")).toEqual(own);
+  });
+
+  it("stores nothing for a job that ended or whose time is wrong", async () => {
+    const c = newCoordinator();
+    await c.release("dead");
+    await c.ask();
+    expect(await c.choose("dead")).toEqual(container);
+    for (const until of [
+      Date.now(),
+      Date.now() + 361 * minute,
+      Date.now() + 300.5 * minute + 0.5,
+    ])
+      expect(await c.choose("job", recording, until)).toEqual(container);
+    expect(await c.rows()).toEqual([]);
+    expect(await c.choose("job")).toEqual(own);
+  });
+
+  it.each([
+    [220, own],
+    [219, container],
+  ])("gives own with %i minutes left as that", async (left, choice) => {
+    const c = newCoordinator();
+    await c.ask();
+    expect(
+      await c.choose("job", recording, Date.now() + left * minute),
+    ).toEqual(choice);
+  });
+
+  it("forgets the ask that took a job", async () => {
+    const c = newCoordinator();
+    await c.ask();
+    await c.choose("first");
+    await c.ask();
+    await c.free("first");
+    pass(91);
+    expect(await c.choose("second")).toEqual(container);
+  });
+
+  it("waits while the game at own has at most 45 minutes left", async () => {
+    const c = newCoordinator();
+    await c.ask();
+    // 75 minutes of film take 48 and three quarters.
+    await c.choose("first");
+    expect(await c.choose("early")).toEqual(container);
+    pass(4 * 60);
+    expect(await c.choose("second")).toEqual(wait);
+    expect(await c.rows()).toEqual(["first", "early"]);
+    // Not stored: asked again it may get another answer.
+    await c.free("first");
+    await c.ask();
+    expect(await c.choose("second")).toEqual(own);
+  });
+
+  it("waits only while the container could still read after it", async () => {
+    const c = newCoordinator();
+    await c.ask();
+    await c.choose("first", film(60));
+    // 39 minutes left, then 120 at own and 100 at the container.
+    const at = (left: number) => Date.now() + left * minute;
+    expect(await c.choose("second", recording, at(259))).toEqual(wait);
+    expect(await c.choose("third", recording, at(258))).toEqual(container);
+  });
+
+  it("does not wait for a paused place", async () => {
+    const c = newCoordinator();
+    await c.ask();
+    await c.choose("first", film(30));
+    expect(await c.choose("second")).toEqual(wait);
+    await c.ask("paused");
+    expect(await c.choose("second")).toEqual(container);
   });
 });
 
@@ -200,7 +286,7 @@ describe("the door for work", () => {
       createExecutionContext(),
     ) as Promise<Response>;
   const choose = (token: string) =>
-    coordinator().choose(token, recording, Date.now() + 60 * minute);
+    coordinator().choose(token, recording, Date.now() + 360 * minute);
 
   it("is shut without a key, and every job goes to the container", async () => {
     expect((await send("")).status).toBe(404);

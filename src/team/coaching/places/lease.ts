@@ -5,7 +5,7 @@ import type { Dispatch } from "../jobs";
 
 const minute = 60_000;
 /** How long a place may take to begin, say nothing, and read. */
-const limits = {
+export const limits = {
   own: { begin: 2 * minute, silent: 6 * minute, read: 120 * minute },
   card: { begin: 5 * minute, silent: 2 * minute, read: 60 * minute },
 };
@@ -142,7 +142,7 @@ export type Holder = {
 };
 
 /** Only the container opens a film somebody uploaded, or one read before, which may have been one. */
-const leaves = ({
+export const leaves = ({
   request,
   previous,
 }: Pick<Dispatch, "request" | "previous">) =>

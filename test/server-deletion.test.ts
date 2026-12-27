@@ -811,9 +811,24 @@ describe("the deletion", () => {
         (this as unknown as { ctx: DurableObjectState }).ctx,
       );
       leases.end("stopped");
+      await stop.call(this);
       await leases.settle();
-      return stop.call(this);
     });
+    // The lease's folder cannot be deleted once: the server waits, and the job is stopped again.
+    const remove = env.HONE_FILM.delete.bind(env.HONE_FILM);
+    let failed = false;
+    vi.spyOn(env.HONE_FILM, "delete").mockImplementation(async (keys) => {
+      if (!failed && [keys].flat().some((k) => k.startsWith("lease/"))) {
+        failed = true;
+        throw new Error("Unavailable");
+      }
+      return remove(keys);
+    });
+    expectLogs("server_deletion_waits");
+    await alarm();
+    expect(failed).toBe(true);
+    expect(await folder()).toBe(1);
+    vi.setSystemTime(Date.now() + 3_600_000);
     await alarm();
     expect(await gone()).toBe(true);
     expect(await folder()).toBe(0);

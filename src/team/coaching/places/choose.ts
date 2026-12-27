@@ -1,30 +1,45 @@
 import type { Dispatch } from "../jobs";
 import type { WorkState } from "./doors";
+import { leaves, limits } from "./lease";
 
+const minute = 60_000;
 /** A place that has not asked for this long, three asks, is not there. */
 const gone = 90_000;
+/** A 75 minute film at Cloudflare. */
+const atContainer = 100 * minute;
+/** `own` is waited for when the game it reads has at most this long left, at this much for each minute of film. */
+const longestWait = 45 * minute;
+const ownPace = 0.65;
 
-export type Choice = { place: "own"; package: string } | { place: "container" };
+export type Choice =
+  | { place: "own"; package: string }
+  | { place: "container" }
+  /** Not stored: the runner asks again. */
+  | { place: "wait" };
+type Job = Pick<Dispatch, "request" | "previous" | "startsAt" | "endsAt">;
 export type Choosing = {
-  choose(
-    token: string,
-    job: Pick<Dispatch, "request" | "previous">,
-    deadline: number,
-  ): Choice;
+  choose(token: string, job: Job, deadline: number): Choice;
   free(token: string): void;
 };
 
-/** What a job was told, kept until its end. At most one holds `own`. */
-type Chosen = Record<string, { own: boolean; until: number }>;
+/** What a job was told, kept until its end. At most one holds `own`, `since` then and with this much film. */
+type Chosen = Record<
+  string,
+  { own: boolean; until: number; since: number; film: number }
+>;
 
 /**
  * Which place reads a job. The choice is stored, so a coordinator that starts again still hands `own` to its runner.
- * The last ask is not: until the place asks again, jobs go to the container.
+ * The last ask is not: until the place asks again, no new job gets `own`.
  */
 export class Places {
   #storage: DurableObjectStorage;
   #package: string;
+  /** Forgotten once a runner is named: the `free` that took a job says nothing of the next. */
   #asked?: { at: number; free: boolean };
+  #paused = false;
+  /** When `own` was let go and has not asked since. */
+  #freed?: number;
   constructor(storage: DurableObjectStorage, current: string) {
     this.#storage = storage;
     this.#package = current;
@@ -40,29 +55,55 @@ export class Places {
   work({ state, package: has }: { state: WorkState; package: string | null }) {
     // A place with another package cannot take a job, so none is kept for it.
     const free = state === "free" && has === this.#package;
-    this.#asked = { at: Date.now(), free };
     const runner =
       free && Object.entries(this.#chosen()).find(([, { own }]) => own)?.[0];
+    this.#asked = runner ? undefined : { at: Date.now(), free };
+    this.#paused = state === "paused";
+    this.#freed = undefined;
     return { package: this.#package, ...(runner && { runner }) };
   }
-  choose(
-    token: string,
-    { request, previous }: Pick<Dispatch, "request" | "previous">,
-    deadline: number,
-  ): Choice {
+  choose(token: string, job: Job, deadline: number): Choice {
+    const now = Date.now();
+    const ended = this.#storage.kv.get<Record<string, number>>("ended");
+    // As the coordinator's `place` has it. A call can arrive after its job has ended.
+    if (
+      ended?.[token] ||
+      !Number.isSafeInteger(deadline) ||
+      deadline <= now ||
+      deadline > now + 360 * minute
+    )
+      return { place: "container" };
     const chosen = this.#chosen();
     let mine = chosen[token];
     if (!mine) {
+      const holder = Object.values(chosen).find(({ own }) => own);
+      // Whether the container could still read the film after `own` failed to, `left` from now.
+      const inTime = (left: number) =>
+        now + left + limits.own.read + atContainer <= deadline;
+      const may = leaves(job) && !this.#paused;
+      if (may && holder) {
+        const left = holder.film * ownPace - (now - holder.since);
+        if (left <= longestWait && inTime(Math.max(0, left)))
+          return { place: "wait" };
+      }
       const asked = this.#asked;
-      // As `Leases.open` has it: a film somebody uploaded, or one read before, stays with the container.
-      const leaves = !!request.recording && !request.feeds.length && !previous;
+      const own =
+        may && !holder && !!asked?.free && now - asked.at <= gone && inTime(0);
+      // Let go a moment ago: it has had no time to ask.
+      if (
+        !own &&
+        may &&
+        !holder &&
+        this.#freed !== undefined &&
+        now - this.#freed <= gone &&
+        inTime(0)
+      )
+        return { place: "wait" };
       mine = {
-        own:
-          leaves &&
-          !!asked?.free &&
-          Date.now() - asked.at <= gone &&
-          !Object.values(chosen).some(({ own }) => own),
+        own,
         until: deadline,
+        since: now,
+        film: (job.endsAt - job.startsAt) * 1000,
       };
       this.#storage.kv.put("chosen", { ...chosen, [token]: mine });
     }
@@ -74,10 +115,11 @@ export class Places {
   free(token: string) {
     const chosen = this.#chosen();
     const mine = chosen[token];
-    if (mine?.own)
-      this.#storage.kv.put("chosen", {
-        ...chosen,
-        [token]: { ...mine, own: false },
-      });
+    if (!mine?.own) return;
+    this.#freed = Date.now();
+    this.#storage.kv.put("chosen", {
+      ...chosen,
+      [token]: { ...mine, own: false },
+    });
   }
 }
