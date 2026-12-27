@@ -421,6 +421,7 @@ class WholeFinderRuntimeTests(unittest.TestCase):
                 ORT_DISABLE_TELEMETRY="1",
             )
         )
+        self.enterContext(patch.object(detection, "_CHIPS", []))
         import onnxruntime
 
         self.sessions = self.enterContext(
