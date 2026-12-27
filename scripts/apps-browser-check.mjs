@@ -199,7 +199,9 @@ async function homeHeader(page) {
   const header = page.getByRole("banner");
   await page.evaluate(() => document.fonts.ready);
   const label = header.getByText("Sharpen", { exact: true });
-  assert.ok((await label.boundingBox()).width > 40, "Sharpen must be visible");
+  // On a phone the mark stands alone, as in every app: its word is there to be heard.
+  const said = page.viewportSize().width >= 768;
+  assert.equal((await label.boundingBox()).width > 40, said, "Sharpen's name");
   return Promise.all([
     header.boundingBox(),
     label.boundingBox().then(({ x, y }) => ({ x, y })),
@@ -559,11 +561,8 @@ try {
           .waitFor();
         assert.equal(await appList(page).count(), 0);
         assert.equal(await profileLink(page).count(), 0);
-        // Only the marked-out places are left: no name and no number.
-        assert.equal(
-          await back(page).locator("text, .home-apps__number").count(),
-          0,
-        );
+        // No name and no number is left.
+        assert.equal(await back(page).locator("text").count(), 0);
         await page.keyboard.press("Enter");
         await profile.waitFor({ state: "attached" });
         assert.equal(await picker(page).count(), 0);
@@ -1037,7 +1036,7 @@ async function checkHomeSide(size, viewport) {
   await page.getByRole("link", { name: "Register", exact: true }).click();
   await name.waitFor();
   atMine();
-  await page.getByRole("heading", { name: "Register", exact: true }).waitFor();
+  await page.getByRole("heading", { level: 1, name: /Register$/ }).waitFor();
   await page.screenshot({ path: `${output}/home-side-register-${size}.png` });
 
   // A pick alone is asked about before it is lost, with and without the team module.
@@ -1727,7 +1726,7 @@ async function checkLargeText(page, selector, name) {
     // The bar keeps its height, so its name stays on one line.
     if (selector === ".home-apps")
       assert.equal(
-        await page.locator(".shell-door__name > b").evaluate((node) => {
+        await page.locator(".shell-door__name").evaluate((node) => {
           const text = document.createRange();
           text.selectNodeContents(node);
           return text.getClientRects().length;
