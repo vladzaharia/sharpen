@@ -1,0 +1,89 @@
+{
+ "note": "Where things lie on the sweater's texture, 0 to 1, v up. The goalie's sweater is the same cut, 1.08 times as large, on the same places.",
+ "goalie_size": 1.08,
+ "islands": {
+  "back": {
+   "rect": [
+    0.01205,
+    0.37289,
+    0.49398,
+    0.83072
+   ],
+   "texels_per_meter": 616.86747,
+   "center": 0.25301,
+   "hem": 0.37289,
+   "collar": 0.81867,
+   "number": 0.7012,
+   "yoke": 0.73976,
+   "shoulder_tip": 0.80904,
+   "armpit": 0.6253
+  },
+  "front": {
+   "rect": [
+    0.50602,
+    0.33976,
+    0.98795,
+    0.83072
+   ],
+   "texels_per_meter": 616.86747,
+   "center": 0.74699,
+   "hem": 0.33976,
+   "collar": 0.78373,
+   "number": 0.71446,
+   "yoke": 0.73976,
+   "shoulder_tip": 0.80904,
+   "armpit": 0.6253
+  },
+  "rightSleeve": {
+   "rect": [
+    0.06928,
+    0.05422,
+    0.43675,
+    0.3253
+   ],
+   "texels_per_meter": 616.86747,
+   "center": 0.25301,
+   "cuff": 0.05422,
+   "elbow": 0.23494,
+   "shoulder": 0.3253,
+   "number": 0.30361,
+   "cuff_half_width": 0.14157
+  },
+  "leftSleeve": {
+   "rect": [
+    0.56325,
+    0.05422,
+    0.93072,
+    0.3253
+   ],
+   "texels_per_meter": 616.86747,
+   "center": 0.74699,
+   "cuff": 0.05422,
+   "elbow": 0.23494,
+   "shoulder": 0.3253,
+   "number": 0.30361,
+   "cuff_half_width": 0.14157
+  }
+ },
+ "sock": {
+  "note": "u around the leg, 0.5 in front; v along it.",
+  "texels_per_meter": 3303.22581,
+  "bottom": 0.04032,
+  "knee": 0.58024,
+  "top": 0.89589,
+  "bands": [
+   [
+    0.24163,
+    0.29196
+   ],
+   [
+    0.31712,
+    0.36745
+   ],
+   [
+    0.39261,
+    0.44294
+   ]
+  ]
+ }
+}

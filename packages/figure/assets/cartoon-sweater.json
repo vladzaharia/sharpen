@@ -1,0 +1,64 @@
+{
+ "islands": {
+  "back": {
+   "rect": [
+    0.0,
+    0.4352,
+    0.5,
+    0.99609
+   ],
+   "texels_per_meter": 535.5,
+   "center": 0.24479,
+   "hem": 0.50081,
+   "collar": 0.93995,
+   "yoke": 0.80544,
+   "number": 0.79724,
+   "number_high": 0.31
+  },
+  "front": {
+   "rect": [
+    0.5,
+    0.4352,
+    1.0,
+    0.99609
+   ],
+   "texels_per_meter": 535.5,
+   "center": 0.75143,
+   "hem": 0.62231,
+   "collar": 0.93404,
+   "yoke": 0.82318,
+   "number": 0.8258,
+   "number_high": 0.16
+  },
+  "rightSleeve": {
+   "rect": [
+    0.0,
+    0.00391,
+    0.5,
+    0.4352
+   ],
+   "texels_per_meter": 535.5,
+   "center": 0.23833,
+   "cuff": 0.07112,
+   "elbow": 0.21256,
+   "shoulder": 0.40184,
+   "number": 0.32466,
+   "number_high": 0.12
+  },
+  "leftSleeve": {
+   "rect": [
+    0.5,
+    0.00391,
+    1.0,
+    0.4352
+   ],
+   "texels_per_meter": 535.5,
+   "center": 0.7506,
+   "cuff": 0.06966,
+   "elbow": 0.20987,
+   "shoulder": 0.39581,
+   "number": 0.32245,
+   "number_high": 0.12
+  }
+ }
+}
