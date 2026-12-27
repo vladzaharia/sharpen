@@ -515,6 +515,9 @@ export function Above(props: AboveProps) {
       })
       .map((one) => one.id),
   ]);
+  // The puck is never left out of the picture, whether or not it is sure.
+  const loose = puckAt(props.record, now)?.at;
+  const disc: XY | undefined = loose && [loose[0], width - loose[1]];
   const key = `${w} ${h} ${safe.x} ${safe.y} ${thin} ${[...must]}`;
   if (
     !had ||
@@ -533,7 +536,8 @@ export function Above(props: AboveProps) {
         [last.x, last.y],
       );
     const held = [...reached(found), ...(net ? [net] : [])];
-    const want = play && measured ? widen(play, held) : play;
+    const near = [...(measured ? held : []), ...(disc ? [disc] : [])];
+    const want = play && near.length ? widen(play, near) : play;
     if (want) {
       const by = closeness(want);
       const fits = want.w <= w / by + 0.1 && want.h <= h / by + 0.1;
@@ -602,6 +606,28 @@ export function Above(props: AboveProps) {
           h: aim.h / k,
         };
       }
+      if (disc && !thin) {
+        const reach = closeness(aim);
+        /** As near the wish as leaves the puck clear of the page's edges. */
+        const towardsPuck = (
+          want: number,
+          at: number,
+          long: number,
+          before: number,
+          after: number,
+        ) => {
+          const half = long / 2 / reach;
+          return Math.min(
+            at + Math.max(0, half - (24 + before) / reach),
+            Math.max(at - Math.max(0, half - (24 + after) / reach), want),
+          );
+        };
+        aim = {
+          ...aim,
+          x: towardsPuck(aim.x, disc[0], w, 0, safe.x),
+          y: towardsPuck(aim.y, disc[1], h, safe.y, safe.y),
+        };
+      }
       // The chosen player, or the one just moved, never leaves the view.
       const him = last ?? found.skaters.find((one) => one.chosen);
       const hold = (at: number, his: number, half: number) =>
@@ -646,6 +672,19 @@ export function Above(props: AboveProps) {
           )
         );
       };
+      /** Whether the puck is in what is seen of this view. */
+      const shows = (part: Part) => {
+        if (!disc) return true;
+        const ppf = closeness(part);
+        const under = measured ? safe : { x: 0, y: 0 };
+        const x = centre(part.x, ppf, w, length, under.x);
+        const y = centre(part.y, ppf, h, width, under.y);
+        const [px, py] = [
+          w / 2 + (disc[0] - x) * ppf,
+          h / 2 + (disc[1] - y) * ppf,
+        ];
+        return clearly({ x: px - 8, y: py - 8, w: 16, h: 16 });
+      };
       /** The same view, gone to where as many as fit are in it: the lines
        * first, then the film's skaters, then everybody playing, then as near
        * as can be to `from`. */
@@ -676,6 +715,7 @@ export function Above(props: AboveProps) {
             if (lines < (most[0] ?? 0)) continue;
             const score = [
               lines,
+              Number(shows(next)),
               inside(asked),
               inside(playing),
               -Math.hypot(x - bx, y - by),
@@ -696,7 +736,7 @@ export function Above(props: AboveProps) {
         const on = film && !measured ? onIce(film, head.rink) : undefined;
         aim = fitted(aim, on ? [on[0], width - on[1]] : [aim.x, aim.y]);
       }
-      const lost = !holds(kept(aim));
+      const lost = !holds(kept(aim)) || !shows(kept(aim));
       const step = had ? Math.abs(now - had.now) : 0;
       const going = !!had && playing && step < 2;
       // Playing, the view does not come back the moment it can.
@@ -704,7 +744,10 @@ export function Above(props: AboveProps) {
       const out = lost || (since !== undefined && now - since < CALM);
       if (out)
         aim = { x: length / 2, y: width / 2, w: w / roomy, h: h / roomy };
-      const eased = going ? ease(had, { ...aim }, step) : aim;
+      const calmly = going ? ease(had, { ...aim }, step) : aim;
+      // A pass that would leave the picture is followed faster.
+      const eased =
+        going && !shows(calmly) ? ease(had, { ...aim }, step * 4) : calmly;
       // On its way back in, it is still allowed to be that far out.
       const next = {
         ...eased,

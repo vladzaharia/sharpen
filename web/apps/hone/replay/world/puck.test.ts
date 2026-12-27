@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import drawn from "../../../../../scripts/fixtures/replay-rink.json";
 import {
   type Head,
   sentHead,
@@ -91,5 +92,61 @@ describe("the puck of a record", () => {
     expect(found?.tail.length).toBeGreaterThan(0);
     expect(found?.at.x).toBeGreaterThan(0);
     expect(filmPuck(game, head)(5, false)).toBeNull();
+  });
+
+  // A record and a film that agree: the camera is the drawn film's, found from
+  // its own map. A skater's rink place, sent the way the puck goes, must land
+  // on that skater's spot, so what is true of it is true of the puck.
+  it("falls where the replay map has a skater at the same rink place", () => {
+    const own: typeof head = {
+      ...head,
+      rink: { ...head.rink, length: 200, width: 85 },
+      cam: {
+        ...head.cam,
+        at: [100, -28.57, 32.01],
+        yaw: -0.0004,
+        pitch: -0.4941,
+        roll: 0.0001,
+      },
+    };
+    const spots = drawn.parts.flatMap((part) =>
+      part.flatMap((tick) =>
+        ((tick[4] ?? []) as number[][]).map((spot) => {
+          const [, x = 0, y = 0, , , rinkX = 0, rinkY = 0] = spot;
+          const place: XY = [rinkX / 10 + 100, rinkY / 10 + 42.5];
+          return { spot: { x, y }, place };
+        }),
+      ),
+    );
+    const across = spots.map((one) => one.place[1]);
+    expect(Math.min(...across)).toBeLessThan(15);
+    expect(Math.max(...across)).toBeGreaterThan(70);
+    const turned = camera([5, 28, 3], [-30, 18, 55]);
+    if (!turned) throw new Error("no camera");
+    const worst = { panorama: 0, turned: 0 };
+    let seen = 0;
+    for (const { spot, place } of spots) {
+      const mark = onFilm(own, place);
+      if (!mark) throw new Error("off the film");
+      worst.panorama = Math.max(
+        worst.panorama,
+        Math.hypot(mark.x - spot.x, mark.y - spot.y),
+      );
+      const [a, b] = [
+        turned.project(mark.x, mark.y),
+        turned.project(spot.x, spot.y),
+      ];
+      // Only what the turned lens shows, in the pixels of a 1280 by 720 view.
+      if (!a || !b || b.some((n) => n < 0 || n > 1)) continue;
+      seen++;
+      worst.turned = Math.max(
+        worst.turned,
+        Math.hypot((a[0] - b[0]) * 1280, (a[1] - b[1]) * 720),
+      );
+    }
+    console.log(spots.length, seen, worst);
+    expect(worst.panorama).toBeLessThan(3);
+    expect(seen).toBeGreaterThan(100);
+    expect(worst.turned).toBeLessThan(3);
   });
 });

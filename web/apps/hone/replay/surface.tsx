@@ -692,6 +692,10 @@ export function mountSurface(
             current.puckSince,
           )
         : undefined;
+    const found =
+      lens && !video.ended
+        ? settings.recordPuck?.(seconds, !!reduced?.matches)
+        : undefined;
     // Keep a measured puck in shot even when the viewer has hidden the
     // trail. Repaints of a paused frame must never advance the crop.
     if (view && !manual && !following && !pending && tick) {
@@ -707,6 +711,7 @@ export function mountSurface(
           current.priorPlay,
           current.preview,
           puckPaths,
+          found?.at,
         );
         view = current.play.view;
       }
@@ -754,10 +759,6 @@ export function mountSurface(
         : undefined;
     const spots =
       !jersey && lens ? (overlay ? tick?.[4] : about ? [about] : null) : null;
-    const found =
-      lens && !video.ended
-        ? settings.recordPuck?.(seconds, !!reduced?.matches)
-        : undefined;
     const spot = found && project(found.at, view);
     let dot: PuckNow<Point> | undefined;
     if (found && spot) {
