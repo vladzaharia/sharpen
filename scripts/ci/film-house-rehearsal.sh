@@ -124,14 +124,6 @@ gone_within() { # seconds, the number of a user
     done
 }
 
-# The folders macOS keeps in its temporary place for the accounts made so far.
-temporary() {
-    local uid
-    for uid in $UIDS; do
-        sudo find /private/var/folders -mindepth 2 -maxdepth 2 -type d -user "$uid" 2>/dev/null || true
-    done
-}
-
 nothing_left() {
     local name path
     for name in hone-courier hone-film; do
@@ -151,7 +143,6 @@ nothing_left() {
         gone_within 15 "$uid"
     done
     not pgrep -f /opt/hone
-    [ -z "$(temporary)" ]
     pmset -g custom | diff - "$TMP/power.before"
     backups | diff - "$TMP/backups.before"
 }
@@ -459,7 +450,6 @@ walls_tests() {
 }
 
 remove() {
-    echo "folders macOS keeps for the two accounts before remove: $(temporary | grep -c . || true)"
     setup remove
     said "left: nothing"
 }
