@@ -110,8 +110,8 @@
   .office-platform .platform-servers .platform-problem {
     flex: 1 1 11rem;
   }
-  /* Air between a case's time and its state. */
-  .office-platform .platform-inbox :is(th, td).num {
+  /* Air between a case's time and its state; a time at the row's end needs none. */
+  .office-platform .platform-inbox :is(th, td).num:not(:last-child) {
     padding-inline-end: 32px;
   }
   .office-platform .platform-who small {
@@ -474,6 +474,32 @@
   @media (width < 48em) {
     .office-platform .platform-versions tbody td {
       padding-inline-start: 0;
+    }
+  }
+  /* Rows stand on the page's own edges, not inset in a plate of their own. */
+  .office-platform {
+    --list-inset: 0px;
+  }
+  .office-platform .staff-records:has(> :nth-child(2)) {
+    padding-inline: 0;
+    background: none;
+  }
+  /* A list's words start and end where the page's do; only its row's plate runs past. */
+  @media (width >= 48em) {
+    .office-platform .ui-data-table {
+      margin-inline: -10px;
+    }
+  }
+  /* Large text on a phone: the time goes under the case instead of squeezing it. */
+  @media (width < 48em) {
+    @container data-table (max-width: 20rem) {
+      .office-platform .platform-inbox tbody tr {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .office-platform .platform-inbox tbody tr > .num {
+        grid-area: auto;
+        text-align: start;
+      }
     }
   }
   @container platform (max-width: 720px) {
