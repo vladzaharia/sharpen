@@ -120,16 +120,15 @@ export function trace(frames: Route, from: number, to: number, width: number) {
 
 type Actor = { id: string; frames: Route };
 
-/** The one the reader is: A in the words of a drill, or the goalie. */
-export function leadOf(scene: Scene) {
-  const { focus, tracks } = scene;
-  if (focus === "G") return "G";
-  if (tracks.A) return "A";
-  return focus === "p"
-    ? Object.keys(tracks).find((id) => id !== "p" && !id.startsWith("-"))
-    : focus;
+/** The one who learns, and so the one the reader is. A drill about the puck is
+ * its first skater's. */
+export function leadOf({ focus, tracks }: Pick<Scene, "focus" | "tracks">) {
+  if (focus !== "p") return focus;
+  return tracks.A
+    ? "A"
+    : Object.keys(tracks).find((id) => id !== "p" && !id.startsWith("-"));
 }
-/** The reader's sweater is the largest on the ice. */
+/** That sweater is the largest on the ice. */
 export const sizeOf = (scene: Scene, id: string) =>
   id === leadOf(scene) ? 1.25 : 0.92;
 

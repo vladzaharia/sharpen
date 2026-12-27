@@ -47,10 +47,11 @@ import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { DrillNotes } from "./drill-page";
 import { Lesson, stopPlayback } from "./lesson";
+import { leadOf } from "./lesson/geometry";
 import { DrillJerseys } from "./lesson/jersey";
 import { posterLines } from "./library-words";
 import { useHonePages } from "./pages";
-import { type Editor, roles, type Skate } from "./practice/session";
+import { type Editor, roles, type Skate, slotOf } from "./practice/session";
 import css from "./runner.css?url";
 import {
   skate as begin,
@@ -318,12 +319,11 @@ function Live({
   if (!drill) return null;
   const { i, x } = drill;
 
-  // Only personal sessions put the viewer in an unassigned lead role.
+  // Only personal sessions put the viewer where the one who learns skates.
   // Resolve that slot before rotation, just like a named participant.
   const slots = [...skate.participants];
   if (!staff && !slots.some(Boolean) && state.self) {
-    const lead = goalie && x.pair.show.focus !== "G" && people > 1 ? 1 : 0;
-    slots[lead] = state.self.id;
+    slots[slotOf(leadOf(x.pair.show), x)] = state.self.id;
   }
   const lineup = roles(x, slots, state.roster, offset);
   const personAt = (index: number) =>
@@ -335,6 +335,13 @@ function Live({
   for (const { letter, name } of lineup.turns)
     if (letter) assigned[letter] = personAt(name.index)?.number;
   const custom = slots.some(Boolean) && !x.parallel;
+  const you = Object.keys(assigned).find((id) => {
+    const at =
+      id === "G"
+        ? lineup.goalie?.index
+        : lineup.turns.find(({ letter }) => letter === id)?.name.index;
+    return at !== undefined && state.self && slots[at] === state.self.id;
+  });
   const who = [
     ...(lineup.goalie
       ? [{ name: lineup.goalie, letter: "G", role: "Goalie" }]
@@ -433,8 +440,11 @@ function Live({
       <DrillJerseys.Provider
         value={
           custom
-            ? { assigned }
-            : { self: staff ? undefined : state.self?.number }
+            ? { assigned, you }
+            : {
+                self: staff ? undefined : state.self?.number,
+                you: !staff || undefined,
+              }
         }
       >
         <LiveIce

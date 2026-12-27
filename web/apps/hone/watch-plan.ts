@@ -16,7 +16,7 @@ import type {
   RouteMark,
   WatchOffer,
 } from "../../../src/training/watch";
-import { at, layout } from "./lesson/geometry";
+import { at, layout, leadOf } from "./lesson/geometry";
 import { markerNumber, rinkCue } from "./lesson/jersey";
 
 export type IceStep = { i: number; count: number };
@@ -47,7 +47,7 @@ function map(scene: Scene, self?: string): RinkMap {
           ? "opponent"
           : id === "G"
             ? "goalie"
-            : (scene.focus !== "G" && id === "A") || id === scene.focus
+            : id === leadOf(scene)
               ? "lead"
               : "partner";
     const points = frames.flatMap(([, x, y], index): Point[] => {

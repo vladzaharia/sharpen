@@ -562,7 +562,9 @@ function Workspace(props: Props) {
     <div className="hone-practice--page" ref={root} tabIndex={-1}>
       <link rel="stylesheet" href={styles} precedence="hone-practice" />
       <DrillJerseys.Provider
-        value={{ self: staff ? undefined : props.state.self?.number }}
+        value={
+          staff ? {} : { self: props.state.self?.number, you: true as const }
+        }
       >
         <DrillWhys.Provider
           value={{

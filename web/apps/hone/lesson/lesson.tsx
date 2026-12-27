@@ -3,8 +3,15 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import type { Pair, Scene } from "../../../../src/training/motion";
 import { Segmented } from "../../../team/segmented";
-import { validScene } from "./geometry";
-import { JerseyKey, markerNumber, rinkCue, side, useJerseys } from "./jersey";
+import { leadOf, validScene } from "./geometry";
+import {
+  JerseyKey,
+  markerNumber,
+  readerOf,
+  rinkCue,
+  side,
+  useJerseys,
+} from "./jersey";
 import { phaseAt, stopPlayback, usePlayback } from "./playback";
 import { Rink } from "./rink";
 import { LessonStyles } from "./styles";
@@ -70,7 +77,10 @@ function ToggleGroup({
 export const Legend = memo(function Legend({ scene }: { scene: Scene }) {
   const kit = useJerseys();
   const players = Object.keys(scene.tracks).filter((id) => id !== "p");
-  const marker = scene.focus === "p" ? players[0] : scene.focus;
+  const lead = leadOf(scene);
+  const you = readerOf(scene, kit);
+  // The reader first, then the others who have a number.
+  const marker = you && scene.tracks[you] ? you : lead;
   const role = scene.role.replace(/^[A-Z0-9]+ [·-] /, "");
   const assigned = players.filter(
     (id) => id !== marker && markerNumber(scene, id, kit),
@@ -107,21 +117,17 @@ export const Legend = memo(function Legend({ scene }: { scene: Scene }) {
     <div className="hone-legend">
       {[...(marker ? [marker] : []), ...assigned].map((id) => {
         const number = markerNumber(scene, id, kit);
-        const label = id === marker ? role : id === "G" ? "Goalie" : "Teammate";
+        const label = id === lead ? role : id === "G" ? "Goalie" : "Teammate";
         return (
           <span key={id}>
             <JerseyKey
-              team={side(scene, id)}
+              team={side(scene, id, kit)}
               letter={id}
               number={number}
               goalie={id === "G"}
             />
-            {number && (
-              <>
-                <span className="sr-only">Number {number} · </span>
-                {kit.assigned ? id : "You"} ·{" "}
-              </>
-            )}
+            {number && <span className="sr-only">Number {number} · </span>}
+            {id === you ? "You · " : number && `${id} · `}
             {label}
           </span>
         );

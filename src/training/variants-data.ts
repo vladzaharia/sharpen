@@ -1687,28 +1687,28 @@ export const variants: Record<string, Variant> = {
   },
   g6: {
     why: "The goal is a gentle shot G can track from the start.",
-    fix: sweepShot,
+    fix: "Be still at the crease edge before you call. Then watch the puck all the way in.",
     setup:
       "A starts at the right dot with a still puck. G sets in the crease facing the puck.",
     gear: "1 net, 1 puck, full goalie gear",
     roles: ["Shoot"],
     steps: [
-      "Wait for G to call “Ready” each time. A draws sideways and sends one gentle low shot at net center.",
+      "G sets, then calls “Ready” each time. A draws sideways and sends one gentle low shot at net center.",
       "No second shot. Once both players and the puck stop, G calls “Collect”. A retrieves and resets at the dot.",
     ],
-    target: "Put 4 of 6 gentle low shots on net. Saves count.",
+    target: "Stop 4 of 6 gentle low shots and stay in the crease.",
     space:
       "Clear the slot, shot lane and area behind the net. If anyone enters, stop and wait for a new call.",
     show: {
-      focus: "A",
-      role: "A · Shooter",
+      focus: "G",
+      role: "G · Goalie",
       markerScale: 0.82,
       puckTrail: 80,
       view: [152, 35.2, 53, 32.3],
       duration: 8,
       decision: 42,
       cueAt: [23, 80],
-      title: "Put one low shot on net",
+      title: "Set, call, then stop the shot",
       calls: [
         {
           from: 23,
@@ -1748,22 +1748,22 @@ export const variants: Record<string, Variant> = {
         ],
       },
       beats: [
-        "Keep the puck still at the right dot until G calls ready.",
-        "On G’s call, draw sideways and send one gentle shot along the ice.",
+        "A keeps the puck still at the right dot until G calls ready.",
+        "On G’s call, A draws sideways and sends one gentle shot along the ice.",
         "G stops the puck. A stays put until G calls to collect and the lane is clear.",
       ],
       asset: "g6-show",
     },
     avoid: {
-      focus: "A",
-      role: "A · Shooter",
+      focus: "G",
+      role: "G · Goalie",
       markerScale: 0.82,
       puckTrail: 80,
       view: [152, 35.2, 53, 32.3],
       duration: 8,
       decision: 42,
       cueAt: [23, 80],
-      title: "The shot goes wide",
+      title: "Drift back into the net",
       calls: [
         {
           from: 23,
@@ -1803,9 +1803,9 @@ export const variants: Record<string, Variant> = {
         ],
       },
       beats: [
-        "Keep the puck still at the right dot until G calls ready.",
-        "On G’s call, draw sideways and send one gentle shot along the ice.",
-        "The shot misses. A waits at the dot until G calls to collect and the path clears.",
+        "A keeps the puck still at the right dot until G calls ready.",
+        "On G’s call, A draws sideways and sends one gentle shot along the ice.",
+        "G drifts back to the goal line and the shot goes past the net.",
       ],
       asset: "g6-avoid",
     },
@@ -2282,7 +2282,7 @@ export const variants: Record<string, Variant> = {
       duration: 7,
       decision: 66,
       cueAt: [59, 74],
-      title: "Lead A by one stride",
+      title: "Meet the pass one stride ahead",
       tracks: {
         A: [
           [0, 115.5, 25],

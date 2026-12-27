@@ -41,13 +41,13 @@ it("uses the viewer's jersey including zero, with a letter on unassigned sweater
   if (!pair || !net) throw new Error("Missing drills");
   const view = (self: string) =>
     renderToStaticMarkup(
-      <DrillJerseys.Provider value={{ self }}>
+      <DrillJerseys.Provider value={{ self, you: true }}>
         <Lesson pair={pair} />
       </DrillJerseys.Provider>,
     );
   for (const self of ["0", "19", "00", "123"]) {
     const html = view(self);
-    expect(html).toContain(`A wears number ${self}`);
+    expect(html).toContain(`You wear number ${self}.`);
     expect(html).toContain(`>${self}</text>`);
     expect(html).toContain(">B</text>");
     expect(html).toContain(">C</text>");
@@ -55,11 +55,11 @@ it("uses the viewer's jersey including zero, with a letter on unassigned sweater
   }
   expect(view("unknown")).toContain(">A</text>");
   const html = renderToStaticMarkup(
-    <DrillJerseys.Provider value={{ self: "35" }}>
+    <DrillJerseys.Provider value={{ self: "35", you: true }}>
       <Lesson pair={net} />
     </DrillJerseys.Provider>,
   );
-  expect(html).toContain("G wears number 35");
+  expect(html).toContain("You wear number 35.");
   expect(html).toContain(">Crease</text>");
   expect(html).not.toContain(">Boards</text>");
 });

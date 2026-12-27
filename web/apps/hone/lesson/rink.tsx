@@ -10,7 +10,14 @@ import {
   trace,
 } from "./geometry";
 import { Ice } from "./ice";
-import { markerNumber, rinkCue, Skater, side, useJerseys } from "./jersey";
+import {
+  markerNumber,
+  readerOf,
+  rinkCue,
+  Skater,
+  side,
+  useJerseys,
+} from "./jersey";
 import { Landmarks } from "./landmarks";
 
 const skate = "#006c7a";
@@ -163,9 +170,13 @@ export function Rink({
   const { x, y, width, height, unit } = box;
   const { focus, exit } = scene;
   const kit = useJerseys();
+  const you = readerOf(scene, kit);
   const jerseys = skaters.flatMap(({ id }) => {
     const number = markerNumber(scene, id, kit);
-    return number ? [`${id} wears number ${number}`] : [];
+    if (!number) return [];
+    return id === you
+      ? `You wear number ${number}.`
+      : `${id} wears number ${number}.`;
   });
 
   return (
@@ -247,7 +258,7 @@ export function Rink({
           >
             <Skater
               id={id}
-              team={side(scene, id)}
+              team={side(scene, id, kit)}
               number={markerNumber(scene, id, kit)}
               size={sizeOf(scene, id)}
               offset={places.get(id)}
