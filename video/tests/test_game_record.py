@@ -527,6 +527,15 @@ class CameraTests(Offline):
         one, two = _rink(), _turned(_rink(), sheet_id="other")
         self.assertEqual(self.rinks({1: one, 3: two}, frozenset()), {1: one, 3: two})
 
+    def test_a_known_camera_is_not_searched_again(self) -> None:
+        one, two = _rink(), _turned(_rink(), sheet_id="other")
+        with patch("processor.game_record.rink_of", lambda source, until: two) as _:
+            got = game_record.find_rinks(
+                {"feeds": []}, [{}] * 4, {0, 1}, frozenset(), monotonic() + 60, {0: one, 3: one}
+            )
+        self.assertEqual(got, {0: one, 1: two})
+        self.assertEqual([c.args[0] for c in self.probe.call_args_list], [1])
+
     def test_the_fixed_ice_plane_brings_the_map_of_its_camera(self) -> None:
         got = self.rinks({0: None, 1: None, 2: _rink()}, frozenset({1, 2}))
         self.assertEqual({k: v.sheet_id for k, v in got.items()}, {1: "r1", 2: "drawn"})

@@ -12,6 +12,7 @@ from vision import times
 from vision.media import probe
 from vision.pucks import Pucks
 from vision.record.build import Reads
+from vision.rinkmap import Rink
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
 from .contract import JobError
@@ -115,6 +116,7 @@ class OwnArchive:
         self.planes: frozenset[int] = frozenset()
         self.transits: object = None
         self.pucks: Pucks | None = None
+        self.rinks: dict[int, Rink] = {}  # Found for the puck, so the record need not look again.
         self.search = Search()
         self.told = False  # The caller has heard of files of the recording.
         self.withdrawn = False  # And must not show them.
