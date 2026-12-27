@@ -244,7 +244,7 @@ async function answers(browser, origin) {
   const ask = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   await press("Maybe");
   await ask.getByText(asSaid("Your spot on Line 2 opens up.")).waitFor();
-  await ask.getByRole("button", { name: "Go back" }).click();
+  await ask.getByRole("button", { name: "Keep spot" }).click();
   await ask.waitFor({ state: "detached" });
   assert.equal(state.actions.length, 0, "nothing is sent before the yes");
 
