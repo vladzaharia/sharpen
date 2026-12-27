@@ -307,9 +307,6 @@ export const KIND_SLOTS: Record<SessionKind, SlotId> = {
 export const kindChannel = (core: Core, kind: SessionKind): string | null =>
   channelOf(resolveChannel(core, KIND_SLOTS[kind])) || null;
 
-export const spChannel = (core: Core): string | null =>
-  kindChannel(core, "stick-puck");
-
 /** Whether the server posts a session of this group: a plain one always, else only a chosen group. */
 export const groupOn = (
   s: SpSettings,

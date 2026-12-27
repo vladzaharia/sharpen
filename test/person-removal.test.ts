@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { REASONS } from "../src/discord/refusals";
@@ -228,7 +228,6 @@ const ASKED: Record<string, Record<string, unknown>> = {
   games: { source: "manual" },
   // One of the two names what a film's numbers are of.
   hone_path_films: { recording: "recording" },
-  hone_paths: { corrected_at: 1 },
   hone_scrimmages: {
     local_date: "2027-01-01",
     report: '{"date":"2027-01-01","skaters":[]}',
@@ -642,7 +641,7 @@ it("opens the net when a goalie goes an hour before", async () => {
   });
 });
 
-it("refuses with nothing written", async () => {
+describe("refuses with nothing written", () => {
   const refused = (
     prepare: (storage: Storage) => void,
     say: string | object,
@@ -657,10 +656,6 @@ it("refuses with nothing written", async () => {
       else expect(remove(storage, over)).toEqual(say);
       expect(everything(storage)).toEqual(before);
     });
-  await refused(({ sql }) => {
-    game(sql, "g", NOW - 60);
-    answered(sql, "g", "them");
-  }, "Their game is on. Try again after ");
   const pair = (startsAt: number) => (storage: Storage) => {
     session(storage.sql, "s", { startsAt });
     storage.sql.exec(
@@ -668,29 +663,39 @@ it("refuses with nothing written", async () => {
       ACCOUNT,
     );
   };
-  await refused(
-    pair(NOW - 60),
-    "Their skates are with the sharpener. Finish or cancel that pair first.",
-  );
-  await refused(({ sql }) => {
-    sql.exec(
-      "INSERT INTO equipment_jobs (id,pool_id,kind,payload) VALUES ('j','p','use',?)",
-      JSON.stringify({ by: ACCOUNT }),
-    );
-  }, "A sharpening is still being saved. Try again in a minute.");
-  await refused(({ sql }) => {
-    sql.exec(
-      "INSERT INTO credit_entries (team_id,account,reference,month,created_at,amount,included,state,feature) VALUES ('blue',?,'r','2027-01',1,1,1,'reserved','film')",
-      ACCOUNT,
-    );
-  }, "An analysis they ordered is still running. Try again when it is done.");
-  await refused(() => {}, { refused: "name" }, { name: "Reilly" });
-  // A pair booked after the operator read the numbers.
-  await refused(pair(NOW + HOUR), { refused: "changed" }, { counts: [] });
-  await store((storage) => {
-    club(storage);
-    expect(() => remove(storage, {}, "nobody")).toThrow("Player not found.");
-  });
+  it("while their game is on", () =>
+    refused(({ sql }) => {
+      game(sql, "g", NOW - 60);
+      answered(sql, "g", "them");
+    }, "Their game is on. Try again after "));
+  it("while their skates are with the sharpener", () =>
+    refused(
+      pair(NOW - 60),
+      "Their skates are with the sharpener. Finish or cancel that pair first.",
+    ));
+  it("while a sharpening is being saved", () =>
+    refused(({ sql }) => {
+      sql.exec(
+        "INSERT INTO equipment_jobs (id,pool_id,kind,payload) VALUES ('j','p','use',?)",
+        JSON.stringify({ by: ACCOUNT }),
+      );
+    }, "A sharpening is still being saved. Try again in a minute."));
+  it("while an analysis they ordered runs", () =>
+    refused(({ sql }) => {
+      sql.exec(
+        "INSERT INTO credit_entries (team_id,account,reference,month,created_at,amount,included,state,feature) VALUES ('blue',?,'r','2027-01',1,1,1,'reserved','film')",
+        ACCOUNT,
+      );
+    }, "An analysis they ordered is still running. Try again when it is done."));
+  it("for another name", () =>
+    refused(() => {}, { refused: "name" }, { name: "Reilly" }));
+  it("for a pair booked after the operator read the numbers", () =>
+    refused(pair(NOW + HOUR), { refused: "changed" }, { counts: [] }));
+  it("for somebody who is not there", () =>
+    store((storage) => {
+      club(storage);
+      expect(() => remove(storage, {}, "nobody")).toThrow("Player not found.");
+    }));
 });
 
 it("changes a row by its key and reads no other for it", async () => {

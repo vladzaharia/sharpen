@@ -8,6 +8,7 @@ import type { GamedayPlayer } from "../../../src/team/gameday-home";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError, get } from "../../client";
 import { Art, Foot, Scrub, ScrubWaits, Sums } from "../../parts/season/card";
+import { FilmSeason, type OnFilm } from "../../parts/season/film";
 import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
 import type { Look } from "../../parts/season/look";
 import {
@@ -41,6 +42,7 @@ export function PlayerCard({
   csrf,
   team,
   onClose,
+  plus = false,
   children,
 }: {
   player: GamedayPlayer;
@@ -51,6 +53,8 @@ export function PlayerCard({
   csrf: string;
   team: string;
   onClose: () => void;
+  /** A Captain or Alternate of a team with Hone+: the player's figures from film. */
+  plus?: boolean;
   /** The newest report, for a team that has them. */
   children?: ReactNode;
 }) {
@@ -109,7 +113,7 @@ export function PlayerCard({
   const answers = useQuery({
     queryKey: [...todayKey(guild), "reliability", team, id],
     queryFn: ({ signal }) =>
-      get<{ reliability: { of: number; played: number } }>(
+      get<{ reliability: { of: number; played: number } } & OnFilm>(
         "/api/gameday/bench/reliability",
         { guild, values: { team, person: id }, signal },
       ),
@@ -273,6 +277,18 @@ export function PlayerCard({
               )}
             </div>
           </div>
+        )}
+        {/* Last: it may come late. */}
+        {plus && (
+          <FilmSeason
+            key={id}
+            app="gameday"
+            about="player"
+            guild={guild}
+            team={team}
+            person={id}
+            onFilm={answers.data?.onFilm}
+          />
         )}
       </div>
     </Task>

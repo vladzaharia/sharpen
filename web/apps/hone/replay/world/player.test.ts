@@ -164,6 +164,33 @@ describe("player", () => {
     );
   });
 
+  it("wears the film's true color, and an official never does", () => {
+    paper();
+    const worn = (
+      of: Partial<PlayerLook>,
+      part: "cloth" | "trim" = "cloth",
+    ) => {
+      let value = "";
+      drawn(of).figure.root.traverse((o) => {
+        if (o instanceof Mesh && o.name === "shirt")
+          value = (
+            o.material as unknown as {
+              uniforms: Record<string, { value: { getHexString(): string } }>;
+            }
+          ).uniforms[part]?.value.getHexString() as string;
+      });
+      return value;
+    };
+    expect(worn({ kit: "#4d8bba" })).toBe("4d8bba");
+    expect(worn({ kind: "official", kit: "#4d8bba" })).toBe("ffffff");
+    // The trim too goes by the film's color, so it is never lost on a pale one.
+    expect(worn({ color: 9, kit: "#a9d4f0" }, "trim")).toBe("0b1013");
+    // A pale blue takes a dark number, though its code's cloth takes white.
+    inks.length = 0;
+    drawn({ color: 9, kit: "#a9d4f0" });
+    expect(inks.map((one) => one.ink)).toEqual(["#0b1013"]);
+  });
+
   it("keeps the chosen ring on a moved player", () => {
     const { names } = drawn({ chosen: true, moved: true });
     expect(names).toContain("ring");

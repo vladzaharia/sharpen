@@ -73,7 +73,8 @@ export function paintColors(paint: string, second?: string): PaintColors {
     deep: dark ? second : readable(paint, WHITE, BLACK, DEEP),
     dim: readable(mix(text, paint, 0.28), paint, text, TEXT),
     on: text,
-    onInk: paint,
+    // Words on black are white, never the team's color.
+    onInk: contrast(text, WHITE) >= TEXT ? WHITE : paint,
     off,
     offInk: text,
     held: paint,

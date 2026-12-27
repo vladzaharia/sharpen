@@ -15,7 +15,7 @@ import vision
 from reviewer.contract import REGISTRY, SIDES, Record, integer, topics
 from reviewer.control import NEUTRAL
 from reviewer.highlights import KINDS
-from reviewer.providers import SOL, TERRA
+from reviewer.providers import CHECKER, READER
 
 from .contract import NAME
 from .director import Observation
@@ -70,8 +70,8 @@ def versions(watched: bool) -> Record:
                 for p in sorted(folder.glob("*.py"))
             )
         ),
-        "reader": SOL,
-        "checker": TERRA,
+        "reader": READER,
+        "checker": CHECKER,
     }
 
 

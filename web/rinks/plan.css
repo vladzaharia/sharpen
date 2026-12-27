@@ -412,7 +412,6 @@
     z-index: 5;
     translate: -50% calc(-100% - 9px);
     pointer-events: none;
-    --k-size: 36px;
   }
   .rinks-plan__walker > * {
     display: block;

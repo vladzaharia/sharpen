@@ -14,6 +14,7 @@ import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
 import { filmClock } from "../../../../src/team/film-facts";
+import listStyles from "../../../parts/season/figures.css?url";
 import { PageBack } from "../../../shell/back";
 import { Task } from "../../../shell/side";
 import { useTop } from "../../../shell/stage";
@@ -77,6 +78,12 @@ import { Ways } from "./ways";
 import { putBack, usePictures } from "./world/pictures";
 import spaceStyles from "./world/space.css?url";
 import worldStyles from "./world/world.css?url";
+import {
+  useWrongNumber,
+  WrongNumberRows,
+  WrongNumberSides,
+} from "./wrong-number";
+import wrongNumberStyles from "./wrong-number.css?url";
 
 /** What stands over the film: which game it is, and the way to the others. */
 export type Heading = {
@@ -102,6 +109,8 @@ const sheets = [
   standStyles,
   roomStyles,
   figuresStyles,
+  listStyles,
+  wrongNumberStyles,
   glassStyles,
   keysStyles,
   gameLineStyles,
@@ -419,6 +428,7 @@ export function Room({
     if (jump.moment || jump.play || jump.highlight) setWay("question");
   };
   const figures = useFilmNumbers(desk, way, studying);
+  const numbers = useWrongNumber(desk);
   const charts = own && !!index.lens;
   const study = nearestStudy(log.entries, now);
   function go(next: Way) {
@@ -791,6 +801,7 @@ export function Room({
         </section>
       )}
       <AllFiguresSide figures={figures} />
+      <WrongNumberSides numbers={numbers} />
       {way === "events" && (
         <section aria-label="Events">
           <EventsPanel desk={{ ...desk, pick }} />
@@ -821,6 +832,7 @@ export function Room({
           )}
         </div>
       )}
+      <WrongNumberRows desk={desk} numbers={numbers} figures={way === "film"} />
     </div>
   );
   return (
@@ -836,7 +848,11 @@ export function Room({
       <div className="hone-room__view">
         <div className="hone-room__picture">
           <div inert={pictures.covered}>
-            <Stage desk={desk} recenter={open === "settings"} />
+            <Stage
+              desk={desk}
+              recenter={open === "settings"}
+              kits={pictures.kits}
+            />
           </div>
           {pictures.over && (
             <div className="hone-room__over">

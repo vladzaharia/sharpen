@@ -581,7 +581,10 @@ const CALLS: Record<string, Owner> = {
     "honePanel",
     "honeMedia",
     "honeRecord",
+    "honeRecordAnswer",
     "honeFigures",
+    "honeSeasonFigures",
+    "honeNumber",
     "honeVideo",
     "honeIce",
     "honePrivacy",
@@ -828,8 +831,6 @@ export const ONBOARDING: readonly OnboardingStep[] = [
 /** The step that switches the modules; it saves a choice for each, not field values. */
 export const switchesModules = (entry: OnboardingStep) =>
   entry.module === "core" && entry.id === "modules";
-export const stepsOf = (module: OnboardingStep["module"]) =>
-  ONBOARDING.filter((entry) => entry.module === module);
 export const stepOf = (module: unknown, id: unknown) =>
   ONBOARDING.find((entry) => entry.module === module && entry.id === id);
 

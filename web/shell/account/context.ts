@@ -9,6 +9,8 @@ export const AccountTheme = createContext<ProductTheme | null>(null);
 export const AccountDoor = createContext<{
   anchor: RefObject<HTMLButtonElement | null>;
   menu: ReturnType<typeof useHeaderMenu>;
+  /** Nothing but this app is open to the person, so the header has no app menu. */
+  alone?: boolean;
 } | null>(null);
 
 export type View = "club" | "team" | "next-team" | "phone" | "theme" | "until";

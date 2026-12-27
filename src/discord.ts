@@ -1,6 +1,5 @@
 import { COMPONENTS_V2 } from "./discord-layout";
 import { CANONICAL_ORIGIN } from "./origin";
-import type { Message } from "./protocol";
 
 export class DiscordError extends Error {
   constructor(
@@ -12,20 +11,6 @@ export class DiscordError extends Error {
   ) {
     super(`Discord request failed (${status})`);
   }
-}
-
-export async function editDiscordMessage(
-  path: string,
-  payload: Message,
-  botToken?: string,
-): Promise<string | null> {
-  const result = await discordRequest<{ id?: string }>(
-    "PATCH",
-    path,
-    payload,
-    botToken,
-  );
-  return result?.id ?? null;
 }
 
 /** What Discord says about the route's bucket on a successful call. */

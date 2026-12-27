@@ -1,22 +1,6 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  .page-heading h1:has(.roster-count) {
-    gap: var(--space-sm);
-    flex-wrap: wrap;
-    overflow-wrap: break-word;
-  }
-  .roster-count {
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-    order: 1;
-  }
-  .roster-count:empty {
-    display: none;
-  }
-}
-
-@layer features {
   .roster-conflict,
   .roster-facts {
     display: grid;
@@ -49,5 +33,17 @@
   .roster-facts dd {
     font-weight: var(--weight-strong);
     margin: 0;
+  }
+}
+@layer features {
+  /* What was just said stands above the bar of what is selected, not on it. */
+  @media (width < 48em) {
+    .toast-viewport:where(:root:has(.ui-data-table__bulk) *) {
+      --app-nav-clearance: calc(
+        var(--nav, 0px) +
+        env(safe-area-inset-bottom) +
+        78px
+      );
+    }
   }
 }

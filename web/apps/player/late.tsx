@@ -1,17 +1,39 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { Foot, type LateMinutes } from "../../../packages/ui/src";
+import { Slab } from "../../../packages/ui/src/slab";
 import {
-  Button,
-  Foot,
-  type LateMinutes,
-  LatePick,
-} from "../../../packages/ui/src";
+  LATE_CHOICES,
+  ON_TIME,
+  RUNNING_LATE,
+  shortLateWords,
+} from "../../../src/copy";
 import { DetailsPlace } from "../../shell/place";
 import type { PlayerGameRow } from "./api";
 import type { useAnswerer } from "./shared";
 
+const last = Math.max(...LATE_CHOICES);
 export const lateNow = (row: PlayerGameRow) => row.mine?.runningLate != null;
 
-/** The minutes take the place of the control that opened them, so Done cannot hand focus
+/** The sign that opens the minutes says them, in one line. */
+export function lateSign(row: PlayerGameRow) {
+  const minutes = row.mine?.runningLate?.minutes;
+  return minutes == null ? RUNNING_LATE : shortLateWords(minutes);
+}
+
+/** Those words as wide as the widest of them, so that no sign beside them moves. */
+export function LateSign({ words }: { words: string }) {
+  return (
+    <span
+      className="stride-late__sign"
+      data-off={RUNNING_LATE}
+      data-on={shortLateWords(last)}
+    >
+      {words}
+    </span>
+  );
+}
+
+/** The minutes take the place of the control that opened them, so they cannot hand focus
  * back to it: the control that comes back takes it. */
 export function useReturnFocus() {
   const wanted = useRef(false);
@@ -26,25 +48,72 @@ export function useReturnFocus() {
   return { opener, want };
 }
 
-/** A press is the answer. The minutes stand in the place of the answer until Done. */
-export function Late({
-  answerer: { row, isBusy, runningLate, onTime },
-  close,
-}: {
+const minutes = [
+  { value: "0", label: ON_TIME },
+  ...LATE_CHOICES.map((many) => ({
+    value: String(many),
+    label: many === last ? `${many}+ min` : `${many} min`,
+    say: many === last ? `${many} minutes or more` : `${many} minutes`,
+  })),
+];
+
+type LateProps = {
   answerer: ReturnType<typeof useAnswerer>;
   close(): void;
-}) {
-  const [pressed, setPressed] = useState<LateMinutes | null>(null);
-  const minutes = row.mine?.runningLate?.minutes ?? null;
-  const busy = isBusy("running-late");
-  const under = useRef<HTMLDivElement>(null);
-  const leave = useRef(close);
-  leave.current = close;
-  // It is opened by a press: focus goes to the minutes, and Escape is Done.
+};
+
+/** A press is saved and closes the minutes, so there is nothing to finish; the minutes
+ * already held only close. */
+export function LateChoice({
+  answerer: { row, runningLate, onTime },
+  close,
+}: LateProps) {
+  const held = lateNow(row)
+    ? String(row.mine?.runningLate?.minutes ?? last)
+    : "0";
+  const place = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    under.current?.previousElementSibling
-      ?.querySelector<HTMLElement>("input:checked, button[aria-pressed=true]")
+    place.current
+      ?.querySelector<HTMLElement>("button[aria-pressed=true]")
       ?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div
+      ref={place}
+      className="stride-late"
+      // The group says nothing when the held one is pressed again.
+      onClickCapture={({ target }) => {
+        if (
+          target instanceof Element &&
+          target.closest("button[aria-pressed=true]")
+        )
+          close();
+      }}
+    >
+      <Slab
+        label="Minutes late"
+        buttons
+        options={minutes}
+        value={held}
+        onChange={(next) => {
+          void (next === "0"
+            ? onTime()
+            : runningLate(Number(next) as LateMinutes));
+          close();
+        }}
+      />
+    </div>
+  );
+}
+
+/** The minutes stand in the place of the answer. Escape only closes them. */
+export function Late({
+  className,
+  ...choice
+}: LateProps & { className?: string }) {
+  const leave = useRef(choice.close);
+  leave.current = choice.close;
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) leave.current();
     };
@@ -52,21 +121,9 @@ export function Late({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <Foot>
-      <LatePick
-        value={lateNow(row) ? ((minutes ?? null) as LateMinutes | null) : 0}
-        pending={busy ? pressed : null}
-        onChange={(next) => {
-          setPressed(next);
-          void (next === 0 ? onTime() : runningLate(next));
-        }}
-      />
-      <div className="stride-late" ref={under}>
-        <p>Captains and Alternates see it</p>
-        <Button variant="primary" onClick={close}>
-          Done
-        </Button>
-      </div>
+    <Foot className={className}>
+      <LateChoice {...choice} />
+      <p className="stride-late__seen">Captains and Alternates see it</p>
       {/* While the minutes are picked, nothing else is offered. */}
       <span hidden>
         <DetailsPlace />

@@ -98,7 +98,6 @@
     [data-dress]:not(.ui-stack__block) {
     --block: var(--field);
     --ink: var(--words);
-    --ink-dim: var(--paint-dim);
     background-color: var(--field);
     color: var(--words);
   }
@@ -496,6 +495,95 @@
       textarea
     ) {
       border: 1px solid ButtonBorder !important;
+    }
+  }
+}
+
+/* One answer to a pointer and to a press, for everything that can be pressed and
+   is not a button with a field of its own: a wash of its own ink. A link of plain
+   words underlines instead, and what is off answers nothing. */
+@layer base {
+  :root {
+    --wash: color-mix(in srgb, currentColor 12%, transparent);
+    --wash-press: color-mix(in srgb, currentColor 22%, transparent);
+  }
+  @media (hover: hover) {
+    :where(
+      button:not(
+        .button,
+        .list-row__open,
+        .ui-data-table[data-walks] [tabindex="-1"]
+      ),
+      [role="button"]:not(.button),
+      [role="option"],
+      [role="menuitem"],
+      summary,
+      a[href]:not(.button, .list-row__open, tr *):has(
+        > :not(code, em, i, strong, br, wbr)
+      )
+    ):where(
+      :not(
+        :disabled,
+        [aria-disabled="true"],
+        [data-disabled],
+        [aria-selected="true"],
+        [inert] *
+      )
+    ):hover {
+      box-shadow: inset 0 0 0 100vmax var(--wash);
+    }
+  }
+  :where(
+    button:not(
+      .button,
+      .list-row__open,
+      .ui-data-table[data-walks] [tabindex="-1"]
+    ),
+    [role="button"]:not(.button),
+    [role="option"],
+    [role="menuitem"],
+    summary,
+    a[href]:not(.button, .list-row__open, tr *):has(
+      > :not(code, em, i, strong, br, wbr)
+    )
+  ):where(
+    :not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-disabled],
+      [aria-selected="true"],
+      [inert] *
+    )
+  ):active {
+    box-shadow: inset 0 0 0 100vmax var(--wash-press);
+  }
+  /* Our chevron where the browser would draw its triangle. */
+  :where(summary) {
+    list-style: none;
+  }
+  :where(summary)::-webkit-details-marker {
+    display: none;
+  }
+  :where(summary:not(:has(svg)))::after {
+    content: "";
+    display: inline-block;
+    flex: none;
+    inline-size: 0.5em;
+    block-size: 0.5em;
+    margin-inline: 0.6em 0.2em;
+    border: solid currentColor;
+    border-width: 0 0.15em 0.15em 0;
+    vertical-align: 0.2em;
+    rotate: 45deg;
+    transition: rotate var(--time-fade) var(--ease);
+  }
+  :where(details[open] > summary:not(:has(svg)))::after {
+    translate: 0 0.25em;
+    rotate: 225deg;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(summary)::after {
+      transition: none;
     }
   }
 }

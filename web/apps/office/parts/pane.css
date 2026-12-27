@@ -46,6 +46,15 @@
     min-block-size: 56px;
     padding-block: 8px;
   }
+  .office-pane__rows > li:has(> .office-pane__below) {
+    flex-wrap: wrap;
+  }
+  .office-pane__below {
+    flex: 1 1 100%;
+  }
+  .office-pane__below > * {
+    inline-size: 100%;
+  }
   .office-pane__rows > li + li {
     border-block-start: 1px solid var(--rule);
   }
@@ -88,10 +97,6 @@
     font: inherit;
     text-align: start;
     cursor: pointer;
-  }
-  .office-pane__press:hover:not(:disabled) .office-pane__who > b {
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
   .office-pane__press:disabled {
     cursor: default;

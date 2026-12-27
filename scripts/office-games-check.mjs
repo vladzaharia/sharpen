@@ -35,7 +35,7 @@ const detail = (id, extra = {}) => ({
 });
 const exact = (scope, role, name) =>
   scope.getByRole(role, { name, exact: true });
-const rows = (page) => page.locator(".office-games__list tbody tr");
+const rows = (page) => page.locator(".office-games__list tbody tr[data-row]");
 // A step beside the list is a region on a wide screen and a sheet below it.
 const pane = (page, name) =>
   exact(page, page.viewportSize().width >= 1100 ? "region" : "dialog", name);

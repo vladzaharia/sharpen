@@ -16,7 +16,7 @@ from typing import NamedTuple
 import numpy as np
 
 from .detection import Point
-from .paths import MAX_STEPS, ContactPoint, Path, distance, reverse_gap
+from .paths import MAX_STEPS, ContactPoint, Path, Vector, distance, reverse_gap
 from .visibility import Mark
 
 # Everything is in body heights and looks, so one set of numbers serves every
@@ -139,6 +139,8 @@ class End(NamedTuple):
     reads: tuple[tuple[float, int], ...]  # each look a number was read in, believed or not
     # The store's reader: (film seconds, number, certainty) of each look it read.
     numbers: tuple[tuple[float, int, float], ...] = ()
+    # (film seconds, color name, trunk color) of each look, for drawing only.
+    cloth: tuple[tuple[float, int, Vector], ...] = ()
 
 
 def _speed(path: Path, leaving: bool) -> Point | None:

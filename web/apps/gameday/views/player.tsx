@@ -61,6 +61,7 @@ export default function Player({
         csrf={today.data.csrf}
         team={team.id}
         onClose={onClose}
+        plus={team.hone === "plus"}
       >
         {online && !read.isPaused && known && (
           <PlayerReport

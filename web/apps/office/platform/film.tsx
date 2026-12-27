@@ -137,7 +137,6 @@ export function FilmReview({
                   item={reservation.jobId}
                   className="list-row--wrap"
                   name={when(reservation.created)}
-                  meta={reservation.jobId}
                   open={
                     <button
                       type="button"

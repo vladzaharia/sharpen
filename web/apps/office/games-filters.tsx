@@ -89,7 +89,7 @@ export function GameFilters({
         )}
       </div>
       {(chips || short) && (
-        <fieldset aria-label="Show">
+        <fieldset aria-label="Show" className="ui-chips__run">
           {chips &&
             [{ id: "", name: "All" }, ...data.teams].map((item) => (
               <Toggle

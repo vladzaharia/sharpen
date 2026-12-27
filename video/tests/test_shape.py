@@ -488,7 +488,10 @@ class ShapeTests(unittest.TestCase):
             ({"surfaces": [rink]}, False),
             (None, False),
         ):
-            with self.subTest(answer=answer), patch.object(media, "Transport") as directory:
+            with (
+                self.subTest(answer=answer),
+                patch.object(media, "Transport", autospec=True) as directory,
+            ):
                 directory.return_value.api.return_value = answer
                 self.assertIs(media._listed_large(Mock(), 2), large)
 

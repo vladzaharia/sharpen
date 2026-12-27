@@ -1,6 +1,11 @@
 import { createContext } from "react";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import type { LoadNet, NetCut } from "./paired";
+import type {
+  NumberChange,
+  NumberChanged,
+  NumberChanges,
+} from "./wrong-number";
 
 // Reading or rendering a review doesn't require a browser. Only the
 // top-level provider constructs the authenticated request functions.
@@ -27,6 +32,11 @@ export type ReadReplay = ((
     jersey: { number: number; color: number } | undefined,
     signal: AbortSignal,
   ) => Promise<Response>;
+  /** A film's numbers put right by hand: a Captain's and an Alternate's. */
+  numbers?: {
+    list: (id: string, signal: AbortSignal) => Promise<NumberChanges>;
+    change: (id: string, change: NumberChange) => Promise<NumberChanged>;
+  };
 };
 export const ReadContext = createContext<ReadReplay | undefined>(undefined);
 

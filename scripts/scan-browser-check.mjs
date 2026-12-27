@@ -258,7 +258,6 @@ try {
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   );
-  await page.getByText("No longer available", { exact: true }).waitFor();
   await page.getByText("Removed", { exact: true }).waitFor();
   assert.equal(await page.locator("video").count(), 0);
   await page.evaluate(() => window.grantCamera());
@@ -633,7 +632,7 @@ try {
   await strip("1 done").waitFor();
   assert.equal(await passes.inputValue(), "13");
   await strip("Priya Shah").click();
-  await click("Hollow");
+  await click("Change hollow");
   const hollows = page.getByRole("dialog", { name: /’s hollow$/ });
   // The sheet takes no press in the first moment it opens, as a hand never gives one.
   await page.waitForTimeout(400);
@@ -868,7 +867,7 @@ try {
   });
   await page.goto(grind);
   await sharpened.waitFor();
-  await click("Hollow");
+  await click("Change hollow");
   await page.waitForTimeout(400);
   await hollows.getByRole("button", { name: /^5\/8/ }).first().click();
   await hollows.waitFor({ state: "hidden" });

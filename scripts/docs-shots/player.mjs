@@ -107,7 +107,7 @@ export async function run(browser, kinds) {
         await shot("game");
         if (kind !== "phone") return;
         await button(page, "Running late").click();
-        await button(page, "Done").waitFor();
+        await button(page, "On time").waitFor();
         await shot("late");
         await load();
         await button(page, "Add note").click();

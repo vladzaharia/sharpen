@@ -83,8 +83,22 @@ final class WidgetCollectionTests: XCTestCase {
         let all = NextGameEntry(at: now.date, kind: .schedule, card: card)
         XCTAssertEqual(all.schedule.count, 8)
         XCTAssertEqual(all.game?.opponent, "Bears")
-        XCTAssertEqual(card.timeline(team: nil, now: now.date, kind: .schedule), [now.date, first.end.date, card.expires])
-        XCTAssertEqual(card.timeline(team: nil, now: now.date, kind: .training), [now.date, card.expires])
+        // "Today" and the day's drill change at midnight, so each is drawn again then.
+        func midnights(_ zone: TimeZone) -> [Date] {
+            var calendar = Calendar.current
+            calendar.timeZone = zone
+            return (1...3).compactMap {
+                calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: now.date))
+            }.filter { $0 < card.expires }
+        }
+        let zone = all.schedule[0].state.timeZone
+        XCTAssertFalse(midnights(zone).isEmpty)
+        XCTAssertEqual(
+            card.timeline(team: nil, now: now.date, kind: .schedule),
+            Set([now.date, first.end.date, card.expires] + midnights(zone)).sorted())
+        XCTAssertEqual(
+            card.timeline(team: nil, now: now.date, kind: .training),
+            Set([now.date, card.expires] + midnights(.current)).sorted())
         XCTAssertEqual(all.schedule.map(\.state.start), all.schedule.map(\.state.start).sorted())
         XCTAssertEqual(all.schedule[1].key, schedule.key("future-4"))
         let filtered = NextGameEntry(at: first.end.date, team: teamKey, kind: .schedule, card: card)

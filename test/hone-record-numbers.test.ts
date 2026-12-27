@@ -1,5 +1,13 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
@@ -9,32 +17,39 @@ import {
   releaseIceJersey,
 } from "../src/team/coaching/people";
 import { carry, him, type NumberRow } from "../src/team/coaching/record/carry";
+import { changeNumber, numberFixes } from "../src/team/coaching/record/fixes";
 import {
   type Head,
+  headKey,
   type Loaded,
   type PartName,
   type PathRow,
+  recordKey,
   type Shift,
   unpackPart,
 } from "../src/team/coaching/record/form";
 import {
-  correctNumber,
   figuresOf,
   type RecordGrant,
   recordGrant,
+  toldBy,
 } from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
 import {
   filmOf,
   filmRevision,
+  initNumberFixes,
   numbersForMaking,
   numbersOf,
+  readChanged,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
+import { Busy } from "../src/team/coaching/record/places";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import { historyPrefix, replayLocation } from "../src/team/coaching/replays";
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { runGameMerged } from "../src/team/league/game-merged";
+import { DEFAULT_CHOICES, linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import madeUp from "./fixtures/record/made-up.json";
@@ -228,64 +243,6 @@ describe("9 leaves a path to 17", () => {
       expect(granted(sql, "t-a").figures).toEqual([]);
       sql.exec("UPDATE hone_numbers SET number=9 WHERE person_id='t-b'");
       expect(counted(granted(sql, "t-b"), drawn)[1]).toEqual(before);
-    });
-  });
-
-  it("lets staff correct the stretch of one moment, and says who did and when", async () => {
-    const drawn = await seed();
-    await db((sql) => {
-      const say = (patch: object = {}, who = viewer(null, true)) =>
-        correctNumber(sql, who, "game-first", {
-          ...{ path: 1, at: 10, number: 19, color: 1 },
-          ...patch,
-        });
-      const refuses = (patch: object, who = viewer(null, true)) =>
-        expect(() => say(patch, who)).toThrow(
-          "That number can't be changed here.",
-        );
-      const stored = () => sql.exec("SELECT * FROM hone_paths").toArray();
-      const before = stored();
-      refuses({}, viewer("t-a"));
-      refuses({}, { ...viewer(null, true), teamId: "u" });
-      // Before the stretch, between two, after the last, and on no path.
-      for (const at of [5, 33, 69]) refuses({ at });
-      refuses({ path: 99 });
-      for (const number of [100, -1, 1.5]) refuses({ number });
-      // An opponent's path takes no number of ours, nor theirs from us, and ours none of theirs.
-      for (const color of [1, 6]) refuses({ path: 11, at: 54, color });
-      refuses({ color: 6 });
-      expect(stored()).toEqual(before);
-
-      say();
-      expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([19, 17]);
-      expect(stored()).toEqual(
-        before.map((row) =>
-          row.path === 1 && row.number === 9
-            ? {
-                ...{ ...row, number: 19, sure: 100 },
-                ...{ corrected_by: userId, corrected_at: now },
-              }
-            : row,
-        ),
-      );
-      // It counts for whoever wears it now.
-      expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
-
-      // Neither onto the sweater of somebody left out or forgotten nor on their path, in the same words.
-      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('t-c',1)");
-      refuses({ number: 22 });
-      refuses({ path: 9, at: 31 });
-      sql.exec("DELETE FROM lineup_excluded");
-      forgetFilm(sql, "t-c", now);
-      sql.exec("DELETE FROM lineup_excluded");
-      refuses({ number: 22 });
-      refuses({ path: 9, at: 31 });
-      // Who corrected another stretch is still said.
-      expect(
-        sql
-          .exec("SELECT number FROM hone_paths WHERE corrected_by=?", userId)
-          .toArray(),
-      ).toEqual([{ number: 19 }]);
     });
   });
 
@@ -1696,6 +1653,549 @@ describe("a number on a path of a side", () => {
       );
       expect(players).toEqual([[2]]);
       expect([his(2, 10), his(5, 25), his(2, 25)]).toEqual([true, true, false]);
+    });
+  });
+});
+
+describe("a wrong number, put right by hand", () => {
+  const no = "That number can't be changed here.";
+  const film = () => (env as Env).HONE_FILM;
+  /** The drawn game with the head and paths of its record in storage. */
+  async function filmed(kind = "game") {
+    const drawn = await seed(kind);
+    // In a scrimmage a sweater is its color and number, and the film's request names those there are.
+    if (kind === "scrimmage")
+      await db((sql) => {
+        sql.exec("UPDATE hone_numbers SET color=1");
+        sql.exec(
+          "UPDATE hone_jobs SET request=?",
+          JSON.stringify({
+            assignment: {
+              numbers: wears.map(([, number]) => ({
+                ...{ number, color: 1, goalie: false },
+              })),
+            },
+          }),
+        );
+      });
+    const prefix = await db((sql) => granted(sql, null, true).prefix);
+    const { make, files } = head.parts.paths ?? { make: "", files: 0 };
+    const gz = (madeUp.files.paths as Record<string, string>)["0"] ?? "";
+    await film().put(headKey(prefix), JSON.stringify(head));
+    await film().put(
+      recordKey(prefix, "paths", make, 0, files),
+      Uint8Array.from(atob(gz), (c) => c.charCodeAt(0)),
+    );
+    return drawn;
+  }
+  const captain = () => ({ ...viewer(null, true), userId: "captain" });
+  const change = (body: object, who = captain(), id = "game-first") =>
+    runInDurableObject(workshop(), (_, ctx) =>
+      changeNumber(
+        ctx.storage,
+        film(),
+        () => who,
+        id,
+        body as Record<string, unknown>,
+      ),
+    );
+  const list = (who = captain()) =>
+    runInDurableObject(workshop(), (_, ctx) =>
+      numberFixes(ctx.storage.sql, film(), () => who, "game-first"),
+    );
+  const to = (number: number | null, was = 9, path = 1, at = 10) => ({
+    ...{ path, at, was, number },
+  });
+  const fixed = (sql: SqlStorage) =>
+    sql.exec("SELECT * FROM hone_number_fixes").toArray().length;
+  const rows = (sql: SqlStorage) =>
+    JSON.stringify(numbersOf(sql, "t", "game-first"));
+  const stored = (sql: SqlStorage) =>
+    sql.exec("SELECT * FROM hone_paths ORDER BY path,first").toArray();
+
+  // 9 is what was read and 22 what it was changed to: either of them closes the whole shift.
+  it.each(["t-a", "t-c"])(
+    "closes the whole shift when %s is left out or forgotten",
+    async (who) => {
+      const drawn = await filmed();
+      expect(await change(to(22))).toEqual({ ok: true });
+      await db((sql) => {
+        sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES (?,1)", who);
+        expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
+        expect(
+          new Set(wornOn(numbersForMaking(sql, "t", "game-first"), 1)),
+        ).toEqual(new Set([null]));
+        for (const staff of [false, true])
+          expect(counted(granted(sql, "t-b", staff), drawn)).not.toHaveProperty(
+            "1",
+          );
+        sql.exec("DELETE FROM lineup_excluded");
+        // Open again once they are back, with the change.
+        expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([22, 17]);
+      });
+      // A closed stretch is in no list and takes no change, in the same words as any other refusal.
+      await db((sql) =>
+        sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES (?,1)", who),
+      );
+      expect(await list()).toEqual([]);
+      for (const body of [to(19), { path: 1, at: 10, undo: true }])
+        await expect(change(body)).rejects.toThrow(no);
+      await db((sql) => {
+        forgetFilm(sql, who, now);
+        sql.exec("DELETE FROM lineup_excluded");
+        expect(fixed(sql)).toBe(0);
+        expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
+        expect(stored(sql).filter((r) => r.path === 1 && r.number)).toEqual([]);
+      });
+      await expect(change(to(who === "t-a" ? 9 : 22, 10, 2))).rejects.toThrow(
+        no,
+      );
+    },
+  );
+
+  it("counts the shift for the new number, and takes it back byte for byte", async () => {
+    const drawn = await filmed();
+    const before = await db((sql) => {
+      sql.exec("UPDATE hone_studies SET status='ready'");
+      return {
+        rows: rows(sql),
+        stored: stored(sql),
+        b: counted(granted(sql, "t-b"), drawn)[1]?.[2] ?? 0,
+      };
+    });
+    const study = (sql: SqlStorage) =>
+      sql
+        .exec("SELECT status FROM hone_studies WHERE source='game-first'")
+        .one().status;
+    expect(await change(to(17))).toEqual({ ok: true });
+    expect(await list()).toEqual([{ at: 10, path: 1, was: 9, number: 17 }]);
+    await db((sql) => {
+      expect(study(sql)).toBe("queued");
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+      expect(counted(granted(sql, "t-b"), drawn)[1]?.[2]).toBeGreaterThan(
+        before.b,
+      );
+      // One number for the whole shift now: staff see the same as the player.
+      expect(counted(granted(sql, null, true), drawn)[1]).toEqual(
+        counted(granted(sql, "t-b"), drawn)[1],
+      );
+      // What was read stays as it was.
+      expect(stored(sql)).toEqual(before.stored);
+      sql.exec("UPDATE hone_studies SET status='ready'");
+    });
+    // The page is out of date, and the second stretch of the path was left alone.
+    await expect(change(to(19))).rejects.toThrow("Film changed. Try again.");
+    expect(await change({ path: 1, at: 10, undo: true })).toEqual({ ok: true });
+    await db((sql) => {
+      expect(study(sql)).toBe("queued");
+      expect(rows(sql)).toBe(before.rows);
+      expect(fixed(sql)).toBe(0);
+    });
+  });
+
+  // In a scrimmage the team plays itself.
+  it.each(["game", "scrimmage"])(
+    "tells nothing of a number nobody can tell in a %s",
+    async (kind) => {
+      const drawn = await filmed(kind);
+      const b = await db((sql) => counted(granted(sql, "t-b"), drawn));
+      expect(await change(to(null))).toEqual({ ok: true });
+      expect(await list()).toEqual([{ at: 10, path: 1, was: 9, number: null }]);
+      await db((sql) => {
+        const grant = granted(sql, null, true);
+        expect(wornOn(toldBy(grant).rows as NumberRow[], 1)).toEqual([17]);
+        expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+        // The other number is not carried across it.
+        expect(counted(granted(sql, "t-b"), drawn)).toEqual(b);
+      });
+      // What was read, chosen again, is the change taken back.
+      await expect(change(to(9))).rejects.toThrow("Film changed. Try again.");
+    },
+  );
+
+  it("counts for neither while two wear one number at once", async () => {
+    const drawn = await filmed();
+    expect(await change(to(9, 10, 2))).toEqual({ ok: true, twice: true });
+    await db((sql) => expect(whose(granted(sql, "t-a"), drawn)).toEqual([]));
+    expect(await change(to(19))).toEqual({ ok: true });
+    await db((sql) =>
+      expect(whose(granted(sql, "t-a"), drawn)).not.toEqual([]),
+    );
+  });
+
+  it("answers others as for a film that is not there, and refuses what is not a stretch of ours", async () => {
+    await filmed();
+    const before = await db(stored);
+    for (const who of [
+      { ...viewer("t-a"), userId: "captain" },
+      { ...captain(), admin: true },
+      { ...captain(), review: true },
+      { ...captain(), readOnly: true },
+      { ...captain(), teamId: "u" },
+    ]) {
+      expect(await change(to(19), who)).toBeUndefined();
+      expect(await list(who)).toBeUndefined();
+    }
+    expect(await change(to(19), captain(), "game-none")).toBeUndefined();
+    for (const body of [
+      // Before the stretch, between two, after the last, and on no path.
+      ...[5, 33, 69].map((at) => to(19, 9, 1, at)),
+      to(19, 9, 99),
+      ...[100, -1, 1.5].map((n) => to(n)),
+      to("07" as unknown as number),
+      // An opponent's path.
+      to(19, 10, 11, 54),
+      { path: 1, at: 10, undo: true },
+    ])
+      await expect(change(body)).rejects.toThrow(no);
+    await db((sql) => {
+      expect(stored(sql)).toEqual(before);
+      expect(fixed(sql)).toBe(0);
+    });
+  });
+
+  it("keeps a change while the film reads as before, up to 400, and drops it with the film", async () => {
+    const drawn = await filmed();
+    await change(to(19));
+    await db((sql) => {
+      const again = (set = read, record = drawn) =>
+        expect(writeNumbers(sql, "t", "game-first", set, record)).toBe(true);
+      const shown = () => wornOn(numbersOf(sql, "t", "game-first"), 1);
+      again();
+      expect(shown()).toEqual([19, 17]);
+      // It reads 19 by now.
+      again(read.map((r) => (r === nine ? (r.with(1, 19) as NumberRow) : r)));
+      expect(fixed(sql)).toBe(0);
+      expect(writeNumbers(sql, "t", "game-first", read, drawn)).toBe(true);
+    });
+    await change(to(19));
+    await db((sql) => {
+      // The path is shorter now.
+      const end = seventeen[6];
+      const shifts = drawn.shifts.map((s) => ({
+        ...s,
+        parts: s.parts.map(([path, first, last]): [number, number, number] => [
+          path,
+          first,
+          path === 1 ? Math.min(last, end - 40) : last,
+        ]),
+      }));
+      writeNumbers(sql, "t", "game-first", read, { ...drawn, shifts });
+      expect(fixed(sql)).toBe(0);
+      writeNumbers(sql, "t", "game-first", read, drawn);
+      for (let i = 0; i < 400; i++)
+        sql.exec(
+          "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES ('t','game-first',?,0,0,1,'captain',1)",
+          1000 + i,
+        );
+    });
+    await expect(change(to(19))).rejects.toThrow(no);
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_path_films WHERE film='game-first'");
+      expect(fixed(sql)).toBe(0);
+    });
+  });
+
+  const study = (sql: SqlStorage) =>
+    sql
+      .exec<{ status: string; motion: string | null }>(
+        "SELECT status,motion FROM hone_studies WHERE source='game-first'",
+      )
+      .one();
+  /** As if the film had been studied again, with what was counted then. */
+  const studied = (sql: SqlStorage, status = "ready") =>
+    sql.exec(
+      "UPDATE hone_studies SET status=?,motion=?",
+      status,
+      JSON.stringify({ jerseys: [], pairs: [] }),
+    );
+  const emptied = { status: "queued", motion: null };
+
+  // Read as 9 and changed to 22: what was counted under 22 may be either one's.
+  it.each(["t-a", "t-c"])(
+    "empties the study after a change once %s is forgotten",
+    async (who) => {
+      await filmed();
+      await change(to(22));
+      await db((sql) => {
+        studied(sql);
+        forgetFilm(sql, who, now);
+        expect(study(sql)).toEqual(emptied);
+      });
+    },
+  );
+
+  it.each(["t-a", "t-c"])(
+    "closes a record made again after a change, once %s is forgotten",
+    async (who) => {
+      const drawn = await filmed();
+      await change(to(22));
+      await db((sql) => {
+        studied(sql);
+        expect(writeNumbers(sql, "t", "game-first", read, drawn)).toBe(true);
+        // A new set under a change is studied again, whatever it keeps.
+        expect(study(sql)).toEqual(emptied);
+        studied(sql, "skipped");
+        forgetFilm(sql, who, now);
+        expect(study(sql)).toEqual(emptied);
+        expect(fixed(sql)).toBe(0);
+        expect(stored(sql).filter((r) => r.path === 1 && r.number)).toEqual([]);
+        expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
+      });
+    },
+  );
+
+  it("empties the study when a new set drops a change to somebody left out", async () => {
+    const drawn = await filmed();
+    await change(to(22));
+    await db((sql) => {
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('t-c',1)");
+      studied(sql);
+      const end = seventeen[6];
+      const shifts = drawn.shifts.map((s) => ({
+        ...s,
+        parts: s.parts.map(([path, first, last]): [number, number, number] => [
+          path,
+          first,
+          path === 1 ? Math.min(last, end - 40) : last,
+        ]),
+      }));
+      writeNumbers(sql, "t", "game-first", read, { ...drawn, shifts });
+      expect(fixed(sql)).toBe(0);
+      expect(study(sql)).toEqual(emptied);
+    });
+  });
+
+  it("leaves a study alone when a join leaves out somebody who wore nothing on film", async () => {
+    await filmed();
+    await change(to(19));
+    await db((sql) => {
+      const account = "100000000000000077";
+      for (const id of ["out", "new"])
+        sql.exec(
+          "INSERT INTO people(id,name,number) VALUES (?,?,'7')",
+          id,
+          `Player ${id}`,
+        );
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id,roles) VALUES (?,'out','[]')",
+        account,
+      );
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('out',1)");
+      studied(sql, "skipped");
+      const before = study(sql);
+      linkAccount(sql, account, "new", DEFAULT_CHOICES, "test", now);
+      readChanged(sql, now);
+      expect(study(sql)).toEqual(before);
+      unlinkAccount(sql, account, "test", now + 1);
+      readChanged(sql, now + 1);
+      expect(study(sql)).toEqual(before);
+    });
+  });
+
+  it("leaves a study alone when a join and its undoing leave nobody out", async () => {
+    await filmed();
+    await change(to(19));
+    await db((sql) => {
+      const account = "100000000000000078";
+      for (const id of ["old", "kept"])
+        sql.exec(
+          "INSERT INTO people(id,name,number) VALUES (?,?,'7')",
+          id,
+          `Player ${id}`,
+        );
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id,roles) VALUES (?,'old','[]')",
+        account,
+      );
+      studied(sql);
+      const before = study(sql);
+      linkAccount(sql, account, "kept", DEFAULT_CHOICES, "test", now);
+      readChanged(sql, now);
+      expect(study(sql)).toEqual(before);
+      unlinkAccount(sql, account, "test", now + 1);
+      readChanged(sql, now + 1);
+      expect(study(sql)).toEqual(before);
+    });
+  });
+
+  // A sweater that becomes theirs later: a day's recording joins it to this film, or a link or a sheet names them.
+  const becomes = ["day's recording", "later link", "later sheet"].flatMap(
+    (way) => [true, false].map((out) => ({ way, out })),
+  );
+  it.each(becomes)(
+    "reads again after a $way only for somebody left out ($out)",
+    async ({ way, out }) => {
+      await filmed("scrimmage");
+      const recorded = (sql: SqlStorage) => {
+        const { video, ...report } = scrimmageFixture("2030-01-13");
+        sql.exec(
+          "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES ('t','2030-01-13',?)",
+          JSON.stringify({
+            ...report,
+            ...{ startsAt: start, endsAt: start + 3600 },
+            video: { ...video, follow: { id: "later01", start: 12 } },
+          }),
+        );
+      };
+      const sheet = (sql: SqlStorage) =>
+        sql.exec(
+          `INSERT INTO hone_scrimmage_roster(team_id,local_date,number,slot)
+            VALUES ('t','2030-01-13',9,json_array('p','l','s','mine','ref-new'))`,
+        );
+      const link = (sql: SqlStorage) =>
+        sql.exec(
+          `INSERT INTO player_league_links(person_id,provider,league_ref,player_ref,confirmed_by,confirmed_at)
+            VALUES ('new','p','l','ref-new','test',1)`,
+        );
+      await db((sql) => {
+        sql.exec("INSERT INTO people(id,name,number) VALUES ('new','New','7')");
+        if (out)
+          sql.exec(
+            "INSERT INTO lineup_excluded(person_id,at) VALUES ('new',1)",
+          );
+        if (way === "day's recording") {
+          game(sql, "second", "scrimmage");
+          job(sql, "second", "second", { kind: "scrimmage" });
+          sql.exec(
+            "INSERT INTO hone_numbers(job,number,person_id,goalie,color) VALUES ('second',9,'new',0,1)",
+          );
+        } else {
+          recorded(sql);
+          (way === "later link" ? sheet : link)(sql);
+        }
+      });
+      expect(await change(to(22))).toEqual({ ok: true });
+      const scheduled = () =>
+        runInDurableObject(workshop(), async (instance, ctx) => {
+          await (
+            instance as unknown as { schedule(): Promise<void> }
+          ).schedule();
+          await ctx.storage.deleteAlarm();
+          return study(ctx.storage.sql);
+        });
+      await db((sql) => studied(sql));
+      const before = await db(study);
+      // The change has been read: nothing moves until the sweater does.
+      expect(await scheduled()).toEqual(before);
+      await db((sql) => {
+        if (way === "day's recording") recorded(sql);
+        else (way === "later link" ? link : sheet)(sql);
+      });
+      expect(await scheduled()).toEqual(out ? emptied : before);
+      // Once, not at every wake after.
+      await db((sql) => studied(sql));
+      expect(await scheduled()).toEqual(before);
+    },
+  );
+
+  it("forgets and reads where the table of changes was never made", async () => {
+    await filmed();
+    await db((sql) => {
+      sql.exec("DROP TABLE hone_number_fixes");
+      expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([9, 17]);
+      expect(filmRevision(sql, "t", "game-first")).toBeDefined();
+      forgetFilm(sql, "t-a", now);
+      expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
+    });
+  });
+
+  it("saves nothing once the answer was given up", async () => {
+    await filmed();
+    await expect(
+      runInDurableObject(workshop(), (_, ctx) =>
+        changeNumber(
+          ctx.storage,
+          film(),
+          captain,
+          "game-first",
+          to(19),
+          () => true,
+        ),
+      ),
+    ).rejects.toBeInstanceOf(Busy);
+    await db((sql) => expect(fixed(sql)).toBe(0));
+  });
+
+  it("goes on scheduling when a film cannot be read again", async () => {
+    await filmed();
+    await change(to(19));
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await runInDurableObject(workshop(), async (instance, ctx) => {
+      ctx.storage.sql.exec(
+        "UPDATE hone_path_films SET seen=NULL,parts='broken'",
+      );
+      await (instance as unknown as { schedule(): Promise<void> }).schedule();
+      await ctx.storage.deleteAlarm();
+    });
+    expect(said).toHaveBeenCalledWith("hone-film-reread-failed");
+    said.mockRestore();
+  });
+
+  it("takes one of two changes made at once", async () => {
+    await filmed();
+    const both = await runInDurableObject(workshop(), (_, ctx) =>
+      Promise.allSettled(
+        [19, 22].map((n) =>
+          changeNumber(ctx.storage, film(), captain, "game-first", to(n)),
+        ),
+      ),
+    );
+    expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(both.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { message: "Film changed. Try again." },
+    });
+    await db((sql) => expect(fixed(sql)).toBe(1));
+  });
+
+  // What happens while storage is read counts: the grant and the role are asked again before writing.
+  it.each(["withdrawn", "forgotten", "no longer theirs"])(
+    "writes nothing when the film is %s between reading and writing",
+    async (what) => {
+      await filmed();
+      let gone = false;
+      const result = runInDurableObject(workshop(), (_, ctx) => {
+        const bucket = {
+          get: async (key: string) => {
+            const found = await film().get(key);
+            if (!gone && what === "withdrawn")
+              ctx.storage.sql.exec("UPDATE hone_jobs SET state='failed'");
+            if (!gone && what === "forgotten")
+              forgetFilm(ctx.storage.sql, "t-a", now);
+            gone = true;
+            return found;
+          },
+        } as Pick<R2Bucket, "get">;
+        const access = () => ({
+          ...captain(),
+          staff: !gone || what !== "no longer theirs",
+        });
+        return changeNumber(ctx.storage, bucket, access, "game-first", to(19));
+      });
+      if (what === "forgotten") await expect(result).rejects.toThrow(no);
+      else expect(await result).toBeUndefined();
+      expect(gone).toBe(true);
+      await db((sql) => expect(fixed(sql)).toBe(0));
+    },
+  );
+
+  it("takes the old columns off a filled table, also a second time", async () => {
+    await filmed();
+    await change(to(19));
+    await db((sql) => {
+      const all = () => [
+        stored(sql),
+        sql.exec("SELECT * FROM hone_number_fixes").toArray(),
+      ];
+      const before = all();
+      sql.exec("ALTER TABLE hone_paths ADD COLUMN corrected_by TEXT");
+      sql.exec("ALTER TABLE hone_paths ADD COLUMN corrected_at INTEGER");
+      initNumberFixes(sql);
+      expect(all()).toEqual(before);
+      initNumberFixes(sql);
+      expect(all()).toEqual(before);
+      sql.exec("DELETE FROM hone_path_films WHERE film='game-first'");
+      expect(stored(sql)).toEqual([]);
     });
   });
 });

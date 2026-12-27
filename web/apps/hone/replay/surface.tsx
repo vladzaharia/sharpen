@@ -62,6 +62,7 @@ import { type OpeningPath, routeTarget } from "./route-open";
 import { onlyPrint, paintShirts } from "./shirts";
 import styles from "./surface.css?url";
 import { extendTrail, paintTrail, type SkateTrail } from "./trail";
+import type { Kits } from "./world/load";
 
 // Values are per-replay number and sweater-colour keys, including #0.
 export type JerseyList = { revision: number; numbers: number[] };
@@ -106,15 +107,19 @@ type Settings = {
   showPuck?: boolean;
   puckFocus?: number;
   focus?: ReplayFocus;
+  kits?: Kits;
   /** The print of the player the stop on screen is about. */
   cited?: number;
   onManualChange?: (manual: boolean) => void;
   onFollowChange?: (following: boolean) => void;
+  /** Whose path is followed, and the number on them in this picture. */
+  onFollowed?: (followed: Followed | undefined) => void;
   onSearching?: (key: number | null | undefined) => void;
   onViewChange?: (view: "auto") => void;
   onJerseys?: (list: JerseyList | undefined) => void;
   onJerseyPick?: (number: number | undefined, local: number) => void;
 };
+export type Followed = { path: number; print: number | null };
 type TargetList = { revision: number; targets: PanoTarget[] };
 type Props = Settings & {
   ref?: Ref<ReplaySurfaceHandle>;
@@ -291,6 +296,7 @@ function observations(
   trail?: SkateTrail,
   puck?: Point[],
   cited?: ReplaySpot,
+  kits?: Kits,
 ) {
   const unit = Math.max(1, Math.min(1.6 * density, ctx.canvas.width / 720));
   const left = (ctx.canvas.width - width) / 2,
@@ -419,6 +425,7 @@ function observations(
       font,
       accent,
       following ?? cited,
+      kits,
     );
   }
   ctx.restore();
@@ -547,10 +554,25 @@ export function mountSurface(
   // Undefined means stopped. A selected mark can lose and regain a reading.
   let reported: number | null | undefined;
   let searching: number | null | undefined;
+  let told: string | undefined;
+  const tell = (next?: Selection) => {
+    const followed: Followed | undefined = next && {
+      path: next.spot[0],
+      print:
+        !next.hidden && next.spot[7] === 2 && next.spot[14] != null
+          ? printKey(next.spot[14], next.spot[8])
+          : null,
+    };
+    const key = followed && `${followed.path}:${followed.print}`;
+    if (told === key) return;
+    told = key;
+    settings.onFollowed?.(followed);
+  };
   const follow = (next?: Selection, defer = false) => {
     pending = undefined;
     following = next;
     if (defer) return;
+    tell(next);
     const jersey = !next
       ? undefined
       : !next.hidden && next.spot[7] === 2
@@ -736,6 +758,7 @@ export function mountSurface(
         settings.skateLine ? following?.trail : undefined,
         puck,
         about,
+        settings.kits,
       );
     const paused =
       settings.onViewChange &&
@@ -845,6 +868,21 @@ export function mountSurface(
     const held = bridge ? pending : undefined;
     pending = undefined;
     if (!previous) cancel();
+    // The same sample from a map read again: a number was put right. Whoever
+    // is followed stays on their path, with the number it has now.
+    if (
+      previous?.tick &&
+      tick &&
+      previous.tick !== tick &&
+      sameExposure(previous.seconds, seconds)
+    ) {
+      previous.tick = tick;
+      const spot = tick[4]?.find((s) => s[0] === following?.spot[0]);
+      if (following && spot) {
+        const { jersey, print, pinned, ...kept } = following;
+        following = { ...kept, ...startTrack(spot) };
+      }
+    }
     const prior = previous ?? (bridge ? current : undefined);
     const start = held?.seconds ?? prior?.seconds;
     const before = held?.spots ?? prior?.tick?.[4];
@@ -1349,6 +1387,7 @@ export function mountSurface(
         focusChanged ||
         next.pano !== settings.pano ||
         next.overlay !== settings.overlay;
+      const dyed = next.kits !== settings.kits;
       const newLens =
         settings.lens?.some((v, i) => v !== next.lens?.[i]) ||
         !!next.lens !== !!settings.lens;
@@ -1365,7 +1404,7 @@ export function mountSurface(
         clear();
         if (manual) reset();
       }
-      if (changed || selectionChanged || lineChanged) {
+      if (changed || selectionChanged || lineChanged || dyed) {
         if (next.overlay || next.focus || next.puckPaths?.length) {
           const style = getComputedStyle(layer);
           accent = style.color;
@@ -1486,8 +1525,10 @@ export function ReplaySurface({
   showPuck,
   puckFocus,
   focus,
+  kits,
   onManualChange,
   onFollowChange,
+  onFollowed,
   onSearching,
   onViewChange,
   onJerseys,
@@ -1526,8 +1567,10 @@ export function ReplaySurface({
       showPuck,
       puckFocus,
       focus,
+      kits,
       onManualChange,
       onFollowChange,
+      onFollowed,
       onSearching,
       onViewChange,
       onJerseys,
@@ -1545,8 +1588,10 @@ export function ReplaySurface({
     showPuck,
     puckFocus,
     focus,
+    kits,
     onManualChange,
     onFollowChange,
+    onFollowed,
     onSearching,
     onViewChange,
     onJerseys,

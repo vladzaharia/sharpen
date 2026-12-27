@@ -14,7 +14,6 @@ export type View = NonNullable<ReturnType<typeof disciplineView>> & {
 };
 export type Suspension = View["suspensions"][number];
 export type Held = View["reviews"][number];
-export type Warning = View["warnings"][number];
 export type Member = { personId: string; name: string; number: string };
 export type Run = (
   payload: { action: string; [key: string]: unknown },

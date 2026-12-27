@@ -13,7 +13,7 @@
         private var wide: Bool { layout.form == .wide || layout.form == .tall }
 
         var body: some View {
-            GlanceFace(glance: glance, layout: layout) {
+            GlanceFace(glance: glance, layout: layout, fill: fill) {
                 if !facts.isEmpty {
                     // Long duty names give up the larger text, then the names themselves.
                     ViewThatFits(in: .horizontal) {
@@ -25,7 +25,7 @@
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                clocks(entry.extraSteps)
+                clocks(entry.extraSteps.filter { $0.target != .start })
                 if wide {
                     if entry.schedule.isEmpty {
                         clocks(Array(GameDay.remaining(state, at: entry.displayDate).dropFirst(3).prefix(3)))
@@ -36,6 +36,11 @@
                     }
                 }
             }
+        }
+
+        /// Every later game takes a row of its room.
+        private var fill: CGFloat? {
+            layout.form == .tall ? min(296, 196 + 50 * CGFloat(max(0, 3 - entry.schedule.count))) : nil
         }
 
         private func row(_ facts: [Fact], _ scale: FaceScale) -> some View {
@@ -50,7 +55,10 @@
         private var duty: Fact? {
             guard game.duties > 0 else { return nil }
             let names = game.dutyNames.flatMap { $0.count == game.duties ? $0.joined(separator: ", ") : nil }
-            return (names ?? WidgetBoard.Kit(game)?.duty).map { Fact(sign: .duty, text: $0) }
+            // Large text leaves no room for two names, so the line counts them instead of cutting one.
+            let room = layout.form != .small && layout.form != .medium || layout.scale.text < 1.2 * layout.unit
+            guard let names, room || game.duties == 1 || game.jersey == nil else { return WidgetBoard.Kit(game)?.duty.map { Fact(sign: .duty, text: $0) } }
+            return Fact(sign: .duty, text: "\(game.duties == 1 ? "Duty" : "Duties"): \(names)")
         }
 
         private var name: Fact {
@@ -78,7 +86,7 @@
                 if jersey.tone != nil, !today { glance.lede = day }
             } else if let duty {
                 glance.lede = game.duties == 1 ? "Duty" : "Duties"
-                glance.word = Phrase(duty.text)
+                glance.word = Phrase(duty.text.split(separator: ": ").last.map(String.init) ?? duty.text)
             } else {
                 glance.lede = day
             }

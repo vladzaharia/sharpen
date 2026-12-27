@@ -328,6 +328,8 @@ export type PlayerGames = GameDayFlag & {
   skip?: SkipGame[];
   /** Upcoming and Results. */
   games: PlayerGameRow[];
+  /** Results with Hone+: only for the place "From film" holds on the page; the figures' own answer stays the truth. */
+  onFilm?: number;
   /** Player app fields: the seasons stats are kept for, newest first (Results and Leaders); `season` is the one read. */
   seasons?: { id: string; name: string }[];
   season?: string | null;

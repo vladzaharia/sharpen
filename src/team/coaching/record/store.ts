@@ -9,6 +9,7 @@ import {
   isStoredTally,
   type Kind,
   type Loaded,
+  oneSided,
   PARTS,
   type PartName,
   type PathRow,
@@ -143,8 +144,10 @@ function ourSide({ sides }: Head, own: number | undefined) {
 const named = new Set((list as StatList).stats.flatMap((one) => one.sums));
 
 /** What was counted, by the sums today's list asks for. */
-function listed({ list: version, keys, rows, bins }: Tally): Tally {
+function listed(tally: Tally): Tally {
+  const { list: version, keys, rows, bins } = tally;
   const kept = keys.filter((key) => named.has(key));
+  if (kept.length === keys.length) return tally;
   const at = keys.map((key) => kept.indexOf(key));
   const moved = <T extends [number, number, number, ...unknown[]]>(some: T[]) =>
     some.flatMap((row) => {
@@ -230,8 +233,9 @@ export async function storedTally(
     return;
   }
   const data = await within(file.arrayBuffer());
+  // Unpacking checks the whole form: only what a stored file must hold on top of it is left.
   return unpackPart("tally", data, head).then(
-    (value) => (isStoredTally(value) ? listed(value) : undefined),
+    (value) => (oneSided(value as Tally) ? listed(value as Tally) : undefined),
     () => undefined,
   );
 }

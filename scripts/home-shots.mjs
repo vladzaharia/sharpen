@@ -318,7 +318,9 @@ async function grindShots(browser) {
     staff(browser, `grind-${name}`, "/apps/sharpening", "sharpener", act);
   await open("bench");
   await open("pair", async (page) => {
-    await page.getByRole("button", { name: "Hollow", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Change hollow", exact: true })
+      .click();
     await page.getByRole("dialog").waitFor();
   });
   for (const pair of shift.reservations)

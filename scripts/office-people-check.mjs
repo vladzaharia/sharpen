@@ -197,9 +197,12 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await page.keyboard.press("Escape");
     await named("Jane Doe").click();
     await heading("Jane Doe").waitFor();
-    await button("Clear letter").click();
+    const none = page.getByRole("radio", { name: "None", exact: true });
+    await none.click({ force: true });
     await wrote("rank-clear", { teamId: "blue", personId: "pa" });
-    await button("Clear letter").waitFor({ state: "detached" });
+    await page
+      .getByRole("radio", { name: "None", exact: true, checked: true })
+      .waitFor();
     await page.keyboard.press("Escape");
     await heading("Jane Doe").waitFor({ state: "detached" });
     // And the menu clears it too.
@@ -247,7 +250,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
 
     // A Discord person is linked to the league person who was suggested.
     await page.goto(`${origin}/people?guild=${guildId}&side=person/pc`);
-    await button("Confirm").click();
+    await button("Accept").click();
     await wrote("player-link", {
       items: [
         {
@@ -676,8 +679,23 @@ async function checkPeopleDecisions(browser, origin, output) {
       page
         .getByRole("checkbox", { name: `Select ${name}`, exact: true })
         .first();
+    // A narrow bar is one line: what is pressed less is behind the dots.
+    const bulk = page.locator(".ui-data-table__bulk");
+    const onSelected = async (name) => {
+      const rest = button(bulk, "More actions");
+      await button(bulk, "Hide").waitFor();
+      if (!(await rest.isVisible())) return button(bulk, name).click();
+      await rest.click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
     await selected("Mika Rowan").check();
-    assert.ok(await button(page, "Confirm").isDisabled());
+    // Nothing here can be taken as it is. The press says why.
+    await button(page, "Accept").click({ force: true });
+    await page
+      .getByRole("region", { name: "Notifications" })
+      .getByText("These matches conflict")
+      .waitFor();
+    assert.equal(await page.getByRole("dialog").count(), 0);
     await selected("Cara Lind").check();
     await screenshot("decide-selected");
     await button(page, "Accept").click();
@@ -689,7 +707,7 @@ async function checkPeopleDecisions(browser, origin, output) {
       { personId: "pc", expectedSuggestions: [get("pc").suggestions[0].ref] },
     ]);
     await selected("Cara Lind").check();
-    await button(page, "Different people").click();
+    await onSelected("Different people");
     const dismissed = await submit(dialog("Dismiss 1 match?"), "Dismiss 1");
     assert.equal(dismissed.action, "player-dismiss");
     assert.deepEqual(dismissed.items, accepted.items);
@@ -741,11 +759,11 @@ async function checkPeopleDecisions(browser, origin, output) {
     await mika
       .getByText("Same name, number and role", { exact: true })
       .waitFor();
-    await button(mika, "Confirm").click();
+    await button(mika, "Accept").click();
     const contested = dialog(/^Link Mika Rowan/);
     await contested.getByText("Passes over", { exact: true }).waitFor();
     await screenshot("decide-contested");
-    const resolved = await submit(contested, "Confirm");
+    const resolved = await submit(contested, "Accept");
     assert.deepEqual(resolved.expectedCandidates, ["pd", "pe"]);
     assert.equal("move" in resolved, false);
     const jane = await open("Jane Doe");
@@ -768,7 +786,7 @@ async function checkPeopleDecisions(browser, origin, output) {
       get("pa").links[0].ref,
     );
     await selected("Jane Doe").check();
-    await button(page, "Same person").click();
+    await onSelected("Same person");
     const join = pane(/^Join .+ with$/);
     const records = join.getByRole("list", { name: "Players" }).locator("li");
     const cara = records.filter({ hasText: "Cara Lind" });
@@ -860,6 +878,8 @@ async function checkPeopleDecisions(browser, origin, output) {
     assert.equal(await rows_.count(), 103);
     await search.fill("#00");
     await page.waitForURL((url) => url.searchParams.get("q") === "#00");
+    // Player 2 is in the whole list too: the narrowed one has no second row.
+    await rows_.nth(1).waitFor({ state: "detached" });
     await button(list, "Player 2").waitFor();
     assert.equal(await rows_.count(), 1);
     await page.reload();

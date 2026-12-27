@@ -15,6 +15,7 @@ from typing import BinaryIO, Protocol
 
 from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
 from livebarn.client import MAX_SHORTFALL_MS
+from livebarn.planning import HALF_HOUR, OVERRUN
 from livebarn.signin import sign_in
 from livebarn.transport import Session, Transport
 from reviewer.contract import Record, integer
@@ -81,8 +82,13 @@ class Usage:
     def debited(self, minutes: int, limit: int, uncertain: bool = False) -> None:
         # Never round a partial or unconfirmed debit down and release its hold.
         self.committed = type(minutes) is int and minutes > 0
-        require(integer(minutes, limit * 30) and minutes % 30 == 0, "charge_unconfirmed")
-        self.downloads = minutes // 30
+        # LiveBarn may round a half hour to 29 or 31 minutes.
+        files = (minutes + 15) // 30 if self.committed else 0
+        require(
+            integer(minutes, limit * 31) and files <= limit and abs(minutes - files * 30) <= files,
+            "charge_unconfirmed",
+        )
+        self.downloads = files
         self.uncertain = uncertain
 
     def add_models(self, job: Record, amount: int, uncertain: bool = False) -> None:
@@ -236,7 +242,9 @@ def _video(source: Source) -> _Video:
                 clean &= row[2] == b"h264" and row[7] == str(count).encode()
                 # A separate edge encode can join only the first track, in
                 # its original pixel format and on a known decode clock.
-                if row[1] != b"0" or row[5] != b"yuv420p" or len(dts) != count:
+                # FFmpeg calls film with the full range of levels yuvj420p.
+                known = row[5] in (b"yuv420p", b"yuvj420p")
+                if row[1] != b"0" or not known or len(dts) != count:
                     dts.clear()
     except (ValueError, IndexError):
         raise JobError("invalid_video") from None
@@ -822,10 +830,10 @@ def _trim(
 def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
     cursor = start
     for block in blocks:
-        # The adapter debits ceil(minutes). Only whole billing units are representable.
+        # One file for each half hour LiveBarn charges.
         size = block.end_ms - block.start_ms
         require(
-            29 * 60_000 < size <= 30 * 60_000
+            29 * 60_000 < size <= HALF_HOUR + OVERRUN
             and 0 <= block.trim_start_ms < block.trim_end_ms <= size
             and block.start_ms + block.trim_start_ms == cursor,
             "incomplete",
@@ -871,7 +879,7 @@ def _listed_large(session: Session, surface_id: int) -> bool:
     An answer that fails or makes no sense says no. The film itself is checked again.
     """
     try:
-        venues = Transport(session, ()).api("/staticdata/venues")
+        venues = Transport(session).api("/staticdata/venues")
     except LiveBarnError:
         return False
     sizes = [
@@ -930,7 +938,7 @@ def _download(
     usage.debited(sum(f.charged_minutes for f in files), limit)
     require(
         tuple(f.block for f in files) == quote.blocks
-        and all(f.charged_minutes == 30 for f in files)
+        and len(files) == usage.downloads
         and sum(f.path.stat().st_size for f in files) <= available,
         "incomplete",
     )

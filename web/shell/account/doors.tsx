@@ -1,7 +1,8 @@
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { LogOut, Smartphone, Tablet } from "lucide-react";
+import { LayoutGrid, LogOut, Smartphone, Tablet } from "lucide-react";
 import type { ReactElement } from "react";
-import { MY_PROFILE } from "../../../src/copy";
+import { MY_APPS, MY_PROFILE } from "../../../src/copy";
+import { replaceEntry } from "../../apps/directory";
 import { embedded } from "../../client";
 import { appWindow } from "../../hosts";
 import {
@@ -121,6 +122,23 @@ export function AccountPageDoor({
     >
       {face}
     </a>
+  );
+}
+
+/** With one app the header has no menu, and this is the way to all of them. */
+export function AppsDoor() {
+  const { guild } = useRoom();
+  const search = useSearch({ strict: false });
+  return (
+    <Link
+      className={door}
+      to="/apps"
+      search={scopedSearch(search, guild, { from: "app" })}
+      replace
+      onClick={replaceEntry}
+    >
+      <DoorFace sign={<LayoutGrid />} name={MY_APPS} />
+    </Link>
   );
 }
 

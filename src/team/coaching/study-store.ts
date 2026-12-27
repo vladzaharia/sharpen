@@ -1,3 +1,4 @@
+import { refreshHone } from "../hone";
 import { directReplay } from "./replay-parent";
 import { recordingChanged } from "./scrimmage-sweaters";
 import { hasRecording } from "./storage";
@@ -79,6 +80,25 @@ export function initStudies(sql: Sql) {
   INSERT OR IGNORE INTO hone_studies(team_id,source,due)
     SELECT s.team_id,'scrimmage-'||s.local_date,json_extract(s.report,'$.endsAt')*1000
     FROM hone_scrimmages s WHERE ${hasRecording("s")};`);
+}
+
+/**
+ * What a study counted by number is stale: it is emptied and the film is read anew, also one that was given up on. The
+ * colors staff chose stay.
+ */
+export function readStudyAgain(
+  sql: Sql,
+  team: string,
+  source: string,
+  now: number,
+) {
+  sql.exec(
+    `UPDATE hone_studies SET status='queued',cursor=0,manifest=NULL,progress=NULL,motion=NULL,lessons=NULL,
+      check_at=NULL,attempts=0,due=0,lease=lease+1 WHERE team_id=? AND source=?`,
+    team,
+    source,
+  );
+  refreshHone(sql, now, team);
 }
 
 const accessible = `FROM hone_studies s JOIN team_hone h ON h.team_id=s.team_id

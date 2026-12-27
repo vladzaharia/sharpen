@@ -660,9 +660,12 @@ export async function managedServers(
     });
   return result;
 }
-export const tooManyRequests = (retryAfter = 60) =>
+export const tooManyRequests = (
+  retryAfter = 60,
+  error = ACCESS_ERRORS.limited,
+) =>
   Response.json(
-    { error: ACCESS_ERRORS.limited },
+    { error },
     { status: 429, headers: { "Retry-After": String(retryAfter) } },
   );
 export async function forgetServers(session: Pick<SignedIn, "key">, env: Env) {
@@ -792,6 +795,7 @@ export async function accessPage(
     new URL(request.url).origin,
     readAppearance(request),
     method,
+    request.headers.get("User-Agent") ?? "",
   );
 }
 export function validJsonWrite(request: Request, env: Env, csrf: string) {

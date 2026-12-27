@@ -327,6 +327,7 @@ export function Replies({
                       lead={
                         <Plate
                           number={row.numeral}
+                          name={row.name}
                           me={row.personId === me?.personId}
                           state={row.late ? "late" : undefined}
                         />
@@ -499,38 +500,45 @@ export function aheadRow(
   };
 }
 
+type Last = NonNullable<ReturnType<typeof useHome>["data"]["lastGame"]>;
+const lastWord = (row: Last) =>
+  isPractice(row) ? "Last practice" : "Last game";
+
 export function LastGame() {
-  const { data } = useHome();
-  const row = data.lastGame;
-  if (!row) return null;
+  const { lastGame } = useHome().data;
+  return (
+    lastGame && (
+      <Group
+        name={lastWord(lastGame)}
+        fact={dateShort(lastGame.startsAt, lastGame.timeZone)}
+      >
+        <LastRow row={lastGame} />
+      </Group>
+    )
+  );
+}
+
+function LastRow({ row }: { row: Last }) {
   const words = myLineWords(row.myLine);
   return (
-    <Group
-      name={isPractice(row) ? "Last practice" : "Last game"}
-      fact={dateShort(row.startsAt, row.timeZone)}
-    >
-      <RowList
-        label={isPractice(row) ? "Last practice" : "Last game"}
-        cells={{ ...TIMED, last: true }}
-      >
-        <ListRow
-          lead={
-            <Crest
-              team={isPractice(row) ? ownTeam(row) : opponentTeam(row)}
-              size={32}
-              decorative
-            />
-          }
-          name={isPractice(row) ? row.teamName : opponentOf(row)}
-          meta={words ?? undefined}
-          fact={isPractice(row) ? undefined : finalScore(row)}
-          open={
-            <GameDetailsLink origin="home" gameId={row.id}>
-              {null}
-            </GameDetailsLink>
-          }
-        />
-      </RowList>
-    </Group>
+    <RowList label={lastWord(row)} cells={{ ...TIMED, last: true }}>
+      <ListRow
+        lead={
+          <Crest
+            team={isPractice(row) ? ownTeam(row) : opponentTeam(row)}
+            size={32}
+            decorative
+          />
+        }
+        name={isPractice(row) ? row.teamName : opponentOf(row)}
+        meta={words ?? undefined}
+        fact={isPractice(row) ? undefined : finalScore(row)}
+        open={
+          <GameDetailsLink origin="home" gameId={row.id}>
+            {null}
+          </GameDetailsLink>
+        }
+      />
+    </RowList>
   );
 }

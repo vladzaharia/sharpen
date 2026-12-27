@@ -8,6 +8,7 @@ import {
 import { useSignal } from "../../../offline/signal";
 import { ReplaySurface } from "./surface";
 import type { Desk } from "./use-desk";
+import type { Kits } from "./world/load";
 
 const rest = 3000;
 
@@ -16,8 +17,10 @@ const rest = 3000;
 export function Stage({
   desk,
   recenter,
+  kits,
 }: {
   desk: Desk;
+  kits?: Kits;
   /** With the settings open a press only says where to look. */
   recenter: boolean;
 }) {
@@ -101,6 +104,7 @@ export function Stage({
           puckFocus={desk.puck ? desk.puckFocus : undefined}
           onManualChange={desk.aim}
           onFollowChange={desk.follow}
+          onFollowed={own ? desk.followPath : undefined}
           onSearching={desk.search}
           onViewChange={desk.paused ? desk.angle : undefined}
           onJerseys={own ? desk.setJerseys : undefined}
@@ -113,6 +117,7 @@ export function Stage({
               : undefined
           }
           focus={desk.step ?? desk.witness}
+          kits={kits}
           cited={
             desk.moment &&
             state.seconds >= desk.moment.start &&

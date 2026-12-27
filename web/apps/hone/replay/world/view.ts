@@ -13,6 +13,8 @@ export type Look = {
   /** 0 to 100: that it is this kind. Ask `countsAs` before measuring. */
   kindSure: number;
   color: number | null;
+  /** The true color of this sweater, where the record has one. Drawn only. */
+  kit?: string;
   number: number | null;
   /** 0 to 100: that it is this number at this moment. */
   sure: number;

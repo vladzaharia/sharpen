@@ -243,24 +243,17 @@ function FailedBench({
   );
 }
 
-type End = { name?: string; lines: string[]; lede?: string };
+type End = { name?: string; lines: string[] };
 /** Why the session cannot be worked on, in the words of what is known about it. */
 function endOf(
   roster: EventRoster | undefined,
   error: Error | null,
   listed: Sessions[number] | undefined,
-  zone: string | undefined,
 ): End {
-  const lede = "No longer available";
-  if (roster?.status === "cancelled") return { lines: ["Cancelled"], lede };
+  if (roster?.status === "cancelled") return { lines: ["Cancelled"] };
   if (error instanceof ApiError && [400, 404].includes(error.status))
-    return { lines: ["Removed"], lede };
-  const ends = roster ? workEndsAt(roster) : listed?.endsAt;
-  if (roster || listed)
-    return {
-      lines: ["Closed"],
-      lede: ends ? `Since ${clock(ends, zone ?? DEFAULT_TIMEZONE)}` : undefined,
-    };
+    return { lines: ["Removed"] };
+  if (roster || listed) return { lines: ["Closed"] };
   return { lines: ["No longer", "available"] };
 }
 
@@ -313,7 +306,13 @@ function NoSession({
         }}
       />
       <BenchState
-        name={gone ? (gone.name ?? "Session") : "Tonight"}
+        name={
+          gone
+            ? (gone.name ?? "Session")
+            : sessions.length
+              ? "Sessions"
+              : "Tonight"
+        }
         sessions={sessions}
         zone={zone}
         onChoose={onChoose}
@@ -322,7 +321,6 @@ function NoSession({
           lines={
             gone?.lines ?? [sessions.length ? "Nothing tonight" : "No sessions"]
           }
-          lede={gone?.lede}
           strip={
             gone?.unsaved.length ? (
               <div className="grind-bench__unsaved">
@@ -562,7 +560,7 @@ function WorkSurface({
             gone={
               unavailable
                 ? {
-                    ...endOf(roster.data, roster.error, listed, data.timeZone),
+                    ...endOf(roster.data, roster.error, listed),
                     name: lost,
                     unsaved: unsaved(guild, target?.id, people.current),
                     onSwitch: () => chooseSessions(),

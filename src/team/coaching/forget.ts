@@ -71,7 +71,7 @@ const ACTED: [table: string, column: string, where: string][] = [
     "actor_id",
     `actor_id ${ACCOUNTS} AND subject IN ${FILM_SUBJECTS}`,
   ],
-  ["hone_paths", "corrected_by", `corrected_by ${ACCOUNTS}`],
+  ["hone_number_fixes", "by", `by ${ACCOUNTS}`],
 ];
 const LINKED = {
   hone_numbers: `person_id ${THEIRS}`,
@@ -283,7 +283,7 @@ function markFilms(sql: Sql, people: string, now: number) {
   const sweaters = sweatersOf(sql, people);
   for (const sweater of sweaters) markForgotten(sql, sweater, now);
   const teams = new Set(sweaters.map((s) => s.team_id));
-  for (const team of teams) clearMarked(sql, team);
+  for (const team of teams) clearMarked(sql, team, now);
   return teams;
 }
 
