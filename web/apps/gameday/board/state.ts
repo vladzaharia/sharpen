@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "../../../../packages/ui/src";
 import { feel } from "../../../../packages/ui/src/feel";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { ALERT_NOT_SAVED } from "../../../../src/copy";
 import { onIce } from "../../../../src/team/lineup-slots";
 import { firstName } from "../day/words";
@@ -58,13 +59,23 @@ export function useLineup(props: ScreenProps) {
   const move = async (from: string, to: string) => {
     const made = moveFor(from, to, taken);
     if (!made || still || !time.lineupOpen) return;
-    const row = groups
-      .flatMap(({ rows }) => rows)
-      .find(({ slot }) => slot === made.from);
-    const name = firstName(people.get(row?.personId ?? "")?.name ?? "");
+    // By the names their sweaters wear.
+    const at = (place: string) => {
+      const row = groups
+        .flatMap(({ rows }) => rows)
+        .find(({ slot }) => slot === place);
+      const name = people.get(row?.personId ?? "")?.name;
+      return name
+        ? sweaterNameAmong(
+            name,
+            game.people.map((one) => one.name),
+          )
+        : "";
+    };
+    const [name, other] = [at(made.from), at(made.to)];
     const sent = await send(moveOp(game, made.from, made.to));
     if (sent === "saved")
-      toast(movedWords(name, made.to), "success", { scope: "lineup" });
+      toast(movedWords(name, made.to, other), "success", { scope: "lineup" });
     else if (sent === "waits")
       toast(ALERT_NOT_SAVED, "neutral", { scope: "lineup" });
   };

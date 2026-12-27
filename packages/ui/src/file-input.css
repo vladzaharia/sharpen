@@ -21,9 +21,13 @@
     background: var(--raised);
     border: 2px dashed var(--line-strong);
   }
-  .ui-file-trigger[data-drop]:hover,
   .ui-file-trigger[data-drag] {
     border-color: var(--accent);
+  }
+  @media (hover: hover) {
+    .ui-file-trigger[data-drop]:hover {
+      border-color: var(--accent);
+    }
   }
   .ui-file-trigger[data-drag] {
     background: var(--well);

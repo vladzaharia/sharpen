@@ -136,6 +136,9 @@ export function ImportPositions({
         {error && (
           <Failure
             error={error}
+            fallback={
+              preview ? "Couldn’t import positions" : "Couldn’t check positions"
+            }
             retry={again && source ? () => void choose(source) : undefined}
           />
         )}

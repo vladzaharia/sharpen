@@ -325,7 +325,11 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
                           ...(live?.next
                             ? {
                                 sign: (
-                                  <Plate number={live.next.number} size={30} />
+                                  <Plate
+                                    name={live.next.name}
+                                    number={live.next.number}
+                                    size={30}
+                                  />
                                 ),
                               }
                             : { icon: RefreshCw }),

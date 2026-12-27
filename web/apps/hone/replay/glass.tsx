@@ -182,12 +182,11 @@ export function Stage({
           <button
             type="button"
             className="hone-glass__backto"
-            aria-label="Center the picture"
-            title="Center the picture"
             hidden={!desk.manual || follows || desk.lockedCamera}
             onClick={() => image.current?.reset()}
           >
             <LocateFixed aria-hidden />
+            Back to the play
           </button>
         </div>
       </div>

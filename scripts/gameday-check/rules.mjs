@@ -193,7 +193,7 @@ export async function run(h, size) {
   // Leave the rulebook link shareable, then return to the same game and step.
   await page.goto(`${url("/g1")}&tab=roll&origin=schedule&day=2026-12-12`);
   // The menu is the way to the book; a phone says it in Everything.
-  const options = page.getByRole("button", { name: "Details" }).first();
+  const options = page.getByRole("button", { name: "List" }).first();
   const reach = () => h.toPlace(page, "Rulebook");
   await noOverflow(t, "game before the book");
   await shot(t, "rules-game");

@@ -118,9 +118,7 @@ describe("MySignInMethods", () => {
     expect(out).toContain(`<h2>${SIGN_IN_METHODS_HEADING}</h2>`);
     expect(out).toContain(METHODS_WHO_SEES);
     expect(out.match(/<li /g)).toHaveLength(2);
-    expect(out).toContain(
-      '<span class="method-value" title="skater">skater</span>',
-    );
+    expect(out).toContain('<span class="method-value">skater</span>');
     expect(buttonOf(out, ADD_EMAIL)).not.toContain("disabled");
     expect(out).not.toContain(`>${REMOVE}<`);
   });
@@ -129,17 +127,17 @@ describe("MySignInMethods", () => {
     read = data([discord, withEmail]);
     const out = html();
     expect(out).toContain(
-      '<span class="method-value" title="skater@example.com">skater@example.com</span>',
+      '<span class="method-value">skater<wbr/>@example.com</span>',
     );
     expect(buttonOf(out, REMOVE)).not.toContain("disabled");
     expect(out).not.toContain(ADD_EMAIL);
   });
 
-  it("gives a long address its full text and a title, and a row with no value only its action", () => {
+  it("breaks a long address before its @, and gives a row with no value only its action", () => {
     const long = "skater.with.a.very.long.name@example.com";
     read = data([discord, { ...withEmail, identity: long }]);
     const out = html();
-    expect(out).toContain(`title="${long}">${long}</span>`);
+    expect(out).toContain(`>${long.replace("@", "<wbr/>@")}</span>`);
     expect(out.match(/class="method-value"/g)).toHaveLength(2);
     read = data([discord, without]);
     const bare = html();
@@ -306,7 +304,7 @@ describe("dialogs", () => {
     );
     expect(out).toContain("Remove email?");
     expect(out).toContain(
-      "You can’t sign in with skater@example.com until you add it again.",
+      "You can’t sign in with skater<wbr/>@example.com until you add it again.",
     );
     expect(out.indexOf("Cancel")).toBeLessThan(out.indexOf(">Remove email<"));
   });

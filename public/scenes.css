@@ -28,7 +28,8 @@
 .er[data-scene="denied"] { --accent: #14d6ff; --field: #14d6ff; }
 .er[data-scene="unread"] { --accent: #14d6ff; --field: #14d6ff; }
 .er[data-scene="label"] { --accent: #ffd31a; --field: #ffd31a; }
-.er[data-scene="expired"] { --accent: #ff941a; --field: #ff941a; }
+.er[data-scene="expired"], .er[data-scene="link"] { --accent: #ff941a; --field: #ff941a; }
+.er[data-scene="again"] { --accent: #ffd31a; --field: #ffd31a; }
 .er[data-n="8"] { --n: 8.4; } .er[data-n="10"] { --n: 10; } .er[data-n="11"] { --n: 11; } .er[data-n="12"] { --n: 12; }
 .er[data-m="9"] { --m: 9; } .er[data-m="12"] { --m: 12; } .er[data-m="15"] { --m: 15; } .er[data-m="17"] { --m: 17; } .er[data-m="21"] { --m: 21; }
 .er *, .er *::before, .er *::after { box-sizing: border-box; }
@@ -187,7 +188,7 @@
 .er .cable { fill: none; stroke: color-mix(in srgb, var(--ink) 32%, var(--field)); stroke-width: 6; }
 .er .ring { fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
 .er .beam { fill: var(--lamp); opacity: .5; }
-.er .w3 { stroke-width: 3; } .er .w4 { stroke-width: 4; } .er .w5 { stroke-width: 5; } .er .w6 { stroke-width: 6; } .er .w7 { stroke-width: 7; } .er .w9 { stroke-width: 9; } .er .w12 { stroke-width: 12; } .er .w14 { stroke-width: 14; }
+.er .w3 { stroke-width: 3; } .er .w4 { stroke-width: 4; } .er .w5 { stroke-width: 5; } .er .w6 { stroke-width: 6; } .er .w7 { stroke-width: 7; } .er .w9 { stroke-width: 9; } .er .w12 { stroke-width: 12; } .er .w14 { stroke-width: 14; } .er .w26 { stroke-width: 26; } .er .w44 { stroke-width: 44; }
 .er .cone { fill: #f3f7f8; fill-opacity: .1; }
 .er .off { opacity: 0; }
 

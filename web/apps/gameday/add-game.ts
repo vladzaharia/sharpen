@@ -69,7 +69,7 @@ export function useAddGame({
     },
     onSuccess: (result, fields, stillHere) => {
       attempt.current = null;
-      toast("Game added.");
+      toast(fields.kind === "practice" ? "Practice added" : "Game added");
       void client.invalidateQueries({ queryKey: todayKey(guild) });
       if (!stillHere()) return;
       onClose();
