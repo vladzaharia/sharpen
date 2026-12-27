@@ -185,7 +185,9 @@ class Offline(unittest.TestCase):
         # HTTPServer.server_bind otherwise does a reverse DNS lookup even for loopback.
         self.enterContext(patch("socket.getfqdn", return_value="localhost"))
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
-        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
+        self.enterContext(
+            patch("socket.create_connection", side_effect=AssertionError("network"))
+        )
         self.login = self.enterContext(
             patch("processor.media.sign_in", return_value="test-session")
         )
@@ -229,7 +231,9 @@ class HTTPTests(Offline):
                     patch("vision.process", wraps=vision.process) as scan,
                 ):
                     self.review.reset_mock()
-                    job = request(level=level, maxClips=count, openaiMicros=69_000 * count - short)
+                    job = request(
+                        level=level, maxClips=count, openaiMicros=69_000 * count - short
+                    )
                     self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
                     self.assertEqual(api.run(job), 202)
                     state = api.finish()
@@ -245,7 +249,9 @@ class HTTPTests(Offline):
                     scan.assert_called_once()
                     self.review.assert_called_once()
                     options = scan.call_args.args[2]
-                    self.assertEqual(options["maxClips"], limit + (40 if level == "medium" else 0))
+                    self.assertEqual(
+                        options["maxClips"], limit + (40 if level == "medium" else 0)
+                    )
                     self.assertNotIn("openaiMicros", options)
                     detail = self.review.call_args.args[2]
                     self.assertEqual(detail["maxClips"], limit)
@@ -309,7 +315,9 @@ class HTTPTests(Offline):
             primary, check = calls[1][2], calls[3][2]
             self.assertEqual(primary["text"], check["text"])
             self.assertEqual(len(check["input"]), 1)
-            self.assertEqual(primary["input"][0]["content"][1:], check["input"][0]["content"][1:])
+            self.assertEqual(
+                primary["input"][0]["content"][1:], check["input"][0]["content"][1:]
+            )
             self.assertFalse(result["cache"])
             self.assertEqual(result["coverage"]["seconds"], 4)
             self.assertFalse(result["coverage"]["complete"])
@@ -414,7 +422,9 @@ class HTTPTests(Offline):
                 self.assertNotIn("highlights", result)
                 offered = self.review.call_args.args[0]
                 self.assertEqual(len(offered), count)
-                self.assertEqual([c["id"] for c in result["clips"]], [c["id"] for c in offered[1:]])
+                self.assertEqual(
+                    [c["id"] for c in result["clips"]], [c["id"] for c in offered[1:]]
+                )
 
     def test_authentication_and_no_request_logs(self) -> None:
         output = io.StringIO()

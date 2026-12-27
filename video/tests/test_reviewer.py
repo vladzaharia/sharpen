@@ -71,7 +71,9 @@ def vote(*reads: Record, **changes: object) -> Record:
 
 class ReviewerTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
+        self.enterContext(
+            patch("socket.create_connection", side_effect=AssertionError("network"))
+        )
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
         # Match the processor's canonical directory even if TMPDIR itself
         # is a symlink. Relative frame and clip paths still reject symlinks.
@@ -113,7 +115,9 @@ class ReviewerTests(unittest.TestCase):
                     "side": "home",
                     "sideEvidence": [-1, 1],
                     "numberEvidence": [-1, 1],
-                    "observations": [{"at": t, "box": [0.1, 0.1, 0.1, 0.2]} for t in (-1, 0, 1)],
+                    "observations": [
+                        {"at": t, "box": [0.1, 0.1, 0.1, 0.2]} for t in (-1, 0, 1)
+                    ],
                 }
             )
         self.images([-1, 0, 1])
@@ -229,9 +233,9 @@ class ReviewerTests(unittest.TestCase):
     def test_only_attributable_competitive_evidence(self) -> None:
         for key in ("jerseyColors",):
             self.assertFalse(
-                review([self.clip], self.root, {**self.options, key: None}, ask=through(self.send))[
-                    "reviewed"
-                ]
+                review(
+                    [self.clip], self.root, {**self.options, key: None}, ask=through(self.send)
+                )["reviewed"]
             )
         self.options["jerseyColors"]["away"] = self.options["jerseyColors"]["home"]
         self.assertFalse(self.run_review()["reviewed"])
@@ -540,7 +544,9 @@ class ReviewerTests(unittest.TestCase):
                 review([self.clip], self.root, self.options, ask=through(failing))
             error = caught.exception
             self.assertEqual(error.uncertain, url == OPENAI)
-            self.assertEqual(error.code, "unknown_debit" if url == OPENAI else "preflight_failed")
+            self.assertEqual(
+                error.code, "unknown_debit" if url == OPENAI else "preflight_failed"
+            )
             self.assertEqual(error.openaiMicros, PRIMARY_MICROS if model == SOL else 0)
             self.assertEqual(error.verificationMicros, 0)
             self.assertNotIn("private", str(error))

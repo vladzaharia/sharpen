@@ -108,7 +108,11 @@ class Server(ThreadingHTTPServer):
         if set(body) != {"key", "allow"} or not isinstance(key, str) or type(allow) is not bool:
             return 400
         with self.lock:
-            if self._key is None or not key.isascii() or not hmac.compare_digest(key, self._key):
+            if (
+                self._key is None
+                or not key.isascii()
+                or not hmac.compare_digest(key, self._key)
+            ):
                 return 409
             # Keep the receipt through completion in case the first response was lost.
             if self._allow is not None:
@@ -128,7 +132,9 @@ class Server(ThreadingHTTPServer):
         with self.lock:
             self.status = {"state": "running", "downloads": downloads, "master": index}
 
-    def put(self, name: str, size: int, body: BufferedIOBase, object_id: str | None = None) -> int:
+    def put(
+        self, name: str, size: int, body: BufferedIOBase, object_id: str | None = None
+    ) -> int:
         if object_id is not None and not re.fullmatch(r"[0-9a-f]{64}", object_id):
             return 400
         with self.lock:
@@ -183,7 +189,9 @@ class Server(ThreadingHTTPServer):
                     self.size -= size
                     del self.slots[name]
 
-    def put_weight(self, digest: str, size: int, body: BufferedIOBase, name: str, file: str) -> int:
+    def put_weight(
+        self, digest: str, size: int, body: BufferedIOBase, name: str, file: str
+    ) -> int:
         # Never part of `staging`: a model still on its way must not refuse a paid job.
         with self.lock:
             if self._closing or self.worker:
@@ -218,7 +226,9 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
         pass
 
-    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+    def send_error(
+        self, code: int, message: str | None = None, explain: str | None = None
+    ) -> None:
         self._reply(code)
 
     def handle_expect_100(self) -> bool:
@@ -254,7 +264,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _reply(self, code: int, data: Record | None = None) -> None:
-        body = json.dumps(data, allow_nan=False, separators=(",", ":")).encode() if data else b""
+        body = (
+            json.dumps(data, allow_nan=False, separators=(",", ":")).encode() if data else b""
+        )
         self._headers(code, len(body), "application/json")
         if body:
             self.wfile.write(body)
@@ -306,7 +318,9 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(400)
             return
         if size := self._length():
-            self._reply(self.server.put(name, size, self.rfile, objects[0] if objects else None))
+            self._reply(
+                self.server.put(name, size, self.rfile, objects[0] if objects else None)
+            )
 
     def do_POST(self) -> None:
         limits = {
@@ -376,7 +390,10 @@ class Handler(BaseHTTPRequestHandler):
             if (
                 (status.get("state") not in ("complete", "failed") and "master" not in status)
                 or int(replay[1]) >= len(meta.get("parts", []))
-                or (motion and (not meta.get("lens") or meta["parts"][int(replay[1])].get("plain")))
+                or (
+                    motion
+                    and (not meta.get("lens") or meta["parts"][int(replay[1])].get("plain"))
+                )
             ):
                 self._reply(404)
                 return

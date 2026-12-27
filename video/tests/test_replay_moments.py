@@ -206,7 +206,9 @@ class ReplayMoments(unittest.TestCase):
                     )
         for stamp in (self.hit["at"], self.clip["at"]):
             self.assertEqual(
-                self.export(dict(self.paid, highlights=[dict(self.hit, before=stamp)]), self.clip),
+                self.export(
+                    dict(self.paid, highlights=[dict(self.hit, before=stamp)]), self.clip
+                ),
                 [],
             )
 

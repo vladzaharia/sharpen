@@ -23,7 +23,9 @@ class ProtocolTests(unittest.TestCase):
         report = video.run_review()
         self.assertEqual(report["reviewed"], 1)
         self.assertEqual(len(report["clips"][0]["samples"]), 2)
-        self.assertEqual((report["openaiMicros"], report["verificationMicros"]), (69_000, 46_000))
+        self.assertEqual(
+            (report["openaiMicros"], report["verificationMicros"]), (69_000, 46_000)
+        )
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
         self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (23_000, 46_000))
         video.assert_passes(TERRA, SOL)
@@ -62,7 +64,9 @@ class ProtocolTests(unittest.TestCase):
         ):
             with self.subTest(level=level, kind=kind):
                 scope = settings({**video.options, "level": level, "kind": kind})
-                question = packet(scope, video.clip, images, topics(), tracks(video.clip, scope))
+                question = packet(
+                    scope, video.clip, images, topics(), tracks(video.clip, scope)
+                )
                 self.assertEqual(question.frames, images)
                 self.assertLessEqual(question.input_bound(), 15000)
                 row = _schema(question.form)["properties"]["reads"]["items"]
@@ -101,7 +105,9 @@ class ProtocolTests(unittest.TestCase):
             requests = []
             for color in (9, 16):
                 v.calls.clear()
-                v.options["numbers"] = [{"number": 23, "color": color, "goalie": angle == "goalie"}]
+                v.options["numbers"] = [
+                    {"number": 23, "color": color, "goalie": angle == "goalie"}
+                ]
                 (row,) = v.reads()
                 self.assertEqual("number" in row, color == 9)
                 self.assertEqual(row.get("sweater"), 9 if color == 9 else None)

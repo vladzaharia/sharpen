@@ -107,7 +107,8 @@ class ScreenFocusTests(unittest.TestCase):
             frame.players[1].side = "home"
         original = self.export(select([p], 1, "home")[0])
         views = [
-            replace(f, at=row["at"]) for f, row in zip(self.frames, original["frames"], strict=True)
+            replace(f, at=row["at"])
+            for f, row in zip(self.frames, original["frames"], strict=True)
         ]
         actors = tracks(original, self.scope)
         plain = packet(self.scope, original, views, self.registry, actors)
@@ -168,7 +169,9 @@ class ScreenFocusTests(unittest.TestCase):
 
     def test_invalid_duplicate_and_audit_hints_leave_the_packet_unchanged(self) -> None:
         def question(**updates: object) -> Packet:
-            return packet(self.scope, dict(self.clip, **updates), self.frames, self.registry, [])
+            return packet(
+                self.scope, dict(self.clip, **updates), self.frames, self.registry, []
+            )
 
         # With one spare view, gap filling chooses 2. True must not nominate time 1.
         subset = [self.frames[i] for i in (0, 2, 4, 7)]

@@ -145,7 +145,9 @@ class DetailPacketTests(unittest.TestCase):
                 self.assertLessEqual({0, 1, 4, 6, 7.8}, {f.at for f in original.frames})
             for t in (DETAIL, {"goal": True}):
                 with self.subTest(level=level, kind=kind, angle=angle, detail=t):
-                    forged = dict(clip, detailAt=t, kind="scrimmage", level="own", skatersOnly=True)
+                    forged = dict(
+                        clip, detailAt=t, kind="scrimmage", level="own", skatersOnly=True
+                    )
                     result = packet(scope, forged, self.frames, self.topics, self.actors)
                     self.assertEqual(result, original)
 

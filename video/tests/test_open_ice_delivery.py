@@ -120,7 +120,9 @@ class DeliveryTests(Offline):
         self.enterContext(patch("vision.crew.size", return_value=1))
         nominated = outcome(("rush_to_net", 2))
         self.screen = self.enterContext(
-            patch("reviewer.routing.screening_pair", return_value=(nominated, nominated, 140, 145))
+            patch(
+                "reviewer.routing.screening_pair", return_value=(nominated, nominated, 140, 145)
+            )
         )
         self.client.return_value.download.side_effect = self.download
 

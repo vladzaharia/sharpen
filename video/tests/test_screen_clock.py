@@ -87,7 +87,9 @@ class ScreenClockTests(TestCase):
         practice = screened("own", 1) | {"kind": "practice"}
         upgrade = request(level="deep", upgrade=True, feeds=[], footageMinutes=0)
         for order in (practice, upgrade):
-            self.assertEqual(job._review_until(order, DEADLINE, self.archive, 1), DEADLINE - 150)
+            self.assertEqual(
+                job._review_until(order, DEADLINE, self.archive, 1), DEADLINE - 150
+            )
         self.archive.index = {"parts": [{"start": 0, "seconds": 60}]}
         self.assertEqual(
             job._review_until(request(archiveFirst=True), DEADLINE, self.archive, 1),
@@ -97,7 +99,9 @@ class ScreenClockTests(TestCase):
     def test_an_archive_first_replay_takes_no_time_after_the_search(self) -> None:
         # Nothing is indexed yet when the search's end is chosen.
         order = request(archiveFirst=True)
-        self.assertEqual(job._review_until(order, DEADLINE, self.archive, 80), DEADLINE - 150)
+        self.assertEqual(
+            job._review_until(order, DEADLINE, self.archive, 80), DEADLINE - 150
+        )
 
     def test_short_window_declined_before_acquisition_but_exact_fit_admitted(self) -> None:
         # One 135 s routing wave, one 195 s pair, delivery and any first scout context.
@@ -160,10 +164,14 @@ class ScreenClockTests(TestCase):
                 [skipped, proposal], self.root, options, ask=through(transport)
             )
         self.assertEqual(result["reviewed"], 1)
-        self.assertEqual([(c.args[0], c.args[2]["model"]) for c in transport.call_args_list], PAIR)
+        self.assertEqual(
+            [(c.args[0], c.args[2]["model"]) for c in transport.call_args_list], PAIR
+        )
         self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (5700, 3800))
 
-    def searched_beside(self, order: Record, released: str) -> tuple[list[object], float | None]:
+    def searched_beside(
+        self, order: Record, released: str
+    ) -> tuple[list[object], float | None]:
         """An archive-first job whose recording ends when `released` happens: what the
         search saw of the recording, and until when its ranking may run.
         """
@@ -301,7 +309,9 @@ class ScreenClockTests(TestCase):
                 patch("processor.job.acquire", return_value=[]),
                 patch("vision.process", side_effect=scan),
                 patch("reviewer.routing.screening_pair", return_value=(None, None, 1, 1)),
-                patch("reviewer.review", wraps=asking(reviewer.review, send)) as review,
+                patch(
+                    "reviewer.review", wraps=asking(reviewer.review, send)
+                ) as review,
                 patch("processor.report.check_clip"),
                 patch("processor.job.deliver", return_value=(None, [])),
             ):

@@ -61,7 +61,9 @@ class Highlights(unittest.TestCase):
         for kind in KINDS:
             with self.subTest(kind=kind):
                 v.calls.clear()
-                v.answers(vote(event=event(kind=kind)), vote(event=event(kind=kind, confidence=95)))
+                v.answers(
+                    vote(event=event(kind=kind)), vote(event=event(kind=kind, confidence=95))
+                )
                 self.assertEqual(
                     v.run_review(),
                     {
@@ -99,7 +101,9 @@ class Highlights(unittest.TestCase):
         self.assertEqual(v.run_review(), legacy)
 
     def test_event_agreement_independent_of_read_disagreement(self) -> None:
-        self.v.answers(vote(read(), event=event()), vote(read(decision=3, after=4), event=event()))
+        self.v.answers(
+            vote(read(), event=event()), vote(read(decision=3, after=4), event=event())
+        )
         result = self.v.run_review()
         self.assertEqual(result["clips"], [])
         self.assertEqual(result["highlights"], [self.expected])
@@ -269,7 +273,9 @@ class Highlights(unittest.TestCase):
         v = self.v
         source = [82, 82.2, 82.4, 82.8, 85.100001, 85.133333, 86.5, 89.733333]
         v.options.update(kind="scrimmage", numbers=[], jerseyColors=None)
-        v.clip.update(start=82, at=source[4], detailAt=source[5], end=90, tracks=[], closeups=True)
+        v.clip.update(
+            start=82, at=source[4], detailAt=source[5], end=90, tracks=[], closeups=True
+        )
         v.images(source, 1280, 720)
         images = frames(v.clip, v.root.resolve())
         question = packet(settings(v.options), v.clip, images, topics(), [])
@@ -342,7 +348,9 @@ class Highlights(unittest.TestCase):
         self.assertEqual(result["highlights"][0]["kind"], "goal")
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
         self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (23_000, 46_000))
-        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (69_000, 46_000))
+        self.assertEqual(
+            (result["openaiMicros"], result["verificationMicros"]), (69_000, 46_000)
+        )
         v.assert_passes(TERRA, SOL)
         for _, _, body in v.calls:
             self.assertEqual(body["text"]["format"]["schema"], _schema(q.form))

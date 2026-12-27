@@ -86,7 +86,9 @@ class AnonymousAnchors(unittest.TestCase):
         actors = tracks(self.clip, self.scope)
         self.assertFalse(self.scope.links)
         self.assertFalse(paired(self.scope, actors, 0, False, 9))
-        result = consensus(self.scope, self.clip, self.registry, q.frames, actors, answer, answer)
+        result = consensus(
+            self.scope, self.clip, self.registry, q.frames, actors, answer, answer
+        )
         assert result is not None
         (finding,) = result["reads"]
         self.assertTrue(finding["observed"])
@@ -176,7 +178,9 @@ class AnonymousAnchors(unittest.TestCase):
         q = self.question(tracks=[blue, red])
         sent = [f.at for f in q.frames]
         self.assertIn(1, sent)
-        self.assertIn(f"crop blue #0 {sent.index(2) + 1}@50,20 {sent.index(3) + 1}@50,20", q.checks)
+        self.assertIn(
+            f"crop blue #0 {sent.index(2) + 1}@50,20 {sent.index(3) + 1}@50,20", q.checks
+        )
         self.assertIn("crop red #0", q.checks)
 
     def test_game_preserves_required_uniform_and_only_uses_confirmed_own_side(self) -> None:

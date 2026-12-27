@@ -145,7 +145,9 @@ class PrintTests(unittest.TestCase):
             props = first["text"]["format"]["schema"]["properties"]
             self.assertEqual("event" in props, kind == "scrimmage")
             self.assertNotIn("unit", props["reads"]["items"]["properties"])
-            self.assertNotIn("goalieSet", props["reads"]["items"]["properties"]["metric"]["enum"])
+            self.assertNotIn(
+                "goalieSet", props["reads"]["items"]["properties"]["metric"]["enum"]
+            )
             self.assertEqual(
                 clip["reads"],
                 [
