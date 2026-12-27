@@ -80,7 +80,7 @@ describe("the view from above", () => {
   });
 
   it("draws a player hollow who was not seen", () => {
-    const at = 30.5;
+    const at = 41.5;
     expect(record.show(1, at)?.as).toBe("hollow");
     expect(draw({ now: at })).toContain('data-hollow="true"');
     expect(draw({ now: 20 })).not.toContain("data-hollow");
