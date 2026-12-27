@@ -23,6 +23,7 @@ from functools import cache, partial
 from hashlib import sha256
 from itertools import islice
 from pathlib import Path
+from time import monotonic
 from typing import Any, NamedTuple, Protocol
 
 import numpy as np
@@ -35,8 +36,9 @@ HERE = sys.platform == "darwin" and platform.machine() == "arm64"
 # hardly slower than five, one much. Each movie keeps two processors busy.
 _CPUS = getattr(os, "process_cpu_count", os.cpu_count)() or 1
 TOGETHER = max(1, min(5, _CPUS // 2)) if HERE else 1
-# Seconds that opening a form and one answer of it may take. Behind walls that forbid
-# Apple's own cache an opening takes twelve, and a helper's first look has sixty in all.
+# Seconds that opening all forms together and one answer may take in a process. Behind walls
+# that forbid Apple's own cache an opening takes twelve. A helper's first look has sixty in
+# all: this and three answers that hang still fit.
 _OPEN, _ANSWER = 20.0, 10.0
 # Core ML's own numbers for where a network may run and for the kinds of value.
 _GRAPHICS, _NEURAL = 1, 3
@@ -97,6 +99,7 @@ class _Failed(Exception):
     pass
 
 
+_spent = 0.0  # Seconds that this process has been opening forms.
 # The ONNX files that this job ran on processors although there is a chip, here or in a helper.
 _off: set[str] = set()
 
@@ -114,6 +117,8 @@ def left(shas: Iterable[str]) -> None:
 
 def forget() -> None:
     """Before each job."""
+    global _spent
+    _spent = 0.0
     _off.clear()
     _model.cache_clear()
 
@@ -352,7 +357,14 @@ def _model(sha: str, folder: str) -> _Model:
     # Opened from the bytes that were checked, never read a second time.
     if sha256(data).hexdigest() != form.sha:
         raise _Failed
-    return within(_OPEN, partial(_Model, form, data))
+    global _spent
+    if _spent >= _OPEN:
+        raise TimeoutError
+    began = monotonic()
+    try:
+        return within(_OPEN - _spent, partial(_Model, form, data))
+    finally:
+        _spent += monotonic() - began
 
 
 def net(sha: str, processors: Callable[[], Net]) -> Net:

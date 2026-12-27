@@ -97,14 +97,26 @@ class ChipTests(unittest.TestCase):
                 self.assertEqual(self.off(), 1)
 
     def test_one_that_hangs_while_it_opens_is_left_and_not_tried_again(self) -> None:
-        go = threading.Event()
+        go, begun = threading.Event(), threading.Event()
         self.addCleanup(go.set)
-        self.model.side_effect = lambda *_: go.wait()
-        with patch.object(chip, "_OPEN", 0):
+        self.model.side_effect = lambda *_: begun.set() or go.wait()
+        with patch.object(chip, "_OPEN", 1e-6):
             for _ in range(2):
                 self.assertIs(chip.net("onnx", self.processors), self.net)
+        self.assertTrue(begun.wait(30))
         self.model.assert_called_once()
         self.assertEqual(self.off(), 1)
+
+    def test_all_forms_share_one_time_to_open(self) -> None:
+        self.enterContext(patch.dict(chip._FORMS, {"second": _FORM, "third": _FORM}))
+        opened = self.enterContext(patch.object(chip, "within", side_effect=TimeoutError))
+        clock = self.enterContext(patch.object(chip, "monotonic"))
+        clock.side_effect = [0, 15, 40, 45]
+        for name in ("onnx", "second", "third"):
+            self.assertIs(chip.net(name, self.processors), self.net)
+        given = [call.args[0] for call in opened.call_args_list]
+        self.assertEqual(given, [chip._OPEN, chip._OPEN - 15])
+        self.assertEqual(self.off(), 3)
 
     def test_a_hung_or_impossible_answer_is_asked_again_on_processors(self) -> None:
         go = threading.Event()
