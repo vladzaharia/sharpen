@@ -608,7 +608,10 @@ export async function run(h, size) {
     await t.context.setOffline(true);
     await t.page.getByRole("button", { name: "Move Ines up" }).click();
     await t.page.getByRole("button", { name: "Move Ines up" }).click();
-    await t.page.getByText("Not saved yet").first().waitFor();
+    await t.page
+      .getByText(/to send/)
+      .first()
+      .waitFor();
     assert.deepEqual(await names(t, /Goalies/), ["Ines", "Remy", "Cole"]);
     assert.equal(fake.state.posts.length, 0);
     await noOverflow(t, "subs offline");
@@ -623,7 +626,7 @@ export async function run(h, size) {
         [1, 1],
       ],
     );
-    await t.page.getByText("Not saved yet").waitFor({ state: "detached" });
+    await t.page.getByText(/to send/).waitFor({ state: "detached" });
     await t.context.close();
   }
 
@@ -636,7 +639,9 @@ export async function run(h, size) {
     await fake.install(t);
     await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
     await t.page.getByText(/^Free until /).waitFor();
-    const ask = t.page.getByRole("button", { name: "Ask 1 available sub" });
+    const ask = t.page.getByRole("button", {
+      name: /^Ask (\S+|\d+ free subs)$/,
+    });
     await ask.waitFor();
     await ask.evaluate((button) => button.scrollIntoView({ block: "center" }));
     await noOverflow(t, "available goalie");
@@ -708,7 +713,9 @@ export async function run(h, size) {
     await shot(t, "find-sub-order");
     const heading = t.page.getByRole("heading", { name: "Find goalie" });
     const before = await heading.boundingBox();
-    const start = t.page.getByRole("button", { name: "Start asking" });
+    const start = t.page.getByRole("button", {
+      name: /^Ask (all \d+|\d+ (team subs?|from .+))$/,
+    });
     await start.dblclick();
     await until(
       () => fake.state.posts.some((post) => post.action === "ask-start"),
@@ -730,7 +737,11 @@ export async function run(h, size) {
       .waitFor();
     // The task stays where it was: no jump when the ask starts, and no second start.
     assert.equal(
-      await t.page.getByRole("button", { name: "Start asking" }).count(),
+      await t.page
+        .getByRole("button", {
+          name: /^Ask (all \d+|\d+ (team subs?|from .+))$/,
+        })
+        .count(),
       0,
     );
     const during = await heading.boundingBox();
@@ -744,7 +755,9 @@ export async function run(h, size) {
       "ask stopped",
     );
     await t.page.getByText("Ask stopped").waitFor();
-    await t.page.getByRole("button", { name: "Start asking" }).waitFor();
+    await t.page
+      .getByRole("button", { name: /^Ask (all \d+|\d+ (team subs?|from .+))$/ })
+      .waitFor();
     await shot(t, "find-sub-stopped");
 
     // Someone said yes: who, by name and numeral, and no new ask.
@@ -770,7 +783,11 @@ export async function run(h, size) {
     assert.equal(await t.page.getByText("Not asked").count(), 0);
     assert.equal(await t.page.locator(".gd-ask .list-row").count(), 0);
     assert.equal(
-      await t.page.getByRole("button", { name: "Start asking" }).count(),
+      await t.page
+        .getByRole("button", {
+          name: /^Ask (all \d+|\d+ (team subs?|from .+))$/,
+        })
+        .count(),
       0,
     );
     await shot(t, "find-sub-accepted");
@@ -780,12 +797,23 @@ export async function run(h, size) {
     const o = await open(size, later);
     await offline.install(o);
     await o.page.goto(find);
-    await o.page.getByRole("button", { name: "Start asking" }).waitFor();
+    await o.page
+      .getByRole("button", { name: /^Ask (all \d+|\d+ (team subs?|from .+))$/ })
+      .waitFor();
     await o.context.setOffline(true);
-    await o.page.getByRole("button", { name: "Start asking" }).click();
-    await o.page.getByText("Not saved yet").first().waitFor();
+    await o.page
+      .getByRole("button", { name: /^Ask (all \d+|\d+ (team subs?|from .+))$/ })
+      .click();
+    await o.page
+      .getByText(/to send/)
+      .first()
+      .waitFor();
     assert.equal(
-      await o.page.getByRole("button", { name: "Start asking" }).isDisabled(),
+      await o.page
+        .getByRole("button", {
+          name: /^Ask (all \d+|\d+ (team subs?|from .+))$/,
+        })
+        .isDisabled(),
       true,
     );
     assert.equal(offline.state.posts.length, 0);
@@ -1010,7 +1038,9 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await t.page.getByRole("button", { name: "Goal, open" }).click();
     const sheet = task(t, "Find goalie");
-    await sheet.getByRole("button", { name: "Start asking" }).waitFor();
+    await sheet
+      .getByRole("button", { name: /^Ask (all \d+|\d+ (team subs?|from .+))$/ })
+      .waitFor();
     await sheet.getByRole("list", { name: "Team subs" }).waitFor();
     assert.equal(new URL(t.page.url()).searchParams.get("tab"), "lineup");
     await noOverflow(t, "lineup find goalie");

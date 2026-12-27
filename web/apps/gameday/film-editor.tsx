@@ -262,7 +262,9 @@ export function FilmEditor({
       });
       if (!(answer as { saved?: boolean })?.saved)
         return setError(
-          navigator.onLine ? "Couldn’t save reports. Reopen and try again." : "",
+          navigator.onLine
+            ? "Couldn’t save reports. Reopen and try again."
+            : "",
         );
       toast("Reports saved");
       close();

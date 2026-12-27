@@ -195,9 +195,7 @@ export function Penalties({
                     <Button onClick={() => setPicking(row)}>Pick class</Button>
                   )}
                   {row.removable && (
-                    <Button onClick={() => setRemoving(row)}>
-                      Remove
-                    </Button>
+                    <Button onClick={() => setRemoving(row)}>Remove</Button>
                   )}
                 </div>
               )}

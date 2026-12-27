@@ -283,7 +283,9 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const week =
     openDay && first && openDay > (first.days.at(-1)?.day ?? openDay)
       ? weekAhead(
-          ahead.filter((plan) => dayOf(plan.startsAt, plan.timeZone) >= openDay),
+          ahead.filter(
+            (plan) => dayOf(plan.startsAt, plan.timeZone) >= openDay,
+          ),
           now,
           zone,
         )

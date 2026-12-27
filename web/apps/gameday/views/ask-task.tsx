@@ -516,9 +516,10 @@ function AskFoot({
           items={[
             { text: askingNow(asking, stops, zone, now) },
             {
-              text: stopping
-                ? SUB_NOT_SAVED
-                : askedOf(asking.asked, asking.of, kind, position),
+              text:
+                stopping && navigator.onLine
+                  ? SUB_NOT_SAVED
+                  : askedOf(asking.asked, asking.of, kind, position),
             },
           ]}
         />
@@ -532,12 +533,13 @@ function AskFoot({
         </Button>
       </>
     );
-  const said = starting
-    ? SUB_NOT_SAVED
-    : closed
-      ? ASK_CLOSED
-      : ended &&
-        `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]} · ${askedOf(ended.asked, ended.of, kind, position)}`;
+  const said =
+    starting && navigator.onLine
+      ? SUB_NOT_SAVED
+      : closed
+        ? ASK_CLOSED
+        : ended &&
+          `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]} · ${askedOf(ended.asked, ended.of, kind, position)}`;
   if (askable.length === 0 && !starting)
     return (
       <>

@@ -46,7 +46,7 @@ export async function run(h, size) {
     await t.page.getByRole("heading", { name: "No upcoming games" }).waitFor();
     await t.page.getByRole("button", { name: "Add game" }).click();
     const dialog = h.layer(t, "Add game");
-    await dialog.getByLabel("Team name").waitFor();
+    await dialog.getByLabel("Opponent", { exact: true }).waitFor();
     assert.equal(
       await dialog.getByLabel("Team", { exact: true }).count(),
       0,
@@ -54,7 +54,7 @@ export async function run(h, size) {
     );
     await noOverflow(t, "add game");
     await shot(t, "add-game-empty");
-    await dialog.getByLabel("Team name").fill("Hawks");
+    await dialog.getByLabel("Opponent", { exact: true }).fill("Hawks");
     await dialog.getByLabel("Date").fill("2027-03-14");
     await dialog.getByLabel("Time").fill("02:30");
     await dialog.getByLabel("Rink").fill("Rink 1");
@@ -107,7 +107,7 @@ export async function run(h, size) {
     await dialog
       .getByRole("radio", { name: "Scrimmage" })
       .check({ force: true });
-    await dialog.getByLabel("Team name").fill("Hawks");
+    await dialog.getByLabel("Opponent", { exact: true }).fill("Hawks");
     await dialog.getByLabel("Date").fill("2027-03-21");
     await dialog.getByLabel("Time").fill("19:00");
     await dialog.getByLabel("Rink").fill("Rink 1");

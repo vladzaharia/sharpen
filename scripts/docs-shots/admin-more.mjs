@@ -430,7 +430,7 @@ const screens = [
       if (kind === "phone") await type("Practice").check({ force: true });
       else {
         await type("Scrimmage").check({ force: true });
-        await p.getByLabel("Team name").fill("Wolves");
+        await p.getByLabel("Opponent", { exact: true }).fill("Wolves");
       }
       await p
         .getByLabel("Date", { exact: true })

@@ -25,10 +25,7 @@ export function RowLead({
   const date = Number(calendarDay(at, zone).slice(8));
   return (
     <span className="list-row__dated">
-      <DayBlock
-        weekday={weekday}
-        date={month ? `${month} ${date}` : date}
-      />
+      <DayBlock weekday={weekday} date={month ? `${month} ${date}` : date} />
       <span className="list-row__sign">{children}</span>
     </span>
   );
