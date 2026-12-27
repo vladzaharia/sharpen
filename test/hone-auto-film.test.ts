@@ -28,6 +28,7 @@ import { nextSignIn } from "../src/team/coaching/sign-in-hold";
 import type { RunRequest } from "../src/team/coaching/video-api";
 import { filmView } from "../src/team/film";
 import { setTeamHone } from "../src/team/hone";
+import { applyBatch } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -404,6 +405,99 @@ it("takes a player on an auto film's sheet linked again", () =>
     nameFilms(storage, now);
     confirm(sql, "player-league", "t-a", "p:l:ref-t-a", "actor");
     expect(news(sql)).toHaveLength(1);
+  }));
+
+// The league gives its own id for a player it had only named.
+const takeId = (storage: DurableObjectStorage) =>
+  applyBatch(
+    { storage },
+    { kind: "roster", provider: "p", leagueRef: "l", seasonRef: "s" },
+    {
+      coverage: { season: "s", complete: false },
+      warnings: [],
+      roster: [
+        {
+          leagueTeamRef: "mine-t",
+          playerRef: "4411",
+          name: "Pat A",
+          number: "9",
+          position: "Skater",
+          seasonRef: "s",
+        },
+      ],
+    },
+    now,
+  );
+function byNameOnly(sql: SqlStorage) {
+  for (const table of ["league_roster", "player_league_links"])
+    sql.exec(
+      `UPDATE ${table} SET player_ref='name:pat a' WHERE player_ref='ref-t-a'`,
+    );
+  sheet(sql, "a", "9");
+  sheet(sql, "b", "31");
+  sql.exec(
+    "UPDATE game_player_stats SET player_ref='name:pat a' WHERE player_ref='ref-t-a'",
+  );
+  // The same name on the other club is not known to be the same player.
+  sql.exec(
+    `INSERT INTO game_player_stats(provider,league_ref,game_ref,player_ref,league_team_ref,sheet_name,source,sheet_hash,fetched_at)
+    VALUES('p','l','other','name:pat a','theirs','Pat A','league','h',1)`,
+  );
+  sql.exec(
+    `INSERT INTO game_goals(provider,league_ref,game_ref,seq,league_team_ref,period,scorer_ref,assist1_ref,source)
+    VALUES('p','l','game',1,'mine-t','1','name:pat a','ref-t-b','league'),
+          ('p','l','game',2,'mine-t','1','ref-t-b','name:pat a','league'),
+          ('p','l','other',1,'theirs','1','name:pat a',NULL,'league')`,
+  );
+}
+const lineRefs = (sql: SqlStorage) =>
+  rows(
+    sql,
+    "SELECT game_ref,player_ref FROM game_player_stats ORDER BY game_ref,player_ref",
+  );
+
+it("keeps a film's name when the player's link takes the league's id", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    byNameOnly(sql);
+    nameFilms(storage, now);
+    takeId(storage);
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([
+      { person_id: "t-a", number: 9 },
+      { person_id: "t-b", number: 31 },
+    ]);
+    expect(lineRefs(sql)).toEqual([
+      { game_ref: "game", player_ref: "4411" },
+      { game_ref: "game", player_ref: "ref-t-b" },
+      { game_ref: "other", player_ref: "name:pat a" },
+    ]);
+    expect(
+      rows(
+        sql,
+        "SELECT scorer_ref,assist1_ref FROM game_goals ORDER BY game_ref,seq",
+      ),
+    ).toEqual([
+      { scorer_ref: "4411", assist1_ref: "ref-t-b" },
+      { scorer_ref: "ref-t-b", assist1_ref: "4411" },
+      { scorer_ref: "name:pat a", assist1_ref: null },
+    ]);
+  }));
+
+it("moves no sheet line to a league id that another person holds", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    byNameOnly(sql);
+    sql.exec(
+      "UPDATE player_league_links SET player_ref='4411' WHERE person_id='t-c'",
+    );
+    takeId(storage);
+    expect(lineRefs(sql)).toContainEqual({
+      game_ref: "game",
+      player_ref: "name:pat a",
+    });
   }));
 
 it.each([

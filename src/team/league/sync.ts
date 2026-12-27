@@ -600,13 +600,35 @@ function upgradeNameRef(run: Run, record: LeagueRosterRecord, season: string) {
       record.playerRef,
     )
     .toArray();
-  if (!linked.length)
-    run.sql.exec(
-      "UPDATE player_league_links SET player_ref = ? WHERE provider = ? AND league_ref = ? AND player_ref = ?",
+  if (linked.length) return;
+  const moved = run.sql
+    .exec(
+      "UPDATE player_league_links SET player_ref = ? WHERE provider = ? AND league_ref = ? AND player_ref = ? RETURNING 1",
       record.playerRef,
       run.provider,
       run.league,
       byName,
+    )
+    .toArray();
+  if (!moved.length) return;
+  // The sheets already read follow the link, on this team only: a namesake elsewhere may be someone else.
+  const where =
+    "provider = ?2 AND league_ref = ?3 AND league_team_ref = ?4 AND";
+  const keys = [
+    record.playerRef,
+    run.provider,
+    run.league,
+    record.leagueTeamRef,
+    byName,
+  ];
+  run.sql.exec(
+    `UPDATE OR IGNORE game_player_stats SET player_ref = ?1 WHERE ${where} player_ref = ?5`,
+    ...keys,
+  );
+  for (const column of ["scorer_ref", "assist1_ref", "assist2_ref"])
+    run.sql.exec(
+      `UPDATE game_goals SET ${column} = ?1 WHERE ${where} ${column} = ?5`,
+      ...keys,
     );
 }
 
