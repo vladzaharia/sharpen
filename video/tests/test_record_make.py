@@ -199,6 +199,58 @@ class GapTests(unittest.TestCase):
         off = {m: v[3] for m, v in _unpacked(rows)[1].items()}
         self.assertGreater(off[45], off[40] + 4)
 
+    def test_a_box_behind_another_is_left_out_of_the_way(self) -> None:
+        def passes(t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            return -9 + 3 * t, 1.5 + 0 * t
+
+        looks = _draw({1: passes, 2: lambda t: (0 * t, 0 * t)}, _times(6), shake=0)
+        # The finder sees what is left of them: the box is far too short.
+        for at, spots in looks:
+            if spots and 2.7 < at < 3.3:
+                cut = round(0.2 * spots[0][4])
+                spots[0][2] -= cut
+                spots[0][4] -= cut
+        record = _unpacked(places(looks, _rink(), 6))
+        t = np.arange(58) / 10
+        x = np.array([record[1][m][0] for m in range(58)])
+        self.assertLess(np.abs(x - passes(t)[0]).max(), 0.5)
+        self.assertLess(max(abs(record[1][m][1] - 1.5) for m in range(58)), 0.5)
+        self.assertNotIn("s", {record[1][m][2] for m in range(28, 33)})
+        self.assertEqual({at[2] for at in record[2].values()}, {"s"})
+
+    def test_somebody_who_stays_behind_another_keeps_their_boxes(self) -> None:
+        paths = {1: lambda t: (0 * t, 1.5 + 0 * t), 2: lambda t: (0 * t, 0 * t)}
+        record = _unpacked(places(_draw(paths, _times(6), shake=0), _rink(), 6))
+        self.assertEqual({at[2] for at in record[1].values()}, {"s"})
+
+    def test_a_short_gap_behind_another_tells_a_speed(self) -> None:
+        def told(
+            last: float, over: tuple[float, float] = (2.9, 9), behind: bool = True
+        ) -> tuple[set[str], list[int | None]]:
+            """Nothing of them between 2.9 and `last`; `over` is when the other hides them."""
+            at = lambda t: (-9 + 3 * t, 1.5 + 0 * t)
+            covers = lambda t: behind & (t > over[0]) & (t < min(over[1], last))
+            front = lambda t: (np.where(covers(t), at(t)[0], 60), 0 * t)
+            missed = lambda i, t: i == 1 and 2.9 < t < last and not covers(t)
+            looks = _draw({1: at, 2: front}, _times(8), shake=0, hidden=missed)
+            record = _unpacked(places(looks, _rink(), 8))[1]
+            speed = _moves(movement(looks, _rink(), 8))[1]
+            gap = range(30, round(last * 10))
+            return {record[m][2] for m in gap}, [speed[m] for m in gap]
+
+        how, speeds = told(3.5)
+        self.assertEqual(how, {"w"})
+        for v in speeds:
+            self.assertIsNotNone(v)
+            self.assertLess(abs(v - 3), 1)
+        # A longer gap is filled, and never called sure.
+        how, speeds = told(4.3)
+        self.assertIn("f", how)
+        self.assertIn(None, speeds)
+        # One covered look among those missed says nothing, and neither does none.
+        self.assertIn(None, told(3.5, over=(3.1, 3.3))[1])
+        self.assertIn(None, told(3.5, behind=False)[1])
+
     def test_speeds_are_counted_at_the_slower_pace(self) -> None:
         # 3.75 looks a second of film with 29.97 pictures: 8 pictures a look.
         times = np.arange(100) * 8 * 1001 / 30000
@@ -467,7 +519,8 @@ class FormTests(unittest.TestCase):
                     file = out / record_file(name, part["make"], n, part["files"])
                     read[name][n] = unpack(name, file.read_bytes(), head)
             record = open_record(head, read)
-            self.assertEqual(record.present(10).seen, 12)
+            # At second 10 one of them is behind another.
+            self.assertEqual([record.present(at).seen for at in (10, 11)], [11, 12])
             self.assertIsNone(record.show(3, 59.9))
             self.assertIsNone(record.show(3, 60.0))
             self.assertIsNotNone(record.judge(3, 80, "him"))

@@ -1,7 +1,7 @@
 """Speed and speeding up, from the same curve as the places.
 
-Both are null unless the path was seen in 8 of 10 looks around the moment, and
-where the curve says faster than anybody skates.
+Both are null unless the path was seen in 8 of 10 looks around the moment, a short
+gap behind somebody else counting as seen, and where the curve says faster than anybody skates.
 """
 
 from __future__ import annotations

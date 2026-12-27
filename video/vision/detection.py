@@ -31,6 +31,7 @@ _REPLAY_SCORE = 0.032
 ONE_BODY = 0.75
 # From here on a dropped box counts as another body.
 _ANOTHER = 0.10
+_BEHIND = 8  # So many dropped boxes are held of one kept one.
 _MOST = 1000
 # People kept in one look: `lookPeople` in replay-format.ts.
 PEOPLE = 32
@@ -65,6 +66,7 @@ class Found(NamedTuple):
     score: float
     kind: str
     shared: bool = False  # It dropped a box that may be another body.
+    behind: tuple[Box, ...] = ()  # The unlike boxes it dropped, surest first.
 
 
 @dataclass(slots=True)
@@ -388,9 +390,16 @@ def _apart(
     # A very weak one is mostly nobody, and would hide numbers for nothing.
     other = (overlap > limit) & ~(overlap >= ONE_BODY).any(axis=0) & (scores >= _ANOTHER)
     shared = (other & (scores[kept, None] >= scores)).any(axis=1)
+    # However weak, an unlike one may be somebody half hidden. It is held by the kept
+    # box it lies in the most. The follower takes it only where it expects somebody.
+    unlike = np.flatnonzero((overlap > limit).any(axis=0) & ~(overlap >= ONE_BODY).any(axis=0))
+    behind: list[list[Box]] = [[] for _ in kept]
+    for i, owner in zip(unlike.tolist(), overlap[:, unlike].argmax(axis=0).tolist(), strict=True):
+        if len(behind[owner]) < _BEHIND:
+            behind[owner].append(tuple(found[i]))
     return [
-        Found(tuple(found[i]), sure[i], KINDS[kinds[i]], bool(two))
-        for i, two in zip(kept, shared, strict=True)
+        Found(tuple(found[i]), sure[i], KINDS[kinds[i]], bool(two), tuple(more))
+        for i, two, more in zip(kept, shared, behind, strict=True)
     ]
 
 
