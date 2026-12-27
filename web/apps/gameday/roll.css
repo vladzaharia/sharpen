@@ -672,3 +672,21 @@
     }
   }
 }
+
+@layer screens {
+  /* A phone holds the ways under the marks, whole above its own bar. */
+  @media (max-width: 47.99em) and (min-height: 40em) {
+    .rally-roll__page .rally-roll__foot--marks:has(~ .rally-ways) {
+      inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px) + 4rem);
+    }
+    .rally-roll__page .rally-roll__foot--marks ~ .rally-ways {
+      position: sticky;
+      z-index: 1;
+      inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+      margin-block: 0;
+      margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+      padding-inline: var(--pad) var(--pad-r);
+      background: var(--block);
+    }
+  }
+}

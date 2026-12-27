@@ -1789,6 +1789,9 @@ export const MARK_EXEMPT = "Mark exempt";
 /** "3 of 5 games" on a player short of the playoff minimum. */
 export const gamesOfMinimum = (games: number, minimum: number) =>
   `${games} of ${minimum} ${minimum === 1 ? "game" : "games"}`;
+/** What a player short of the playoff minimum still needs. */
+export const gamesForPlayoffs = (missing: number) =>
+  `${missing} more ${missing === 1 ? "game" : "games"} for the playoffs`;
 // Discipline messages: suspension, appeal and penalty alerts and the player's messages.
 export const DISC_ADD = "Add suspension";
 export const DISC_DISMISS = "Dismiss";

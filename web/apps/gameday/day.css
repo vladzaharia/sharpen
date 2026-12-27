@@ -838,6 +838,13 @@
     min-block-size: 3.2em;
   }
 
+  /* A row with no action of its own has the room that Restore takes in another. */
+  @container list-rows (14rem < width <= 34rem) {
+    .rally-day__own .list-row:not(:has(.list-row__action > *)) .list-row__text {
+      grid-column: var(--list-text-col) / span 2;
+    }
+  }
+
   /* The one action stays on the line of its heading; the name wraps. */
   .rally-day__silent > .ui-group__head {
     flex-wrap: nowrap;
