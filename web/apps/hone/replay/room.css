@@ -522,7 +522,7 @@
       --name: 58px;
       --under: 232px;
       --pic: clamp(
-        300px,
+        min(300px, 100dvh - 404px),
         calc(100dvh - 380px - var(--rise)),
         calc(var(--film-width) * 9 / 16)
       );
