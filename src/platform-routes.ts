@@ -312,6 +312,8 @@ export async function platformRoute(
         { headers: { "Cache-Control": "private, no-store" } },
       );
     }
+    if (url.pathname === "/api/platform/saved-film")
+      return json(await env.HONE_SAVER.getByName("installation").month());
     if (url.pathname === "/api/platform/apps")
       return Response.json(
         { csrf: session.csrf, apps: await appVersions(env) },

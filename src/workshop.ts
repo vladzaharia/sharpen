@@ -388,7 +388,9 @@ import { refusalOf, removePerson } from "./person-removal/store";
 import {
   type Drawn,
   NOTICES,
+  picturesKey,
   postPicture,
+  postPictures,
   REPLIES,
   refusesFile,
 } from "./pictures/post";
@@ -13823,7 +13825,26 @@ export class Workshop extends DurableObject<Env> {
       );
     }
   }
+  /** The posts on their way to Discord: a second pass that meets one leaves it alone. */
+  private readonly publishing = new Set<string>();
+  /** Sends or edits a post as its row is now, one pass at a time. */
   private async publish(
+    queued: Post,
+    drawings: { left: number },
+  ): Promise<void> {
+    if (this.publishing.has(queued.id)) return;
+    const [post] = this.ctx.storage.sql
+      .exec<Post>("SELECT * FROM posts WHERE id = ?", queued.id)
+      .toArray();
+    if (!post?.active) return;
+    this.publishing.add(post.id);
+    try {
+      await this.publishRow(post, drawings);
+    } finally {
+      this.publishing.delete(post.id);
+    }
+  }
+  private async publishRow(
     queued: Post,
     drawings: { left: number },
   ): Promise<void> {
@@ -13907,17 +13928,17 @@ export class Workshop extends DurableObject<Env> {
     }
     // The picture is made before anything is written or deleted.
     const core: Core = { storage: this.ctx.storage, env: this.env };
-    let drawn: Drawn | null = null;
+    let drawn: Drawn[] = [];
     if (
       message.pictures &&
       (post.repost === 1 ||
         post.revision !== post.published_revision ||
         post.published_phase !== currentPhase)
     ) {
-      const made = await postPicture(
+      const made = await postPictures(
         core,
         post.channel_id,
-        message.pictures[0],
+        message.pictures,
         drawings,
         this.ctx.exports.Pictures as unknown as Painter,
         !/^(final|sheet)/.test(post.published_phase),
@@ -14054,12 +14075,15 @@ export class Workshop extends DurableObject<Env> {
           !post.message_id && !original
             ? await this.postNonceFor(post, post.channel_id)
             : undefined;
-        const send = (file: Drawn["file"] | undefined) => {
+        const send = (files: Drawn["file"][], upload = true) => {
           const method = post.message_id || original ? "PATCH" : "POST";
           const words = {
-            ...outgoing(message, !!file, file?.name),
-            // An edit in words drops the file the message had.
-            ...(!file &&
+            ...outgoing(
+              message,
+              files.map(({ name }) => name),
+            ),
+            // An edit in words drops the files the message had.
+            ...(!files.length &&
             post.message_id &&
             (post.picture_key || post.attachment_id)
               ? { attachments: [] }
@@ -14087,18 +14111,11 @@ export class Workshop extends DurableObject<Env> {
               kind,
               tried,
               payload,
-              file,
+              files[0],
             ) as Promise<Sent>;
           const request = () =>
-            file
-              ? discordUpload<Sent>(
-                  method,
-                  path,
-                  payload,
-                  [file],
-                  token,
-                  onRate,
-                )
+            files.length && upload
+              ? discordUpload<Sent>(method, path, payload, files, token, onRate)
               : discordRequest<Sent>(
                   method,
                   path,
@@ -14111,11 +14128,15 @@ export class Workshop extends DurableObject<Env> {
             ? reopened(this.env.DISCORD_BOT_TOKEN, post.channel_id, request)
             : request();
         };
+        const pictures = picturesKey(drawn);
         let sentHash: string | null = sha256Hex(
           new TextEncoder().encode(
             JSON.stringify([
-              outgoing(message, !!drawn, drawn?.file.name),
-              drawn?.key ?? drawn?.file.name ?? null,
+              outgoing(
+                message,
+                drawn.map(({ file }) => file.name),
+              ),
+              pictures,
             ]),
           ),
         );
@@ -14137,27 +14158,47 @@ export class Workshop extends DurableObject<Env> {
           );
           return;
         }
-        // Discord may take an edit and its answer be lost: until it answers, what the message says is unknown.
+        // Several pictures that the message has already stay with an edit that names them. A single one goes with every edit.
+        let kept =
+          drawn.length > 1 &&
+          !!post.message_id &&
+          post.picture_key === pictures;
+        // Discord may take an edit and its answer be lost: until it answers, what the message says and shows is unknown.
         if (post.message_id)
           this.ctx.storage.sql.exec(
-            "UPDATE posts SET sent_hash = NULL WHERE id = ?",
+            "UPDATE posts SET sent_hash = NULL, picture_key = CASE WHEN ? THEN 'sending' ELSE picture_key END WHERE id = ?",
+            drawn.length && !kept ? 1 : 0,
             post.id,
           );
+        const files = drawn.map(({ file }) => file);
         let result: Awaited<ReturnType<typeof send>>;
         try {
-          result = await send(drawn?.file);
+          try {
+            result = await send(files, !kept);
+          } catch (error) {
+            // A message that no longer has its files gets them again.
+            if (
+              !kept ||
+              !(error instanceof DiscordError) ||
+              error.status !== 400 ||
+              (isForumPost(post) && closedPost(error))
+            )
+              throw error;
+            kept = false;
+            result = await send(files);
+          }
         } catch (error) {
           // The words alone go once, and their answer is the card's. A closed forum post is no fault of the file.
           if (
-            !drawn ||
+            !drawn.length ||
             (isForumPost(post) && closedPost(error)) ||
             !(await refusesFile(core, post.channel_id, error))
           )
             throw error;
-          drawn = null;
-          // The next edit tries the picture again.
+          drawn = [];
+          // The next edit tries the pictures again.
           sentHash = null;
-          result = await send(undefined);
+          result = await send([]);
         }
         writing = false;
         messageId = result?.id ?? null;
@@ -14188,8 +14229,8 @@ export class Workshop extends DurableObject<Env> {
           messageId,
           post.revision,
           currentPhase,
-          drawn?.key ?? null,
-          result?.attachments?.[0]?.id ?? null,
+          picturesKey(drawn),
+          kept ? post.attachment_id : (result?.attachments?.[0]?.id ?? null),
           post.revision,
           sentHash,
           Date.now(),
@@ -14688,6 +14729,7 @@ export class Workshop extends DurableObject<Env> {
           this.ctx.storage.sql,
           Math.floor(now / 1000),
           this.ctx.storage.kv.get<number>("film-ran"),
+          this.ctx.storage.kv.get("film-hold"),
         );
       } catch (error) {
         console.error(

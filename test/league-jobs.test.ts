@@ -353,7 +353,7 @@ describe("season import", () => {
           5,
         ],
         // The weekly roster and the weekly refresh of the season, on Monday at 06:00. The after-game rounds are planned
-        // when they come, at 3, 12, 24 and 48 hours after the game ends.
+        // when they come, at 1, 2, 3, 12, 24 and 48 hours after the game ends.
         ["roster:T:77:w2030-01-07", s(at("2030-01-07T14:00:00Z")), 3],
         ["schedule-check:T:77:w2030-01-07", s(at("2030-01-07T14:00:00Z")), 5],
       ]);
@@ -506,7 +506,7 @@ describe("scope and robots.txt", () => {
 });
 
 describe("results", () => {
-  it("reads the ticker at 3 and 12 hours after the game, then the CSV at 24, until the score is in", async () => {
+  it("reads the ticker at 1, 2, 3 and 12 hours after the game, then the CSV at 24, until the score is in", async () => {
     await inServer(async (ctx) => {
       await imported(ctx);
       const game = gameId(ctx, "880001");
@@ -520,7 +520,12 @@ describe("results", () => {
         game.starts_at * 1000 - 6 * HOUR,
       );
       // Nothing between the end and the first round.
-      expect(await ctx.run(end + 2 * HOUR)).toEqual([]);
+      expect(await ctx.run(end + 50 * MINUTE)).toEqual([]);
+      for (const at of [end + HOUR, end + 2 * HOUR]) {
+        const early = await ctx.run(at);
+        expect(kinds(early)).toEqual(["results:ticker:5"]);
+        ctx.answer(early[0] as Sent, ticker, at);
+      }
       const h3 = await ctx.run(end + 3 * HOUR);
       expect(kinds(h3)).toEqual(["results:ticker:5"]);
       expect(ctx.job(`results:${game.id}:${game.ends_at}:h3`)).toMatchObject({
@@ -1341,7 +1346,7 @@ describe("review fixes", () => {
           "UPDATE games SET starts_at = starts_at + 600, ends_at = ends_at + 600 WHERE id = ?",
           game.id,
         );
-        const sent = await ctx.run(end + 2 * HOUR + shift * SECOND);
+        const sent = await ctx.run(end + 50 * MINUTE + shift * SECOND);
         expect(sent.filter((one) => one.jobId.startsWith("results"))).toEqual(
           [],
         );

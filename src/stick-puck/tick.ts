@@ -10,7 +10,15 @@ import {
   withdrawInterest,
 } from "./interest";
 import { followedRinks, packOf, rinkSource } from "./packs/index";
-import { DI_KIND, diWeek, spSnapshot, spWeek, syncArenaPosts } from "./posts";
+import {
+  ALL,
+  DI_KIND,
+  diWeek,
+  LATE_MS,
+  spSnapshot,
+  spWeek,
+  syncArenaPosts,
+} from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
 import {
   followTimes,
@@ -29,7 +37,6 @@ import {
 } from "./types";
 
 const HOUR = 3_600_000;
-const LATE_MS = 15 * 60_000;
 const SNAPSHOT_LARGE = 1_000_000;
 /** A newly followed rink is looked for again this often while its first fetch is awaited, for an hour after the follow changed. */
 const COLD_WAKE_MS = 5 * 60_000;
@@ -199,19 +206,20 @@ export function stickPuckWake(core: Core): number[] {
   times.push(...withdrawalWake(core, pack.id));
   for (const monday of dueWeeks(now, s, pack, zone)) {
     const sql = core.storage.sql;
-    // Each kind with a channel and a rink listing it has a row per arena once posted.
+    // Each kind with a channel and a rink listing it has a row for all its rinks once the week was looked at.
     const waiting = SESSION_KINDS.some(
       (kind) =>
         kindChannel(core, kind) &&
         followedRinks(pack, s).some((r) => rinkSource(r, kind)) &&
         !sql
-          .exec<{ n: number }>(
-            "SELECT COUNT(*) AS n FROM sp_arenas WHERE pack_id = ? AND week_start = ? AND kind = ?",
+          .exec(
+            "SELECT 1 FROM sp_arenas WHERE pack_id = ? AND week_start = ? AND rink_id = ? AND kind = ?",
             pack.id,
             monday,
+            ALL,
             kind,
           )
-          .one().n,
+          .toArray().length,
     );
     if (!waiting) continue;
     // A week whose rinks have not loaded waits for the late post time; one never pulled is pulled now.

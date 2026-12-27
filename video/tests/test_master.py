@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 from livebarn import Block, Quote, Recording
 from processor import media
 from processor.contract import JobError
+from processor.cut import cut
 from reviewer.contract import Record
 from vision.media import MAX_BYTES, decode, probe
 from vision.shape import Shape
@@ -240,6 +241,91 @@ class MasterTests(unittest.TestCase):
         self.assertEqual(hashes(Path(result[2]["path"])), original[10:30])
         self.assertLessEqual(sum(f.stat().st_size for f in raw.iterdir()), limit)
         self.assertFalse(first.exists() or second.exists())
+
+    def saved(self, *pieces: tuple[Path, float, float], since: float, until: float) -> Record:
+        """What a job makes of the store's pieces. Nobody signs in, and nothing is bought."""
+        raw = self.root / "saved"
+        raw.mkdir()
+        for i, (path, _, _) in enumerate(pieces):
+            path.rename(raw / str(i))
+        job = {
+            "recording": {"venue": "rink", "surface": "ice", "view": "pano"},
+            "feeds": [],
+            "saved": [{"offset": offset, "seconds": seconds} for _, offset, seconds in pieces],
+            "startsAt": since,
+            "endsAt": until,
+            "downloads": 0,
+            "footageMinutes": 1,
+        }
+        usage, gate = media.Usage(), Mock()
+        with (
+            patch.object(media, "sign_in", side_effect=AssertionError("sign-in")),
+            patch.object(media, "LiveBarn", side_effect=AssertionError("purchase")),
+        ):
+            result = media.acquire(job, raw, usage, gate, media.Halves())
+        self.assertEqual(gate.mock_calls, [])
+        self.assertEqual((usage.downloads, usage.uncertain), (0, False))
+        self.assertEqual({str(path) for path in raw.iterdir()}, {row["path"] for row in result})
+        return result
+
+    def test_saved_pieces_show_the_pictures_a_purchase_would(self) -> None:
+        # The review wants the last three seconds of one half hour and the first three of the next.
+        joint = 1_800_000_000
+        first = sample(self.source, "2", 3600, size="64x32", audio=False)
+        second = sample(self.root / "second.mp4", audio=False)
+        wanted = hashes(first)[-6:] + hashes(second)[:30]
+        pieces = []
+        for source, length, offset in ((first, 1_800_000, -1797), (second, 4000, 3)):
+            path = self.root / f"piece-{offset}.mp4"
+            begins, seconds = cut(source, Block(0, length, 0, length), path)
+            pieces.append((path, offset + begins, seconds))
+        saved = self.saved(*pieces, since=joint - 3, until=joint + 3)
+
+        blocks = (
+            Block(joint * 1000 - 1_800_000, joint * 1000, 1_797_000, 1_800_000),
+            Block(joint * 1000, joint * 1000 + 1_800_000, 0, 3000),
+        )
+        raw = self.root / "raw"
+        raw.mkdir()
+        job = {
+            "recording": {"venue": "rink", "surface": "ice", "view": "pano"},
+            "feeds": [],
+            "startsAt": joint - 3,
+            "endsAt": joint + 3,
+            "downloads": 2,
+            "footageMinutes": 1,
+            "livebarnEmail": "fixture",
+            "livebarnPassword": "fixture",
+        }
+        with patch.object(media, "sign_in"), patch.object(media, "LiveBarn") as adapter:
+            client = adapter.return_value
+            client.quote.return_value = Quote(
+                1, 2, "pano", blocks, 60, joint * 1000 - 3000, joint * 1000 + 3000
+            )
+            client.download.return_value = tuple(map(recording, (first, second), blocks))
+            gate = Mock()
+            gate.request_recording.return_value = True
+            bought = media.acquire(job, raw, media.Usage(), gate)
+
+        def shown(rows: list[Record]) -> tuple[list[tuple[str, float]], list[bytes]]:
+            return [(row["angle"], row["offset"]) for row in rows], [
+                picture for row in rows for picture in hashes(Path(row["path"]))
+            ]
+
+        self.assertEqual(shown(saved), ([("rink", 0), ("rink", 3)], wanted))
+        self.assertEqual(shown(bought), shown(saved))
+
+    def test_saved_pieces_outside_the_job_or_doubled_are_left_out(self) -> None:
+        first, second, late = (sample(self.root / f"{n}.mp4", audio=False) for n in range(3))
+        whole = hashes(first)
+        result = self.saved((second, 3, 4), (late, 20, 4), (first, -1, 4), since=100, until=106)
+        self.assertEqual([row["offset"] for row in result], [0, 3])
+        self.assertEqual([len(hashes(Path(row["path"]))) for row in result], [30, 30])
+        self.assertEqual(hashes(Path(result[0]["path"])), whole[10:40])
+
+    def test_a_saved_piece_of_another_length_is_refused(self) -> None:
+        with self.assertRaisesRegex(JobError, "incomplete"):
+            self.saved((sample(self.source), 0, 6), since=100, until=106)
 
     def test_confirmed_download_survives_a_refused_short_file(self) -> None:
         start = 1_800_000_000_000

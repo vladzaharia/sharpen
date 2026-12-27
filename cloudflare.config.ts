@@ -1,4 +1,10 @@
-import { bindings, defineConfig, defineContainer, exports } from "cf/config";
+import {
+  bindings,
+  defineConfig,
+  defineContainer,
+  exports,
+  triggers,
+} from "cf/config";
 
 const video = defineContainer({
   name: "sharpen-hone-video",
@@ -62,6 +68,7 @@ export default defineConfig({
         storage: "sqlite",
         ...(buildVideo ? { container: video } : {}),
       }),
+      HoneSaver: exports.durableObject({ storage: "sqlite" }),
       Workshop: exports.durableObject({ storage: "sqlite" }),
       ReviewWorkshop: exports.durableObject({ storage: "sqlite" }),
       EquipmentPool: exports.durableObject({ storage: "sqlite" }),
@@ -69,6 +76,8 @@ export default defineConfig({
       RinkFeed: exports.durableObject({ storage: "sqlite" }),
       AskLedger: exports.durableObject({ storage: "sqlite" }),
     },
+    // Looks for film to save. Not on the hour, when every clock rings.
+    triggers: [triggers.scheduled({ schedule: "7 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
       HONE_FILM: bindings.r2({ name: "sharpen-hone-film" }),
@@ -86,6 +95,15 @@ export default defineConfig({
       HONE_OWN_KEY_HASH: bindings.secret(),
       // The SHA-256 of the film package of this release. Empty: `own` gets no job.
       HONE_PACKAGE: bindings.text<string>(process.env.HONE_PACKAGE || ""),
+      HONE_SAVER: bindings.durableObject({
+        worker: "sharpen",
+        exportName: "HoneSaver",
+      }),
+      // The private store of the saved film. It has no public address for the app.
+      HONE_STORE: bindings.worker({
+        worker: "sharpen-hone-lab",
+        exportName: "Saving",
+      }),
       HONE_PROCESSING: bindings.text<string>(buildVideo ? "on" : "off"),
       HONE_OPENAI_API_KEY: bindings.secret(),
       HONE_LIVEBARN_EMAIL: bindings.secret(),

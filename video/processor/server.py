@@ -31,6 +31,7 @@ from .game_record import record_path
 from .job import execute
 from .media import Halves
 from .pieces import Film, blocks
+from .saving import SaveJob
 
 RECORDING_TIMEOUT = 180
 PROGRAM = "X-Hone-Program"
@@ -49,6 +50,7 @@ class Server(ThreadingHTTPServer):
         # Signal support for a single OpenAI allowance before any film is staged.
         # cheapFirst: the reader of every clip is asked with the checks, so an
         # app from before, which does not know the word, keeps its own order.
+        # saved: this image takes a job's recording from the store's pieces.
         # passOver: a job may ask for a review that outlasts a failed question.
         self.status: Record = {
             "state": "empty",
@@ -57,6 +59,7 @@ class Server(ThreadingHTTPServer):
             "fetch": 1,
             "cheapFirst": True,
             "passOver": True,
+            "saved": True,
         }
         # In every answer: another one means that this program began anew and holds nothing.
         self.program = secrets.token_hex(8)
@@ -70,6 +73,7 @@ class Server(ThreadingHTTPServer):
         self.staging: set[str] = set()
         self.size = 0
         self.bodies = BodiesJob(self)
+        self.saving = SaveJob(self)
         # The film of a job that is handed it half hour by half hour, and does not fetch it.
         self.film: Film | None = None
         self.halves: Halves | None = None
@@ -263,7 +267,7 @@ class Server(ThreadingHTTPServer):
             or (film is not None and found is None)
             # Both are for a team's own recording, whose replay is made from the start.
             or ((fetch or film) and not (job.get("archiveFirst") and job.get("feeds") == []))
-            or ((fetch or film) and not job.get("recording"))
+            or ((fetch or film) and (not job.get("recording") or job.get("saved")))
             # The half hours after those brought here are bought. With all here there is
             # nothing to fetch.
             or (
@@ -289,7 +293,7 @@ class Server(ThreadingHTTPServer):
                 self.lock.notify_all()
 
         with self.lock:
-            if self.staging or self.bodies.started:
+            if self.staging or self.bodies.started or self.saving.started:
                 return 409
             if self.worker is None:
                 self.status = {"state": "running"}
@@ -418,6 +422,8 @@ class Handler(BaseHTTPRequestHandler):
             "/answer": ANSWER_BYTES,
             "/read": 64,
             "/bodies": ORDER_BYTES,
+            "/save": 65536,
+            "/save/word": 512,
         }
         if self.path not in limits:
             self._reply(404)
@@ -442,6 +448,10 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(self.server.read() if data == {} else 400)
         elif self.path == "/answer":
             self._reply(self.server.asks.answer(data))
+        elif self.path == "/save":
+            self._reply(self.server.saving.start(data))
+        elif self.path == "/save/word":
+            self._reply(self.server.saving.word(data))
         elif self.path == "/bodies":
             try:
                 order = bodies_order(data)
@@ -465,6 +475,9 @@ class Handler(BaseHTTPRequestHandler):
             if film and status["state"] == "running":
                 status = {**status, "film": {"have": film.have}}
             self._reply(200, status)
+            return
+        if self.server.saving.started:
+            self.server.saving.give(self)
             return
         if self.server.bodies.started:
             self._body_file()

@@ -35,6 +35,7 @@ EMPTY = {
     "fetch": 1,
     "cheapFirst": True,
     "passOver": True,
+    "saved": True,
 }
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
@@ -146,6 +147,7 @@ class Local:
             http.request(method, path, body, {"Authorization": auth, **headers})
             response = http.getresponse()
             data = response.read()
+            self.headers = response.headers
             if response.status == 200:
                 assert response.getheader("Content-Length") == str(len(data))
             return response.status, data

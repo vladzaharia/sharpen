@@ -31,7 +31,15 @@ NOW = "now"
 # LiveBarn lists half hours that begin up to a second off. More than this, and its clock is wrong.
 CLOCK_MS = 2_000
 # After these LiveBarn gives nothing more, or nobody knows what it charges.
-OVER = ("unauthorized", "restricted", "allowance_unknown", "insufficient_allowance", "charge_unconfirmed")
+OVER = (
+    "sign_in_refused",
+    "sign_in_unanswered",
+    "unauthorized",
+    "restricted",
+    "allowance_unknown",
+    "insufficient_allowance",
+    "charge_unconfirmed",
+)
 WHY_NOT = {
     "not_allowed": "is not on the list of what may be saved",
     "left_out": "stays out",

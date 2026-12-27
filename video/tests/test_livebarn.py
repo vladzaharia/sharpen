@@ -268,6 +268,15 @@ class LiveBarnTests(unittest.TestCase):
             self.quote()
         self.assertFalse(any("/download/" in path for _, path in self.log))
 
+    def test_a_recording_not_listed_yet_has_its_own_word(self) -> None:
+        del self.media[0]  # The last half hour of the game.
+        with self.assertRaisesRegex(LiveBarnError, "not_ready"):
+            self.quote()
+        self.media.clear()
+        with self.assertRaisesRegex(LiveBarnError, "not_ready"):
+            self.quote()
+        self.assertFalse(any("/download/" in path for _, path in self.log))
+
     def test_a_recording_has_another_name_in_every_answer(self) -> None:
         quote = self.quote()
         for row, key in zip(self.media, (13, 11, 17, 12)):
@@ -506,6 +515,30 @@ class LiveBarnTests(unittest.TestCase):
             self.assertEqual(sum(method == "PUT" for method, _ in self.log), 3)
             self.assertEqual(self.client.charged_minutes, 90)
 
+    def test_all_tries_at_a_paid_file_share_one_deadline(self) -> None:
+        self.client = self.limited(Limits(waits=(5, 15, 30, 60), paid_seconds=2700))
+        now = [0.0]
+        tries: list[int | None] = []
+        waits: list[float] = []
+
+        def slow(link, target, remaining, limits):
+            tries.append(limits.file_seconds)
+            now[0] += 1000
+            raise LiveBarnError("unavailable")
+
+        def wait(seconds: float) -> None:
+            waits.append(seconds)
+            now[0] += seconds
+
+        with (
+            patch("livebarn.client.monotonic", lambda: now[0]),
+            patch("livebarn.client.sleep", wait),
+            patch.object(self.client._http, "save", slow),
+        ):
+            error = self.download_error(self.quote(), "unavailable")
+        self.assertEqual((tries, waits), ([2700, 1695, 680], [5, 15]))
+        self.assertEqual((error.charged_minutes, error.uncertain), (30, False))
+
     def test_an_uncertain_charge_is_never_repeated(self) -> None:
         self.client = self.limited(Limits(waits=(5, 15)))
         self.put_error = OSError()
@@ -513,6 +546,16 @@ class LiveBarnTests(unittest.TestCase):
             self.assertTrue(self.download_error(self.quote(), "unavailable").uncertain)
         wait.assert_not_called()
         self.assertEqual(sum(method == "PUT" for method, _ in self.log), 1)
+
+    def test_each_debit_is_told_before_its_file_is_loaded(self) -> None:
+        told: list[tuple[int, int]] = []
+        self.client.download(
+            self.quote(),
+            self.folder,
+            max_minutes=90,
+            charged=lambda minutes: told.append((minutes, self.file_count)),
+        )
+        self.assertEqual(told, [(30, 0), (30, 1), (30, 2)])
 
     def test_the_debit_is_known_after_the_owner_stops_it(self) -> None:
         self.probe.side_effect = KeyboardInterrupt

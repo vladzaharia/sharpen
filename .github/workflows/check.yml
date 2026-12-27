@@ -340,7 +340,19 @@ jobs:
 
   # The required check: every job that had to run passed, and only the others were skipped.
   check:
-    needs: [changes, static, build, video, videos, lab, film-house, test, tests, browser]
+    needs:
+      [
+        changes,
+        static,
+        build,
+        video,
+        videos,
+        lab,
+        film-house,
+        test,
+        tests,
+        browser,
+      ]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

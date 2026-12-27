@@ -5,7 +5,7 @@ import type { Message } from "../protocol";
 import { type ArenaWeek, horizonOf, listedSessions } from "./arena-week";
 import { forgetMessage } from "./cleanup";
 import { followedRinks, PACKS, packOf, rinkSource } from "./packs/index";
-import { arenaMessage } from "./render";
+import { iceMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import {
   followTimes,
@@ -41,14 +41,15 @@ const ID_PREFIX: Record<SessionKind, string> = {
   "stick-puck": "sp",
   "drop-in": "di",
 };
-export const arenaPostId = (
-  kind: SessionKind,
-  monday: string,
-  rinkId: string,
-) => `${ID_PREFIX[kind]}:${monday}:${rinkId}`;
-// An older week could continue in a second message, `${id}:2`; it is taken down.
+/** Stands for every rink, in the id of a week's post and in `sp_arenas`; no rink of a pack has this id. */
+export const ALL = "all";
+/** The one post for a kind and a week, with every rink in it. */
+export const weekPostId = (kind: SessionKind, monday: string) =>
+  `${ID_PREFIX[kind]}:${monday}:${ALL}`;
+// Before that a rink had a post of its own, and an older one could continue in a second message, `${id}:2`; both are taken down.
 const POST_ID = /^(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d+))?$/;
-const LATE_MS = 15 * 60_000;
+/** How long a post waits for rinks that were never read. */
+export const LATE_MS = 15 * 60_000;
 
 export const parseArenaPostId = (id: string) => {
   const match = POST_ID.exec(id);
@@ -61,6 +62,7 @@ export const parseArenaPostId = (id: string) => {
       }
     : null;
 };
+type ParsedId = NonNullable<ReturnType<typeof parseArenaPostId>>;
 
 /** Parsed snapshots by object, week and version: a stored snapshot is parsed once while the object lives. */
 const parsed = new WeakMap<object, Map<string, WeekSnapshot>>();
@@ -235,45 +237,101 @@ export function arenaWeekOf(
 const weekEndMs = (monday: string, zone: string) =>
   weekBounds(monday, zone).end * 1000;
 
-/** Inside the caller's transaction, for each kind that has a channel, each due week with a snapshot and each rink of the pack that lists the kind: upserts its row. A row that was retired comes back, and one whose message was deleted in Discord does once; with `rearm`, a failed one does too. An arena that throws is logged and skipped. No-op without an area. */
+/** Every followed rink's week of a kind, in the pack's order. A rink followed a moment ago is left out until it was read or the late window has passed. One that throws is left out and named to `failed`; when every one does, the fault is thrown. */
+export function iceWeeks(
+  core: Core,
+  packId: PackId,
+  monday: string,
+  kind: SessionKind,
+  now: number,
+  failed?: (rinkId: string, error: unknown) => void,
+): ArenaWeek[] {
+  const weeks: ArenaWeek[] = [];
+  const faults: unknown[] = [];
+  for (const rink of rinksOf(core, PACKS[packId], kind))
+    try {
+      const week = arenaWeekOf(core, packId, monday, rink.id, now, kind);
+      if (!week) continue;
+      // A stored week that cannot be read shows here, not in the post.
+      timesOf(week);
+      arenaHash(week);
+      weeks.push(week);
+    } catch (error) {
+      failed?.(rink.id, error);
+      faults.push(error);
+    }
+  if (!weeks.length && faults.length) throw faults[0];
+  const { changedAt } = followTimes(core.storage.sql);
+  const read = weeks.filter(({ status }) => status.fetchedAt !== null);
+  return changedAt !== null && changedAt + LATE_MS > now && read.length
+    ? read
+    : weeks;
+}
+/** The followed rinks that list a kind. */
+export const rinksOf = (core: Core, pack: Pack<PackId>, kind: SessionKind) =>
+  followedRinks(pack, spSettings(core.storage.sql)).filter((rink) =>
+    rinkSource(rink, kind),
+  );
+
+/** Inside the caller's transaction, for each kind that has a channel, each due week with a snapshot: upserts the one post of its rinks, then retires those that must go, so that they are deleted before the next is sent. A row that was retired comes back, and one whose message was deleted in Discord does once; with `rearm`, a failed one does too. A week that throws is logged and skipped. No-op without an area. */
 export function syncArenaPosts(core: Core, now: number, rearm = false): void {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
   if (!pack) return;
   const zone = serverZone(core);
+  const logged =
+    (kind: SessionKind, week: string) => (rinkId: string, error: unknown) =>
+      console.error(
+        JSON.stringify({
+          event: "sp_arena_sync_failed",
+          kind,
+          rinkId,
+          week,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
   for (const kind of SESSION_KINDS) {
     const channel = kindChannel(core, kind);
     if (!channel) continue;
     for (const monday of dueWeeks(now, s, pack, zone)) {
       const snapshot = spSnapshot(core, pack.id, monday);
       if (!snapshot) continue;
-      for (const rink of followedRinks(pack, s)) {
-        if (!rinkSource(rink, kind)) continue;
-        try {
-          syncArena(
-            core,
-            now,
-            rearm,
-            { s, kind, channel, pack, zone, monday, snapshot },
-            rink.id,
-          );
-        } catch (error) {
-          console.error(
-            JSON.stringify({
-              event: "sp_arena_sync_failed",
-              kind,
-              rinkId: rink.id,
-              week: monday,
-              error: error instanceof Error ? error.message : String(error),
-            }),
-          );
-        }
+      const failed = logged(kind, monday);
+      try {
+        syncWeek(
+          core,
+          now,
+          rearm,
+          { s, kind, channel, pack, zone, monday, snapshot },
+          failed,
+        );
+      } catch (error) {
+        failed(ALL, error);
       }
     }
+    for (const post of postsOf(core, kind).filter(({ active }) => active))
+      try {
+        if (gone(core, post, kind, now))
+          core.storage.sql.exec(
+            "UPDATE posts SET active = 0 WHERE id = ?",
+            post.id,
+          );
+      } catch (error) {
+        logged(kind, post.subject ?? "")(ALL, error);
+      }
   }
 }
 
-function syncArena(
+const postsOf = (core: Core, kind: SessionKind) =>
+  core.storage.sql
+    .exec<Post>(
+      "SELECT * FROM posts WHERE module = ? AND kind = ? AND (active = 1 OR message_id IS NOT NULL)",
+      MODULE,
+      POST_KINDS[kind],
+    )
+    .toArray();
+
+function syncWeek(
   core: Core,
   now: number,
   rearm: boolean,
@@ -286,42 +344,14 @@ function syncArena(
     monday: string;
     snapshot: WeekSnapshot;
   },
-  rinkId: string,
+  failed: (rinkId: string, error: unknown) => void,
 ): void {
   const { s, kind, channel, pack, zone, monday, snapshot } = week;
   const sql = core.storage.sql;
+  const rinks = rinksOf(core, pack, kind);
+  if (!rinks.length) return;
   const at = publishAt(monday, s.postDay, s.postHour, zone);
-  if (
-    !snapshot.rinks.some((r) => kindOf(r) === kind && r.fetchedAt !== null) &&
-    now < at + LATE_MS
-  )
-    return;
-  // A rink followed a moment ago that the feed has not loaded waits for its first fetch rather than posting "Schedule not available" and editing it soon after; once the late window has passed the absence is true. A rink with a post is edited as always.
-  const { changedAt } = followTimes(sql);
-  if (
-    changedAt !== null &&
-    changedAt + LATE_MS > now &&
-    !snapshot.rinks.some(
-      (r) => r.id === rinkId && kindOf(r) === kind && r.fetchedAt !== null,
-    ) &&
-    !sql
-      .exec(
-        "SELECT 1 FROM posts WHERE id = ? AND (active = 1 OR message_id IS NOT NULL)",
-        arenaPostId(kind, monday, rinkId),
-      )
-      .toArray().length
-  )
-    return;
-  const view = arenaWeekOf(core, pack.id, monday, rinkId, now, kind);
-  if (!view) return;
-  sql.exec(
-    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind) VALUES (?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id, kind) DO NOTHING",
-    pack.id,
-    monday,
-    rinkId,
-    kind,
-  );
-  const id = arenaPostId(kind, monday, rinkId);
+  const id = weekPostId(kind, monday);
   const old = sql
     .exec<{
       channel_id: string;
@@ -334,12 +364,37 @@ function syncArena(
       id,
     )
     .toArray()[0];
-  // A week that was posted and has a time left to start is moved or posted again like any other. Otherwise the next week's post replaces it: one that stands, or one that is due and would take down a post made now.
+  // Rinks that were never read are waited for, after the post time and after a follow, rather than posted as unread and edited soon after; once the late window has passed the absence is true. A post that stands is edited as always.
+  const { changedAt } = followTimes(sql);
   if (
-    (followed(core, channel, kind, { monday, rinkId }) ||
+    !(old && (old.active || old.message_id)) &&
+    now < Math.max(at, changedAt ?? 0) + LATE_MS &&
+    rinks.some(
+      ({ id }) =>
+        !snapshot.rinks.some(
+          (r) => r.id === id && kindOf(r) === kind && r.fetchedAt !== null,
+        ),
+    )
+  )
+    return;
+  // Written before anything can stop here: the wake looks for it, and a week it finds has been looked at.
+  sql.exec(
+    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind) VALUES (?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id, kind) DO NOTHING",
+    pack.id,
+    monday,
+    ALL,
+    kind,
+  );
+  const weeks = iceWeeks(core, pack.id, monday, kind, now, failed);
+  // A week that was posted and has a time left to start is moved or posted again like any other. Otherwise the next week's post replaces it: one that is there, or one that is due and would take down a post made now.
+  if (
+    (followed(core, channel, kind, monday) ||
       (!(old?.active && old.channel_id === channel) &&
         publishAt(addDays(monday, 7), s.postDay, s.postHour, zone) <= now)) &&
-    !(old && unstarted(view))
+    !(
+      weeks.some(unstarted) &&
+      (old || postsOf(core, kind).some(({ subject }) => subject === monday))
+    )
   )
     return;
   // A message deleted in Discord is posted again once; the second time it stays away.
@@ -350,7 +405,7 @@ function syncArena(
       "UPDATE sp_arenas SET reposted = 1 WHERE pack_id = ? AND week_start = ? AND rink_id = ? AND kind = ? AND reposted = 0",
       pack.id,
       monday,
-      rinkId,
+      ALL,
       kind,
     ).rowsWritten > 0;
   if (old?.message_id && old.channel_id !== channel)
@@ -406,101 +461,133 @@ export function arenaHash(week: ArenaWeek): string {
 }
 
 const WEEK_MS = 7 * 24 * 3_600_000;
-/** Whether the next week's post stands in the channel. */
+/** Whether the next week's post has its row in the channel: it goes out, or waits for this one to go. */
 const followed = (
   core: Core,
   channel: string,
   kind: SessionKind,
-  { monday, rinkId }: { monday: string; rinkId: string },
+  monday: string,
 ) =>
   core.storage.sql
     .exec(
-      "SELECT 1 FROM posts WHERE id = ? AND channel_id = ? AND active = 1 AND message_id IS NOT NULL",
-      arenaPostId(kind, addDays(monday, 7), rinkId),
+      "SELECT 1 FROM posts WHERE id = ? AND channel_id = ? AND active = 1",
+      weekPostId(kind, addDays(monday, 7)),
       channel,
     )
     .toArray().length > 0;
-/** A week's post goes once the next week's stands and no time of it is still to start, and a week after its end in any case. */
-const replaced = (
-  core: Core,
-  post: Post,
-  kind: SessionKind,
-  id: { monday: string; rinkId: string },
-  pack: Pack<PackId>,
-  now: number,
-) =>
-  now >= weekEndMs(id.monday, pack.timeZone) + WEEK_MS ||
-  (followed(core, post.channel_id, kind, id) &&
-    !unstarted(arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind)));
-const unstarted = (week: ArenaWeek | null) =>
-  week !== null && timesOf(week).some((time) => !time.started);
+const unstarted = (week: ArenaWeek) =>
+  timesOf(week).some((time) => !time.started);
+
+/** Whether a post has to go: its channel, area or rinks are no longer the server's, its week ended a week ago, or the next week's takes its place and no time of any rink is still to start. A post of one rink goes once the post of all rinks stands, and is never sent. */
+function gone(core: Core, post: Post, kind: SessionKind, now: number): boolean {
+  const id = parseArenaPostId(post.id);
+  const s = spSettings(core.storage.sql);
+  if (
+    !id ||
+    id.kind !== kind ||
+    !s.area ||
+    post.channel_id !== kindChannel(core, kind) ||
+    now >= weekEndMs(id.monday, PACKS[s.area].timeZone) + WEEK_MS
+  )
+    return true;
+  if (
+    id.rinkId !== ALL &&
+    (id.part > 1 ||
+      !post.message_id ||
+      !arenaWeekOf(core, s.area, id.monday, id.rinkId, now, kind) ||
+      core.storage.sql
+        .exec(
+          "SELECT 1 FROM posts WHERE id = ? AND channel_id = ? AND active = 1 AND message_id IS NOT NULL",
+          weekPostId(kind, id.monday),
+          post.channel_id,
+        )
+        .toArray().length)
+  )
+    return true;
+  const weeks = iceWeeks(core, s.area, id.monday, kind, now);
+  return (
+    !weeks.length ||
+    (followed(core, post.channel_id, kind, id.monday) && !weeks.some(unstarted))
+  );
+}
+
+/** Who goes at all of these rinks. */
+export const skatingAt = (core: Core, weeks: ArenaWeek[]) =>
+  skatingOf(core, {
+    ...(weeks[0] as ArenaWeek),
+    going: new Map(weeks.flatMap(({ going }) => [...going])),
+  });
 
 const arenaKind = (kind: SessionKind): PostKind => ({
   ring: "ice.week",
-  render(core: Core, post: Post): Message | null {
-    const id = parseArenaPostId(post.id);
-    const s = spSettings(core.storage.sql);
+  /** A week's first message waits until the finished one is deleted, so the channel never shows both. */
+  waits(core: Core, post: Post): boolean {
     const now = Date.now();
-    if (
-      !id ||
-      id.kind !== kind ||
-      !s.area ||
-      post.channel_id !== kindChannel(core, kind)
-    )
-      return null;
-    const pack = PACKS[s.area];
-    if (replaced(core, post, kind, id, pack, now)) return null;
-    if (id.part > 1) return null;
-    const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
-    return week && arenaMessage(week, skatingOf(core, week));
+    if (post.message_id || gone(core, post, kind, now)) return false;
+    return (
+      core.storage.sql
+        .exec("SELECT 1 FROM sp_cleanup WHERE channel_id = ?", post.channel_id)
+        .toArray().length > 0 ||
+      postsOf(core, kind).some(
+        (one) =>
+          one.message_id &&
+          one.channel_id === post.channel_id &&
+          (one.subject ?? "") < (post.subject ?? "") &&
+          gone(core, one, kind, now),
+      )
+    );
+  },
+  render(core: Core, post: Post): Message | null {
+    const now = Date.now();
+    if (gone(core, post, kind, now)) return null;
+    const { monday, rinkId } = parseArenaPostId(post.id) as ParsedId;
+    const area = spSettings(core.storage.sql).area as PackId;
+    const weeks = iceWeeks(core, area, monday, kind, now).filter(
+      ({ rink }) => rinkId === ALL || rink.id === rinkId,
+    );
+    return weeks.length ? iceMessage(weeks, skatingAt(core, weeks)) : null;
   },
   phase(core: Core, post: Post): string {
-    const id = parseArenaPostId(post.id);
-    const s = spSettings(core.storage.sql);
-    if (
-      !id ||
-      id.kind !== kind ||
-      !s.area ||
-      post.channel_id !== kindChannel(core, kind)
-    )
-      return "none";
-    const pack = PACKS[s.area];
     const now = Date.now();
-    if (replaced(core, post, kind, id, pack, now)) return "replaced";
-    if (now >= weekEndMs(id.monday, pack.timeZone)) return "ended";
-    const arena = arenaRow(core, pack.id, id.monday, id.rinkId, kind);
-    const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
-    if (!arena || !week || id.part > 1) return "none";
-    const started = week.sessions.filter(
-      (x) => x.startsAt * 1000 <= now,
-    ).length;
-    return `small:${arenaHash(week)}:${arena.going_rev}:${week.today}:${started}`;
+    if (gone(core, post, kind, now)) return "gone";
+    const { monday, rinkId } = parseArenaPostId(post.id) as ParsedId;
+    // A post of one rink stays as it is until the post of all rinks stands.
+    if (rinkId !== ALL) return post.published_phase;
+    const area = spSettings(core.storage.sql).area as PackId;
+    if (now >= weekEndMs(monday, PACKS[area].timeZone)) return "ended";
+    const weeks = iceWeeks(core, area, monday, kind, now);
+    const rinks = weeks.map((week) => [
+      week.rink.id,
+      arenaHash(week),
+      arenaRow(core, area, monday, week.rink.id, kind)?.going_rev ?? 0,
+    ]);
+    const started = weeks
+      .flatMap(({ sessions }) => sessions)
+      .filter(({ startsAt }) => startsAt * 1000 <= now).length;
+    return `week:${fnv(JSON.stringify(rinks))}:${weeks[0]?.today}:${started}`;
   },
   edges(core: Core, post: Post): number[] {
     const id = parseArenaPostId(post.id);
     const s = spSettings(core.storage.sql);
     if (!id || id.kind !== kind || !s.area) return [];
     const zone = PACKS[s.area].timeZone;
-    // A time leaves the post when it starts.
-    const arena = arenaWeekOf(
-      core,
-      s.area,
-      id.monday,
-      id.rinkId,
-      Date.now(),
-      kind,
-    );
-    const starts = (arena?.sessions ?? []).map((x) => x.startsAt * 1000);
-    // Each local midnight from the earliest posting day, six before Monday, to the week's end: the words for a day change there.
-    return starts.concat(
-      Array.from(
+    const { changedAt } = followTimes(core.storage.sql);
+    return [
+      // A time leaves the post when it starts.
+      ...iceWeeks(core, s.area, id.monday, kind, Date.now()).flatMap(
+        ({ sessions }) => sessions.map(({ startsAt }) => startsAt * 1000),
+      ),
+      // A rink followed a moment ago is in the post from here on, read or not.
+      ...(changedAt === null ? [] : [changedAt + LATE_MS]),
+      // Each local midnight from the earliest posting day, six before Monday, to the week's end: the words for a day change there.
+      ...Array.from(
         { length: 14 },
         (_, i) =>
           Temporal.PlainDate.from(addDays(id.monday, i - 6)).toZonedDateTime(
             zone,
           ).epochMilliseconds,
       ),
-    );
+    ];
   },
 });
 

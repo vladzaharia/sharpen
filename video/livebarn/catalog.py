@@ -211,7 +211,9 @@ def select(
         if cursor == finish:
             break
     if cursor != finish:
-        raise LiveBarnError("incomplete")
+        # The list ends early: the rest of the game is not there yet. A hole before a later
+        # recording is raised above, and stays one.
+        raise LiveBarnError("not_ready")
     if len(result) > MAX_BLOCKS:
         raise LiveBarnError("unsupported")
     return tuple(result)

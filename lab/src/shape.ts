@@ -158,3 +158,45 @@ export function game(value: unknown): Game {
     purpose: oneOf(found.purpose, PURPOSES),
   };
 }
+
+/** A film the app saves by itself: a sheet, and the start the calendar gives it, in seconds. */
+export type FilmAt = { sheet: number; start: number };
+/** One half hour of it, cut to the kept time. */
+export type Piece = {
+  /** The half hour's start, in seconds. */
+  at: number;
+  /** Seconds from the film's kept start. */
+  offset: number;
+  /** Seconds. */
+  length: number;
+  bytes: number;
+  sha256: string;
+};
+
+/** The calendar's number travels with a film and is no key, so it is not read. */
+export function filmAt(value: unknown): FilmAt {
+  const given = typeof value === "object" && value ? value : {};
+  const { game: _number, ...key } = given as Fields;
+  const found = fields(key, ["sheet", "start"]);
+  return {
+    sheet: whole(found.sheet, 1, 1e9),
+    start: whole(found.start, 1, 1e11),
+  };
+}
+
+const seconds = (value: unknown) => {
+  if (typeof value !== "number" || !(value >= 0 && value <= 14_400))
+    throw bad();
+  return value;
+};
+
+export function piece(value: unknown): Piece {
+  const found = fields(value, ["at", "offset", "length", "bytes", "sha256"]);
+  return {
+    at: whole(found.at, 1, 1e11),
+    offset: seconds(found.offset),
+    length: seconds(found.length),
+    bytes: whole(found.bytes, 1, MAX_BYTES),
+    sha256: hash(found.sha256),
+  };
+}

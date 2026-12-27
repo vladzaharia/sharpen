@@ -1,0 +1,132 @@
+"""A silent piece of exactly the game or session, out of a half hour it was recorded in."""
+
+from __future__ import annotations
+
+import json
+import math
+import shutil
+import subprocess
+from pathlib import Path
+from typing import NamedTuple
+
+from livebarn import Block
+from vision.confine import CODECS, confined
+
+# The picture starts at the first whole picture inside the game, never before it.
+MAX_WAIT_SECONDS = 20
+# Pictures are stored a little out of order, so a copy stops this much before the game's end.
+END_SECONDS = 0.25
+_LOCAL = [
+    "-protocol_whitelist",
+    "file",
+    "-codec_whitelist",
+    CODECS,
+    "-max_alloc",
+    str(128 * 1024**2),
+]
+_FILM = [*_LOCAL, "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"]
+
+
+class CutError(Exception):
+    """A half hour could not be cut to the game."""
+
+
+def _run(tool: str, arguments: list[str], seconds: int) -> bytes:
+    path = shutil.which(tool)
+    if not path:
+        raise CutError(f"{tool} is missing.")
+    try:
+        return subprocess.run(
+            confined([path, "-v", "error", *arguments]),
+            env={},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=seconds,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        raise CutError("The recording could not be cut.") from None
+
+
+class Picture(NamedTuple):
+    """One picture in the order in which a file stores them, which is not quite the order in which they show."""
+
+    shown: float
+    place: float
+    whole: bool
+    hash: str
+
+
+def _pictures(path: Path, *how: str) -> tuple[list[str], list[Picture]]:
+    """The kinds of streams in a file, and every picture stored in it."""
+    facts = json.loads(
+        _run(
+            "ffprobe",
+            [*how, *_FILM, "-show_data_hash", "MD5", "-show_entries",
+             "packet=pts_time,dts_time,flags,data_hash:stream=codec_type:format=start_time", "-of", "json", str(path)],
+            600,
+        )
+    )  # fmt: skip
+    # A file need not count from zero; everything here does.
+    zero = float(facts["format"].get("start_time", 0))
+    return [stream["codec_type"] for stream in facts["streams"]], [
+        Picture(
+            float(packet["pts_time"]) - zero,
+            float(packet["dts_time"]) - zero,
+            "K" in packet["flags"],
+            packet["data_hash"],
+        )
+        for packet in facts["packets"]
+    ]
+
+
+def _first_picture(stored: list[Picture], start: float) -> int:
+    """The first picture at or after `start` that needs no earlier one, and that no earlier one is stored behind.
+
+    A copy keeps such a picture: a player skips it, but it is in the file."""
+    first = None
+    behind = math.inf
+    for number in range(len(stored) - 1, -1, -1):
+        if stored[number].whole and start <= stored[number].shown < behind:
+            first = number
+        behind = min(behind, stored[number].shown)
+    if first is None or stored[first].shown > start + MAX_WAIT_SECONDS:
+        raise CutError("The recording has no picture to start from.")
+    return first
+
+
+def cut(recording: Path, block: Block, piece: Path) -> tuple[float, float]:
+    """Copies the pictures between the block's two trims without changing them, and reads the copy back.
+
+    Answers where the piece starts in the recording and how long it lasts, in seconds."""
+    _, stored = _pictures(recording, "-select_streams", "v:0")
+    end = block.trim_end_ms / 1000
+    first = _first_picture(stored, block.trim_start_ms / 1000)
+    length = end - stored[first].shown
+    ends_here = block.trim_end_ms < block.end_ms - block.start_ms
+    if ends_here:
+        length -= END_SECONDS
+    # Placed after the input, -ss drops all that is stored before that place. Before the input it
+    # steps back to an earlier picture, from before the game.
+    _run(
+        "ffmpeg",
+        ["-y", *_FILM, "-i", str(recording), "-ss", f"{stored[first].place - 0.001:.6f}", "-t", f"{length:.6f}",
+         "-map", "0:v:0", "-c", "copy", "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
+         str(piece)],
+        900,
+    )  # fmt: skip
+    # What is in the file counts, not what a player would show.
+    streams, kept = _pictures(piece, "-ignore_editlist", "1")
+    wanted = stored[first : first + len(kept)]
+    last = max((picture.shown for picture in wanted), default=-math.inf)
+    if (
+        streams != ["video"]
+        or [picture.hash for picture in kept] != [picture.hash for picture in wanted]
+        or last < end - 2
+        or (ends_here and last >= end)
+    ):
+        raise CutError("The cut film is not the game.")
+    begins = stored[first].shown
+    # The last picture lasts as long as the others do on the average.
+    return begins, (last - begins) * len(kept) / max(1, len(kept) - 1)

@@ -181,6 +181,7 @@ import { errorControls } from "./workshop";
 export { ReviewWorkshop } from "./review/workshop";
 export { HoneCoordinator } from "./team/coaching/coordinator";
 export { HoneRunner } from "./team/coaching/runner";
+export { HoneSaver } from "./team/coaching/saver";
 export { Workshop } from "./workshop";
 
 /** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
@@ -1618,5 +1619,8 @@ export default {
         ),
       );
     return afterPost(request, response, withoutGetTheApp(request, secured));
+  },
+  async scheduled(_event, env) {
+    await env.HONE_SAVER.getByName("installation").wake();
   },
 } satisfies ExportedHandler<Env>;

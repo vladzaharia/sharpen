@@ -21,9 +21,9 @@ import { Changes, SaveBar, useSaveShortcut } from "../../../shell/save-bar";
 import saveBar from "../../../shell/save-bar.css?url";
 import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
-import { EmptyPage } from "../states";
 import { inside, lately } from "./days";
 import { Screen } from "./parts";
+import { SavedFilm, useSavedFilm } from "./saved-film";
 
 type Read = { csrf: string; machine: MachineNow | null };
 
@@ -103,20 +103,27 @@ export function MachinePage() {
     <Screen title="Film" sign={<Sign of="film" />}>
       <PrivateRead query={query} what="film">
         {({ machine, csrf }) =>
-          machine ? (
-            <Machine machine={machine} csrf={csrf} />
-          ) : (
-            <EmptyPage sign={<Sign of="film" />}>No film machine</EmptyPage>
-          )
+          machine ? <Machine machine={machine} csrf={csrf} /> : <NoMachine />
         }
       </PrivateRead>
     </Screen>
   );
 }
 
+function NoMachine() {
+  const saved = useSavedFilm();
+  return (
+    <RowList label="Film" cells={{ action: saved.isError }}>
+      <ListRow item="now" name="No film machine" />
+      <SavedFilm query={saved} />
+    </RowList>
+  );
+}
+
 function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
   const client = useQueryClient();
   const form = useId();
+  const saved = useSavedFilm();
   // What is chosen and not saved, and the saved word it was chosen over.
   const [draft, setDraft] = useState<{ word: StopWord; from: StopWord }>();
   const [asked, setAsked] = useState(false);
@@ -201,7 +208,7 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
             }}
           />
         </Form>
-        <RowList label="Film" cells={{ badge: failed }}>
+        <RowList label="Film" cells={{ badge: failed, action: saved.isError }}>
           <ListRow
             item="now"
             className="list-row--wrap"
@@ -231,6 +238,7 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
               meta={lately(at)}
             />
           ))}
+          <SavedFilm query={saved} />
         </RowList>
       </Panel>
       {(dirty || write.isPending) && (

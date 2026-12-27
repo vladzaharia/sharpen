@@ -82,6 +82,7 @@ import {
   uploadPath,
 } from "../src/team/coaching/resources";
 import { evidencePrefix } from "../src/team/coaching/run-evidence";
+import type { Stored } from "../src/team/coaching/saver";
 import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { liveWeights } from "../src/team/coaching/weights";
@@ -91,7 +92,7 @@ import questions from "./fixtures/asks/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -262,6 +263,9 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     film,
     weights: undefined as R2Bucket | undefined,
     coordinator: (env as Env).HONE_COORDINATOR,
+    // What the saver says of the job's film, and what the store gives of it.
+    lookFor: vi.fn(async (): Promise<Stored> => ({ state: "no" })),
+    read: vi.fn(async (_film: object, _at: number) => new Response("").body),
     responses: new Map<string, () => Response>(),
     checkpoint: undefined as unknown,
     status: { state: "empty", protocol: 3, asks: 1, fetch: 1 } as Record<
@@ -398,6 +402,8 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           HONE_FILM: host.film,
           HONE_WEIGHTS: host.weights,
           HONE_COORDINATOR: host.coordinator,
+          HONE_SAVER: { getByName: () => ({ lookFor: host.lookFor }) },
+          HONE_STORE: { read: host.read },
         },
       });
     });
@@ -8171,6 +8177,251 @@ describe("Open ice runner", () => {
     return { h, event, seconds, session, confirmed, requester };
   }
 
+  describe("with film the store has", () => {
+    const coordinator = () =>
+      (env as Env).HONE_COORDINATOR.getByName("installation");
+    const clear = () =>
+      runInDurableObject(coordinator(), (_, { storage }) => {
+        for (const key of ["sign-in-held", "sign-in-unanswered", "leases"])
+          storage.kv.delete(key);
+      });
+    beforeEach(clear);
+    afterEach(clear);
+    const texts = ["first", "second one"];
+    /** Two pieces: the film begins ten minutes before the review does. */
+    const stored = (startsAt: number) => ({
+      state: "stored" as const,
+      film: { sheet: 2, start: startsAt - 600 },
+      since: startsAt - 600,
+      pieces: texts.map((text, i) => ({
+        at: startsAt - 600 + 1200 * i,
+        offset: 1200 * i,
+        length: 1200,
+        bytes: text.length,
+        sha256: String(i).repeat(64),
+      })),
+    });
+    async function ready() {
+      const it = await reserve("stick-puck");
+      const { h, event } = it;
+      const film = stored(event.startsAt);
+      h.host.status = { ...h.host.status, saved: true };
+      h.host.lookFor.mockResolvedValue(film);
+      h.host.read.mockImplementation(
+        async (_film, at) =>
+          new Response(texts[film.pieces.findIndex((p) => p.at === at)]).body,
+      );
+      return { ...it, film };
+    }
+    const until = async (h: Harness, there: () => boolean) => {
+      for (let n = 0; n < 40 && !there(); n++) await h.step();
+      expect(there()).toBe(true);
+    };
+    const run = (h: Harness) =>
+      h.traffic
+        .filter(({ path }) => path === "/run")
+        .map(({ body }) => JSON.parse(body));
+    const puts = (h: Harness) => h.traffic.filter((r) => r.method === "PUT");
+
+    it("reads it there: no sign-in, no claim and no minutes, also while sign-in is held", async () => {
+      expectLogs("livebarn_sign_in_refused");
+      await coordinator().refuseSignIn();
+      const { h, event, film } = await ready();
+      expect(h.quote.downloads).toBe(1);
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      expect(h.host.lookFor.mock.calls).toEqual([
+        [2, event.startsAt, event.endsAt],
+      ]);
+      expect(h.host.read.mock.calls).toEqual(
+        film.pieces.map(({ at }) => [film.film, at]),
+      );
+      expect(puts(h)).toMatchObject(
+        film.pieces.map(({ sha256 }, i) => ({
+          path: `/input/${i}`,
+          object: sha256,
+          body: texts[i],
+        })),
+      );
+      const [sent] = run(h);
+      expect(sent).toMatchObject({
+        recording: { view: "pano" },
+        downloads: 0,
+        feeds: [],
+        saved: [
+          { offset: -600, seconds: 1200 },
+          { offset: 600, seconds: 1200 },
+        ],
+      });
+      expect(sent).not.toHaveProperty("livebarnEmail");
+      expect(sent).not.toHaveProperty("livebarnPassword");
+      h.host.status = { ...failedReview(), downloads: 0 };
+      await h.step();
+      expect((await budget()).spent).toMatchObject({
+        downloads: 0,
+        downloadMinutes: 0,
+      });
+      expect(await h.job()).toMatchObject({ heldMicros: 0 });
+    });
+
+    it("waits without a place for film that is coming", async () => {
+      const { h, film } = await ready();
+      h.host.lookFor.mockResolvedValue({ state: "coming" });
+      await h.start();
+      for (let n = 0; n < 4; n++) {
+        await h.step();
+        vi.setSystemTime(Date.now() + 5 * 60_000);
+      }
+      expect(h.host.lookFor).toHaveBeenCalledTimes(4);
+      expect(h.container.start).not.toHaveBeenCalled();
+      expect(h.updates.filter(({ action }) => action === "wait")).toHaveLength(
+        1,
+      );
+      // Nobody else is kept from the one place for a recording.
+      await expect(
+        coordinator().enter("another", true, Date.now() + 60_000),
+      ).resolves.toBe(true);
+      await coordinator().release("another", 0, true);
+      h.host.lookFor.mockResolvedValue(film);
+      await until(h, () => run(h).length > 0);
+      expect(run(h)[0]).toMatchObject({ downloads: 0 });
+    });
+
+    it.each(["it never came", "the saver is silent", "it is too large"])(
+      "buys its own when %s",
+      async (why) => {
+        const { h, film } = await ready();
+        if (why === "it never came")
+          h.host.lookFor.mockResolvedValue({ state: "no" });
+        if (why === "the saver is silent")
+          h.host.lookFor.mockRejectedValue(new Error("Silent"));
+        if (why === "it is too large")
+          h.host.lookFor.mockResolvedValue({
+            ...film,
+            pieces: film.pieces.map((p) => ({ ...p, bytes: 5 * 1024 ** 3 })),
+          });
+        await h.start();
+        await until(h, () => run(h).length > 0);
+        expect(h.host.lookFor).toHaveBeenCalledTimes(
+          why === "the saver is silent" ? 5 : 1,
+        );
+        expect(h.host.read).not.toHaveBeenCalled();
+        expect(run(h)[0]).toMatchObject({
+          downloads: 1,
+          livebarnEmail: policy.HONE_LIVEBARN_EMAIL,
+        });
+        expect(run(h)[0]).not.toHaveProperty("saved");
+      },
+    );
+
+    it.each(["the store does not give it", "the image does not know it"])(
+      "begins again and buys when %s",
+      async (why) => {
+        const { h } = await ready();
+        if (why === "the store does not give it")
+          h.host.read
+            .mockImplementationOnce(async () => new Response("first").body)
+            .mockRejectedValue(new Error("The bucket is away"));
+        else h.host.status = { state: "empty", protocol: 3, asks: 1 };
+        await h.start();
+        await until(h, () => run(h).length > 0);
+        expect(h.host.read).toHaveBeenCalledTimes(
+          why === "the store does not give it" ? 4 : 0,
+        );
+        expect(h.container.start).toHaveBeenCalledTimes(2);
+        expect(run(h)).toHaveLength(1);
+        expect(run(h)[0]).toMatchObject({ downloads: 1 });
+        expect(run(h)[0]).not.toHaveProperty("saved");
+        expect(await h.job()).toMatchObject({ state: "running" });
+        // Its new place is one for a recording: nobody else signs in beside it.
+        await expect(
+          coordinator().enter("another", true, Date.now() + 60_000),
+        ).resolves.toBe(false);
+      },
+    );
+
+    it.each(["fails", "never answers", "is cut off by a restart"])(
+      "buys although the old container's end %s",
+      async (how) => {
+        const { h } = await ready();
+        h.host.status = { state: "empty", protocol: 3, asks: 1 };
+        h.container.destroy.mockImplementationOnce(async () => {
+          if (how === "fails") throw new Error("Not now");
+          if (how === "is cut off by a restart") h.container.running = false;
+          // Once the runner waits, its limit passes. Not a wall-clock wait.
+          queueMicrotask(() => vi.advanceTimersByTime(30_000));
+          return new Promise<never>(() => {});
+        });
+        await h.start();
+        await until(h, () => h.container.destroy.mock.calls.length > 0);
+        // What the next step needs is written down, and nothing was sent to the old one.
+        expect((await h.snapshot()).run).toMatchObject({ saved: null });
+        await evictDurableObject(h.stub);
+        await until(h, () => run(h).length > 0);
+        expect(h.container.start).toHaveBeenCalledTimes(2);
+        expect(run(h)).toHaveLength(1);
+        expect(run(h)[0]).toMatchObject({ downloads: 1 });
+        expect(await h.job()).toMatchObject({ state: "running" });
+      },
+    );
+
+    it("buys once when the stored film is no good", async () => {
+      expectLogs("stored_film_failed");
+      const { h } = await ready();
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      const failed = {
+        ...failedReview(),
+        downloads: 0,
+        openaiMicros: 0,
+        committed: false,
+      };
+      h.host.status = failed;
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "running" });
+      h.host.status = { state: "empty", protocol: 3, asks: 1, saved: true };
+      await until(h, () => run(h).length > 1);
+      expect(run(h)[1]).toMatchObject({ downloads: 1 });
+      expect(run(h)[1]).not.toHaveProperty("saved");
+      h.host.status = failed;
+      await h.step();
+      expect(run(h)).toHaveLength(2);
+      expect(await h.job()).toMatchObject({ state: "failed" });
+    });
+
+    it("does not buy again what was already watched", async () => {
+      const { h } = await ready();
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      h.host.status = {
+        ...failedReview(),
+        downloads: 0,
+        openaiMicros: 0,
+        committed: true,
+      };
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "failed" });
+      expect(h.container.start).toHaveBeenCalledTimes(1);
+    });
+
+    it("hears a store that takes nearly its whole time", async () => {
+      const { h, film } = await ready();
+      h.host.lookFor.mockImplementation(async () => {
+        await new Promise<void>((resolve) =>
+          queueMicrotask(() => {
+            vi.advanceTimersByTime(14_000);
+            resolve();
+          }),
+        );
+        return film;
+      });
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      expect(h.host.lookFor).toHaveBeenCalledTimes(1);
+      expect(run(h)[0]).toMatchObject({ downloads: 0 });
+    });
+  });
+
   it.each([
     ["1227", "2270"],
     ["1227", "2272"],
@@ -8883,6 +9134,26 @@ describe("Hone+ growing film index", () => {
     await finishes(h);
   });
 
+  it("does not begin again to buy the rest while sign-in is held", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const coordinator = (env as Env).HONE_COORDINATOR.getByName("installation");
+    const h = await setup();
+    await firstHalf(h);
+    await coordinator.refuseSignIn();
+    try {
+      h.container.running = false;
+      h.host.status = { state: "empty", protocol: 3, asks: 1, fetch: 1 };
+      for (let i = 0; i < 3 && !(await h.snapshot()).closed; i++)
+        await h.step();
+      expect((await h.snapshot()).closed).toBe(true);
+      expect(h.posts()).toHaveLength(1);
+    } finally {
+      await runInDurableObject(coordinator, (_, { storage }) =>
+        storage.kv.delete("sign-in-held"),
+      );
+    }
+  });
+
   it("begins again after the last half hour with no sign-in", async () => {
     const h = await setup();
     await firstHalf(h);
@@ -9207,6 +9478,7 @@ describe("Hone+ a game at another place", () => {
           real().authorize(token, blocks),
         release: async (...args: [string, number | null, boolean]) =>
           real().release(...args),
+        maySignIn: async () => real().maySignIn(),
       }),
     } as unknown as Env["HONE_COORDINATOR"];
     return told;
@@ -9873,5 +10145,144 @@ describe("Hone+ a game at another place", () => {
     expect(calls).not.toContain("choose");
     expect(await leases(h)).toEqual([]);
     expect(await h.stub.hand("own")).toBeNull();
+  });
+});
+
+describe("a refused LiveBarn sign-in", () => {
+  const coordinator = () =>
+    (env as Env).HONE_COORDINATOR.getByName("installation");
+  const clear = () =>
+    runInDurableObject(coordinator(), (_, { storage }) => {
+      storage.kv.delete("sign-in-held");
+      storage.kv.delete("sign-in-unanswered");
+      storage.kv.delete("leases");
+    });
+  beforeEach(clear);
+  afterEach(clear);
+
+  async function refusedBy(error: string) {
+    const h = await setup();
+    await h.start();
+    await h.step();
+    await h.step();
+    expect(h.posts()).toHaveLength(1);
+    h.host.status = { ...failedReview(), error, downloads: 0, openaiMicros: 0 };
+    await h.step();
+    return h;
+  }
+
+  it("starts no other recording that day, uncharged, while an upload goes through", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const first = await refusedBy("sign_in_refused");
+    expect(await first.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    expect(await coordinator().maySignIn()).toBe(false);
+
+    const next = await setup();
+    await next.start();
+    await next.step();
+    expect(next.container.start).not.toHaveBeenCalled();
+    expect(await next.job()).toMatchObject({
+      state: "failed",
+      heldMicros: 0,
+      error: "LiveBarn is unavailable.",
+    });
+    expect((await balance()).spentMicros).toBe(0);
+
+    const req = { ...request(), recording: undefined };
+    await upload(req, "rink");
+    const own = await setup(req);
+    await own.start();
+    await own.step();
+    expect(own.container.start).toHaveBeenCalledOnce();
+  });
+
+  it("does not end a job whose film is stored when it begins again", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    await coordinator().refuseSignIn();
+    const h = await setup();
+    await h.start();
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<object>("run");
+      storage.kv.put("run", { ...run, master: { published: true } });
+    });
+    await h.step();
+    expect(h.container.start).toHaveBeenCalledOnce();
+    expect(await h.job()).not.toMatchObject({ state: "failed" });
+  });
+
+  it("keeps a hold when an older claim is heard again", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const blocks = ["b".repeat(64)];
+    await coordinator().enter("older", true, Date.now() + 60_000);
+    await coordinator().authorize("older", blocks);
+    await coordinator().refuseSignIn();
+    expect(await coordinator().authorize("older", blocks)).toBe(true);
+    expect(await coordinator().maySignIn()).toBe(false);
+  });
+
+  it("takes an older container's word as before and holds nothing", async () => {
+    const h = await refusedBy("unauthorized");
+    expect(await h.job()).toMatchObject({
+      state: "failed",
+      error: "Recording access failed.",
+    });
+    expect(await coordinator().maySignIn()).toBe(true);
+  });
+
+  it("allows a few unanswered passwords a day, and then none", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    const h = await refusedBy("sign_in_unanswered");
+    expect(await h.job()).toMatchObject({
+      state: "failed",
+      heldMicros: 0,
+      error: "LiveBarn is unavailable.",
+    });
+    // The same job heard again is not a second password.
+    await coordinator().unansweredSignIn("again");
+    await coordinator().unansweredSignIn("again");
+    expect(await coordinator().maySignIn()).toBe(true);
+    await coordinator().unansweredSignIn("third");
+    expect(await coordinator().maySignIn()).toBe(false);
+  });
+
+  it("counts unanswered passwords anew each day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-01T20:00:00Z"));
+      await coordinator().unansweredSignIn("one");
+      await coordinator().unansweredSignIn("two");
+      vi.setSystemTime(new Date("2026-12-02T20:00:00Z"));
+      await coordinator().unansweredSignIn("three");
+      expect(await coordinator().maySignIn()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("adds up holds that follow one another", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const at = (when: string) => vi.setSystemTime(new Date(when));
+      // 6 AM in Los Angeles is 14:00 UTC.
+      at("2026-12-01T20:00:00Z");
+      await coordinator().refuseSignIn();
+      at("2026-12-02T15:00:00Z");
+      await coordinator().refuseSignIn();
+      const held = await coordinator().signInHold();
+      // 18 hours of the first and 23 of the second.
+      expect((held?.until ?? 0) - (held?.from ?? 0)).toBe(41 * 3_600_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is over once a container has signed in", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    await coordinator().refuseSignIn();
+    const token = "job";
+    await coordinator().enter(token, true, Date.now() + 60_000);
+    await coordinator().authorize(token, ["a".repeat(64)]);
+    expect(await coordinator().maySignIn()).toBe(true);
   });
 });

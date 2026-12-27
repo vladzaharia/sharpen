@@ -788,6 +788,8 @@ export function applySheet(
   }
   // An incomplete sheet changes nothing (5.7): what is stored stays until the whole sheet is in.
   if (!sheet.complete) return result;
+  // A film order that waits for this sheet goes out now, not after the pause between two passes.
+  core.storage.kv.delete("film-ran");
   if (source === "league" && !decided) askScore(run, game, sheet, refs.side);
   if (source === "league" && !decided) {
     const open = openRow(sql, "sheet", game.id, "");

@@ -196,6 +196,8 @@ class BegunAgain(Offline):
                 {"film": {"blocks": rows[:1]}, "downloads": None},
                 {"film": {"blocks": rows[:1]}, "recording": None},
                 {"fetch": False},
+                {"fetch": True, "saved": [row]},
+                {"film": {"blocks": rows[:1]}, "saved": [row]},
             ):
                 with self.subTest(wrong=wrong):
                     self.assertEqual(api.run({**self.job(2), **wrong}), 400)

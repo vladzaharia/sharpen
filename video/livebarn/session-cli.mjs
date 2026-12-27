@@ -9,7 +9,8 @@ if (!process.stdin.isTTY && !process.stdout.isTTY) {
     const [email, password, cookies] = JSON.parse(readFileSync(0, "utf8"));
     writeFileSync(1, await signIn(email, password, cookies));
   } catch (error) {
-    if (error?.message === "password") process.stderr.write("password\n");
+    if (["password", "unanswered"].includes(error?.message))
+      process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;
   }
 } else process.exitCode = 1;
