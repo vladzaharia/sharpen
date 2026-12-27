@@ -98,19 +98,26 @@ class Usage:
             "openaiMicros": self.openai,
         }
 
-    def debited(self, minutes: int, limit: int, uncertain: bool = False) -> None:
+    def debited(
+        self, minutes: int, limit: int, uncertain: bool = False, parted: tuple[int, int] = (0, 0)
+    ) -> None:
         # Never round a partial or unconfirmed debit down and release its hold.
         paid = type(minutes) is int and minutes > 0
         if paid:
             self.committed = True
         # LiveBarn may round a half hour to 29 or 31 minutes.
-        files = (minutes + 15) // 30 if paid else 0
+        # One in parts is counted as itself: the client confirmed each part's own rounding.
+        halves, theirs = parted
+        single = minutes - theirs if paid else minutes
+        files = (single + 15) // 30 if paid else 0
         limit -= self.handed
         require(
-            integer(minutes, limit * 31) and files <= limit and abs(minutes - files * 30) <= files,
+            integer(minutes, limit * 31)
+            and files + halves <= limit
+            and abs(single - files * 30) <= files,
             "charge_unconfirmed",
         )
-        self.downloads = self.handed + files
+        self.downloads = self.handed + files + halves
         self.buying = uncertain
 
     def add_models(self, job: Record, amount: int, uncertain: bool = False) -> None:
@@ -804,7 +811,7 @@ def _trim(
     pano: bool = False,
     shrink: bool = True,
 ) -> Record:
-    block = item.block
+    block = item.filmed(item.block)
     require(available > 0, "input_limit")
     source = probe(0, {"path": str(item.path), "angle": "rink", "offset": 0}, ordered=pano)
     # The directory can be wrong about a rink. Stop before hours of work and the review.
@@ -870,7 +877,7 @@ def _encoded_ms(item: Recording, pano: bool) -> int:
 
     One that starts later is encoded only up to its next key picture, where it can be.
     """
-    block = item.block
+    block = item.filmed(item.block)
     length = block.trim_end_ms - block.trim_start_ms
     if pano or block.trim_start_ms:
         raw = {"path": str(item.path), "angle": "rink", "offset": 0}
@@ -986,6 +993,12 @@ def _authorize(
     return client, quote
 
 
+def _parted(files: Sequence[Recording]) -> tuple[int, int]:
+    """The half hours that were bought in parts, and what those cost."""
+    theirs = [f.charged_minutes for f in files if f.holes]
+    return len(theirs), sum(theirs)
+
+
 def _download(
     job: Record, raw: Path, available: int, usage: Usage, gate: RecordingGate | None
 ) -> tuple[Recording, ...]:
@@ -997,9 +1010,9 @@ def _download(
         with times.span("download"):
             files = client.download(quote, raw, max_minutes=limit * 30, max_bytes=available)
     except LiveBarnError as error:
-        usage.debited(error.charged_minutes, limit, error.uncertain)
+        usage.debited(error.charged_minutes, limit, error.uncertain, error.parted)
         raise
-    usage.debited(sum(f.charged_minutes for f in files), limit)
+    usage.debited(sum(f.charged_minutes for f in files), limit, parted=_parted(files))
     require(
         tuple(f.block for f in files) == quote.blocks
         and len(files) == usage.downloads
@@ -1158,9 +1171,9 @@ class Halves:
                             skip=here,
                         )
                 except LiveBarnError as error:
-                    usage.debited(error.charged_minutes, limit, error.uncertain)
+                    usage.debited(error.charged_minutes, limit, error.uncertain, error.parted)
                     raise
-                usage.debited(sum(f.charged_minutes for f in files), limit)
+                usage.debited(sum(f.charged_minutes for f in files), limit, parted=_parted(files))
                 require(
                     tuple(f.block for f in files) == quote.blocks[here:]
                     and here + len(files) == usage.downloads,
