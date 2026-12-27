@@ -111,6 +111,7 @@ const colors = {
 };
 const skater = { personId: "t-a", number: 17, goalie: false };
 const recording = { venue: "Arena", surface: "East", view: "auto" } as const;
+const uploadedRink = "20000000-0000-4000-8000-000000000001";
 let serial = 0;
 const requestId = () =>
   `10000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
@@ -119,7 +120,8 @@ function own(): RunRequest {
     id: requestId(),
     gameId: "game",
     level: "own",
-    feeds: [],
+    // A game with an upload beside it is still read by its clips.
+    feeds: [{ id: uploadedRink, angle: "rink", offset: 10, seconds: 61 }],
     recording,
     assignment: { expectedSide: "home", colors, numbers: [skater] },
   };
@@ -158,6 +160,9 @@ function review(sql: SqlStorage, type: Review) {
   if (type === "skills") request.skills = true;
   return request;
 }
+
+// The automatic recording alone: a review of one's own game asks questions.
+const recorded = (): RunRequest => ({ ...own(), feeds: [] });
 
 // Each caller gets a separate transaction. A thrown refusal must roll back even
 // when the test goes on to inspect the ledger or submit a corrected request.
@@ -209,6 +214,14 @@ beforeEach(async () => {
       seedTeam(sql, "t");
       seedTeam(sql, "u");
       seedGame(sql, "t", "game", 1, { a: [1, 0] });
+      sql.exec(
+        "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,parts,completed) VALUES (?,'t',?,?,4096,'[]',?)",
+        uploadedRink,
+        userId,
+        // Still there for a test that orders days later.
+        now + 20 * 86400,
+        now,
+      );
       sql.exec(
         "UPDATE games SET home=1,starts_at=?,ends_at=? WHERE id='game'",
         startsAt,
@@ -666,7 +679,7 @@ describe("Hone+ video admission", () => {
 
   it("quotes 4:20–4:40 Pacific as two blocks and rolls back an exceeded ceiling with its hold", () =>
     run(({ sql, estimate, commit, budget }) => {
-      const request = own();
+      const request = recorded();
       expect(blocks(startsAt, startsAt + 4200)).toBe(3);
       expect(blocks(startsAt, startsAt + 4260)).toBe(4);
       expect(blocks(startsAt + 600, startsAt + 4200)).toBe(2);
@@ -675,9 +688,9 @@ describe("Hone+ video admission", () => {
       expect(quote).toMatchObject({
         state: "quoted",
         protocol: 3,
-        profile: "detailed",
-        clips: 384,
-        openaiMicros: fullScreen("detailed") + 384 * pair,
+        advice: true,
+        clips: 96,
+        openaiMicros: 96 * pair,
         anthropicMicros: 0,
         summary: false,
         downloads: 2,
@@ -718,14 +731,14 @@ describe("Hone+ video admission", () => {
         );
       for (const minutes of [likelyRinkFilmMinutes + 1, rinkFilmMinutes]) {
         last(minutes);
-        expect(estimate(own())).toMatchObject({
+        expect(estimate(recorded())).toMatchObject({
           quote: { footageMinutes: minutes },
         });
       }
       last(rinkFilmMinutes + 1);
       for (const ask of [
-        () => estimate(own()),
-        () => commit(own(), 100_000_000),
+        () => estimate(recorded()),
+        () => commit(recorded(), 100_000_000),
       ])
         expect(ask).toThrow(
           `This film is too long to review. The limit is ${rinkFilmMinutes} minutes. Upload a shorter part.`,
@@ -753,7 +766,7 @@ describe("Hone+ video admission", () => {
         );
       last(likelyRinkFilmMinutes + 1);
       const stop = (error: string) => {
-        const { jobId } = reserve(own()).quote;
+        const { jobId } = reserve(recorded()).quote;
         begin(jobId);
         update(jobId, {
           action: "failed",
@@ -771,14 +784,14 @@ describe("Hone+ video admission", () => {
         stop(error);
       }
       const refused = `Film ran out of time 3 times this month. The limit is ${likelyRinkFilmMinutes} minutes until next month. Upload a shorter part.`;
-      expect(() => estimate(own())).toThrow(refused);
-      expect(() => h.commit(own(), 100_000_000)).toThrow(refused);
+      expect(() => estimate(recorded())).toThrow(refused);
+      expect(() => h.commit(recorded(), 100_000_000)).toThrow(refused);
       // An upload counts even where nobody marked it as the whole rink.
       const feed = {
         ...upload(sql),
         seconds: (likelyRinkFilmMinutes + 1) * 60,
       };
-      const uploaded = { ...own(), recording: undefined, feeds: [feed] };
+      const uploaded = { ...recorded(), recording: undefined, feeds: [feed] };
       expect(() => estimate(uploaded)).toThrow(refused);
       expect(() =>
         estimate({ ...uploaded, feeds: [{ ...feed, angle: "goalie" }] }),
@@ -790,13 +803,15 @@ describe("Hone+ video admission", () => {
         }),
       ).not.toThrow();
       last(likelyRinkFilmMinutes);
-      expect(() => estimate(own())).not.toThrow();
+      expect(() => estimate(recorded())).not.toThrow();
       last(likelyRinkFilmMinutes + 1);
       // The count outlives the game's jobs, and ends with the month.
       sql.exec("DELETE FROM hone_jobs");
-      expect(() => estimate(own())).toThrow(refused);
+      expect(() => estimate(recorded())).toThrow(refused);
       const next = Date.parse("2030-02-01T00:00:00-08:00") / 1000;
-      expect(() => estimate(own(), { ...captain, now: next })).not.toThrow();
+      expect(() =>
+        estimate(recorded(), { ...captain, now: next }),
+      ).not.toThrow();
     }));
 
   const tooLong =
@@ -2888,11 +2903,11 @@ describe("Team film lifecycle", () => {
 
   it("releases unstarted reservations on suspension or expiration", () =>
     run(({ sql, reserve, update, budget }) => {
-      const first = reserve(own()).quote;
+      const first = reserve(recorded()).quote;
       expect(update(first.jobId, { action: "begin" }, false)).toEqual({
         state: "cancelled",
       });
-      const second = reserve(own()).quote;
+      const second = reserve(recorded()).quote;
       expect(
         update(second.jobId, { action: "begin" }, true, now + 1801),
       ).toEqual({ state: "cancelled" });
@@ -3024,7 +3039,7 @@ describe("Team film lifecycle", () => {
       run(({ storage }) => {
         const { sql, reserve, begin, update } = harness(storage);
         const order = () => {
-          const q = reserve(own()).quote;
+          const q = reserve(recorded()).quote;
           if (goalie) {
             sql.exec("UPDATE hone_numbers SET goalie=1 WHERE job=?", q.jobId);
             sql.exec(

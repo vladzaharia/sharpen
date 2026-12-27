@@ -437,6 +437,7 @@ export function envelope(
     downloads,
     clips: maxClips,
     upgrade,
+    advice,
   } = j.quote;
   const provider =
     downloads > (film?.length ?? 0)
@@ -482,6 +483,7 @@ export function envelope(
       })),
     }),
     maxClips,
+    ...(advice && { advice }),
     ...(j.quote.screenWindows !== undefined && {
       screenWindows: j.quote.screenWindows,
       ...(j.quote.profile && { profile: j.quote.profile }),

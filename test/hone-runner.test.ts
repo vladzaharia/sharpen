@@ -213,6 +213,34 @@ async function upload(req: RunRequest, angle: "rink" | "goalie", seconds = 60) {
   return path;
 }
 
+/** A review of one's own recording now asks questions. One held for clips, as
+ * ordered before that, is still read to its end. */
+function readingClips(
+  sql: SqlStorage,
+  id: string,
+  screenWindows: number,
+  limit: { rankedClips?: number },
+  at: number,
+) {
+  const { request } = sql
+    .exec("SELECT request FROM hone_budget_jobs WHERE job_id=?", id)
+    .one();
+  const { advice, ...order } = JSON.parse(String(request)) as BudgetRequest;
+  sql.exec("DELETE FROM hone_budget_jobs WHERE job_id=?", id);
+  const quote = holdBudget(
+    sql,
+    { ...order, ...limit, profile: "detailed", screenWindows },
+    at,
+    true,
+  );
+  sql.exec(
+    "UPDATE hone_jobs SET quote=? WHERE id=?",
+    JSON.stringify(quote),
+    id,
+  );
+  return { ...quote, duplicate: false };
+}
+
 // The processor is local to this harness. Faults can interrupt a real R2
 // write or RPC reply. Alarms, eviction and the ledger use Workers bindings.
 async function setup(req = request(), policy = runtime) {
@@ -221,6 +249,14 @@ async function setup(req = request(), policy = runtime) {
     const cap = admit(sql, requester, policy, req, [], false).quote.totalMicros;
     const held = admit(sql, requester, policy, req, [], true, cap);
     if (!held.dispatch) throw new Error("Expected a new reservation");
+    if (held.quote.advice)
+      held.quote = readingClips(
+        sql,
+        req.id,
+        Math.ceil((held.dispatch.endsAt - held.dispatch.startsAt) / 8),
+        held.dispatch.kind === "scrimmage" ? { rankedClips: 96 } : {},
+        requester.now,
+      );
     const { startsAt, endsAt, previous, kind } = held.dispatch;
     const profile =
       req.level === "medium" || (kind === "practice" && !req.skills)

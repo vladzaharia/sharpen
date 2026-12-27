@@ -48,6 +48,8 @@ export const verificationPacket = 46_000;
 export const screeningBatch = 1_500;
 export const wideBatch = 1_500;
 export const filmProtocol = 3;
+/** The most moments of the team's own game asked about, each of both readers. */
+export const adviceQuestions = 96;
 
 // What a second of the film machine costs at most (`instanceType` in
 // cloudflare.config.ts: eight processors, memory and disk), half as much again for
@@ -109,13 +111,13 @@ export class LongFilmError extends InputError {
 // short recording needs time for one screening batch, a close review and
 // delivery. A cached upgrade has already screened and retained the film.
 export function minimumRunSeconds(
-  q: Pick<BudgetQuote, "screenWindows" | "level" | "upgrade">,
+  q: Pick<BudgetQuote, "screenWindows" | "level" | "upgrade" | "advice">,
 ) {
   if (q.upgrade) return 195 + 150;
-  if (q.screenWindows === undefined) return 1;
+  if (q.screenWindows === undefined && !q.advice) return 1;
   // The team's own film also gets the record of its game; others get context.
   const extra =
-    q.level === "own" ? 120 : 2 * Math.min(180, q.screenWindows * 8);
+    q.level === "own" ? 120 : 2 * Math.min(180, (q.screenWindows ?? 0) * 8);
   return 135 + 195 + 150 + extra;
 }
 
@@ -143,7 +145,10 @@ export function checkedRequest(r: BudgetRequest): BudgetRequest {
     gamesRemaining = 1,
     screenWindows,
     profile,
+    advice,
   } = r;
+  if (advice && (level !== "own" || screenWindows !== undefined))
+    throw new BudgetError("invalid");
   if (profile !== undefined) {
     if (screenWindows === undefined) throw new BudgetError("invalid");
     screenRates(profile);
@@ -169,6 +174,7 @@ export function checkedRequest(r: BudgetRequest): BudgetRequest {
     gamesRemaining,
     ...(screenWindows !== undefined && { screenWindows }),
     ...(profile !== undefined && { profile }),
+    ...(advice && { advice }),
   };
 }
 
@@ -235,8 +241,14 @@ export function priceBudget(
       ? 0
       : Math.ceil(screenWindows / 4) * (rates.action + rates.wide);
   // Detail follows the chosen analysis and the evidence still available.
+  // An order of advice holds for its questions and reads no clips.
+  const advice = !upgrade && request.advice;
   const clips = Math.min(
-    upgrade ? ceilings.deep - ceilings.medium : ceilings[level],
+    upgrade
+      ? ceilings.deep - ceilings.medium
+      : advice
+        ? adviceQuestions
+        : ceilings[level],
     Math.max(
       0,
       Math.min(ceilings[level], request.rankedClips ?? ceilings[level]) -
@@ -262,6 +274,7 @@ export function priceBudget(
     clips,
     ...(screenWindows !== undefined && { screenWindows }),
     ...(profile !== undefined && { profile }),
+    ...(advice && { advice }),
     protocol: filmProtocol,
     providerMetered: true,
     summary: false,
