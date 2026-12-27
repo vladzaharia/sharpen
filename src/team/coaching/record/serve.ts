@@ -224,6 +224,7 @@ export async function recordResponse(
       return told({
         ...sentHead(head),
         figures: all?.readers.paths ?? [],
+        own: all?.readers.own ?? [],
         today: all?.readers.today ?? (grant.today === "all" ? "all" : []),
       });
     if (name === "shifts") return all ? packed(ownShifts(all)) : missing();

@@ -240,7 +240,7 @@ async function missing(reply: Promise<Response>, why = "") {
   expect(await response.json()).toEqual({ error: "Replay unavailable." });
 }
 type Ask = Awaited<ReturnType<typeof setup>>["ask"];
-type SentHead = Head & { figures: unknown; today: unknown };
+type SentHead = Head & { figures: unknown; own: unknown; today: unknown };
 const moving = (rows: MoveMinute[]) =>
   Object.fromEntries(
     rows.map((r) => {
@@ -269,7 +269,7 @@ describe("What each viewer gets of a record", () => {
     for (const roles of [[member], [member, alternate]]) {
       as(...roles);
       const top = await json<SentHead>(ask("record=head"));
-      const { figures: _, today, ...sent } = top;
+      const { figures: _, own: __, today, ...sent } = top;
       expect(today).toBe("all");
       expect(validSentHead(sent)).toBe(true);
       expect(JSON.stringify(top)).not.toMatch(/"(?:make|of|from|prior)"/);
@@ -364,6 +364,37 @@ describe("What each viewer gets of a record", () => {
     expect(Object.keys(all)).toEqual(["1", "5", "9"]);
     // In their own app they are one player among the others.
     expect((await json<SentHead>(ask("record=head"))).figures).toEqual([]);
+  });
+
+  it("gives everybody their own sweater apart from what they may see", async () => {
+    const { ask, as, wear } = await setup();
+    const top = async (app = "player") => {
+      const { figures, own } = await json<SentHead>(
+        ask("record=head", full, "t", app),
+      );
+      return { figures, own };
+    };
+    await wear(22);
+    expect(await top()).toEqual({ figures: [8, 9], own: [8, 9] });
+    as(member, alternate);
+    expect(await top("gameday")).toEqual({
+      figures: [1, 5, 8, 9],
+      own: [8, 9],
+    });
+    // Nobody who is left out has a sweater of their own.
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('p',1)"),
+    );
+    expect((await top("gameday")).own).toEqual([]);
+    as(member);
+    expect((await top()).own).toEqual([]);
+    // A coach who did not play.
+    await db((sql) => {
+      sql.exec("DELETE FROM lineup_excluded");
+      sql.exec("DELETE FROM hone_numbers");
+    });
+    as(member, alternate);
+    expect(await top("gameday")).toMatchObject({ own: [] });
   });
 
   it("sends each reader the shifts of their own people alone, counted anew", async () => {
@@ -775,6 +806,7 @@ describe("A record at its public address", () => {
       const shifts = await unpacked<Shift[]>("shifts", get("shifts"));
       return {
         figures: (await json<SentHead>(get("head"))).figures,
+        own: (await json<SentHead>(get("head"))).own,
         movement: moving(await unpacked("movement", get("movement&minute=0"))),
         shifts: shifts.map((s) => s.parts.map(([path]) => path)),
         numbers: (await json<number[][]>(get("numbers&minute=0"))).map((r) =>
@@ -783,7 +815,7 @@ describe("A record at its public address", () => {
       };
     };
     const only = (path: number, color: number, at: number[]) => ({
-      ...{ figures: [path], movement: { [path]: at } },
+      ...{ figures: [path], own: [path], movement: { [path]: at } },
       ...{ shifts: [[path]], numbers: [[path, 9, color]] },
     });
     await writeRows([
@@ -799,7 +831,7 @@ describe("A record at its public address", () => {
       [1, 9, 6, 40, 94, 201, 440],
     ]);
     const start = {
-      ...{ figures: [], movement: { 1: [67, 193] } },
+      ...{ figures: [], own: [], movement: { 1: [67, 193] } },
       ...{ shifts: [], numbers: [[1, 9, 7]] },
     };
     expect(await seen(7)).toEqual(start);

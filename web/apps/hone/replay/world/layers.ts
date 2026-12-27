@@ -14,7 +14,6 @@ import {
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import type { Minutes } from "./load";
 import { onFilm } from "./puck";
-import type { Whose } from "./view";
 
 /** there: draw it. faint: known less surely; from above only. none: draw
  * nothing here, and no line across it. */
@@ -83,12 +82,12 @@ export function layers({
   /** The record's paths. */
   paths: PathRow[];
   held: Minutes;
-  /** The head answer's `figures`: the viewer's own paths. "all" names nobody. */
-  mine: Whose;
-  /** The shifts the route gives this viewer; none where they were not read. */
+  /** The head answer's `own`: the paths of the viewer's own sweater. */
+  mine: number[];
+  /** The shifts the route gives this viewer, for staff the team's; none where they were not read. */
   shifts: Shift[];
 }) {
-  const own = new Set(mine === "all" ? [] : mine);
+  const own = new Set(mine);
   const isMine = (s: Shift) => s.parts.some(([path]) => own.has(path));
   const players = shifts.filter(playing).sort((a, b) => a.on - b.on);
 

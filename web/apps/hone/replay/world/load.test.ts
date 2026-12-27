@@ -86,7 +86,7 @@ function route(change: Partial<Record<string, unknown>> = {}) {
     );
     if (record in change) return new Response(change[record] as string);
     if (record === "head")
-      return Response.json({ ...head, figures: [1], today: "all" });
+      return Response.json({ ...head, figures: [1], own: [1], today: "all" });
     if (record === "numbers") return Response.json(numbers[minute] ?? []);
     return new Response(bytes(files[record]?.[String(minute)] ?? ""));
   };
@@ -125,8 +125,10 @@ describe("the record in the page", () => {
     const game = await loadGame(mine.read, "r", signal);
     expect(game.shifts.length).toBeGreaterThan(0);
     expect(mine.asked.filter((name) => name === "shifts0")).toHaveLength(1);
-    for (const figures of ["all", []]) {
-      const other = route({ head: JSON.stringify({ ...head, figures }) });
+    // Staff who did not play see everybody's figures and have no shifts.
+    for (const own of [undefined, []]) {
+      const top = { ...head, figures: [1], own };
+      const other = route({ head: JSON.stringify(top) });
       expect((await loadGame(other.read, "r", signal)).shifts).toEqual([]);
       expect(other.asked).toEqual(["head", "paths"]);
     }
@@ -506,7 +508,7 @@ describe("a minute that fails", () => {
     if (sent.parts.movement) sent.parts.movement.files = 90;
     if (sent.parts.puck) sent.parts.puck.files = 90;
     const made = route({
-      head: JSON.stringify({ ...sent, figures: [1], today: "all" }),
+      head: JSON.stringify({ ...sent, figures: [1], own: [1], today: "all" }),
     });
     hooks.read = made.read;
     const render = (at: number, playing = false) => {

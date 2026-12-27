@@ -252,10 +252,18 @@ describe("my shifts", () => {
     ]);
   });
 
-  it("are nobody's where the figures name no paths", () => {
-    const staff = layers({ ...given, mine: "all" });
-    expect(staff.myShifts()).toEqual([]);
-    expect(staff.on(5).some((p) => p.mine)).toBe(false);
+  it("are nobody's for a viewer who did not play, whatever shifts they read", () => {
+    const coach = layers({ ...given, mine: [] });
+    expect(coach.myShifts()).toEqual([]);
+    expect(coach.on(5).some((p) => p.mine)).toBe(false);
+  });
+
+  it("are my own alone among the team's, with their trail", () => {
+    // Everybody's shifts, as a Captain reads them: only those on my paths.
+    const other = { ...(shifts[0] as Shift), id: 99, parts: [] };
+    const captain = layers({ ...given, shifts: [other, ...shifts] });
+    expect(captain.myShifts()).toEqual(of.myShifts());
+    expect(captain.trail({ shift: 1 }, 1, 3)).toEqual(of.trail(me, 1, 3));
   });
 });
 

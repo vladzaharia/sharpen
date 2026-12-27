@@ -38,7 +38,9 @@ export type Game = {
   paths: unknown;
   figures: Whose;
   today: Whose;
-  /** The viewer's own; none where they were not read. */
+  /** The paths of the viewer's own sweater, whatever else they may see. */
+  own: number[];
+  /** The viewer's own, for staff the team's; none where they were not read. */
   shifts: Shift[];
 };
 /** No `numbers` when they did not come: that minute's sweaters are blank. */
@@ -110,10 +112,10 @@ async function ownShifts(
   read: ReadReplay,
   id: string,
   head: SentHead,
-  figures: Whose,
+  own: number[],
   signal: AbortSignal,
 ): Promise<Shift[]> {
-  if (!head.parts.shifts || figures === "all" || !figures.length) return [];
+  if (!head.parts.shifts || !own.length) return [];
   try {
     const file = await ask(read, id, { record: "shifts" }, signal);
     const found = await unpackPart("shifts", await file.arrayBuffer(), head);
@@ -133,16 +135,18 @@ export async function loadGame(
     await ask(read, id, { record: "head" }, signal)
   ).json();
   if (!answer || typeof answer !== "object") throw new Error("No record");
-  const { figures, today, ...head } = answer as Answer;
+  const { figures, today, own, ...head } = answer as Answer;
   if (!validSentHead(head)) throw new Error("No record");
   const file = await ask(read, id, { record: "paths" }, signal);
   const paths = await unpackPart("paths", await file.arrayBuffer(), head);
-  const mine = whose(figures);
+  const some = whose(own);
+  const mine = some === "all" ? [] : some;
   return {
     head,
     paths,
-    figures: mine,
+    figures: whose(figures),
     today: whose(today),
+    own: mine,
     shifts: await ownShifts(read, id, head, mine, signal),
   };
 }
@@ -460,7 +464,7 @@ export function useRecord(id: string, now: number, playing = false) {
         head: mine.head,
         paths: mine.paths as PathRow[],
         held: ready.held,
-        mine: mine.figures,
+        mine: mine.own,
         shifts: mine.shifts,
       }),
     [mine, ready],

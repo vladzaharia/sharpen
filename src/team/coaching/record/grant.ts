@@ -35,6 +35,8 @@ export type RecordGrant = {
   /** The sweaters of our own, the same for every viewer. */
   ours: Figures;
   figures: Figures;
+  /** The viewer's own sweater, apart from what they may see: a player's `figures`, for anybody. */
+  own: Figures;
   /** The heat map, the skate line and the time by zone. */
   today: "all" | Figures;
 };
@@ -196,7 +198,7 @@ export function grantStands(sql: Sql, viewer: Viewer, id: string) {
     hiddenIn(sql, viewer.teamId, film),
     isGame(sql, id),
     figures(sql, { ...viewer, staff: true }, id),
-    viewer.staff || figures(sql, viewer, id),
+    figures(sql, { ...viewer, staff: false }, id),
   ]);
 }
 
@@ -211,6 +213,7 @@ export function recordGrant(
   const numbers = numbersOf(sql, viewer.teamId, film);
   const game = isGame(sql, id);
   const ours = seal(figures(sql, { ...viewer, staff: true }, id));
+  const own = seal(figures(sql, { ...viewer, staff: false }, id));
   return {
     prefix: loc.prefix,
     seconds: loc.seconds,
@@ -218,7 +221,8 @@ export function recordGrant(
     marks: hiddenIn(sql, viewer.teamId, film),
     game,
     ours,
-    figures: viewer.staff ? ours : seal(figures(sql, viewer, id)),
+    figures: viewer.staff ? ours : own,
+    own,
     // Without a record a chart follows the map's own digits: nothing else keeps a player from one opponent.
     today: game && !numbers && !viewer.staff ? ours : "all",
   };
@@ -393,6 +397,8 @@ export type Readers = {
   theirs(path: number, at: number): boolean;
   /** The paths that are such a person's from end to end, for the page: one that changes hands is nobody's here. */
   paths: number[];
+  /** The same for the viewer's own sweater alone. */
+  own: number[];
   /** The same for the heat map, the skate line and the time by zone. */
   today: "all" | number[];
   /** The shifts of each such player whose number is carried from on to off. */
@@ -401,7 +407,7 @@ export type Readers = {
 
 /** The one way from a grant to somebody's figures. Throws on numbers that do not fit the record. */
 export function figuresOf(
-  grant: Pick<RecordGrant, "game" | "numbers" | "figures" | "today">,
+  grant: Pick<RecordGrant, "game" | "numbers" | "figures" | "own" | "today">,
   record: GameRecord,
   shifts: readonly Shift[],
   sides: Head["sides"],
@@ -487,6 +493,7 @@ export function figuresOf(
     who,
     theirs: seen,
     paths: paths(grant.figures),
+    own: paths(grant.own),
     today: grant.today === "all" ? "all" : paths(grant.today),
     players: all.flatMap(({ number, color, worn }) => {
       const same = worn.flatMap((w) =>
