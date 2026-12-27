@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -15,8 +16,9 @@ import numpy as np
 from processor.director import _Frame, _Mark
 from processor.weights import Model
 from tiny_onnx import FLOAT, INT64, graph, info, model, node, tensor, wholes
+from vision import chip
 from vision.media import VisionError
-from vision.record.bodies import cut
+from vision.record.bodies import cut, read
 from vision.record.bodies.cut import Cut, cuts
 from vision.record.bodies.read import Reader, use_of
 
@@ -47,6 +49,44 @@ def network(points: int = 24) -> Model:
     outputs = [info("points", FLOAT, ["n", points, 3]), info("ways", FLOAT, ["n", 4, 36])]
     data = model(graph("tiny", nodes, [info("cut", FLOAT, size)], outputs, constants), 8, 17, "")
     return Model(data, sha256(data).hexdigest())
+
+
+class StandIn:
+    """Core ML's model of the tiny network: points and ways in one row, on processors."""
+
+    def __init__(self, good: int = 10**9) -> None:
+        self.session = read._open(network())
+        self.good = good  # Batches it answers before it fails, the blank one included.
+        self.sizes: list[int] = []
+
+    def read(self, batch: np.ndarray) -> np.ndarray:
+        self.sizes.append(len(batch))
+        if len(self.sizes) > self.good:
+            raise chip._Failed
+        points, ways = self.session.run(["points", "ways"], {"cut": batch})
+        return np.concatenate([points.reshape(len(batch), -1), ways.reshape(len(batch), -1)], 1)
+
+
+def on_chip(
+    test: unittest.TestCase, standing: StandIn | None, weights: Path | None = None
+) -> None:
+    """A machine with the chip, with the tiny network's form or without it.
+
+    `weights`: the folder of a job, which has to say itself where it is.
+    """
+    folder = weights or Path(test.enterContext(tempfile.TemporaryDirectory()))
+    folder.mkdir(exist_ok=True)
+    data = b"a compiled form"
+    row = read._ROW + read.WAYS * 36
+    form = chip._Form(sha256(data).hexdigest(), len(data), 1, "cut", (8, 3, SIZE, SIZE), row, False)
+    if standing:
+        (folder / f"{form.sha}.coreml").write_bytes(data)
+    test.enterContext(patch.object(chip, "HERE", True))
+    test.enterContext(patch.object(chip, "_Model", return_value=standing))
+    test.enterContext(patch.dict(chip._FORMS, {network().sha: form}))
+    test.enterContext(patch.dict(os.environ, {} if weights else {"HONE_MODELS": str(folder)}))
+    test.addCleanup(chip.forget)
+    chip.forget()
 
 
 def drawn(path: Path, seconds: float = 2) -> None:
@@ -190,6 +230,37 @@ class Reading(unittest.TestCase):
             with Reader(network(), SIZE, processors) as reader:
                 read.append([look.points.tobytes() for look in reader.read(self.cut_outs())])
         self.assertEqual(*read)
+
+    def answers(self, processors: int = 6) -> tuple[list[tuple[bytes, bytes]], Reader]:
+        with Reader(network(), SIZE, processors) as reader:
+            looks = list(reader.read(self.cut_outs()))
+        return [(look.points.tobytes(), look.ways.tobytes()) for look in looks], reader
+
+    def test_the_chip_reads_what_processors_read_in_the_same_order(self) -> None:
+        with patch.object(chip, "HERE", False):
+            wanted, reader = self.answers()
+        self.assertEqual(reader.at_once, 1)
+        standing = StandIn()
+        on_chip(self, standing)
+        made, reader = self.answers()
+        self.assertEqual(made, wanted)
+        self.assertEqual((reader.at_once, reader.processors), (3, 3))
+        self.assertEqual(standing.sizes, [8] * 6)  # The blank one, then 37 by eights.
+        self.assertEqual(chip.off(), frozenset())
+
+    def test_a_chip_that_is_not_there_or_fails_leaves_processors_and_says_so(self) -> None:
+        with patch.object(chip, "HERE", False):
+            wanted = self.answers()[0]
+        # No form, one that fails at its first look, one that fails in the middle.
+        for good, at_once in ((None, 1), (0, 1), (3, 3)):
+            with self.subTest(good=good):
+                on_chip(self, None if good is None else StandIn(good))
+                made, reader = self.answers()
+                self.assertEqual(made, wanted)
+                self.assertEqual(reader.at_once, at_once)
+                self.assertIsNone(reader.chip)
+                self.assertEqual(reader.processors, 6)
+                self.assertEqual(chip.off(), {network().sha})
 
     def test_the_use_of_a_network_is_the_one_beside_its_hash(self) -> None:
         manifest = json.loads((Path(__file__).parents[1] / "weights.json").read_text())["bodies"]

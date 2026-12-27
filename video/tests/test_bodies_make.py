@@ -9,11 +9,13 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 from processor.weights import Model
 from record_made_up import made_up
-from test_bodies_read import drawn, network, ticks
+from test_bodies_read import StandIn, drawn, network, on_chip, ticks
+from vision import chip
 from vision.media import VisionError
 from vision.record.bodies import make
 from vision.record.bodies.fill import Body, fill
@@ -213,6 +215,42 @@ class Game(unittest.TestCase):
         one = told(1)[0]
         self.assertEqual(one, told(2)[0])
         self.assertEqual(one, told(4)[0])
+
+    def test_pieces_read_beside_each_other_are_kept_in_their_order(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path, short = Path(folder) / "0.mp4", Path(folder) / "1.mp4"
+            drawn(path)
+            short.write_bytes(path.read_bytes()[:3000])
+            pieces = [(n, 2.0 * n, short if n == 2 else path, ticks((3,))) for n in range(6)]
+
+            def run() -> tuple[list[tuple[int, int | str]], list[bytes], list[int]]:
+                told: list[tuple[int, int | str]] = []
+                taken: list[int] = []
+                ahead = []
+
+                def brought():
+                    for piece in pieces:
+                        taken.append(piece[0])
+                        yield piece
+
+                with game(2) as bodies:
+                    for index, tell in bodies.look_each(brought()):
+                        ahead.append(len(taken) - len(told))
+                        try:
+                            told.append((index, tell()))
+                        except VisionError as error:
+                            told.append((index, error.code))
+                    return told, [look.tobytes() for look in bodies.looks[3]], ahead
+
+            with patch.object(chip, "HERE", False):
+                one = run()
+            on_chip(self, StandIn())
+            three = run()
+        self.assertEqual(one[0], [(n, "invalid_video" if n == 2 else 10) for n in range(6)])
+        self.assertEqual(three[:2], one[:2])
+        self.assertEqual(len(one[1]), 50)
+        self.assertEqual(one[2], [1] * 6)
+        self.assertEqual(max(three[2]), 3)
 
     def test_another_least_chance_is_another_make(self) -> None:
         with game(1) as one, game(1, use=USE._replace(seen=0.7)) as two:

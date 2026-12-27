@@ -92,6 +92,16 @@ _FORMS = {
         76,
         False,
     ),
+    # Its answer is one row for a cut-out: the points, then the ways.
+    "0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e": _Form(
+        "0c127dcb25c99ae5de551203609cd4fc8e8cb866355000b0ad55fd44b6c77561",
+        19_657_299,
+        _GRAPHICS,
+        "cut",
+        (8, 3, 256, 256),
+        24 * 3 + 4 * 36,
+        False,
+    ),
 }
 
 

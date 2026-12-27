@@ -1,7 +1,8 @@
 """The bodies' job as the runner leads it: the record, then one piece of film at a time, then the files.
 
 The record, the maps, the points and the files stay in memory. The one thing on the disk is
-the film of a single piece, deleted before the next is asked for. Every end that is not the
+the film of a single piece, deleted before the next is asked for; where the body network
+runs on the chip it is the film of the few pieces read at once. Every end that is not the
 files is one fixed word.
 """
 
@@ -10,12 +11,15 @@ from __future__ import annotations
 import os
 import sys
 import time
+from collections.abc import Iterator
 from io import BufferedIOBase
+from pathlib import Path
 from threading import Thread
 from typing import TYPE_CHECKING
 
+from vision import chip
 from vision.media import VisionError
-from vision.record.bodies.make import Bodies
+from vision.record.bodies.make import Bodies, Piece
 from vision.record.form import PARTS, Head, check_parts, unpack
 
 from . import weights
@@ -126,7 +130,8 @@ class BodiesJob:
             self._wanted = self._map = None
             self._arrived = False
             self.record.clear()
-            self.film.unlink(missing_ok=True)
+            for film in self.server.root.glob("bodies*.mp4"):
+                film.unlink(missing_ok=True)
             self.server.status = status
         seconds = round(time.monotonic() - began)
         print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)
@@ -151,20 +156,27 @@ class BodiesJob:
         if model is None:
             raise VisionError("invalid_model")
         parts = self._loaded(order.head)
+        chip.forget()
+        os.environ["HONE_MODELS"] = str(self.server.root / "weights")
         processors = getattr(os, "process_cpu_count", os.cpu_count)() or 1
         looks = skipped = 0
         with Bodies(model, order.head, parts, order.closed, processors) as bodies:
-            for n, start in order.pieces:
-                read = self._piece(bodies, n, start)
-                looks += read or 0
-                skipped += read is None
+            for n, told in bodies.look_each(self._pieces(order)):
+                try:
+                    looks += told()
+                except VisionError as error:
+                    if error.code not in _BROKEN:
+                        raise
+                    skipped += 1
+                finally:
+                    self._film(n).unlink(missing_ok=True)
             self._go_on()
             files, made = bodies.finish()
         self._go_on()
         self.files = files
         said = (
             f"bodies_done pieces={len(order.pieces)} skipped={skipped} looks={looks}"
-            f" files={len(files)}"
+            f" files={len(files)} off_chip={len(chip.off())}"
         )
         return {"state": "done", "body": made}, said
 
@@ -172,27 +184,26 @@ class BodiesJob:
         if self.server.closing:
             raise VisionError("stopped")
 
-    def _piece(self, bodies: Bodies, n: int, start: float) -> int | None:
-        """How many looks, or None for a piece that is broken."""
-        with self.server.lock:
-            self._go_on()
-            self._wanted = n
-            self.server.status = {"state": "film", "next": n}
-            self.server.lock.wait_for(
-                lambda: self._arrived or self.server.closing, timeout=PIECE_WAIT
-            )
-            self._go_on()
-            if not self._arrived:
-                self._wanted = None
-                raise VisionError("no_piece")
-            data = self._map or b""
-            self._wanted = self._map = None
-            self._arrived = False
-        try:
-            return bodies.look(n, start, self.film, data)
-        except VisionError as error:
-            if error.code not in _BROKEN:
-                raise
-            return None
-        finally:
-            self.film.unlink(missing_ok=True)
+    def _film(self, n: int) -> Path:
+        return self.server.root / f"bodies-{n}.mp4"
+
+    def _pieces(self, order: Order) -> Iterator[Piece]:
+        """Each piece as the runner brings it, its film under a name of its own."""
+        for n, start in order.pieces:
+            with self.server.lock:
+                self._go_on()
+                self._wanted = n
+                self.server.status = {"state": "film", "next": n}
+                self.server.lock.wait_for(
+                    lambda: self._arrived or self.server.closing, timeout=PIECE_WAIT
+                )
+                self._go_on()
+                if not self._arrived:
+                    self._wanted = None
+                    raise VisionError("no_piece")
+                data = self._map or b""
+                film = self._film(n)
+                self.film.replace(film)
+                self._wanted = self._map = None
+                self._arrived = False
+            yield n, start, film, data
