@@ -16,11 +16,6 @@
   .gd-film-notes h3 {
     margin: 0;
   }
-  /* What is chosen has the color of the side it stands on. */
-  :is(.gd-film, .gd-film-notes) .ui-slab {
-    --thumb-fill: var(--hone);
-    --thumb-ink: var(--hone-ink);
-  }
   .gd-film-missing {
     display: flex;
     flex-wrap: wrap;

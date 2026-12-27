@@ -63,7 +63,7 @@ function PlayerNotes({
   const r = review;
   const { ice, longest, average, zones, overlaps, source } = filmFacts(r);
   const facts: [name: string, words: string | undefined][] = [
-    ["Goals on ice", `${r.goalsFor} for · ${r.goalsAgainst} against`],
+    ["Goals on ice", `${r.goalsFor} for, ${r.goalsAgainst} against`],
     [
       "Shift lengths",
       r.role === "skater" && r.shiftSeconds && r.shiftSeconds.length > 1
@@ -72,7 +72,7 @@ function PlayerNotes({
     ],
     [
       "Time by zone",
-      zones.map((z) => `${z.percent}% ${z.label.toLowerCase()}`).join(" · "),
+      zones.map((z) => `${z.percent}% ${z.label.toLowerCase()}`).join(", "),
     ],
     // Somebody without a name here is left out: a bare number tells a captain nothing.
     ...overlaps.flatMap(({ number, time }): [string, string][] => {
