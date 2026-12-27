@@ -87,11 +87,11 @@
     flex: 0 1 4px;
     inline-size: 22px;
     min-block-size: 1px;
-    background: var(--line-strong);
+    background: currentColor;
     transform: skewY(var(--cut));
   }
   .shell-bar__slats > i[data-done] {
-    background: var(--th-slat, var(--accent));
+    background: var(--th-slat, var(--lime));
     animation: shell-bar-lit var(--time-enter) 160ms var(--spring-pop) backwards;
   }
 
