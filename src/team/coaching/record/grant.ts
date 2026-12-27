@@ -10,7 +10,7 @@ import { type Carried, carry, him, type NumberRow } from "./carry";
 import type { Told } from "./feet";
 import { type Head, type PathRow, RATE, type Shift } from "./form";
 import type { GameRecord, Spot } from "./judge";
-import { filmOf, numbersAsStored, numbersOf, UNKNOWN } from "./numbers";
+import { filmOf, numbersAsStored, numbersOf, tapsOf, UNKNOWN } from "./numbers";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Viewer = Pick<
@@ -46,6 +46,8 @@ export type RecordGrant = {
    * which no film is granted at all (`replayLocation`).
    */
   mates?: true;
+  /** The viewer's own answers to "Is this you?" as they count, by shift. Nobody else's are ever in here. */
+  taps?: { me: number[]; not: number[] };
 };
 
 /** Both teams' colors in a game as staff set them. */
@@ -296,7 +298,20 @@ export function grantStands(sql: Sql, viewer: Viewer, id: string) {
     isGame(sql, id),
     figures(sql, { ...viewer, staff: true }, id),
     figures(sql, { ...viewer, staff: false }, id),
+    ownTaps(sql, viewer, film),
   ]);
+}
+
+/** Nothing for who is no player here, and for who is left out. */
+function ownTaps(sql: Sql, viewer: Viewer, film: string) {
+  if (viewer.admin || viewer.review || !viewer.personId) return;
+  const left = sql.exec(
+    "SELECT 1 FROM lineup_excluded WHERE person_id=?",
+    viewer.personId,
+  );
+  if (left.toArray().length) return;
+  const taps = tapsOf(sql, viewer.teamId, film, viewer.personId);
+  return taps && { me: taps.me, not: taps.not };
 }
 
 export function recordGrant(
@@ -311,7 +326,9 @@ export function recordGrant(
   const game = isGame(sql, id);
   const ours = seal(figures(sql, { ...viewer, staff: true }, id));
   const own = seal(figures(sql, { ...viewer, staff: false }, id));
+  const taps = ownTaps(sql, viewer, film);
   return {
+    ...(taps && { taps }),
     prefix: loc.prefix,
     seconds: loc.seconds,
     numbers,
@@ -595,8 +612,9 @@ export type Readers = {
 export function figuresOf(
   grant: Pick<
     RecordGrant,
-    "game" | "numbers" | "ours" | "figures" | "own" | "today"
-  >,
+    "game" | "numbers" | "ours" | "figures" | "own" | "today" | "taps"
+  > &
+    Partial<Pick<RecordGrant, "marks">>,
   record: GameRecord,
   shifts: readonly Shift[],
   sides: Head["sides"],
@@ -637,7 +655,49 @@ export function figuresOf(
     else if (w.path === null) wholes.add(w.shift);
     else stretches.set(w.path, [...(stretches.get(w.path) ?? []), w]);
 
+  // The viewer's answers, each on their own sweater of the shift's color. A goalie's shifts are never theirs by a tap.
+  const answered = new Map<number, [number: number, color: number]>();
+  const denied = new Set<number>();
+  const tapped = new Set(grant.taps?.me);
+  const refused = new Set(grant.taps?.not);
+  for (const { id, side, kind } of shifts) {
+    if (kind !== "skater") continue;
+    const color = side && sides[side];
+    const mine = open(grant.own).find(
+      (s) =>
+        s.number !== null &&
+        s.color === color &&
+        !marked(grant.marks ?? [], s.number, s.color),
+    );
+    if (mine && tapped.has(id))
+      answered.set(id, [mine.number as number, mine.color]);
+    if (refused.has(id)) denied.add(id);
+  }
+  const own = (number: number, color: number) =>
+    among(grant.own, number, color);
+  const onShift = new Map<
+    number,
+    [first: number, last: number, id: number][]
+  >();
+  for (const { id, parts: some } of shifts)
+    if (answered.has(id) || denied.has(id))
+      for (const [path, first, last] of some)
+        onShift.set(path, [...(onShift.get(path) ?? []), [first, last, id]]);
+  const tappedAt = (path: number, at: number) => {
+    const m = Math.floor(at * RATE + 0.5);
+    return onShift.get(path)?.find(([a, b]) => a <= m && m <= b)?.[2];
+  };
+
   const who = (path: number, at: number) => {
+    const id = tappedAt(path, at);
+    const worn = id === undefined ? undefined : answered.get(id);
+    if (worn) return `${worn[0]}/${worn[1]}`;
+    const read = asRead(path, at);
+    if (id === undefined || !read || !denied.has(id)) return read;
+    const [number, color] = read.split("/").map(Number) as [number, number];
+    return own(number, color) ? null : read;
+  };
+  const asRead = (path: number, at: number) => {
     const { shift, number, color, sure } = said.at(path, at);
     if (sure === null || sure < him || !among(grant.figures, number, color))
       return null;
@@ -688,26 +748,90 @@ export function figuresOf(
         ? [{ number, color, shifts: same }]
         : [];
     });
-  const sweaters = shiftsOf(grant.figures);
+  /** With the viewer's answers: a shift joins their own sweater, or leaves it. */
+  const byTaps = (some: Figures) => {
+    const found = shiftsOf(some).map((s) =>
+      own(s.number, s.color)
+        ? { ...s, shifts: s.shifts.filter((id) => !denied.has(id)) }
+        : s,
+    );
+    for (const [id, [number, color]] of answered) {
+      if (!among(some, number, color)) continue;
+      const one = found.find((s) => s.number === number && s.color === color);
+      if (!one) found.push({ number, color, shifts: [id] });
+      else if (!one.shifts.includes(id)) one.shifts = [...one.shifts, id];
+    }
+    return found.filter((s) => s.shifts.length);
+  };
+  const sweaters = byTaps(grant.figures);
+  /** The paths that are theirs from end to end, by their answers as well. */
+  const ownPaths = (some: Figures, found: number[]) => {
+    const of = (id: number) =>
+      shifts.find((s) => s.id === id)?.parts.map((p) => p[0]) ?? [];
+    const gone = new Set(
+      [...denied].flatMap(of).filter((path) => {
+        const [number, color] = (byPath.get(path)?.[0] ?? []).slice(1, 3);
+        return number != null && color != null && own(number, color);
+      }),
+    );
+    const more = [...answered]
+      .filter(([, [number, color]]) => among(some, number, color))
+      .flatMap(([id]) => of(id));
+    return [...new Set([...found, ...more])]
+      .filter((path) => !gone.has(path))
+      .sort((a, b) => a - b);
+  };
 
   return {
     figure(shift, at) {
       const path = said.path(shift, at);
-      return path !== null && seen(path, at) ? said.himself(shift, at) : null;
+      if (path === null || !seen(path, at)) return null;
+      if (!answered.has(shift)) return said.himself(shift, at);
+      const spot = said.show(shift, at);
+      return spot?.as === "seen" ? spot : null;
     },
     who,
     theirs: seen,
-    paths: paths(grant.figures),
-    own: paths(grant.own),
+    paths: ownPaths(grant.figures, paths(grant.figures)),
+    own: ownPaths(grant.own, paths(grant.own)),
     today: grant.today === "all" ? "all" : paths(grant.today),
     players: sweaters.map((s) => s.shifts),
     sweaters,
-    mine: new Set(shiftsOf(grant.own).flatMap((s) => s.shifts)),
+    mine: new Set(byTaps(grant.own).flatMap((s) => s.shifts)),
     twice,
     cuts: cutsOf(shifts, ends, (path) =>
       open(grant.ours).some((s) => fits(path, s.color)),
     ),
   };
+}
+
+/**
+ * The sweaters that are the viewer's own here and that may be spoken of, and whether somebody else of the team wears
+ * one of them as well.
+ */
+export function ownSweaters(
+  sql: Sql,
+  viewer: Viewer,
+  id: string,
+  grant: Pick<RecordGrant, "own" | "marks">,
+) {
+  const mine = open(grant.own).flatMap(({ number, color }) =>
+    number !== null && !marked(grant.marks, number, color)
+      ? [{ number, color }]
+      : [],
+  );
+  const shared = wornIn(
+    sql,
+    viewer.teamId,
+    id,
+    teamMemberIds(sql, viewer.teamId),
+  )
+    .filter((w) => w.person_id !== viewer.personId)
+    .flatMap(({ number, color }) => `${number}/${color}`);
+  return mine.map((s) => ({
+    ...s,
+    shared: shared.includes(`${s.number}/${s.color}`),
+  }));
 }
 
 /** Whether today's heat map, skate line and time by zone of one sweater are open to the viewer. */

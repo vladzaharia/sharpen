@@ -7,7 +7,11 @@ import { initClipSends } from "./coaching/clip-sends";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
-import { initNumberFixes, initNumbers } from "./coaching/record/numbers";
+import {
+  initNumberFixes,
+  initNumbers,
+  initTaps,
+} from "./coaching/record/numbers";
 import {
   chartNumber,
   legacyScrimmageEligible,
@@ -2563,6 +2567,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       initBodyBudget(sql);
       initBodies(sql);
       awaitOldBodies(sql);
+    },
+  },
+  {
+    // A player's answers to "Is this you?".
+    name: "team-0108-hone-taps",
+    run(sql) {
+      initTaps(sql);
     },
   },
 ];

@@ -44,7 +44,7 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures(?:\/season)?|stills|goalie|ice|privacy|number))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures(?:\/season)?|stills|goalie|ice|privacy|number|taps))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
@@ -60,7 +60,11 @@ export async function coachingRoute(
   const upload = camera || resource === "upload";
   if (
     resource &&
-    (playback || camera || resource === "ice" || resource === "privacy"
+    (playback ||
+    camera ||
+    resource === "taps" ||
+    resource === "ice" ||
+    resource === "privacy"
       ? surface === "team"
       : surface !== "gameday")
   )
@@ -113,7 +117,9 @@ export async function coachingRoute(
   }
   // A number's address says whose film it is, also for a change: its body is the change alone.
   const team =
-    body && resource !== "number" ? body.team : url.searchParams.get("team");
+    body && resource !== "number" && resource !== "taps"
+      ? body.team
+      : url.searchParams.get("team");
   const workshop = sessionWorkshop(env, session, guildId);
   await workshop.bootstrap(guildId);
   // Private movies expose no validators, so an If-Range cannot match.
@@ -194,6 +200,14 @@ export async function coachingRoute(
     const reply = await workshop.honeNumber(actor, surface, team, id, body);
     if (reply.result === "busy") return crowded();
     // Someone who may not ask is answered as if there were nothing there.
+    if (reply.denied) return missing();
+    if (reply.error) return bad(reply.error);
+    return reply.result ? success(reply.result) : missing();
+  }
+  if (resource === "taps") {
+    const id = url.searchParams.get("id") ?? "";
+    const reply = await workshop.honeTaps(actor, surface, team, id, body);
+    if (reply.result === "busy") return crowded();
     if (reply.denied) return missing();
     if (reply.error) return bad(reply.error);
     return reply.result ? success(reply.result) : missing();

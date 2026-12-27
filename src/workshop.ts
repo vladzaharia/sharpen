@@ -605,6 +605,7 @@ import {
 import { outdateBodies, readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
 import { recordResponse } from "./team/coaching/record/serve";
+import { filmTaps, pressTap } from "./team/coaching/record/taps";
 import {
   drainReplayCleanup,
   replayCleanupWake,
@@ -3687,6 +3688,42 @@ export class Workshop extends DurableObject<Env> {
       );
       // The study of the film is due again. Not held against the time: it is saved by now.
       if (body && result) await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof Busy) return { result: "busy" } as const;
+      if (error instanceof InputError) return { error: error.message, denied };
+      throw error;
+    }
+  }
+  /**
+   * "Is this you?" for one film: the player's questions, or with a body their answer to one. Nothing: there is nothing
+   * to ask them.
+   */
+  async honeTaps(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    id: string,
+    body?: Record<string, unknown>,
+  ) {
+    let denied = true;
+    const ask = this.honeActor(actor, surface, team);
+    try {
+      const access = () => {
+        denied = true;
+        this.pauseRefusal();
+        const who = ask();
+        denied = false;
+        return who;
+      };
+      access();
+      const { storage } = this.ctx;
+      const bucket = this.env.HONE_FILM;
+      const result = await this.figurePlaces.film(async (over) =>
+        body
+          ? pressTap(storage, bucket, access, id, body, over)
+          : filmTaps(storage.sql, bucket, access, id),
+      );
       return { result };
     } catch (error) {
       if (error instanceof Busy) return { result: "busy" } as const;

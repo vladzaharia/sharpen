@@ -229,7 +229,7 @@ function film(
   for (const row of sidedRows(grant, head.sides, paths))
     onPath.set(row[0], [...(onPath.get(row[0]) ?? []), row]);
   const read = (some: RecordGrant["figures"]) => {
-    const { players } = figuresOf(
+    const { sweaters } = figuresOf(
       { ...grant, figures: some },
       openRecord(head, {}),
       shifts,
@@ -237,18 +237,17 @@ function film(
       paths,
     );
     const all = new Map<string, Sweater>();
-    for (const ids of players) {
+    for (const { number, color, shifts: ids } of sweaters) {
       const met = ids.flatMap((shift) =>
         (byId.get(shift)?.parts ?? []).flatMap(([path, a, b]) =>
           (onPath.get(path) ?? []).filter((r) => a <= r[6] && r[5] <= b),
         ),
       );
-      const [, number, color] = met[0] ?? [];
-      if (number != null)
-        all.set(`${number}/${color}`, {
-          ids,
-          sure: add(met.map((r) => r[4])) / met.length,
-        });
+      // Without a reading the number is by the player's own answer.
+      all.set(`${number}/${color}`, {
+        ids,
+        sure: met.length ? add(met.map((r) => r[4])) / met.length : 100,
+      });
     }
     return all;
   };

@@ -650,6 +650,11 @@ export const PLACES: Record<string, Place> = {
     },
     plain: "team_id film path color reads sure first last",
   },
+  hone_taps: {
+    kind: "film",
+    theirs: "person_id",
+    plain: "team_id film path first answer at",
+  },
   hone_number_fixes: {
     kind: "film",
     gone: "by",

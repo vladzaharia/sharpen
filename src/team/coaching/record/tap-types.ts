@@ -38,6 +38,11 @@ export type Taps = {
   ask: TapQuestion[];
   /** The player's own answers, in film order. Each can be taken back. */
   answered: TapAnswered[];
+  /**
+   * The starts of the shifts that are the player's own now, in film order: those the shifts resource marks `mine` (its
+   * `on`, in seconds here). Its ids are counted anew after an answer, so go by these.
+   */
+  mine: number[];
 };
 
 /** `answer: null` takes the answer back. Pressing the same again changes nothing. */
