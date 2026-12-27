@@ -37,6 +37,7 @@ import {
   useAnswerer,
   waitlistPromise,
 } from "../shared";
+import { SubSeatAnswer } from "../sub-answer";
 import { lateBy } from "../trip";
 import { type Home, type Look, useHome } from "./context";
 import { MyCrease } from "./crease";
@@ -342,6 +343,14 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
         />
       ) : (
         <Foot className="stride-next__foot">
+          {game.guest?.state === "accepted" && (
+            <SubSeatAnswer
+              seat={game.guest}
+              game={game}
+              now={home.now}
+              left={async () => false}
+            />
+          )}
           {!game.guest && (
             <GameAnswer
               row={game}
