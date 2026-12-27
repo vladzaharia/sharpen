@@ -78,12 +78,15 @@ export function DetailsPane({
   now,
   busy,
   session,
+  shown,
   refusal,
   onChange,
   onRepost,
   onClose,
 }: Common & {
   session: Session;
+  /** The page behind already says when it is, who is booked and leads to the bench. */
+  shown?: boolean;
   refusal?: string;
   onChange: (change: SessionChange) => void;
   onRepost: (session: Session) => void;
@@ -108,46 +111,53 @@ export function DetailsPane({
       onClose={onClose}
       busy={busy}
       footer={
-        <>
-          {!session.cancelled && (
-            <OpenSession session={session} now={now} quiet={failed} />
-          )}
-          {failed && (
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={() => onRepost(session)}
-            >
-              Repost
-            </Button>
-          )}
-        </>
+        (failed || (!shown && !session.cancelled)) && (
+          <>
+            {!shown && !session.cancelled && (
+              <OpenSession session={session} now={now} quiet={failed} />
+            )}
+            {failed && (
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => onRepost(session)}
+              >
+                Repost
+              </Button>
+            )}
+          </>
+        )
       }
     >
       <div className="grind-sessions__pane" data-tour="grind-session">
-        <div className="grind-sessions__when">
-          <p>
-            <strong>{dayName(session.startsAt, now, zone)}</strong>
-            <Clock time={hour12} suffix={period as "AM" | "PM"} />
-          </p>
-          <p>
-            {session.cancelled ? (
-              <>
-                <b>Cancelled</b>
-                {sharpened(session) > 0 && `${sharpened(session)} sharpened`}
-              </>
-            ) : (
-              <>
-                <b>
-                  {past ? sharpened(session) : session.reservations.length} of{" "}
-                  {past ? session.reservations.length : session.capacity}
-                </b>
-                {past ? "sharpened" : "booked"}
-              </>
-            )}
-          </p>
-        </div>
-        <Rack session={session} zone={zone} />
+        {!shown && (
+          <>
+            <div className="grind-sessions__when">
+              <p>
+                <strong>{dayName(session.startsAt, now, zone)}</strong>
+                <Clock time={hour12} suffix={period as "AM" | "PM"} />
+              </p>
+              <p>
+                {session.cancelled ? (
+                  <>
+                    <b>Cancelled</b>
+                    {sharpened(session) > 0 &&
+                      `${sharpened(session)} sharpened`}
+                  </>
+                ) : (
+                  <>
+                    <b>
+                      {past ? sharpened(session) : session.reservations.length}{" "}
+                      of {past ? session.reservations.length : session.capacity}
+                    </b>
+                    {past ? "sharpened" : "booked"}
+                  </>
+                )}
+              </p>
+            </div>
+            <Rack session={session} zone={zone} />
+          </>
+        )}
         <Facts
           items={[
             {
