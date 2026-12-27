@@ -28,8 +28,7 @@ import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
 import { appHref, get, workspaceKey } from "../../../client";
 import { useSignal } from "../../../offline/signal";
 import { PageBack } from "../../../shell/back";
-import { stamp } from "../../../team/format";
-import { Failure, Pending } from "../../../ui";
+import { Failure, Pending, when } from "../../../ui";
 import { ExternalLink } from "../../../workspace";
 import { CostLine, useAccount, useClub } from "../cost-sheet";
 import { clock, type HubData, type Screen, type Visit } from "../data";
@@ -523,7 +522,7 @@ export function Camera({
             {game && (
               <>
                 <h2>{gameTitle(game)}</h2>
-                <span>{stamp(game.startsAt, Date.now() / 1000)} PT</span>
+                <span>{when(game.startsAt)}</span>
                 <FixtureVenue game={game} surface={session?.surface} />
               </>
             )}
@@ -575,16 +574,13 @@ export function Camera({
                   const title = player
                     ? `${player.name} · ${gameTitle(source)}`
                     : gameTitle(source);
-                  const time = stamp(
-                    source.startsAt + Math.max(0, c.offset),
-                    Date.now() / 1000,
-                  );
+                  const time = when(source.startsAt + Math.max(0, c.offset));
                   return (
                     <ListRow
                       key={c.id}
                       item={c.id}
                       name={title}
-                      meta={`${time} PT · ${clock(c.seconds)}`}
+                      meta={`${time} · ${clock(c.seconds)}`}
                       badge={
                         c.state === "complete" && !c.reviewed && !c.partial
                           ? "No clear read"

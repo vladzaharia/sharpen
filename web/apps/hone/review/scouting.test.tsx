@@ -236,7 +236,7 @@ describe("Scouting and team adjustments", () => {
     expect(zero).toContain("No matching plays in this game");
     expect(zero).not.toContain(topics.scout4.action);
     expect(zero).not.toContain(topics.scout4.observed);
-    expect(words(show("unclear"))).toContain("No clear observations");
+    expect(words(show("unclear"))).toContain("Nothing yet");
     expect(words(show("unknown"))).toContain("Game unavailable");
     expect(
       words(render(<Opponent surface={surface} id="s" selected="scout15" />)),

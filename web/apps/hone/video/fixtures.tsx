@@ -40,8 +40,8 @@ import { outcome } from "../../../../src/team/coaching/video-status";
 import { clubCrest } from "../../../brand/crest";
 import { get } from "../../../client";
 import { Task } from "../../../shell/side";
-import { plural, stamp } from "../../../team/format";
-import { Failure } from "../../../ui";
+import { plural } from "../../../team/format";
+import { Failure, when } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { GoalieMask } from "../../calendar/signs";
 import { calendarLink } from "../../gameday/calendar-search";
@@ -151,7 +151,7 @@ function Recent({
   const choices = games.map((g) => {
     const match = `${g.homeName} vs ${g.awayName}`;
     const facts = [
-      `${stamp(g.startsAt, Date.now() / 1000)} PT`,
+      when(g.startsAt),
       [g.rink, g.surface].filter(Boolean).join("\u00a0· "),
       `${g.minutes} min`,
     ]

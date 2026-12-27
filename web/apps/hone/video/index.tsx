@@ -10,8 +10,6 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Action,
-  Actions,
   type BlockProps,
   Button,
   IconButton,
@@ -104,7 +102,6 @@ function Workspace({
 
   const wide = useWide();
   const land = useCallback(() => heading.current?.focus(), []);
-  const refreshing = busy || query.isFetching;
   const ready = allowed && !query.error && query.isFetchedAfterMount && options;
   const desk = ready && {
     guild,
@@ -124,11 +121,6 @@ function Workspace({
         <ReplayColors data={data} save={save} busy={busy} fallback={heading} />
         <History desk={desk} />
       </div>
-      <Actions>
-        <Action sign={<RotateCw />} disabled={refreshing} onClick={reload}>
-          Refresh
-        </Action>
-      </Actions>
     </div>
   );
   const under: BlockProps | undefined =
@@ -200,19 +192,7 @@ function Workspace({
           fact={fact}
           beside
         >
-          {rest || (
-            <div className="hone-desk hv-side" data-beside>
-              <Actions>
-                <Action
-                  sign={<RotateCw />}
-                  disabled={!allowed || refreshing}
-                  onClick={reload}
-                >
-                  Refresh
-                </Action>
-              </Actions>
-            </div>
-          )}
+          {rest}
         </Touches>
       )}
     </div>

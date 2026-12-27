@@ -115,6 +115,15 @@
   :is(.hone-video, .hv-form, .hv-side) .hv-history .list-row__action {
     margin-inline-start: auto;
   }
+  /* At the side of a wide page the outcomes stand in one column. */
+  :is(.hone-video, .hv-form, .hv-side)[data-beside] .hv-past .list-rows > ul {
+    grid-template-columns: minmax(0, 1fr) auto max-content;
+  }
+  :is(.hone-video, .hv-form, .hv-side)[data-beside] .hv-past .list-row__end {
+    grid-row: 1;
+    grid-column: 2;
+    margin-block-start: 0;
+  }
   :is(.hone-video, .hv-form, .hv-side) .hv-running {
     display: inline-flex;
     flex-wrap: wrap;

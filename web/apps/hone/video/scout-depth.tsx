@@ -2,7 +2,6 @@ import { useId, useState } from "react";
 import { Button, Crest, Empty, SelectField } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { creditRate } from "../../../../src/credits/catalog";
-import { filmPlans } from "../../../../src/team/coaching/film-limits";
 import { clubCrest } from "../../../brand/crest";
 import { plural } from "../../../team/format";
 import type { Desk } from "./api";
@@ -15,19 +14,16 @@ const levels = [
     level: "quick",
     title: "Quick",
     rate: creditRate("quick"),
-    scope: "Reports you already have.",
   },
   {
     level: "medium",
     title: "Basic",
     rate: creditRate("basic"),
-    scope: `Breakouts, zone entries and forechecks, up to ${filmPlans.medium.clips} clips.`,
   },
   {
     level: "deep",
     title: "Deep",
     rate: creditRate("deep"),
-    scope: `Movement away from the puck too, up to ${filmPlans.deep.clips} clips.`,
   },
 ] as const;
 
@@ -55,9 +51,9 @@ export function ScoutDepth({
         }))}
       />
       <div id={says} className="hone-scout__says">
-        {levels.map(({ level, rate, scope }) => (
+        {levels.map(({ level, rate }) => (
           <p key={level} data-off={level === value ? undefined : ""}>
-            {rate}. {scope}
+            {rate}
           </p>
         ))}
       </div>
