@@ -1063,6 +1063,18 @@ describe("What a season's figure is made of", () => {
     expect(own.figures.some((f) => f.moments)).toBe(false);
   });
 
+  it("leaves ready counted by the older rule out", async () => {
+    // Counted before "play" was summed: "ready" meant under 3 ft/s.
+    await twice({
+      sums: {
+        ...tally(),
+        keys: keys.map((k) => (k === "play" ? "gone" : k)),
+      },
+    });
+    expect(row(await captain(), "ready")?.value ?? null).toBeNull();
+    expect((await captain()).figures).not.toEqual([]);
+  });
+
   it("calls too few chances few, with no number", async () => {
     await twice({
       sums: { ...tally(), rows: [[0, 1, keys.indexOf("ready"), 3, 10]] },

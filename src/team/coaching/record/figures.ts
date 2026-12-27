@@ -142,6 +142,16 @@ const indexed = ({ keys, rows, bins }: Tally) => ({
   bins: bySum(bins),
 });
 
+/** "ready" counted under 3 ft/s, before "play" was summed, is not added to what is
+ * counted under 4 since. */
+function sameRule(tally: Tally): Tally {
+  if (tally.keys.includes("play")) return tally;
+  const ready = tally.keys.indexOf("ready");
+  const rest = <R extends unknown[]>(rows: R[]) =>
+    rows.filter((r) => r[2] !== ready);
+  return { ...tally, rows: rest(tally.rows), bins: rest(tally.bins) };
+}
+
 /** Everybody surely in a numbered sweater in one game, and everybody noted for one. */
 function noted(sql: Sql, id: string) {
   const of = (query: string) =>
@@ -265,7 +275,7 @@ function film(
       // Nor are the counts of a side that was corrected while they were read.
       tally:
         tally?.list === list.version && ownColor(sql, id.slice(5)) === own
-          ? indexed(tally)
+          ? indexed(sameRule(tally))
           : undefined,
       worn: wearers(sql, viewer, id),
     };

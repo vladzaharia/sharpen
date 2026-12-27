@@ -26,24 +26,43 @@ export const scoutReadingMicros = 200_000;
 export type ScoutSource = "own" | "read" | "store" | "livebarn";
 const order: ScoutSource[] = ["own", "read", "store", "livebarn"];
 
-/** The opponent of the next league game or playoff. A practice or a scrimmage
- * in between does not hide it, and a cancelled or postponed game is passed over. */
-export function nextOpponent(sql: Sql, teamId: string, now: number) {
+const dayOf = ({ starts_at, time_zone }: GameRow) =>
+  Temporal.Instant.fromEpochMilliseconds(starts_at * 1000)
+    .toZonedDateTimeISO(time_zone)
+    .toPlainDate()
+    .toString();
+
+/** The opponents of the next day with a league game or playoff, in the order
+ * played. A practice or a scrimmage in between does not hide them, and a
+ * cancelled or postponed game is passed over. */
+export function nextOpponents(sql: Sql, teamId: string, now: number) {
   const games = sql
     .exec<GameRow>(
       `SELECT * FROM games WHERE team_id=? AND archived_at IS NULL AND status='scheduled'
-       AND kind IN ('game','playoff') AND starts_at>? AND starts_at<=? ORDER BY starts_at,id LIMIT 1`,
+       AND kind IN ('game','playoff') AND starts_at>? AND starts_at<=? ORDER BY starts_at,id`,
       teamId,
       now,
       now + scoutAhead,
     )
     .toArray();
-  const [game] = games;
-  const opponent = game && resolvedOpponent(sql, game);
-  return opponent
-    ? { opponent, gameId: game.id, startsAt: game.starts_at }
-    : undefined;
+  const [first] = games;
+  return games
+    .filter((game) => first && dayOf(game) === dayOf(first))
+    .flatMap((game) => {
+      const opponent = resolvedOpponent(sql, game);
+      return opponent
+        ? [{ opponent, gameId: game.id, startsAt: game.starts_at }]
+        : [];
+    });
 }
+
+export const nextOpponent = (sql: Sql, teamId: string, now: number) =>
+  nextOpponents(sql, teamId, now)[0];
+
+/** A reading that came to nothing: one more game of that opponent may be read. */
+const lost = new Set(["failed", "cancelled", "record"]);
+export const bought = (readings: { reason?: string | null }[]) =>
+  readings.length > 1 || readings.some((r) => !lost.has(r.reason ?? ""));
 
 /** The month a purchase counts in. */
 export const scoutMonth = (at: number) =>
@@ -67,6 +86,12 @@ export type ScoutSpent = {
   month: string;
   micros: number;
   minutes: number;
+  /** Why it gave nothing, and what was read. */
+  reason?: string | null;
+  key?: string | null;
+  venue?: string | null;
+  surface?: string | null;
+  at?: number;
 };
 export type ScoutFilm = {
   game: ScoutGame;
@@ -112,7 +137,19 @@ export function chooseScout({
     const film = latest.find(({ sources }) => sources.includes(source));
     if (film) return { have: film.game, source };
   }
-  if (spent.some((s) => s.opponent === opponent)) return { skip: "bought" };
+  const mine = spent.filter((s) => s.opponent === opponent);
+  if (bought(mine)) return { skip: "bought" };
+  // A rink whose film gave nothing lately comes after another, where there is one.
+  const failed = spent.filter(
+    (s) =>
+      (s.reason === "failed" || s.reason === "record") &&
+      (s.at ?? 0) >= now - lastDay,
+  );
+  const doubted = ({ venue, surface }: ScoutGame) =>
+    Number(failed.some((s) => s.venue === venue && s.surface === surface));
+  const untried = latest
+    .filter(({ game }) => !spent.some((s) => s.key === game.key))
+    .sort((a, b) => doubted(a.game) - doubted(b.game));
   if (ownWaiting) return { skip: "own_first" };
   const month = spent.filter((s) => s.month === scoutMonth(now));
   const sum = (key: "micros" | "minutes") =>
@@ -121,7 +158,7 @@ export function chooseScout({
     return { skip: "dollars" };
   let skip: ScoutSkip = "no_film";
   for (const source of order.slice(2) as ("store" | "livebarn")[])
-    for (const { game, sources } of latest) {
+    for (const { game, sources } of untried) {
       if (!sources.includes(source)) continue;
       // The store keeps what LiveBarn has dropped.
       if (source === "livebarn" && game.startsAt < now - lastDay) continue;

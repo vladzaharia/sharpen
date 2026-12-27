@@ -2591,8 +2591,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         rows TEXT,
         reason TEXT,
         read_at INTEGER,
-        cleared INTEGER NOT NULL DEFAULT 0,
-        UNIQUE (team_id, opponent)
+        cleared INTEGER NOT NULL DEFAULT 0
       )`);
       sql.exec(`CREATE TABLE IF NOT EXISTS hone_scout_teams (
         team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,

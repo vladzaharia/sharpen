@@ -11,6 +11,7 @@ type Sql = Pick<SqlStorage, "exec">;
  */
 export function scoutReports(sql: Sql, teamId: string): TeamSkating[] {
   const out = new Map<string, TeamSkating>();
+  const reading = new Set<string>();
   for (const { opponent, game, rows, reason } of sql
     .exec<{
       opponent: string;
@@ -22,6 +23,7 @@ export function scoutReports(sql: Sql, teamId: string): TeamSkating[] {
       teamId,
     )
     .toArray()) {
+    reading.add(opponent);
     if (rows) {
       const { home, homeName, awayName, startsAt } = JSON.parse(
         game,
@@ -43,7 +45,7 @@ export function scoutReports(sql: Sql, teamId: string): TeamSkating[] {
       teamId,
     )
     .toArray())
-    if (!out.has(opponent))
+    if (!reading.has(opponent))
       out.set(opponent, { id: opponent, state: "no_film" });
   return [...out.values()];
 }
