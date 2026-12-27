@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, Self
+from typing import TYPE_CHECKING, Any, NamedTuple, Self
 
 import cv2 as cv
 import numpy as np
@@ -47,6 +47,11 @@ _WHOLE_HEIGHT = 736
 _WHOLE_ROWS = {1472: 22_218, 1984: 29_946}
 # Width over height: 2:1, and a little for rounding.
 _WIDE = 2.02
+_PROCESSOR = "CPUExecutionProvider"
+_CHIPS = [
+    ("CUDAExecutionProvider", {}),
+    ("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUAndGPU"}),
+]
 KINDS = "person", "goalie", "official"  # The last column of it, in this order.
 # So many look at a time, each at its own picture, all with the one open file.
 # At most four: the memory for more is not measured.
@@ -80,6 +85,7 @@ class Player:
 
 class Detector:
     ahead: Ahead | None = None  # The film that is searched now.
+    given: list[Found] | None = None  # What a finder elsewhere said of the next picture.
     # The finders of the whole rink, each part asked for once. None: not to be had.
     # Only ever replaced, never changed in place.
     _wholes: Mapping[str, InferenceSession | None] = {}
@@ -138,6 +144,8 @@ class Detector:
 
     def rink(self, image: Image) -> list[Found] | None:
         """Everybody on a whole rink in one look. None: `boxes` finds them in closer views."""
+        if self.given is not None:
+            return self.given
         if self.net is None:
             return None
         h, w = image.shape[:2]
@@ -157,6 +165,14 @@ class Detector:
                 if self.ahead:
                     self.ahead.stop()
         return None
+
+    def apart(self) -> bool:
+        """Its finder of the whole rink runs beside the processors, on a chip or a card."""
+        if self.net is None or not _chips():
+            return False
+        self.rink(np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
+        session = self._wholes.get("finder")
+        return session is not None and session.get_providers()[0] != _PROCESSOR
 
     def look_seconds(self, w: int, h: int, clock: Callable[[], float]) -> float | None:
         """Seconds a look takes with every finder busy, from a few blank ones.
@@ -295,10 +311,18 @@ def _whole_rink(part: str) -> InferenceSession | None:
     return session
 
 
-def _open(data: bytes) -> InferenceSession:
-    """The checked bytes, never a path, on the processor alone. Nothing is written."""
+def _chips() -> list[Any]:
+    """Where this machine's runtime can look faster than on its processors."""
     # The image sets it too. It has to stand before the runtime is first loaded.
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+    import onnxruntime as ort
+
+    return [one for one in _CHIPS if one[0] in ort.get_available_providers()]
+
+
+def _open(data: bytes) -> InferenceSession:
+    """The checked bytes, never a path."""
+    chips = _chips()
     import onnxruntime as ort
 
     options = ort.SessionOptions()
@@ -306,7 +330,7 @@ def _open(data: bytes) -> InferenceSession:
     options.inter_op_num_threads = 1
     # A fault is raised. Its printed text would stay in the kept log.
     options.log_severity_level = 4
-    return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
+    return ort.InferenceSession(data, options, providers=[*chips, _PROCESSOR])
 
 
 def _find_whole(session: InferenceSession, image: Image) -> list[Found]:
@@ -372,17 +396,13 @@ def _apart(
 
 def describe(image: Image, box: Box, colors: Palette | None) -> Player:
     x, y, bw, bh = box
-    shirt = image[
-        y + int(bh * 0.21) : y + int(bh * 0.60), x + int(bw * 0.12) : x + int(bw * 0.88)
-    ]
+    shirt = image[y + int(bh * 0.21) : y + int(bh * 0.60), x + int(bw * 0.12) : x + int(bw * 0.88)]
     torso = shirt[:, int(shirt.shape[1] * 0.16) : int(shirt.shape[1] * 0.84)]
     colour, side = appearance(torso, colors)
     sharpness = float(cv.Laplacian(cv.cvtColor(shirt, cv.COLOR_BGR2GRAY), cv.CV_32F).var())
     # Numbers run up to the shoulders. Keep the narrower kit swatch
     # separate so the background doesn't change the side estimate.
-    back = image[
-        y + int(bh * 0.12) : y + int(bh * 0.58), x + int(bw * 0.06) : x + int(bw * 0.94)
-    ]
+    back = image[y + int(bh * 0.12) : y + int(bh * 0.58), x + int(bw * 0.06) : x + int(bw * 0.94)]
     number = read_number(back) if sharpness >= 40 else None
     return Player(box, colour, side, number, sharpness)
 

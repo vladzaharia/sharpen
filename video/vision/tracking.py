@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Generator
-from contextlib import closing
+from collections.abc import Callable, Generator, Iterator
+from contextlib import ExitStack, closing
 from dataclasses import dataclass, field
 
 import cv2 as cv
@@ -15,7 +15,7 @@ from .detection import Ahead, Detector, Player, Point, dark_points, motion
 from .digits import Reader
 from .jersey import Palette
 from .joins import End
-from .media import Image, Source, decode
+from .media import Image, Room, Source, decode
 from .replay_tracker import MODEL_SHA256, ReplayTracker
 from .screen import Capture
 from .uprights import Uprights
@@ -249,14 +249,14 @@ def scan(
     pace = source.pace
     # A post is told by the looks before it, so such a film is measured in its order.
     helpers = crew.size() if replay is not None and posts is None else 1
+
+    def looks(room: Room | None) -> Iterator[tuple[int, Image]]:
+        film = stack.enter_context(closing(decode(source, room) if room else decode(source)))
+        return pace.looks(film, float(source.time_base), pace.rates(source.fps)) if pace else film
+
     with (
-        closing(decode(source)) as film,
-        crew.Crew(
-            pace.looks(film, float(source.time_base), pace.rates(source.fps)) if pace else film,
-            (w, h),
-            colors,
-            helpers,
-        ) as measured,
+        ExitStack() as stack,
+        crew.Crew(looks, (w, h), colors, helpers, detector, reading) as measured,
         Ahead(iter(measured), detector) as frames,
     ):
         for pts, native in frames:
@@ -301,6 +301,9 @@ def scan(
                     boxes = {p.native_box for p in candidates if p.native_box is not None}
                     boxes.update(c.box for c in marks)
                     impressions.attach(native, single, raw, list(boxes), due, seen.clipped)
+                replay.prepare(
+                    ((source.observed_at(at), look) for at, look in measured.coming()), read_at
+                )
             else:
                 players = (
                     panorama.players(detector, native, image, colors, top, proposals=seen)

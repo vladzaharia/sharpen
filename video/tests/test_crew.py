@@ -10,14 +10,15 @@ import tempfile
 import unittest
 from collections.abc import Iterator
 from contextlib import closing
+from functools import cache
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
 from test_finders import CUT, PICTURES, Session, film
-from vision import crew, detection, index, tracking
+from vision import crew, detection, index, numbers, tracking
 from vision.detection import Detector
-from vision.media import Image, Source, VisionError, decode, probe
+from vision.media import Image, Room, Source, VisionError, decode, probe
 
 BEGIN = crew._begin
 LOST = 11  # The picture that ends whoever looks at it.
@@ -37,8 +38,27 @@ def finder(fails: dict[int, Exception] | None = None) -> object:
     return lambda part: session if part == "finder" else None
 
 
+class Sums:
+    """In place of a number network: what it says of a sweater follows from its pixels."""
+
+    def setInput(self, batch: np.ndarray) -> None:
+        self.said = batch.reshape(len(batch), -1).sum(axis=1).astype(int)
+
+    def forward(self) -> np.ndarray:
+        out = np.zeros((len(self.said), 101), np.float32)
+        # Mostly sure of the same number, so some rest while others are read again.
+        number = np.where(self.said % 4, 34, self.said % 100)
+        out[np.arange(len(self.said)), number] = np.where(self.said % 7, 0.99, 0.4)
+        return out
+
+
+def reader() -> numbers.Numbers:
+    return numbers.Numbers(Sums(), Sums())
+
+
 def begin(*args: object) -> None:
     detection._whole_rink = finder()
+    numbers.reader = reader
     BEGIN(*args)
     crew._helper.detector.net = Mock()
 
@@ -65,9 +85,12 @@ class CrewTests(unittest.TestCase):
         self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
         self.enterContext(patch.dict(os.environ, HONE_YOLOX_PATH="", HONE_MODELS=""))
         self.enterContext(patch.object(detection, "_whole_rink", finder()))
+        self.enterContext(patch.object(detection, "_chips", return_value=[]))
         self.detector = Detector()
         self.detector.net = Mock()
         self.told: list[bool] = []
+        self.here = Mock(side_effect=numbers._cut)  # Sweaters cut by who follows the film.
+        self.enterContext(patch.object(numbers, "_cut", self.here))
         self.addCleanup(lambda: self.assertEqual(multiprocessing.active_children(), []))
 
     @classmethod
@@ -81,14 +104,15 @@ class CrewTests(unittest.TestCase):
         spans: list[tuple[int, int]] = []
         answer = crew.Crew._answer
         self.told = []
+        self.here.reset_mock()
 
         def answered(one: crew.Crew) -> crew.Look | None:
             look = answer(one)
             self.told.append(look is not None)
             return look
 
-        def reading(source: Source) -> Iterator[tuple[int, Image]]:
-            for i, one in enumerate(decode(source)):
+        def reading(source: Source, room: Room | None = None) -> Iterator[tuple[int, Image]]:
+            for i, one in enumerate(decode(source, room)):
                 if i == ends_at:
                     raise VisionError("invalid_video")
                 yield one
@@ -104,6 +128,7 @@ class CrewTests(unittest.TestCase):
             patch.object(crew, "_begin", begin),
             patch.object(crew.Crew, "_answer", answered),
             patch.object(tracking, "decode", reading),
+            patch.object(numbers, "reader", cache(reader)),
             patch.object(index, "scan", scanned),
         ):
             try:
@@ -124,10 +149,19 @@ class CrewTests(unittest.TestCase):
         one = self.search(1)
         self.assertEqual(self.told, [False] * PICTURES)
         self.assertEqual(len(one[0]), 2 * PICTURES + 1)
+        self.assertRegex(one[0][-1], r"numbers=\(\(")
+        self.assertTrue(self.here.called)
         for helpers in (2, 4):
             with self.subTest(helpers=helpers):
                 self.assertEqual(self.search(helpers), one)
                 self.assertEqual(self.told, [True] * PICTURES)
+                self.here.assert_not_called()
+
+    def test_a_finder_on_a_chip_looks_for_all_helpers(self) -> None:
+        one = self.search(1)
+        with patch.object(Detector, "apart", return_value=True):
+            self.assertEqual(self.search(2, begin_without), one)
+        self.assertEqual(self.told, [True] * PICTURES)
 
     def test_after_a_lost_helper_the_search_goes_on_by_itself(self) -> None:
         one = self.search(1)
@@ -183,6 +217,49 @@ with patch.object(t.crew, "size", return_value=2), patch.object(t.crew, "_begin"
             check=False,
         )
         self.assertEqual((done.returncode, done.stdout), (-9, b"2\n"))
+
+
+class ApartTests(unittest.TestCase):
+    def test_the_finder_is_apart_where_it_really_runs_on_a_chip(self) -> None:
+        for chips, runs_on, apart in (
+            ([], "CPUExecutionProvider", False),
+            ([("Chip", {})], "Chip", True),
+            ([("Chip", {})], "CPUExecutionProvider", False),
+        ):
+            with (
+                self.subTest(chips=chips, runs_on=runs_on),
+                patch.dict(os.environ, HONE_YOLOX_PATH=""),
+                patch.object(detection, "_chips", return_value=chips),
+                patch.object(detection, "_find_whole", return_value=[]),
+                patch.object(
+                    detection,
+                    "_whole_rink",
+                    return_value=Mock(**{"get_providers.return_value": [runs_on]}),
+                ),
+            ):
+                detector = Detector()
+                detector.net = Mock()
+                self.assertEqual(detector.apart(), apart)
+
+
+class ShelfTests(unittest.TestCase):
+    def test_a_picture_made_in_its_place_is_not_copied(self) -> None:
+        shelf = crew._Shelf(2)
+        made = shelf.room((4, 6, 3))
+        kept, at = shelf.keep(made)
+        self.assertIs(kept, made)
+        self.assertEqual(at, 0)
+        copied, at = shelf.keep(np.ones((4, 6, 3), np.uint8))
+        self.assertEqual((at, copied.min()), (1, 1))
+
+    def test_a_place_is_free_once_nobody_holds_a_part_of_its_picture(self) -> None:
+        shelf = crew._Shelf(1)
+        made = shelf.room((4, 6, 3))
+        part = made[1:3]
+        del made
+        self.assertIsNone(shelf.room((4, 6, 3)))
+        del part
+        self.assertIsNotNone(shelf.room((4, 6, 3)))
 
 
 class SizeTests(unittest.TestCase):

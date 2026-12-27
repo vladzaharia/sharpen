@@ -5,14 +5,14 @@ from __future__ import annotations
 import math
 from bisect import bisect_left
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from . import garment, joins, numbers, panorama, roles, sweater
-from .contacts import Contact
+from .contacts import Contact, legible
 from .crossings import link
 from .detection import Box, Player, Point
 from .digits import Reader
@@ -630,6 +630,26 @@ class ReplayTracker:
         self.forward = told.forward if told else None
         self.tick += 1
         return immediate
+
+    def prepare(self, looks: Iterable[tuple[float, Look]], read_at: float) -> None:
+        """Have the numbers read that the next looks, each with its second, will ask for.
+        `read_at`: when a review last asked for everybody's.
+        """
+        if self.numbers is None or self.numbers.helper is None:
+            return
+        looks = list(looks)
+        rows = [
+            (at, legible(look.marks), [c.box for c in look.marks] + look.seen.clipped)
+            for at, look in looks
+        ]
+        wanted = []
+        for (at, look), awake in zip(looks, self.pace.awake(rows), strict=True):
+            due = self.direct and at - read_at >= numbers.REVIEW - 1e-6
+            if due:
+                read_at = at
+            crops = [look.crops.get(box) for box in (look.crops if due else awake)]
+            wanted.append(([crop for crop in crops if crop], due))
+        self.numbers.prepare(wanted)
 
     def finish(self) -> list[joins.End]:
         """Every path that stopped, for whoever puts whole shifts together."""
