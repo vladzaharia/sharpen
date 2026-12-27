@@ -546,6 +546,17 @@ class ShiftsTest(unittest.TestCase):
         self.assertTrue(150 < made[0]["off"] < made[1]["on"] < 330)
         self.assert_hard_rules(drawn, made, rows)
 
+    def test_a_number_read_where_its_path_has_no_place_is_no_trouble(self):
+        for reads in (
+            [(range(120, 140, 2), 7), (range(210, 230, 2), 9)],  # After its last place.
+            [(range(70, 90, 2), 7), (range(150, 170, 2), 9)],  # Before its first.
+        ):
+            drawn = Drawn()
+            drawn.path(1, "a", 100, line((60, 20), (90, 40), 100), reads)
+            drawn.path(2, "b", 0, line((100, 60), (140, 60), 400))
+            made, _ = drawn.solve()
+            self.assertEqual({p[0] for s in made for p in s["parts"]}, {1, 2})
+
     def test_who_has_a_number_after_another_one_had_it_is_cut_there(self):
         """Lost beside the boards, the second path begins with a stretch of somebody else."""
         pieces = [

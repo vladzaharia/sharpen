@@ -472,7 +472,9 @@ def _changes(walks: list[Walk], meetings: list[Meeting]) -> tuple[list[Change], 
             changes.append(Change(k, a, b))
             best, middle = (_BESIDE, w.id), (a + b) // 2
             for q in walks:
-                low, high = max(a, q.on), min(b, q.on + len(q.x) - 1)
+                # A number may be read where the path itself has no place yet, or none any more.
+                low = max(a, w.on, q.on)
+                high = min(b, w.on + len(w.x) - 1, q.on + len(q.x) - 1)
                 if q is w or high < low:
                     continue
                 here, there = (
