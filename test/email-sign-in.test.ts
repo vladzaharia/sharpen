@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { accountsContext } from "../src/accounts";
 import { hashPassword } from "../src/accounts/password";
 import { HANDOFF_PATH, randomToken } from "../src/auth";
-import { EMAIL_LIMITED } from "../src/copy";
+import {
+  CODE_EXPIRED,
+  CODE_TRIES,
+  CODE_WRONG,
+  EMAIL_LIMITED,
+} from "../src/copy";
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
 import { pkce } from "../src/native-auth";
@@ -456,6 +461,49 @@ describe("sign-in by email", () => {
     expect(other.status).not.toBe(303);
     const right = await post({ ...fields, code: asked.code }, asked.cookie);
     expect(right.status).toBe(303);
+  });
+
+  it("five wrong codes and a sixth are answered alike for a known and an unknown address", async () => {
+    const mail = fakeMail();
+    await person("five-known@example.com");
+    const known = await ask("five-known@example.com", mail);
+    const unknown = await ask("five-nobody@example.com", mail);
+    const wrong = ["00000000", "11111111", "22222222"].find(
+      (code) => code !== known.code && code !== unknown.code,
+    ) as string;
+    const answers = async (asked: typeof known, email: string) => {
+      const told = [];
+      for (let n = 1; n <= 6; n++) {
+        const answer = await post(
+          {
+            step: "code",
+            request: asked.request,
+            email,
+            next: NEXT,
+            code: wrong,
+          },
+          asked.cookie,
+        );
+        told.push({
+          status: answer.status,
+          headers: [...answer.headers],
+          html: (await answer.text())
+            .replaceAll("<wbr>", "")
+            .replaceAll(email, "ADDRESS")
+            .replaceAll(asked.request, "REQUEST"),
+        });
+      }
+      return told;
+    };
+    const one = await answers(known, "five-known@example.com");
+    expect(await answers(unknown, "five-nobody@example.com")).toEqual(one);
+    expect(one.map(({ status }) => status)).toEqual([
+      401, 401, 401, 401, 400, 400,
+    ]);
+    const says = [CODE_WRONG, CODE_TRIES, CODE_EXPIRED];
+    expect(
+      one.map(({ html }) => says.filter((words) => html.includes(words))),
+    ).toEqual([...Array(4).fill([CODE_WRONG]), [CODE_TRIES], [CODE_EXPIRED]]);
   });
 
   it("a link opened without the asking browser's cookie, or prefetched, spends nothing and signs nobody in", async () => {

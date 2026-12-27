@@ -7,7 +7,14 @@ import type { NumberRow } from "./carry";
 import { recordHead, recordPart } from "./feet";
 import { type PathRow, RATE } from "./form";
 import { ourRows, recordGrant } from "./grant";
-import { filmOf, fixesOf, putFix, readFilmAgain, readOf } from "./numbers";
+import {
+  filmOf,
+  fixesOf,
+  outdateBodies,
+  putFix,
+  readFilmAgain,
+  readOf,
+} from "./numbers";
 import { Busy } from "./places";
 
 const refused = "That number can't be changed here.";
@@ -161,6 +168,7 @@ function change(
   const save = (write: () => void) => {
     write();
     readFilmAgain(sql, who.teamId, film, who.now);
+    outdateBodies(sql, who.now);
   };
   const drop = (on: number, first: number) =>
     sql.exec(

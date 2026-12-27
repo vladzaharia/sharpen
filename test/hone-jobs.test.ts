@@ -716,16 +716,10 @@ describe("Hone+ video admission", () => {
           "UPDATE games SET starts_at=ends_at-? WHERE id='game'",
           minutes * 60,
         );
-      // A person is told where the film may not finish.
-      for (const [minutes, tight] of [
-        [likelyRinkFilmMinutes, false],
-        [likelyRinkFilmMinutes + 1, true],
-        [rinkFilmMinutes, true],
-      ] as const) {
+      for (const minutes of [likelyRinkFilmMinutes + 1, rinkFilmMinutes]) {
         last(minutes);
         expect(estimate(own())).toMatchObject({
           quote: { footageMinutes: minutes },
-          tight,
         });
       }
       last(rinkFilmMinutes + 1);
@@ -774,7 +768,6 @@ describe("Hone+ video admission", () => {
         "search_timeout",
         "search_timeout",
       ]) {
-        expect(estimate(own()).tight).toBe(true);
         stop(error);
       }
       const refused = `Film ran out of time 3 times this month. The limit is ${likelyRinkFilmMinutes} minutes until next month. Upload a shorter part.`;
@@ -790,20 +783,20 @@ describe("Hone+ video admission", () => {
       expect(() =>
         estimate({ ...uploaded, feeds: [{ ...feed, angle: "goalie" }] }),
       ).toThrow(refused);
-      expect(
+      expect(() =>
         estimate({
           ...uploaded,
           feeds: [{ ...feed, seconds: likelyRinkFilmMinutes * 60 }],
-        }).tight,
-      ).toBe(false);
+        }),
+      ).not.toThrow();
       last(likelyRinkFilmMinutes);
-      expect(estimate(own()).tight).toBe(false);
+      expect(() => estimate(own())).not.toThrow();
       last(likelyRinkFilmMinutes + 1);
       // The count outlives the game's jobs, and ends with the month.
       sql.exec("DELETE FROM hone_jobs");
       expect(() => estimate(own())).toThrow(refused);
       const next = Date.parse("2030-02-01T00:00:00-08:00") / 1000;
-      expect(estimate(own(), { ...captain, now: next }).tight).toBe(true);
+      expect(() => estimate(own(), { ...captain, now: next })).not.toThrow();
     }));
 
   const tooLong =

@@ -451,3 +451,113 @@ describe("I went, in Discord", () => {
     expect(await rows()).toHaveLength(1);
   });
 });
+
+describe("the presses under a post that already stands", () => {
+  it("answer under the ids they were given, whatever the button says now", async () => {
+    const skate = drop();
+    const ice = stick();
+    // Each kind's first time has begun, its last is ahead.
+    now(Math.max(skate.startsAt, ice.startsAt) + 60);
+    const last = (kind: Session["kind"]) =>
+      feed.sessions
+        .filter((one) => one.kind === kind)
+        .toSorted((a, b) => b.startsAt - a.startsAt)[0] as Session;
+    const made = `:t${Date.parse(SUNDAY).toString(36)}`;
+    for (const [id, values] of [
+      [`sp:going:${WEEK}:kraken`],
+      [`sp:dropin:${WEEK}:kraken`],
+      [`sp:go:${idOf(last("stick-puck"))}`],
+      [`sp:off:${idOf(last("stick-puck"))}`],
+      [`sp:go:${idOf(last("drop-in"))}`],
+      [`sp:goal:${idOf(last("drop-in"))}`],
+      [`sp:off:${idOf(last("drop-in"))}`],
+      [`sp:went:${idOf(ice)}`],
+      [`sp:went:${idOf(skate)}`],
+      [`sp:wasgoal:${idOf(skate)}`],
+      [`sp:off:${idOf(skate)}`],
+      [`sp:going-pick:${WEEK}:kraken${made}`, [sessionKey(last("stick-puck"))]],
+      [`sp:dropin-pick:${WEEK}:kraken${made}`, [sessionKey(last("drop-in"))]],
+      [`sp:dropin-goalie:${WEEK}:kraken`, [sessionKey(last("drop-in"))]],
+      [PAST, [sessionKey(ice)]],
+      [DROP_PAST, [sessionKey(skate)]],
+      [DROP_GOAL, [sessionKey(skate)]],
+    ] as [string, string[]?][]) {
+      const said = words(await handled(press(id, MAYA, values)));
+      expect(said, id).not.toBe("");
+      expect(said, id).not.toMatch(
+        /expired|out of date|Nothing was saved|Something went wrong/i,
+      );
+    }
+  });
+
+  it("ask for the member, the time and the own record themselves", async () => {
+    const skate = drop();
+    now(skate.startsAt - 60);
+    const { member: _, ...stranger } = press(`sp:go:${idOf(skate)}`, MAYA);
+    await handled(stranger as Interaction).catch(() => undefined);
+    expect(await rows()).toEqual([]);
+    // Before it begins nobody went, after it nobody is added to it.
+    await handled(press(`sp:went:${idOf(skate)}`, MAYA));
+    await handled(press(`sp:wasgoal:${idOf(skate)}`, MAYA));
+    expect(await rows()).toEqual([]);
+    during(skate);
+    await handled(press(`sp:go:${idOf(skate)}`, MAYA));
+    await handled(press(`sp:goal:${idOf(skate)}`, MAYA));
+    expect(await rows()).toEqual([]);
+    await handled(press(`sp:went:${idOf(skate)}`, MAYA));
+    const hers = await rows();
+    expect(hers.map(({ user_id }) => user_id)).toEqual([MAYA]);
+    // Another reader empties every list and takes the time off: hers stays.
+    await handled(press(`sp:off:${idOf(skate)}`, THEO));
+    for (const id of [DROP_PAST, DROP_GOAL, `sp:dropin-pick:${WEEK}:kraken`])
+      await handled(press(id, THEO, []));
+    expect(await rows()).toEqual(hers);
+  });
+
+  it("the times that were take only a time their list offers, and opening them saves nothing", async () => {
+    const lists = [
+      ["drop-in", DROP_PAST],
+      ["drop-in", DROP_GOAL],
+      ["stick-puck", PAST],
+    ] as const;
+    // Tuesday, December 22: Monday the 14th is older than the seventh day, all others are in it.
+    const late = Date.parse("2026-12-22T08:00:00Z");
+    const later = `:t${(late + 864e5).toString(36)}`;
+    for (const [kind, list] of lists) {
+      const own = feed.sessions
+        .filter((one) => one.kind === kind)
+        .toSorted((a, b) => a.startsAt - b.startsAt);
+      const [first] = own;
+      const ahead = own.at(-1);
+      const elsewhere = (
+        kind === "drop-in"
+          ? dropInWeek("snoking-renton", 0)
+          : arenaWeek("lynnwood", 0)
+      ).sessions[0];
+      const other = kind === "drop-in" ? stick() : drop();
+      if (!first || !ahead || !elsewhere) throw new Error("fixture");
+      for (const id of [list, `${list}${later}`]) {
+        during(first);
+        for (const wrong of [ahead, elsewhere, other]) {
+          const reply = await handled(press(id, MAYA, [sessionKey(wrong)]));
+          expect(words(reply), id).toContain("Nothing was saved");
+        }
+        vi.setSystemTime(late);
+        const old = await handled(press(id, MAYA, [sessionKey(first)]));
+        expect(words(old), id).toContain("Nothing was saved");
+      }
+    }
+    expect(await rows()).toEqual([]);
+
+    during(drop());
+    const key = sessionKey(drop());
+    const open = await handled(
+      press(`sp:dropin-past:${WEEK}:kraken`, MAYA, [key]),
+    );
+    expect(words(open)).toContain("Which Drop-in did you go to?");
+    expect(
+      parts(open).flatMap(({ options }) => options?.map(({ value }) => value)),
+    ).toContain(key);
+    expect(await rows()).toEqual([]);
+  });
+});

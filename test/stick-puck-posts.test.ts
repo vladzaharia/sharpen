@@ -1273,7 +1273,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     // As the version with the large picture left them.
     await sql((db) =>
       db.exec(
-        "UPDATE posts SET published_phase = replace(published_phase, 'strip:', 'ticket:'), sent_hash = 'large'",
+        "UPDATE posts SET published_phase = replace(published_phase, 'small:', 'strip:'), sent_hash = 'large'",
       ),
     );
     calls.length = 0;
