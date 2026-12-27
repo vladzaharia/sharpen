@@ -222,6 +222,24 @@ export async function readSaved(
   return stream.pipeThrough(new FixedLengthStream(bytes));
 }
 
+/** For the operator. Times are seconds since 1970. */
+export type SavedMonth = {
+  /** "2027-01" */
+  month: string;
+  saved: number;
+  failed: number;
+  minutes: number;
+  limit: number;
+  last: {
+    why: string;
+    start: number | null;
+    first: number;
+    last: number;
+    times: number;
+  } | null;
+  unlisted: string[];
+};
+
 type Days = Map<string, Film[] | null>;
 
 export class HoneSaver extends DurableObject<Env> {
@@ -1024,7 +1042,7 @@ export class HoneSaver extends DurableObject<Env> {
   }
 
   /** The operator's line. */
-  month() {
+  month(): SavedMonth {
     const month = monthOf(now());
     const count = (state: string) =>
       this.rows<{ start: number }>(

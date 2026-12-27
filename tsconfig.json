@@ -42,6 +42,7 @@
     "test/office-messages-pending.test.tsx",
     "test/my-sign-in.test.tsx",
     "test/platform-accounts-view.test.tsx",
+    "test/platform-saved-film.test.tsx",
     "test/overview.test.tsx",
     "test/manager-overview.test.tsx",
     "test/hone-guide-link.test.tsx",

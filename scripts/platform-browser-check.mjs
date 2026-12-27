@@ -303,6 +303,21 @@ try {
     };
     const filmPath = `/api/platform/servers/${servers[0].id}/film`;
     let filmReads = 0;
+    let savedFilm = {
+      month: "2027-01",
+      saved: 14,
+      failed: 1,
+      minutes: 1320,
+      limit: 3600,
+      last: {
+        why: "sign_in_unanswered",
+        start: Math.floor((now - 9 * day) / 1000),
+        first: Math.floor((now - hour) / 1000),
+        last: Math.floor((now - hour) / 1000),
+        times: 1,
+      },
+      unlisted: ["Division 10A", "Division 7B Northern Conference"],
+    };
     let counted = false;
     const forgetPath = `/api/platform/servers/${servers[0].id}/forget`;
     const skater = (id, number, teams, account) => ({
@@ -389,6 +404,8 @@ try {
           status: refusal,
           json: { error: "Access changed." },
         });
+      if (path === "/api/platform/saved-film")
+        return route.fulfill({ json: savedFilm });
       if (path === filmPath && request.method() === "GET") {
         filmReads++;
         return route.fulfill({
@@ -776,6 +793,36 @@ try {
       );
       assert.equal(await rows.locator(".button--primary").count(), 1);
       await page.screenshot({ path: `${output}/servers-${name}.png` });
+      const film = page.getByRole("list", { name: "Film", exact: true });
+      const filmShot = async (state) => {
+        await film.scrollIntoViewIfNeeded();
+        await noOverflow(`saved film, ${state}`);
+        await page.screenshot({
+          path: `${output}/saved-film-${state}-${name}.png`,
+        });
+      };
+      await film
+        .getByText("Film in January: 14 saved, 1 failed, 1,320 of 3,600 min")
+        .waitFor();
+      assert.equal(await film.getByRole("listitem").count(), 2);
+      await filmShot("failed");
+      const full = savedFilm;
+      savedFilm = {
+        ...full,
+        saved: 0,
+        failed: 0,
+        minutes: 0,
+        last: null,
+        unlisted: [],
+      };
+      await resume();
+      await film
+        .getByText("Film in January: 0 saved, 0 of 3,600 min")
+        .waitFor();
+      assert.equal(await film.getByRole("listitem").count(), 1);
+      await filmShot("empty");
+      savedFilm = full;
+      await page.evaluate(() => window.scrollTo(0, 0));
       await filter("Problems");
       assert.equal(await rows.count(), 2);
       await filter("Paused");

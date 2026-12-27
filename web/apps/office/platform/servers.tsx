@@ -49,6 +49,7 @@ import { LeaveOpponent } from "./leave-opponent";
 import { LeaveOut } from "./leave-out";
 import { CopyRow, Facts, Screen, useGo } from "./parts";
 import { RemovePerson } from "./remove-person";
+import { SavedFilm } from "./saved-film";
 
 type Servers = {
   csrf: string;
@@ -1048,13 +1049,16 @@ export function ServersPage({ open }: { open?: string }) {
     >
       <PrivateRead query={query} what="servers">
         {(data) => (
-          <Directory
-            pages={data.pages}
-            opened={open}
-            more={query.hasNextPage}
-            loading={query.isFetchingNextPage}
-            load={() => void query.fetchNextPage({ cancelRefetch: false })}
-          />
+          <>
+            <Directory
+              pages={data.pages}
+              opened={open}
+              more={query.hasNextPage}
+              loading={query.isFetchingNextPage}
+              load={() => void query.fetchNextPage({ cancelRefetch: false })}
+            />
+            <SavedFilm />
+          </>
         )}
       </PrivateRead>
       {open && <ServerPane key={open} id={open} />}

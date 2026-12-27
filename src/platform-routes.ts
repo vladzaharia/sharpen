@@ -299,6 +299,8 @@ export async function platformRoute(
         ...(await directory.platformServers(after)),
       });
     }
+    if (url.pathname === "/api/platform/saved-film")
+      return json(await env.HONE_SAVER.getByName("installation").month());
     if (url.pathname === "/api/platform/apps")
       return Response.json(
         { csrf: session.csrf, apps: await appVersions(env) },
