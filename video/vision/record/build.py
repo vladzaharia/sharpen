@@ -16,6 +16,7 @@ import numpy as np
 from ..media import Record
 from ..rinkmap import Rink
 from ..sweater import Worn, side_colors
+from .answers import answers
 from .carry import NumberRow
 from .clock import clock
 from .everywhere import Track, everywhere
@@ -329,6 +330,28 @@ def build(
                     head["puck"] = figure
             except Exception:  # noqa: BLE001 - the part stands without the head's figure of it
                 print("record_no_puck_figure", file=sys.stderr)
+    # What the tracking says of single moments. Without the clock or the puck: nothing.
+    # They take a few seconds, so they need no turn of their own at check.
+    if "clock" in packed and "puck" in packed:
+        try:
+            if monotonic() > until - _AFTER_PUCK:
+                raise TimeoutError
+            of_moments = {
+                "places": written["places"],
+                "paths": written["paths"],
+                "clock": {0: unpack("clock", packed["clock"][0], head)},
+                "puck": {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])},
+            }
+            said = answers(head, of_moments, whole, numbers)
+            made_from = {k: parts[k]["make"] for k in ("paths", "shifts", "clock", "puck")}
+            add("answers", [said], after | made_from, told=told)
+            unpack("answers", packed["answers"][0], head)
+        except TimeoutError:
+            late.append("answers")
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            parts.pop("answers", None)
+            packed.pop("answers", None)
+            print("record_no_answers", file=sys.stderr)
     if late:
         print("record_out_of_time", *late, file=sys.stderr)
     for name, blobs in packed.items():

@@ -403,13 +403,13 @@ class FormTests(unittest.TestCase):
         # A puck sliding past the one skater.
         _, u, v = looks[0][1][0][:3]
         finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
-        every = {"places", "movement", "paths", "shifts", "clock", "tally", "puck"}
+        every = {"places", "movement", "paths", "shifts", "clock", "tally", "puck", "answers"}
         needed = 20 * record_build._PUCK + record_build._AFTER_PUCK
         # Time is asked for at the start, for the shifts, and before each part after them.
         for stands, missing, word in (
-            (2, {"clock", "tally", "puck"}, "record_out_of_time clock tally puck\n"),
-            (3, {"tally", "puck"}, "record_out_of_time tally puck\n"),
-            (4, {"puck"}, "record_out_of_time puck\n"),
+            (2, {"clock", "tally", "puck", "answers"}, "record_out_of_time clock tally puck\n"),
+            (3, {"tally", "puck", "answers"}, "record_out_of_time tally puck\n"),
+            (4, {"puck", "answers"}, "record_out_of_time puck\n"),
             (5, set(), ""),
         ):
             asked: list[float] = []
