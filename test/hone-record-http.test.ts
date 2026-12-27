@@ -382,6 +382,12 @@ describe("What each viewer gets of a record", () => {
     };
     await wear(22);
     expect(await top()).toEqual({ figures: [8, 9], own: [8, 9] });
+    // Where a path is in other hands: path and moment only, for who asks.
+    const { cuts } = await json<{ cuts: number[][] }>(
+      ask("record=head&more=1"),
+    );
+    expect(cuts.every((cut) => cut.length === 2)).toBe(true);
+    expect(await json<object>(ask("record=head"))).not.toHaveProperty("cuts");
     as(member, alternate);
     expect(await top("gameday")).toEqual({
       figures: [1, 5, 8, 9],

@@ -426,6 +426,35 @@ function twoAtOnce(all: Wearers[]) {
   return out;
 }
 
+/**
+ * The first moments from which a path is in other hands: of another shift, or of none. Nothing says whose.
+ */
+function cutsOf(
+  shifts: readonly Shift[],
+  paths: readonly PathRow[],
+  ours: (path: number) => boolean,
+): Readers["cuts"] {
+  const on = new Map<number, [first: number, last: number, shift: number][]>();
+  for (const { id, parts } of shifts)
+    for (const [path, first, last] of parts)
+      on.set(path, [...(on.get(path) ?? []), [first, last, id]]);
+  return paths.flatMap(([path, , , , , from, to]) => {
+    const some = (on.get(path) ?? []).sort((a, b) => a[0] - b[0]);
+    if (!some.length || !ours(path)) return [];
+    const cuts = new Set<number>();
+    let held: (typeof some)[number] | undefined;
+    for (const part of some) {
+      if (held?.[2] !== part[2]) {
+        if (held && held[1] + 1 < part[0]) cuts.add(held[1] + 1);
+        if (part[0] > from) cuts.add(part[0]);
+      }
+      held = part;
+    }
+    if (held && held[1] < to) cuts.add(held[1] + 1);
+    return [...cuts].map((moment): Readers["cuts"][number] => [path, moment]);
+  });
+}
+
 /** What the viewer of a grant may count, on the shifts of its record. */
 export type Readers = {
   /** Where this shift counts at this moment, if the viewer may see whose it is then. */
@@ -442,6 +471,8 @@ export type Readers = {
   mine: Set<number>;
   /** The sweaters of ours, color and number, that two wear at once. */
   twice: [color: number, number: number][];
+  /** Where a path of ours passes into other hands, as `cutsOf`. */
+  cuts: [path: number, moment: number][];
   /** The same for the heat map, the skate line and the time by zone. */
   today: "all" | number[];
   /** The shifts of each such player whose number is carried from on to off. */
@@ -557,6 +588,9 @@ export function figuresOf(
     players: shiftsOf(grant.figures),
     mine: new Set(shiftsOf(grant.own).flat()),
     twice,
+    cuts: cutsOf(shifts, ends, (path) =>
+      open(grant.ours).some((s) => fits(path, s.color)),
+    ),
   };
 }
 

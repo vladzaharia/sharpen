@@ -42,6 +42,8 @@ export type Game = {
   own: number[];
   /** The sweaters of ours that two wear at once. */
   twice: [color: number, number: number][];
+  /** From this moment on a path is in other hands. */
+  cuts: [path: number, moment: number][];
   /** The viewer's own, for staff the team's; none where they were not read. */
   shifts: Shift[];
 };
@@ -136,7 +138,7 @@ export async function loadGame(
     await ask(read, id, { record: "head", more: 1 }, signal)
   ).json();
   if (!answer || typeof answer !== "object") throw new Error("No record");
-  const { figures, today, own, twice, ...head } = answer as Answer;
+  const { figures, today, own, twice, cuts, ...head } = answer as Answer;
   if (!validSentHead(head)) throw new Error("No record");
   const file = await ask(read, id, { record: "paths" }, signal);
   const paths = await unpackPart("paths", await file.arrayBuffer(), head);
@@ -149,6 +151,7 @@ export async function loadGame(
     today: whose(today),
     own: mine,
     twice: Array.isArray(twice) ? (twice as Game["twice"]) : [],
+    cuts: Array.isArray(cuts) ? (cuts as Game["cuts"]) : [],
     shifts: await ownShifts(read, id, head, signal),
   };
 }
@@ -468,6 +471,7 @@ export function useRecord(id: string, now: number, playing = false) {
         held: ready.held,
         mine: mine.own,
         twice: mine.twice,
+        cuts: mine.cuts,
         shifts: mine.shifts,
       }),
     [mine, ready],

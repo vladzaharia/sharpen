@@ -261,6 +261,7 @@ export async function recordResponse(
         ...(more && {
           own: all?.readers.own ?? [],
           twice: all?.readers.twice ?? [],
+          cuts: all?.readers.cuts ?? [],
         }),
         today: all?.readers.today ?? (grant.today === "all" ? "all" : []),
       });

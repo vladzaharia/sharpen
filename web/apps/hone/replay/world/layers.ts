@@ -32,8 +32,9 @@ export type Point = {
 };
 
 export type OnIce = {
-  /** Who this is, for `trail`: the sweater, or the path where no number is
-   * carried. It is never anybody else's; where nobody can tell, the trail ends. */
+  /** Who this is, for `trail`: the sweater where one is carried, on a path or
+   * the paths of one shift. It is never anybody else's; where nobody can tell,
+   * the trail ends. */
   key: string;
   /** Only on the viewer's own. */
   shift?: number;
@@ -46,9 +47,14 @@ export type OnIce = {
 /** Moments somebody stays on through a gap: 3 s. */
 const GAP = 3 * RATE;
 
-/** Somebody by number, or a path without one, and where they have a place. */
+/** What one key stands for, and where it has a place. */
 type Someone = {
   key: string;
+  /** The sweater, where one of ours wears it; else the key. A gap is bridged
+   * to the same. */
+  as: string;
+  /** The shift, of those given, that holds its paths together. */
+  shift: Shift | undefined;
   side: OnIce["side"];
   number: number | null;
   at: Map<number, { path: number; kind: OnIce["kind"] }>;
@@ -75,6 +81,7 @@ export function layers({
   held,
   mine,
   twice = [],
+  cuts = [],
   shifts,
 }: {
   record: Pick<GameRecord, "show" | "movement" | "puck">;
@@ -86,6 +93,8 @@ export function layers({
   mine: number[];
   /** The head answer's `twice`: sweaters two of ours wear at once. */
   twice?: [color: number, number: number][];
+  /** The head answer's `cuts`: from this moment on a path is in other hands. */
+  cuts?: [path: number, moment: number][];
   /** The shifts the route gives this viewer, for staff the team's; none where they were not read. */
   shifts: Shift[];
 }) {
@@ -93,6 +102,18 @@ export function layers({
   const two = new Set(twice.map(([color, number]) => `${color} ${number}`));
   const ordered = [...shifts].sort((a, b) => a.on - b.on);
   const myOwn = ordered.filter((s) => s.mine);
+
+  const cutAt = new Map<number, number[]>();
+  for (const [path, moment] of [...cuts].sort((a, b) => a[1] - b[1]))
+    cutAt.set(path, [...(cutAt.get(path) ?? []), moment]);
+  /** The name of the stretch of a path, between cuts, that a moment is in. */
+  const piece = (path: number, moment: number) => {
+    const from = cutAt.get(path)?.findLast((cut) => cut <= moment);
+    return from === undefined ? `p${path}` : `p${path}@${from}`;
+  };
+  const holds = new Map(
+    ordered.flatMap((s) => s.parts.map(([p, first]) => [piece(p, first), s])),
+  );
 
   /** The game's last moment counts to the last minute. */
   const minute = (moment: number) =>
@@ -163,18 +184,6 @@ export function layers({
       paths.flatMap(([id, , , side]) => (numbered.has(id) ? [side] : [])),
     );
     const found = new Map<string, Someone>();
-    const put = (
-      key: string,
-      who: Pick<Someone, "side" | "number">,
-      moment: number,
-      here: { path: number; kind: OnIce["kind"] },
-    ) => {
-      const one = found.get(key) ?? { key, ...who, at: new Map(), moments: [] };
-      found.set(key, one);
-      // Two under one key at a moment are two people: the second has its own.
-      if (one.at.has(moment)) put(`${key} p${here.path}`, who, moment, here);
-      else one.at.set(moment, here);
-    };
     for (const [id, kind, , side, , first, last] of paths) {
       if (!side || !ours.has(side)) continue;
       if (kind === "official" || kind === "other") continue;
@@ -188,15 +197,25 @@ export function layers({
           if (!record.show(id, m / RATE)) continue;
           const row = worn.find(([, , , a, b]) => m >= a && m <= b);
           const number = row?.[1] ?? null;
-          // A sweater two wear is told apart by the path, so that the key of
-          // neither passes to the other.
-          const key =
-            number === null
-              ? `p${id}`
-              : two.has(`${row?.[2]} ${number}`)
-                ? `${side} ${number} p${id}`
-                : `${side} ${number}`;
-          put(key, { side, number }, m, {
+          const stretch = piece(id, m);
+          const shift = holds.get(stretch);
+          const [start] = shift?.parts ?? [];
+          const hold = start ? piece(start[0], start[1]) : stretch;
+          const key = number === null ? hold : `${side} ${number} ${hold}`;
+          const one = found.get(key) ?? {
+            key,
+            as:
+              number === null || two.has(`${row?.[2]} ${number}`)
+                ? key
+                : `${side} ${number}`,
+            shift,
+            side,
+            number,
+            at: new Map(),
+            moments: [],
+          };
+          found.set(key, one);
+          one.at.set(m, {
             path: id,
             kind: kind === "goalie" ? "goalie" : "skater",
           });
@@ -209,28 +228,39 @@ export function layers({
   };
   let known: Someone[] | undefined;
 
-  /** Where somebody is at a moment, or was before a gap they come back from. */
-  const spotOf = ({ at, moments }: Someone, moment: number) => {
-    const here = at.get(moment);
-    if (here) return { ...here, gap: false };
+  /** The index of the first moment from `moment` on. */
+  const from = (moments: number[], moment: number) => {
     let [low, high] = [0, moments.length];
     while (low < high) {
       const mid = (low + high) >> 1;
       if ((moments[mid] as number) < moment) low = mid + 1;
       else high = mid;
     }
-    const [before, after] = [moments[low - 1], moments[low]];
-    if (before === undefined || after === undefined) return;
-    if (after - before - 1 > GAP) return;
-    const last = at.get(before);
-    return last && { ...last, gap: true };
+    return low;
   };
 
-  /** My shift at this moment that this path is in. */
+  /** Where somebody is at a moment, or was before a gap they come back from. */
+  const spotOf = ({ as, at, moments }: Someone, moment: number) => {
+    const here = at.get(moment);
+    if (here) return { ...here, when: moment, gap: false };
+    const before = moments[from(moments, moment) - 1];
+    if (before === undefined) return;
+    const after = Math.min(
+      ...(known ?? []).flatMap((o) =>
+        o.as === as ? [o.moments[from(o.moments, moment)] ?? Infinity] : [],
+      ),
+    );
+    if (after - before - 1 > GAP) return;
+    const last = at.get(before);
+    return last && { ...last, when: before, gap: true };
+  };
+
+  /** My shift that has this path at this moment. */
   const myShift = (path: number, moment: number) =>
-    myOwn.find(
-      (s) =>
-        s.on <= moment && moment <= s.off && s.parts.some(([p]) => p === path),
+    myOwn.find((s) =>
+      s.parts.some(
+        ([p, first, last]) => p === path && first <= moment && moment <= last,
+      ),
     )?.id;
 
   /** A key's place: its path's, or between two of them their shift's filled way. */
@@ -241,12 +271,9 @@ export function layers({
     if (!one || !isHeld(minute(moment))) return gap(at);
     const here = one.at.get(moment);
     if (here) return ofPath(here.path, moment);
-    const worn = new Set([...one.at.values()].map((v) => v.path));
-    const shift = ordered.find(
-      (s) =>
-        s.on <= moment && moment <= s.off && s.parts.some(([p]) => worn.has(p)),
-    );
-    const spot = shift && filled(shift, moment);
+    const { shift } = one;
+    if (!shift || moment < shift.on || moment > shift.off) return gap(at);
+    const spot = filled(shift, moment);
     return spot ? point(at, "faint", spot) : gap(at);
   };
 
@@ -279,13 +306,28 @@ export function layers({
       });
       // Somebody listed where they are is not also listed where they were.
       const here = new Set(
-        spots.flatMap(({ spot }) => (spot.gap ? [] : [spot.path])),
+        spots.flatMap(({ one, spot }) => (spot.gap ? [] : [spot.path, one.as])),
+      );
+      const gone = new Map(
+        spots
+          .filter(({ spot }) => spot.gap)
+          .sort((a, b) => a.spot.when - b.spot.when)
+          .map((found) => [found.one.as, found]),
       );
       return spots
-        .filter(({ spot }) => !spot.gap || !here.has(spot.path))
+        .filter(
+          (found) =>
+            !found.spot.gap ||
+            (!here.has(found.spot.path) &&
+              !here.has(found.one.as) &&
+              gone.get(found.one.as) === found),
+        )
         .map(({ one, spot }): OnIce => {
-          const shift = myShift(spot.path, moment);
-          const isOwn = shift !== undefined || own.has(spot.path);
+          const shift = myShift(spot.path, spot.when);
+          // A path that changes hands is mine only where a shift of mine is.
+          const isOwn =
+            shift !== undefined ||
+            (own.has(spot.path) && !cutAt.has(spot.path));
           return {
             key: one.key,
             ...(shift !== undefined && { shift }),
