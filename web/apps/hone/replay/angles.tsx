@@ -28,7 +28,7 @@ export function Angles({ desk, close }: { desk: Desk; close(): void }) {
       ?.focus({ preventScroll: true });
     const tap = ({ target }: Event) => {
       if (!(target instanceof Element)) return;
-      if (!target.closest(".hone-angles, [data-angle]")) shut();
+      if (!target.closest(".hone-angles, button[data-angle]")) shut();
     };
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;

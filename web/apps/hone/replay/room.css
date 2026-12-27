@@ -396,9 +396,6 @@
       transition: translate 160ms var(--spring-settle);
     }
   }
-  .hone-room[data-off] [data-angle-name] {
-    opacity: 0;
-  }
   .hone-room {
     --name: 46px;
     --under: 202px;

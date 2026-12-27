@@ -490,10 +490,12 @@ export function Room({
   };
   /** Puts away what stands open, and hands the focus to the key that opened it. */
   function shut() {
-    const key = `[data-${open}]`;
+    const key = `button[data-${open}]`;
     set(undefined);
     document
-      .querySelector<HTMLElement>(`.hone-keys ${key}`)
+      .querySelector<HTMLElement>(
+        `:is(.hone-keys, .hone-room__pictures) ${key}`,
+      )
       ?.focus({ preventScroll: true });
   }
   function press(event: {
