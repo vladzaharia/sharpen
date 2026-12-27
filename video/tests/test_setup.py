@@ -343,6 +343,13 @@ class InstallTests(MadeUpMac):
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
         words = "Defaults!/opt/hone/live/video/places/film !pam_session, !pam_setcred, !use_pty\n"
         self.assertIn(words, rule.read_text())
+        film = "/opt/hone/live/video/places/film"
+        (allowed,) = [line for line in rule.read_text().splitlines() if "NOPASSWD" in line]
+        self.assertEqual(
+            allowed.split("NOPASSWD: ")[1].split(", "),
+            [f"{film} {word}" for word in ("stop", "go", "end")]
+            + [f"{film} {word} *" for word in ("loosen", "program", "refusals", "leaves", "needs")],
+        )
 
     def test_the_couriers_log_is_there_and_its_own_before_it_is_started(self) -> None:
         self.done("install", ONE)

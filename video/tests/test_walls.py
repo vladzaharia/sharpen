@@ -470,6 +470,10 @@ class ReachTests(unittest.TestCase):
                         self.assertRaisesRegex(ValueError, "wrong_place"),
                     ):
                         film.main(words)
+            start = ["program", f"{shared}/packages/one", f"{shared}/jobs/one"]
+            for words in (["sh"], ["stop", "now"], start, [*start, "", "-c"]):
+                with self.subTest(words=words), self.assertRaisesRegex(SystemExit, "unknown_word"):
+                    film.main(words)
             for words in (["sh"], ["stop"], ["end"]):
                 with self.assertRaises(SystemExit), patch.object(film, "FILM_USER", "nobody"):
                     film.main(words)

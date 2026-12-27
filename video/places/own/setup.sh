@@ -767,8 +767,13 @@ supplies() {
 # The last line has sudo become the program. Left above it as root, sudo is what the courier watches,
 # so no job ever counts as the film's user's and the walls' trial fails.
 sudo_rule() {
+    # Its first word is one of these; a word listed alone takes nothing after it.
+    words=
+    for word in stop go end "loosen *" "program *" "refusals *" "leaves *" "needs *"; do
+        words="$words${words:+, }$PROGRAMS/live/video/places/film $word"
+    done
     cat >"$NEW/sudoers" <<EOF
-$COURIER_ACCOUNT ALL=($FILM_ACCOUNT) NOPASSWD: $PROGRAMS/live/video/places/film *
+$COURIER_ACCOUNT ALL=($FILM_ACCOUNT) NOPASSWD: $words
 Defaults!$PROGRAMS/live/video/places/film env_keep += "HONE_RUN_TOKEN HONE_YOLOX_PATH"
 Defaults!$PROGRAMS/live/video/places/film !pam_session, !pam_setcred, !use_pty
 EOF

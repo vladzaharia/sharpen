@@ -163,8 +163,8 @@ def loosen(folder: Path) -> None:
 
 
 def main(arguments: list[str]) -> None:
-    what, *rest = arguments
-    if what in SIGNALS:
+    what, *rest = arguments  # The courier's, so nothing is taken that is not asked for.
+    if what in SIGNALS and not rest:
         if pwd.getpwuid(os.getuid()).pw_name != FILM_USER:
             raise SystemExit("not_the_film_user")
         reach(SIGNALS[what])
@@ -172,7 +172,7 @@ def main(arguments: list[str]) -> None:
         for job in rest:
             with suppress(OSError):
                 loosen(placed(job, SHARED / "jobs"))
-    elif what in STARTS:
+    elif what in STARTS and len(rest) == 3:
         program = placed(rest[0], SHARED / "packages")
         job = placed(rest[1], SHARED / "jobs")
         placed(os.environ["HONE_YOLOX_PATH"], WEIGHTS, file=True)
