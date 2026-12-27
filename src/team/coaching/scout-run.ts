@@ -8,8 +8,9 @@ import type { FeedResponse } from "../league/provider";
 import { orderRecord } from "./admission";
 import { autoFilmWake } from "./auto-film";
 import {
+  bought,
   chooseScout,
-  nextOpponent,
+  nextOpponents,
   type ScoutSpent,
   scoutAhead,
   scoutMonth,
@@ -111,11 +112,22 @@ function note(
 }
 
 const read = (sql: Sql, teamId: string, opponent: string) =>
+  bought(
+    sql
+      .exec<{ reason: string | null }>(
+        "SELECT reason FROM hone_scout_reads WHERE team_id=? AND opponent=?",
+        teamId,
+        opponent,
+      )
+      .toArray(),
+  );
+
+const tried = (sql: Sql, teamId: string, key: string) =>
   sql
     .exec(
-      "SELECT 1 FROM hone_scout_reads WHERE team_id=? AND opponent=?",
+      "SELECT 1 FROM hone_scout_reads WHERE team_id=? AND json_extract(game,'$.key')=?",
       teamId,
-      opponent,
+      key,
     )
     .toArray().length > 0;
 
@@ -139,8 +151,9 @@ export function autoScoutWake(
       );
   }
   for (const teamId of teams(sql)) {
-    const next = nextOpponent(sql, teamId, now);
-    if (!next) {
+    const next = nextOpponents(sql, teamId, now);
+    const unread = next.filter((n) => !read(sql, teamId, n.opponent));
+    if (!next[0]) {
       const later = sql
         .exec<{ at: number | null }>(
           `SELECT min(starts_at) at FROM games WHERE team_id=? AND archived_at IS NULL
@@ -150,13 +163,13 @@ export function autoScoutWake(
         )
         .one().at;
       if (later) due.push(later - scoutAhead);
-    } else if (read(sql, teamId, next.opponent)) due.push(next.startsAt);
-    else {
+    } else if (!unread.length) due.push(next[0].startsAt);
+    for (const { opponent } of unread) {
       const [kept] = sql
         .exec<{ next: number }>(
           "SELECT next FROM hone_scout_teams WHERE team_id=? AND opponent=?",
           teamId,
-          next.opponent,
+          opponent,
         )
         .toArray();
       due.push(Math.max(now, ran + minute, kept?.next ?? 0));
@@ -335,6 +348,14 @@ export function autoScoutResponse(core: Core, response: FeedResponse) {
   if (!asked || response.status !== 200 || response.refused) return;
   kv.delete(key);
   for (const { job, provider, gameRef } of asked) {
+    // A settled reading has no more use for them, and nothing would remove them.
+    const open = core.storage.sql
+      .exec(
+        "SELECT 1 FROM hone_scout_reads WHERE job=? AND rows IS NULL AND reason IS NULL",
+        job,
+      )
+      .toArray().length;
+    if (!open) continue;
     const numbers = scoutSheetNumbers(provider, gameRef, response);
     if (numbers) kv.put(sheetKey(job), numbers);
   }
@@ -355,12 +376,22 @@ function mayRun(now: number, ourGame: number, film: number) {
 
 /** True when an order was made. */
 async function order(core: Core, guildId: string, teamId: string, now: number) {
+  for (const next of nextOpponents(core.storage.sql, teamId, now))
+    if (await orderOne(core, guildId, teamId, next, now)) return true;
+  return false;
+}
+
+async function orderOne(
+  core: Core,
+  guildId: string,
+  teamId: string,
+  next: ReturnType<typeof nextOpponents>[number],
+  now: number,
+) {
   const { env, storage } = core;
   const { sql, kv } = storage;
-  if (!env) return false;
-  const next = nextOpponent(sql, teamId, now);
-  if (!next || read(sql, teamId, next.opponent)) return false;
   const { opponent } = next;
+  if (!env || read(sql, teamId, opponent)) return false;
   const [kept] = sql
     .exec<{ next: number }>(
       "SELECT next FROM hone_scout_teams WHERE team_id=? AND opponent=?",
@@ -389,7 +420,9 @@ async function order(core: Core, guildId: string, teamId: string, now: number) {
   const spent = () =>
     sql
       .exec<ScoutSpent>(
-        "SELECT opponent,month,micros,minutes FROM hone_scout_reads WHERE team_id=?",
+        `SELECT opponent,month,micros,minutes,reason,at,json_extract(game,'$.key') key,
+         json_extract(game,'$.venue') venue,json_extract(game,'$.surface') surface
+         FROM hone_scout_reads WHERE team_id=?`,
         teamId,
       )
       .toArray();
@@ -422,25 +455,39 @@ async function order(core: Core, guildId: string, teamId: string, now: number) {
     ))
   )
     return skip("installation");
-  // Another pass may have ordered while this one waited.
-  if (read(sql, teamId, opponent)) return false;
-  const dispatch = storage.transactionSync(() => {
-    const made = orderRecord(storage, env, { guildId, teamId }, game, now);
-    if (made)
-      sql.exec(
-        `INSERT INTO hone_scout_reads(job,team_id,opponent,game,month,micros,minutes,at)
-         VALUES(?,?,?,?,?,?,?,?)`,
-        made.id,
-        teamId,
-        opponent,
-        JSON.stringify(game),
-        month,
-        scoutReadingMicros,
-        choice.minutes,
-        now,
-      );
-    return made;
-  });
+  // Another pass may have ordered while this one waited, and our game may be off.
+  const stands = () =>
+    !read(sql, teamId, opponent) &&
+    nextOpponents(sql, teamId, now).some(
+      (n) => n.gameId === next.gameId && n.startsAt === next.startsAt,
+    );
+  let dispatch: ReturnType<typeof orderRecord>;
+  try {
+    if (!stands()) {
+      if (!tried(sql, teamId, game.key)) await coordinator.releaseScout(claim);
+      return false;
+    }
+    dispatch = storage.transactionSync(() => {
+      const made = orderRecord(storage, env, { guildId, teamId }, game, now);
+      if (made)
+        sql.exec(
+          `INSERT INTO hone_scout_reads(job,team_id,opponent,game,month,micros,minutes,at)
+           VALUES(?,?,?,?,?,?,?,?)`,
+          made.id,
+          teamId,
+          opponent,
+          JSON.stringify(game),
+          month,
+          scoutReadingMicros,
+          choice.minutes,
+          now,
+        );
+      return made;
+    });
+  } catch (error) {
+    await coordinator.releaseScout(claim);
+    throw error;
+  }
   if (!dispatch) {
     await coordinator.releaseScout(claim);
     return skip("unavailable");

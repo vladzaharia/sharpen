@@ -6,7 +6,7 @@
 import { enqueueNotice } from "../../core/delivery";
 import { clock, dayLabel } from "../../core/game-clock";
 import type { Core } from "../../core/module";
-import { alert, press } from "../../discord/parts";
+import { alert, name, press } from "../../discord/parts";
 import { forServer, webUrl } from "../../discord-layout";
 import { currentCa } from "../alerts";
 import { standIn } from "../captain/handover-store";
@@ -45,7 +45,7 @@ export function tellScout(
       detail: opponent,
     });
     const message = alert({
-      say: `Scouting report: ${next.opponent}`,
+      say: `Scouting report: ${name(next.opponent ?? "")}`,
       note: `${dayLabel(next.starts_at, now, next.time_zone)}, ${clock(next.starts_at, next.time_zone)}`,
       buttons: [[press("rally", webUrl(`/apps/gameday/team/hone?${query}`))]],
     });

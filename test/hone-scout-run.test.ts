@@ -108,6 +108,7 @@ function seed(sql: SqlStorage) {
 function harness(storage: DurableObjectStorage) {
   const sent: { id: string; key: string; page: string }[] = [];
   const start = vi.fn(async () => {});
+  const feed = { schedule };
   const unused = async () => {
     throw new Error("Unexpected operation");
   };
@@ -148,7 +149,7 @@ function harness(storage: DurableObjectStorage) {
         {
           key: asked.key,
           status: 200,
-          body: schedule,
+          body: feed.schedule,
           fromCache: false,
           fetchedAt: now * 1000,
         },
@@ -157,6 +158,7 @@ function harness(storage: DurableObjectStorage) {
     );
   };
   return {
+    feed,
     core,
     env,
     sql,
@@ -273,6 +275,15 @@ describe("the message about a scouting report", () => {
       const message = notices(ctx.sql)[0]?.message;
       expect(message).toContain("Scouting report: Owls");
       expect(message).toContain("Open in Rally");
+    }));
+
+  it("writes the opponent's name as typed, without its markup", () =>
+    run(async (ctx) => {
+      captain(ctx.sql);
+      ctx.sql.exec("UPDATE games SET opponent='**Owls**' WHERE id='next'");
+      const opponent = nextOpponent(ctx.sql, "t", now)?.opponent ?? "";
+      tellScout(ctx.core, { teamId: "t", opponent }, now);
+      expect(notices(ctx.sql)[0]?.message).toContain("\\\\*\\\\*Owls");
     }));
 
   it("says nothing of a reading with too little in it", () =>
@@ -475,11 +486,13 @@ describe("scouting by itself", () => {
 
   it("takes numbers alone from a sheet that arrives", () =>
     run(async (ctx) => {
+      await ctx.order();
+      const [job] = ctx.jobs();
       const { default: body } = await import(
         "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw"
       );
       ctx.core.storage.kv.put("hone-scout:sheet:k", [
-        { job: "j", provider: "khl", gameRef: "53470" },
+        { job: job?.id, provider: "khl", gameRef: "53470" },
       ]);
       autoScoutResponse(ctx.core, {
         key: "k",
@@ -488,7 +501,7 @@ describe("scouting by itself", () => {
         fromCache: false,
         fetchedAt: now * 1000,
       });
-      const kept = ctx.core.storage.kv.get("hone-scout:numbers:j");
+      const kept = ctx.core.storage.kv.get(`hone-scout:numbers:${job?.id}`);
       expect(JSON.stringify(kept)).toMatch(
         /^\{"home":\{"skaters":\[[\d,]+\],"goalies":\[[\d,]*\]\},"away":/,
       );
@@ -529,6 +542,156 @@ describe("scouting by itself", () => {
       expect(ctx.jobs()).toHaveLength(jobs);
     }),
   );
+
+  const earlier =
+    '2029-12-26,3:15 PM,"Kraken Community Iceplex, Rink 2",Visitors B,Visitors,/scoresheet-complete/11';
+  const ordered = (sql: SqlStorage) =>
+    sql
+      .exec<{ opponent: string; key: string | null }>(
+        "SELECT opponent,json_extract(game,'$.key') key FROM hone_scout_reads ORDER BY at,rowid",
+      )
+      .toArray();
+  const month = scoutMonth(now);
+  const claimable = async (env: Env) => {
+    const coordinator = env.HONE_COORDINATOR.getByName("installation");
+    const free = await coordinator.claimScout(
+      "probe",
+      month,
+      0,
+      scoutLimitAll.minutes,
+    );
+    await coordinator.releaseScout("probe");
+    return free;
+  };
+
+  it.each(["failed", "cancelled", "record"])(
+    "reads one more game of an opponent after a reading ends as %s",
+    (state) =>
+      run(async (ctx) => {
+        ctx.feed.schedule = `${schedule}\n${earlier}`;
+        await ctx.order();
+        const end = async (at: number) => {
+          // A job that is gone leaves no record either.
+          if (state === "record") ctx.sql.exec("DELETE FROM hone_jobs");
+          else
+            ctx.sql.exec(
+              "UPDATE hone_jobs SET state=? WHERE state='reserved'",
+              state,
+            );
+          await runAutoScout(ctx.core, at);
+          await ctx.order(at + 300);
+        };
+        await end(now + 900);
+        const games = ordered(ctx.sql).map((r) => r.key);
+        expect(new Set(games).size).toBe(2);
+        await end(now + 1800);
+        expect(ordered(ctx.sql)).toHaveLength(2);
+      }),
+  );
+
+  it("settles a tally that does not unpack as a lost record", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      const job = await home(ctx, worn(1, [4, 8, 15]));
+      await ctx.env.HONE_FILM.put(scoutFiles(prefixOf(job)).tally, "torn");
+      ctx.core.storage.kv.put(`hone-scout:numbers:${job}`, sheet);
+      await runAutoScout(ctx.core, now + 900);
+      expect(ctx.report()).toMatchObject({ reason: "record" });
+      expect(await stored(ctx.env, job)).toEqual([]);
+    }));
+
+  it("orders the second opponent of a day once the first is read", () =>
+    run(async (ctx) => {
+      seedGame(ctx.sql, "t", "later", 5, {});
+      ctx.sql.exec(
+        `UPDATE games SET kind='game',status='scheduled',opponent='Visitors B',opponent_ref='3',opponent_team_id=NULL,
+         provider=?,league_ref=?,season_ref='81',starts_at=?,ends_at=? WHERE id='later'`,
+        provider,
+        league,
+        now + 5 * 86400 + 7200,
+        now + 5 * 86400 + 12600,
+      );
+      ctx.sql.exec(
+        `INSERT INTO hone_scout_reads(job,team_id,opponent,game,month,micros,minutes,at,cleared)
+         VALUES('first','t',?,'{}',?,0,0,?,1)`,
+        them,
+        month,
+        now,
+      );
+      await ctx.order();
+      expect(ordered(ctx.sql).map((r) => r.opponent)).toEqual([them, id("3")]);
+    }));
+
+  it("keeps no numbers from a sheet that arrives after the reading is settled", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      const [job] = ctx.jobs();
+      ctx.sql.exec("UPDATE hone_scout_reads SET reason='no_sheet'");
+      const { default: body } = await import(
+        "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw"
+      );
+      ctx.core.storage.kv.put("hone-scout:sheet:k", [
+        { job: job?.id, provider: "khl", gameRef: "53470" },
+      ]);
+      autoScoutResponse(ctx.core, {
+        key: "k",
+        status: 200,
+        body,
+        fromCache: false,
+        fetchedAt: now * 1000,
+      });
+      expect([
+        ...ctx.core.storage.kv.list({ prefix: "hone-scout:numbers" }),
+      ]).toEqual([]);
+    }));
+
+  it("gives back the installation's claim when the order throws", () =>
+    run(async (ctx) => {
+      ctx.sql.exec(
+        "CREATE TRIGGER torn BEFORE INSERT ON hone_jobs BEGIN SELECT RAISE(ABORT,'torn'); END",
+      );
+      await expect(ctx.order()).rejects.toThrow("torn");
+      expect(await claimable(ctx.env)).toBe(true);
+    }));
+
+  it.each([
+    ["cancelled", "UPDATE games SET status='cancelled' WHERE id='next'"],
+    ["moved", "UPDATE games SET starts_at=starts_at+86400 WHERE id='next'"],
+  ])("orders nothing when our game is %s after the pick", (_, change) =>
+    run(async (ctx) => {
+      const real = ctx.env.HONE_COORDINATOR;
+      const coordinator = real.getByName("installation");
+      ctx.env.HONE_COORDINATOR = {
+        getByName: () => ({
+          signInHold: () => coordinator.signInHold(),
+          claimScout: async (...args: [string, string, number, number]) => {
+            const made = await coordinator.claimScout(...args);
+            ctx.sql.exec(change);
+            return made;
+          },
+          releaseScout: (key: string) => coordinator.releaseScout(key),
+        }),
+      } as unknown as Env["HONE_COORDINATOR"];
+      await ctx.order();
+      expect(ctx.jobs()).toEqual([]);
+      ctx.env.HONE_COORDINATOR = real;
+      expect(await claimable(ctx.env)).toBe(true);
+    }),
+  );
+
+  it("forgets claims more than a season old", () =>
+    run(async (ctx) => {
+      const coordinator = ctx.env.HONE_COORDINATOR.getByName("installation");
+      await coordinator.claimScout("old", "2028-01", 0, 1);
+      await coordinator.claimScout("new", month, 0, 1);
+      const kept = await runInDurableObject(coordinator, (_, state) =>
+        state.storage.sql
+          .exec<{ key: string }>("SELECT key FROM scouted ORDER BY key")
+          .toArray(),
+      );
+      expect(kept.map((r) => r.key)).not.toContain("old");
+      await coordinator.releaseScout("new");
+    }));
 
   it("orders nothing for a game that was cancelled", () =>
     run(async (ctx) => {

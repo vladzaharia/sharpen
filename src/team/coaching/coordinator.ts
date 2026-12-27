@@ -481,6 +481,9 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     sql.exec(
       "CREATE TABLE IF NOT EXISTS scouted(key TEXT PRIMARY KEY, month TEXT, micros INTEGER, minutes INTEGER)",
     );
+    // A season is kept; a month only ever asks for its own.
+    const year = `${Number(month.slice(0, 4)) - 1}${month.slice(4)}`;
+    sql.exec("DELETE FROM scouted WHERE month<?", year);
     if (sql.exec("SELECT 1 FROM scouted WHERE key=?", key).toArray().length)
       return true;
     const sum = sql
