@@ -4950,9 +4950,9 @@ try {
         );
         const passed = /Appeal deadline passed \w{3} Dec 14/;
         await view.getByText(passed).waitFor();
-        // On my own page the button stands under the list.
+        // On my own page the button stands under the list, wide pages have both at the side.
         assert.ok(
-          await (self ? page.getByRole("main") : view)
+          await (self ? page : view)
             .getByRole("button", {
               name: self ? "Record appeal" : /^Record an appeal/,
             })
