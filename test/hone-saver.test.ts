@@ -84,8 +84,9 @@ function world() {
   const w = {
     rows: [game] as Row[],
     silent: false,
-    /** The film the store says nothing about. */
+    /** The film the store says nothing about, and the one whose `begin` gets no answer. */
     lookFails: "",
+    beginFails: "",
     // The store.
     saved: new Set<string>(),
     kept: new Map<string, Map<number, Piece>>(),
@@ -280,6 +281,7 @@ function world() {
   const store = {
     async begin(film: FilmAt) {
       const name = nameOf(film);
+      if (w.beginFails === name) throw new Error("The store is silent");
       if (w.leftOut.has(name))
         return { state: "refused" as const, why: "left_out" };
       const why = w.refuse?.(film);
@@ -1003,6 +1005,28 @@ describe("what went wrong", () => {
     },
   );
 
+  it.each(["lookFails", "beginFails"] as const)(
+    "saves the others when the store says nothing about one film: %s",
+    async (silent) => {
+      m.w.rows = [game, other];
+      m.w[silent] = nameOf(film(game));
+      await m.night("2027-01-06T01:07:00");
+      expect(await m.states()).toEqual(["saved", "wanted"]);
+      expect(m.w.signIns).toBe(1);
+      expect((await m.month()).last?.why).toBe("store_silent");
+      // Known now: another hour asks before anybody signs in.
+      m.w.beginFails = nameOf(film(game));
+      await m.night("2027-01-06T02:07:00");
+      expect(m.w.signIns).toBe(1);
+      m.w.lookFails = "";
+      m.w.beginFails = "";
+      await m.night("2027-01-06T03:07:00");
+      expect(await m.states()).toEqual(["saved", "saved"]);
+      expect((await m.month()).last).toBeNull();
+      once(m);
+    },
+  );
+
   it("does not wait for ever for a store that says nothing", async () => {
     await m.wake("2027-01-05T22:07:00");
     vi.spyOn(AbortSignal, "timeout").mockImplementation(() =>
@@ -1133,6 +1157,8 @@ describe("the store and the container", () => {
     m.w.leftOut.add(nameOf(film(game)));
     await m.go();
     expect(await m.states()).toEqual(["out", "saved"]);
+    // Nobody who reads the page learns that a person asked for it.
+    expect((await m.month()).last?.why).toBe("not_saved");
     expect(m.w.kept.has(nameOf(film(game)))).toBe(false);
     once(m);
   });

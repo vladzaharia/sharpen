@@ -77,5 +77,17 @@ describe("the line about saved film", () => {
     expect(
       words(month({ last: { ...last, why: "a_new_word", start: null } }))[1],
     ).toBe("Something went wrong · seen today 2:07 AM");
+    for (const [why, said] of [
+      ["not_saved", "Not saved"],
+      ["clock", "LiveBarn’s times are off"],
+      ["dropped", "Paid for, then lost"],
+      ["died", "Saving broke off"],
+      ["no_word", "Saving broke off"],
+      ["processing_failed", "Saving broke off"],
+      ["no_container", "Saving couldn’t start"],
+    ] as const)
+      expect(words(month({ last: { ...last, why, start: null } }))[1]).toBe(
+        `${said} · seen today 2:07 AM`,
+      );
   });
 });

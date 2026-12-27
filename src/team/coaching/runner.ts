@@ -42,6 +42,7 @@ import {
   lateWait,
   storedPaths,
   storeTally,
+  storeWait,
   transferRecord,
   within,
 } from "./record/store";
@@ -143,6 +144,8 @@ type Status =
       replay?: ReplayManifest;
       record?: unknown;
       numbers?: unknown;
+      /** False: it ended before the job's film was ready to be watched. */
+      committed?: boolean;
     });
 type Run = {
   ticket: Ticket;
@@ -191,6 +194,8 @@ type Run = {
   known?: BudgetUsage;
   /** The film the store has for this job. Null: it buys its own. */
   saved?: SavedFilm | null;
+  /** The container still has to go, and its place, before the job begins again. */
+  clearing?: boolean;
 };
 // The coordinator may hold a place, or a turn in line, for this run. A deadline
 // means it was asked for one, whether or not its answer arrived.
@@ -214,6 +219,8 @@ type Waiting = { until: number; data: ArrayBuffer };
 const CALL_LIMIT = 12 * SECOND;
 /** How often a job asks for the saved film without an answer before it buys, and how long it waits for one that is coming. */
 const savedTries = 5;
+/** Longer than the saver itself waits for the store. */
+const savedLimit = storeWait + 10 * SECOND;
 const savedWait = 5 * 60 * SECOND;
 // A server that always takes longer than the limit would never take a finished
 // review, however long it is asked, so a call about one gets longer. Its wait is
@@ -935,7 +942,7 @@ export class HoneRunner extends DurableObject<Env> {
     const found = await this.tried(
       run,
       "saved",
-      this.answered(savedFilm(this.env, job)),
+      this.answered(savedFilm(this.env, job), savedLimit),
     );
     if (!found && (run.unanswered?.times ?? 0) < savedTries) {
       await this.next(run, 15000);
@@ -961,19 +968,40 @@ export class HoneRunner extends DurableObject<Env> {
       };
     return true;
   }
-  /** The saved film did not reach the container: the job begins again and buys its own. */
+  /** The saved film did not reach the container, or was no good there: the job begins again and buys its own. */
   private async buyInstead(run: Run, job: Dispatch, { quote }: SavedFilm) {
-    await this.ctx.container?.destroy();
-    await this.answered(this.coordinator().leave(this.ctx.id.toString()));
     job.quote = quote;
     run.saved = null;
     run.staged = 0;
     run.expires = Date.now() + 10 * 3600000;
+    run.clearing = true;
+    delete run.launched;
+    delete run.weights;
+    delete run.deliveryRetries;
+    // Written before the container goes: after an eviction the job goes on from here.
+    await this.next(run, 30000);
+    return this.clearAway(run);
+  }
+  private async clearAway(run: Run) {
+    if (run.expires && Date.now() >= run.expires)
+      return this.finish(run, preflight(run, "expired"));
+    const { container } = this.ctx;
+    if (container) await this.answered(container.destroy()).catch(() => {});
+    // The old one has files of the first try: nothing begins while it runs.
+    if (container?.running) return this.next(run, 15000);
+    const left = await this.tried(
+      run,
+      "leave",
+      this.answered(this.coordinator().leave(this.ctx.id.toString())).then(
+        () => true,
+      ),
+    );
+    if (!left) return this.next(run, 15000);
+    clearAsks(this.ctx.storage);
+    delete run.clearing;
     delete run.admitted;
     delete run.deadline;
     delete run.started;
-    delete run.weights;
-    delete run.deliveryRetries;
     return this.next(run, 2000);
   }
   private async progress(run: Run, job: Dispatch, container: Container) {
@@ -1215,6 +1243,20 @@ export class HoneRunner extends DurableObject<Env> {
       !askedFor(this.ctx.storage, result)
     )
       return this.finish(run, unconfirmed);
+    // Nothing was spent: the stored film could not be used. It is null from then on, so this is once.
+    if (
+      run.saved &&
+      result.state === "failed" &&
+      result.committed === false &&
+      result.uncertain === false &&
+      result.downloads === 0 &&
+      result.openaiMicros === 0
+    ) {
+      console.warn(
+        JSON.stringify({ event: "stored_film_failed", code: result.error }),
+      );
+      return this.buyInstead(run, job, run.saved);
+    }
     // What is finished is not lost to the job's own time. Once only, so that a
     // restart gets no second window.
     if (!run.done) {
@@ -1675,6 +1717,7 @@ export class HoneRunner extends DurableObject<Env> {
     // reservation cannot authorize the new rates or a call to an old model.
     if (!run.launched && run.job.quote.protocol !== filmProtocol)
       return this.finish(run, preflight(run, "incompatible"));
+    if (run.clearing) return this.clearAway(run);
     // Asked before a place is: a job that waits for its film holds none.
     if (
       !run.admitted &&

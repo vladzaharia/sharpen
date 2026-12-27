@@ -8269,6 +8269,87 @@ describe("Open ice runner", () => {
         ).resolves.toBe(false);
       },
     );
+
+    it.each(["fails", "never answers", "is cut off by a restart"])(
+      "buys although the old container's end %s",
+      async (how) => {
+        const { h } = await ready();
+        h.host.status = { state: "empty", protocol: 3, asks: 1 };
+        h.container.destroy.mockImplementationOnce(async () => {
+          if (how === "fails") throw new Error("Not now");
+          if (how === "is cut off by a restart") h.container.running = false;
+          // Once the runner waits, its limit passes. Not a wall-clock wait.
+          queueMicrotask(() => vi.advanceTimersByTime(30_000));
+          return new Promise<never>(() => {});
+        });
+        await h.start();
+        await until(h, () => h.container.destroy.mock.calls.length > 0);
+        // What the next step needs is written down, and nothing was sent to the old one.
+        expect((await h.snapshot()).run).toMatchObject({ saved: null });
+        await evictDurableObject(h.stub);
+        await until(h, () => run(h).length > 0);
+        expect(h.container.start).toHaveBeenCalledTimes(2);
+        expect(run(h)).toHaveLength(1);
+        expect(run(h)[0]).toMatchObject({ downloads: 1 });
+        expect(await h.job()).toMatchObject({ state: "running" });
+      },
+    );
+
+    it("buys once when the stored film is no good", async () => {
+      expectLogs("stored_film_failed");
+      const { h } = await ready();
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      const failed = {
+        ...failedReview(),
+        downloads: 0,
+        openaiMicros: 0,
+        committed: false,
+      };
+      h.host.status = failed;
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "running" });
+      h.host.status = { state: "empty", protocol: 3, asks: 1, saved: true };
+      await until(h, () => run(h).length > 1);
+      expect(run(h)[1]).toMatchObject({ downloads: 1 });
+      expect(run(h)[1]).not.toHaveProperty("saved");
+      h.host.status = failed;
+      await h.step();
+      expect(run(h)).toHaveLength(2);
+      expect(await h.job()).toMatchObject({ state: "failed" });
+    });
+
+    it("does not buy again what was already watched", async () => {
+      const { h } = await ready();
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      h.host.status = {
+        ...failedReview(),
+        downloads: 0,
+        openaiMicros: 0,
+        committed: true,
+      };
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "failed" });
+      expect(h.container.start).toHaveBeenCalledTimes(1);
+    });
+
+    it("hears a store that takes nearly its whole time", async () => {
+      const { h, film } = await ready();
+      h.host.lookFor.mockImplementation(async () => {
+        await new Promise<void>((resolve) =>
+          queueMicrotask(() => {
+            vi.advanceTimersByTime(14_000);
+            resolve();
+          }),
+        );
+        return film;
+      });
+      await h.start();
+      await until(h, () => run(h).length > 0);
+      expect(h.host.lookFor).toHaveBeenCalledTimes(1);
+      expect(run(h)[0]).toMatchObject({ downloads: 0 });
+    });
   });
 
   it.each([

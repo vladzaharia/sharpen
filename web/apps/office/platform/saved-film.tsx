@@ -27,17 +27,18 @@ const WHY: Record<string, string> = {
   time: "The time doesn’t fit",
   unlisted: "No longer on the list",
   changed: "The game moved",
-  left_out: "Somebody asked to be left out",
-  withdrawn: "Taken back",
   // The film.
+  not_saved: "Not saved",
   not_ready: "Not on LiveBarn yet",
   incomplete: "Part of it is missing on LiveBarn",
   unavailable: "LiveBarn didn’t answer",
   restricted: "LiveBarn doesn’t offer it",
   too_large: "The film is too large",
+  clock: "LiveBarn’s times are off",
   short: "The film is too short",
   lost: "Paid for, then lost",
   lost_twice: "Paid for, then lost",
+  dropped: "Paid for, then lost",
   charge_unconfirmed: "Not known if it was paid for",
   cut_failed: "Couldn’t cut the film",
   store_silent: "Couldn’t reach the saved film",
@@ -45,6 +46,11 @@ const WHY: Record<string, string> = {
   busy: "Waited for a review",
   late: "Ran out of time",
   old_image: "Waiting for an update",
+  no_container: "Saving couldn’t start",
+  died: "Saving broke off",
+  no_word: "Saving broke off",
+  processing_failed: "Saving broke off",
+  stopped: "Saving broke off",
 };
 
 /** This month's saved film, what it cost and what went wrong last. */

@@ -124,10 +124,13 @@ const later = [
   "no_names",
   "shared",
   "sheet",
+  "store_silent",
   "taken",
   "time",
   "unlisted",
 ];
+/** So many films in a row without an answer: the store itself is silent. */
+const mostSilent = 3;
 
 /**
  * Whether this server may have the saved film of this sheet for this job: today's rule by team, always held against the
@@ -540,6 +543,10 @@ export class HoneSaver extends DurableObject<Env> {
     const answer = await within(this.env.HONE_STORE.begin({ sheet, start }));
     if (answer.state === "open") {
       this.rows(
+        "DELETE FROM reasons WHERE id=? AND why='store_silent'",
+        `${sheet}-${start}`,
+      );
+      this.rows(
         "UPDATE films SET opened=coalesce(opened,?), why=? WHERE sheet=? AND start=?",
         now(),
         film.why && later.includes(film.why) ? null : film.why,
@@ -566,6 +573,18 @@ export class HoneSaver extends DurableObject<Env> {
   private saved(film: FilmRow) {
     this.set(film, "saved", null);
     this.rows("DELETE FROM reasons WHERE id=?", `${film.sheet}-${film.start}`);
+  }
+  /** The store said nothing about this film. The next wake asks about it before anybody signs in. */
+  private silent(film: FilmRow) {
+    this.refused(film, "store_silent");
+  }
+  /** Whether a half hour shared with this film may still get an answer about it. */
+  private mayAnswer({ sheet, start }: FilmRow) {
+    return this.rows(
+      "SELECT 1 FROM reasons WHERE id=? AND why='store_silent' AND first>?",
+      `${sheet}-${start}`,
+      now() - neighbourWaits,
+    ).length;
   }
   private refused(film: FilmRow, why: string) {
     if (!later.includes(why)) return this.stop(film, why);
@@ -612,6 +631,7 @@ export class HoneSaver extends DurableObject<Env> {
     const scarce = needs.size > left;
     due.sort(
       (a, b) =>
+        Number(a.why === "store_silent") - Number(b.why === "store_silent") ||
         b.waited - a.waited ||
         (scarce ? a.rank - b.rank : 0) ||
         a.start - b.start,
@@ -619,21 +639,27 @@ export class HoneSaver extends DurableObject<Env> {
     const order: SaveOrder = [];
     // Asked before anybody signs in, and once for each film.
     const asked = new Map<string, Promise<boolean>>();
-    let silent = false;
+    let silent = 0;
     const takes = (film: FilmRow) => {
       const id = `${film.sheet}-${film.start}`;
       const answer =
         asked.get(id) ??
-        this.takes(film).catch(() => {
-          silent = true;
-          this.note(id, "store_silent", film.start);
-          return false;
-        });
+        this.takes(film).then(
+          (taken) => {
+            silent = 0;
+            return taken;
+          },
+          () => {
+            silent++;
+            this.silent(film);
+            return false;
+          },
+        );
       asked.set(id, answer);
       return answer;
     };
     for (const film of due) {
-      if (silent) break;
+      if (silent >= mostSilent) break;
       const lacks = this.lacks(film);
       if (this.over(film, lacks)) {
         this.set(film, "failed", film.why ?? "lost");
@@ -683,6 +709,8 @@ export class HoneSaver extends DurableObject<Env> {
           this.film(other.sheet, other.start)?.state === "wanted"
         )
           stuck.push(other.start);
+      // Silence is no refusal: the store may take that film after all.
+      if (shares.some((other) => this.mayAnswer(other))) continue;
       // Bought now, the half hour would lack that film for good. So it waits, but not until this one is lost too.
       if (stuck.length && !film.waited && at < film.until + neighbourWaits)
         continue;
@@ -704,8 +732,6 @@ export class HoneSaver extends DurableObject<Env> {
             .map((f) => ({ start: f.start, from: f.since, to: f.until })),
         });
     }
-    // Silence is no refusal: bought now, a half hour could lack a film the store does take.
-    if (silent) return this.kv.put("rest", at);
     if (!order.length || this.run()) return;
     const run: Run = {
       id: crypto.randomUUID(),
@@ -776,7 +802,15 @@ export class HoneSaver extends DurableObject<Env> {
     this.kv.put("balance", remaining);
     let taken = 0;
     for (const film of films()) {
-      if (await this.begin(film)) taken++;
+      let open: boolean;
+      try {
+        open = await this.begin(film);
+      } catch {
+        // Only this half hour is left out: the run goes on with the others.
+        this.silent(film);
+        return "skip";
+      }
+      if (open) taken++;
       // Bought now, the half hour would lack this film for good.
       else if (this.film(sheet, film.start)?.state === "wanted") return "skip";
     }
@@ -938,13 +972,17 @@ export class HoneSaver extends DurableObject<Env> {
         const asked = run.order.find(
           (h) => h.sheet === said.sheet && h.at === said.at,
         );
+        const silent = asked?.films.some(
+          ({ start }) => this.film(said.sheet, start)?.why === "store_silent",
+        );
         for (const { start } of asked?.films ?? [])
           this.rows(
             `UPDATE films SET next=?+(CASE waited WHEN 1 THEN ? ELSE ? END), why=coalesce(?,why)
              WHERE sheet=? AND start=? AND state='wanted'`,
             now(),
-            ready,
-            pause,
+            // The next hour asks the store again, without a sign-in.
+            silent ? 0 : ready,
+            silent ? 0 : pause,
             said.error ?? null,
             said.sheet,
             start,
@@ -1064,7 +1102,11 @@ export class HoneSaver extends DurableObject<Env> {
       failed: count("failed"),
       minutes: this.spent(month),
       limit: monthLimit,
-      last: last && monthOf(last.last) === month ? last : null,
+      last:
+        last && monthOf(last.last) === month
+          ? // Which film the store will never take, and why, can be a person's wish.
+            { ...last, why: gone.includes(last.why) ? "not_saved" : last.why }
+          : null,
       unlisted: this.kv.get<{ names: string[] }>("leagues")?.names ?? [],
     };
   }
