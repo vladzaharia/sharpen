@@ -27,7 +27,7 @@ export async function check({ page }) {
       const role = at.getAttribute("role");
       const words = at.getAttribute("aria-live");
       if (role === "status" || role === "alert") found.push(role);
-      if (words && words !== "off") found.push(words);
+      else if (words && words !== "off") found.push(words);
     }
     return found;
   });
