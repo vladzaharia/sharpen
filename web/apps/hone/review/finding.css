@@ -178,6 +178,12 @@
   .hone-finding__tell .hone-answer__switch {
     --slab-height: 50px;
   }
+  /* The name and its headline stay together: the room kept for the longer
+   * side of the switch lies below the shorter one. */
+  .hone-finding__tell .hone-answer__says > * {
+    grid-template-rows: auto auto;
+    align-content: start;
+  }
   .hone-finding__tell-plain {
     display: grid;
     gap: 10px;
