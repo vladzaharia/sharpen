@@ -121,6 +121,8 @@ export function Header({
 }) {
   const field = top ? paintProps(top.paint, top.quiet) : {};
   const end = top?.far && !aside ? paintProps(top.far) : field;
+  /* On a phone the right half of the bar lies on the far paint, the name with it. */
+  const whose = end === field ? {} : end;
   const name = APP_NAMES[app];
   const mark = (
     <>
@@ -190,13 +192,18 @@ export function Header({
         {where?.menu ? (
           <button
             {...opens(where.menu)}
+            {...whose}
             className={`${button} shell-header__where`}
           >
             {place}
           </button>
         ) : (
           where && (
-            <p className={`${button} shell-header__where`} title={where.name}>
+            <p
+              {...whose}
+              className={`${button} shell-header__where`}
+              title={where.name}
+            >
               {place}
             </p>
           )

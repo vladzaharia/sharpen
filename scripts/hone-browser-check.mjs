@@ -93,7 +93,7 @@ import { tally } from "./tally.mjs";
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
 /** @typedef {import("./hone-browser-fixture.mjs").Scenario} Scenario */
-/** @param {Page} page @param {string} name */
+/** @param {Page} page @param {string | RegExp} name */
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 /** @param {Page} page @param {string} name */
 const radio = (page, name) => page.getByRole("radio", { name, exact: true });
@@ -386,8 +386,7 @@ async function enter(t, options, traffic) {
     // With no play of their own to watch, the review is one of the doors of Film and reviews.
     await drill
       .getByRole("button", {
-        name: "Start drill",
-        exact: true,
+        name: /^Start drill/,
       })
       .waitFor();
     await page
@@ -404,7 +403,7 @@ async function enter(t, options, traffic) {
         name:
           options.archive && options.learning
             ? /^Watch \d+:\d\d$/
-            : "Start drill",
+            : /^Start drill/,
         exact: true,
       })
       .waitFor();
@@ -560,7 +559,7 @@ async function practice(t, traffic) {
       .textContent()) ?? "",
     /^You start wide with B /,
   );
-  const start = button(page, "Start drill");
+  const start = button(page, /^Start drill/);
   const [play, add] = await Promise.all([
     start.boundingBox(),
     button(page, "Add to plan").boundingBox(),
@@ -585,7 +584,7 @@ async function practice(t, traffic) {
   );
   assert.match(
     (await page.locator(".hone-drill-page__fact").first().textContent()) ?? "",
-    /^\d+ min, 2 skaters$/,
+    /^2 skaters$/,
   );
   await button(page, "Save").click();
   await button(page, "Saved").waitFor();
@@ -600,7 +599,7 @@ async function practice(t, traffic) {
   const { change } = edit;
   assert.equal(change.setup.people, 2);
   assert.deepEqual(change.drills, [0]);
-  await button(page, "Start drill").click();
+  await button(page, /^Start drill/).click();
   const focus = page.locator('.hone-rink [data-jersey="focus"] text');
   assert.equal(await focus.textContent(), "24");
   const mate = page.locator('.hone-rink [data-jersey="teammate"] text');
@@ -1816,18 +1815,18 @@ async function checkHealth(platform, staff) {
     await drillRow(page, "Staggered entry").click();
     assert.equal(await button(page, "Send to Apple Watch").count(), 0);
     if (staff) {
-      await button(page, "Start drill").click();
+      await button(page, /^Start drill/).click();
       await context.clock.fastForward("03:00");
       await capture(t, `practice-${platform}-rally`);
       await button(page, "Done").click();
-      await button(page, "Start drill").waitFor();
+      await button(page, /^Start drill/).waitFor();
       assert.equal(await save.count(), 0);
       assert.deepEqual(await workouts(), []);
       assert.deepEqual(traffic.writes, []);
       console.log(`Hone Rally ${platform} practice without workout exports ok`);
       return;
     }
-    await button(page, "Start drill").click();
+    await button(page, /^Start drill/).click();
     await button(page, "Pause").waitFor();
     await context.clock.fastForward("03:00");
     await button(page, "Done").click();
@@ -1975,7 +1974,7 @@ async function checkWatch(staff) {
         .getByRole("searchbox", { name: "Find a drill" })
         .fill("Staggered entry");
       await drillRow(page, "Staggered entry").click();
-      await button(page, "Start drill").waitFor();
+      await button(page, /^Start drill/).waitFor();
       assert.equal(await send.count(), 0);
       assert.deepEqual(await requests(), []);
       assert.deepEqual(traffic.writes, []);

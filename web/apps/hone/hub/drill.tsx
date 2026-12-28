@@ -20,11 +20,12 @@ import { REVIEWS, START_SESSION, watchClip } from "../../../../src/copy";
 import type { Activity } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
 import { when } from "../data";
-import { DrillPreview } from "../drill-band";
+import { DrillPreview, StartWords } from "../drill-band";
 import { DrillRow, DrillStill } from "../film";
 import { sources } from "../focus/model";
 import type { HomeProps } from "../hub";
 import { validScene } from "../lesson/geometry";
+import { rinkCue, useJerseys } from "../lesson/jersey";
 import { canSave, draftOf } from "../practice/session";
 import { broken } from "../replay/answer";
 import { replayClock } from "../replay/clock";
@@ -110,7 +111,7 @@ export function drillBlock(
   return {
     paint: "accent",
     shut: { ...line, fact: `${pick.x.minutes} min` },
-    opened: line,
+    opened: { ...line, name: "Drill", fact: pick.x.players },
     children: (
       <Body key={pick.i} {...props} pick={pick} turn={turn} onTurn={onTurn} />
     ),
@@ -140,6 +141,7 @@ function Body({
       : false;
   const taught = paired && lead?.i === i ? coach : undefined;
   const scene = x.pair.show;
+  const kit = useJerseys();
   const saved = favorites.includes(i);
   const example = taught?.example;
   const study = taught?.study;
@@ -155,8 +157,10 @@ function Body({
         <DrillStill drill={x} />
       )}
       <div className="hone-home__say">
-        <Poster lines={broken(scene.title)} cap={0.115} as="p" />
-        <p className="hone-home__cue">{taught?.cue ?? x.steps[0]}</p>
+        <Poster lines={broken(x.title)} cap={0.115} as="p" />
+        <p className="hone-home__cue">
+          {taught?.cue ?? rinkCue(scene.title, scene, kit)}
+        </p>
         {x.selectedGoalie && <p className="hone-home__cue">{goaliePace(i)}</p>}
       </div>
       {taught?.study && (
@@ -178,7 +182,7 @@ function Body({
             size="big"
             onClick={() => startNow({ visit, go }, i, setupCode(x))}
           >
-            <Play aria-hidden /> Start drill
+            <StartWords minutes={x.minutes} />
           </Button>
         )}
         {study && moment && jump && !(staff && others.length) ? (

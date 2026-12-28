@@ -170,6 +170,10 @@
     padding-inline-start: 0;
     font-size: min(var(--t-body), 20px);
   }
+  /* It reaches over the right half's field, so it takes that field's ink. */
+  .shell-header__where[data-paint] {
+    color: var(--ink);
+  }
   .shell-header__sign {
     display: grid;
     flex: none;

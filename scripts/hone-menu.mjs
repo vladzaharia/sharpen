@@ -131,7 +131,7 @@ export const libraryRow = (page, list, title) =>
 
 /** The workouts' own place: its four lists under the menu's word, and the workout it offers.
  * @param {import("playwright").Page} page */
-export async function workoutsPlace(page, offered = "A good first one") {
+export async function workoutsPlace(page, offered = "") {
   await page
     .getByRole("navigation", { name: "Workouts", exact: true })
     .getByRole("radio", { name: "Workouts", exact: true, checked: true })
@@ -139,7 +139,10 @@ export async function workoutsPlace(page, offered = "A good first one") {
   await page
     .getByRole("heading", { name: "TrainAway Training", level: 1, exact: true })
     .waitFor();
-  await page.getByText(offered, { exact: true }).waitFor();
+  await (offered
+    ? page.getByText(offered, { exact: true })
+    : page.locator(".hone-workouts__said")
+  ).waitFor();
 }
 
 /** A list's heading and how many it holds.

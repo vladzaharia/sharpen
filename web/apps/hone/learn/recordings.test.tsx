@@ -225,6 +225,10 @@ function html(p: Props, start: "review" | "team" = "review") {
 const words = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
+// What a page reads as, whatever element each line of a poster stands in.
+const read = (markup: string) =>
+  markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
 describe("Findings and coaching from team film", () => {
   it("opens a first open ice match without requiring a separate reviewed game or counting the match as a decision", () => {
     const p = props([]);
@@ -596,7 +600,7 @@ describe("Findings and coaching from team film", () => {
       p.page = "coaching";
       const screen = html(p);
       expect(screen).toContain("Team film");
-      expect(screen).toContain("Look inside first.");
+      expect(read(screen).match(/Look inside first\./g)).toHaveLength(1);
       expect(screen).toContain("Pass low if the lane is clear.");
       expect(screen).toContain("Watch 0:12");
       expect(screen).toContain("Practice from film");
@@ -733,7 +737,7 @@ describe("Findings and coaching from team film", () => {
         .replace("<span>Reviews</span>", ""),
     ).not.toMatch(/on ice|your shift|Reviews</);
     p.page = "coaching";
-    expect(html(p)).toContain("Look inside first.");
+    expect(read(html(p)).match(/Look inside first\./g)).toHaveLength(1);
     expect(html(p)).not.toContain("your shift");
     p.filters = { subject: "player-me" };
     expect(html(p)).toContain("Reviews");
@@ -755,7 +759,7 @@ describe("Findings and coaching from team film", () => {
     guide.cards = [card];
     const screen = html(p);
     expect(screen).toContain("Reviews");
-    expect(screen).toMatch(/Start [A-Z][^<]*</);
+    expect(screen).toMatch(/Start [A-Za-z][^<]*</);
     expect(screen).not.toMatch(
       /Outlet on 2030-01-06|Practice from film|Watch 0:12/,
     );
@@ -901,7 +905,7 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("2 of 3");
     expect(html(p)).not.toContain("7 teaching plays");
     p.page = "coaching";
-    expect(html(p)).toMatch(/Start [A-Z][^<]*</);
+    expect(html(p)).toMatch(/Start [A-Za-z][^<]*</);
     expect(html(p)).not.toContain("Look inside first.");
   });
 

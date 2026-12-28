@@ -506,7 +506,7 @@ function Room({
         ? "Next matchup"
         : subject.kind === "team"
           ? "Team adjustment"
-          : "Next shift";
+          : undefined;
   const lede = absent
     ? game
       ? "No matching plays in this game"
@@ -537,7 +537,7 @@ function Room({
   );
   const words = (
     <div className="hone-finding__tell" data-man={number ? "" : undefined}>
-      <p className="hone-finding__tell-to">{lede}</p>
+      {lede && <p className="hone-finding__tell-to">{lede}</p>}
       {number && (
         <Sweater
           className="hone-finding__tell-man"

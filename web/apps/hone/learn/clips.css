@@ -702,6 +702,7 @@
     padding: var(--space-sm);
     background: var(--film);
     color: var(--film-ink);
+    --focus: var(--film-ink);
     border-radius: var(--radius-panel);
   }
   .hone-clips__player .hr-meta,

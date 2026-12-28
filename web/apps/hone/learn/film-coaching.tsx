@@ -42,10 +42,16 @@ export function FilmCoaching({
   const lead = suggested(props, sessions, !!session);
   const card = lead?.item.card;
   const film = card ? moments(data, card) : [];
+  const posted = card && film.length && jump ? card.lesson.cue : undefined;
   const below = (
     <div {...paintProps("black")} className="hl-ground">
       <div className="hone-practice hone-learn">
-        <Recordings {...recordings} props={props} session={session} />
+        <Recordings
+          {...recordings}
+          props={props}
+          session={session}
+          said={posted}
+        />
       </div>
     </div>
   );
