@@ -361,10 +361,7 @@ describe("the weekly division read: storing", () => {
       plan();
       const [first] = await send(NOW);
       answer(first as string, page("B"));
-      const { localStart: _, ...untimed } = page("B").results[0] as object & {
-        localStart?: string;
-      };
-      answer(first as string, page("B", 10, { results: [untimed] }));
+      answer(first as string, page("B"));
       expect(count(sql, "division_skaters")).toBe(1);
       expect(count(sql, "division_goalies")).toBe(1);
       expect(
@@ -417,10 +414,22 @@ describe("the weekly division read: storing", () => {
       const again = (await send(WEEK_LATER)).find((id) =>
         id.endsWith(":B:w2030-01-07"),
       );
-      answer(again as string, page("B", 100, { next: ["2"] }), WEEK_LATER);
+      const results = page("B").results.map((game) => ({
+        ...game,
+        localStart: undefined,
+      }));
+      answer(
+        again as string,
+        page("B", 100, { next: ["2"], results }),
+        WEEK_LATER,
+      );
       expect(
         jobs(sql).find((job) => job.id.endsWith(":w2030-01-07:2"))?.state,
       ).toBe("due");
+      // A page that lacks a game's start leaves the one that is known.
+      expect(
+        sql.exec("SELECT local_start FROM division_results").toArray(),
+      ).toEqual([{ local_start: "2030-01-01T20:00" }]);
     }));
 
   it("tries a bad page once more a day later, then lets it go until next week, without ever failing the team", () =>
