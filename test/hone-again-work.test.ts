@@ -191,7 +191,7 @@ const row = () =>
   );
 
 /** The film's game is one of the league's, and this server read the pages of its score sheet. */
-const inLeague = (dressed = dressedPage) =>
+const inLeague = (dressed = dressedPage, stats = true) =>
   db((sql, { storage }) => {
     const source = leagueSources().find((s) => s.sheet);
     if (!source?.sheet) throw new Error("Missing a source with sheets");
@@ -202,6 +202,7 @@ const inLeague = (dressed = dressedPage) =>
       ["scoresheet", dressed],
       ["team-stats", statsPage],
     ] as const) {
+      if (page === "team-stats" && !stats) continue;
       const sides = { home: "", away: "" };
       for (const team of source.sheet.compose(game, staged).teams)
         sides[team.side] = team.leagueTeamRef ?? "";
@@ -824,6 +825,7 @@ describe("a night with one film", () => {
             ),
           ),
       ],
+      ["the statistics were never read", () => inLeague(dressedPage, false)],
       [
         "somebody on them is shown to nobody",
         async () => {

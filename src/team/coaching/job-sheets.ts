@@ -130,7 +130,9 @@ export function storedSheets(
   const staged = key && kv.get<object>(key);
   const sheet =
     staged && leagueSource(link.provider)?.sheet?.compose(gameRef, staged);
-  return sheet ? wholeSheets(sheet, withheld(sql, link)) : null;
+  // On older pages only the statistics tell that the league left somebody out.
+  if (!sheet || !sheet.sections.stats) return null;
+  return wholeSheets(sheet, withheld(sql, link));
 }
 
 /** The first answer for a game settles it, whatever it says. */
