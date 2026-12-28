@@ -187,6 +187,22 @@
     scroll-margin-block-start: calc(var(--head) + var(--safe-top) + 12px);
   }
 
+  /* On the smallest phones the name needs the room of the crest. */
+  @container shell-main (max-width: 22em) {
+    .hone-reviews__heads,
+    .hone-reviews__table li {
+      grid-template-columns: 0 minmax(0, 1fr) var(--cells);
+      gap: 0 6px;
+    }
+    .hone-reviews__table {
+      --cells: 52px 48px 2.9em;
+    }
+    .hone-reviews__crest {
+      visibility: hidden;
+      inline-size: 0;
+      overflow: hidden;
+    }
+  }
   @container shell-main (min-width: 48em) {
     .hone-reviews .hone-date__poster {
       min-block-size: 130px;
