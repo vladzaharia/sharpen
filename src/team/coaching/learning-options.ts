@@ -11,7 +11,13 @@ import {
   topicLesson,
 } from "./lessons";
 import { decisionExample, lessons, trainingPosition } from "./practice-reads";
-import { groupFindings, scoutReads, sharedCounters, teamReads } from "./reads";
+import {
+  groupFindings,
+  lastly,
+  scoutReads,
+  sharedCounters,
+  teamReads,
+} from "./reads";
 import { highlightNames } from "./replay-highlights";
 import { reportedShift } from "./scrimmage-types";
 import type { Book } from "./study-library";
@@ -69,6 +75,7 @@ export function decisions(
           first &&
           g.clips.find(
             (c) =>
+              !c.out &&
               c.id !== first.id &&
               c.matched !== first.matched &&
               c.angle === first.angle,
@@ -225,11 +232,12 @@ function* studyMoments(
 export function groupOptions(data: HoneData, target: HoneGame | null) {
   const e = data.evidence;
   if (!e) return [];
+  const last = data.rate?.last.topics;
   const group = groupFindings(e);
-  const ours = lessons([
-    ...teamReads(group),
-    ...teamReads(group, "goalie"),
-  ]).flatMap(({ f }) => decisions("team", f));
+  const ours = lessons(
+    [...teamReads(group), ...teamReads(group, "goalie")],
+    last,
+  ).flatMap(({ f }) => decisions("team", f));
   const scout =
     target?.opponent && e.scouts.find((s) => s.id === target.opponent);
   if (
@@ -243,10 +251,12 @@ export function groupOptions(data: HoneData, target: HoneGame | null) {
     sharedCounters(scout).filter((f) =>
       scout.findings.slice(0, 3).some((s) => s.key === f.key),
     ),
-  ).flatMap((f) => [
-    ...decisions("opponent", f, scout.id),
-    ...decisions("opponent", f, scout.id, true),
-  ]);
+  )
+    .sort(lastly(last))
+    .flatMap((f) => [
+      ...decisions("opponent", f, scout.id),
+      ...decisions("opponent", f, scout.id, true),
+    ]);
   return [...counters, ...ours];
 }
 
@@ -258,9 +268,10 @@ export function opportunities(
 ) {
   if (!data.hone || !data.plus) return [];
   const role = trainingPosition(data, staff);
+  const last = data.rate?.last.topics;
   const mine = staff
     ? []
-    : lessons(data.evidence?.personal ?? []).flatMap(({ f }) =>
+    : lessons(data.evidence?.personal ?? [], last).flatMap(({ f }) =>
         decisions("personal", f),
       );
   const history = staff
@@ -334,9 +345,10 @@ export function opportunities(
       Number(b.source === "play") - Number(a.source === "play") ||
       (b.samples[0]?.startsAt ?? 0) - (a.samples[0]?.startsAt ?? 0),
   );
-  const cards = staff
-    ? [...team, ...moments]
-    : [...mine, ...history, ...team, ...moments];
+  const cards = [
+    ...[...mine, ...history, ...team].sort(lastly(last)),
+    ...moments,
+  ];
   return cards.sort(
     (a, b) => Number(b.role === role) - Number(a.role === role),
   );

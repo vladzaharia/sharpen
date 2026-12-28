@@ -657,6 +657,28 @@ export const PLACES: Record<string, Place> = {
     },
     plain: "team_id film path color reads sure first last",
   },
+  hone_taps: {
+    kind: "film",
+    theirs: "person_id",
+    plain: "team_id film path first answer at",
+  },
+  hone_ratings: {
+    kind: "film",
+    theirs: "person_id",
+    words: "comment",
+    stays: {
+      subject:
+        "Which play, step or lineup it is about, by game and sweater; `forgetFilm` takes the ones about their sweater",
+      number: "A sweater number; `forgetFilm` takes the ones about theirs",
+    },
+    plain:
+      "id team_id kind game key fixture second verdict reason said role maker made films first at",
+  },
+  hone_rating_hours: {
+    kind: "film",
+    theirs: "discord_id",
+    plain: "since count",
+  },
   hone_number_fixes: {
     kind: "film",
     gone: "by",
@@ -669,6 +691,19 @@ export const PLACES: Record<string, Place> = {
   hone_bodies: {
     kind: "film",
     plain: "team_id film state tries next_at shut seen stale run",
+  },
+  hone_scout_reads: {
+    kind: "film",
+    stays: {
+      game: "Another team's game on the league's schedule",
+      rows: "Figures of a whole team, never of one player",
+    },
+    plain:
+      "job team_id opponent month micros minutes at asked reason read_at cleared",
+  },
+  hone_scout_teams: {
+    kind: "film",
+    plain: "team_id opponent reason next",
   },
   hone_budget_bodies: {
     kind: "film",

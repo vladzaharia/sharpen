@@ -8,6 +8,7 @@ import { filmHints } from "./film-hints";
 import { iceRead } from "./ice-prints";
 import { iceReviewSql } from "./ice-sql";
 import { assignedNumbers, linkedFixture } from "./identity";
+import { playKey } from "./rating-types";
 import {
   comparisonGames,
   type DateRow,
@@ -15,6 +16,7 @@ import {
   sharedCounters,
   supportGames,
 } from "./reads";
+import type { TeamSkating } from "./record/scout";
 import {
   type ParentReplay,
   parentReplays,
@@ -22,6 +24,7 @@ import {
 } from "./replay-parent";
 import { printColor, printKey, printNumber, validColor } from "./replay-print";
 import { stillsPath } from "./resources";
+import { scoutReports } from "./scout-report";
 import {
   clipStillBytes,
   clipStillLimit,
@@ -201,8 +204,8 @@ type Decision = {
 
 // Compare on the processor's microsecond clock. Subtracting decimal
 // seconds can turn an exact two-second gap into a duplicate.
-const decisionTime = (at: number) => Math.round(at * 1e6);
-const nearby = (a: number, b: number) => Math.abs(a - b) < 2_000_000;
+export const decisionTime = (at: number) => Math.round(at * 1e6);
+export const nearby = (a: number, b: number) => Math.abs(a - b) < 2_000_000;
 
 // An anonymous angle cannot prove a second wearer. Resolve identified reads
 // first so a higher-scoring anonymous copy cannot replace a private read or
@@ -835,6 +838,7 @@ function marker(
   }
   return {
     id: r.clip,
+    rate: playKey(r.clip, r.side === r.our_side ? "us" : "them", r.metric),
     ...(net && { net: { start: r.start + shift, end: r.end + shift } }),
     ...(seenAt && { sourceStart: r.start + shift }),
     // Apply an observed competitive color only to this moment. Control and
@@ -980,8 +984,12 @@ export type Evidence = {
   /** Competitive reads safe to use for team recommendations and game cues. */
   group?: Finding[];
   scouts: ScoutProfile[];
+  /** How an opponent's whole team skates, for Captains and Alternates. */
+  skating?: TeamSkating[];
   matchups: Matchup[];
   players: { id: string; findings: Finding[] }[];
+  /** Topics this viewer's ratings put last. */
+  last?: Metric[];
 };
 // A saved focus can outlive a ten-game picker or the three suggestions
 // for an opponent. Keep this resolver local to the request. It reuses the
@@ -1264,7 +1272,17 @@ function project(
     });
   }
   addOpponentMeetings(matchups, scouts, scoutRows);
-  return { report: { ...report, players, matchups }, parents, recall };
+  const skating = scoutReports(sql, team);
+  return {
+    report: {
+      ...report,
+      ...(skating.length && { skating }),
+      players,
+      matchups,
+    },
+    parents,
+    recall,
+  };
 }
 
 export function reviewEvidence(
@@ -1290,8 +1308,8 @@ export function evidence(
   return project(sql, team, now, person, staff, opponent).report;
 }
 
-// Every marker this viewer is given. Nothing outside it plays or is shown.
-const delivered = (report: Evidence): ClipMarker[] =>
+/** Every game with a marker this viewer is given. */
+export const deliveredGames = (report: Evidence): EvidenceGame[] =>
   [
     ...report.personal,
     ...report.team,
@@ -1302,7 +1320,11 @@ const delivered = (report: Evidence): ClipMarker[] =>
       ...m.findings,
       ...m.units.flatMap((u) => u.findings),
     ]),
-  ].flatMap((f) => f.games.flatMap((g) => g.clips));
+  ].flatMap((f) => f.games);
+
+// Every marker this viewer is given. Nothing outside it plays or is shown.
+const delivered = (report: Evidence): ClipMarker[] =>
+  deliveredGames(report).flatMap((g) => g.clips);
 
 /** The pictures of moments whose own marker is delivered to this viewer. */
 export function clipStills(

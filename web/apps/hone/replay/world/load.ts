@@ -653,6 +653,8 @@ export function useRecord(
   playing = false,
   three = false,
   unavailable?: () => void,
+  /** Counted up when the reader's own shifts changed: only those are read anew. */
+  answers = 0,
 ) {
   const read = useContext(ReadContext);
   const [game, setGame] = useState<{
@@ -693,8 +695,11 @@ export function useRecord(
     const timer = setTimeout(stand, stands, minute);
     return () => clearTimeout(timer);
   }, [minute, stood, on]);
-  const mine = game?.id === id && game.read === read ? game.game : undefined;
-  const ready = loaded?.game === mine ? loaded : undefined;
+  const sent = game?.id === id && game.read === read ? game.game : undefined;
+  const ready = loaded?.game === sent ? loaded : undefined;
+  // My shifts change with an answer. What is held of the game is still the same.
+  const [told, tell] = useState<Pick<Game, "shifts" | "own">>();
+  const mine = useMemo(() => sent && { ...sent, ...told }, [sent, told]);
   // What is held is read when the minute changes, and does not ask again.
   const kept = useRef<Minutes>(new Map());
 
@@ -713,6 +718,7 @@ export function useRecord(
   // biome-ignore lint/correctness/useExhaustiveDependencies: games asks again
   useEffect(() => {
     setGame(undefined);
+    tell(undefined);
     setLoaded(undefined);
     kept.current = new Map();
     fail(false);
@@ -729,9 +735,22 @@ export function useRecord(
     return () => stop.abort();
   }, [read, id, games]);
 
+  useEffect(() => {
+    if (!read || !id || !answers) return;
+    const stop = new AbortController();
+    loadGame(read, id, stop.signal).then(
+      ({ shifts, own }) => stop.signal.aborted || tell({ shifts, own }),
+      (error) => {
+        // What was held stays: the page has the answer from the press itself.
+        if (!stop.signal.aborted && isRefusal(error)) denied.current();
+      },
+    );
+    return () => stop.abort();
+  }, [read, id, answers]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: parts asks again
   useEffect(() => {
-    if (!read || !mine) return;
+    if (!read || !sent) return;
     const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     fail(false);
@@ -741,18 +760,18 @@ export function useRecord(
         const wait = waits.at(tried);
         if (wait) timer = setTimeout(get, wait, tried + 1);
       };
-      loadMinutes(read, id, mine, at, kept.current, stop.signal)
+      loadMinutes(read, id, sent, at, kept.current, stop.signal)
         .then((found) => {
           if (stop.signal.aborted) return;
-          const { held, record } = fitting(mine, at, found);
+          const { held, record } = fitting(sent, at, found);
           kept.current = held;
           const numbers = [...held.values()].flatMap((m) => m.numbers ?? []);
-          setLoaded(record && { game: mine, record, numbers, held });
+          setLoaded(record && { game: sent, record, numbers, held });
           fail(!record);
           const partial = [...held.values()].some(
-            (m) => !complete(mine.head, m),
+            (m) => !complete(sent.head, m),
           );
-          if (partial || held.size < around(mine, at).length) again();
+          if (partial || held.size < around(sent, at).length) again();
         })
         .catch((error) => {
           if (stop.signal.aborted) return;
@@ -767,7 +786,7 @@ export function useRecord(
       stop.abort();
       clearTimeout(timer);
     };
-  }, [read, id, mine, at, parts]);
+  }, [read, id, sent, at, parts]);
 
   const retry = () => (mine ? askPart : askGame)((n) => n + 1);
   // What failed offline is asked for again once the page can reach it.
@@ -815,7 +834,7 @@ export function useRecord(
   const tracks = useDrawings(
     read,
     id,
-    three ? mine : undefined,
+    three ? sent : undefined,
     ready?.held,
     atHand,
     edge,

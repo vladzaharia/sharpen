@@ -1,5 +1,5 @@
-import { Check, Gauge, ListChecks, Play, Plus, Route } from "lucide-react";
-import { useState } from "react";
+import { Check, Gauge, ListChecks, Play, Plus, Route, X } from "lucide-react";
+import { useContext, useState } from "react";
 import {
   Action,
   Actions,
@@ -19,6 +19,7 @@ import {
 } from "../../../src/training/practice";
 import { goaliePace, validSetup } from "../../../src/training/summary";
 import { PageBack } from "../../shell/back";
+import { PaneContext } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
@@ -52,14 +53,15 @@ type Props = {
 /** One drill: the ice, its moments, and everything to skate it. */
 export function DrillPage(props: Props) {
   const { x } = props.choice;
+  const frame = useContext(PaneContext);
   // Another drill or another group is another film: it starts from the top.
   return (
     <article className="hone-drill-page">
       <Styles href={css} />
       <PageBack onBack={props.back} disabled={props.actions.busy} />
       <Film key={`${x.idKey}-${x.selectedCount}`} {...props} />
-      {useSide() ? (
-        <Touches of={`${x.idKey}-${x.selectedCount}`} title={x.title}>
+      {frame ? (
+        <Touches below of={`${x.idKey}-${x.selectedCount}`} title={x.title}>
           <DrillNotes {...props.choice} />
         </Touches>
       ) : (
@@ -183,18 +185,19 @@ export function DrillPeek({
   start,
   plan,
 }: Pick<Props, "choice" | "actions" | "editor" | "start"> & {
-  /** Puts the plan back in the pane. */
+  /** Puts the plan back in the pane or returns to the session. */
   plan: () => void;
 }) {
   const { i, x } = choice;
   const film = useDrillFilm(x.pair);
+  const beside = useSide();
   const inPlan = actions.plan.drills.includes(i);
   return (
     <div className="hone-drill-page__peek">
       <Styles href={css} />
       <Button variant="quiet" onClick={plan}>
-        <ListChecks aria-hidden />
-        {editor.staff ? "Group plan" : "My plan"}
+        {beside ? <ListChecks aria-hidden /> : <X aria-hidden />}
+        {beside ? (editor.staff ? "Group plan" : "My plan") : "Close drill"}
       </Button>
       <h2>{x.title}</h2>
       <DrillFilm film={film} name={x.title} />

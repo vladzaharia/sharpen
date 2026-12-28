@@ -5,9 +5,12 @@ import { archivePrefix, historyPrefix } from "./replays";
 import { keyOf } from "./resources";
 import { evidenceFiles, evidencePrefix, evidenceTarget } from "./run-evidence";
 import type { ScrimmageReport } from "./scrimmage-types";
-import { unpublishedFilm, withdrawnFilm } from "./storage";
+import { recordOnly, unpublishedFilm, withdrawnFilm } from "./storage";
 
 type Sql = Pick<SqlStorage, "exec">;
+/** How long a reading without plays is kept. */
+export const recordKept = 30 * 86400;
+const ended = `${recordOnly("hone_jobs")} AND state NOT IN ('reserved','running','uncertain')`;
 type Bucket = Pick<R2Bucket, "list" | "delete">;
 const pageSize = 500;
 // A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights, stills and evidence.
@@ -34,11 +37,16 @@ export function replayCleanupWake(sql: Sql) {
       .toArray().length
   )
     return;
-  return sql
-    .exec<{ next_attempt: number }>(
-      "SELECT next_attempt FROM hone_replay_cleanup ORDER BY next_attempt LIMIT 1",
-    )
-    .toArray()[0]?.next_attempt;
+  return (
+    sql
+      .exec<{ next: number | null }>(
+        `SELECT min(next) next FROM (
+          SELECT min(next_attempt) next FROM hone_replay_cleanup
+          UNION ALL SELECT (min(created)+?)*1000 FROM hone_jobs WHERE ${ended})`,
+        recordKept,
+      )
+      .one().next ?? undefined
+  );
 }
 
 /** A repeated withdrawal can expedite only its own previous attempts. */
@@ -188,6 +196,11 @@ export async function drainReplayCleanup(
 ) {
   const sql = storage.sql;
   if (!guild || (replayCleanupWake(sql) ?? Infinity) > Date.now()) return;
+  // The row's own trigger notes its files to be removed.
+  sql.exec(
+    `DELETE FROM hone_jobs WHERE ${ended} AND created<=?`,
+    Math.floor(Date.now() / 1000) - recordKept,
+  );
   for (let n = 0; n < 2; n++) {
     const now = Date.now();
     const item = sql

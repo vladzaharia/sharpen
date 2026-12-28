@@ -417,6 +417,7 @@ export function ReviewFrame({
       {drill && (
         <section
           className="hone-frame__drill"
+          data-rated
           key={`drill-${focus?.key}`}
           aria-label="Drill"
         >

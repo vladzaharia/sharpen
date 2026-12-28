@@ -14,9 +14,11 @@ import { check, keyOf, row, type Training } from "./discord-controls";
 import { focusOptions, gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import { observationButtons } from "./discord-observations";
+import { rateRow } from "./discord-rate";
 import { printed } from "./ice-prints";
 import { spacingCues, spacingReview } from "./position-review";
 import { profiles } from "./practice-reads";
+import { reviewKey } from "./rating-types";
 import {
   comparisonGames,
   forGame,
@@ -43,30 +45,45 @@ export function discordFilmFacts(
   review: Film,
   chart?: ReturnType<Training["open"]>,
   myNumber?: number,
+  // The player's own shifts in seconds, where the film's record tells them: they stand for the report's.
+  own?: number[],
 ) {
-  const { ice, average, longest, zones, overlaps } = filmFacts(
-    review,
-    myNumber,
-  );
-  const clock = [review.role === "goalie" ? `${ice} in net` : `${ice} on ice`];
-  if (review.role === "skater") clock.push(counted(review.shifts, "shift"));
+  const film = filmFacts(review, myNumber);
+  const { zones, overlaps } = film;
+  const total = own?.reduce((sum, seconds) => sum + seconds, 0) ?? 0;
+  const { ice, average, longest } = own
+    ? {
+        ice: filmClock(total),
+        average: own.length > 1 ? filmClock(total / own.length) : undefined,
+        longest: filmClock(Math.max(...own)),
+      }
+    : film;
+  const shiftSeconds = own ?? review.shiftSeconds;
+  const estimated = own ? 0 : review.estimatedEdges;
+  const clock = [
+    review.role === "goalie"
+      ? `${ice} in net`
+      : `${ice} ${own ? "on the ice" : "on ice"}`,
+  ];
+  if (review.role === "skater")
+    clock.push(counted(own?.length ?? review.shifts, "shift"));
   if (average) clock.push(`${average} average`);
   if (longest) clock.push(`${longest} longest`);
   const lines = [clock.join(" · ")];
   if (
     review.role === "skater" &&
-    review.shiftSeconds?.length &&
-    review.shiftSeconds.length <= 6 &&
-    review.shiftSeconds.length > 1
+    shiftSeconds?.length &&
+    shiftSeconds.length <= 6 &&
+    shiftSeconds.length > 1
   )
     lines.push(
-      `**Shift lengths** · ${review.shiftSeconds.map(filmClock).join(" · ")}`,
+      `**Shift lengths** · ${shiftSeconds.map(filmClock).join(" · ")}`,
     );
-  if (review.role === "skater" && review.estimatedEdges)
+  if (review.role === "skater" && estimated)
     lines.push(
-      review.estimatedEdges === 1
+      estimated === 1
         ? "1 estimated start or end"
-        : `${review.estimatedEdges} estimated starts or ends`,
+        : `${estimated} estimated starts or ends`,
     );
   if (zones.length)
     lines.push(
@@ -294,7 +311,7 @@ function clipScreen(c: Training, given: ClipScreen) {
       ? [press("stats", `tm:game:${date.id}:game-stats`)]
       : []),
     ...(version
-      ? [c.button("mismatch", "That's not me", `${game}.${keyOf(version)}`)]
+      ? [c.button("mismatch", "Not my number", `${game}.${keyOf(version)}`)]
       : []),
   ];
   const from = Math.floor(index / 25) * 25;
@@ -345,6 +362,7 @@ function clipScreen(c: Training, given: ClipScreen) {
         text(
           `### ${clip ? happenedAlone(finding.key, clip.matched) : topic.name}\n${firstSentence(topic.action)}`,
         ),
+        ...rateRow(c, clip?.rate, prefix.charAt(0)),
         buttonRow(buttons as never),
         ...(clips.length > 1
           ? [
@@ -445,7 +463,8 @@ function review(c: Training, action: string) {
     const result = overall ? overallReview(source, recaps, c) : undefined;
     if (!result?.advice)
       return c.page(title, ["Review unavailable"], [row(c.home, c.plan)]);
-    const { notes, next, goalie, topic, drill } = result.advice;
+    const advice = c.kept?.advice ?? result.advice;
+    const { notes, next, goalie, topic, drill } = advice;
     const example = result.skating?.first;
     const spacing = spacingReview(c, recaps)?.lead;
     return c.page(
@@ -458,6 +477,7 @@ function review(c: Training, action: string) {
         `**${goalie ? "Next shot" : "Next shift"}**\n${next}`,
       ],
       [
+        ...rateRow(c, reviewKey("all", "me", advice), role?.charAt(0)),
         games(c, dates, 0),
         ...drillLinks(
           c,
@@ -722,7 +742,7 @@ function review(c: Training, action: string) {
     nav.push(c.button("review", "Older games", prefix + keyOf(next.id)));
   if (!c.staff && version && (recap || scoped.length))
     nav.push(
-      c.button("mismatch", "That's not me", `${game}.${keyOf(version)}`),
+      c.button("mismatch", "Not my number", `${game}.${keyOf(version)}`),
     );
   rows.push(row(...nav, c.home, c.plan));
   const links = [];

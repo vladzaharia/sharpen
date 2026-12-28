@@ -99,7 +99,8 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   const privacyKnown = usePrivacyKnown(guild, true, name === "settings");
   const onBack = useBackToSettings(name);
   const key = `${guild}:${mine?.personId}`;
-  const paint = useCreditsPaint(name === "credits" ? paying : undefined);
+  const theirs = useCreditsPaint(paying);
+  const paint = name === "credits" ? (theirs ?? "steel") : undefined;
   return (
     <SettingsPanel
       name={name}

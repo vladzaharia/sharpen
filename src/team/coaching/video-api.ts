@@ -185,6 +185,8 @@ export type VideoUsage = {
   livebarn: boolean;
   upload: boolean;
   used: VideoMeters;
+  /** The month's readings of opponents by itself, against their limit. */
+  scouting?: { games: number; minutes: number; limit: number };
 };
 export type VideoCheck = VideoMeters & {
   id: string;
@@ -278,6 +280,8 @@ export type VideoDispatch = {
     /** Private net feed. No provider recording, Going choice or skater match. */
     cameraSession?: CameraSession;
     cameraSyncMs?: number;
+    /** Another team's game, read for its record alone. */
+    recordOnly?: true;
     assignment: Omit<Assignment, "numbers"> & { numbers: NumberHint[] };
   };
   quote: BudgetQuote;

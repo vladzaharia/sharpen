@@ -1,6 +1,6 @@
 import { filmClock } from "../film-facts";
 import { timedShifts, zoneLean } from "../film-plan";
-import { comparisonGames, count, roleOf } from "./reads";
+import { comparisonGames, count, lastly, roleOf } from "./reads";
 import { reviewTotals } from "./review-summary";
 import { skatingReview } from "./skating-review";
 import {
@@ -153,16 +153,24 @@ function read(f: Finding): Read | undefined {
   };
 }
 
-function decisions(findings: Finding[]): Advice | undefined {
+function decisions(
+  findings: Finding[],
+  rate?: HoneData["rate"],
+): Advice | undefined {
+  const later = lastly(rate?.last.topics);
+  const liked = (r: Read) => Number(!!rate?.first.topics.includes(r.key));
   const reads = findings
     .map(read)
     .filter((r) => !!r)
-    .sort((a, b) => b.priority - a.priority);
+    .sort(
+      (a, b) => later(a, b) || b.priority - a.priority || liked(b) - liked(a),
+    );
   const lead = reads[0];
   if (!lead) return;
   const other = reads.find(
     (r) =>
       r.good !== lead.good &&
+      later(r, lead) === 0 &&
       r.priority > 0 &&
       r.goalie === lead.goalie &&
       r.session === lead.session,
@@ -257,7 +265,7 @@ export function overallReview(
 ) {
   const groups = reviewTotals(reviews);
   const recent = groups[0];
-  const graded = decisions(findings);
+  const graded = decisions(findings, viewer?.data.rate);
   const skating =
     !graded && viewer && recent?.unit === "scrimmage" && !recent.goalie
       ? skatingReview(viewer, recent.rows)

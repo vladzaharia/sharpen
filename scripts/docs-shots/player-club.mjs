@@ -509,7 +509,7 @@ const remy = {
     hollows,
   },
 };
-const start = at("2026-12-17", "23:58");
+const start = at("2026-12-17", "21:25");
 function sharpening() {
   const base = sharpeningPayload(pinned);
   const session = (id, description, startsAt, free, capacity = 6) => ({

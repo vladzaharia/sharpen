@@ -205,6 +205,23 @@
   .hone-runner__film .hone-drill-page__film:not([data-full]) .ice-view__area {
     inset-inline-start: var(--lean, 0px);
   }
+  /* In Steps the sheet is shorter than the viewport. Keep both the
+     expand button and the playhead above its lower edge. */
+  @media screen and (orientation: landscape) and (max-height: 30rem) {
+    .hone-runner__steps:has(.hone-drill-page__film[data-spatial]) {
+      --cut: 0;
+      --tan: 0;
+    }
+    .hone-runner__steps .hone-drill-page__film[data-spatial]:not([data-full]) {
+      --reel: clamp(
+        112px,
+        100cqb -
+        9.5rem -
+        env(safe-area-inset-bottom),
+        300px
+      );
+    }
+  }
   .hone-runner__foot.hone-library__foot {
     position: static;
   }

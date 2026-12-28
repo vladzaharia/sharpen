@@ -27,17 +27,24 @@ const LINE: Record<Place, string> = {
 
 /** The player's next step, with its drill as it opens. Every surface asks this. */
 export function stepCard(
-  data: Pick<HoneData, "next" | "last" | "now" | "timeZone" | "practice">,
+  data: Pick<
+    HoneData,
+    "next" | "last" | "now" | "timeZone" | "practice" | "rate"
+  >,
   role: Position,
+  kept?: { step: string; drill: string },
 ) {
-  const { practice, now, timeZone = "America/Los_Angeles" } = data;
+  const { practice, rate, now, timeZone = "America/Los_Angeles" } = data;
   const place = stepPlace(data, role);
   const pick = practice.goals?.[role];
   const card = nextStep({
     place,
     pick,
+    kept,
     now,
     timeZone,
+    last: rate?.last.drills,
+    first: rate?.first.drills,
     practiced: practice.log,
     exercised: (practice.strength?.log ?? []).flatMap(
       (entry) =>

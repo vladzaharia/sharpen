@@ -18,6 +18,7 @@ import {
   SUGGESTED_STEP,
 } from "../../../../src/copy";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
+import { stepKey } from "../../../../src/team/coaching/rating-types";
 import {
   type StepCard,
   stepCard,
@@ -31,6 +32,7 @@ import { DrillRow, DrillStill, plusPaint } from "../film";
 import { FilmStyles } from "../film/styles";
 import type { HomeProps } from "../hub";
 import { PlusMark } from "../mark";
+import { Rated } from "../rated";
 import { broken } from "../replay/answer";
 import { setupCode } from "../training-choice";
 import css from "./step.css?url";
@@ -77,18 +79,20 @@ export function StepTwin({
 
 /** The step in words: whose it is, its name, what to do and what to ask. */
 export function StepWords({
-  card: { step, line },
+  card: { step, line, drill },
   cap,
 }: {
   card: StepCard;
   cap: number;
 }) {
   return (
-    <div className="hone-step__say">
+    <div className="hone-step__say" data-rated>
       <p className="hone-step__why">{line}</p>
       <Poster lines={broken(step.name)} cap={cap} as="p" />
       <p className="hone-step__cue">{step.cue}</p>
-      <p>{step.question}</p>
+      <Rated kind="step" subject={stepKey(step.id, drill.id)}>
+        <p>{step.question}</p>
+      </Rated>
     </div>
   );
 }

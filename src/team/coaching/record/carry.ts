@@ -99,13 +99,20 @@ function cached<T>(make: (shift: Shift) => T) {
   };
 }
 
+/** Numbers that do not fit the shifts of their record. */
+export class NoFit extends Error {
+  constructor() {
+    super("Not the numbers of a record");
+  }
+}
+
 /** Sorted. Throws when two stretches of one path share a moment. */
 export function checkRows(rows: readonly NumberRow[]): NumberRow[] {
   const out = [...rows].sort((a, b) => a[0] - b[0] || a[5] - b[5]);
   for (const [i, row] of out.entries()) {
     const next = out[i + 1];
     if (row[6] < row[5] || (next?.[0] === row[0] && next[5] <= row[6]))
-      throw new Error("Not the numbers of a record");
+      throw new NoFit();
   }
   return out;
 }

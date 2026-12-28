@@ -1,6 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { playKey } from "../src/team/coaching/rating-types.ts";
 import { recordStrength } from "../src/team/coaching/strength.ts";
 import { filmDrill, filmPlan } from "../src/team/film-plan.ts";
 import { scrimmageSource } from "../src/team/scrimmage-source.ts";
@@ -32,12 +33,12 @@ import {
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, rates?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
 /** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/learning-types").FocusChange|import("../src/team/coaching/learning-types").KitChange|import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
-/** @typedef {{clips:string[],writes:Write[],reads:number,camera?:string[],usual?:"goalie",replays:import("./hone-replay-fixture.mjs").ReplayRead[]}} Traffic */
+/** @typedef {{clips:string[],writes:Write[],rated:import("../src/team/coaching/rating-types").RatingWrite[],reads:number,camera?:string[],usual?:"goalie",replays:import("./hone-replay-fixture.mjs").ReplayRead[]}} Traffic */
 const self = { id: person.personId, name: person.name, number: person.numeral };
 const day = hero("day", now);
 const roster = [
@@ -297,6 +298,41 @@ function skaters({ roster }, ids) {
   });
 }
 
+/** The viewer rates what is read: every clip has the key its thumbs send. */
+function ratable(/** @type {Hub} */ data) {
+  data.rate = {
+    mine: {},
+    last: { drills: [], topics: [] },
+    first: { drills: [], topics: [] },
+  };
+  const { personal = [], team = [], scouts = [] } = data.evidence ?? {};
+  for (const [side, findings] of /** @type {const} */ ([
+    ["us", [...personal, ...team]],
+    ["them", scouts.flatMap((s) => s.findings)],
+  ]))
+    for (const { key, games } of findings)
+      for (const clip of games.flatMap((g) => g.clips))
+        clip.rate = playKey(clip.id, side, key);
+}
+
+/** A write as the server keeps it.
+ * @param {NonNullable<Hub["rate"]>} rate @param {import("../src/team/coaching/rating-types").RatingWrite} write */
+function rated(rate, { subject, verdict, reason, comment }) {
+  const before = rate.mine[subject];
+  if (!verdict) {
+    delete rate.mine[subject];
+    return null;
+  }
+  const kept = reason === undefined ? before?.reason : reason;
+  const noted = comment === undefined ? before?.noted : !!comment;
+  rate.mine[subject] = {
+    verdict,
+    ...(verdict === "down" && kept && { reason: kept }),
+    ...(noted && { noted }),
+  };
+  return rate.mine[subject];
+}
+
 /** @param {Hub} data @param {Write} body @param {boolean} staff */
 function save(data, body, staff) {
   const { practice } = data;
@@ -507,6 +543,7 @@ export async function mockHone(
     archive,
     skating,
     scouting,
+    figures,
     openIce,
     legacyLogs,
     learning,
@@ -521,6 +558,7 @@ export async function mockHone(
     saves,
     alone,
     ends,
+    rates,
     theme = "app",
     scenario = "day",
   },
@@ -587,6 +625,7 @@ export async function mockHone(
         })),
     });
   }
+  if (figures && data.evidence) data.evidence.skating = figures;
   if (legacyLogs) {
     assert.ok(!staff && data.plus);
     const at = now - 86400;
@@ -1120,7 +1159,8 @@ export async function mockHone(
   }
   const base = staff ? "/api/gameday/hone" : "/api/player/hone";
   /** @type {Traffic} */
-  const traffic = { clips: [], writes: [], reads: 0, replays: [] };
+  const traffic = { clips: [], writes: [], rated: [], reads: 0, replays: [] };
+  if (rates && data.plus) ratable(data);
   await context.clock.install({ time: now * 1000 });
   await context.addCookies([
     { name: "sharpen_theme", value: theme, url: origin },
@@ -1367,6 +1407,14 @@ export async function mockHone(
         }
         return route.fulfill({ json: { ok: true } });
       }
+      if (pathname === `${base}/rating`) {
+        assert.equal(req.method(), "POST");
+        assert.equal(req.headers()["x-csrf-token"], data.csrf);
+        const body = req.postDataJSON();
+        assert.ok(data.rate && body.team === team.id);
+        traffic.rated.push(body);
+        return route.fulfill({ json: { rating: rated(data.rate, body) } });
+      }
       if (req.method() === "POST") {
         assert.equal(pathname, base);
         assert.equal(req.headers()["x-csrf-token"], data.csrf);
@@ -1383,6 +1431,12 @@ export async function mockHone(
           return route.fulfill({ json: { about: "team", figures: [] } });
         // Nothing was put right; hone-figures-check.mjs answers with changes.
         if (pathname === `${base}/number`) return route.fulfill({ json: [] });
+        // No shift is open; hone-taps-check.mjs answers with some.
+        if (pathname === `${base}/taps`)
+          return route.fulfill({
+            status: 404,
+            json: { error: "Unavailable." },
+          });
         if (pathname === `${base}/replay`)
           return await serveReplay(route, data, traffic.replays, film, record);
         // No pictures here: every still falls back to its dark field.
