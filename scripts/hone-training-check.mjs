@@ -532,9 +532,13 @@ export function checkCoaching(capture) {
     await heading("What to practice");
     await capture(t, `${id}-coaching`);
     await button(/^Start /).click();
-    await heading(staff ? "Low outlet" : "Staggered entry");
-    assert.equal(await radio(staff ? "Trio" : "Pair").isChecked(), true);
-    await back("What to practice");
+    await button("Pause").waitFor();
+    await page.goBack();
+    await page
+      .getByRole("dialog", { name: "End session?" })
+      .getByRole("button", { name: /^(End session|Leave without logging)$/ })
+      .click();
+    await heading("What to practice");
     await back(home);
     await openDoor(page, "Reviewed clips");
     await heading("Reviewed clips");

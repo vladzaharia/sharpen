@@ -784,6 +784,13 @@ async function player(t, traffic) {
   await clips(t, traffic);
   await page.getByText("Staggered entry", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: /^Start drill/ }).click();
+  await button(page, "Pause").waitFor();
+  // With the run forgotten, the address opens the drill's page.
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  await page.goto(page.url());
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
