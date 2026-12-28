@@ -324,16 +324,12 @@
       --sweater: 136px;
     }
     /* The page's ground is what stands against the band in every theme. */
-    .kt-undyed rect {
-      fill: var(--ground);
-    }
     .kt-undyed path {
-      stroke: var(--ground);
-      stroke-width: 1.6;
-      stroke-linejoin: round;
-    }
-    .kt-undyed .kt-undyed__ground {
       fill: var(--snow);
+      stroke: var(--ground);
+      stroke-width: 2.4;
+      stroke-linejoin: round;
+      stroke-dasharray: 7 5;
     }
     .kt-dye input[type="color"][data-empty] {
       background: repeating-linear-gradient(

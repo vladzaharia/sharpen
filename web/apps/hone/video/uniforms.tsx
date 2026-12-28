@@ -55,22 +55,14 @@ export const known = (p: Player, session: boolean) =>
   (!session || !!p.color);
 const dye = (color: string) => ({ "--kt-dye": color }) as CSSProperties;
 
-/** A sweater no color is chosen for, hatched like its empty swatches. */
+/** A sweater no color is chosen for: only its outline. */
 function Undyed() {
-  const hatch = useId();
   return (
     <span className="ui-sweater kt-undyed" aria-hidden="true">
       <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
-        <pattern id={hatch} width="9" height="9" patternUnits="userSpaceOnUse">
-          <rect width="2.6" height="9" />
-        </pattern>
-        <g fill={`url(#${hatch})`}>
-          <path d={SLEEVE} />
-          <path d={SLEEVE} transform="translate(200 0) scale(-1 1)" />
-          {/* Its own ground, so the sleeves do not show through. */}
-          <path className="kt-undyed__ground" d={SHIRT} />
-          <path d={SHIRT} />
-        </g>
+        <path d={SLEEVE} />
+        <path d={SLEEVE} transform="translate(200 0) scale(-1 1)" />
+        <path d={SHIRT} />
       </svg>
     </span>
   );
