@@ -118,6 +118,8 @@ export type FilmPause = {
   /** Where a place on the ice is, from the corner of `over`; told with every
    * picture drawn. Nothing: no rink on screen. */
   seen(at?: (place: XY) => Point | null, over?: DOMRect): void;
+  /** The next picture is on its way. */
+  waits(): void;
 };
 
 export type ReplayFocus = {
@@ -657,7 +659,7 @@ export function mountSurface(
         : undefined;
     withdraw();
     withdrawNumbers();
-    settings.pause?.seen();
+    settings.pause?.waits();
     cancel();
     follow();
     pending = keep;
@@ -1542,6 +1544,8 @@ export function mountSurface(
         settings.lens?.length !== next.lens?.length;
       if (changed || selectionChanged || newLens) withdrawNumbers();
       if (current && (changed || newLens || !next.opening)) opening = false;
+      // What stood there is not to stand there again when the pause comes back.
+      if (!next.pause) settings.pause?.seen();
       settings = next;
       if (reveal) fitFilm();
       if (changed) {

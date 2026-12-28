@@ -1086,7 +1086,8 @@ export function Room({
           {reelSaid(reel)}
         </p>
         <p className="sr-only" role="status" data-distances>
-          {pictures.pause?.one &&
+          {(pictures.covered || !desk.net?.netOnly) &&
+            pictures.pause?.one &&
             spoken(
               pictures.pause.one,
               pictures.pause.lines,

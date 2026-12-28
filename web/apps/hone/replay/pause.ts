@@ -18,7 +18,7 @@ import {
   type Spot,
   short,
 } from "./trails";
-import { playing } from "./world/move";
+import { pieceOf, playing } from "./world/move";
 import { type Cuts, placeAt } from "./world/place";
 import { netOf } from "./world/reached";
 import { type Box, cloth } from "./world/seen";
@@ -37,6 +37,8 @@ export type Stander = {
   goalie: boolean;
   /** Never the other team's. */
   number: number | null;
+  /** The piece of the path: after a cut it is somebody else. */
+  piece: number;
   /** What the record calls one of ours through a new reading. */
   key?: string;
   color: string;
@@ -85,6 +87,7 @@ export function standers({
         side: worn.side,
         goalie: kind === "goalie",
         number: theirs ? null : (one?.number ?? worn.number),
+        piece: pieceOf(cuts, id, now),
         key: one?.key,
         color: worn.kit ?? cloth(worn.color),
       },
@@ -93,13 +96,13 @@ export function standers({
 }
 
 /** Who was pressed. One of ours is kept by the record's own key. A path, or a key
- * without a number, says who it is within one reading only. */
-export type Held = { reading: unknown; id: number; key?: string };
+ * without a number, says who it is within one reading and up to a cut only. */
+export type Held = Pick<Stander, "id" | "piece" | "key"> & { reading: unknown };
 
 export const holdOn = (
-  { id, key, number }: Stander,
+  { id, piece, key, number }: Stander,
   reading: unknown,
-): Held => ({ reading, id, ...(number !== null && key && { key }) });
+): Held => ({ reading, id, piece, ...(number !== null && key && { key }) });
 
 /** The same one now, or nobody. */
 export const heldIn = (
@@ -111,7 +114,9 @@ export const heldIn = (
   all.find((one) =>
     held.key !== undefined
       ? one.key === held.key
-      : held.reading === reading && one.id === held.id,
+      : held.reading === reading &&
+        one.id === held.id &&
+        one.piece === held.piece,
   );
 
 export type Distance = {

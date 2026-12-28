@@ -1,14 +1,31 @@
 @layer screens {
   .hone-pause {
     position: absolute;
-    inset: 0;
+    inset: 0 auto auto 0;
+    /* As large as the film, which leaves the rest to the net beside or below. */
+    width: var(--film-wide, 100%);
+    height: var(--film-high, 100%);
     overflow: hidden;
     pointer-events: none;
   }
-  .hone-pause__slant {
+  .hone-pause__slant,
+  .hone-pause__seam {
     position: absolute;
     height: var(--r);
     visibility: hidden;
+  }
+  /* What the slanted seam between film and net takes of the film. */
+  .hone-pause__seam {
+    height: 0;
+  }
+  .hone-pause__seam:is(.hone-glass__stage[data-angle="both"] *) {
+    height: var(--r);
+  }
+  @media (min-width: 68.75em) {
+    .hone-pause__seam:is(.hone-glass__stage[data-angle="both"] *) {
+      width: var(--lean2);
+      height: 0;
+    }
   }
   .hone-pause__can {
     position: absolute;

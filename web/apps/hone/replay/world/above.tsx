@@ -875,10 +875,8 @@ export function Above(props: AboveProps) {
   const pick = (id: number) => {
     const { review, pause, chosen, choose } = live.current.props;
     if (review) return;
-    const one = pause?.all.find((o) => o.id === id);
-    if (!one) return choose(id === chosen ? undefined : id);
-    pause?.press(id);
-    choose(one === pause?.one ? undefined : id);
+    if (pause?.all.some((one) => one.id === id)) pause.press(id);
+    else choose(id === chosen ? undefined : id);
   };
   /** Slides the ice under the view, from where it stands, so a slide past the
    * boards is not kept. */
@@ -1312,7 +1310,10 @@ export function Above(props: AboveProps) {
           ))}
         </g>
         <Tags
-          tags={measurements(found, w - safe.x, props.passingOpen)}
+          tags={measurements(found, w - safe.x, props.passingOpen).filter(
+            // The feet of a pressed skater stand on their own lines.
+            (tag) => !pause?.one || tag.unit !== "ft",
+          )}
           at={at}
           sweater={sweater}
           stage={{ w: w - safe.x, h }}

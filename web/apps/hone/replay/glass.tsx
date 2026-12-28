@@ -58,7 +58,7 @@ export function Stage({
     recenter || covered || desk.step || desk.witness ? undefined : pause,
     awake,
   );
-  const tap = (event: MouseEvent) => {
+  const tap = (event: MouseEvent, onFilm = false) => {
     const { pointerType } = event.nativeEvent as PointerEvent;
     if (picked.current) {
       picked.current = false;
@@ -76,7 +76,7 @@ export function Stage({
     if (recenter || state.loading) return;
     // The room wakes on every press; this one was only for that.
     if (pointerType === "touch" && !awake) return;
-    if (film.press(event)) return;
+    if (onFilm && film.press(event)) return;
     desk.toggle();
   };
   return (
@@ -88,6 +88,9 @@ export function Stage({
       onClick={(event) => {
         if ((event.target as Element).matches("video.hone-glass__net"))
           tap(event);
+      }}
+      onPointerDownCapture={(event) => {
+        pressed.current = [event.clientX, event.clientY];
       }}
       ref={desk.box}
       data-angle={
@@ -102,10 +105,7 @@ export function Stage({
         className="hone-glass__film"
         ref={desk.picture}
         hidden={net?.netOnly || undefined}
-        onClick={tap}
-        onPointerDownCapture={(event) => {
-          pressed.current = [event.clientX, event.clientY];
-        }}
+        onClick={(event) => tap(event, true)}
       >
         <ReplaySurface
           ref={image}
@@ -152,8 +152,8 @@ export function Stage({
               : undefined
           }
         />
+        <OnFilm film={film} />
       </div>
-      <OnFilm film={film} />
       {net?.movie}
       {off && (
         <div className="hone-glass__wait">

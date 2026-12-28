@@ -124,6 +124,8 @@ export function useOnFilm(pause: Pause | undefined, awake: boolean): Film {
         hits: (event) =>
           (event.pointerType !== "touch" || wakes.current) &&
           (!!pause.one || !!find(event)),
+        // Whoever holds the keyboard keeps their place until the next picture.
+        waits: () => keep.set({ ...keep.get(), plates: [] }),
         seen(at, from) {
           const box = over.current;
           if (!at || !from || !box) return keep.set(none);
@@ -140,6 +142,11 @@ export function useOnFilm(pause: Pause | undefined, awake: boolean): Film {
           };
           const size = { w: stage.width, h: stage.height };
           const safe = { x: 0, y: slant };
+          const seam = box.querySelector<HTMLElement>(".hone-pause__seam");
+          const free = {
+            w: size.w - (seam?.offsetWidth ?? 0),
+            h: size.h - (seam?.offsetHeight ?? 0),
+          };
           const bodies = pause.all.flatMap((one): Body[] => {
             const [x, y] = one.at;
             const [feet, left, right] = [
@@ -176,15 +183,17 @@ export function useOnFilm(pause: Pause | undefined, awake: boolean): Film {
               : [];
           });
           const controls = [
-            ...(box.parentElement?.parentElement?.parentElement?.querySelectorAll(
-              ".hone-glass__bug, .hone-glass__backto:not([hidden])",
-            ) ?? []),
+            ...(box
+              .closest(".hone-room__picture")
+              ?.querySelectorAll(
+                ".hone-glass__bug, .hone-glass__backto:not([hidden])",
+              ) ?? []),
           ].map((element) => {
             const { x, y, width, height } = element.getBoundingClientRect();
             return { x: x - stage.x, y: y - stage.y, w: width, h: height };
           });
           const puck = pause.puck && place(pause.puck);
-          const seats = seat(lines, size, safe, [
+          const seats = seat(lines, free, safe, [
             ...bodies,
             ...controls,
             ...(puck ? [{ x: puck.x - 14, y: puck.y - 14, w: 28, h: 28 }] : []),
@@ -228,11 +237,12 @@ export function OnFilm({ film: { pause, over, keep } }: { film: Film }) {
   return (
     <div ref={over} className="hone-pause">
       <span className="hone-pause__slant" />
+      <span className="hone-pause__seam" />
       {pause && (
         <>
           {bodies.map(({ one, x, y, w, h }) => (
             <button
-              key={one.id}
+              key={one.key ?? one.id}
               type="button"
               className="hone-pause__can"
               aria-pressed={one.id === pause.one?.id}
@@ -242,7 +252,11 @@ export function OnFilm({ film: { pause, over, keep } }: { film: Film }) {
                 height: h,
                 transform: `translate(${x}px, ${y}px)`,
               }}
-              onClick={() => pause.press(one.id)}
+              // Not a tap on the picture too.
+              onClick={(event) => {
+                event.stopPropagation();
+                pause.press(one.id);
+              }}
             />
           ))}
           <Plates plates={plates} />

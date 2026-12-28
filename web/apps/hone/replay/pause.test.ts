@@ -81,6 +81,7 @@ const stander = (
   side: "a",
   goalie: false,
   number: id,
+  piece: -1,
   color: "#fff",
   ...more,
 });
@@ -127,6 +128,19 @@ describe("a pressed skater", () => {
       expect(heldIn([one], kept, reading)).toBe(one);
       expect(heldIn([one], kept, {})).toBeUndefined();
     }
+  });
+
+  it("is let go at a cut, where the same path is somebody else", () => {
+    const there = (now: number, cuts?: [number, number][]) =>
+      standers({ record, look, layers: of, now, ours: "a", mine: 1, cuts });
+    const cuts: [number, number][] = [[16, 52]];
+    const kept = holdOn(byId(there(5, cuts), 16), reading);
+    expect(heldIn(there(5.1, cuts), kept, reading)?.id).toBe(16);
+    expect(byId(there(5.3, cuts), 16)).toBeDefined();
+    expect(heldIn(there(5.3, cuts), kept, reading)).toBeUndefined();
+    // One of ours is known by the record's own key on both sides of it.
+    const ours = holdOn(byId(there(5, [[4, 52]]), 4), reading);
+    expect(heldIn(there(5.3, [[4, 52]]), ours, reading)?.id).toBe(4);
   });
 });
 

@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { browser, open, origin } from "./gameday-harness.mjs";
 import { mockHone } from "./hone-browser-fixture.mjs";
+import { chooseAngle } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 import { playerUrl, zone } from "./player-checks/fixture.mjs";
 
@@ -215,7 +216,12 @@ try {
     timezoneId: zone,
   });
   const at = still.page;
-  await mockHone(still, origin, { tier: "plus", drawn: true, record: true });
+  await mockHone(still, origin, {
+    tier: "plus",
+    drawn: true,
+    record: true,
+    behind: true,
+  });
   // One of ours and one of theirs skate, where the drawn game lets them stand.
   const { places } = JSON.parse(
     await fs.readFile(
@@ -280,6 +286,18 @@ try {
 
   await stop.click();
   await goOn.waitFor();
+  await onFilm.waitFor();
+  await chooseAngle(at, "Goalie view");
+  const net = at.getByLabel("Behind the net", { exact: true });
+  await net.waitFor();
+  assert.equal(await onFilm.count(), 0, "No skater of the film over the net");
+  await net.tap();
+  await stop.waitFor();
+  await stop.click();
+  await goOn.waitFor();
+  await chooseAngle(at, "Pano");
+  await onFilm.waitFor();
+
   await at
     .getByRole("group", { name: "Picture" })
     .getByRole("button", { name: "From above" })
@@ -301,6 +319,36 @@ try {
     const box = await plate.boundingBox();
     assert(box.x >= 0 && box.x + box.width <= 390, "Each number is on screen");
   }
+  // A press on the ice, away from everybody, lets all of him go.
+  const ice = await at.locator(".hone-world").evaluate((world) => {
+    const { left, top, width, height } = world.getBoundingClientRect();
+    const all = [...document.querySelectorAll(".hone-world__grab")].map((one) =>
+      one.getBoundingClientRect(),
+    );
+    let best = { far: 0, x: 0, y: 0 };
+    for (let i = 2; i < 19; i++)
+      for (let j = 6; j < 15; j++) {
+        const [x, y] = [left + (width * i) / 20, top + (height * j) / 20];
+        if (document.elementFromPoint(x, y)?.closest("button")) continue;
+        const far = Math.min(
+          ...all.map((o) =>
+            Math.hypot(o.x + o.width / 2 - x, o.y + o.height / 2 - y),
+          ),
+        );
+        if (far > best.far) best = { far, x, y };
+      }
+    return best;
+  });
+  assert(ice.far > 30, "There is free ice to press");
+  await at.touchscreen.tap(ice.x, ice.y);
+  await told.filter({ hasNotText: "ft" }).waitFor({ state: "attached" });
+  assert.equal(await plates.count(), 0, "The ice beside puts them away");
+  for (const left of [
+    "[data-chosen]",
+    ".hone-world__lane",
+    ".hone-world__tag:not([data-tag='mph'])",
+  ])
+    assert.equal(await at.locator(left).count(), 0, `Nothing is left: ${left}`);
   await goOn.click();
   await last.waitFor({ state: "detached" });
   assert.equal(await plates.count(), 0, "Play puts them away from above too");

@@ -347,48 +347,58 @@ export function usePictures({
     : who
       ? layers?.pathAt(who.key, now)
       : undefined;
-  const { last, found, chosen, choose, move, moved, panel, draft, clear } =
-    usePassing({
-      head,
-      record,
-      now,
-      playing,
-      review,
-      active: shown !== "film",
-      seek,
-      look,
-      figures,
-      ours,
-      mine,
-      cuts,
-      roster: who?.key,
-      follow,
-    });
   // While the film stands still somebody can be pressed, and the last seconds
-  // drawn. Not beside a question, a pass or a player who was moved.
+  // drawn. He stays the chosen one in every picture until it runs again.
   const [pressed, press] = useState<Held>();
   const [back, turnBack] = useState(false);
-  const stands =
-    !playing &&
-    !plain &&
-    !review &&
-    !passingOpen &&
-    !moved.length &&
-    shown !== "space";
+  const still = !playing && !plain && !review;
   const all = useMemo(
     () =>
-      stands && record && layers
+      still && record && layers
         ? standers({ record, look, layers, now, ours, mine, cuts })
         : [],
-    [stands, record, layers, look, now, ours, mine, cuts],
+    [still, record, layers, look, now, ours, mine, cuts],
   );
   const one = heldIn(all, pressed, head);
   // Gone from the ice, or from the record as it is read now.
   if (pressed && !one) press(undefined);
+  const {
+    last,
+    found,
+    chosen,
+    choose,
+    drop,
+    move,
+    moved,
+    panel,
+    draft,
+    clear,
+  } = usePassing({
+    head,
+    record,
+    now,
+    playing,
+    review,
+    active: shown !== "film",
+    seek,
+    look,
+    figures,
+    ours,
+    mine,
+    cuts,
+    roster: who?.key,
+    follow,
+    pressed: one?.id,
+    release: () => press(undefined),
+  });
+  // Not beside a pass or a player who was moved, as played or not.
+  const stands = still && !passingOpen && !draft && shown !== "space";
   if (back && !stands) turnBack(false);
+  const acts = useRef({ choose, drop });
+  acts.current = { choose, drop };
   const pause = useMemo<Pause | undefined>(
     () =>
-      head && record && layers && all.length
+      stands && head && record && layers && all.length
         ? {
             all,
             one,
@@ -396,14 +406,16 @@ export function usePictures({
             lines: one ? distances(all, one, head.rink.goals) : [],
             press(id) {
               const next = all.find((o) => o.id === id);
-              press(next && next !== one ? holdOn(next, head) : undefined);
+              if (!next || next === one) return acts.current.choose();
+              acts.current.drop();
+              press(holdOn(next, head));
             },
-            away: () => press(undefined),
+            away: () => acts.current.choose(),
             back: { on: back, turn: () => turnBack((was) => !was) },
             ways: (fine, trim) => ways(layers, all, now, fine, trim, cuts),
           }
         : undefined,
-    [head, layers, record, all, one, back, now, cuts],
+    [stands, head, layers, record, all, one, back, now, cuts],
   );
   useEffect(() => {
     if (shown !== "space") show(false);
