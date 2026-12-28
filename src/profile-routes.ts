@@ -945,6 +945,8 @@ export async function profileRoute(
       typeof topic === "string" ? topic : undefined,
     );
     if ("error" in found) throw new InputError(found.error as string);
+    // A refusal: the page shows the server's words.
+    if ("limited" in found) return jsonError(found.limited as string, 429);
     // Not a refusal: the page says it failed and offers to try again.
     if ("failed" in found) return jsonError(found.failed as string, 503);
     return Response.json(found);

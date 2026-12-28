@@ -74,6 +74,9 @@ const view = {
   guildId: "g1",
 };
 
+const keyOf = (rule) =>
+  digest(rule.rule_set_id, rule.key, rule.title, rule.url);
+
 /** Rules: the league's rules first, search and topic filtering, "/" for search, and the empty answer. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin } = h;
@@ -149,6 +152,27 @@ export async function run(h, size) {
   await topics.waitFor();
   assert.equal(await search.inputValue(), "");
 
+  // Asked from Rally: a failed try says so and offers another, which finds.
+  const answers = [
+    { status: 503, json: { error: "Broke." } },
+    { json: { keys: [keyOf(view.entries[0])] } },
+  ];
+  await t.page.route(`${origin}/api/team/rules/search`, (route) =>
+    route.fulfill(answers.shift()),
+  );
+  await search.fill("zamboni");
+  await t.page.getByRole("button", { name: "Ask the rulebook" }).click();
+  await t.page
+    .getByRole("heading", { name: /Couldn’t search\s*the rules/i })
+    .waitFor();
+  await shot(t, "rules-ask-failed");
+  await t.page.getByRole("button", { name: "Try again" }).click();
+  await t.page.getByRole("heading", { name: "1 rule" }).waitFor();
+  assert.match(await rows.first().textContent(), /Captains/);
+  await shot(t, "rules-ask-found");
+  await search.fill("");
+  await topics.waitFor();
+
   const { page } = t;
   // The side says where this is; a phone says it in Everything.
   if (size[0] !== "phone")
@@ -214,8 +238,7 @@ export async function run(h, size) {
   if (size[0] === "phone") {
     // An installed app can still open a single, authorized entry.
     const rule = view.entries[0];
-    const key = digest(rule.rule_set_id, rule.key, rule.title, rule.url);
-    await page.goto(`${url("/team/rules")}&team=t1&rule=${key}`);
+    await page.goto(`${url("/team/rules")}&team=t1&rule=${keyOf(rule)}`);
     await page
       .locator(".parts-rulebook__rule")
       .getByRole("heading", { name: rule.title })

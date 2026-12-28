@@ -305,15 +305,26 @@ async function indexBatch(ai: Ai, sql: Sql, batch: Batch) {
   }
 }
 
+/** Own rules already tried in this turn through the missing ones, so that failing ones hold nobody back. */
+const triedRules = new WeakMap<Sql, Set<string>>();
+
 /** Computes own rules apart from any search, for the searches after it. */
 async function indexOwn(ai: Ai, sql: Sql, missing: [string, Ranked][]) {
   if (!missing.length || indexing.has(sql)) return;
   indexing.add(sql);
+  const tried = triedRules.get(sql) ?? new Set<string>();
+  triedRules.set(sql, tried);
+  let next = missing.filter(([hash]) => !tried.has(hash));
+  if (!next.length) {
+    tried.clear();
+    next = missing;
+  }
   try {
     // Fifty texts a call; an entry's texts stay in one.
     const batches: Batch[] = [];
     let room = 0;
-    for (const [hash, entry] of missing.slice(0, RULES_A_RUN)) {
+    for (const [hash, entry] of next.slice(0, RULES_A_RUN)) {
+      tried.add(hash);
       const texts = ruleTexts(entry);
       if (texts.length > room) {
         batches.push([]);
@@ -520,4 +531,16 @@ export function takeSearch(
     taken.length < 500 && taken.filter(({ by }) => by === who).length < 20;
   kv.put("rule-searches", may ? [...taken, { at: now, by: who }] : taken);
   return may;
+}
+
+/** A search that failed is not one of the person's; the server's day still counts it. */
+export function returnSearch(
+  kv: Pick<SyncKvStorage, "get" | "put">,
+  who: string,
+) {
+  const taken = kv.get<{ at: number; by?: string }[]>("rule-searches") ?? [];
+  const last = taken.findLast(({ by }) => by === who);
+  if (!last) return;
+  delete last.by;
+  kv.put("rule-searches", taken);
 }

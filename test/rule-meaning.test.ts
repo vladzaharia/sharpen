@@ -25,7 +25,7 @@ import {
 import { boundSets, listRules, seedRules } from "../src/team/rules/store";
 import used from "./fixtures/rule-search.json" with { type: "json" };
 import { admin, guildId, interaction, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -395,6 +395,39 @@ describe("search by meaning", () => {
       await stored(sql, 150);
     });
   });
+
+  it("starts after the last rule tried, so that failing ones hold nobody back", async () => {
+    await inSql(async (sql) => {
+      table(sql);
+      sql.exec("DELETE FROM rule_vectors");
+      const many = Array.from({ length: 150 }, (_, n) =>
+        rule(`f${n}`, `Failing ${n}`, "No."),
+      );
+      const sent = new Set<string>();
+      const ask = () =>
+        findByMeaning({
+          assets,
+          ai: {
+            run(model, input) {
+              const texts = input.text as string[];
+              if (model !== VECTOR_MODEL || texts[0] === "beer")
+                return Promise.resolve({ data: [vector()] });
+              for (const one of texts) sent.add(one.split(".")[0]!);
+              return Promise.reject(new Error("no service"));
+            },
+          },
+          sql,
+          entries: many,
+          words: "beer",
+        });
+      await ask();
+      await vi.waitFor(() => expect(sent.size).toBe(100));
+      await vi.waitFor(async () => {
+        await ask();
+        expect(sent.size).toBe(150);
+      });
+    });
+  });
 });
 
 type AiFake = ReturnType<typeof fake>;
@@ -567,9 +600,66 @@ describe("/rules by meaning", () => {
       expect(await workshop().handle(command(`zzzzqx ${n}`))).toMatchObject({
         type: 5,
       });
-    expect(await workshop().handle(command("zzzzqx again"))).toMatchObject({
-      type: 4,
+    const past = await workshop().handle(command("zzzzqx again"));
+    expect(past).toMatchObject({ type: 4 });
+    expect(JSON.stringify(past)).toContain("enough questions for now");
+    expect(JSON.stringify(past)).not.toContain("No rules found");
+    expect(await workshop().askRules(admin, "zzzzqx")).toEqual({
+      limited: "That’s enough questions for now. Try again in an hour.",
     });
+  });
+
+  it("does not count a failed search against the person", async () => {
+    await setup();
+    await give(undefined as unknown as AiFake);
+    for (let n = 0; n < 21; n++)
+      expect(await workshop().askRules(admin, "zzzzqx")).toEqual({
+        failed: "Couldn’t search the rules",
+      });
+    await workshop().handle(command("qqzzxj"));
+    await delivered();
+    await runInDurableObject(workshop(), (_, state) => {
+      const taken = state.storage.kv.get<{ by?: string }[]>("rule-searches");
+      expect(taken).toHaveLength(22);
+      expect(taken?.filter(({ by }) => by)).toEqual([]);
+    });
+  });
+
+  it("keeps an answer that arrives while Discord holds, and asks it once", async () => {
+    await setup();
+    expectLogs("discord_delivery_retry");
+    const ai = fake("none");
+    await give(ai);
+    await workshop().handle(command("zzzzqx"));
+    await workshop().handle(command("qqzzxj"));
+    // The first card is refused for everyone, so the second is left unsent.
+    outbound.mockImplementation(async () =>
+      Response.json({ retry_after: 60, global: true }, { status: 429 }),
+    );
+    const alarm = async () => {
+      await runInDurableObject(workshop(), (_, state) => {
+        state.storage.sql.exec("UPDATE replies SET next_attempt = 0");
+      });
+      await runDurableObjectAlarm(workshop());
+    };
+    await alarm();
+    const asked = ai.calls.length;
+    await runInDurableObject(workshop(), (_, state) => {
+      const rows = state.storage.sql
+        .exec<{ response: string }>("SELECT response FROM replies")
+        .toArray();
+      expect(rows.map((r) => r.response).join()).not.toContain("ruleSearch");
+      state.storage.kv.delete("discord-hold");
+    });
+    outbound.mockClear();
+    outbound.mockImplementation(async () => Response.json({ id: "1" }));
+    await alarm();
+    const sent = outbound.mock.calls.filter(([url]) =>
+      String(url).endsWith("/messages/@original"),
+    );
+    expect(sent).toHaveLength(2);
+    expect(String(sent[1]?.[1]?.body)).toContain("No rules found");
+    expect(ai.calls).toHaveLength(asked);
   });
 
   it("searches for those waiting together at the same time", async () => {

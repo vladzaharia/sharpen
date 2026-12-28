@@ -436,7 +436,7 @@ export function RulebookPage({
         {!typed && signalling
           ? SIGNALS_TITLE
           : lostAsk
-            ? RULES_SEARCH_FAILED
+            ? refusal(lostAsk.error) || RULES_SEARCH_FAILED
             : count}
       </p>
       {picking}

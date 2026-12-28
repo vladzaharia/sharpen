@@ -1,4 +1,4 @@
-import { RULES_FAILED, ruleTopicName } from "../../copy";
+import { RULES_FAILED, RULES_SEARCH_LIMIT, ruleTopicName } from "../../copy";
 import type { Core } from "../../core/module";
 import {
   type Button,
@@ -26,7 +26,12 @@ import type { Interaction, Message } from "../../protocol";
 import { type TeamContext, unknownControl } from "../discord-controls";
 import { meId } from "../my-games";
 import { groupRules } from "./catalogue";
-import { asksByWords, findByMeaning, takeSearch } from "./meaning";
+import {
+  asksByWords,
+  findByMeaning,
+  returnSearch,
+  takeSearch,
+} from "./meaning";
 import { rankRules, ruleSource, typedWords } from "./search";
 import {
   boundSets,
@@ -341,8 +346,8 @@ function noMatch(lib: Library, query: string): Message {
   ]);
 }
 
-const searchFailed = (lib: Library) =>
-  refused(RULES_FAILED, [row([press("byhand", lib.id("-", "find"))])]);
+const searchRefused = (lib: Library, words = RULES_FAILED) =>
+  refused(words, [row([press("byhand", lib.id("-", "find"))])]);
 
 const searchText = (i: Interaction) => {
   const value = i.data?.options?.find((o) => o.name === "search")?.value;
@@ -360,26 +365,30 @@ export const rulebooks = (core: Core, dm = false) => {
 
 export type RuleSearch = {
   words: string;
+  who: string;
   dm: boolean;
   web: { origin: string; guildId: string };
 };
 
 /** Words today's search has nothing for are asked by their meaning, once Discord has its acknowledgment. */
-function askedLater(
+function askedLater<R>(
   core: Core,
   lib: Library,
   i: Interaction,
   words: string,
   dm: boolean,
+  say: (message: Message) => R,
 ) {
   const who = i.member?.user.id ?? i.user?.id;
   if (!core.defer || !who || !asksByWords(words)) return;
   if (!lib.entries.length || lib.entries.some((e) => identity(e) === words))
     return;
   if (rankRules(lib.entries, words).length) return;
-  if (!takeSearch(core.storage.kv, who)) return;
+  if (!takeSearch(core.storage.kv, who))
+    return say(searchRefused(lib, RULES_SEARCH_LIMIT));
   const ruleSearch: RuleSearch = {
     words: words.trim().slice(0, 100),
+    who,
     dm,
     web: currentWeb(),
   };
@@ -389,7 +398,7 @@ function askedLater(
 /** The card for a deferred search. */
 export async function ruleSearchAnswer(
   core: Core,
-  { words, dm, web }: RuleSearch,
+  { words, who, dm, web }: RuleSearch,
 ): Promise<Message> {
   const lib = library(core, dm);
   const found = await findByMeaning({
@@ -400,7 +409,10 @@ export async function ruleSearchAnswer(
     words,
   });
   return withWebOrigin(web.origin, web.guildId, () => {
-    if (!found) return searchFailed(lib);
+    if (!found) {
+      returnSearch(core.storage.kv, who);
+      return searchRefused(lib);
+    }
     return found[0]
       ? searchCard(lib, found[0], found, words, "1", found.length > 1)
       : noMatch(lib, words);
@@ -410,7 +422,9 @@ export async function ruleSearchAnswer(
 export function rulesCommand(core: Core, i: Interaction) {
   const words = searchText(i);
   return (
-    askedLater(core, library(core), i, words, false) ?? ruleReply(core, words)
+    askedLater(core, library(core), i, words, false, (m) =>
+      privateMessage(m),
+    ) ?? ruleReply(core, words)
   );
 }
 
@@ -493,7 +507,10 @@ export function rulesComponent({ core, i, target, dm }: TeamContext) {
       ]);
     case "found": {
       const words = modalValue(i, "words")?.value ?? "";
-      return askedLater(core, lib, i, words, dm) ?? update(answer(lib, words));
+      return (
+        askedLater(core, lib, i, words, dm, update) ??
+        update(answer(lib, words))
+      );
     }
     case "results":
     case "more": {
