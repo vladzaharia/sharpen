@@ -120,20 +120,6 @@ export function divisionTeamPlayers(
   };
 }
 
-/** The final games stored for a division. */
-export function divisionResults(
-  sql: Sql,
-  season: DivisionSeason,
-  divisionRef: string,
-): DivisionResult[] {
-  return sql
-    .exec<DivisionResult>(
-      `SELECT game_ref AS gameRef, home_ref AS homeRef, away_ref AS awayRef, home_score AS homeScore, away_score AS awayScore, local_start AS localStart FROM division_results WHERE ${WHERE_DIVISION} ORDER BY game_ref`,
-      ...ofSeason(season, divisionRef),
-    )
-    .toArray();
-}
-
 /** A season a read may still store into: a team links it and it is not archived. A response that comes after is dropped. */
 export function seasonOpen(sql: Sql, payload: JobPayload): boolean {
   return (

@@ -2637,6 +2637,33 @@ export const SCOUT_FIGURES = {
   faceoffs: "Faceoffs taken",
 } as const;
 
+/** How strong a team is and what it does well or badly, from the division's scores. */
+export const STRENGTH = {
+  heading: "Strengths and weaknesses",
+  stronger: "Stronger so far",
+  even: "About even",
+  weaker: "Weaker so far",
+  margins: (theirs: string, ours: string) =>
+    `${theirs} goals a game, ours ${ours}`,
+  goals: (n: string) => `${n} a game`,
+  minutes: (n: string) => `${n} min a game`,
+  usual: (n: string) => `usual ${n}`,
+  rows: {
+    goalsFor: {
+      high: { they: "They score a lot", we: "We score a lot" },
+      low: { they: "They score little", we: "We score little" },
+    },
+    goalsAgainst: {
+      high: { they: "They give up goals", we: "We give up goals" },
+      low: { they: "Hard to score on", we: "Hard to score on" },
+    },
+    penaltyMinutes: {
+      high: { they: "They take penalties", we: "We take penalties" },
+      low: { they: "They stay out of the box", we: "We stay out of the box" },
+    },
+  },
+} as const;
+
 /** The platform's page of what people rate about Hone+. */
 export const RATINGS_HEADING = "Ratings";
 /** Why a thumb went down, on the thumbs and on the operator's page. */

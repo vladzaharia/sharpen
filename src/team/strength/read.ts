@@ -1,10 +1,12 @@
 // The model over the stored division read. Worked out when asked: nothing is kept.
-import type { Core } from "../../core/module";
-import { type DivisionSeason, divisionResults } from "../league/division";
-import { visibleDivisionPlayer } from "../league/division-rows";
+import type { DivisionSeason } from "../league/division";
+import {
+  divisionResults,
+  visibleDivisionPlayer,
+} from "../league/division-rows";
 import { examine, figures, strengths, totals } from "./model";
 
-type Sql = Core["storage"]["sql"];
+type Sql = Pick<SqlStorage, "exec">;
 
 /** Skater totals and results of one read lie closer together than this; reads are a week apart. */
 const SAME_READ = 3.5 * 24 * 3600;

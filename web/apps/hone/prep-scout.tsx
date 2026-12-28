@@ -44,9 +44,11 @@ import {
   type Surface,
   scout,
   shownSkating,
+  strengthOf,
 } from "./review/model";
 import { GamePicker } from "./review/personal";
 import { retained, tendencies } from "./review/report-model";
+import { Strength } from "./strength";
 
 /** The way on from a report that is gone. */
 export const Reports = ({ surface }: { surface: Surface }) => (
@@ -102,6 +104,7 @@ export function Opponent({
   const { data, open, select } = surface;
   const [menu, setMenu] = useState(false);
   const side = scout(data, id);
+  const theirs = strengthOf(data, id);
   const alone = !side && clubs(data).find((s) => s.id === id);
   useTop(side || alone ? "snow" : "steel");
   const opponents = menu && (
@@ -114,6 +117,7 @@ export function Opponent({
           <div className="hone-prep__pick">
             <Who name={alone.name} onClick={() => setMenu(true)} />
           </div>
+          {theirs && <Strength block={theirs} />}
           <HowTheyPlay
             surface={surface}
             id={id}
@@ -284,8 +288,9 @@ export function Opponent({
           </>
         }
       >
-        {!game && shownSkating(data, id) && (
+        {!game && (theirs || shownSkating(data, id)) && (
           <section {...paintProps("snow")} className="hone-prep__list">
+            {theirs && <Strength block={theirs} />}
             <HowTheyPlay surface={surface} id={id} arrive={habits} />
           </section>
         )}

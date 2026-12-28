@@ -34,7 +34,7 @@ import {
   skatingReview,
   staffReview,
 } from "./hone-check/reviews.mjs";
-import { skatingFigures } from "./hone-check/scouting.mjs";
+import { shownStrength, skatingFigures } from "./hone-check/scouting.mjs";
 import {
   checkTrainingFromHome,
   draftKeepsTeam,
@@ -323,7 +323,12 @@ async function checkTraining() {
     );
     await check(
       size,
-      { tier: "plus", staff: true, figures: skatingFigures },
+      {
+        tier: "plus",
+        staff: true,
+        figures: skatingFigures,
+        strength: shownStrength,
+      },
       checkTheirSkating,
     );
     await check(size, { tier: "plus", staff }, checkCoaching(capture));

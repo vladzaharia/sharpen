@@ -6,11 +6,11 @@ import { Profiles } from "../src/profiles";
 import {
   DIVISION_THIN,
   divisionIsThin,
-  divisionResults,
   divisionSkaters,
   divisionTeamPlayers,
 } from "../src/team/league/division";
 import {
+  divisionResults,
   forgetDivisionSeason,
   pruneDivisionRows,
 } from "../src/team/league/division-rows";

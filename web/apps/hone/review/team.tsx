@@ -36,6 +36,7 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import { filmClock } from "../../../../src/team/film-facts";
+import type { StrengthRow } from "../../../../src/team/strength/shown";
 import { relatedSkill } from "../../../../src/training/skills";
 import { GameFigures } from "../../../brand/game-figures";
 import { plural } from "../../../team/format";
@@ -50,7 +51,8 @@ import {
 import { Ticks } from "../prep-ticks";
 import { result } from "../prep-words";
 import { replayClock } from "../replay/clock";
-import { drillFor } from "../training-choice";
+import { Strength } from "../strength";
+import { coachingSetup, drillFor } from "../training-choice";
 import { TEAM } from "./band";
 import { Control } from "./control";
 import { GameCues } from "./focus";
@@ -68,6 +70,8 @@ import { GameRink } from "./personal";
 import { Others, Play, usePlays } from "./plays";
 
 const subject: Subject = { kind: "team" };
+/** The drill "Manage the gap". */
+const CLOSE_GAP = 25;
 
 /** What the team did in its games: one finding at a time on film, or the
  * plays of a scrimmage that has no findings of its own. */
@@ -80,7 +84,7 @@ export function Team({
   game?: string;
   selected?: Metric | null;
 }) {
-  const { data, staff, open, select, visit, busy, reports } = surface;
+  const { data, staff, open, select, visit, practice, busy, reports } = surface;
   const all = reports?.goalies ? reports.readings : (data.evidence?.team ?? []);
   const lost = !!selected && !all.some((f) => f.key === selected);
   const here = forGame(all, game);
@@ -303,6 +307,14 @@ export function Team({
       go: () => open({ name: "match", id: direct.id, game }),
     },
   ];
+  const ours = staff ? data.evidence?.strength?.ours : undefined;
+  // Only work that exists: there is none against penalties.
+  const workOnOurs = ({ key, side }: StrengthRow) => {
+    if (key === "goalsAgainst" && side === "high")
+      return () => practice(CLOSE_GAP, coachingSetup(CLOSE_GAP));
+    if (key === "goalsFor" && side === "low" && visit)
+      return () => visit({ page: "path", detail: "shooting" });
+  };
   const at = day?.at ?? (lesson && !game ? lesson.startsAt : undefined);
   return (
     <ReviewFrame
@@ -372,6 +384,11 @@ export function Team({
               whole
             />
           ))
+      }
+      lead={
+        !game && ours
+          ? () => <Strength block={ours} work={workOnOurs} />
+          : undefined
       }
       also={rows.filter((row): row is Also => !!row)}
     />
