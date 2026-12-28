@@ -244,7 +244,12 @@ export function History({ desk }: { desk: Desk }) {
                 open={open(j)}
                 className="hv-job"
                 meta={<Summary job={j} />}
-                badge={outcome(j, <Relay />)}
+                // Read and done is the rule: only the rest is marked.
+                badge={
+                  j.state === "complete" && !j.partial
+                    ? undefined
+                    : outcome(j, <Relay />)
+                }
                 menu={
                   j.state === "complete" || j.replayOnly
                     ? more(j.title, {
