@@ -26,7 +26,7 @@ export function ClipsList({
   if (!list.length) return null;
   return (
     <section aria-label="Clips">
-      <h3 className="hone-room__panel-head">
+      <h3 className="hone-room__panel-head" data-named>
         Clips <span>{list.length}</span>
       </h3>
       <ol className="hone-room__rows">

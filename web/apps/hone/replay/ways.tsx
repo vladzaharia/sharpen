@@ -1,12 +1,13 @@
+import { CircleQuestionMark, Film, Flame, Layers, Route } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { Way } from "./way";
 
 const ways = [
-  { way: "film", name: "Clips" },
-  { way: "question", name: "Question" },
-  { way: "line", name: "Skate line" },
-  { way: "heat", name: "Heat map" },
-  { way: "events", name: "Events" },
+  { way: "film", name: "Clips", Sign: Film },
+  { way: "question", name: "Question", Sign: CircleQuestionMark },
+  { way: "line", name: "Skate line", Sign: Route },
+  { way: "heat", name: "Heat map", Sign: Flame },
+  { way: "events", name: "Events", Sign: Layers },
 ] as const;
 
 export function Ways({
@@ -31,7 +32,7 @@ export function Ways({
   }, [way]);
   return (
     <nav ref={row} className="hone-room__modes" aria-label="Ways to watch">
-      {ways.map(({ way: id, name }) => (
+      {ways.map(({ way: id, name, Sign }) => (
         <button
           key={id}
           type="button"
@@ -39,6 +40,7 @@ export function Ways({
           disabled={off[id]}
           onClick={() => set(id)}
         >
+          <Sign aria-hidden />
           {name}
         </button>
       ))}
