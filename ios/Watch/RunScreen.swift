@@ -72,7 +72,7 @@ struct RunScreen: View {
         } else if let set = run.set {
             SetTarget(run: run, set: set, coach: coach)
         } else if !hockey, run.set == nil {
-            WristParagraph(text: run.interval.target)
+            WristParagraph(text: run.interval.shown)
         } else if brief {
             CueLine(text: run.card.cue)
         }

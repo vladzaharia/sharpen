@@ -102,7 +102,7 @@ struct PlanScreen: View {
 
     private func target(_ i: Int) -> String {
         let interval = plan.intervals[i]
-        guard let set = plan.sets?[i] else { return interval.target }
+        guard let set = plan.sets?[i] else { return interval.shown }
         let side = plan.cards[interval.card].eachSide == true ? " each side" : ""
         return [interval.special, set.amount + side, set.load].compactMap { $0 }.joined(separator: ", ")
     }

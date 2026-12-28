@@ -460,7 +460,7 @@ class GameNotifications {
         if (day.fresh()) {
             // Keep the observation time visible even in a one-line notification. Under
             // large text the full figures and rink deadline get their own lines.
-            String detail = card.detail().isEmpty() ? card.schedule() : card.detail().replace(" · ", ", ");
+            String detail = card.detail().isEmpty() ? card.schedule() : card.detail();
             boolean split = compact() || detail.length() > 19;
             body = split ? card.asOf() : card.asOf() + ", " + detail;
             expanded = split ? card.asOf() + "\n" + detail : body;
