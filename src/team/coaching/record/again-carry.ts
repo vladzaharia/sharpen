@@ -423,7 +423,7 @@ function moveTap({ entry, old }: Entry<Tap>, { now }: Saying): Tap {
  * or a third in its place. "Can't tell" stands there instead, in the list of whoever puts numbers right.
  */
 function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
-  const { at, said } = fix.stood;
+  const { at, color: side, said } = fix.stood;
   const { a: one, b: two } = now.head.sides;
   // Who stands where that person stood, by path: when, and whether nobody stands nearer.
   const close = new Map<number, (readonly [m: number, nearest: boolean])[]>();
@@ -438,10 +438,12 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
     const [path, number, color, , , first, last] = row;
     if (!said || number === UNKNOWN || number === (fix.number ?? UNKNOWN))
       return [];
-    // Of the two, one goes by a neutral code: they may be one team, where no side has the first any more.
+    // They may be one team where its side was not known: what was read then is that person's own cloth. Or where one of
+    // the two is a neutral code, and no side has the first any more.
     const maybe =
-      ![one, two].includes(said.color) &&
-      !(validColor(said.color) && validColor(color));
+      side === null ||
+      (![one, two].includes(said.color) &&
+        !(validColor(said.color) && validColor(color)));
     const wrong =
       number === said.number &&
       (color === null || said.color === null || color === said.color || maybe);

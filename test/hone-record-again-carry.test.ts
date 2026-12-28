@@ -507,6 +507,29 @@ describe("what finds no certain place", () => {
     expect(next(17, 6)).toMatchObject({ fixes: [], why: ["crowd"] });
   });
 
+  it("is not back as the wrong number in the color of a side that was not known", () => {
+    // Without sides a number has the color of its own sweater, which need not be the one the team goes by now.
+    const bare = made(
+      three().map((p) => ({ ...p, side: null })),
+      undefined,
+      { sides: { a: null, b: null } },
+    );
+    const near = [
+      { id: 1, way: lane(22) },
+      { id: 9, way: lane(19) },
+    ];
+    const marks = (old: Reading) =>
+      carryOver({
+        ...{ old, was: [reads(1, 9, [100, 400], 5)], now: made(near) },
+        ...{ rows: [reads(1, 9)], fixes: [fix()], taps: [], league: true },
+      });
+    expect(marks(bare)).toMatchObject({
+      fixes: [{ path: 1, first: 100, number: null, of: -1 }],
+    });
+    // Where the side was known, another color is another team's.
+    expect(marks(old)).toMatchObject({ fixes: [], why: ["crowd"] });
+  });
+
   it("does not keep a league game's record that has no sides", () => {
     const none = { sides: { a: null, b: null } };
     const bare = made(
