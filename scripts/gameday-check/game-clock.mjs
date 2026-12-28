@@ -269,7 +269,7 @@ export async function run(h, size) {
     await p
       .getByRole("button", { name: /^Ask (all \d+|\d+ (team subs?|from .+))$/ })
       .click();
-    await sheet.getByText(/^Asking Ann until/).waitFor();
+    await sheet.getByText(/^Asking Lane until/).waitFor();
     assert.equal(fake.state.posts.length, 1);
     const request = fake.state.posts[0];
     assert.deepEqual(

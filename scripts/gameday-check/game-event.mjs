@@ -61,9 +61,9 @@ export async function run(h, size) {
     gameId: null,
     game: null,
     answers: [
-      { personId: "p2", name: "Dolo", numeral: "3", answer: "maybe" },
+      { personId: "p2", name: "Dolo", numeral: "00", answer: "maybe" },
       { personId: "p3", name: "Dolo", numeral: "3", answer: "out" },
-      { personId: "p4", name: "Hollander", numeral: "24", answer: "in" },
+      { personId: "p4", name: "Hollander", numeral: "0", answer: "in" },
     ],
     counts: { in: 1, maybe: 1, out: 1 },
   };
