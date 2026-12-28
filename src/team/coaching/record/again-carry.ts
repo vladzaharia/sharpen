@@ -467,6 +467,8 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
 type Given = {
   old: Reading;
   now: Reading;
+  /** A game against another team. */
+  league?: boolean;
   /** The numbers as they were read, without the corrections. */
   was: readonly NumberRow[];
   rows: readonly NumberRow[];
@@ -575,9 +577,10 @@ export function carryOver(given: Given): CarriedOver | Refusing {
     );
     const why = [...fixes.why, ...taps.why];
     // What has waited does not hold a film back by itself, but it counts, or a quarter would be lost each time.
-    // In a record without sides nothing has a certain place, ever: that is no reason to keep it.
+    // Without sides nothing has a certain place, ever. A league game has two, so that is no reason to keep its record.
     const { a, b } = old.head.sides;
-    const lost = a === null && b === null ? 0 : fixes.lost + taps.lost;
+    const bare = given.league && a === null && b === null;
+    const lost = bare ? 0 : fixes.lost + taps.lost;
     if (lost && why.length > 1 && why.length * 4 > count)
       return { refused: "many", why };
     const placed = new Map<string, Fix>();
@@ -628,8 +631,16 @@ export function switchNumbers(
   if (JSON.stringify(parts) !== JSON.stringify(before.parts))
     return { refused: "old" };
   const waiting = waitingOf(sql, team, film);
+  const [league] = sql
+    .exec(
+      `SELECT 1 FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job AND j.team_id=f.team_id
+        WHERE f.team_id=? AND f.film=? AND j.kind IN ('game','playoff')`,
+      team,
+      film,
+    )
+    .toArray();
   const carried = carryOver({
-    ...{ old, now, was: before.rows, rows },
+    ...{ old, now, was: before.rows, rows, league: !!league },
     // A "can't tell" that stands for a waiting correction is made anew.
     fixes: [
       ...fixesOf(sql, team, film).filter((fix) => fix.of === undefined),
