@@ -264,6 +264,7 @@
     font: 800 0.75rem / 1 var(--heading);
   }
   .hone-library__rows {
+    container-type: inline-size;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -493,6 +494,19 @@
     );
     margin-block-start: calc((var(--head) + var(--safe-top)) * -1);
   }
+  /* Beside an open side the length goes under the name. */
+  @media (min-width: 48em) {
+    @container (max-width: 22rem) {
+      .hone-library__row {
+        flex-wrap: wrap;
+        row-gap: 4px;
+      }
+      .hone-library__row > .hone-library__name {
+        flex: 1 1 8rem;
+      }
+    }
+  }
+
   @media (min-width: 68.75em) {
     .hone-library--unread {
       --band-top: 24px;

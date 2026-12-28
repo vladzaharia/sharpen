@@ -1,6 +1,6 @@
 @layer screens {
   .hone-scrim {
-    container-type: inline-size;
+    container: hone-scrim / inline-size;
     min-inline-size: 0;
     outline: none;
   }
@@ -56,11 +56,13 @@
   }
   /* Nothing on film: the words stand beside the ice, not under the fold. */
   @media (min-width: 68.75em) {
-    .hone-scrim .hone-prep__habit {
-      display: grid;
-      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
-      align-items: center;
-      gap: 24px;
+    @container hone-scrim (min-width: 46rem) {
+      .hone-scrim .hone-prep__habit {
+        display: grid;
+        grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+        align-items: center;
+        gap: 24px;
+      }
     }
   }
   .hone-scrim__sign {
@@ -1054,86 +1056,88 @@
     }
   }
   @media (min-width: 68.75em) {
-    /* The film and its hour on the left, whose evening it is on the right.
-       The edge between them leans the way everything else is cut, from the
-       top of the page to its end. */
     .hone-scrim {
       --side: calc(var(--aside-width) - 14px);
     }
-    .hone-scrim .ui-strip__words {
-      padding-inline-end: calc(var(--side) + 6px);
-    }
-    .hone-scrim__page {
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
-      grid-template-columns: minmax(0, 1fr) var(--side);
-      margin-block-start: -36px;
-    }
-    .hone-scrim__stage {
-      --reel: clamp(330px, 100dvh - 528px, 560px);
-      --reel-least: 330px;
-      --pad-r: 0px;
-      grid-area: 1 / 1;
-      padding-block-end: 16px;
-      clip-path: none;
-    }
-    .hone-scrim__hour {
-      --stair: 48px;
-      --bench: 40px;
-    }
-    .hone-scrim__hour[data-many] {
-      --stair: 32px;
-    }
-    .hone-scrim__hour[data-many] .hone-scrim__lane {
-      block-size: 13px;
-    }
-    .hone-scrim__hour[data-many] .hone-scrim__lane i {
-      inset-block: 2px;
-    }
-    .hone-scrim__ice {
-      padding-inline-end: 84px;
-    }
-    .hone-scrim__now {
-      padding-inline-end: 62px;
-    }
-    .hone-scrim__below {
-      --pad-r: 0px;
-      z-index: 2;
-      grid-area: 2 / 1;
-      padding-inline-end: 130px;
-    }
-    .hone-scrim__you {
-      grid-area: 1 / 2 / span 2;
-      position: relative;
-      z-index: 1;
-      margin-inline: 0 calc(var(--pad-r) * -1);
-      padding-block-start: 36px;
-      padding-inline: 12px var(--pad-r);
-      color: var(--ink);
-      --on: var(--hone);
-      --on-ink: var(--hone-ink);
-      --me-field: var(--hone);
-    }
-    .hone-scrim__you::before {
-      content: "";
-      position: absolute;
-      z-index: -1;
-      inset: -200px 0 0 -525px;
-      background: var(--film);
-      clip-path: polygon(542.5px 0, 100% 0, 100% 100%, 0 100%, 17.5px 6000px);
-    }
-    .hone-scrim__numbers {
-      margin-inline: 0 calc(var(--pad-r) * -1);
-      padding-inline-start: 0;
-    }
-    .hone-scrim__numbers [aria-pressed="true"] {
-      border-color: var(--hone);
-    }
-    .hone-scrim__person {
-      --mark: var(--hone);
-    }
-    .hone-scrim__shared i {
-      background: var(--hone);
+    @container hone-scrim (min-width: 46rem) {
+      /* The film and its hour on the left, whose evening it is on the right.
+         The edge between them leans the way everything else is cut, from the
+         top of the page to its end. */
+      .hone-scrim .ui-strip__words {
+        padding-inline-end: calc(var(--side) + 6px);
+      }
+      .hone-scrim__page {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) var(--side);
+        margin-block-start: -36px;
+      }
+      .hone-scrim__stage {
+        --reel: clamp(330px, 100dvh - 528px, 560px);
+        --reel-least: 330px;
+        --pad-r: 0px;
+        grid-area: 1 / 1;
+        padding-block-end: 16px;
+        clip-path: none;
+      }
+      .hone-scrim__hour {
+        --stair: 48px;
+        --bench: 40px;
+      }
+      .hone-scrim__hour[data-many] {
+        --stair: 32px;
+      }
+      .hone-scrim__hour[data-many] .hone-scrim__lane {
+        block-size: 13px;
+      }
+      .hone-scrim__hour[data-many] .hone-scrim__lane i {
+        inset-block: 2px;
+      }
+      .hone-scrim__ice {
+        padding-inline-end: 84px;
+      }
+      .hone-scrim__now {
+        padding-inline-end: 62px;
+      }
+      .hone-scrim__below {
+        --pad-r: 0px;
+        z-index: 2;
+        grid-area: 2 / 1;
+        padding-inline-end: 130px;
+      }
+      .hone-scrim__you {
+        grid-area: 1 / 2 / span 2;
+        position: relative;
+        z-index: 1;
+        margin-inline: 0 calc(var(--pad-r) * -1);
+        padding-block-start: 36px;
+        padding-inline: 12px var(--pad-r);
+        color: var(--ink);
+        --on: var(--hone);
+        --on-ink: var(--hone-ink);
+        --me-field: var(--hone);
+      }
+      .hone-scrim__you::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: -200px 0 0 -525px;
+        background: var(--film);
+        clip-path: polygon(542.5px 0, 100% 0, 100% 100%, 0 100%, 17.5px 6000px);
+      }
+      .hone-scrim__numbers {
+        margin-inline: 0 calc(var(--pad-r) * -1);
+        padding-inline-start: 0;
+      }
+      .hone-scrim__numbers [aria-pressed="true"] {
+        border-color: var(--hone);
+      }
+      .hone-scrim__person {
+        --mark: var(--hone);
+      }
+      .hone-scrim__shared i {
+        background: var(--hone);
+      }
     }
   }
   @media (prefers-reduced-motion: no-preference) {
