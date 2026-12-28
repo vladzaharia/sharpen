@@ -1901,16 +1901,18 @@
   /* Two rows of tools are three and two, never four and one. */
   @media (min-height: 30em) {
     @container (min-width: 30rem) and (max-width: 45.9rem) {
-      .grind-bench__pair .grind-bench__glove > * {
-        flex: 1 0 30%;
+      .grind-bench__pair .grind-bench__glove {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
       }
     }
   }
   /* Beside an open side the seam takes some of the width. */
   @media (min-width: 75em) and (min-height: 30em) {
     @container (min-width: 30rem) and (max-width: 50rem) {
-      .grind-bench__pair .grind-bench__glove > * {
-        flex: 1 0 30%;
+      .grind-bench__pair .grind-bench__glove {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
       }
     }
   }
