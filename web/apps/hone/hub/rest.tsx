@@ -54,7 +54,7 @@ import { summaries } from "../../../../src/training/summary";
 import { playerPaths } from "../../../routes";
 import { plural } from "../../../team/format";
 import { scopedSearch } from "../../../workspace";
-import { clock, when } from "../data";
+import { clock, gameHead, when } from "../data";
 import { DraftSheet } from "../draft";
 import type { HomeProps } from "../hub";
 import { canSave, draftOf } from "../practice/session";
@@ -294,7 +294,7 @@ export function scrimmageBlock({
               <Row
                 key={s.date}
                 lead={<strong>{scoring(s).score}</strong>}
-                name={`${when(s.startsAt, Date.now() / 1000)}, ${s.opponent}`}
+                name={gameHead(when(s.startsAt, Date.now() / 1000), s.opponent)}
                 meta={
                   me
                     ? `${sessionJersey(s, me.number)}, ${clock(me.seconds)} on ice, ${plural(me.shifts, "shift")}`

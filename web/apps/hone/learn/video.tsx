@@ -66,7 +66,7 @@ import { Touches } from "../../../shell/side";
 import { StageContext, useTop } from "../../../shell/stage";
 import { plural } from "../../../team/format";
 import { clubDates } from "../club-zone";
-import { clock } from "../data";
+import { clock, gameHead } from "../data";
 import {
   clipStill,
   DrillStill,
@@ -578,7 +578,7 @@ export function Video(
           onBack={onBack}
           paint="steel"
           name={
-            plain ? `${plain.opponent}, ${day(plain.startsAt)}` : CLIPS.title
+            plain ? gameHead(day(plain.startsAt), plain.opponent) : CLIPS.title
           }
           onName={plain && open}
           side={() => (
@@ -710,8 +710,8 @@ export function Video(
   const watchGame = replay && (() => go("replays", replay.id));
   const replayName =
     replay &&
-    `${WATCH_REPLAY}, ${when(current.at)}, ${replay.opponent}${score && `, ${score}`}`;
-  const name = `${replay?.opponent ?? current.title}, ${when(current.at)}`;
+    `${WATCH_REPLAY}, ${gameHead(when(current.at), replay.opponent, score)}`;
+  const name = gameHead(when(current.at), replay?.opponent ?? current.title);
   return (
     <>
       <Page

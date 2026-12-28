@@ -68,7 +68,7 @@ export function Scouting({ surface }: { surface: Surface }) {
   );
   if (!id)
     return (
-      <Nothing lines={["No scouting", "reports yet"]}>
+      <Nothing lines={["No scouting", "yet"]}>
         {surface.visit && (
           <Button
             variant="primary"

@@ -451,7 +451,7 @@ export function counter(key: Metric, subject: Subject) {
     : undefined;
 }
 
-/** "Dec 13": the short name of each game's day, with the time when one day had two. */
+/** "Sun Dec 13": the short name of each game's day, with the time when one day had two. */
 export function gameDays(starts: number[]) {
   const now = Date.now() / 1000;
   const days = [...new Set(starts)].map((at) => dayLabel(at, now));

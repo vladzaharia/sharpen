@@ -9,7 +9,7 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { clubDay } from "../club-zone";
-import type { HubData, ReplayReturn } from "../data";
+import { gameHead, type HubData, type ReplayReturn } from "../data";
 import { Drawings, type Drawn } from "./drawings";
 import { replayLessons } from "./film-practice";
 import { moments } from "./moments";
@@ -40,7 +40,7 @@ const against = (game: ReplayListing) =>
   !game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent;
 
 function title(game: ReplayListing) {
-  return `${clubDay(game.startsAt)}, ${against(game)}`;
+  return gameHead(clubDay(game.startsAt), against(game));
 }
 
 // A bookmark can point to any visible sweater. Only the signed-in catalog
@@ -105,7 +105,7 @@ export function Replays({
   const recap = reviews?.length === 1 ? reviews[0] : undefined;
   const id = session ? scrimmageKey(session.date) : game?.id;
   const label = session
-    ? `${clubDay(session.startsAt)}, ${session.opponent}`
+    ? gameHead(clubDay(session.startsAt), session.opponent)
     : game
       ? title(game)
       : "";
