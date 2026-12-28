@@ -1312,9 +1312,15 @@ async function restartedWorker(browser) {
   await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.getRegistration();
     await registration.update();
-    // One request after the other, from before the install ends to well after it.
+    // One request after the other, from before the install ends to well after it. Chrome 161
+    // fails the one that arrives while it stops the old worker, and answers the next.
+    let refused = 0;
     for (let after = 0; after < 300; ) {
-      await (await fetch("/asset-guard.js")).text();
+      try {
+        await (await fetch("/asset-guard.js")).text();
+      } catch (error) {
+        if (!registration.waiting || refused++) throw error;
+      }
       if (!registration.installing) after += 1;
     }
   });
