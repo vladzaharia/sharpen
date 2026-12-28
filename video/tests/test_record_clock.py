@@ -9,7 +9,7 @@ from typing import Any
 from unittest.mock import patch
 
 from record_made_up import made_up, steps
-from vision.record.clock import HZ, clock
+from vision.record.clock import HZ, clock, only_warmup
 from vision.record.form import MINUTE, RATE, Clock, check_part, made
 from vision.record.judge import open_record
 
@@ -39,17 +39,22 @@ class Drawing:
 
         return self._draw(seconds, 10, at)
 
-    def wait(self, seconds: float, dot: int, two: Any = None) -> Drawing:
-        """Two is where the two who take it stand from the dot, if not as they should."""
+    def wait(
+        self, seconds: float, dot: int, two: Any = None, ends: int = 1, people: int = 10
+    ) -> Drawing:
+        """Two is where the two who take it stand from the dot, if not as they should.
+
+        Ends is -1 when the sides have changed them.
+        """
 
         def at(i: int, t: float) -> Spot:
-            (x, y), sign = DOTS[dot], 1 if i % 2 else -1
+            (x, y), sign = DOTS[dot], ends if i % 2 else -ends
             if i < 2:
                 dx, dy = two(sign, t) if two else (2 * sign, 0)
                 return x + dx, y + dy
-            return x + 12 * sign, y - 15 + i // 2 * 6
+            return x + 12 * sign, y - 15 + i // 2 % 6 * 6
 
-        return self._draw(seconds, 10, at)
+        return self._draw(seconds, people, at)
 
     def warmup(self, seconds: float, people: int = 20) -> Drawing:
         def at(i: int, t: float) -> Spot:
@@ -61,7 +66,9 @@ class Drawing:
     def empty(self, seconds: float) -> Drawing:
         return self._draw(seconds, 0, None)
 
-    def clock(self, sides: bool = True, filled: float | None = None) -> Clock:
+    def clock(
+        self, sides: bool = True, filled: float | None = None, read: Any = clock
+    ) -> Clock | bool:
         """Filled in is from second 5 to 8 of everybody, with x moved that far."""
         last = len(self.looks) * 2 - 1
         minutes: dict[int, list[Any]] = {n: [] for n in range(last // MINUTE + 1)}
@@ -75,10 +82,10 @@ class Drawing:
                 side = "ab"[id % 2] if sides and id < 90 else "a" if id == 90 else None
                 kind = "goalie" if id == 90 else "skater"
                 paths.append([name, kind, 90, side, 90 if side else 0, run[0] * 2, run[-1] * 2])
-                for n in minutes:
+                for n, rows in minutes.items():
                     part = [k for k in run if k * 2 // MINUTE == n]
                     if part:
-                        minutes[n].append(self._row(name, id, part, n, filled))
+                        rows.append(self._row(name, id, part, n, filled))
         head = {**HEAD, "seconds": (last + 1) / RATE}
         places = made({"code": "drawn"}, {}, len(minutes))
         of_places = {"places": places["make"]}
@@ -88,8 +95,9 @@ class Drawing:
             "paths": made({"code": "drawn"}, of_places, 1),
         }
         record = open_record(head, {"places": minutes, "paths": {0: paths}})  # type: ignore[arg-type]
-        out = clock(record, head, paths)  # type: ignore[arg-type]
-        check_part("clock", out, head)  # type: ignore[arg-type]
+        out = read(record, head, paths)
+        if read is clock:
+            check_part("clock", out, head)  # type: ignore[arg-type]
         return out
 
     def _row(self, name: int, id: int, part: list[int], n: int, filled: float | None) -> Any:
@@ -202,11 +210,25 @@ class PeriodTests(unittest.TestCase):
             self.assertAlmostEqual(first["from"], 95 * RATE, delta=8)
             self.assertAlmostEqual(first["to"], 338 * RATE, delta=150)
             self.assertAlmostEqual(second["from"], 663 * RATE, delta=8)
-            self.assertEqual((first["left"], second["left"]), ("a", "b") if sides else (None, None))
             self.assertEqual(
                 [(s["dot"], s["why"]) for s in found["stops"]], [(1, None), (4, "period")]
             )
             self.assertLess(found["stops"][1]["sure"], found["stops"][0]["sure"])
+
+    def test_a_film_of_only_a_warmup_is_told_from_one_that_tells_nothing(self) -> None:
+        self.assertTrue(Drawing().warmup(90).clock(read=only_warmup))
+        for drawing in (Drawing().empty(90), Drawing().warmup(20), Drawing().play(90)):
+            self.assertFalse(drawing.clock(read=only_warmup))
+        self.assertFalse(Drawing().warmup(90).play(90).clock(read=only_warmup))
+
+    def test_a_crowded_game_is_not_only_a_warmup(self) -> None:
+        for people in (20, 14):
+            drawing = Drawing().warmup(60, people).wait(4, 1, people=people).warmup(60, people)
+            self.assertFalse(drawing.clock(read=only_warmup), people)
+
+    def test_a_long_crowd_without_a_faceoff_is_not_only_a_warmup(self) -> None:
+        self.assertTrue(Drawing().warmup(30 * 60).clock(read=only_warmup))
+        self.assertFalse(Drawing().warmup(31 * 60).clock(read=only_warmup))
 
     def test_seven_of_each_side_are_a_warmup(self) -> None:
         (period,) = Drawing().warmup(60, people=14).play(90).clock()["periods"]
@@ -243,7 +265,7 @@ class PeriodTests(unittest.TestCase):
 
     def test_a_change_of_ends_without_a_break_is_a_new_period(self) -> None:
         periods = Drawing().play(500).play(460, lean=-12).clock()["periods"]
-        self.assertEqual([p["left"] for p in periods], ["a", "b"])
+        self.assertEqual(len(periods), 2)
         self.assertAlmostEqual(periods[0]["to"], 500 * RATE, delta=20)
 
     def test_a_change_of_ends_at_a_faceoff_starts_there(self) -> None:
@@ -286,7 +308,7 @@ class PeriodTests(unittest.TestCase):
             Drawing().play(240).play(120, lean=-12).play(240),
             Drawing().play(300, lean=1.5).play(300, lean=-1.5),
         ):
-            self.assertEqual([p["left"] for p in drawing.clock()["periods"]], [None])
+            self.assertEqual(len(drawing.clock()["periods"]), 1)
 
     def test_more_changes_than_a_game_has_are_none(self) -> None:
         for count, periods in ((5, 5), (6, 1), (10, 1)):
@@ -295,18 +317,67 @@ class PeriodTests(unittest.TestCase):
                 drawing.play(240, lean=-12 if n % 2 else 12)
             self.assertEqual(len(drawing.clock()["periods"]), periods)
 
-    def test_it_says_when_it_cannot_tell_the_ends(self) -> None:
-        turned = Drawing().play(360).play(120, lean=-12)
-        level = Drawing().play(120, lean=1.5)
-        for drawing in (turned, level, Drawing().play(40)):
-            self.assertEqual([p["left"] for p in drawing.clock()["periods"]], [None])
-
     def test_a_goalie_at_the_other_end_is_a_doubt(self) -> None:
-        for x, left in ((13, "a"), (187, None)):
-            drawing = Drawing().play(120)
-            for look in drawing.looks:
+        """The same ends on both sides of a hole are one period, unless he says otherwise."""
+        for x, periods in ((13, 1), (187, 2)):
+            drawing = Drawing().play(200).empty(300).play(20).wait(3, 4).play(200)
+            for look in drawing.looks[: 200 * HZ]:
                 look[90] = (x, MIDDLE)
-            self.assertEqual(drawing.clock()["periods"][0]["left"], left)
+            self.assertEqual(len(drawing.clock()["periods"]), periods)
+
+
+class EndsTests(unittest.TestCase):
+    """Which side defends the left end, from how they lined up."""
+
+    def lined_up(self, votes: str, lean: float = 0) -> Drawing:
+        """A line-up a letter, by the side at the left. Minutes of play between."""
+        drawing = Drawing()
+        for vote in votes:
+            drawing.play(50, lean).wait(3, 1, ends=1 if vote == "a" else -1)
+        return drawing.play(50, lean)
+
+    def left(self, drawing: Drawing) -> list[str | None]:
+        return [p["left"] for p in drawing.clock()["periods"]]
+
+    def test_three_line_ups_that_agree_are_enough(self) -> None:
+        for votes, left in (("aaa", "a"), ("bbb", "b"), ("aa", None), ("aab", None), ("", None)):
+            with self.subTest(votes):
+                self.assertEqual(self.left(self.lined_up(votes)), [left])
+
+    def test_ends_that_change_without_a_break(self) -> None:
+        drawing = self.lined_up("aaaaaaaaa", 12)
+        drawing.looks += self.lined_up("bbbbbbbbb", -12).looks
+        self.assertEqual(self.left(drawing), ["a", "b"])
+
+    def test_two_minutes_the_other_way_do_not_outvote_them(self) -> None:
+        drawing = self.lined_up("aaa", 12).play(130, lean=-12)
+        drawing.looks += self.lined_up("aaa", 12).looks
+        self.assertEqual(self.left(drawing), ["a"])
+
+    def test_one_in_ten_may_differ(self) -> None:
+        self.assertEqual(self.left(self.lined_up("aaaabaaaaa")), ["a"])
+        self.assertEqual(self.left(self.lined_up("aaaabaabaa")), [None])
+
+    def test_the_first_and_the_last_have_to_agree(self) -> None:
+        """Film that runs on into the next period ends with a line-up the other way."""
+        for votes in ("aaaaaaaaaaab", "baaaaaaaaaaa"):
+            self.assertEqual(self.left(self.lined_up(votes)), [None])
+
+    def test_a_line_up_that_shows_no_ends_has_no_vote(self) -> None:
+        drawing = self.lined_up("aa").wait(3, 7)
+        for look in drawing.looks[-15:]:
+            for id in (2, 4, 6):
+                del look[id]
+        self.assertEqual(self.left(drawing.play(50, lean=0)), [None])
+
+    def test_each_period_has_its_own_votes_its_opening_faceoff_too(self) -> None:
+        drawing = Drawing().empty(40)
+        for n, ends in enumerate((1, -1, 1)):
+            drawing.empty(90 if n else 0).play(20, lean=0).wait(4, 4, ends=ends)
+            for _ in range(2):
+                drawing.play(200, lean=12 * ends).wait(3, 1, ends=ends)
+            drawing.play(100, lean=12 * ends)
+        self.assertEqual(self.left(drawing), ["a", "b", "a"])
 
 
 class AnyFilmTests(unittest.TestCase):

@@ -20,7 +20,7 @@ export default function SeasonGames() {
           <p key={game}>{game}</p>
         ))}
       </div>
-      <div className="spread">
+      <div className="stack">
         <Pagination
           label="Rounds"
           page={page}

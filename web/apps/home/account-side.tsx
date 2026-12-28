@@ -21,7 +21,7 @@ export function AccountSide({ onClose }: SideProps) {
   const { pending, signOut } = useSignOut();
   const lost = read.isPending && read.isPaused;
   return (
-    <Task title="Account" paint="snow" onClose={onClose}>
+    <Task title="Account" paint="accent" onClose={onClose}>
       <Styles href={staffCss} />
       <Styles href={signInCss} />
       <Styles href={methodsCss} />

@@ -130,7 +130,10 @@ export function Keys({
         <TrailsKey
           trails={trails}
           open={open === "trails"}
-          press={() => set(open === "trails" ? undefined : "trails")}
+          press={() => {
+            if (trails && !trails.mine) trails.turn("puck");
+            else set(open === "trails" ? undefined : "trails");
+          }}
         />
       )}
       <button

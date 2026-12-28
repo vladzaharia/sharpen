@@ -45,7 +45,7 @@ describe("the books a team plays by", () => {
   it("says when a team follows the server", () => {
     const team = { id: "t", selected: ["usah"], inherited: true };
     expect(teamLine(books, team as never)).toBe(
-      "Plays by: usah · As the server",
+      "Plays by: usah, as the server",
     );
     expect(teamLine(books, { ...team, inherited: false } as never)).toBe(
       "Plays by: usah",
@@ -56,7 +56,7 @@ describe("the books a team plays by", () => {
     const own = { ...team, inherited: false, selected: [] };
     expect(teamLine(books, own as never)).toBe("No rulebook");
     expect(teamLine(books, { ...own, inherited: true } as never)).toBe(
-      "No rulebook · As the server",
+      "No rulebook, as the server",
     );
     expect(teamLine(books, { ...own, id: "" } as never)).toBe("No rulebook");
   });
@@ -68,7 +68,7 @@ describe("the books a team plays by", () => {
       { name: "Gold", selected: [] },
     ] as never;
     const khl = { id: "khl", edition: "2026" } as never;
-    expect(usedLine(khl, teams)).toBe("2026 · Used by Blue, Red");
+    expect(usedLine(khl, teams)).toBe("2026, used by Blue, Red");
     expect(usedLine({ id: "bc", edition: "2025" } as never, teams)).toBe(
       "2025",
     );

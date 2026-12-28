@@ -111,6 +111,9 @@ export function waitsUntil(ring: RingId, clock: Clock): number | undefined {
   return end === undefined ? undefined : end * 1000;
 }
 
+/** Whether a new message comes without a sound. */
+export const isSilent = (ring: RingId) => RINGS[ring].sound === "silent";
+
 /** Gives a new message its sound and its mentions. Never for an edit. */
 export function rung<T extends { flags?: number }>(
   ring: RingId,

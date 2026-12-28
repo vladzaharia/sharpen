@@ -8,7 +8,7 @@ import { useState } from "react";
 
 export default function SubRequests() {
   const [on, setOn] = useState(true);
-  const [time, setTime] = useState("20:00");
+  const [time, setTime] = useState("20:45");
   const [open, setOpen] = useState(false);
   const [clips, setClips] = useState({ owls: true, barn: false });
   return (

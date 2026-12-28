@@ -1118,9 +1118,6 @@ export function Room({
           {open === "passing" && pictures.passing && (
             <PassingPanel passing={pictures.passing} close={shut} />
           )}
-          {open === "trails" && trails && (
-            <TrailsPanel trails={trails} close={() => set(undefined)} />
-          )}
           {open === "follow" && people && (
             <FollowList
               people={team(
@@ -1147,6 +1144,10 @@ export function Room({
             passing={pictures.canPass}
             held={pictures.held}
           />
+          {/* After the keys: it opens under them, never over the time line. */}
+          {open === "trails" && trails?.mine && (
+            <TrailsPanel trails={trails} close={() => set(undefined)} />
+          )}
           {(people || pictures.held) && (
             <div className="hone-ice-row">
               <OnTheIce

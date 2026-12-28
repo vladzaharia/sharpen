@@ -28,7 +28,7 @@ const matchRow = (match: Match): PaneRow => ({
     [
       [...new Set([match.teamName, match.leagueTeam])]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
       reasons(match.evidence),
     ]
       .filter(Boolean)

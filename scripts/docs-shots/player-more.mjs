@@ -171,7 +171,11 @@ export async function run(browser, kinds) {
         .last()
         .waitFor();
       await page.waitForTimeout(600);
-      await shot("availability");
+      await shot("availability", {
+        selector: "[role=dialog]",
+        pad: 0,
+        fit: true,
+      });
     },
   );
   await open(["positions"], "/profile", {}, async (page, shot) => {
@@ -190,7 +194,11 @@ export async function run(browser, kinds) {
     { search: "&side=reminders" },
     async (page, shot) => {
       await button(page, "Send me a test DM").waitFor();
-      await shot("test-dm", { selector: "[role=dialog]", pad: 0 });
+      await shot("test-dm", {
+        selector: "[role=dialog]",
+        pad: 0,
+        fit: true,
+      });
     },
   );
   await open(["rules"], "/rules", { rules }, async (page, shot) => {

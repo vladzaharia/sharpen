@@ -19,6 +19,10 @@ export const playedSeasons = (
       ]
     : [];
 
+/** A season list, newest first, in which the one being played is called so. */
+export const thisNamed = (seasons: Season[]): Season[] =>
+  seasons.map((season, i) => (i ? season : { ...season, name: "This season" }));
+
 /** The pages of a season that both apps have. */
 export const SEASON_VIEWS: {
   value: "results" | "leaders" | "team";

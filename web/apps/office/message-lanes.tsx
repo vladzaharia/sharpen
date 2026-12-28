@@ -45,47 +45,53 @@ export function Lanes({
       aria-labelledby="office-messages-lanes"
     >
       <h2 id="office-messages-lanes">{MESSAGE_CHOICE.timedGroup}</h2>
-      <div className="office-messages__scroll">
-        <table className="office-messages__lanes">
-          <thead>
-            <tr>
-              <th scope="col">Days</th>
-              {DAYS.map((day) => (
-                <th scope="col" key={day}>
-                  {day || "Game day"}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {pages.map((page) => (
-              <tr key={page.team.id}>
-                <th scope="row">
-                  <button type="button" onClick={() => onPick(page.team.id)}>
-                    <Crest team={emojiCrest(page.team)} size={24} decorative />
-                    <span>{page.team.name}</span>
-                  </button>
-                </th>
+      <div className="office-messages__cut">
+        <div className="office-messages__scroll">
+          <table className="office-messages__lanes">
+            <thead>
+              <tr>
+                <th scope="col">Days</th>
                 {DAYS.map((day) => (
-                  <td key={day}>
-                    {marksOn(page, day).map((mark) => {
-                      const { label, Icon } = MARKS[mark];
-                      return (
-                        <span
-                          className={`office-messages__mark is-${mark}`}
-                          key={mark}
-                        >
-                          <Icon aria-hidden="true" />
-                          <span className="sr-only">{label}</span>
-                        </span>
-                      );
-                    })}
-                  </td>
+                  <th scope="col" key={day}>
+                    {day || "Game day"}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {pages.map((page) => (
+                <tr key={page.team.id}>
+                  <th scope="row">
+                    <button type="button" onClick={() => onPick(page.team.id)}>
+                      <Crest
+                        team={emojiCrest(page.team)}
+                        size={24}
+                        decorative
+                      />
+                      <span>{page.team.name}</span>
+                    </button>
+                  </th>
+                  {DAYS.map((day) => (
+                    <td key={day}>
+                      {marksOn(page, day).map((mark) => {
+                        const { label, Icon } = MARKS[mark];
+                        return (
+                          <span
+                            className={`office-messages__mark is-${mark}`}
+                            key={mark}
+                          >
+                            <Icon aria-hidden="true" />
+                            <span className="sr-only">{label}</span>
+                          </span>
+                        );
+                      })}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       <ul className="office-messages__legend" aria-hidden="true">
         {(Object.keys(MARKS) as Mark[])

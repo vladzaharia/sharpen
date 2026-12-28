@@ -17,6 +17,12 @@
   .shell-shell__page[data-keys] .shell-bar {
     display: none;
   }
+  /* The bar keeps its own height; the screens above it end where a tour's offer begins. */
+  @media (max-width: 37.49em) {
+    .shell-shell__page:not([data-keys]) {
+      --nav: calc(var(--tabs) + var(--offer-room, 0px));
+    }
+  }
   /* The bar stays where it is while the next page cuts over the last one. */
   .shell-shell__page::view-transition-group(shell-bar) {
     z-index: 3;

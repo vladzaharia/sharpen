@@ -770,7 +770,7 @@ async function tripAndBag(browser) {
 
   net.down = true;
   await page.goto(trip);
-  await shown(page, "No signal.").waitFor();
+  await shown(page, "No signal").waitFor();
   assert.deepEqual(await night(page), times, "the same times without a signal");
   await page.goto(bag);
   await slats(page).first().waitFor();
@@ -783,7 +783,7 @@ async function tripAndBag(browser) {
   await page.reload();
   await shown(page, "All in").waitFor();
   assert.deepEqual(await packed(page), Array(items).fill("true"));
-  await shown(page, "No signal.").waitFor();
+  await shown(page, "No signal").waitFor();
   net.down = false;
   await page.reload();
   await shown(page, "All in").waitFor();
@@ -846,7 +846,7 @@ async function nextPage(browser) {
   await main.getByText("Running late", { exact: true }).waitFor();
   await main.getByText("Ice Hogs").first().waitFor();
   await page
-    .getByText(/^No signal\. Saved at/)
+    .getByText(/^No signal Saved at/)
     .first()
     .waitFor();
   assert.equal(await main.getByRole("alert").count(), 0, "no failure shown");

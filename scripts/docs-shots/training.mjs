@@ -420,7 +420,21 @@ export async function captainTraining() {
       await button(page, "Time and people").click();
       const first = page.getByRole("combobox", { name: "Skater 1" });
       await first.scrollIntoViewIfNeeded();
-      await shot("ice-names");
+      // Only the pair and their names: the whole sheet is the "ice-group" picture.
+      const from = await page
+        .getByText("People", { exact: true })
+        .last()
+        .boundingBox();
+      const to = await button(page, "Clear names").boundingBox();
+      const top = from.y - 12;
+      await shot("ice-names", {
+        clip: {
+          x: 0,
+          y: top,
+          width: page.viewportSize().width,
+          height: to.y + to.height + 12 - top,
+        },
+      });
       await button(page, "Close").click();
       await first.waitFor({ state: "detached" });
       await button(page, "Share plan").click();

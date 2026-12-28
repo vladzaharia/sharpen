@@ -106,7 +106,7 @@ class WholeFinderTests(unittest.TestCase):
         self.detector = Detector()
         # The other finder is there and is never asked.
         self.detector.net = Mock()
-        self.detector.net.forward.side_effect = AssertionError("the other finder")
+        self.detector.net.run.side_effect = AssertionError("the other finder")
 
     def look(self, image: Image) -> list[detection.Found]:
         found = self.detector.rink(image)
@@ -292,7 +292,7 @@ class WholeFinderFileTests(unittest.TestCase):
         self.whole.run.return_value = [_output(_seen(1180, 815, 96, 170, 0.9))]
         self.detector = Detector()
         self.today = Mock()
-        self.today.forward.return_value = np.zeros((1, 8400, 85), np.float32)
+        self.today.run.return_value = [np.zeros((1, 8400, 85), np.float32)]
         self.detector.net = self.today
         self.rink: Image = np.full((1920, 3840, 3), 225, np.uint8)
         self.flat: Image = np.full((720, 1280, 3), 225, np.uint8)
@@ -314,7 +314,7 @@ class WholeFinderFileTests(unittest.TestCase):
         self.ready.assert_called_once_with(Path("/nowhere"), "finder")
         self.load.assert_called_once_with(b"checked")
         self.opened.assert_called_once_with("finder", "ab" * 32)
-        self.today.forward.assert_not_called()
+        self.today.run.assert_not_called()
 
     def test_only_a_whole_rink_gets_it_and_a_job_with_both_names_both(self) -> None:
         self.look_flat()
@@ -323,7 +323,7 @@ class WholeFinderFileTests(unittest.TestCase):
         self.assertEqual(self.opened.call_args_list, [call("finder", None)])
         self.look_rink()
         self.look_flat()
-        self.assertEqual(self.today.forward.call_count, 3)
+        self.assertEqual(self.today.run.call_count, 3)
         self.assertEqual(self.whole.run.call_count, 2)
         self.assertEqual(
             self.opened.call_args_list, [call("finder", None), call("finder", "ab" * 32)]
@@ -339,10 +339,10 @@ class WholeFinderFileTests(unittest.TestCase):
                 self.setUp()
                 self.whole.run.side_effect = [good, good, bad]
                 self.assertEqual(len(self.look_rink()), 1)
-                self.today.forward.assert_not_called()
+                self.today.run.assert_not_called()
                 self.look_rink()
                 self.look_rink()
-                self.assertEqual(self.today.forward.call_count, 6)
+                self.assertEqual(self.today.run.call_count, 6)
                 self.assertEqual(self.whole.run.call_count, 3)
 
 
@@ -486,7 +486,7 @@ class WholeFinderRuntimeTests(unittest.TestCase):
     def look(self) -> tuple[list[Player], Mock]:
         detector = Detector()
         detector.net = Mock()
-        detector.net.forward.return_value = np.zeros((1, 8400, 85), np.float32)
+        detector.net.run.return_value = [np.zeros((1, 8400, 85), np.float32)]
         players = panorama.players(detector, self.rink, self.rink[::3, ::3], None)
         return players, detector.net
 
@@ -505,7 +505,7 @@ class WholeFinderRuntimeTests(unittest.TestCase):
             (player,), older = self.look()
         self.assertEqual(telemetry, ["1"])
         self.assertEqual(player.native_box, (1180, 815, 96, 170))
-        older.forward.assert_not_called()
+        older.run.assert_not_called()
         self.opened.assert_called_once_with("finder", sha256(self.good).hexdigest())
         (((data, options), named),) = self.sessions.call_args_list
         self.assertEqual((type(data), data), (bytes, self.good))
@@ -540,7 +540,7 @@ class WholeFinderRuntimeTests(unittest.TestCase):
                 self.sessions.reset_mock()
                 self.opened.reset_mock()
                 _, older = self.look()
-                self.assertEqual(older.forward.call_count, 3)
+                self.assertEqual(older.run.call_count, 3)
                 self.assertEqual(self.sessions.call_count, asked)
                 self.assertEqual(self.opened.call_args_list, [call("finder", None)])
 
@@ -576,15 +576,8 @@ class WholeFinderRuntimeTests(unittest.TestCase):
         self.opened.reset_mock()
         (player,), older = self.look()
         self.assertEqual(player.native_box, box)
-        older.forward.assert_not_called()
+        older.run.assert_not_called()
         self.opened.assert_called_once_with("finder", sha256(data).hexdigest())
-
-    def test_a_runtime_that_does_not_load_leaves_the_older_finder(self) -> None:
-        self.keep(self.good)
-        with patch.dict("sys.modules", onnxruntime=None):
-            _, older = self.look()
-        self.assertEqual(older.forward.call_count, 3)
-        self.assertEqual(self.opened.call_args_list, [call("finder", None)])
 
 
 if __name__ == "__main__":

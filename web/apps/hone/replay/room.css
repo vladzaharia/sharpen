@@ -533,10 +533,11 @@
     .hone-room[data-view] {
       --name: 58px;
       --under: 232px;
+      /* As tall as the room allows, never taller than three by two. */
       --pic: clamp(
         min(300px, 100dvh - 404px),
-        calc(100dvh - 380px - var(--rise)),
-        calc(var(--film-width) * 9 / 16)
+        calc(100dvh - 420px),
+        calc(var(--film-width) * 2 / 3)
       );
     }
     .hone-room__name:is(.hone-room > *) {

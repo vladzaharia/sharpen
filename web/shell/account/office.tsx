@@ -51,7 +51,7 @@ export function OfficeAccount({
       {() => (
         <>
           {shown && <Shown {...shown} />}
-          <Doors>
+          <Doors even>
             {officeAccess(scope).server && (
               <Link className={door} to="/settings" replace search={kept}>
                 <DoorFace sign={<Sign of="settings" />} name="Settings" />

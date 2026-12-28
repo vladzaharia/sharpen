@@ -1023,10 +1023,13 @@ try {
       0,
     );
     await dismissSession();
-    // What was sharpened stands under its own chip.
-    const chip = (name) =>
-      page.getByRole("button", { name: new RegExp(`^${name} \\d+$`) }).click();
-    await chip("Past");
+    // What was sharpened stands under its own dates.
+    const dates = (name) =>
+      page
+        .getByRole("radiogroup", { name: "Session dates" })
+        .getByRole("radio", { name, exact: true })
+        .click();
+    await dates("Past");
     const closed = sessionRows.filter({ hasText: "Tuesday game" });
     await openSession(closed, "Tuesday game");
     await detail.getByRole("link", { name: "Open session" }).waitFor();
@@ -1041,7 +1044,7 @@ try {
     await screenshot("session-complete");
     await dismissSession();
     await screenshot("sessions");
-    await chip("Upcoming");
+    await dates("Upcoming");
     await openSession(
       sessionRows.filter({ hasText: "Sunday team game" }),
       "Sunday team game",
@@ -1088,8 +1091,9 @@ try {
       .getByRole("radio", { name: `@${fixture.roles[0].name}` })
       .check();
     await books.getByRole("button", { name: "Done", exact: true }).click();
-    await form.locator('[name="publicAt"]').fill("2030-02-01T09:00");
-    await form.locator('[name="publicAt"]').blur();
+    await form.locator('[name="publicDate"]').fill("2030-02-01");
+    await form.locator('[name="publicTime"]').fill("09:00");
+    await form.locator('[name="publicTime"]').blur();
     await screenshot("schedule");
     const scheduled = await written(() =>
       form.getByRole("button", { name: "Schedule", exact: true }).click(),

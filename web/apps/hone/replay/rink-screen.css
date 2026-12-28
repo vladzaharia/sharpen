@@ -71,6 +71,11 @@
     & .hone-room__pictures {
       background: var(--ice-bar);
     }
+    /* Passing and the way out share the bottom row in landscape. */
+    & .hone-keys__lines {
+      inset: auto var(--ice-side) var(--ice-bottom) auto;
+      width: min(320px, 100% - 2 * var(--ice-side));
+    }
     & .hone-room__compare {
       position: absolute;
       top: calc(var(--safe-top) + 8px);
@@ -200,7 +205,6 @@
       & .hone-passing {
         height: 100px;
       }
-      & .hone-keys__lines,
       & .hone-ice-row__team[data-over] {
         bottom: var(--ice-bottom);
       }

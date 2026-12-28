@@ -492,6 +492,10 @@ const screens = [
     act: async (p) => {
       await schedule(p);
       await button(p, "Schedule").waitFor();
+      // From the top, or the bar cuts the team's name.
+      await p.evaluate(() => {
+        for (const node of document.querySelectorAll("*")) node.scrollTop = 0;
+      });
     },
   },
   {

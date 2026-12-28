@@ -191,12 +191,6 @@
     }
   }
 
-  /* The way back stands in the row of the search, on a phone in the bar. */
-  @media (max-width: 767.98px) {
-    .parts-rulebook .stride-season__row > button:first-child > svg:first-child {
-      display: none;
-    }
-  }
   .parts-rulebook__back {
     display: none;
   }

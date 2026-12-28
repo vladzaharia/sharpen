@@ -33,7 +33,8 @@ export type TourState = {
 
 export type TourAction =
   | { type: "start"; tour: TourDescriptor; at?: number }
-  | { type: "found" }
+  /** `absent`: later steps of this page whose anchor is not on it, left out of the total at once. */
+  | { type: "found"; absent?: readonly number[] }
   | { type: "missing" }
   | { type: "next" }
   | { type: "back" }
@@ -95,7 +96,15 @@ export function tourReducer(s: TourState, a: TourAction): TourState {
   if (s.phase === "idle") return s;
   switch (a.type) {
     case "found":
-      return s.phase === "seeking" ? { ...s, phase: "showing" } : s;
+      return s.phase === "seeking"
+        ? {
+            ...s,
+            phase: "showing",
+            skipped: a.absent?.length
+              ? [...new Set([...s.skipped, ...a.absent])]
+              : s.skipped,
+          }
+        : s;
     case "missing": {
       if (s.phase !== "seeking") return s;
       // A task depends on the preceding control. Losing it cannot be

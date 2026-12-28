@@ -122,8 +122,8 @@
     --on-accent: var(--hone-ink);
     --accent-tint: var(--hone-tint);
   }
-  /* A sheet in this paint ends on its button. */
-  [data-paint="plus"] ~ .layer-footer {
+  /* Only the heading of a sheet has the paint. Its controls and its button take the color. */
+  [data-paint="plus"] ~ :is(.layer-body, .layer-footer) {
     --on: var(--hone);
     --on-ink: var(--hone-ink);
   }

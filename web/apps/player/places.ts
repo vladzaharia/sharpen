@@ -122,18 +122,18 @@ export function stridePlaces(
     const games = (segment?: string) => link(playerPaths.games, { segment });
     add(
       "games",
+      signFor("games"),
+      UPCOMING,
+      games(),
+      "upcoming schedule skip away vacation",
+    );
+    add(
+      "games",
       signFor("mySeason"),
       "My season",
       link(playerPaths.profile),
       "stats points card",
       now.season,
-    );
-    add(
-      "games",
-      signFor("games"),
-      UPCOMING,
-      games(),
-      "upcoming schedule skip away vacation",
     );
     add(
       "games",

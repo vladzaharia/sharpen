@@ -1,6 +1,11 @@
 /** What a row of the settings index says, worked out from what the settings read holds. */
 
-import { counted, UNKNOWN_CHANNEL, UNKNOWN_ROLE } from "../../../src/copy";
+import {
+  counted,
+  ROLE_UNSET,
+  UNKNOWN_CHANNEL,
+  UNKNOWN_ROLE,
+} from "../../../src/copy";
 import type { settingsFacts } from "../../../src/settings-facts";
 import type { GameSettings } from "../../../src/team/settings";
 
@@ -19,7 +24,7 @@ export function roleNames(ids: readonly string[], roles: Named) {
   });
   const shown = [...new Set(names.slice(0, 2))];
   if (ids.length > 2) shown.push(`${ids.length - 2} more`);
-  return shown.join(", ") || NONE;
+  return shown.join(", ") || ROLE_UNSET.administrators;
 }
 
 export function channelNames(ids: readonly string[], channels: Named) {
