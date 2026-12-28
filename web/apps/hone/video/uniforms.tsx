@@ -19,11 +19,7 @@ import {
   SelectField,
 } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
-import {
-  SHIRT,
-  SLEEVE,
-  Sweater,
-} from "../../../../packages/ui/src/sweater";
+import { SHIRT, SLEEVE, Sweater } from "../../../../packages/ui/src/sweater";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import { shirtColors } from "../../../../src/team/coaching/replay-print";
 import type { Side } from "../../../../src/team/coaching/topics";
@@ -65,12 +61,7 @@ function Undyed() {
   return (
     <span className="ui-sweater kt-undyed" aria-hidden="true">
       <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
-        <pattern
-          id={hatch}
-          width="9"
-          height="9"
-          patternUnits="userSpaceOnUse"
-        >
+        <pattern id={hatch} width="9" height="9" patternUnits="userSpaceOnUse">
           <rect width="2.6" height="9" />
         </pattern>
         <g fill={`url(#${hatch})`}>
