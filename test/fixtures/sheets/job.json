@@ -1,6 +1,7 @@
 {
   "status": {
-    "sheets": true
+    "sheets": true,
+    "rink": true
   },
   "job": {
     "kind": "game",
@@ -60,6 +61,7 @@
     ],
     "livebarnEmail": "test-only@example.invalid",
     "livebarnPassword": "test-only-password",
-    "fetch": true
+    "fetch": true,
+    "rink": "{\"kind\":\"rink-map\",\"sheet_id\":\"found-0123456789ab\",\"version\":1,\"picture\":[3840,1920],\"camera\":{\"x\":-0.8000000000000035,\"y\":-47.8,\"height\":14.899999999999991,\"yaw\":-0.014499999999999971,\"pitch\":-0.33000000000000046,\"roll\":0.010300000000000052,\"pixel\":0.000801760625134895,\"row\":940.8000000000005,\"column\":1919.5},\"sheet\":{\"length\":200.0,\"width\":85.0,\"blue\":25.5},\"marks\":[{\"name\":\"center-dot\",\"u\":1956.3,\"v\":905.8,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"center-line-far-end\",\"u\":1946.5,\"v\":733.0,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"center-line-far\",\"u\":1948.7,\"v\":771.1,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"center-line-near\",\"u\":1969.8,\"v\":1142.5,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"left-blue-line-far-end\",\"u\":1602.3,\"v\":742.1,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"left-blue-line-far\",\"u\":1546.4,\"v\":781.4,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"left-goal-line-far\",\"u\":868.5,\"v\":834.5,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"left-neutral-dot-far\",\"u\":1605.8,\"v\":798.4,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"left-end-dot-far\",\"u\":980.5,\"v\":837.7,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"left-blue-line-near\",\"u\":1100.7,\"v\":1103.9,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"left-goal-line-near\",\"u\":400.7,\"v\":1015.1,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"left-neutral-dot-near\",\"u\":1212.8,\"v\":1147.2,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"left-end-dot-near\",\"u\":482.8,\"v\":1043.4,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"right-blue-line-far-end\",\"u\":2289.2,\"v\":739.2,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"right-blue-line-far\",\"u\":2348.6,\"v\":778.0,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"right-goal-line-far\",\"u\":3015.0,\"v\":825.0,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"right-neutral-dot-far\",\"u\":2291.9,\"v\":795.4,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"right-end-dot-far\",\"u\":2906.4,\"v\":829.2,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"right-blue-line-near\",\"u\":2812.2,\"v\":1091.1,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"right-goal-line-near\",\"u\":3479.7,\"v\":1000.9,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"right-neutral-dot-near\",\"u\":2708.8,\"v\":1134.3,\"snapped\":false,\"error_ft\":0.0},{\"name\":\"right-end-dot-near\",\"u\":3401.3,\"v\":1028.7,\"snapped\":false,\"error_ft\":0.0}],\"errors\":{\"middle\":0.0,\"ends\":0.0},\"refused\":null,\"bench\":null,\"freed\":[]}"
   }
 }

@@ -45,7 +45,8 @@
         "walls",
         "busy",
         "program",
-        "stopped"
+        "stopped",
+        "stuck"
       ]
     },
     "flags": [

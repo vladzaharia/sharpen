@@ -21,6 +21,7 @@ const messages = {
   film: "Film could not be deleted. No games until it is.",
   away: "No word about film for 12 hours. Games go elsewhere.",
   lease: "A film job ended early: a restart, or a copied key.",
+  short: "Film jobs keep ending early. Check the machine.",
 };
 export type Trouble = keyof typeof messages;
 type Owed = { what: Trouble; since: number; tries: number; next: number };
@@ -121,6 +122,15 @@ export class MachineNotes {
         this.#owe("walls");
       }
     } else if (report) this.taken();
+    // Told once, until a job ends well again.
+    if (report?.last?.ended === "app") this.#storage.kv.delete("stuck");
+    else if (
+      report?.last?.ended === "stuck" &&
+      !this.#storage.kv.get("stuck")
+    ) {
+      this.#storage.kv.put("stuck", true);
+      this.#owe("short");
+    }
     if (report?.left) this.#owe("film");
     await this.#schedule();
   }

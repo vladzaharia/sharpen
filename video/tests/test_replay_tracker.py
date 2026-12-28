@@ -397,14 +397,15 @@ class TrackerTests(ReplayTests):
         helper = object.__new__(crew._Helper)
         helper.pictures, helper.small = self.native[None], self.gray.shape[1::-1]
         helper.colors, helper.reader, helper.detector = None, None, Mock()
+        helper.posts = None
         with patch.object(replay, "Reader", side_effect=ValueError):
             tracker = ReplayTracker(self.source, self.observe)
             helper.sight = replay.Sight()
-        with patch.object(contacts, "collect", return_value=([], [], [contact])):
+        with patch.object(contacts, "offered", return_value=([], [contact])):
             look = pickle.loads(pickle.dumps(helper.look(0, None, None, [])))
         with patch.object(Segment, "add") as added:
             tracker.add(self.native, self.gray, [contact], [], 0.0, False)
-            tracker.add(self.native, self.gray, [contact], [], 0.2, False, look)
+            tracker.add(self.native, self.gray, [contact], [], 0.2, False, look.crowds[0])
         for tick, call in enumerate(added.call_args_list):
             (point,) = call.args[2]
             self.assertEqual([(p.tick, p.box) for p in point.behind], [(tick, dropped)])

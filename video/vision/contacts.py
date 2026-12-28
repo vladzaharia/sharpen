@@ -66,20 +66,19 @@ def _union(candidates: list[Contact]) -> list[Contact]:
     return kept
 
 
-def collect(
+def offered(
     detector: Detector,
     native: Image,
     image: Image,
     colors: Palette | None,
-    posts: Uprights | None,
-    ms: int,
     film: panorama.Top | None = None,
     proposals: panorama.Proposals | None = None,
-) -> tuple[list[Player], list[Player], list[Contact]]:
-    """Return the original puck mask, review players and separate replay candidates."""
+) -> tuple[list[Player], list[Contact]]:
+    """The review players, and everybody for the replay before repeats are united.
+    Goal posts taken for skaters are among them: this picture alone cannot tell.
+    """
     proposals = proposals or panorama.Proposals()
     players = panorama.players(detector, native, image, colors, film, proposals=proposals)
-    filtered, bare = posts.screen(native, players, ms) if posts else (players, None)
     height, width = native.shape[:2]
     scale = width / panorama.PANO_SIZE[0]
     candidates: list[Contact] = []
@@ -99,15 +98,43 @@ def collect(
             if not strong and not _near_ice(box, (width, height), tile.ice):
                 continue
             selected = proposals.selected.get(box)
-            if selected is not None:
-                if posts and selected not in filtered:
-                    continue
-            elif bare and bare(box):
-                continue
             shared = one.shared or (selected is not None and selected.shared)
             kind = KINDS.index(one.kind) if proposals.named else None
             behind = tuple((a + tile.left, b + tile.top, c, d) for a, b, c, d in one.behind)
             candidates.append(
                 Contact(box, one.score, strong, selected is not None, shared, kind, behind)
             )
+    return players, candidates
+
+
+def without_posts(
+    posts: Uprights,
+    native: Image,
+    players: list[Player],
+    offered: list[Contact],
+    ms: int | None,
+) -> tuple[list[Player], list[Contact]]:
+    """Whoever is no bare goal post, by the looks before this one. Asked in the film's order.
+    No `ms`: whoever cannot be one, whatever those looks say.
+    """
+    filtered, bare = posts.screen(native, players, ms)
+    kept = {p.native_box for p in filtered}
+    return filtered, [c for c in offered if (c.box in kept if c.primary else not bare(c.box))]
+
+
+def collect(
+    detector: Detector,
+    native: Image,
+    image: Image,
+    colors: Palette | None,
+    posts: Uprights | None,
+    ms: int,
+    film: panorama.Top | None = None,
+    proposals: panorama.Proposals | None = None,
+) -> tuple[list[Player], list[Player], list[Contact]]:
+    """Return the original puck mask, review players and separate replay candidates."""
+    players, candidates = offered(detector, native, image, colors, film, proposals)
+    filtered = players
+    if posts:
+        filtered, candidates = without_posts(posts, native, players, candidates, ms)
     return players, filtered, _union(candidates)

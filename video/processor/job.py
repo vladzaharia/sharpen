@@ -50,7 +50,7 @@ from .media import Halves, RecordingGate, Usage, acquire
 from .moments import replay_moments
 from .puck_paths import PuckPath, puck_paths
 from .replay_delivery import OwnArchive, _direct, cameras, deliver
-from .replay_plan import context_seconds
+from .replay_plan import check_times, context_seconds
 from .report import coverage, publish, publish_clip, timed_evidence, within
 from .screening import (
     MINIMUM_SECONDS,
@@ -361,6 +361,9 @@ def _candidates(
         report, clips = cache.unpack(raw / "cache", work, job, scope)
         return report, clips, None
     inputs.extend(acquire(job, raw, usage, gate, halves))
+    # A record's replay is planned after the search: a film it would refuse is refused before.
+    if job.get("recordOnly") and "again" not in job and all("path" in raw for raw in inputs):
+        check_times(inputs, job)
     films = inputs
     present = next((i for i, raw in enumerate(inputs) if "path" not in raw), len(inputs))
     spans: dict[int, tuple[int, int]] = {}
