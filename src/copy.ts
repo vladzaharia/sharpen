@@ -2282,6 +2282,9 @@ export const NOTE_NEXT = "Note for next time";
 export const NOTE_OFFLINE = "No signal. Try again.";
 
 /** A Captain's game in Discord. */
+/** How many will come to a game: the Captain's message and the ask for a skater. */
+export const willComeWords = (will: number, day?: string) =>
+  `About ${will} will come${day ? ` ${day}` : ""}`;
 export const captainWords = {
   otherNames: (count: number) => `The next ${count} names`,
   firstNames: (count: number) => `The first ${count} names`,

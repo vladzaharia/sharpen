@@ -560,6 +560,39 @@ describe("reads", () => {
     expect(view.asks).toEqual([]);
   });
 
+  it("says how many will come only where that is not the number In, and never to a manager", async () => {
+    const { g1 } = await seed();
+    const read = async (who: Actor) =>
+      asRead(await workshop().gamedaySubs(who, { team: "t1", game: g1 }))
+        .view as { will?: number | null };
+    // Silent: nothing has been counted.
+    expect((await read(captain)).will).toBeNull();
+    // Of the three who said In, `share` come; nobody else does.
+    const counted = (share: number) =>
+      inServer((sql) => {
+        // Nobody waits, so all three who said In count.
+        sql.exec("UPDATE availability SET wait_seq = NULL");
+        saveGameSettings(sql, "t1", { max_skaters: null });
+        const kinds = { in: [1e9, share * 1e9], none: [1e9, 0] };
+        for (const [team, counts] of [
+          ["", { verdict: { 120: true, 48: true, 24: true } }],
+          ["t1", { looks: { 48: { kinds } } }],
+        ] as const)
+          sql.exec(
+            "INSERT OR REPLACE INTO who_comes (team_id, format, counted_at, counts, silent) VALUES (?, 1, ?, ?, 0)",
+            team,
+            NOW,
+            JSON.stringify(counts),
+          );
+      });
+    await counted(2 / 3);
+    expect((await read(captain)).will).toBe(2);
+    expect((await read(alternate)).will).toBe(2);
+    expect(await read(manager)).not.toHaveProperty("will");
+    await counted(1);
+    expect((await read(captain)).will).toBeNull();
+  });
+
   it("uses the same seats for Roll and everybody at once during recovery without a draft", async () => {
     const { g1: gameId } = await seed();
     const read = async () =>
@@ -2157,6 +2190,8 @@ describe("the sub list and who was asked", () => {
       await fill();
       vi.setSystemTime((GAME - 5 * 3600) * 1000);
       await inServer((sql) => {
+        // Nobody waits, so all three who said In count.
+        sql.exec("UPDATE availability SET wait_seq = NULL");
         saveGameSettings(sql, "t1", { max_skaters: null });
         sql.exec("UPDATE availability SET wait_seq = NULL");
       });
@@ -2236,6 +2271,8 @@ describe("the sub list and who was asked", () => {
       await fill();
       vi.setSystemTime((GAME - 5 * 3600) * 1000);
       await inServer((sql) => {
+        // Nobody waits, so all three who said In count.
+        sql.exec("UPDATE availability SET wait_seq = NULL");
         saveGameSettings(sql, "t1", { max_skaters: null });
         sql.exec("UPDATE availability SET wait_seq = NULL");
       });

@@ -74,6 +74,8 @@ export function server(h) {
     candidates: game ? state.candidates : { skater: [], goalie: [] },
     asks: game ? state.asks : [],
     timeZone: "America/Los_Angeles",
+    // How many will come, where that is not the number In.
+    will: state.will ?? null,
     csrf: "csrf",
     guildId: h.guildId,
     viewer: { discordId: "200000000000000001", personId: null },
@@ -659,6 +661,29 @@ export async function run(h, size) {
       ],
     );
     await t.page.getByText(/to send/).waitFor({ state: "detached" });
+    await t.context.close();
+  }
+
+  {
+    // Who will come stands in the head for a skater; the time to ask by moves to the foot.
+    const fake = server(h);
+    fake.state.will = 9;
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=skater`);
+    await t.page.getByText("About 9 will come", { exact: true }).waitFor();
+    const by = t.page.locator(".gd-ask-foot").getByText(/^Ask by /);
+    await by.waitFor();
+    assert.equal(
+      (await by.boundingBox()).height < 32,
+      true,
+      "the time to ask by stands on one line",
+    );
+    await noOverflow(t, "who will come");
+    await shot(t, "find-will");
+    await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
+    await t.page.getByText(/^Ask by /).waitFor();
+    assert.equal(await t.page.getByText(/will come$/).count(), 0);
     await t.context.close();
   }
 

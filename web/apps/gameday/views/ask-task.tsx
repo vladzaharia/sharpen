@@ -52,6 +52,7 @@ import {
   SUB_WAITLIST,
   subFree,
   subIn,
+  willComeWords,
 } from "../../../../src/copy";
 import { SideLink } from "../../../shell/area";
 import { Task } from "../../../shell/side";
@@ -93,6 +94,8 @@ type Props = {
   onClose: () => void;
   kind: "skater" | "goalie";
   position: string | null;
+  /** How many are expected to come to the game, where that is said. */
+  will?: number;
   zone: string;
   now: number;
   /** One turn, the last moment to ask and its words. */
@@ -151,7 +154,9 @@ export function AskTask(props: Props) {
   const { askable, off, available, dress } = props;
   const nobody = !shown && askable.length === 0;
   const frozen = props.busy || props.starting;
-  const fact = closed || accepted || asking ? NO_FACT : askBy(until);
+  const ask =
+    props.will === undefined ? askBy(until) : willComeWords(props.will);
+  const fact = closed || accepted || asking ? NO_FACT : ask;
   const foot = (
     <Foot className="gd-ask-foot">
       <AskFoot {...props} />
@@ -493,6 +498,8 @@ function AskFoot({
   stops,
   zone,
   now,
+  will,
+  until,
   start,
   again,
   someoneElse,
@@ -587,7 +594,12 @@ function AskFoot({
         <Facts items={[{ text: said }]} />
       ) : (
         askable.length > 0 && (
-          <Facts items={[{ icon: MessageSquare, text: dutyTold("They") }]} />
+          <>
+            {/* The head says who will come, so the time to ask by stands here,
+                on a line of its own: beside the other fact it wraps. */}
+            {will !== undefined && <Facts items={[{ text: askBy(until) }]} />}
+            <Facts items={[{ icon: MessageSquare, text: dutyTold("They") }]} />
+          </>
         )
       )}
       <Button
