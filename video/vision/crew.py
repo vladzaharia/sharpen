@@ -487,6 +487,7 @@ class Crew:
         """Whoever follows the film goes on alone, with the picture whose turn it is."""
         if not self._lost:
             times.low("helpers", 0)
+            print("helpers_lost", file=sys.stderr)
             self.stop()
 
     def stop(self) -> None:

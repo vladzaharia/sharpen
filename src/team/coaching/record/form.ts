@@ -127,6 +127,37 @@ export type Clock = {
     sure: number;
   }[];
 };
+/** What the film's board showed for some pictures in a row: a value, or why there is none. */
+export type Shown = [pictures: number, value: number | (typeof UNREAD)[number]];
+/** What the rink's scoreboard showed. With a reason in `why` nothing else is known. */
+export type Scoreboard = {
+  v: 1;
+  /** For the whole film. */
+  why: (typeof NO_BOARD)[number] | null;
+  /** Moments of the pictures: the first whole, then steps. */
+  at: number[];
+  /** Seconds left. */
+  clock: Shown[];
+  period: Shown[];
+  home: Shown[];
+  guest: Shown[];
+  /** The moment the clock left 18:00, and the period as the board showed it. */
+  periods: { at: number; period: number | null }[];
+  changes: {
+    /** Of the board, never of the league's sheet. */
+    side: "home" | "guest";
+    from: number;
+    to: number;
+    /** The last moment with the old score, and the first with the new one. */
+    after: number;
+    by: number;
+    /** Seconds left at both. */
+    clock: [after: number | null, by: number | null];
+    /** Whether the clock ran between them. Null: it is not known at one of them. */
+    ran: boolean | null;
+    period: number | null;
+  }[];
+};
 export type PlayKind = keyof typeof PLAYS;
 export type Role = (typeof PLAYS)[PlayKind]["who"][number];
 export type Value = (typeof PLAYS)[PlayKind]["values"][number];
@@ -244,6 +275,7 @@ export type PartName =
   | "plays"
   | "tally"
   | "puck"
+  | "scoreboard"
   | "answers";
 /** A part's files by minute, one file at 0. Unknown on purpose: ask openRecord. */
 export type Loaded = Partial<Record<PartName, Record<number, unknown>>>;
@@ -283,11 +315,17 @@ const maxWho = 4 * MINUTE;
 const maxBends = MINUTE;
 /** The largest number a path can have. */
 export const maxId = 2 ** 31 - 1;
+// Of the scoreboard: one in two seconds.
+const maxPictures = maxMinutes * 30;
+const maxChanges = 100;
+const maxClock = 99 * 60 + 59;
 
 const KINDS = ["skater", "goalie", "official", "other", "unknown"] as const;
 const WHY = ["goal", "offside", "icing", "frozen", "period", "other"] as const;
 const YES_NO = ["open", "net_side", "attacked"];
 const BENDS = ["touch", "board", "net"] as const;
+const NO_BOARD = ["no_board", "not_found", "not_followed", "dark"] as const;
+const UNREAD = ["dark", "unsure", "stands", "before", "after"] as const;
 /** The names each kind of play may hold, and the role it judges. */
 export const PLAYS = {
   entry: {
@@ -521,15 +559,17 @@ export function validHead(v: unknown): v is Head {
 
 /**
  * The tally is for the figures made here, only a drawing opens bodies, and no
- * page shows the answers yet. None is sent as it lies, and the page is not told of them: one that is
- * already open would lose the record over a part it does not know.
+ * page shows the answers or the scoreboard yet. None is sent as it lies, and the
+ * page is not told of them: one that is already open would lose the record over a
+ * part it does not know.
  */
 export const isSent = (
   name: unknown,
-): name is Exclude<PartName, "tally" | "body" | "answers"> =>
+): name is Exclude<PartName, "tally" | "body" | "answers" | "scoreboard"> =>
   isPart(name) &&
   name !== "tally" &&
   name !== "answers" &&
+  name !== "scoreboard" &&
   !PARTS[name].drawing;
 
 export function sentHead(head: Head): SentHead {
@@ -1032,6 +1072,77 @@ function body(v: unknown) {
   );
 }
 
+/** A field's runs cover every picture once. */
+const shown = (v: unknown, pictures: number, low: number, high: number) =>
+  list(v, pictures) &&
+  v.every(
+    (run) =>
+      list(run, 2) &&
+      run.length === 2 &&
+      int(run[0], 1, pictures) &&
+      (int(run[1], low, high) || oneOf(run[1], UNREAD)),
+  ) &&
+  v.reduce((sum: number, run) => sum + (run as Shown)[0], 0) === pictures;
+
+function change(v: unknown, head: AnyHead) {
+  if (
+    !fields(
+      v,
+      ...["side", "from", "to", "after"],
+      ...["by", "clock", "ran", "period"],
+    ) ||
+    !oneOf(v.side, ["home", "guest"]) ||
+    !int(v.to, 1, 99) ||
+    !int(v.from, 0, v.to - 1) ||
+    !int(v.by, 1, moments(head)) ||
+    !int(v.after, 0, v.by - 1) ||
+    !list(v.clock, 2) ||
+    v.clock.length !== 2 ||
+    !v.clock.every((left) => left === null || int(left, 0, maxClock)) ||
+    !(v.period === null || int(v.period, 1, 5))
+  )
+    return false;
+  const [a, b] = v.clock;
+  return v.ran === (a === null || b === null ? null : a !== b);
+}
+
+function scoreboard(v: unknown, head: AnyHead) {
+  if (
+    !fields(
+      v,
+      ...["v", "why", "at", "clock", "period"],
+      ...["home", "guest", "periods", "changes"],
+    ) ||
+    v.v !== 1 ||
+    !oneOf(v.why, [...NO_BOARD, null]) ||
+    !list(v.at, maxPictures) ||
+    !v.at.every((step, n) => int(step, n ? 1 : 0, moments(head))) ||
+    (v.at as number[]).reduce((a, b) => a + b, 0) > moments(head) ||
+    !shown(v.clock, v.at.length, 0, maxClock) ||
+    !shown(v.period, v.at.length, 0, 5) ||
+    !shown(v.home, v.at.length, 0, 99) ||
+    !shown(v.guest, v.at.length, 0, 99) ||
+    !list(v.periods, maxPeriods) ||
+    !v.periods.every(
+      (one) =>
+        fields(one, "at", "period") &&
+        int(one.at, 0, moments(head)) &&
+        (one.period === null || int(one.period, 1, 5)),
+    ) ||
+    !list(v.changes, maxChanges) ||
+    !v.changes.every((one) => change(one, head))
+  )
+    return false;
+  const { why, at, periods, changes } = v as Scoreboard;
+  return (
+    periods.every((one, n) => !n || (periods[n - 1]?.at ?? 0) < one.at) &&
+    changes.every((one, n) => !n || (changes[n - 1]?.by ?? 0) <= one.by) &&
+    // A film without a readable board says why, and no more.
+    (why === null) === at.length > 0 &&
+    (why === null || !(periods.length || changes.length))
+  );
+}
+
 type Part = {
   /** One file a minute, or one for the game. */
   minutes: boolean;
@@ -1063,6 +1174,7 @@ export const PARTS: Record<PartName, Part> = {
   plays: { minutes: false, good: plays },
   tally: { minutes: false, good: tally },
   puck: { minutes: true, good: puck, fits: puckFits },
+  scoreboard: { minutes: false, good: scoreboard },
   answers: {
     minutes: false,
     good: answers,

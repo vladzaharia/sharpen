@@ -137,7 +137,7 @@ class Walls:
         self.programs.append(Program(listening, self.answer))
         return self.programs[-1]
 
-    def tried(self, program: Path, job: Path, key: Path | None) -> bool:
+    def tried(self, program: Path, job: Path, key: Path | None, kept: Path | None = None) -> bool:
         return self.good
 
     def sweep(self) -> bool:

@@ -204,20 +204,7 @@ power_cut() {
 }
 
 first_install() {
-    if ! setup install "$ONE"; then
-        # A virtual Mac may have no neural engine. Only that one check of the trial is left out,
-        # and only in this job's repository; the failed install must have taken all back first.
-        grep -qx 'walls_failed chip' "$SAID"
-        nothing_left
-        grep -v '^        ("chip", _chip),$' "$WORK/video/places/trial.py" >"$TMP/trial.py"
-        [ "$(diff "$TMP/trial.py" "$WORK/video/places/trial.py" | grep -c '^>')" = 1 ]
-        cp "$TMP/trial.py" "$WORK/video/places/trial.py"
-        commit -am "one, without the chip check"
-        ONE=$(git -C "$WORK" rev-parse HEAD)
-        publish
-        echo "left out: the chip check, this virtual Mac has no neural engine (the failed install left nothing)"
-        setup install "$ONE"
-    fi
+    setup install "$ONE"
     said "installed $ONE"
     said "No key yet"
     [ "$(installed)" = "$ONE" ]
