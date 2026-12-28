@@ -4,6 +4,10 @@ The cloth of all paths falls into a few piles. Each pile is one team's or nobody
 the game itself says which: five skaters a side, at any moment of play. Cloth that makes
 no two such teams has no sides, and the reason is said instead of a guess.
 
+Five a side alone takes the officials for a part of a team that wears two shades. So the
+numbers read say first what a pile cannot be: without numbers it is no team's, and with
+the numbers of one side it is that side's.
+
 Some choice of piles fits five a side by luck. So one is chosen on each half of the film
 and judged on the other half, where luck does not repeat. Goalies and who hardly moves
 take no part in that: their cloth is held against the two teams afterwards.
@@ -13,7 +17,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from itertools import product
 from typing import Any, Literal, NamedTuple
 
@@ -21,12 +25,14 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ..sweater import Trunk, Worn
-from .form import MINUTE, UNNAMED, Look, PathRow, Shift
+from .form import MINUTE, RATE, UNNAMED, Look, PathRow, Shift
 from .paths import ALIKE, MIN_COLORED, MOVING_FT, Ways, paths
 
 type Floats = NDArray[np.float64]
 type Ints = NDArray[np.int64]
 type Some = NDArray[np.bool_]  # Of the film's moments.
+type Reads = Mapping[int, Collection[tuple[float, int, float]]]  # Film second, number, how sure.
+type Team = tuple[int, ...]  # The side of each pile, or -1 for nobody's.
 # Too little play or cloth, not shared out as teams are, one side too small, too many left
 # out, other teams in one half of the film than in the other, or cloth of one side that runs
 # into the other's.
@@ -52,6 +58,12 @@ _PILES = 2, 5
 _NEAR = 4.0  # How far cloth lies from its pile before it counts little, in shirts' scatter.
 _LEAST = 1.0  # Lab units a shirt scatters by at least.
 _GAP = 30  # Moments out of sight after which somebody is not counted as there.
+_SURE = 0.9  # A number read.
+_OWN = 3, 0.75  # So many sure readings of a path's own number, of all its sure ones.
+_NUMBERED = 5 * MINUTE  # Numbers say whose a pile is only by so much time with one.
+_NO_TEAMS = 0.25  # Less than this of the time with a number due by the film's usual share.
+_ONE_SIDES = 0.80  # Of a pile's time with a number, in numbers that one side wears elsewhere:
+_WEARS = MINUTE, 4  # for so long, and so many times as long as the other side.
 _STARTS = 4
 _ROUNDS = 40
 _TO_XYZ = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
@@ -186,12 +198,47 @@ def _piles(at: Floats, time: Floats, starts: Sequence[Floats], size: int) -> Int
     return found
 
 
-def _teams(piles: int) -> Iterator[tuple[int, ...]]:
+def _teams(piles: int) -> Iterator[Team]:
     """Every way to give each pile to side 0, side 1 or nobody (-1), side 0 named first."""
     for team in product((-1, 0, 1), repeat=piles):
         named = [n for n in team if n >= 0]
         if 1 in named and named[0] == 0:
             yield team
+
+
+def _own(some: Iterable[tuple[float, int, float]]) -> int:
+    """The number that somebody wears by what was read of it, or -1."""
+    sure = Counter(number for _, number, how in some if how >= _SURE)
+    number, n = max(sure.items(), key=lambda one: one[1], default=(-1, 0))
+    return number if n >= max(_OWN[0], _OWN[1] * sure.total()) else -1
+
+
+def _ways(pile: Ints, size: int, own: Ints, time: Floats, read: Some) -> list[Team]:
+    """Every way to give out these piles that the numbers read do not speak against.
+
+    read are the paths whose numbers were looked for: reading may end before the film.
+    """
+    shown = np.zeros((size, own.max(initial=0) + 1))  # Time in each number.
+    np.add.at(shown, (pile[own >= 0], own[own >= 0]), time[own >= 0])
+    numbered = shown.sum(1)
+    usual = numbered.sum() / max(1.0, time[read].sum())
+    due = usual * np.bincount(pile[read], time[read], size)
+    nobodys = (due >= _NUMBERED) & (numbered < _NO_TEAMS * due)
+    tells = np.flatnonzero(~nobodys & (numbered >= _NUMBERED))
+
+    def may(team: Ints) -> bool:
+        if (team[nobodys] >= 0).any():
+            return False
+        for n in tells:
+            others = np.arange(size) != n
+            a, b = (shown[others & (team == s)].sum(0) for s in (0, 1))
+            for side, mine, theirs in ((0, a, b), (1, b, a)):
+                worn = (mine >= _WEARS[0]) & (mine >= _WEARS[1] * theirs)
+                if team[n] != side and shown[n][worn].sum() >= _ONE_SIDES * numbered[n]:
+                    return False
+        return True
+
+    return [team for team in _teams(size) if may(np.array(team))]
 
 
 def _miss(a: Ints, b: Ints) -> float:
@@ -231,12 +278,14 @@ def _clearly(at: Floats, middles: Sequence[Floats]) -> Ints:
     return np.where(a <= _CLEAR * b, 0, np.where(b <= _CLEAR * a, 1, -1))
 
 
-def _chosen(piles: Sequence[Ints], on: Sequence[Sequence[Ints]], play: Some) -> tuple[Ints, Ints]:
+def _chosen(
+    piles: Sequence[Ints], on: Sequence[Sequence[Ints]], ways: Sequence[Sequence[Team]], play: Some
+) -> tuple[Ints, Ints]:
     """The piles that are nearest to five a side then: of each path, and the side of each."""
     best, chosen = math.inf, (np.zeros(0, np.int64), np.zeros(0, np.int64))
-    for pile, counts in zip(piles, on, strict=True):
+    for pile, counts, teams in zip(piles, on, ways, strict=True):
         here = [count[play] for count in counts]
-        for team in _teams(len(here)):
+        for team in teams:
             a, b = (sum(n for n, t in zip(here, team, strict=True) if t == s) for s in (0, 1))
             if (miss := _miss(np.asarray(a), np.asarray(b))) < best - 1e-9:
                 best, chosen = miss, (pile, np.array(team))
@@ -250,8 +299,8 @@ def _same(one: Ints, two: Ints, time: Floats) -> bool:
     return bool(max(same, 1 - same) >= _SAME) and bool(both.any())
 
 
-def split(found: Ways, worn: Worn) -> Split | Why:
-    """The two teams, or why there are none."""
+def split(found: Ways, worn: Worn, reads: Reads) -> Split | Why:
+    """The two teams, or why there are none. reads are the numbers read of each path."""
     known = [ident for ident in moving(found) if len(worn.get(ident, ())) >= MIN_COLORED]
     play = _play(found)
     block = np.arange(len(play)) // _BLOCK
@@ -278,17 +327,25 @@ def split(found: Ways, worn: Worn) -> Split | Why:
         ]
         for k, pile in enumerate(piles)
     ]
+    own = np.array([_own(reads.get(ident, ())) for ident in known])
+    last = max((second for some in reads.values() for second, _, _ in some), default=-1) * RATE
+    read = np.array([found[ident].first <= last for ident in known])
+    ways = [_ways(pile, _PILES[0] + k, own, time, read) for k, pile in enumerate(piles)]
+    if not any(ways):
+        return "mixed"
 
     def sides(chosen: Ints) -> dict[int, int]:
         return {ident: int(s) for ident, s in zip(known, chosen, strict=True) if s >= 0}
 
-    one, two = (team[pile] for pile, team in (_chosen(piles, on, play & half) for half in halves))
+    one, two = (
+        team[pile] for pile, team in (_chosen(piles, on, ways, play & half) for half in halves)
+    )
     for chosen, other in ((one, halves[1]), (two, halves[0])):
         if why := weigh(found, sides(chosen), other)[2]:
             return why
     if not _same(one, two, time):
         return "unsure"
-    pile, team = _chosen(piles, on, play)
+    pile, team = _chosen(piles, on, ways, play)
     chosen, side = team[pile], sides(team[pile])
     how, on_ice, why = weigh(found, side)
     if why:
@@ -363,9 +420,9 @@ def by_names(looks: list[Look], found: Ways, worn: Worn, why: tuple[Why, ...]) -
     return Told(looks, with_names(worn), rows, sides, False, why if sides["a"] is None else ())
 
 
-def told_paths(looks: list[Look], found: Ways, worn: Worn) -> Told:
+def told_paths(looks: list[Look], found: Ways, worn: Worn, reads: Reads) -> Told:
     """The paths with their sides, by the cloth, or by its names where that does not tell."""
-    cloth = split(found, worn)
+    cloth = split(found, worn, reads)
     if isinstance(cloth, Split):
         return _by_split(looks, found, worn, cloth)
     return by_names(looks, found, worn, (cloth,))
