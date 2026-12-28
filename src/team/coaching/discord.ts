@@ -142,6 +142,8 @@ export function training(
   context: TeamContext,
   teamId: string,
   picker: MessageRows = [],
+  /** A page drawn again after a press is saved: what it would refuse is thrown. */
+  redraw = false,
 ): object {
   const { i, core, actor, target } = context;
   const guildId = i.guild_id;
@@ -302,7 +304,7 @@ export function training(
     if (action === "usage" || action === "usage-month")
       return usagePage(c, action === "usage-month");
     const response =
-      rateAction(c, action, (next) => training(next, teamId, picker)) ??
+      rateAction(c, action, (next) => training(next, teamId, picker, true)) ??
       focusAction(c, action) ??
       awayAction(c, action) ??
       learnAction(c, action) ??
@@ -313,7 +315,7 @@ export function training(
     check(response);
     return response;
   } catch (error) {
-    if (!(error instanceof InputError)) throw error;
+    if (redraw || !(error instanceof InputError)) throw error;
     if (ice && c)
       return refuse(error.discord ?? error.message, [
         row(

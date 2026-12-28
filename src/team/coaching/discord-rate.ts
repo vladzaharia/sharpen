@@ -8,6 +8,7 @@ import {
 import { rowsOfFour } from "../../discord/parts";
 import { chosenEmoji, keepOrder } from "../../discord-layout";
 import { modalValue, onPrivate, privateReply } from "../../discord-ui";
+import { InputError } from "../../errors";
 import type { Message, MessageRows } from "../../protocol";
 import type { TeamContext } from "../discord";
 import { leagueOnly } from "../night-goals";
@@ -38,6 +39,9 @@ const QUESTION: Record<Verdict, string> = {
 const NONE = "x";
 
 const rows = (...given: MessageRows) => rowsOfFour(keepOrder(given));
+/** An answer's name in an id. A play's is marked, so a press says what it was about once the answer is gone. */
+const tag = (key: string) =>
+  `${key.startsWith("play:") ? "p" : ""}${keyOf(key)}`;
 /** An id's argument: the answer, what the press says of it, and what its page needs to be drawn again. */
 const argument = (...parts: string[]) => parts.filter(Boolean).join(".");
 
@@ -53,7 +57,7 @@ export function rateRow(
   const data = c.data.rate;
   if (!data || !key) return [];
   const verdict = data.mine[key]?.verdict;
-  const hash = keyOf(key);
+  const hash = tag(key);
   const thumb = (own: Verdict, label: string) => {
     const at = argument(hash, view);
     return verdict === own
@@ -184,7 +188,7 @@ function commentForm(c: Training, verdict: Verdict) {
 
 /**
  * A press on a thumb, a reason, "Comment", "Back" or the sent form. What it says is saved before anything is drawn.
- * `draw` answers as a press on the answer's own page would.
+ * `draw` answers as a press on the answer's own page would, and throws where that press would be refused.
  */
 export function rateAction(
   c: Training,
@@ -219,7 +223,7 @@ export function rateAction(
   const done = context.core.storage.transactionSync(() => {
     const data = honeView(leagueOnly(sql), actor);
     const answers = answersOf(sql, actor, data);
-    const found = [...answers].find(([key]) => keyOf(key) === hash);
+    const found = [...answers].find(([key]) => tag(key) === hash);
     if (!found) return;
     const [key, { subject }] = found;
     let saved: ReturnType<typeof rate> | undefined;
@@ -239,13 +243,15 @@ export function rateAction(
   if (!done)
     return c.page(
       "Reviews",
-      ["This clip has changed."],
+      [hash.startsWith("p") ? "This clip has changed." : "This has changed."],
       [row(c.button("review", "Reviews"), c.home)],
     );
   check(!done.bad, done.bad);
   if (action === "rate-say") return commentForm(c, verdict);
   if (action === "rated" && !onPrivate(context.i))
-    return privateReply("Comment saved", [row(c.home)]);
+    return privateReply(change ? "Comment saved" : "Nothing changed", [
+      row(c.home),
+    ]);
 
   const page = pageOf(done.subject, done.key, view);
   const shown =
@@ -257,7 +263,7 @@ export function rateAction(
           )
       : (message: Message) => message;
   const respond = context.core.respond;
-  const reply = draw({
+  const redraw = {
     ...context,
     core: {
       ...context.core,
@@ -280,6 +286,14 @@ export function rateAction(
       action: `${c.staff ? "group" : "train"}-${page.action}`,
       arg: page.arg,
     },
-  } as TeamContext) as { type: number; data?: Message };
+  } as TeamContext;
+  let reply: { type: number; data?: Message };
+  try {
+    reply = draw(redraw) as typeof reply;
+  } catch (error) {
+    // What was said is saved by now: a page that cannot be drawn again is no refusal.
+    if (!change || !(error instanceof InputError)) throw error;
+    return privateReply("Saved", [row(c.home)]);
+  }
   return reply.data?.components ? { ...reply, data: shown(reply.data) } : reply;
 }

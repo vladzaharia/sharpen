@@ -14,8 +14,9 @@ import type { Interaction, Message } from "../src/protocol";
 import { keyOf } from "../src/team/coaching/discord-controls";
 import { drillsFor } from "../src/team/coaching/next-step";
 import { stepKey } from "../src/team/coaching/rating-types";
-import { answersOf, ratingsFor } from "../src/team/coaching/ratings";
+import { answersOf, rate, ratingsFor } from "../src/team/coaching/ratings";
 import { stepList } from "../src/team/coaching/steps";
+import { topics } from "../src/team/coaching/topics";
 import { honeView } from "../src/team/coaching/view";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
@@ -302,6 +303,26 @@ describe("Thumbs under a play", () => {
     expect(sent.all).not.toContain("late");
   });
 
+  it("says nothing changed for an empty form from no private message", async () => {
+    const asked = await click(await clip(), "Not helpful");
+    const opened = await send(press(button(asked, "Comment").id));
+    const id = (opened.data as unknown as { custom_id: string }).custom_id;
+    const sent = await send(submit(id, "  ", null));
+    expect(sent.text).toContain("Nothing changed");
+    expect(sent.text).not.toContain("saved");
+    expect(Object.values(await stored())).toEqual([{ verdict: "down" }]);
+  });
+
+  it("says Saved, never a refusal, when the page cannot be drawn again", async () => {
+    const id = button(await clip(), "Helpful").id;
+    // A view the reader has no clips in: the save stands and the redraw refuses.
+    const sent = await send(press(`${id.replace(/\.[sg]$/, "")}.g`));
+    expect(Object.values(await stored())).toEqual([{ verdict: "up" }]);
+    expect(sent.type).toBe(4);
+    expect(sent.text).toContain("Saved");
+    expect(sent.text).not.toContain("unavailable");
+  });
+
   it("saves nothing for a clip that is gone and gives a way on", async () => {
     const page = await clip();
     await db((sql) => {
@@ -340,6 +361,44 @@ describe("Thumbs under a step and a written review", () => {
     ).toContain(key);
     expect(marked(await click(asked, "Back"), "Not helpful")).toBe(true);
     expect(button(asked, "Back").id).toContain(keyOf(String(key)));
+  });
+
+  it("says of a step that is gone that this has changed, not a clip", async () => {
+    const step = await send(press(`${personal}-develop:skater`));
+    const id = button(step, "Not helpful").id;
+    const gone = await send(
+      press(id.replace(/[0-9a-f]{16}/, "0000000000000000")),
+    );
+    expect(gone.text).toContain("This has changed.");
+    expect(gone.text).not.toContain("clip");
+    expect(await stored()).toEqual({});
+  });
+
+  it("puts a topic found not useful after the others in the report", async () => {
+    await db((sql) => {
+      for (const at of [25, 35]) read(sql, at, "support", 1);
+    });
+    const order = async () => {
+      const page = await send(press(`${personal}-report`));
+      const select = partsOf(page.data).controls.find(
+        (found) => found.placeholder === "Pick a finding",
+      );
+      expect.assert(select, `No findings list: ${page.all}`);
+      return (select.options as { label: string }[]).map((o) => o.label);
+    };
+    expect(await order()).toEqual([topics.touch.name, topics.support.name]);
+    await db((sql) => {
+      const reader = { ...actor, now: Date.now() / 1000 };
+      const data = honeView(sql, reader);
+      const [key] = [...answersOf(sql, reader, data).keys()].filter(
+        (found) => found.startsWith("play:") && found.endsWith(".touch"),
+      );
+      rate(sql, reader, data, String(key), {
+        verdict: "down",
+        reason: "notUseful",
+      });
+    });
+    expect(await order()).toEqual([topics.support.name, topics.touch.name]);
   });
 
   it("keeps the thumbs on the written review through the press", async () => {

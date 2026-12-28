@@ -254,7 +254,7 @@ function reports(c: Training, action: string) {
     ? sample(target, pinned.id)
     : overall;
   const args = token + (date ? `.${keyOf(date.id)}` : "");
-  const picks = lessons(findings);
+  const picks = lessons(findings, c.data.rate?.last.topics);
   const primary =
     action === "coach-pick" ? picks.find((p) => p.f.key === c.value) : picks[0];
   if (action === "coach-pick") check(primary);
