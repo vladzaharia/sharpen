@@ -64,6 +64,7 @@ const charts = `SELECT d.source,d.id,f.game_id game,f.local_date day,f.ends_at s
     WHERE d.team_id=?1 AND d.status='ready' AND d.motion IS NOT NULL AND f.starts_at>=?2
       AND f.ends_at<=?3 AND f.ends_at>f.starts_at AND ${sweaterAgrees("f", "c.color")}`;
 
+// Links made by themselves in a scrimmage change no lineup: that waits for a dated assignment by staff.
 // Resolve identities at the instant of the draft. There are no people in the
 // measurement cache, and no access to a clip, scout or practice as a fallback.
 export function replayOverlaps(
@@ -102,7 +103,7 @@ export function replayOverlaps(
   return sql
     .exec<ReplayOverlap & { color: number }>(
       `WITH valid AS MATERIALIZED (
-     ${assignedNumbers()} AND j.team_id=?1 AND j.starts_at>=?2 AND j.ends_at<=?3 AND n.goalie=0
+     ${assignedNumbers()} AND j.team_id=?1 AND j.starts_at>=?2 AND j.ends_at<=?3 AND n.goalie=0 AND NOT (j.kind='scrimmage' AND n.sheet=1)
     ), owners AS (${charts} UNION ALL ${calendar}), players AS MATERIALIZED (
      SELECT * FROM owners WHERE day<>?4 AND person NOT IN (SELECT person_id FROM lineup_excluded)
        AND EXISTS (SELECT 1 FROM teams t WHERE t.id=?1 AND t.archived_at IS NULL)
