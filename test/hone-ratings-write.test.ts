@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { withdraw } from "../src/team/coaching/jobs";
 import {
   habitKey,
   lineupKey,
   type RatingChange,
   type Reason,
-  reviewKey,
   type Subject,
   stepKey,
 } from "../src/team/coaching/rating-types";
@@ -12,10 +12,17 @@ import {
   type Answer,
   allowed,
   answersOf,
+  rate,
   ratingsFor,
   ratingWrite,
 } from "../src/team/coaching/ratings";
-import { type CoachingActor, honeView } from "../src/team/coaching/view";
+import {
+  type CoachingActor,
+  type HoneData,
+  honeView,
+  type Recap,
+} from "../src/team/coaching/view";
+import { filmDrill, filmPlan } from "../src/team/film-plan";
 import { teamModule } from "../src/team/module";
 import {
   again,
@@ -31,6 +38,7 @@ import {
   reading,
   type Seen,
   seed,
+  written,
 } from "./hone-ratings-fixture";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -140,10 +148,10 @@ describe("What a thumb leaves", () => {
         [player, own.replace("press2", "press1")],
         [player, own.replace(".us.", ".them.")],
         [player, "step:nothing.nothing"],
-        [player, reviewKey("all", "team", "press2")],
-        [captain, reviewKey("all", "me", "press2")],
+        [player, written(honeView(sql, captain), true).key],
+        [captain, written(honeView(sql, player)).key],
         [player, habitKey("nobody", "all")],
-        [player, lineupKey("upcoming", "L1LW", "L2LW")],
+        [player, lineupKey("upcoming", swap()) ?? ""],
         [{ ...player, personId: undefined }, own],
         [{ ...player, review: true }, own],
       ] as [CoachingActor, string][])
@@ -183,11 +191,17 @@ describe("What a thumb leaves", () => {
           ["wrongPosition", "notUseful"],
         ],
         [
-          { kind: "review", game: "all", who: "me", topic: "film" },
+          {
+            ...{ kind: "review", game: "all", who: "me" },
+            ...{ role: "skater", topic: "film" },
+          },
           ["notMe", "didntHappen", "notUseful"],
         ],
         [
-          { kind: "review", game: "all", who: "team", topic: "film" },
+          {
+            ...{ kind: "review", game: "all", who: "team" },
+            ...{ role: "skater", topic: "film" },
+          },
           ["didntHappen", "notUseful"],
         ],
       ];
@@ -223,8 +237,10 @@ describe("What a thumb leaves", () => {
       const comment = () => rows(sql)[0]?.comment;
       const say = (words: string) =>
         press(sql, player, key, { verdict: "down", comment: words });
-      say("  Two\r\nlines\u0000\u202e and e\u0301 \u200f ");
+      say("  Two\r\nlines\u202e and e\u0301 \u200f ");
       expect(comment()).toBe("Two\nlines and \u00e9");
+      say("Too\tfar\u0000\u0007back");
+      expect(comment()).toBe("Too far back");
       const long = "\u{1f3d2}".repeat(300);
       expect(say(long)).toEqual({ rating: { verdict: "down", noted: true } });
       expect(comment()).toBe(long);
@@ -300,6 +316,124 @@ describe("What a thumb leaves", () => {
             .one().n,
         ).toBe(keys.length);
       }
+    }));
+});
+
+const swap = (gain = "More finish") => ({
+  ...{ revision: 3, alternative: { from: "L1LW", to: "L2LW" } },
+  comparison: { gains: [gain], costs: ["Less speed"] },
+});
+const recap = (role: "skater" | "goalie", game = "game"): Recap => {
+  const raw = {
+    ...{ personId: "t-a", gameId: game, startsAt: now - 2 * 86_400 },
+    ...{ title: "Wolves", kind: "game", name: "", role, number: 85 },
+    ...{ shifts: 9, seconds: 600, longest: 80, goalsFor: 1, goalsAgainst: 0 },
+    ...{ partners: [], url: "", official: null },
+  };
+  const plan = filmPlan([raw]);
+  return { ...raw, plan, drill: filmDrill(plan) };
+};
+
+describe("The written review", () => {
+  it("goes when one of the films it was made of is withdrawn", () =>
+    run((sql) => {
+      film(sql, "older", seen, 5);
+      const { key } = written(honeView(sql, player));
+      const said = { verdict: "down", comment: "Why?" } as const;
+      expect(press(sql, player, key, said)).toHaveProperty("rating");
+      expect(sql.exec("SELECT films FROM hone_ratings").one()).toEqual({
+        films: '["film-game","film-older"]',
+      });
+      withdraw(
+        sql,
+        {
+          ...{ ...captain, manager: true, timeZone: "UTC" },
+        } as unknown as Parameters<typeof withdraw>[1],
+        "older",
+      );
+      expect(rows(sql)).toEqual([]);
+    }));
+
+  it("is one of a goalie and another of a skater", () =>
+    run((sql) => {
+      const data = honeView(sql, player);
+      const self = {
+        ...data.practice,
+        self: { ...data.practice.self, id: "t-a" },
+      } as HoneData["practice"];
+      const of = (role: "skater" | "goalie") => {
+        const some = { ...data, practice: self, reviews: [recap(role)] };
+        const evidence = data.evidence && { ...data.evidence, personal: [] };
+        return written({ ...some, evidence });
+      };
+      const both = {
+        ...{ ...data, practice: self },
+        evidence: data.evidence && { ...data.evidence, personal: [] },
+        reviews: [recap("skater"), recap("goalie")],
+      };
+      const [net, out] = [of("goalie"), of("skater")];
+      expect(net.advice.topic ?? out.advice.topic).toBeUndefined();
+      expect(net.key).not.toBe(out.key);
+      expect(rate(sql, player, both, net.key, { verdict: "up" })).toEqual({
+        rating: { verdict: "up" },
+      });
+      const [row] = sql.exec("SELECT key,said FROM hone_ratings").toArray();
+      expect(row?.key).toBe("me.goalie.film");
+      expect(row?.said).toContain(net.advice.notes[0]?.text);
+      expect(
+        ratingsFor(sql, player, answersOf(sql, player, both)).mine,
+      ).toEqual({ [net.key]: { verdict: "up" } });
+    }));
+
+  it("is gone once its words are others, and never keeps today's for them", () =>
+    run((sql) => {
+      const old = written(honeView(sql, player));
+      film(sql, "newer", seen, 1);
+      const today = written(honeView(sql, player));
+      expect(today.advice.topic).toBe(old.advice.topic);
+      expect(press(sql, player, old.key, { verdict: "up" })).toEqual({
+        gone: true,
+      });
+      expect(rows(sql)).toEqual([]);
+      press(sql, player, today.key, { verdict: "up" });
+      expect(sql.exec("SELECT said FROM hone_ratings").one().said).toBe(
+        today.advice.notes.map((n) => `${n.heading}\n${n.text}`).join("\n"),
+      );
+    }));
+});
+
+describe("A suggested swap", () => {
+  it("is gone once the lineup or what it gains is another", () =>
+    run((sql) => {
+      const next = { id: "upcoming" } as HoneData["next"];
+      const view = (draft: object) =>
+        ({ ...honeView(sql, captain), next, draft }) as HoneData;
+      const key = lineupKey("upcoming", swap()) ?? "";
+      const put = (draft: object) =>
+        rate(sql, captain, view(draft), key, { verdict: "up" });
+      expect(put(swap("Better entries"))).toEqual({ gone: true });
+      expect(put({ ...swap(), revision: 4 })).toEqual({ gone: true });
+      expect(put(swap())).toEqual({ rating: { verdict: "up" } });
+      expect(lineupKey("upcoming", { ...swap(), alternative: null })).toBe(
+        undefined,
+      );
+    }));
+});
+
+describe("The hourly limit", () => {
+  it("holds for every way in, for one account and one hour", () =>
+    run((sql) => {
+      const key = first(sql);
+      const data = honeView(sql, player);
+      const go = (who = player) => rate(sql, who, data, key, { verdict: "up" });
+      for (let i = 0; i < 120; i++) expect(go()).toHaveProperty("rating");
+      expect(go({ ...player, now: now + 600 })).toEqual({
+        ...{ bad: "Try again in 50 min.", wait: 3000 },
+      });
+      expect(go({ ...player, userId: "100000000000000099" })).toHaveProperty(
+        "rating",
+      );
+      expect(go({ ...player, now: now + 3600 })).toHaveProperty("rating");
     }));
 });
 

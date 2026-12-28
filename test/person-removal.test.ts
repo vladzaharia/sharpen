@@ -232,6 +232,7 @@ const ASKED: Record<string, Record<string, unknown>> = {
     local_date: "2027-01-01",
     report: '{"date":"2027-01-01","skaters":[]}',
   },
+  hone_ratings: { subject: "{}", made: "{}" },
   lineup_pairs: { person_id: "other" },
   penalties: { source: "upload" },
   // A number as people have one: a made-up "104" also stands in random ids.

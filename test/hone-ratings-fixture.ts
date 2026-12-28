@@ -1,11 +1,21 @@
 import { runInDurableObject } from "cloudflare:test";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { saveEvidence } from "../src/team/coaching/evidence";
-import type { RatingChange } from "../src/team/coaching/rating-types";
+import {
+  type RatingChange,
+  reviewKey,
+} from "../src/team/coaching/rating-types";
 import { rate } from "../src/team/coaching/ratings";
+import { groupFindings } from "../src/team/coaching/reads";
+import { overallReview } from "../src/team/coaching/review-coach";
+import { reviewHistory } from "../src/team/coaching/review-summary";
 import type { Metric } from "../src/team/coaching/topics";
 import type { ReviewedClip } from "../src/team/coaching/video-api";
-import { type CoachingActor, honeView } from "../src/team/coaching/view";
+import {
+  type CoachingActor,
+  type HoneData,
+  honeView,
+} from "../src/team/coaching/view";
 import { guildId, userId, workshop } from "./helpers";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 
@@ -118,4 +128,15 @@ export const plays = (sql: SqlStorage, who: CoachingActor = player) => {
   ]
     .sort((a, b) => a[1] - b[1])
     .map(([key]) => key);
+};
+
+/** The written review as a page draws it, and the key the page gives it. */
+export const written = (data: HoneData, staff = false) => {
+  const { advice } = overallReview(
+    staff ? groupFindings(data.evidence) : (data.evidence?.personal ?? []),
+    staff ? [] : (reviewHistory(data, false) ?? []),
+    { data, staff },
+  );
+  if (!advice) throw new Error("No review");
+  return { advice, key: reviewKey("all", staff ? "team" : "me", advice) };
 };
