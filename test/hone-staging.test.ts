@@ -60,6 +60,7 @@ import {
   videoOperation,
 } from "../src/team/coaching/video-service";
 import { type CoachingActor, honeView } from "../src/team/coaching/view";
+import { DEFAULT_CHOICES, linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
@@ -1737,6 +1738,47 @@ describe("Behind-net reviews", () => {
       expect(sql.exec("SELECT source FROM player_kinds").one()).toStrictEqual({
         source: "self",
       });
+    }));
+
+  it("keeps a held clip with a merged player, gives it back on unlink, and takes a yes after it", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged, service } = setup(storage);
+      claimed(sql);
+      const id = await staged(goalie, net);
+      await submit(goalie, finish(id));
+      sql.exec(
+        "INSERT INTO people(id,team_id,name) VALUES ('kept','t','Kept')",
+      );
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id) VALUES (?,'t-a')",
+        goalie.userId,
+      );
+      const named = () =>
+        sql
+          .exec<{ person: string }>(
+            "SELECT json_extract(goalie_camera,'$.personId') person FROM hone_uploads WHERE id=?",
+            id,
+          )
+          .one().person;
+      const link = () =>
+        linkAccount(
+          sql,
+          goalie.userId,
+          "kept",
+          DEFAULT_CHOICES,
+          "captain",
+          now,
+        );
+      link();
+      expect(named()).toBe("kept");
+      expect(goalieAsks(sql, actor)).toHaveLength(1);
+      unlinkAccount(sql, goalie.userId, "captain", now);
+      expect(named()).toBe("t-a");
+      link();
+      answerGoalie(storage, actor, service, id, true);
+      expect(column(sql)).toBe("yes");
+      expect(jobs(sql)).toBe(1);
     }));
 
   it("deletes a refused clip and lets an unanswered one run out after 7 days", () =>
