@@ -1087,6 +1087,8 @@ export function checkWorkout(capture) {
     await setTile(page, 1, "Bodyweight squat").click();
     await field(`${row}lb`).fill("14.5");
     await button("Save").click();
+    // On a wide page the set stands beside its task until the task has closed.
+    await button("Save").waitFor({ state: "detached" });
     await field(`${row}reps`).fill("9");
     await reached(page, "running");
     const place = await mainPlace(page);
