@@ -305,6 +305,7 @@ def write(
     make: str | None = None,
     seams: list[tuple[float, float]] | None = None,
     sheets: Sequence[TeamSheet] = (),
+    league: bool = False,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -335,6 +336,7 @@ def write(
             until=until,
             make=make,
             sheets=sheets,
+            league=league,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
@@ -402,6 +404,7 @@ def record(
             make=make,
             seams=seams,
             sheets=job.get("sheets", []),
+            league=job.get("kind") in ("game", "playoff"),
         )
         if "record" in made:
             made |= _new_map(job, made["record"], rinks.values())

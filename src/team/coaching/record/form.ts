@@ -283,6 +283,12 @@ const maxWho = 4 * MINUTE;
 const maxBends = MINUTE;
 /** The largest number a path can have. */
 export const maxId = 2 ** 31 - 1;
+/**
+ * The highest code of a side. Up to 16 it is a shirt's color. 17 and 18 are the darker and the lighter of two teams whose
+ * cloth has no color's name of its own: they tell the sides apart and are never shown. In sync with `UNNAMED` of the
+ * film's form.
+ */
+export const maxSide = 18;
 
 const KINDS = ["skater", "goalie", "official", "other", "unknown"] as const;
 const WHY = ["goal", "offside", "icing", "frozen", "period", "other"] as const;
@@ -502,7 +508,7 @@ function validBase(v: unknown): v is Row & { seconds: number } {
     rink(v.rink) &&
     cam(v.cam) &&
     fields(v.sides, "a", "b") &&
-    [v.sides.a, v.sides.b].every((c) => c === null || int(c, 1, 16)) &&
+    [v.sides.a, v.sides.b].every((c) => c === null || int(c, 1, maxSide)) &&
     (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides)) &&
     (!Object.hasOwn(v, "puck") || figure(v.puck, v.parts)) &&
     (!Object.hasOwn(v, "versions") || versions(v.versions))
