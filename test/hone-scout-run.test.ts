@@ -484,6 +484,36 @@ describe("scouting by itself", () => {
       expect(await stored(ctx.env, job)).toEqual([]);
     }));
 
+  it("asks for the sheet as the job begins, and not when `begin` comes again", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      const [job] = ctx.jobs();
+      const sheetsAsked = () => ctx.sent.filter((s) => s.page === "scoresheet");
+      await runInDurableObject(
+        (bindings as Env).WORKSHOPS.getByName(`${guild}-${servers}`),
+        async (workshop) => {
+          const stubbed = workshop as unknown as {
+            leagueCore: () => Core;
+            serverIdOrNull: () => string;
+            teamOff: () => string | null;
+          };
+          vi.spyOn(stubbed, "teamOff").mockReturnValue(null);
+          vi.spyOn(stubbed, "leagueCore").mockReturnValue(ctx.core);
+          vi.spyOn(stubbed, "serverIdOrNull").mockReturnValue(guild);
+          // The order's own month and keys.
+          vi.spyOn(Date, "now").mockReturnValue((now + 180) * 1000);
+          Object.assign(workshop, { env: ctx.env });
+          const ticket = { guildId: guild, teamId: "t", id: job?.id as string };
+          for (let delivery = 0; delivery < 2; delivery++)
+            expect(
+              await workshop.honeLifecycle(ticket, { action: "begin" }),
+            ).toMatchObject({ state: "running", allowed: true });
+          await vi.waitFor(() => expect(sheetsAsked()).toHaveLength(1));
+          vi.restoreAllMocks();
+        },
+      );
+    }));
+
   it("takes numbers alone from a sheet that arrives", () =>
     run(async (ctx) => {
       await ctx.order();

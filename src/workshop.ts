@@ -569,6 +569,7 @@ import { type TapsRead, tapsPress } from "./team/coaching/discord-taps";
 import { forgetFilm, samePerson } from "./team/coaching/forget";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
+import { askJobSheets, isReserved } from "./team/coaching/job-sheets";
 import {
   commitReceipt,
   type Reply as HoneReply,
@@ -4089,6 +4090,9 @@ export class Workshop extends DurableObject<Env> {
     // The administrator's switch is the team's own change; a broken module or a paused server is not.
     const switchedOff =
       off && !suspended && !teamBroken({ storage: this.ctx.storage });
+    const sql = this.ctx.storage.sql;
+    // Read before `begin` turns the job running: a begin delivered again asks for nothing.
+    const first = update.action === "begin" && isReserved(sql, ticket);
     const result = commitReceipt(
       this.ctx.storage,
       ticket,
@@ -4098,6 +4102,9 @@ export class Workshop extends DurableObject<Env> {
       update,
       switchedOff,
     );
+    // Never waited for: the film goes out with or without the sheet.
+    if (first && result.state === "running")
+      void askJobSheets(this.leagueCore(), ticket).catch(() => {});
     if (
       (result.state === "complete" &&
         (studyAlarm(this.ctx.storage.sql) !== undefined ||

@@ -99,6 +99,7 @@ import {
 } from "./run-evidence";
 import { type SaveJob, SaveWork } from "./save-work";
 import { forReview, readSaved, type SavedFilm, savedFilm } from "./saver";
+import type { FilmSheets } from "./scout-sheet";
 import { scoutFiles } from "./scout-take";
 import { checkedScreening } from "./screening";
 import { maySignIn } from "./sign-in-hold";
@@ -154,6 +155,7 @@ type Status =
       cheapFirst?: boolean;
       saved?: boolean;
       passOver?: boolean;
+      sheets?: boolean;
     }
   | {
       state: "running";
@@ -425,6 +427,8 @@ export function envelope(
   // The half hours that come from R2 and are not recorded again.
   film?: FilmBlock[],
   saved?: SavedFilm | null,
+  // Who dressed, as numbers alone.
+  sheets?: FilmSheets,
 ) {
   const { assignment, feeds } = j.request;
   let { recording } = j.request;
@@ -498,6 +502,7 @@ export function envelope(
     downloads,
     upgrade,
     ...(film && { film: { blocks: film } }),
+    ...(sheets && { sheets }),
     ...provider,
   };
 }
@@ -522,6 +527,11 @@ const preflight = (run: Run, error: string): Update =>
 
 export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   private leases: Leases;
+  /** Both teams' sheets for this job, in memory only: a restarted runner sends the film without them. */
+  private dressed?: FilmSheets;
+  takeSheets(sheets: FilmSheets) {
+    this.dressed = sheets;
+  }
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.leases = new Leases({
@@ -1726,7 +1736,15 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       if (remaining < minimumRunSeconds(job.quote))
         return this.fail(run, preflight(run, "expired"));
       const film = await this.filmSource(run, job);
-      const body = envelope(job, this.env, remaining, film, run.saved);
+      const body = envelope(
+        job,
+        this.env,
+        remaining,
+        film,
+        run.saved,
+        // An older film program refuses a job with a field it does not know.
+        result.sheets ? this.dressed : undefined,
+      );
       // Another place may read what the container still has to download.
       const stands =
         !run.away &&

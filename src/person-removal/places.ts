@@ -561,6 +561,7 @@ export const PLACES: Record<string, Place> = {
     plain: "job goalie",
   },
   hone_sheet_news: { kind: "film", plain: "game_id" },
+  hone_sheet_asks: { kind: "film", plain: "job key ask" },
   hone_film_sides: {
     kind: "film",
     theirs: "person_id",

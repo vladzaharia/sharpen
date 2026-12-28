@@ -172,7 +172,7 @@ final class GameGlanceTests: XCTestCase {
             XCTAssertEqual(original.countdown, (plan.start - 180 * 60_000).date)
             XCTAssertEqual(original.teamStages.map(\.phase), [.replies, .replies, .roll, .bench, .after])
             XCTAssertEqual(original.teamDay?.headline, "3 to reply")
-            XCTAssertEqual(original.teamDay?.detail, "12 expected · 1 goalie")
+            XCTAssertEqual(original.teamDay?.detail, "12 expected, 1 goalie")
             XCTAssertEqual(original.stale, (plan.end + 3_600_000).date)
             XCTAssertEqual(original.currentRoll(at: now.date.addingTimeInterval(299))?.short, 1)
             XCTAssertNil(original.currentRoll(at: now.date.addingTimeInterval(300)))
@@ -216,7 +216,7 @@ final class GameGlanceTests: XCTestCase {
             XCTAssertEqual(state.teamStages[2].detail, "")
             XCTAssertNil(state.teamStages[2].stamp)
             plan.roll?.goaliesHere = 1
-            XCTAssertEqual(plan.activity(checked: checked)?.teamStages[1].detail, "8 of 12 here · 1 goalie here")
+            XCTAssertEqual(plan.activity(checked: checked)?.teamStages[1].detail, "8 of 12 here, 1 goalie here")
             plan.roll?.short = nil
             XCTAssertFalse(try XCTUnwrap(plan.activity(checked: checked)).teamStages.contains {
                 $0.headline.contains("short")

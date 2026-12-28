@@ -55,7 +55,13 @@ const THEIRS = "15309";
 const GAME_REF = "53470";
 const GAME = "g1";
 
-type Sent = { jobId: string; key: string; page: string; cls: number };
+type Sent = {
+  jobId: string;
+  key: string;
+  page: string;
+  cls: number;
+  notBefore?: number;
+};
 type Pages = {
   summary?: string | null;
   scoresheet?: string | null;
@@ -122,6 +128,7 @@ async function inServer<T>(
           key: request.key,
           page: request.page,
           cls: request.cls,
+          ...(request.notBefore && { notBefore: request.notBefore }),
         });
       },
       reserve: async () => {},
@@ -408,6 +415,54 @@ describe("game sheet fetch plan", () => {
       for (const day of [3, 4, 5, 14, 21])
         expect(await ctx.night(NOW + day * DAY)).toEqual([]);
       expect(ctx.attendance()).toEqual([]);
+    });
+  });
+
+  it("takes no copy of a sheet from before the round was due", async () => {
+    await inServer(async (ctx) => {
+      const round = await ctx.night(NOW);
+      expect(round).toHaveLength(3);
+      for (const one of round)
+        expect(one.notBefore).toBe(
+          ctx.sql
+            .exec<{ due: number }>(
+              "SELECT due_at * 1000 due FROM league_jobs WHERE id = ?",
+              one.jobId,
+            )
+            .one().due,
+        );
+      // Check again is a Sync Now: it has its own rule.
+      for (const one of await ctx.again(NOW + HOUR))
+        expect(one.notBefore).toBeUndefined();
+    });
+  });
+
+  // Another ask for the same page takes the round's place in the feed's queue, and the answer comes under its name.
+  it("applies an answer that comes under another ask's name, unless it was read before the round was due", async () => {
+    await inServer(async (ctx) => {
+      const round = await ctx.run(NOW);
+      const one = round.find((sent) => sent.page === "scoresheet");
+      if (!one) throw new Error("No scoresheet asked");
+      const state = () =>
+        ctx.sql
+          .exec<{ state: string }>(
+            "SELECT state FROM league_jobs WHERE id = ?",
+            one.jobId,
+          )
+          .one().state;
+      const answer = (fetchedAt: number, status: number, body: string) =>
+        ctx.storage.transactionSync(() =>
+          leagueJobResponse(
+            ctx.core,
+            "hone-sheets:film",
+            { key: one.key, status, body, fetchedAt, fromCache: true },
+            s(NOW),
+          ),
+        );
+      answer((one.notBefore ?? 0) - 1, 404, "");
+      expect(state()).toBe("waiting");
+      answer(NOW, 200, scoresheet);
+      expect(state()).toBe("done");
     });
   });
 
