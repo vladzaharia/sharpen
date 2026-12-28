@@ -302,9 +302,11 @@ export const startsMissing = ({
   sql,
 }: Pick<Core["storage"], "kv" | "sql">) =>
   kv.get(STARTS_READ) === undefined &&
-  sql
-    .exec("SELECT 1 FROM division_results WHERE local_start IS NULL LIMIT 1")
-    .toArray().length > 0;
+  // Every server asks this as it starts, also one whose store does not have the table yet.
+  [
+    "SELECT 1 FROM sqlite_master WHERE name='division_results'",
+    "SELECT 1 FROM division_results WHERE local_start IS NULL LIMIT 1",
+  ].every((query) => sql.exec(query).toArray().length > 0);
 
 /** Reads the results pages whose games lack a start once more. Outside the week's read, which keeps its day. */
 function planStarts(
