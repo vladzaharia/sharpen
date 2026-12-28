@@ -179,11 +179,11 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       0,
     );
     const find = by("searchbox", "Find a label");
-    await find.fill("Germ");
+    await find.fill("Germaine");
     await page.getByRole("button", { name: /^Assigned/ }).click();
     await page.waitForURL(
       (u) =>
-        u.searchParams.get("q") === "Germ" &&
+        u.searchParams.get("q") === "Germaine" &&
         u.searchParams.get("state") === "assigned",
     );
     await player.waitFor();
@@ -287,7 +287,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await revoke.waitFor({ state: "hidden" });
     await by("button", "Close", dialog).click();
     await player.waitFor();
-    assert.equal(await find.inputValue(), "Germ");
+    assert.equal(await find.inputValue(), "Germaine");
     assert.equal(new URL(page.url()).searchParams.get("batch"), "winter");
 
     holdDetails = Promise.withResolvers();
@@ -428,7 +428,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
       const menu = by(role, name);
       try {
-        await find.fill("Germ");
+        await find.fill("Germaine");
         await trigger.click();
         await menu.waitFor();
         if (name === "My account") {
@@ -454,7 +454,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       await menu.waitFor({ state: "hidden" });
       // One Back shut it: the list is still here, with its filter.
       await page.waitForURL(
-        (target) => target.searchParams.get("q") === "Germ",
+        (target) => target.searchParams.get("q") === "Germaine",
       );
       assert.ok(new URL(page.url()).pathname.endsWith("/labels"));
       await page.getByText(codes[0], { exact: true }).waitFor();
