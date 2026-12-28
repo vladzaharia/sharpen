@@ -219,6 +219,7 @@ const page = (division: string, games = 10, extra: object = {}) => ({
       awayRef: "T-X",
       homeScore: 4,
       awayScore: 2,
+      localStart: "2030-01-01T20:00",
     },
   ],
   ...extra,
@@ -363,7 +364,9 @@ describe("the weekly division read: storing", () => {
       answer(first as string, page("B"));
       expect(count(sql, "division_skaters")).toBe(1);
       expect(count(sql, "division_goalies")).toBe(1);
-      expect(count(sql, "division_results")).toBe(1);
+      expect(
+        sql.exec("SELECT local_start FROM division_results").toArray(),
+      ).toEqual([{ local_start: "2030-01-01T20:00" }]);
       // Our division came back thin, so its neighbour is planned; ours is done.
       expect(jobs(sql).map((job) => [job.id.split(":")[4], job.state])).toEqual(
         [

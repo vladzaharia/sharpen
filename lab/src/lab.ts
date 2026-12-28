@@ -4,6 +4,10 @@ import type {
   RatingCount,
   RatingRow,
 } from "../../src/team/coaching/rating-row";
+import type {
+  SavedGame,
+  SavedSheet,
+} from "../../src/team/coaching/saved-sheet";
 import list from "../leagues.json";
 import {
   type CalendarFilm,
@@ -65,6 +69,16 @@ const SLACK = 1;
 const ZONE = "America/Los_Angeles";
 
 type Cut = Pick<Piece, "at" | "offset" | "length">;
+
+/** A game by its start to the minute and its two teams, whichever is home. Null: both have one name. */
+function tieOf({ start, home, away }: SavedGame): string | null {
+  const teams = [teamKey(home), teamKey(away)].sort();
+  return teams[0] === teams[1]
+    ? null
+    : [start.slice(0, 16), ...teams].join(" ");
+}
+const once = <T>(list: readonly T[], one: T) =>
+  list.indexOf(one) === list.lastIndexOf(one);
 
 /** When a piece begins and ends, and when the kept time does, in seconds. */
 function timesOf(kept: Kept, piece: Cut) {
@@ -260,6 +274,7 @@ export class HoneLab extends DurableObject<Env> {
         PRIMARY KEY (server, id)
       ) STRICT;
       CREATE INDEX IF NOT EXISTS ratings_by_film ON ratings (film_id);
+      CREATE TABLE IF NOT EXISTS dressed (film_id TEXT PRIMARY KEY, numbers TEXT NOT NULL) STRICT;
     `);
     // A film from before pieces is one file, and has none of these.
     const columns = this.sql.exec(`PRAGMA table_info(files)`).toArray();
@@ -337,6 +352,8 @@ export class HoneLab extends DurableObject<Env> {
         return this.gone(input);
       case "cases":
         return this.cases(input);
+      case "sheets":
+        return this.sheets(input);
       default:
         throw new Refusal("not_found", 404);
     }
@@ -960,6 +977,72 @@ export class HoneLab extends DurableObject<Env> {
     );
   }
 
+  // What the app's binding `Sheets` calls, and the look at it from the public address (`sheets`).
+
+  /** The films a game may be tied to: here, and with nobody left out. */
+  private tieable() {
+    return this.sql
+      .exec<{
+        id: string;
+        game: string;
+        starts_at: string;
+        home: string;
+        away: string;
+        numbers: string | null;
+      }>(
+        `SELECT id, game, starts_at, home, away, numbers FROM films LEFT JOIN dressed ON film_id = id
+         WHERE state IN ('saving', 'saved') AND expires_at > ? ORDER BY game`,
+        Date.now(),
+      )
+      .toArray()
+      .filter((row) => !this.isLeftOut(row.home, row.away, row.starts_at));
+  }
+
+  /** Never by guess: a game counts when it is the only one given that fits, and one film alone fits it. */
+  wantsSheets(games: SavedGame[]): number[] {
+    const given = games.map(tieOf);
+    const films = this.tieable();
+    const held = films.map((row) => tieOf({ ...row, start: row.starts_at }));
+    return given.flatMap((tie, i) => {
+      const film = films[held.indexOf(tie)];
+      return tie &&
+        film?.numbers === null &&
+        once(given, tie) &&
+        once(held, tie)
+        ? [i]
+        : [];
+    });
+  }
+
+  putSheet(game: SavedGame, sheet: SavedSheet): { kept: boolean } {
+    const tie = tieOf(game);
+    const films = this.tieable().filter(
+      (row) => tieOf({ ...row, start: row.starts_at }) === tie,
+    );
+    const [film] = films;
+    if (!tie || !film || films.length > 1) return { kept: false };
+    // The calendar and the league may each call another team the home team.
+    const { home, away } = sheet;
+    const same = teamKey(film.home) === teamKey(game.home);
+    this.sql.exec(
+      `INSERT OR REPLACE INTO dressed (film_id, numbers) VALUES (?, ?)`,
+      film.id,
+      JSON.stringify(same ? { home, away } : { home: away, away: home }),
+    );
+    return { kept: true };
+  }
+
+  private sheets(input: unknown) {
+    fields(input, []);
+    return this.tieable().flatMap(({ game, numbers }) =>
+      numbers ? [{ game, ...(JSON.parse(numbers) as SavedSheet) }] : [],
+    );
+  }
+
+  private undress(film: string) {
+    this.sql.exec(`DELETE FROM dressed WHERE film_id = ?`, film);
+  }
+
   /** The film has ended: its ratings stay as counts, with nothing of the film. */
   private detachRatings(film: string) {
     this.sql.exec(
@@ -1244,6 +1327,7 @@ export class HoneLab extends DurableObject<Env> {
   private async forget(film: string) {
     // The rows go last: until the bucket is empty the index still says what to delete.
     this.sql.exec(`UPDATE films SET expires_at = 0 WHERE id = ?`, film);
+    this.undress(film);
     await this.schedule();
     const { removed, empty } = await this.erase(film);
     // The alarm goes on with it.
@@ -1265,6 +1349,7 @@ export class HoneLab extends DurableObject<Env> {
   private async withdraw(film: FilmRow, reason: string) {
     this.sql.exec(`UPDATE films SET state = 'withdrawn' WHERE id = ?`, film.id);
     this.sql.exec(`DELETE FROM ratings WHERE film_id = ?`, film.id);
+    this.undress(film.id);
     await this.schedule();
     const { removed, empty } = await this.erase(film.id);
     if (empty || removed.length)
@@ -1486,6 +1571,7 @@ export class HoneLab extends DurableObject<Env> {
     if (film.state === "saving") return this.forget(film.id);
     if (film.state === "saved")
       this.sql.exec(`UPDATE films SET state = 'expired' WHERE id = ?`, film.id);
+    this.undress(film.id);
     // A film that was taken out has lost its ratings already.
     this.detachRatings(film.id);
     const { removed, empty } = await this.erase(film.id);

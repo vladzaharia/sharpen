@@ -1,4 +1,5 @@
 import type { LeagueDivisionRecord } from "../../provider.ts";
+import { parseLocalClock, parseLocalDate } from "../../util.ts";
 import { pageText } from "../plain.ts";
 import {
   attributes,
@@ -168,8 +169,29 @@ const tableOf = (html: string, id: string) => {
   return found && html.slice(found.index, found.close);
 };
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "Sun, Sep 20" names no year. A final game is past, so it is the newest such day, and its weekday must agree. */
+function finalStart(date: string, time: string, now: number) {
+  const [, weekday, day] = /^(\w{3}), (\w{3} \d{1,2})$/.exec(date) ?? [];
+  const clock = parseLocalClock(time);
+  if (!day || !clock) return undefined;
+  const today = new Date(now).toISOString().slice(0, 10);
+  const year = Number(today.slice(0, 4));
+  const played = [year, year - 1]
+    .map((y) => parseLocalDate(`${day}, ${y}`))
+    .find((at) => at && at <= today);
+  return played && WEEKDAYS[new Date(played).getUTCDay()] === weekday
+    ? `${played}T${clock}`
+    : undefined;
+}
+
 /** A team's final games. The league prints the winner's score first regardless of which team was home. */
-export function parseDivisionResults(html: string, teamRef: string) {
+export function parseDivisionResults(
+  html: string,
+  teamRef: string,
+  now = Date.now(),
+) {
   const results: NonNullable<LeagueDivisionRecord["results"]> = [];
   const warnings: string[] = [];
   let found = false;
@@ -183,6 +205,7 @@ export function parseDivisionResults(html: string, teamRef: string) {
     );
     if (columns.includes(-1)) continue;
     found = true;
+    const [date, time] = ["Date", "Time"].map((name) => headers.indexOf(name));
     for (const row of rowsOf(table)) {
       const [side, opponent, outcome, score, status] = columns.map(
         (i) => row[i] ?? "",
@@ -210,12 +233,18 @@ export function parseDivisionResults(html: string, teamRef: string) {
         continue;
       }
       const homeWon = (home === "HOME") === (result === "W");
+      const localStart = finalStart(
+        pageText(row[date ?? -1] ?? ""),
+        pageText(row[time ?? -1] ?? ""),
+        now,
+      );
       results.push({
         gameRef,
         homeRef: home === "HOME" ? teamRef : opponentRef,
         awayRef: home === "AWAY" ? teamRef : opponentRef,
         homeScore: homeWon ? high : low,
         awayScore: homeWon ? low : high,
+        ...(localStart && { localStart }),
       });
     }
   }

@@ -260,13 +260,14 @@ export function applyDivision(
       );
   for (const game of record.results ?? [])
     sql.exec(
-      "INSERT OR REPLACE INTO division_results (provider, league_ref, season_ref, division_ref, game_ref, home_ref, away_ref, home_score, away_score, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO division_results (provider, league_ref, season_ref, division_ref, game_ref, home_ref, away_ref, home_score, away_score, local_start, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       ...key,
       game.gameRef,
       game.homeRef,
       game.awayRef,
       game.homeScore,
       game.awayScore,
+      game.localStart ?? null,
       now,
     );
   if (record.directory?.length) {

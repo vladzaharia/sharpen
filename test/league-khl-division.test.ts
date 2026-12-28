@@ -13,6 +13,7 @@ import { allowed, parseRobots } from "../src/team/league/robots";
 import { leagueSource, type SourceJob } from "../src/team/league/source";
 import {
   parseDivisionDirectory,
+  parseDivisionResults,
   parseDivisionStandings,
   parseTeamHeader,
   parseTeamSeasonStats,
@@ -120,6 +121,27 @@ describe("the division pages", () => {
     expect(parseTeamHeader(roster)).toSatisfy(
       (head: unknown) => head === null || typeof head === "object",
     );
+  });
+
+  it("dates a final game by the newest such day, and not at all when the weekday disagrees", () => {
+    const start = (now: string, html = schedule) =>
+      parseDivisionResults(html, "24004", Date.parse(now)).results.find(
+        (game) => game.gameRef === "56804",
+      )?.localStart;
+    expect(start("2026-12-27T20:00:00Z")).toBe("2026-09-20T17:20");
+    expect(start("2027-02-01T20:00:00Z")).toBe("2026-09-20T17:20");
+    // By then the newest September 20 is a Monday.
+    expect(start("2027-10-01T20:00:00Z")).toBeUndefined();
+    for (const [there, without] of [
+      ["Sun, Sep 20", "TBD"],
+      ["5:20 PM", ""],
+    ] as const) {
+      const html = schedule.replaceAll(there, without);
+      expect(html).not.toBe(schedule);
+      const page = parseDivisionResults(html, "24004", Date.UTC(2026, 11, 27));
+      expect(start("2026-12-27T20:00:00Z", html)).toBeUndefined();
+      expect(page.warnings).toEqual([]);
+    }
   });
 
   it("names neighbours from the label alone, nearest first, stronger first on a tie", () => {
