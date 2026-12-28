@@ -1,5 +1,6 @@
 // @ts-check
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 import { playKey } from "../src/team/coaching/rating-types.ts";
 import { recordStrength } from "../src/team/coaching/strength.ts";
@@ -30,10 +31,31 @@ import {
 } from "./player-checks/fixture.mjs";
 
 // The public UI guide's animated rink exercises actual decoding without private footage.
+// The app's own imports leave off ".ts" and the kind of a JSON file (the bundler knows both).
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.endsWith(".json"))
+      return {
+        ...next(specifier, context),
+        importAttributes: { type: "json" },
+      };
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      const missing =
+        error?.code === "ERR_MODULE_NOT_FOUND" ||
+        error?.code === "ERR_UNSUPPORTED_DIR_IMPORT";
+      if (!missing || !specifier.startsWith(".")) throw error;
+      return next(`${specifier}.ts`, context);
+    }
+  },
+});
+const { changeRiver } = await import("../src/team/coaching/rivers.ts");
+
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, rates?: boolean, behind?: boolean, sends?: boolean | import("../src/team/coaching/clip-drawing").Drawing, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, rates?: boolean, done?: string[], focus?: string, behind?: boolean, sends?: boolean | import("../src/team/coaching/clip-drawing").Drawing, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -391,7 +413,11 @@ function rated(rate, { subject, verdict, reason, comment }) {
 
 /** @param {Hub} data @param {Write} body @param {boolean} staff */
 function save(data, body, staff) {
-  const { practice } = data;
+  // What is stored holds more than what a page is sent: the focus Done cleared.
+  const practice =
+    /** @type {Hub["practice"] & {left?: Hub["practice"]["goals"]}} */ (
+      data.practice
+    );
   assert.equal(body.team, data.team);
   assert.ok(body.requestId);
   if (body.action === "focus" || body.action === "study-colors")
@@ -474,7 +500,20 @@ function save(data, body, staff) {
       practice.position = change.position;
       break;
     case "goal":
-      practice.goals = { ...practice.goals, [change.position]: change.skill };
+    case "step":
+    case "start":
+      Object.assign(
+        practice,
+        changeRiver(
+          {
+            goals: practice.goals ?? {},
+            steps: practice.steps,
+            left: practice.left,
+          },
+          change,
+          data.now,
+        ),
+      );
       break;
     case "forget-rally": {
       const saved = practice.rallyHistory;
@@ -620,6 +659,8 @@ export async function mockHone(
     alone,
     ends,
     rates,
+    done,
+    focus,
     behind,
     sends,
     theme = "app",
@@ -1220,6 +1261,9 @@ export async function mockHone(
     delete data.evidence;
     data.practice.priorities = [];
   }
+  if (done)
+    data.practice.steps = Object.fromEntries(done.map((id) => [id, now - 1]));
+  if (focus) data.practice.goals = { [goalie ? "goalie" : "skater"]: focus };
   const base = staff ? "/api/gameday/hone" : "/api/player/hone";
   /** @type {Traffic} */
   const traffic = { clips: [], writes: [], rated: [], reads: 0, replays: [] };

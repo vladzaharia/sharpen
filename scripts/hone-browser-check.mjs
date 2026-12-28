@@ -362,7 +362,7 @@ async function enter(t, options, traffic) {
     // One step stands open, and the drills under it.
     const step = hub.locator('[data-job="step"]');
     await step.getByRole("button", { name: /\d min$/ }).waitFor();
-    await step.getByRole("button", { name: "Pick a step" }).waitFor();
+    await step.getByRole("button", { name: "Skill plan" }).waitFor();
     assert.deepEqual(jobs, ["step", "drill"]);
     assert.equal(await button(page, "Reviews").count(), 0);
     assert.equal(await button(page, "Manage film").count(), 0);
@@ -508,7 +508,7 @@ async function enter(t, options, traffic) {
     const action = lead
       .locator(".hone-home__duo .button")
       .or(lead.getByRole("button", { name: "Play", exact: true }))
-      .or(lead.locator(".hone-step__go .button").first())
+      .or(lead.locator(".hone-step__go .button--primary"))
       .last();
     const box = await action.boundingBox();
     const bar = await page.locator(".shell-bar").boundingBox();

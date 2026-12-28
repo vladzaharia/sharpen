@@ -9,7 +9,7 @@ import type { Env } from "../src/env";
 import worker from "../src/index";
 import { sha256Hex } from "../src/sha256";
 import { filmProtocol } from "../src/team/coaching/budget-pricing";
-import type { Choosing } from "../src/team/coaching/places/choose";
+import { type Choosing, Places } from "../src/team/coaching/places/choose";
 import type { WorkState } from "../src/team/coaching/places/doors";
 import { HoneRunner } from "../src/team/coaching/runner";
 import said from "./fixtures/places-report.json";
@@ -44,6 +44,48 @@ function newCoordinator() {
     free: (token: string) => stub.free(token),
     release: (token: string) => stub.release(token, null, true),
     restart: () => evictDurableObject(stub),
+  };
+}
+/** As in production: the object leaves memory before every call. */
+function forgetful() {
+  const stub = env.HONE_COORDINATOR.getByName(crypto.randomUUID());
+  const away = async () => {
+    // Only a running object can be evicted.
+    await runInDurableObject(stub, () => {});
+    await evictDurableObject(stub);
+  };
+  const inside = async <T>(
+    run: (places: Places, storage: DurableObjectStorage) => T,
+  ) => {
+    await away();
+    return runInDurableObject(stub, (instance, { storage }) =>
+      run((instance as unknown as { places: Places }).places, storage),
+    );
+  };
+  return {
+    ask: async (state: WorkState = "free") => {
+      await away();
+      return stub.work({ state, package: current });
+    },
+    choose: async (token: string, job = recording) => {
+      await away();
+      return stub.choose(token, job, Date.now() + 360 * minute);
+    },
+    free: async (token: string) => {
+      await away();
+      return stub.free(token);
+    },
+    night: async (token: string) => {
+      await away();
+      return stub.enterNight(token, Date.now() + 60 * minute);
+    },
+    inside,
+    idle: () => inside((places) => places.idle()),
+    stored: () =>
+      inside(
+        (_, storage) =>
+          storage.kv.get<{ asked?: { at: number } }>("heard")?.asked?.at,
+      ),
   };
 }
 const own = { place: "own", package: current };
@@ -140,16 +182,95 @@ describe("choosing where a job is read", () => {
     expect(await c.choose("next")).toEqual(own);
   });
 
-  it("keeps the choice over a restart and forgets the last ask", async () => {
-    const c = newCoordinator();
+  it("keeps the choice over a restart", async () => {
+    const c = forgetful();
     await c.ask();
     await c.choose("job");
-    await c.restart();
     expect(await c.choose("job")).toEqual(own);
     expect(await c.ask()).toEqual({ package: current, runner: "job" });
-    await c.free("job");
-    await c.restart();
-    expect(await c.choose("next")).toEqual(container);
+  });
+
+  it.each([
+    [90, own],
+    [91, container],
+  ])(
+    "keeps an ask that is %i seconds old as that over a restart",
+    async (age, choice) => {
+      const c = forgetful();
+      await c.ask();
+      pass(age);
+      expect(await c.idle()).toBe(choice === own);
+      expect(await c.choose("job")).toEqual(choice);
+    },
+  );
+
+  it("forgets an ask that was made for another package", async () => {
+    const c = forgetful();
+    await c.ask();
+    await c.inside((_, storage) => {
+      const released = new Places(storage, other);
+      expect(released.idle()).toBe(false);
+      expect(
+        released.choose("job", recording, Date.now() + 360 * minute),
+      ).toEqual(container);
+    });
+  });
+
+  it("keeps the ask that took a job forgotten over a restart", async () => {
+    const c = forgetful();
+    await c.ask();
+    await c.choose("first");
+    await c.ask();
+    await c.free("first");
+    expect(await c.idle()).toBe(false);
+    // Let go a moment ago: a job waits for it, and no longer than that.
+    expect(await c.choose("second")).toEqual(wait);
+    pass(91);
+    expect(await c.choose("second")).toEqual(container);
+  });
+
+  it("still knows after a restart that the place is paused", async () => {
+    const c = forgetful();
+    await c.ask();
+    await c.choose("first", film(30));
+    expect(await c.choose("second")).toEqual(wait);
+    await c.ask("paused");
+    expect(await c.choose("second")).toEqual(container);
+  });
+
+  it("gives a night its place after a restart, and a job that it waits", async () => {
+    const c = forgetful();
+    await c.ask();
+    expect(await c.night("night")).toBe(true);
+    await c.inside((places) => places.yielding());
+    pass(91);
+    await c.inside((places) => places.yielding());
+    expect(await c.choose("job")).toEqual(wait);
+    await c.inside((places) => places.yielded(true));
+    expect(await c.idle()).toBe(true);
+    expect(await c.choose("job")).toEqual(own);
+  });
+
+  it("waits for nothing once the run of the night was not there", async () => {
+    const c = forgetful();
+    await c.inside((places) => places.yielding());
+    await c.inside((places) => places.yielded(false));
+    expect(await c.choose("job")).toEqual(container);
+  });
+
+  it("stores a question that says nothing new only after 20 seconds", async () => {
+    const c = forgetful();
+    await c.ask();
+    const first = await c.stored();
+    pass(15);
+    await c.ask();
+    expect(await c.stored()).toBe(first);
+    pass(5);
+    await c.ask();
+    expect(await c.stored()).toBe(Date.now());
+    pass(1);
+    await c.ask("busy");
+    expect(await c.stored()).toBe(Date.now());
   });
 
   it("frees a place twice without taking it from the next job", async () => {

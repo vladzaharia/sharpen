@@ -883,6 +883,12 @@
       inline-size: 84px;
       block-size: 64px;
     }
+    /* The cut of an open side would take half of it. */
+    .hone-workout__turn:is(
+      .shell-shell:is([data-wing="beside"], [data-wing="over"]) *
+    ) {
+      inset-inline-end: calc(var(--lean, 0px) * 0.8);
+    }
     .hone-workout__cue {
       font-size: 1.75rem;
     }
@@ -895,222 +901,223 @@
   }
 
   /* Side by side: the movement and the exercises on black down to the foot of
-     the paint, the controls at the right of its slanted edge. */
+     the paint, the controls at the right of its slanted edge. Beside an open task
+     there is no room for that, and the controls stand under the movement. */
   @media (min-width: 68.75em) {
-    .hone-workout--done > .ui-band > .ui-band__field {
-      min-block-size: var(--screen, 100dvh);
-      padding-block-end: 28px;
-    }
-    .hone-workout--done .hone-workout__over {
-      grid-template:
-        "said did" auto "time did" auto "foot did" 1fr /
-        minmax(0, 1.35fr) minmax(0, 1fr);
-      column-gap: 56px;
-    }
-    .hone-workout--done .hone-workout__over > p {
-      grid-area: time;
-    }
-    .hone-workout--done .hone-workout__over > .ui-poster {
-      grid-area: said;
-      margin-block-start: 40px;
-    }
-    .hone-workout__did {
-      grid-area: did;
-      align-self: start;
-    }
-    .hone-workout__foot {
-      grid-area: foot;
-      align-self: end;
-      inset-block-end: 0;
-    }
-    /* One width whatever the words say, so a pause moves nothing. */
-    .hone-workout:has(.hone-workout__open)
-      > .ui-band
-      .ui-band__line
-      > .ui-climb {
-      flex: 0 1 24rem;
-      max-inline-size: none;
-    }
-    .hone-workout:has(.hone-workout__open) .ui-climb__words {
-      justify-content: start;
-      column-gap: 28px;
-    }
-    .hone-workout:has(.hone-workout__open, .hone-workout__deck--empty)
-      > .ui-band
-      > .ui-band__field {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-      min-block-size: var(--screen, 100dvh);
-      padding-block-end: 0;
-      clip-path: none;
-    }
-    .hone-workout__deck--empty {
-      max-inline-size: 560px;
-    }
-    .hone-workout__field:has(.hone-workout__open) {
-      --wide: clamp(380px, 38cqi, 560px);
-      --fall: calc((100cqi - var(--wide)) * var(--tan));
-      --slip: calc((100dvh - var(--head, 56px)) * var(--tan));
-      position: relative;
-      isolation: isolate;
-      grid-template:
-        "stage deck" minmax(420px, 1fr) "strip deck" auto /
-        minmax(0, 1fr) var(--wide);
-      margin: calc(6px - var(--fall)) calc(var(--pad-r) * -1) 0
-        calc(var(--pad) * -1);
-    }
-    .hone-workout__field:has(.hone-workout__open)::before {
-      content: "";
-      position: absolute;
-      z-index: -3;
-      inset: 0 var(--wide) 0 0;
-      clip-path: polygon(0 var(--fall), 100% 0, 100% 100%, 0 100%);
-    }
-    .hone-workout__field::before {
-      background: var(--film);
-    }
-    .hone-workout__open {
-      display: contents;
-    }
-    .hone-workout__field .hone-workout__stage {
-      z-index: -2;
-      grid-area: stage;
-      margin: 0;
-      clip-path: polygon(0 var(--fall), 100% 0, 100% 100%, 0 100%);
-      --room-top: 40;
-      --room-foot: 30;
-    }
-    .hone-workout__stage > button:first-child {
-      inline-size: calc(100% - var(--slip));
-    }
-    .hone-workout__time {
-      padding-inline-end: 24px;
-    }
-    .hone-workout__count {
-      inset-block-start: 0;
-      padding: 36px 48px 14px 34px;
-      transform: none;
-    }
-    .hone-workout__play,
-    .hone-workout__turn {
-      inset: auto auto 0 var(--pad);
-      clip-path: none;
-      transform: none;
-    }
-    .hone-workout__turn {
-      margin-inline-start: 96px;
-    }
-    .hone-workout__field .hone-workout__strip {
-      z-index: -2;
-      position: relative;
-      display: grid;
-      grid-area: strip;
-      grid-auto-flow: column;
-      grid-auto-columns: calc((100% - 24px) / 3);
-      gap: 12px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      margin: 0 var(--slip) 0 0;
-      padding: 14px 0 20px var(--pad);
-      background: none;
-      clip-path: none;
-    }
-    .hone-workout__strip li + li {
-      border: 0;
-    }
-    .hone-workout__strip button {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 4px;
-      align-content: start;
-      padding: 0;
-      outline-offset: -3px;
-    }
-    .hone-workout__strip .hone-workouts__pic {
-      grid-row: auto;
-      inline-size: 100%;
-      block-size: 104px;
-      margin-block-end: 4px;
-      border-block-start: 5px solid transparent;
-      clip-path: none;
-    }
-    .hone-workout__strip [aria-current] .hone-workouts__pic {
-      border-color: var(--hone);
-    }
-    .hone-workout__strip button[aria-current] b {
-      color: inherit;
-    }
-    .hone-workout__strip small,
-    .hone-workout__strip .hone-workout__ticks {
-      grid-area: auto;
-    }
-    .hone-workout__field .hone-workout__open .hone-workout__deck {
-      grid-area: deck;
-      align-content: start;
-      gap: 14px;
-      padding: 84px 28px 20px 20px;
-    }
-    /* The paint cuts the black on the slant, whatever its height. */
-    .hone-workout__open .hone-workout__deck::before {
-      content: "";
-      position: absolute;
-      z-index: -1;
-      inset: 0 -20vw 0 0;
-      background: var(--block);
-      transform: skewX(var(--cut));
-      transform-origin: 0 0;
-    }
-    .hone-workout__field .hone-workout__tiles button {
-      min-block-size: clamp(88px, 12dvh, 168px);
-    }
-    .hone-workout__dials {
-      margin-block-start: 4px;
-    }
-    .hone-workout__dial button {
-      inline-size: 84px;
-      min-block-size: 60px;
-    }
-    .hone-workout__main {
-      grid-template-columns: 84px minmax(0, 1fr);
-      margin-block-start: 4px;
-    }
-    .hone-workout__undo {
-      inline-size: 100%;
-    }
-    .hone-workout__undo,
-    .hone-workout__main .button {
-      min-block-size: 88px;
-    }
-    .hone-workout__main .button {
-      font-size: 1.75rem;
-    }
-    .hone-workout__main .button svg {
-      inline-size: 32px;
-      block-size: 32px;
-    }
-    @media (max-height: 860px) {
+    @container shell-main (min-width: 780px) {
+      .hone-workout--done > .ui-band > .ui-band__field {
+        min-block-size: var(--screen, 100dvh);
+        padding-block-end: 28px;
+      }
+      .hone-workout--done .hone-workout__over {
+        grid-template:
+          "said did" auto "time did" auto "foot did" 1fr /
+          minmax(0, 1.35fr) minmax(0, 1fr);
+        column-gap: 56px;
+      }
+      .hone-workout--done .hone-workout__over > p {
+        grid-area: time;
+      }
+      .hone-workout--done .hone-workout__over > .ui-poster {
+        grid-area: said;
+        margin-block-start: 40px;
+      }
+      .hone-workout__did {
+        grid-area: did;
+        align-self: start;
+      }
+      .hone-workout__foot {
+        grid-area: foot;
+        align-self: end;
+        inset-block-end: 0;
+      }
+      /* One width whatever the words say, so a pause moves nothing. */
+      .hone-workout:has(.hone-workout__open)
+        > .ui-band
+        .ui-band__line
+        > .ui-climb {
+        flex: 0 1 24rem;
+        max-inline-size: none;
+      }
+      .hone-workout:has(.hone-workout__open) .ui-climb__words {
+        justify-content: start;
+        column-gap: 28px;
+      }
+      .hone-workout:has(.hone-workout__open, .hone-workout__deck--empty)
+        > .ui-band
+        > .ui-band__field {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        min-block-size: var(--screen, 100dvh);
+        padding-block-end: 0;
+        clip-path: none;
+      }
+      .hone-workout__deck--empty {
+        max-inline-size: 560px;
+      }
+      .hone-workout__field:has(.hone-workout__open) {
+        --wide: clamp(380px, 38cqi, 560px);
+        --fall: calc((100cqi - var(--wide)) * var(--tan));
+        --slip: calc((100dvh - var(--head, 56px)) * var(--tan));
+        position: relative;
+        isolation: isolate;
+        grid-template:
+          "stage deck" minmax(420px, 1fr) "strip deck" auto /
+          minmax(0, 1fr) var(--wide);
+        margin: calc(6px - var(--fall)) calc(var(--pad-r) * -1) 0
+          calc(var(--pad) * -1);
+      }
+      /* An open side cuts the right edge: the controls end before the cut. */
+      .hone-workout__field:has(.hone-workout__open):is(
+        .shell-shell:is([data-wing="beside"], [data-wing="over"]) *
+      ) {
+        --end: var(--lean);
+        --wide: calc(clamp(380px, 38cqi, 560px) + var(--lean) * 0.7);
+      }
+      .hone-workout__field:has(.hone-workout__open)::before {
+        content: "";
+        position: absolute;
+        z-index: -3;
+        inset: 0 var(--wide) 0 0;
+        clip-path: polygon(0 var(--fall), 100% 0, 100% 100%, 0 100%);
+      }
+      .hone-workout__field::before {
+        background: var(--film);
+      }
+      .hone-workout__open {
+        display: contents;
+      }
+      .hone-workout__field .hone-workout__stage {
+        z-index: -2;
+        grid-area: stage;
+        margin: 0;
+        clip-path: polygon(0 var(--fall), 100% 0, 100% 100%, 0 100%);
+        --room-top: 40;
+        --room-foot: 30;
+      }
+      .hone-workout__stage > button:first-child {
+        inline-size: calc(100% - var(--slip));
+      }
+      .hone-workout__time {
+        padding-inline-end: 24px;
+      }
+      .hone-workout__count {
+        inset-block-start: 0;
+        padding: 36px 48px 14px 34px;
+        transform: none;
+      }
+      .hone-workout__play,
+      .hone-workout__turn {
+        inset: auto auto 0 var(--pad);
+        clip-path: none;
+        transform: none;
+      }
+      .hone-workout__turn {
+        margin-inline-start: 96px;
+      }
+      .hone-workout__field .hone-workout__strip {
+        z-index: -2;
+        position: relative;
+        display: grid;
+        grid-area: strip;
+        grid-auto-flow: column;
+        grid-auto-columns: calc((100% - 24px) / 3);
+        gap: 12px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        margin: 0 var(--slip) 0 0;
+        padding: 14px 0 20px var(--pad);
+        background: none;
+        clip-path: none;
+      }
+      .hone-workout__strip li + li {
+        border: 0;
+      }
+      .hone-workout__strip button {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+        align-content: start;
+        padding: 0;
+        outline-offset: -3px;
+      }
+      .hone-workout__strip .hone-workouts__pic {
+        grid-row: auto;
+        inline-size: 100%;
+        block-size: 104px;
+        margin-block-end: 4px;
+        border-block-start: 5px solid transparent;
+        clip-path: none;
+      }
+      .hone-workout__strip [aria-current] .hone-workouts__pic {
+        border-color: var(--hone);
+      }
+      .hone-workout__strip button[aria-current] b {
+        color: inherit;
+      }
+      .hone-workout__strip small,
+      .hone-workout__strip .hone-workout__ticks {
+        grid-area: auto;
+      }
       .hone-workout__field .hone-workout__open .hone-workout__deck {
-        gap: 10px;
-        padding-block: 72px 8px;
+        grid-area: deck;
+        align-content: start;
+        gap: 14px;
+        padding: 84px var(--end, 28px) 20px 20px;
+      }
+      /* The paint cuts the black on the slant, whatever its height. */
+      .hone-workout__open .hone-workout__deck::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0 -20vw 0 0;
+        background: var(--block);
+        transform: skewX(var(--cut));
+        transform-origin: 0 0;
+      }
+      .hone-workout__field .hone-workout__tiles button {
+        min-block-size: clamp(88px, 12dvh, 168px);
+      }
+      .hone-workout__dials {
+        margin-block-start: 4px;
       }
       .hone-workout__dial button {
-        min-block-size: 48px;
+        inline-size: 84px;
+        min-block-size: 60px;
+      }
+      .hone-workout__main {
+        grid-template-columns: 84px minmax(0, 1fr);
+        margin-block-start: 4px;
+      }
+      .hone-workout__undo {
+        inline-size: 100%;
       }
       .hone-workout__undo,
       .hone-workout__main .button {
-        min-block-size: 68px;
+        min-block-size: 88px;
       }
-      .hone-workout__strip .hone-workouts__pic {
-        block-size: 76px;
+      .hone-workout__main .button {
+        font-size: 1.75rem;
       }
-    }
-    /* Beside an open task only the movement stays, as wide as it is left. */
-    @container (max-width: 760px) {
-      .hone-workout__field:has(.hone-workout__open) {
-        --wide: 0px;
+      .hone-workout__main .button svg {
+        inline-size: 32px;
+        block-size: 32px;
       }
-      .hone-workout__field .hone-workout__open .hone-workout__deck {
-        display: none;
+      @media (max-height: 860px) {
+        .hone-workout__field .hone-workout__open .hone-workout__deck {
+          gap: 10px;
+          padding-block: 72px 8px;
+        }
+        .hone-workout__dial button {
+          min-block-size: 48px;
+        }
+        .hone-workout__undo,
+        .hone-workout__main .button {
+          min-block-size: 68px;
+        }
+        .hone-workout__strip .hone-workouts__pic {
+          block-size: 76px;
+        }
       }
     }
   }
