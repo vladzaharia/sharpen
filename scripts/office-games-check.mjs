@@ -245,12 +245,12 @@ const parts = {
     await old.getByText("MVP Banks", { exact: true }).waitFor();
     assert.equal(await old.getByText("Unofficial").count(), 0);
     assert.equal(await exact(old, "button", "Edit result").count(), 0);
-    await titled(page, "Fog Hawks vs Ice Owls, Front Office");
+    await titled(page, "Fog Hawks vs Ice Owls · Front Office");
     await screenshot("game-result");
     await old.getByRole("button", { name: /^Goals/ }).click();
     const first = page.getByRole("list", { name: "1st period", exact: true });
     await first.getByText("Banks", { exact: true }).waitFor();
-    assert.match(await first.innerText(), /5:12\s+9?\s*Banks\s+from Dolo Roe/);
+    assert.match(await first.innerText(), /5:12\s+9?\s*Banks\s+from Lane/);
     await page
       .getByRole("list", { name: "Overtime", exact: true })
       .getByText("Lane", { exact: true })
@@ -263,14 +263,14 @@ const parts = {
       await next.getByRole("link", { name: /Rink 2/ }).getAttribute("href"),
       "/rinks/iceplex?sheet=2",
     );
-    await titled(page, "Ice Owls vs Fog Hawks, Front Office");
+    await titled(page, "Ice Owls vs Fog Hawks · Front Office");
     assert.equal(
       await next.locator("img.crest[src*='/league-logos/']").count(),
       0,
     );
     await exact(next, "button", "Close").click();
     await next.waitFor({ state: "hidden" });
-    await titled(page, "Games, Front Office");
+    await titled(page, "Games · Front Office");
 
     await page.goto(at("/games/g-moved"));
     await pane(page, "Sharks")
@@ -328,7 +328,7 @@ const parts = {
     await line("Line 1").check();
     await rink
       .locator('[data-place="C"]')
-      .getByText("Lee", { exact: true })
+      .getByText("Hollander", { exact: true })
       .waitFor();
     // Back leaves the step, not one line choice; forward returns to the line.
     await page.goBack();
@@ -336,7 +336,7 @@ const parts = {
     await page.goForward();
     await rink
       .locator('[data-place="C"]')
-      .getByText("Lee", { exact: true })
+      .getByText("Hollander", { exact: true })
       .waitFor();
 
     await page.goto(at("/games/g-held"));
@@ -469,7 +469,7 @@ const parts = {
       .waitFor();
     await page.keyboard.press("Enter");
     await game.locator(".office-game__top").waitFor();
-    assert.equal(await page.title(), "Ice Owls vs Fog Hawks, Front Office");
+    assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
   },
 
   async messages({ page, screenshot }) {
