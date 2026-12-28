@@ -36,7 +36,14 @@ export type HomeProps = {
   examples: (example: FilmExample) => void;
   jump?: (jump: LearningJump, study?: string) => void;
   visit?: (target: Visit) => void;
-  send: (change: PracticeChange) => Promise<boolean>;
+  send: (
+    change: PracticeChange,
+    id?: string,
+    says?: {
+      wait?: boolean;
+      when?: (practice: HubData["practice"]) => boolean;
+    },
+  ) => Promise<boolean>;
   busy: boolean;
   origin?: Origin;
   /** The team's own color. */

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "../../../../packages/ui/src";
 import { STEP_DONE, stepsDone } from "../../../../src/copy";
+import { stepsFor } from "../../../../src/team/coaching/next-step";
 import {
   before,
   namedStep,
@@ -19,8 +20,11 @@ export function stepsOf({ data, send }: Props, role: Position) {
   const place = stepPlace(data, role);
   const at = place ?? "forward";
   const done = data.practice.steps ?? {};
-  const focus = namedStep(data.practice.goals?.[role], role === "goalie");
-  const current = (focus ?? suggested(at, done))?.id;
+  const named = namedStep(data.practice.goals?.[role], role === "goalie");
+  // A step of the place they played before is not on this one's streams.
+  const focus = stepsFor(at).find((step) => step === named);
+  const next = suggested(at, done)?.id;
+  const current = focus?.id ?? next;
   const streams = rivers(at, done, current);
   const own = {
     position: role,
@@ -51,22 +55,35 @@ export function stepsOf({ data, send }: Props, role: Position) {
     /** The steps that would be marked with this one. */
     before: (id: string) => before(id, at, done),
     pick,
+    /** On the step that comes next by itself, they are without a pick again. */
+    focus: (id: string) => pick(id === next ? "" : id),
     /** A step picked before there were streams may still be ahead. Then what
      * comes before it is marked first. */
     async finish(id: string) {
-      const past = before(id, at, done).length;
+      const again = done[id] !== undefined;
+      const past = !again && before(id, at, done).length > 0;
       if (past && !(await send({ op: "start", skill: id, ...own })))
         return false;
       const sent = await send({ op: "step", skill: id, done: true, ...own });
+      const undo = async () => {
+        const back =
+          again ||
+          (await send(
+            { op: "step", skill: id, done: false, ...own },
+            undefined,
+            { wait: true },
+          ));
+        // What they chose in the meantime stays.
+        if (back && focus?.id === id)
+          await send({ op: "goal", skill: id, ...own }, undefined, {
+            wait: true,
+            when: ({ goals }) => !goals?.[role],
+          });
+      };
       if (sent)
         toast(STEP_DONE, "success", {
           scope: "hone.step",
-          ...(!past && {
-            undo: () =>
-              void send({ op: "step", skill: id, done: false, ...own }).then(
-                (back) => back && focus?.id === id && pick(id),
-              ),
-          }),
+          ...(!past && { undo: () => void undo() }),
         });
       return sent;
     },
@@ -112,7 +129,9 @@ export function useKept({ find, finish }: Steps) {
     async finish(step: string) {
       // Kept before the answer, so that nothing else comes up in between.
       keep(step);
-      if (!(await finish(step))) keep(undefined);
+      const sent = await finish(step);
+      if (!sent) keep(undefined);
+      return sent;
     },
     leave: () => keep(undefined),
   };

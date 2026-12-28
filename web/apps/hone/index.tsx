@@ -95,6 +95,10 @@ type Says = {
   inlineFailure?: boolean;
   /** `trouble` where the change never came to an answer. */
   failed?: (message: string, trouble?: FilmTrouble, error?: Error) => void;
+  /** After the change that is on its way, instead of not at all. */
+  wait?: boolean;
+  /** Asked right before it is sent, of what is kept by then. */
+  when?: (practice: HubData["practice"]) => boolean;
 };
 
 type Props = {
@@ -123,7 +127,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const query = useQuery(options);
   const client = useQueryClient();
   const phone = usePhone();
-  const locked = useRef(false);
+  const locked = useRef<Promise<void>>(undefined);
   const [busy, setBusy] = useState(false);
   const signal = useSignal();
   const { visit, navigate, select, back, pane, origin, nested } =
@@ -229,10 +233,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     page === "log" ||
     page === "shared" ||
     page === "basics";
-  // Workouts and ice training, a running session with them, keep what was read
+  // Workouts, the skill plan and ice training, a running session with it, keep what was read
   // when a newer read does not come, unless refused.
   const refused = query.error instanceof ApiError && query.error.status < 500;
-  const kept = (page === "away" || training) && read && !refused;
+  const kept =
+    (page === "away" || page === "development" || training) && read && !refused;
   const findings = findingsAt(visit, staff);
   const waiting = findings ? (
     <FindingsWaiting head={findings} onBack={back} />
@@ -287,18 +292,26 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   }
   if (!query.isFetchedAfterMount || !data || !read) return waiting;
   const write = async (
-    body: object,
+    body: object | ((kept: HubData) => object),
     requestId = crypto.randomUUID() as string,
-    { inlineFailure = false, failed }: Says = {},
+    { inlineFailure = false, failed, wait, when }: Says = {},
   ) => {
-    if (locked.current) return false;
-    locked.current = true;
+    while (locked.current) {
+      if (!wait) return false;
+      await locked.current;
+    }
+    const kept = client.getQueryData<HubData>(options.queryKey) ?? data;
+    if (when && !when(kept.practice)) return false;
+    let free = () => {};
+    locked.current = new Promise((resolve) => {
+      free = resolve;
+    });
     setBusy(true);
     try {
       await client.cancelQueries({ queryKey: options.queryKey });
       const saved = await post<HubData>(url, guild, data.csrf, {
         team,
-        ...body,
+        ...(typeof body === "function" ? body(kept) : body),
         requestId,
       });
       client.setQueryData(options.queryKey, saved);
@@ -320,19 +333,19 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       else await query.refetch();
       return false;
     } finally {
-      locked.current = false;
+      locked.current = undefined;
       setBusy(false);
+      free();
     }
   };
   const send = async (change: PracticeChange, id?: string, says?: Says) => {
     const saved = await write(
-      {
+      // As it is kept now: an Undo comes from before the change it takes back.
+      ({ practice }) => ({
         action: "practice",
-        // As it is kept now: an Undo comes from before the change it takes back.
-        revision: (client.getQueryData<HubData>(options.queryKey) ?? data)
-          .practice.revision,
+        revision: practice.revision,
         change,
-      },
+      }),
       change.op === "watch" ? change.result.id : id,
       says,
     );

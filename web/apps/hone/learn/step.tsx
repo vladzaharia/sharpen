@@ -1,5 +1,11 @@
 import { Check, Dumbbell, Timer, Waypoints } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Action,
   Actions,
@@ -113,29 +119,37 @@ export function StepMain({
   busy,
   finish,
   leave,
+  over = false,
 }: Pick<Props, "busy"> & {
   steps: Steps;
   id: string;
-  finish: (id: string) => void;
-  /** Comes first, where the step stands over the river. */
+  finish: (id: string) => Promise<boolean>;
+  /** Once it is kept. */
   leave?: () => void;
+  /** The step stands over the river: it goes first, so that the line is seen. */
+  over?: boolean;
 }) {
   const online = useSignal().on;
   const [asked, ask] = useState(false);
   const state = steps.find(id)?.row.state;
   const off = busy || !online;
   if (!state) return null;
-  const act = (what: (id: string) => unknown) => () => {
-    leave?.();
-    void what(id);
+  const act = (what: (id: string) => Promise<boolean>) => async () => {
+    if (over) leave?.();
+    if ((await what(id)) && !over) leave?.();
   };
-  if (state === "done")
-    return (
-      <Button size="big" disabled={off} onClick={() => steps.reopen(id)}>
-        {STEP_NOT_DONE}
-      </Button>
-    );
   const here = id === steps.current;
+  if (state === "done" && !here)
+    return (
+      <div className="hone-step__two">
+        <Button size="big" disabled={off} onClick={() => steps.reopen(id)}>
+          {STEP_NOT_DONE}
+        </Button>
+        <Button size="big" disabled={off} onClick={act(steps.focus)}>
+          {FOCUS_STEP}
+        </Button>
+      </div>
+    );
   const ahead = state === "ahead";
   const word = here ? STEP_DONE : ahead ? START_HERE : FOCUS_STEP;
   return (
@@ -144,7 +158,7 @@ export function StepMain({
         variant="primary"
         size="big"
         disabled={off}
-        onClick={ahead ? () => ask(true) : act(here ? finish : steps.pick)}
+        onClick={ahead ? () => ask(true) : act(here ? finish : steps.focus)}
       >
         {here && <Check aria-hidden />}
         {word}
@@ -157,7 +171,7 @@ export function StepMain({
           onClose={() => ask(false)}
           onConfirm={() => {
             ask(false);
-            act(here ? finish : steps.start)();
+            void act(here ? finish : steps.start)();
           }}
         >
           <p>{marksSteps(steps.before(id).length + (here ? 1 : 0))}</p>
@@ -191,8 +205,18 @@ export function StepActs({
   const online = useSignal().on;
   const next = kept ? nextUp(steps, kept) : [];
   const empty = next.length ? PLACES.slice(next.length) : [];
+  // The pressed button makes room for others: the keyboard goes on from there.
+  const box = useRef<HTMLDivElement>(null);
+  const was = useRef(kept);
+  useEffect(() => {
+    if (busy || was.current === kept) return;
+    was.current = kept;
+    const at = document.activeElement;
+    if (!at || at === document.body || box.current?.contains(at))
+      box.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [kept, busy]);
   return (
-    <div className="hone-step__go" data-main={main ? "" : undefined}>
+    <div ref={box} className="hone-step__go" data-main={main ? "" : undefined}>
       {next.length ? (
         next.map(({ step, stream }, i) => (
           <Button
@@ -307,23 +331,31 @@ export const PlanAction = ({ go, busy }: Pick<Props, "go" | "busy">) => (
   </Action>
 );
 
+/** The step on a page of its own: the one they are on, or the one just done. */
+export function useStep(props: Pick<Props, "data" | "send">, role: Position) {
+  const steps = stepsOf(props, role);
+  const { kept, finish, leave } = useKept(steps);
+  const id = kept ?? steps.current;
+  return { steps, kept, finish, leave, id, card: steps.card(id) };
+}
+
+const StepAlone = ({ role, ...props }: Props & { role: Position }) => (
+  <StepHome {...props} at={useStep(props, role)} cap={0.105} />
+);
+
 /** The step the player is on, with everything to do about it. */
 export function StepHome({
-  role,
+  at: { steps, kept, finish, leave, id, card },
   cap,
   children,
-  ...props
-}: Props & {
-  role: Position;
+  go,
+  busy,
+}: Pick<Props, "go" | "busy"> & {
+  at: ReturnType<typeof useStep>;
   cap: number;
   /** More places to go, beside the skill plan. */
   children?: ReactNode;
 }) {
-  const { go, busy } = props;
-  const steps = stepsOf(props, role);
-  const { kept, finish, leave } = useKept(steps);
-  const id = kept ?? steps.current;
-  const card = steps.card(id);
   const body = useRef<HTMLDivElement>(null);
   const was = useRef(id);
   // The next one comes in from the side it lies on.
@@ -403,6 +435,6 @@ export function stepBlock(
       fact: find(current)?.row.step.name ?? stepsDone(total),
     },
     opened: line,
-    children: <StepHome {...props} role={role} cap={0.105} />,
+    children: <StepAlone {...props} role={role} />,
   };
 }

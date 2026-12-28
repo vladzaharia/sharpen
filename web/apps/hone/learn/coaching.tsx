@@ -31,7 +31,6 @@ import {
   trainingPosition,
 } from "../../../../src/team/coaching/practice-reads";
 import { count } from "../../../../src/team/coaching/reads";
-import { stepCard } from "../../../../src/team/coaching/step-card";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { exercise } from "../../../../src/training/away/session";
@@ -57,7 +56,7 @@ import { useWide } from "../replay/use-wide";
 import { type Head, Rink } from "../review/band";
 import { coachingSetup } from "../training-choice";
 import { COACHING, DrillPlay, Frame, SKILL_PLAN } from "./frame";
-import { StepDrills, StepHome } from "./step";
+import { StepDrills, StepHome, useStep } from "./step";
 import type { Props } from "./types";
 
 export type Selection = ReturnType<typeof sample> & {
@@ -566,7 +565,8 @@ export function FirstDrill({
   const { data, staff, go, busy, onBack } = props;
   const wide = useWide();
   const role = goalie ? "goalie" : trainingPosition(data, staff);
-  const card = stepCard(data, role);
+  const at = useStep(props, role);
+  const { card } = at;
   const onward = (
     <>
       <Action
@@ -622,7 +622,7 @@ export function FirstDrill({
       }
     >
       {page.choices}
-      <StepHome {...props} role={role} cap={wide ? 0.08 : 0.105}>
+      <StepHome go={go} busy={busy} at={at} cap={wide ? 0.08 : 0.105}>
         {onward}
       </StepHome>
       {wide && (

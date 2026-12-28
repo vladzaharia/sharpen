@@ -229,7 +229,7 @@
     }
   }
 
-  @container (inline-size >= 34rem) {
+  @container (inline-size >= 32rem) {
     .hone-river__head {
       padding-block: 14px;
     }

@@ -31,9 +31,8 @@ type Shared = {
   done: ReadonlySet<string>;
 };
 
-/** A step that is done keeps its mark, also while it is looked at again. */
-const isCurrent = ({ step, state }: RiverStep, current?: string) =>
-  step.id === current && state !== "done";
+const isCurrent = ({ step }: RiverStep, current?: string) =>
+  step.id === current;
 
 /** What a step looks like on its line: two strokes across it are done, the head
  * of an arrow is open, a short stroke is ahead. `along` turns it to the right. */
@@ -126,6 +125,9 @@ const Me = ({
   </span>
 );
 
+const stepName = ({ steps }: Stream, id: string) =>
+  steps.find((row) => row.step.id === id)?.step.name;
+
 const SAID = { done: "Done", open: "Open", ahead: "Ahead" };
 
 /** A stream that stands open: its line down the ice, a step to a row. */
@@ -151,7 +153,7 @@ function Ice({
   const plan = useMemo(() => course(stream), [stream]);
   const list = useRef<HTMLOListElement>(null);
   const [room, setRoom] = useState(() => guess(plan, wide));
-  const roomy = room.width >= 540;
+  const roomy = room.width >= 512;
   // The names may take more than one line, so the line follows where they are.
   useLayoutEffect(() => {
     const own = list.current;
@@ -234,6 +236,9 @@ function Ice({
                       className="hone-river__from"
                       onClick={() => onStream(other.id)}
                     >
+                      <span className="sr-only">
+                        {`After ${stepName(other, id)}, `}
+                      </span>
                       {other.name}
                     </button>
                   )
@@ -249,7 +254,13 @@ function Ice({
                 onClick={() => onStep(step.id)}
               >
                 <span>{step.name}</span>
-                <span className="sr-only">{here ? "Focus" : SAID[state]}</span>
+                <span className="sr-only">
+                  {here
+                    ? state === "done"
+                      ? "Focus, done"
+                      : "Focus"
+                    : SAID[state]}
+                </span>
               </button>
             </li>
           );

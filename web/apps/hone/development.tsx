@@ -58,6 +58,7 @@ export function SkillPlan({
       busy={busy}
       finish={finish}
       leave={close}
+      over={!wide}
     />
   );
   const number = (data.next ?? data.last)?.unit.find((u) => u.self)?.number;
