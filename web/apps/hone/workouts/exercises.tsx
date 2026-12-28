@@ -89,6 +89,24 @@ export function Exercises(room: Browse) {
         </>
       }
     >
+      <Seek
+        label="Find an exercise"
+        {...{ filters, filter, count: used(filters, room.role) }}
+        more={() => ask(true)}
+      />
+      <div className="hone-workouts__only">
+        <Chips
+          label="Show only"
+          options={[
+            { value: "Saved", label: "Saved", sign: <Bookmark /> },
+            { value: "In plan", label: "In plan", sign: <ListChecks /> },
+          ]}
+          value={filters.only ? [filters.only] : []}
+          onChange={(v) =>
+            filter({ ...filters, only: v.at(-1) as Filters["only"] })
+          }
+        />
+      </div>
       <Group
         name="Exercises"
         fact={String(list.length)}
@@ -100,24 +118,6 @@ export function Exercises(room: Browse) {
           />
         }
       >
-        <Seek
-          label="Find an exercise"
-          {...{ filters, filter, count: used(filters, room.role) }}
-          more={() => ask(true)}
-        />
-        <div className="hone-workouts__only">
-          <Chips
-            label="Show only"
-            options={[
-              { value: "Saved", label: "Saved", sign: <Bookmark /> },
-              { value: "In plan", label: "In plan", sign: <ListChecks /> },
-            ]}
-            value={filters.only ? [filters.only] : []}
-            onChange={(v) =>
-              filter({ ...filters, only: v.at(-1) as Filters["only"] })
-            }
-          />
-        </div>
         {list.length ? (
           <ul className="hone-workouts__tiles">
             {shown.map((x) => {

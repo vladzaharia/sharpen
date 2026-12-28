@@ -322,6 +322,19 @@ export function Workouts(room: Browse) {
           />
         )}
       </RowList>
+      <Seek
+        label="Find a workout"
+        {...{ filters, filter, count }}
+        more={() => ask("filters")}
+      />
+      <Ruler
+        label="Up to"
+        min={8}
+        max={LONGEST}
+        value={filters.max ?? LONGEST}
+        unit="min"
+        onSeek={(max) => filter({ ...filters, max })}
+      />
       <Group
         name={first ? "Pick your own" : "All workouts"}
         fact={String(list.length)}
@@ -333,19 +346,6 @@ export function Workouts(room: Browse) {
           />
         }
       >
-        <Ruler
-          label="Up to"
-          min={8}
-          max={LONGEST}
-          value={filters.max ?? LONGEST}
-          unit="min"
-          onSeek={(max) => filter({ ...filters, max })}
-        />
-        <Seek
-          label="Find a workout"
-          {...{ filters, filter, count }}
-          more={() => ask("filters")}
-        />
         {list.length ? (
           <RowList label="Workouts" cells={ROW}>
             {list.map((w) => (
