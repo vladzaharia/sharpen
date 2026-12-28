@@ -259,6 +259,11 @@ function NumberForm({ numbers }: { numbers: WrongNumber }) {
           work(true);
           fail(undefined);
           numbers.save(next).catch((thrown) => {
+            // Another reading of the film opens by itself, and takes this form with it.
+            if (thrown instanceof ApiError && thrown.status === 409) {
+              numbers.close();
+              return toast(refusal(thrown), "error");
+            }
             fail(refusal(thrown));
             work(false);
           });

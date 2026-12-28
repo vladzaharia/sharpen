@@ -148,6 +148,9 @@ export function useIsYou(desk: Desk, whole: boolean) {
     } catch (error) {
       if (alive.current !== id) return;
       if (error instanceof ApiError && error.status === 404) hold(undefined);
+      // Another reading of the film opens by itself, and takes the question with it.
+      else if (error instanceof ApiError && error.status === 409)
+        toast(error.message, "error");
       else {
         update((now) => refused(now, error, press));
         if (outdated(error)) askAgain((n) => n + 1);

@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { nativeClient } from "../../../../src/core/native-client";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { ApiError, embedded, endpoint, post, request } from "../../../client";
@@ -10,6 +10,7 @@ import {
   type ReadReplay,
 } from "./context";
 import { type LoadNet, privateAngles } from "./paired";
+import { oneReading } from "./readings";
 
 export type { Asset, ReadReplay } from "./context";
 
@@ -52,61 +53,94 @@ export function ReplayAccess({
   csrf?: string;
   children: ReactNode;
 }) {
+  /** Counted up when another reading of a film took the place of the one on the page: everything asks anew. */
+  const [reader, renew] = useState(0);
   const load = useMemo<ReadReplay>(() => {
     const route = staff
       ? "/api/gameday/hone/replay"
       : "/api/player/hone/replay";
-    const url = (id: string, asset: Asset) =>
+    const url = (id: string, asset: Asset, make?: string) =>
       endpoint(route, guild, {
         team,
         id,
         ...asset,
         ...(asset.map && { tracks: 1 }),
+        ...(make && { make }),
       });
     const get = (address: URL, signal?: AbortSignal) =>
       patiently(() => request(address, { signal }, guild), signal);
-    const read: ReadReplay = (id, asset, signal) => get(url(id, asset), signal);
+    const readings = oneReading(
+      (id, signal) => get(url(id, {}), signal),
+      () => renew((now) => (now === reader ? now + 1 : now)),
+    );
+    const read: ReadReplay = (id, asset, signal) => {
+      if (!Object.keys(asset).length) return readings.open(id, signal);
+      // The movie, its highlights, its puck and its plays stay with the film.
+      return asset.map || asset.motion || asset.sightings || asset.record
+        ? readings.ask(id, (make) => get(url(id, asset, make), signal), signal)
+        : get(url(id, asset), signal);
+    };
     read.figures = (id, jersey, signal) =>
-      get(
-        endpoint(route.replace(/replay$/, "figures"), guild, {
-          team,
-          id,
-          ...jersey,
-        }),
+      readings.ask(
+        id,
+        (make) =>
+          get(
+            endpoint(route.replace(/replay$/, "figures"), guild, {
+              team,
+              id,
+              ...jersey,
+              ...(make && { make }),
+            }),
+            signal,
+          ),
         signal,
       );
     if (staff && csrf) {
-      const address = (id: string) =>
-        endpoint("/api/gameday/hone/number", guild, { team, id });
+      const address = (id: string, make?: string) =>
+        endpoint("/api/gameday/hone/number", guild, {
+          team,
+          id,
+          ...(make && { make }),
+        });
       read.numbers = {
-        list: async (id, signal) => (await get(address(id), signal)).json(),
+        list: (id, signal) =>
+          readings.ask(
+            id,
+            async (make) => (await get(address(id, make), signal)).json(),
+            signal,
+          ),
         // Told to wait, nothing was changed yet.
         change: (id, change) =>
-          patiently(() =>
-            post(
-              `${address(id).pathname}${address(id).search}`,
-              guild,
-              csrf,
-              change,
-            ),
-          ),
+          readings.ask(id, (make) => {
+            const { pathname, search } = address(id, make);
+            return patiently(() =>
+              post(`${pathname}${search}`, guild, csrf, change),
+            );
+          }),
       };
     }
     if (csrf) {
-      const address = (id: string) =>
-        endpoint(route.replace(/replay$/, "taps"), guild, { team, id });
+      const address = (id: string, make?: string) =>
+        endpoint(route.replace(/replay$/, "taps"), guild, {
+          team,
+          id,
+          ...(make && { make }),
+        });
       read.taps = {
-        read: async (id, signal) => (await get(address(id), signal)).json(),
+        read: (id, signal) =>
+          readings.ask(
+            id,
+            async (make) => (await get(address(id, make), signal)).json(),
+            signal,
+          ),
         // Told to wait, nothing was kept yet.
         press: (id, press) =>
-          patiently(() =>
-            post(
-              `${address(id).pathname}${address(id).search}`,
-              guild,
-              csrf,
-              press,
-            ),
-          ),
+          readings.ask(id, (make) => {
+            const { pathname, search } = address(id, make);
+            return patiently(() =>
+              post(`${pathname}${search}`, guild, csrf, press),
+            );
+          }),
       };
     }
     // Web browsers send the existing same-origin session on each range. In
@@ -120,7 +154,7 @@ export function ReplayAccess({
       read.movieUrl = (id, part) => url(id, { part });
     }
     return read;
-  }, [guild, team, staff, csrf]);
+  }, [guild, team, staff, csrf, reader]);
   const angles = useMemo(
     () =>
       data?.plus && data.hone && data.team === team && clip

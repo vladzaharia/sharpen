@@ -44,6 +44,7 @@ import {
   checkLostSignal,
   checkOpenWithoutSignal,
   checkPictureDrag,
+  checkReadAgain,
   checkScrimmageReplay,
   checkTealOnBlack,
   chooseAngle,
@@ -1304,6 +1305,12 @@ async function openFilm(t) {
   address.searchParams.set("game", gameId);
   await t.page.goto(address.href);
   await t.page.getByRole("slider").first().waitFor();
+}
+
+/** @param {Harness} t @param {Traffic} traffic */
+async function readAgain(t, traffic) {
+  await openFilm(t);
+  await checkReadAgain(t, traffic);
 }
 
 /** The replay's own controls: keys, angles and the bar that
@@ -2733,6 +2740,7 @@ async function runChecks() {
       recordPlayer,
     );
     await check(size, { tier: "plus", drawn: true, record: true }, recordRoom);
+    await check(size, { tier: "plus", drawn: true, record: true }, readAgain);
     for (const [run, extra] of [
       [checkPictureDrag, {}],
       [checkLostSignal, {}],
