@@ -1,4 +1,4 @@
-@layer tokens, base, components, layout, features, parts, shell, screens, print;
+@layer tokens, base, components, layout, features, print;
 @layer features {
   /* One field after the other: the headline goes on in the paint of the head,
      then the facts as painted rows, then the way to have something removed. */
@@ -190,32 +190,5 @@
   .hone-privacy-way__changed p {
     margin: 0;
     font-weight: 700;
-  }
-}
-/* Over the shell, which cuts no more than the corner. */
-@layer screens {
-  /* On the desk the page scrolls by itself. As beside a page, what is read ends
-     below the row of the bell and the number, across the whole width. */
-  @media (min-width: 1100px) {
-    .shell-shell:not([data-wing="beside"], [data-wing="over"]):has(
-        > .shell-shell__main
-        .hone-privacy
-      )
-      > .shell-shell__main[data-scrolled] {
-      --under: calc(76px + var(--safe-own) + var(--head) - var(--head-own));
-      scroll-padding-block-start: var(--under);
-      clip-path: inset(var(--under) 0 0);
-    }
-    /* The row is ground then, whatever field has just left it. */
-    .shell-shell:not([data-wing="beside"], [data-wing="over"]):has(
-        > .shell-shell__main[data-scrolled]
-        .hone-privacy
-      )
-      .shell-header[data-view="field"]
-      .shell-header__side--right {
-      --ink: var(--snow);
-      --block: var(--ground);
-      --focus: var(--ink);
-    }
   }
 }

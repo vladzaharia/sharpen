@@ -129,7 +129,7 @@ export function PrivacyText({
     query.error.status >= 400 &&
     query.error.status < 500;
   return (
-    <div className="hone-privacy">
+    <div className="hone-privacy" data-top="ground">
       <FilmStyles href={style} />
       {query.data ? (
         <Parts parts={query.data.parts} />

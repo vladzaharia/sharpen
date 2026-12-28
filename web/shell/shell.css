@@ -334,6 +334,27 @@
         0 100%
       );
     }
+    /* A page of text that asks for it, [data-top="ground"]: nothing read passes
+       under the bell, so the whole row is ground while it scrolls. */
+    @media (min-width: 1100px) {
+      .shell-shell:not([data-wing="beside"], [data-wing="over"]):has(
+          > .shell-shell__main [data-top="ground"]
+        )
+        > .shell-shell__main[data-scrolled] {
+        --under: calc(76px + var(--safe-own) + var(--head) - var(--head-own));
+        scroll-padding-block-start: var(--under);
+        clip-path: inset(var(--under) 0 0);
+      }
+      .shell-shell:not([data-wing="beside"], [data-wing="over"]):has(
+          > .shell-shell__main[data-scrolled] [data-top="ground"]
+        )
+        .shell-header[data-view="field"]
+        .shell-header__side--right {
+        --ink: var(--snow);
+        --block: var(--ground);
+        --focus: var(--ink);
+      }
+    }
     /* What scrolls under something that stays is cut twice, each to a part of a pixel: along
        the cut it would show as a hair of light. */
     .shell-shell[data-wing="beside"]::after {
