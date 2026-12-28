@@ -29,13 +29,14 @@
       display: contents;
     }
     .gd-waitlist .list-row__lead {
-      grid-row: 1 / span 2;
+      grid-row: 1;
     }
     .gd-waitlist .list-row__name {
-      align-self: end;
+      align-self: center;
     }
     .gd-waitlist .list-row__meta {
       grid-area: 2 / 2 / auto / -1;
+      margin-block-start: -8px;
     }
   }
   /* The narrowest phones have no room for a name beside the buttons. */
