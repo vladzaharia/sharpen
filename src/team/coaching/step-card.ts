@@ -32,6 +32,7 @@ export function stepCard(
     "next" | "last" | "now" | "timeZone" | "practice" | "rate"
   >,
   role: Position,
+  kept?: { step: string; drill: string },
 ) {
   const { practice, rate, now, timeZone = "America/Los_Angeles" } = data;
   const place = stepPlace(data, role);
@@ -39,6 +40,7 @@ export function stepCard(
   const card = nextStep({
     place,
     pick,
+    kept,
     now,
     timeZone,
     last: rate?.last.drills,

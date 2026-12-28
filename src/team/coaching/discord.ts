@@ -36,6 +36,7 @@ import { rateAction } from "./discord-rate";
 import { reviewAction, reviewButton } from "./discord-review";
 import { scrimmageAction } from "./discord-scrimmages";
 import { clipSources, trainingPosition } from "./practice-reads";
+import type { Kept } from "./ratings";
 import { coachingAccess } from "./service";
 
 function hub(c: Training, picker: MessageRows) {
@@ -143,7 +144,7 @@ export function training(
   teamId: string,
   picker: MessageRows = [],
   /** A page drawn again after a press is saved: what it would refuse is thrown. */
-  redraw = false,
+  redraw?: { kept?: Kept },
 ): object {
   const { i, core, actor, target } = context;
   const guildId = i.guild_id;
@@ -186,6 +187,7 @@ export function training(
         now: Math.floor(Date.now() / 1000),
       },
       captain,
+      redraw?.kept,
     );
     if (!c.practice.self) return refuse("Training unavailable", [myGamesRow()]);
     // Older private group messages can still have personal workout buttons.
@@ -304,7 +306,9 @@ export function training(
     if (action === "usage" || action === "usage-month")
       return usagePage(c, action === "usage-month");
     const response =
-      rateAction(c, action, (next) => training(next, teamId, picker, true)) ??
+      rateAction(c, action, (next, kept) =>
+        training(next, teamId, picker, { kept }),
+      ) ??
       focusAction(c, action) ??
       awayAction(c, action) ??
       learnAction(c, action) ??

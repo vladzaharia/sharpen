@@ -41,7 +41,12 @@ const SUGGESTED = "suggested";
 
 function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
   check(!c.staff && c.data.hone && c.data.plus);
-  const card = stepCard({ ...c.data, practice: c.practice }, role);
+  const kept = c.kept?.subject;
+  const card = stepCard(
+    { ...c.data, practice: c.practice },
+    role,
+    kept?.kind === "step" ? kept : undefined,
+  );
   check(card);
   const { step, x, drill, detail, suggested, groups } = card;
   const move = exercise(card.exercise.id);

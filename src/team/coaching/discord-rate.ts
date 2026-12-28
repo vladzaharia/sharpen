@@ -21,7 +21,7 @@ import {
   type Subject,
   type Verdict,
 } from "./rating-types";
-import { answersOf, rate, ratingsFor } from "./ratings";
+import { answersOf, type Kept, rate, ratingsFor } from "./ratings";
 import { honeView } from "./view";
 
 const WORDS: Record<Reason, [code: string, label: string]> = {
@@ -188,12 +188,13 @@ function commentForm(c: Training, verdict: Verdict) {
 
 /**
  * A press on a thumb, a reason, "Comment", "Back" or the sent form. What it says is saved before anything is drawn.
- * `draw` answers as a press on the answer's own page would, and throws where that press would be refused.
+ * `draw` answers as a press on the answer's own page would, and throws where that press would be refused. The page
+ * stays on the answer pressed; "Back" leaves it, and the page is drawn as it opens now.
  */
 export function rateAction(
   c: Training,
   action: string,
-  draw: (context: TeamContext) => object,
+  draw: (context: TeamContext, kept?: Kept) => object,
 ): object | undefined {
   if (action !== "rated" && !action.startsWith("rate-")) return;
   const { context, sql, actor } = c;
@@ -225,7 +226,7 @@ export function rateAction(
     const answers = answersOf(sql, actor, data);
     const found = [...answers].find(([key]) => tag(key) === hash);
     if (!found) return;
-    const [key, { subject }] = found;
+    const [key, answer] = found;
     let saved: ReturnType<typeof rate> | undefined;
     // A delivery that arrives late never turns back a later press.
     if (change)
@@ -242,7 +243,7 @@ export function rateAction(
       saved && "bad" in saved
         ? `${saved.wait ? "Too many tries. " : ""}${saved.bad}`
         : undefined;
-    return { key, subject, rating, bad };
+    return { ...answer, key, rating, bad };
   });
   if (!done)
     return c.page(
@@ -293,7 +294,10 @@ export function rateAction(
   } as TeamContext;
   let reply: { type: number; data?: Message };
   try {
-    reply = draw(redraw) as typeof reply;
+    reply = draw(
+      redraw,
+      action === "rate-back" ? undefined : done,
+    ) as typeof reply;
   } catch (error) {
     // What was said is saved by now: a page that cannot be drawn again is no refusal.
     if (!change || !(error instanceof InputError)) throw error;
