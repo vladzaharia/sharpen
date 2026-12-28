@@ -1,4 +1,6 @@
 """form.py <network.onnx> <folder>: the number reader in Core ML's own form, for taught.yml.
+form.py --graphics <network hash> <form hash>: the same two, from the weights bucket, compared on
+graphics, where the form runs. By hand before the request is merged, from the repository's root.
 
 The file comes from the learning store, so it is looked at before anything opens it. The form is
 compiled, packed, opened again by the program's own loader (video/vision/chip.py) and asked the same
@@ -33,6 +35,8 @@ MOST = 30_000_000  # Bytes of the network, and of its form.
 BATCHES = 8
 FAR = 0.03  # The most that any chance may differ.
 SURE = 0.5  # Where the ONNX file is at least this sure, the form must answer the same.
+NOTHING = WIDTH - 1  # The answer "nothing to read"; the others are numbers.
+DIGITS = 4  # At least this many sure answers are numbers, or the cuts have told nothing.
 
 
 class Unfit(Exception):
@@ -192,16 +196,16 @@ def cuts() -> np.ndarray:
     return np.clip(out, 0, 255).transpose(0, 3, 1, 2).astype(np.float32).copy()
 
 
-def compare(data: bytes, form: bytes, sha: str) -> dict:
+def compare(data: bytes, form: bytes, sha: str, units: int = 0) -> dict:
     """Both forms' answers on the same cuts. The form is opened by the program's own loader."""
     import onnxruntime as ort
     from vision import chip
 
     ort.disable_telemetry_events()
     session = ort.InferenceSession(data, providers=["CPUExecutionProvider"])
-    # On processors: a runner is a virtual machine. The chip itself is judged where it is.
-    model = chip._Model(chip._Form(sha, len(form), 0, "input", SHAPE, WIDTH, True), form)
-    far, same, sure, x = 0.0, 0, 0, cuts()
+    # taught.yml asks processors (0): its runner is a virtual machine. --graphics asks the chip.
+    model = chip._Model(chip._Form(sha, len(form), units, "input", SHAPE, WIDTH, True), form)
+    far, same, sure, digits, x = 0.0, 0, 0, 0, cuts()
     for i in range(0, len(x), SHAPE[0]):
         batch = np.ascontiguousarray(x[i : i + SHAPE[0]])
         want = session.run(None, {"input": batch})[0]
@@ -212,7 +216,15 @@ def compare(data: bytes, form: bytes, sha: str) -> dict:
         high = want.max(axis=1) >= SURE
         sure += int(high.sum())
         same += int((got.argmax(axis=1) == want.argmax(axis=1))[high].sum())
-    return {"cuts": len(x), "far": round(far, 5), "sure": sure, "same": same}
+        digits += int((want.argmax(axis=1) != NOTHING)[high].sum())
+    return {"cuts": len(x), "far": round(far, 5), "sure": sure, "same": same, "digits": digits}
+
+
+def judged(found: dict) -> None:
+    if found["digits"] < DIGITS:
+        raise Unfit(f"too few sure numbers: {found['digits']}")
+    if not found["far"] <= FAR or found["same"] != found["sure"]:
+        raise Unfit(f"answers differ: {found['far']}, {found['same']} of {found['sure']}")
 
 
 def make(source: Path, folder: Path) -> dict:
@@ -229,8 +241,7 @@ def make(source: Path, folder: Path) -> dict:
         sha = hashlib.sha256(form).hexdigest()
         step = "compare"
         found = compare(data, form, sha)
-        if not found["far"] <= FAR or found["same"] != found["sure"]:
-            raise Unfit(f"answers differ: {found['far']}, {found['same']} of {found['sure']}")
+        judged(found)
     except Exception as error:  # noqa: BLE001 - told as one fixed line
         why = str(error) if isinstance(error, Unfit) else type(error).__name__
         raise Unfit(f"{step}: {why}") from None
@@ -238,7 +249,28 @@ def make(source: Path, folder: Path) -> dict:
     return {"sha256": sha, "bytes": len(form), **found, "bar": FAR}
 
 
+def fetched(sha: str) -> bytes:
+    """A file of the weights bucket, with the signed-in cf."""
+    command = ["npx", "--no-install", "cf", "r2", "objects", "get", sha]
+    command += ["--bucket-name", "sharpen-hone-weights"]
+    data = subprocess.run(command, check=True, capture_output=True, timeout=900).stdout
+    if hashlib.sha256(data).hexdigest() != sha:
+        raise SystemExit("The bucket does not hold this file.")
+    return data
+
+
+def graphics(network: str, form: str) -> None:
+    data = fetched(network)
+    check_onnx(data)
+    found = compare(data, fetched(form), form, units=1)
+    print(json.dumps(found))
+    judged(found)
+    print("The same on graphics.")
+
+
 def main() -> None:
+    if sys.argv[1] == "--graphics":
+        return graphics(*sys.argv[2:])
     source, folder = Path(sys.argv[1]), Path(sys.argv[2])
     out = os.dup(1)
     with open(os.devnull, "w") as nowhere:

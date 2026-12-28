@@ -2,13 +2,18 @@
 // .github/workflows/taught.yml runs ask, fetch, lay and tell. Whoever opens the
 // request runs apply with the values of the issue, so no hash is typed by hand:
 //
-//   gh issue view <number> --json author,body | node scripts/taught.mjs apply
+//   gh issue view <number> --json author,body,state | node scripts/taught.mjs apply
 //
 // The repository is public: what is printed or written into an issue is a part
 // name, hashes, sizes and scores. Everything the store says is checked by shape.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  lstatSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -141,11 +146,13 @@ export function candidate(v) {
 export function made(v) {
   need(object(v) && hash(v.sha256) && count(v.bytes, MOST), "the chip's form");
   need(
-    ["cuts", "far", "sure", "same"].every((n) => score(v[n]) && v[n] !== null),
+    ["cuts", "far", "sure", "same", "digits"].every(
+      (n) => score(v[n]) && v[n] !== null,
+    ),
     "the comparison",
   );
-  const { sha256, bytes, cuts, far, sure, same } = v;
-  return { sha256, bytes, cuts, far, sure, same };
+  const { sha256, bytes, cuts, far, sure, same, digits } = v;
+  return { sha256, bytes, cuts, far, sure, same, digits };
 }
 
 const manifest = (root) =>
@@ -183,7 +190,9 @@ const gh = (args, input) =>
 
 const marker = (sha, state) => `<!-- taught:${sha}:${state} -->`;
 
-/** The issue this job opened for this candidate, or the one still open. */
+const marked = (issue) => /<!-- taught:([0-9a-f]{64}):/.exec(issue.body)?.[1];
+
+/** The job's own issues: those still open, and the one of this network. */
 function issues(run, sha) {
   const all = JSON.parse(
     run([
@@ -199,11 +208,20 @@ function issues(run, sha) {
       "number,title,state,stateReason,body",
     ]),
   ).filter((issue) => issue.title === TITLE);
-  return {
-    open: all.find((issue) => issue.state === "OPEN"),
-    mine: all.find((issue) => issue.body.includes(`<!-- taught:${sha}:`)),
-  };
+  const open = all.filter((issue) => issue.state === "OPEN");
+  const mine =
+    sha &&
+    (open.find((issue) => marked(issue) === sha) ??
+      all.find((issue) => marked(issue) === sha));
+  return { mine, others: open.filter((issue) => marked(issue) !== sha) };
 }
+
+/** Whether tell would change nothing in this open issue. */
+const told = (issue, sha, state) =>
+  issue?.state === "OPEN" &&
+  state !== "noform" &&
+  issue.body.includes(marker(sha, state)) &&
+  !issue.body.includes("<number>");
 
 export async function ask({
   env = process.env,
@@ -215,33 +233,40 @@ export async function ask({
   if (!env.HONE_TAUGHT_KEY)
     return say("No key for the learning store: nothing to ask.");
   const response = await store(env, fetcher, "/taught");
-  if (response.status === 204) return say("Nothing waits.");
-  if (response.status !== 200) throw unexpected(response);
-  const found = candidate(JSON.parse(await body(response, 65_536)));
-  const part = manifest(root)[found.part];
-  if (part.live === found.sha256)
-    return say("Merged: it waits for the release.");
-  const { open, mine } = issues(run, found.sha256);
-  if (mine && mine.state !== "OPEN") {
-    if (mine.stateReason !== "NOT_PLANNED")
-      return say("Its issue is closed as completed: nothing to do.");
-    const refused = await store(
-      env,
-      fetcher,
-      `/taught/${found.sha256}/refused`,
-      {
-        method: "POST",
-      },
+  if (![200, 204].includes(response.status)) throw unexpected(response);
+  const found =
+    response.status === 200
+      ? candidate(JSON.parse(await body(response, 65_536)))
+      : null;
+  const part = found && manifest(root)[found.part];
+  const merged = !!found && part.live === found.sha256;
+  const waits = found && !merged ? found : null;
+  const { mine, others } = issues(run, waits?.sha256);
+  // tell closes the issues of networks that no longer wait.
+  const close = (why) => {
+    if (others.length) output(env, { go: "true" });
+    say(why);
+  };
+  if (!waits)
+    return close(
+      merged ? "Merged: it waits for the release." : "Nothing waits.",
     );
-    if (![200, 404].includes(refused.status)) throw unexpected(refused);
-    return say("Its issue is closed as not planned: the store is told.");
+  if (mine && mine.state !== "OPEN") {
+    if (mine.stateReason === "NOT_PLANNED") {
+      const path = `/taught/${waits.sha256}/refused`;
+      const refused = await store(env, fetcher, path, { method: "POST" });
+      if (![200, 404].includes(refused.status)) throw unexpected(refused);
+      return close("Its issue is closed as not planned: the store is told.");
+    }
+    if (Object.hasOwn(part.versions, waits.sha256))
+      return close("It was taken before: nothing to do.");
   }
-  const stale = part.live !== found.base;
-  if (open?.body.includes(marker(found.sha256, stale ? "stale" : "ready")))
+  const stale = part.live !== waits.base;
+  if (!others.length && told(mine, waits.sha256, stale ? "stale" : "ready"))
     return say("Already told.");
   output(env, {
-    candidate: JSON.stringify(found),
-    form: String(found.part === "numbers" && !found.form && !stale),
+    candidate: JSON.stringify(waits),
+    form: String(waits.part === "numbers" && !waits.form && !stale),
     go: "true",
   });
   say("A network waits.");
@@ -271,7 +296,10 @@ export async function lay(
 ) {
   const found = candidate(JSON.parse(env.CANDIDATE));
   const form = made(JSON.parse(readFileSync(line, "utf8")));
-  const data = readFileSync(join(folder, `${form.sha256}.coreml`));
+  const file = join(folder, `${form.sha256}.coreml`);
+  // The conversion wrote this folder: a link could point anywhere.
+  if (!lstatSync(file).isFile()) throw new Said("The form is not a file.");
+  const data = readFileSync(file);
   if (data.length !== form.bytes || sha256(data) !== form.sha256)
     throw new Said("The form is not the one that was compared.");
   const path = `/taught/${found.sha256}/form/${form.sha256}`;
@@ -344,6 +372,10 @@ const flat = ({ cuts = {}, ...rest }) => ({
   ),
 });
 
+/** The one command that compares the form where it runs. */
+export const graphics = (sha, form) =>
+  `uv run --no-project --python 3.13 --with-requirements scripts/taught/requirements.txt scripts/taught/form.py --graphics ${sha} ${form}`;
+
 function block(language, text) {
   return `\`\`\`${language}\n${text.replace(/\n$/, "")}\n\`\`\``;
 }
@@ -394,7 +426,7 @@ export function issue(found, form, state, root = ROOT, number = "<number>") {
   if (found.part === "numbers")
     sections.push(
       form
-        ? `Chip form ${form.sha256}, ${form.bytes} bytes: on ${form.cuts} made-up cuts at most ${form.far} apart, ${form.same} of ${form.sure} sure answers the same.`
+        ? `Chip form ${form.sha256}, ${form.bytes} bytes: on ${form.cuts} made-up cuts at most ${form.far} apart, ${form.same} of ${form.sure} sure answers the same (${form.digits} of them numbers).`
         : stored
           ? `Chip form ${stored.sha256}, ${stored.bytes} bytes: laid by an earlier run and not compared in this one.`
           : "The chip's form could not be made. The next run tries again; close this as not planned to refuse the network.",
@@ -424,14 +456,19 @@ export function issue(found, form, state, root = ROOT, number = "<number>") {
         [
           "git fetch origin && git switch -c taught/" +
             `${found.sha256.slice(0, 12)} origin/main`,
-          `gh issue view ${number} --json author,body | node scripts/taught.mjs apply`,
+          `gh issue view ${number} --json author,body,state | node scripts/taught.mjs apply`,
           `git commit -am "Take the taught ${found.part} network"`,
           "git push -u origin HEAD",
           `gh pr create --title "Take the taught ${found.part} network" --body "Closes #${number}"`,
         ].join("\n"),
       ),
-      "To refuse the network, close this as not planned. Closing the request alone says nothing to the store.",
+      "To refuse the network, close this as not planned. Closed any other way while the network waits, it is opened again. Closing the request alone says nothing to the store.",
     );
+    if (found.part === "numbers")
+      sections.push(
+        "Before the merge, compare the form on graphics, on a Mac with Apple silicon:",
+        block("sh", graphics(found.sha256, stored.sha256)),
+      );
   }
   sections.push(
     "### Values",
@@ -446,13 +483,28 @@ export function tell({
   root = ROOT,
   say = console.log,
 } = {}) {
-  const found = candidate(JSON.parse(env.CANDIDATE));
+  const found = env.CANDIDATE ? candidate(JSON.parse(env.CANDIDATE)) : null;
+  const { mine, others } = issues(run, found?.sha256);
+  for (const { number } of others) {
+    run([
+      "issue",
+      "close",
+      String(number),
+      "--comment",
+      "This network no longer waits for a review. Unless its request is already merged, do not open or merge one.",
+    ]);
+    say(`Closed issue ${number}.`);
+  }
+  if (!found) return;
+  // Closed as not planned since ask looked: the next run tells the store.
+  if (mine?.stateReason === "NOT_PLANNED" && mine.state !== "OPEN") return;
   const form = env.FORM ? made(JSON.parse(env.FORM)) : null;
   const stale = manifest(root)[found.part].live !== found.base;
   const missing = found.part === "numbers" && !form && !found.form;
   const state = stale ? "stale" : missing ? "noform" : "ready";
-  const { open } = issues(run, found.sha256);
-  let number = open?.number;
+  const edit = (number, text) =>
+    run(["issue", "edit", String(number), "--body-file", "-"], text);
+  let number = mine?.number;
   if (!number) {
     const url = run(
       ["issue", "create", "--title", TITLE, "--body-file", "-"],
@@ -460,11 +512,26 @@ export function tell({
     );
     number = Number(url.trim().split("/").pop());
     need(count(number, 1e9), "the number of the issue");
+    edit(number, issue(found, form, state, root, number));
+  } else {
+    if (mine.state !== "OPEN") run(["issue", "reopen", String(number)]);
+    if (mine.body.includes(marker(found.sha256, state)) && state !== "noform") {
+      // It says this already. Only a number that never got in is missing.
+      if (mine.body.includes("<number>"))
+        edit(number, mine.body.replaceAll("<number>", String(number)));
+    } else {
+      edit(number, issue(found, form, state, root, number));
+      // An edit tells nobody.
+      if (state === "ready" && mine.body.includes(":noform -->"))
+        run([
+          "issue",
+          "comment",
+          String(number),
+          "--body",
+          "The chip's form is made: the request can be opened.",
+        ]);
+    }
   }
-  run(
-    ["issue", "edit", String(number), "--body-file", "-"],
-    issue(found, form, state, root, number),
-  );
   say(`Told in issue ${number}.`);
 }
 
@@ -474,6 +541,8 @@ export function apply(text, { root = ROOT, say = console.log } = {}) {
   // Anyone may open an issue that looks like this one.
   if (read.author?.login !== "app/github-actions")
     throw new Said("The issue was not opened by the job.");
+  // The job closes it when the store no longer holds the network.
+  if (read.state !== "OPEN") throw new Said("The issue is closed.");
   const values = String(read.body).match(/^```json taught\r?\n(.*?)\r?\n```/m);
   if (!values) throw new Said("The issue holds no values.");
   const found = candidate(JSON.parse(values[1]));
@@ -499,6 +568,10 @@ export function apply(text, { root = ROOT, say = console.log } = {}) {
     { stdio: "inherit" },
   );
   say(`Changed: ${Object.keys(files).join(", ")}, video/record-versions.json.`);
+  if (chip)
+    say(
+      `Before the merge, on a Mac with Apple silicon:\n${graphics(found.sha256, found.form.sha256)}`,
+    );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

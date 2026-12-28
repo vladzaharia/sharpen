@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import {
   ask,
   candidate,
   download,
+  graphics,
   issue,
   lay,
   made,
@@ -38,6 +40,7 @@ const compared = {
   far: 0.01,
   sure: 59,
   same: 59,
+  digits: 11,
 };
 
 const answer = (change = {}) => {
@@ -126,6 +129,7 @@ const told = (state, extra) => ({
   ...extra,
 });
 const quiet = () => {};
+const nothing = "0".repeat(64);
 const asking = async (s, list, e = env()) => {
   const lines = [];
   await ask({
@@ -145,8 +149,8 @@ test("without a key nothing is asked", async () => {
 });
 
 test("nothing waits", async () => {
-  const { out } = await asking(store(status(204)));
-  assert.deepEqual(out, {});
+  const { lines, out } = await asking(store(status(204)));
+  assert.deepEqual([lines, out], [["Nothing waits."], {}]);
 });
 
 test("only checked values go on", async () => {
@@ -182,10 +186,11 @@ test("a hostile answer is refused by its shape", () => {
   assert.throws(() => made({ ...compared, far: "0 | x" }), /Not the shape/);
 });
 
+const closed = (stateReason) => ({ state: "CLOSED", stateReason });
+
 test("an issue closed as not planned refuses the network", async () => {
   const s = store(json(answer()), status(200));
-  const closed = { state: "CLOSED", stateReason: "NOT_PLANNED" };
-  const { out } = await asking(s, [told("ready", closed)]);
+  const { out } = await asking(s, [told("ready", closed("NOT_PLANNED"))]);
   assert.deepEqual(s.asked, [
     "GET /taught",
     `POST /taught/${sha(network)}/refused`,
@@ -193,13 +198,70 @@ test("an issue closed as not planned refuses the network", async () => {
   assert.deepEqual(out, {});
 });
 
-test("a completed or an open issue is left alone", async () => {
-  const done = { state: "CLOSED", stateReason: "COMPLETED" };
-  for (const list of [[told("ready", done)], [told("ready")]]) {
+test("closed any other way, the waiting network is told again", async () => {
+  for (const reason of ["COMPLETED", "DUPLICATE"]) {
     const s = store(json(answer()));
-    const { out } = await asking(s, list);
-    assert.deepEqual([s.asked.length, out], [1, {}]);
+    const { out } = await asking(s, [told("ready", closed(reason))]);
+    assert.deepEqual([s.asked.length, out.go], [1, "true"]);
   }
+});
+
+test("an open issue that says it all is left alone", async () => {
+  const { out } = await asking(store(json(answer())), [told("ready")]);
+  assert.deepEqual(out, {});
+});
+
+test("an issue without its number is taken up again", async () => {
+  const half = told("ready");
+  half.body += " gh issue view <number>";
+  const laid = answer({ form: { sha256: sha(form), bytes: form.length } });
+  const { out } = await asking(store(json(laid)), [half]);
+  assert.equal(out.go, "true");
+  const h = hub([half]);
+  tell({
+    env: { CANDIDATE: out.candidate },
+    run: h.run,
+    say: quiet,
+  });
+  assert.deepEqual(
+    h.calls.map((c) => c.args[1]),
+    ["list", "edit"],
+  );
+  assert.equal(h.calls[1].input, half.body.replace("<number>", "4"));
+});
+
+test("what no longer waits has its issue closed", async () => {
+  const old = told("ready", {
+    number: 3,
+    body: `<!-- taught:${nothing}:ready -->`,
+  });
+  // Nothing waits: only tell's close. No issue: nothing at all.
+  assert.deepEqual((await asking(store(status(204)), [old])).out, {
+    go: "true",
+  });
+  assert.deepEqual((await asking(store(status(204)), [])).out, {});
+  const gone = hub([old]);
+  tell({ env: { CANDIDATE: "" }, run: gone.run, say: quiet });
+  assert.deepEqual(
+    gone.calls.map((c) => c.args.slice(1, 3)),
+    [
+      ["list", "--app"],
+      ["close", "3"],
+    ],
+  );
+  // Another waits: the old one is closed, and the new one gets its own.
+  const next = await asking(store(json(answer())), [old]);
+  const other = hub([old]);
+  tell({
+    env: { CANDIDATE: next.out.candidate },
+    run: other.run,
+    say: quiet,
+  });
+  assert.deepEqual(
+    other.calls.map((c) => c.args[1]),
+    ["list", "close", "create", "edit"],
+  );
+  assert.equal(other.calls[3].args[2], "7");
 });
 
 test("a failed form is tried again, a stale network gets none", async () => {
@@ -254,9 +316,18 @@ test("the form is laid, again once if it was damaged", async () => {
   for (const code of [404, 409])
     assert.deepEqual((await run(code)).out, { gone: "true" });
   await assert.rejects(run(400), /answered 400/);
+  const linked = fresh();
+  symlinkSync(
+    join(at, `${sha(form)}.coreml`),
+    join(linked, `${sha(form)}.coreml`),
+  );
+  await assert.rejects(
+    lay(join(at, "made.json"), linked, { env: env({ CANDIDATE: found }) }),
+    /not a file/,
+  );
 });
 
-test("one issue: opened once, then updated", () => {
+test("an issue is opened, and somebody is told when the form comes", () => {
   const e = {
     CANDIDATE: JSON.stringify(candidate(answer())),
     FORM: JSON.stringify(compared),
@@ -269,20 +340,38 @@ test("one issue: opened once, then updated", () => {
   );
   const written = first.calls[2].input;
   assert.match(written, /Closes #7/);
+  assert.match(written, /gh issue view 7 --json author,body,state/);
   assert.match(written, /\| cuts answered \+10 \| 100 \| 130 \| yes \|/);
   assert.ok(written.includes(`"${sha(form)}",\n        ${form.length},`));
+  assert.ok(written.includes(graphics(sha(network), sha(form))));
 
   const next = hub([told("noform")]);
   tell({ env: e, run: next.run, say: quiet });
   assert.deepEqual(
     next.calls.map((c) => c.args[1]),
-    ["list", "edit"],
+    ["list", "edit", "comment"],
   );
 
   const failed = hub();
   tell({ env: { ...e, FORM: "" }, run: failed.run, say: quiet });
   assert.match(failed.calls[2].input, /:noform -->/);
   assert.doesNotMatch(failed.calls[2].input, /taught\.mjs apply/);
+});
+
+test("a closed issue is opened again, unless it refuses", () => {
+  const e = { CANDIDATE: JSON.stringify(candidate(answer())) };
+  const done = hub([told("noform", closed("COMPLETED"))]);
+  tell({ env: e, run: done.run, say: quiet });
+  assert.deepEqual(
+    done.calls.map((c) => c.args[1]),
+    ["list", "reopen", "edit"],
+  );
+  const no = hub([told("ready", closed("NOT_PLANNED"))]);
+  tell({ env: e, run: no.run, say: quiet });
+  assert.deepEqual(
+    no.calls.map((c) => c.args[1]),
+    ["list"],
+  );
 });
 
 // A copy of what apply and record-versions.mjs read.
@@ -302,14 +391,19 @@ const copy = () => {
   return root;
 };
 const read = (root, name) => readFileSync(join(root, name), "utf8");
-const viewed = (body, login = "app/github-actions") =>
-  JSON.stringify({ author: { login }, body });
+const viewed = (body, login = "app/github-actions", state = "OPEN") =>
+  JSON.stringify({ author: { login }, body, state });
 
 test("apply makes the change the issue names", () => {
   const root = copy();
   const found = candidate(answer());
   const body = issue(found, compared, "ready", root, 7);
-  apply(viewed(body.replaceAll("\n", "\r\n")), { root, say: quiet });
+  const said = [];
+  apply(viewed(body.replaceAll("\n", "\r\n")), {
+    root,
+    say: (line) => said.push(line),
+  });
+  assert.ok(said.join("\n").includes(graphics(found.sha256, sha(form))));
   const changed = JSON.parse(read(root, "video/weights.json")).numbers;
   assert.equal(changed.live, found.sha256);
   assert.equal(changed.previous, found.base);
@@ -355,7 +449,11 @@ test("apply changes only the list for a part without a chip form", () => {
   assert.equal(changed.live, found.sha256);
 });
 
-test("apply reads only the job's own issue", () => {
+test("apply reads only the job's own open issue", () => {
   const body = issue(candidate(answer()), compared, "ready", repo, 7);
   assert.throws(() => apply(viewed(body, "someone")), /not opened by the job/);
+  assert.throws(
+    () => apply(viewed(body, undefined, "CLOSED")),
+    /issue is closed/,
+  );
 });

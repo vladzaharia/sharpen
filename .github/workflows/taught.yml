@@ -72,13 +72,17 @@ jobs:
         env:
           HONE_TAUGHT_KEY: ${{ secrets.HONE_TAUGHT_KEY }}
         run: node scripts/taught.mjs fetch "$RUNNER_TEMP/network.onnx"
-      # The network is read here: this step holds no key and no token.
+      # The network is read here: this step holds no key and no token, and is boxed in (convert.sb):
+      # no network, writes in this folder only. So the steps after it run what they ran before.
       - name: Make the form and compare
         if: steps.fetch.outputs.gone != 'true'
         timeout-minutes: 10
         run: |
           mkdir "$RUNNER_TEMP/form"
-          if ! "$RUNNER_TEMP/tools/bin/python" scripts/taught/form.py "$RUNNER_TEMP/network.onnx" "$RUNNER_TEMP/form" > "$RUNNER_TEMP/made.json"; then
+          folder=$(cd "$RUNNER_TEMP/form" && pwd -P)
+          if ! env -i PATH=/usr/bin:/bin HOME="$folder" TMPDIR="$folder" DEVELOPER_DIR="$DEVELOPER_DIR" PYTHONDONTWRITEBYTECODE=1 \
+            /usr/bin/sandbox-exec -D FOLDER="$folder" -f scripts/taught/convert.sb \
+            "$RUNNER_TEMP/tools/bin/python" scripts/taught/form.py "$RUNNER_TEMP/network.onnx" "$folder" > "$RUNNER_TEMP/made.json"; then
             cat "$RUNNER_TEMP/made.json"
             exit 1
           fi
