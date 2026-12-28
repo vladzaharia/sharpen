@@ -220,12 +220,23 @@ export function rallyPlaces(
         signFor("film"),
         "Reviews",
         hone("findings"),
-        "film clips",
+        "film clips replays scrimmages focus manage",
       );
       const reviews = entries.at(-1);
       // One player's review, the team's and what the film shows are this page too.
       if (reviews)
-        reviews.also = ["review", "players", "team", "film"].map(hone);
+        reviews.also = [
+          "review",
+          "players",
+          "team",
+          "film",
+          "watch",
+          "scrimmages",
+          "replays",
+          "focus",
+          "video",
+          "camera",
+        ].map(hone);
       add(
         "training",
         signFor("coaching"),
@@ -233,6 +244,16 @@ export function rallyPlaces(
         hone("coaching"),
         "coach notes",
       );
+      add(
+        "training",
+        signFor("scouting"),
+        "Scouting",
+        hone("scouting"),
+        "opponent brief head to head",
+      );
+      // The brief of the next opponent and the two lines beside each other are read from here.
+      const scouting = entries.at(-1);
+      if (scouting) scouting.also = ["prep", "matchups"].map(hone);
       add(
         "training",
         signFor("openIce"),
@@ -245,7 +266,7 @@ export function rallyPlaces(
         signFor("drills"),
         TRAINING_TITLES.onice,
         hone("onice"),
-        "drills skating",
+        "drills skating practice plan skills log",
       );
       // Every page of ice time marks this place, not the overview.
       const ice = entries.at(-1);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Level } from "../src/shell/level";
+import { placeOf } from "../src/shell/places";
 import { strideBar, stridePlaces } from "../web/apps/player/places";
 import { allGroups } from "../web/shell/groups";
 
@@ -68,6 +69,19 @@ describe("Stride's places", () => {
     expect(plus["Hone+"]).toContain("TrainAway Training");
     const basic = Object.fromEntries(groups("basic"));
     expect(basic.Training).toEqual(["Overview", "OnIce Training", "Goalies"]);
+  });
+
+  it("marks Reviews on every page of film", () => {
+    const entries = stridePlaces(everybody, "plus");
+    const at = (section: string) =>
+      placeOf(
+        "/apps/player/hone",
+        entries,
+        `guild=1&team=t1&section=${section}`,
+      )?.name;
+    for (const section of ["focus", "watch", "scrimmages", "replays", "review"])
+      expect(at(section), section).toBe("Reviews");
+    expect(at("plan")).toBe("OnIce Training");
   });
 
   it("names neither before the team is known, and keeps the room in the bar", () => {

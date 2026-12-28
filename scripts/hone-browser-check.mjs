@@ -303,6 +303,7 @@ async function enter(t, options, traffic) {
       "Overview",
       "Reviews",
       "Coaching",
+      ...(staff ? ["Scouting"] : []),
       "Open ice",
       ...(staff
         ? ["OnIce Training", "Goalie training", "Team credits"]
