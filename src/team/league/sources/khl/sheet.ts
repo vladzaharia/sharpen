@@ -52,6 +52,7 @@ function composeSheet(gameRef: string, staged: Staged): LeagueSheetRecord {
     teams: summary?.teams ?? [],
     ...(summary?.score ? { score: summary.score } : {}),
     dressed: scoresheet?.dressed ?? [],
+    ...(scoresheet?.leftOut && { leftOut: true }),
     players: (stats?.players ?? []).flatMap((p) =>
       p.side
         ? [

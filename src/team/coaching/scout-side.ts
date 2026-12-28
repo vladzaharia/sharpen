@@ -18,7 +18,7 @@ const FEWEST = 3;
 const AGREE = 2;
 
 /** A team with fewer numbers than this has no whole sheet. */
-const WHOLE = 5;
+export const WHOLE = 5;
 // The least and the most doubt about a number as read: one that is sure can still be wrong.
 const LEAST_DOUBT = 0.15;
 const MOST_DOUBT = 0.9;

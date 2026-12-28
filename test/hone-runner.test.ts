@@ -100,6 +100,7 @@ import { teamModule } from "../src/team/module";
 import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
 import questions from "./fixtures/asks/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
+import sheeted from "./fixtures/sheets/job.json";
 import { guildId, userId, workshop } from "./helpers";
 import { countedJobs } from "./helpers/hone-jobs";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
@@ -920,6 +921,42 @@ function weightStore() {
     paths: list.map((w) => `/weights/${w.sha256}`),
   };
 }
+
+describe("who dressed", () => {
+  const teams = [
+    { skaters: [8, 9], goalies: [30] },
+    { skaters: [4], goalies: [1] },
+  ] as const;
+
+  it("goes out with the job when it has arrived", async () => {
+    const h = await setup();
+    Object.assign(h.host.status, sheeted.status);
+    await h.stub.takeSheets([...teams]);
+    await launch(h);
+    // The film program's tests hold this same job against its contract.
+    expect(h.posts()[0]).toEqual({
+      ...sheeted.job,
+      windowSeconds: expect.any(Number),
+      openaiMicros: expect.any(Number),
+    });
+    expect(sheeted.job.sheets).toEqual(teams);
+    expect(JSON.stringify(await h.snapshot())).not.toContain("skaters");
+  });
+
+  it("is kept from a film program that does not say it takes them", async () => {
+    const h = await setup();
+    await h.stub.takeSheets([...teams]);
+    await launch(h);
+    expect(h.posts()[0]).not.toHaveProperty("sheets");
+  });
+
+  it("is left out when it has not", async () => {
+    const h = await setup();
+    Object.assign(h.host.status, { sheets: true });
+    await launch(h);
+    expect(h.posts()[0]).not.toHaveProperty("sheets");
+  });
+});
 
 describe("Hone+ model files", () => {
   const sent = (h: Harness) =>

@@ -43,6 +43,7 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "downloads",
     "upgrade",
     "recordOnly",
+    "sheets",
     "livebarnEmail",
     "livebarnPassword",
 }
@@ -76,6 +77,7 @@ def decode(body: bytes) -> Record:
 
 # The bodies' job, as `src/team/coaching/record/body-work.ts` asks for it. The replay's limits are
 # those of `replay-format.ts`, and `test/fixtures/bodies/calls.json` holds both sides to them.
+SHEET_MOST = {"skaters": 30, "goalies": 4}  # Numbers of one team on a game sheet.
 ORDER_BYTES = 512 * 1024
 FILM_BYTES = 64 * 1024**2
 MAP_BYTES = 512 * 1024
@@ -216,6 +218,25 @@ def validate(job: Record) -> Scope:
         and (scope.kind != "scrimmage" or not any(scope.links.values())),
         "invalid_numbers",
     )
+    # The numbers both teams of a game dressed, in no order. Only whole sheets are sent.
+    if "sheets" in job:
+        sheets = job["sheets"]
+        require(
+            isinstance(sheets, list)
+            and len(sheets) == 2
+            and all(
+                isinstance(team, dict)
+                and team.keys() == SHEET_MOST.keys()
+                and all(
+                    isinstance(team[kind], list)
+                    and len(team[kind]) <= most
+                    and all(integer(n, 99) for n in team[kind])
+                    for kind, most in SHEET_MOST.items()
+                )
+                for team in sheets
+            ),
+            "invalid_sheets",
+        )
     if scope.colors:
         colors = job["jerseyColors"]
         require(
