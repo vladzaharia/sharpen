@@ -13,7 +13,7 @@ vi.mock("../one/numbers.css?url", () => ({ default: "/numbers.css" }));
 
 const base = scrimmageFixture("2026-11-29");
 const first = base.skaters[0] as Scrimmage["skaters"][number];
-const wearing = (number: number) => ({ ...first, number, overlaps: [] });
+const wearing = (number: number) => ({ ...first, number, partners: [] });
 const session: Scrimmage = {
   ...base,
   goals: [{ at: 90, forTeam: true, onIce: [0, 8], unmatched: 2 }],
@@ -99,7 +99,7 @@ describe("a scrimmage on its date", () => {
     const skater = {
       ...first,
       number: 0,
-      overlaps: [
+      partners: [
         { number: 8, seconds: 40 },
         { number: 77, seconds: 20 },
       ],
