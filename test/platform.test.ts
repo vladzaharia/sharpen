@@ -834,6 +834,8 @@ describe("a paused server", () => {
         expect(outcome.text, name).toBe(JSON.stringify({ state: "missing" }));
       // The runner reads a plain no, and stops.
       else if (name === "honeBodies") expect(outcome.text, name).toBe("false");
+      else if (name === "honeAgain")
+        expect(outcome.text, name).toBe(JSON.stringify({ over: true }));
       else if (sessionOnly.includes(name))
         expect(outcome.text, name).toContain("Unknown action");
       else expect(outcome.text, name).toContain(SERVER_PAUSED);
