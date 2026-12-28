@@ -267,9 +267,7 @@ export function FailedGate({
       error={error}
       online={online}
       retry={retry}
-      drawing={
-        refused?.status === 401 ? <DoorArt door="locker" /> : undefined
-      }
+      drawing={refused?.status === 401 ? <DoorArt door="locker" /> : undefined}
     />
   );
 }
