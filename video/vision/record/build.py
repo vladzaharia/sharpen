@@ -13,6 +13,8 @@ from typing import Any
 
 import numpy as np
 
+from ..board import Boards
+from ..board import rows as board_rows
 from ..media import Record
 from ..rinkmap import Rink
 from ..sweater import Worn, side_colors
@@ -64,6 +66,8 @@ Reads = dict[int, list[tuple[float, int, float]]]
 _SHIFTS = 0.04
 # The same for the attacks and pressure.
 _PRESS = 0.01
+# The same for the scoreboard: 75 minutes took 16 processor seconds.
+_BOARD = 0.01
 
 
 def _rink(rink: Rink) -> RinkForm:
@@ -198,6 +202,7 @@ def build(
     until: float = inf,
     make: str | None = None,
     sheets: Sequence[TeamSheet] = (),
+    boards: Boards | None = None,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -210,7 +215,7 @@ def build(
     side's color for drawing is taken. sightings are what the puck finders saw; without
     any there is no puck. until is when check will raise: the puck ends before it, so
     that a slow one costs only itself. sheets are the numbers both teams dressed, in no
-    order: the film tells which is which.
+    order: the film tells which is which. boards hold the pictures of the scoreboard.
 
     check raises when less than so many seconds are left. That ends the record until the
     shifts have begun: without them no number has a row, and the digits of the replay's
@@ -337,6 +342,17 @@ def build(
             parts.pop("tally", None)
             packed.pop("tally", None)
             print("record_no_tally", file=sys.stderr)
+    if boards is not None and begins("scoreboard", seconds * _BOARD):
+        try:
+            reading, board = boards.read(index["seconds"])
+            add("scoreboard", [board_rows(reading)], {}, **({"board": board.sha} if board else {}))
+            unpack("scoreboard", packed["scoreboard"][0], head)
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            parts.pop("scoreboard", None)
+            packed.pop("scoreboard", None)
+            print("record_no_scoreboard", file=sys.stderr)
+        finally:
+            boards.close()
     finders = checked(sightings, index["seconds"], rink.picture)
     judge = sightings.judge if sightings is not None else None
     # Both lists and the judge, or no puck: one list alone was never tried.

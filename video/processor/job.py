@@ -25,7 +25,7 @@ from reviewer.evidence import batch_scope
 from reviewer.frames import eligible
 from reviewer.passes import Passes
 from reviewer.providers import Ask, unasked
-from vision import chip, numbers, pace, times
+from vision import board, chip, numbers, pace, times
 from vision.joins import End
 from vision.pucks import Pucks
 from vision.record import build
@@ -171,6 +171,7 @@ def _record(
         known=archive.rinks,
         make=job["again"]["make"] if "again" in job else None,
         stretches=again.stretches(job, inputs) if "again" in job else None,
+        boards=archive.boards,
     )
 
 
@@ -319,6 +320,17 @@ def _finders(
         chip.left(_PUCK[:2])
         return None
     return finders if finders.up else None
+
+
+def _boards(job: Record, work: Path) -> board.Boards | None:
+    """The scoreboards of all rinks we know. With one file missing there are none: its rink
+    would pass for one that we do not know."""
+    if not whole_film(job):
+        return None
+    root = Path(os.environ["HONE_MODELS"]).parent
+    files = [weights.ready(root, part) for part in weights.PARTS if weights.is_board(part)]
+    known = [board.opened(file.data) for file in files if file is not None]
+    return board.Boards(known, work) if len(known) == len(files) else None
 
 
 def _sightings(archive: OwnArchive, replay: Record, sources: list[int]) -> Sightings | None:
@@ -472,6 +484,8 @@ def _candidates(
     pucks = _finders(job, inputs, archive.whole, wanted_s, export_by, archive.rinks) if puck else None
     if pucks is not None:
         hooks["pucks"] = archive.pucks = pucks
+    if boards := _boards(job, work):
+        hooks["boards"] = archive.boards = boards
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:
         if "recording" not in hooks:

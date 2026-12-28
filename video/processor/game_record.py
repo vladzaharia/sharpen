@@ -19,6 +19,7 @@ import numpy as np
 
 from reviewer.contract import Record
 from vision import times
+from vision.board import Boards
 from vision.media import _FFMPEG, Image, Source, _run, probe
 from vision.record.build import Reads, build
 from vision.record.form import check_head, record_file
@@ -268,6 +269,7 @@ def write(
     make: str | None = None,
     seams: list[tuple[float, float]] | None = None,
     sheets: Sequence[TeamSheet] = (),
+    boards: Boards | None = None,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -298,6 +300,7 @@ def write(
             until=until,
             make=make,
             sheets=sheets,
+            boards=boards,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
@@ -325,6 +328,7 @@ def record(
     known: dict[int, Rink] | None = None,
     make: str | None = None,
     stretches: tuple[list[Record], list[int]] | None = None,
+    boards: Boards | None = None,
 ) -> Record:
     """Rink search and record together, stopped at until.
 
@@ -365,6 +369,7 @@ def record(
             make=make,
             seams=seams,
             sheets=job.get("sheets", []),
+            boards=boards,
         )
 
 
