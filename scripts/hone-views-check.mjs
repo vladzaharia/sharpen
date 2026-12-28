@@ -15,11 +15,10 @@ const made = JSON.parse(
   ),
 );
 const { prior: _, versions: __, ...head } = made.head;
+// The server sends no answers, and the page refuses a head that names them.
+const { answers: ___, ...sent } = head.parts;
 head.parts = Object.fromEntries(
-  Object.entries(head.parts).map(([name, part]) => [
-    name,
-    { files: part.files },
-  ]),
+  Object.entries(sent).map(([name, part]) => [name, { files: part.files }]),
 );
 
 async function record(route) {
