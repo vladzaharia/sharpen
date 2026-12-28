@@ -9,6 +9,7 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
+import { refusalWords } from "../../../../packages/ui/src/states";
 import { MANAGE_FILM, TRAINING_TITLES } from "../../../../src/copy";
 import { canShareFocus } from "../../../../src/team/coaching/focus-cues";
 import type {
@@ -126,8 +127,8 @@ function Workspace({
               : "Private focus saved.",
         );
       }
-    } catch {
-      toast("Couldn’t save focus.", "error");
+    } catch (error) {
+      toast(refusalWords(error), "error");
     } finally {
       locked.current = false;
       setSaving(false);

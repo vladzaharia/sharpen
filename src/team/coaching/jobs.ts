@@ -22,6 +22,7 @@ import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { filmHints } from "./film-hints";
 import { askedLast, type Span } from "./film-standing";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
+import { goalieAsks } from "./goalie-camera";
 import { settleIcePrints } from "./ice-prints";
 import { iceRink } from "./ice-rinks";
 import { assignedNumbers, linked } from "./identity";
@@ -410,9 +411,11 @@ export function videoOptions(
     };
   });
   const colors = teamMarks(sql, [a.teamId]).get(a.teamId)?.jerseyColors;
+  const asks = goalieAsks(sql, a);
   return {
     ...videoUsage(sql, a, env),
     ...(colors && { colors }),
+    ...(asks.length && { asks }),
     games,
     teams: scoutTeams(sql, a.teamId, env),
     jobs: videoJobs(sql, a.teamId),
@@ -1150,6 +1153,6 @@ export async function deliverReserved(core: Core) {
 
 export function sources(job: Dispatch) {
   return job.request.feeds.map((f) =>
-    uploadPath(job.guildId, job.teamId, f.id),
+    uploadPath(job.guildId, job.teamId, f.id, f.held),
   );
 }

@@ -8,6 +8,7 @@ import {
 import { Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AddButton, Badge, DataTable, Fault } from "../../../packages/ui/src";
+import { refusalWords } from "../../../packages/ui/src/states";
 import { CANT_ADD, couldntLoad, NO_THREAD, SLOT_COPY } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
@@ -205,9 +206,7 @@ function TeamList({
           setAccepting(false);
           return;
         }
-        missed.push(
-          `${text(item)}: ${error instanceof Error ? error.message : "Unable to save."}`,
-        );
+        missed.push(`${text(item)}: ${refusalWords(error)}`);
       }
     }
     setAccepting(false);
