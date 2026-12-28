@@ -12944,14 +12944,24 @@ export class Workshop extends DurableObject<Env> {
       const expected = payload.expectedCreatedAt;
       if (expected !== undefined && !Number.isSafeInteger(expected))
         throw new InputError("The request changed.", "expectedCreatedAt");
+      if (payload.reason !== undefined && typeof payload.reason !== "string")
+        throw new InputError("Write the reason in words.", "reason");
+      const outcome =
+        payload.outcome === "dismissed" ? "dismissed" : "resolved";
       if (
         !this.answerRequest(
           payload.userId,
           hollow,
-          payload.outcome === "dismissed" ? "dismissed" : "resolved",
+          outcome,
           expected as number | undefined,
           false,
-          { by: actor.id },
+          {
+            by: actor.id,
+            reason:
+              outcome === "dismissed"
+                ? payload.reason?.trim() || undefined
+                : undefined,
+          },
         )
       )
         throw expected === undefined
