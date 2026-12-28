@@ -2713,7 +2713,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   {
     // What a captain was shown and published, and the lineup ratings' forecasts with how far off they were.
-    name: "team-0124-lineup-receipts",
+    name: "team-0123-lineup-receipts",
     run(sql) {
       initReceipts(sql);
       initChecks(sql);
