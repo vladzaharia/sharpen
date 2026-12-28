@@ -103,8 +103,10 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   await groups.getByRole("button", { name: "Any", exact: true }).click();
   await button("Show 34 sessions").click();
   const { filter, title, drills, count } = staff ? goalie : basics;
-  if (staff) await visitHone(page, "Goalie training");
-  else await button(filter).click();
+  if (staff) {
+    await visitHone(page, "OnIce Training");
+    await button("Goalie").click();
+  } else await button(filter).click();
   await heading(`${count} sessions`, 2);
   // A filter lists every session; a page of its own leads with the first.
   assert.equal(await rows("Sessions").count(), count - (staff ? 1 : 0));
@@ -131,7 +133,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   await leave();
   await heading(title);
   await button("Back").click();
-  await heading(staff ? "Goalie training" : "OnIce Training");
+  await heading("OnIce Training");
   if (!staff)
     assert.equal(await button(filter).getAttribute("aria-pressed"), "true");
   await button("Back").click();

@@ -124,7 +124,7 @@ export async function practice(t, traffic) {
   await radio(page, "Sessions").click();
   await heading(page, "34 sessions");
   const [header, catalog] = await Promise.all([
-    page.locator(".hone-library__top").boundingBox(),
+    page.locator(".hone-head").boundingBox(),
     page.locator(".hone-library").boundingBox(),
   ]);
   assert.ok(header && catalog);
