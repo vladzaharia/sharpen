@@ -161,11 +161,20 @@ export async function checkCue(page, name, progress, marker = name) {
         if (bounds.top < card.top - 1 || bounds.bottom > card.bottom + 1)
           return false;
       }
+      // A slanted line is as high as its far end only there: above it the card stands on the
+      // line's height under the card's own place.
+      let slope = 0;
+      for (let node = marker; node; node = node.parentElement) {
+        const { transform } = getComputedStyle(node);
+        if (transform !== "none") slope -= new DOMMatrixReadOnly(transform).b;
+      }
+      const under =
+        slope > 0.03 ? slope * Math.max(0, control.right - card.right) : 0;
       const gap = Math.max(
         card.left - control.right,
         control.left - card.right,
         card.top - control.bottom,
-        control.top - card.bottom,
+        control.top + under - card.bottom,
       );
       return (
         gap >= 13 &&
