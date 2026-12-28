@@ -10,6 +10,7 @@ import {
 } from "../../../src/team/coaching/practice-reads";
 import type { Meaning } from "../../shell/meanings";
 import type { HubData, Screen, Visit } from "./data";
+import { clubs } from "./review/model";
 
 export type Door = { name: string; sign: Meaning } & (
   | { go: [page: Screen, detail?: string] }
@@ -33,9 +34,7 @@ export const desk = (
         {
           name: "Scouting",
           sign: "scouting",
-          go: data.evidence?.scouts.length
-            ? ["scouting"]
-            : ["video", "scouting"],
+          go: clubs(data).length ? ["scouting"] : ["video", "scouting"],
         },
         { name: MANAGE_FILM, sign: "upload", go: ["video"] },
       ]

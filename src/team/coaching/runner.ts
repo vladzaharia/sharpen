@@ -97,6 +97,7 @@ import {
 } from "./run-evidence";
 import { type SaveJob, SaveWork } from "./save-work";
 import { forReview, readSaved, type SavedFilm, savedFilm } from "./saver";
+import { scoutFiles } from "./scout-take";
 import { checkedScreening } from "./screening";
 import { maySignIn } from "./sign-in-hold";
 import {
@@ -455,6 +456,7 @@ export function envelope(
       !j.request.goalieCamera &&
       (j.kind !== "practice" || j.request.sessionId) && { archiveFirst: true }),
     ...(j.request.sessionId && { openIce: true }),
+    ...(j.request.recordOnly && { recordOnly: true }),
     startsAt: j.startsAt,
     endsAt: j.endsAt,
     expectedSide: assignment.expectedSide,
@@ -900,6 +902,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         if (!keep.has(path)) paths.push(path);
       }
     }
+    // Its record came home without a replay, and is all there is.
+    if (run.job?.request.recordOnly) held = reply.record === true;
     if (reply.state === "complete" && run.job?.previous)
       paths.push(
         cachePath(run.ticket.guildId, run.ticket.teamId, run.job.previous),
@@ -945,7 +949,24 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       return this.ctx.storage.deleteAlarm();
     await this.ctx.storage.setAlarm(Date.now() + lateWait);
   }
+  /** What a reading without plays needs beside its record, in the record's
+   * folder: nothing of it goes to the Workshop's store. */
+  private async keepScout() {
+    const tally = this.ctx.storage.kv.get<Waiting>("tally");
+    const prefix = this.ctx.storage.kv.get<string>("record");
+    if (!prefix) return false;
+    const files = scoutFiles(prefix);
+    // A record with nothing counted gives no figures, but it is still whole.
+    if (tally) await this.env.HONE_FILM.put(files.tally, tally.data);
+    await this.env.HONE_FILM.put(
+      files.numbers,
+      JSON.stringify(this.ctx.storage.kv.get<NumberRow[]>("numbers") ?? []),
+    );
+    return true;
+  }
   private async numbers(run: Run): Promise<FilmNumbers | undefined> {
+    // They name single opponents: they stay with the record.
+    if (run.job?.request.recordOnly) return;
     const rows = this.ctx.storage.kv.get<NumberRow[]>("numbers");
     if (!rows || !run.job) return;
     const found = { revision: run.revision, rows };
@@ -976,7 +997,9 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   ) {
     this.open();
     const { replay, job } = run;
-    if (job?.level === "own" && replay?.published && replay.mapped) {
+    // A reading without plays has no replay to wait for, and keeps no number.
+    const only = job?.request.recordOnly && review.action === "complete";
+    if (only || (job?.level === "own" && replay?.published && replay.mapped)) {
       const { numbers } = result;
       // A value of the store holds 2 MiB.
       if (Array.isArray(numbers) && JSON.stringify(numbers).length <= 1024 ** 2)
@@ -985,8 +1008,9 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         head: jobHead(result.record),
         next: 0,
         fails: 0,
+        // Without plays the record is all there is: it has the job's own time.
         until: Math.min(
-          Date.now() + recordWindow,
+          only ? Number.POSITIVE_INFINITY : Date.now() + recordWindow,
           (run.deadline ?? 0) - publishWindow,
         ),
       };
@@ -1030,6 +1054,13 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       if (review.action === "complete" && review.replay)
         review.replay.record = true;
     }
+    if (
+      state?.next === "done" &&
+      run.job?.request.recordOnly &&
+      review.action === "complete" &&
+      (await this.keepScout())
+    )
+      review.record = true;
     return this.finish(run, review);
   }
   /** False while there is more to take. What is not kept, finish() removes. */
@@ -1041,7 +1072,13 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   ) {
     const { job, record } = run;
     if (!job || !record || record.next === "done") return true;
-    const prefix = archivePrefix(job.guildId, job.teamId, job.id, true);
+    // Without plays it lies with the job's clips, and goes when the job does.
+    const prefix = archivePrefix(
+      job.guildId,
+      job.teamId,
+      job.id,
+      job.level === "own",
+    );
     // Noted before the first write: what is cleared later is the whole folder.
     this.ctx.storage.kv.put("record", prefix);
     try {
@@ -1052,16 +1089,19 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         head,
         record.next,
         AbortSignal.any([this.stopping.signal, AbortSignal.timeout(left)]),
-        (data) => {
-          this.open();
-          this.ctx.storage.kv.put<Waiting>("tally", {
-            until: Math.min(
-              (run.deadline ?? 0) + tallyWait,
-              Date.now() + tallyLongest,
-            ),
-            data,
-          });
-        },
+        // The team's own film has a tally by shift, and so has a game read for scouting.
+        job.level === "own" || job.request.recordOnly
+          ? (data) => {
+              this.open();
+              this.ctx.storage.kv.put<Waiting>("tally", {
+                until: Math.min(
+                  (run.deadline ?? 0) + tallyWait,
+                  Date.now() + tallyLongest,
+                ),
+                data,
+              });
+            }
+          : undefined,
       );
       if (next === "refused") return true;
       record.next = next;
@@ -1969,13 +2009,15 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           result.clips.length <= result.reviewed),
     );
     const billed = run.billed?.program;
-    checkedScreening(
-      job.quote,
-      job.endsAt - job.startsAt,
-      { ...result, billed },
-      usage,
-      job.request,
-    );
+    // A reading without plays screens nothing.
+    if (!job.request.recordOnly)
+      checkedScreening(
+        job.quote,
+        job.endsAt - job.startsAt,
+        { ...result, billed },
+        usage,
+        job.request,
+      );
     // Bind even clip-only and cache-only deliveries across alarms. Neither
     // the retained set nor its ordering can change after partial transfer.
     const versions = validVersions(result.versions) ? result.versions : null;

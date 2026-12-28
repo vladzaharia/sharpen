@@ -276,13 +276,21 @@ function Film(scope: Omit<Scope, "plus">) {
 }
 
 function Used({ usage }: { usage: VideoUsage }) {
-  const { enabled, livebarn, used } = usage;
+  const { enabled, livebarn, used, scouting } = usage;
   const amount = (key: keyof VideoMeters, unit = " min") =>
     used[key].toLocaleString("en-US") + unit;
   const rows = [
     ["Video", amount("footageMinutes")],
     ["Recording", amount("downloadMinutes")],
     ["Recording blocks", amount("downloads", "")],
+    ...(scouting
+      ? [
+          [
+            "Scouting",
+            `${scouting.games} ${scouting.games === 1 ? "game" : "games"}, ${scouting.minutes.toLocaleString("en-US")} of ${scouting.limit.toLocaleString("en-US")} min`,
+          ],
+        ]
+      : []),
     ...(enabled
       ? [["Comes from", livebarn ? "Uploads and LiveBarn" : "Uploads"]]
       : []),
