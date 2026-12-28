@@ -163,6 +163,7 @@ async function call(action: string, body: unknown = {}) {
 async function savedOnTheMac(
   listed: (typeof list.scouting)[number],
   late: { offset?: number } = {},
+  purpose = "scouting",
 ) {
   const { game, type, sheet, start, end, home, away } = listed;
   const { film } = await call("begin", {
@@ -175,7 +176,7 @@ async function savedOnTheMac(
       end,
       home,
       away,
-      purpose: "scouting",
+      purpose,
     },
   });
   const { bytes, piece } = await pieceOf({ at: game, offset: 0, length: 0 });
@@ -768,6 +769,49 @@ describe("the side of a league game the app saves", () => {
   it("is given once to a game saved before", async () => {
     await savedBefore(gameOn("2027-01-03", numbered("teach")));
     expect(await sides()).toHaveLength(1);
+  });
+
+  const train = async () => {
+    const [file] = await sql(
+      "SELECT id, film_id FROM files WHERE kind = 'film'",
+    );
+    const [{ purpose } = {}] = await sql("SELECT purpose FROM films");
+    const sent = { film: file?.film_id, file: file?.id, reason: "train" };
+    const body = JSON.stringify({ ...sent, purpose });
+    const response = await SELF.fetch("https://lab.test/open", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${KEY}`,
+        "Content-Length": String(body.length),
+      },
+      body,
+    });
+    await response.text();
+    return response.status;
+  };
+
+  it("opens an exam game the app saved for no teaching", async () => {
+    events = [gameOn("2027-01-03", numbered("exam"))];
+    const film = filmOf(events[0] as Row);
+    await saving().begin(film);
+    await upload(film, GAME_HALVES[0] as (typeof GAME_HALVES)[number]);
+    await upload(film, GAME_HALVES[1] as (typeof GAME_HALVES)[number]);
+    await saving().done(film);
+    expect(await train()).toBe(409);
+    await sql("UPDATE sides SET numbers = 'teach', puck = 'teach'");
+    expect(await train()).toBe(200);
+  });
+
+  it("opens no exam film for teaching once it is moved to scouting", async () => {
+    const listed = list.scouting.find((one) => one.type === "g");
+    if (!listed) throw new Error("nothing listed");
+    await savedOnTheMac(listed, {}, "training");
+    await sql("UPDATE sides SET puck = 'exam'");
+    const [{ id } = {}] = await sql("SELECT id FROM films");
+    expect(
+      (await call("change", { film: id, purpose: "scouting" })).status,
+    ).toBe(200);
+    expect(await train()).toBe(409);
   });
 
   it("never comes with a session", async () => {

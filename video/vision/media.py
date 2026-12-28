@@ -366,6 +366,8 @@ def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
     for i, (path, at) in enumerate(parts):
         lines.append(f"file '{path.name}'")
         if i + 1 < len(parts):
+            # It ends where the next begins: what both filmed is taken from the next.
+            lines.append(f"outpoint {parts[i + 1][1] - at:.6f}")
             lines.append(f"duration {parts[i + 1][1] - at:.6f}")
     listed = parts[0][0].parent / f"join-{index}.txt"
     try:

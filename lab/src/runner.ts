@@ -322,8 +322,12 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
         const said = saidOf(status.said);
         return this.next({ ...work, stage: "take", made, said });
       }
-      case "failed":
-        return this.end(work, { end: "failed", why: wordOf(status.error) });
+      case "failed": {
+        const why = wordOf(status.error);
+        // A full disk says nothing of the film, so it costs no try.
+        const end = why === "whole_disk" ? "cut" : "failed";
+        return this.end(work, { end, why });
+      }
     }
     throw new Error("The film program did not answer");
   }

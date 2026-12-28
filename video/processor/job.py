@@ -27,7 +27,7 @@ from reviewer.passes import Passes
 from reviewer.providers import Ask, unasked
 from vision import board, chip, numbers, pace, times
 from vision.joins import End
-from vision.media import VisionError, join
+from vision.media import VisionError, join, probe
 from vision.pucks import Pucks
 from vision.record import build
 from vision.record.sightings import Sightings
@@ -261,10 +261,24 @@ def _given(job: Record, raw: Path, gate: RecordingGate | None, usage: Usage) -> 
         path = raw / "rink.mp4"
         need = sum(part.stat().st_size for part, _ in parts) + 1024**2
         require(shutil.disk_usage(path.parent).free >= need, "whole_disk")
+        sizes = set()
         try:
+            for (part, _), piece in zip(parts, pieces, strict=True):
+                source = {"path": str(part), "angle": "rink", "offset": 0}
+                film = probe(0, source, panorama=True, ordered=True)
+                require(
+                    abs(film.duration_ms - piece["seconds"] * 1000) <= 1000
+                    and abs(film.container_start) <= 0.1  # The join puts it where the list says.
+                    and film.codec == "h264"
+                    and film.panorama is not None,
+                    "whole_broken",
+                )
+                sizes.add(film.panorama.native)
+            require(len(sizes) == 1, "whole_broken")
             join(parts, path, 0)
         except VisionError:
-            raise JobError("whole_broken") from None
+            full = shutil.disk_usage(path.parent).free < need
+            raise JobError("whole_disk" if full else "whole_broken") from None
         for part, _ in parts:
             part.unlink()
     usage.committed = True

@@ -24,6 +24,8 @@ from processor.keep import Keep, solver
 from processor.media import Usage
 from reviewer.contract import Record
 from test_numbers import BOX, PICTURE, chance, net
+from test_pieces import film as drawn
+from test_pieces import pictures
 from vision import fixed, numbers, replay_tracker
 from vision.record import build
 
@@ -82,6 +84,7 @@ class OrderTests(unittest.TestCase):
             {"whole": []},
             {"whole": nine},
             {"whole": [whole, whole]},
+            {"whole": [nine[1], nine[0]]},
             {"whole": [{**whole, "bytes": 8_000_000_001}]},
             {"whole": [{**nine[n], "bytes": 4_000_000_001} for n in (0, 1)]},
             {"whole": [{**whole, "path": "/etc/passwd"}]},
@@ -101,30 +104,43 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(inputs, [{"path": "/job/raw/whole", "angle": "rink", "offset": 0}])
         self.assertTrue(usage.committed)
 
-    def test_three_pieces_are_joined_at_their_offsets(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            (root / "raw").mkdir()
-            paths = [root / "raw" / f"whole-{n}" for n in range(3)]
-            for path in paths:
-                path.write_bytes(FILM)
-            gate = Mock()
-            gate.whole.side_effect = lambda file: paths[file]
-            offsets = (-30, 1770, 3575)
-            pieces = [
-                {**ORDER["whole"][0], "file": n, "offset": at} for n, at in enumerate(offsets)
-            ]
-            job = {**ORDER, "whole": pieces}
-            with patch.object(processor.shutil, "disk_usage") as disk:
-                disk.return_value = SimpleNamespace(free=len(FILM))
-                with self.assertRaisesRegex(JobError, "whole_disk"):
-                    processor._given(job, root / "raw", gate, Usage())
-            with patch.object(processor, "join") as join:
-                inputs = processor._given(job, root / "raw", gate, Usage())
-            joined = root / "raw" / "rink.mp4"
-            join.assert_called_once_with(list(zip(paths, offsets, strict=True)), joined, 0)
-            self.assertEqual(inputs, [{"path": str(joined), "angle": "rink", "offset": -30}])
-            self.assertFalse(any(path.exists() for path in paths))
+    def test_three_pieces_are_joined_as_one_film(self) -> None:
+        step = 25
+        # What the first two run over the next piece's start; below zero, they stop short of it.
+        for over in (0.04, 5, 20, -5):
+            with self.subTest(over=over), tempfile.TemporaryDirectory() as folder:
+                raw = Path(folder)
+                lengths = (step + over, step + over, step)
+                paths = [raw / f"whole-{n}" for n in range(3)]
+                for path, seconds in zip(paths, lengths, strict=True):
+                    drawn(path.with_suffix(".mp4"), seconds=seconds)
+                    path.with_suffix(".mp4").rename(path)
+                gate = Mock()
+                gate.whole.side_effect = paths.__getitem__
+                pieces = [
+                    {**ORDER["whole"][0], "file": n, "offset": n * step - 30, "seconds": seconds}
+                    for n, seconds in enumerate(lengths)
+                ]
+                job = {**ORDER, "whole": pieces}
+                short = [{**pieces[0], "seconds": lengths[0] + 8}, *pieces[1:]]
+                with self.assertRaisesRegex(JobError, "whole_broken"):
+                    processor._given({**job, "whole": short}, raw, gate, Usage())
+                with patch.object(processor.shutil, "disk_usage") as disk:
+                    disk.return_value = SimpleNamespace(free=1)
+                    with self.assertRaisesRegex(JobError, "whole_disk"):
+                        processor._given(job, raw, gate, Usage())
+                (given,) = processor._given(job, raw, gate, Usage())
+                self.assertEqual(given["offset"], -30)
+                self.assertFalse(any(path.exists() for path in paths))
+                times = [time for time, _ in pictures(Path(given["path"]), 0)]
+                expected = [
+                    n * step * 1_000_000 + round(frame * 1_000_000 / 30)
+                    for n, seconds in enumerate(lengths)
+                    for frame in range(round(min(seconds, step if n < 2 else seconds) * 30))
+                ]
+                self.assertEqual(len(times), len(expected))
+                for time, wanted in zip(times, expected, strict=True):
+                    self.assertAlmostEqual(time, wanted, delta=2000)
 
     def test_the_networks_a_second_reading_names(self) -> None:
         job = {**ORDER, "weights": {"puck": {"sha256": "a" * 64}}}

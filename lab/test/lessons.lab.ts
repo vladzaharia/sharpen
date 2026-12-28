@@ -433,6 +433,26 @@ describe("a reading", () => {
     await idle();
   });
 
+  it("costs no try when the disk was full", async () => {
+    await saved(1);
+    const courier = await begun();
+    await courier.until(() => !!courier.program.order);
+    courier.program.status = { state: "failed", error: "whole_disk" };
+    await courier.until(async () => !(await rows("readings"))[0]?.runner);
+    expect(await rows("readings")).toMatchObject([{ tries: 0, cuts: 1 }]);
+  });
+
+  it("is counted when its film is more than the program takes", async () => {
+    await saved(1);
+    await runInDurableObject(lab(), (_, state) => {
+      state.storage.sql.exec(`UPDATE files SET bytes = 9000000000`);
+    });
+    expect((await learned()).exceptions).toContainEqual({
+      what: "long",
+      films: 1,
+    });
+  });
+
   it("is of league film alone, each for its own side", async () => {
     const film = await saved(1);
     const run = (query: string, ...values: string[]) =>

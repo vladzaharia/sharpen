@@ -265,6 +265,7 @@ export type Learned = {
         bar: "answered" | "sure" | "offRoster" | "agree" | "open" | null;
       }
     | { what: "review"; part: Part }
+    | { what: "long"; films: number }
     | { what: "games"; part: Part; side: Side; needed: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
     | { what: "heads"; missing: number }
@@ -1535,6 +1536,10 @@ export class HoneLab extends DurableObject<Env> {
     const film = this.live(id(found.film));
     if (film.purpose !== purpose || !OPENS_FOR[purpose].includes(reason))
       throw new Refusal("wrong_purpose");
+    // A film for scouting may be taught on, but never one that is an exam.
+    const sides = this.sidesOf(film.id);
+    if (reason === "train" && sides && PARTS.some((p) => sides[p] === "exam"))
+      throw new Refusal("wrong_side");
     const row = this.fileOf(film.id, id(found.file));
     if (row.place !== "bucket" || !row.stored_at)
       throw new Refusal("not_found", 404);
@@ -1833,12 +1838,29 @@ export class HoneLab extends DurableObject<Env> {
             sha256: one.sha256,
             offset: one.piece_offset ?? 0,
             // A film of the Mac is one file, of which no length is written down.
-            seconds: one.piece_length ?? length,
+            seconds: one.piece_length ?? length - (one.piece_offset ?? 0),
           })),
           tries: row.package === this.env.HONE_PACKAGE ? (row.tries ?? 0) : 0,
           cuts: night && row.night === night.day ? (row.cuts ?? 0) : 0,
         };
       });
+  }
+
+  /** Games with a side that are never read: more pieces or bytes than the film program takes. */
+  private tooLong(): Learned["exceptions"] {
+    const { films } = this.sql
+      .exec<{ films: number }>(
+        `SELECT count(*) AS films FROM (
+           SELECT 1 FROM films JOIN sides ON sides.film_id = films.id
+             JOIN files ON files.film_id = films.id AND kind = 'film' AND place = 'bucket' AND stored_at IS NOT NULL
+           WHERE state = 'saved' AND expires_at > ?
+           GROUP BY films.id HAVING count(*) > ? OR sum(bytes) > ?)`,
+        Date.now(),
+        MOST_PIECES,
+        MOST_BYTES,
+      )
+      .one();
+    return films ? [{ what: "long", films }] : [];
   }
 
   /** The league films as the rounds see them. */
@@ -2413,6 +2435,7 @@ export class HoneLab extends DurableObject<Env> {
         : null,
       exceptions: [
         ...this.rounds.exceptions(),
+        ...this.tooLong(),
         ...(missing ? [{ what: "heads" as const, missing }] : []),
       ],
       stuck: waiting.length

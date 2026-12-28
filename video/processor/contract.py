@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from itertools import pairwise
 from typing import Any, NamedTuple
 
 from reviewer.contract import Record, Scope, integer, settings, topics
@@ -199,6 +200,7 @@ def _pieces(value: object) -> bool:
         and 0 < len(value) <= WHOLE_PIECES
         and all(given(piece) for piece in value)
         and len({piece["file"] for piece in value}) == len(value)
+        and all(a["offset"] < b["offset"] for a, b in pairwise(value))
         and sum(piece["bytes"] for piece in value) <= WHOLE_BYTES
     )
 
