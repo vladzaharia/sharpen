@@ -1293,7 +1293,8 @@
     --band-min: calc(var(--head) + var(--safe-top) + 64px);
   }
   .hone-workouts__head,
-  .hone-workouts__head ~ .hone-workouts__page {
+  .hone-workouts__head ~ .hone-workouts__page,
+  .hone-workouts__beside {
     --on: var(--hone);
     --on-ink: var(--hone-ink);
   }
