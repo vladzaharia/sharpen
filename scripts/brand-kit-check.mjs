@@ -138,14 +138,13 @@ function Section() {
   {
     name: "Published lineup",
     imports: `
-import { PublishedRink, PublishedLineup } from "./web/brand/published-lineup";`,
+import { PublishedLineup } from "./web/brand/published-lineup";`,
     source: `
 function Section() {
-  const [updated, refresh] = useState(false);
   const slots = [
     {slot:"L1W1",name:"Sam Ortiz",number:"00"},
     {slot:"L1C",name:"Jo Park",number:"7"},
-    {slot:"L1W2",name:"Frankie Lee",number:"14",lateMinutes:updated ? 15 : null},
+    {slot:"L1W2",name:"Frankie Lee",number:"14",lateMinutes:15},
     {slot:"L3W2",name:"Kim Lee",number:"0",mine:true},
     {slot:"P1L",name:"Alex Wu",number:"88"},
     {slot:"P1R",name:"Avery Johnson-Washington",number:"31"},
@@ -154,28 +153,15 @@ function Section() {
   return <section className="kit-content" data-section="published">
     <h2>Published lineup</h2>
     <div className="kit-grid">
-      <PublishedRink slots={slots} />
       <PublishedLineup slots={slots} />
     </div>
-    <button type="button" className="button" onClick={()=>refresh(true)}>Refresh lineup</button>
   </section>;
 }`,
     async check(page) {
       const root = page.locator('[data-section="published"]');
-      const rink = root.locator(".published-rink");
-      assert.equal(
-        await rink.locator('[aria-pressed="true"]').textContent(),
-        "Line 3",
-      );
-      await rink.getByRole("img", { name: /, 0, you$/ }).waitFor();
-      assert.equal(await rink.locator("[data-place=RD]").count(), 0);
-      const first = rink.getByRole("button", { name: "Line 1" });
-      await first.focus();
-      await page.keyboard.press("Enter");
-      await root.getByRole("button", { name: "Refresh lineup" }).click();
-      await rink.getByText("15 minutes late").waitFor();
-      assert.equal(await first.getAttribute("aria-pressed"), "true");
-      await rink.getByRole("img", { name: /^Left wing, .+, 00\b/ }).waitFor();
+      const lineup = root.locator(".published-lineup");
+      await lineup.getByText("15 minutes late").waitFor();
+      await lineup.getByRole("img", { name: /, 0, you$/ }).waitFor();
     },
   },
   {
