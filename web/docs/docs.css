@@ -28,7 +28,7 @@
 .cols { padding: 22px var(--side) 56px; } .rail38, .here { display: none; }
 .prose { min-width: 0; max-width: 41rem; font-size: 1.0625rem; line-height: 1.6; --text: #dfe6e9; --strong: #fff; --dim: #b9c3c9; --line: var(--rule); --dot: var(--accent); color: var(--text); } .prose > * + * { margin-top: 16px; }
 .prose strong { color: var(--strong); font-weight: 700; } .prose a:not([class]) { color: var(--strong); text-decoration: underline 2px color-mix(in srgb, currentColor 42%, transparent); text-underline-offset: 3px; } @media (hover: hover) { .prose a:not([class]):hover { text-decoration-color: currentColor; } }
-.prose h2 { font-size: 1.875rem; line-height: 1.05; font-weight: 900; font-stretch: 70%; color: var(--strong); scroll-margin-top: 14px; outline-offset: 6px; } .prose > * + h2 { margin-top: 46px; } .prose h3 { font-size: 1.25rem; line-height: 1.2; font-weight: 800; font-stretch: 82%; color: var(--strong); scroll-margin-top: 14px; } .prose > * + h3 { margin-top: 30px; }
+.prose h2 { font-size: min(1.875rem, 10.5vw); line-height: 1.05; font-weight: 900; font-stretch: 70%; color: var(--strong); scroll-margin-top: 14px; outline-offset: 6px; } .prose > * + h2 { margin-top: 46px; } .prose h3 { font-size: 1.25rem; line-height: 1.2; font-weight: 800; font-stretch: 82%; color: var(--strong); scroll-margin-top: 14px; } .prose > * + h3 { margin-top: 30px; }
 .prose :is(h2, h3):focus:not(:focus-visible) { outline: none; }
 .prose :where(dd, figure) { margin-inline: 0; }
 .prose ul:not([class]) { display: grid; gap: 8px; padding: 0; list-style: none; } .prose ul:not([class]) > li { position: relative; padding-left: 20px; } .prose ul:not([class]) > li::before { content: ""; position: absolute; left: 1px; top: 0.58em; width: 6px; height: 0.56em; background: var(--dot); transform: skewX(var(--slant)); }
@@ -167,7 +167,7 @@ html:not([data-live]) :is(.seek38, .cp, .code38__copy, .h-bar__more) { display: 
 .part + .part { margin-top: 44px; }
 .part + .part--more { margin-top: 28px; }
 .prose .part > h2 { padding-top: 4.4%; }
-.prose .part > h2 > span, .prose .who > h3 { display: block; font: 900 clamp(2.75rem, 1.9rem + 3.4vw, 5.25rem) / 0.88 var(--heading); font-stretch: 62%; letter-spacing: -0.012em; word-spacing: 0.055em; text-wrap: balance; transform: skewY(var(--cut)); transform-origin: 0 0; }
+.prose .part > h2 > span, .prose .who > h3 { display: block; font: 900 min(clamp(2.75rem, 1.9rem + 3.4vw, 5.25rem), 15vw) / 0.88 var(--heading); font-stretch: 62%; letter-spacing: -0.012em; word-spacing: 0.055em; text-wrap: balance; transform: skewY(var(--cut)); transform-origin: 0 0; }
 .part > h2 + * { margin-top: 24px; }
 .prose .part > h3 { margin-top: 34px; }
 .prose .part > :first-child { margin-top: 0; }
