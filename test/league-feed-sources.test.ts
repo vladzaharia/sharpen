@@ -382,6 +382,7 @@ describe("hosts of a per-link source", () => {
   });
 
   it("honours a 429 and its Retry-After for that link only", async () => {
+    expectLogs("league_refused");
     const guild = await server();
     let limited = true;
     site.page["a.test"] = () => {
@@ -698,6 +699,7 @@ describe("every source states positive limits", () => {
 
 describe("the queue loop", () => {
   it("sends a ready host though held hosts have many older rows", async () => {
+    expectLogs("league_refused");
     site.page["held.test"] = () =>
       new Response("slow", { status: 429, headers: { "Retry-After": "3600" } });
     // Links of three servers limited: the host is held for every link.
