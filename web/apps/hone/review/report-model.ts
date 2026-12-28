@@ -7,7 +7,7 @@ import type {
 } from "../../../../src/team/coaching/topics";
 import { isMetric } from "../../../../src/team/coaching/topics";
 import type { HoneData } from "../../../../src/team/coaching/view";
-import { directGames, type Page } from "./model";
+import { clubs, directGames, type Page } from "./model";
 
 // Retain the server's priority order. A clear chance with a different outcome
 // still belongs in a one-game report, but cannot justify a counter on its own.
@@ -51,8 +51,19 @@ export function reportLink(
       return { name: "match", id: match.id, game, key };
     return { name: "match", id: "" };
   }
+  if (key === "habits" && report) {
+    const found = clubs(data).filter((s) => keyOf(s.id) === club);
+    const one = found.length === 1 && !extra.length && found[0];
+    return { name: "opponent", id: one ? one.id : "", habits: true };
+  }
   const sides = report?.scouts.filter((s) => keyOf(s.id) === club);
   const side = sides?.length === 1 && sides[0];
+  // Opened from the list of opponents, a report of film alone names no part.
+  if (report && key === undefined && !sides?.length) {
+    const found = clubs(data).filter((s) => keyOf(s.id) === club);
+    if (found.length === 1 && found[0])
+      return { name: "opponent", id: found[0].id };
+  }
   if (side && !extra.length) {
     const rows = tendencies(side, game);
     const chosen = rows.find((f) => f.key === key);

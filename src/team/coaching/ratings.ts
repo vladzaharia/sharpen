@@ -1,4 +1,5 @@
 import { counted } from "../../copy";
+import { tryIn } from "../../core/game-clock";
 import { slotTitle } from "../lineup-slots";
 import {
   decisionTime,
@@ -9,6 +10,7 @@ import {
 import { iceReviewSql } from "./ice-sql";
 import { assignedNumbers } from "./identity";
 import { drillsFor } from "./next-step";
+import { pressWait } from "./rating-store";
 import {
   COMMENT,
   habitKey,
@@ -24,13 +26,19 @@ import {
   stepKey,
   type Verdict,
 } from "./rating-types";
-import { groupFindings, roleOf } from "./reads";
+import { groupFindings, lastly, roleOf } from "./reads";
 import { overallReview } from "./review-coach";
 import { reviewHistory } from "./review-summary";
 import { stepDrill } from "./step-card";
 import { stepList } from "./steps";
 import { happened } from "./told";
-import { type Finding, type Metric, topics } from "./topics";
+import {
+  type ClipMarker,
+  type Finding,
+  isRisk,
+  type Metric,
+  topics,
+} from "./topics";
 import type { CoachingActor, HoneData } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -42,7 +50,13 @@ export type Answer = {
   maker: Maker;
   /** What made it: the versions of a film's reading, or of our own rule. */
   made(): object;
+  /** The films a written review was made of. */
+  films?(): string[];
+  /** A written review as it reads. */
+  advice?: ReturnType<typeof overallReview>["advice"];
 };
+/** An answer a press is being made on: its page is drawn again around it. */
+export type Kept = Answer & { key: string };
 type Row = {
   id: string;
   subject: Subject;
@@ -98,6 +112,20 @@ function runOf(
     ...(run?.commit_sha && { commit: run.commit_sha }),
   };
 }
+
+/** Films by the ids they are shown under, as `hone_ratings.films` has them. A scrimmage is its own film. */
+const filmsOf = (sql: Sql, team: string, ids: string[]) => [
+  ...sql
+    .exec<{ film: string }>(
+      `SELECT DISTINCT j.fixture film FROM hone_jobs j WHERE j.team_id=?1 AND j.state='complete'
+        AND ${shownAs} IN (SELECT value FROM json_each(?2)) ORDER BY 1`,
+      team,
+      JSON.stringify(ids),
+    )
+    .toArray()
+    .map((row) => row.film),
+  ...new Set(ids.filter((id) => id.startsWith("scrimmage-"))),
+];
 
 function plays(
   sql: Sql,
@@ -200,9 +228,17 @@ function reviews(
   const findings = a.staff ? groupFindings(report) : report.personal;
   const recaps = a.staff ? [] : (reviewHistory(data, false) ?? []);
   // The words as they stood before a rating moved them can still be open.
-  for (const seen of [data, { ...data, rate: undefined }])
+  const before = { ...data, rate: undefined };
+  const views = [
+    { seen: data, lead: undefined },
+    { seen: before, lead: undefined },
+    ...(data.rate?.last.topics ?? []).map((lead) => ({ seen: before, lead })),
+  ];
+  for (const { seen, lead } of views)
     for (const role of [undefined, "skater", "goalie"] as const) {
-      const of = role ? findings.filter((f) => roleOf(f) === role) : findings;
+      const of = findings
+        .filter((f) => !role || roleOf(f) === role)
+        .sort((a, b) => Number(b.key === lead) - Number(a.key === lead));
       const films = role ? recaps.filter((r) => r.role === role) : recaps;
       const { advice } = overallReview(of, films, {
         data: seen,
@@ -210,13 +246,17 @@ function reviews(
       });
       if (!advice) continue;
       const topic = advice.topic ?? "film";
-      const key = reviewKey("all", who, topic);
+      const key = reviewKey("all", who, advice);
       if (answers.has(key)) continue;
       const game = advice.topic
         ? latest(of.filter((f) => f.key === advice.topic))
         : films[0]?.gameId;
       answers.set(key, {
-        subject: { kind: "review", game: "all", who, topic },
+        advice,
+        subject: {
+          ...{ kind: "review", game: "all", who, topic },
+          role: advice.goalie ? "goalie" : "skater",
+        },
         said: () =>
           advice.notes.map((n) => `${n.heading}\n${n.text}`).join("\n"),
         maker: advice.topic ? "hosted" : "tracking",
@@ -224,6 +264,11 @@ function reviews(
           choice: CHOICE.review,
           ...(game && runOf(sql, a.teamId, { game })),
         }),
+        films: () =>
+          filmsOf(sql, a.teamId, [
+            ...of.flatMap((f) => f.games.map((g) => g.id)),
+            ...films.map((r) => r.gameId),
+          ]),
       });
     }
 }
@@ -253,10 +298,11 @@ export function answersOf(
         maker: "rules",
         made: () => ({ choice: CHOICE.step }),
       });
-  if (draft?.alternative && next) {
+  const swap = draft && next && lineupKey(next.id, draft);
+  if (swap && draft.alternative) {
     const { from, to } = draft.alternative;
     const { gains = [], costs = [] } = draft.comparison ?? {};
-    answers.set(lineupKey(next.id, from, to), {
+    answers.set(swap, {
       subject: {
         kind: "lineup",
         game: next.id,
@@ -293,7 +339,7 @@ function lasting(s: Subject): { game: string; key: string } {
     case "lineup":
       return { game: s.game, key: `${s.from}.${s.to}.${s.revision}` };
     case "review":
-      return { game: s.game, key: `${s.who}.${s.topic}` };
+      return { game: s.game, key: `${s.who}.${s.role}.${s.topic}` };
   }
 }
 
@@ -306,17 +352,19 @@ const apart = (a: Play, b: Play) =>
 /**
  * A person's ratings beside the answers they are of, the best match first. A film that was read again has new clips
  * and may place a play a little earlier or later: a rating goes to the nearest play of its kind within two seconds, in
- * each film of the game. It shows only while the film is read as it was. "Not me" stands on the number alone.
+ * each film of the game. It shows only while the film is read as it was. "Not me" stands on the number alone. A rating
+ * of a review shows with its topic and position, whatever words those have by now.
  */
 function matched(answers: Map<string, Answer>, rows: Row[]) {
   const found = new Map<string, Row[]>();
   const add = (key: string, row: Row) =>
     found.set(key, [...(found.get(key) ?? []), row]);
-  const exact = new Map<string, string>();
+  const exact = new Map<string, string[]>();
   const films = new Map<string, { key: string; play: Play }[]>();
   for (const [key, { subject }] of answers) {
     if (subject.kind !== "play") {
-      exact.set(JSON.stringify([subject.kind, lasting(subject)]), key);
+      const facts = JSON.stringify([subject.kind, lasting(subject)]);
+      exact.set(facts, [...(exact.get(facts) ?? []), key]);
       continue;
     }
     const kind = kindOfPlay(subject);
@@ -325,8 +373,8 @@ function matched(answers: Map<string, Answer>, rows: Row[]) {
   for (const row of rows) {
     const { subject: was } = row;
     if (was.kind !== "play") {
-      const key = exact.get(JSON.stringify([was.kind, lasting(was)]));
-      if (key) add(key, row);
+      const keys = exact.get(JSON.stringify([was.kind, lasting(was)]));
+      for (const key of keys ?? []) add(key, row);
       continue;
     }
     const close = (films.get(kindOfPlay(was)) ?? []).filter(
@@ -380,6 +428,51 @@ const shownRating = ({
   ...(comment && { noted: true }),
 });
 
+/** How long "Not useful" puts something last. */
+const LAST = 60 * 86_400;
+const topicOf = (s: Subject): Metric | undefined => {
+  const topic =
+    s.kind === "play" || s.kind === "habit"
+      ? s.metric
+      : s.kind === "review"
+        ? s.topic
+        : undefined;
+  return topic === "all" || topic === "film" ? undefined : topic;
+};
+
+/** The viewer's own plays they called somebody else's, or never played. */
+const goneOf = (answers: Map<string, Answer>, mine: RateData["mine"]) =>
+  new Set(
+    Object.entries(mine).flatMap(([key, { reason }]) => {
+      const subject = answers.get(key)?.subject;
+      return subject?.kind === "play" &&
+        subject.about === "me" &&
+        (reason === "notMe" || reason === "didntHappen")
+        ? [key]
+        : [];
+    }),
+  );
+
+/** Topics none of whose plays that ask for work is left. A player has their own plays, a Captain the team's. */
+function spent(
+  actor: CoachingActor,
+  answers: Map<string, Answer>,
+  gone: Set<string>,
+) {
+  const left = new Map<Metric, boolean>();
+  for (const [key, { subject: s }] of answers) {
+    if (
+      s.kind !== "play" ||
+      s.side !== "us" ||
+      (!actor.staff && s.about !== "me") ||
+      s.observed !== isRisk(s.metric)
+    )
+      continue;
+    left.set(s.metric, !!left.get(s.metric) || !gone.has(key));
+  }
+  return [...left].flatMap(([metric, some]) => (some ? [] : [metric]));
+}
+
 const nothing = (): RateData => ({
   mine: {},
   last: { drills: [], topics: [] },
@@ -392,10 +485,94 @@ export function ratingsFor(
   actor: CoachingActor,
   answers: Map<string, Answer>,
 ): RateData {
-  const data = nothing();
-  for (const [key, [row]] of matched(answers, rowsOf(sql, actor)))
-    if (row) data.mine[key] = shownRating(row);
-  return data;
+  const rows = rowsOf(sql, actor);
+  const mine: RateData["mine"] = {};
+  for (const [key, [row]] of matched(answers, rows))
+    if (row) mine[key] = shownRating(row);
+  const of = (wanted: Row[]) => ({
+    drills: new Set(
+      wanted.flatMap(({ subject: s }) => (s.kind === "step" ? [s.drill] : [])),
+    ),
+    topics: new Set(wanted.flatMap(({ subject }) => topicOf(subject) ?? [])),
+  });
+  const last = of(
+    rows.filter((r) => r.reason === "notUseful" && r.at > actor.now - LAST),
+  );
+  for (const topic of spent(actor, answers, goneOf(answers, mine)))
+    last.topics.add(topic);
+  const first = of(rows.filter((r) => r.verdict === "up"));
+  return {
+    mine,
+    last: { drills: [...last.drills], topics: [...last.topics] },
+    first: {
+      drills: [...first.drills].filter((d) => !last.drills.has(d)),
+      topics: [...first.topics].filter((t) => !last.topics.has(t)),
+    },
+  };
+}
+
+/**
+ * The film's reads as this viewer's ratings leave them: the same counts, with their own refused plays marked and at the
+ * end of their game, and the topics they put last at the end of each list. Opponents' habits keep the order they were
+ * read in, because what a Captain may pin goes by it. While a press is answered, the answer it is on moves nothing.
+ */
+export function ratedReport(
+  sql: Sql,
+  actor: CoachingActor,
+  data: Pick<HoneData, "plus">,
+  report: Evidence,
+  kept?: Kept,
+): { report: Evidence; rate?: RateData; mark(finding: Finding): Finding } {
+  const asRead = { report, mark: (f: Finding) => f };
+  if (!mayRate(sql, actor, data) || !rowsOf(sql, actor).length) return asRead;
+  const answers = new Map<string, Answer>();
+  plays(sql, actor, report, answers);
+  const rate = ratingsFor(sql, actor, answers);
+  const gone = goneOf(answers, rate.mine);
+  if (kept) {
+    const topic = topicOf(kept.subject);
+    rate.last.topics = rate.last.topics.filter((t) => t !== topic);
+    gone.delete(kept.key);
+  }
+  const isGone = (c: ClipMarker) => !!c.rate && gone.has(c.rate);
+  const mark = (f: Finding): Finding => ({
+    ...f,
+    games: f.games.map((g) =>
+      g.clips.some(isGone)
+        ? {
+            ...g,
+            clips: [
+              ...g.clips.filter((c) => !isGone(c)),
+              ...g.clips
+                .filter(isGone)
+                .map((c) => ({ ...c, out: true as const })),
+            ],
+          }
+        : g,
+    ),
+  });
+  const list = (findings: Finding[]) =>
+    findings.map(mark).sort(lastly(rate.last.topics));
+  return {
+    rate,
+    mark,
+    report: {
+      ...report,
+      ...(rate.last.topics.length && { last: rate.last.topics }),
+      personal: list(report.personal),
+      team: list(report.team),
+      ...(report.group && { group: list(report.group) }),
+      players: report.players.map((p) => ({
+        ...p,
+        findings: p.findings.map(mark),
+      })),
+      matchups: report.matchups.map((m) => ({
+        ...m,
+        findings: m.findings.map(mark),
+        units: m.units.map((u) => ({ ...u, findings: u.findings.map(mark) })),
+      })),
+    },
+  };
 }
 
 /** The ratings for a whole view. Nothing where this viewer rates nothing. */
@@ -415,7 +592,8 @@ const clean = (comment: string) =>
   comment
     .normalize("NFC")
     .replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n")
-    .replace(/(?!\n)[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")
+    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/ *(?!\n)\p{Cc}(?: |(?!\n)\p{Cc})*/gu, " ")
     .trim();
 
 /** Whether a thumb down on this answer may have this reason. */
@@ -461,7 +639,9 @@ export function rate(
   data: HoneData,
   key: string,
   change: RatingChange,
-): { rating: Rating | null } | { gone: true } | { bad: string } {
+): { rating: Rating | null } | { gone: true } | { bad: string; wait?: number } {
+  const wait = pressWait(sql, actor.userId, actor.now);
+  if (wait) return { bad: tryIn(wait * 1000), wait };
   const answers = answersOf(sql, actor, data);
   const answer = answers.get(key);
   if (!answer || !actor.personId) return { gone: true };
@@ -501,8 +681,8 @@ export function rate(
   const facts = lasting(subject);
   const film = subject.kind === "play" ? subject : undefined;
   sql.exec(
-    `INSERT OR REPLACE INTO hone_ratings(id,team_id,person_id,kind,game,key,fixture,second,number,subject,verdict,reason,comment,said,role,maker,made,first,at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT OR REPLACE INTO hone_ratings(id,team_id,person_id,kind,game,key,fixture,second,number,subject,verdict,reason,comment,said,role,maker,made,films,first,at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     was?.id ?? crypto.randomUUID(),
     actor.teamId,
     actor.personId,
@@ -520,6 +700,7 @@ export function rate(
     actor.admin ? "coach" : actor.staff ? "captain" : "player",
     answer.maker,
     JSON.stringify(answer.made()),
+    JSON.stringify(answer.films?.() ?? []),
     was?.first ?? actor.now,
     actor.now,
   );

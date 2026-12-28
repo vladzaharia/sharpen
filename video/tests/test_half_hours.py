@@ -88,7 +88,7 @@ class HalfHourTests(unittest.TestCase):
 
         client, quote, usage = MagicMock(), MagicMock(), MagicMock()
         client.download.side_effect = download
-        quote.blocks, usage.downloads = blocks, 2
+        quote.blocks, quote.holes, usage.downloads = blocks, (), 2
         job = {"startsAt": 0, "endsAt": 40, "downloads": 2, "recording": {"view": "pano"}}
         halves = Halves()
         inputs = halves.buy(job, raw, 10**9, usage, MagicMock(), client, quote)

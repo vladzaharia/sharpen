@@ -143,10 +143,9 @@ export async function coachingRoute(
     (await waitInWindow(env, `record:${actor.id}`, readsAnHour, 3_600_000));
   if (wait) return tooManyRequests(wait, tryIn(wait * 1000));
   if (rating) {
-    const wait = await waitInWindow(env, `rate:${actor.id}`, 120, 3_600_000);
-    if (wait) return tooManyRequests(wait, tryIn(wait * 1000));
     const reply = await workshop.honeRate(actor, surface, team, rating);
     if (reply.result) return success(reply.result);
+    if (reply.wait) return tooManyRequests(reply.wait, reply.error);
     return reply.denied || !reply.error ? missing() : bad(reply.error);
   }
   if (resource === "replay") {

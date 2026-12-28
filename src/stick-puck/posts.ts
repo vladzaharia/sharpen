@@ -273,7 +273,7 @@ export const rinksOf = (core: Core, pack: Pack<PackId>, kind: SessionKind) =>
     rinkSource(rink, kind),
   );
 
-/** Inside the caller's transaction, for each kind that has a channel, each due week with a snapshot: upserts the one post of its rinks, then retires those that must go, so that they are deleted before the next is sent. A row that was retired comes back, and one whose message was deleted in Discord does once; with `rearm`, a failed one does too. A week that throws is logged and skipped. No-op without an area. */
+/** Inside the caller's transaction, for each kind that has a channel, each due week with a snapshot: upserts the one post of its rinks, pinned until it is deleted, then retires those that must go, so that they are deleted before the next is sent. A row that was retired comes back, and one whose message was deleted in Discord does once; with `rearm`, a failed one does too. A week that throws is logged and skipped. No-op without an area. */
 export function syncArenaPosts(core: Core, now: number, rearm = false): void {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
@@ -411,13 +411,14 @@ function syncWeek(
   if (old?.message_id && old.channel_id !== channel)
     forgetMessage(sql, old.channel_id, old.message_id);
   sql.exec(
-    `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+    `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, pin)
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1)
      ON CONFLICT(id) DO UPDATE SET
        message_id = CASE WHEN posts.channel_id <> excluded.channel_id OR posts.last_error = ? THEN NULL ELSE posts.message_id END,
-       channel_id = excluded.channel_id, active = 1,
+       channel_id = excluded.channel_id, active = 1, pin = 1,
        revision = posts.revision + 1, generation = posts.generation + 1, attempts = 0, next_attempt = 0
      WHERE posts.channel_id <> excluded.channel_id
+       OR (posts.active = 1 AND posts.pin = 0)
        OR (posts.active = 0 AND (posts.last_error IS NULL OR ?))`,
     id,
     POST_KINDS[kind],

@@ -50,6 +50,8 @@ type PageFacts = {
   /** The team whose colors it takes. Null for none, missing for the one in the header. */
   themeTeamId?: string | null;
   teamLoading?: boolean;
+  /** The menu entry that is lit, where the address alone does not tell. */
+  marked?: string;
 };
 const NOTHING: PageFacts = {};
 const Tell = createContext<(facts: PageFacts) => void>(() => {});

@@ -35,6 +35,8 @@ CLEAR_FT = 6.0
 # and in how much of a period's play somebody may stand there who could be one of a side.
 UNSURE = 0.2
 FULL = 5  # Skaters of a side: with so many, nobody else there is one of them.
+# A figure of a whole team is never one person's: with fewer skaters than these it is not one.
+CREW = 4  # On the ice together, for the team to be seen and for a whole shift to count.
 
 type Limits = dict[str, dict[str, float]]  # By id of the list, for the ids it holds.
 
@@ -452,7 +454,11 @@ def tally(
         # A whole shift: on and off at the boards, never cut by the film.
         begins = _door(r, 0, head, seen)
         if "shift" in lim and begins and _door(r, r.off - r.on, head, seen):
-            out.middle(r.id, p, "shift", np.array([(inside[-1] - inside[0]) / RATE]))
+            long = np.array([(inside[-1] - inside[0]) / RATE])
+            out.middle(r.id, p, "shift", long)
+            crew = "team_shift" in lim and r.side and not r.goalie
+            if crew and sides[r.side].on[r.on : r.off + 1].max() >= CREW:
+                out.middle(0 if r.side == "a" else -1, p, "shift", long)
         mates = sides.get(r.side) if r.side else None
         _player(
             *(out, r, period, live if clock else None, play if clock else None),
@@ -465,6 +471,8 @@ def tally(
         _shape(out, shift, sides[side], loose, period, shaped, lim)
         if clock:
             _play(out, shift, sides[side], clock, period, lim)
+            if "play" in lim:  # In how much of play the side is seen at all.
+                out.by_period(shift, period, "play", sides[side].on >= CREW, play)
 
     at = {key: n for n, key in enumerate(out.keys)}
     made = [[s, p, at[k], *out.rows[s, p, k]] for s, p, k in sorted(out.rows)]

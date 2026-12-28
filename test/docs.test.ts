@@ -145,12 +145,12 @@ describe("the guides under /docs", () => {
     const plan = "/docs/player/ice-plan";
     for (const path of ["/docs/player/onice", plan, "/docs/player/goalies"]) {
       expect(stride, path).toContain(`href="${path}"`);
-      expect(article(path), path).toContain("Complete drill");
+      expect(article(path), path).toContain("Done");
     }
     expect(rally).toContain(`href="${practice}"`);
     expect(article(practice)).toContain(`href="${plan}#shared"`);
     expect(article(practice)).toContain("End session");
-    expect(article(plan)).toContain("Log completed drills");
+    expect(article(plan)).toContain("Log what you did");
     expect(article(plan)).toContain(
       'href="/docs/start/shortcuts#save-workout"',
     );

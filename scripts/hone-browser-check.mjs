@@ -56,7 +56,7 @@ import {
   seek,
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
-import { checkScouting } from "./hone-scout-check.mjs";
+import { checkScouting, checkTheirSkating } from "./hone-scout-check.mjs";
 import { scrimmagePage } from "./hone-scrimmage-page.mjs";
 import {
   checkKeyboard,
@@ -1239,6 +1239,24 @@ async function gated(t, traffic, { staff, tier }) {
   assert.deepEqual(traffic.replays, []);
 }
 
+/** @param {number[]} values */
+const told = (values) =>
+  ["shift", "gap", "length", "width"].map((id, i) => ({
+    id: /** @type {"shift"} */ (id),
+    value: values[i] ?? 0,
+    minutes: 14,
+  }));
+const skatingFigures = [
+  {
+    id: "hogs",
+    name: "Ice Hogs",
+    state: /** @type {const} */ ("figures"),
+    game: { at: 1797800400, vs: "Bears" },
+    theirs: told([48, 32, 71, 38]),
+    ours: told([65, 28, 64, 41]),
+  },
+];
+
 /** HONE_ONLY=<name of a scene's function> runs that one alone.
  * @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
 async function check(size, options, run) {
@@ -1493,6 +1511,11 @@ async function clipIce(t, traffic) {
   assert.deepEqual(maps.map((read) => read.part).sort(), [8, 9]);
   assert.equal(traffic.replays.length, maps.length + 1, "One index, two parts");
   // Without a signal the next clip's positions may never come: no empty rink.
+  // A stood-in answer still comes without a signal, so it is held back here.
+  await page.route(
+    (u) => u.searchParams.has("map"),
+    (route) => route.abort(),
+  );
   await t.context.setOffline(true);
   await page.getByRole("button", { name: "Next clip", exact: true }).click();
   await ice.locator(".hone-drills__still").waitFor();
@@ -2604,6 +2627,55 @@ async function checkSafari() {
   }
 }
 
+/** A reason saves at the tap, and the bar it is asked in covers no film.
+ * @param {Harness} t @param {Traffic} traffic */
+async function thumbsOnAPlay(t, traffic) {
+  const { page } = t;
+  await openFilm(t);
+  await page
+    .getByRole("button", { name: /Outlet support/ })
+    .first()
+    .click();
+  await page.getByText("Yes", { exact: true }).click();
+  await page.getByRole("button", { name: "Not helpful", exact: true }).click();
+  const bar = page.getByRole("dialog", { name: "What was off?" });
+  await bar.waitFor();
+  const before = traffic.rated.length;
+  await bar.getByText("Didn’t happen", { exact: true }).click();
+  await until(() => traffic.rated.length === before + 1);
+  assert.equal(traffic.rated.at(-1)?.comment, undefined);
+  const covered = () =>
+    page.evaluate(() => {
+      const top = document
+        .querySelector(".hone-rate__bar")
+        ?.getBoundingClientRect().top;
+      return [...document.querySelectorAll("video, [data-picture]")]
+        .map((node) => node.getBoundingClientRect())
+        .filter((film) => film.height && film.bottom > (top ?? 0)).length;
+    });
+  assert.equal(await covered(), 0, "The bar must not cover the film");
+  // The keyboard takes 336 px from the foot.
+  await bar.locator("textarea").focus();
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--layer-height", `${innerHeight - 336}px`);
+    root.toggleAttribute("data-keyboard", true);
+  });
+  await page.waitForTimeout(400);
+  assert.equal(await covered(), 0, "Nor with the keyboard up");
+  await bar.getByRole("button", { name: "Close", exact: true }).click();
+  await bar.waitFor({ state: "detached" });
+  assert.equal(traffic.rated.length, before + 1, "Dismissing sends nothing");
+}
+
+/** @param {() => boolean} done */
+async function until(done) {
+  for (let tries = 0; !done(); tries++) {
+    assert.ok(tries < 100, "Nothing was sent");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 async function runChecks() {
   if (process.argv.length === 2 || process.argv.includes("--safari")) {
     await parts.run("Hone film in Safari", checkSafari);
@@ -2652,6 +2724,7 @@ async function runChecks() {
   for (const size of sizes)
     await check(size, { tier: "plus", drawn: true, record: true }, checkTaps);
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
+  await check(sizes[0], { tier: "plus", rates: true }, thumbsOnAPlay);
   await parts.run("Hone Stride watch", () => checkWatch(false));
   await parts.run("Hone Rally watch", () => checkWatch(true));
   for (const staff of [false, true]) {
@@ -2771,6 +2844,11 @@ async function checkTraining() {
       size,
       { tier: "plus", staff: true, scouting: true },
       checkScouting,
+    );
+    await check(
+      size,
+      { tier: "plus", staff: true, figures: skatingFigures },
+      checkTheirSkating,
     );
     await check(size, { tier: "plus", staff }, checkCoaching(capture));
     await check(size, { tier: "plus", staff, goalie: true }, checkNet(capture));

@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import partial
+from itertools import pairwise
 from pathlib import Path
 from threading import Lock
 from time import monotonic, sleep
@@ -244,6 +245,13 @@ class LiveBarn:
                 game_start_ms=windows[0].start_ms + windows[0].trim_start_ms + lead_seconds * 1000,
                 game_end_ms=windows[-1].start_ms + windows[-1].trim_end_ms - tail_seconds * 1000,
                 bit_rate=location.bit_rate,
+                holes=tuple(
+                    tuple(
+                        (stop.end_ms - m.block.start_ms, again.start_ms - m.block.start_ms)
+                        for (stop, _), (again, _) in pairwise(m.parts)
+                    )
+                    for m in media
+                ),
             )
             self._pending = _Offer(quote, location, windows, media)
             return quote

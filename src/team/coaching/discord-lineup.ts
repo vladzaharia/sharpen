@@ -15,6 +15,8 @@ import {
 import type { UnitReview } from "../smartmatch/unit-review";
 import { button, check, link, row, type Training } from "./discord-controls";
 import { drillLinks } from "./discord-game";
+import { rateRow } from "./discord-rate";
+import { lineupKey } from "./rating-types";
 import {
   count,
   groupFindings,
@@ -297,7 +299,9 @@ export function lineup(c: Training) {
     lines.push(reason);
     room -= reason.length + 1;
   }
-  const rows: MessageRows = [];
+  const rows: MessageRows = evidence
+    ? rateRow(c, lineupKey(next.id, draft))
+    : [];
   if (evidence) {
     const { media } = evidence;
     if (replay) media.push(replay);

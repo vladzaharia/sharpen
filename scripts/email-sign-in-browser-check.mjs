@@ -630,7 +630,7 @@ try {
   await signed.setOffline(true);
   const report = walk.getByRole("button", { name: "Send report" });
   await report.click();
-  await walk.getByText(asSaid("No signal.")).waitFor();
+  await walk.getByText(asSaid("No signal")).waitFor();
   assert.equal(
     await walk.locator("#details").inputValue(),
     "What happened",

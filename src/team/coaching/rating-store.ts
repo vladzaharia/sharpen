@@ -4,9 +4,10 @@ import { markNames, type Sweater } from "./forgotten";
 type Sql = Pick<SqlStorage, "exec">;
 
 /**
- * Thumbs up and down on what Hone+ says: one row for a person and an answer. A row stands on lasting facts, never on the
- * id of a clip, because a film that is read again gets new ones. `game` and the subject's own game change together, in
- * the merge below. A comment is for Sharpen's operators alone: no page, message, log or audit row has it.
+ * Thumbs up and down on what Hone+ says: one row for a person and an answer. A row stands on lasting facts, never on
+ * the id of a clip, because a film that is read again gets new ones. `game` and the subject's own game change
+ * together, in the merge below. A written review is of many films: `films` has them all. A comment is for Sharpen's
+ * operators alone: no page, message, log or audit row has it.
  */
 export function initRatings(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_ratings (
@@ -26,16 +27,42 @@ export function initRatings(sql: Sql) {
     role TEXT NOT NULL CHECK (role IN ('player','captain','coach')),
     maker TEXT NOT NULL CHECK (maker IN ('hosted','tracking','rules')),
     made TEXT NOT NULL CHECK (json_valid(made)),
+    films TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(films)),
     first INTEGER NOT NULL, at INTEGER NOT NULL,
     UNIQUE (team_id, person_id, kind, game, key)
   ) STRICT;
-  CREATE INDEX IF NOT EXISTS hone_ratings_game ON hone_ratings(team_id, game);`);
-  // What was said of a film goes with it, whoever takes it away.
-  const drop = `DELETE FROM hone_ratings WHERE team_id=OLD.team_id AND kind IN ('play','review')
-    AND (fixture=OLD.fixture OR (kind='review' AND game=coalesce(OLD.game_id,OLD.id)));`;
+  CREATE INDEX IF NOT EXISTS hone_ratings_game ON hone_ratings(team_id, game);
+  CREATE TABLE IF NOT EXISTS hone_rating_hours (
+    discord_id TEXT PRIMARY KEY,
+    since INTEGER NOT NULL,
+    count INTEGER NOT NULL
+  ) STRICT;`);
+  // What was said of a film goes with it, whoever takes it away. So does what was said of a review it was part of.
+  const review = (film: string) =>
+    `(kind='review' AND EXISTS (SELECT 1 FROM json_each(films) WHERE value=${film}))`;
+  const drop = `DELETE FROM hone_ratings WHERE team_id=OLD.team_id
+    AND ((kind='play' AND fixture=OLD.fixture) OR ${review("OLD.fixture")});`;
   sql.exec(`CREATE TRIGGER IF NOT EXISTS hone_ratings_withdrawn AFTER UPDATE OF state ON hone_jobs
       WHEN NEW.state='withdrawn' AND OLD.state<>'withdrawn' BEGIN ${drop} END;
-    CREATE TRIGGER IF NOT EXISTS hone_ratings_deleted AFTER DELETE ON hone_jobs BEGIN ${drop} END;`);
+    CREATE TRIGGER IF NOT EXISTS hone_ratings_deleted AFTER DELETE ON hone_jobs BEGIN ${drop} END;
+    CREATE TRIGGER IF NOT EXISTS hone_ratings_scrimmage AFTER DELETE ON hone_scrimmages BEGIN
+      DELETE FROM hone_ratings WHERE team_id=OLD.team_id AND ${review("'scrimmage-'||OLD.local_date")}; END;`);
+}
+
+const HOUR = 3_600;
+const AN_HOUR = 120;
+/** Counts one press of this account, on a page or in Discord: the seconds to wait once an hour has too many. */
+export function pressWait(sql: Sql, account: string, now: number) {
+  sql.exec("DELETE FROM hone_rating_hours WHERE since<=?", now - HOUR);
+  const { since, count } = sql
+    .exec<{ since: number; count: number }>(
+      `INSERT INTO hone_rating_hours(discord_id,since,count) VALUES(?,?,1)
+        ON CONFLICT(discord_id) DO UPDATE SET count=count+1 RETURNING since,count`,
+      account,
+      now,
+    )
+    .one();
+  return count > AN_HOUR ? since + HOUR - now : undefined;
 }
 
 /** Anybody's rating of a play of a forgotten player's sweater, in every review of that game. */
@@ -74,5 +101,6 @@ onGameMerged(
       to,
     );
   },
-  { tables: ["hone_ratings"], after: ["coaching"] },
+  // `tables` lists those with a `game_id`; a rating keeps its game in `game`.
+  { after: ["coaching"] },
 );

@@ -325,14 +325,17 @@ def _chance(m: Moment) -> float:
 _OUTSIDE = 0.3
 
 
-def only_in_play(way: Sequence[Moment | None], clock: Clock | None) -> list[Moment | None]:
+def only_in_play(
+    way: Sequence[Moment | None], clock: Clock | None, warmup: bool = False
+) -> list[Moment | None]:
     """Outside the periods no puck is seen, and none is sure. Without a period, nothing is
-    known of play, and all stays."""
-    if clock is None or not clock["periods"]:
+    known of play, and all stays, unless the film is known to be only a warm-up."""
+    periods = clock["periods"] if clock else []
+    if not periods and not warmup:
         return list(way)
     out: list[Moment | None] = []
     for t, m in enumerate(way):
-        if m is not None and not any(p["from"] <= t <= p["to"] for p in clock["periods"]):
+        if m is not None and not any(p["from"] <= t <= p["to"] for p in periods):
             sure = min(m.sure, _OUTSIDE)
             m = replace(m, how="w", sure=sure, free=1.0, who=(), speed=None, weight=sure)
         out.append(m)

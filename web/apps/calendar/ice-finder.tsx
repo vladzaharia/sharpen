@@ -3,7 +3,6 @@ import { type ReactNode, useMemo, useState } from "react";
 import { Actions, Button } from "../../../packages/ui/src";
 import { monthOf } from "../../../src/core/game-clock";
 import { DetailsPlace } from "../../shell/place";
-import { Failure } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { tabletMedia } from "../../use-tablet-up";
 import { useWorkspace } from "../../workspace";
@@ -343,6 +342,11 @@ export function useIceFinder({
     ask: () => setAsking(true),
     pending,
     shut,
+    /** Nothing could be read: the way to ask again. */
+    broken:
+      !shut && failed
+        ? () => (failed === "plans" ? phone?.refresh() : found.refetch())
+        : undefined,
     notices:
       shut || !source ? null : (
         <>
@@ -382,21 +386,6 @@ export function useIceFinder({
     }): ReactNode {
       if (shut)
         return <IceShut off={ice?.status === "off"} close={ways.leave} />;
-      if (failed === "plans")
-        return (
-          <div className="calendar-find-ice__failed">
-            <Failure what="ice times" retry={() => phone?.refresh()} />
-          </div>
-        );
-      if (failed)
-        return (
-          <NoIce lines={["Couldn’t load", "ice times"]} name="Ice times">
-            <Button variant="primary" size="big" wide onClick={found.refetch}>
-              Try again
-            </Button>
-            {again}
-          </NoIce>
-        );
       if (!inside && to)
         return (
           <NoIce lines={beyondWords(to, zone)} name="Nothing you can make">

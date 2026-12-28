@@ -208,7 +208,7 @@ export default async function offline({ browser, origin, output }) {
     await page.locator(".shell-header__team").waitFor();
     // The strip says how old it is. The page itself shows no failure.
     await page
-      .getByText(/^No signal\. Saved at/)
+      .getByText(/^No signal Saved at/)
       .first()
       .waitFor();
     assert.equal(

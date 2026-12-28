@@ -121,6 +121,9 @@
     color: var(--muted);
     font-size: 0.9375rem;
   }
+  .stride-skates-rest__remove.button {
+    color: var(--danger);
+  }
   .stride-skates-rest__form {
     display: grid;
     gap: 18px;

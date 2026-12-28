@@ -9,27 +9,32 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import numpy as np
+from processor import job as processor
 from processor import weights
 from reviewer.contract import Record
 from test_game_record import PANO, _rink
 from test_numbers import chance, tiny
 from test_processor import START, Local, Offline, request
+from test_record_only import ORDER
 from vision import numbers
 from vision.detection import Detector, Found
 from vision.media import Image
+from vision.record.form import check_head
 
 STORE = Path.home() / "hone-measure" / "weights"
 REAL = {"numbers-first": "numbers-first-look.onnx", "numbers": "numbers-reader.onnx"}
 
 
-def _film(seconds: int, crossing: bool = False) -> bytes:
+def _film(seconds: int, crossing: bool = False, pants: bool = False) -> bytes:
     """One skater in a red sweater with a large white 17, gliding across the ice.
 
     `crossing` adds one in blue who comes the other way and passes in front.
@@ -46,6 +51,9 @@ def _film(seconds: int, crossing: bool = False) -> bytes:
         cv.putText(image, "17", (x + 8, 505), cv.FONT_HERSHEY_DUPLEX, 2.0, (255, 255, 255), 6)
         if crossing:
             image[498:720, 1320 - i * 9 : 1416 - i * 9] = (182, 60, 22)
+        if pants:  # A shirt's color is told only where it ends at the waist.
+            image[530:630, x : x + 96] = 30
+            image[620:720, 1320 - i * 9 : 1416 - i * 9] = 30
         frames.append(image.tobytes())
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "skater.mp4"
@@ -176,6 +184,54 @@ class ReaderTests(Offline):
         self.assertEqual({row[1] for row in json.loads(str(one["numbers"]))}, {37})
         self.assertEqual({row[1] for row in json.loads(str(other["numbers"]))}, {58})
 
+    def test_a_game_read_for_its_record_alone_has_people_sides_and_numbers(self) -> None:
+        # The search is the job's own: only the finder, the reader and the download are stood in.
+        def acquire(job: Any, raw: Path, *_: Any) -> list[Record]:
+            raw.mkdir(parents=True, exist_ok=True)
+            (raw / "game.mp4").write_bytes(_film(10, crossing=True, pants=True))
+            return [{"path": str(raw / "game.mp4"), "offset": 0, "angle": "rink"}]
+
+        def said(_: object, cuts: list[Image]) -> np.ndarray:
+            worn = [17 if cut[..., 2].mean() > cut[..., 0].mean() else 58 for cut in cuts]
+            return np.stack([chance(number, 0.999) for number in worn])
+
+        def loose(one: Detector, image: Image, floor: float) -> list[Found]:
+            # A person's box is the whole body, with some ice, which a color is told against.
+            return [
+                f._replace(box=(f.box[0] - 16, f.box[1] - 8, f.box[2] + 32, f.box[3] + 108))
+                for f in _red(one, image, floor)
+            ]
+
+        order = {**ORDER, "endsAt": ORDER["startsAt"] + 10}
+        files = tiny(chance(37, 0.999))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            _weights(root / "weights", {"numbers-first": files, "numbers": files})
+            began = time.monotonic()
+            with (
+                patch.object(processor, "acquire", acquire),
+                patch.object(Detector, "find", loose),
+                patch.object(numbers, "_chances", said),
+                patch.dict(os.environ),  # The job names its own folder of weights.
+            ):
+                result = processor.execute(root, order, ask=_refuse)
+            took = time.monotonic() - began
+            self.assertEqual(result["state"], "complete", result)
+            self.assertEqual((result["clips"], result["openaiMicros"]), ([], 0))
+            self.assertNotIn("replay", result)
+            head = check_head(result["record"])
+            self.assertLessEqual({"places", "movement", "paths", "clock"}, head["parts"].keys())
+            self.assertEqual({row[1] for row in result["numbers"]}, {17, 58}, result["numbers"])
+            self.assertEqual(set(head["sides"].values()) - {None}, set(head["sides"].values()))
+            kept = sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+            self.assertTrue(
+                kept and all(n.startswith(("out/replay/record/", "weights/")) for n in kept), kept
+            )
+            print(
+                f"real search: paths {len({r[0] for r in result['numbers']})}, "
+                f"sides {head.get('sides')}, {len(result['numbers'])} number rows, {took:.0f} s"
+            )
+
     def written(self, film: bytes, models: dict[str, bytes]) -> dict[str, object]:
         with self.service() as api:
             _hand_over(api, models)
@@ -209,8 +265,15 @@ def _plain(text: str) -> str:
     return re.sub(r"[0-9a-f]{12,64}", "#", text)
 
 
+def _refuse(*_: Any) -> Any:
+    raise AssertionError("a reader was asked")
+
+
 def _hand_over(api: Local, models: dict[str, bytes]) -> None:
-    folder = api.server.root / "weights"
+    _weights(api.server.root / "weights", models)
+
+
+def _weights(folder: Path, models: dict[str, bytes]) -> None:
     folder.mkdir()
     for name, data in models.items():
         (folder / f"{name}.onnx").write_bytes(data)

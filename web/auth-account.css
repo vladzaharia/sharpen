@@ -14,9 +14,16 @@
 .auth .site-lockup > svg {
   flex: none;
 }
+.auth .site-lockup > span {
+  position: relative;
+}
+/* The club's name hangs under "Sharpen", which stays where it is on every page. */
 .auth .site-lockup small {
+  position: absolute;
+  inset: 100% auto auto 0;
+  inline-size: max-content;
   overflow: hidden;
-  max-inline-size: var(--lock-words);
+  max-inline-size: calc(var(--lock-words) - 16px);
   /* A long club name takes a second line before it is narrowed or cut. */
   display: -webkit-box;
   -webkit-box-orient: vertical;

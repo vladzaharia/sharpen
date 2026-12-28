@@ -9,6 +9,10 @@
     display: grid;
     min-inline-size: 0;
   }
+  /* Under the switch the headline climbs towards it. */
+  .hone-answer__switch + .hone-answer__says {
+    padding-block-start: calc(100% * var(--tan));
+  }
   .hone-answer__says > * {
     grid-area: 1 / 1;
     display: grid;

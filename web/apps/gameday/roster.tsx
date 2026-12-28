@@ -102,9 +102,20 @@ export function usePlayerLink() {
   };
 }
 
-export function AddFirst({ onAdd }: { onAdd: () => void }) {
+export function AddFirst({
+  disabled,
+  onAdd,
+}: {
+  disabled: boolean;
+  onAdd: () => void;
+}) {
   return (
-    <AddButton variant="primary" aria-haspopup="dialog" onClick={onAdd}>
+    <AddButton
+      variant="primary"
+      aria-haspopup="dialog"
+      disabled={disabled}
+      onClick={onAdd}
+    >
       {PLAYER_ADD}
     </AddButton>
   );
@@ -197,12 +208,14 @@ export const headcount = (count: number) => plural(count, "player");
 /** A team without players: a sweater waits for the first. */
 export const NoPlayers = ({
   colors,
+  disabled,
   onAdd,
 }: {
   colors?: { primary: string; secondary: string };
+  disabled: boolean;
   onAdd: () => void;
 }) => (
-  <div className="stride-season__none">
+  <div className="stride-season__none" data-foot="">
     <Poster as="h2" lines={["No players"]} cap={0.2} />
     <Sweater colors={colors} />
     {/* The slab is dark in the light look too, so its button keeps the light accent. */}
@@ -212,6 +225,7 @@ export const NoPlayers = ({
         size="big"
         wide
         aria-haspopup="dialog"
+        disabled={disabled}
         onClick={onAdd}
       >
         {PLAYER_ADD}

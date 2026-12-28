@@ -71,6 +71,10 @@ export const awayZone = (
   reader = Temporal.Now.timeZoneId(),
 ) => zoneAway(seconds, timeZone, reader);
 
+/** The zone to write a time in, so that it is the reader's own. */
+export const readerZone = (seconds: number, timeZone: string) =>
+  awayZone(seconds, timeZone) ? Temporal.Now.timeZoneId() : timeZone;
+
 /** "Until 8:30 PM", with the weekday when it ends on another day, and the zone
  * when it is not the reader's. */
 export function untilWords(

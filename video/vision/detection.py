@@ -42,7 +42,7 @@ _REVIEW_SCORE_F32 = float(np.float32(_REVIEW_SCORE))
 _MODEL_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
 # HockeyMON small, a finder for hockey that takes the whole rink in one look, and
 # was measured on nothing else. Its file is private: `ready` hands it over checked,
-# or says that there is none. It runs on ONNX Runtime; everything else on OpenCV.
+# or says that there is none. Both run on ONNX Runtime.
 # It is one finder at two declared sizes, each with its number of rows. The first is
 # as wide as the home film's shape needs, so a 2:1 rink has no sides. A wider picture
 # would be shrunk to fit it, and goes to the part `finder-wide`.
@@ -96,7 +96,7 @@ class Detector:
     _named = False
 
     def __init__(self) -> None:
-        self.net: cv.dnn.Net | None = None
+        self.net: InferenceSession | None = None
         model = os.environ.get("HONE_YOLOX_PATH")
         if not model:
             return
@@ -104,13 +104,12 @@ class Detector:
             path = Path(model)
             if not path.is_file() or path.stat().st_size != 35_858_002:
                 raise VisionError("invalid_model")
-            with path.open("rb") as file:
-                if hashlib.file_digest(file, "sha256").hexdigest() != _MODEL_SHA256:
-                    raise VisionError("invalid_model")
-            # Keep the same inputs and model. Use the classic CPU engine for Winograd.
-            self.net = cv.dnn.readNetFromONNX(str(path), cv.dnn.ENGINE_CLASSIC)
-            self.net.enableWinograd(True)
-        except (OSError, cv.error):
+            data = path.read_bytes()
+            if hashlib.sha256(data).hexdigest() != _MODEL_SHA256:
+                raise VisionError("invalid_model")
+            # On the processors, one thread.
+            self.net = _open(data, chips=False)
+        except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
             raise VisionError("invalid_model") from None
         grids, strides = [], []
         for stride in (8, 16, 32):
@@ -129,8 +128,7 @@ class Detector:
         dh, dw = int(h * scale), int(w * scale)
         padded = np.full((640, 640, 3), 114, np.uint8)
         padded[:dh, :dw] = cv.resize(image, (dw, dh))
-        self.net.setInput(cv.dnn.blobFromImage(padded, swapRB=True))
-        raw = self.net.forward()[0]
+        raw = self.net.run(["output"], {"images": cv.dnn.blobFromImage(padded, swapRB=True)})[0][0]
         if not self._named:
             self._named = True
             weights.opened("finder", None)
@@ -305,7 +303,7 @@ def _whole_rink(part: str) -> InferenceSession | None:
         session = _open(model.data)
         # Some files open and fail only at their first look. Let that one be blank.
         _find_whole(session, np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
-    except Exception:  # noqa: BLE001 - as above, and a runtime that does not load
+    except Exception:  # noqa: BLE001 - as above
         return None
     weights.opened(part, model.sha)
     # A review's `finder` is the file that looked, not the image's, which did not. Where
@@ -324,15 +322,15 @@ def _runtime() -> tuple[Any, list[Any]]:
     return ort, [one for one in _CHIPS if one[0] in ort.get_available_providers()]
 
 
-def _open(data: bytes) -> InferenceSession:
+def _open(data: bytes, *, chips: bool = True) -> InferenceSession:
     """The checked bytes, never a path."""
-    ort, chips = _runtime()
+    ort, here = _runtime()
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1  # There is a finder for each processor.
     options.inter_op_num_threads = 1
     # A fault is raised. Its printed text would stay in the kept log.
     options.log_severity_level = 4
-    return ort.InferenceSession(data, options, providers=[*chips, _PROCESSOR])
+    return ort.InferenceSession(data, options, providers=[*(here if chips else []), _PROCESSOR])
 
 
 def _find_whole(session: InferenceSession, image: Image) -> list[Found]:

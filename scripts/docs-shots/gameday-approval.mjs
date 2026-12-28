@@ -58,7 +58,7 @@ export async function run(kinds) {
         .first()
         .click();
       await page.getByText("Suspended player in the lineup").waitFor();
-      await shot("needs-you");
+      await shot("needs-you", { selector: "[role=dialog]", pad: 0, fit: true });
     },
   );
   for (const approved of [false, true]) {

@@ -160,18 +160,21 @@ export function SweaterHead({
         </div>
       )}
       <div className="shell-account__id">
-        <div className="shell-account__number" ref={digits}>
-          {written ? (
-            <SweaterNumber
-              number={number?.trim() ?? ""}
-              name={name}
-              colors={{ primary, secondary }}
-              label={[name, `number ${number}`].filter(Boolean).join(", ")}
-            />
-          ) : (
-            <NoNumber name={name} />
-          )}
-        </div>
+        {/* Someone without a sweater here gets no empty room for one. */}
+        {(written || name) && (
+          <div className="shell-account__number" ref={digits}>
+            {written ? (
+              <SweaterNumber
+                number={number?.trim() ?? ""}
+                name={name}
+                colors={{ primary, secondary }}
+                label={[name, `number ${number}`].filter(Boolean).join(", ")}
+              />
+            ) : (
+              <NoNumber name={name} />
+            )}
+          </div>
+        )}
         <div className="shell-account__where">{children}</div>
       </div>
     </div>

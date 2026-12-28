@@ -9,6 +9,7 @@ import {
 } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
 import { monthDay } from "../../../src/core/game-clock";
+import { lineupKey } from "../../../src/team/coaching/rating-types";
 import { lineDrills, unitOf } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import { filmClock } from "../../../src/team/film-facts";
@@ -27,6 +28,7 @@ import type { UnitReview } from "../../../src/team/smartmatch/unit-review";
 import type { Game } from "../gameday/ops";
 import { SideTask } from "../step";
 import { HoneLink } from "./entry";
+import { Rated, RateFrom } from "./rated";
 
 type Props = {
   game: Game;
@@ -448,7 +450,7 @@ function Swap({
     to = names.get(pair.to);
   if (!from || !to) return null;
   return (
-    <section className="hone-draft-section">
+    <section className="hone-draft-section" data-rated>
       <h3>{tradeoffs[0] ?? "Compare a swap"}</h3>
       <DescriptionList id={exchange} className="hone-draft-exchange">
         <KeyValue label={from}>
@@ -473,13 +475,26 @@ function Swap({
       </DescriptionList>
       {!comparison &&
         tradeoffs.slice(1).map((line) => <p key={line}>{line}</p>)}
-      <Button
-        aria-describedby={exchange}
-        disabled={disabled}
-        onClick={() => ask(true)}
-      >
-        Swap players
-      </Button>
+      <div className="hone-draft-take">
+        <Button
+          aria-describedby={exchange}
+          disabled={disabled}
+          onClick={() => ask(true)}
+        >
+          Swap players
+        </Button>
+        <RateFrom guild={game.guildId} team={game.teamId} staff>
+          {(data) => {
+            // The server rates what it suggests now for the next game.
+            const key = lineupKey(game.id, draft);
+            const current =
+              data.next?.id === game.id &&
+              data.draft &&
+              key === lineupKey(game.id, data.draft);
+            return <Rated kind="lineup" subject={current ? key : undefined} />;
+          }}
+        </RateFrom>
+      </div>
       {confirm && (
         <ConfirmDialog
           title={`Swap ${from} and ${to}?`}

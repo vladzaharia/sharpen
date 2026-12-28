@@ -2762,7 +2762,7 @@ try {
       const matches = acceptDialog.getByRole("list", { name: "Matches" });
       // Team and evidence stand on one line under each name.
       assert.equal(
-        await matches.getByText(/^Blue Team · Kraken Blue\. Same /).count(),
+        await matches.getByText(/^Blue Team, Kraken Blue\. Same /).count(),
         2,
       );
       for (const row of reviewMatches) {
@@ -2970,7 +2970,7 @@ try {
         await page.keyboard.press("Escape");
         await player.waitFor({ state: "detached" });
       }
-      // Link account on a league-only player: the Merge profiles choice, then Unlink.
+      // Link account on a league-only player: the Review join choice, then Unlink.
       const openJamie = () =>
         players.getByRole("button", { name: "Jamie Holt" }).first().click();
       const sheet = task("Jamie Holt");
@@ -2996,27 +2996,27 @@ try {
       await accountPart(sheet);
       await sheet.getByRole("button", { name: "Link account" }).click();
       await pickAccount("Jamie H");
-      const mergeDialog = task("Merge profiles");
-      await mergeDialog.waitFor();
-      assert.equal(await mergeDialog.locator("fieldset").count(), 2);
+      const reviewDialog = task("Review join");
+      await reviewDialog.waitFor();
+      assert.equal(await reviewDialog.locator("fieldset").count(), 2);
       assert.equal(
-        await mergeDialog
+        await reviewDialog
           .getByRole("radio", { name: "Jamie H", exact: true })
           .isChecked(),
         true,
       );
       assert.equal(
-        await mergeDialog
+        await reviewDialog
           .getByRole("radio", { name: "Red Team", exact: true })
           .isChecked(),
         true,
       );
-      await mergeDialog
+      await reviewDialog
         .getByRole("radio", { name: "Jamie Holt", exact: true })
         .check();
       await screenshot("players-merge");
       const merged = await written(() =>
-        mergeDialog.getByRole("button", { name: "Merge", exact: true }).click(),
+        reviewDialog.getByRole("button", { name: "Join", exact: true }).click(),
       );
       assert.deepEqual(merged, {
         ...merged,
@@ -3025,7 +3025,7 @@ try {
         discordId: "100000000000000407",
         fields: { name: "player", team: "account" },
       });
-      await mergeDialog.waitFor({ state: "detached" });
+      await reviewDialog.waitFor({ state: "detached" });
       // The record joins the account's, and the side follows it.
       await page.waitForURL(
         (url) => url.searchParams.get("side") === "person/100000000000000407",
@@ -3044,13 +3044,13 @@ try {
       );
       await sheet.getByRole("button", { name: "Record history" }).click();
       const record = task("Jamie Holt's record");
-      await record.getByText("Merged with Jamie H", { exact: true }).waitFor();
+      await record.getByText("Joined with Jamie H", { exact: true }).waitFor();
       await screenshot("players-merged");
       await record
-        .getByRole("button", { name: "Undo merge", exact: true })
+        .getByRole("button", { name: "Undo join", exact: true })
         .click();
       const unlinkDialog = page.getByRole("dialog", {
-        name: "Undo merge with Jamie H?",
+        name: "Undo join with Jamie H?",
       });
       await unlinkDialog
         .getByText(
@@ -3060,7 +3060,7 @@ try {
       await screenshot("players-account-unlink");
       const unlinked = await written(() =>
         unlinkDialog
-          .getByRole("button", { name: "Undo merge", exact: true })
+          .getByRole("button", { name: "Undo join", exact: true })
           .click(),
       );
       assert.deepEqual(unlinked, {
@@ -3462,7 +3462,7 @@ try {
         await screenshot(index === 4 ? "league-cancel" : "league-remove");
         await confirm
           .getByRole("button", {
-            name: index === 4 ? "Keep game" : "Keep player",
+            name: index === 4 ? "Keep game" : "Cancel",
             exact: true,
           })
           .click();
@@ -3725,7 +3725,7 @@ try {
       await screenshot("season-running");
       seasonState = seasonStates.archived;
       await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
-      await page.getByText(/^Past · /).waitFor();
+      await page.getByText(/^Past, /).waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Start season" }).count(),
         0,

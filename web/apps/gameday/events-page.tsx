@@ -55,7 +55,7 @@ import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { dayLabel } from "../../team/format";
-import { Button, toast } from "../../ui";
+import { Button, Pending, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay } from "../calendar/dates";
 import { hereFact } from "../calendar/here";
@@ -91,14 +91,12 @@ export function TopPaint({ paint }: { paint: Paint | null }) {
 function Table({
   event,
   colors,
-  ghost,
   silent,
   unread,
   onReplies,
 }: {
   event: ListedEvent;
   colors?: Colors;
-  ghost?: boolean;
   /** Who has not answered, once the team is known. */
   silent?: number;
   /** The read failed: nothing is said about who has replied. */
@@ -125,13 +123,12 @@ function Table({
     <div
       className="rally-events-page__table"
       data-off={event.cancelled || undefined}
-      data-ghost={ghost || undefined}
       style={{ "--seats": seats } as CSSProperties}
     >
       <span aria-hidden>{side(far, "far")}</span>
       <div className="rally-events-page__table-top">
         {!counts || (!counts.in && !counts.maybe && !counts.out)
-          ? !unread && !ghost && <span>No replies yet</span>
+          ? !unread && <span>No replies yet</span>
           : [
               ...REPLY_GROUPS.map(({ answer, name }) => ({
                 name,
@@ -418,26 +415,11 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       </>
     );
   if (!shown && events.busy)
-    return page(
-      "snow",
+    return (
       <>
-        <p className="sr-only" role="status">
-          Loading events
-        </p>
-        <Table
-          ghost
-          event={
-            {
-              answers: ["a", "b", "c", "d", "e", "f"].map((personId) => ({
-                personId,
-                numeral: null,
-                name: "",
-                answer: "in",
-              })),
-            } as unknown as ListedEvent
-          }
-        />
-      </>,
+        <Pending page />
+        {events.layers}
+      </>
     );
   if (!shown)
     return page(

@@ -29,6 +29,7 @@ import {
 } from "./grant";
 import { openRecord } from "./judge";
 import type { Places } from "./places";
+import type { SideOf } from "./scout";
 import list from "./stats.json" with { type: "json" };
 import { storedTally } from "./store";
 import {
@@ -140,6 +141,16 @@ const indexed = ({ keys, rows, bins }: Tally) => ({
   rows: bySum(rows),
   bins: bySum(bins),
 });
+
+/** "ready" counted under 3 ft/s, before "play" was summed, is not added to what is
+ * counted under 4 since. */
+function sameRule(tally: Tally): Tally {
+  if (tally.keys.includes("play")) return tally;
+  const ready = tally.keys.indexOf("ready");
+  const rest = <R extends unknown[]>(rows: R[]) =>
+    rows.filter((r) => r[2] !== ready);
+  return { ...tally, rows: rest(tally.rows), bins: rest(tally.bins) };
+}
 
 /** Everybody surely in a numbered sweater in one game, and everybody noted for one. */
 function noted(sql: Sql, id: string) {
@@ -272,7 +283,7 @@ function film(
       // Nor are the counts of a side that was corrected while they were read.
       tally:
         tally?.list === list.version && ownColor(sql, id.slice(5)) === own
-          ? indexed(tally)
+          ? indexed(sameRule(tally))
           : undefined,
       worn: wearers(sql, viewer, id),
     };
@@ -318,7 +329,7 @@ function byPerson(game: Film): Film {
 }
 
 /** The middle of what lies in 16 steps. */
-function middle(counts: number[], steps: number[]) {
+export function middle(counts: number[], steps: number[]) {
   const half = add(counts) / 2;
   let below = 0;
   for (const [i, n] of counts.entries()) {
@@ -711,7 +722,12 @@ function answer(
   times?: (stat: Stat) => [from: number, to: number][],
 ): FiguresAnswer {
   const rows = (list as StatList).stats.flatMap((stat): Shown[] => {
-    if ((stat.about === "team") !== (about === "team")) return [];
+    // `scout.ts` alone reads those of the scouting report.
+    if (
+      stat.about === "scout" ||
+      (stat.about === "team") !== (about === "team")
+    )
+      return [];
     if (stat.about === "pair") return pair(stat);
     const some = Array.from({ length: several(stat) }, (_, i) =>
       figure(stat, i, games, about),
@@ -860,6 +876,29 @@ export function gamesOnFilm(
     }).length;
 }
 
+/** Our side of our newest games that have a counted record, newest first, one film each. */
+export async function ownGames(
+  sql: Sql,
+  bucket: R2Bucket,
+  viewer: Viewer,
+  most: number,
+): Promise<SideOf[]> {
+  const out: SideOf[] = [];
+  const season = currentSeason(sql, viewer.teamId);
+  for (const films of seasonFilms(sql, viewer, season).slice(0, maxGames)) {
+    for (const id of films) {
+      const one = await files(sql, bucket, viewer, id);
+      if (!one?.tally || !one.clock) continue;
+      // Stored, our own side is shift 0 whichever it wore.
+      const side = one.head.sides.a === one.own ? "a" : "b";
+      out.push({ tally: one.tally, clock: one.clock, side, row: 0 });
+      break;
+    }
+    if (out.length === most) break;
+  }
+  return out;
+}
+
 /** All that one film's sums stand on and that can change while the other films are read. */
 function stood(sql: Sql, viewer: Viewer, id: string) {
   const grant = grantStands(sql, viewer, id);
@@ -884,7 +923,7 @@ function reduce(
   const all = [...game.ours];
   const kept: Kept = new Map();
   for (const stat of (list as StatList).stats) {
-    if ((stat.about === "team") !== !asked) continue;
+    if (stat.about === "scout" || (stat.about === "team") !== !asked) continue;
     const whos = !asked
       ? [[theTeam]]
       : stat.about !== "pair"

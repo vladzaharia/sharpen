@@ -16,6 +16,7 @@ import {
   Toolbar,
   toast,
 } from "../../../packages/ui/src";
+import { AddButton } from "../../../packages/ui/src/add";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import {
   counted,
@@ -371,7 +372,7 @@ function Rules({
                 params={{ section: "teams" }}
                 search={scopedSearch(search, guild, { part: "rulebooks" })}
               >
-                Rulebooks
+                Enable a rulebook
               </Link>
             )
           }
@@ -389,6 +390,8 @@ function Rules({
       </Frame>
     );
   const beside = !!open || versions;
+  // Making a version adds one, so it has the plus.
+  const Press = draft || started ? Button : AddButton;
   return (
     <Frame
       fact={entries.length}
@@ -403,7 +406,8 @@ function Rules({
                   : "Version"}
             </VersionButton>
             {(published || draft) && (
-              <Button
+              <Press
+                className="office-rules-page__new"
                 variant={beside ? "secondary" : "primary"}
                 disabled={write.isPending}
                 onClick={() => {
@@ -423,7 +427,7 @@ function Rules({
                   : started
                     ? "Open the draft"
                     : RULES_NEW_VERSION}
-              </Button>
+              </Press>
             )}
           </>
         )

@@ -157,7 +157,10 @@ async function call(action: string, body: unknown = {}) {
 }
 
 /** A listed film, saved as the program on the Mac saves it: one file from its kept start. */
-async function savedOnTheMac(listed: (typeof list.scouting)[number]) {
+async function savedOnTheMac(
+  listed: (typeof list.scouting)[number],
+  late: { offset?: number } = {},
+) {
   const { game, type, sheet, start, end, home, away } = listed;
   const { film } = await call("begin", {
     game: {
@@ -179,6 +182,7 @@ async function savedOnTheMac(listed: (typeof list.scouting)[number]) {
     place: "bucket",
     bytes: piece.bytes,
     sha256: piece.sha256,
+    ...late,
   });
   const part = await SELF.fetch(`https://lab.test/part/${film}/${file}/1`, {
     method: "PUT",
@@ -599,6 +603,20 @@ describe("what the binding can do", () => {
       expect(response.status).toBe(404);
       await response.text();
     }
+  });
+
+  it("reads a Mac film that began after a gap from where its pictures do", async () => {
+    const listed = list.scouting.find((one) => one.type === "g");
+    if (!listed) throw new Error("nothing listed");
+    const { sheet, start, end } = listed;
+    await savedOnTheMac(listed, { offset: 40 });
+    const at = { sheet, start: instantOf(start) / 1000 };
+    expect((await saving().look(at)).pieces).toMatchObject([
+      {
+        offset: 40,
+        length: (instantOf(end) - instantOf(start)) / 1000 - 40,
+      },
+    ]);
   });
 
   it("reads a film of the program on the Mac as one piece", async () => {

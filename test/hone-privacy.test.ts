@@ -251,11 +251,15 @@ describe("the Hone+ privacy addendum", () => {
     expect(text.match(/[^.]*Discord[^.]*\./g)?.map((s) => s.trim())).toEqual([
       "Discord delivers our private messages and keeps its own copy.",
     ]);
-    // Only the part on teaching speaks of it, and it names no day.
+    // Only the part on teaching speaks of it, and it names no day. "Game film" says
+    // that an opponent is counted from league film.
     const teaching = HONE_PRIVACY.parts.filter((part) =>
       /teach|league/i.test(part.lines.join(" ")),
     );
-    expect(teaching.map((part) => part.title)).toEqual(["Teaching"]);
+    expect(teaching.map((part) => part.title)).toEqual([
+      "Game film",
+      "Teaching",
+    ]);
     expect(text).not.toMatch(/20\d\d|January|December/);
     expect(new Set(text.match(/\S+@\S+?(?=\.?(\s|$))/g))).toEqual(
       new Set(["support@sharpen.here"]),

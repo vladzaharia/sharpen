@@ -293,13 +293,13 @@ export const SECTIONS: readonly SectionDescriptor[] = [
         discord: "bookingCloseMinutes",
         min: 0,
         max: 1440,
-        unit: "min",
+        unit: "min before",
       }),
       f("cancellationCloseMinutes", "booking", "integer", "admin", {
         discord: "cancellationCloseMinutes",
         min: 0,
         max: 1440,
-        unit: "min",
+        unit: "min before",
       }),
       f("everyoneCanSchedule", "booking", "boolean", "admin", {
         discord: "everyone",

@@ -542,6 +542,10 @@
     inline-size: min(74cqi, 28dvh);
     margin: 0 auto 4px;
   }
+  /* The one button of an empty page stands at its foot. */
+  .stride-season__none[data-foot] > .ui-sweater {
+    margin-block: auto;
+  }
   /* On a theme's field the accent may be the field itself. */
   .stride-season__hero[data-dress]:where(:root[data-worn] *)
     .stride-season__stand {

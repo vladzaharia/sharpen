@@ -18,9 +18,11 @@ import { clearOf, footing, pageEnv } from "./page-env";
 type Stand = {
   /** From the window's lower edge. */
   floor: number;
-  /** Where the page begins, beside a menu or a rail that stays. */
+  /** Where the menu or the page begins. */
   left: number;
-  /** It stands in the corner of a wide page. Else it goes from side to side. */
+  /** The menu's width, where it stands at its foot. */
+  width?: number;
+  /** It stands free on a wide page. Else it goes from side to side. */
   corner: boolean;
   low: boolean;
 };
@@ -28,6 +30,10 @@ type Stand = {
 const MENU = '.shell-everything[aria-label="Places"]';
 /** What it takes of a wide page, as its styles have it. */
 const CORNER = 400;
+/** A menu narrower than this has no place for it at its foot. */
+const MENU_MIN = 200;
+/** The height the page and the menu leave free for it. */
+const ROOM = "--offer-room";
 
 /** The page's own buttons that the slope would cut and a level strip would not. */
 function cut(floor: number, height: number, rise: number) {
@@ -122,8 +128,16 @@ export default function Offer({
             height: innerHeight,
           }).left;
       let floor = innerHeight;
+      let width: number | undefined;
       let low = false;
-      if (corner) {
+      const root = document.documentElement;
+      // On a phone the page ends above it, and at a menu's foot the menu does: no row lies under it.
+      if (!dialog) root.style.setProperty(ROOM, `${panel.offsetHeight + 8}px`);
+      else root.style.removeProperty(ROOM);
+      if (corner && menu && menu.width >= MENU_MIN) {
+        left = menu.left + 8;
+        width = menu.width - 16;
+      } else if (corner) {
         // A dialog over the page keeps its own buttons: there it stands beside it.
         if (dialog && dialog.getBoundingClientRect().left < left + CORNER)
           left = 0;
@@ -160,7 +174,13 @@ export default function Offer({
         }
         low = level.low;
       }
-      const next: Stand = { floor: innerHeight - floor, left, corner, low };
+      const next: Stand = {
+        floor: innerHeight - floor,
+        left,
+        width,
+        corner,
+        low,
+      };
       setPlace((old) =>
         JSON.stringify(old) === JSON.stringify(next) ? old : next,
       );
@@ -211,6 +231,7 @@ export default function Offer({
       document.addEventListener(type, listener, true);
     return () => {
       watch.stop();
+      document.documentElement.style.removeProperty(ROOM);
       document.removeEventListener("keydown", dismissOnEscape);
       for (const [type, listener] of heard)
         document.removeEventListener(type, listener, true);
@@ -247,6 +268,7 @@ export default function Offer({
             ? {
                 "--floor": `calc(${place.floor}px + ${stands ? "8px" : "0px"})`,
                 "--left": `${place.left}px`,
+                "--width": place.width && `${place.width}px`,
               }
             : { visibility: "hidden" }) as CSSProperties
         }

@@ -154,7 +154,7 @@ export function NoteModal({
             onChange={(event) => setNote(event.target.value)}
           />
           <p id="pgame-who-sees" className="pgame-who-sees">
-            Captains and Alternates see it.
+            Captains and Alternates see it
           </p>
         </div>
       </Form>
