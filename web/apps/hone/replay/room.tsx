@@ -97,6 +97,7 @@ import { iceTime, shiftFilm } from "./reel";
 import { RestingKeys, RestingWays } from "./resting";
 import rinkStyles from "./rink.css?url";
 import roomStyles from "./room.css?url";
+import { rowJersey } from "./row-jersey";
 import { reportLabel } from "./scope";
 import { ShiftBar, ShiftRows } from "./shift-bar";
 import { FilmSides } from "./sides";
@@ -1033,6 +1034,34 @@ export function Room({
       ? filmClock(played ? Math.round(iceTime(mine)) : desk.report.seconds)
       : undefined;
   const mapped = (way === "line" || way === "heat") && desk.showPlayer;
+  // The line and the map are about whom the row has lit, until one is picked in them.
+  const lit = who && (who.mine ? "me" : (sweater ?? who.key));
+  const ourSide = ours[0]?.[0] ?? ice.list.find((one) => one.mine)?.side;
+  const wears = mapped
+    ? rowJersey(
+        desk.chartCatalog.keys(),
+        who && !who.mine
+          ? {
+              number: who.number,
+              ours: ourSide && theirSide ? theirSide === ourSide : undefined,
+            }
+          : { number: myNumber, ours: true },
+        desk.viewer,
+      )
+    : undefined;
+  const [taken, take] = useState<{ lit?: string }>();
+  const wear = useEffectEvent((key: number, whose?: string) => {
+    if (taken && taken.lit === whose) return;
+    take({ lit: whose });
+    // What was left open stays, while nobody is followed.
+    if (key !== desk.shirt && (whose || taken || desk.shirt === undefined))
+      // Nobody was pressed in the picture, so there is no place in it to keep.
+      desk.pickJersey(key, undefined as never);
+  });
+  useEffect(() => {
+    if (wears !== undefined) wear(wears, lit);
+  }, [wears, lit]);
+  const unworn = !!lit && taken?.lit !== lit;
   const ways = heading && (
     <Ways
       key="ways"
@@ -1095,14 +1124,23 @@ export function Room({
               !state.ended
             }
             findPuck={desk.findPuck}
-            shirt={desk.shirt}
+            shirt={unworn ? undefined : desk.shirt}
             viewer={desk.viewer}
-            hint={desk.skater?.number ?? desk.report?.number}
-            choose={desk.chooseMapJersey}
+            hint={
+              (who && !who.mine ? who.number : myNumber) ??
+              desk.skater?.number ??
+              desk.report?.number
+            }
+            choose={(key) => {
+              take({ lit });
+              desk.chooseMapJersey(key);
+            }}
             catalog={desk.chartCatalog}
             loading={desk.loadingJerseys}
             missed={
-              desk.shirt !== undefined ? desk.retryPositions : desk.retryJerseys
+              desk.shirt !== undefined && !unworn
+                ? desk.retryPositions
+                : desk.retryJerseys
             }
             mode={way}
             side={film.sides?.[desk.id]}
