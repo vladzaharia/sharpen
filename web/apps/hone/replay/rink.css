@@ -648,7 +648,7 @@
         calc(var(--pic) * var(--tan)) 0,
         100% 0,
         100% calc(100% - var(--r)),
-        0 100%
+        0 calc(100% - var(--r) * 0.67)
       );
     }
     .hone-rink__stage > .hone-rink__map--line {
