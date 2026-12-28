@@ -29,7 +29,6 @@ describe("Rally's places", () => {
     ]);
     // With Hone+ the goalies stand within OnIce Training.
     expect(names(rallyPlaces(now, "plus"))).not.toContain("Goalie training");
-    expect(names(rallyPlaces(now, "basic"))).toContain("Goalie training");
     expect(names(rallyPlaces(now, undefined))).not.toContain("Overview");
     expect(names(rallyPlaces({ ...now, team: undefined }, "plus"))).toEqual([
       "Calendar",
