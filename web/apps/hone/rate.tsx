@@ -106,10 +106,18 @@ type Draft = { about: string; words: string; rating: Rating };
  * page that a refused read replaced finds it again. */
 const drafts = new Map<string, Draft>();
 
-/** Drops what another reader of this server typed. */
-export function forgetDrafts(guild: string, reader: string) {
+/** Whose typed words a team's page keeps. Nobody's, where the page does not
+ * say who is signed in. */
+export const readerOf = (guild: string, team: string, person?: string) =>
+  person ? `${guild}:${person}:${team}` : undefined;
+
+/** Drops what anyone but the signed-in person typed in this server. */
+export function forgetDrafts(guild: string, person?: string) {
   for (const slot of drafts.keys())
-    if (slot.startsWith(`${guild}:`) && !slot.startsWith(`${reader} `))
+    if (
+      slot.startsWith(`${guild}:`) &&
+      !(person && slot.startsWith(`${guild}:${person}:`))
+    )
       drafts.delete(slot);
 }
 

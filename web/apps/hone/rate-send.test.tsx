@@ -10,7 +10,8 @@ vi.mock("../../client", async (original) => ({
   ...(await original<typeof import("../../client")>()),
   post,
 }));
-vi.mock("./rate", () => ({
+vi.mock("./rate", async (original) => ({
+  ...(await original<typeof import("./rate")>()),
   Rate: (props: {
     subject: string;
     value?: { verdict: string };
