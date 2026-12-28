@@ -157,7 +157,7 @@ export async function run(h, size) {
     { status: 503, json: { error: "Broke." } },
     { json: { keys: [keyOf(view.entries[0])] } },
   ];
-  await t.page.route(`${origin}/api/team/rules/search`, (route) =>
+  await t.page.route(`${origin}/api/team/rules/search**`, (route) =>
     route.fulfill(answers.shift()),
   );
   await search.fill("zamboni");
