@@ -1,6 +1,7 @@
 import {
   createExecutionContext,
   env,
+  evictDurableObject,
   runInDurableObject,
 } from "cloudflare:test";
 import {
@@ -1124,6 +1125,29 @@ describe("a night that is cut off", () => {
       await h.until("forgotten");
       expect(await row()).toMatchObject({ state: "waiting", tries });
     }
+  });
+
+  it("counts a busy return in a store that ran the night's table before", async () => {
+    const h = await night();
+    await h.begin(one);
+    await h.until("film");
+    while (!h.mini.ran.length) await h.step();
+    expect(await row()).toMatchObject({ state: "running" });
+    await db((sql) => {
+      sql.exec("ALTER TABLE hone_again DROP COLUMN busy");
+      sql.exec(
+        "DELETE FROM _migrations WHERE name='team-0125-hone-again-busy'",
+      );
+    });
+    await evictDurableObject(workshop());
+    await h.mini.say({ do: "end", why: "busy" });
+    h.mini.lease = undefined;
+    h.mini.ran = [];
+    await h.until("forgotten");
+    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    expect(
+      await db((sql) => sql.exec("SELECT busy FROM hone_again").toArray()),
+    ).toEqual([{ busy: 1 }]);
   });
 
   it.each<[string, (mini: Night["mini"]) => void, number]>([

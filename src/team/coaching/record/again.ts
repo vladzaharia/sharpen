@@ -59,10 +59,13 @@ export function initAgain(sql: Sql) {
     team_id TEXT NOT NULL, film TEXT NOT NULL,
     state TEXT NOT NULL CHECK(state IN ('waiting','running','rests')),
     versions TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, run TEXT,
-    busy INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(team_id,film),
     FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
   )`);
+}
+
+/** How often a film was given back as busy after it began reading. */
+export function initAgainBusy(sql: Sql) {
   if (
     !sql
       .exec("SELECT 1 FROM pragma_table_info('hone_again') WHERE name='busy'")
