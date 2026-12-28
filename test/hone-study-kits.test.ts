@@ -226,6 +226,28 @@ const stored = () =>
   }));
 
 describe("Recording-specific sweater choices", () => {
+  it("offers the same choice for a scrimmage against a team from outside alone", async () => {
+    await db((sql) => recording(sql, "s", "scrimmage"));
+    const offered = async () => (await choices()).map((r) => r.id);
+    expect(await offered()).toContain("game-s");
+    const row = await current("game-s");
+    expect(row).toMatchObject({ title: "Wolves", choices: [4, 9] });
+    await panel(change(row));
+    expect(await current("game-s")).toMatchObject({ home: 9, away: 4 });
+    // A team of the server's, or no team at all: both sides are ours, and nothing is asked.
+    await db((sql) => {
+      sql.exec("INSERT INTO teams(id,name) VALUES('w','Wolves')");
+      sql.exec("UPDATE games SET opponent_team_id='w' WHERE id='s'");
+    });
+    expect(await offered()).not.toContain("game-s");
+    await db((sql) =>
+      sql.exec(
+        "UPDATE games SET opponent_team_id=NULL,opponent='' WHERE id='s'",
+      ),
+    );
+    expect(await offered()).not.toContain("game-s");
+  });
+
   it("requires explicit confirmation for each side, even for matching jersey numbers on both teams", async () => {
     await db((sql) => recording(sql, "away", "playoff", false));
     expect(await choices()).toEqual([
@@ -403,6 +425,8 @@ describe("Assignment and recording changes", () => {
     const source = scrimmageKey(report.date);
     await db((sql) => {
       recording(sql, "session", "scrimmage");
+      // Our own: no team from outside is named.
+      sql.exec("UPDATE games SET opponent='' WHERE id='session'");
       sql.exec(
         "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES('t',?,?)",
         report.date,

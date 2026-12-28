@@ -4,7 +4,7 @@ import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
 import { assignedNumbers, linkedFixture } from "./identity";
 import type { StudyKits } from "./learning-types";
-import { ownColor } from "./record/grant";
+import { outsideOpponent, ownColor } from "./record/grant";
 import { outdateBodies } from "./record/numbers";
 import { publishedReplay } from "./replay-parent";
 import { validColor } from "./replay-print";
@@ -118,7 +118,9 @@ export function kitChoices(sql: Sql, a: CoachingActor): StudyKits[] {
     FROM hone_studies d JOIN hone_jobs j ON d.source='game-'||j.id AND d.team_id=j.team_id
       JOIN games g ON g.id=j.game_id
     WHERE d.team_id=?1 AND d.status='ready' AND d.motion IS NOT NULL
-      AND j.kind IN ('game','playoff') AND j.level='own' AND j.state='complete' AND j.active=1
+      AND (j.kind IN ('game','playoff')
+        OR (j.kind='scrimmage' AND j.our_side IN ('home','away') AND ${outsideOpponent}))
+      AND j.level='own' AND j.state='complete' AND j.active=1
       AND ${publishedReplay("?2")} AND ${linkedFixture}
       AND json_type(j.coverage,'$.replay.mapped')='true'
       AND coalesce(json_type(j.coverage,'$.replay.master'),'false')='false'

@@ -25,6 +25,7 @@ import list from "../src/team/coaching/record/stats.json";
 import * as store from "../src/team/coaching/record/store";
 import { storeOurs } from "../src/team/coaching/record/store";
 import { archivePrefix } from "../src/team/coaching/replays";
+import { kitChoices, updateKits } from "../src/team/coaching/study-library";
 import { currentSeason } from "../src/team/stats";
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, workshop } from "./helpers";
@@ -1361,16 +1362,29 @@ describe("A film the team plays itself in", () => {
 
   it("counts a scrimmage against another team for our side alone", async () => {
     await session(1, { opponent: "Red", own: 1 });
-    // Asked for with other sweaters, a film loses its colors.
-    const colors = (home: number, away: number) =>
-      db((sql) =>
-        sql.exec(
-          "UPDATE hone_studies SET home_color=?,away_color=?",
-          home,
-          away,
-        ),
-      );
-    await colors(1, 6);
+    // What the map of the recording saw. Nothing is noted yet: nobody is counted.
+    await db((sql) =>
+      sql.exec(
+        "UPDATE hone_studies SET status='ready',home_color=NULL,away_color=NULL,motion=?",
+        JSON.stringify({
+          jerseys: [1, 6].map((color) => ({
+            number: 10,
+            color,
+            seconds: 90,
+            at: 45,
+          })),
+          pairs: [],
+        }),
+      ),
+    );
+    expect(await counted(1)).toBeUndefined();
+    const captain = { ...viewer(true), userId: "1" };
+    const choose = (home: number | null, away: number | null) =>
+      db((sql) => {
+        const [row] = kitChoices(sql, captain);
+        updateKits(sql, captain, { ...row, home, away });
+      });
+    await choose(1, 6);
     expect(await counted(1)).toBe(1);
     expect(shiftsOf(await ask(1, [10, 1]))).toBe(400);
     // One of ours who skated for the others is not counted, nor is a team told.
@@ -1378,7 +1392,7 @@ describe("A film the team plays itself in", () => {
     expect(lent?.figures.filter((f) => f.value !== null)).toEqual([]);
     expect(await ask(1, [], null)).toEqual(none);
     // Which color is ours is not known: nobody is counted.
-    await colors(0, 0);
+    await choose(null, null);
     expect(await counted(1)).toBeUndefined();
   });
 

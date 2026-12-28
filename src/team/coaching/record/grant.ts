@@ -166,12 +166,16 @@ export function isGame(sql: Sql, id: string) {
 export const isPractice = (sql: Sql, id: string) =>
   kindOf(sql, id) === "practice";
 
+/** A game of `g` against a named team that is not one of the server's. */
+export const outsideOpponent =
+  "trim(g.opponent)<>'' AND g.opponent_team_id IS NULL";
+
 /** Whether another team is named that is not one of the server's. */
 const strangers = (sql: Sql, id: string) =>
   sql
     .exec(
       `SELECT 1 FROM hone_jobs j JOIN games g ON g.id=j.game_id
-        WHERE j.id=? AND trim(g.opponent)<>'' AND g.opponent_team_id IS NULL`,
+        WHERE j.id=? AND ${outsideOpponent}`,
       id.slice(5),
     )
     .toArray().length > 0;
