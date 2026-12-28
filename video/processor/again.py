@@ -89,6 +89,7 @@ def joined(job: Record, raw: Path, stopped: Stopped) -> list[Record]:
         source = {"path": str(path), "angle": "rink", "offset": 0}
         try:
             film = probe(0, source, panorama=True, ordered=True)
+            gap = apart(path, 0)
         except VisionError as error:
             if error.code != "invalid_video":
                 raise
@@ -104,10 +105,7 @@ def joined(job: Record, raw: Path, stopped: Stopped) -> list[Record]:
         size = size or film.panorama.native
         if film.panorama.native != size:
             _refuse("shape")
-        try:
-            anew += piece["seconds"] if apart(path, 0) > _APART else 0
-        except VisionError:
-            _refuse("broken")
+        anew += piece["seconds"] if gap > _APART else 0
     if anew > _ANEW * sum(piece["seconds"] for piece in job["saved"]):
         _refuse("anew")
     target = raw / "rink.mp4"

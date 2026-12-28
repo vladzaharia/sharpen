@@ -258,6 +258,16 @@ class Joining(Staged):
         self.refused(ordered(parts), "anew")
         self.assertFalse((self.raw / "rink.mp4").exists())
 
+    def test_a_slow_machine_is_no_word_on_the_film(self) -> None:
+        small(self.root / "one.mp4")
+        job = ordered(self.stage([self.root / "one.mp4"], 0.2))
+        with (
+            patch.object(again, "apart", side_effect=VisionError("time_limit", 0)),
+            self.assertRaises(VisionError) as said,
+        ):
+            again.joined(job, self.raw, lambda: False)
+        self.assertEqual(said.exception.code, "time_limit")
+
     def test_a_replays_own_encoding_is_told_from_a_camera(self) -> None:
         film(self.root / "film.mp4")
         source = {"path": str(self.root / "film.mp4"), "offset": 0, "angle": "rink"}
