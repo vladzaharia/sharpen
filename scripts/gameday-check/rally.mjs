@@ -82,7 +82,7 @@ export async function run(h, size) {
         guildId: "100000000000000003",
         name: "Cedar Club",
         icon: null,
-        identity: { name: "Hollander", number: "24" },
+        identity: { name: "Hollander", number: "88" },
       },
     ];
     await p.route(`${origin}/api/apps**`, (route) =>
@@ -108,12 +108,12 @@ export async function run(h, size) {
     await p.goto(url());
     await p.locator(".rally-day__first").first().waitFor();
     await accountTrigger(p)
-      .and(p.getByRole("button", { name: "My account, Hollander 19" }))
-      .getByText("19", { exact: true })
+      .and(p.getByRole("button", { name: "My account, Hollander 24" }))
+      .getByText("24", { exact: true })
       .waitFor();
     const servers = await openClubs(p, "Pacific Hockey");
     await servers.getByRole("button", { name: /Hollander #24/ }).waitFor();
-    await servers.getByRole("button", { name: /Hollander #24/ }).waitFor();
+    await servers.getByRole("button", { name: /Hollander #88/ }).waitFor();
     assert.equal(await servers.getByText("Player only").count(), 0);
     await servers
       .getByRole("button", { name: /Pacific Hockey/, pressed: true })

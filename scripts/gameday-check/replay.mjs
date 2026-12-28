@@ -172,8 +172,8 @@ async function subs(h, size) {
     ]),
     [
       ["t1", "gaffney", 4, false],
-      ["t2", "dev", 4, false],
-      ["t1", "ivy", 5, false],
+      ["t2", "hoort", 4, false],
+      ["t1", "bergmann", 5, false],
     ],
   );
   // A competing edit on Blue must only rebase Blue's next operation.
@@ -199,7 +199,7 @@ async function subs(h, size) {
   const prefix = `sharpen-queue:gameday-subs:${h.guildId}:`;
   const change = {
     action: "remove",
-    personId: "cole",
+    personId: "belchior",
     expectedVersion: 8,
     team: "t1",
   };
