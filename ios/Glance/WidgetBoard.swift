@@ -99,7 +99,7 @@ struct NextGameEntry: Sendable {
             return
         }
         training = nil
-        var upcoming = preview ? Self.sampleSchedule : current?.schedule(team: team, at: now) ?? []
+        var upcoming = preview ? Self.sampleSchedule(after: now) : current?.schedule(team: team, at: now) ?? []
         #if RALLY
             if kind == .roll {
                 upcoming = upcoming.filter { TeamDay($0.state, at: preview ? $0.state.checked : now) != nil }
@@ -123,8 +123,8 @@ struct NextGameEntry: Sendable {
             durations: [8, 8, 6]),
         favorite: nil)
 
-    private static let sampleSchedule: [GlanceGame] = {
-        guard let first = example else { return [] }
+    private static func sampleSchedule(after now: Date) -> [GlanceGame] {
+        guard let first = example(after: now) else { return [] }
         var list = [first]
         for (index, hours) in [46, 72, 121, 167].enumerated() {
             let offset = Double(hours) * 3600
@@ -134,18 +134,20 @@ struct NextGameEntry: Sendable {
                 zone: first.state.zone, practice: index.isMultiple(of: 2))
             list.append(GlanceGame(
                 key: "", state: state, teamID: nil, team: "Sample team",
-                opponent: state.practice ? nil : (index == 1 ? "North Shore" : "River Hawks")))
+                opponent: state.practice ? nil : (index == 1 ? "Northshore" : "Fog Hawks")))
         }
         return list
-    }()
+    }
 
-    private static let example: GlanceGame? = {
-        // Both pickers show the guide's Thursday game in the phone's clock format.
-        guard let start = ISO8601DateFormatter().date(from: "2026-12-18T05:30:00Z"),
-            let game = URL(string: "about:blank")
-        else { return nil }
-        let end = start.addingTimeInterval(75 * 60)
+    private static func example(after now: Date) -> GlanceGame? {
+        // Both pickers show the next Thursday 9:30 PM game in the phone's clock format.
         let zone = "America/Los_Angeles"
+        var calendar = Calendar(identifier: .gregorian)
+        guard let local = TimeZone(identifier: zone), let game = URL(string: "about:blank") else { return nil }
+        calendar.timeZone = local
+        let thursday = DateComponents(hour: 21, minute: 30, weekday: 5)
+        guard let start = calendar.nextDate(after: now, matching: thursday, matchingPolicy: .nextTime) else { return nil }
+        let end = start.addingTimeInterval(75 * 60)
         #if STRIDE
             let trip = GameActivity.Trip(
                 game: game, directions: true, checked: start.addingTimeInterval(-120 * 60),
@@ -160,7 +162,7 @@ struct NextGameEntry: Sendable {
                 roll: .init(expected: 12, arrived: 4, missing: 1, goalies: 1, active: true, short: 0, goaliesHere: 0))
             return GlanceGame(key: "", state: trip, teamID: nil, team: "Sample game")
         #endif
-    }()
+    }
 }
 
 /// One fact gets the largest type. All observations, including their
