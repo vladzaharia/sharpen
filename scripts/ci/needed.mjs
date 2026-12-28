@@ -117,6 +117,8 @@ export function inputs(files, read) {
     ],
     tests: [
       ...how,
+      // A test runs the film store's code to follow a rating into it.
+      ...files.filter((file) => file.startsWith("lab/src/")),
       ...reached(
         [...built, ...files.filter((file) => tests.test(file) && !aside(file))],
         files,
