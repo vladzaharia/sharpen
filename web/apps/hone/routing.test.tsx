@@ -990,7 +990,11 @@ describe("every old Hone address", () => {
       { page: "path", detail: "edges" },
       "As today: the skill's page",
     ],
-    ["section=development", { page: "development" }, "OnIce Training, Skills"],
+    [
+      "section=development",
+      { page: "development" },
+      "OnIce Training, Skill plan",
+    ],
     ["section=log", { page: "log" }, "OnIce Training, Log"],
     ["section=plan", { page: "plan" }, "OnIce Training, My plan open"],
     [

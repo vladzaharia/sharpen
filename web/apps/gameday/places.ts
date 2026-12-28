@@ -282,6 +282,7 @@ export function rallyPlaces(
           "log",
           "shared",
           "development",
+          "path",
           "skate",
           "#",
           "goalies",

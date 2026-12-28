@@ -1064,11 +1064,15 @@
       inset-block-end: calc(
         var(--nav, 0px) +
         var(--safe-bottom, 0px) +
-        var(--foot, 0px)
+        var(--foot, 0px) +
+        6px
       );
       inline-size: 100%;
       margin-block: 10px 8px;
     }
+  }
+  .hone-library__first > .hone-log__sum {
+    margin-block-start: 26px;
   }
   /* On its side the picture stands beside the words. */
   @media (max-height: 480px) and (min-width: 40em) {
@@ -1083,8 +1087,11 @@
     .hone-library__first > :is(.hone-start, .hone-library__duo) > * {
       grid-column: 2;
     }
+    .hone-library__first > .ui-poster[data-capped] {
+      --tall: 0.085;
+    }
     .hone-library__first > .hone-marks__rail ~ .ui-poster {
-      margin-block-start: 14px;
+      margin-block-start: 28px;
     }
     .hone-library__place
       .hone-library__first

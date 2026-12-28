@@ -245,62 +245,58 @@ export function LogPage({
   return (
     <>
       {head(
-        <>
-          {one && counted.length > 0 ? (
-            <div className="hone-library__first">
-              <div className="hone-log__sum">
-                <Poster as="p" lines={[`${minutes} min`]} cap={0.22} />
-              </div>
-              <p className="hone-log__week" aria-live="polite">
-                <span>
-                  {week.length
-                    ? "This week"
-                    : plural(counted.length, "session")}
-                </span>
-                {week.length ? (
-                  <span>{plural(week.length, "time")}</span>
-                ) : (
-                  drills > 0 && <span>{plural(drills, "drill")}</span>
-                )}
-              </p>
-              <span className="hone-library__ice">
-                <span className="hone-library__ice-in">
-                  {runs
-                    .slice(-4)
-                    .reverse()
-                    .map((run) => {
-                      const drill = drillsOf(run.drills, run.setup)[0];
-                      return (
-                        drill && (
-                          <button
-                            key={run.id}
-                            type="button"
-                            className="hone-library__cut"
-                            style={{ "--m": 1 } as CSSProperties}
-                            aria-label={run.label}
-                            onClick={run.open}
-                          >
-                            <DrillStill drill={drill.x} />
-                          </button>
-                        )
-                      );
-                    })}
-                </span>
-              </span>
+        one && counted.length > 0 ? (
+          <div className="hone-library__first">
+            <div className="hone-log__sum">
+              <Poster as="p" lines={[`${minutes} min`]} cap={0.22} />
             </div>
-          ) : counted.length > 0 || some ? (
-            <LogTotal
-              total={`${minutes} min`}
-              facts={[
-                plural(counted.length, "session"),
-                ...(drills ? [plural(drills, "drill")] : []),
-              ]}
-              runs={runs}
-            />
-          ) : (
-            <LogEmpty action="Browse sessions" pick={pick} />
-          )}
-        </>,
+            <p className="hone-log__week" aria-live="polite">
+              <span>
+                {week.length ? "This week" : plural(counted.length, "session")}
+              </span>
+              {week.length ? (
+                <span>{plural(week.length, "time")}</span>
+              ) : (
+                drills > 0 && <span>{plural(drills, "drill")}</span>
+              )}
+            </p>
+            <span className="hone-library__ice">
+              <span className="hone-library__ice-in">
+                {runs
+                  .slice(-4)
+                  .reverse()
+                  .map((run) => {
+                    const drill = drillsOf(run.drills, run.setup)[0];
+                    return (
+                      drill && (
+                        <button
+                          key={run.id}
+                          type="button"
+                          className="hone-library__cut"
+                          style={{ "--m": 1 } as CSSProperties}
+                          aria-label={run.label}
+                          onClick={run.open}
+                        >
+                          <DrillStill drill={drill.x} />
+                        </button>
+                      )
+                    );
+                  })}
+              </span>
+            </span>
+          </div>
+        ) : counted.length > 0 || some ? (
+          <LogTotal
+            total={`${minutes} min`}
+            facts={[
+              plural(counted.length, "session"),
+              ...(drills ? [plural(drills, "drill")] : []),
+            ]}
+            runs={runs}
+          />
+        ) : (
+          <LogEmpty action="Browse sessions" pick={pick} />
+        ),
       )}
       {!some && (
         <div className="hone-library__list">

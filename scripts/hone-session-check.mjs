@@ -446,7 +446,7 @@ export function checkKeyboard(capture) {
     );
     if (!staff) {
       await press(button("Log"));
-      await page.getByText("1 session", { exact: true }).waitFor();
+      await page.getByText("1 time", { exact: true }).waitFor();
       await page
         .getByText("Staggered entry", { exact: true })
         .first()

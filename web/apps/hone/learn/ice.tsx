@@ -1,4 +1,4 @@
-import { ArrowRight, Dumbbell } from "lucide-react";
+import { ArrowRight, Dumbbell, Layers } from "lucide-react";
 import { useContext } from "react";
 import {
   Button,
@@ -228,7 +228,7 @@ export function SkillPage({
           title={skill.title}
           name={<HeavyName name={skill.title} />}
           tone="training"
-          back={{ label: "Back", press: onBack }}
+          sign={<Layers />}
           end={
             skated
               ? `${skated} of ${drills.length}`

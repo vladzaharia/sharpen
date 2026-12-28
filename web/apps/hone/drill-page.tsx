@@ -1,4 +1,4 @@
-import { Check, Gauge, ListChecks, Plus, Route, X } from "lucide-react";
+import { Check, Gauge, Layers, ListChecks, Plus, Route, X } from "lucide-react";
 import { useContext, useState } from "react";
 import {
   Action,
@@ -150,7 +150,7 @@ const HalfSpeed = ({ film }: { film: ReturnType<typeof useDrillFilm> }) => (
 
 /** With Hone+: its cue is the large word, Start drill stands first. */
 function Led(props: Props) {
-  const { choice, actions, viewPlan, start, back } = props;
+  const { choice, actions, viewPlan, start } = props;
   const { i, x } = choice;
   const film = useDrillFilm(x.pair);
   const kit = useJerseys();
@@ -162,7 +162,7 @@ function Led(props: Props) {
         title={x.title}
         name={<HeavyName name={x.title} />}
         tone={film.wrong ? "mistake" : "training"}
-        back={{ label: "Back", press: back }}
+        sign={<Layers />}
         end={<span className="hone-drill-page__fact">{x.players}</span>}
       >
         <DrillFilm

@@ -186,11 +186,8 @@
     color: var(--muted);
     font-size: 0.875rem;
   }
-  details[open] > .hone-log__row .hone-log__group > svg {
+  .hone-log__group:is(details[open] > .hone-log__row *) > svg {
     scale: 1 -1;
-  }
-  .hone-library__first > .hone-log__sum {
-    margin-block-start: 26px;
   }
   .hone-log__week {
     display: flex;

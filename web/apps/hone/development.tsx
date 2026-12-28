@@ -100,7 +100,6 @@ export function SkillPlan({
           </>
         }
         tone="todo"
-        back={{ label: "Back", press: onBack }}
         end={steps.total ? `${steps.total} done` : undefined}
       />
       <div className="hone-river__under">
