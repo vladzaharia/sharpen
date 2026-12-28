@@ -2,6 +2,7 @@ import { ChevronDown, ChevronLeft } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
@@ -70,9 +71,11 @@ import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
 import { reelSaid, ShiftsKey, ShiftsOver } from "./my-shifts";
 import shiftsStyles from "./my-shifts.css?url";
-import { rowOf, useMates, useNames } from "./names";
+import { NameOf, rowOf, useMates, useNames } from "./names";
 import type { Chosen } from "./on-ice";
 import { Overview } from "./overview";
+import { spoken } from "./pause";
+import pauseStyles from "./pause.css?url";
 import { angleName, PictureRow } from "./picture-row";
 import { frozenAt, Question } from "./question";
 import questionStyles from "./question.css?url";
@@ -156,6 +159,7 @@ const sheets = [
   jerseyStyles,
   stillStyles,
   worldStyles,
+  pauseStyles,
   passingStyles,
   spaceStyles,
 ];
@@ -467,8 +471,11 @@ export function Room({
     answers: tap.answered,
   });
   const { ask, names: ours } = useNames(desk.id, pictures.offered);
-  const nameOf = (one: Pick<Chosen, "side" | "number">) =>
-    rowOf(ours, one)?.[2];
+  const nameOf = useCallback(
+    (one: Pick<Chosen, "number"> & { side?: "a" | "b" }) =>
+      rowOf(ours, one)?.[2],
+    [ours],
+  );
   const people = pictures.offered;
   const ice = useOnIce(pictures.layers, now, who, choose);
   const { layers } = pictures;
@@ -1038,31 +1045,34 @@ export function Room({
     >
       <div className="hone-room__view" {...glass.view}>
         <div className="hone-room__picture">
-          <div inert={pictures.covered}>
-            <Stage
-              desk={desk}
-              covered={pictures.covered}
-              recenter={open === "settings"}
-              awake={glass.awake}
-              kits={pictures.kits}
-              puck={pictures.puck}
-              trails={pictures.lines}
-              chase={pictures.chase}
-              choose={pictures.layers && people ? find : undefined}
-            />
-          </div>
-          {pictures.beneath && (
-            <div className="hone-room__over">{pictures.beneath}</div>
-          )}
-          {pictures.over && (
-            <div
-              className="hone-room__over"
-              inert={pictures.pending}
-              style={pictures.pending ? { visibility: "hidden" } : undefined}
-            >
-              {pictures.over}
+          <NameOf value={nameOf}>
+            <div inert={pictures.covered}>
+              <Stage
+                desk={desk}
+                covered={pictures.covered}
+                recenter={open === "settings"}
+                awake={glass.awake}
+                kits={pictures.kits}
+                puck={pictures.puck}
+                trails={pictures.lines}
+                pause={pictures.pause}
+                chase={pictures.chase}
+                choose={pictures.layers && people ? find : undefined}
+              />
             </div>
-          )}
+            {pictures.beneath && (
+              <div className="hone-room__over">{pictures.beneath}</div>
+            )}
+            {pictures.over && (
+              <div
+                className="hone-room__over"
+                inert={pictures.pending}
+                style={pictures.pending ? { visibility: "hidden" } : undefined}
+              >
+                {pictures.over}
+              </div>
+            )}
+          </NameOf>
           {!(desk.wide && (spatial || pictures.field)) && <Score desk={desk} />}
           {reel && (
             <ShiftsOver
@@ -1074,6 +1084,15 @@ export function Room({
         </div>
         <p className="sr-only" role="status">
           {reelSaid(reel)}
+        </p>
+        <p className="sr-only" role="status" data-distances>
+          {(pictures.covered || !desk.net?.netOnly) &&
+            pictures.pause?.one &&
+            spoken(
+              pictures.pause.one,
+              pictures.pause.lines,
+              nameOf(pictures.pause.one),
+            )}
         </p>
         <p className="sr-only" role="status">
           {desk.again && "Again at half speed"}

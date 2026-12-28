@@ -2,12 +2,13 @@ package here.sharpen.mobile;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.BitmapShader;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.text.Spanned;
@@ -314,31 +315,23 @@ final class WidgetBoard {
         return image;
     }
 
-    /** A drill's diagram cut to the board: round above, on the slope below. */
-    static Bitmap diagram(Context context, Bitmap diagram, int width, int height) {
-        float density = Math.min(2, density(context)), wide = width * density, high = height * density, turn = RADIUS * density;
-        Bitmap image = Bitmap.createBitmap(Math.round(wide), Math.round(high), Bitmap.Config.ARGB_8888);
-        Path board = new Path();
-        board.addRoundRect(0, 0, wide, high, new float[]{turn, turn, turn, turn, 0, 0, 0, 0}, Path.Direction.CW);
-        Path below = new Path();
-        below.moveTo(0, high);
-        below.lineTo(wide, high - wide * SLOPE);
-        below.lineTo(wide, high + 1);
-        below.lineTo(0, high + 1);
-        below.close();
-        board.op(below, Path.Op.DIFFERENCE);
-        Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        pen.setColor(context.getColor(R.color.widget_ice));
-        Canvas canvas = new Canvas(image);
-        canvas.drawPath(board, pen);
-        float scale = Math.max(wide / diagram.getWidth(), high / diagram.getHeight());
-        Matrix place = new Matrix();
-        place.setScale(scale, scale);
-        place.postTranslate((wide - diagram.getWidth() * scale) / 2, (high - diagram.getHeight() * scale) / 2);
+    /** A drill's diagram at its place on a field of this size, cut only by the round upper corners of the card. */
+    static Bitmap diagram(Context context, Bitmap diagram, int width, int height, float left, float wide, float high) {
+        float density = Math.min(2, density(context)), turn = RADIUS * density;
+        Bitmap image = Bitmap.createBitmap(Math.round(width * density), Math.round(height * density), Bitmap.Config.ARGB_8888);
+        RectF place = new RectF(left * density, 0, (left + wide) * density, high * density);
+        Path seen = new Path(), drawing = new Path();
+        seen.addRoundRect(0, 0, image.getWidth(), image.getHeight(), new float[]{turn, turn, turn, turn, 0, 0, 0, 0},
+                Path.Direction.CW);
+        drawing.addRect(place, Path.Direction.CW);
+        seen.op(drawing, Path.Op.INTERSECT);
         BitmapShader shader = new BitmapShader(diagram, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-        shader.setLocalMatrix(place);
+        Matrix fitted = new Matrix();
+        fitted.setRectToRect(new RectF(0, 0, diagram.getWidth(), diagram.getHeight()), place, Matrix.ScaleToFit.FILL);
+        shader.setLocalMatrix(fitted);
+        Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         pen.setShader(shader);
-        canvas.drawPath(board, pen);
+        new Canvas(image).drawPath(seen, pen);
         return image;
     }
 
@@ -356,34 +349,5 @@ final class WidgetBoard {
         place.postTranslate((wide - diagram.getWidth() * scale) / 2, (high - diagram.getHeight() * scale) / 2);
         canvas.drawBitmap(diagram, place, pen);
         return image;
-    }
-
-    /** The dark strap over a diagram, with the drill's name and minutes. */
-    static Lettering strap(Context context, Row drill, float size, float inset, float space) {
-        float density = density(context), pad = 10 * density, start = inset * density;
-        TextPaint pen = pen(context, false, size * density), value = pen(context, false, size * density);
-        pen.setColor(context.getColor(R.color.widget_snow));
-        value.setColor(context.getColor(R.color.widget_plan));
-        float room = space * density - start - 2 * pad, minutes = line(null, value, drill.value(), 0, 0) + pad;
-        CharSequence title = TextUtils.ellipsize(drill.title(), pen, Math.max(1, room - minutes), TextUtils.TruncateAt.END);
-        float words = line(null, pen, title, 0, 0), wide = start + words + minutes + pad, high = size * 2 * density;
-        int rise = (int) Math.ceil(wide * SLOPE);
-        Bitmap image = Bitmap.createBitmap((int) Math.ceil(wide + high * LEAN), (int) Math.ceil(high) + rise, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(image);
-        image.setDensity(context.getResources().getDisplayMetrics().densityDpi);
-        canvas.translate(0, rise);
-        canvas.skew(0, -SLOPE);
-        Paint ground = new Paint(Paint.ANTI_ALIAS_FLAG);
-        ground.setColor(context.getColor(R.color.widget_ground));
-        Path strap = new Path();
-        strap.lineTo(wide + high * LEAN, 0);
-        strap.lineTo(wide, high);
-        strap.lineTo(0, high);
-        strap.close();
-        canvas.drawPath(strap, ground);
-        float y = high / 2 + size * density * 0.35f;
-        line(canvas, pen, title, start, y);
-        line(canvas, value, drill.value(), start + words + pad, y);
-        return new Lettering(image, 0);
     }
 }

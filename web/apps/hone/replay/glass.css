@@ -67,7 +67,8 @@
     background: var(--film);
   }
   .hone-glass__film:is(.hone-glass__stage[data-angle="both"] *) {
-    height: calc(var(--at) * 1% + var(--r) / 2 - 2.5px);
+    --film-high: calc(var(--at) * 1% + var(--r) / 2 - 2.5px);
+    height: var(--film-high);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--r)), 0 100%);
   }
   .hone-glass__net:is(.hone-glass__stage[data-angle="both"] *) {
@@ -184,8 +185,10 @@
       --lean2: calc(var(--pic) * var(--tan));
     }
     .hone-glass__film:is(.hone-glass__stage[data-angle="both"] *) {
-      height: 100%;
-      width: calc(var(--at) * 1% + var(--lean2) / 2 - 2.5px);
+      --film-high: 100%;
+      --film-wide: calc(var(--at) * 1% + var(--lean2) / 2 - 2.5px);
+      height: var(--film-high);
+      width: var(--film-wide);
       clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean2)) 100%, 0 100%);
     }
     .hone-glass__net:is(.hone-glass__stage[data-angle="both"] *) {
