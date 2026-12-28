@@ -346,7 +346,8 @@ export async function run(h, size) {
     ]);
     assert.match(
       await t.page.locator("[data-sub]").first().textContent(),
-      /Gaffney\D*6(?!\d)|(?<!\d)6\D*Gaffney/,
+      // The place in the list, the jersey number, the name.
+      /^16Gaffney/,
     );
     // The only signs on a row are on its two move buttons.
     assert.equal(
@@ -761,7 +762,7 @@ export async function run(h, size) {
     const post = fake.state.posts.find((p) => p.action === "ask-start");
     assert.deepEqual(post.personIds, ["w2", "s1", "s2", "g8"]);
     assert.equal(post.mode, "order");
-    await t.page.getByText(/^Asking Ann until /).waitFor();
+    await t.page.getByText(/^Asking Lane until /).waitFor();
     await t.page.getByText("Asked 1 of 4 goalies").waitFor();
     await t.page.getByText("Up now", { exact: true }).waitFor();
     await t.page
