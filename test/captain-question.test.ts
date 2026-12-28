@@ -99,14 +99,14 @@ describe("two can't make a moved game", () => {
           .toArray()
           .map((row) => `${row.person_id} ${row.state}`),
       }));
-    await made.press("I'm in", "Braden");
+    await made.press("I’m in", "Braden");
     expect((await state()).ask).toBe("asking");
-    await made.press("I'm in", "Wu");
+    await made.press("I’m in", "Wu");
     expect(await state()).toEqual({
       ask: "filled",
       people: ["Braden accepted", "Wu accepted", "Reed taken"],
     });
-    await made.press("I'm in", "Reed");
+    await made.press("I’m in", "Reed");
     expect(JSON.stringify(made.out.at(-1))).toMatch(/never mind|taken|filled/i);
     expect((await state()).people).toContain("Reed taken");
   });

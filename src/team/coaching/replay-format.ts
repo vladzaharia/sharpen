@@ -4,6 +4,12 @@ import { validColor } from "./replay-print";
 /** An archive carries only the source frame and its reframing data.
  * All times are seconds from the same fixture start, including gaps. */
 export type ReplayLens = [yaw: number, pitch: number, roll: number];
+/** How much of the world the picture holds, in degrees. Named only where it is
+ * not the 180 by 90 of a 2:1 film. */
+export type ReplayView = [wide: number, high: number];
+/** How high a canvas pixel is beside how wide, in degrees of the picture. */
+export const viewStretch = ([wide, high]: ReplayView = [180, 90]) =>
+  (2 * high) / wide;
 type LegacySpot = [
   local: number,
   x: number,
@@ -41,6 +47,7 @@ export type ReplayIndex = {
   version: 1;
   seconds: number;
   lens?: ReplayLens;
+  view?: ReplayView;
   parts: ReplayPart[];
 };
 export type ReplayManifest = Omit<ReplayIndex, "parts"> & {
@@ -91,11 +98,20 @@ export function validReplayManifest(v: unknown): v is ReplayManifest {
     v.version !== 1 ||
     !inside(v.seconds, 0.001, 14400) ||
     Object.keys(v).some(
-      (k) => !["version", "seconds", "lens", "parts"].includes(k),
+      (k) => !["version", "seconds", "lens", "view", "parts"].includes(k),
     )
   )
     return false;
-  const { lens, parts, seconds } = v;
+  const { lens, view, parts, seconds } = v;
+  if (
+    view !== undefined &&
+    (lens === undefined ||
+      !Array.isArray(view) ||
+      view.length !== 2 ||
+      !inside(view[0], 30, 180) ||
+      !inside(view[1], 15, 90))
+  )
+    return false;
   if (
     lens !== undefined &&
     (!Array.isArray(lens) ||

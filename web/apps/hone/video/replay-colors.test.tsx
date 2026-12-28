@@ -51,15 +51,15 @@ describe("Replay colors in Manage film", () => {
 
   it("shows the scheduled side, date and only explicitly saved colors", () => {
     const html = render([game]);
-    expect(html).toContain("Set colors for Kites · Sun Jan 6");
-    expect(html).toContain("We’re away");
+    expect(html).toContain("Set colors for Kites, Sun Jan 6");
+    expect(html).toContain("we’re away");
     expect(html).not.toMatch(
       /Light blue|Red|recording-one|game-first|disabled/,
     );
     expect(render([game], true)).toMatch(/disabled.*>Set colors/);
     const changed = render([{ ...mapped, ourSide: "home" }]);
-    expect(changed).toContain("We’re home");
-    expect(changed).toContain("Home · Red / Away · Light blue");
+    expect(changed).toContain("we’re home");
+    expect(changed).toContain("Home red, away light blue");
     expect(changed).toContain("Edit colors for Kites");
   });
 
@@ -105,6 +105,22 @@ describe("Replay colors in Manage film", () => {
       home: null,
       away: null,
     });
+  });
+
+  it("takes Both are ours for a scrimmage alone, and asks no consent for it", () => {
+    const scrimmage = { ...game, mayBeBoth: true as const };
+    const both = { both: true, confirmed: false };
+    expect(colorReview(game, game, both).body).toBeUndefined();
+    expect(colorReview(scrimmage, scrimmage, both).body).toEqual({
+      action: "study-colors",
+      id: game.id,
+      version: game.version,
+      home: 0,
+      away: 0,
+    });
+    const said = render([{ ...scrimmage, choices: [], both: true }]);
+    expect(said).toContain("Both are ours");
+    expect(said).not.toContain("we’re");
   });
 
   it("binds edits and removals to the original recording and version", () => {

@@ -123,7 +123,7 @@ export const states: States = {
       />
     </div>
   ),
-  "On today's pages": () => (
+  "On today’s pages": () => (
     <TacticalRink
       label="Line 1"
       slots={[

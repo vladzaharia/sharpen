@@ -570,6 +570,7 @@ import { type TapsRead, tapsPress } from "./team/coaching/discord-taps";
 import { forgetFilm, samePerson } from "./team/coaching/forget";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
+import { askJobSheets, isReserved } from "./team/coaching/job-sheets";
 import {
   commitReceipt,
   type Reply as HoneReply,
@@ -4110,6 +4111,9 @@ export class Workshop extends DurableObject<Env> {
     // The administrator's switch is the team's own change; a broken module or a paused server is not.
     const switchedOff =
       off && !suspended && !teamBroken({ storage: this.ctx.storage });
+    const sql = this.ctx.storage.sql;
+    // Read before `begin` turns the job running: a begin delivered again asks for nothing.
+    const first = update.action === "begin" && isReserved(sql, ticket);
     const result = commitReceipt(
       this.ctx.storage,
       ticket,
@@ -4119,6 +4123,9 @@ export class Workshop extends DurableObject<Env> {
       update,
       switchedOff,
     );
+    // Never waited for: the film goes out with or without the sheet.
+    if (first && result.state === "running")
+      void askJobSheets(this.leagueCore(), ticket).catch(() => {});
     if (
       (result.state === "complete" &&
         (studyAlarm(this.ctx.storage.sql) !== undefined ||
@@ -8074,7 +8081,15 @@ export class Workshop extends DurableObject<Env> {
             `/channels/${target.channelId}/messages/${target.messageId}`,
             JSON.parse(notice.message),
           );
-          drop();
+          // Queued again while the edit was on its way: that one still has to go.
+          const again = sql
+            .exec(
+              "SELECT 1 FROM notices WHERE id = ? AND message != ?",
+              notice.id,
+              notice.message,
+            )
+            .toArray().length;
+          if (!again) drop();
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
             notice.id,
@@ -10204,7 +10219,7 @@ export class Workshop extends DurableObject<Env> {
     return this.sharpenerList(config, {
       done: skipped
         ? `${player} was not sharpened`
-        : `${player}'s ${hollowSize(actual)}, ${settled.actual_cycles_per_blade} passes`,
+        : `${player}’s ${hollowSize(actual)}, ${settled.actual_cycles_per_blade} passes`,
       ...(settled.completed_at && {
         undo: `sharpen:undo:${config.id}:${settled.user_id}:${settled.completed_at}`,
       }),
@@ -13816,7 +13831,7 @@ export class Workshop extends DurableObject<Env> {
         .map((t) => `${escapeMarkdown(t.name)} ${t.numeral}`)
         .join(", ")}`;
     if (wanted && !sameNumber(wanted, saved))
-      return `The league's number stands: ${saved}`;
+      return `The league’s number stands: ${saved}`;
     return news ? `Number ${saved} is yours` : undefined;
   }
 

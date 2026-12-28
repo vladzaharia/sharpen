@@ -8,7 +8,7 @@ import type { Message } from "../../protocol";
 import { type CardGame, versus } from "../card";
 import { meId } from "../my-games";
 import { clock, eveningWord, sameDate, sameEvening, weekday } from "./times";
-import { gameDay, gameWords } from "./week";
+import { gameDay, gameWords, placeSaid } from "./week";
 
 type Game = Pick<
   CardGame,
@@ -53,7 +53,7 @@ export const movedWords = (
   was: number | null | undefined,
   rinkWas?: string,
 ) =>
-  `${shortGame(game, was ?? game.starts_at)} moved to ${rinkWas ? name(game.rink.trim()) : movedTo(game, was)}`;
+  `${shortGame(game, was ?? game.starts_at)} moved to ${rinkWas ? placeSaid(game.rink) : movedTo(game, was)}`;
 
 /** The next game of the team, for the foot of a cancelled ticket and its direct message. */
 export function nextAfter(core: Core, game: CardGame, now: number) {

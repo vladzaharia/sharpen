@@ -198,7 +198,7 @@ export function changeOf(row: Held, zone: string): Change {
         : first
           ? `Ours ${stamp(first.startsAt, Date.now() / 1000, zone)}, ${league}`
           : league,
-      apply: "That's this game",
+      apply: "That’s this game",
       keep: "Keep both",
       merge: true,
     };
@@ -313,8 +313,8 @@ export function decidedOf(row: Decided, zone: string) {
     : row.rink
       ? `${theirs} used`
       : thing
-        ? `League's ${thing} used`
-        : "League's used";
+        ? `League’s ${thing} used`
+        : "League’s used";
   if (row.kind === "result")
     return { title: [against, row.value].filter(Boolean).join(", "), outcome };
   if (row.field === "time")

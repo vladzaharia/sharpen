@@ -12,6 +12,7 @@ from reviewer.frames import numeric
 from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT
 from reviewer.screen_providers import limits
 from vision import MAX_INPUTS
+from vision.record.asked import MOST
 from vision.record.form import MAX_ID, MAX_PATHS, Head, check_head
 
 NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}")
@@ -24,6 +25,7 @@ VISION_FIELDS = {
     "jerseyColors",
     "maxClips",
     "openIce",
+    "advice",
 }
 REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros"}
 JOB_FIELDS = REVIEW_FIELDS | {
@@ -41,6 +43,7 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "downloads",
     "upgrade",
     "recordOnly",
+    "sheets",
     "livebarnEmail",
     "livebarnPassword",
 }
@@ -74,6 +77,7 @@ def decode(body: bytes) -> Record:
 
 # The bodies' job, as `src/team/coaching/record/body-work.ts` asks for it. The replay's limits are
 # those of `replay-format.ts`, and `test/fixtures/bodies/calls.json` holds both sides to them.
+SHEET_MOST = {"skaters": 30, "goalies": 4}  # Numbers of one team on a game sheet.
 ORDER_BYTES = 512 * 1024
 FILM_BYTES = 64 * 1024**2
 MAP_BYTES = 512 * 1024
@@ -93,8 +97,14 @@ def _number(value: object, most: float) -> bool:
 
 
 def bodies_order(data: Record) -> Order:
-    require(data.keys() - {"lens"} == {"head", "pieces", "closed"})
+    require(data.keys() - {"lens", "view"} == {"head", "pieces", "closed"})
     pieces, closed = data["pieces"], data["closed"]
+    # The degrees a lensed picture spans where not 180 by 90. Its people are cut by the
+    # map's boxes, which are on the canvas: nothing here turns a pixel into an angle.
+    if "view" in data:
+        view = data["view"]
+        require("lens" in data and isinstance(view, list) and len(view) == 2)
+        require(all(_number(v, m) and v > 0 for v, m in zip(view, (180, 90), strict=True)))
     try:
         head = check_head(data["head"])
     except ValueError:
@@ -133,7 +143,7 @@ def validate(job: Record) -> Scope:
     if scope.open_ice:
         require(
             job.get("archiveFirst") is True
-            and "screenWindows" in job
+            and ("screenWindows" in job or "advice" in job)
             and job.get("feeds") == []
             and isinstance(recording, dict)
             and recording.get("view") == "pano"
@@ -146,6 +156,15 @@ def validate(job: Record) -> Scope:
         require(job["archiveFirst"] is True and own_replay(job) and job.get("upgrade") is False)
     topics()
     limit = job["maxClips"]
+    if "advice" in job:
+        # Questions about the record's own moments, in place of clips that are read.
+        require(
+            job["advice"] is True
+            and own_replay(job)
+            and job.get("upgrade") is False
+            and "screenWindows" not in job
+            and limit <= MOST
+        )
     require(
         integer(job.get("startsAt"), 2**53 - 1)
         and integer(job.get("endsAt"), 2**53 - 1)
@@ -199,6 +218,25 @@ def validate(job: Record) -> Scope:
         and (scope.kind != "scrimmage" or not any(scope.links.values())),
         "invalid_numbers",
     )
+    # The numbers both teams of a game dressed, in no order. Only whole sheets are sent.
+    if "sheets" in job:
+        sheets = job["sheets"]
+        require(
+            isinstance(sheets, list)
+            and len(sheets) == 2
+            and all(
+                isinstance(team, dict)
+                and team.keys() == SHEET_MOST.keys()
+                and all(
+                    isinstance(team[kind], list)
+                    and len(team[kind]) <= most
+                    and all(integer(n, 99) for n in team[kind])
+                    for kind, most in SHEET_MOST.items()
+                )
+                for team in sheets
+            ),
+            "invalid_sheets",
+        )
     if scope.colors:
         colors = job["jerseyColors"]
         require(

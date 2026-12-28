@@ -30,7 +30,7 @@
         "type": "buttons",
         "buttons": [
           {
-            "label": "I'm going",
+            "label": "I’m going",
             "style": 3
           }
         ]

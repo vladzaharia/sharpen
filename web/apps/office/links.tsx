@@ -322,7 +322,7 @@ export function HistoryPane({
       ]
     : [];
   return (
-    <OfficePane title={`${playerName(row)}'s record`} onClose={onClose}>
+    <OfficePane title={`${playerName(row)}’s record`} onClose={onClose}>
       <PaneRows
         label="History"
         rows={[

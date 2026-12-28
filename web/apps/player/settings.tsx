@@ -19,6 +19,7 @@ import { usePhone } from "../device/context";
 import {
   Credits,
   useCreditsKnown,
+  useCreditsPaint,
   useCreditsShown,
   useCreditTeams,
 } from "../hone/credits";
@@ -135,12 +136,14 @@ function Nobody({ me }: { me: Read<PlayerMe> }) {
   );
 }
 
-/** Their own credits, at the team in the address or the one they looked at last. */
-function TeamCredits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
-  const { guild } = useWorkspace();
-  const side = useSide();
+/** The team whose credits are shown: the one in the address, or else the one of their duties. */
+function creditsTeam(
+  me: Read<PlayerMe>,
+  rest: string,
+  guild: string,
+): string | undefined {
   const known = (id: unknown) => me.teams.find((club) => club.id === id)?.id;
-  const team =
+  return (
     known(rest) ??
     storedRun(
       runKey("player", `duties-${me.personId}`, guild),
@@ -148,7 +151,15 @@ function TeamCredits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
       me.timeZone,
       me.serverClock,
     ) ??
-    me.teams[0]?.id;
+    me.teams[0]?.id
+  );
+}
+
+/** Their own credits, at the team in the address or the one they looked at last. */
+function TeamCredits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
+  const { guild } = useWorkspace();
+  const side = useSide();
+  const team = creditsTeam(me, rest, guild);
   const scope = {
     surface: "player" as const,
     personId: me.personId ?? undefined,
@@ -242,8 +253,12 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
     !privacyKnown;
   // Credits have a frame of their own once they are read.
   const Body = credits && me && !waits ? Fragment : PanelBody;
+  const paying = credits && me ? creditsTeam(me, rest, guild) : undefined;
+  const own = useCreditsPaint(me?.teams.find((club) => club.id === paying));
+  // The ground of Credits before the team is read, so that nothing changes colour once it is.
+  const paint = credits ? (own ?? "steel") : undefined;
   return (
-    <SettingsPanel name={name} onBack={onBack} onClose={onClose}>
+    <SettingsPanel name={name} onBack={onBack} onClose={onClose} paint={paint}>
       <Body>
         {name === "trips" && phone ? (
           <TripsBody phone={phone} player />

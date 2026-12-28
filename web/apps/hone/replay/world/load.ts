@@ -19,6 +19,7 @@ import {
   type GameRecord,
   openRecord,
 } from "../../../../../src/team/coaching/record/judge";
+import type { ReplayView } from "../../../../../src/team/coaching/replay-format";
 import { ApiError, isRefusal } from "../../../../client";
 import type { RawTrack } from "../../../../ice/motion/stance";
 import { ReadContext, type ReadReplay, type RecordAsset } from "../context";
@@ -655,6 +656,8 @@ export function useRecord(
   unavailable?: () => void,
   /** Counted up when the reader's own shifts changed: only those are read anew. */
   answers = 0,
+  /** The film's span, where its index names one. */
+  span?: ReplayView,
 ) {
   const read = useContext(ReadContext);
   const [game, setGame] = useState<{
@@ -822,8 +825,9 @@ export function useRecord(
         twice: mine.twice,
         cuts: mine.cuts,
         shifts: mine.shifts,
+        view: span,
       }),
-    [mine, ready],
+    [mine, ready, span],
   );
   const atHand = mine
     ? Math.min(minute, mine.head.parts.places.files - 1)

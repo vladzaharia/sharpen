@@ -27,9 +27,11 @@ import {
   type FilmAt,
   fields,
   filmAt,
+  GAP,
   game,
   hash,
   id,
+  joins,
   KINDS,
   MAX_BYTES,
   OPEN_REASONS,
@@ -60,8 +62,6 @@ const SOON = 60_000;
 export const MAX_PART = 64 * 1024 * 1024;
 /** Seconds a piece may reach past the kept time: cut pictures do not end on the second. */
 const SLACK = 1;
-/** Seconds a piece may miss of its half hour, or reach into the next: whole pictures and the rink's clock. */
-const GAP = 5;
 const ZONE = "America/Los_Angeles";
 
 type Cut = Pick<Piece, "at" | "offset" | "length">;
@@ -648,7 +648,8 @@ export class HoneLab extends DurableObject<Env> {
     )
       return refused("outside");
     // What is stored covers its half hour, so a second copy of it is not needed.
-    if (this.pieces(row.id).some((one) => one.piece_at === wanted.at))
+    const stored = this.pieces(row.id);
+    if (stored.some((one) => one.piece_at === wanted.at))
       return { state: "have" as const };
     if (found.state === "saved") return refused("saved");
     if (!covers(kept, wanted)) return refused("short");
@@ -758,7 +759,7 @@ export class HoneLab extends DurableObject<Env> {
     }
   }
 
-  /** Saved once every half hour of the kept time is stored and read back. */
+  /** Saved once every half hour of the kept time is stored and read back, and each joins the next. */
   async done(input: unknown) {
     const film = filmAt(input);
     const found = await this.still(film);
@@ -779,6 +780,18 @@ export class HoneLab extends DurableObject<Env> {
         ),
     );
     if (missing) return refused("incomplete");
+    // Judged only here: a piece that was paid for is kept, also beside a hole.
+    const apart = stored.some((one, n) => {
+      const before = stored[n - 1];
+      return (
+        before &&
+        !joins(
+          (before.piece_offset ?? 0) + (before.piece_length ?? 0),
+          one.piece_offset ?? 0,
+        )
+      );
+    });
+    if (apart) return refused("apart");
     for (const open of this.sql
       .exec<FileRow>(
         `SELECT * FROM files WHERE film_id = ? AND stored_at IS NULL`,

@@ -178,7 +178,7 @@ export function DraftReasons({
     draft.open ? `${draft.open} open` : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   const highlights = draft.highlights.map((line) => <p key={line}>{line}</p>);
   return (
     <>
@@ -207,7 +207,7 @@ export function DraftReasons({
                   players.length === draft.lines?.[i]?.filled && (
                     <span>{players.join(", ")}</span>
                   )}
-                <span className="hone-draft-facts">{facts.join(" · ")}</span>
+                <span className="hone-draft-facts">{facts.join(", ")}</span>
                 {team && connected && (
                   <Sighting team={team} connected={connected} names={names} />
                 )}

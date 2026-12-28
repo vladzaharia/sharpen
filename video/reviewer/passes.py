@@ -106,6 +106,15 @@ class Passes:
                 self.held += cost
             return tally.row >= _ROW or (tally.asked >= _ENOUGH and tally.failed * 10 > tally.asked)
 
+    def unheard(self, name: str, most: int, failure: ReviewError) -> None:
+        """What a failure that `put` let through may have cost, where it has not counted it."""
+        if not failure.uncertain or (self.on and failure.code in _AGAIN):
+            return
+        with self._lock:
+            self.lost[name] += 1
+            self.micros += most
+            self.held += most
+
     def drop(self, name: str, paid: Paid) -> None:
         """An answer that was paid for and is in no result."""
         with self._lock:

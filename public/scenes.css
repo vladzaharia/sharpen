@@ -221,6 +221,9 @@
 .er[data-under] { flex: 1 0 300px; height: 300px; }
 .er[data-under] .er__page.er__page { --head: 0px; --drop: 0px; --clock: 0px; }
 .er[data-under] .er__head { visibility: hidden; overflow: hidden; }
+/* Under the calendar's switch the poster has air, and its words and button share the header's edge. */
+.calendar-schedule > .er[data-under] { margin-top: 12px; }
+.calendar-schedule > .er[data-under] .er__page.er__page { --pad: var(--calendar-edge, 16px); }
 /* In an app the way on has one place at every width: the page's own edge, where the phone has it. */
 @container (min-width: 700px) and (not ((min-aspect-ratio: 1.15) and (max-height: 599.98px))) {
   .er:is([data-frame], [data-under]) .er__foot { grid-template-columns: auto minmax(0, 1fr); column-gap: 24px; }

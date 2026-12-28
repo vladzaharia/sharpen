@@ -62,7 +62,7 @@ const settled = async (bench: Bench) => {
     "Hollander",
   );
   await bench.alarm();
-  await bench.press("I'm in", "Gaffney");
+  await bench.press("I’m in", "Gaffney");
   await bench.alarm();
   bench.at("2026-12-15T18:10");
   await bench.inServer((_, sql) => {

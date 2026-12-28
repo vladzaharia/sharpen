@@ -179,6 +179,15 @@ export type Piece = {
   sha256: string;
 };
 
+/**
+ * Seconds a piece may miss of its half hour, reach into the next, or be off the piece beside it: a
+ * rink's cameras run on their own clock. `OVERRUN` in video/livebarn/planning.py, held equal by a test.
+ */
+export const GAP = 30;
+/** Whether one piece ends where the next begins, with no more than that missing or filmed twice. */
+export const joins = (until: number, from: number): boolean =>
+  Math.abs(from - until) <= GAP;
+
 /** The calendar's number travels with a film and is no key, so it is not read. */
 export function filmAt(value: unknown): FilmAt {
   const given = typeof value === "object" && value ? value : {};

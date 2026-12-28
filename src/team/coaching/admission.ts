@@ -468,9 +468,6 @@ type AutoOrder =
   | { dispatch: VideoDispatch; reason?: never }
   | { reason: FilmSkip; dispatch?: never };
 const HOUR = 3600;
-/** A game is ordered this long after it ended. LiveBarn is asked again while it
- * does not have the recording yet. */
-export const FILM_DELAY = 20 * 60;
 /** No order later than this: LiveBarn's own retention time is not known. A
  * skipped game is asked again after `FILM_RETRY`. */
 export const FILM_KEPT = 48 * HOUR;
@@ -504,11 +501,10 @@ export function admitGame(
          JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
          WHERE g.team_id=? AND g.id=? AND g.archived_at IS NULL AND g.status IN ('scheduled','final')
          AND g.kind IN ('game','playoff','scrimmage') AND g.ends_at>h.film_from
-         AND g.ends_at<=? AND ${keptUntil("g", storage.kv.get<Span>("film-hold"))}>=?
+         AND ${keptUntil("g", storage.kv.get<Span>("film-hold"))}>=?
          AND ${recordedBy("g")}<=? AND ${askAgain("g")}<=?`,
         teamId,
         gameId,
-        now - FILM_DELAY,
         now,
         now,
         now,
@@ -920,6 +916,16 @@ function consider(
     "Choose up to four hours of footage.",
   );
   const level = input.level;
+  // The team's own game from the rink's recording gets advice from its record.
+  // Uploads, goalie cameras and a person's session are still read as clips.
+  const advice =
+    !old &&
+    !camera &&
+    !ice &&
+    !!recording &&
+    !feeds.length &&
+    level === "own" &&
+    game.kind !== "practice";
   // The Workshop keeps the account mapping solely in hone_numbers. Private
   // sessions need an independent record of the color confirmed for each role.
   const request: VideoDispatch["request"] = {
@@ -972,11 +978,13 @@ function consider(
     feeds: 1,
     // One shared clock, even when camera feeds overlap. A cached upgrade
     // can examine only the retained cuts from the previous pass.
-    ...(!old && {
-      screenWindows: Math.ceil(seconds / 8),
-      profile: plan.profile,
-      rankedClips: plan.clips,
-    }),
+    ...(advice && { advice }),
+    ...(!old &&
+      !advice && {
+        screenWindows: Math.ceil(seconds / 8),
+        profile: plan.profile,
+        rankedClips: plan.clips,
+      }),
     // The ledger subtracts already reviewed clips from this fixture total.
     // Only count extras the processor actually saved in the private packet.
     ...(old && {

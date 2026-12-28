@@ -188,7 +188,7 @@ export function History({ desk }: { desk: Desk }) {
             ))}
           </RowList>
         ) : (
-          <Empty>No reviews yet.</Empty>
+          <Empty>No reviews yet</Empty>
         )}
       </section>
       {selected && (

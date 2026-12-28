@@ -28,7 +28,7 @@
 .cols { padding: 22px var(--side) 56px; } .rail38, .here { display: none; }
 .prose { min-width: 0; max-width: 41rem; font-size: 1.0625rem; line-height: 1.6; --text: #dfe6e9; --strong: #fff; --dim: #b9c3c9; --line: var(--rule); --dot: var(--accent); color: var(--text); } .prose > * + * { margin-top: 16px; }
 .prose strong { color: var(--strong); font-weight: 700; } .prose a:not([class]) { color: var(--strong); text-decoration: underline 2px color-mix(in srgb, currentColor 42%, transparent); text-underline-offset: 3px; } @media (hover: hover) { .prose a:not([class]):hover { text-decoration-color: currentColor; } }
-.prose h2 { font-size: 1.875rem; line-height: 1.05; font-weight: 900; font-stretch: 70%; color: var(--strong); scroll-margin-top: 14px; outline-offset: 6px; } .prose > * + h2 { margin-top: 46px; } .prose h3 { font-size: 1.25rem; line-height: 1.2; font-weight: 800; font-stretch: 82%; color: var(--strong); scroll-margin-top: 14px; } .prose > * + h3 { margin-top: 30px; }
+.prose h2 { font-size: min(1.875rem, 10.5vw); line-height: 1.05; font-weight: 900; font-stretch: 70%; color: var(--strong); scroll-margin-top: 14px; outline-offset: 6px; } .prose > * + h2 { margin-top: 46px; } .prose h3 { font-size: 1.25rem; line-height: 1.2; font-weight: 800; font-stretch: 82%; color: var(--strong); scroll-margin-top: 14px; } .prose > * + h3 { margin-top: 30px; }
 .prose :is(h2, h3):focus:not(:focus-visible) { outline: none; }
 .prose :where(dd, figure) { margin-inline: 0; }
 .prose ul:not([class]) { display: grid; gap: 8px; padding: 0; list-style: none; } .prose ul:not([class]) > li { position: relative; padding-left: 20px; } .prose ul:not([class]) > li::before { content: ""; position: absolute; left: 1px; top: 0.58em; width: 6px; height: 0.56em; background: var(--dot); transform: skewX(var(--slant)); }
@@ -41,7 +41,7 @@
 
 /* A table is a table where it fits, and stacked rows where it does not. */
 .prose table { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.45; } .prose caption { text-align: left; padding-bottom: 8px; color: var(--strong); font: 800 1.125rem/1.25 var(--heading); font-stretch: 84%; } .prose :is(th, td) { padding: 11px 16px 11px 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; } .prose thead th { border: 0; padding-block: 4px 8px; color: var(--dim); font-size: 0.875rem; font-weight: 650; } .prose tbody th { color: var(--strong); font-weight: 700; }
-@media (max-width: 767px) { .prose table, .prose tbody, .prose tr, .prose tbody :is(th, td), .prose caption { display: block; } .prose thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .prose tr { padding-block: 14px; border-top: 1px solid var(--line); } .prose tbody :is(th, td) { border: 0; padding: 0; } .prose tbody :is(th, td):first-child { color: var(--strong); font: 800 1.25rem/1.15 var(--heading); font-stretch: 82%; word-spacing: 0.06em; text-wrap: balance; } .prose tbody :is(th, td):first-child :is(strong, a) { font-weight: inherit; } .prose td + td { margin-top: 5px; } .prose td[data-label] { display: grid; grid-template-columns: minmax(5.5rem, 28%) minmax(0, 1fr); gap: 0 12px; } .prose td[data-label]::before { content: attr(data-label); color: var(--dim); font-size: 0.875rem; font-weight: 650; line-height: 1.65; } }
+@media (max-width: 767px) { .prose table, .prose tbody, .prose tr, .prose tbody :is(th, td), .prose caption { display: block; } .prose thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .prose tr { padding-block: 14px; border-top: 1px solid var(--line); } .prose tbody :is(th, td) { border: 0; padding: 0; } .prose tbody :is(th, td):first-child { color: var(--strong); font: 800 1.25rem/1.15 var(--heading); font-stretch: 82%; word-spacing: 0.06em; text-wrap: balance; } .prose tbody :is(th, td):first-child :is(strong, a) { font-weight: inherit; } .prose td + td { margin-top: 5px; } .prose td[data-label] { display: grid; grid-template-columns: minmax(5.5rem, 28%) minmax(0, 1fr); gap: 0 12px; } .prose td[data-label]::before { content: attr(data-label); color: var(--dim); font-size: 0.875rem; font-weight: 650; line-height: 1.65; } .prose tr { container-type: inline-size; } /* Large text: the name stands above its value. */ @container (max-width: 16em) { .prose td[data-label] { grid-template-columns: minmax(0, 1fr); } } }
 
 
 
@@ -96,7 +96,8 @@
 .prose [data-out]:not(.btn) { display: inline-flex; align-items: center; min-height: 44px; }
 @media (min-width: 1100px) { .rail38 { scroll-padding-top: 76px; } .rail38 .tree section:first-child { margin-top: 12px; } }
 /* Large text: main counts in rem. */
-.foot-bar > * { font-size: min(1.0625rem, 5vw); } .foot-bar > :first-child { white-space: nowrap; }
+/* At large text the words grow as far as the narrower of the two places holds them. */
+.foot-bar > * { font-size: min(1.0625rem, 6.4vw); padding-inline: min(14px, 2.5vw); } .foot-bar > :first-child { white-space: nowrap; }
 @container main (max-width: 19rem) { .emos { grid-template-columns: minmax(0, 1fr); } .code38 { flex-wrap: wrap; } .code38 pre { flex: 1 1 100%; } .crumb { flex-wrap: wrap; } .hits a { flex-wrap: wrap; } .hit__of { max-width: none; text-align: left; } }
 
 /* ---------- What stands in the product ---------- */
@@ -113,7 +114,7 @@
 .prose .guide-app { display: flex; align-items: center; gap: 10px; white-space: nowrap; } .prose .guide-app img { width: 28px; height: 28px; max-width: none; }
 .prose .defs .download-links { margin-block: 8px 4px; } .prose .defs .download-links > :last-child { grid-column: 1 / -1; }
 .pair { display: flex; align-items: flex-start; gap: 14px; } .prose > :is(.pair, .shot, .dc) { margin-block: 20px; } .shot { flex: 1 1 0; min-width: 0; margin: 0; } .pair > .shot { flex-grow: var(--n); } /* Clear of the bar at the foot, with its frame and the ring of the keyboard. */ .shot:not(.phone) { max-width: var(--max, none); } .shot.phone { max-width: 300px; }
-.shot .zoom { display: block; padding: 4px; border-radius: 10px; background: var(--snow); cursor: zoom-in; transition: background-color 140ms; } .shot img { display: block; width: 100%; height: auto; border-radius: 6px; } .shot.phone .zoom { padding: 8px 8px 6px; border-radius: 30px; } .shot.phone img { border-radius: 22px; } .shot.phone .zoom::after { content: ""; display: block; width: 34%; height: 4px; margin: 6px auto 0; border-radius: 2px; background: #101518; } .prose > .shot.phone, .sc > .shot.phone, .part > .shot.phone { max-width: 300px; } .shot figcaption { margin-top: 8px; color: var(--dim); font-size: 0.9375rem; line-height: 1.4; }
+.shot .zoom { display: block; padding: 4px; border-radius: 10px; background: var(--snow); cursor: zoom-in; transition: background-color 140ms; } .shot img { display: block; width: 100%; height: auto; border-radius: 6px; } .shot.phone .zoom { padding: 8px 8px 6px; border-radius: 30px; } .shot.phone img { border-radius: 22px; } .shot.phone .zoom::after { content: ""; display: block; width: 34%; height: 4px; margin: 6px auto 0; border-radius: 2px; background: #101518; } .prose > .shot.phone, .sc > .shot.phone, .part > .shot.phone { max-width: 300px; } /* A picture that did not come keeps its place and says what it shows. */ .shot__alt { display: flex; align-items: center; justify-content: center; aspect-ratio: var(--r); padding: 12px; border-radius: 6px; color: #101518; font: 600 0.9375rem/1.4 var(--body); text-align: center; overflow: hidden; overflow-wrap: anywhere; } .shot.phone .shot__alt { border-radius: 22px; } .shot img[hidden] { display: none; } @media (max-width: 767px) { .shot:has(source) .shot__alt { aspect-ratio: var(--phone); border-radius: 22px; } } .shot figcaption { margin-top: 8px; color: var(--dim); font-size: 0.9375rem; line-height: 1.4; }
 /* A phone picture stands beside the words it shows, and under them on a phone. */
 .beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); grid-template-rows: auto 1fr; gap: 16px 32px; align-items: start; margin-block: 24px; } .beside > div { grid-column: 1; } .beside > div > :first-child { margin-top: 0; } .beside > div > * + * { margin-top: 16px; } .beside > .shot.phone { grid-column: 2; grid-row: 1 / span 2; max-width: none; margin: 0; } .beside > div:first-child:nth-last-child(2) { grid-row: 1 / span 2; }
 /* On a phone the phone's own picture, over the full width of the column. */
@@ -167,7 +168,7 @@ html:not([data-live]) :is(.seek38, .cp, .code38__copy, .h-bar__more) { display: 
 .part + .part { margin-top: 44px; }
 .part + .part--more { margin-top: 28px; }
 .prose .part > h2 { padding-top: 4.4%; }
-.prose .part > h2 > span, .prose .who > h3 { display: block; font: 900 clamp(2.75rem, 1.9rem + 3.4vw, 5.25rem) / 0.88 var(--heading); font-stretch: 62%; letter-spacing: -0.012em; word-spacing: 0.055em; text-wrap: balance; transform: skewY(var(--cut)); transform-origin: 0 0; }
+.prose .part > h2 > span, .prose .who > h3 { display: block; font: 900 min(clamp(2.75rem, 1.9rem + 3.4vw, 5.25rem), 15vw) / 0.88 var(--heading); font-stretch: 62%; letter-spacing: -0.012em; word-spacing: 0.055em; text-wrap: balance; transform: skewY(var(--cut)); transform-origin: 0 0; }
 .part > h2 + * { margin-top: 24px; }
 .prose .part > h3 { margin-top: 34px; }
 .prose .part > :first-child { margin-top: 0; }
@@ -248,14 +249,6 @@ html:not([data-live]) :is(.seek38, .cp, .code38__copy, .h-bar__more) { display: 
     @keyframes slide38 { from { translate: -56px 0; opacity: 0.25; } }
   }
 }
-/* While the two faces are on the way, their stand-ins take the same room. */
-@font-face { font-family: "Inter Stand-in"; src: local("Arial"); font-weight: 100 550; size-adjust: 107.5%; ascent-override: 90.2%; descent-override: 22.3%; line-gap-override: 0%; }
-@font-face { font-family: "Inter Stand-in"; src: local("Arial Bold"); font-weight: 551 900; size-adjust: 102%; ascent-override: 95.1%; descent-override: 23.5%; line-gap-override: 0%; }
-@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 62% 69%; size-adjust: 76%; ascent-override: 115.8%; descent-override: 27.6%; line-gap-override: 0%; }
-@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 70% 75%; size-adjust: 79.5%; ascent-override: 110.7%; descent-override: 26.4%; line-gap-override: 0%; }
-@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 76% 83%; size-adjust: 86.5%; ascent-override: 101.7%; descent-override: 24.3%; line-gap-override: 0%; }
-@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 84% 91%; size-adjust: 89.5%; ascent-override: 98.3%; descent-override: 23.5%; line-gap-override: 0%; }
-@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 92% 125%; size-adjust: 106%; ascent-override: 83.0%; descent-override: 19.8%; line-gap-override: 0%; }
 :root { --heading: Archivo, "Archivo Stand-in", system-ui, sans-serif; --body: Inter, "Inter Stand-in", system-ui, sans-serif; }
 /* A long line of code folds; nothing is cut at its box. */
 .code38 pre { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

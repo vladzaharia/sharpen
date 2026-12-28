@@ -501,7 +501,14 @@ class Pucks:
     def __init__(
         self, own: bytes, two: bytes, rinks: dict[int, Rink], seconds: float, here: bool = chip.HERE
     ) -> None:
-        self._grounds = {i: g for i, rink in rinks.items() if (g := ground(rink)) is not None}
+        # The networks look at the film in its own proportions, and tell their places on the
+        # map's picture, which a film that is not 2:1 fills by being stretched.
+        self._grounds = {
+            i: g
+            for i, rink in rinks.items()
+            if (g := ground(rink.onto(round(rink.picture[1] / rink.camera.tall)))) is not None
+        }
+        self._tall = {i: rink.camera.tall for i, rink in rinks.items()}
         self._sources: dict[int, Source] = {}
         self._films: dict[int, Film] | None = None
         self._pipe: int | None = None  # The end the finders read, held to empty it.
@@ -666,6 +673,7 @@ class Pucks:
                 table[:, 0] = when[when >= 0] / _RATE + 0.001
                 table[:, 1] = np.clip(table[:, 1], 0, self._grounds[index].picture[0])
                 table[:, 2] = np.clip(table[:, 2], 0, self._grounds[index].picture[1])
+                table[:, 2] *= self._tall[index]
                 kept.append(table)
         if not looked:
             return None

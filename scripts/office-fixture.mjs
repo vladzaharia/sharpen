@@ -1132,7 +1132,7 @@ export const gameDetail = (id) => {
     posts: [
       {
         key: "whos-in",
-        label: "Who's in",
+        label: "Who’s in",
         at: at - 5 * 86400,
         state: "posted",
         channelId: "100000000000000600",
@@ -1176,7 +1176,7 @@ export const messagesFixture = {
     opponent: "Fog Hawks",
     starts_at: nextTimes,
     times: [
-      { key: "whos-in", label: "Who's in", at: nextTimes - 5 * 86400 },
+      { key: "whos-in", label: "Who’s in", at: nextTimes - 5 * 86400 },
       { key: "game-day", label: "Game day", at: nextTimes - 7 * 3600 },
     ],
   },

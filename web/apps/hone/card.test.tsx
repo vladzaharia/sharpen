@@ -89,8 +89,6 @@ function fixture() {
     title: "Lakers",
     startsAt: 10,
     created: 20,
-    clips: 0,
-    seen: 2,
     coverage: null,
     error: null,
   };

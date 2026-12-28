@@ -491,7 +491,7 @@ export function takeLeaguePenalties(
     .toArray()[0];
   // A source with no sheet applies nothing, so the row stays open rather than marked decided.
   if (game && !leagueSource(game.provider)?.sheet)
-    throw new InputError("That change can't be decided here.");
+    throw new InputError("That change can’t be decided here.");
   if (game)
     applyPenalties(
       core,

@@ -20,9 +20,14 @@ export const unbought = (j: string) =>
     AND (b.actual IS NULL OR coalesce(b.actual->>'$.openaiMicros',0)
       +coalesce(b.actual->>'$.anthropicMicros',0)+coalesce(b.actual->>'$.recordingMicros',0)>0)))`;
 
+/** LiveBarn lists a half hour within about three minutes of its end (measured
+ * December 27, 2026). It is asked for this long after the end. */
+export const FILM_LISTED = 5 * 60;
+
 /** A game ends somewhere inside one of LiveBarn's half hour recordings, which
  * is whole only once that half hour is over. */
-export const recordedBy = (g: string) => `((${g}.ends_at+1799)/1800)*1800`;
+export const recordedBy = (g: string) =>
+  `((${g}.ends_at+1799)/1800)*1800+${FILM_LISTED}`;
 
 /** When the automatic order for game `g` may ask again for a recording that
  * LiveBarn did not have yet: 10, 20 and 40 minutes after the first three times,

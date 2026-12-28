@@ -2007,7 +2007,7 @@ function decideSuspension(ctx: DisciplineContext, payload: Payload) {
     // A league row paired with an entry of different length: no suspension exists yet.
     const entry = suspension(sql, detail.entryId);
     if (entry?.state !== "active")
-      throw new InputError("That suspension can't be paired any more.");
+      throw new InputError("That suspension can’t be paired any more.");
     if (decision === "keep") stored = { ...detail, kept: detail.league };
     closeDecided(sql, row.id, decision, who.actorId, now, stored);
     create(

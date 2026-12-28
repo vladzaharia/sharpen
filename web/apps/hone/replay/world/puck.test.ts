@@ -86,6 +86,24 @@ describe("the puck of a record", () => {
     }
   });
 
+  it.each([45, 72])("does so on a picture %i degrees high", (high) => {
+    const film = camera([0, 18, 0, 180, high], [0, 18, 40]);
+    if (!film) throw new Error("no camera");
+    const view = filmView(head, film, 16 / 9);
+    let found = 0;
+    for (let x = 40; x <= 160; x += 10)
+      for (let y = 10; y <= 80; y += 10) {
+        const mark = onFilm(head, [x, y], [180, high]);
+        if (!mark) continue;
+        found++;
+        const seen = project(view, 16 / 9, ofRink([x, y], head.rink));
+        const shown = film.project(mark.x, mark.y);
+        expect(shown?.[0]).toBeCloseTo(seen?.[0] ?? Number.NaN, 3);
+        expect(shown?.[1]).toBeCloseTo(seen?.[1] ?? Number.NaN, 3);
+      }
+    expect(found).toBeGreaterThan(3);
+  });
+
   it("hands the film the puck in the panorama's pixels", async () => {
     const game = await record();
     const found = filmPuck(game, head)(12, false);

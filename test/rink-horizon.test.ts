@@ -255,7 +255,7 @@ describe("the arena message of a listing horizon", () => {
   it("a failed source says the times can't be read, not that none are listed", () => {
     const week = withHorizon(arenaWeek("kraken", 0, 0, EARLY), "2026-12-13");
     const failed = { ...week, status: { ...week.status, fetchedAt: null } };
-    expect(text(whole(failed))).toContain("Couldn't be read: Kraken");
+    expect(text(whole(failed))).toContain("Couldn’t be read: Kraken");
     expect(text(whole(failed))).not.toContain("Not listed yet");
   });
 
@@ -307,7 +307,7 @@ describe("the arena message of a listing horizon", () => {
       { ...stale, stale: true },
     ])
       expect(text(whole({ ...base, status }))).toContain(
-        "Couldn't be read: Kraken",
+        "Couldn’t be read: Kraken",
       );
     expect(arenaHash(healthy)).toBe(arenaHash(base));
   });

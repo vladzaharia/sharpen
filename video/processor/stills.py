@@ -23,7 +23,7 @@ from reviewer.contract import Record
 from vision import chip
 from vision.confine import confined
 from vision.media import media_env
-from vision.shape import Shape
+from vision.shape import FULL, Shape
 
 from .director import HEIGHT, HZ, WIDTH, _basis
 from .media import _LOCAL, _local
@@ -83,7 +83,9 @@ def _pose(path: Path, seek: float) -> Pose:
     return yaw, pitch, fov
 
 
-def project(frame: Image, lens: list[float], pose: Pose) -> Image:
+def project(
+    frame: Image, lens: list[float], pose: Pose, view: tuple[int, int] = FULL
+) -> Image:
     """The 16:9 view the player shows of this panorama at this pose."""
     height, width = frame.shape[:2]
     out_w, out_h = LARGE
@@ -96,8 +98,8 @@ def project(frame: Image, lens: list[float], pose: Pose) -> Image:
     local = rays @ np.array(_basis(*lens)).T
     lon = np.arctan2(local[..., 0], local[..., 2])
     lat = np.arctan2(local[..., 1], np.hypot(local[..., 0], local[..., 2]))
-    map_x = ((lon / math.pi + 0.5) * width - 0.5).astype(np.float32)
-    map_y = ((lat / (math.pi / 2) + 0.5) * height - 0.5).astype(np.float32)
+    map_x = ((lon / math.radians(view[0]) + 0.5) * width - 0.5).astype(np.float32)
+    map_y = ((lat / math.radians(view[1]) + 0.5) * height - 0.5).astype(np.float32)
     return cv2.remap(frame, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
@@ -205,7 +207,7 @@ def _frames(movie: Path, seeks: list[float], until: float) -> Iterator[tuple[lis
 
 
 def _draw(want: _Want, frame: Image) -> list[tuple[str, bytes]]:
-    large = project(frame, want.view[1], want.view[0]) if want.view else scale(frame)
+    large = project(frame, want.view[1], want.view[0], want.view[2]) if want.view else scale(frame)
     drawn = []
     if "s" in want.sizes:
         small = cv2.resize(large, SMALL, interpolation=cv2.INTER_AREA)
@@ -271,7 +273,8 @@ class _Film:
                 return None
             with suppress(OSError, ValueError, TypeError, IndexError):
                 pose = _pose(self.root / f"{i}.json", seek)
-                return movie, seek, (pose, self.replay["lens"])
+                view = tuple(self.replay.get("view", FULL))
+                return movie, seek, (pose, self.replay["lens"], view)
         return None
 
 
@@ -284,7 +287,7 @@ def _clip_wants(
     if upgrade:
         # A saved packet carries neither poses nor the camera of its sources.
         shape = _probe(movie, "stream=width,height", 20)["streams"][0]
-        panorama = Shape((shape["width"], shape["height"])).projected
+        panorama = Shape((shape["width"], shape["height"])).span is not None
     moments: dict[float, tuple[int, str]] = {}
     for read in clip["reads"]:
         moments[read["at"]] = (0, "sl")

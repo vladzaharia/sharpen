@@ -83,18 +83,18 @@ export default [
     "Belchior says yes",
     two,
     async (bench) => {
-      await bench.press("I'm in", "Belchior");
+      await bench.press("I’m in", "Belchior");
       // The ticket's picture follows the answer.
       await bench.alarm();
     },
     "you are in goal",
   ),
   scene("Gaffney says yes a minute later", two, async (bench) => {
-    await bench.press("I'm in", "Belchior");
-    await bench.press("I'm in", "Gaffney");
+    await bench.press("I’m in", "Belchior");
+    await bench.press("I’m in", "Gaffney");
   }),
   scene("Gaffney says no", asked("Gaffney", "goalie"), (bench) =>
-    bench.press("Can't", "Gaffney"),
+    bench.press("Can’t", "Gaffney"),
   ),
   scene("The ask is withdrawn", asked("Gaffney", "goalie"), async (bench) => {
     await bench.inServer((_, sql) => {

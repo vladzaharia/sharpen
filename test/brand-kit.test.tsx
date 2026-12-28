@@ -1,13 +1,7 @@
-import { CalendarDays, DoorOpen } from "lucide-react";
+import { DoorOpen } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import {
-  AnswerControl,
-  Crest,
-  FactsRow,
-  GameHero,
-  JerseyDisc,
-} from "../web/brand";
+import { AnswerControl, Crest, FactsRow, JerseyDisc } from "../web/brand";
 import { Badge } from "../web/ui";
 
 vi.hoisted(() => {
@@ -119,7 +113,7 @@ describe("AnswerControl", () => {
   });
 });
 
-describe("Crest, GameHero and FactsRow", () => {
+describe("Crest and FactsRow", () => {
   it("falls back to initials without a logo", () => {
     const out = html(<Crest team={{ name: "Wolves" }} size={48} />);
     expect(out).toContain(">W<");
@@ -133,21 +127,6 @@ describe("Crest, GameHero and FactsRow", () => {
     expect(out).toContain('alt="Wolves"');
     expect(out).not.toContain("<svg");
     expect(out).not.toContain("crest__keyline");
-  });
-  it("lays out the hero", () => {
-    const out = html(
-      <GameHero
-        left={{ name: "Blue Team" }}
-        right={{ name: "Wolves" }}
-        top={{ icon: CalendarDays, text: "Tomorrow" }}
-        under="Starts in 2 h"
-        rink="Rink 2"
-      >
-        <b>10:15</b>
-      </GameHero>,
-    );
-    for (const text of ["Blue Team", "Wolves", "Tomorrow", "10:15", "Rink 2"])
-      expect(out).toContain(text);
   });
   it("keeps each fact whole", () => {
     const out = html(

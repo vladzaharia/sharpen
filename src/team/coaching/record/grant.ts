@@ -1,9 +1,11 @@
 import { namesOf } from "../../../people/facts";
 import { teamMemberIds } from "../../whos-in";
 import { hiddenIn, type Mark, marked } from "../forgotten";
+import { teamSheets } from "../game-jerseys";
 import { assignedNumbers } from "../identity";
 import { printColor, printNumber, validColor } from "../replay-print";
 import { replayLocation, wholeReplay } from "../replays";
+import { scoutSide } from "../scout-side";
 import type { CoachingActor } from "../view";
 import { withheldFrom } from "./bodies";
 import { type Carried, carry, him, type NumberRow } from "./carry";
@@ -69,10 +71,66 @@ export function ownColorSet(sql: Sql, job: string) {
     : undefined;
 }
 
-/** What we wear in a game: as staff set it, or the one color read on our side and never on theirs. */
+/**
+ * The color a game's own film tells is ours, by its numbers and both teams' official sheets. Worked out each time, so a
+ * sheet that comes later or is corrected counts at once. Nothing while it is open.
+ */
+function filmColor(sql: Sql, job: string) {
+  const [game] = sql
+    .exec<{ team: string; game: string }>(
+      "SELECT team_id team,game_id game FROM hone_jobs WHERE id=? AND game_id IS NOT NULL",
+      job,
+    )
+    .toArray();
+  if (!game) return;
+  const rows = [
+    ...sql
+      .exec(
+        "SELECT path,number,color,reads,sure,first,last FROM hone_paths WHERE team_id=? AND film=?",
+        game.team,
+        `game-${job}`,
+      )
+      .raw<NumberRow>(),
+  ];
+  // The two colors most numbers were read in are the two teams'.
+  const read = new Map<number, Set<number>>();
+  for (const [, number, color] of rows)
+    if (number !== null && color !== null)
+      read.set(color, (read.get(color) ?? new Set()).add(number));
+  const [a = null, b = null] = [...read.keys()].sort(
+    (x, y) => (read.get(y)?.size ?? 0) - (read.get(x)?.size ?? 0),
+  );
+  if (b === null) return;
+  const sides = { a, b };
+  const sheets = teamSheets(sql, game.team, game.game);
+  const side = scoutSide(rows, sides, ...sheets);
+  const color = side && sides[side];
+  if (!color) return;
+  // Their color read as two leaves ours out of the two most read: what is chosen has to hold numbers only we dressed.
+  const [ours, theirs] = sheets.map((s) => [...s.skaters, ...s.goalies]);
+  const alone = [...(read.get(color) ?? [])].filter(
+    (n) => ours?.includes(n) && !theirs?.includes(n),
+  );
+  return alone.length >= 3 ? color : undefined;
+}
+
+/** Whether a game's film is sure of another color for us than staff's word allows. Staff's stays. */
+export function colorDisputed(sql: Sql, job: string) {
+  const set = colorsSet(sql, job);
+  const film = set && filmColor(sql, job);
+  if (!set || !film) return false;
+  return validColor(set.own) ? film !== set.own : film === set.other;
+}
+
+/**
+ * What we wear in a game: as staff set it, else as the film and the sheets tell it, else the one color read on our side
+ * and never on theirs.
+ */
 export function ownColor(sql: Sql, job: string) {
   const set = colorsSet(sql, job);
   if (set && validColor(set.own)) return ownColorSet(sql, job);
+  const film = filmColor(sql, job);
+  if (film && film !== set?.other) return film;
   const read = sql
     .exec<{ ours: number; color: number | null }>(
       `SELECT DISTINCT r.side=j.our_side ours,
@@ -93,17 +151,43 @@ export function ownColor(sql: Sql, job: string) {
     : undefined;
 }
 
-/** Whether a film is a game against another team. */
-export function isGame(sql: Sql, id: string) {
-  if (!id.startsWith("game-")) return false;
-  const [row] = sql
+const kindOf = (sql: Sql, id: string) =>
+  sql
     .exec<{ kind: string }>(
       "SELECT kind FROM hone_jobs WHERE id=?",
       id.slice(5),
     )
-    .toArray();
-  return row?.kind !== "scrimmage" && row?.kind !== "practice";
+    .toArray()[0]?.kind;
+
+/** Whether a film is a game against another team. */
+export function isGame(sql: Sql, id: string) {
+  if (!id.startsWith("game-")) return false;
+  const kind = kindOf(sql, id);
+  return kind !== "scrimmage" && kind !== "practice";
 }
+export const isPractice = (sql: Sql, id: string) =>
+  kindOf(sql, id) === "practice";
+
+/** A game of `g` against a named team that is not one of the server's. */
+export const outsideOpponent =
+  "trim(g.opponent)<>'' AND g.opponent_team_id IS NULL";
+
+/** Whether another team is named that is not one of the server's, and staff did not say both sides are ours. */
+const strangers = (sql: Sql, id: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM hone_jobs j JOIN games g ON g.id=j.game_id
+        WHERE j.id=? AND ${outsideOpponent} AND NOT EXISTS (
+          SELECT 1 FROM hone_studies d WHERE d.team_id=j.team_id AND d.source='game-'||j.id
+            AND d.home_color=0 AND d.away_color=0)`,
+      id.slice(5),
+    )
+    .toArray().length > 0;
+
+/** Whom a film is counted for: our color against another team, both sides where both are ours. Nothing: not known. */
+export type CountedFor = number | "both" | undefined;
+export const countedFor = (sql: Sql, id: string): CountedFor =>
+  isGame(sql, id) || strangers(sql, id) ? ownColor(sql, id.slice(5)) : "both";
 
 /**
  * Whose figures: staff see the whole team's, a player their own. Every sweater has the color noted for this recording:
@@ -125,7 +209,7 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
 }
 
 /** The sweaters these people wear in a film, each with who: in a game, in our color alone. */
-function wornIn(
+export function wornIn(
   sql: Sql,
   teamId: string,
   id: string,
@@ -879,6 +963,25 @@ export function figuresOf(
       open(grant.ours).some((s) => fits(path, s.color)),
     ),
   };
+}
+
+/** `who` of the figures for everybody in these sweaters of ours, for what is kept of a game without its record. */
+export function whoWears(
+  film: Pick<RecordGrant, "game" | "numbers">,
+  sweaters: Sweater[],
+  shifts: readonly Shift[],
+  sides: Head["sides"],
+  ends: readonly PathRow[],
+): Readers["who"] {
+  const all = seal(sweaters);
+  return figuresOf(
+    { ...film, ours: all, figures: all, own: all, today: "all" },
+    // Only showing a player asks the record.
+    undefined as never,
+    shifts,
+    sides,
+    ends,
+  ).who;
 }
 
 /**

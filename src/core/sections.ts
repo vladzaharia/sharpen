@@ -29,7 +29,7 @@ import {
 
 /**
  * Settings sections (settings design 4.1, 4.3): pure data shared by the Worker and the web, and
- * `validateSection`, the one check of a section save from the web action and the Discord modal.
+ * `validateSection`, the one check of a section save from the web action.
  */
 export type SectionId = Exclude<keyof typeof SECTION_NAMES, "switches">;
 export type GroupId = keyof typeof SETTING_GROUP_NAMES;
@@ -57,10 +57,6 @@ export type SectionField = {
   /** Shown and saved only while this module is on. */
   module?: ModuleId;
   slot?: SlotId | RoleSlotId;
-  /** The Discord modal component id; absent: edited on the web only. */
-  discord?: string;
-  /** An older modal that carried this field: its group and component id. */
-  legacy?: { group: GroupId; discord: string };
   /** Choices of a `choice` or `choices` field, as stored. */
   choices?: readonly string[];
   /** A `choices` field with no list: its section's store checks every value. */
@@ -140,32 +136,24 @@ export const SECTIONS: readonly SectionDescriptor[] = [
         "roles",
         "core.administrators",
       ),
-      slotField("managerRoleIds", "ranks", "roles", "core.managers", {
-        discord: "managers",
-      }),
+      slotField("managerRoleIds", "ranks", "roles", "core.managers"),
       slotField("captainRoleId", "ranks", "role", "team.captains", {
         module: "team",
-        discord: "captain",
       }),
       slotField("alternateRoleId", "ranks", "role", "team.alternates", {
         module: "team",
-        discord: "alternate",
       }),
       slotField("organizerRoleId", "access", "role", "sharpening.organizers", {
         module: "sharpening",
-        discord: "organizer",
       }),
       slotField("operatorRoleId", "access", "role", "sharpening.sharpeners", {
         module: "sharpening",
-        discord: "operator",
       }),
       slotField("priorityRoleId", "access", "role", "sharpening.priority", {
         module: "sharpening",
-        discord: "priority",
       }),
       slotField("bookingRoleId", "access", "role", "sharpening.reserve", {
         module: "sharpening",
-        discord: "booking",
       }),
     ],
   },
@@ -178,26 +166,24 @@ export const SECTIONS: readonly SectionDescriptor[] = [
         "channels",
         "channel",
         "core.announcements",
-        { discord: "announcements" },
       ),
       slotField("gamesChannelId", "team-channels", "channel", "team.games", {
         path: "team.gamesChannelId",
         module: "team",
-        discord: "games",
       }),
       slotField(
         "captainsChannelId",
         "team-channels",
         "channel",
         "team.captains",
-        { path: "team.captainsChannelId", module: "team", discord: "captains" },
+        { path: "team.captainsChannelId", module: "team" },
       ),
       slotField(
         "alertsChannelId",
         "team-channels",
         "channel",
         "team.leagueAlerts",
-        { path: "team.alertsChannelId", module: "team", discord: "alerts" },
+        { path: "team.alertsChannelId", module: "team" },
       ),
       slotField(
         "announcementChannelId",
@@ -206,14 +192,11 @@ export const SECTIONS: readonly SectionDescriptor[] = [
         "sharpening.sessions",
         {
           module: "sharpening",
-          discord: "sessions",
-          legacy: { group: "announcements", discord: "channel" },
         },
       ),
       slotField("panelChannelId", "channels", "channel", "sharpening.panel", {
         path: "sharpening.panelChannelId",
         module: "sharpening",
-        discord: "panel",
       }),
     ],
   },
@@ -221,19 +204,14 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     id: "time",
     owner: "core",
     fields: [
-      f("timeZone", "time", "text", "admin", {
-        discord: "timeZone",
-        legacy: { group: "booking", discord: "timeZone" },
-      }),
+      f("timeZone", "time", "text", "admin"),
       f("quietStart", "time", "text", "manager", {
         path: "team.quietStart",
         module: "team",
-        discord: "quietStart",
       }),
       f("quietEnd", "time", "text", "manager", {
         path: "team.quietEnd",
         module: "team",
-        discord: "quietEnd",
       }),
     ],
   },
@@ -243,12 +221,10 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     fields: [
       f("fetchScope", "teams", "choice", "admin", {
         path: "team.fetchScope",
-        discord: "fetchScope",
         choices: ["off", "schedule", "full"],
       }),
       f("autoRollover", "teams", "boolean", "manager", {
         path: "team.autoRollover",
-        discord: "autoRollover",
       }),
       ownField(
         f("maxSkaters", "teams", "integer", "manager", {
@@ -279,45 +255,36 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     owner: "sharpening",
     fields: [
       f("slotMinutes", "booking", "integer", "admin", {
-        discord: "slotMinutes",
         min: 1,
         max: 30,
         unit: "min",
       }),
       f("maxSlots", "booking", "integer", "admin", {
-        discord: "maxSlots",
         min: 1,
         max: 20,
       }),
       f("bookingCloseMinutes", "booking", "integer", "admin", {
-        discord: "bookingCloseMinutes",
         min: 0,
         max: 1440,
         unit: "min before",
       }),
       f("cancellationCloseMinutes", "booking", "integer", "admin", {
-        discord: "cancellationCloseMinutes",
         min: 0,
         max: 1440,
         unit: "min before",
       }),
-      f("everyoneCanSchedule", "booking", "boolean", "admin", {
-        discord: "everyone",
-      }),
+      f("everyoneCanSchedule", "booking", "boolean", "admin"),
       f("announcementDaysBefore", "announcements", "integer", "sharpener", {
-        discord: "days",
         min: 0,
         max: 60,
         unit: "days before",
       }),
       f("cyclesPerBlade", "equipment", "integer", "admin", {
-        discord: "cycles",
         min: 1,
         max: 20,
         unit: "per blade",
       }),
       f("lowRingPercent", "equipment", "integer", "admin", {
-        discord: "lowRingPercent",
         min: 0,
         max: 50,
         unit: "%",
@@ -336,7 +303,6 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     ).map(([id, min, max, unit]) =>
       f(id, "offers", "integer", "admin", {
         path: `sharpening.${id}`,
-        discord: id,
         min,
         max,
         unit,
@@ -600,7 +566,7 @@ function checkOwn(field: SectionField, value: unknown): unknown {
 }
 
 /**
- * The one check of a section save, for the web action and the Discord modal alike. A field the
+ * The one check of a section save, for the web action. A field the
  * person may not see is refused before its value is compared, so a refusal never tells a stored
  * value. A field is changed when it differs from `base`, the values the editor opened (or the
  * stored value without one); a changed field whose stored value has moved since is refused as
@@ -671,15 +637,3 @@ export function validateSection(
     ...(Object.keys(own).length ? { own: { [sectionId]: own } } : {}),
   };
 }
-
-/** The fields a group's Discord modal carries: its own, and those an older modal of that id carried. */
-export const groupFields = (group: GroupId) =>
-  SECTIONS.flatMap((section) =>
-    section.fields.flatMap((field) =>
-      field.group === group && field.discord
-        ? [{ section: section.id, field, discord: field.discord }]
-        : field.legacy?.group === group && field.legacy.discord
-          ? [{ section: section.id, field, discord: field.legacy.discord }]
-          : [],
-    ),
-  );

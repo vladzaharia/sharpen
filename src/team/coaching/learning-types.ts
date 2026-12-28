@@ -84,12 +84,16 @@ export type StudyKits = {
   choices: number[];
   home?: number;
   away?: number;
+  /** A scrimmage against a named team can be said to be our own, with both sides ours. */
+  mayBeBoth?: true;
+  both?: true;
   ourSide: "home" | "away";
   version: string;
 };
 export type KitChange = {
   action: "study-colors";
   id: string;
+  /** Both zero: both sides are ours. */
   home: number | null;
   away: number | null;
   version: string;

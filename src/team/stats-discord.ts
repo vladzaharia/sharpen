@@ -233,12 +233,12 @@ function noStats(context: TeamContext, viewer: string): Message {
       text(
         [
           fact("stat_goal", "Counted", "goals, assists, penalties and saves"),
-          fact("game_final", "From", "the league's sheet, the morning after"),
+          fact("game_final", "From", "the league’s sheet, the morning after"),
         ].join("\n"),
       ),
       row([
         press("in", idOf(context, "in", game.id), {
-          label: `I'm in for ${weekday(game)}`,
+          label: `I’m in for ${weekday(game)}`,
           look: "yes",
         }),
       ]),

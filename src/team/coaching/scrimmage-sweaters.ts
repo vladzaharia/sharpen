@@ -25,7 +25,8 @@ export const sweaterAgrees = (link: string, color: string) => `NOT EXISTS (
     SELECT s.team_id,s.local_date,n.number,n.person_id,n.color
     FROM hone_scrimmages s JOIN games g ON ${sameSession}
     JOIN hone_jobs j ON ${scrimmageJob} JOIN hone_numbers n ON n.job=j.id
-    WHERE n.disputed=0 AND n.color>0
+    -- What we linked by ourselves gives way to a Captain.
+    WHERE n.disputed=0 AND n.color>0 AND n.sheet=0
   ) assigned
   WHERE assigned.team_id=${link}.team_id AND assigned.local_date=${link}.local_date
     AND assigned.number=${link}.number

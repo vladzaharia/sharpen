@@ -340,7 +340,7 @@ export function enterResult(
       throw error;
     }
   })();
-  if (game.starts_at > now) throw new InputError("The game hasn't started.");
+  if (game.starts_at > now) throw new InputError("The game hasn’t started.");
   const [goalsFor, goalsAgainst] = [input.goalsFor, input.goalsAgainst].map(
     (value) => (SCORE.test(String(value).trim()) ? Number(value) : NaN),
   ) as [number, number];
@@ -367,7 +367,7 @@ export function enterResult(
     )
     .one();
   if (before.result_source === "league")
-    throw new InputError("The league's result is in.");
+    throw new InputError("The league’s result is in.");
   if (
     before.status === "final" &&
     before.goals_for === goalsFor &&

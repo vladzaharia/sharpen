@@ -29,7 +29,7 @@ import { wordsAlone } from "./buttons";
 import { lineupFacts } from "./lines";
 import { isNight, type TicketFacts, type TicketState } from "./state";
 import { clock, dayClock, eveningWord } from "./times";
-import { brief, gameWords, kitFact } from "./week";
+import { brief, gameWords, kitFact, placeSaid } from "./week";
 
 /** The states the second ticket draws itself; a move or a call off reads the same day and night. */
 export const NIGHT_STATES = new Set<TicketState>([
@@ -140,7 +140,7 @@ export function nightTicket(
 ): Message {
   const practice = game.kind === "practice";
   const word = eveningWord(game.starts_at, game.time_zone, now);
-  const rink = name(game.rink.trim());
+  const rink = placeSaid(game.rink);
   const at = clock(game.starts_at, game.time_zone);
   const against = game.opponent ? `vs ${name(game.opponent)}` : versus(game);
   const where = [`${at} ${against}`, rink].filter(Boolean).join(", ");
@@ -309,7 +309,7 @@ export function weekLine(
   keptFrom: (game: CardGame) => number,
 ): PostKind {
   const words = (game: CardGame) =>
-    [gameWords(game), name(game.rink.trim())].filter(Boolean).join(", ");
+    [gameWords(game), placeSaid(game.rink)].filter(Boolean).join(", ");
   return {
     ring: "ticket.night",
     edges: () => [],

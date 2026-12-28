@@ -32,6 +32,7 @@ import {
 import { BENCH_POST, benchPost, benchWakes, planBench } from "./captain-ticket";
 import { changeTick, changeWake } from "./change-notices";
 import { clipNoticeReady } from "./coaching/clip-sends";
+import { jobSheetsResponse } from "./coaching/job-sheets";
 import { deliverReserved, reservedWake } from "./coaching/jobs";
 import { bodiesWake, deliverBodies } from "./coaching/record/bodies";
 import { scoutResponse } from "./coaching/scout";
@@ -383,6 +384,7 @@ export const teamModule: Module = {
   league: (core, jobId, response) => {
     scoutResponse(core, jobId, response);
     autoScoutResponse(core, response);
+    jobSheetsResponse(core, response);
     return leagueJobResponse(core, jobId, response);
   },
   // The profile card is the member's own, shown to them alone.

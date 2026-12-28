@@ -361,7 +361,7 @@ describe("Private Discord lineup decisions", () => {
       sql.exec("UPDATE team_hone SET plus_granted=0");
     });
     const plain = await open();
-    expect(plain.text).toContain("2 in preferred positions");
+    expect(plain.text).toContain("2 play where they prefer");
     expect(plain.text).not.toMatch(
       /Dolo|Manual review|forecheck|Seen together/,
     );

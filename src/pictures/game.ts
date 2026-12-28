@@ -164,7 +164,14 @@ export function gamePicture(core: Core, game: CardGame): GameSpec | undefined {
 export function yoursPicture(
   core: Core,
   game: CardGame,
-  his: { who: string; number?: string; word: string; room?: string },
+  his: {
+    who: string;
+    number?: string;
+    word: string;
+    room?: string;
+    /** The sweater he said he wears, where it may not be the game's. */
+    kit?: "dark" | "light";
+  },
 ): GameSpec | undefined {
   const spec = gamePicture(core, game);
   return (
@@ -177,7 +184,7 @@ export function yoursPicture(
         who: his.who,
         ...(his.number && { number: his.number }),
         word: his.word,
-        kit: game.jersey === "light" ? "light" : "dark",
+        kit: his.kit ?? (game.jersey === "light" ? "light" : "dark"),
       },
     }
   );

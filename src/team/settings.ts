@@ -244,7 +244,7 @@ export function saveGameSettings(
   };
   const [min, max] = [next("min_dressed"), next("max_dressed")];
   if (min !== null && max !== null && min > max)
-    throw new InputError("Minimum can't be more than Maximum.", "min_dressed");
+    throw new InputError("Minimum can’t be more than Maximum.", "min_dressed");
   sql.exec(
     "INSERT OR IGNORE INTO team_game_settings (team_id) VALUES (?)",
     teamId,

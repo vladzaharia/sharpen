@@ -494,7 +494,7 @@ const openAway: TeamHandler = (context) => {
       .addLabelComponents(
         field("from", "First day away", "Dec 27"),
         field("to", "Last day away", "Jan 3").setDescription(
-          "Out for every night in these days, also one added later. The team's channel sees Out, not why",
+          "Out for every night in these days, also one added later. The team’s channel sees Out, not why",
         ),
       )
       .toJSON(),

@@ -600,6 +600,8 @@ export function leagueJobResponse(
     )
     .toArray();
   for (const row of rows) {
+    // Another ask for the page may be handed an older copy. The round waits for its own.
+    if (response.fetchedAt < (notBefore(row) ?? 0)) continue;
     if (response.reason && leagueSource(payloadOf(row).provider)?.guard) {
       // A link a person supplies could not be read: the reason is kept with the link, and one that no new read can cure is final.
       fail(core, row, `calendar ${response.reason}`, now, response.reason);
@@ -1070,6 +1072,12 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
   return times;
 }
 
+/** A round after a game is not answered from a copy read before it was due, which may lack the sheet. In ms. */
+const notBefore = (row: JobRow) =>
+  row.kind === "game-sheet" && /^h\d+$/.test(payloadOf(row).round ?? "")
+    ? row.due_at * 1000
+    : undefined;
+
 /** Sends one due job's request; it is `waiting` before the feed is asked, so an answer that comes back at once finds it. */
 async function dispatch(
   core: Core,
@@ -1130,6 +1138,7 @@ async function dispatch(
         ...request,
         cls: row.cls as 0 | 1 | 2 | 3 | 4 | 5,
         ...(payload.syncNow ? { bypassTtl: true } : {}),
+        notBefore: notBefore(row),
       },
       scope,
     );
@@ -1719,15 +1728,15 @@ export function uploadFile(
   if (!fits || batch.sheet)
     throw new InputError(
       kind === "schedule"
-        ? "That file isn't a schedule."
-        : "That file isn't a roster.",
+        ? "That file isn’t a schedule."
+        : "That file isn’t a roster.",
       "file",
     );
   // No league link at all: the rows are kept as the team's own (design 3.5).
   if (!link) {
     if (linked)
       throw new InputError(
-        "Check this team's league link first. It needs attention.",
+        "Check this team’s league link first. It needs attention.",
       );
     const out = uploadForTeam(
       core,
@@ -1838,7 +1847,7 @@ function uploadGameSheet(
     },
   );
   if (!batch.sheet)
-    throw new InputError("That file isn't a game sheet.", "file");
+    throw new InputError("That file isn’t a game sheet.", "file");
   const { applied: _applied, ...result } = uploadSheet(
     core,
     String(payload.gameId),

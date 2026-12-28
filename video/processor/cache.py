@@ -19,6 +19,7 @@ from reviewer.evidence import repeated, tracks
 from reviewer.frames import eligible, frames, numeric
 from vision import MAX_INPUTS
 from vision.selection import SCOUT_CONTEXT_SECONDS
+from vision.shape import SPANS
 
 from .contract import EXTRA, NAME, JobError, decode, require
 from .media import _LOCAL, CLIP_BYTES, _local, check_clip, source_path
@@ -46,13 +47,15 @@ def _retained(replay: Record, sources: list[int]) -> tuple[int, list[_Span]]:
     parts = replay["parts"]
     stop = _micros(replay["seconds"])
     require(
-        replay.keys() <= {"version", "seconds", "lens", "parts"}
+        replay.keys() <= {"version", "seconds", "lens", "view", "parts"}
         and type(replay["version"]) is int
         and replay["version"] == 1
         and 1000 <= stop <= 14400 * US
         and isinstance(parts, list)
         and 1 <= len(parts) == len(sources) <= MAX_PARTS
     )
+    if "view" in replay:
+        require("lens" in replay and replay["view"] in [list(s) for s in SPANS.values()])
     if "lens" in replay:
         lens = replay["lens"]
         require(

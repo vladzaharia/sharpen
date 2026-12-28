@@ -473,10 +473,10 @@ export default async function ({ browser, origin, output }) {
       { result: outcome },
     );
     await goto("");
-    await button("I'm in").tap();
+    await button("I’m in").tap();
     await button("Got it").waitFor();
     await page.getByText(words).first().waitFor({ state: "attached" });
-    assert.equal(await button("I'm in").count(), 0);
+    assert.equal(await button("I’m in").count(), 0);
     await button("Got it").tap();
     await button("Got it").waitFor({ state: "detached" });
     assert.equal(state.actions.length, 1);
@@ -499,7 +499,7 @@ export default async function ({ browser, origin, output }) {
     await button("Can't play").tap();
     await dialog.getByRole("button", { name: "Can’t play" }).tap();
     await page.getByText("Out for today").first().waitFor();
-    await button("I'm in").waitFor({ state: "detached" });
+    await button("I’m in").waitFor({ state: "detached" });
     assert.deepEqual(
       state.actions.map(({ action, reply }) => [action, reply]),
       [["sub-reply", "decline"]],

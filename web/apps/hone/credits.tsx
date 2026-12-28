@@ -239,6 +239,17 @@ const useLight = () =>
     () => false,
   );
 
+/** The paint of a team's credits: the field of the page, and the head of its side. */
+export function useCreditsPaint(team?: CreditTeam): Paint | undefined {
+  const light = useLight();
+  if (!team) return;
+  if (levelOf(team) === "plus")
+    return light
+      ? { team: "#00685b", second: "#ffffff" }
+      : { team: "#12e8ca", second: "#000000" };
+  return team.color ? { team: team.color } : "steel";
+}
+
 /* ---------- Signs ---------- */
 const glyph = (children: ReactNode) => (
   <svg
@@ -905,7 +916,6 @@ export function Credits({
   const team = teams.find(({ id }) => id === scope.team);
   const query = useStatement(scope);
   const { on } = useSignal();
-  const light = useLight();
   const prices = useLayer("credit-prices");
   const history = useLayer("credit-history");
   const others = useCreditTeams(
@@ -917,13 +927,7 @@ export function Credits({
   const shown = useRef(scope.team);
   const statement = query.data?.pages[0];
   const plus = !!team && levelOf(team) === "plus";
-  const paint: Paint = plus
-    ? light
-      ? { team: "#00685b", second: "#ffffff" }
-      : { team: "#12e8ca", second: "#000000" }
-    : team?.color
-      ? { team: team.color }
-      : "steel";
+  const paint = useCreditsPaint(team) ?? "steel";
 
   // Another team: its field passes over the page with the cut in front.
   const ready = !!statement;

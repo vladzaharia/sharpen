@@ -13,13 +13,13 @@ import {
   REASONS,
 } from "../../../src/team/coaching/rating-types";
 import { type HubData, honeQuery } from "./data";
-import { forgetDrafts, Rate } from "./rate";
+import { forgetDrafts, Rate, readerOf } from "./rate";
 import { type RateAt, rateSender } from "./rate-send";
 
 type Rates = Omit<RateAt, "csrf"> & {
   csrf: string;
   mine: RateData["mine"];
-  reader: string;
+  reader: string | undefined;
 };
 
 const Context = createContext<Rates | undefined>(undefined);
@@ -42,10 +42,11 @@ export function RateProvider({
 }) {
   const csrf = data?.csrf;
   const mine = data?.rate?.mine;
-  const reader = `${guild}:${data?.practice?.self?.id ?? ""}`;
+  const person = data?.practice?.self?.id;
+  const reader = readerOf(guild, team, person);
   useEffect(() => {
-    if (data) forgetDrafts(guild, reader);
-  }, [data, guild, reader]);
+    if (data) forgetDrafts(guild, person);
+  }, [data, guild, person]);
   const rates = useMemo(
     () =>
       mine && csrf !== undefined

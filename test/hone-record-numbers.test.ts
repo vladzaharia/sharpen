@@ -19,6 +19,7 @@ import {
 import { carry, him, type NumberRow } from "../src/team/coaching/record/carry";
 import { changeNumber, numberFixes } from "../src/team/coaching/record/fixes";
 import {
+  type Answer,
   type Head,
   headKey,
   type Loaded,
@@ -93,6 +94,7 @@ async function opened() {
   }
   return {
     record: openRecord(head, loaded),
+    answers: loaded.answers?.[0] as Answer[],
     paths: loaded.paths?.[0] as PathRow[],
     shifts: loaded.shifts?.[0] as Shift[],
   };
@@ -276,6 +278,24 @@ describe("9 leaves a path to 17", () => {
   });
 
   // 9 goes off and somebody comes on who is then followed on the same path.
+  it("has nobody for a stored answer whose path was closed since", async () => {
+    const drawn = await seed();
+    const [answer] = drawn.answers as [Answer];
+    await db((sql) => {
+      writeNumbers(sql, "t", "game-first", read, drawn);
+      // The answer names a path and a moment. Who that is is read now.
+      const who = () =>
+        carry(
+          drawn.record,
+          drawn.shifts,
+          numbersOf(sql, "t", "game-first") ?? [],
+        ).at(answer.path, answer.at / 10).number;
+      expect(who()).toBe(9);
+      forgetFilm(sql, "t-a", now);
+      expect(who()).toBeNull();
+    });
+  });
+
   it("tells no number of a shift that touches a closed path", async () => {
     const drawn = await seed();
     const [first, , ...rest] = drawn.shifts as [Shift, Shift, ...Shift[]];

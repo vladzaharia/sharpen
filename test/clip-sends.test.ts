@@ -332,7 +332,7 @@ describe("delivery of a sent clip", () => {
     );
     expect(JSON.stringify(await press("t-b"))).toContain("Clip changed");
     expect(JSON.stringify(await press("t-a"))).toContain(
-      "Blocked. They can't ask you any more",
+      "Blocked. They can’t ask you any more",
     );
     expect(await read("t-a")).not.toHaveProperty("cues");
   });

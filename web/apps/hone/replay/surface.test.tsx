@@ -6,7 +6,7 @@ import type {
   ReplayTick,
 } from "../../../../src/team/coaching/replay-format";
 import * as deck from "./deck";
-import { camera, focusCamera, videoMesh } from "./lens";
+import { camera, focusCamera, type Lens, videoMesh } from "./lens";
 import {
   contact,
   type JerseyList,
@@ -69,6 +69,20 @@ function frame(overrides: Partial<HTMLVideoElement> = {}) {
 }
 
 describe("decoded frames", () => {
+  it("takes a calibrated frame of its own span in the film's shape", () => {
+    for (const [videoWidth, videoHeight, wide, high] of [
+      [3840, 960, 180, 45],
+      [3840, 1536, 180, 72],
+      [1920, 1080, 106, 56],
+    ] as const) {
+      const spanned: Lens = [...lens, wide, high];
+      const video = frame({ videoWidth, videoHeight });
+      expect(replayFrameAllowed(video, 0, spanned, tick)).toBe(true);
+      expect(replayFrameAllowed(video, 0, lens, tick)).toBe(false);
+      expect(replayFrameAllowed(video, 0, spanned, null)).toBe(false);
+    }
+  });
+
   it("requires a ready blob, a current timestamp, and a matched map for a calibrated frame", () => {
     expect(replayFrameAllowed(frame(), 0, lens, tick)).toBe(true);
     expect(
@@ -484,6 +498,22 @@ function nativeDecoder() {
 
 describe("Auto camera continuity on the mounted surface", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("draws the puck inside the letterbox of a wide panorama", () => {
+    const panel = controls();
+    Object.assign(panel.video, { videoHeight: 960 });
+    panel.surface.configure({
+      ...panel.settings,
+      lens: [...lens, 180, 45] satisfies Lens,
+      pano: true,
+      recordPuck: () => ({ at: { x: 1919.5, y: 959.5 }, solid: 1 }),
+    });
+    panel.ctx.ellipse.mockClear();
+    panel.surface.frame(panel.video, focus.seconds, tick);
+    // The middle of the film is the middle of the 16:9 canvas.
+    const [x, y] = panel.ctx.ellipse.mock.lastCall ?? [];
+    expect(x / y).toBeCloseTo(16 / 9);
+  });
 
   // The director and group stay put. Only the confidence in the extra
   // crop changes, one observation before the 20-second movie boundary.

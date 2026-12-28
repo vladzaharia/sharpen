@@ -672,7 +672,7 @@ export async function mockHone(
       ],
       alternative: { from: "L1C", to: "L2C" },
       matchup: { pressure: "two", games: 2, attempts: 3, reviewedOnly: true },
-      highlights: ["6 in preferred positions"],
+      highlights: ["6 play where they prefer"],
       comparison: {
         gains: ["Scoring is more evenly distributed"],
         costs: ["Less experience together"],

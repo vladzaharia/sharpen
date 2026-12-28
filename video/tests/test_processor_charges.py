@@ -6,16 +6,21 @@ import io
 import json
 import subprocess
 from contextlib import redirect_stderr
+from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import reviewer
 import vision
 from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
+from livebarn.catalog import Location, select
+from livebarn.planning import milliseconds
 from processor.contract import JobError, validate
 from processor.job import execute
-from processor.media import Usage
+from processor.media import Usage, _authorize, _validate_blocks
+from processor.pieces import Block as Half
 from reviewer.contract import Record
+from test_livebarn import EARLY, ON_THE_HOUR, evening
 from test_processor import FEED, START, Local, Offline, request, synthetic
 from vision.media import probe
 
@@ -70,6 +75,77 @@ class ChargeTests(Offline):
                 else:
                     usage.debited(minutes, limit)
                     self.assertEqual(usage.downloads, downloads)
+
+    def test_a_recording_may_end_or_begin_a_moment_inside_the_game(self) -> None:
+        end = 3_600_000
+
+        def blocks(late: int = 0, short: int = 0, cut: int = 0) -> tuple:
+            """Two recordings: the film begins `late` into the game and ends `short` of its end,
+            with the second recording. `cut` stops it `cut` before that recording does."""
+            turn = late + 1_800_000
+            stops = end - short if short else turn + 1_800_000
+            until = end - short - cut - turn
+            return Block(late, turn, 0, 1_800_000), Block(turn, stops, 0, until)
+
+        for given in (blocks(), blocks(short=30_000), blocks(late=30_000)):
+            _validate_blocks(given, 0, end)
+        first, second = blocks()
+        trimmed = Block(0, 1_800_000, 5_000, 1_800_000)
+        # More than a moment, and a film that stops or begins inside its recording.
+        for given in (
+            blocks(short=30_001),
+            blocks(late=30_001),
+            (first, replace(second, trim_end_ms=second.trim_end_ms - 5_000)),
+            (trimmed, second),
+        ):
+            with self.subTest(given=given), self.assertRaisesRegex(JobError, "incomplete"):
+                _validate_blocks(given, 0, end)
+
+    def test_a_game_to_the_half_hour_is_paid_for_its_half_hours_alone(self) -> None:
+        start, end = map(milliseconds, ON_THE_HOUR)
+        media = select(
+            evening(*EARLY),
+            Location(1, 12, "America/Los_Angeles"),
+            5,
+            plan_blocks(start, end),
+        )
+        quote = Quote(42, 56, "pano", tuple(m.block for m in media), 60, start, end)
+        job = recording(startsAt=start // 1000, endsAt=end // 1000, downloads=2)
+        client, gate = MagicMock(), MagicMock()
+        client.quote.return_value = quote
+        gate.request_recording.return_value = True
+        # As they come back from the store: none, the first, both.
+        handed = [Half(0, 1794.7), Half(1794.7, 1799.9)]
+        with (
+            patch("processor.media.sign_in"),
+            patch("processor.media.LiveBarn", return_value=client),
+        ):
+            for count in (0, 1, 2):
+                with self.subTest(handed=count):
+                    self.assertEqual(
+                        _authorize(job, 1 << 30, gate, handed[:count]), (client, quote)
+                    )
+
+    def test_a_camera_that_stopped_inside_a_half_hour_is_asked_again(self) -> None:
+        # A game to 23:45. The second recording ends 20 s before that.
+        start, end = map(milliseconds, ("2026-06-30T23:00", "2026-06-30T23:45"))
+        listed = evening(("06-30T23:00:00", 1800.0), ("06-30T23:30:00", 880.0))
+
+        def quote(venue, surface, since, until, *, view):
+            location = Location(1, 12, "America/Los_Angeles")
+            media = select(listed, location, 5, plan_blocks(since, until))
+            return Quote(42, 56, "pano", tuple(m.block for m in media), 60, since, until)
+
+        client, gate = MagicMock(), MagicMock()
+        client.quote.side_effect = quote
+        job = recording(startsAt=start // 1000, endsAt=end // 1000, downloads=2)
+        with (
+            patch("processor.media.sign_in"),
+            patch("processor.media.LiveBarn", return_value=client),
+            self.assertRaisesRegex(LiveBarnError, "not_ready"),
+        ):
+            _authorize(job, 1 << 30, gate, [])
+        gate.request_recording.assert_not_called()
 
     def test_malformed_or_unfunded_requests_never_acquire_or_dispatch(self) -> None:
         for job in (

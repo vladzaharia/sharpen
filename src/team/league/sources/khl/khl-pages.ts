@@ -71,6 +71,8 @@ export type ScoresheetPage = PageResult & {
   teams: { side: Side; name: string }[];
   score?: { home: number; away: number };
   dressed: { side: Side; number: string; name: string; goalie: boolean }[];
+  /** A dressed row gave a number without a name, or a name without a number. */
+  leftOut?: boolean;
   /** Goals by jersey number. Numbers repeat (three #0 on one team), so a number never names a player. */
   goals: {
     seq: number;
@@ -539,7 +541,12 @@ export function parseScoresheet(html: string): ScoresheetPage {
     if (head === "No" || head === "Name" || head === "#") continue;
     if (state === "dressed" && text.length === 2) {
       const name = (text[1] as string).replace(/\s*\(G\)$/, "");
-      if (name === "." || head === ".") continue;
+      if (name === "." || head === ".") {
+        // A blank row has neither; one of the two alone is somebody left out.
+        if ((name && name !== ".") || (head && head !== "."))
+          page.leftOut = true;
+        continue;
+      }
       if (!/^\d+$/.test(head) || !name) {
         problem(page, `dressed: row "${head}" not read`);
         continue;

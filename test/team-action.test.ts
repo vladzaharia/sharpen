@@ -335,7 +335,7 @@ describe("deleting a team that has games", () => {
     const added = await send(lead, newGame("t1"));
     const gameId = (added as { result: { gameId: string } }).result.gameId;
     expect(await remove("t1")).toBe(
-      "Finish or cancel this team's games first.",
+      "Finish or cancel this team’s games first.",
     );
     expect(await gameCount()).toBe(1);
     await send(lead, { action: "game-cancel", id: gameId });

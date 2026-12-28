@@ -6,7 +6,7 @@ import list from "../../../lab/leagues.json";
 import type { Env } from "../../env";
 import { canonicalBlocks } from "./coordinator";
 import { type Film, unlistedLeagues, wantedFilms } from "./film-list";
-import { type FilmAt, type Piece, pieceGap } from "./film-store";
+import { type FilmAt, joins, type Piece } from "./film-store";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 import { within } from "./record/store";
@@ -1082,7 +1082,7 @@ export class HoneSaver extends DurableObject<Env> {
     if (!first) return null;
     let end = first.offset + first.length;
     for (const { offset, length } of sorted.slice(1)) {
-      if (offset > end + 2 * pieceGap) return null;
+      if (!joins(end, offset)) return null;
       end = Math.max(end, offset + length);
     }
     return covers(since + first.offset, since + end)

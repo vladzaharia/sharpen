@@ -291,6 +291,8 @@ class JobTests(unittest.TestCase):
             patch.dict(os.environ, {"HONE_MODELS": "/none/models"}),
             patch.object(job_module.chip, "HERE", here),
             patch.object(job_module, "own_replay", return_value=True),
+            # The inputs name no real film: each is taken as 2:1.
+            patch.object(job_module.game_record, "usual", return_value=True),
             patch.object(weights, "ready", side_effect=lambda _, part: made[part]),
             patch.object(
                 job_module.game_record,
