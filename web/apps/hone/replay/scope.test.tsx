@@ -286,8 +286,8 @@ describe("Comparing jerseys on the ice", () => {
   it("restores the grounded jersey on return without borrowing the manual selection", () => {
     for (const selected of [undefined, blue]) {
       const { map, main } = player(selected);
-      expect(main).toContain("Video estimates, #19, Blue");
-      expect(map).toContain("Pick a jersey, now #19, Blue");
+      expect(main).toContain("Video estimates, #19, blue");
+      expect(map).toContain("Pick a jersey, now #19, blue");
     }
     const view = mapReview(both, seen, blue, false);
     const lanes = chart(view.log, view.points ?? [], blue, 2);
@@ -315,8 +315,8 @@ describe("Comparing jerseys on the ice", () => {
     expect(shift(zero, 0)).toBe("");
     expect(shift(zero, 85)).toBe("");
     expect(shift(zero, printKey(0, 11))).toBe("");
-    expect(shift(zero, zero)).toContain("Shift 1, #0, Blue");
-    expect(shift(zero)).toContain("Shift 1, #0, Blue");
+    expect(shift(zero, zero)).toContain("Shift 1, #0, blue");
+    expect(shift(zero)).toContain("Shift 1, #0, blue");
   });
 
   it("rejects unknown, conflicting and malformed prints without restoring disputed control", () => {
@@ -521,8 +521,8 @@ describe("During shifts", () => {
   it("requires the viewer to choose between both colors of a matching jersey", () => {
     const { map } = player(null);
     const buttons = map.split('aria-label="Matching jerseys"')[1];
-    expect(buttons).toContain("#19, Blue");
-    expect(buttons).toContain("#19, Purple");
+    expect(buttons).toContain("#19, blue");
+    expect(buttons).toContain("#19, purple");
     expect(buttons).not.toContain("#85");
     expect(player(blue).map).not.toContain("Matching jerseys");
   });
@@ -581,7 +581,7 @@ describe("During shifts", () => {
     expect(ice).not.toContain("Later goal");
     expect(render("ice+puck", purple)).toContain("You controlled the puck");
     const visible = render("visible", purple);
-    expect(visible).toContain("#85, Purple in view");
+    expect(visible).toContain("#85, purple in view");
     expect(visible).not.toContain("Turn");
     expect(visible).toContain("Support");
     expect(render("visible+puck", purple)).not.toContain(

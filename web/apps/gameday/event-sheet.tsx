@@ -114,7 +114,7 @@ export function EventSheet(
         }}
       >
         {reason && (
-          <Notice tone="warning">{reason}, Check the event time</Notice>
+          <Notice tone="warning">{reason}, check the event time</Notice>
         )}
         <TextField
           label={EVENT_TITLE_LABEL}

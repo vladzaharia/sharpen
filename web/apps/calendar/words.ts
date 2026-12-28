@@ -112,9 +112,9 @@ export function linkedGameWords(
     game.kind === "practice" ? "practice" : game.opponent || OPPONENT_FALLBACK;
   const now =
     game.status === "cancelled"
-      ? ", Cancelled"
+      ? ", cancelled"
       : game.status === "postponed"
-        ? ", Postponed"
+        ? ", postponed"
         : "";
   if (!now && game.startsAt !== game.linkedStartsAt)
     return `${what === "practice" ? "Practice" : what}, new time`;

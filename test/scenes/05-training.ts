@@ -420,7 +420,7 @@ const scenes: Scene[] = [
     await also(bench, "away-build:");
     return bench.submit(
       {
-        place: "Skater, Home",
+        place: "Skater, home",
         time: "15 min",
         gear: "No equipment",
         level: "Beginner",

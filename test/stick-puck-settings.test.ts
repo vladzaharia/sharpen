@@ -697,7 +697,7 @@ describe("what the settings read says about Ice times", () => {
       channelId: CHANNEL,
       receives: [
         `Stick and Puck posts Sunday at 6:00 PM in <#${CHANNEL}>`,
-        "Drop-in, No channel",
+        "Drop-in, no channel",
       ],
       postTimeLabel: "Post time (Pacific time)",
     });
@@ -712,8 +712,8 @@ describe("what the settings read says about Ice times", () => {
     // An area, and neither kind has a channel.
     await save({ area: "seattle" });
     expect(await lines()).toEqual([
-      "Stick and Puck, No channel",
-      "Drop-in, No channel",
+      "Stick and Puck, no channel",
+      "Drop-in, no channel",
     ]);
     // Separate channels, with groups on.
     await save({
@@ -745,7 +745,7 @@ describe("what the settings read says about Ice times", () => {
     await save({ dropInChannelId: null });
     expect(await lines()).toEqual([
       `Stick and Puck posts Sunday at 6:00 PM in <#${CHANNEL}>`,
-      "Drop-in, No channel",
+      "Drop-in, no channel",
     ]);
     // No area: nothing posts, whatever the channels.
     await save({ area: null });

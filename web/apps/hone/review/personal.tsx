@@ -675,7 +675,9 @@ export function PlayerReview({
               number={jersey?.number}
               name={review?.name ?? self?.name ?? "Player"}
               self={!staff}
-              detail={[color, role].filter(Boolean).join(", ")}
+              detail={[color, color ? role?.toLowerCase() : role]
+                .filter(Boolean)
+                .join(", ")}
             />
             <GameRink data={data} game={date.id} />
           </div>

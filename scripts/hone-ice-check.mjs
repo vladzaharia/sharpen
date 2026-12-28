@@ -518,7 +518,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       });
       await unfold(page, "My open ice");
       await own
-        .getByText(/#85, Light blue/)
+        .getByText(/#85, light blue/)
         .first()
         .waitFor();
       await session.click();

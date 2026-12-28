@@ -250,7 +250,7 @@ export function Practice({
                 {[
                   `${drill.minutes} min`,
                   drill.players,
-                  ice.net && goaliePace(ice.i),
+                  ice.net && goaliePace(ice.i)?.toLowerCase(),
                 ]
                   .filter(Boolean)
                   .join(", ")}

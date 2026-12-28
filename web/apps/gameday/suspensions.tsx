@@ -378,7 +378,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                         {held
                           ? `, ${EVENT_TO_SEND}`
                           : match.state === "league-decides"
-                            ? `, ${GAME_LEAGUE_DECIDES}`
+                            ? `, ${GAME_LEAGUE_DECIDES.toLowerCase()}`
                             : ""}
                       </small>
                     </span>

@@ -220,7 +220,9 @@ export function activity(
     ...d,
     selectedCount: n,
     selectedGoalie: goalie,
-    players: full ? d.players : groupLabel(n, goalie),
+    players: full
+      ? d.players.replace(" · Goalie", ", goalie")
+      : groupLabel(n, goalie),
     roles: variant?.roles ?? roles[i] ?? ["Skate"],
     pair,
     idKey,

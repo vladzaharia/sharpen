@@ -585,7 +585,7 @@ export function ScanHost({
               return;
             }
             toast(
-              `${name}, ${sharpened ? "Sharpened." : "Not sharpened."}`,
+              `${name}, ${sharpened ? "sharpened." : "not sharpened."}`,
               sharpened ? "success" : "neutral",
               { undo },
             );

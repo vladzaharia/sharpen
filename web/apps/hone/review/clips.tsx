@@ -275,7 +275,7 @@ function Player({
       : undefined;
   const window = paired ? item.net : item.replay;
   const title = teaching(finding.key, item.matched);
-  const label = `${topics[finding.key].name}, ${title}, ${clubDay(game.at)}, ${game.title}, ${markerLabel(item)}`;
+  const label = `${topics[finding.key].name}, ${title}, ${clubDay(game.at)}, ${game.title}, ${markerLabel(item).toLowerCase()}`;
   const pick = (at: number) => select(list[at]?.id);
   const last = current === list.length - 1;
   const original = (
@@ -346,7 +346,7 @@ function Player({
             onChange={(event) => select(event.currentTarget.value)}
             options={list.map((c, i) => ({
               id: c.id,
-              name: `${i + 1}, ${markerLabel(c)}, ${teaching(finding.key, c.matched)}`,
+              name: `${i + 1}, ${markerLabel(c).toLowerCase()}, ${teaching(finding.key, c.matched)}`,
             }))}
           />
         </Field>

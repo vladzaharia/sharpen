@@ -367,7 +367,7 @@ export function iceReceivesLines(
     const channel = channels[i];
     const name = KIND_NAMES[kind];
     if (!channel) {
-      lines.push(`${name}, ${NO_CHANNEL}`);
+      lines.push(`${name}, ${NO_CHANNEL.toLowerCase()}`);
       return;
     }
     lines.push(

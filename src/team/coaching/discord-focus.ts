@@ -60,7 +60,7 @@ function when(c: Training, game: HoneGame) {
 
 function context(card: Opportunity) {
   const first = card.samples[0];
-  const role = card.role === "goalie" ? "Goalie" : "Skater";
+  const role = card.role === "goalie" ? "goalie" : "skater";
   return [sources[card.source], role, first?.session]
     .filter(Boolean)
     .join(", ");
@@ -223,7 +223,7 @@ function lessons(
     const activity = exerciseIds[away];
     const move = activity && exercise(activity);
     check(move, unavailable);
-    lines.push(`**${move.title}**, ${awayFocus}`);
+    lines.push(`**${move.title}**: ${awayFocus}`);
     if (!c.otherPosition)
       practice.push(c.button("away-show", "TrainAway", move.id));
     links.push(

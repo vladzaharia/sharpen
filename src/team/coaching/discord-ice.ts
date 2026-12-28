@@ -440,7 +440,7 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
       payers
         ? creditWords(request.credits)
         : `${creditWords(request.credits)}, ${payerName(request.payer)}`,
-      `${request.minutes} min of video, Up to ${counted(request.clips, "clip")}`,
+      `${request.minutes} min of video, up to ${counted(request.clips, "clip")}`,
       "The whole team can watch the recording and see the shared review.",
       "Only you, Captains and Alternates see it",
     ],

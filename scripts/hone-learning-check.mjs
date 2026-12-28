@@ -246,7 +246,7 @@ export function checkTeaching(capture) {
         exact: true,
       });
       assert.equal(await mine.getByRole("listitem").count(), 3);
-      assert.match((await mine.textContent()) ?? "", /#8, Light blue/);
+      assert.match((await mine.textContent()) ?? "", /#8, light blue/);
       // A reviewed date opens Reviews; its shift chart is the scrimmage report.
       await mine.getByRole("button", { name: /Jan 12/ }).click();
       await page
@@ -258,7 +258,7 @@ export function checkTeaching(capture) {
       });
       await report.click();
       const confirm = page.getByRole("dialog", { name: "Wrong jersey?" });
-      await confirm.getByText(/#0, Light blue/).waitFor();
+      await confirm.getByText(/#0, light blue/).waitFor();
       await confirm.getByRole("button", { name: "Cancel" }).click();
       assert.deepEqual(traffic.writes, []);
       await report.click();

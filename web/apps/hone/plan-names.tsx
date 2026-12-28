@@ -83,7 +83,7 @@ export function PlanNames({
                 {choices.map((p) => (
                   <option key={p.id} value={p.id}>
                     {label(p)}
-                    {p.id === state.self?.id && ", You"}
+                    {p.id === state.self?.id && ", you"}
                   </option>
                 ))}
               </select>

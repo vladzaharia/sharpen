@@ -51,7 +51,7 @@ export function leagueButton(row: RosterRow) {
   return url ? [press("leaguecard", url)] : [];
 }
 
-/** `:blue: Kraken Blue roster · :n17: Jane Doe` and the league's name. */
+/** `:blue: Kraken Blue roster, :n17: Jane Doe` and the league's name. */
 export function playerLines(sql: Sql, row: RosterRow) {
   return [
     `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "League")} roster, ${jersey(row.roster_number, row.name)}`,
@@ -160,7 +160,7 @@ export function linkSection(core: Core, personId: string): ProfileSection {
     }
     for (const { team } of noAccessTeams(sql, personId)) {
       lines.push(
-        `${logo(team)} ${escapeMarkdown(team.name)}, No Discord team role`,
+        `${logo(team)} ${escapeMarkdown(team.name)}, no Discord team role`,
       );
       // One Ask for Access fits the card; a second team waits until the first is answered.
       if (!buttons.length)

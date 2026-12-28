@@ -374,7 +374,7 @@ function ByGame({
           <ListRow
             key={g.id}
             item={g.id}
-            name={`${when(g.at)}, ${g.title === data.name ? "Against us" : `vs ${g.title}`}`}
+            name={`${when(g.at)}, ${g.title === data.name ? "against us" : `vs ${g.title}`}`}
             meta={[
               g.seen > 0 ? "" : "No observations",
               g.id === data.last?.id && data.last.score

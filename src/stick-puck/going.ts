@@ -9,6 +9,7 @@ import {
   ICE_NOT_STARTED,
   ICE_STARTED,
   iceRestriction,
+  midLine,
   REQUEST_OUT_OF_DATE,
   SCHEDULE_NOT_AVAILABLE,
   SKATERS_FULL,
@@ -63,8 +64,8 @@ const EVERY_ROLE: Record<SessionKind, GoingRole[]> = {
 };
 
 /** The arena's unstarted sessions this week, in time order; [] when the arena is stale or not loaded.
- *  "Mon Dec 14 · 6:00 AM to 7:15 AM", with the sheet when it distinguishes a time or entrance.
- *  A drop-in adds " · Novice" and carries its spots in the description. */
+ *  "Mon Dec 14, 6:00 AM to 7:15 AM", with the sheet when it distinguishes a time or entrance.
+ *  A drop-in adds ", Novice" and carries its spots in the description. */
 export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
   return optionsOf(week, (s) => pickState(s, now) !== "started");
 }
@@ -106,13 +107,15 @@ function optionsOf(
       s.name ?? "",
       iceAudience(week.pack, s) ?? "",
     );
+    const gear = postedGear(s.posting);
     const description = [
       restriction,
       roomLabel(s),
       dropIn ? dropInSpotsLabel(s) : null,
-      postedGear(s.posting),
+      gear,
     ]
       .filter(Boolean)
+      .map((words, i) => (i && words === gear ? midLine(String(words)) : words))
       .join(", ");
     options.push({
       key,

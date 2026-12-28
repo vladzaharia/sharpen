@@ -959,7 +959,7 @@ export function SubReply({
       )}
       <Facts items={bring} />
       {ask.turnEnded && (
-        <p className="player-note">Turn ended, Spot still open</p>
+        <p className="player-note">Turn ended, spot still open</p>
       )}
       <div
         className="player-pair"

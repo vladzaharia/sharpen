@@ -92,13 +92,13 @@ describe("Reviewed jersey frames", () => {
   });
   it("keeps reused numbers distinct across kits and makes no color claim when omitted", () => {
     expect(jerseyFrames(blue, spans)).toEqual({
-      label: "#0, Blue",
+      label: "#0, blue",
       times: seenAt,
     });
-    expect(jerseyFrames({ ...blue, color: 1 }, spans)?.label).toBe("#0, White");
+    expect(jerseyFrames({ ...blue, color: 1 }, spans)?.label).toBe("#0, white");
     expect(jerseyFrames({ number: 0, seenAt }, spans)?.label).toBe("#0");
     expect(jerseyFrames({ number: 99, color: 16, seenAt }, spans)?.label).toBe(
-      "#99, Lime",
+      "#99, lime",
     );
   });
 
@@ -193,7 +193,7 @@ describe("Reviewed jersey frames", () => {
       [0, 0],
     ];
     expect(jerseyFrames({ ...blue, points: corners }, spans)).toEqual({
-      label: "#0, Blue",
+      label: "#0, blue",
       times: seenAt,
       points: corners,
     });
@@ -218,7 +218,7 @@ describe("Reviewed jersey frames", () => {
         { ...blue, points: bad } as ClipMarker["print"],
         spans,
       );
-      expect(frames).toEqual({ label: "#0, Blue", times: seenAt });
+      expect(frames).toEqual({ label: "#0, blue", times: seenAt });
       expect(frames?.points).toBeUndefined();
     }
   });
@@ -296,7 +296,7 @@ describe("Jersey frame controls", () => {
       <JerseyFrames frames={frames} freeze={freeze} />,
     );
     expect(html).toMatch(/<fieldset\b[^>]*aria-label="Jersey frames"/);
-    expect(html).toContain(">Jersey #0, Blue<");
+    expect(html).toContain(">Jersey #0, blue<");
     expect(html).not.toMatch(/aria-current|<video|<a\b/);
     expect(freeze).not.toHaveBeenCalled();
     const buttons = vi.mocked(Button).mock.calls;
@@ -304,7 +304,7 @@ describe("Jersey frame controls", () => {
     for (const [i, stamp] of ["1:01.1", "1:01.5"].entries()) {
       const props = buttons[i]?.[0];
       expect(html).toContain(`>${stamp}<`);
-      expect(props?.["aria-label"]).toBe(`Show #0, Blue at ${stamp}`);
+      expect(props?.["aria-label"]).toBe(`Show #0, blue at ${stamp}`);
       if (!props?.onClick || props.disabled)
         throw Error("Missing jersey action");
       props.onClick({} as MouseEvent<HTMLButtonElement>);

@@ -2,6 +2,7 @@ import {
   counted,
   groupLabel,
   KIND_NAMES,
+  midLine,
   postTimeLabel,
   SETTING_INVALID,
   STICK_PUCK_UNAVAILABLE,
@@ -59,7 +60,7 @@ function groupChoices(core: Core, now: number) {
   return [
     ...pack.groups.map((group) => ({
       value: groupKey(group),
-      label: groupLabel(KIND_NAMES[group.kind], group.name),
+      label: groupLabel(KIND_NAMES[group.kind], midLine(group.name)),
     })),
     ...[...names]
       .sort(([, a], [, b]) => a.localeCompare(b))

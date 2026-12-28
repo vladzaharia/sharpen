@@ -637,7 +637,7 @@ function review(c: Training, action: string) {
     if (lead?.card.scene) {
       const { card, jump, shift } = lead;
       lines.push(
-        `**${filmClock(Math.floor(jump.at))}, ${escapeMarkdown(card.title)}**${shift !== undefined ? `, During your reported shift ${shift}` : ""}`,
+        `**${filmClock(Math.floor(jump.at))}, ${escapeMarkdown(card.title)}**${shift !== undefined ? `, during your reported shift ${shift}` : ""}`,
         escapeMarkdown(lead.card.scene.read),
         `**Team cue**: ${escapeMarkdown(card.lesson.cue)}`,
       );

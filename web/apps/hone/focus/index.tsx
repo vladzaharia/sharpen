@@ -260,7 +260,7 @@ function Workspace({
               <Poster as="h2" lines={broken(card.title)} cap={0.13} />
               <p>{card.lesson.cue}</p>
               <span className="hf-meta">
-                {sources[card.source]}, {positionName(card.role)}
+                {sources[card.source]}, {positionName(card.role).toLowerCase()}
               </span>
             </div>
             {change && (
@@ -395,7 +395,7 @@ function Workspace({
                   : `Everyone on ${data.name} will see this game focus.`}
               </p>
               <p>
-                {card.title}, {positionName(card.role)}
+                {card.title}, {positionName(card.role).toLowerCase()}
               </p>
               <p>{card.lesson.cue}</p>
               {source?.jump?.kind === "replay" && (
