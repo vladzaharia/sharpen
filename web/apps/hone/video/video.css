@@ -109,7 +109,9 @@
   /* A state stands at the row's end, before the menus, at every width. */
   :is(.hone-video, .hv-form, .hv-side) .hv-past .list-rows > ul {
     /* The states take little from the names: the longest one folds. */
-    grid-template-columns: minmax(0, 1fr) fit-content(8rem) max-content;
+    grid-template-columns: minmax(0, 1fr) fit-content(8rem) var(
+        --control-height
+      );
   }
   :is(.hone-video, .hv-form, .hv-side) .hv-past .list-row__end {
     display: flex;
@@ -120,7 +122,19 @@
   }
   :is(.hone-video, .hv-form, .hv-side) .hv-past .list-row__last {
     grid-column: 3;
-    min-inline-size: var(--control-height);
+  }
+  /* A row without a menu gives its state the very end. */
+  :is(.hone-video, .hv-form, .hv-side)
+    .hv-past
+    .list-row:not(:has(.list-row__last button))
+    .list-row__end {
+    grid-column: 2 / -1;
+  }
+  @container list-rows (min-width: 18.01rem) {
+    :is(.hone-video, .hv-form, .hv-side) .hv-past .hv-running {
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
   }
   /* Large text leaves a narrow list no room beside the name. */
   @container list-rows (max-width: 18rem) {
