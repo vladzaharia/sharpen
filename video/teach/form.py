@@ -5,8 +5,8 @@ as one zip, compiled by Core ML itself, so no Xcode is needed. The network is `b
 differ at each making, so what was made once is kept in <work> and never made again for this order's folders.
 
 The bar is asked as the film program opens this form: `vision/chip.py` gives `numbers` CPUAndGPU and never asks
-for processors alone (where the form fails it reads the ONNX file itself). Under that word Core ML may still use
-processors, without saying so, when the graphics chip cannot be had; the bar asked here is the chip's.
+for processors alone (where the form fails it reads the ONNX file itself). Where Metal gives no device no form
+is opened at all, so the comparison is always on the chip.
 The rules: learn-alone.md, section 6."""
 import sys; sys.dont_write_bytecode = True
 import ctypes, hashlib, io, json, os, shutil, types, zipfile

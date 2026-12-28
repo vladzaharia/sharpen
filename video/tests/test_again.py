@@ -168,7 +168,7 @@ class Staged(unittest.TestCase):
         model = network()
         data = io.BytesIO(model.data)
         args = (len(model.data), model.sha, "bodies", "tiny.onnx")
-        self.assertEqual(weights.take(self.root, data, *args), 204)
+        self.assertEqual(weights.take(self.root, data, *args), (204, None))
 
     def stage(self, files: list[Path], seconds: float) -> list[dict]:
         for n, path in enumerate(files):

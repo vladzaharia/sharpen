@@ -26,6 +26,7 @@ const putHeaders = [
   "X-Hone-Object",
   "X-Hone-Part",
   "X-Hone-File",
+  "X-Hone-Of",
   "X-Hone-Block",
   "X-Hone-At",
   "X-Hone-Seconds",

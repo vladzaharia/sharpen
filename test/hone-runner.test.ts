@@ -911,7 +911,7 @@ const forgetLedger = (h: Harness) =>
 // Gives every live model file as one byte of the stated size.
 function weightStore() {
   const list = liveWeights("review");
-  const files = list.flatMap(({ chip, ...w }) => (chip ? [w, chip] : [w]));
+  const files = list.flatMap(({ form, ...w }) => (form ? [w, form] : [w]));
   const get = vi.fn(async (key: string) => ({
     size: files.find((w) => w.sha256 === key)?.bytes,
     body: new Response("x").body,
@@ -10011,8 +10011,8 @@ describe("Hone+ a game at another place", () => {
     const at = await place(h);
     await at.begin();
     await until(at.step, () => at.run);
-    const chips = liveWeights("review").flatMap(({ chip }) =>
-      chip ? [`/weights/${chip.sha256}`] : [],
+    const chips = liveWeights("review").flatMap(({ form }) =>
+      form ? [`/weights/${form.sha256}`] : [],
     );
     expect(chips.length).toBeGreaterThan(0);
     expect(at.asked.filter((call) => call.includes("/weights/"))).toEqual(

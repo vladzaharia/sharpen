@@ -419,7 +419,7 @@ class NumberTests(unittest.TestCase):
         for wrong, word in (
             (None, ""),
             (b"not a model", ""),
-            (tiny(chance(37, 0.999), 40), "numbers_not_opened\n"),
+            (tiny(chance(37, np.nan)), "numbers_not_opened\n"),
         ):
             with redirect_stderr(io.StringIO()) as said:
                 self.assertIsNone(self.files(numbers_first=good, numbers=wrong))
