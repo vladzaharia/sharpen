@@ -83,7 +83,7 @@ describe("brand mark", () => {
   it("static pages use the shared theme and preload the current fonts", () => {
     for (const html of [bot, emojis, privacy, terms]) {
       expect(html).toContain(`content="${GROUND}"`);
-      expect(html).toContain('href="/fonts/inter-latin.woff2"');
+      expect(html).toContain('href="/fonts/inter-text.woff2"');
       expect(html).toContain('href="/fonts/archivo-latin.woff2"');
     }
   });

@@ -539,7 +539,9 @@
   @media (max-width: 37.49em) {
     .shell-shell__page:not([data-keys]) {
       --nav: calc(
-        var(--tabs) + var(--update-strip, 0px) + var(--offer-room, 0px)
+        var(--tabs) +
+        var(--update-strip, 0px) +
+        var(--offer-room, 0px)
       );
     }
   }

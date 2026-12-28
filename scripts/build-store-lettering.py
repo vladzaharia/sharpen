@@ -38,7 +38,7 @@ def outlines(file, axes, characters):
 
 if __name__ == "__main__":
     data = {
-        "facts": outlines("inter-latin.woff2", {"wght": 700}, CHARACTERS),
+        "facts": outlines("inter-text.woff2", {"wght": 700}, CHARACTERS),
         "name": outlines("archivo-latin.woff2", {"wght": 850, "wdth": 82}, "Sharpen"),
     }
     (ROOT / "scripts/activity-reel/lettering.json").write_text(

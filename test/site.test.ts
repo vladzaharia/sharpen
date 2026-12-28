@@ -129,7 +129,7 @@ describe("the marketing page at /", () => {
     expect(html).not.toContain("fonts.googleapis");
     for (const face of [
       "archivo-latin",
-      "inter-latin",
+      "inter-text",
       "sharpen-clock",
       "sharpen-clock-blade",
     ])

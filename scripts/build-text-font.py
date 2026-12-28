@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
-FONT = Path(__file__).resolve().parents[1] / "public/fonts/inter-latin.woff2"
+FONT = Path(__file__).resolve().parents[1] / "public/fonts/inter-text.woff2"
 
 font = TTFont(FONT, recalcTimestamp=False)
 table = font["GSUB"].table

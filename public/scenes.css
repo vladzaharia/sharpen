@@ -3,7 +3,7 @@
 
 /* Names of their own: an app that shows a scene keeps the letters it already has. */
 @font-face { font-family: "Scene Heading"; src: url("/fonts/archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-@font-face { font-family: "Scene Text"; src: url("/fonts/inter-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Scene Text"; src: url("/fonts/inter-text.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Scene Clock"; src: url("/fonts/sharpen-clock.woff2") format("woff2"); font-display: swap; }
 
 /* ---------- 1 the page ----------

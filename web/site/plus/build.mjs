@@ -203,7 +203,7 @@ export async function buildPlus() {
   const page = `<!doctype html><html lang="en" data-app="home" data-noscript>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 ${metadata}
-${["archivo-latin", "inter-latin"].map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
+${["archivo-latin", "inter-text"].map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
 <style>${code.trim()}</style>
 <script>${textSize}document.documentElement.removeAttribute("data-noscript")</script>
 ${asset.tag}</head><body>${html}</body></html>`;
