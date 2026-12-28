@@ -4,6 +4,7 @@ import { type Dashboard, dashboardQuery } from "../../client";
 import { type SideProps, useSide } from "../../shell/area";
 import { useWorkspace } from "../../workspace";
 import { useStock } from "./ring-panes";
+import { useGrind } from "./rings-page";
 import type { Ring } from "./stock";
 
 /** A ring beside the hollows, by its hollow: the page's own read says the rest. */
@@ -28,5 +29,5 @@ function Opened({
   ring: Ring;
   close: () => void;
 }) {
-  return useStock(data, true, aside).pane;
+  return useStock(data, useGrind(), aside).pane;
 }
