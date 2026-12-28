@@ -84,7 +84,7 @@ export function reserveLogo(kv: Kv, now = Date.now()) {
     madeToday(kv, now).length + held(kv, "logo-open", now).length >=
     LOGO_UPLOADS_PER_DAY
   )
-    throw new InputError("That is today's logo limit. Try again tomorrow.");
+    throw new InputError("That is today’s logo limit. Try again tomorrow.");
   return holdPlace(kv, "logo-open", now);
 }
 export function releaseLogo(
@@ -410,7 +410,7 @@ async function makeEmoji(
 function leagueDataUrl(stored: { bytes: ArrayBuffer; mime: string }) {
   const problem = imageProblem(new Uint8Array(stored.bytes));
   if (problem || !/^image\/(png|jpeg|gif)$/.test(stored.mime))
-    throw new InputError("The league logo can't be used.");
+    throw new InputError("The league logo can’t be used.");
   return dataUrl(stored.bytes, stored.mime);
 }
 

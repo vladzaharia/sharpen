@@ -467,7 +467,7 @@ export async function run(h, size) {
     t.server.methodRefused = true;
     await pick("Hone");
     await t.page
-      .locator(".toast-title", { hasText: "Couldn't change the lineup method" })
+      .locator(".toast-title", { hasText: "Couldn’t change the lineup method" })
       .waitFor();
     await radio("Traditional").and(t.page.locator(":checked")).waitFor();
     assert.deepEqual(await place(), before);
@@ -487,7 +487,7 @@ export async function run(h, size) {
     await pick("Traditional");
     await t.page
       .locator(".toast-title", {
-        hasText: "The method can't change for this game",
+        hasText: "The method can’t change for this game",
       })
       .waitFor();
     await radio("Hone").focus();

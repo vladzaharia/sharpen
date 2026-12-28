@@ -1154,7 +1154,7 @@ describe("uploads", () => {
       ).toEqual([{ source: "league" }]);
       expect(ctx.attendance().map((a) => a.person_id)).toEqual(["a", "b"]);
       expect(() => upload(captain)).toThrow(
-        "The league's sheet is already in.",
+        "The league’s sheet is already in.",
       );
     });
   });
@@ -1173,7 +1173,7 @@ describe("uploads", () => {
           { teamId: ctx.team, kind: "sheet", gameId: GAME, text: UPLOAD },
           NOW,
         ),
-      ).toThrow("The league's sheet is already in.");
+      ).toThrow("The league’s sheet is already in.");
     });
   });
 

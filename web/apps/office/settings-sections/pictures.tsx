@@ -37,7 +37,7 @@ const count = (values: Values, id: string) => {
 
 const named = (data: PageData, id: string) => {
   if (!id) return "Not posted";
-  if (id === CARDS_TO_TEAMS) return "Each team's channel";
+  if (id === CARDS_TO_TEAMS) return "Each team’s channel";
   const found = [...data.channels, ...(data.forums ?? [])].find(
     (channel) => channel.id === id,
   );

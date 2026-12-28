@@ -279,7 +279,7 @@ describe("eventTimes", () => {
       fails(() =>
         eventTimes({ date: "2026-03-08", start: "02:30", end: "03:30" }, LA),
       ),
-    ).toContain("doesn't exist");
+    ).toContain("doesn’t exist");
     expect(
       eventTimes({ date: "2026-03-08", start: "03:30", end: "04:30" }, LA)
         .startsAt,

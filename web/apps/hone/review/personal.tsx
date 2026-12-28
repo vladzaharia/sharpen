@@ -128,7 +128,7 @@ export function GamePicker({
           ...(overall ? [{ value: "", label: "Overall" }] : []),
           ...games.map((g) => ({
             value: g.id,
-            label: `${when(g.at)} · ${g.title}`,
+            label: `${when(g.at)}, ${g.title}`,
           })),
         ]}
         value={game ?? ""}

@@ -64,9 +64,9 @@ import { gameWords, kitFact } from "./ticket/week";
 export type DmGame = CardGame & { locker_room: string };
 
 const STATES: Record<Answer, [EmojiName, string]> = {
-  in: ["answer_in", "You're in"],
+  in: ["answer_in", "You’re in"],
   maybe: ["answer_maybe", "You said Maybe"],
-  out: ["answer_out", "You're out"],
+  out: ["answer_out", "You’re out"],
 };
 
 export const dmId = (guildId: string, subject: string, action: string) =>
@@ -310,33 +310,33 @@ export function spotLine(
   // A late In or a move off the waitlist can follow the last publication.
   if (!spot)
     return changed
-      ? `${icon("roster_scratch")}You're out of the lineup`
+      ? `${icon("roster_scratch")}You’re out of the lineup`
       : NO_PUBLISHED_SPOT;
   const n = slotLine(spot.slot);
   const position = slotPosition(spot.slot);
   switch (slotKind(spot.slot)) {
     case "line":
       if (position === "X")
-        return `${icon(lineEmoji(n))}You're ${now}on Line ${n}`;
+        return `${icon(lineEmoji(n))}You’re ${now}on Line ${n}`;
       // The app writes a spot "Line 1, center"; a message sets its sign between.
       if (format === "plain")
-        return `You're ${now}on Line ${n}, ${position === "C" ? "center" : "wing"}`;
+        return `You’re ${now}on Line ${n}, ${position === "C" ? "center" : "wing"}`;
       return position === "C"
-        ? `${icon(lineEmoji(n))}You're ${now}on Line ${n} · ${icon("pos_c")}Center`
-        : `${icon(lineEmoji(n))}You're ${now}on Line ${n} · ${icon("pos_w")}Wing`;
+        ? `${icon(lineEmoji(n))}You’re ${now}on Line ${n} · ${icon("pos_c")}Center`
+        : `${icon(lineEmoji(n))}You’re ${now}on Line ${n} · ${icon("pos_w")}Wing`;
     case "pair":
-      if (format === "plain") return `You're ${now}on D pair ${n}, defense`;
-      return `${icon(pairEmoji(n))}You're ${now}on D pair ${n} · ${icon("pos_d")}Defense`;
+      if (format === "plain") return `You’re ${now}on D pair ${n}, defense`;
+      return `${icon(pairEmoji(n))}You’re ${now}on D pair ${n} · ${icon("pos_d")}Defense`;
     case "goal":
       return n === 1
-        ? `${icon("goalie_start")}You're ${now}the starting goalie`
-        : `${icon("pos_g")}You're ${now}the backup goalie`;
+        ? `${icon("goalie_start")}You’re ${now}the starting goalie`
+        : `${icon("pos_g")}You’re ${now}the backup goalie`;
     case "spare":
-      return `${icon("roster_spare")}You're ${now}a spare, not on a line yet`;
+      return `${icon("roster_spare")}You’re ${now}a spare, not on a line yet`;
     case "unplaced":
       return awaiting;
     case "scratch":
-      return `${icon("roster_scratch")}You're out of the lineup`;
+      return `${icon("roster_scratch")}You’re out of the lineup`;
   }
 }
 
@@ -449,7 +449,7 @@ export function dutyMessage(
         {
           type: 2,
           style: 2,
-          label: `Can't do ${DUTY_NAMES[duty].toLowerCase()}`,
+          label: `Can’t do ${DUTY_NAMES[duty].toLowerCase()}`,
           custom_id: dmId(guildId, withKind("du", game.id), dutyDmAction(duty)),
         },
       ],
@@ -544,7 +544,7 @@ export function movedMessage(
   const choices = askId
     ? [
         ...(reask ? [own("sub-accept", CONFIRM_IN)] : []),
-        own("sub-decline", "Can't"),
+        own("sub-decline", "Can’t"),
       ]
     : reask && !answered
       ? [
@@ -695,7 +695,7 @@ export function lineupChangedMessage(
       spotLine(spot, true),
       // The row's heading repeats the spot line; keep the partners under it.
       ...(row?.includes("\n") ? [row.slice(row.indexOf("\n") + 1)] : []),
-      ...(out ? [`${textEmoji("answer_out")} You're out`] : []),
+      ...(out ? [`${textEmoji("answer_out")} You’re out`] : []),
     ],
     above: rowsOfFour(
       keepOrder([
@@ -707,7 +707,7 @@ export function lineupChangedMessage(
               : {
                   type: 2,
                   style: 2,
-                  label: "Can't make it",
+                  label: "Can’t make it",
                   custom_id: id("out"),
                 },
             ...cardLink(cardUrl).flatMap((link) => link.components),

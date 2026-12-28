@@ -92,7 +92,7 @@ const game = {
 
 describe("Why these lines", () => {
   it("leaves numbered skaters interchangeable and keeps goalies separate", () => {
-    expect(draftSummary(draft)).toBe("1 line · 1 goalie · 1 open");
+    expect(draftSummary(draft)).toBe("1 line, 1 goalie, 1 open");
     expect(draftReasons(draft)).toEqual([
       {
         title: "Line 1",

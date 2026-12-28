@@ -121,6 +121,6 @@ describe("Rally analysis history", () => {
     expect(html).toContain("Starting");
     expect(html).not.toContain('aria-label="More for');
     expect(history(job)).toContain('aria-label="More for');
-    expect(history()).toContain("No reviews yet.");
+    expect(history()).toContain("No reviews yet");
   });
 });

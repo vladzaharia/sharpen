@@ -171,8 +171,8 @@ export const ACTIONS = {
   out: ["Out", "plain"],
   more: ["More", "plain"],
   know: ["I know a goalie", "main"],
-  ontime: ["I'm on time after all", "plain"],
-  here: ["Tell the Captain I'm here", "main"],
+  ontime: ["I’m on time after all", "plain"],
+  here: ["Tell the Captain I’m here", "main"],
   bring: ["I know a skater", "main"],
   open: ["Open the game", "plain"],
   site: ["Arena site", "plain"],
@@ -232,30 +232,30 @@ export const ACTIONS = {
   note: ["Add a note", "plain"],
   guide: ["Rink guide", "plain"],
   post: ["Post it again", "main"],
-  drop: ["Can't make it", "plain"],
+  drop: ["Can’t make it", "plain"],
   late: ["Running late", "plain"],
-  down: ["Tonight's ticket", "plain"],
+  down: ["Tonight’s ticket", "plain"],
   reminders: ["Reminders", "plain"],
-  going: ["I'm going", "yes"],
-  goal: ["I'm in goal", "main"],
+  going: ["I’m going", "yes"],
+  goal: ["I’m in goal", "main"],
   notgoing: ["Not going", "plain"],
   went: ["I went", "yes"],
   wentgoal: ["I was in goal", "main"],
-  notwent: ["Didn't go", "plain"],
+  notwent: ["Didn’t go", "plain"],
   lastweek: ["Last week", "plain"],
   another: ["Another time", "plain"],
   days: ["Other days", "plain"],
-  source: ["League's own page", "plain"],
+  source: ["League’s own page", "plain"],
   websearch: ["Search on the web", "plain"],
   byhand: ["Search again", "main"],
-  week: ["This week's post", "plain"],
+  week: ["This week’s post", "plain"],
   card: ["Change my profile", "main"],
   register: ["Register", "main"],
   tel: ["Phone number", "plain"],
   leaguecard: ["League profile", "plain"],
   subs: ["Sub requests", "plain"],
-  mein: ["I'm in", "yes"],
-  cant: ["Can't", "plain"],
+  mein: ["I’m in", "yes"],
+  cant: ["Can’t", "plain"],
   block: ["Block sender", "plain"],
   addplan: ["Add to my plan", "main"],
   unplan: ["Remove from plan", "plain"],
@@ -368,7 +368,7 @@ export const ACTIONS = {
   allthere: ["All were there", "main"],
   missing: ["Somebody was missing", "plain"],
   fixmvp: ["Change the MVP", "plain"],
-  manage: ["Who's in", "plain"],
+  manage: ["Who’s in", "plain"],
   news: ["Team news", "plain"],
   pull: ["Take out of the lines", "main"],
   addsusp: ["Add suspension", "main"],
@@ -541,9 +541,13 @@ export const pick = (
 /* ---- pieces */
 export const text = (content: string): Part => ({ type: 10, content });
 export const line: Part = { type: 14, spacing: 2 };
-const headed = ({ say, note }: Words) => `### ${say}${note ? `\n${note}` : ""}`;
+/** A cut name ends in "…", which takes no period behind it. */
+const noFourth = (words: string) => words.replaceAll("….", "…");
+const headed = ({ say, note }: Words) =>
+  noFourth(`### ${say}${note ? `\n${note}` : ""}`);
 const head = (words: Words) => text(headed(words));
-const bold = ({ say, note }: Words) => `**${say}**${note ? `\n${note}` : ""}`;
+const bold = ({ say, note }: Words) =>
+  `**${noFourth(say)}**${note ? `\n${noFourth(note)}` : ""}`;
 const facts = (given: readonly Maybe<Fact>[] = []) =>
   given
     .filter((one): one is Fact => !!one)

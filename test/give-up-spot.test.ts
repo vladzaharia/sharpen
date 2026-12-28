@@ -126,7 +126,7 @@ describe("the two games of a clash", () => {
     await lineup(second);
     const reply = await click(`tm:game:${first}:in-other:${second}`);
     expect(reply).toContain("Give up your spot?");
-    expect(reply).toContain("You're in the lineup for ");
+    expect(reply).toContain("You’re in the lineup for ");
     expect(reply).toContain("In on ");
     expect(await answers()).toEqual({ g1: "in", g2: "in" });
     const leave = asked(reply, "give-up");
@@ -141,7 +141,7 @@ describe("the two games of a clash", () => {
     await lineup(second);
     const reply = await click(`tm:game:${first}:in-other:${second}`);
     expect(await click(asked(reply, "keep-spots"))).toContain(
-      "You're still in on ",
+      "You’re still in on ",
     );
     expect(await answers()).toEqual({ g1: "in", g2: "in" });
   });
@@ -165,7 +165,7 @@ describe("the two games of a clash", () => {
     await lineup(first);
     await lineup(second);
     const reply = await click(`tm:game:${first}:out-other:${second}`);
-    expect(reply).toMatch(/You're in the lineup for .+ and /);
+    expect(reply).toMatch(/You’re in the lineup for .+ and /);
     expect(await answers()).toEqual({ g1: "in", g2: "in" });
     await click(asked(reply, "give-up"));
     expect(await answers()).toEqual({ g1: "out", g2: "out" });
@@ -222,7 +222,7 @@ describe("several games at once", () => {
     await published();
     const reply = await away();
     expect(reply).toContain("Give up your spot?");
-    expect(reply).toMatch(/You're in the lineup for .+ and /);
+    expect(reply).toMatch(/You’re in the lineup for .+ and /);
     expect(reply).toContain("Out for 1 night");
     expect(await answers()).toEqual({ g1: "in", g2: "in", g3: "out" });
     await press("give-up", /tm:me:([^:"]+):give-up/.exec(reply)?.[1]);
@@ -232,7 +232,7 @@ describe("several games at once", () => {
   it("asks one question for a list, and an older question's button does nothing", async () => {
     await published();
     const old = await list("tm:me:-:several-submit", "no", ["g1", "g2", "g3"]);
-    expect(old).toMatch(/You're in the lineup for .+ and /);
+    expect(old).toMatch(/You’re in the lineup for .+ and /);
     expect(old).toContain("Saved 1");
     await list("tm:me:-:several-submit", "no", ["g1", "g2"]);
     expect(await click(asked(old, "give-up"))).not.toContain("Out on ");

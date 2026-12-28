@@ -10183,7 +10183,7 @@ export class Workshop extends DurableObject<Env> {
     return this.sharpenerList(config, {
       done: skipped
         ? `${player} was not sharpened`
-        : `${player}'s ${hollowSize(actual)}, ${settled.actual_cycles_per_blade} passes`,
+        : `${player}’s ${hollowSize(actual)}, ${settled.actual_cycles_per_blade} passes`,
       ...(settled.completed_at && {
         undo: `sharpen:undo:${config.id}:${settled.user_id}:${settled.completed_at}`,
       }),
@@ -13785,7 +13785,7 @@ export class Workshop extends DurableObject<Env> {
         .map((t) => `${escapeMarkdown(t.name)} ${t.numeral}`)
         .join(", ")}`;
     if (wanted && !sameNumber(wanted, saved))
-      return `The league's number stands: ${saved}`;
+      return `The league’s number stands: ${saved}`;
     return news ? `Number ${saved} is yours` : undefined;
   }
 

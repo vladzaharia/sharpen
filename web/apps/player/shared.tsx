@@ -8,14 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  ChevronDown,
-  type Clock,
-  DoorOpen,
-  MapPin,
-  User,
-} from "lucide-react";
+import { ArrowRight, type Clock, DoorOpen, MapPin, User } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -39,7 +32,6 @@ import {
   OPPONENT_FALLBACK,
   passesPerBlade,
   runningLateWords,
-  TIME_CHANGED,
   waitlistLine,
   yesWords,
 } from "../../../src/copy";
@@ -53,10 +45,7 @@ import {
 } from "../../../src/core/game-clock";
 import { resultWords } from "../../../src/core/results";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
-import { lateFrom } from "../../../src/team/ticket/times";
 import {
-  AnswerControl,
-  type AnswerOption,
   Crest,
   type CrestTeam,
   DayBlock,
@@ -66,11 +55,7 @@ import {
 import { type Hollow, profileQuery } from "../../client";
 import { dutySign } from "../../duty-sign";
 import type { Search } from "../../router";
-import {
-  type ServerClock,
-  serverNowMs,
-  useSessionClock,
-} from "../../session-clock";
+import { type ServerClock, useSessionClock } from "../../session-clock";
 import { BlockButton } from "../../shell/account/block";
 import { Task } from "../../shell/side";
 import { saidIn } from "../../themes/wear";
@@ -79,7 +64,6 @@ import {
   Button,
   ConfirmDialog,
   clearToasts,
-  Empty,
   Form,
   HollowSelect,
   toast,
@@ -121,20 +105,6 @@ export const clubSearch = (guild: string, extra?: Search) =>
 export function roleName(role: PlayerMe["teams"][number]["role"] | undefined) {
   if (role === "captain") return "Captain";
   if (role === "alternate") return "Alternate";
-}
-
-export function PlayerEmpty({
-  children,
-  action,
-}: {
-  children: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="player-empty">
-      <Empty action={action}>{children}</Empty>
-    </div>
-  );
 }
 
 /* Time: always the payload's zone, never the browser's. */
@@ -227,16 +197,6 @@ export const ANSWER_WORDS: Record<AnswerStatus, string> = {
   maybe: "Maybe",
   out: "Out",
 };
-export const ANSWER_OPTIONS: readonly [
-  AnswerOption,
-  AnswerOption,
-  AnswerOption,
-] = [
-  { value: "in", label: "In" },
-  { value: "maybe", label: "Maybe" },
-  { value: "out", label: "Out" },
-];
-
 /** The day inside a sentence: "tonight", "Wednesday", then the date. */
 export function dayInWords(seconds: number, now: number, zone: string) {
   const word = dayWord(seconds, now, zone);
@@ -662,83 +622,6 @@ export function useAnswerer(
   };
 }
 
-/** Keep the selected radio focused through a save. Native disabled fieldsets
- * discard focus on the first arrow press. */
-export function GameAnswer({
-  guide,
-  label = "Your answer",
-  value,
-  busy,
-  answer,
-  waits,
-}: Pick<ReturnType<typeof useAnswerer>, "value" | "busy" | "answer"> & {
-  waits?: boolean;
-  label?: string;
-  guide?: "open" | "full";
-}) {
-  const pending = busy !== null;
-  return (
-    <fieldset
-      className="player-answer"
-      data-waiting={waits}
-      data-tour-keep={guide ? "" : undefined}
-      data-tour-control={
-        guide === "full" ? "label:has(input[value=in])" : undefined
-      }
-      data-tour={
-        guide === "open"
-          ? "player-answer"
-          : guide === "full"
-            ? "player-full"
-            : undefined
-      }
-      aria-disabled={pending}
-      aria-busy={pending}
-      onClickCapture={(event) => {
-        if (pending) event.preventDefault();
-      }}
-      onKeyDownCapture={(event) => {
-        if (pending && (event.key.startsWith("Arrow") || event.key === " "))
-          event.preventDefault();
-      }}
-    >
-      <AnswerControl
-        label={label}
-        options={ANSWER_OPTIONS}
-        value={value}
-        pending={busy}
-        onChange={(next) => {
-          if (!pending) void answer(next as AnswerStatus);
-        }}
-      />
-    </fieldset>
-  );
-}
-
-/** The In / Maybe / Out control for a game; only the control in flight is disabled. */
-export function AnswerBlock({
-  row,
-  label = "Your answer",
-}: {
-  row: PlayerGameRow;
-  label?: string;
-}) {
-  const { value, busy, answer, dialog, row: latest } = useAnswerer(row);
-  if (useGameStarted(row)) return null;
-  return (
-    <>
-      <GameAnswer
-        label={label}
-        value={value}
-        busy={busy}
-        answer={answer}
-        waits={answerWaits(latest)}
-      />
-      {dialog}
-    </>
-  );
-}
-
 /** Keep the confirmed version between the write and the following read. */
 export function useEventAnswerer(event: TeamEvent, zone: string) {
   const { guild } = useWorkspace();
@@ -781,37 +664,8 @@ export function useEventAnswerer(event: TeamEvent, zone: string) {
   };
 }
 
-export function ReplyButton({
-  text,
-  label,
-  late,
-  open,
-}: {
-  text: string;
-  label: string;
-  late?: boolean;
-  open: () => void;
-}) {
-  return (
-    <Button
-      aria-haspopup="dialog"
-      aria-label={`${text}, ${label}`}
-      variant="secondary"
-      data-reply={text === "Reply" || undefined}
-      data-late={late || undefined}
-      onClick={open}
-    >
-      {text}
-      {text !== "Reply" && !late && <ChevronDown size={14} aria-hidden />}
-    </Button>
-  );
-}
-
 /* Badges: exceptions and outcomes only. */
 
-export const TimeChangedBadge = () => (
-  <Badge fill="warning">{TIME_CHANGED}</Badge>
-);
 export const NoShowBadge = () => (
   <Badge tone="error" fill="danger">
     {NO_SHOW}
@@ -903,50 +757,6 @@ export function Fact({
 
 /** The instant the server read this screen, shared by its time-sensitive controls. */
 export const GameClock = createContext<ServerClock | undefined>(undefined);
-
-/** Refresh on the game's local morning and remove actions at puck drop even
- * while a fresh read is in flight. Use the server clock, including on return. */
-export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
-  const { guild } = useWorkspace();
-  const client = useQueryClient();
-  const sample = useContext(GameClock);
-  const [ended, setEnded] = useState<number | null>(null);
-  const { startsAt, timeZone, state } = row;
-  useEffect(() => {
-    if (state !== "scheduled") return;
-    const at = () => serverNowMs(sample);
-    if (ended === startsAt) {
-      if (at() >= startsAt * 1000) return;
-      // The device clock changed before a fresh read confirmed time remains.
-      setEnded(null);
-    }
-    const morning = watchMorning ? lateFrom(startsAt, timeZone) * 1000 : 0;
-    let next =
-      morning > at() && morning < startsAt * 1000 ? morning : startsAt * 1000;
-    let timer: ReturnType<typeof setTimeout>;
-    const check = () => {
-      clearTimeout(timer);
-      if (at() >= next) {
-        const started = at() >= startsAt * 1000;
-        if (started) setEnded(startsAt);
-        void client.invalidateQueries({ queryKey: playerKey(guild) });
-        if (started) return;
-        next = startsAt * 1000;
-      }
-      timer = setTimeout(
-        check,
-        Math.min(2_000_000_000, Math.max(0, next - at())),
-      );
-    };
-    check();
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [client, guild, startsAt, timeZone, state, sample, watchMorning, ended]);
-  return state === "started" || ended === startsAt;
-}
 
 export const subSeat = ({
   seat,

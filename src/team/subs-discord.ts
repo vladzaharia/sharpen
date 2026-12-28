@@ -697,7 +697,7 @@ const senderChoice: TeamHandler = (context) => {
         data: sentence({
           say: undo
             ? "They can ask you again"
-            : "Blocked. They can't ask you any more",
+            : "Blocked. They can’t ask you any more",
           more: rowsOfFour(
             id
               ? [

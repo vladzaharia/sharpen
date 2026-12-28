@@ -182,7 +182,7 @@ describe("one arena's post", () => {
       const week = { ...arenaWeek("everett", 0), status };
       const message = all(week);
       expectRich(message);
-      expect(said(week)).toContain("Couldn't be read: Everett Community Ice");
+      expect(said(week)).toContain("Couldn’t be read: Everett Community Ice");
       expect(said(week)).not.toContain("**Mon");
       expect(ids(message)).toEqual([]);
       expect(json(message)).toContain(week.rink.url);
@@ -300,6 +300,30 @@ describe("one arena's post", () => {
     expect(words).toContain(
       "-# Over for this week: Everett Community Ice Rink\n-# Nothing this week: Olympicview Arena",
     );
+  });
+
+  it("gives four cards of 22 rinks and every other rink one line", () => {
+    const weeks = Array.from({ length: 22 }, (_, i) => {
+      const rink = {
+        ...(VANCOUVER.rinks[0] as (typeof VANCOUVER.rinks)[number]),
+        id: `rink-${i}`,
+        name: `Rink ${i}`,
+      };
+      const week = arenaWeek("kraken", 3);
+      const sessions = week.sessions.map((one) => ({
+        ...one,
+        rinkId: rink.id,
+      }));
+      return { ...week, rink, sessions };
+    });
+    const message = iceMessage(weeks);
+    expectRich(message);
+    expect(message.pictures?.length).toBe(4);
+    const others = texts(message)
+      .join("\n")
+      .split("\n")
+      .filter((line) => /^\*\*Rink \d+\*\*, /.test(line));
+    expect(others).toHaveLength(18);
   });
 
   it("says through which day a partly listed week is listed, never that it is over", () => {

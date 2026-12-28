@@ -101,7 +101,7 @@ function add(
       )
       .toArray().length
   )
-    throw bad("The league's penalties are in.", "personId");
+    throw bad("The league’s penalties are in.", "personId");
   const id = `ca:${game.id}:${crypto.randomUUID()}`;
   sql.exec(
     `INSERT INTO penalties (id, game_id, team_id, seq, player_ref, person_id, sheet_name, period, clock, infraction, seconds, class, source, entered_by, created_at)

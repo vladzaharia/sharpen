@@ -1,20 +1,6 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer components {
-  .published-rink {
-    display: grid;
-    gap: var(--space);
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .published-rink fieldset {
-    min-inline-size: 0;
-    padding: 0;
-    margin: 0;
-    border: none;
-  }
-  .published-rink .tactical-rink {
-    inline-size: 100%;
-  }
   .published-lineup {
     container: formation / inline-size;
     display: grid;

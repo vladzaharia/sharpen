@@ -1441,7 +1441,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
       press(winger, "winger"),
     ]);
     for (const answer of answers)
-      expect(JSON.stringify(answer)).toContain("You're going");
+      expect(JSON.stringify(answer)).toContain("You’re going");
     expect(await going()).toEqual([skater, winger]);
     await pass();
     expect(sent("POST")).toHaveLength(0);

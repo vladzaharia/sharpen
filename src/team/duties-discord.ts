@@ -56,7 +56,7 @@ export function passDuty(
     // A second tap on a card already handed on shows the same result as the first.
     if (passedBy(sql, gameId, duty as Duty, personId)) return;
     throw new InputError(
-      `You don't have ${DUTY_NAMES[duty as Duty].toLowerCase()} duty`,
+      `You don’t have ${DUTY_NAMES[duty as Duty].toLowerCase()} duty`,
     );
   }
   if (dutyVersion(sql, gameId, duty) !== Number(version))
