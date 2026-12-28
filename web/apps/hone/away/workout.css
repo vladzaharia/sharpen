@@ -29,6 +29,43 @@
     );
   }
 
+  /* The sound and the cross stay over the movement and the black. */
+  .hone-workout--cover .ui-band__line {
+    position: relative;
+    z-index: 4;
+    pointer-events: none;
+  }
+  /* The movement's slant climbs under them: it starts that much lower. */
+  @media (min-width: 37.5em) and (max-width: 68.74em) {
+    .hone-workout--cover .ui-band__line {
+      margin-block-end: calc(var(--rise) * 0.6);
+    }
+  }
+  .hone-workout__corner {
+    pointer-events: auto;
+    display: flex;
+    gap: 4px;
+    margin-inline-end: -6px;
+  }
+  .hone-workout__corner > button {
+    display: grid;
+    place-items: center;
+    inline-size: 52px;
+    block-size: 52px;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hone-workout__corner > button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  .hone-workout__corner svg {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+
   /* The movement, on black from edge to edge. Both its edges climb. */
   .hone-workout__stage {
     position: relative;
@@ -1149,12 +1186,72 @@
       opacity: 0;
     }
   }
+  /* A phone on its side: the movement on the left, everything pressed beside it. */
+  @media (orientation: landscape) and (max-height: 500px) and (max-width: 68.74em) {
+    .hone-workout--cover .ui-band__line {
+      margin-block-end: 0;
+    }
+    .hone-workout__open {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 20px;
+      min-block-size: calc(100svh - 96px - var(--safe-bottom, 0px));
+    }
+    .hone-workout__stage {
+      --rise: calc(50cqi * var(--tan, 0));
+      margin-block: 0 -14px;
+      margin-inline-end: 0;
+    }
+    .hone-workout__open .hone-workout__deck {
+      align-content: center;
+      padding-block-start: 0;
+      gap: 4px;
+    }
+    .hone-workout--cover .hone-workout__deck > .ui-poster {
+      max-inline-size: 72%;
+    }
+    .hone-workout--cover .hone-workout__main > * {
+      min-block-size: 48px;
+      block-size: 48px;
+    }
+    .hone-workout--cover .hone-workout__field .hone-workout__tiles button {
+      min-block-size: 46px;
+      gap: 0;
+      padding-block: 2px 8px;
+    }
+    .hone-workout--cover .hone-workout__field .hone-workout__tiles b {
+      font-size: 1.5rem;
+    }
+    .hone-workout--cover .hone-workout__count {
+      font-size: calc(2.25 * var(--display-rem));
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .hone-workout__count {
       animation: none;
     }
     .hone-workout__stage::before {
       transition: none;
+    }
+  }
+}
+
+/* A running workout has the whole window, as a running session has: the menu, the
+   bar and the head stand aside, and its tasks still open at the side. */
+@layer held {
+  .shell-shell:has(.hone-workout--cover) {
+    --aisle: 0px;
+    --rail: 0px;
+    --nav: 0px;
+    --dock: 0px;
+    --head: 0px;
+    --head-own: 0px;
+
+    & > .shell-header,
+    & > .shell-signal[data-where="head"],
+    & > .shell-bar,
+    & .shell-shell__places {
+      display: none;
     }
   }
 }

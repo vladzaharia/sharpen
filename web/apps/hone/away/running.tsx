@@ -275,10 +275,33 @@ export function RunningWorkout({
     <>
       <Place
         title={sheet.name || "Workout"}
-        className={`hone-workout${paused ? " hone-workout--paused" : ""}`}
+        className={`hone-workout hone-workout--cover${paused ? " hone-workout--paused" : ""}`}
         paint={paused ? "steel" : "plus"}
         fact={fact}
         {...{ back, browse, busy }}
+        cover
+        action={
+          <div className="hone-workout__corner">
+            <button
+              type="button"
+              aria-label={SOUND_AND_VIBRATION}
+              onClick={() => {
+                if (options.whistle) void wakeWhistle();
+                tune(true);
+              }}
+            >
+              <Volume2 aria-hidden />
+            </button>
+            <button
+              type="button"
+              aria-label="Close"
+              disabled={busy}
+              onClick={back}
+            >
+              <X aria-hidden />
+            </button>
+          </div>
+        }
         field={
           <div
             className="hone-workout__field"
@@ -310,7 +333,6 @@ export function RunningWorkout({
                 }}
                 rested={rested}
                 signalEnd={signalEnd}
-                tune={() => tune(true)}
                 extend={left >= limits.rest}
                 over={!next}
                 onward={() => pick(undefined)}
@@ -408,7 +430,6 @@ function Exercise({
   onward,
   more,
   signalEnd,
-  tune,
   paired,
   note,
 }: {
@@ -433,7 +454,6 @@ function Exercise({
   onward: () => void;
   more: () => void;
   signalEnd: () => void;
-  tune: () => void;
   paired: boolean;
   note: string;
 }) {
@@ -712,14 +732,6 @@ function Exercise({
               Rest {line.rest} s
             </Button>
           )}
-          <Button
-            variant="quiet"
-            aria-label={SOUND_AND_VIBRATION}
-            onClick={tune}
-          >
-            <Volume2 aria-hidden />
-            Sound
-          </Button>
           <Button variant="quiet" onClick={more}>
             <Ellipsis aria-hidden />
             More
