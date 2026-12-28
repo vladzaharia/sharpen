@@ -95,26 +95,38 @@ export const gameDayNoticeId = (
   userId: string,
 ) => `game:${gameId}:gameday:${startsAt}:${userId}`;
 
-/** When each person was last nudged for a game's current start time (a move starts afresh), in seconds; game-day DMs are not nudges. A player is nudged once per start time, whoever sends it. */
+/** A game listed in a message this long before its own reminder was due counts as reminded. */
+const LISTED_COUNTS = 24 * 60 * 60;
+
+/**
+ * The rows that count for the game's current start time (a move starts afresh), newest first. A person's reminder and a
+ * game-day DM always count. The schedule's counts only from a day before the game's own due time: a game merely listed
+ * with an earlier one still gets its own.
+ */
+const countedRows = (
+  sql: Sql,
+  game: Pick<Game, "id" | "team_id" | "starts_at" | "moved_at">,
+) =>
+  sql
+    .exec<{ person_id: string; at: number; by: string }>(
+      "SELECT person_id, at, by FROM nudges WHERE game_id = ? AND at >= ? AND (by != ? OR at >= ?) ORDER BY at DESC",
+      game.id,
+      game.moved_at ?? 0,
+      AUTO,
+      game.starts_at -
+        gameSettings(sql, game.team_id).nudge_minutes * 60 -
+        LISTED_COUNTS,
+    )
+    .toArray();
+
+/** When each person was last nudged for a game's current start time, in seconds; game-day DMs are not nudges. A player is nudged once per start time, whoever sends it. */
 export function lastNudges(sql: Sql, gameId: string): Map<string, number> {
-  const moved =
-    sql
-      .exec<{ moved_at: number | null }>(
-        "SELECT moved_at FROM games WHERE id = ?",
-        gameId,
-      )
-      .toArray()[0]?.moved_at ?? 0;
-  return new Map(
-    sql
-      .exec<{ person_id: string; at: number }>(
-        "SELECT person_id, MAX(at) AS at FROM nudges WHERE game_id = ? AND by != ? AND at >= ? GROUP BY person_id",
-        gameId,
-        GAME_DAY,
-        moved,
-      )
-      .toArray()
-      .map((row) => [row.person_id, row.at]),
-  );
+  const game = findGame(sql, gameId);
+  const nudged = new Map<string, number>();
+  for (const row of game ? countedRows(sql, game) : [])
+    if (row.by !== GAME_DAY && !nudged.has(row.person_id))
+      nudged.set(row.person_id, row.at);
+  return nudged;
 }
 
 /** The team's people a nudge can reach: no reply or Maybe, with a Discord account. */
@@ -208,31 +220,13 @@ const blocked = (sql: Sql, discordId: string) =>
     )
     .toArray().length > 0;
 
-/** Whether this player was already sent that kind of DM for the game's current start time (a move starts afresh). */
-const sentFor = (sql: Sql, game: Game, personId: string, kind: Kind) =>
-  sql
-    .exec(
-      "SELECT 1 FROM nudges WHERE game_id = ? AND person_id = ? AND at >= ? AND (by = ?) = ?",
-      game.id,
-      personId,
-      game.moved_at ?? 0,
-      GAME_DAY,
-      kind === "gameday" ? 1 : 0,
-    )
-    .toArray().length > 0;
-
-/** Who sent the player's DM of this kind for the current start time: `auto` for the schedule. */
+/** Who sent the player's DM of this kind for the current start time: `auto` for the schedule, undefined for none. */
 const sentBy = (sql: Sql, game: Game, personId: string, kind: Kind) =>
-  sql
-    .exec<{ by: string }>(
-      "SELECT by FROM nudges WHERE game_id = ? AND person_id = ? AND at >= ? AND (by = ?) = ? ORDER BY at DESC LIMIT 1",
-      game.id,
-      personId,
-      game.moved_at ?? 0,
-      GAME_DAY,
-      kind === "gameday" ? 1 : 0,
-    )
-    .toArray()[0]?.by;
+  countedRows(sql, game).find(
+    (row) =>
+      row.person_id === personId &&
+      (row.by === GAME_DAY) === (kind === "gameday"),
+  )?.by;
 
 export const cardUrl = (core: Core, guildId: string, gameId: string) => {
   const post = core.storage.sql
@@ -265,7 +259,7 @@ function recipients(
     const mine = answers.get(who.personId) ?? null;
     if (!wants(kind, mine?.status)) return [];
     if (!levelSends(reminderLevel(sql, who.personId), kind)) return [];
-    if (blocked(sql, who.discordId) || sentFor(sql, game, who.personId, kind))
+    if (blocked(sql, who.discordId) || sentBy(sql, game, who.personId, kind))
       return [];
     return [{ who, mine }];
   });
@@ -345,9 +339,10 @@ function queue(
       at: at * 1000,
       message,
     });
+    // A row that did not count, written in this same second, gives way to the one that does.
     for (const one of kind === "nudge" ? asked : [game])
       sql.exec(
-        "INSERT OR IGNORE INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, ?)",
         one.id,
         who.personId,
         now,
@@ -1226,7 +1221,9 @@ function nudgeReady(
     // A Captain's own nudge stands when the team's schedule is off.
     const by = sentBy(sql, game, who.personId, "nudge");
     if (by && by !== AUTO && cannotContact(sql, by, who.personId)) return [];
-    if (by === AUTO && !gameSettings(sql, game.team_id).nudge) return [];
+    // No row that counts is a game the schedule only listed.
+    if ((by ?? AUTO) === AUTO && !gameSettings(sql, game.team_id).nudge)
+      return [];
     return [{ game_id, asked: mine?.status ?? "" }];
   });
   core.storage.kv.put(
