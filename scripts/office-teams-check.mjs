@@ -315,7 +315,7 @@ export async function checkTeamEditors({
     await button(role, "Clear search").click();
     const subs = role.getByRole("checkbox", { name: "@Owls subs" });
     await subs.check();
-    refusal = "Changed by Jordan just now.";
+    refusal = "Changed by Miigwan just now.";
     await button(role, "Save").click();
     await button(role, "Keep mine").waitFor();
     assert.ok(await subs.isChecked());

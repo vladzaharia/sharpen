@@ -326,13 +326,13 @@ try {
     const forgetPath = `/api/platform/servers/${servers[0].id}/forget`;
     const skater = (id, number, teams, account) => ({
       id,
-      name: "Sam Reed",
+      name: "Reed",
       number,
       teams,
       account,
     });
     const namesakes = [
-      skater("p1", "7", ["Blue Team"], true),
+      skater("p1", "7", ["Ice Owls"], true),
       skater("p2", "19", [], false),
     ];
     let leftOut = false;
@@ -367,9 +367,9 @@ try {
     };
     const removeLook = () => ({
       id: "p1",
-      name: "Sam Reed",
+      name: "Reed",
       number: "7",
-      teams: ["Blue Team"],
+      teams: ["Ice Owls"],
       joined: ["Sammy Reed"],
       captain: true,
       alternate: true,
@@ -445,8 +445,8 @@ try {
             json: {
               removal: removal(),
               texts: [
-                written("game_announcements", "Blue Team"),
-                written("team_events", "Blue Team"),
+                written("game_announcements", "Ice Owls"),
+                written("team_events", "Ice Owls"),
               ],
             },
           });
@@ -1131,20 +1131,20 @@ try {
       assert.ok(await find.isDisabled());
       await leaving.getByLabel("Discord ID or name").fill("sam reed");
       await find.click();
-      await leaving.getByRole("button", { name: /Sam Reed, #19/ }).waitFor();
+      await leaving.getByRole("button", { name: /Reed, #44/ }).waitFor();
       await leaveShot("found");
-      await leaving.getByRole("button", { name: /Sam Reed, #7/ }).click();
-      await leaving.getByText("Stays on Blue Team").waitFor();
+      await leaving.getByRole("button", { name: /Reed, #44/ }).click();
+      await leaving.getByText("Stays on Ice Owls").waitFor();
       await leaveShot("chosen");
       await button("Leave out").click();
       const theirName = page.getByLabel("Their name");
       const leave = page
         .getByRole("alertdialog")
-        .or(page.getByRole("dialog", { name: "Leave Sam Reed out?" }))
+        .or(page.getByRole("dialog", { name: "Leave Reed out?" }))
         .getByRole("button", { name: "Leave out" });
-      await theirName.fill("Sam");
+      await theirName.fill("Dolo");
       assert.ok(await leave.last().isDisabled());
-      await theirName.fill("Sam Reed");
+      await theirName.fill("Reed");
       await leaveShot("ask");
       await leave.last().click();
       await leaving.getByText("Nothing left").waitFor();
@@ -1154,7 +1154,7 @@ try {
           path: forgetPath,
           body: {
             personId: "p1",
-            name: "Sam Reed",
+            name: "Reed",
             counts: [
               { kind: "lineups", count: 3 },
               { kind: "clips", count: 12 },
@@ -1189,7 +1189,7 @@ try {
         exact: true,
       });
       const choose = () =>
-        removing.getByRole("button", { name: /Sam Reed, #7/ }).click();
+        removing.getByRole("button", { name: /Reed, #44/ }).click();
       await openRemoving("nobody");
       await removing.getByText("Nobody found").waitFor();
       await removeShot("nobody");
@@ -1197,7 +1197,7 @@ try {
 
       refused = "Their game is on. Try again after 9:40 PM.";
       await openRemoving("sam reed");
-      await removing.getByRole("button", { name: /Sam Reed, #19/ }).waitFor();
+      await removing.getByRole("button", { name: /Reed, #44/ }).waitFor();
       await removeShot("found");
       await choose();
       await removing.getByText(asSaid(refused)).waitFor();
@@ -1220,7 +1220,7 @@ try {
       await removing.getByText("Their saved league film is cleared").click();
       await removeShot("ticked");
       await press.click();
-      const firstTitle = /^Remove Sam Reed from .+\?$/;
+      const firstTitle = /^Remove Reed from .+\?$/;
       await question(firstTitle).waitFor();
       await removeShot("first-question");
       await question(firstTitle)
@@ -1233,9 +1233,9 @@ try {
         !(await forGood.evaluate((node) => node === document.activeElement)),
         "the removal is never the default",
       );
-      await sure.getByLabel("Their name").fill("Sam");
+      await sure.getByLabel("Their name").fill("Dolo");
       assert.ok(await forGood.isDisabled());
-      await sure.getByLabel("Their name").fill("Sam Reed");
+      await sure.getByLabel("Their name").fill("Reed");
       await removeShot("second-question");
       stale = true;
       const beforeRemoving = writes.length;
@@ -1279,7 +1279,7 @@ try {
       await removeShot("names");
       const sent = {
         personId: "p1",
-        name: "Sam Reed",
+        name: "Reed",
         counts: removeLook().counts,
         league: true,
         film: true,

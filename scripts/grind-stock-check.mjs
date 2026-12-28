@@ -378,7 +378,7 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   const pair = [1, 2].map((n) => ({
     ...last,
     user_id: `${last.user_id.slice(0, -1)}${n}`,
-    name: `Alex ${n}`,
+    name: `Wu ${n}`,
     created_at: last.created_at + n,
   }));
   dashboard.requests = [...pair];

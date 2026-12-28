@@ -1117,12 +1117,12 @@ try {
       page.getByRole("button", { name: new RegExp(`^Actions for ${who}`) });
     const stockBefore = structuredClone(hollows);
     const fulfil = async () => {
-      await actionsFor("Yuki").click();
+      await actionsFor("Carlson").click();
       await page.getByRole("menuitem", { name: "Mark done" }).click();
     };
     await fulfil();
     const decision = page.getByRole("dialog", {
-      name: /^Mark Yuki.* request done\?$/,
+      name: /^Mark Carlson.* request done\?$/,
     });
     await decision.getByText(/stays unavailable for booking/).waitFor();
     await screenshot("requests-resolve");
@@ -1136,11 +1136,11 @@ try {
     );
     assert.equal(resolved.action, "request-resolve");
     assert.equal(resolved.outcome, "resolved");
-    await actionsFor("Yuki").waitFor({ state: "detached" });
+    await actionsFor("Carlson").waitFor({ state: "detached" });
     assert.deepEqual(hollows, stockBefore);
-    await actionsFor("Alex").click();
+    await actionsFor("Wu").click();
     await page.getByRole("menuitem", { name: "Dismiss" }).click();
-    const named = { name: /^Dismiss Alex.* request$/ };
+    const named = { name: /^Dismiss Wu.* request$/ };
     const dismissing = page
       .getByRole("dialog", named)
       .or(page.getByRole("region", named));
@@ -1148,7 +1148,7 @@ try {
       dismissing.getByRole("button", { name: "Dismiss", exact: true }).click(),
     );
     assert.equal(dismissed.outcome, "dismissed");
-    await actionsFor("Alex").waitFor({ state: "detached" });
+    await actionsFor("Wu").waitFor({ state: "detached" });
     // The refreshed list can arrive before Back finishes dismissing the task.
     await page.waitForFunction(
       () => !window.history.state?.workDialog && !window.history.state?.layers,
@@ -1159,7 +1159,7 @@ try {
     requested.enabled = 1;
     requested.cycles_used = requested.cycle_capacity;
     await page.reload();
-    await actionsFor("Sam").waitFor();
+    await actionsFor("Dolo").waitFor();
     const tell = page.getByRole("button", { name: /^Tell Sam/ });
     assert.equal(await tell.count(), 0);
     requested.cycles_used = 0;
@@ -1663,9 +1663,9 @@ try {
     await page.screenshot({ path: `${output}/sign-in-server-${name}.png` });
     await fixtureMedia(page);
     const account = await signedInPage(
-      { id: server, name: "Morgan", csrf: "fixture" },
+      { id: server, name: "Moreau", csrf: "fixture" },
       origin,
-      { guild: server, identity: { name: "Morgan Lee", number: "00" } },
+      { guild: server, identity: { name: "Moreau", number: "18" } },
     ).text();
     await page.route(`${origin}/signin`, (route) =>
       route.fulfill({ contentType: "text/html", body: account }),
@@ -1673,9 +1673,7 @@ try {
     await page.goto(`${origin}/signin`);
     // The name is on the sweater; a line says it to a screen reader.
     await page.getByRole("heading", { name: "Account", exact: true }).waitFor();
-    await page
-      .getByText("Signed in as Morgan Lee, 00", { exact: true })
-      .waitFor();
+    await page.getByText("Signed in as Moreau, 18", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Sign out" }).waitFor();
     const apps = await page
       .getByRole("link", { name: "Open my apps" })

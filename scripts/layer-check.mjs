@@ -98,7 +98,7 @@ const both = await bundled(
       // A link that opens both at once: the list, and the task over it.
       function Both() {
         return <Task title="Sub list" onClose={() => {}} over={
-          <Task title="Nils" onClose={() => {}} footer={<button type="button">Add sub</button>}>
+          <Task title="Algar" onClose={() => {}} footer={<button type="button">Add sub</button>}>
             <span />
           </Task>
         }>

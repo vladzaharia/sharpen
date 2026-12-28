@@ -11,9 +11,9 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
   const csrf = "fixture-csrf";
   const person = {
     discord_id: "100000000000000093",
-    discord_name: "Sam",
-    name: "Sam Chen",
-    person: { name: "Sam Chen", number: "00" },
+    discord_name: "Dolo",
+    name: "Germaine",
+    person: { name: "Germaine", number: "00" },
     team_name: "Blue Ice",
     team: null,
     registered_at: 1,
@@ -170,7 +170,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     assert.equal(writes[1].requestId, writes[0].requestId);
     assert.equal(writes[1].count, 3);
 
-    const player = by("link", `Sam Chen, #00, ${codes[0]}`);
+    const player = by("link", `Germaine, #00, ${codes[0]}`);
     const spare = by("link", `Unassigned, ${codes[1]}`);
     await player.waitFor();
     await spare.waitFor();
@@ -179,11 +179,11 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       0,
     );
     const find = by("searchbox", "Find a label");
-    await find.fill("Sam");
+    await find.fill("Dolo");
     await page.getByRole("button", { name: /^Assigned/ }).click();
     await page.waitForURL(
       (u) =>
-        u.searchParams.get("q") === "Sam" &&
+        u.searchParams.get("q") === "Dolo" &&
         u.searchParams.get("state") === "assigned",
     );
     await player.waitFor();
@@ -287,7 +287,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await revoke.waitFor({ state: "hidden" });
     await by("button", "Close", dialog).click();
     await player.waitFor();
-    assert.equal(await find.inputValue(), "Sam");
+    assert.equal(await find.inputValue(), "Dolo");
     assert.equal(new URL(page.url()).searchParams.get("batch"), "winter");
 
     holdDetails = Promise.withResolvers();
@@ -326,7 +326,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await by("img", "Skate label preview", unassigned).waitFor();
     assert.ok(await by("radio", "Player", unassigned).isDisabled());
     await by("searchbox", "Player", unassigned).fill("00");
-    await unassigned.getByRole("button", { name: /Sam Chen/ }).click();
+    await unassigned.getByRole("button", { name: /Germaine/ }).click();
     await by("button", "Save label", unassigned).click();
     await by("button", "Print label", unassigned).waitFor();
     assert.equal(writes.at(-1).expectedProfileId, null);
@@ -373,7 +373,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await by("link", "Show everyone").waitFor();
     // Leaving while the next free label is looked for stays left.
     // With a search, this page holds no read of its own of the free ones.
-    await page.goto(url("labels", { id: person.discord_id, q: "Alex" }));
+    await page.goto(url("labels", { id: person.discord_id, q: "Wu" }));
     await by("link", "Show everyone").waitFor();
     holdFree = Promise.withResolvers();
     const answered = page.waitForResponse((response) =>
@@ -428,7 +428,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
       const menu = by(role, name);
       try {
-        await find.fill("Sam");
+        await find.fill("Dolo");
         await trigger.click();
         await menu.waitFor();
         if (name === "My account") {
@@ -453,7 +453,9 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       await page.goBack();
       await menu.waitFor({ state: "hidden" });
       // One Back shut it: the list is still here, with its filter.
-      await page.waitForURL((target) => target.searchParams.get("q") === "Sam");
+      await page.waitForURL(
+        (target) => target.searchParams.get("q") === "Dolo",
+      );
       assert.ok(new URL(page.url()).pathname.endsWith("/labels"));
       await page.getByText(codes[0], { exact: true }).waitFor();
       assert.equal(await unassignedCode.count(), 0);

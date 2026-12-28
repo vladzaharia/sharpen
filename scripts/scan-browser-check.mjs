@@ -41,7 +41,7 @@ try {
             name,
             identity:
               id === "player"
-                ? { name: "Jamie", number: guildId === guild ? "00" : "0" }
+                ? { name: "Germaine", number: guildId === guild ? "00" : "0" }
                 : undefined,
           })),
         })),
@@ -170,7 +170,7 @@ try {
   const heading = (event) => by("heading", event.description).waitFor();
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   await heading(current);
-  await by("button", "My account, Jamie 00").waitFor();
+  await by("button", "My account, Germaine 00").waitFor();
   const controls = await openAccount(page);
   // Hollows and Labels are places of the menu, not of the account.
   for (const name of [/^Hollows/, /^Labels$/])
@@ -270,7 +270,7 @@ try {
   await by("region", "Switch server")
     .getByRole("button", { name: /Blue Ice/ })
     .click();
-  await by("button", "My account, Jamie 0").waitFor();
+  await by("button", "My account, Germaine 0").waitFor();
   await page.getByText("No sessions", { exact: true }).waitFor();
   const switched = new URL(page.url()).searchParams;
   assert.equal(switched.get("guild"), other);
@@ -282,7 +282,7 @@ try {
   );
   await page.goBack();
   await heading(next);
-  await by("button", "My account, Jamie 00").waitFor();
+  await by("button", "My account, Germaine 00").waitFor();
   // A shift board stays open overnight in the rink's time zone. At midnight,
   // pick the first eligible shift, but preserve an explicit choice and search.
   gone = false;
@@ -447,7 +447,7 @@ try {
     }
     await page.goBack();
     await heading(current);
-    await by("button", "My account, Jamie 00").waitFor();
+    await by("button", "My account, Germaine 00").waitFor();
   }
   // A direct scheduling path cannot make a read on behalf of a non-scheduler.
   const privateReads = [];
@@ -515,7 +515,7 @@ try {
     route.fulfill({ json: { profiles: [] } }),
   );
   await page.keyboard.press("/");
-  await search.fill("Kim");
+  await search.fill("Hollander");
   await manual.getByText("No players match").waitFor();
   resume = Promise.withResolvers();
   const pending = page.waitForRequest("**/api/profile?*");
@@ -527,7 +527,7 @@ try {
   const checkSearch = async () => {
     await page.evaluate(() => new Promise(requestAnimationFrame));
     assert.ok(await search.isVisible());
-    assert.equal(await search.inputValue(), "Kim");
+    assert.equal(await search.inputValue(), "Hollander");
   };
   try {
     await checkSearch();
@@ -538,7 +538,7 @@ try {
   await checkSearch();
   // The first pending slot belongs to the full roster. Changes from another
   // sharpener must preserve this person's draft or show its real receipt.
-  const skaters = ["Sam Chen", "Priya Shah", "Noel Lewis"].map((name, i) => ({
+  const skaters = ["Germaine", "Nat", "Campbell"].map((name, i) => ({
     user_id: `10000000000000011${i}`,
     name,
     number: ["0", "00", "41"][i],
@@ -623,15 +623,15 @@ try {
     page.evaluate(() =>
       document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
     );
-  await pair("Sam Chen").waitFor();
+  await pair("Germaine").waitFor();
   await sharpened.waitFor();
-  await strip("Noel Lewis").click();
+  await strip("Campbell").click();
   await passes.fill("13");
   complete(skaters[0]);
   await refresh();
   await strip("1 done").waitFor();
   assert.equal(await passes.inputValue(), "13");
-  await strip("Priya Shah").click();
+  await strip("Nat").click();
   await click("Change hollow");
   const hollows = page.getByRole("dialog", { name: /’s hollow$/ });
   // The sheet takes no press in the first moment it opens, as a hand never gives one.
@@ -643,7 +643,7 @@ try {
   complete(skaters[1]);
   await refresh();
   await strip("2 done").waitFor();
-  assert.equal(await strip("Priya Shah").count(), 0);
+  assert.equal(await strip("Nat").count(), 0);
   assert.equal(await passes.inputValue(), "13");
   skaters.pop();
   await refresh();
@@ -673,7 +673,7 @@ try {
       json: { saved: true, completedAt: active * 1000 },
     });
   });
-  const noel = by("dialog", "Noel Lewis");
+  const noel = by("dialog", "Campbell");
   // Entering a code and reading a photo are the scanner's.
   const openScanner = () =>
     by("button", "Scan").or(by("link", "Scan")).first().click();
@@ -699,7 +699,7 @@ try {
   assert.ok(await noel.isVisible());
   complete(directory[2]);
   saving.resolve();
-  await page.getByText(asSaid("Noel Lewis · Sharpened.")).waitFor();
+  await page.getByText(asSaid("Campbell · Sharpened.")).waitFor();
   if (await noel.isVisible()) await page.goBack();
   await noel.waitFor({ state: "hidden" });
   // A pair recorded from the scanner has its Undo too.
@@ -733,8 +733,8 @@ try {
     });
   });
   await lookUpNoel();
-  await click("Correct", by("dialog", "Noel Lewis’s receipt"));
-  const fixing = by("dialog", "Correct Noel Lewis");
+  await click("Correct", by("dialog", "Campbell’s receipt"));
+  const fixing = by("dialog", "Correct Campbell");
   await click("Hollow", fixing);
   await fixing.getByRole("button", { name: /^5\/8/ }).first().click();
   await click("Sharpened", fixing);
@@ -848,10 +848,10 @@ try {
     page.waitForRequest("**/api/profile-action**"),
     sharpened.click(),
   ]);
-  await strip("Noel Lewis").click();
+  await strip("Campbell").click();
   await front(skaters[2]).waitFor();
   failing.resolve();
-  await page.getByText("Sam Chen, not saved", { exact: true }).waitFor();
+  await page.getByText("Germaine, not saved", { exact: true }).waitFor();
   await click("Open");
   await front(skaters[0]).waitFor();
   assert.equal(await passes.inputValue(), "13");

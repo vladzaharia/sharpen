@@ -54,7 +54,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
         ? route.fulfill({ status: 400, json: { error: "People unavailable." } })
         : route.fulfill({ json: peopleList(searchParams) });
     }
-    // Jane Doe's place on her team, with the letter as it was last written.
+    // Banks's place on her team, with the letter as it was last written.
     if (
       pathname === "/api/team/team" &&
       searchParams.get("id") === playersFixture.teams[0].id
@@ -68,7 +68,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
           manager: true,
           administrator: true,
           members: [
-            member("pa", "Jane Doe", "17", letter, {
+            member("pa", "Banks", "9", letter, {
               fromRoles: null,
               override: letter === "player" ? null : letter,
             }),
@@ -132,7 +132,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     assert.equal(query("show"), "registered");
 
     await page.goto(`${origin}/people?guild=${guildId}`);
-    await named("Jane Doe").waitFor();
+    await named("Banks").waitFor();
     assert.equal(await count.textContent(), String(peopleRows.length));
     assert.equal(await rows.count(), 100);
     await assertStyleOrder(page, "screens");
@@ -165,22 +165,22 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     assert.equal(query("show"), null);
     assert.equal(query("q"), "Taylor");
     await search.fill("");
-    await named("Jane Doe").waitFor();
+    await named("Banks").waitFor();
 
     // A person opens beside the list; Escape gives the focus back to the row.
-    await named("Jane Doe").focus();
+    await named("Banks").focus();
     await page.keyboard.press("Enter");
-    await heading("Jane Doe").waitFor();
+    await heading("Banks").waitFor();
     assert.equal(query("side"), "person/pa");
     assert.ok(await table.isVisible());
     await screenshot("person");
     await page.keyboard.press("Escape");
-    await heading("Jane Doe").waitFor({ state: "detached" });
+    await heading("Banks").waitFor({ state: "detached" });
     assert.equal(query("side"), null);
-    assert.ok(await focused(named("Jane Doe")), "focus is back on the row");
+    assert.ok(await focused(named("Banks")), "focus is back on the row");
 
     // A letter set from the row's menu and cleared in the side.
-    await openMenu("Jane Doe");
+    await openMenu("Banks");
     assert.equal(await rank("None").getAttribute("aria-checked"), "true");
     await screenshot("menu");
     await rank("Captain").click();
@@ -190,13 +190,13 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
       rank: "captain",
     });
     await page.keyboard.press("Escape");
-    await openMenu("Jane Doe");
+    await openMenu("Banks");
     await page
       .getByRole("menuitemradio", { name: "Captain", checked: true })
       .waitFor();
     await page.keyboard.press("Escape");
-    await named("Jane Doe").click();
-    await heading("Jane Doe").waitFor();
+    await named("Banks").click();
+    await heading("Banks").waitFor();
     const none = page.getByRole("radio", { name: "None", exact: true });
     await none.click({ force: true });
     await wrote("rank-clear", { teamId: "blue", personId: "pa" });
@@ -204,9 +204,9 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
       .getByRole("radio", { name: "None", exact: true, checked: true })
       .waitFor();
     await page.keyboard.press("Escape");
-    await heading("Jane Doe").waitFor({ state: "detached" });
+    await heading("Banks").waitFor({ state: "detached" });
     // And the menu clears it too.
-    await openMenu("Jane Doe");
+    await openMenu("Banks");
     await rank("Alternate").click();
     await wrote("rank-set", {
       teamId: "blue",
@@ -214,7 +214,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
       rank: "alternate",
     });
     await page.keyboard.press("Escape");
-    await openMenu("Jane Doe");
+    await openMenu("Banks");
     await rank("None").click();
     await wrote("rank-set", {
       teamId: "blue",
@@ -224,9 +224,9 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await page.keyboard.press("Escape");
 
     // A league person without Discord is linked to a Discord account.
-    await openMenu("Jamie Holt");
+    await openMenu("Holt");
     await item("Link").click();
-    await heading("Jamie Holt").waitFor();
+    await heading("Holt").waitFor();
     assert.equal(query("side"), "person/px");
     await page.getByRole("radio", { name: "Account", exact: true }).check({
       force: true,
@@ -235,7 +235,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await page.getByRole("button", { name: /^Account Choose/ }).click();
     await page
       .locator(".shell-pick__people")
-      .getByRole("button", { name: /^Jamie H/ })
+      .getByRole("button", { name: /^Holtie/ })
       .click({ timeout: 5000 });
     await button("Link account").click();
     await heading("Review join").waitFor();
@@ -270,15 +270,15 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     // A phone opens and leaves a person the same way.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${origin}/people?guild=${guildId}`);
-    await named("Jane Doe").click();
-    await heading("Jane Doe").waitFor();
+    await named("Banks").click();
+    await heading("Banks").waitFor();
     await screenshot("phone-person");
     await page.keyboard.press("Escape");
-    await heading("Jane Doe").waitFor({ state: "detached" });
-    assert.ok(await focused(named("Jane Doe")), "focus is back on the row");
+    await heading("Banks").waitFor({ state: "detached" });
+    assert.ok(await focused(named("Banks")), "focus is back on the row");
     await screenshot("phone-list");
     assert.ok(
-      await button("Actions for Jane Doe").evaluate(
+      await button("Actions for Banks").evaluate(
         (element) => element.getBoundingClientRect().right <= innerWidth,
       ),
       "the row's menu button is inside a phone's window",
@@ -313,11 +313,11 @@ async function checkAskedToJoin(browser, origin, output) {
   let requests = ["Ann Ray", "Ben Ode"].map((name, i) => ({
     id: `j${i}`,
     team: "blue",
-    teamName: "Blue Team",
+    teamName: "Ice Owls",
     askedAt: 1_700_000_000 - i,
     name,
     avatar: null,
-    roster: [{ ref: "khl:1:10", name: "Sam Hall", number: "12" }],
+    roster: [{ ref: "khl:1:10", name: "Hall", number: "12" }],
   }));
   let taken = true;
   const sent = [];
@@ -355,7 +355,7 @@ async function checkAskedToJoin(browser, origin, output) {
       .click();
     await page
       .locator(".shell-pick__people")
-      .getByRole("button", { name: "Sam Hall", exact: true })
+      .getByRole("button", { name: "Hall", exact: true })
       .click();
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: `${output}/people-asked.png` });
@@ -407,9 +407,9 @@ async function checkPeopleDecisions(browser, origin, output) {
   const write = `${origin}/api/team/action**`;
   const rows = structuredClone(playersFixture.players);
   const get = (id) => rows.find((row) => row.personId === id);
-  get("pd").suggestions[0].leagueTeam = "Red Team";
+  get("pd").suggestions[0].leagueTeam = "Barn Owls";
   const move = get("pb");
-  move.suggestions[0].holder = { personId: "pa", name: "Jane Doe" };
+  move.suggestions[0].holder = { personId: "pa", name: "Banks" };
   move.status = "conflict";
   const data = {
     ...playersFixture,
@@ -422,17 +422,17 @@ async function checkPeopleDecisions(browser, origin, output) {
     matchReview: { revision: "first", matches: [reviewMatches[0]] },
   };
   const people = [
-    { personId: "pa", name: "Jane Doe", number: "17", account: true, games: 6 },
+    { personId: "pa", name: "Banks", number: "9", account: true, games: 6 },
     {
       personId: "pc",
-      name: "Cara Lind",
+      name: "Marden",
       number: "12",
       account: true,
       games: 3,
     },
     {
       personId: "px",
-      name: "Jane Doe",
+      name: "Banks",
       number: "17",
       account: false,
       games: 2,
@@ -511,7 +511,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     ) {
       data.matchReview = {
         revision: "second",
-        matches: [{ ...reviewMatches[0], targetName: "Caroline Lind" }],
+        matches: [{ ...reviewMatches[0], targetName: "Marden" }],
       };
       return route.fulfill({
         status: 400,
@@ -523,7 +523,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     }
     if (payload.action === "player-add" && !addedClaim) {
       addedClaim = true;
-      get(null).candidates = [{ personId: "pnew", name: "Sam Irving" }];
+      get(null).candidates = [{ personId: "pnew", name: "Portman" }];
       return route.fulfill({
         status: 400,
         json: {
@@ -610,13 +610,13 @@ async function checkPeopleDecisions(browser, origin, output) {
   await page.route(write, onWrite);
   try {
     await page.goto(`${path}&team=red`);
-    await button(list, "Rae Holm").waitFor();
-    assert.equal(await button(list, "Cara Lind").count(), 0);
+    await button(list, "Youngblood").waitFor();
+    assert.equal(await button(list, "Marden").count(), 0);
     await button(page, "Review").click();
     const matches = dialog("Accept 1 match?");
     await matches.getByText("All teams", { exact: true }).waitFor();
-    await matches.getByText(/^Blue Team, Kraken Blue\. /).waitFor();
-    await matches.getByText("Cara Lind", { exact: true }).waitFor();
+    await matches.getByText(/^Ice Owls, Kraken Blue\. /).waitFor();
+    await matches.getByText("Marden", { exact: true }).waitFor();
     // Beside an open pane the list takes all the room that is left of it.
     const size = page.viewportSize();
     await page.setViewportSize({ width: 1180, height: 800 });
@@ -645,27 +645,29 @@ async function checkPeopleDecisions(browser, origin, output) {
     await button(matches, "Back").click();
     await closed(matches);
     await button(page, "Review").click();
-    await matches.getByText(/Caroline Lind/).waitFor();
+    await matches.getByText(/Marden/).waitFor();
     assert.equal((await submit(matches, "Accept 1")).expectedMatches, "second");
-    const rae = await open("Rae Holm");
+    const rae = await open("Youngblood");
     await screenshot("decide-keep");
     const kept = await keepSwitch(rae);
     assert.equal(kept.flag, "non-league");
     assert.equal(kept.clear, false);
-    await open("Rae Holm");
+    await open("Youngblood");
     assert.equal((await keepSwitch(rae)).clear, true);
-    await page.getByRole("checkbox", { name: "Select Rae Holm" }).check();
+    await page.getByRole("checkbox", { name: "Select Youngblood" }).check();
     await page
       .getByRole("group", { name: "Show" })
       .getByRole("button", { name: /^All \d+$/ })
       .click();
-    await button(list, "Cara Lind").waitFor();
+    await button(list, "Marden").waitFor();
     assert.equal(
-      await page.getByRole("checkbox", { name: "Select Rae Holm" }).isChecked(),
+      await page
+        .getByRole("checkbox", { name: "Select Youngblood" })
+        .isChecked(),
       false,
     );
     // A row says a decision is waiting; who is suggested is on the player.
-    for (const name of ["Mika Rowan", "Cara Lind"]) {
+    for (const name of ["Hunter", "Marden"]) {
       const waiting = rows_.filter({ has: button(page, name) });
       await waiting.first().waitFor();
       for (const row of await waiting.all())
@@ -688,7 +690,7 @@ async function checkPeopleDecisions(browser, origin, output) {
       await rest.click();
       await page.getByRole("menuitem", { name, exact: true }).click();
     };
-    await selected("Mika Rowan").check();
+    await selected("Hunter").check();
     // Nothing here can be taken as it is. The press says why.
     await button(page, "Accept").click({ force: true });
     await page
@@ -696,7 +698,7 @@ async function checkPeopleDecisions(browser, origin, output) {
       .getByText("These matches conflict")
       .waitFor();
     assert.equal(await page.getByRole("dialog").count(), 0);
-    await selected("Cara Lind").check();
+    await selected("Marden").check();
     await screenshot("decide-selected");
     await button(page, "Accept").click();
     const confirm = dialog("Accept 1 match?");
@@ -706,24 +708,24 @@ async function checkPeopleDecisions(browser, origin, output) {
     assert.deepEqual(accepted.items, [
       { personId: "pc", expectedSuggestions: [get("pc").suggestions[0].ref] },
     ]);
-    await selected("Cara Lind").check();
+    await selected("Marden").check();
     await onSelected("Different people");
     const dismissed = await submit(dialog("Dismiss 1 match?"), "Dismiss 1");
     assert.equal(dismissed.action, "player-dismiss");
     assert.deepEqual(dismissed.items, accepted.items);
-    await selected("Jane Doe").check();
+    await selected("Banks").check();
     await button(page, "Hide").click();
     const ignore = dialog("Hide 1 player?");
     await ignore.waitFor();
     await page.keyboard.press("Escape");
     await closed(ignore);
     assert.equal(writes.at(-1), dismissed);
-    await selected("Jane Doe").uncheck();
-    const theo = await open("Theodore Brandt");
+    await selected("Banks").uncheck();
+    const theo = await open("Dean Portman");
     await button(theo, "Move link").click();
-    const moving = dialog(/^Move Theo Brandt/);
-    await moving.getByText(/^Jane Doe 17\b/).waitFor();
-    await moving.getByText("Theodore Brandt", { exact: true }).waitFor();
+    const moving = dialog(/^Move D. Portman/);
+    await moving.getByText(/^Banks 17\b/).waitFor();
+    await moving.getByText("Dean Portman", { exact: true }).waitFor();
     await assertLayerFits(moving, "Move link");
     await screenshot("decide-move");
     await page.keyboard.press("Escape");
@@ -736,8 +738,8 @@ async function checkPeopleDecisions(browser, origin, output) {
     assert.equal(movedLink.expectedLink.previous, null);
     assert.equal(movedLink.items[0].targetRef, move.suggestions[0].ref);
     assert.deepEqual(movedLink.expectedCandidates, ["pb"]);
-    const sam = await open("Sam Ilves");
-    const separate = dialog("Add Sam Ilves as a separate player?");
+    const sam = await open("Averman");
+    const separate = dialog("Add Averman as a separate player?");
     await button(sam, "Add as player").click();
     await separate.getByText(asSaid("Passes over Jane Dow.")).waitFor();
     await assertLayerFits(separate, "Separate league player");
@@ -750,23 +752,23 @@ async function checkPeopleDecisions(browser, origin, output) {
     await closed(separate);
     assert.deepEqual(writes.at(-1).expectedCandidates, ["pq"]);
     await part(sam, "Account");
-    await sam.getByText("Sam Irving", { exact: true }).waitFor();
+    await sam.getByText("Portman", { exact: true }).waitFor();
     await button(sam, "Add as player").click();
-    await separate.getByText(asSaid("Passes over Sam Irving.")).waitFor();
+    await separate.getByText(asSaid("Passes over Portman.")).waitFor();
     const created = await submit(separate, "Add as player");
     assert.deepEqual(created.expectedCandidates, ["pnew"]);
-    const mika = await open("Mika Rowan");
+    const mika = await open("Hunter");
     await mika
       .getByText("Same name, number and role", { exact: true })
       .waitFor();
     await button(mika, "Accept").click();
-    const contested = dialog(/^Link Mika Rowan/);
+    const contested = dialog(/^Link Hunter/);
     await contested.getByText("Passes over", { exact: true }).waitFor();
     await screenshot("decide-contested");
     const resolved = await submit(contested, "Accept");
     assert.deepEqual(resolved.expectedCandidates, ["pd", "pe"]);
     assert.equal("move" in resolved, false);
-    const jane = await open("Jane Doe");
+    const jane = await open("Banks");
     // The pane is the profile; its Account part leads to the person's Discord.
     await part(jane, "Account");
     assert.equal(
@@ -778,37 +780,37 @@ async function checkPeopleDecisions(browser, origin, output) {
     await jane.getByRole("button", { name: /^League/ }).click();
     const league = pane("League");
     await button(league, "Unlink").click();
-    const unlink = dialog("Unlink Jane Doe from the league?");
+    const unlink = dialog("Unlink Banks from the league?");
     await unlink.waitFor();
     await screenshot("decide-unlink");
     assert.equal(
       (await submit(unlink, "Unlink")).targetRef,
       get("pa").links[0].ref,
     );
-    await selected("Jane Doe").check();
+    await selected("Banks").check();
     await onSelected("Same person");
     const join = pane(/^Join .+ with$/);
     const records = join.getByRole("list", { name: "Players" }).locator("li");
-    const cara = records.filter({ hasText: "Cara Lind" });
+    const cara = records.filter({ hasText: "Marden" });
     await cara
       .getByText("Both have a Discord account", { exact: true })
       .waitFor();
     await cara.getByText("Blocked", { exact: true }).waitFor();
     assert.equal(
       await join
-        .getByRole("button", { name: /Cara Lind/, disabled: false })
+        .getByRole("button", { name: /Marden/, disabled: false })
         .count(),
       0,
     );
     await screenshot("decide-join-blocked");
-    await records.filter({ hasText: "Jane Doe" }).getByRole("button").click();
+    await records.filter({ hasText: "Banks" }).getByRole("button").click();
     const review = pane("Review join");
     // The record with the Discord account stays: there is no choice to make.
     assert.equal(await review.getByRole("radio").count(), 0);
     await review.getByText("This cannot be undone.").waitFor();
     const sides = review.getByRole("list", { name: "Records" }).locator("li");
     await sides
-      .filter({ hasText: /Jane Doe.*17.*2 games|17.*Jane Doe.*2 games/ })
+      .filter({ hasText: /Banks.*17.*2 games|17.*Banks.*2 games/ })
       .waitFor();
     await sides
       .filter({ hasText: "Has the Discord account, 6 games" })
@@ -837,9 +839,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     const csv = {
       name: "players.csv",
       mimeType: "text/csv",
-      buffer: Buffer.from(
-        "Name,Center,Wing,Defense,Goalie\nJane Doe,1,2,3,4\n",
-      ),
+      buffer: Buffer.from("Name,Center,Wing,Defense,Goalie\nBanks,1,2,3,4\n"),
     };
     await file.setInputFiles(csv);
     // The words of a broken server stay with the server.
