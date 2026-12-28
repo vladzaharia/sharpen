@@ -122,8 +122,8 @@ export function reviewLink(page: Page): Visit {
           keyOf(page.id) +
           (page.key
             ? `.${page.key}`
-            : page.name === "opponent" && page.how
-              ? ".how"
+            : page.name === "opponent" && page.habits
+              ? ".habits"
               : ""),
         game: page.game,
       };
@@ -231,7 +231,7 @@ export function honeEntry(
     case "matchups":
       // A message names the opponent itself, and is about how they play.
       if (section === "scouting" && detail?.startsWith("["))
-        return { page: section, detail: `${keyOf(detail)}.how` };
+        return { page: section, detail: `${keyOf(detail)}.habits` };
       // A saved report has its own club selector. Drop unrelated drill setups.
       return detail && /^[a-f0-9]{16}(?:\.|$)/.test(detail)
         ? { page: section, game, detail }

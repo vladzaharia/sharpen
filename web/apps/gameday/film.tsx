@@ -319,7 +319,7 @@ export function GameFilm({
                   staff
                   team={game.teamId}
                   section="scouting"
-                  detail={`${keyOf(read.id)}.how`}
+                  detail={`${keyOf(read.id)}.habits`}
                   className=""
                 >
                   {null}

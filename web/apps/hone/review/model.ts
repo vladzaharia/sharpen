@@ -146,7 +146,7 @@ export type Page =
       key?: Metric | null;
       lead?: Metric;
       /** Opened for "How they play". */
-      how?: boolean;
+      habits?: boolean;
     }
   | {
       name: "meeting";

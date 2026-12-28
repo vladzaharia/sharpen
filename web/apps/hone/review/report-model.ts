@@ -51,10 +51,10 @@ export function reportLink(
       return { name: "match", id: match.id, game, key };
     return { name: "match", id: "" };
   }
-  if (key === "how" && report) {
+  if (key === "habits" && report) {
     const found = clubs(data).filter((s) => keyOf(s.id) === club);
     const one = found.length === 1 && !extra.length && found[0];
-    return { name: "opponent", id: one ? one.id : "", how: true };
+    return { name: "opponent", id: one ? one.id : "", habits: true };
   }
   const sides = report?.scouts.filter((s) => keyOf(s.id) === club);
   const side = sides?.length === 1 && sides[0];

@@ -59,7 +59,7 @@ export function HowTheyPlay({
     <Group
       ref={node}
       name="How they play"
-      className="hone-how"
+      className="hone-prep__how"
       fact={
         report?.state === "figures" &&
         `${dayLabel(report.game.at, Date.now() / 1000, data.timeZone)} vs ${report.game.vs}`
@@ -114,7 +114,7 @@ function Table({ theirs, ours }: { theirs: Side; ours?: Side }) {
       return { team, figures: shown, usual: usual(shown) };
     });
   // A cell left empty beside a figure looks like a fault.
-  const untold = <small className="hone-how__untold">{short}</small>;
+  const untold = <small className="hone-prep__how-untold">{short}</small>;
   // Said once where it is the same for both, else under each crest.
   const shared = sides.every((s) => s.usual === sides[0]?.usual)
     ? sides[0]?.usual
@@ -180,7 +180,7 @@ function Table({ theirs, ours }: { theirs: Side; ours?: Side }) {
               ))}
             </tr>
             {zones.map((zone, i) => (
-              <tr key={zone} className="hone-how__zone">
+              <tr key={zone} className="hone-prep__how-zone">
                 <th scope="row">{zone}</th>
                 {sides.map((side, at) => {
                   const value = side.figures.find(
@@ -199,7 +199,9 @@ function Table({ theirs, ours }: { theirs: Side; ours?: Side }) {
           </tbody>
         )}
       </table>
-      {shared !== undefined && <p className="hone-how__film">{film(shared)}</p>}
+      {shared !== undefined && (
+        <p className="hone-prep__how-film">{film(shared)}</p>
+      )}
     </>
   );
 }

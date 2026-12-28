@@ -102,11 +102,11 @@ describe("How they play", () => {
       section: "scouting",
       detail: club,
     } as Parameters<typeof honeEntry>[0]);
-    expect(entered).toMatchObject({ detail: `${keyOf(club)}.how` });
+    expect(entered).toMatchObject({ detail: `${keyOf(club)}.habits` });
     const report = data([entry()]);
-    const page = reportLink(report, "scouting", `${keyOf(club)}.how`);
-    expect(page).toEqual({ name: "opponent", id: club, how: true });
-    expect(reviewLink(page)).toMatchObject({ detail: `${keyOf(club)}.how` });
+    const page = reportLink(report, "scouting", `${keyOf(club)}.habits`);
+    expect(page).toEqual({ name: "opponent", id: club, habits: true });
+    expect(reviewLink(page)).toMatchObject({ detail: `${keyOf(club)}.habits` });
   });
 
   it("says nothing of missing film beside habits seen on film", () => {

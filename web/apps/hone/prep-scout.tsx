@@ -88,14 +88,14 @@ export function Opponent({
   game,
   selected,
   lead,
-  how,
+  habits,
 }: {
   surface: Surface;
   id: string;
   game?: string;
   selected?: Metric | null;
   lead?: Metric;
-  how?: boolean;
+  habits?: boolean;
 }) {
   const { data, open, select } = surface;
   const [menu, setMenu] = useState(false);
@@ -283,7 +283,7 @@ export function Opponent({
       >
         {!game && shownSkating(data, id) && (
           <section {...paintProps("snow")} className="hone-prep__list">
-            <HowTheyPlay surface={surface} id={id} arrive={how} />
+            <HowTheyPlay surface={surface} id={id} arrive={habits} />
           </section>
         )}
         {game && (
@@ -484,7 +484,7 @@ function Opponents({
                   <button
                     type="button"
                     onClick={() =>
-                      go({ name: "opponent", id: g.id, how: true })
+                      go({ name: "opponent", id: g.id, habits: true })
                     }
                   />
                 }
