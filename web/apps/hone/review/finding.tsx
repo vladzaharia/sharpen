@@ -480,11 +480,16 @@ function Room({
     ? game
       ? "No matching plays in this game"
       : "No matching plays in these games"
-    : drawn === "do"
+    : topic.name;
+  /** Beneath the habit: which game it was in, or whose turn it is. */
+  const under =
+    drawn === "do"
       ? subject.kind === "player"
         ? `Tell ${title}`
         : response
-      : topic.name;
+      : shown && !game
+        ? `${day(shown.at)}, ${shown.vs}`
+        : undefined;
 
   const same = {
     film,
@@ -504,16 +509,10 @@ function Room({
   );
   const words = (
     <div className="hone-finding__tell" data-man={number ? "" : undefined}>
-      {lede && (
-        <p className="hone-finding__tell-to">
-          {lede}
-          {drawn === "film" && shown && !game && (
-            <em>
-              {day(shown.at)}, {shown.vs}
-            </em>
-          )}
-        </p>
-      )}
+      <p className="hone-finding__tell-to">
+        {lede}
+        {!absent && under && <em>{under}</em>}
+      </p>
       {number && (
         <Sweater
           className="hone-finding__tell-man"
