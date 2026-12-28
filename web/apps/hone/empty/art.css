@@ -1,7 +1,7 @@
 @layer screens {
   /* An empty page: the picture runs from edge to edge under the head, then the fact and
      one button. All of it stands on the first screen of a phone. */
-  .hone-bare {
+  .hone-art--bare {
     --up: calc(100cqi * var(--tan));
     position: relative;
     block-size: calc(clamp(150px, 27dvh, 300px) + var(--up));
@@ -18,27 +18,28 @@
   }
   /* A wide page climbs more and says it larger: its button stays on the first screen. */
   @container (min-width: 700px) {
-    .hone-bare {
+    .hone-art--bare {
       block-size: calc(clamp(130px, 22dvh, 270px) + var(--up));
     }
   }
-  .hone-bare > svg {
+  .hone-art--bare > svg {
     display: block;
     inline-size: 100%;
     block-size: 100%;
     overflow: visible;
     transform: skewY(var(--cut));
   }
-  .hone-bare ~ .ui-poster {
+  .hone-art--bare ~ .ui-poster {
     margin-block-start: 14px;
   }
-  .hone-bare ~ .button,
-  .hone-bare ~ .empty > .actions,
-  .hone-bare ~ * > .button {
+  .hone-art--bare ~ .button,
+  .hone-art--bare ~ .empty > .actions,
+  .hone-art--bare ~ * > .button {
     inline-size: 100%;
     max-inline-size: 26rem;
   }
-  :is(.hone-bare, .hone-bare__torn) {
+  .hone-art--bare,
+  .hone-art--bare__torn {
     & [data-of="raised"] {
       fill: var(--raised);
     }
@@ -142,18 +143,18 @@
     }
   }
   /* The failed page's field already climbs with the cut. */
-  .hone-bare__torn {
+  .hone-art--bare__torn {
     & [data-part="left"] {
-      transform: translate(-8px, 6px) rotate(1.5deg);
+      transform: translate(-8px, 6px) rotate(calc(var(--cut) * -0.3));
     }
     & [data-part="right"] {
-      transform: translate(16px, -10px) rotate(-2.5deg);
+      transform: translate(16px, -10px) rotate(calc(var(--cut) * 0.5));
       transform-origin: 640px 130px;
     }
   }
   /* On a low window the words and the button stand at the left of the strip. */
   @container (min-aspect-ratio: 1.15) and (max-height: 599.98px) {
-    .hone-bare__torn {
+    .hone-art--bare__torn {
       translate: 26cqi 0;
       & [data-part="left"] {
         display: none;
@@ -161,28 +162,29 @@
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .hone-bare [data-part="all"] {
-      animation: hone-bare-in 620ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    .hone-art--bare [data-part="all"] {
+      animation: hone-art--bare-in 620ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
     }
-    .hone-bare [data-part="last"] {
-      animation: hone-bare-last 520ms cubic-bezier(0.16, 1, 0.3, 1) 180ms
+    .hone-art--bare [data-part="last"] {
+      animation: hone-art--bare-last 520ms cubic-bezier(0.16, 1, 0.3, 1) 180ms
         backwards;
     }
-    .hone-bare__torn [data-part="right"] {
-      animation: hone-bare-rip 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    .hone-art--bare__torn [data-part="right"] {
+      animation: hone-art--bare-rip 520ms cubic-bezier(0.16, 1, 0.3, 1)
+        backwards;
     }
   }
-  @keyframes hone-bare-in {
+  @keyframes hone-art--bare-in {
     from {
       transform: translateX(120px);
     }
   }
-  @keyframes hone-bare-last {
+  @keyframes hone-art--bare-last {
     from {
       transform: translateX(-660px);
     }
   }
-  @keyframes hone-bare-rip {
+  @keyframes hone-art--bare-rip {
     from {
       transform: none;
     }

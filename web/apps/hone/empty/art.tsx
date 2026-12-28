@@ -46,7 +46,7 @@ export function TornStrip() {
       <Styles href={css} />
       {/* biome-ignore lint/a11y/noSvgWithoutTitle: hidden from readers. */}
       <svg
-        className="hone-bare__torn"
+        className="hone-art--bare__torn"
         viewBox="0 0 640 260"
         focusable="false"
         aria-hidden
@@ -215,7 +215,7 @@ export function Bare({ of }: { of: Kind }): ReactNode {
   return (
     <>
       <Styles href={css} />
-      <div className="hone-bare" data-of={of} aria-hidden>
+      <div className="hone-art--bare" data-of={of} aria-hidden>
         {/* biome-ignore lint/a11y/noSvgWithoutTitle: hidden from readers. */}
         <svg viewBox="0 0 640 260" focusable="false">
           <Art />

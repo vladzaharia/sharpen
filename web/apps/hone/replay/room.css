@@ -157,7 +157,7 @@
     width: min(100%, 40rem);
   }
   /* The strip stands where the film would, from edge to edge. */
-  .hone-room__none > .hone-bare {
+  .hone-room__none > .hone-art--bare {
     width: auto;
     margin-block-start: 0;
     margin-inline: calc(var(--pad, 16px) * -1);
@@ -181,7 +181,7 @@
   /* A low scene has a calmer slant than the page's head: its words stay under it. */
   @container (min-aspect-ratio: 1.15) and (max-height: 599.98px) {
     .hone-room__broke .er__title {
-      translate: 0 calc(100cqi * (0.0875 - var(--tan)) + 6px);
+      translate: 0 calc(100cqi * (var(--climb) - var(--tan)) + 6px);
     }
   }
   @media (min-width: 68.75em) {
@@ -435,6 +435,7 @@
     scrollbar-width: none;
   }
   .hone-room__modes button {
+    position: relative;
     flex: 1 0 auto;
     display: grid;
     place-content: center;
@@ -452,9 +453,10 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .hone-room__modes button {
-      transition:
-        color 160ms,
-        box-shadow 160ms;
+      transition: color 160ms;
+    }
+    .hone-room__modes button::after {
+      transition: opacity 160ms;
     }
     .hone-room__modes button:active:not(:disabled) svg {
       scale: 0.86;
@@ -465,7 +467,17 @@
   }
   .hone-room__modes button[aria-pressed="true"] {
     color: var(--film-ink);
-    box-shadow: inset 0 -4px var(--hone);
+  }
+  .hone-room__modes button::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: var(--hone);
+    opacity: 0;
+  }
+  .hone-room__modes button[aria-pressed="true"]::after {
+    opacity: 1;
   }
   .hone-room__modes button:disabled {
     color: var(--film-off);
@@ -629,16 +641,6 @@
     }
     .hone-room__view:is(.hone-room > *) {
       grid-area: 2 / 1;
-    }
-    /* The black under the keys runs on to the foot of the window. */
-    .hone-keys__console:is(.hone-room:not([data-full], [data-clip]) *)::after {
-      content: "";
-      position: absolute;
-      inset: 100% 0 auto;
-      height: 100dvh;
-      background: var(--film);
-      visibility: visible;
-      pointer-events: none;
     }
     .hone-room__block-body:is(.hone-room > *) {
       grid-area: 1 / 2 / 4 / 3;

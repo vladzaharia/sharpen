@@ -1267,7 +1267,8 @@
   }
   /* Every number of a line is the same plate; the ones the call is for are lit. */
   .hone-prep__plates .hone-prep__numbers > b {
-    background: color-mix(in srgb, var(--block) 16%, var(--ink));
+    --plate: color-mix(in srgb, var(--block) 16%, var(--ink));
+    background: var(--plate);
   }
   .hone-prep__plates .hone-prep__numbers > b[data-on] {
     background: var(--block);
