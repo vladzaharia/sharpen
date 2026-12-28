@@ -425,7 +425,7 @@ export function stepBlock(
   const role = trainingPosition(props.data, false);
   const { current, find } = stepsOf(props, role);
   const line = {
-    sign: <PlusMark label="Hone+" />,
+    sign: <PlusMark label="Hone+" tag />,
     name: NEXT_STEP,
   };
   return {
