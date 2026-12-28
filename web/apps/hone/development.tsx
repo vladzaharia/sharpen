@@ -85,7 +85,8 @@ export function SkillPlan({
       </div>
       <p className="hf-meta">
         {card.x.target}
-        {card.x.selectedGoalie && `, ${goaliePace(card.drill.i)}`}
+        {card.x.selectedGoalie &&
+          `, ${goaliePace(card.drill.i)?.toLowerCase()}`}
       </p>
       <StepDrills data={data} card={card} go={go} />
       <Foot>

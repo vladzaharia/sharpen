@@ -74,7 +74,7 @@ function choices({ field, env }: PickerProps) {
     return item
       ? (channel ? "#" : "@") +
           item.name +
-          (isForum(id) ? `, ${FORUM_KIND}` : "")
+          (isForum(id) ? `, ${FORUM_KIND.toLowerCase()}` : "")
       : channel
         ? UNKNOWN_CHANNEL
         : UNKNOWN_ROLE;

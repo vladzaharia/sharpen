@@ -46,7 +46,11 @@ export function SkillLinks({
               item={s.i + s.detail}
               lead={<DrillPreview x={x} />}
               name={x.title}
-              meta={[`${x.minutes} min`, x.players, s.net && goaliePace(s.i)]
+              meta={[
+                `${x.minutes} min`,
+                x.players,
+                s.net && goaliePace(s.i)?.toLowerCase(),
+              ]
                 .filter(Boolean)
                 .join(", ")}
               open={<button type="button" onClick={() => go(s.i, s.detail)} />}

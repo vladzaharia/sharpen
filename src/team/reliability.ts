@@ -31,7 +31,7 @@ export type Reliability = {
 
 /**
  * Reliability over final games, for one team or every team the person is on
- * ("Answered 11 of 11 · No-shows 1 of 9"). Read only; the caller decides who
+ * ("Answered 11 of 11, no-shows 1 of 9"). Read only; the caller decides who
  * may see it (the player and that team's Captains and Alternates).
  */
 export function reliability(

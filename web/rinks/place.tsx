@@ -54,7 +54,7 @@ function PlaceButton({
       onClick={() => browser.show(id, sheet)}
     >
       {children}
-      <span className="sr-only">, Rink guide</span>
+      <span className="sr-only">, rink guide</span>
     </button>
   );
 }

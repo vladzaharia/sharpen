@@ -2460,7 +2460,7 @@ describe("Player review positions in Discord", () => {
     const drill = await choose(support, "Practice a drill", me, "2.2s");
     expect(drill.url("Open it").searchParams.get("detail")).toBe("2s");
     const sample = await click(support.id("My focus"));
-    expect(sample.text).toContain("Reviews, Skater");
+    expect(sample.text).toContain("Reviews, skater");
     expect(sample.text).toContain("0:05");
     expect(sample.url("All examples").searchParams.get("role")).toBe("skater");
     expect(sample.url("Movement demo").searchParams.get("role")).toBe("skater");
@@ -2626,7 +2626,7 @@ describe("Player review positions in Discord", () => {
       detail: "goalie",
     });
     const netFocus = await click(goalie.id("My focus"));
-    expect(netFocus.text).toContain("My report, Goalie");
+    expect(netFocus.text).toContain("My report, goalie");
     expect(netFocus.url("Animated lesson").searchParams.get("detail")).toMatch(
       /g$/,
     );
@@ -3267,7 +3267,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
         );
         if (title === "Goalies") {
           const need = await choose(first, "More on this drill", me, "need");
-          expect(need.text).toMatch(/No shots|Slow feeds|Low shots/);
+          expect(need.text).toMatch(/no shots|slow feeds|low shots/i);
         }
       }
       expect((await click(`${personal}-away:skater`)).text).toContain(
@@ -3630,7 +3630,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const preview = await form(
       await choose(root, "Open one", me, "away-build:"),
       {
-        place: "Goalie, Home",
+        place: "Goalie, home",
         time: "15 min",
         gear: "No equipment",
         level: "Beginner",

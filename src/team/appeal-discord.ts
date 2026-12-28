@@ -77,7 +77,7 @@ function view(row: OwnSuspension, title: string, today: string, note?: string) {
     say: title,
     note: [
       ...(note ? [note] : []),
-      `${row.teamName ? `${escapeMarkdown(row.teamName)}, ` : ""}${gamesLeft(row.left)}`,
+      `${row.teamName ? `${escapeMarkdown(row.teamName)}, ` : ""}${row.teamName ? gamesLeft(row.left).toLowerCase() : gamesLeft(row.left)}`,
       ...(status ? [status] : []),
     ].join("\n"),
     more: rowsOfFour(

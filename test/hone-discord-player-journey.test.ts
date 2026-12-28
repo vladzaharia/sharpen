@@ -382,7 +382,7 @@ describe("Private scrimmage jerseys in Discord", () => {
       "Blue",
     );
     const ask = await click(old.id(mismatch));
-    expect(ask.text).toContain("#8, Blue");
+    expect(ask.text).toContain("#8, blue");
     // Home opens the newest game; the games together are one press past it.
     const newest = await click((await training()).id("Reviews"));
     const reviews = await click(newest.id("Overall"));
@@ -410,7 +410,7 @@ describe("Private scrimmage jerseys in Discord", () => {
       );
     const changed = await click(page.id(dates), userId, earlier);
     expect(changed.text).toContain("Your jersey, Red");
-    expect((await click(changed.id(mismatch))).text).toContain("#8, Red");
+    expect((await click(changed.id(mismatch))).text).toContain("#8, red");
   });
 
   it("rejects mismatches from a peer, a group control, a changed chart or a withdrawn grant", async () => {

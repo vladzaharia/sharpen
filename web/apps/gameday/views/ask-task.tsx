@@ -33,6 +33,7 @@ import {
   askBy,
   askedOf,
   dutyTold,
+  midLine,
   NEXT_FIRST,
   POSITION_NAMES,
   SAID_NO,
@@ -361,7 +362,9 @@ function Pool({
           kind === "skater" && positionName(who.position),
           who.availableUntil &&
             available.includes(who) &&
-            subFree(whenWords(who.availableUntil, zone, now)),
+            (kind === "skater" ? midLine : String)(
+              subFree(whenWords(who.availableUntil, zone, now)),
+            ),
         ]
           .filter(Boolean)
           .join(", ")}
@@ -545,7 +548,7 @@ function AskFoot({
       : closed
         ? ASK_CLOSED
         : ended &&
-          `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]}, ${askedOf(ended.asked, ended.of, kind, position)}`;
+          `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]}, ${midLine(askedOf(ended.asked, ended.of, kind, position))}`;
   if (askable.length === 0 && !starting)
     return (
       <>

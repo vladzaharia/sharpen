@@ -22,7 +22,7 @@ export function positionName(role: Position) {
 }
 
 export function ratingText({ difficulty, intensity }: Rating) {
-  return `${levels[difficulty]} · ${effortLabels[intensity]} intensity`;
+  return `${levels[difficulty]}, ${effortLabels[intensity].toLowerCase()} intensity`;
 }
 
 // Show the hardest part a player must perform. A technical drill can be

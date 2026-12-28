@@ -699,7 +699,7 @@ try {
   assert.ok(await noel.isVisible());
   complete(directory[2]);
   saving.resolve();
-  await page.getByText(asSaid("Campbell, Sharpened.")).waitFor();
+  await page.getByText(asSaid("Campbell, sharpened.")).waitFor();
   if (await noel.isVisible()) await page.goBack();
   await noel.waitFor({ state: "hidden" });
   // A pair recorded from the scanner has its Undo too.

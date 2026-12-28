@@ -697,7 +697,7 @@ export async function run(h, size) {
     const candidate = t.page.locator(".gd-ask .list-row", {
       hasText: "Braden",
     });
-    await candidate.getByText(/^Defense, Free until /).waitFor();
+    await candidate.getByText(/^Defense, free until /).waitFor();
     assert.equal(await candidate.count(), 1);
     await t.context.close();
   }

@@ -42,7 +42,7 @@ export function TeamList() {
     const team = league?.teams.find((item) => item.id === id);
     if (!league || !team) return undefined;
     if (team.source === "none")
-      return team.inherited ? "Server default, None" : "No league";
+      return team.inherited ? "Server default, none" : "No league";
     return [
       team.inherited ? "Server default" : null,
       nameOf(league, team.source),

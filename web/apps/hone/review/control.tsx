@@ -54,7 +54,7 @@ export function Control({
       </h3>
       {!stats.side && (
         <p className="hr-meta">
-          Home, {stats.home} / Away, {stats.away}
+          Home {stats.home}, away {stats.away}
         </p>
       )}
       <GameFigures items={figures} />

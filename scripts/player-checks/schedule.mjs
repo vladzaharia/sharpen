@@ -664,7 +664,7 @@ async function publicIce(browser, origin, output) {
       }),
       slot("Rink 1", 8100, {
         kind: "stick-puck",
-        gear: "Full gear, Bring your own pucks",
+        gear: "Full gear, bring your own pucks",
         goingAs: [],
       }),
       slot("Rink A", 9300, {
@@ -710,7 +710,7 @@ async function publicIce(browser, origin, output) {
       .filter({ has: page.getByText(rooms, { exact: true }) })
       .getByText("Posted by the rink", { exact: true })
       .waitFor();
-  const rinkLink = (body, place) => button(body, `${place}, Rink guide`);
+  const rinkLink = (body, place) => button(body, `${place}, rink guide`);
   // The floor plan and the way there are in the rink guide, a step away.
   const pinned = async (link, id) => {
     await link.click();
@@ -826,7 +826,7 @@ async function publicIce(browser, origin, output) {
   await closeGuide();
 
   body = await open(/^Stick and Puck 2:15/);
-  await exact(body, "Full gear, Bring your own pucks");
+  await exact(body, "Full gear, bring your own pucks");
   more = await details(page);
   await more.getByText(/Check the screens/).waitFor();
   await shutDetails();

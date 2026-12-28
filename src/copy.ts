@@ -820,10 +820,14 @@ export function iceRestriction(program: string, group: string) {
 export function iceVariant(name?: string | null, group?: string | null) {
   return [name, iceRestriction(name ?? "", group ?? "")]
     .filter(Boolean)
+    .map((words, i) => (i ? midLine(String(words)) : words))
     .join(", ");
 }
 /** A group of one kind of session, as a choice is named. */
 export const groupLabel = (kind: string, words: string) => `${kind}, ${words}`;
+/** Words that follow a comma: "Full gear" reads "full gear", "LTP family" stays. */
+export const midLine = (words: string) =>
+  words.replace(/^[A-Z](?=[a-z ])/, (first) => first.toLowerCase());
 /** ISO weekdays the post can go out on. */
 export const WEEKDAY_NAMES: Record<number, string> = {
   1: "Monday",
@@ -1299,7 +1303,7 @@ export const NOTE_TIMING_CHOICES: typeof TIMING_CHOICES = [
   ["early", "Leaving early"],
   ["late_early", "Late, and leaving early"],
 ];
-/** The line on a game that clashes with another the player is In for: "Same day · Blue Team vs Hawks 7:30 PM". */
+/** The line on a game that clashes with another the player is In for: "Same day, Blue Team 7:30 PM". */
 export const sameDayWords = (name: string, time: string) =>
   `Same day, ${name} ${time}`;
 /** The question before leaving the lineup of the other game in a clash: "Drop out of Owls vs Pucks?". */
@@ -1380,7 +1384,7 @@ export const PUBLISH_ANYWAY_ASK = "Publish anyway?";
 export const ISSUES_CHANGED = "Issues changed";
 export const APPLY_ANYWAY = "Move in anyway";
 
-/** One hard issue in words, for the name it concerns: "Lee is suspended · game 1 of 2". Soft issues have no line here. */
+/** One hard issue in words, for the name it concerns: "Lee is suspended, game 1 of 2". Soft issues have no line here. */
 export function issueWords(
   issue: {
     kind: string;

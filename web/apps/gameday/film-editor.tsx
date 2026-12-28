@@ -129,7 +129,7 @@ function FilmJerseys({ jerseyColors, expectedSide }: JerseyHint) {
             <HockeySweater jersey={jerseyColors[side]} />
             <figcaption>
               {side === "home" ? "Home" : "Away"}
-              {expectedSide === side && <strong>, Scheduled</strong>}
+              {expectedSide === side && <strong>, scheduled</strong>}
             </figcaption>
           </figure>
         ))}

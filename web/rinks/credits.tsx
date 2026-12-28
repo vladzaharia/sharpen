@@ -10,7 +10,7 @@ export function PhotoCredit({ index }: { index: number }) {
       <a href={photos[index]} target="_blank" rel="noopener noreferrer">
         SounderBruce
       </a>
-      , September 2021, Cropped and resized,{" "}
+      , September 2021, cropped and resized,{" "}
       <a
         href="https://creativecommons.org/licenses/by-sa/4.0/"
         target="_blank"

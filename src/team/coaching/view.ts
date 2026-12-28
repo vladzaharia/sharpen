@@ -143,9 +143,9 @@ export const gameTitle = (g: { kind: string; opponent: string }) =>
 
 function seat(slot: string) {
   if (/^L\d+W[12]$/.test(slot))
-    return slot.endsWith("1") ? "Left wing" : "Right wing";
-  if (/^L\d+C$/.test(slot)) return "Center";
-  if (/^P\d+[LR]$/.test(slot)) return slot.endsWith("L") ? "Left D" : "Right D";
+    return slot.endsWith("1") ? "left wing" : "right wing";
+  if (/^L\d+C$/.test(slot)) return "center";
+  if (/^P\d+[LR]$/.test(slot)) return slot.endsWith("L") ? "left D" : "right D";
   return slotWords(slot);
 }
 function gameView(

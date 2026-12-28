@@ -135,12 +135,12 @@ try {
           dropInChannelId: "",
           groups: ["stick-puck:female"],
           groupChoices: [
-            ["stick-puck:youth-family", "Stick and Puck, Youth and family"],
-            ["stick-puck:female", "Stick and Puck, Female only"],
+            ["stick-puck:youth-family", "Stick and Puck, youth and family"],
+            ["stick-puck:female", "Stick and Puck, female only"],
             ["drop-in:45-plus", "Drop-in, 45 and over"],
-            ["drop-in:invite-only", "Drop-in, Invite only"],
-            ["drop-in:skills", "Drop-in, Skills classes"],
-            ["drop-in:female", "Drop-in, Female only"],
+            ["drop-in:invite-only", "Drop-in, invite only"],
+            ["drop-in:skills", "Drop-in, skills classes"],
+            ["drop-in:female", "Drop-in, female only"],
             ["drop-in:youth", "Drop-in, Youth"],
             ["drop-in:named:mh's chill", "Drop-in, MH's Chill"],
           ].map(([value, label]) => ({ value, label })),
@@ -153,7 +153,7 @@ try {
           postHour: 18,
           receives: [
             `Stick and Puck posts Thursday at 6 PM in <#${CHANNELS[1].id}>`,
-            "Drop-in, No channel",
+            "Drop-in, no channel",
           ],
           postTimeLabel: "Post time (Pacific time)",
         },
@@ -1444,7 +1444,7 @@ try {
         .locator('[data-tour="office-ice-destinations"] a')
         .filter({ hasText: "Drop-in channel" })
         .waitFor();
-      await ice.getByLabel("Drop-in, Female only", { exact: true }).check();
+      await ice.getByLabel("Drop-in, female only", { exact: true }).check();
       await ice.getByLabel("Drop-in, MH's Chill", { exact: true }).check();
       await shot("filled");
       let saved = await written(() => save.click());
@@ -1459,13 +1459,13 @@ try {
       await ice.waitFor();
       assert.equal(
         await ice
-          .getByLabel("Drop-in, Female only", { exact: true })
+          .getByLabel("Drop-in, female only", { exact: true })
           .isChecked(),
         true,
       );
       assert.equal(
         await ice
-          .getByLabel("Stick and Puck, Female only", { exact: true })
+          .getByLabel("Stick and Puck, female only", { exact: true })
           .isChecked(),
         true,
       );
@@ -1486,7 +1486,7 @@ try {
       // A changed, unsaved area hides old options and sends none.
       await pick(ice, "Area", "None");
       assert.equal(
-        await ice.getByLabel("Drop-in, Female only", { exact: true }).count(),
+        await ice.getByLabel("Drop-in, female only", { exact: true }).count(),
         0,
       );
       await save.click();

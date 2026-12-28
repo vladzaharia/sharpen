@@ -240,7 +240,7 @@ describe("Findings and coaching from team film", () => {
     const only = html(p);
     expect(only).toContain(">Reviews</h1>");
     expect(only).toContain("My open ice");
-    expect(only).toContain("#0, Blue");
+    expect(only).toContain("#0, blue");
     expect(only).toContain("Team film");
     expect(only).not.toContain('aria-label="Overall review"');
     expect(html({ ...p, staff: true })).not.toContain("My open ice");
@@ -638,14 +638,14 @@ describe("Findings and coaching from team film", () => {
       p.page = page;
       p.data.reviews = [recap(latest), recap(earlier)];
       const screen = html(p);
-      expect(screen).toContain("#0, Light blue, 1:20 on ice");
-      expect(screen).toContain("#18, Blue, 1:20 on ice");
+      expect(screen).toContain("#0, light blue, 1:20 on ice");
+      expect(screen).toContain("#18, blue, 1:20 on ice");
       if (page === "coaching") {
         expect(screen.indexOf("Team film")).toBeLessThan(
           screen.indexOf("What to try"),
         );
         expect(screen.indexOf("What to try")).toBeLessThan(
-          screen.indexOf("#0, Light blue"),
+          screen.indexOf("#0, light blue"),
         );
       }
       expect(screen).not.toContain("Jan 11");

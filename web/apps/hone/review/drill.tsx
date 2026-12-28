@@ -67,7 +67,9 @@ function Step({ data, go, busy }: Props) {
   const card = stepCard(data, trainingPosition(data, false));
   if (!card) return null;
   const { step, line, x, drill, detail, exercise: move } = card;
-  const pace = x.selectedGoalie ? `, ${goaliePace(drill.i)}` : "";
+  const pace = x.selectedGoalie
+    ? `, ${goaliePace(drill.i)?.toLowerCase()}`
+    : "";
   return (
     <>
       <header>
@@ -129,7 +131,7 @@ function Found({
           <h2>{x.title}</h2>
           <p>
             {x.minutes} min, {x.players}
-            {goalie && `, ${goaliePace(i)}`}
+            {goalie && `, ${goaliePace(i)?.toLowerCase()}`}
           </p>
         </div>
         <DrillPreview className="hone-frame__drill-map" x={x} />

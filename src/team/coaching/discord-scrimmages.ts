@@ -221,7 +221,7 @@ function resources(
       card.scene ? escapeMarkdown(card.scene.limit) : "",
       `**OnIce**: ${drill.title}, ${drill.minutes} min, ${drill.players}`,
       escapeMarkdown(target),
-      move ? `**TrainAway**: ${move.title}, ${awayFocus}` : "",
+      move ? `**TrainAway**: ${move.title}. ${awayFocus}` : "",
     ],
     [
       ...rows,
@@ -387,7 +387,7 @@ function skater(
       ? `Confirmed for ${escapeMarkdown(name)}`
       : s.myNumber === p.number
         ? color
-          ? `Your jersey, ${color}`
+          ? `Your jersey, ${color.toLowerCase()}`
           : "Your jersey"
         : "",
     `${textEmoji("stat_goal")} **Goals while on ice**: ${p.goalsFor} for, ${p.goalsAgainst} against`,

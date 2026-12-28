@@ -103,7 +103,10 @@ export function routine(key: string) {
   const equipment = new Set(moves.map((x) => x.equipment));
   equipment.delete("None");
   if (equipment.has("Dumbbells")) equipment.delete("Dumbbell");
-  const gear = [...equipment].join(" · ") || "No equipment";
+  const gear =
+    [...equipment]
+      .map((item, i) => (i ? item.toLowerCase() : item))
+      .join(", ") || "No equipment";
   const rating = peakRating(moves.map(exerciseRating));
   const level = levels[rating.difficulty];
   const position = single
@@ -121,7 +124,7 @@ export function routine(key: string) {
     moves,
     rating,
     gear,
-    requirements: `${level} · ${gear}`,
+    requirements: `${level}, ${gear.toLowerCase()}`,
     sets: moves.flatMap((x, index) =>
       Array.from({ length: x.sets }, (_, n) => ({ x, index, n: n + 1 })),
     ),

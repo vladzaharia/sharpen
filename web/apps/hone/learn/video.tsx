@@ -388,7 +388,7 @@ function Drills({
               topics[f.key].name,
               `${x.minutes} min`,
               x.players,
-              setup.net && goaliePace(setup.i),
+              setup.net && goaliePace(setup.i)?.toLowerCase(),
             ]
               .filter(Boolean)
               .join(", ")}
@@ -795,7 +795,7 @@ export function Video(
                       }
                       name={topic}
                       meta={
-                        cut.c.angle === "goalie" ? `${told}, Goalie view` : told
+                        cut.c.angle === "goalie" ? `${told}, goalie view` : told
                       }
                       action={
                         <span className="hone-clips__ok">

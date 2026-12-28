@@ -214,8 +214,8 @@ function Picker({
     target.sweater?.color === undefined
       ? "Choose sweater"
       : target.automatic
-        ? `Review, ${shirtColors[target.sweater.color]}`
-        : `Sweater, ${shirtColors[target.sweater.color]}`;
+        ? `Review, ${shirtColors[target.sweater.color]?.toLowerCase()}`
+        : `Sweater, ${shirtColors[target.sweater.color]?.toLowerCase()}`;
   function open(color: boolean) {
     if (opened || pending) return;
     setSelection({

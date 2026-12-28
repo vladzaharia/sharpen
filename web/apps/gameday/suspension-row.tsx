@@ -28,7 +28,7 @@ export function SuspensionRows({
               key={row.id}
               item={row.id}
               className="rally-roster__ruling"
-              name={`${tally(row)}, ${gamesLeft(row.remaining)}`}
+              name={`${tally(row)}, ${gamesLeft(row.remaining).toLowerCase()}`}
               meta={
                 (next || appeal) && (
                   <>

@@ -58,7 +58,7 @@ const game: HoneGame = {
   title: "Falcons",
   opponent: "other",
   kind: "game",
-  spot: "Line 2, Left wing",
+  spot: "Line 2, left wing",
   startsAt: 1797321600,
   endsAt: 1797325200,
   official: null,

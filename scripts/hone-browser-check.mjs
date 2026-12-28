@@ -208,7 +208,7 @@ async function enter(t, options, traffic) {
     await available.waitFor();
     await page.keyboard.press("Escape");
     await account.waitFor({ state: "hidden" });
-    await latest.getByText("#0, Light blue", { exact: true }).waitFor();
+    await latest.getByText("#0, light blue", { exact: true }).waitFor();
     const film = latest.getByRole("link", { name: "Scrimmages", exact: true });
     await assertTouchLink(film);
     // With film to watch, no drill waits on Next.
@@ -934,7 +934,7 @@ async function finalReview(t, traffic) {
   const seen = through.getByRole("radio", { name: "Seen 50", exact: true });
   await seen.waitFor();
   const jersey = page.getByRole("button", {
-    name: "Pick a jersey, now #19, Blue",
+    name: "Pick a jersey, now #19, blue",
     exact: true,
   });
   await jersey.waitFor();

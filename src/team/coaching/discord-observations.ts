@@ -121,7 +121,7 @@ export function observationAction(c: Training, action: string) {
           description:
             n.number === undefined
               ? "Team"
-              : `Your positioning, Shift ${n.shift}`,
+              : `Your positioning, shift ${n.shift}`,
           value: n.key,
           default: n === item,
         })),
@@ -179,7 +179,7 @@ export function observationAction(c: Training, action: string) {
       `**Next shift**: ${escapeMarkdown(cue.cue)}`,
       `**OnIce**: ${drill.title}, ${drill.minutes} min, ${drill.players}`,
       escapeMarkdown(plan.check),
-      away ? `**TrainAway**: ${away.title}, ${plan.awayFocus}` : "",
+      away ? `**TrainAway**: ${away.title}. ${plan.awayFocus}` : "",
     ],
     rows,
   );

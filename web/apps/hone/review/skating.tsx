@@ -120,7 +120,7 @@ export function CompareShifts({
                 <Button
                   key={e.route.shift}
                   disabled={surface.busy}
-                  aria-label={`Watch ${clubDay(e.session.startsAt)}, Shift ${e.route.shift}, ${replayClock(e.route.at)}`}
+                  aria-label={`Watch ${clubDay(e.session.startsAt)}, shift ${e.route.shift}, ${replayClock(e.route.at)}`}
                   onClick={() => surface.visit?.(skatingVisit(e))}
                 >
                   {replayClock(e.route.at)}

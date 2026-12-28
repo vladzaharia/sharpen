@@ -466,7 +466,7 @@ function theirStats(
     ...lineFacts(team.line),
     ...(team.reliability?.of
       ? [
-          `Answered ${team.reliability.answered} of ${team.reliability.of}, No-shows ${team.reliability.noShows} of ${team.reliability.played}`,
+          `Answered ${team.reliability.answered} of ${team.reliability.of}, no-shows ${team.reliability.noShows} of ${team.reliability.played}`,
         ]
       : []),
   ]);
@@ -562,7 +562,7 @@ export function filmHandler(context: TeamContext) {
   if (review && facts) {
     const plan = filmPlan(history.slice(index));
     lines.push(
-      `${dayLabel(review.startsAt, Date.now() / 1000, zoneOf(context))}, ${review.role === "goalie" ? "Goalie" : "Skater"} #${review.number}`,
+      `${dayLabel(review.startsAt, Date.now() / 1000, zoneOf(context))}, ${review.role === "goalie" ? "goalie" : "skater"} #${review.number}`,
       ...facts.lines,
       `On ice: ${review.goalsFor} for, ${review.goalsAgainst} against`,
       plan.strength,

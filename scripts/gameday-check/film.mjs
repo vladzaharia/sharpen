@@ -294,7 +294,7 @@ export async function run(h, size) {
   assert.equal(await panel.count(), 0);
   await go("g4");
   await button("Edit reports").click();
-  await dialog.getByText("Away, Scheduled").waitFor();
+  await dialog.getByText("Away, scheduled").waitFor();
   const download = dialog.getByRole("link", { name: "Download colors" });
   if (!native) {
     const uri = await download.getAttribute("href");

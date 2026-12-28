@@ -205,7 +205,7 @@ describe("game film from a review", () => {
     p.data.replays = [row];
     const html = () => renderToStaticMarkup(<PlayerReview surface={p} />);
     expect(html()).toContain("My open ice");
-    expect(html()).toContain("#0, Blue");
+    expect(html()).toContain("#0, blue");
     expect(html()).not.toMatch(/No games|Shift|Game review|Total ice/);
     const { myColor, myNumber, ...session } = row;
     p.data.replays = [session];
@@ -213,9 +213,9 @@ describe("game film from a review", () => {
     p.data.replays = [{ ...session, going: true }];
     expect(html()).toContain("My open ice");
     expect(html()).toContain("Going");
-    expect(html()).not.toContain("#0, Blue");
+    expect(html()).not.toContain("#0, blue");
     p.data.replays = [{ ...session, going: true, myColor, myNumber }];
-    expect(html()).toContain("#0, Blue");
+    expect(html()).toContain("#0, blue");
     expect(html()).not.toContain(", Going");
     const combined = surface();
     const total = () =>

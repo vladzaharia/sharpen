@@ -84,7 +84,11 @@ export function iceOffer(
     const scene = x.pair.show;
     const drawing = map(scene, self);
     const cue = drawing.beats[1] ?? x.target;
-    const setup = [groupLabel(count, goalie), goalie && goaliePace(i), x.gear]
+    const setup = [
+      groupLabel(count, goalie),
+      goalie && goaliePace(i)?.toLowerCase(),
+      x.gear.toLowerCase(),
+    ]
       .filter(Boolean)
       .join(", ");
     // One name for a player: the number on the sweater, else the letter.

@@ -95,7 +95,7 @@ export function ThemeButton({
         {settings && (
           <span id={selection} className="sr-only">
             <span>{THEMES[choice]}</span>
-            {canChangeIcon && `, App icon, ${THEMES[icon]}`}
+            {canChangeIcon && `, app icon, ${THEMES[icon]}`}
           </span>
         )}
       </Button>
