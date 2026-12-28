@@ -173,6 +173,8 @@ export async function writeSkates(
   else save();
 }
 
+export const NAME_TAKEN = "Choose a different pair name.";
+
 export function savePair(
   log: SkateLog,
   name: string,
@@ -190,7 +192,7 @@ export function savePair(
         row.id !== id && row.name.toLowerCase() === pair.name.toLowerCase(),
     )
   )
-    throw new Error("Choose a different pair name.");
+    throw new Error(NAME_TAKEN);
   if (id && !log.pairs.some((row) => row.id === id))
     throw new Error("Choose a pair.");
   return {

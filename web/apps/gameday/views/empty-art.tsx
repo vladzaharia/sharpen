@@ -91,7 +91,32 @@ const table = (
   </>
 );
 
-const ART = { bench, crate, table } satisfies Record<string, ReactNode>;
+/** No open suspensions: the box is empty, and its door stands open. */
+const box = (
+  <>
+    <path data-part="glass" d="M4 -226H122V-122H4z" />
+    <path
+      data-part="ink"
+      d="M-4 -238H130v14H-4zM-4 -226h12V-122H-4zM118 -226h12V0h-12z"
+    />
+    <path data-part="ink" d="M-14 -122H122V0H-14z" />
+    <path data-part="sun" d="M-14 -24H122V0H-14z" />
+    <path data-part="snow" d="M-20 -134H128v14H-20z" />
+    <path data-part="ink" d="M150 -52h14V0h-14zM216 -52h14V0h-14z" />
+    <path data-part="sun" d="M136 -68H244v18H136z" />
+    <path data-part="ink" d="M246 -238h14V0h-14z" />
+    <g data-part="gate">
+      <path data-part="glass" d="M262 -222L354 -240V-134L262 -122z" />
+      <path data-part="mark" d="M262 -222L354 -240V-134" />
+      <path data-part="ink" d="M260 -124L358 -138V18L260 0z" />
+      <path data-part="sun" d="M260 -24L358 -10V18L260 0z" />
+      <path data-part="snow" d="M256 -134L362 -150v16L256 -118z" />
+      <path data-part="latch" d="M336 -100v34" />
+    </g>
+  </>
+);
+
+const ART = { bench, box, crate, table } satisfies Record<string, ReactNode>;
 export type EmptyArtName = keyof typeof ART;
 
 export const EmptyArt = ({ of }: { of: EmptyArtName }) => (

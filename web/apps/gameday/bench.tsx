@@ -493,13 +493,16 @@ export function ShutBlock({
   if (early)
     return (
       <OneBlock id="early" heading={name} paint="steel" opened={lineOf(props)}>
-        <div className="rally-roll__early" data-tour={tour}>
-          <Poster cap={0.1} lines={[name]} />
-          {opens && (
-            <Climb as="p">
-              Opens {stamp(opens, Date.now() / 1000, game.timeZone)}
-            </Climb>
-          )}
+        <div className="rally-roll__early">
+          {/* A tour points at the words, not at the room and the sweater beneath them. */}
+          <div data-tour={tour}>
+            <Poster cap={0.1} lines={[name]} />
+            {opens && (
+              <Climb as="p">
+                Opens {stamp(opens, Date.now() / 1000, game.timeZone)}
+              </Climb>
+            )}
+          </div>
           <Sweater
             number=""
             side="back"

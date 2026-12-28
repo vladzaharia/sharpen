@@ -561,15 +561,30 @@
     word-spacing: normal;
     white-space: nowrap;
   }
-  .calendar-schedule__day-line > span {
+  .calendar-schedule__day-line > span,
+  .calendar-schedule__day-line > [data-facts] > span {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     min-inline-size: 0;
   }
-  .calendar-schedule__day-line > span > span {
+  .calendar-schedule__day-line > span > span,
+  .calendar-schedule__day-line > [data-facts] > span > span {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The facts have the free width. One that no longer fits drops to a line that
+     is not shown, so a second fact is never cut. */
+  .calendar-schedule__day-line > [data-facts] {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    block-size: 1lh;
+    overflow: hidden;
+  }
+  .calendar-schedule__day-line > [data-facts] > span {
+    block-size: 1lh;
   }
   /* The place is never cut: what the line says about me gives way first. */
   .calendar-schedule__day-line > [data-place] {
@@ -599,6 +614,20 @@
     .calendar-schedule__days .ui-strip .calendar-schedule__day-line {
       flex-wrap: wrap;
       white-space: normal;
+    }
+    .calendar-schedule__days
+      .ui-strip
+      .calendar-schedule__day-line
+      > [data-facts] {
+      flex-basis: 100%;
+      block-size: auto;
+    }
+    .calendar-schedule__days
+      .ui-strip
+      .calendar-schedule__day-line
+      > [data-facts]
+      > span {
+      block-size: auto;
     }
     .calendar-schedule__days
       .ui-strip

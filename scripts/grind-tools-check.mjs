@@ -185,7 +185,8 @@ export async function checkGrindTools(browser, origin, fixture) {
     await create.click();
     await form.getByText("Say when it opens to everyone").first().waitFor();
     assert.deepEqual(writes, []);
-    await field("publicAt", form).fill("2030-02-02T09:00");
+    await field("publicDate", form).fill("2030-02-02");
+    await field("publicTime", form).fill("09:00");
     failure = { status: 503, message: "No reply. Try again." };
     await create.click();
     await form.getByText(asSaid(failure.message)).waitFor();

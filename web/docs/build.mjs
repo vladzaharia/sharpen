@@ -678,12 +678,15 @@ function blocks(page, html) {
   for (const [, src] of html.matchAll(/\ssrc="(\/[^"]+)"/g))
     if (!existsSync(join(PUBLIC, src))) fail(file, `missing file ${src}`);
 
-  // A pair shares one height: each figure grows by its picture's shape.
+  // Pictures are taken at two pixels to one and shown by the size of their letters:
+  // a narrow sheet no wider than a sheet, a desktop page as wide as the column.
   html = html.replace(
     /<figure class="shot([^"]*)">(?=\s*(?:<picture>\s*<source\b[^>]*\swidth="(\d+)" height="(\d+)">\s*)?<img\b[^>]*\swidth="(\d+)"[^>]*\sheight="(\d+)")/g,
     (_, rest, tight, tall, w, h) => {
       const phone = tight ? `;--phone:${(tight / tall).toFixed(4)}` : "";
-      return `<figure class="shot${rest}" style="--r:${(w / h).toFixed(4)}${phone}">`;
+      const max = w <= 1018 ? 384 : w < 2000 ? w / 2 : 0;
+      const wide = !rest.includes("phone") && !tight && !max ? " page" : "";
+      return `<figure class="shot${rest}${wide}" style="--r:${(w / h).toFixed(4)};--n:${w / 2}${max ? `;--max:${max}px` : ""}${phone}">`;
     },
   );
   // A screenshot opens full size: a link to the file, and a lightbox with JavaScript.

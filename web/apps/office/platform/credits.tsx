@@ -353,7 +353,7 @@ export function CreditsPage({ guild }: { guild: string }) {
                   }}
                   options={first.teams.map((t) => ({
                     value: t.id,
-                    label: t.archived ? `${t.name} · Archived` : t.name,
+                    label: t.archived ? `${t.name}, Archived` : t.name,
                   }))}
                 />
                 {!!club.archived && <Badge>Archived</Badge>}

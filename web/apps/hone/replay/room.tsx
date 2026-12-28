@@ -1097,9 +1097,6 @@ export function Room({
               close={shut}
             />
           )}
-          {open === "trails" && trails && (
-            <TrailsPanel trails={trails} close={() => set(undefined)} />
-          )}
           {open === "follow" && people && (
             <FollowList
               people={team(
@@ -1126,6 +1123,10 @@ export function Room({
             trails={trails}
             held={pictures.held}
           />
+          {/* After the keys: it opens under them, never over the time line. */}
+          {open === "trails" && trails?.mine && (
+            <TrailsPanel trails={trails} close={() => set(undefined)} />
+          )}
           {(people || pictures.held) && (
             <div className="hone-ice-row">
               <OnTheIce

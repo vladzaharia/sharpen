@@ -103,12 +103,16 @@ class Folder:
         """What was paid for stays, with how far its saving came."""
         _write(work / KEPT, state)
 
+    def kept(self, work: Path) -> dict:
+        path = work / KEPT
+        return json.loads(path.read_text()) if path.is_file() else {"sent": {}}
+
     def waiting(self, film: dict) -> tuple[Path, dict] | None:
         """The paid film of a saving that broke off."""
         work = self.root / f"{end_day(film['expiresAt'])}-{film['id']}"
         if film["state"] != "saving" or not (work / KEPT).is_file():
             return None
-        return work, json.loads((work / KEPT).read_text())
+        return work, self.kept(work)
 
     def paid(self) -> dict[str, int]:
         """Minutes spent on games that are not saved, by game number."""

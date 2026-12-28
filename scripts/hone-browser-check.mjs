@@ -1511,6 +1511,11 @@ async function clipIce(t, traffic) {
   assert.deepEqual(maps.map((read) => read.part).sort(), [8, 9]);
   assert.equal(traffic.replays.length, maps.length + 1, "One index, two parts");
   // Without a signal the next clip's positions may never come: no empty rink.
+  // A stood-in answer still comes without a signal, so it is held back here.
+  await page.route(
+    (u) => u.searchParams.has("map"),
+    (route) => route.abort(),
+  );
   await t.context.setOffline(true);
   await page.getByRole("button", { name: "Next clip", exact: true }).click();
   await ice.locator(".hone-drills__still").waitFor();

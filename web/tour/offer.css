@@ -6,7 +6,7 @@
     z-index: 19;
     inset-block: auto var(--floor, 0px);
     inset-inline-start: var(--left, 0px);
-    inline-size: min(24rem, 100vw - var(--left, 0px) - 8px);
+    inline-size: var(--width, min(24rem, 100vw - var(--left, 0px) - 8px));
     max-inline-size: 392px;
     padding: 6px 16px 6px 20px;
     background: var(--block);

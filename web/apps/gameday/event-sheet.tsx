@@ -65,7 +65,7 @@ export function EventSheet(
   return (
     <Task
       title={event ? EVENT_EDIT : EVENT_ADD}
-      paint="snow"
+      paint="accent"
       className="rally-event-sheets"
       busy={busy}
       onClose={onClose}

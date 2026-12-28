@@ -542,6 +542,7 @@ export function PairBody({
         data-changed={was ? "" : undefined}
         data-long={inches(hollow).length > 4 ? "" : undefined}
         data-tour="grind-requested"
+        data-tour-frame=".ui-poster__text, figure"
       >
         <Poster
           as="p"
@@ -558,7 +559,7 @@ export function PairBody({
             <s>{inches(was)}</s>
           </p>
         )}
-        <figure data-tour="grind-up-next">
+        <figure>
           <Ring id={hollow} figures left={own && own.left / own.full} />
           <figcaption>
             {isFire(hollow) && "FIRE, "}
@@ -632,7 +633,7 @@ export function PairBody({
             </div>
             {/* One place for whatever must be said before the button is
                 pressed, so that the button never moves. */}
-            <div className="grind-bench__slot">
+            <div className="grind-bench__slot" data-tour-keep="">
               {stop || (
                 <>
                   {spent || after}

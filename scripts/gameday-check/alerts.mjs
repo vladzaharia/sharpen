@@ -254,7 +254,7 @@ export async function run(h, size) {
       "no connection, so not retrying",
     );
     await league.getByRole("button", { name: "Keep ours" }).click();
-    await t.page.getByText("No signal. 2 to send.").waitFor();
+    await t.page.getByText("No signal 2 to send.").waitFor();
     assert.equal(await league.getByText("Deciding").count(), 0);
     assert.equal(
       await league.getByRole("button", { name: "Keep ours" }).isDisabled(),

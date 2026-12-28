@@ -184,7 +184,7 @@ export function filmAt(value: unknown): FilmAt {
   };
 }
 
-const seconds = (value: unknown) => {
+export const seconds = (value: unknown) => {
   if (typeof value !== "number" || !(value >= 0 && value <= 14_400))
     throw bad();
   return value;

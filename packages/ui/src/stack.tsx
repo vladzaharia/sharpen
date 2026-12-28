@@ -15,14 +15,7 @@ import {
 import { onResize } from "./climb.js";
 import { feel } from "./feel.js";
 import { byHand, intoView, scrollOn, topOf } from "./in-view.js";
-import {
-  climbOf,
-  comeBack,
-  Echo,
-  fadeOut,
-  hopIn,
-  leaveAlong,
-} from "./line-change.js";
+import { climbOf, comeBack, Echo, fadeOut, leaveAlong } from "./line-change.js";
 import { grab, type Motion, move, unseen, volumeOf } from "./motion.js";
 import { type Paint, paintProps } from "./paint.js";
 import { givePosters, posterGave } from "./poster.js";
@@ -628,10 +621,9 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
       const isOpen = id === open;
       const below = box.bottom - place.top;
       if (isOpen && line) {
-        // Its field stands at once, so the screen never goes black. What is on
-        // it comes up from behind the boards.
+        // It stands in its place at once, under the one that leaves: nothing
+        // that can be pressed moves.
         item.style.zIndex = "1";
-        motions.push(hopIn(inside));
         continue;
       }
       if (isOpen && opening && taken) {

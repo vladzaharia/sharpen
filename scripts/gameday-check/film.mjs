@@ -166,8 +166,8 @@ export async function run(h, size) {
   await notes.getByText("League stats").waitFor();
   assert.match(await notes.textContent(), /31% offensive/);
   assert.match(await notes.textContent(), /27% neutral/);
-  assert.match(await notes.textContent(), /Located time 78%/);
-  assert.match(await notes.textContent(), /1 estimated start or end/);
+  assert.match(await notes.textContent(), /With Ortiz\s*1:38/);
+  assert.doesNotMatch(await notes.textContent(), /Located time|estimated/);
   assert.match(await notes.textContent(), /0:57 · 0:56 · 0:59 · 1:22/);
   await notes.getByRole("button", { name: "Before", exact: true }).click();
   await notes.getByRole("heading", { name: /Agree on a change/ }).waitFor();
@@ -285,7 +285,7 @@ export async function run(h, size) {
   await go("g2");
   await panel.waitFor();
   assert.equal(await button("Edit reports").count(), 0);
-  await panel.getByText(asSaid("The opponent is missing.")).waitFor();
+  await panel.getByText(asSaid("The opponent is missing")).waitFor();
   await panel.getByRole("link", { name: "Order film" }).waitFor();
   await panel.evaluate((el) => el.scrollIntoView());
   await shot(t, "film-missing");

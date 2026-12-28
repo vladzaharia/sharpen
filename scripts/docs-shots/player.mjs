@@ -22,6 +22,12 @@ const group = (label) => ({
   selector: `section:has([aria-label="${label}"])`,
   pad: 0,
 });
+// A group low on the page is brought on screen first, or the picture is cut.
+const center = (page, selector) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
 const row = (page, name) =>
   page
     .getByRole("button", { name: new RegExp(`^${name}`) })
@@ -203,13 +209,20 @@ export async function run(browser, kinds) {
         await enable("Check my private calendar");
         await page.getByText(/^(Calendar conflict|No conflict)$/).waitFor();
         await page.locator(".toast").waitFor({ state: "detached" });
+        await center(page, '[aria-label="Calendar"]');
         await shot("device-calendar", group("Calendar"));
         await enable("Trip alerts");
         await enable("Duties in Reminders");
+        await center(page, '[aria-label="Alerts"]');
         await shot("device-alerts", group("Alerts"));
         await enable("Update in the background");
         await enable("Find rinks and rules in phone search");
+        await center(page, '[aria-label="On this phone"]');
         await shot("device-options", group("On this phone"));
+        await page
+          .locator('[aria-label="Travel times"]')
+          .first()
+          .evaluate((el) => el.scrollIntoView());
         await shot("device-times", {
           selector: '[aria-label="Travel times"]',
           pad: 0,

@@ -196,6 +196,10 @@ export function BenchView({
   if (lead)
     jobs.unshift({ id: lead.id, kind: "lead", place: "bench", rank: -1 });
   const [first] = event?.order ?? [];
+  // The pair that stands after the one in hand.
+  const pairs = jobs.filter(({ kind }) => kind === "pair");
+  const inHand = pairs.find(({ id }) => id === search.open) ?? pairs[0];
+  const upNext = pairs.find((job) => job !== inHand)?.id;
 
   // The open pair leaves the page while the scanner lies over it, unless the scanner shows a
   // player of its own. Its tour waits for it.
@@ -276,6 +280,7 @@ export function BenchView({
                   id={job.id}
                   paint="accent"
                   heading="h2"
+                  tour={job.id === upNext ? "grind-up-next" : undefined}
                   {...pairLook(event, pair)}
                 >
                   <PairBody key={pair.hollow_id} event={event} pair={pair} />
@@ -445,7 +450,11 @@ function BenchTours({
     <GrindPlans
       pair={{
         subject,
-        steps: ["grind-menu-scan", "grind-up-next", "grind-more"],
+        steps: [
+          "grind-menu-scan",
+          ...(event.order.length > 1 ? ["grind-up-next"] : []),
+          "grind-more",
+        ],
       }}
       hollow={{
         subject,

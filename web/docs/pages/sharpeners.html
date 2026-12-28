@@ -30,7 +30,7 @@ order: 5
 <figure class="shot phone"><img src="/docs/img/admin-scan-phone.webp" alt="Hollander is next at 1/2 inch with 4 passes and 168 cycles left after. Sharpened sits above Hollow, Walk-in, Rings, Not sharpened and More."></figure>
 </div>
 <dl class="defs">
-<div><dt>Reservation</dt><dd>Choose a row or <strong>Scan label</strong>. Search <strong>Name or jersey</strong> or filter by <strong>Pending</strong> and <strong>Reviewed</strong>.</dd></div>
+<div><dt>Reservation</dt><dd>Choose a row or <strong>Scan label</strong>. Search <strong>Name or number</strong> or filter by <strong>To do</strong> and <strong>Done</strong>.</dd></div>
 <div id="walk-ins" tabindex="-1"><dt>Extra pair at this session</dt><dd>From the open roster, choose <strong>Walk-in</strong>. Check that <strong>Session</strong> names this visit. Find the player or scan the label. This pair counts toward the session totals.</dd></div>
 <div><dt>Separate visit</dt><dd>Choose <strong>Walk-in</strong> and set <strong>Session</strong> to <strong>No session</strong>. Use the same steps if someone brings a pair outside the session.</dd></div>
 </dl>
@@ -45,7 +45,7 @@ order: 5
 <h3>When a scan fails</h3>
 <ul>
 <li>For <strong>Camera blocked</strong>, allow camera access in the browser, then choose <strong>Try again</strong>.</li>
-<li>For <strong>No camera</strong>, choose <strong>Enter code</strong>. During scanning, look under <strong>Options</strong>. Paste the label link or type the 12 characters into <strong>Label code or URL</strong>. Choose <strong>Look up</strong>.</li>
+<li>For <strong>No camera</strong>, choose <strong>Enter code</strong>. While scanning, choose <strong>Code</strong>. Paste the label link or type the 12 characters into <strong>Label code or URL</strong>. Choose <strong>Look up</strong>.</li>
 <li>For a photo under 12 MB, choose <strong>Options</strong>, then <strong>Scan image</strong>.</li>
 <li>For an <strong>Unassigned label</strong>, choose <strong>Assign label</strong> to open <a href="/docs/admin/sharpening#labels-and-qr-codes">Labels</a>. Replace a revoked label. If another server owns the code, check the server before switching.</li>
 </ul>
@@ -62,7 +62,7 @@ order: 5
 <li><h3>Set the passes</h3><p>Set the passes per blade with the minus and plus buttons and check the cycles left after.</p></li>
 <li><h3>Save the result</h3><p>Choose <strong>Sharpened</strong> for a finished pair or <strong>Not sharpened</strong> if you did no work.</p></li>
 </ol>
-<p>If a booking appeared while you had a Walk-in open, reopen the player and complete the reservation. If the player’s settings or the installed ring changed, choose <strong>Use latest hollows</strong> or <strong>Use current ring</strong> and check the work again.</p>
+<p>If a booking appeared while you had a Walk-in open, reopen the player and complete the reservation. If the player’s settings or the installed ring changed, choose <strong>Use latest</strong> or <strong>Use current ring</strong> and check the work again.</p>
 
 <h3 id="a-hollow-change">Change the hollow</h3>
 <p>Hollander booked 1/2″ and asked for 5/8″ at the rink. Choose <strong>Hollow</strong>, then <strong>5/8″</strong>. The old size is struck through. At 12 passes on each of two blades, the pair uses 24 cycles. Choose <strong>Sharpened at 5/8″</strong>. <a href="/brand/hollow-chart.pdf">Hollow chart</a></p>
@@ -70,12 +70,12 @@ order: 5
 <p>A booking alone and a pair marked <strong>Not sharpened</strong> both use zero cycles.</p>
 
 <h2 id="after-you-save">Check a receipt or correct a result</h2>
-<p>When you finish a reservation, the <a href="/docs/discord/sharpening#work">session post</a> changes and the player gets a <a href="/docs/discord/sharpening#result">private result</a> of <strong>Skates sharpened</strong> or <strong>Not sharpened</strong>. Walk-ins skip that message.</p>
-<p>Choose <strong>Next player</strong> on a receipt to open the next pair. With a filter on, <strong>Next in results</strong> stays inside the filter. Choose <strong>Scan next</strong> when offered to read another label, or <strong>Done</strong> to return to tonight’s list. For an older receipt, open <strong>More</strong>, then <strong>Sessions</strong> and choose <strong>Past</strong>.</p>
+<p>When you finish a reservation, the <a href="/docs/discord/sharpening#work">session post</a> changes and the player gets a <a href="/docs/discord/sharpening#result">private result</a> saying the skates are done or were not sharpened. Walk-ins skip that message.</p>
+<p>Choose <strong>Scan next</strong> on a receipt to read another label, or <strong>Done</strong> to return to tonight’s list. For an older receipt, open <strong>More</strong>, then <strong>Sessions</strong> and choose <strong>Past</strong>.</p>
 <p>If you see <strong>Already recorded at</strong>, check the time and the work. Retrying the same save adds no cycles. <strong>Sharpen again</strong> records another standalone visit.</p>
 <ol class="steps">
-<li><h3>Take back the result</h3><p>Open the reviewed reservation and choose <strong>Correct outcome</strong>. For a sharpened pair, choose <strong>Not sharpened</strong> first. That reverses the original usage.</p></li>
-<li><h3>Record it again</h3><p>If you did sharpen the pair, open <strong>Correct outcome</strong> again. Enter the actual hollow and passes, then complete the reservation.</p></li>
+<li><h3>Take back the result</h3><p>Open the reviewed reservation and choose <strong>Correct</strong>. For a sharpened pair, choose <strong>Not sharpened</strong> first. That reverses the original usage.</p></li>
+<li><h3>Record it again</h3><p>If you did sharpen the pair, open <strong>Correct</strong> again. Enter the actual hollow and passes, then complete the reservation.</p></li>
 <li><h3>Check the ring</h3><p>Check <strong>Ring usage</strong>. On a phone, tap the pair and cycle totals at the top of the roster. Correcting 13 passes per blade to 11 leaves 22 cycles for the pair.</p></li>
 </ol>
 <div class="warn"><p>Session Walk-in receipts are read-only. A change of equipment pool can block a reservation correction. Ask an administrator to check the original equipment before logging anything else.</p></div>
@@ -92,23 +92,23 @@ order: 5
 <p>In Discord, open <code>/profile</code> and choose <strong>Manage rings</strong>. Choose the hollow to <strong>Log sharpening</strong>, <strong>Replace ring</strong>, <strong>Set ring life</strong> or <strong>Take out of use</strong>. <strong>Put it back in use</strong> returns it. Only log work you haven’t recorded already.</p>
 
 <h2>Labels</h2>
-<p>Open <strong>More</strong>, then <strong>Labels</strong>. Choose <strong>Add batch</strong> for unused labels, or search for a code or player. Check the name, jersey and crest in the preview before printing. If the label changed while you were editing it, choose <strong>Refresh label</strong> and check it again.</p>
+<p>Open <strong>More</strong>, then <strong>Labels</strong>. Choose <strong>Add batch</strong> for unused labels, or search for a code or player. Check the name, jersey and crest in the preview before printing. If the label changed while you were editing it, choose <strong>Refresh</strong> and check it again.</p>
 <p>Revoke a lost code before assigning a new one. See <a href="/docs/admin/sharpening#labels-and-qr-codes">assign and print labels</a>.</p>
 
 <h2 id="create-the-session">Create a session in Discord</h2>
 <p>If you have <a href="/docs/admin/sharpening">scheduling access</a>, use <code>/sharpen</code> alone or with an announcement channel. Supplying all the session details in the command skips the form.</p>
 <ol class="steps">
-<li><h3>Enter the start</h3><p>In <strong>Create session</strong>, enter the date as <code>YYYY-MM-DD</code> and first slot as <code>HH:mm</code> in 24-hour server time. Pick a future time that occurs exactly once when clocks change.</p></li>
-<li><h3>Name it and set slots</h3><p>Enter <strong>Game, team, or class</strong> in 200 characters or fewer. Choose <strong>Available slots</strong> up to the server limit of at most 20.</p></li>
-<li><h3>Post it</h3><p>Choose when the <strong>Announcement</strong> should go out, including <strong>Post now</strong>, then submit.</p></li>
+<li><h3>Enter the start</h3><p>In <strong>Schedule a session</strong>, enter the date as <code>YYYY-MM-DD</code> and first slot as <code>HH:mm</code> in 24-hour server time. Pick a future time that occurs exactly once when clocks change.</p></li>
+<li><h3>Name it and set slots</h3><p>Enter <strong>Game, team or class</strong> in 200 characters or fewer. Enter the number of <strong>Slots</strong> up to the server limit of at most 20.</p></li>
+<li><h3>Post it</h3><p>Under <strong>Post it in the channel</strong>, choose when, such as <strong>Now</strong>, then submit.</p></li>
 </ol>
 <p>Before the start, choose <strong>See the slots → Manage session → Cancel session</strong> on the booking post. Confirm to remove open bookings. Finished work stays.</p>
 
 <h2 id="finish-in-discord">Finish a reservation in Discord</h2>
 <ol class="steps">
 <li><h3>Pick the reservation</h3><p id="pick-a-reservation" tabindex="-1">On the booking post, choose <strong>See the slots</strong>. In the private reply, choose <strong>Manage session</strong>. Under <strong>Confirm sharpening</strong>, pick the pending player by name, slot and hollow.</p></li>
-<li><h3>Fill in the form</h3><p id="fill-in-the-form" tabindex="-1">Choose <strong>Actual hollow</strong>, <strong>Result</strong> and <strong>Passes per blade</strong>. Set the result to <strong>Sharpened</strong> or <strong>Not sharpened</strong>. <strong>Note (optional)</strong> takes up to 200 characters. Choose <strong>Submit</strong>.</p></li>
-<li><h3>Confirm a hollow change</h3><p id="confirm-a-hollow-change" tabindex="-1">Check the confirmation if you chose <strong>Sharpened</strong> and the actual hollow differs from the booking. It uses at least 10 passes per blade and keeps a higher number you entered. Confirm the count, or choose <strong>Back</strong> to edit.</p></li>
+<li><h3>Fill in the form</h3><p id="fill-in-the-form" tabindex="-1">Choose <strong>Result</strong>, <strong>Hollow you used</strong> and <strong>Passes per blade</strong>. Set the result to <strong>Sharpened</strong> or <strong>Not sharpened</strong>. <strong>Note</strong> takes up to 200 characters. Choose <strong>Submit</strong>.</p></li>
+<li><h3>Confirm a hollow change</h3><p id="confirm-a-hollow-change" tabindex="-1">Check the confirmation if you chose <strong>Sharpened</strong> and the actual hollow differs from the booking. It uses at least 10 passes per blade and keeps a higher number you entered. Confirm the count with the passes button, or choose <strong>Back</strong> to edit.</p></li>
 </ol>
 <figure class="dc modal">
 <figcaption class="sr">Hollander’s Discord form has Actual hollow 5/8 inch, Result Sharpened, 13 passes per blade and a blank optional note.</figcaption>
@@ -136,7 +136,7 @@ order: 5
 <div class="btns"><span class="btn blurple">Confirm 13 passes</span><span class="btn">Back</span></div>
 </div></div></div></div>
 </figure>
-<p>Look for <strong>Sharpening confirmed</strong> or <strong>Not sharpened</strong>. A session creator who only has scheduling access sees <strong>See the slots</strong> in place of the work controls.</p>
+<p>The reply shows the list again with what you saved. A session creator who only has scheduling access sees <strong>See the slots</strong> in place of the work controls.</p>
 
 <h2 id="tours">Grind tours</h2>
 <p>On <strong>Tonight’s session</strong>, choose <strong>Grind</strong>, then <a href="/docs/start/apps#tours">Tours</a>. Choose <strong>Find a pair</strong> for label scanning, search or a Walk-in.</p>

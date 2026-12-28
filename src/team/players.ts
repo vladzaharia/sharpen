@@ -91,7 +91,7 @@ export type PlayerRow = Partial<PersonFacts> & {
   suspended: boolean;
   likely: boolean;
   keep: boolean;
-  /** What the Team field reads, for the Merge profiles choice. */
+  /** What the Team field reads, for the Review join choice. */
   team: string;
   /** Managers only: the account merged into this player, which Unlink undoes. */
   merge: { discordId: string; name: string } | null;

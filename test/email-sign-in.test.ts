@@ -5,9 +5,9 @@ import { hashPassword } from "../src/accounts/password";
 import { HANDOFF_PATH, randomToken } from "../src/auth";
 import {
   CODE_EXPIRED,
-  CODE_TRIES,
   CODE_WRONG,
   EMAIL_LIMITED,
+  GET_NEW_CODE,
 } from "../src/copy";
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
@@ -500,10 +500,10 @@ describe("sign-in by email", () => {
     expect(one.map(({ status }) => status)).toEqual([
       401, 401, 401, 401, 400, 400,
     ]);
-    const says = [CODE_WRONG, CODE_TRIES, CODE_EXPIRED];
+    const says = [CODE_WRONG, GET_NEW_CODE, CODE_EXPIRED];
     expect(
       one.map(({ html }) => says.filter((words) => html.includes(words))),
-    ).toEqual([...Array(4).fill([CODE_WRONG]), [CODE_TRIES], [CODE_EXPIRED]]);
+    ).toEqual([...Array(4).fill([CODE_WRONG]), [GET_NEW_CODE], [CODE_EXPIRED]]);
   });
 
   it("a link opened without the asking browser's cookie, or prefetched, spends nothing and signs nobody in", async () => {
