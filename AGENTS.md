@@ -43,6 +43,7 @@ The same thing looks and reads the same in every app. `scripts/check-one-form.mj
 - Empty: one fact without a period and one button. Failed: in Front Office a page names the thing, "Couldn't load games", with Try again, a refusal keeps the server's words, and one strip stands only where older content stays beneath it. Gone: "Drill not found" and the way to its list.
 - "Add <thing>" with a plus (`AddButton`, `AddAction`), Edit with a pencil, Share with the share sign. A session keeps "Schedule".
 - The way back is one arrow at the left of the title.
+- A page chooses its columns by its own width (`@container shell-main` or its own named container), never by the window's alone: a side can stand beside it. What stands at its right end stays clear of the slanted edge.
 
 ### Every surface
 

@@ -389,6 +389,18 @@
       white-space: normal;
     }
   }
+  /* An open side leaves less than a phone has: what does not fit beside the name
+     goes under it. */
+  @media (min-width: 68.75em) {
+    @container shell-main (width <= 32rem) {
+      .rally-day .ui-strip[data-form="open"] .ui-strip__words {
+        flex-wrap: wrap;
+      }
+      .rally-day .ui-strip[data-form="open"] .ui-strip__name {
+        flex: 1 1 auto;
+      }
+    }
+  }
   /* A phone on its side: the players stand beside the headline, so that what
      asks them is in sight. */
   @media (orientation: landscape) and (max-width: 68.74em) and (

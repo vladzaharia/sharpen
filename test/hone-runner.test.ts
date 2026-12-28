@@ -60,6 +60,7 @@ import {
 } from "../src/team/coaching/record/form";
 import type { RecordGrant } from "../src/team/coaching/record/grant";
 import { numbersOf } from "../src/team/coaching/record/numbers";
+import { keepRink, keptRink } from "../src/team/coaching/record/rinks";
 import {
   lateWait,
   storedTally,
@@ -932,6 +933,7 @@ describe("who dressed", () => {
     const h = await setup();
     Object.assign(h.host.status, sheeted.status);
     await h.stub.takeSheets([...teams]);
+    await keepRink(film, sheeted.job.recording, sheeted.job.rink);
     await launch(h);
     // The film program's tests hold this same job against its contract.
     expect(h.posts()[0]).toEqual({
@@ -955,6 +957,66 @@ describe("who dressed", () => {
     Object.assign(h.host.status, { sheets: true });
     await launch(h);
     expect(h.posts()[0]).not.toHaveProperty("sheets");
+  });
+});
+
+describe("the map of a rink's sheet", () => {
+  const { recording, rink } = sheeted.job;
+  beforeEach(async () => {
+    for (const { key } of (await film.list({ prefix: "rinks/" })).objects)
+      await film.delete(key);
+  });
+
+  it("is kept from a film program that does not say it takes one", async () => {
+    const h = await setup();
+    await keepRink(film, recording, rink);
+    await launch(h);
+    expect(h.posts()[0]).not.toHaveProperty("rink");
+  });
+
+  it.each([complete(0), failedReview()])(
+    "that a review drew goes out with the next one of that sheet: $state",
+    async (status) => {
+      const first = await setup();
+      Object.assign(first.host.status, sheeted.status);
+      await launch(first);
+      expect(first.posts()[0]).not.toHaveProperty("rink");
+      first.host.status = { ...status, rink } as typeof first.host.status;
+      await first.step();
+      expect((await first.job())?.state).toBe(status.state);
+      expect(await keptRink(film, recording)).toBe(rink);
+      expect(
+        await keptRink(film, { ...recording, surface: "East" }),
+      ).toBeUndefined();
+    },
+  );
+
+  it.each([undefined, "", 7, { kind: "rink-map" }, "x".repeat(16385)])(
+    "that is none leaves the one there was",
+    async (wrong) => {
+      await keepRink(film, recording, rink);
+      await keepRink(film, recording, wrong);
+      expect(await keptRink(film, recording)).toBe(rink);
+    },
+  );
+
+  it("that is longer than the program takes reads as none", async () => {
+    await keepRink(film, recording, rink);
+    const [file] = (await film.list({ prefix: "rinks/" })).objects;
+    const key = file?.key ?? "";
+    await film.put(key, "x".repeat(16384));
+    expect(await keptRink(film, recording)).toHaveLength(16384);
+    await film.put(key, "x".repeat(16385));
+    expect(await keptRink(film, recording)).toBeUndefined();
+  });
+
+  it("that the store loses or cannot take holds nobody up", async () => {
+    const down = {
+      get: () => Promise.reject(new Error("down")),
+      put: () => Promise.reject(new Error("down")),
+    } as unknown as R2Bucket;
+    await expect(keepRink(down, recording, rink)).resolves.toBeUndefined();
+    await expect(keptRink(down, recording)).resolves.toBeUndefined();
   });
 });
 
@@ -9924,6 +9986,19 @@ describe("Hone+ a game at another place", () => {
     expect(runs(h)).toHaveLength(1);
     expect(calls.filter((name) => name === "choose")).toHaveLength(1);
     expect((await at.begin()).status).toBe(410);
+  });
+
+  it("is read at the container when the place is gone and takes no offer", async () => {
+    const h = await setup();
+    await away(h);
+    expect(await leases(h)).toMatchObject([{ n: 1, place: "own" }]);
+    vi.setSystemTime(Date.now() + 90_000);
+    await until(h.step, () => files(h, /^\/read$/).length === 1);
+    expect(await leases(h)).toMatchObject([
+      { place: "own", ended: { why: "start" } },
+      { place: "container" },
+    ]);
+    await endsAtContainer(h);
   });
 
   it("is given every network, then the forms for the chip", async () => {

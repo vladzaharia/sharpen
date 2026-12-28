@@ -8,6 +8,9 @@
     /* Under film and under what is written on it, in every theme. */
     --film: #000000;
     --film-ink: #f3f7f8;
+    /* What a Captain draws on the ice, and its edge. */
+    --film-mark: #ffd91a;
+    --film-mark-edge: #0b1216;
     --film-ice: #0b1013;
     --film-speed: #c6faf3;
     --film-red: #d05560;
@@ -17,6 +20,9 @@
     --day-blue: #1c52ad;
     --day-line: #6b7c87;
     --day-way: #0d7a55;
+    --day-dim: #4d5f69;
+    --day-mine: #00685b;
+    --day-here: #12e8ca;
     --film-empty: #1b2126;
     --film-key: #20272b;
     /* What the mark is drawn in here, the ground it brings along, and the room

@@ -1,0 +1,261 @@
+@layer screens {
+  .hone-river__page {
+    outline: none;
+  }
+  .hone-river {
+    --run: 460ms;
+    container-type: inline-size;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    min-inline-size: 0;
+  }
+  /* The whole river leans once: every line and every name runs with it. */
+  .hone-river > ul {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap);
+    margin: calc(100cqi * var(--tan)) 0 0;
+    padding: 0;
+    list-style: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-river > ul > li {
+    background: var(--waiting);
+    color: var(--snow);
+    --focus: var(--snow);
+  }
+  .hone-river h2 {
+    margin: 0;
+    font: inherit;
+  }
+  .hone-river button {
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    outline-offset: -4px;
+    text-align: start;
+  }
+  .hone-river__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 2px var(--space-sm);
+    inline-size: 100%;
+    min-block-size: var(--thumb);
+    padding: 12px var(--pad-r) 14px var(--pad);
+  }
+  .hone-river__name,
+  .hone-river__count,
+  .hone-river__step {
+    font-family: var(--heading);
+    font-stretch: 84%;
+  }
+  .hone-river__name {
+    font-size: 1.3125rem;
+    font-weight: 800;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  .hone-river__count {
+    color: var(--dim);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hone-river__next {
+    grid-column: 1 / -1;
+    font-weight: 500;
+    text-wrap: pretty;
+  }
+  /* Where both do not fit on a line, the number goes to the next one whole. */
+  .hone-river__next > span {
+    display: inline-block;
+  }
+  .hone-river__next > span + span {
+    color: var(--dim);
+  }
+  .hone-river__small {
+    position: relative;
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-block-start: 8px;
+    line-height: 0;
+  }
+  .hone-river svg {
+    overflow: visible;
+    fill: none;
+  }
+
+  /* The lines */
+  .hone-river__in {
+    stroke: var(--line);
+    stroke-width: var(--track);
+  }
+  .hone-river__ahead {
+    stroke: var(--scratch);
+    stroke-width: 1.5;
+  }
+  .hone-river__done {
+    stroke: var(--mine);
+    stroke-width: var(--track);
+    stroke-dasharray: 1.02;
+    stroke-dashoffset: 0;
+  }
+  .hone-river [data-mark] {
+    stroke-width: var(--mark);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .hone-river [data-mark][data-state="done"] {
+    stroke: var(--mine);
+  }
+  .hone-river [data-mark][data-state="open"] {
+    fill: var(--line);
+  }
+  .hone-river [data-mark][data-state="ahead"] {
+    stroke: var(--scratch);
+  }
+  .hone-river__small,
+  .hone-river__ice {
+    --line: var(--snow);
+    --mine: var(--hone);
+    --scratch: var(--dim);
+    --track: 3.5;
+    --mark: 2.5;
+  }
+  .hone-river__me {
+    --sweater: 52px;
+    position: absolute;
+    z-index: 1;
+    translate: 0;
+    margin: calc(var(--sweater) / -2);
+    line-height: 0;
+    pointer-events: none;
+  }
+  .hone-river__me[data-small] {
+    --sweater: 28px;
+  }
+
+  /* An open stream is ice, in the light and in the dark. */
+  .hone-river > ul > li[data-open] {
+    background: var(--rink-floor);
+    color: var(--film-ice);
+    --focus: var(--film-ice);
+    --dim: var(--day-dim);
+  }
+  .hone-river__ice {
+    isolation: isolate;
+    --line: var(--film-ice);
+    --mine: var(--day-mine);
+    --scratch: var(--day-line);
+    --track: 7;
+    --mark: 4;
+    position: relative;
+    padding-block-end: 14px;
+  }
+  .hone-river__ice > ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-river__lines {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    pointer-events: none;
+  }
+  .hone-river__slab {
+    position: absolute;
+    inset-inline: calc(var(--names) - 18px) 0;
+    translate: 0;
+    background: var(--day-here);
+    clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%);
+    pointer-events: none;
+  }
+  .hone-river__ice li {
+    position: relative;
+  }
+  .hone-river__step,
+  .hone-river__from {
+    display: flex;
+    align-items: center;
+    inline-size: 100%;
+    padding: 6px var(--pad-r) 6px var(--names);
+  }
+  .hone-river__step {
+    min-block-size: 56px;
+    font-size: 1.125rem;
+    line-height: 1.08;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    transition: color 200ms var(--ease) var(--run);
+  }
+  .hone-river__step[data-state="done"] {
+    color: var(--day-mine);
+    font-weight: 700;
+  }
+  .hone-river__step[data-state="open"] {
+    font-weight: 850;
+  }
+  .hone-river__step[data-state="ahead"] {
+    color: var(--day-dim);
+    font-weight: 450;
+  }
+  .hone-river__step[data-state="here"] {
+    font-size: 1.375rem;
+    font-stretch: 78%;
+    font-weight: 900;
+  }
+  .hone-river__step[data-shown]:not([data-state="here"]) {
+    background: var(--rink-glass);
+  }
+  .hone-river__from {
+    min-block-size: 44px;
+    color: var(--day-dim);
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    .hone-river__step:not([data-state="here"]):hover,
+    .hone-river__from:hover {
+      background: var(--rink-ice);
+    }
+    .hone-river li:not([data-open]) > h2 > .hone-river__head:hover {
+      background: var(--raised);
+    }
+  }
+
+  @container (inline-size >= 32rem) {
+    .hone-river__head {
+      padding-block: 14px;
+    }
+    .hone-river li:not([data-open]) > h2 > .hone-river__head {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-content: center;
+      min-block-size: 84px;
+    }
+    .hone-river li[data-open] > h2 > .hone-river__head {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .hone-river__name {
+      white-space: nowrap;
+    }
+    .hone-river__next {
+      grid-column: 1 / 3;
+      grid-row: 2;
+    }
+    .hone-river__small {
+      grid-column: 3;
+      grid-row: 1 / 3;
+      align-self: center;
+      margin: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-river__step {
+      transition: none;
+    }
+  }
+}

@@ -654,6 +654,16 @@
     inline-size: 56px;
     padding: 0;
   }
+  /* A narrow board beside its list: the way to setup stays in the row of the step. */
+  @container rally-board (max-width: 26rem) {
+    .rally-board__bar > .button--primary {
+      flex: 1 1 0;
+      padding-inline: 8px;
+    }
+    .rally-board__bar > .icon-button {
+      inline-size: 44px;
+    }
+  }
   /* Where it will be posted stands at the start of the receipt's row. */
   .rally-board__bar > .rally-board__to {
     order: -3;

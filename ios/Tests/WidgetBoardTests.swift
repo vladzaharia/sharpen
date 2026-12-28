@@ -38,6 +38,24 @@ final class WidgetBoardTests: XCTestCase {
         XCTAssertNil(locked.destination)
     }
 
+    func testGalleryShowsTheNextThursdayEvening() throws {
+        let cases = [
+            // A Wednesday under daylight time.
+            ("2026-10-28T19:00:00Z", "2026-10-30T04:30:00Z"),
+            // The clocks go back between now and the game.
+            ("2026-10-31T19:00:00Z", "2026-11-06T05:30:00Z"),
+            // Thursday, just after the game has started.
+            ("2026-11-06T05:31:00Z", "2026-11-13T05:30:00Z"),
+        ]
+        let iso = ISO8601DateFormatter()
+        for (now, start) in cases {
+            let entry = NextGameEntry(at: try XCTUnwrap(iso.date(from: now)), preview: true, card: nil)
+            XCTAssertEqual(entry.game?.state.start, iso.date(from: start), now)
+            XCTAssertTrue(entry.schedule.allSatisfy { $0.state.start > entry.date }, now)
+            XCTAssertTrue(entry.schedule.allSatisfy { [nil, "Northshore", "Fog Hawks"].contains($0.opponent) }, now)
+        }
+    }
+
     func testInstalledWidgetNeverUsesTheGalleryExample() throws {
         let schedule = PhoneFixture.schedule()
         let now = schedule.at.date

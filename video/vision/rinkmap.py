@@ -475,7 +475,7 @@ def _snappable(mark: Mark) -> bool:
     return mark.name != "center-dot" and not mark.name.endswith("end")
 
 
-def _snap(gray: Image, camera: Camera, mark: Mark) -> Mark:
+def _snap(gray: Image, camera: Camera, mark: Mark, least: float = 6) -> Mark:
     """Move a click to the middle of its dot or line, if one stands out within reach."""
     if not _snappable(mark):
         return mark
@@ -515,7 +515,7 @@ def _snap(gray: Image, camera: Camera, mark: Mark) -> Mark:
         paint.astype(np.float32), core.astype(np.float32), cv.TM_CCORR
     ).astype(float)
     j, i = (int(k) for k in np.unravel_index(score.argmax(), score.shape))
-    if score[j, i] < max(6, 2 * noise) or i in (0, 2 * m) or (dot and j in (0, 2 * m)):
+    if score[j, i] < max(least, 2 * noise) or i in (0, 2 * m) or (dot and j in (0, 2 * m)):
         return mark
 
     def peak(a: float, b: float, c: float) -> float:
@@ -610,16 +610,64 @@ def survey(
 # Shares of the picture's width: 15, 6, 3 and 0.5 pixels at 3840.
 _LARGE, _NEAR, _TYPICAL, _SAME = 0.004, 0.0016, 0.0008, 0.00013
 _AGREE, _AGREE_DOTS = 8, 4
+# A camera that sank or was pushed: up to 3 degrees either way, looked for from starts
+# around it. Starts that end apart name no camera.
+_TURN, _ONE_TURN = np.radians(3), 0.004
+_STARTS = [
+    (yaw, pitch)
+    for pitch in np.radians((0, -1.25, 1.25, -2.5, 2.5))
+    for yaw in np.radians((0, -2, 2))
+]
+# So many clear marks say where faint paint has to be. It counts there and nowhere else.
+_CLEAR, _FAINT = 6, 4
 
 
-def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
+def seen(
+    rink: Rink, gray: Image, thin: Callable[[Camera, Mark], Mark] | None = None
+) -> tuple[Rink, float] | None:
     """The sheet as a clear picture shows it, and how many pixels its paint has moved.
 
     Each painted mark is looked for where the map has it, and a turn of the camera
     is fitted to those found. The sheet's errors grow by what that turn leaves over.
     None if too few agree (another sheet, a camera moved too far, no ice to see) or
     an error grows past its limit (a camera that hangs elsewhere).
+    thin: finds a goal line too thin for gray. It counts only where the clear marks say it
+    is, and at most one of those may be elsewhere.
     """
+    got = _look(rink, gray, rink.camera, None if thin is None else 1, thin)
+    return got if got and got[1] <= _LARGE * rink.picture[0] else None
+
+
+def seen_turned(rink: Rink, gray: Image, check: Callable[[], None] = lambda: None) -> Rink | None:
+    """The sheet through its own camera turned further than seen follows, or its paint
+    too faint for seen. None if neither.
+
+    A turn this far could be another sheet's paint, so at most one mark found may be
+    elsewhere, and every start that ends at a camera has to end at the same one.
+    check: raises when there is no more time.
+    """
+    was = rink.camera
+    ends = []
+    for yaw, pitch in _STARTS:
+        check()
+        if got := _look(rink, gray, replace(was, yaw=was.yaw + yaw, pitch=was.pitch + pitch), 1):
+            ends.append(got[0])
+
+    def apart(a: Camera, b: Camera) -> float:
+        return max(abs(getattr(a, k) - getattr(b, k)) for k in ("yaw", "pitch", "roll"))
+
+    if not ends or apart(ends[0].camera, was) > _TURN:
+        return None
+    if any(apart(ends[0].camera, r.camera) > _ONE_TURN for r in ends):
+        return None
+    return min(ends, key=lambda r: (r.errors["middle"] or 0) + (r.errors["ends"] or 0))
+
+
+def _look(
+    rink: Rink, gray: Image, camera: Camera, astray: int | None = None,
+    thin: Callable[[Camera, Mark], Mark] | None = None,
+) -> tuple[Rink, float] | None:  # fmt: skip
+    """One look from a camera. astray: how many marks may be found where they are not."""
     if not rink.go or gray.shape[1::-1] != rink.picture:
         return None
     was, sheet, wide = rink.camera, rink.sheet, rink.picture[0]
@@ -643,35 +691,57 @@ def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
         miss = np.hypot(*off(camera, found))
         return [f for f, e in zip(found, miss, strict=True) if e <= _NEAR * wide]
 
-    camera, agreed = was, []
+    def third(found: Sequence[tuple[int, Mark]]) -> int:
+        """The marks in the third of the sheet that has the fewest."""
+        along = _targets([m for _, m in found], sheet)[0]
+        parts = along < -MIDDLE_FT, np.abs(along) < MIDDLE_FT, along > MIDDLE_FT
+        return min(int(p.sum()) for p in parts)
+
+    found: list[tuple[int, Mark]] = []
+    agreed: list[tuple[int, Mark]] = []
     # Again from the turned camera: far paint is only within reach after the first turn.
-    for _ in range(3):
+    # From a start elsewhere the first turns have only the few marks nearest the camera.
+    rounds = (_AGREE,) * 3 if astray is None else (3, 4, 5, _CLEAR, _CLEAR, _CLEAR)
+    for least in rounds:
         starts = [
             replace(m, u=float(u), v=float(v), snapped=False)
             for m, u, v in zip(marks, *camera.picture(x, y), strict=True)
         ]
         snapped = ((i, _snap(gray, camera, m)) for i, m in enumerate(starts))
         found = [(i, m) for i, m in snapped if m.snapped]
-        if len(found) < _AGREE:
+        if len(found) < least:
             return None
         camera = turn(found)
         agreed = near(camera, found)
-        if len(agreed) >= _AGREE:
+        if len(agreed) >= least:
             camera = turn(agreed)
             agreed = near(camera, found)
 
+    if astray is not None:
+        if len(agreed) < _CLEAR or len(found) - len(agreed) > astray:
+            return None
+        clear = {i for i, _ in found}
+        for i, (m, u, v) in enumerate(zip(marks, *camera.picture(x, y), strict=True)):
+            if i in clear:
+                continue
+            m = _snap(gray, camera, replace(m, u=float(u), v=float(v), snapped=False), _FAINT)
+            if thin is not None and "goal" in m.name and not m.snapped:
+                m = thin(camera, m)
+            if m.snapped and np.hypot(*off(camera, [(i, m)]))[0] <= _TYPICAL * wide:
+                agreed.append((i, m))
+        camera = turn(agreed)
+        agreed = near(camera, agreed)
+        # Faint paint may not speak for a third of the sheet where nothing clear agrees.
+        if third([f for f in agreed if f[0] in clear]) < 1:
+            return None
     if len(agreed) < max(_AGREE, len(marks) // 2):
         return None
-    along = _targets([m for _, m in agreed], sheet)[0]
-    parts = along < -MIDDLE_FT, np.abs(along) < MIDDLE_FT, along > MIDDLE_FT
     dots = sum(m.name.endswith(("dot-far", "dot-near")) for _, m in agreed)
-    if min(p.sum() for p in parts) < 2 or dots < _AGREE_DOTS:
+    if third(agreed) < 2 or dots < _AGREE_DOTS:
         return None
     if np.median(np.hypot(*off(camera, agreed))) > _TYPICAL * wide:
         return None
     shift = float(np.median(np.hypot(*np.subtract(camera.picture(x, y), was.picture(x, y)))))
-    if shift > _LARGE * wide:
-        return None
     moved = rink if shift <= _SAME * wide else replace(rink, camera=camera)
     # A turn cannot take up a camera that hangs a little elsewhere. What it leaves
     # over is added to the stated error. Across the sheet only the dots can show it.

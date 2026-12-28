@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import math
 import os
@@ -26,6 +27,15 @@ if TYPE_CHECKING:
     from .courier import Courier
 
 MARK = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# What a call of the system says when the machine has run out of something.
+SHORT = {
+    errno.ENOSPC: "disk",
+    errno.EDQUOT: "disk",
+    errno.ENOMEM: "memory",
+    errno.EAGAIN: "unknown",
+    errno.EMFILE: "unknown",
+    errno.ENFILE: "unknown",
+}
 
 
 class Process(Protocol):
@@ -39,7 +49,9 @@ class Walls(Protocol):
 
     def start(self, program: Path, job: Path, listening: socket.socket) -> Process: ...
 
-    def tried(self, program: Path, job: Path, key: Path | None) -> bool: ...
+    def tried(
+        self, program: Path, job: Path, key: Path | None, kept: Path | None = None
+    ) -> bool: ...
 
     def sweep(self) -> bool:
         """Ends every process of the film's user and lets the courier delete what they wrote."""
@@ -105,7 +117,8 @@ class Job:
         self.secret = secret
         self.until = until
         self.why: str | None = None
-        self.full = False  # No room on this machine, which the next job would not find either.
+        self.short: str | None = None  # What this machine ran out of, as the report says it.
+        self.begun = self.delivered = False  # Delivered: the app closed a job it had begun.
         self.stopped = threading.Event()
         self.running = threading.Event()
         self.running.set()
@@ -134,6 +147,19 @@ class Job:
             self.running.set()
         self.courier.sweep()
 
+    def fault(self, word: str, error: BaseException) -> None:
+        """Ends the job on something that broke here. What the machine ran out of is not the
+        film's failure, so that it takes none of its tries."""
+        if self.stopped.is_set():
+            return
+        number = error.errno if isinstance(error, OSError) else None
+        if isinstance(error, MemoryError):
+            number = errno.ENOMEM
+        short = SHORT.get(number)
+        log("machine_short" if short else word)
+        self.short = self.short or short
+        self.stop("busy" if short else "program")
+
     def over(self, tries: int = 0) -> bool:
         return self.stopped.is_set() or self.courier.now() >= self.until
 
@@ -151,15 +177,16 @@ class Job:
                 last = now
                 self.look(seen)
                 self.stopped.wait(settings.LOOK)
-        except BaseException:  # noqa: BLE001 - without it nobody gives way
-            log("watch_failed")
-            self.stop("program")
+        except BaseException as error:  # noqa: BLE001 - without it nobody gives way
+            self.fault("watch_failed", error)
 
     def look(self, seen: Callable[[], Seen] | None) -> None:
         if self.courier.now() - self.heard >= settings.APP_SILENCE:
             log("app_silent")
             self.stop(None)
-        elif self.courier.word() == "none" or (self.spare and self.courier.word() != "all"):
+        elif self.courier.word() == "none":
+            self.stop("stopped")
+        elif self.spare and self.courier.word() != "all":
             self.stop("busy")
         elif self.spare and self.courier.now() - self.courier.app_heard >= settings.SPARE_SILENCE:
             log("app_silent")
@@ -171,7 +198,8 @@ class Job:
                 self.looks += 1
             if found.sign == "end":
                 log("machine_full")
-                self.stop("busy")
+                # `busy` counts against the film: only what its own job ran out of.
+                self.stop("busy" if found.own else "stopped")
             elif self.started:
                 on = self.wanted if found.sign is None else found.sign == "pause"
                 if on is not None:
@@ -260,6 +288,8 @@ class Job:
     def refused(self, status: int) -> None:
         """An answer that leaves nothing to go on with. 404 and 410: the lease is not ours."""
         log("lease_refused", status)
+        if status in (404, 410) and self.begun and not self.stopped.is_set():
+            self.delivered = True
         self.stop(None if status in (404, 410) else "program")
 
     def run(self, package: str, program: Path) -> None:
@@ -277,7 +307,8 @@ class Job:
         folder = Path(tempfile.mkdtemp(dir=self.courier.jobs))
         with socket.socket() as listening:
             listening.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            listening.bind(self.courier.local)
+            if not self.bind(listening):
+                return
             listening.listen(16)
             self.address = listening.getsockname()[:2]
             process = self.courier.walls.start(program, folder, listening)
@@ -289,6 +320,25 @@ class Job:
             self.stop("program")
         elif self.begin(package, mark):
             self.serve(process)
+
+    def bind(self, listening: socket.socket) -> bool:
+        """Takes the program's port, waiting a while for whatever still has it."""
+        spent = self.clock(settings.PORT_WAIT)
+        while not self.over():
+            try:
+                listening.bind(self.courier.local)
+                return True
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+            if spent():
+                log("port_busy")
+                self.short = "port"
+                self.stop("busy")
+            else:
+                self.courier.sweep()  # An earlier program of ours may still be ending.
+                self.courier.link.sleep(1)
+        return False
 
     def mark(self, process: Process) -> str:
         """The program's own mark, from the first answer it gives."""
@@ -318,6 +368,7 @@ class Job:
             self.refused(reply.status)
             return False
         self.until = until / 1000
+        self.begun = True
         return True
 
     def serve(self, process: Process) -> None:
@@ -333,8 +384,12 @@ class Job:
                             pool.submit(self.answer, call)
             except BaseException as error:
                 # The workers are waited for below, so they are told first.
-                why = "stopped" if isinstance(error, KeyboardInterrupt) else "program"
-                self.stop(None if isinstance(error, Gone) else why)
+                if isinstance(error, KeyboardInterrupt):
+                    self.stop("stopped")
+                elif isinstance(error, Gone):
+                    self.stop(None)
+                else:
+                    self.fault("job_failed", error)
                 raise
 
     def next_calls(self) -> list[Call]:
@@ -407,7 +462,8 @@ class Job:
                 # No room here, or a piece we should not have sent: the store is told that
                 # the job was cut, and not that the film failed.
                 log("give_refused", said.status)
-                self.full = self.full or said.status == 507
+                if said.status == 507:
+                    self.short = self.short or "disk"
                 self.stop("busy" if said.status == 507 else "stopped")
             elif not dropped():
                 self.upload(call.id, said, answer, dropped)
@@ -415,11 +471,10 @@ class Job:
             pass
         except Full:
             log("disk_full")
-            self.full = True
+            self.short = "disk"
             self.stop("busy")
-        except Exception:  # noqa: BLE001 - a worker thread must not lose a fault
-            log("call_failed")
-            self.stop("program")
+        except Exception as error:  # noqa: BLE001 - a worker thread must not lose a fault
+            self.fault("call_failed", error)
         finally:
             self.have.pop(call.id, None)
             body.unlink(missing_ok=True)

@@ -47,7 +47,8 @@ import {
   trainingPosition,
 } from "../../../../src/team/coaching/practice-reads";
 import { forGame } from "../../../../src/team/coaching/reads";
-import { stepCard, stepDrills } from "../../../../src/team/coaching/step-card";
+import { rivers, standingAt } from "../../../../src/team/coaching/rivers";
+import { stepDrills, stepPlace } from "../../../../src/team/coaching/step-card";
 import {
   type ClipMarker,
   type EvidenceGame,
@@ -411,21 +412,23 @@ function Suggested({
 }: Pick<Props, "data" | "staff" | "go"> & {
   picks: ReturnType<typeof lessons>;
 }) {
+  const role = trainingPosition(data, staff);
+  const done = data.practice.steps ?? {};
+  const { at } = standingAt(
+    stepPlace(data, role),
+    data.practice.goals?.[role],
+    done,
+  );
   const setups = picks.length
     ? picks.map(({ setup }) => setup)
-    : (stepCard(data, trainingPosition(data, staff))?.groups ?? []).flatMap(
-        ({ steps }) =>
-          steps.slice(0, 1).flatMap((step) =>
-            stepDrills(step)
-              .slice(0, 1)
-              .map(({ i, x }) => ({
-                i,
-                count: x.selectedCount,
-                net: x.selectedGoalie,
-                detail: setupCode(x),
-              })),
-          ),
-      );
+    : rivers(at, done)
+        .flatMap(({ next }) => (next ? stepDrills(next).slice(0, 1) : []))
+        .map(({ i, x }) => ({
+          i,
+          count: x.selectedCount,
+          net: x.selectedGoalie,
+          detail: setupCode(x),
+        }));
   const rows = [...new Map(setups.map((setup) => [setup.i, setup])).values()]
     .flatMap((setup) => {
       const x = previewDrill(setup.i, setup);

@@ -82,11 +82,11 @@ export const drawn = {
         value.teamLogo = logos.team;
       }
       // Every clip of the drawn game has its three pictures, and is about the
-      // reader: number 19, or 31 in the net.
+      // reader: number 24, or 31 in the net.
       if (value.replay && value.angle === "rink") {
         value.stills = { at: 1, before: 0, after: 2 };
         value.print = {
-          number: data.next?.role === "goalie" ? 31 : 19,
+          number: data.next?.role === "goalie" ? 31 : 24,
           color: 2,
         };
       }
@@ -122,7 +122,7 @@ export const drawn = {
       );
     walk(data);
     for (const game of data.replays ?? []) {
-      game.myNumber = data.next?.role === "goalie" ? 31 : 19;
+      game.myNumber = data.next?.role === "goalie" ? 31 : 24;
       game.myColor = 2;
     }
     for (const session of data.scrimmages?.sessions ?? []) {

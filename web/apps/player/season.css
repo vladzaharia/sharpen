@@ -633,6 +633,12 @@
   }
   .stride-season__rail-rack b {
     font: inherit;
+    /* A surname is never broken: a long one is lettered smaller. */
+    font-size: max(
+      11px,
+      min(1em, calc(92cqi / var(--per, 4) / (var(--long, 6) * 0.55)))
+    );
+    white-space: nowrap;
   }
   .stride-season__rail-rack small {
     font: 600 var(--t-small) / 1.1 var(--body);

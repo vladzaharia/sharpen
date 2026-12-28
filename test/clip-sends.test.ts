@@ -247,6 +247,20 @@ const notices = () =>
   );
 const rows = () =>
   run((_, sql) => sql.exec("SELECT * FROM clip_sends").toArray());
+/** A right drawing for the second the clip starts. */
+const drawingOf = async (clip: string, x = 20) => ({
+  at: await run(
+    (_, sql) =>
+      sql
+        .exec<{ start: number }>(
+          "SELECT start FROM hone_clips WHERE id=?",
+          clip,
+        )
+        .one().start,
+  ),
+  on: "ice",
+  shapes: [{ kind: "arrow", from: [x, 30], to: [40, 50] }],
+});
 const block = (owner: Person, target: Person) =>
   run((_, sql) =>
     sql.exec(
@@ -366,6 +380,93 @@ describe("a clip sent to a player", () => {
     expect(await ready()).toBe("send");
   });
 
+  it("sends a drawing to that player only, and nothing of it to Discord", async () => {
+    const clip = await clipOf("t-a");
+    const drawing = await drawingOf(clip.clip, 20.04);
+    await send({ ...clip, drawing });
+    expect((await read("t-a")).cues).toMatchObject([
+      { drawing: { ...drawing, shapes: [{ from: [20, 30] }] } },
+    ]);
+    for (const other of [
+      await read("t-b"),
+      await read("t-d", true),
+      await read("t-c", true),
+    ])
+      expect(JSON.stringify(other)).not.toContain('"shapes"');
+    const [notice] = await notices();
+    expect(notice?.message).not.toContain("shapes");
+    expect(notice?.message).not.toContain("arrow");
+  });
+
+  it("has no drawing where none was sent", async () => {
+    await send(await clipOf("t-a"));
+    expect((await read("t-a")).cues?.[0]).not.toHaveProperty("drawing");
+    expect(await rows()).toMatchObject([{ drawing: null }]);
+  });
+
+  it("sends a drawing without words, as one fact and no empty quote", async () => {
+    const clip = await clipOf("t-a");
+    await expect(send({ ...clip, words: "" })).rejects.toThrow(
+      "Write a message",
+    );
+    const drawing = await drawingOf(clip.clip);
+    await send({ ...clip, words: " \u200b ", drawing });
+    expect((await read("t-a")).cues).toMatchObject([{ words: "", drawing }]);
+    const [notice] = await notices();
+    const message = JSON.parse(notice?.message ?? "{}");
+    expect(message.components[1].content).toMatch(
+      /^With a drawing\n<:\S+> From Player t-d/,
+    );
+    expect(notice?.message).not.toContain('"> ');
+    expect(await ready()).toBe("send");
+  });
+
+  it("stores neither words nor drawing for a blocked send", async () => {
+    const clip = await clipOf("t-a");
+    await block("t-a", "t-d");
+    await send({ ...clip, drawing: await drawingOf(clip.clip) });
+    expect(await rows()).toMatchObject([
+      { words: "", drawing: null, refused: 1 },
+    ]);
+    expect(await notices()).toEqual([]);
+  });
+
+  it("refuses the whole send for a wrong drawing or a player's own", async () => {
+    const clip = await clipOf("t-a");
+    const drawing = await drawingOf(clip.clip);
+    for (const wrong of [
+      { ...drawing, at: drawing.at + 1000 },
+      { ...drawing, words: "go" },
+      "<svg/>",
+    ])
+      await expect(send({ ...clip, drawing: wrong })).rejects.toThrow(
+        "That drawing can’t be sent",
+      );
+    await expect(send({ ...clip, drawing }, "t-a", false)).rejects.toThrow(
+      "Team unavailable",
+    );
+    expect(await rows()).toEqual([]);
+    expect(await notices()).toEqual([]);
+  });
+
+  it("keeps the first drawing for a repeated press and for two sends at once", async () => {
+    const clip = await clipOf("t-a");
+    const first = await drawingOf(clip.clip, 20);
+    const second = await drawingOf(clip.clip, 60);
+    const id = "7b0c2d1e-1111-4a2b-9c3d-000000000003";
+    await Promise.all([
+      send({ ...clip, drawing: first }, "t-d", true, id),
+      send({ ...clip, drawing: first }, "t-d", true, id),
+      send({ ...clip, drawing: second }, "t-c"),
+    ]);
+    expect(await rows()).toHaveLength(1);
+    expect(await notices()).toHaveLength(1);
+    const [cue] = (await read("t-a")).cues as unknown as {
+      drawing: { shapes: { from: number[] }[] };
+    }[];
+    expect([20, 60]).toContain(cue?.drawing.shapes[0]?.from[0]);
+  });
+
   it("sends once for one press delivered twice and for two Captains", async () => {
     const clip = await clipOf("t-a");
     await send(clip, "t-d", true, "7b0c2d1e-1111-4a2b-9c3d-000000000001");
@@ -428,8 +529,8 @@ describe("a clip sent to a player", () => {
     async (owner, target) => {
       const clip = await clipOf("t-a");
       await block(owner, target);
-      await send(clip);
-      expect(await rows()).toMatchObject([{ words: "" }]);
+      await send({ ...clip, drawing: await drawingOf(clip.clip) });
+      expect(await rows()).toMatchObject([{ words: "", drawing: null }]);
       expect(await notices()).toEqual([]);
       expect(await read("t-a")).not.toHaveProperty("cues");
       expect((await read("t-d", true)).sent).toEqual([`t-a.${clip.clip}`]);
@@ -464,7 +565,7 @@ describe("a clip sent to a player", () => {
     await run((_, sql) => {
       for (let i = 0; i < DAILY_TO; i++)
         sql.exec(
-          "INSERT INTO clip_sends VALUES('t','t-a',?,?,'old','touch','x','t-c',0,?)",
+          "INSERT INTO clip_sends(team_id,person_id,clip_id,id,game_id,habit,words,sender_person,refused,created_at) VALUES('t','t-a',?,?,'old','touch','x','t-c',0,?)",
           `c${i}`,
           `id${i}`,
           now,
@@ -473,8 +574,9 @@ describe("a clip sent to a player", () => {
     await expect(send(clip)).rejects.toThrow("Try again tomorrow");
   });
 
-  it("takes the words out of storage when the film is withdrawn", async () => {
-    await send(await clipOf("t-a"));
+  it("takes the words and drawing out of storage when the film is withdrawn", async () => {
+    const clip = await clipOf("t-a");
+    await send({ ...clip, drawing: await drawingOf(clip.clip) });
     await run((_, sql) => withdraw(sql, actor("t-d", true) as never, "video"));
     expect(await rows()).toEqual([]);
     expect(await ready()).toBe("drop");
@@ -498,6 +600,7 @@ describe("a clip sent to a player", () => {
     expect(message.components[1].content).toMatch(
       /> Wide\n> From Coach Real\n<:\S+> From Player t-d/,
     );
+    expect(message.components[1].content).not.toContain("With a drawing");
   });
 
   it("goes with the team", async () => {

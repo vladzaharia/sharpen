@@ -29,13 +29,61 @@ describe("the step list", () => {
 
   it("has each step once, ordered without gaps for every place", () => {
     expect(new Set(steps.map((s) => s.id)).size).toBe(steps.length);
-    expect(stepsFor("forward")).toHaveLength(24);
-    expect(stepsFor("defense")).toHaveLength(23);
-    expect(stepsFor("goalie")).toHaveLength(14);
+    expect(new Set(steps.map((s) => s.name.toLowerCase())).size).toBe(
+      steps.length,
+    );
+    expect(stepsFor("forward").length).toBeGreaterThanOrEqual(70);
+    expect(stepsFor("defense").length).toBeGreaterThanOrEqual(70);
+    expect(stepsFor("goalie").length).toBeGreaterThanOrEqual(45);
     for (const place of places)
       expect(stepsFor(place).map((s) => s.order[place])).toEqual(
         stepsFor(place).map((_, i) => i + 1),
       );
+  });
+
+  it("puts a step after the ones it builds on", () => {
+    for (const place of places) {
+      const ids = stepsFor(place).map((s) => s.id);
+      for (const step of stepsFor(place))
+        for (const before of step.after ?? []) {
+          expect(
+            steps.map((s) => s.id),
+            step.id,
+          ).toContain(before);
+          if (ids.includes(before))
+            expect(ids.indexOf(before), `${place}: ${step.id}`).toBeLessThan(
+              ids.indexOf(step.id),
+            );
+        }
+    }
+  });
+
+  it("gives each step several drills and exercises, one of each first", () => {
+    // Nothing in the library fits a third drill for these four.
+    const short = [
+      "short-shifts",
+      "covered-change",
+      "stop-both-ways",
+      "front-to-back",
+    ];
+    for (const { id, links } of steps) {
+      expect(new Set(links.map((l) => `${l.kind} ${l.id}`)).size, id).toBe(
+        links.length,
+      );
+      for (const [kind, most] of [
+        ["drill", 6],
+        ["exercise", 5],
+      ] as const) {
+        const own = links.filter((l) => l.kind === kind);
+        const least = kind === "drill" && short.includes(id) ? 1 : 3;
+        expect(own.length, `${id} ${kind}`).toBeGreaterThanOrEqual(least);
+        expect(own.length, `${id} ${kind}`).toBeLessThanOrEqual(most);
+        expect(
+          own.filter((l) => l.order === "first"),
+          `${id} ${kind}`,
+        ).toHaveLength(1);
+      }
+    }
   });
 
   it("links every step to a drill and an exercise we have", () => {
@@ -43,14 +91,12 @@ describe("the step list", () => {
       const goalie = step.order.goalie !== undefined;
       const drills = step.links.filter((l) => l.kind === "drill");
       expect(drillsFor(step), step.id).toHaveLength(drills.length);
-      expect(drills.length, step.id).toBeGreaterThan(0);
       for (const d of drillsFor(step))
         expect(
           step.links.find((l) => l.id === d.id)?.people,
           `${step.id} ${d.id}`,
         ).toBe(minimum(d.i));
       const moves = step.links.filter((l) => l.kind === "exercise");
-      expect(moves.length, step.id).toBeGreaterThan(0);
       for (const { id } of moves) {
         expect(exerciseIds, step.id).toContain(id);
         const move = exercise(id);

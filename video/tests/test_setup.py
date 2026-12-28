@@ -178,6 +178,7 @@ class MadeUpMac(unittest.TestCase):
             accounts={},
             loaded=[],
             walls=True,
+            chip=True,
             outside=False,
             on_main=[ONE, TWO],
             fail=None,
@@ -606,6 +607,17 @@ class UpdateTests(MadeUpMac):
         self.assertLess(self.run_script("install", ONE).returncode, 0)
         self.assertIn(f"installed {ONE}", self.done("update", ONE))
         self.assertNotIn("untried", (self.root / "opt/hone/record").read_text())
+
+    def test_a_mac_whose_chip_is_not_used_is_told_so_and_set_up(self) -> None:
+        self.assertIn("the chip answered: yes\n", self.done("install", ONE))
+        self.newer()
+        self.tell(chip=False)
+        said = self.done("update", TWO)
+        self.assertIn("chip_not_used\nwalls_held\n", said)
+        self.assertIn("the chip answered: no\n", said)
+        # An open wall still stops it, whatever the chip did.
+        self.tell(walls=False)
+        self.assertNotEqual(self.run_script("update", ONE).returncode, 0)
 
     def test_update_writes_the_sudo_rule_and_a_failed_trial_takes_it_back(self) -> None:
         self.installed()

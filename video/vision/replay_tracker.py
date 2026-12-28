@@ -30,7 +30,7 @@ from .visibility import Mark as _Mark
 from .visibility import screen
 
 if TYPE_CHECKING:
-    from .crew import Look
+    from .crew import Crowd, Look
 
 Observer = Callable[[int, float, list[list[int]], bool], None]
 # Small, local two-digit reader trained on synthetic lettering only.
@@ -597,7 +597,7 @@ class ReplayTracker:
         players: list[Player],
         at: float,
         cut: bool,
-        told: Look | None = None,
+        told: Crowd | None = None,
     ) -> dict[Box, Vote]:
         # Only original single-exposure readings can go to review. No
         # trajectory, identities, derived colors, or carried numbers.
@@ -628,7 +628,7 @@ class ReplayTracker:
             def heard(box: Box, said: tuple[int, float], at_look: dict = clear) -> None:
                 at_look[box].number = said
 
-            self.pace.look(self.numbers, native, at, list(clear), boxes + self.beyond, cut, heard)
+            self.pace.look(self.numbers, native, at, clear, boxes + self.beyond, cut, heard)
         if self.gray is not None and not cut and self.last and points:
             forward = self.forward
             if forward is None:
@@ -653,10 +653,10 @@ class ReplayTracker:
         if self.numbers is None or self.numbers.helper is None:
             return
         looks = list(looks)
-        rows = [
-            (at, legible(look.marks), [c.box for c in look.marks] + look.seen.clipped)
-            for at, look in looks
-        ]
+        rows = []
+        for at, look in looks:
+            marks = look.crowds[0].marks
+            rows.append((at, legible(marks), [c.box for c in marks] + look.seen.clipped))
         wanted = []
         for (at, look), awake in zip(looks, self.pace.awake(rows), strict=True):
             due = self.direct and at - read_at >= numbers.REVIEW - 1e-6

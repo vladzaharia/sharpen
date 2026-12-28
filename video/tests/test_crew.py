@@ -18,10 +18,14 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import cv2 as cv
 import numpy as np
 from test_finders import CUT, PICTURES, Session, film
-from vision import chip, crew, detection, index, numbers, times, tracking
+from test_goal_frame import _frame
+from vision import chip, contacts, crew, detection, index, numbers, times, tracking
 from vision.detection import Detector
+from vision.end_motion import EndScan
+from vision.goal_frame import END_CROPS
 from vision.media import Image, Room, Source, VisionError, decode, probe
 
 BEGIN = crew._begin
@@ -122,7 +126,7 @@ def source(path: Path) -> Source:
     return one
 
 
-class CrewTests(unittest.TestCase):
+class Searches(unittest.TestCase):
     def setUp(self) -> None:
         self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
         self.enterContext(patch.dict(os.environ, HONE_YOLOX_PATH="", HONE_MODELS=""))
@@ -135,9 +139,8 @@ class CrewTests(unittest.TestCase):
         self.enterContext(patch.object(numbers, "_cut", self.here))
         self.addCleanup(lambda: self.assertEqual(multiprocessing.active_children(), []))
 
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.path = film(Path(cls.enterClassContext(tempfile.TemporaryDirectory())) / "film.mp4")
+    def source(self) -> Source:
+        return source(self.path)
 
     def search(self, helpers: int, begin: object = begin, ends_at: int | None = None) -> object:
         """All that a search tells, in its order."""
@@ -175,7 +178,7 @@ class CrewTests(unittest.TestCase):
         ):
             try:
                 result = index._index(
-                    source(self.path),
+                    self.source(),
                     self.detector,
                     None,
                     proposals,
@@ -186,6 +189,12 @@ class CrewTests(unittest.TestCase):
             except VisionError as error:
                 result = str(error)
         return rows, result, repr(proposals), spans
+
+
+class CrewTests(Searches):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.path = film(Path(cls.enterClassContext(tempfile.TemporaryDirectory())) / "film.mp4")
 
     def test_any_number_of_helpers_tells_the_same(self) -> None:
         one = self.search(1)
@@ -347,6 +356,170 @@ with patch.object(t.crew, "size", return_value=2), patch.object(t.crew, "_begin"
             check=False,
         )
         self.assertEqual((done.returncode, done.stdout), (-9, b"2\n"))
+
+
+# A scrimmage between two bare nets. Three views of a post, a second apart, prove it from
+# the fifth second on, and the pause in the film makes everybody learn it again. After it the
+# right net has no crossbar at first: only the left posts are proven before the film ends.
+LEARNED, STRETCH = 20, 23
+# Contacts with the ice in what _frame() draws, and what a finder makes of each post.
+POSTS = ((117, 135), (177, 111))
+
+
+def red_at(i: int) -> int:
+    return 1300 - 32 * i + 880 * (i >= STRETCH)  # In front of the left net before the pause.
+
+
+def scrimmage(i: int) -> Image:
+    image = np.full((1920, 3840, 3), 190, np.uint8)
+    image[:700] = 45
+    for end, (x, y) in enumerate(END_CROPS):
+        crop = _frame(omit=1) if end and STRETCH <= i < STRETCH + 5 else _frame()
+        image[y : y + 200, x : x + 320] = (crop[:, ::-1] if end else crop)[:, :, None]
+    image[770:970, red_at(i) : red_at(i) + 90] = 19, 43, 162
+    image[1100:1360, 1900 + 40 * i : 2010 + 40 * i] = 150, 60, 20
+    return image
+
+
+class Taken(Fatal):
+    """A finder that takes every post for a skater, and some of them for two."""
+
+    def run(self, _: list[str], feed: dict[str, np.ndarray]) -> list[np.ndarray]:
+        red, _, blue = feed["input"][0]
+        found = []
+        for mask in (red - blue > 0.3, blue - red > 0.3):
+            x, y, w, h = cv.boundingRect(mask.astype(np.uint8))
+            found.append((x, y, x + w, y + h, 0.9))
+        for i in self.fails:
+            if abs(found[0][0] * 3840 / 1472 - red_at(i)) < 5:
+                os._exit(9)
+        for end, (u, v) in enumerate(END_CROPS):
+            for at, (x, y) in enumerate(POSTS):
+                left, foot = u + (320 - x - 7 if end else x - 21), v + y
+                for wider in range(0, 6 * at + 1, 6):
+                    box = left - wider, foot - 60, left + 28, foot + 2
+                    found.append((*(n * 1472 / 3840 for n in box), 0.6 - wider / 100))
+        raw = np.zeros((1, self.rows, 6), np.float32)
+        raw[0, : len(found), :5] = found
+        return [raw]
+
+
+def begin_among_posts(*args: object) -> None:
+    begin(*args)
+    detection._whole_rink = taken()
+
+
+def begin_among_posts_and_suspect_none(*args: object) -> None:
+    begin_among_posts(*args)
+    crew._helper.posts = None
+
+
+def begin_among_posts_and_get_lost(*args: object) -> None:
+    begin(*args)
+    detection._whole_rink = taken({LEARNED + 1: EOFError()})
+
+
+def begin_among_posts_and_die_answering(*args: object) -> None:
+    begin_among_posts(*args)
+    stops_at(signal.SIGKILL).start()
+
+
+def taken(fails: dict[int, Exception] | None = None) -> object:
+    session = Taken(1472, fails or {})
+    return lambda part: session if part == "finder" else None
+
+
+class PostTests(Searches):
+    """The posts are told by who follows the film, whoever measured the looks."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.path = Path(cls.enterClassContext(tempfile.TemporaryDirectory())) / "film.mp4"
+        subprocess.run(
+            [
+                *("ffmpeg", "-nostdin", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24"),
+                *("-video_size", "3840x1920", "-framerate", "5", "-i", "pipe:0"),
+                *("-vf", f"setpts='PTS+if(gte(N,{STRETCH}),2/TB,0)'", "-fps_mode", "passthrough"),
+                *("-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-threads:v", "2"),
+                *("-bsf:v", "setts=duration='if(DURATION,DURATION,1/(5*TB))'"),
+                *("-pix_fmt", "yuv420p", str(cls.path)),
+            ],
+            input=b"".join(scrimmage(i).tobytes() for i in range(2 * STRETCH)),
+            check=True,
+        )
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(patch.object(detection, "_whole_rink", taken()))
+        self.ends = EndScan()  # One for all, as a search tells its address too.
+        self.left: list[int] = []  # How many contacts were posts, look by look.
+        real = contacts.without_posts
+
+        def without(*args: object) -> object:
+            told = real(*args)
+            self.left.append(len(args[3]) - len(told[1]))
+            return told
+
+        self.enterContext(patch.object(contacts, "without_posts", without))
+        # People united by who follows the film: nobody measured just them for it.
+        self.alone = Mock(side_effect=contacts._union)
+        self.enterContext(patch.object(contacts, "_union", self.alone))
+
+    def source(self) -> Source:
+        one = super().source()
+        one.end_scan = self.ends
+        return one
+
+    def search(self, *args: object) -> object:
+        self.left.clear()
+        self.ends.hints.clear()
+        self.alone.reset_mock()
+        return super().search(*args), list(self.left), list(self.ends.hints)
+
+    def test_helpers_tell_the_same_of_a_film_with_bare_posts(self) -> None:
+        one = self.search(1)
+        with self.subTest("The posts are learned late, forgotten at the pause, learned again"):
+            learned = [i % STRETCH >= LEARNED for i in range(2 * STRETCH)]
+            self.assertEqual([n > 0 for n in one[1]], learned)
+        # Two of four at last. A helper measured everybody, and all but the four: neither fits.
+        some = one[1][STRETCH + LEARNED :]
+        self.assertEqual(some, [2] * (STRETCH - LEARNED))
+        for helpers in (2, 3):
+            with self.subTest(helpers=helpers):
+                self.assertEqual(self.search(helpers, begin_among_posts), one)
+                self.assertEqual(self.told, [True] * 2 * STRETCH)
+                self.assertEqual(self.alone.call_count, len(some))
+        with self.subTest("Nobody measured just the people who are left"):
+            self.assertEqual(self.search(2, begin_among_posts_and_suspect_none), one)
+            self.assertEqual(self.told, [True] * 2 * STRETCH)
+            self.assertEqual(self.alone.call_count, sum(learned))
+        for bad in (begin_among_posts_and_get_lost, begin_among_posts_and_die_answering):
+            with self.subTest(begin=bad.__name__):
+                self.assertEqual(self.search(2, bad), one)
+                self.assertIn(True, self.told)
+                self.assertFalse(any(self.told[self.told.index(False) :]))
+
+    def test_helpers_change_no_hint_of_a_speck_at_the_net(self) -> None:
+        self.path = self.path.with_name("speck.mp4")
+        x, y = END_CROPS[0][0] + 138, END_CROPS[0][1] + 140
+        specks = ",".join(
+            f"drawbox={x + 2 * k}:{y - 4 * k}:3:3:0x464646:fill:enable='eq(n,{60 + k})'"
+            for k in range(7)
+        )
+        subprocess.run(
+            [
+                *("ffmpeg", "-nostdin", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24"),
+                *("-video_size", "3840x1920", "-framerate", "30", "-i", "pipe:0"),
+                *("-vf", f"format=yuv420p,loop=131:1,{specks}", "-c:v", "libx264"),
+                *("-preset", "ultrafast", "-qp", "0", "-threads:v", "2", str(self.path)),
+            ],
+            input=scrimmage(0).tobytes(),
+            check=True,
+        )
+        one = self.search(1)
+        self.assertEqual(len(one[2]), 1)
+        self.assertEqual(self.search(2, begin_among_posts), one)
+        self.assertEqual(self.told, [True] * 22)
 
 
 class ApartTests(unittest.TestCase):

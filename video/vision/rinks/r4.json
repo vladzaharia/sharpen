@@ -1,0 +1,178 @@
+{
+  "kind": "rink-map",
+  "sheet_id": "r4",
+  "version": 1,
+  "picture": [3840, 960],
+  "camera": {
+    "x": -0.20763893056658744,
+    "y": -70.71183188632732,
+    "height": 25.72235077656181,
+    "yaw": -0.007047273688065677,
+    "pitch": -0.2876236905043609,
+    "roll": -0.005994765711628389,
+    "pixel": 0.0008165842238556726,
+    "row": 476.6219712693327,
+    "column": 1919.5
+  },
+  "sheet": {
+    "length": 200.0,
+    "width": 85.0,
+    "blue": 25.5
+  },
+  "marks": [
+    {
+      "name": "center-line-far-end",
+      "u": 1930.6199506855685,
+      "v": 397.59838704772244,
+      "snapped": false,
+      "error_ft": 0.038
+    },
+    {
+      "name": "center-line-far",
+      "u": 1932.086497318949,
+      "v": 444.4021287921861,
+      "snapped": true,
+      "error_ft": 0.134
+    },
+    {
+      "name": "center-line-near",
+      "u": 1932.1651685174954,
+      "v": 757.9462065100471,
+      "snapped": true,
+      "error_ft": 0.096
+    },
+    {
+      "name": "left-blue-line-far-end",
+      "u": 1665.4186051660417,
+      "v": 397.5300548088564,
+      "snapped": false,
+      "error_ft": 0.271
+    },
+    {
+      "name": "left-blue-line-far",
+      "u": 1624.9805538562591,
+      "v": 442.95047256702094,
+      "snapped": true,
+      "error_ft": 0.186
+    },
+    {
+      "name": "left-goal-line-far",
+      "u": 996.4248574222041,
+      "v": 462.44271428979533,
+      "snapped": true,
+      "error_ft": 0.024
+    },
+    {
+      "name": "left-neutral-dot-far",
+      "u": 1678.2079431644354,
+      "v": 453.91456304446433,
+      "snapped": true,
+      "error_ft": 0.154
+    },
+    {
+      "name": "left-end-dot-far",
+      "u": 1167.9206339077264,
+      "v": 453.3736618316094,
+      "snapped": true,
+      "error_ft": 0.354
+    },
+    {
+      "name": "left-blue-line-near",
+      "u": 1359.612940195803,
+      "v": 724.8511665209674,
+      "snapped": true,
+      "error_ft": 0.083
+    },
+    {
+      "name": "left-goal-line-near",
+      "u": 701.9024223327394,
+      "v": 584.1751268314428,
+      "snapped": true,
+      "error_ft": 0.1
+    },
+    {
+      "name": "left-neutral-dot-near",
+      "u": 1493.5983427004985,
+      "v": 701.0968627047971,
+      "snapped": true,
+      "error_ft": 0.185
+    },
+    {
+      "name": "left-end-dot-near",
+      "u": 817.8993706575247,
+      "v": 619.4763340600856,
+      "snapped": true,
+      "error_ft": 0.177
+    },
+    {
+      "name": "right-blue-line-far-end",
+      "u": 2195.7668152361975,
+      "v": 402.02794821761916,
+      "snapped": false,
+      "error_ft": 0.068
+    },
+    {
+      "name": "right-blue-line-far",
+      "u": 2236.821852244197,
+      "v": 447.82994660584427,
+      "snapped": true,
+      "error_ft": 0.083
+    },
+    {
+      "name": "right-goal-line-far",
+      "u": 2862.2270473937,
+      "v": 475.97696176759285,
+      "snapped": true,
+      "error_ft": 0.014
+    },
+    {
+      "name": "right-neutral-dot-far",
+      "u": 2180.4329986846906,
+      "v": 458.00535429099324,
+      "snapped": true,
+      "error_ft": 0.179
+    },
+    {
+      "name": "right-end-dot-far",
+      "u": 2692.8101397174946,
+      "v": 465.4882847090472,
+      "snapped": true,
+      "error_ft": 0.221
+    },
+    {
+      "name": "right-blue-line-near",
+      "u": 2500.717287284383,
+      "v": 732.7894334967671,
+      "snapped": true,
+      "error_ft": 0.052
+    },
+    {
+      "name": "right-goal-line-near",
+      "u": 3155.144294414903,
+      "v": 600.2899479173407,
+      "snapped": true,
+      "error_ft": 0.171
+    },
+    {
+      "name": "right-neutral-dot-near",
+      "u": 2364.0893840552185,
+      "v": 707.1571855851387,
+      "snapped": true,
+      "error_ft": 0.142
+    },
+    {
+      "name": "right-end-dot-near",
+      "u": 3038.636841055808,
+      "v": 634.375862693412,
+      "snapped": true,
+      "error_ft": 0.147
+    }
+  ],
+  "errors": {
+    "middle": 0.239,
+    "ends": 0.264
+  },
+  "refused": null,
+  "bench": null,
+  "freed": []
+}

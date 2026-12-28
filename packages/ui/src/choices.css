@@ -121,6 +121,20 @@
   .ui-switch input:checked + .ui-switch__track .in-flight {
     color: var(--switch-on);
   }
+  /* The input lies over the track: hover and press show on the track. */
+  .ui-switch input:where(:enabled:not([aria-disabled="true"])) {
+    cursor: pointer;
+  }
+  .ui-switch
+    input:where(:enabled:not([aria-disabled="true"])):hover
+    + .ui-switch__track {
+    filter: brightness(1.2);
+  }
+  .ui-switch
+    input:where(:enabled:not([aria-disabled="true"])):active
+    + .ui-switch__track {
+    scale: 0.93;
+  }
   .ui-binary--checkbox > input,
   .ui-options > .ui-choice > input,
   .ui-tiles > .ui-choice > input {

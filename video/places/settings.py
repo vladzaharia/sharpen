@@ -31,6 +31,11 @@ APP_TOTAL = 900  # One request to the app, however it drips.
 TICK = 0.1  # How often a request under way is looked at.
 PROGRAM_TIMEOUT = 180
 PROGRAM_START = 90
+# How long the program's port may be taken, by one that is still ending, before a job goes back.
+PORT_WAIT = 30
+# After a job that ended for the machine's own trouble, no job is asked for this long.
+SHORT_REST = 300
+SHORT_IN_A_ROW = 3  # Such jobs without a good one between, and the app is told.
 END_TRIES = 5
 
 # While a job of the store runs, the app is asked this often, and the job ends once it has been
@@ -61,6 +66,7 @@ MAX_OTHERS = 8.0  # Processors in use by others.
 OTHERS_FOR = 30  # Seconds above that before a job pauses.
 HEAT_FOR = 60
 MIN_MEMORY = 13 * 10**9  # To be had before a job: 6 for the house, 7 for the game.
+GAME_MEMORY = 7 * 10**9  # A job that holds this much ran out by itself.
 LOW_MEMORY = 3 * 10**9  # A job ends: a pause frees none.
 DISK_FREE = 22 * 10**9  # On the machine's own disk before a job: 10 and the game's 12.
 ROOM_FREE = 12 * 10**9  # Where the job lies, if that is another volume.

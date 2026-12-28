@@ -3,7 +3,7 @@ import { dropMarks, filmFolder } from "./forgotten";
 import { hurryAgain, madeOf, readAgainTarget } from "./record/making";
 import { replayPartLimit } from "./replay-format";
 import { archivePrefix, historyPrefix } from "./replays";
-import { keyOf } from "./resources";
+import { keyOf, uploadPath } from "./resources";
 import { evidenceFiles, evidencePrefix, evidenceTarget } from "./run-evidence";
 import type { ScrimmageReport } from "./scrimmage-types";
 import { recordOnly, unpublishedFilm, withdrawnFilm } from "./storage";
@@ -92,6 +92,21 @@ function scope(sql: Sql, guild: string, item: Removal) {
           historyPrefix(guild, team, report) === prefix
         );
       },
+    };
+  }
+  if (target.endsWith(":held")) {
+    const id = target.slice(0, -":held".length);
+    if (!jobKey(id)) return;
+    return {
+      keys: [uploadPath(guild, team, id, true)],
+      prefixes: [],
+      retained: () =>
+        !!sql
+          .exec(
+            "SELECT 1 FROM hone_uploads WHERE id=? AND held IN ('waiting','yes')",
+            id,
+          )
+          .toArray().length,
     };
   }
   const again = readAgainTarget(target);

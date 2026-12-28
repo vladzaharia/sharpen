@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import math
 import os
+import sys
 import time
 import weakref
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import cache, partial
 from pathlib import Path
@@ -269,6 +270,7 @@ class Numbers:
             out = chip.within(CALL, partial(_chances, net, cuts))
         except (cv.error, ValueError, TimeoutError):
             # A model's file never ends a review. Today's reader goes on.
+            print("numbers_failed", file=sys.stderr)
             self._miss()
             self.failed, self._queue = True, []
             return None
@@ -329,7 +331,7 @@ class Pace:
         reader: Numbers,
         picture: Image,
         at: float,
-        boxes: Sequence[Box],
+        boxes: Collection[Box],
         others: Sequence[Box],
         cut: bool,
         tell: Tell,
@@ -364,7 +366,7 @@ class Pace:
 
 
 def _follow(
-    last: dict[Box, _Seen], boxes: Sequence[Box], others: Sequence[Box]
+    last: dict[Box, _Seen], boxes: Collection[Box], others: Sequence[Box]
 ) -> dict[Box, _Seen]:
     near = {box: [old for old in last if _overlap(box, old) >= _SAME] for box in boxes}
     claims = Counter(old for olds in near.values() for old in olds)
@@ -450,6 +452,7 @@ def _open(folder: str) -> Numbers | None:
             # Some files open and fail only at their first look. Let that one be blank.
             chip.within(CALL, partial(_chances, net, [np.zeros((112, 128, 3), np.uint8)]))
         except (cv.error, ValueError, TimeoutError):
+            print("numbers_not_opened", file=sys.stderr)
             return None
         nets.append(net)
         shas.append((name, model.sha))

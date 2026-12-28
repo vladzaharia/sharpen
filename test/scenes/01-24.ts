@@ -192,7 +192,18 @@ export default [
         id: "clip",
         habit: "scout0",
         words: "Watch the change here\nShorter next time",
+        drawing: null,
       },
+      "Hollander",
+      GUILD,
+      webUrl("/hone", GUILD),
+    ),
+  },
+  {
+    page: "01",
+    title: "24b: A clip with a drawing",
+    message: clipMessage(
+      { id: "clip", habit: "scout0", words: "", drawing: "{}" },
       "Hollander",
       GUILD,
       webUrl("/hone", GUILD),

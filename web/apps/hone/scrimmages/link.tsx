@@ -11,6 +11,7 @@ import {
   RadioGroup,
   Sweater,
 } from "../../../../packages/ui/src";
+import { refusalWords } from "../../../../packages/ui/src/states";
 import {
   shirtColors,
   validColor,
@@ -198,7 +199,7 @@ function Picker({
   });
   const [saving, setSaving] = useState(false);
   const [expired, setExpired] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<Error>();
   const locked = useRef(false);
   const form = useId();
   const pending = busy || saving;
@@ -224,7 +225,7 @@ function Picker({
       confirmed: false,
       ...(color && { sweater: "" }),
     });
-    setFailed(false);
+    setFailed(undefined);
     setExpired(false);
     setOpened(target);
   }
@@ -239,11 +240,11 @@ function Picker({
     if (!review?.body || expired || pending || locked.current) return;
     locked.current = true;
     setSaving(true);
-    setFailed(false);
+    setFailed(undefined);
     try {
       if (await write(review.body)) setOpened(undefined);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(error as Error);
     } finally {
       setSelection({ ...selection, confirmed: false });
       locked.current = false;
@@ -398,13 +399,7 @@ function Picker({
                   setSelection({ ...selection, confirmed })
                 }
               />
-              {failed && (
-                <Notice tone="error">
-                  {sweater
-                    ? "Couldn’t save the sweater. Try again."
-                    : "Couldn’t save the link. Try again."}
-                </Notice>
-              )}
+              {failed && <Notice tone="error">{refusalWords(failed)}</Notice>}
             </Form>
           )}
         </Task>

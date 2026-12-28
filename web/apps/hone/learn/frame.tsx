@@ -17,7 +17,7 @@ export const COACHING: Head = {
   id: "hone.coaching",
   title: "What to practice",
 };
-export const SKILL_PLAN: Head = { id: "hone.development", title: "Skill plan" };
+export const SKILL_PLAN = "Skill plan";
 
 /** One of these pages: the paint to its edges, and the page's own ground under it. */
 export function Frame({

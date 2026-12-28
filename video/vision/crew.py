@@ -35,6 +35,7 @@ from .media import Image, Room
 from .numbers import Crop, Numbers
 from .paths import ContactPoint
 from .replay_tracker import Sight
+from .uprights import Uprights
 
 # Bytes of memory that one helper needs, and that the rest of the job needs beside them.
 _EACH, _REST = 1000 << 20, 5 << 30
@@ -50,19 +51,27 @@ _LIMIT, _ASK = 60.0, 5.0
 
 
 @dataclass(slots=True)
+class Crowd:
+    """These people of one picture, measured together."""
+
+    offered: list[Contact]  # Before repeats were united.
+    marks: list[Contact]
+    points: list[ContactPoint]
+    fabrics: list[Image]
+    # Where everybody came from and went, had the film no cut there. None: no such picture.
+    backward: list[Point | None] | None
+    forward: list[Point | None] | None
+
+
+@dataclass(slots=True)
 class Look:
     """What one picture, and the ones right before and after it, say of everybody in it."""
 
     players: list[Player]
-    candidates: list[Player]
-    marks: list[Contact]
+    # Everybody. And, if some may be bare goal posts, everybody but those.
+    crowds: list[Crowd]
     seen: panorama.Proposals
-    points: list[ContactPoint]
-    fabrics: list[Image]
     dark: list[Point]
-    # Where everybody came from and went, had the film no cut there. None: no such picture.
-    backward: list[Point | None] | None
-    forward: list[Point | None] | None
     # The sweaters that may be read. None: nothing to read there. And how long that took.
     crops: dict[Box, Crop | None]
     read: float
@@ -170,11 +179,13 @@ class _Helper:
         small: tuple[int, int],
         colors: Palette | None,
         reads: bool,
+        posts: bool,
     ) -> None:
         self.pictures = np.frombuffer(pictures.buffer, np.uint8).reshape(-1, *shape)
         self.small, self.colors = small, colors
         self.detector, self.sight = Detector(), Sight()
         self.reader = numbers.reader() if reads else None
+        self.posts = Uprights() if posts else None
 
     def look(
         self, at: int, before: int | None, after: int | None, found: list[Found] | None
@@ -183,38 +194,46 @@ class _Helper:
         image, gray = shrunk(native, *self.small)
         seen = panorama.Proposals()
         self.detector.given = found
-        players, candidates, marks = contacts.collect(
-            self.detector, native, image, self.colors, None, 0, None, seen
-        )
+        players, offered = contacts.offered(self.detector, native, image, self.colors, None, seen)
         if seen.tiles and not seen.named:
             return None  # Only the whole-rink finder answers for a picture on its own.
         # What was left of it is known, and is large.
         seen.tiles, seen.selected = [], {}
-        points, fabrics = self.sight.points(native, marks)
-        boxes, full = [c.box for c in marks], (native.shape[1], native.shape[0])
+        full = native.shape[1], native.shape[0]
+        beside = [
+            None if other is None else shrunk(self.pictures[other], *self.small)[1]
+            for other in (before, after)
+        ]
+
+        def crowd(offered: list[Contact]) -> Crowd:
+            marks = contacts._union(offered)
+            points, fabrics = self.sight.points(native, marks)
+            boxes = [c.box for c in marks]
+            backward, forward = (
+                g if g is None else garment.flow(gray, g, boxes, full) for g in beside
+            )
+            return Crowd(offered, marks, points, fabrics, backward, forward)
+
+        crowds = [crowd(offered)]
+        if self.posts:
+            # Which of them are posts is told by the looks before this one.
+            _, rest = contacts.without_posts(self.posts, native, players, offered, None)
+            if len(rest) < len(offered):
+                crowds.append(crowd(rest))
+        marks = crowds[0].marks
         began = time.monotonic()
         crops = None
         if self.reader:
-            others = boxes + seen.clipped
+            others = [c.box for c in marks] + seen.clipped
             clear = [box for box in contacts.legible(marks) if not numbers.hidden(box, others)]
             crops = self.reader.cut(native, clear)
         read = time.monotonic() - began
 
-        def moved(other: int | None) -> list[Point | None] | None:
-            if other is None:
-                return None
-            return garment.flow(gray, shrunk(self.pictures[other], *self.small)[1], boxes, full)
-
         return Look(
             players,
-            candidates,
-            marks,
+            crowds,
             seen,
-            points,
-            fabrics,
             dark_points(gray, [p.box for p in players]),
-            moved(before),
-            moved(after),
             crops or {},
             read,
             weights.ran(),
@@ -334,10 +353,11 @@ class Crew:
         detector: Detector,
         reader: Numbers | None,
         up: Callable[[], bool] | None = None,
+        posts: bool = False,  # Whether some of the people may turn out to be goal posts.
     ) -> None:
         self.told: Look | None = None
         self._small, self._colors, self._count = small, colors, count
-        self._reader, self._detector = reader, copy(detector)
+        self._reader, self._detector, self._posts = reader, copy(detector), posts
         self._up = up  # Whether the search's time is up.
         self._late: Exception | None = None
         self._pool: _Pool | None = None
@@ -410,7 +430,7 @@ class Crew:
 
     def _open(self) -> _Pool:
         shelf, reads = self._shelf, self._reader is not None
-        args = shelf.memory, shelf.shape, self._small, self._colors, reads
+        args = shelf.memory, shelf.shape, self._small, self._colors, reads, self._posts
         self._pool = _Pool(self._count, _begin, *args)
         times.low("helpers", self._count)
         if self._reader:
@@ -487,6 +507,7 @@ class Crew:
         """Whoever follows the film goes on alone, with the picture whose turn it is."""
         if not self._lost:
             times.low("helpers", 0)
+            print("helpers_lost", file=sys.stderr)
             self.stop()
 
     def stop(self) -> None:

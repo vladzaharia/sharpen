@@ -299,7 +299,8 @@ describe("What a thumb leaves", () => {
       film(sql, "older", seen, 5);
       for (const who of [player, captain]) {
         const keys = [...answersOf(sql, who, honeView(sql, who)).keys()].filter(
-          (key, i) => !key.startsWith("step:") || i % 9 === 0,
+          // Some of the steps: all of them are more presses than one hour takes.
+          (key, i) => !key.startsWith("step:") || i % 29 === 0,
         );
         for (const key of keys)
           expect([key, press(sql, who, key, { verdict: "up" })]).toEqual([

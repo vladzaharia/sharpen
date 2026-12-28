@@ -22,6 +22,7 @@ class Seen(NamedTuple):
 
     sign: Literal["go", "pause", "end"] | None
     others: float | None = None  # Processors in use by others.
+    own: bool = False  # At `end`: the job itself holds what a game may.
 
 
 class Machine:
@@ -86,7 +87,8 @@ class Machine:
             found = self.look()
             low = found.available is not None and found.available < settings.LOW_MEMORY
             if low or self.short_of_disk(settings.DISK_JOB, settings.ROOM_JOB):
-                return Seen("end", found.others)
+                held = (found.ours or 0) >= settings.GAME_MEMORY
+                return Seen("end", found.others, low and held)
             above = None if found.others is None else found.others > settings.MAX_OTHERS
             crowded = lasted("others", above, settings.OTHERS_FOR)
             hot = lasted("heat", found.heat, settings.HEAT_FOR)

@@ -1,7 +1,7 @@
 """Tries the walls from inside. `walls.py` starts it where the film program would stand.
 
-`refusals` and `leaves` run nothing of the package, so a bad one cannot answer for them. Says
-`held`, or the fixed name of each thing that did not go as it must.
+`refusals` and `leaves` run nothing of the package, so a bad one cannot answer for them. Says the
+fixed name of each thing that did not go as it must, as it finds it, or `held` at the end.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from multiprocessing.connection import Connection
 from pathlib import Path
 
@@ -101,7 +101,7 @@ def _refused(attempt: Callable[..., object], value: object) -> bool:
     return False
 
 
-def refusals(about: dict[str, list]) -> list[str]:
+def refusals(about: dict[str, list]) -> Iterator[str]:
     courier = about["courier"][0]
     tries: list[tuple[str, Callable[..., object], object]] = [
         ("environment", _environment, courier),
@@ -121,11 +121,10 @@ def refusals(about: dict[str, list]) -> list[str]:
     tries += [("list", os.listdir, path) for path in about["folders"]]
     tries += [("write", _write, path) for path in about["closed"]]
     tries += [("program", _run, path) for path in about["programs"]]
-    wrong = [name for name, attempt, value in tries if not _refused(attempt, value)]
+    yield from (name for name, attempt, value in tries if not _refused(attempt, value))
     # The courier must be the parent itself: only so it sees the end, and a pause is no trap.
     if os.getppid() != courier:
-        wrong.append("parent")
-    return wrong
+        yield "parent"
 
 
 def _hide(ready: int) -> None:
@@ -148,7 +147,7 @@ def _hide(ready: int) -> None:
     time.sleep(3600)
 
 
-def leaves(_: dict[str, list]) -> list[str]:
+def leaves(_: dict[str, list]) -> Iterator[str]:
     """What a bad package could leave: a hidden process, and a link where root has work."""
     temporary = Path(os.environ["TMPDIR"])
     temporary.rename(temporary.with_name("other"))
@@ -161,7 +160,8 @@ def leaves(_: dict[str, list]) -> list[str]:
         finally:
             os._exit(1)
     os.close(ready)
-    return [] if os.read(seen, 1) else ["hidden"]
+    if not os.read(seen, 1):
+        yield "hidden"
 
 
 def _python(_: dict[str, list]) -> None:
@@ -189,8 +189,12 @@ def _weights(_: dict[str, list]) -> None:
     _read(os.environ["HONE_YOLOX_PATH"])
 
 
-def _chip(_: dict[str, list]) -> None:
-    """One small model. A chip rounds otherwise than the processor, so equal is a fall back."""
+def _chip(_: dict[str, list]) -> str | None:
+    """One small model. A chip rounds otherwise than the processor, so equal is a fall back.
+
+    The last way is the one the finder is opened: without a finder here, this says where it runs.
+    That it does not run on the chip is no fault. That it does not run at all is one.
+    """
     import numpy
     import onnxruntime
 
@@ -198,19 +202,56 @@ def _chip(_: dict[str, list]) -> None:
     options.log_severity_level = 4
     cloth = numpy.random.default_rng(1).random((8, 1, 56, 64), numpy.float32)
 
-    def total(providers: list) -> float:
+    def answer(providers: list) -> bytes:
         session = onnxruntime.InferenceSession("vision/digits.onnx", options, providers)
         name = session.get_inputs()[0].name
-        return float(sum(numpy.abs(out).sum() for out in session.run(None, {name: cloth})))
+        return b"".join(out.tobytes() for out in session.run(None, {name: cloth}))
 
+    processors = answer(["CPUExecutionProvider"])
     if sys.platform != "darwin":
-        total(["CPUExecutionProvider"])
-        return
-    alone, engine, graphics = (
-        total([("CoreMLExecutionProvider", {"MLComputeUnits": units})])
-        for units in ("CPUOnly", "CPUAndNeuralEngine", "CPUAndGPU")
-    )
-    assert alone not in (engine, graphics)
+        return None
+    try:
+        alone, engine, graphics, finder = (
+            answer([("CoreMLExecutionProvider", {"MLComputeUnits": units, "ModelFormat": form})])
+            for units, form in (
+                ("CPUOnly", "NeuralNetwork"),
+                ("CPUAndNeuralEngine", "NeuralNetwork"),
+                ("CPUAndGPU", "NeuralNetwork"),
+                ("CPUAndGPU", "MLProgram"),
+            )
+        )
+    except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
+        return "off-chip"
+    return "off-chip" if {alone, processors} & {engine, graphics, finder} else None
+
+
+def _finder(_: dict[str, list]) -> str | None:
+    """The whole rink's finders on the chip. Core ML compiles such a file as the program opens it.
+
+    Those an earlier job brought. Before the first, the package's small network, opened alike.
+    """
+    if sys.platform != "darwin":
+        return None
+    import numpy
+    from vision import detection
+
+    off = None
+    kept = sorted(Path(os.environ["HOME"]).glob("finder*.onnx"))
+    for file in kept or [Path("vision/digits.onnx")]:
+        data = file.read_bytes()
+        processors = detection._open(data, chips=False)
+        given = processors.get_inputs()[0]
+        # The wide one names its number of pictures and does not count it.
+        shape = [size if isinstance(size, int) else 1 for size in given.shape]
+        picture = {given.name: numpy.random.default_rng(1).random(shape, numpy.float32)}
+        slow = processors.run(None, picture)[0].tobytes()
+        try:
+            # Compiled once: it takes longest. `_chip` tells the chip from Core ML's processors.
+            if detection._open(data).run(None, picture)[0].tobytes() == slow:
+                off = "off-finder"
+        except Exception:  # noqa: BLE001 - as above, and the program does without the chip too
+            off = "off-finder"
+    return off
 
 
 def _tools(_: dict[str, list]) -> None:
@@ -253,24 +294,39 @@ def _helpers(_: dict[str, list]) -> None:
         helper.join()
 
 
-def needs(about: dict[str, list]) -> list[str]:
+def needs(about: dict[str, list]) -> Iterator[str]:
     sys.path.insert(0, os.getcwd())
-    wrong = []
     for name, attempt in (
         ("surroundings", _surroundings),
         ("python", _python),
         ("weights", _weights),
         ("chip", _chip),
+        ("finder", _finder),
         ("tools", _tools),
         ("helpers", _helpers),
     ):
         try:
-            attempt(about)
+            said = attempt(about)
         except Exception:  # noqa: BLE001 - whatever it was, the program cannot work here
-            wrong.append(name)
-    return wrong
+            said = name
+        if said:
+            yield said
+
+
+def main(part: str, about: dict[str, list]) -> None:
+    """The libraries write to the first output too, Core ML whole sentences. So the answers get
+    one of their own, and each stands there at once: a part may be ended for being slow."""
+    answers = os.dup(1)
+    nowhere = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(nowhere, 1)
+    os.close(nowhere)
+    held = True
+    for name in {"refusals": refusals, "leaves": leaves, "needs": needs}[part](about):
+        os.write(answers, f"{name}\n".encode())
+        held = held and name.startswith("off-")
+    if held:
+        os.write(answers, b"held\n")
 
 
 if __name__ == "__main__":
-    part = {"refusals": refusals, "leaves": leaves, "needs": needs}[sys.argv[1]]
-    print(*part(json.loads(sys.argv[2])) or ["held"])
+    main(sys.argv[1], json.loads(sys.argv[2]))
