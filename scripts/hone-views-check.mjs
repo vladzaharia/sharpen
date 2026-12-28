@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { browser, open, origin } from "./gameday-harness.mjs";
 import { mockHone } from "./hone-browser-fixture.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
@@ -206,6 +207,110 @@ try {
   assert.deepEqual(lent.errors, []);
   await lent.context.close();
   console.log("hone views: a borrowed sweater passed");
+
+  // While the film stands still: the feet from a pressed skater, and the way
+  // everybody came.
+  const still = await open(["phone", 390, 844], undefined, {
+    hasTouch: true,
+    timezoneId: zone,
+  });
+  const at = still.page;
+  await mockHone(still, origin, { tier: "plus", drawn: true, record: true });
+  // One of ours and one of theirs skate, where the drawn game lets them stand.
+  const { places } = JSON.parse(
+    await fs.readFile(
+      new URL("../test/fixtures/record/player-layers.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  for (const one of places["0"])
+    if ([4, 16].includes(one.id))
+      one.y = one.y.map((y, i) =>
+        i && y !== null ? (i % 80 < 40 ? 9 : -9) : y,
+      );
+  await at.route(
+    ({ pathname, searchParams: q }) =>
+      pathname.endsWith("/hone/replay") &&
+      q.get("record") === "places" &&
+      q.get("minute") === "0",
+    (route) =>
+      route.fulfill({
+        contentType: "application/octet-stream",
+        body: gzipSync(JSON.stringify(places["0"])),
+      }),
+  );
+  await at.goto(playerUrl(origin, "/hone"));
+  await at.waitForLoadState("networkidle");
+  const replay = new URL(at.url());
+  replay.searchParams.set("section", "replays");
+  replay.searchParams.set("game", gameId);
+  replay.searchParams.set("team", "t1");
+  await at.goto(replay.href);
+  await at.getByRole("slider").first().waitFor();
+  const stop = at.getByRole("button", { name: "Pause", exact: true }).first();
+  const goOn = at.getByRole("button", { name: "Play", exact: true }).first();
+  await stop.click({ timeout: 5000 }).catch(() => {});
+  await goOn.waitFor();
+  await at.keyboard.press("l");
+  const told = at.locator("[data-distances]");
+  const plates = at.locator(".hone-plate");
+  const three =
+    /^23, Germaine: \d+ ft to you, \d+ ft to the nearest opponent, \d+ ft to the net$/;
+  /** A press in the middle of what is drawn there. */
+  const touch = async (one) => {
+    const box = await one.boundingBox();
+    await at.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  };
+
+  const onFilm = at.getByRole("button", { name: "23, Germaine", exact: true });
+  await onFilm.waitFor();
+  assert.equal(await plates.count(), 0, "Nothing is measured before a press");
+  await touch(onFilm);
+  await told.filter({ hasText: three }).waitFor();
+  assert.equal(await plates.count(), 3, "Three distances stand on the film");
+  await touch(onFilm);
+  await told.filter({ hasNotText: "ft" }).waitFor({ state: "attached" });
+  assert.equal(await plates.count(), 0, "A second press puts them away");
+  await onFilm.press("Enter");
+  await told.filter({ hasText: three }).waitFor();
+  await goOn.click();
+  await stop.waitFor();
+  assert.equal(await plates.count(), 0, "Play puts them away");
+  assert.equal(await onFilm.count(), 0, "Nobody is marked while it plays");
+
+  await stop.click();
+  await goOn.waitFor();
+  await at
+    .getByRole("group", { name: "Picture" })
+    .getByRole("button", { name: "From above" })
+    .click();
+  const last = at.getByRole("button", { name: "Last 3 seconds" });
+  await last.waitFor();
+  const came = at.locator('.hone-world__line[data-line="way"]');
+  assert.equal(await came.count(), 0, "Nobody's way is drawn before the press");
+  await last.click();
+  assert.equal(await last.getAttribute("aria-pressed"), "true");
+  await came.first().waitFor({ state: "attached" });
+  const colors = await came.evaluateAll((all) => [
+    ...new Set(all.map((line) => line.style.fill)),
+  ]);
+  assert.equal(colors.length, 2, "Both teams' ways, each in its color");
+  await at.getByRole("button", { name: /^23, Germaine/ }).press("Enter");
+  await told.filter({ hasText: three }).waitFor();
+  for (const plate of await plates.all()) {
+    const box = await plate.boundingBox();
+    assert(box.x >= 0 && box.x + box.width <= 390, "Each number is on screen");
+  }
+  await goOn.click();
+  await last.waitFor({ state: "detached" });
+  assert.equal(await plates.count(), 0, "Play puts them away from above too");
+  assert.equal(await came.count(), 0, "Play puts the ways away");
+  await stop.click();
+  await last.waitFor();
+  assert.equal(await last.getAttribute("aria-pressed"), "false");
+  assert.deepEqual(still.errors, []);
+  await still.context.close();
+  console.log("hone views: a pressed skater and the last 3 seconds passed");
 } finally {
   await browser.close();
 }
