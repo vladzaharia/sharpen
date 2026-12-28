@@ -45,6 +45,56 @@ export function reviewTarget(from: Visit, to: Visit): Visit {
   return role ? { ...to, role } : to;
 }
 
+const ownSubject = /^(personal$|team$|player-)/;
+
+/** A visit that names a league game opens the page of that date, whatever page
+ * it was made for. A scrimmage, another club and a visit without a game keep
+ * their own. */
+export function dated(visit: Visit): Visit {
+  const { page, example, film, filters, detail, player, move } = visit;
+  if (move || filters?.spacing || filters?.teamNote) return visit;
+  const game = example?.game ?? visit.game ?? filters?.game;
+  if (!game || game.startsWith("scrimmage-")) return visit;
+  const open = (subject?: string, habit?: string, half?: "do"): Visit =>
+    subject && !ownSubject.test(subject)
+      ? visit
+      : {
+          page: "date",
+          game,
+          ...(isMetric(habit) && { detail: habit }),
+          ...(subject && { filters: { subject } }),
+          ...(half && { half }),
+          ...(visit.role && { role: visit.role }),
+          ...(visit.watch && { watch: visit.watch }),
+        };
+  switch (page) {
+    case "findings":
+    case "watch":
+      return open(filters?.subject, filters?.topic ?? detail);
+    case "coaching":
+      return open(filters?.subject, filters?.topic ?? detail, "do");
+    case "goalies":
+      return detail === "findings"
+        ? { ...open(filters?.subject, filters?.topic), role: "goalie" }
+        : visit;
+    case "team":
+      return open("team", detail);
+    case "players":
+      return player ? open(playerKey(player)) : visit;
+    case "example":
+      return open(undefined, detail);
+    case "review":
+      if (example) return open(filmSubject(example.subject), example.key);
+      if (film !== undefined) return open(film || undefined, detail);
+      return open(player && playerKey(player));
+    default:
+      return visit;
+  }
+}
+
+const playerKey = (player: string) =>
+  `player-${/^[a-f0-9]{16}$/.test(player) ? player : keyOf(player)}`;
+
 /** A film link identifies an observation in the reader's own response.
  * Never put names, a roster, a clip URL or a playback request in history. */
 function filmSubject(subject: Subject) {
@@ -240,8 +290,8 @@ const addresses: Record<string, Address> = {
       ? {
           page: "date",
           game: search.game,
-          detail: search.detail,
-          filters: { subject: search.subject },
+          ...(isMetric(search.detail) && { detail: search.detail }),
+          ...(search.subject && { filters: { subject: search.subject } }),
           ...(search.half === "do" && { half: "do" }),
           ...position(search),
         }
@@ -323,7 +373,7 @@ const addresses: Record<string, Address> = {
 export function honeEntry(search: Search, hash = ""): Visit {
   const { section, detail } = search;
   if (section && Object.hasOwn(addresses, section))
-    return (addresses[section] as Address)(search, hash);
+    return dated((addresses[section] as Address)(search, hash));
   return section && /^\d{1,9}$/.test(section)
     ? { page: Number(section), detail }
     : { page: "hub" };

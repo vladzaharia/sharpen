@@ -66,6 +66,9 @@
     background: var(--rink-ice);
   }
 
+  .hone-date .hone-head__under > :first-child {
+    min-inline-size: 13rem;
+  }
   .hone-date__poster {
     display: grid;
     align-items: end;
@@ -86,6 +89,8 @@
     font-weight: 650;
   }
   .hone-date__sides {
+    display: grid;
+    gap: 10px;
     min-inline-size: 0;
   }
 
@@ -235,6 +240,17 @@
   .hone-date__ways {
     min-inline-size: 0;
   }
+  .hone-date__ways .list-row {
+    padding-inline: 0;
+  }
+  .hone-date__ways .list-row__action {
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .hone-date__ways .list-row__action svg {
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
+  }
   .hone-date__guides > summary {
     display: flex;
     align-items: center;
@@ -290,17 +306,13 @@
         grid-template-rows: auto 1fr;
       }
       .hone-date__head {
-        --reel: auto;
+        --reel: 46.67cqi;
       }
       .hone-date__aside {
         grid-row: 1 / span 2;
         grid-column: 2;
         grid-template-columns: minmax(0, 1fr);
         padding: 78px 28px 40px 0;
-      }
-      .hone-date__blank {
-        block-size: auto;
-        aspect-ratio: 21 / 9.8;
       }
       .hone-date__poster {
         font-size: 3.5rem;

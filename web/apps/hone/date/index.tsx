@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
   BookOpen,
+  ChevronRight,
   Plus,
   Scissors,
   Send,
@@ -54,7 +55,7 @@ import { Clip } from "../film/clip";
 import { usePlainClips } from "../film/plain";
 import { FilmStyles } from "../film/styles";
 import { ChooseClips } from "../learn/choose-clips";
-import { opportunityFor } from "../learning";
+import { gameFocus, opportunityFor } from "../learning";
 import { References, stopPlayback } from "../lesson";
 import { iceStyle } from "../lesson/ice";
 import { usePlayback } from "../lesson/playback";
@@ -72,7 +73,6 @@ import { Ends } from "../replay/ends";
 import { type Origin, useOrigin } from "../return";
 import { SendDrawing } from "../review/clip-send";
 import { useRecorded } from "../review/clips";
-import { GameCues } from "../review/focus";
 import { JerseyDispute } from "../review/jersey-dispute";
 import {
   observationTime,
@@ -515,9 +515,14 @@ export function DatePage(props: Props) {
             result={result}
           />
         )}
-        <GameCues surface={surface} game={game} />
         <Ways
           ways={[
+            ...gameFocus(data, staff, game).map((cue) => ({
+              label: cue.name,
+              fact: cue.title,
+              sign: Target,
+              go: () => leave({ page: "focus", detail: cue.detail }),
+            })),
             ...(model.dates.length > 1 && habit
               ? [
                   {
@@ -889,18 +894,20 @@ function Acts({ acts }: { acts: Act[] }) {
 function Ways({
   ways,
 }: {
-  ways: { label: string; sign: typeof Tv; go: () => void }[];
+  ways: { label: string; fact?: string; sign: typeof Tv; go: () => void }[];
 }): ReactNode {
   if (!ways.length) return null;
   return (
     <div className="hone-date__ways">
-      <RowList label="More" cells={{ lead: true }}>
-        {ways.map(({ label, sign: Sign, go }) => (
+      <RowList label="More" cells={{ lead: true, action: true }}>
+        {ways.map(({ label, fact, sign: Sign, go }) => (
           <ListRow
             key={label}
             item={label}
             name={label}
+            meta={fact}
             lead={<Sign aria-hidden />}
+            action={<ChevronRight aria-hidden />}
             open={<button type="button" aria-label={label} onClick={go} />}
           />
         ))}

@@ -8,7 +8,7 @@ import { useCallback, useRef } from "react";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch } from "../../workspace";
 import { honeEntry, honeHistory, type Visit } from "./data";
-import { honeSearch, reviewTarget } from "./links";
+import { dated, honeSearch, reviewTarget } from "./links";
 import type { Inner, Move, Nested } from "./pages";
 import { type Origin, saveOrigin } from "./return";
 
@@ -54,8 +54,10 @@ export function useHoneHistory(guild: string, team: string, who?: string) {
 
   function move(target: Visit, next: Entry, from: Entry, mode: Move = "push") {
     if (!isCurrent()) return;
-    const destination = reviewTarget(from.visit, target);
-    if (next.visit === target) next = { ...next, visit: destination };
+    const destination = dated(reviewTarget(from.visit, target));
+    // Another page than the asked one starts without that page's own state.
+    if (destination.page !== target.page) next = { visit: destination };
+    else if (next.visit === target) next = { ...next, visit: destination };
     const replace = mode === "replace";
     const cache = entries;
     const id = crypto.randomUUID();
