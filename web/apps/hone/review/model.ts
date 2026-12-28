@@ -44,7 +44,9 @@ export type PlayerReplay = {
   game: string;
   at: number;
   detail?: string;
-  playerView: true;
+  playerView?: true;
+  /** Open the drawing tool here, for this player's clip. */
+  draw?: { player: string; clip: string };
 };
 
 // The game ID must still resolve in this viewer's private replay list.

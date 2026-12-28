@@ -184,9 +184,10 @@ export function useSendable(on: boolean, seconds: number): Sendable[] {
             game: of.game,
             at,
             ...(of.reel && { reel: of.reel }),
+            ...(of.ask && { ask: of.ask }),
           })
         : [],
-    [on, of?.staff, of?.game, of?.reel, data, at],
+    [on, of?.staff, of?.game, of?.reel, of?.ask, data, at],
   );
 }
 
@@ -773,6 +774,7 @@ export function useDraw({
           <SendDrawing
             surface={of.surface}
             players={players}
+            first={of.ask?.player}
             over={desk.wide}
             drawing={drawingOf(at, shapes)}
             onClose={() => {

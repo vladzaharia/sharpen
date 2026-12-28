@@ -513,7 +513,8 @@ export function Room({
   }, [eye, picture, sheet]);
   // A Captain's or Alternate's Draw: it keeps its place, and works where
   // somebody can be sent this moment.
-  const captain = !!useContext(Drawings)?.staff && !!heading;
+  const drawings = useContext(Drawings);
+  const captain = !!drawings?.staff && !!heading;
   const canDraw =
     captain &&
     !inked &&
@@ -558,6 +559,15 @@ export function Room({
   useEffect(() => {
     if (toDraw && !state.playing) stopped(toDraw.keys);
   }, [toDraw, state.playing]);
+  // From a player's review the tool opens by itself, once, when it can.
+  const arriving = useRef(!!drawings?.ask);
+  const arrive = useEffectEvent(() => {
+    arriving.current = false;
+    startDrawing();
+  });
+  useEffect(() => {
+    if (arriving.current && pencil && !state.playing) arrive();
+  }, [pencil, state.playing]);
   const told = useTold({ desk, eye, pictures, filmed: lies, off: inked });
   // Under the hand that draws from above, the rink stays as it is.
   const kept = inked && pictures.shown === "above";

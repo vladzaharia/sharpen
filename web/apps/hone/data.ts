@@ -79,6 +79,8 @@ export type Visit = {
   filters?: Filters;
   bookmark?: ReplayReturn;
   playerView?: boolean;
+  /** Arrive in the drawing tool, for this player's clip. Never in an address. */
+  draw?: { player: string; clip: string };
   resource?: string;
   lesson?: string;
   followMine?: boolean;

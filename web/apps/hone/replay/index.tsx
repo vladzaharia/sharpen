@@ -24,6 +24,8 @@ type Props = {
   select?: (game: string) => void;
   number?: string;
   playerView?: boolean;
+  /** Arrive paused in the drawing tool, for this player's clip. */
+  draw?: Drawn["ask"];
   at: number;
   onBack: () => void;
   bookmark?: ReplayReturn;
@@ -71,6 +73,7 @@ export function Replays({
   initialGame: choice,
   select,
   playerView,
+  draw,
   number,
   at,
   onBack,
@@ -126,15 +129,18 @@ export function Replays({
   };
   const played = game?.game;
   const reel = game?.id;
+  // Coming back, the film is where it was left, without the tool.
+  const ask = bookmark ? undefined : draw;
   const drawn = useMemo<Drawn>(
     () => ({
       surface: { data, tell, busy, guild: data.guildId },
       staff,
       game: played,
       reel,
+      ask,
       kept,
     }),
-    [data, tell, busy, staff, played, reel, kept],
+    [data, tell, busy, staff, played, reel, ask, kept],
   );
   if (!id) {
     // A scrimmage's way on is its list, a game's the latest one with film.
@@ -161,7 +167,10 @@ export function Replays({
       </NoFilm>
     );
   }
-  const saved = bookmark?.game === choice ? bookmark : undefined;
+  // A film to draw on stands still.
+  const still: ReplayReturn | undefined =
+    ask && choice ? { game: choice, at, paused: true } : undefined;
+  const saved = bookmark?.game === choice ? bookmark : still;
   return (
     <Drawings value={drawn}>
       <Viewer

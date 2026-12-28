@@ -620,6 +620,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             at={at ?? 0}
             number={detail}
             playerView={playerView}
+            draw={visit.draw}
             onBack={back}
             bookmark={bookmark}
             addFilm={staff && plus ? () => go("video") : undefined}
