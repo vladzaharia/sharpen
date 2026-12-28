@@ -237,7 +237,7 @@ export function Match({
                           </span>
                         }
                         name={unit.name}
-                        fact={`${row.name}, ${count(row.ours)}`}
+                        fact={`${row.name}, ${count(row.ours).replaceAll(" ", "\u00a0")}`}
                         onOpen={() => film(unit.players, row.key)}
                       />
                     ))}

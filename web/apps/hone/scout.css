@@ -70,13 +70,18 @@
     flex: 1 1 26%;
     justify-items: center;
     gap: 4px;
-    min-inline-size: 0;
+    /* A name in large letters goes to the next row whole. */
+    min-inline-size: min-content;
     font: 780 1.0625rem / 1.1 var(--heading);
     font-stretch: 84%;
     text-align: center;
+    overflow-wrap: normal;
   }
   .hone-scout__line .ui-sweater {
-    --sweater: min(27cqi, 165px);
+    justify-self: center;
+    inline-size: 100%;
+    max-inline-size: min(27cqi, 165px);
+    contain: inline-size;
   }
 
   /* What this line does beside the whole team: the better count is lit. */
@@ -222,9 +227,8 @@
   .hone-scout .hone-scout__lines .hone-row .list-row {
     min-block-size: 76px;
   }
-  .hone-scout__lines .hone-row__still:has(.hone-scout__numbers) {
-    justify-items: start;
-    justify-self: start;
+  .hone-scout__lines .list-row__lead:has(.hone-scout__numbers) {
+    justify-content: start;
   }
   /* A clip's picture, or the habit's line on the ice where there is none. */
   .hone-scout__still {
@@ -259,6 +263,25 @@
     --reel-least: 0px;
     --reel: clamp(132px, calc(100dvh - 669px), 62.5cqi);
   }
+  @container hone-scout (min-width: 34rem) {
+    .hone-scout .hone-prep__habit {
+      --reel: clamp(132px, calc(100dvh - 760px), 62.5cqi);
+    }
+  }
+  /* Four signs stand in one row, in large letters two and two. */
+  @container hone-scout (width < 22rem) {
+    .hone-scout .ui-actions-row > .ui-actions-row__item {
+      flex: 1 1 0;
+    }
+    .hone-scout .ui-actions-row > .ui-actions-row__item > span {
+      white-space: normal;
+    }
+  }
+  @container hone-scout (width < 14rem) {
+    .hone-scout .ui-actions-row > .ui-actions-row__item {
+      flex-basis: 40%;
+    }
+  }
   /* How often stands with the words, as it does under every habit. */
   .hone-scout .hone-prep__words .hone-prep__sample {
     margin: 0;
@@ -275,12 +298,21 @@
     @container hone-scout (min-width: 46rem) {
       .hone-scout {
         --lean: calc((var(--screen, 100dvh) - var(--nav, 0px)) * var(--tan));
-        grid-template-columns: minmax(0, 1fr) clamp(300px, 30cqi, 460px);
+        grid-template-columns: minmax(0, 1fr) calc(
+            clamp(258px, 30cqi - 42px, 418px) +
+            14px +
+            var(--pad-r)
+          );
         grid-template-rows: auto 1fr;
         --band-top: 24px;
       }
       .hone-scout .hone-prep__habit {
-        --reel: clamp(132px, calc(100dvh - 728px), 62.5cqi);
+        /* The headline is taller on the widest pages. */
+        --reel: clamp(
+          132px,
+          calc(100dvh - 728px - max(0px, 18cqi - 146px)),
+          62.5cqi
+        );
       }
       .hone-scout__main {
         grid-area: 1 / 1;

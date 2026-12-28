@@ -69,21 +69,23 @@ export function Scouting({ surface }: { surface: Surface }) {
         id={surface.data.next ? idOf(surface.data.next) : undefined}
         lines={["No scouting", "reports yet"]}
       >
-        {surface.visit && (
-          <Button
-            variant="primary"
-            size="big"
-            onClick={() =>
-              surface.visit?.({ page: "video", detail: "scouting" })
-            }
-          >
-            Scout games
-          </Button>
-        )}
+        <ScoutGames visit={surface.visit} />
       </Bare>
     );
   return <Brief surface={surface} id={id} />;
 }
+
+/** The same way as the one large button of an empty page. */
+export const ScoutGames = ({ visit }: Pick<Surface, "visit">) =>
+  visit && (
+    <Button
+      variant="primary"
+      size="big"
+      onClick={() => visit({ page: "video", detail: "scouting" })}
+    >
+      Scout games
+    </Button>
+  );
 
 /** The sign that leads to the games one asks to have scouted. */
 export const scoutGames = ({ visit }: Surface) =>

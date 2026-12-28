@@ -14,7 +14,7 @@ import { Bench } from "./prep-bench";
 import { Board, Jobs } from "./prep-board";
 import { paintOf } from "./prep-paint";
 import { Bare, idOf, opponentOf, Part } from "./prep-place";
-import { scoutGames } from "./prep-scout";
+import { ScoutGames, scoutGames } from "./prep-scout";
 import { Counted, Cues } from "./prep-verdict";
 import { chosen, jobs, type Read, result, verdicts } from "./prep-words";
 import { toWorkOn, workOn } from "./prep-work";
@@ -57,7 +57,7 @@ export function Prep({
 }) {
   const { data } = surface;
   const { next, last, now } = data;
-  const begun = !next ? 2 : next.startsAt <= now ? 1 : 0;
+  const begun = next ? (next.startsAt <= now ? 1 : 0) : last ? 2 : 0;
   // The bench's cues stand in the brief, and so does their old address.
   const at = phase === 3 ? 0 : (phase ?? begun);
   const game = at === 2 ? last : next;
@@ -218,7 +218,7 @@ export function After({ surface, game }: { surface: Surface; game?: string }) {
 }
 
 function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
-  const { data, open } = surface;
+  const { data, open, visit } = surface;
   const other = after ? data.next : data.last;
   return (
     <Bare
@@ -247,6 +247,8 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
           <After surface={surface} />
         </>
       }
-    />
+    >
+      <ScoutGames visit={visit} />
+    </Bare>
   );
 }
