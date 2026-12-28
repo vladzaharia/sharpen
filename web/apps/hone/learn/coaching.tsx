@@ -463,7 +463,7 @@ export function Coaching({
         says={date ? "Nothing from this game yet" : "Nothing yet"}
       />
     );
-  const { f, setup, missed } = pick;
+  const { f, setup } = pick;
   const topic = topics[f.key];
   return (
     <Habit
@@ -473,12 +473,7 @@ export function Coaching({
       selection={selection}
       name={topic.name}
       cue={topic.action}
-      caption={[
-        missed > 0 ? "Next adjustment" : "Repeat",
-        sampleScope(f, !date),
-      ]
-        .filter(Boolean)
-        .join(", ")}
+      caption={sampleScope(f, !date)}
       f={f}
       habits={
         picks.length > 1 && (
