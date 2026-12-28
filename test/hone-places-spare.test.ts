@@ -53,7 +53,6 @@ describe("spare time for the learning store", () => {
       drop: () => false,
       yieldAgain: () => true,
     });
-    await settled();
   });
   afterEach(async () => {
     for (const name of ["hand", "drop", "yieldAgain"])
@@ -71,11 +70,6 @@ describe("spare time for the learning store", () => {
     await evictDurableObject(coordinator());
   });
   type Inside = { env: Env };
-  // A new object says nothing for 90 seconds.
-  const settled = async () => {
-    await runInDurableObject(coordinator(), () => {});
-    vi.setSystemTime(Date.now() + 91_000);
-  };
   const coordinator = () => env.HONE_COORDINATOR.getByName("installation");
   const runner = () => env.HONE_RUNNERS.newUniqueId().toString();
   const ask = async (state = "free", courier = 2, has = current) => {
@@ -136,9 +130,7 @@ describe("spare time for the learning store", () => {
     ["2100-01-05T07:00:00-08:00", null],
     ["2100-01-05T13:00:00-08:00", null],
   ])("at %s says until %s", async (at, until) => {
-    await evictDurableObject(coordinator());
-    vi.setSystemTime(Date.parse(at) - 91_000);
-    await settled();
+    vi.setSystemTime(Date.parse(at));
     expect((await ask("spare")).spare).toBe(until && String(until));
   });
 
@@ -197,22 +189,52 @@ describe("spare time for the learning store", () => {
     const token = runner();
     await choose(token);
     await evictDurableObject(coordinator());
-    await settled();
     expect(await ask("spare")).toEqual(none);
     expect((await ask()).status).toBe(200);
     await coordinator().free(token);
     await evictDurableObject(coordinator());
-    await settled();
     expect(await ask("spare")).toEqual(spare);
   });
 
-  it("says nothing for 90 seconds after a restart: a job may be waiting", async () => {
+  // As in production: the object leaves memory between two of the courier's questions.
+  const fresh = async (state = "spare") => {
+    // Only a running object can be evicted.
+    await runInDurableObject(coordinator(), () => {});
     await evictDurableObject(coordinator());
-    expect(await ask("spare")).toEqual(none);
+    return ask(state);
+  };
+
+  it("is told all night to an object that keeps leaving memory, and a game goes first", async () => {
+    vi.setSystemTime(Date.parse("2100-01-05T01:00:00-08:00"));
+    const token = runner();
+    for (let n = 0; n < 36; n++) {
+      expect(await fresh()).toEqual(spare);
+      if (n === 12) {
+        expect(await choose(token)).toEqual({ place: "own", package: current });
+        expect(await fresh()).toEqual(none);
+        expect(leased).toEqual([]);
+        expect(await fresh("free")).toEqual({ status: 200, spare: null });
+        expect(leased).toEqual([token]);
+        await coordinator().free(token);
+      }
+      later(10 * minute);
+    }
+    expect(await fresh()).toEqual(none);
+  });
+
+  it("says nothing after a restart in the middle of an offer", async () => {
+    await ask();
+    const first = runner();
+    await choose(first);
+    later(4 * minute);
+    expect(await choose(runner())).toEqual({ place: "wait" });
+    await coordinator().free(first);
+    // The second has not asked again, and nothing of it is in memory.
+    expect(await fresh()).toEqual(none);
     later(90_000);
-    expect(await ask("spare")).toEqual(none);
+    expect(await fresh()).toEqual(none);
     later(1000);
-    expect(await ask("spare")).toEqual(spare);
+    expect(await fresh()).toEqual(spare);
   });
 
   it("does not end a begun game over a late `spare` question", async () => {
@@ -307,7 +329,8 @@ describe("spare time for the learning store", () => {
     await store(async () => {
       throw new Error("down");
     });
-    expect(await coordinator().learned()).toBeUndefined();
+    // What it last said stays.
+    expect(await coordinator().learned()).toEqual(learned);
   });
 
   it("waits a second for a slow store, and holds nothing else back", async () => {
@@ -320,6 +343,22 @@ describe("spare time for the learning store", () => {
     await runDurableObjectAlarm(coordinator());
     expect(sent.join()).toContain("A film job ended early");
     expect(await coordinator().learned()).toBeUndefined();
+  });
+
+  it("keeps an answer that comes after the second", async () => {
+    await ask();
+    let answer = (_: Learned) => {};
+    await store(
+      () =>
+        new Promise<Learned>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    expectLogs("film_learning_failed");
+    expect(await coordinator().learned()).toBeUndefined();
+    await runInDurableObject(coordinator(), () => answer(learned));
+    await store(() => new Promise<Learned>(() => {}));
+    expect(await coordinator().learned()).toEqual(learned);
   });
 
   it("tells once after 7 days with work waiting and none done", async () => {

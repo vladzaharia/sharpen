@@ -44,8 +44,6 @@ export class Places {
   #refused = false;
   /** When `own` was let go and has not asked since. */
   #freed?: number;
-  /** When a job was last told to wait for `own`, or this object started: one may be waiting from before. */
-  #waited = Date.now();
   constructor(storage: DurableObjectStorage, current: string) {
     this.#storage = storage;
     this.#package = current;
@@ -71,9 +69,9 @@ export class Places {
     const asked = this.#asked;
     return !this.holder() && !!asked?.free && Date.now() - asked.at <= gone;
   }
-  /** A job was told to wait a moment ago: it asks again, and `own` is for it. */
+  /** A job was told to wait a moment ago: it asks again, and `own` is for it. Stored: the object leaves memory between two questions. */
   awaited(): boolean {
-    return Date.now() - this.#waited <= gone;
+    return Date.now() - (this.#storage.kv.get<number>("waited") ?? 0) <= gone;
   }
   /** The run of the night gives way: until that is over, a job waits for `own`. */
   yielding() {
@@ -168,7 +166,7 @@ export class Places {
       : { place: "container" };
   }
   #wait(now: number): Choice {
-    this.#waited = now;
+    this.#storage.kv.put("waited", now);
     return { place: "wait" };
   }
   /** The job is done with `own`, and is not offered it again. */

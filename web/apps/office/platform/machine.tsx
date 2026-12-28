@@ -104,9 +104,11 @@ function nightName(until: number) {
   const now = Date.now();
   if (until > now) return "Tonight";
   if (now - until < 24 * 60 * 60_000) return "Last night";
-  return daysAway(until / 1000, now / 1000, DEFAULT_TIMEZONE) > -7
-    ? `${weekdayOf(gameDateTime(until / 1000))} night`
-    : dayLabel(until / 1000, now / 1000);
+  // A night is named by the day it began on.
+  const began = (until - 12 * 60 * 60_000) / 1000;
+  return daysAway(began, now / 1000, DEFAULT_TIMEZONE) > -7
+    ? `${weekdayOf(gameDateTime(began))} night`
+    : dayLabel(began, now / 1000);
 }
 
 const count = (value: number) => value.toLocaleString("en-US");

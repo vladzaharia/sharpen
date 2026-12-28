@@ -173,13 +173,24 @@ export class MachineNotes {
     await this.#look();
     await this.#schedule();
   }
-  /** Nothing where no store is bound, or it does not answer. */
+  /** What the store says, or what it last said where it is slow or down. */
   async learned(): Promise<Learned | undefined> {
+    return (
+      (await this.#ask()) ??
+      this.#storage.kv.get<Learned>("learned") ??
+      undefined
+    );
+  }
+  /** Nothing where no store is bound, or it does not answer in time. A late answer is still kept. */
+  async #ask(): Promise<Learned | undefined> {
     try {
-      return await within(
-        Promise.resolve(this.#env.HONE_LEARNING?.now()),
-        AbortSignal.timeout(storeWait),
+      const asked = Promise.resolve(this.#env.HONE_LEARNING?.now()).then(
+        (said) => {
+          if (said) this.#storage.kv.put("learned", said);
+          return said;
+        },
       );
+      return await within(asked, AbortSignal.timeout(storeWait));
     } catch {
       console.error(JSON.stringify({ event: "film_learning_failed" }));
     }
@@ -196,7 +207,7 @@ export class MachineNotes {
   async #look() {
     if (Date.now() < this.#lookAt()) return;
     this.#storage.kv.put("look", nightOf(Date.now()).until);
-    const since = (await this.learned())?.stuck;
+    const since = (await this.#ask())?.stuck;
     if (!since || Date.now() - since < untaught) return;
     // The oldest of what waits may be taken away, and the wait then looks like another one.
     if (Date.now() - (this.#told().learning ?? 0) < untaught) return;
