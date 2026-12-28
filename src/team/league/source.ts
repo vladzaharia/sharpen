@@ -304,6 +304,8 @@ export interface LeagueSource extends SourceDescriptor {
    * whose first response names `division` in its batch (and `next` jobs for further pages), and keeps to its feed rules.
    */
   divisionStats?: true;
+  /** The page of a division read that holds one team's results. Absent: they cannot be read alone. */
+  divisionResults?(leagueTeamRef: string): JobSpec;
   /**
    * The divisions whose players say most about `division`, nearest first, in the source's own order of preference. Pure, no
    * fetch; the engine keeps those the season has and walks them a few at a time while a division is thin. Absent: none is borrowed.

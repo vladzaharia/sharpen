@@ -257,6 +257,11 @@ export type LeagueDivisionRecord = {
     awayRef: string;
     homeScore: number;
     awayScore: number;
+    /** The league's local time, to the minute: "2026-12-10T20:00". Left out when the page does not say it surely. */
+    localStart?: string;
+    /** Team names as the page writes them. A page of one team's results names only the other. */
+    homeName?: string;
+    awayName?: string;
   }[];
 };
 export type LeagueSuspensionRecord = {

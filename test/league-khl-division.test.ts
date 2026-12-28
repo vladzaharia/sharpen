@@ -1,11 +1,16 @@
 import { runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
+import type { Env } from "../src/env";
+import type { SavedGame } from "../src/team/coaching/saved-sheet";
+import { savedSheetsDay } from "../src/team/coaching/saved-sheets";
+import { startsMissing } from "../src/team/league/division";
 import type { FeedStatus } from "../src/team/league/feed";
 import {
   type LeaguePort,
   leagueJobResponse,
+  leagueWake,
   runLeagueJobs,
 } from "../src/team/league/jobs";
 import type { FeedResponse } from "../src/team/league/provider";
@@ -13,6 +18,7 @@ import { allowed, parseRobots } from "../src/team/league/robots";
 import { leagueSource, type SourceJob } from "../src/team/league/source";
 import {
   parseDivisionDirectory,
+  parseDivisionResults,
   parseDivisionStandings,
   parseTeamHeader,
   parseTeamSeasonStats,
@@ -34,6 +40,9 @@ const DAY = 24 * 3600;
 const NOW = Math.floor(Date.UTC(2030, 0, 1, 20) / 1000);
 const FULL: PlanGate = { scope: "full", disallowed: [] };
 const source = leagueSource("khl");
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("the division pages", () => {
   it("lists every division and its standings page from the menu of any standings page", () => {
@@ -120,6 +129,27 @@ describe("the division pages", () => {
     expect(parseTeamHeader(roster)).toSatisfy(
       (head: unknown) => head === null || typeof head === "object",
     );
+  });
+
+  it("dates a final game by the newest such day, and not at all when the weekday disagrees", () => {
+    const start = (now: string, html = schedule) =>
+      parseDivisionResults(html, "24004", Date.parse(now)).results.find(
+        (game) => game.gameRef === "56804",
+      )?.localStart;
+    expect(start("2026-12-27T20:00:00Z")).toBe("2026-09-20T17:20");
+    expect(start("2027-02-01T20:00:00Z")).toBe("2026-09-20T17:20");
+    // By then the newest September 20 is a Monday.
+    expect(start("2027-10-01T20:00:00Z")).toBeUndefined();
+    for (const [there, without] of [
+      ["Sun, Sep 20", "TBD"],
+      ["5:20 PM", ""],
+    ] as const) {
+      const html = schedule.replaceAll(there, without);
+      expect(html).not.toBe(schedule);
+      const page = parseDivisionResults(html, "24004", Date.UTC(2026, 11, 27));
+      expect(start("2026-12-27T20:00:00Z", html)).toBeUndefined();
+      expect(page.warnings).toEqual([]);
+    }
   });
 
   it("names neighbours from the label alone, nearest first, stronger first on a tie", () => {
@@ -340,6 +370,98 @@ describe("the division read of the league", () => {
           )
           .one().n,
       ).toBe(2);
+    }));
+
+  it("reads the results pages once more, once, where games were stored without their start", () =>
+    inServer(async (run) => {
+      // The pages name a day without its year.
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 20) });
+      seed(run.sql);
+      const later = NOW + 2 * DAY;
+      await readDivision(run);
+      const { storage } = run.core;
+      const starts = () =>
+        run.sql
+          .exec(
+            "SELECT division_ref, game_ref, local_start FROM division_results ORDER BY 1, 2",
+          )
+          .toArray();
+      const whole = starts();
+      expect(whole.some((row) => row.local_start !== null)).toBe(true);
+      const read = () =>
+        run.sql
+          .exec("SELECT * FROM division_reads WHERE division_ref = '10B'")
+          .toArray();
+      const reads = read();
+      // The neighbour's own weekly read is still under way beside it.
+      const again = async (now: number) =>
+        (await run.send(now)).filter((id) => id.includes(":starts:"));
+      expect(startsMissing(storage)).toBe(false);
+
+      // As an older release left them.
+      run.sql.exec("UPDATE division_results SET local_start = NULL");
+      storage.kv.delete("division-starts-read");
+      expect(leagueWake(run.core, later * 1000)).toContain(later * 1000);
+      run.plan(later);
+      run.plan(later);
+      expect(startsMissing(storage)).toBe(false);
+      const sent = await again(later);
+      const urls = sent.map((id) => run.urls.get(id) as string);
+      expect(urls.length).toBeGreaterThan(1);
+      expect(new Set(urls).size).toBe(urls.length);
+      expect(urls.every((url) => /\/schedule\/\?season=2143$/.test(url))).toBe(
+        true,
+      );
+      for (const id of sent)
+        for (let twice = 0; twice < 2; twice++)
+          run.answer(
+            id,
+            run.urls.get(id)?.includes("/24005/") ? otherSchedule : schedule,
+            later,
+          );
+      expect(starts().filter((row) => row.division_ref === "10B")).toEqual(
+        whole.filter((row) => row.division_ref === "10B"),
+      );
+      // The week's own read keeps its day, and pages that bring no start are not read again.
+      expect(read()).toEqual(reads);
+      run.sql.exec("UPDATE division_results SET local_start = NULL");
+      run.plan(later + 60);
+      expect(await again(later + 60)).toEqual([]);
+      expect(leagueWake(run.core, later * 1000)).not.toContain(later * 1000);
+    }));
+
+  it("offers the learning store every game of a division it has read, by names from the results pages alone", () =>
+    inServer(async (run) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 20) });
+      seed(run.sql);
+      await readDivision(run);
+      const offered: SavedGame[] = [];
+      await savedSheetsDay({
+        ...run.core,
+        env: {
+          HONE_SHEETS: {
+            wants: async (games: SavedGame[]) => {
+              offered.push(...games);
+              return { films: 0, games: [] };
+            },
+          },
+        } as unknown as Env,
+      });
+      const { starts } = run.sql
+        .exec<{ starts: number }>(
+          "SELECT COUNT(DISTINCT game_ref) AS starts FROM division_results WHERE local_start IS NOT NULL",
+        )
+        .one();
+      expect(starts).toBeGreaterThan(4);
+      expect(offered).toHaveLength(starts);
+      // The linked team is known by its own name, its opponents by the page's.
+      expect(offered).toContainEqual({
+        start: "2026-11-01T15:45",
+        home: "Team 24004",
+        away: "Mad Hat Tricks",
+      });
+      // The list of teams that people choose from gets no longer.
+      expect(count(run.sql, "league_teams")).toBe(1);
     }));
 
   it("stores a page once however often it is delivered, and a restart mid-division plans nothing twice", () =>

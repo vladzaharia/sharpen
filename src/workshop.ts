@@ -641,6 +641,7 @@ import {
   mediaPermission,
   videoUsage,
 } from "./team/coaching/resources";
+import { savedSheetsDay, savedSheetsWake } from "./team/coaching/saved-sheets";
 import { autoScoutWake, runAutoScout } from "./team/coaching/scout-run";
 import {
   coachingAccess,
@@ -750,6 +751,7 @@ import {
   activeWhere,
   fetchChoiceOpen,
 } from "./team/league/active";
+import { startsMissing } from "./team/league/division";
 import type { FeedStatus } from "./team/league/feed";
 import {
   checkAgain,
@@ -1233,7 +1235,8 @@ export class Workshop extends DurableObject<Env> {
         replayCleanupWake(ctx.storage.sql) !== undefined ||
         studyAlarm(ctx.storage.sql) !== undefined ||
         removalWake(ctx.storage) !== undefined ||
-        againWake(ctx.storage.sql).length
+        againWake(ctx.storage.sql).length ||
+        (!teamBroken({ storage: ctx.storage }) && startsMissing(ctx.storage))
       )
         await this.schedule();
       await this.afterMigrations();
@@ -13250,10 +13253,14 @@ export class Workshop extends DurableObject<Env> {
         });
     }
     // Removals reach the learning store also from a paused server; nothing is sent from one.
-    if (serverId && !this.review && !teamBroken({ storage: this.ctx.storage }))
-      await ratingsDay(this.ctx.storage, this.env, serverId, {
-        halted: halted(this.ctx.storage.kv) || !!this.teamOff(),
-      });
+    if (
+      serverId &&
+      !this.review &&
+      !teamBroken({ storage: this.ctx.storage })
+    ) {
+      const off = halted(this.ctx.storage.kv) || !!this.teamOff();
+      await ratingsDay(this.ctx.storage, this.env, serverId, { halted: off });
+    }
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -13281,11 +13288,25 @@ export class Workshop extends DurableObject<Env> {
       );
       await this.schedule();
     }
+    // Last, so that a silent store holds back no post or reminder.
+    if (
+      serverId &&
+      !this.review &&
+      !halted(this.ctx.storage.kv) &&
+      !this.teamOff() &&
+      !teamBroken({ storage: this.ctx.storage }) &&
+      (await savedSheetsDay(this.leagueCore()))
+    )
+      await this.schedule();
   }
+  /** What goes to the learning store by itself. */
   private ratingsDue(now: number, halted: boolean): number[] {
     const core = { storage: this.ctx.storage };
     if (this.review || !this.serverIdOrNull() || teamBroken(core)) return [];
-    return ratingsWake(this.ctx.storage, this.env, now, halted);
+    return [
+      ...ratingsWake(this.ctx.storage, this.env, now, halted),
+      ...(halted ? [] : savedSheetsWake(this.ctx.storage, this.env, now)),
+    ];
   }
   /** The sharpening tick's series step: at most 10 due series, each in its own transaction. */
   private expandDueSeries(): void {
