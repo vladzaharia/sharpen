@@ -6,8 +6,11 @@ import { F, form, line, type Part, press, row, text } from "../discord/parts";
 import { says } from "../discord/refusals";
 import { modalValue, privateReply } from "../discord-ui";
 import { InputError } from "../errors";
+import { paint } from "../pictures/draw";
+import type { PictureClub } from "../pictures/spec";
 import { answerAndPlace } from "./availability";
 import { GAME_SQL } from "./card";
+import { shade } from "./coaching/ice-roster";
 import { shirtColors } from "./coaching/replay-print";
 import { saySweater, sweaterAsk } from "./coaching/sweater-asks";
 import type { Sweater, SweaterAsk } from "./coaching/sweater-types";
@@ -77,6 +80,22 @@ export function sweaterKit(
   const name = shirtColors[color] ?? "";
   const white = ask.colors.some((one) => shirtColors[one] === "White");
   return (white ? name === "White" : LIGHT.has(name)) ? "light" : "dark";
+}
+
+/**
+ * Whether the color he named is the club's own, which neither the dark nor the light sweater wears as its body: the
+ * shade of its bright field, and not of its dark one. White is the light sweater.
+ */
+export function inClubColor({ primary, ...club }: PictureClub, color: number) {
+  const name = shirtColors[color];
+  if (!primary || name === "White") return false;
+  const { field, deep } = paint({
+    name: club.name,
+    short: club.short,
+    primary,
+    secondary: club.secondary,
+  });
+  return name === shade(field) && name !== shade(deep);
 }
 
 /** What he said, in the words of the ticket's jersey line. */

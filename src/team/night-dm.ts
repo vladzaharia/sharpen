@@ -16,6 +16,7 @@ import { reservationArrival } from "../session-state";
 import { hollowFact, slotAt } from "../sharpening/words";
 import { summaries } from "../training/summary";
 import { type AnswerRow, isLate, leavesEarly } from "./availability";
+import { shirtColors } from "./coaching/replay-print";
 import { sweaterAsk } from "./coaching/sweater-asks";
 import { type DmGame, DUTY_YOURS, dmId, remindersButton } from "./dm-messages";
 import { gameDuties } from "./duties";
@@ -23,7 +24,12 @@ import { slotKind, slotLine } from "./lineup-slots";
 import { targetSession } from "./offer-store";
 import type { TeamRoom } from "./rink/room";
 import { publishedSpot, readRoster } from "./roster";
-import { sweaterFact, sweaterKit, sweaterRow } from "./sweater-discord";
+import {
+  inClubColor,
+  sweaterFact,
+  sweaterKit,
+  sweaterRow,
+} from "./sweater-discord";
 import { wordsAlone } from "./ticket/buttons";
 import { DRESSED_BEFORE, faceOf } from "./ticket/night";
 import { clock } from "./ticket/times";
@@ -297,6 +303,7 @@ export function nightMessage(
       ? {
           number: String(told.said.number),
           kit: sweaterKit(told.said.color, told, game.jersey ?? ""),
+          color: told.said.color,
         }
       : {
           number,
@@ -311,15 +318,20 @@ export function nightMessage(
         word: practice ? "Practice" : place.word,
         ...(label && { room: roomWords(label) }),
       });
+      if (!picture) return;
+      const club =
+        own.color !== undefined && inClubColor(picture.data.us, own.color)
+          ? shirtColors[own.color]?.toLowerCase()
+          : undefined;
+      // In the club's own color the words are those of the jersey line.
       // A press keeps the picture only while its words are the same, so they name the sweater.
-      return (
-        picture && {
-          ...picture,
-          alt: [`${picture.alt},`, `${own.kit} sweater`, own.number]
-            .filter(Boolean)
-            .join(" "),
-        }
-      );
+      return {
+        ...picture,
+        data: { ...picture.data, ...(club && { kit: "club" as const }) },
+        alt: [`${picture.alt},`, `${club ?? own.kit} sweater`, own.number]
+          .filter(Boolean)
+          .join(" "),
+      };
     }),
     say,
     facts: facts as Fact[],

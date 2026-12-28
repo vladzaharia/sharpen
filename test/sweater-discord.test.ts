@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { shirtColors } from "../src/team/coaching/replay-print";
+import { inClubColor } from "../src/team/sweater-discord";
 import { guildId } from "./helpers";
 import { Bench } from "./scenes/bench";
 import { answers, club, game, PEOPLE, TEAM } from "./scenes/club";
@@ -185,18 +187,36 @@ describe("the question on a scrimmage ticket", () => {
     expect(picture()).toBeUndefined();
     bench.at("2026-12-17T20:06");
     await bench.alarm();
-    expect(picture()).toContain("dark sweater 31");
+    expect(picture()).toContain("light blue sweater 31");
     expect(Object.keys(ticket().files)).toContain("ticket.png");
     expect(words()).toContain("Light blue 31 tonight");
     // Asked to change it, the picture still wears the last word.
     await press("sweater-change");
-    expect(picture()).toContain("dark sweater 31");
+    expect(picture()).toContain("light blue sweater 31");
     // In goal is no sweater of its own: back to his number, by another edit.
     await press("sweater-goal");
     expect(picture()).toBeUndefined();
     bench.at("2026-12-17T20:07");
     await bench.alarm();
     expect(picture()).toContain(`light sweater ${NUMBER}`);
+  });
+
+  it("wears the club's own color only where neither other sweater does", () => {
+    const club = (primary: string, secondary: string) => ({
+      name: "Ice Owls",
+      short: "IO",
+      primary,
+      secondary,
+    });
+    const wears = (us: ReturnType<typeof club>, color: string) =>
+      inClubColor(us, shirtColors.indexOf(color as never));
+    const owls = club("#7fd6f7", "#0d2744");
+    expect(wears(owls, "Light blue")).toBe(true);
+    expect(wears(owls, "Navy")).toBe(false);
+    expect(wears(owls, "White")).toBe(false);
+    expect(wears(club("#0d2744", "#f1f6f8"), "Navy")).toBe(false);
+    expect(wears(club("#c8102e", "#000000"), "Red")).toBe(true);
+    expect(wears(club("#f1f6f8", "#12304f"), "White")).toBe(false);
   });
 
   it.each(["sweater", "sweater-goal", "sweater-skip"])(

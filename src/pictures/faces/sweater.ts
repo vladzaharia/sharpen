@@ -7,6 +7,7 @@ import {
   luminance,
   mix,
   paint,
+  SNOW,
   sign,
   WHITE,
   words,
@@ -20,7 +21,8 @@ const OTHER_SIDE = 'transform="translate(200 0) scale(-1 1)"';
 const place = (x: number, y: number, size: number) =>
   `transform="translate(${f1(x)} ${f1(y)}) scale(${(size / 200).toFixed(4)})"`;
 
-export type Kit = "dark" | "light";
+/** `club` is the club's own color as the body, where a player says he wears it. */
+export type Kit = "dark" | "light" | "club";
 /** The back carries a name and a number, either of which may be missing; the front the club's sign. */
 type Worn = {
   kit?: Kit;
@@ -35,6 +37,16 @@ type Worn = {
 function sweaterPaint(club: Club, kit: Kit) {
   const p = paint(club);
   const deep = luminance(p.deep) < 0.2 ? p.deep : mix(p.deep, "#000000", 0.6);
+  // The dark sweater with its colors turned round.
+  if (kit === "club")
+    return {
+      body: p.field,
+      yoke: deep,
+      stripe: deep,
+      line: SNOW,
+      num: p.ink,
+      seam: "#05090d",
+    };
   return kit === "light"
     ? {
         body: "#f1f6f8",

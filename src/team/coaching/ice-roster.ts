@@ -10,7 +10,7 @@ type Match = Print & { personId: string };
 // Apply the bins in vision/sweater.py to the configured primary, leaving
 // the gaps between shades unassigned. The processor measures the actual
 // sweater independently, including the distinction between the three blues.
-function shade(hex: string): (typeof shirtColors)[number] {
+export function shade(hex: string): (typeof shirtColors)[number] {
   const { hue: h, saturation, brightness } = parseColor(hex);
   const s = saturation / 100;
   const v = brightness / 100;
