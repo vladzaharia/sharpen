@@ -237,12 +237,13 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
   }
   if (tables.has("hone_uploads")) {
     // A clip that waits for a Captain is theirs alone: its file goes.
-    sql.exec(
-      `INSERT INTO hone_replay_cleanup(team_id,kind,target)
-          SELECT team_id,'own',id||':held' FROM hone_uploads WHERE held IN ('waiting','no') AND ${LINKED.hone_uploads}
-          ON CONFLICT(team_id,kind,target) DO UPDATE SET leased=0,next_attempt=0`,
-      people,
-    );
+    for (const { id, team_id } of sql
+      .exec<{ id: string; team_id: string }>(
+        `SELECT id,team_id FROM hone_uploads WHERE held IN ('waiting','no') AND ${LINKED.hone_uploads}`,
+        people,
+      )
+      .toArray())
+      deleteFile(sql, team_id, `${id}:held`);
     sql.exec(
       `UPDATE hone_uploads SET goalie_camera=json_remove(goalie_camera,'$.personId','$.number'),
         held=iif(held='waiting','no',held)
@@ -350,13 +351,17 @@ const onlyTheirs = (sql: Sql, people: string) =>
 export function deleteClips(sql: Sql, clips: Clip[]) {
   for (const { id, job, source, team_id } of clips) {
     sql.exec("DELETE FROM hone_clips WHERE id=?", id);
-    sql.exec(
-      `INSERT INTO hone_replay_cleanup(team_id,kind,target) VALUES (?,'own',?)
-        ON CONFLICT(team_id,kind,target) DO UPDATE SET leased=0,next_attempt=0`,
-      team_id,
-      `${job}/${source}`,
-    );
+    deleteFile(sql, team_id, `${job}/${source}`);
   }
+}
+
+function deleteFile(sql: Sql, team: string, target: string) {
+  sql.exec(
+    `INSERT INTO hone_replay_cleanup(team_id,kind,target) VALUES (?,'own',?)
+      ON CONFLICT(team_id,kind,target) DO UPDATE SET leased=0,next_attempt=0`,
+    team,
+    target,
+  );
 }
 
 /** What was only read or hinted under their number, in every review of the same game. */
