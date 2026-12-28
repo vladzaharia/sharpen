@@ -68,8 +68,8 @@ _AHEAD = 8  # Looks under way. More would only hold more pictures.
 _MEMORY = 3 << 30  # Bytes.
 _STALL, _END = 10.0, 20.0  # Seconds. The search waits 20 for its own pictures.
 # Seconds the search may wait for the finders, and of the film. Finders that work well held it
-# an eighth of the film (measured on a whole hour); this only ends those that stand still.
-_HOLD, _HOLD_SHARE = 60.0, 0.25
+# an eighth of the film, also beside five helpers. Half leaves room for a busy machine.
+_HOLD, _HOLD_SHARE = 60.0, 0.5
 
 
 class Band(NamedTuple):
