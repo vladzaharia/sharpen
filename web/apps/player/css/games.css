@@ -259,6 +259,12 @@
       min-block-size: 31.875rem;
     }
   }
+  /* Under 44rem the crest's plate lies over the far end of the matchup's line. */
+  @container (width < 44rem) {
+    .player-lead__says .ui-poster__lede {
+      max-inline-size: 56%;
+    }
+  }
   @container (min-width: 44rem) {
     .player-lead {
       grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);

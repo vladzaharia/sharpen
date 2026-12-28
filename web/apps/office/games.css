@@ -378,7 +378,10 @@
     .office-games__table[data-played] thead th:last-child {
       inline-size: min(6.75rem, 40%);
     }
+    /* "Lost 2–3 OT" keeps its line; only "forfeit" may go under it. */
     .office-games__score {
+      display: inline-block;
+      min-inline-size: 6em;
       white-space: normal;
     }
   }

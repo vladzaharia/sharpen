@@ -20,7 +20,7 @@
     flex-wrap: wrap;
     overflow-wrap: break-word;
   }
-  .grind-labels-page__who > span {
+  .grind-labels-page__who > span:not(.ui-plate) {
     flex: 1 1 min-content;
     min-inline-size: 0;
   }

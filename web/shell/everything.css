@@ -250,6 +250,10 @@
   }
   .shell-everything__words > span {
     white-space: pre;
+    /* One name wider than the line ends in dots, not cut at its start. */
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .shell-everything__words > span + span::before {
     content: ", ";
