@@ -14,7 +14,8 @@
         "fetch": 1,
         "cheapFirst": true, "passOver": true, "again": true,
         "saved": true,
-        "sheets": true
+        "sheets": true,
+        "rink": true
       }
     },
     {
@@ -401,7 +402,8 @@
         "fetch": 1,
         "cheapFirst": true, "passOver": true, "again": true,
         "saved": true,
-        "sheets": true
+        "sheets": true,
+        "rink": true
       }
     },
     {
@@ -578,7 +580,8 @@
         "fetch": 1,
         "cheapFirst": true, "passOver": true, "again": true,
         "saved": true,
-        "sheets": true
+        "sheets": true,
+        "rink": true
       }
     },
     {

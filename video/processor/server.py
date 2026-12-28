@@ -55,6 +55,7 @@ class Server(ThreadingHTTPServer):
         # passOver: a job may ask for a review that outlasts a failed question.
         # again: a job may ask for a stored replay to be read again.
         # sheets: a job may bring the numbers both teams dressed.
+        # rink: a job may bring its sheet's kept map, and hands out the one it drew.
         self.status: Record = {
             "state": "empty",
             "protocol": 3,
@@ -65,6 +66,7 @@ class Server(ThreadingHTTPServer):
             "saved": True,
             "again": True,
             "sheets": True,
+            "rink": True,
         }
         # In every answer: another one means that this program began anew and holds nothing.
         self.program = secrets.token_hex(8)

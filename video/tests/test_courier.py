@@ -6,6 +6,7 @@ The shared examples in test/fixtures/places are walked from the courier's side. 
 from __future__ import annotations
 
 import contextlib
+import errno
 import gzip
 import hashlib
 import io
@@ -26,7 +27,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from places import courier, house, job, locks, machine, package, relay, report, settings
-from places.link import Link, Refused, exchange
+from places.link import Full, Link, Refused, exchange
 
 FIXTURES = Path(__file__).parents[2] / "test/fixtures/places"
 VALUES = json.loads((FIXTURES / "values.json").read_text())
@@ -692,6 +693,164 @@ class Jobs(Leased):
         self.courier.ask()
         self.assertEqual(self.ends(), ["program"])
         self.assert_clean()
+
+    def lease_of_an_hour(self) -> float:
+        return self.courier.run_lease(
+            VALUES["lease"], VALUES["pass"], VALUES["package"], self.home, self.clock + 3600
+        )
+
+    def taken_port(self) -> socket.socket:
+        taken = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(taken.close)
+        self.courier.local = taken.getsockname()[:2]
+        return taken
+
+    def asked(self) -> tuple[str, str]:
+        """The state and the why of one more question, which hands out nothing."""
+        self.app.queue = [(204, {"X-Package": VALUES["package"]}, b"")]
+        self.app.seen.clear()
+        self.courier.ask()
+        said = json.loads(self.app.seen[0][3])
+        return said["state"], said["report"]["why"]
+
+    def test_a_port_that_stays_taken_gives_the_job_back(self) -> None:
+        self.taken_port()
+        self.walls.tried = lambda *_: True
+        self.assertEqual(self.lease_of_an_hour(), 0)
+        self.assertEqual(self.walls.programs, [])
+        self.assertEqual(self.ends(), ["busy"])
+        self.assertEqual(self.slept.count(1), settings.PORT_WAIT)
+        self.assertIn("port_busy", self.said.getvalue())
+        self.assert_clean()
+
+    def test_no_job_is_asked_for_while_the_port_is_taken(self) -> None:
+        taken = self.taken_port()
+        self.assertEqual(self.asked(), ("busy", "unclean"))
+        taken.close()
+        self.assertEqual(self.asked(), ("free", "none"))
+
+    def test_after_the_machines_own_trouble_it_rests(self) -> None:
+        def broken(*_) -> None:
+            raise OSError(errno.ENOSPC, "start")
+
+        self.walls.start = broken
+        for count in range(1, settings.SHORT_IN_A_ROW + 1):
+            self.assertEqual(self.lease_of_an_hour(), 0)
+            self.assertEqual(
+                self.courier.last["ended"],
+                "stuck" if count == settings.SHORT_IN_A_ROW else "busy",
+            )
+        self.assertTrue(report.allowed(self.courier.report("none")))
+        self.assertEqual(self.asked(), ("busy", "disk"))
+        self.clock += settings.SHORT_REST
+        self.assertEqual(self.asked(), ("free", "none"))
+
+    def test_a_stop_word_ends_the_wait_for_the_port(self) -> None:
+        self.taken_port()
+        self.walls.tried = lambda *_: True
+        word = self.home.parent / "word"
+        self.courier.stops = (word,)
+        seen, sleep, sweep = threading.Event(), self.courier.link.sleep, self.walls.sweep
+
+        def swept() -> bool:
+            if threading.current_thread().name == "watch":
+                seen.set()
+            return sweep()
+
+        def waiting(seconds: float) -> None:
+            if seconds == 1:
+                word.write_text("none")
+                seen.wait(10)  # Until the job's own thread has heard the word.
+            sleep(seconds)
+
+        self.walls.sweep, self.courier.link.sleep = swept, waiting
+        self.lease_of_an_hour()
+        self.assertEqual(self.ends(), ["busy"])
+        self.assertLess(self.slept.count(1), settings.PORT_WAIT)
+        self.assertNotIn("port_busy", self.said.getvalue())
+
+    def test_a_port_that_cannot_be_taken_at_all_is_a_fault(self) -> None:
+        self.walls.tried = lambda *_: True
+        self.courier.local = ("192.0.2.1", 0)  # Not an address of any machine.
+        self.lease_of_an_hour()
+        self.assertEqual(self.ends(), ["program"])
+        self.assertIn("job_failed", self.said.getvalue())
+
+    def a_job(self) -> job.Job:
+        return job.Job(self.courier, VALUES["lease"], VALUES["pass"], self.clock + 60)
+
+    def answering(self, one: job.Job) -> None:
+        one.have["0" * 16] = None
+        one.answer(job.Call("0" * 16, "GET", "/status", "", 0))
+
+    def test_a_fault_is_told_apart_wherever_it_happens(self) -> None:
+        for error in [OSError(number, "x") for number in job.SHORT] + [MemoryError()]:
+            with self.subTest(repr(error)):
+                one = self.a_job()
+                one.fault("call_failed", error)
+                self.assertEqual((one.why, bool(one.short)), ("busy", True))
+        for number, why in ((errno.EMFILE, "busy"), (errno.EPERM, "program")):
+
+            def broken(*_, number=number, **__) -> None:
+                raise OSError(number, "x")
+
+            def watched(one: job.Job) -> None:
+                one.look = broken
+                one.watch()
+
+            def answered(one: job.Job) -> None:
+                with mock.patch.object(job, "forward", broken):
+                    self.answering(one)
+
+            def served(one: job.Job) -> None:
+                with contextlib.suppress(OSError):
+                    one.serve(SimpleNamespace(poll=broken))
+
+            for run in (watched, answered, served):
+                with self.subTest(run.__name__, why=why):
+                    one = self.a_job()
+                    run(one)
+                    self.assertEqual(one.why, why)
+
+    def test_a_full_disk_in_a_call_or_a_trial_is_the_machines(self) -> None:
+        def full(*_, **__) -> None:
+            raise Full
+
+        one = self.a_job()
+        with mock.patch.object(job, "forward", full):
+            self.answering(one)
+        self.assertEqual((one.why, one.short), ("busy", "disk"))
+        self.courier.trial = full
+        self.lease_of_an_hour()
+        self.assertEqual(self.courier.last["ended"], "busy")
+        self.assertEqual(self.courier.shorts, 1)
+
+    def test_a_port_that_comes_free_is_taken(self) -> None:
+        taken = self.taken_port()
+        sweep = self.walls.sweep
+
+        def ends_the_earlier_program() -> bool:
+            taken.close()
+            return sweep()
+
+        self.walls.sweep = ends_the_earlier_program
+        self.walls.tried = lambda *_: True
+        self.lease_of_an_hour()
+        self.assertEqual(len(self.walls.programs), 1)
+        self.assertNotIn("port_busy", self.said.getvalue())
+
+    def test_what_the_machine_runs_out_of_is_not_the_films_failure(self) -> None:
+        self.walls.tried = lambda *_: True
+        for number, why in ((errno.ENOMEM, "busy"), (errno.EPERM, "program")):
+            with self.subTest(errno.errorcode[number]):
+
+                def broken(*_, number=number) -> None:
+                    raise OSError(number, "start")
+
+                self.walls.start = broken
+                self.app.seen.clear()
+                self.lease_of_an_hour()
+                self.assertEqual(self.ends(), [why])
 
     def test_a_content_type_that_is_not_one_line(self) -> None:
         for kind in ("text/plain\r\n more", "text/\x00plain", "a" * 129):

@@ -24,7 +24,7 @@ export const limits = {
       "unknown",
     ],
     heat: ["cool", "hot", "unknown"],
-    ended: ["app", "walls", "busy", "program", "stopped"],
+    ended: ["app", "walls", "busy", "program", "stopped", "stuck"],
   },
   flags: ["left"],
   last: { film: [0, 600], took: [0, 600], others: [0, 1024] },
