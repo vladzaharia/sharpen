@@ -362,10 +362,10 @@ export function ProfileTask({
   const editor = { data, sheet: false, onClose, onSaved: done };
   const title = {
     edit: data.profile.registered_at ? `Edit ${name}` : `Set up ${name}`,
-    phone: `${name}'s phone`,
-    hollow: `${name}'s hollow`,
-    reservations: `${name}'s reservations`,
-    history: `${name}'s sharpening`,
+    phone: `${name}’s phone`,
+    hollow: `${name}’s hollow`,
+    reservations: `${name}’s reservations`,
+    history: `${name}’s sharpening`,
   }[task];
   if (task === "reservations" || task === "history")
     return (

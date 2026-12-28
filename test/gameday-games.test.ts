@@ -934,7 +934,7 @@ describe("Game Day game actions", () => {
         ),
       ).toMatchObject({
         code: "bad-input",
-        error: "This game can't be changed.",
+        error: "This game can’t be changed.",
       });
       expect(
         await refused(op(skater, { action: "game-edit", gameId: "nope" })),
@@ -1578,7 +1578,7 @@ describe("Game Day result-enter", () => {
         expected: { goalsFor: 4, goalsAgainst: 4, decidedIn: "REG" },
       }),
     );
-    expect(out.error).toBe("The league's result is in.");
+    expect(out.error).toBe("The league’s result is in.");
     expect(await goals(gameId)).toEqual({ goals_for: 4, goals_against: 4 });
   });
 });

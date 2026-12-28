@@ -822,7 +822,7 @@ function shortGame(core: Core, kind: AlertKind, game: CardGame, now: number) {
         ? [
             ...(waiting
               ? [
-                  `${textEmoji("answer_none")} ${waiting} ${waiting === 1 ? "hasn't" : "haven't"} answered`,
+                  `${textEmoji("answer_none")} ${waiting} ${waiting === 1 ? "hasn’t" : "haven’t"} answered`,
                 ]
               : []),
             ...stored.filter(
@@ -984,7 +984,7 @@ export function alertMessage(
                         withoutEmoji({
                           type: 2,
                           style: 2,
-                          label: "I'm on it",
+                          label: "I’m on it",
                           custom_id: `tm:alert:${ref}:manage`,
                         }),
                         {
@@ -1343,7 +1343,7 @@ export function detectAlerts(core: Core, now: number) {
         mention: true,
         title: `Could not post · ${vs}`,
         lines: [
-          `The Who's in card could not be posted in ${channel ? `<#${channel}>` : "the team channel"}`,
+          `The Who’s in card could not be posted in ${channel ? `<#${channel}>` : "the team channel"}`,
         ],
       });
     }
@@ -3184,7 +3184,7 @@ export const alertRetry: TeamHandler = (context) => {
       return privateMessage(
         sentence({
           mark: "sync",
-          say: "Posting the Who's in card again",
+          say: "Posting the Who’s in card again",
           buttons: [press("manage", `tm:game:${gameId}:manage`)],
         }),
       );

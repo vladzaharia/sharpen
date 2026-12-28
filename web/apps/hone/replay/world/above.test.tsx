@@ -27,6 +27,7 @@ import {
 const head = sentHead(madeUp.head as unknown as Head);
 const loaded: Loaded = {};
 for (const [name, files] of Object.entries(madeUp.files)) {
+  if (name === "answers") continue; // The page is never sent them.
   const minutes: Record<number, unknown> = {};
   for (const [n, text] of Object.entries(files))
     minutes[Number(n)] = await unpackPart(

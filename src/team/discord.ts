@@ -94,6 +94,7 @@ import {
 } from "./stats-discord";
 import { DM_CAPTAIN_HANDLERS } from "./sub-captain";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
+import { SWEATER_HANDLERS } from "./sweater-discord";
 import { DM_FINAL_HANDLERS } from "./ticket/captain";
 import { DM_WANTS_HANDLERS } from "./wants";
 import { people } from "./whos-in";
@@ -473,6 +474,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_GAME_HANDLERS,
   ...DM_FINAL_HANDLERS,
   ...ROOM_HANDLERS,
+  ...SWEATER_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...DM_CAPTAIN_HANDLERS,
   ...HANDOVER_HANDLERS,
@@ -509,7 +511,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
       view({
         body: [
           text(
-            `### ${plus ? HONE_PLUS : "Training"} opens in your team's server`,
+            `### ${plus ? HONE_PLUS : "Training"} opens in your team’s server`,
           ),
           row([
             press("training", webUrl("/apps/player", guildOf(context)), {

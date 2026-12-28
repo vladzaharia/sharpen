@@ -32,7 +32,7 @@ export function teamProblem(
   data: Teams,
   link: Link,
 ):
-  | "Can't post"
+  | "Can’t post"
   | "No channel"
   | "No roles"
   | typeof NO_THREAD
@@ -40,7 +40,7 @@ export function teamProblem(
   | undefined {
   // A broken own channel is no problem while the posts divert to a working fallback.
   if (link.channelId && !diverted(link) && channelBroken(data, link))
-    return "Can't post";
+    return "Can’t post";
   if (!link.channelId && !link.effective) return "No channel";
   if (!link.roles.some((role) => !roleGone(data, role))) return "No roles";
   if (link.thread) return NO_THREAD;
@@ -65,7 +65,7 @@ const PROBLEM_STATE: Record<
   NonNullable<ReturnType<typeof teamProblem>>,
   TeamBadge["state"]
 > = {
-  "Can't post": "cant-post",
+  "Can’t post": "cant-post",
   "No roles": "no-roles",
   "No channel": "no-channel",
   [NO_THREAD]: "no-thread",

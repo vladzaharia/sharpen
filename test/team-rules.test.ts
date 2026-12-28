@@ -593,7 +593,7 @@ describe("actions", () => {
             setId: null,
           }),
         ),
-      ).toBe("Only a manager can choose a season's rules.");
+      ).toBe("Only a manager can choose a season’s rules.");
     });
   });
 

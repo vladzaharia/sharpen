@@ -1525,7 +1525,7 @@ describe("a merge runs every table's handler", () => {
       const { sql, blue } = ctx;
       const { late, lid, merge } = seeded(ctx);
       offRoster(sql);
-      approve(sql, blue, lid, "League's");
+      approve(sql, blue, lid, "League’s");
       approve(sql, blue, late.id, "Survivor's");
       merge();
       expect(approvals(sql)).toEqual([
@@ -1858,7 +1858,7 @@ describe("held values and picks", () => {
         fails(() =>
           decideReview(sql, manager, NOW + 60, held.id, "apply", early.id),
         ),
-      ).toBe("That game can't be merged any more.");
+      ).toBe("That game can’t be merged any more.");
       expect(only(reviews("adopt")).decision).toBeNull();
     });
   });

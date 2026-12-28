@@ -365,7 +365,7 @@ function wordForm(context: TeamContext, game: CardGame) {
             {
               value: "team",
               label: "The whole team",
-              note: "The team's role gets a message",
+              note: "The team’s role gets a message",
             },
           ]),
         ]

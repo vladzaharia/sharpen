@@ -1913,7 +1913,7 @@ try {
         for (const [state, label] of [
           ["pending", null],
           ["no-image", "No image"],
-          ["failed", "Couldn't fetch"],
+          ["failed", "Couldn’t fetch"],
           ["no-emoji", "Not in Discord"],
           ["upload-only", "League has no logo"],
           ["ready", null],
@@ -2063,7 +2063,7 @@ try {
         // A Captain the thread could not add: named in the badge, with Check again.
         unadded = ["Raj"];
         await page.goto(`${origin}/teams?guild=${guildId}`);
-        await teamRow(team.name).getByText("Can't add Raj").waitFor();
+        await teamRow(team.name).getByText("Can’t add Raj").waitFor();
         assert.equal(
           await page.getByRole("link", { name: "Reinstall" }).count(),
           0,
@@ -2080,7 +2080,7 @@ try {
         unadded2 = ["Kim"];
         await page.goto(`${origin}/teams?guild=${guildId}`);
         const bothRow = teamRow(team2.name);
-        await bothRow.getByText("Can't add Kim").waitFor();
+        await bothRow.getByText("Can’t add Kim").waitFor();
         assert.equal(await bothRow.getByText("No channel").count(), 1);
         await screenshot("teams-no-channel-cant-add");
         await bothRow
@@ -2861,7 +2861,7 @@ try {
       await joinDialog
         .getByText(
           asSaid(
-            `1 record for a game both have: ${label(second)}'s stays, except a served suspension game or an accepted sub request.`,
+            `1 record for a game both have: ${label(second)}’s stays, except a served suspension game or an accepted sub request.`,
           ),
         )
         .waitFor();
@@ -3043,7 +3043,7 @@ try {
         0,
       );
       await sheet.getByRole("button", { name: "Record history" }).click();
-      const record = task("Jamie Holt's record");
+      const record = task("Jamie Holt’s record");
       await record.getByText("Joined with Jamie H", { exact: true }).waitFor();
       await screenshot("players-merged");
       await record
@@ -3472,7 +3472,7 @@ try {
       }
       assert.equal(writes.length, beforeReview);
       await chooseChange(5);
-      const mergeButton = decideButton("That's this game");
+      const mergeButton = decideButton("That’s this game");
       assert.equal(await mergeButton.isDisabled(), true);
       const mergeOptions = decision
         .getByRole("group", { name: "Which of ours is it?" })
@@ -3515,8 +3515,8 @@ try {
         skipped: 2,
         summary: "1 game added, 2 games not added",
         warnings: [
-          "Sun Mar 10, 2:30 AM vs Night Ferns: That time doesn't exist or happens twice. Add it by hand.",
-          "Sun Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist or happens twice. Add it by hand.",
+          "Sun Mar 10, 2:30 AM vs Night Ferns: That time doesn’t exist or happens twice. Add it by hand.",
+          "Sun Nov 3, 1:30 AM vs Pine Hawks: That time doesn’t exist or happens twice. Add it by hand.",
         ],
         moves: [
           "Wed Jan 9, 7:00 PM vs Night Ferns moves to Wed Jan 9, 8:00 PM vs Night Ferns",
@@ -4574,7 +4574,7 @@ try {
         exact: true,
       });
       const phoneModal = page.getByRole(pane, {
-        name: "Jordan Reed's phone",
+        name: "Jordan Reed’s phone",
         exact: true,
       });
       if (device === "phone") {

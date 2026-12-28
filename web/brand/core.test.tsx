@@ -1,7 +1,7 @@
 import { CalendarDays } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FactsRow, GameHero, JerseyDisc } from "./index";
+import { FactsRow, JerseyDisc } from "./index";
 
 describe("jersey disc", () => {
   it("keeps 'me' with a roll-call state", () => {
@@ -39,21 +39,5 @@ describe("facts row", () => {
       />,
     );
     expect(html.match(/facts-row__item/g)).toHaveLength(2);
-  });
-});
-
-describe("game hero", () => {
-  it("marks the right-hand team", () => {
-    const html = renderToStaticMarkup(
-      <GameHero
-        left={{ name: "A" }}
-        right={{ name: "B" }}
-        top={{ text: "Final" }}
-      >
-        5-3
-      </GameHero>,
-    );
-    expect(html).toContain("game-hero__team game-hero__team--right");
-    expect(html.match(/game-hero__team--right/g)).toHaveLength(1);
   });
 });

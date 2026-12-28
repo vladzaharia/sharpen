@@ -12,7 +12,10 @@ import { Crest } from "../../../../packages/ui/src/crest";
 import { Group } from "../../../../packages/ui/src/group";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
-import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
+import {
+  type ReplaySpot,
+  viewStretch,
+} from "../../../../src/team/coaching/replay-format";
 import { printNumber } from "../../../../src/team/coaching/replay-print";
 import { filmClock } from "../../../../src/team/film-facts";
 import listStyles from "../../../parts/season/figures.css?url";
@@ -460,6 +463,7 @@ export function Room({
     toggle: desk.toggle,
     wake: desk.wide && !glass.awake ? glass.stir : undefined,
     film: () => desk.image.current?.shown?.(),
+    span: desk.index.view,
     asked: desk.part && tap.question,
     answers: tap.answered,
   });
@@ -475,12 +479,17 @@ export function Room({
     ice.list,
     desk.skater?.number ?? desk.report?.number ?? null,
   );
-  const trails = pictures.trails && {
-    ...pictures.trails,
-    ...(who && !who.mine
-      ? { number: who.number, name: nameOf(who) ?? wordFor(who) }
-      : { number: myNumber }),
-  };
+  // A film with no lens takes no line: the switch rests until a rink is on screen.
+  const drawable = !!index.lens || pictures.covered || (aside && !desk.wide);
+  const trails =
+    drawable && pictures.trails
+      ? {
+          ...pictures.trails,
+          ...(who && !who.mine
+            ? { number: who.number, name: nameOf(who) ?? wordFor(who) }
+            : { number: myNumber }),
+        }
+      : undefined;
   const starts = tap.mine?.starts;
   const seen = tap.mine?.seen;
   const mine = useMemo(() => {
@@ -539,8 +548,18 @@ export function Room({
   const find = (spot: ReplaySpot) => {
     const { layers, film } = pictures;
     if (!layers || !film) return false;
-    const one = pressed(spot, ice.list, (one) =>
-      chaseOf("", lineOf(layers, one.mine ? undefined : one.key), film).at(now),
+    const stretch = viewStretch(desk.index.view);
+    const one = pressed(
+      spot,
+      ice.list,
+      (one) =>
+        chaseOf(
+          "",
+          lineOf(layers, one.mine ? undefined : one.key),
+          film,
+          stretch,
+        ).at(now),
+      stretch,
     );
     if (one) press(one);
     return !!one;
@@ -746,9 +765,9 @@ export function Room({
             ]),
           ),
           r: desk.playAgain,
-          t: pictures.trails?.mine && (() => pictures.trails?.turn("me")),
+          t: trails?.mine && (() => trails.turn("me")),
           h: shiftsKey && turnShifts,
-          p: pictures.trails && (() => pictures.trails?.turn("puck")),
+          p: trails && (() => trails.turn("puck")),
           f: desk.fullscreen,
           Escape: open
             ? shut
@@ -1171,7 +1190,7 @@ export function Room({
             set={set}
             trails={trails}
             passing={pictures.canPass}
-            held={pictures.held}
+            held={pictures.held || !!pictures.trails}
           />
           {/* After the keys: it opens under them, never over the time line. */}
           {open === "trails" && trails?.mine && (

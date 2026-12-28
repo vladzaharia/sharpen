@@ -7,6 +7,7 @@ import {
 import { glide } from "./camera-motion";
 import type { CameraSample } from "./deck";
 import { type Camera, camera, type Lens, type Point, type Pose } from "./lens";
+import { across, down, stretchOf } from "./picture";
 
 const center: Point = [0.5, 0.5];
 const maxSeconds = 8;
@@ -47,9 +48,9 @@ function measured(spot: ReplaySpot, continuing = false) {
     w <= 0 ||
     h <= 0 ||
     x - w / 2 <= 0 ||
-    x + w / 2 >= 3840 ||
+    x + w / 2 >= across ||
     y - h <= 0 ||
-    y >= 1919
+    y >= down - 1
   )
     return false;
   if (rx === null || ry === null) return rx === null && ry === null;
@@ -138,10 +139,15 @@ export function pickSkater(
 
 // Reject a possible exchange between samples in either direction. Never
 // substitute a nearer contact when this particular local track disappears.
-function nearest(from: ReplaySpot, to: ReplaySpot, others: ReplaySpot[]) {
+function nearest(
+  from: ReplaySpot,
+  to: ReplaySpot,
+  others: ReplaySpot[],
+  stretch: number,
+) {
   const separation = (spot: ReplaySpot) =>
-    Math.hypot(from[1] - spot[1], from[2] - spot[2]);
-  const limit = separation(to) + from[4] * 0.15;
+    Math.hypot(from[1] - spot[1], (from[2] - spot[2]) * stretch);
+  const limit = separation(to) + from[4] * stretch * 0.15;
   return others.every((o) => o === to || separation(o) > limit);
 }
 
@@ -167,7 +173,12 @@ export function startTrack(spot: ReplaySpot): Track {
   return track;
 }
 
-function plausible(previous: ReplaySpot, spot: ReplaySpot, steps: number) {
+function plausible(
+  previous: ReplaySpot,
+  spot: ReplaySpot,
+  steps: number,
+  stretch: number,
+) {
   const [, x, y, w, h, rx, ry] = spot;
   const [, u, v, pw, ph, px, py] = previous;
   // A partially hidden skate makes a far-side box shrink abruptly. At a
@@ -182,9 +193,10 @@ function plausible(previous: ReplaySpot, spot: ReplaySpot, steps: number) {
     previous.length === 15 &&
     Math.abs(delta) >= height * 0.12 &&
     (y - v) * delta > 0 &&
-    Math.hypot(x - u, y - v - delta * 0.56) <= height * 0.68 &&
+    Math.hypot(x - u, (y - v - delta * 0.56) * stretch) <=
+      height * stretch * 0.68 &&
     Math.abs(y - v - delta) < height * 0.5;
-  const footError = partial ? Math.min(84, Math.abs(delta) * 2.6) : 0;
+  const footError = partial ? Math.min(84, Math.abs(delta) * stretch * 2.6) : 0;
   // Displacement is bounded per measured interval. A return can change
   // apparent size, but a long absence cannot authorize arbitrary growth.
   return (
@@ -195,7 +207,7 @@ function plausible(previous: ReplaySpot, spot: ReplaySpot, steps: number) {
       px === null ||
       py === null ||
       Math.hypot(rx - px, ry - py) <= 72 * steps + footError) &&
-    Math.hypot(x - u, y - v) <= Math.min(h, ph) * 1.15 * steps &&
+    Math.hypot(x - u, (y - v) * stretch) <= height * stretch * 1.15 * steps &&
     Math.max(h, ph) <= height * (steps > 1 ? 2 : partial ? 1.73 : 1.4) &&
     Math.max(w, pw) < Math.min(w, pw) * (steps === 1 ? 2 : 3)
   );
@@ -251,16 +263,16 @@ export function continueSkater(
       (spot[14] != null &&
         track.jersey !== undefined &&
         spot[14] !== track.jersey) ||
-      !plausible(previous, spot, steps)
+      !plausible(previous, spot, steps, stretchOf(view.lens))
     )
       return null;
   } else {
     if (spot?.length !== 12 || !isolated(spot, spots, view, width)) return null;
     if (spot === previous) return track;
     if (
-      !plausible(previous, spot, 1) ||
-      !nearest(previous, spot, spots) ||
-      !nearest(spot, previous, before)
+      !plausible(previous, spot, 1, stretchOf(view.lens)) ||
+      !nearest(previous, spot, spots, stretchOf(view.lens)) ||
+      !nearest(spot, previous, before, stretchOf(view.lens))
     )
       return null;
   }
@@ -324,15 +336,17 @@ export function panoTargets(
   // the current Auto camera, even when well inside the recording.
   const seed = camera(lens, [lens[0], lens[1], 46]);
   if (!seed) return targets;
-  const scale = width / 3840;
+  const scale = width / across;
+  // The pano is as high as its film: rows by the same scale as columns at 2:1.
+  const rise = scale * stretchOf(lens);
   const half = targetSize / 2;
   const bottom = targetSize - aboveSkates;
   const candidates = [];
   for (const spot of spots) {
     if (!sustained(spot)) continue;
     const [, u, v, , h] = spot;
-    const x = (u - 1919.5) * scale;
-    const y = (v - 959.5) * scale;
+    const x = (u - (across - 1) / 2) * scale;
+    const y = (v - (down - 1) / 2) * rise;
     const top = y + (width * 9) / 32 - aboveSkates;
     if (
       Math.abs(x) + half + 2 > width / 2 ||
@@ -354,12 +368,12 @@ export function panoTargets(
     for (const other of spots) {
       if (other === spot) continue;
       const dx = Math.abs(other[1] - u) * scale;
-      const dy = (other[2] - v) * scale;
+      const dy = (other[2] - v) * rise;
       if (
         (dx < half + 2 && dy >= -aboveSkates - 4 && dy < bottom + 4) ||
         (dx < 17 + (other[3] * scale) / 2 &&
           dy >= 5 &&
-          dy - other[4] * scale < bottom)
+          dy - other[4] * rise < bottom)
       ) {
         clearance = 0;
         break;
@@ -404,7 +418,7 @@ export function aim(view: Camera, spot: ReplaySpot) {
   const body = axis.project(x, y - h * 0.46);
   if (!body) return;
   const [yaw, pitch] = axis.reframe(body, center);
-  const fov = Math.max(32, Math.min(58, h * 0.24));
+  const fov = Math.max(32, Math.min(58, h * stretchOf(lens) * 0.24));
   // Bound the destination first. Clamping three independent steps against
   // the source edge can otherwise push the selected mark out of view.
   const target = camera(lens, [yaw, pitch, fov]);

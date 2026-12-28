@@ -301,7 +301,7 @@ describe("Is this you? in Discord", () => {
     });
     vi.spyOn(console, "error").mockImplementation(() => {});
     const failed = await asked.click("Me");
-    expect(failed.text).toContain("Couldn't save");
+    expect(failed.text).toContain("Couldn’t save");
     expect(await taps()).toEqual([]);
     expect((await failed.click("Try again")).text).toContain(
       "Added to My shifts",
@@ -313,7 +313,7 @@ describe("Is this you? in Discord", () => {
     const busy = await send(
       press(userId, `tm:me:${team}:train-scrim-you:${date}`),
     );
-    expect(busy.text).toContain("Couldn't load shifts");
+    expect(busy.text).toContain("Couldn’t load shifts");
     expect(busy.labels).toEqual(["Try again", "My shifts"]);
   });
 
@@ -385,7 +385,7 @@ describe("Is this you? in Discord", () => {
       ).mockResolvedValueOnce("failed");
     });
     const page = await myShifts();
-    expect(page.text).toContain("Couldn't load shifts");
+    expect(page.text).toContain("Couldn’t load shifts");
     expect((await page.click("Try again")).labels).toContain("Not my number");
   });
 
@@ -494,10 +494,10 @@ describe("Is this you? in Discord", () => {
       }) as typeof film.get);
     });
     const slow = await asked.click("Me");
-    expect(slow.text).toContain("Couldn't save");
+    expect(slow.text).toContain("Couldn’t save");
     expect(slow.labels).toContain("Try again");
     const load = await myShifts();
-    expect(load.text).toContain("Couldn't load shifts");
+    expect(load.text).toContain("Couldn’t load shifts");
     expect(load.labels).toContain("Try again");
     release();
     held.mockRestore();

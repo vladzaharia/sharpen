@@ -483,6 +483,8 @@ def process(
             "coverage": coverage([], False, 0),
             "clips": [],
         }
+    # An order for advice reads no clips: none is chosen, cut or given time.
+    chosen = 0 if options.get("advice") else maximum
     open_ice = options.get("openIce") is True
     skaters_only = kind == "scrimmage" or open_ice
     goalie_review = not skaters_only and options.get("level", "own") == "own"
@@ -597,7 +599,7 @@ def process(
             film += sum(coming.seconds) if coming else 0
             ranked = screening.frames.seconds if screening is not None else 0
             pace = Pace(
-                time.monotonic() + export_in, maximum, film, ranked=ranked, overtime=overtime
+                time.monotonic() + export_in, chosen, film, ranked=ranked, overtime=overtime
             )
         with times.span("search"):
             report, proposals = collect(
@@ -616,7 +618,7 @@ def process(
         review_limit = options.get("reviewClips")
         picks = select(
             proposals,
-            maximum,
+            chosen,
             expected,
             numbers,
             review_limit=review_limit,

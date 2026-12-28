@@ -193,7 +193,7 @@ function seatPanel(
         row(buttons as unknown as Parameters<typeof row>[0]),
       ],
     });
-  const roll = press("back", gid(game.id, "back"), { label: "Who's in" });
+  const roll = press("back", gid(game.id, "back"), { label: "Who’s in" });
   if (found?.status !== "in")
     return page(`${name} is not in anymore`, [roll], undefined);
   const id = (action: string) =>

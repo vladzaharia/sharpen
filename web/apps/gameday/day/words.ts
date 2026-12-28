@@ -1,3 +1,4 @@
+import { sweaterName } from "../../../../packages/ui/src/sweater-name";
 import { OPPONENT_FALLBACK } from "../../../../src/copy";
 import type { skatersIn, Trouble } from "../jobs";
 
@@ -29,7 +30,7 @@ export const skaterWords = (
   skaters: NonNullable<ReturnType<typeof skatersIn>>,
 ) => `${skaters.forwards} F and ${skaters.defenders} D in`;
 
-export const lastName = (name: string) => name.trim().split(/\s+/).at(-1) ?? "";
+export { sweaterName as lastName };
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 /** The letter on the sweater of a Captain and an Alternate. */
 export const markLetter = (mark?: "captain" | "alternate" | null) =>

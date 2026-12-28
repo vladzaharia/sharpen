@@ -1,6 +1,6 @@
 import { renderToStaticMarkup as html } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { PublishedLineup, PublishedRink } from "./published-lineup";
+import { PublishedLineup } from "./published-lineup";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", { origin: "https://sharpen.example" });
@@ -12,14 +12,6 @@ const slots = [
   { slot: "G1", name: "Jo", number: "30" },
   { slot: "L1C", name: "Kim", lateMinutes: 15 },
 ];
-
-it("shows my real unit, original number and shared goalie, without guessing a missing pair", () => {
-  const rink = html(<PublishedRink slots={slots} />);
-  expect(rink).toMatch(/aria-label="[^"]+, 0, you"/);
-  expect(rink).toContain(">Jo<");
-  expect(rink).toContain('data-place="RW"');
-  expect(rink).not.toMatch(/Avery|Kim|Open goal|Line 2/);
-});
 
 it("identifies sparse published places, in order, without adding vacancies", () => {
   const out = html(<PublishedLineup slots={slots} />);
@@ -46,16 +38,15 @@ it("shows numbered groups and goalies without skating positions or a goalie-only
   expect(out).toContain("Jersey 9, you");
   expect(out.indexOf("Line 1")).toBeLessThan(out.indexOf("Line 2"));
   expect(out).not.toMatch(/Forwards|Defense|Wing|Center|L1S/);
-  expect(html(<PublishedRink slots={rows} />)).toBe("");
 });
 
 it("omits unplaced people and marks only explicit openings", () => {
-  for (const View of [PublishedLineup, PublishedRink]) {
-    expect(html(<View slots={[{ slot: "UN1", name: "Guest" }]} />)).toBe("");
-    expect(html(<View slots={[]} openGoal />)).toContain("Open goal");
-    expect(html(<View slots={[{ slot: "G1", name: null }]} />)).toContain(
-      "Open goal",
-    );
-    expect(html(<View slots={slots} openGoal />)).not.toContain("Open goal");
-  }
+  const view = (
+    rows: Parameters<typeof PublishedLineup>[0]["slots"],
+    openGoal?: boolean,
+  ) => html(<PublishedLineup slots={rows} openGoal={openGoal} />);
+  expect(view([{ slot: "UN1", name: "Guest" }])).toBe("");
+  expect(view([], true)).toContain("Open goal");
+  expect(view([{ slot: "G1", name: null }])).toContain("Open goal");
+  expect(view(slots, true)).not.toContain("Open goal");
 });

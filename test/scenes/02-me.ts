@@ -148,7 +148,7 @@ export default [
   ),
   scene("02", "Before the first game", club(WEDNESDAY, game()), async (b) => {
     await open(b, "stats");
-    await b.press("I'm in for Thu", "Moreau");
+    await b.press("I’m in for Thu", "Moreau");
     await open(b, "stats");
   }),
   scene("02", "Reminders", club(WEDNESDAY, game()), choose("reminders")),

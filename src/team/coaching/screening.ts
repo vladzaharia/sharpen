@@ -229,6 +229,32 @@ export function checkedScreening(
 ): Coverage["screening"] {
   const { screening: s, reviewed, crossChecks = reviewed, coverage } = result;
   const { passedOver } = result;
+  // Advice reads no clips: its questions are all there is to bound.
+  if (quote.advice) {
+    expectVideo(
+      s === undefined &&
+        reviewed === 0 &&
+        Array.isArray(result.clips) &&
+        !result.clips.length &&
+        total.anthropicMicros === 0 &&
+        count(total.openaiMicros, 0, quote.openaiMicros),
+    );
+    // Every moment is asked of both readers, so each may be lost twice over.
+    if (passedOver !== undefined)
+      expectVideo(
+        passedOver &&
+          passedOver.plays === 0 &&
+          total.openaiMicros >=
+            lostMicros(
+              passedOver,
+              2 * quote.clips,
+              2 * quote.clips,
+              0,
+              quote.profile,
+            ),
+      );
+    return;
+  }
   const limit = quote.screenWindows;
   const current = quote.protocol === filmProtocol;
   if (passedOver !== undefined)

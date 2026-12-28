@@ -136,8 +136,8 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
     // The number would take the title to a third line.
     const listed =
       row.number == null
-        ? "on the league's list"
-        : `number ${name(String(row.number))} on the league's list`;
+        ? "on the league’s list"
+        : `number ${name(String(row.number))} on the league’s list`;
     return {
       team: teamId,
       teamName: team,
@@ -283,7 +283,7 @@ const yes: TeamHandler = (context) => {
     core,
     who,
     team ?? now()[0]?.team,
-    left ? "Two of these can't both be yes, so they stay open" : undefined,
+    left ? "Two of these can’t both be yes, so they stay open" : undefined,
   );
 };
 

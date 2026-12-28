@@ -37,7 +37,7 @@ describe("the screen of a refused lookup", () => {
   it("knows an assignment that changed meanwhile", () => {
     expect(
       changedMeanwhile(
-        "This label's assignment changed. Refresh before assigning it.",
+        "This label’s assignment changed. Refresh before assigning it.",
         400,
       ),
     ).toBe(true);

@@ -296,7 +296,7 @@ export default [
   ),
   scene(
     "01",
-    "Can't make it, from a line",
+    "Can’t make it, from a line",
     lined(press("tm:game:northshore:out", "Moreau")),
     async (bench) => [await second(bench), await reply(bench)],
   ),
@@ -327,7 +327,7 @@ export default [
   ),
   scene(
     "01",
-    "Tell the Captain I'm here",
+    "Tell the Captain I’m here",
     lined(
       later("2026-12-17T21:30"),
       press("tm:game:northshore:in", "Mendoza"),

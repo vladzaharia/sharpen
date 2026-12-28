@@ -657,17 +657,17 @@ describe("interest", () => {
         expect(asked[0]).toMatchObject({ serverId: "ws-1", rinks: ids(1) });
         await drainScale(START + 2 * HOUR);
         await stickPuckTick(core);
-        expect(message(core, "r01")).not.toContain("Couldn't be read");
+        expect(message(core, "r01")).not.toContain("Couldn’t be read");
       });
       await configure(ids(1, 4));
       await runInDurableObject(workshop(), async (_i, state) => {
         const core = { storage: state.storage, rinks: port } as Core;
         await stickPuckTick(core);
-        expect(message(core, "r04")).toContain("Couldn't be read");
+        expect(message(core, "r04")).toContain("Couldn’t be read");
         expect(message(core, "r04")).not.toContain("No Stick and Puck");
         await drainScale(Date.now() + 5 * MINUTE);
         await stickPuckTick(core);
-        expect(message(core, "r04")).not.toContain("Couldn't be read");
+        expect(message(core, "r04")).not.toContain("Couldn’t be read");
       });
     });
 
@@ -790,7 +790,7 @@ describe("interest", () => {
           await tick();
           await drainScale(Date.now() + 5 * MINUTE);
           await tick();
-          expect(await messageOf("r01")).not.toContain("Couldn't be read");
+          expect(await messageOf("r01")).not.toContain("Couldn’t be read");
           const existing = await rowsOf("r01");
           expect(existing).toHaveLength(1);
           // The pack grows between pulls. No one edits the server settings.
@@ -805,7 +805,7 @@ describe("interest", () => {
           await drainScale(Date.now() + 5 * MINUTE);
           await tick();
           expect(await rowsOf("r04")).toHaveLength(1);
-          expect(await messageOf("r04")).not.toContain("Couldn't be read");
+          expect(await messageOf("r04")).not.toContain("Couldn’t be read");
           expect(await rowsOf("r01")).toEqual(existing);
         } finally {
           Object.assign(PACKS, { scale: SCALE });
@@ -821,7 +821,7 @@ describe("interest", () => {
         await tick();
         await drainScale(Date.now() + 5 * MINUTE);
         await tick();
-        expect(await messageOf("r01")).not.toContain("Couldn't be read");
+        expect(await messageOf("r01")).not.toContain("Couldn’t be read");
         const first = await rowsOf("r01");
         expect(first).toHaveLength(1);
         // The save syncs arena posts against the week it holds, where r04 has no status.
@@ -835,7 +835,7 @@ describe("interest", () => {
         const rows = await rowsOf("r04");
         expect(rows).toHaveLength(1);
         expect(rows[0]?.revision).toBe(first[0]?.revision);
-        expect(await messageOf("r04")).not.toContain("Couldn't be read");
+        expect(await messageOf("r04")).not.toContain("Couldn’t be read");
         await tick();
         expect(await rowsOf("r04")).toEqual(rows);
       });
@@ -856,7 +856,7 @@ describe("interest", () => {
         await tick();
         const rows = await rowsOf("r04");
         expect(rows).toHaveLength(1);
-        expect(await messageOf("r04")).toContain("Couldn't be read");
+        expect(await messageOf("r04")).toContain("Couldn’t be read");
         await tick();
         expect(await rowsOf("r04")).toEqual(rows);
       });
@@ -883,7 +883,7 @@ describe("interest", () => {
         await drainScale(Date.now() + 5 * MINUTE);
         await tick();
         expect(await rowsOf("r04")).toHaveLength(1);
-        expect(await messageOf("r04")).not.toContain("Couldn't be read");
+        expect(await messageOf("r04")).not.toContain("Couldn’t be read");
       });
 
       it("changes nothing for a server whose follows did not change", async () => {

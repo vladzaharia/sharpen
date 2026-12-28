@@ -59,6 +59,7 @@ import {
 } from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions } from "./smartmatch/method";
+import { redrawn } from "./ticket/answers";
 import { nextAfter } from "./ticket/changed";
 import { quietAdjust } from "./timing";
 import { waitlistPlace } from "./waitlist";
@@ -1355,6 +1356,8 @@ const KEPT_FOR_NOTICE = [
   "gdplace:",
   "gdat:",
 ];
+/** `kv` key prefix: the ticket stands with the sweater question open again. Ends with the game and the account. */
+const SWEATER_ASKING = "sweater-asking:";
 /** How often somebody was said to be late: the key ends with the game and the person. */
 const LATE_TOLD = "late-told:";
 /** Whether somebody was asked which player they are: the key ends with the person. */
@@ -1381,10 +1384,11 @@ function pruneKept(core: Core, now: number): void {
           .toArray().length
       )
         kv.delete(key);
-  for (const [key] of [...kv.list({ prefix: LATE_TOLD })]) {
-    const game = findGame(sql, key.split(":")[1] ?? "");
-    if (!game || game.ends_at <= now) kv.delete(key);
-  }
+  for (const prefix of [LATE_TOLD, SWEATER_ASKING])
+    for (const [key] of [...kv.list({ prefix })]) {
+      const game = findGame(sql, key.split(":")[1] ?? "");
+      if (!game || game.ends_at <= now) kv.delete(key);
+    }
   // Two records were joined, and this one is gone.
   for (const [key] of [...kv.list({ prefix: WHICH_ASKED })])
     if (
@@ -1410,7 +1414,7 @@ export function forgetKeptFor(core: Core, personId: string): void {
     )
     .toArray()
     .map(({ discord_id }) => `:${discord_id}`);
-  for (const prefix of KEPT_FOR_NOTICE)
+  for (const prefix of [...KEPT_FOR_NOTICE, SWEATER_ASKING])
     for (const [key] of [...kv.list({ prefix })])
       if (ends.some((end) => key.endsWith(end))) kv.delete(key);
   for (const [key] of [...kv.list({ prefix: LATE_TOLD })])
@@ -1807,11 +1811,16 @@ export function recordGameDayDm(
   const room = core.storage.kv.get<string>(`gdroom:${noticeId}`) ?? "";
   core.storage.kv.delete(`gdroom:${noticeId}`);
   if (edit) {
+    // Queued again while this one was on its way: what marked the ticket for it stays.
+    const again = sql
+      .exec("SELECT 1 FROM notices WHERE id = ?", noticeId)
+      .toArray().length;
     // The start the edit was built with, so a later move queues another edit.
     const at = core.storage.kv.get<number>(`gdat:${noticeId}`);
     core.storage.kv.delete(`gdat:${noticeId}`);
     sql.exec(
-      "UPDATE person_messages SET place = ?, room = ?, starts_at = COALESCE(?, starts_at) WHERE kind = 'night' AND game_id = ? AND user_id = ?",
+      "UPDATE person_messages SET place = IIF(?, place, ?), room = ?, starts_at = COALESCE(?, starts_at) WHERE kind = 'night' AND game_id = ? AND user_id = ?",
+      again,
       place,
       room,
       at ?? null,
@@ -1834,6 +1843,38 @@ export function recordGameDayDm(
     );
   }
   queueGameDayEdits(sql, gameId, userId);
+}
+
+const askingKey = (gameId: string, userId: string) =>
+  `${SWEATER_ASKING}${gameId}:${userId}`;
+
+/**
+ * A DM redrawn in the answer to a press. No file goes with that answer, so a game-day ticket whose picture would now say
+ * something else loses it and gets it back in an edit. `asking` is kept for the edits that follow.
+ */
+export function redrawnTicket(
+  core: Core,
+  gameId: string,
+  userId: string,
+  message: Message,
+  pressed: unknown,
+  asking = false,
+): Message {
+  const { sql, kv } = core.storage;
+  if (asking) kv.put(askingKey(gameId, userId), true);
+  else kv.delete(askingKey(gameId, userId));
+  const data = redrawn(message, pressed);
+  if (message.pictures && !data.components?.some(({ type }) => type === 12)) {
+    // The edit goes only to a ticket that shows another time or place, so this one is marked as one.
+    sql.exec(
+      "UPDATE person_messages SET place = '' WHERE kind = 'night' AND game_id = ? AND user_id = ?",
+      gameId,
+      userId,
+    );
+    // Only the edit: `queueGameDayEdits` would also tell him a new room again where the last edit never landed.
+    enqueueNightEdit(sql, gameId, userId, Date.now() + EDIT_DEBOUNCE_MS);
+  }
+  return data;
 }
 
 /** Where an edit of a sent game-day DM goes; undefined for any other notice. */
@@ -2009,7 +2050,12 @@ function gameDayEditReady(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
       keepDmOffer(
-        nightMessage(core, game, who.personId, { mine, now, room }),
+        nightMessage(core, game, who.personId, {
+          mine,
+          now,
+          room,
+          asking: !!core.storage.kv.get(askingKey(gameId, discordId)),
+        }),
         core.storage,
         guildId,
         discordId,

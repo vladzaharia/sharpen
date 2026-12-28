@@ -4,7 +4,7 @@ import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
 import { assignedNumbers, linkedFixture } from "./identity";
 import type { StudyKits } from "./learning-types";
-import { ownColor } from "./record/grant";
+import { outsideOpponent, ownColor } from "./record/grant";
 import { outdateBodies } from "./record/numbers";
 import { publishedReplay } from "./replay-parent";
 import { validColor } from "./replay-print";
@@ -105,12 +105,13 @@ export function kitChoices(sql: Sql, a: CoachingActor): StudyKits[] {
       edition: number;
       home: number | null;
       away: number | null;
+      scrimmage: number;
       options: string;
       assignments: string;
     }>(
       `WITH valid AS MATERIALIZED (${assignedNumbers()} AND j.team_id=?1 AND j.active=1 AND n.goalie=0)
     SELECT d.source id,j.our_side side,j.starts_at starts,g.opponent title,d.revision rev,d.id edition,
-      d.home_color home,d.away_color away,
+      d.home_color home,d.away_color away,j.kind='scrimmage' scrimmage,
       coalesce(d.motion->'$.colors',(SELECT json_group_array(DISTINCT p.value->>'$.color')
         FROM json_each(d.motion,'$.jerseys') p WHERE p.value->>'$.seconds'>=1)) options,
       (SELECT json_group_array(json_array(n.number,n.person_id) ORDER BY n.number)
@@ -118,7 +119,9 @@ export function kitChoices(sql: Sql, a: CoachingActor): StudyKits[] {
     FROM hone_studies d JOIN hone_jobs j ON d.source='game-'||j.id AND d.team_id=j.team_id
       JOIN games g ON g.id=j.game_id
     WHERE d.team_id=?1 AND d.status='ready' AND d.motion IS NOT NULL
-      AND j.kind IN ('game','playoff') AND j.level='own' AND j.state='complete' AND j.active=1
+      AND (j.kind IN ('game','playoff')
+        OR (j.kind='scrimmage' AND j.our_side IN ('home','away') AND ${outsideOpponent}))
+      AND j.level='own' AND j.state='complete' AND j.active=1
       AND ${publishedReplay("?2")} AND ${linkedFixture}
       AND json_type(j.coverage,'$.replay.mapped')='true'
       AND coalesce(json_type(j.coverage,'$.replay.master'),'false')='false'
@@ -128,11 +131,12 @@ export function kitChoices(sql: Sql, a: CoachingActor): StudyKits[] {
       a.now,
     )
     .toArray();
-  return rows.flatMap((row) => {
+  return rows.flatMap(({ scrimmage, ...row }) => {
     const choices = (JSON.parse(row.options) as unknown[])
       .filter(validColor)
       .sort((a, b) => a - b);
-    if (choices.length < 2 && row.home === null) return [];
+    // A scrimmage can be answered without colors: both sides are ours.
+    if (choices.length < 2 && row.home === null && !scrimmage) return [];
     return [
       {
         id: row.id,
@@ -142,6 +146,8 @@ export function kitChoices(sql: Sql, a: CoachingActor): StudyKits[] {
         choices,
         ...(validColor(row.home) &&
           validColor(row.away) && { home: row.home, away: row.away }),
+        ...(scrimmage && { mayBeBoth: true as const }),
+        ...(row.home === 0 && { both: true as const }),
         version: digest([a.guildId, a.teamId, a.userId, a.personId, row]),
       },
     ];
@@ -188,7 +194,9 @@ export function updateKits(
   if (!row || row.version !== body.version)
     throw new InputError("Game changed. Check the sweaters again.");
   const { home, away } = body;
-  if (home !== null || away !== null) {
+  // Zero for both: both sides are ours.
+  const both = home === 0 && away === 0 && row.mayBeBoth;
+  if (!both && (home !== null || away !== null)) {
     if (
       !validColor(home) ||
       !validColor(away) ||
@@ -198,7 +206,8 @@ export function updateKits(
     )
       throw new InputError("Choose two different sweater colors.");
   }
-  if ((row.home ?? null) === home && (row.away ?? null) === away) return;
+  const was = row.both ? [0, 0] : [row.home ?? null, row.away ?? null];
+  if (was[0] === home && was[1] === away) return;
   sql.exec(
     "UPDATE hone_studies SET home_color=?,away_color=?,revision=revision+1 WHERE team_id=? AND source=? AND status='ready'",
     home,
@@ -212,7 +221,7 @@ export function updateKits(
     "INSERT INTO team_audit(team_id,subject,before,after,actor_id,at) VALUES (?,?,?,?,?,?)",
     a.teamId,
     "film",
-    JSON.stringify([row.id, row.home, row.away]),
+    JSON.stringify([row.id, ...was]),
     JSON.stringify([row.id, home, away]),
     a.userId,
     a.now * 1000,

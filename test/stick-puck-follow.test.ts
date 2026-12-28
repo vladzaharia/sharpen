@@ -625,14 +625,6 @@ describe("regions and defaults", () => {
     expect(lines.some((l) => l.startsWith("Stick and Puck"))).toBe(false);
     expect(lines.some((l) => l.startsWith("Drop-in"))).toBe(true);
   });
-
-  it("has no Discord control: the field is web only", () => {
-    const field = SECTIONS.find((s) => s.id === "ice-times")?.fields.find(
-      (f) => f.id === "follow",
-    );
-    expect(field?.discord).toBeUndefined();
-    expect(field?.legacy).toBeUndefined();
-  });
 });
 
 describe("a rink that lists one kind", () => {

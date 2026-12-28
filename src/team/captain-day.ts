@@ -730,14 +730,14 @@ function question(
         message: alert({
           say: titled(
             teamName,
-            `${out.length} of ${skaterCount(core, game)} can't make ${start}. ${asked.length ? subs : "Nobody is free"}`,
+            `${out.length} of ${skaterCount(core, game)} can’t make ${start}. ${asked.length ? subs : "Nobody is free"}`,
           ),
           note:
             asked.length > 1
               ? `The ${firstYes(Math.min(out.length, asked.length))}`
               : undefined,
           facts: [
-            ["answer_out", "Can't", names(out)],
+            ["answer_out", "Can’t", names(out)],
             asked.length
               ? (["roster_sub", "Free", names(asked)] as const)
               : undefined,

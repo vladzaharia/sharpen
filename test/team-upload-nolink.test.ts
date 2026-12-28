@@ -230,11 +230,11 @@ describe("an upload for a team with no league link", () => {
     const refused = async (kind: string, text: string) =>
       ((await upload(kind, text)) as { error: string }).error;
     expect(await refused("schedule", ROSTER)).toBe(
-      "That file isn't a schedule.",
+      "That file isn’t a schedule.",
     );
     expect(
       await refused("roster", `${SCHEDULE}2030-01-09,7:00 PM,r,o,yes\n`),
-    ).toBe("That file isn't a roster.");
+    ).toBe("That file isn’t a roster.");
     expect(await refused("schedule", " ")).toBe("Choose a file.");
     const many = Array.from(
       { length: 501 },

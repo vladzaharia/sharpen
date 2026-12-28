@@ -133,7 +133,6 @@ describe("analysis reconciliation", () => {
           paidMicros: confirmation.maxMicros,
           heldMicros: 0,
           coverage: null,
-          clips: 0,
         }),
       ]);
       expect(

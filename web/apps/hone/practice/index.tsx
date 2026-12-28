@@ -442,7 +442,6 @@ function Workspace(props: Props) {
                 plan={plan}
               />
             )}
-            staff={staff}
             session={session}
             open={go}
             busy={busy}

@@ -89,6 +89,18 @@
 .gallery .gallery__bar .find__box {
   grid-column: auto;
 }
+/* Large text: two names side by side, and the search and the group each on a row. */
+@container main (max-width: 15em) {
+  main .gallery .emos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gallery .gallery__bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gallery .gallery__bar .find__box {
+    grid-column: 1 / -1;
+  }
+}
 .gallery .emos {
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 16px 12px;

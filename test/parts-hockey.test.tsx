@@ -35,7 +35,7 @@ describe("the hockey parts", () => {
     expect(sweaterName(" Sam  Ortiz ")).toBe("Ortiz");
     expect(sweaterName("Moreau")).toBe("Moreau");
     expect(sweaterName("Ada van der Berg")).toBe("Berg");
-    expect(sweaterName("Sam Ortiz Jr.")).toBe("Jr.");
+    expect(sweaterName("Sam Ortiz Jr.")).toBe("Ortiz");
     expect(sweaterName("")).toBe("");
     for (const drawn of [
       <Sweater key="s" number="8" name="Sam Ortiz" colors={colors} />,

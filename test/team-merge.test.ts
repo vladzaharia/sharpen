@@ -1971,6 +1971,8 @@ describe("every table that names a person", () => {
       "the Discord account keeps its own dismissed announcements",
     "member_sync_seen.discord_id": "Discord id: transient member pass list",
     "sub_ask_claims.discord_id": "Discord id: the account's own press",
+    "hone_rating_hours.discord_id":
+      "Discord id: the account's own presses in an hour",
     "sub_ask_counts.discord_id": "Discord id: the account's own daily count",
     "people.merged_into": "the tombstone's own pointer",
     "player_merges.from_person": "the merge's own record",
@@ -1988,6 +1990,8 @@ describe("every table that names a person", () => {
     "discipline_events.person_id":
       "derived from the penalties: a merge evaluates both people again",
     "league_review.subject": "a league player or team reference",
+    "hone_ratings.subject":
+      "the play, step or lineup a rating is about, by game and sweater",
     "posts.subject": "the game or team a post is about",
     "team_audit.subject": "the kind of change",
     "module_audit.subject": "the kind of change",

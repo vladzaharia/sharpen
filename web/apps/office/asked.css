@@ -2,6 +2,7 @@
   .office-asked {
     container-type: inline-size;
     margin-block-end: 24px;
+    padding-block-start: 0;
   }
   .office-asked ul {
     margin: 0;

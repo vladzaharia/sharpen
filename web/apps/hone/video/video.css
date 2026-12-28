@@ -52,9 +52,6 @@
   :is(.hone-video, .hv-form, .hv-side) .hv-line > .button--quiet {
     margin-inline-start: -17px;
   }
-  :is(.hone-video, .hv-form, .hv-side) > header.hv-line {
-    flex-wrap: nowrap;
-  }
   :is(.hone-video, .hv-form, .hv-side) .hv-line > .field {
     flex: 1 1 6em;
   }
@@ -73,9 +70,6 @@
       > .field-error {
       grid-column: 1 / -1;
     }
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-line > h1 {
-    flex: 1 1 4em;
   }
   :is(.hone-video, .hv-form, .hv-side) .hv-line > .icon-button:first-child {
     margin-inline-start: calc(-1 * var(--space-sm));

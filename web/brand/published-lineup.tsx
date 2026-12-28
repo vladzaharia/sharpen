@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { JerseyDisc } from "../../packages/ui/src/jersey-disc";
 import { runningLateWords } from "../../src/copy";
 import {
@@ -8,13 +7,7 @@ import {
   slotTitle,
 } from "../../src/team/lineup-slots";
 import { Badge, Button } from "../ui";
-import {
-  type RinkSlot,
-  rinkLines,
-  rinkPositionForSlot,
-  rinkPositionName,
-  TacticalRink,
-} from "./rink";
+import { type RinkSlot, rinkPositionForSlot, rinkPositionName } from "./rink";
 
 /** A null name is an explicitly vacant place. A missing place is unknown. */
 export type PublishedSlot = Pick<
@@ -22,56 +15,6 @@ export type PublishedSlot = Pick<
   "number" | "name" | "mine" | "lateMinutes" | "runningLate" | "onSelect"
 > & { slot: string };
 type Places = { slots: readonly PublishedSlot[]; openGoal?: boolean };
-
-/** Show my unit first, then keep my choice as the game refreshes. */
-export function PublishedRink({
-  slots,
-  openGoal,
-  selection,
-}: Places & {
-  selection?: { line?: number; choose: (line: number) => void };
-}) {
-  const [local, setLocal] = useState<number>();
-  const choice = selection ? selection.line : local;
-  const choose = selection?.choose ?? setLocal;
-  const mine = slots.find((row) => row.mine);
-  const ids = slots.map((row) => row.slot);
-  const { options, positions, line } = rinkLines(
-    ids,
-    choice ?? (mine && slotLine(mine.slot)),
-  );
-  const players = slots.flatMap((row): RinkSlot[] => {
-    const position = positions.get(row.slot);
-    return position ? [{ ...row, position }] : [];
-  });
-  if (openGoal && !ids.some((id) => rinkPositionForSlot(id) === "G")) {
-    players.push({ position: "G", name: null });
-  }
-  if (!players.length || ids.some(isSkaterSlot)) return null;
-  return (
-    <div className="published-rink">
-      {options.length > 1 && (
-        <fieldset>
-          <legend className="sr-only">Show line</legend>
-          <div className="segmented segmented--fill">
-            {options.map(({ number, label }) => (
-              <Button
-                key={number}
-                aria-pressed={line === number}
-                onClick={() => {
-                  if (line !== number) choose(number);
-                }}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      <TacticalRink slots={players} />
-    </div>
-  );
-}
 
 function Place({ row }: { row: PublishedSlot }) {
   const position = rinkPositionForSlot(row.slot);

@@ -586,6 +586,8 @@ import {
   type Shown,
 } from "./team/coaching/leave-out";
 import { plainName } from "./team/coaching/plain-name";
+import type { RatingWrite } from "./team/coaching/rating-types";
+import { rate } from "./team/coaching/ratings";
 import {
   filmCharges,
   filmStatus,
@@ -638,7 +640,7 @@ import {
   mediaOperation,
   videoOperation,
 } from "./team/coaching/video-service";
-import type { CoachingActor } from "./team/coaching/view";
+import { type CoachingActor, honeView } from "./team/coaching/view";
 import { contactLimits } from "./team/contact";
 import {
   applyDisciplineAction,
@@ -3741,6 +3743,31 @@ export class Workshop extends DurableObject<Env> {
       return { result };
     } catch (error) {
       if (error instanceof Busy) return { result: "busy" } as const;
+      if (error instanceof InputError) return { error: error.message, denied };
+      throw error;
+    }
+  }
+  /** A thumb on one thing Hone+ said, by the key its page has it under. Not theirs and gone are one answer. */
+  async honeRate(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    write: RatingWrite,
+  ) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team)();
+      denied = false;
+      const { sql } = this.ctx.storage;
+      const saved = this.ctx.storage.transactionSync(() =>
+        rate(sql, who, honeView(sql, who), write.subject, write),
+      );
+      if ("rating" in saved) return { result: saved };
+      return "bad" in saved
+        ? { error: saved.bad, wait: saved.wait, denied }
+        : { denied: true };
+    } catch (error) {
       if (error instanceof InputError) return { error: error.message, denied };
       throw error;
     }
@@ -8026,7 +8053,15 @@ export class Workshop extends DurableObject<Env> {
             `/channels/${target.channelId}/messages/${target.messageId}`,
             JSON.parse(notice.message),
           );
-          drop();
+          // Queued again while the edit was on its way: that one still has to go.
+          const again = sql
+            .exec(
+              "SELECT 1 FROM notices WHERE id = ? AND message != ?",
+              notice.id,
+              notice.message,
+            )
+            .toArray().length;
+          if (!again) drop();
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
             notice.id,
@@ -10156,7 +10191,7 @@ export class Workshop extends DurableObject<Env> {
     return this.sharpenerList(config, {
       done: skipped
         ? `${player} was not sharpened`
-        : `${player}'s ${hollowSize(actual)}, ${settled.actual_cycles_per_blade} passes`,
+        : `${player}’s ${hollowSize(actual)}, ${settled.actual_cycles_per_blade} passes`,
       ...(settled.completed_at && {
         undo: `sharpen:undo:${config.id}:${settled.user_id}:${settled.completed_at}`,
       }),
@@ -13758,7 +13793,7 @@ export class Workshop extends DurableObject<Env> {
         .map((t) => `${escapeMarkdown(t.name)} ${t.numeral}`)
         .join(", ")}`;
     if (wanted && !sameNumber(wanted, saved))
-      return `The league's number stands: ${saved}`;
+      return `The league’s number stands: ${saved}`;
     return news ? `Number ${saved} is yours` : undefined;
   }
 

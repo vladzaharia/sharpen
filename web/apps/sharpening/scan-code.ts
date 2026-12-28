@@ -7,7 +7,7 @@ export const CODE_ERROR = "Enter a 12-character label code.";
 export const OTHER_CLUB_ERROR = "This is another club’s label.";
 export const LOOKUP_ERROR = "Unable to look up this label.";
 const REVOKED_ERROR = "This label was revoked.";
-const CHANGED_ERROR = "This label's assignment changed.";
+const CHANGED_ERROR = "This label’s assignment changed.";
 export const LARGEST_PHOTO = 12 * 1024 * 1024;
 
 /** The code in what was typed or read: a bare code, or the address on one of our own labels. */

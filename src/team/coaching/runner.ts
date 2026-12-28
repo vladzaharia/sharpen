@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
+import type { AdviceMoment } from "./advice";
 import {
   answerAsks,
   askedFor,
@@ -53,9 +54,10 @@ import {
   clearRecord,
   lateWait,
   storedPaths,
-  storeTally,
+  storeOurs,
   storeWait,
   transferRecord,
+  WAITS,
   within,
 } from "./record/store";
 import {
@@ -126,6 +128,7 @@ type Complete = Debits & {
   reviewed: number;
   offered?: number;
   passedOver?: PassedOver;
+  advice?: AdviceMoment[];
   crossChecks?: number;
   verificationMicros?: number;
   clips: ReviewedClip[];
@@ -282,7 +285,7 @@ const offerLook = 3 * SECOND;
 const recordWindow = 5 * 60 * SECOND;
 const publishWindow = 60 * SECOND;
 const LONGEST_WAIT = 30 * SECOND;
-/** What was counted waits here for our color this long after its job's time, and never longer than a day. */
+/** What is of both sides waits here for our color this long after its job's time, and never longer than a day. */
 const tallyWait = 3600 * SECOND;
 const tallyLongest = 24 * tallyWait;
 type Waiting = { until: number; data: ArrayBuffer };
@@ -438,6 +441,7 @@ export function envelope(
     downloads,
     clips: maxClips,
     upgrade,
+    advice,
   } = j.quote;
   const provider =
     downloads > (film?.length ?? 0)
@@ -484,6 +488,7 @@ export function envelope(
       })),
     }),
     maxClips,
+    ...(advice && { advice }),
     ...(j.quote.screenWindows !== undefined && {
       screenWindows: j.quote.screenWindows,
       ...(j.quote.profile && { profile: j.quote.profile }),
@@ -535,13 +540,14 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
             ctx.storage.kv.get<Run>("run")?.away ? IDLE_BESIDE : IDLE,
           ) ?? Promise.resolve(),
       );
-    this.dropTally(true);
+    this.dropWaiting(true);
   }
-  /** What was counted is of both sides while it waits: every way out of a job passes here, and `late` ends it by itself. */
-  private dropTally(late = false) {
+  /** What waits is of both sides: every way out of a job passes here, and `late` ends it by itself. */
+  private dropWaiting(late = false) {
     const { kv } = this.ctx.storage;
-    if (late && (kv.get<Waiting>("tally")?.until ?? 0) > Date.now()) return;
-    kv.delete("tally");
+    for (const part of WAITS)
+      if (!late || (kv.get<Waiting>(part)?.until ?? 0) <= Date.now())
+        kv.delete(part);
   }
   /** The bodies of a film are made in an object of their own, which never has a review. */
   private bodies = new BodyWork(() => ({ ctx: this.ctx, env: this.env }));
@@ -574,7 +580,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   }
   async start(ticket: Ticket): Promise<void> {
     const { storage } = this.ctx;
-    this.dropTally(true);
+    this.dropWaiting(true);
     if (storage.kv.get("closed")) return;
     if (!storage.kv.get("run"))
       storage.kv.put<Run>("run", {
@@ -593,7 +599,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     const run = storage.kv.get<Run>("run");
     this.leases.end("stopped");
     storage.kv.put("closed", true);
-    this.dropTally();
+    this.dropWaiting();
     // A write under way can land after the server's folders were cleared.
     if (run?.job && this.unsettled()) this.clearLater(written(run, run.job));
     this.stopping.abort();
@@ -920,17 +926,20 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     if (numbered)
       await stripNumbers(this.env.HONE_FILM, numbered.prefix, numbered.parts);
     const record = this.ctx.storage.kv.get<string>("record");
-    const waiting = this.ctx.storage.kv.get<Waiting>("tally");
-    const made = run.record?.head?.parts.tally;
-    if (record && held && waiting && made)
-      await storeTally(
-        this.env.HONE_FILM,
-        record,
-        waiting.data,
-        reply.own,
-        made,
-      ).catch(() => {});
-    this.dropTally();
+    for (const part of WAITS) {
+      const waiting = this.ctx.storage.kv.get<Waiting>(part);
+      const made = run.record?.head?.parts[part];
+      if (record && held && waiting && made)
+        await storeOurs(
+          this.env.HONE_FILM,
+          record,
+          part,
+          waiting.data,
+          reply.own,
+          made,
+        ).catch(() => {});
+    }
+    this.dropWaiting();
     if (record && !held) await clearRecord(this.env.HONE_FILM, record);
     // Only what this job writes can land late, and only what goes is cleared.
     if (unsettled && run.job) {
@@ -982,6 +991,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       return {
         ...found,
         ...(await storedPaths(this.env.HONE_FILM, prefix, head)),
+        sides: head.sides,
       };
     } catch {
       // Without its paths the Workshop takes the numbers and drops the record.
@@ -999,7 +1009,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     const { replay, job } = run;
     // A reading without plays has no replay to wait for, and keeps no number.
     const only = job?.request.recordOnly && review.action === "complete";
-    if (only || (job?.level === "own" && replay?.published && replay.mapped)) {
+    if (only || (job?.level === "own" && replay?.published)) {
       const { numbers } = result;
       // A value of the store holds 2 MiB.
       if (Array.isArray(numbers) && JSON.stringify(numbers).length <= 1024 ** 2)
@@ -1091,9 +1101,9 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         AbortSignal.any([this.stopping.signal, AbortSignal.timeout(left)]),
         // The team's own film has a tally by shift, and so has a game read for scouting.
         job.level === "own" || job.request.recordOnly
-          ? (data) => {
+          ? (part, data) => {
               this.open();
-              this.ctx.storage.kv.put<Waiting>("tally", {
+              this.ctx.storage.kv.put<Waiting>(part, {
                 until: Math.min(
                   (run.deadline ?? 0) + tallyWait,
                   Date.now() + tallyLongest,
@@ -2033,6 +2043,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           ...(result.passedOver === undefined
             ? []
             : [{ passedOver: result.passedOver }]),
+          ...(result.advice === undefined ? [] : [{ advice: result.advice }]),
           ...(result.crossChecks === undefined
             ? []
             : [{ crossChecks: result.crossChecks }]),
@@ -2290,6 +2301,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         reviewed: result.reviewed,
         ...(result.offered !== undefined && { offered: result.offered }),
         ...(result.passedOver && { passedOver: result.passedOver }),
+        ...(result.advice && { advice: result.advice }),
         ...(result.verificationMicros !== undefined && {
           verificationMicros: result.verificationMicros,
         }),
@@ -2306,7 +2318,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   async alarm(): Promise<void> {
     if (await this.bodies.alarm()) return;
     if (await this.saving.alarm()) return;
-    this.dropTally(true);
+    this.dropWaiting(true);
     const run = this.ctx.storage.kv.get<Run>("run");
     // A closed job has nothing left but the second clearing. A step that was
     // under way when the job was stopped can have saved the run again.
@@ -2330,7 +2342,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         return this.finish(run, preflight(run, "disabled"));
       if (!dispatch) {
         await this.ctx.storage.deleteAlarm();
-        this.dropTally();
+        this.dropWaiting();
         this.ctx.storage.kv.delete("run");
         this.ctx.storage.kv.put("closed", true);
         return;

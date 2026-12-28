@@ -70,7 +70,8 @@ import {
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { countedJobs } from "./helpers/hone-jobs";
+import { expectLogs, loggedLines, outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -111,6 +112,7 @@ const colors = {
 };
 const skater = { personId: "t-a", number: 17, goalie: false };
 const recording = { venue: "Arena", surface: "East", view: "auto" } as const;
+const uploadedRink = "20000000-0000-4000-8000-000000000001";
 let serial = 0;
 const requestId = () =>
   `10000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
@@ -119,7 +121,8 @@ function own(): RunRequest {
     id: requestId(),
     gameId: "game",
     level: "own",
-    feeds: [],
+    // A game with an upload beside it is still read by its clips.
+    feeds: [{ id: uploadedRink, angle: "rink", offset: 10, seconds: 61 }],
     recording,
     assignment: { expectedSide: "home", colors, numbers: [skater] },
   };
@@ -158,6 +161,9 @@ function review(sql: SqlStorage, type: Review) {
   if (type === "skills") request.skills = true;
   return request;
 }
+
+// The automatic recording alone: a review of one's own game asks questions.
+const recorded = (): RunRequest => ({ ...own(), feeds: [] });
 
 // Each caller gets a separate transaction. A thrown refusal must roll back even
 // when the test goes on to inspect the ledger or submit a corrected request.
@@ -209,6 +215,14 @@ beforeEach(async () => {
       seedTeam(sql, "t");
       seedTeam(sql, "u");
       seedGame(sql, "t", "game", 1, { a: [1, 0] });
+      sql.exec(
+        "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,parts,completed) VALUES (?,'t',?,?,4096,'[]',?)",
+        uploadedRink,
+        userId,
+        // Still there for a test that orders days later.
+        now + 20 * 86400,
+        now,
+      );
       sql.exec(
         "UPDATE games SET home=1,starts_at=?,ends_at=? WHERE id='game'",
         startsAt,
@@ -422,7 +436,7 @@ describe("Hone+ video admission", () => {
       expect(creditBalance(sql, team, now).reserved).toBe(15);
       for (let i = 0; i < 2; i++)
         expect(update(q.jobId, part).state).toBe("complete");
-      expect(videoJobs(sql, "t")).toMatchObject([
+      expect(countedJobs(sql, "t")).toMatchObject([
         {
           state: "complete",
           partial: true,
@@ -446,7 +460,7 @@ describe("Hone+ video admission", () => {
         const done = complete(q);
         Object.assign(done.result.coverage, { cut });
         expect(update(q.jobId, done).state).toBe("complete");
-        const [job] = videoJobs(sql, "t");
+        const [job] = countedJobs(sql, "t");
         expect(job).toMatchObject({ state: "complete" });
         expect(job?.coverage).not.toHaveProperty("cut");
       }),
@@ -666,7 +680,7 @@ describe("Hone+ video admission", () => {
 
   it("quotes 4:20–4:40 Pacific as two blocks and rolls back an exceeded ceiling with its hold", () =>
     run(({ sql, estimate, commit, budget }) => {
-      const request = own();
+      const request = recorded();
       expect(blocks(startsAt, startsAt + 4200)).toBe(3);
       expect(blocks(startsAt, startsAt + 4260)).toBe(4);
       expect(blocks(startsAt + 600, startsAt + 4200)).toBe(2);
@@ -675,9 +689,9 @@ describe("Hone+ video admission", () => {
       expect(quote).toMatchObject({
         state: "quoted",
         protocol: 3,
-        profile: "detailed",
-        clips: 384,
-        openaiMicros: fullScreen("detailed") + 384 * pair,
+        advice: true,
+        clips: 96,
+        openaiMicros: 96 * pair,
         anthropicMicros: 0,
         summary: false,
         downloads: 2,
@@ -708,6 +722,103 @@ describe("Hone+ video admission", () => {
       expect(reservedWake(sql)).toEqual([(now + 60) * 1000]);
     }));
 
+  it("settles a review that gave advice, with its second answers counted", () =>
+    run(({ reserve, begin, update, budget }) => {
+      const q = reserve(recorded()).quote;
+      begin(q.jobId);
+      const result = {
+        ...report(q, undefined, 0),
+        advice: [],
+        verificationMicros: pair / 2,
+        crossChecks: 1,
+      };
+      result.usage.openaiMicros = pair;
+      expect(
+        update(q.jobId, { action: "complete", result, cache: false }),
+      ).toEqual({ state: "complete" });
+      expect(budget().heldMicros).toBe(0);
+    }));
+
+  const advice = [
+    {
+      ...{
+        kind: "onTime" as const,
+        at: 100,
+        path: 1,
+        shift: 1,
+        says: 1 as const,
+      },
+      ...{ question: true, readers: null, published: true },
+      clip: { from: 9, to: 11 },
+    },
+  ];
+  const advised = (
+    reviews: ReturnType<typeof harness>,
+    order: ReturnType<typeof recorded>,
+    spent = pair,
+  ) => {
+    const q = reviews.reserve(order).quote;
+    expect(q.advice).toBe(true);
+    reviews.begin(q.jobId);
+    const result = {
+      ...report(q, undefined, 0),
+      advice,
+    };
+    result.usage.openaiMicros = spent;
+    const replay = { parts: 1, mapped: true };
+    return { jobId: q.jobId, result: { ...result }, replay };
+  };
+
+  it("completes a paid review whose advice cannot be kept, and says so", () =>
+    run((reviews) => {
+      expectLogs("film_advice_dropped");
+      const { jobId, result, replay } = advised(reviews, recorded());
+      reviews.sql.exec(
+        "CREATE TRIGGER full BEFORE INSERT ON hone_advice BEGIN SELECT RAISE(ABORT,'full'); END",
+      );
+      expect(
+        reviews.update(jobId, {
+          ...{ action: "complete", result, cache: false, replay },
+          numbers: {
+            ...{ rows: [], paths: [], shifts: [] },
+            sides: { a: 1, b: 6 },
+          },
+        }),
+      ).toMatchObject({ state: "complete" });
+    }));
+
+  it("says one word when advice comes without its record", () =>
+    run((reviews) => {
+      expectLogs("film_advice_dropped");
+      const { jobId, result, replay } = advised(reviews, recorded());
+      reviews.update(jobId, {
+        ...{ action: "complete", result, cache: false, replay },
+        numbers: { rows: [] },
+      });
+      expect(
+        loggedLines().filter((l) => l.includes("film_advice_dropped")),
+      ).toHaveLength(1);
+    }));
+
+  it("keeps no advice from a review that did not order it", () =>
+    run((reviews) => {
+      const q = reviews.reserve(own()).quote;
+      reviews.begin(q.jobId);
+      expect(q.advice).toBeUndefined();
+      reviews.update(q.jobId, {
+        ...{ action: "complete", cache: false },
+        replay: { parts: 1, mapped: true },
+        result: { ...report(q), advice },
+        numbers: {
+          ...{ rows: [], paths: [], shifts: [] },
+          sides: { a: 1, b: 6 },
+        },
+      });
+      expect(reviews.sql.exec("SELECT job FROM hone_advice").toArray()).toEqual(
+        [],
+      );
+    }));
+
   it("accepts the whole rink up to its limit and refuses more before anything is held", () =>
     run(({ storage }) => {
       const { sql, estimate, commit, budget } = harness(storage);
@@ -718,14 +829,14 @@ describe("Hone+ video admission", () => {
         );
       for (const minutes of [likelyRinkFilmMinutes + 1, rinkFilmMinutes]) {
         last(minutes);
-        expect(estimate(own())).toMatchObject({
+        expect(estimate(recorded())).toMatchObject({
           quote: { footageMinutes: minutes },
         });
       }
       last(rinkFilmMinutes + 1);
       for (const ask of [
-        () => estimate(own()),
-        () => commit(own(), 100_000_000),
+        () => estimate(recorded()),
+        () => commit(recorded(), 100_000_000),
       ])
         expect(ask).toThrow(
           `This film is too long to review. The limit is ${rinkFilmMinutes} minutes. Upload a shorter part.`,
@@ -753,7 +864,7 @@ describe("Hone+ video admission", () => {
         );
       last(likelyRinkFilmMinutes + 1);
       const stop = (error: string) => {
-        const { jobId } = reserve(own()).quote;
+        const { jobId } = reserve(recorded()).quote;
         begin(jobId);
         update(jobId, {
           action: "failed",
@@ -771,14 +882,14 @@ describe("Hone+ video admission", () => {
         stop(error);
       }
       const refused = `Film ran out of time 3 times this month. The limit is ${likelyRinkFilmMinutes} minutes until next month. Upload a shorter part.`;
-      expect(() => estimate(own())).toThrow(refused);
-      expect(() => h.commit(own(), 100_000_000)).toThrow(refused);
+      expect(() => estimate(recorded())).toThrow(refused);
+      expect(() => h.commit(recorded(), 100_000_000)).toThrow(refused);
       // An upload counts even where nobody marked it as the whole rink.
       const feed = {
         ...upload(sql),
         seconds: (likelyRinkFilmMinutes + 1) * 60,
       };
-      const uploaded = { ...own(), recording: undefined, feeds: [feed] };
+      const uploaded = { ...recorded(), recording: undefined, feeds: [feed] };
       expect(() => estimate(uploaded)).toThrow(refused);
       expect(() =>
         estimate({ ...uploaded, feeds: [{ ...feed, angle: "goalie" }] }),
@@ -790,13 +901,15 @@ describe("Hone+ video admission", () => {
         }),
       ).not.toThrow();
       last(likelyRinkFilmMinutes);
-      expect(() => estimate(own())).not.toThrow();
+      expect(() => estimate(recorded())).not.toThrow();
       last(likelyRinkFilmMinutes + 1);
       // The count outlives the game's jobs, and ends with the month.
       sql.exec("DELETE FROM hone_jobs");
-      expect(() => estimate(own())).toThrow(refused);
+      expect(() => estimate(recorded())).toThrow(refused);
       const next = Date.parse("2030-02-01T00:00:00-08:00") / 1000;
-      expect(() => estimate(own(), { ...captain, now: next })).not.toThrow();
+      expect(() =>
+        estimate(recorded(), { ...captain, now: next }),
+      ).not.toThrow();
     }));
 
   const tooLong =
@@ -1173,7 +1286,7 @@ describe("Workshop timeline screening", () => {
         });
         expect(submit(maximum)).toEqual({ state: "complete" });
         const history = videoJobs(sql, "t");
-        expect(history).toMatchObject([
+        expect(countedJobs(sql, "t")).toMatchObject([
           {
             clips: 1,
             coverage: { screening: { reviewed: maximum } },
@@ -1331,7 +1444,7 @@ describe("Workshop timeline screening", () => {
         spentMicros: 0,
         heldMicros: q.totalMicros,
       });
-      expect(jobs(sql, "t")).toMatchObject([
+      expect(countedJobs(sql, "t")).toMatchObject([
         { state: "running", coverage: null, clips: 0, seen: 0 },
       ]);
       expect(update(q.jobId, done)).toEqual({ state: "complete" });
@@ -1349,24 +1462,8 @@ describe("Workshop timeline screening", () => {
           startsAt,
           created: now,
           state: "complete",
-          clips: 1,
-          seen: 1,
           error: null,
-          coverage: {
-            complete: false,
-            mode: "clips",
-            seconds: 18,
-            sampledFrames: 150,
-            intervals: spans,
-            screening: {
-              frames: 18,
-              windows: 4,
-              reviewed: 1,
-              reviewedFrames: 5,
-              reviewedSeconds: 11,
-              audited: 1,
-            },
-          },
+          coverage: null,
         },
       ];
       expect(videoJobs(sql, "t")).toStrictEqual(expected);
@@ -1500,7 +1597,7 @@ describe("Workshop timeline screening", () => {
       expect(() => update(q.jobId, done)).toThrow(InputError);
       s.reviewedSeconds = 16.5;
       expect(update(q.jobId, done)).toEqual({ state: "complete" });
-      expect(videoJobs(sql, "t")).toMatchObject([
+      expect(countedJobs(sql, "t")).toMatchObject([
         {
           clips: 2,
           seen: 2,
@@ -1520,7 +1617,7 @@ describe("Workshop timeline screening", () => {
         expect(
           commitReceipt(storage, ticket, runtime, now, true, receipt),
         ).toEqual({ state: "failed" });
-        expect(videoJobs(sql, "t")).toMatchObject([
+        expect(countedJobs(sql, "t")).toMatchObject([
           {
             state: "failed",
             coverage: null,
@@ -1583,7 +1680,7 @@ describe("Workshop timeline screening", () => {
         );
         expect(update(q.jobId, done)).toEqual({ state: "complete" });
         expect(view()).toEqual(before);
-        expect(videoJobs(sql, "t")).toMatchObject([
+        expect(countedJobs(sql, "t")).toMatchObject([
           {
             clips: 0,
             seen: 0,
@@ -1662,7 +1759,7 @@ describe("Workshop timeline screening", () => {
         expect(() => send(main, wide, primary, blind + shift)).toThrow(
           InputError,
         );
-        expect(jobs(sql, "t")).toMatchObject([
+        expect(countedJobs(sql, "t")).toMatchObject([
           { state: "running", clips: 0, seen: 0 },
         ]);
         expect(budget()).toEqual(before);
@@ -1924,9 +2021,11 @@ describe("Scouting one fixture", () => {
           openaiMicros: result.usage.openaiMicros,
           anthropicMicros: 0,
         });
-        expect(videoJobs(h.sql, "t").find((j) => j.id === q.jobId)?.clips).toBe(
-          2,
-        );
+        expect(
+          h.sql
+            .exec("SELECT count(*) n FROM hone_clips WHERE job=?", q.jobId)
+            .one().n,
+        ).toBe(2);
         expect(h.budget()).toMatchObject({
           heldMicros: 0,
           spentMicros: before.spentMicros + totalCost(result.usage),
@@ -1986,7 +2085,7 @@ describe("Scouting one fixture", () => {
           },
         });
         expect(
-          videoJobs(h.sql, "t").find((j) => j.id === q.jobId),
+          countedJobs(h.sql, "t").find((j) => j.id === q.jobId),
         ).toMatchObject({
           clips: 0,
           seen: 0,
@@ -2058,7 +2157,9 @@ describe("Scouting one fixture", () => {
         expect(() =>
           send({ usage: { ...result.usage, anthropicMicros: 1 } }),
         ).toThrowError(expect.objectContaining({ code: "exceeded" }));
-        expect(jobs(sql, "t").find((j) => j.id === q.jobId)).toMatchObject({
+        expect(
+          countedJobs(sql, "t").find((j) => j.id === q.jobId),
+        ).toMatchObject({
           state: "running",
           clips: 0,
           coverage: null,
@@ -2179,7 +2280,7 @@ describe("Scouting one fixture", () => {
           expect(h.budget()).toEqual(before);
         }
         expect(
-          videoJobs(h.sql, "t").find((j) => j.id === q.jobId),
+          countedJobs(h.sql, "t").find((j) => j.id === q.jobId),
         ).toMatchObject({
           state: "uncertain",
           clips: 0,
@@ -2224,7 +2325,7 @@ describe("Scouting one fixture", () => {
         spentMicros: 1_920_000,
         spent: done.result.usage,
       });
-      expect(videoJobs(sql, "t")[0]?.coverage).toStrictEqual(
+      expect(countedJobs(sql, "t")[0]?.coverage).toStrictEqual(
         done.result.coverage,
       );
       const deep = estimate(scout("deep")).quote;
@@ -2422,12 +2523,10 @@ describe("Scouting one fixture", () => {
       expect(update(deep.jobId, done)).toEqual({
         state: "complete",
       });
-      const displayed = videoJobs(sql, "t").find((j) => j.id === deep.jobId);
-      expect(displayed?.coverage).toStrictEqual(done.result.coverage);
-      expect(displayed?.additionalReviews).toBe(40);
+      const stored = jobs(sql, "t").find((j) => j.id === deep.jobId);
+      expect(stored?.coverage).toStrictEqual(done.result.coverage);
       expect(
-        videoJobs(sql, "t").find((j) => j.id === medium.jobId)?.coverage
-          ?.screening,
+        jobs(sql, "t").find((j) => j.id === medium.jobId)?.coverage?.screening,
       ).toMatchObject({
         frames: 1200,
         windows: 150,
@@ -2888,11 +2987,11 @@ describe("Team film lifecycle", () => {
 
   it("releases unstarted reservations on suspension or expiration", () =>
     run(({ sql, reserve, update, budget }) => {
-      const first = reserve(own()).quote;
+      const first = reserve(recorded()).quote;
       expect(update(first.jobId, { action: "begin" }, false)).toEqual({
         state: "cancelled",
       });
-      const second = reserve(own()).quote;
+      const second = reserve(recorded()).quote;
       expect(
         update(second.jobId, { action: "begin" }, true, now + 1801),
       ).toEqual({ state: "cancelled" });
@@ -2923,7 +3022,7 @@ describe("Team film lifecycle", () => {
       const done = complete(q);
       expect(update(q.jobId, done)).toEqual({ state: "cancelled" });
       const paidMicros = totalCost(done.result.usage);
-      expect(jobs(sql, "t")).toMatchObject([
+      expect(countedJobs(sql, "t")).toMatchObject([
         { state: "cancelled", clips: 0, seen: 0, coverage: null, paidMicros },
       ]);
       expect(budget()).toMatchObject({
@@ -3024,7 +3123,7 @@ describe("Team film lifecycle", () => {
       run(({ storage }) => {
         const { sql, reserve, begin, update } = harness(storage);
         const order = () => {
-          const q = reserve(own()).quote;
+          const q = reserve(recorded()).quote;
           if (goalie) {
             sql.exec("UPDATE hone_numbers SET goalie=1 WHERE job=?", q.jobId);
             sql.exec(
@@ -3193,8 +3292,6 @@ describe("Team film lifecycle", () => {
           "title",
           "coverage",
           "error",
-          "clips",
-          "seen",
         ];
         expect(result).toHaveLength(1);
         expect(Object.keys(result[0] ?? {}).sort()).toEqual(fields.sort());
@@ -3307,7 +3404,7 @@ describe("Team film lifecycle", () => {
           ).toEqual({
             state: "uncertain",
           });
-          expect(jobs(sql, "t")).toMatchObject([
+          expect(countedJobs(sql, "t")).toMatchObject([
             { state: "uncertain", clips: 0, seen: 0, coverage: null },
           ]);
           expect(budget()).toMatchObject({
@@ -3327,7 +3424,7 @@ describe("Team film lifecycle", () => {
       expect(() => update(q.jobId, done)).toThrowError(
         expect.objectContaining({ code: "exceeded" }),
       );
-      expect(jobs(sql, "t")).toMatchObject([
+      expect(countedJobs(sql, "t")).toMatchObject([
         { state: "running", clips: 0, seen: 0, coverage: null },
       ]);
       expect(budget()).toMatchObject({
@@ -3397,7 +3494,7 @@ describe("Team film lifecycle", () => {
         discard: ["alternate"],
       });
       expect(revision()).toBe(previous);
-      expect(jobs(sql, "t")).toMatchObject([
+      expect(countedJobs(sql, "t")).toMatchObject([
         {
           state: "complete",
           coverage: done.result.coverage,

@@ -585,7 +585,7 @@ export function editGame(
   const game = find(sql, id);
   allow(who, game.team_id);
   if (CALLED_OFF.includes(game.status) || game.archived_at)
-    throw new InputError("This game can't be changed.");
+    throw new InputError("This game can’t be changed.");
   const touched = new Set<string>();
   let startsAt = game.starts_at;
   let { local_date: date, local_time: time } = game;
@@ -921,7 +921,7 @@ export function removeTeamGames(sql: Sql, teamId: string) {
     )
     .toArray();
   if (open.length)
-    throw new InputError("Finish or cancel this team's games first.");
+    throw new InputError("Finish or cancel this team’s games first.");
   const ids = sql
     .exec<{ id: string }>("SELECT id FROM games WHERE team_id = ?", teamId)
     .toArray()
@@ -1083,7 +1083,7 @@ export function gamePosts(
     if (!posted && !row.active && !row.last_error) continue;
     out.push({
       key,
-      label: key === "game-day" ? "Game day" : "Who's in",
+      label: key === "game-day" ? "Game day" : "Who’s in",
       at: Math.floor(row.publish_at / 1000),
       state: posted
         ? "posted"
@@ -1119,7 +1119,7 @@ export function gamePosts(
           error: null,
         });
     };
-    planned("whos-in", "Who's in", cardOpensAt(sql, game, time));
+    planned("whos-in", "Who’s in", cardOpensAt(sql, game, time));
     if (settings.gameday !== "off") {
       planned(
         "game-day",

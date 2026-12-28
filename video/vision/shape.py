@@ -16,9 +16,9 @@ MAX_PIXELS = 4096 * 2160
 # 1.9 GiB of addresses and 1.2 GiB of memory, a cut at 3.2 and 2.1, of 4 allowed.
 MAX_ORDERED_PIXELS = 7552 * 3776
 
-# Listed panoramas run from 3840x2160 (1.78) to 4080x1360 (3.0). The margins
-# allow for cropped rows. A narrower picture is one camera, a wider one a strip.
-_ORDERED = 1.75, 3.25
+# Panoramas run from 3840x2160 (1.78) to 4096x1024 (4.0). The margin below
+# allows for cropped rows. A narrower picture is one camera, a wider one a strip.
+_ORDERED = 1.75, 4.0
 # A person's word is not enough for an upload: phones film 16:9 and their screens
 # record 2.17, and cinema film runs to 2.39. Believe exactly 2:1, or the two other
 # wide shapes a rink is listed with, 2256x864 and 4080x1360. One percent covers a
@@ -26,9 +26,19 @@ _ORDERED = 1.75, 3.25
 _MARKED = 2256 / 864, 4080 / 1360
 
 
+# What a camera's picture spans, wide by high in degrees, by the shape of its film. Only a
+# shape somebody measured is here, and only such a film has a lens in the replay index.
+SPANS = {2.0: (180, 90), 4.0: (180, 45)}
+FULL = SPANS[2.0]  # The app takes it for granted, so an index does not say it.
+
+
 @dataclass(frozen=True, slots=True)
 class Shape:
     native: Size
+
+    @property
+    def span(self) -> tuple[int, int] | None:
+        return SPANS.get(self.native[0] / self.native[1])
 
     @property
     def size(self) -> Size:

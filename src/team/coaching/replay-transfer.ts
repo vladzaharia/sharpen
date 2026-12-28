@@ -532,7 +532,7 @@ export async function transferParts(
         const conflicts = job.request.sessionId
           ? new Set(transfer.iceConflicts)
           : undefined;
-        sightings = findSightings(data, span, conflicts);
+        sightings = findSightings(data, span, conflicts, index.view);
         if (conflicts?.size) transfer.iceConflicts = [...conflicts];
       }
       await delivery(() =>

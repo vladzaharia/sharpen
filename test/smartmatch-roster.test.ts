@@ -1280,7 +1280,7 @@ describe("team lineup choices", () => {
       expect(openSlots(r.slots)).toEqual([]);
       const first = r.publishedSlots?.find((s) => s.slot === "L1S1");
       if (!first) throw new Error("missing skater");
-      expect(spotLine(first, false, "plain")).toBe("You're on Line 1");
+      expect(spotLine(first, false, "plain")).toBe("You’re on Line 1");
       expect(spotChanges([first], [{ ...first, slot: "L1S2" }])).toEqual([]);
       await inServer((sql) => {
         expect(() =>

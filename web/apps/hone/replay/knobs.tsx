@@ -133,7 +133,7 @@ export function Knobs({
           </button>
         </div>
       )}
-      {!covered && (
+      {!covered && desk.index.lens && (
         <div className="hone-knobs__line" data-off={!both || undefined}>
           <b>Rink camera</b>
           <Slab

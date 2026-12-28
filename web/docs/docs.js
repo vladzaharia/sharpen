@@ -528,6 +528,21 @@
     }
   }
 
+  // Safari draws a lost picture as a small mark without its words, so the words take its place.
+  function pictures() {
+    const lost = (img) => {
+      if (!img.matches?.(".shot .zoom img") || img.hidden) return;
+      const words = document.createElement("span");
+      words.className = "shot__alt";
+      words.textContent = img.alt;
+      img.hidden = true;
+      img.closest(".zoom").append(words);
+    };
+    document.addEventListener("error", (event) => lost(event.target), true);
+    for (const img of $$(".shot .zoom img"))
+      if (img.complete && !img.naturalWidth) lost(img);
+  }
+
   function examples() {
     for (const figure of document.querySelectorAll(".dc[data-answers]")) {
       const box = figure.querySelector(".states");
@@ -549,6 +564,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     root.dataset.live = "";
+    pictures();
     contents();
     searching();
     sheets();

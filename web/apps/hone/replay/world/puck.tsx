@@ -7,7 +7,9 @@ import type {
   XY,
 } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
+import type { ReplayView } from "../../../../../src/team/coaching/replay-format";
 import type { Mark, Point } from "../lens";
+import { across, down } from "../picture";
 import { camPlace, ofRink, type V3 } from "./camera";
 
 /** `solid` is 1 for a puck that is there and 0 for a place that is not sure;
@@ -69,7 +71,12 @@ export const stillness = () =>
 
 /** The panorama's pixel that shows a place on the ice: the record's camera run
  * backwards. */
-export function onFilm(head: SentHead, place: XY): Mark | null {
+export function onFilm(
+  head: SentHead,
+  place: XY,
+  view?: ReplayView,
+): Mark | null {
+  const [wide, high] = view ?? [180, 90];
   const from = camPlace(head);
   const to = ofRink(place, head.rink);
   const [ox, oy, oz] = to.map((n, i) => n - (from[i] ?? 0)) as V3;
@@ -85,10 +92,10 @@ export function onFilm(head: SentHead, place: XY): Mark | null {
   const lon = Math.atan2(x, depth);
   const lat = Math.asin(y / Math.hypot(x, y, depth));
   const mark = {
-    x: (0.5 + lon / Math.PI) * 3840 - 0.5,
-    y: (0.5 + (2 * lat) / Math.PI) * 1920 - 0.5,
+    x: (0.5 + lon / ((wide * Math.PI) / 180)) * across - 0.5,
+    y: (0.5 + lat / ((high * Math.PI) / 180)) * down - 0.5,
   };
-  return mark.x >= 0 && mark.x < 3840 && mark.y >= 0 && mark.y < 1920
+  return mark.x >= 0 && mark.x < across && mark.y >= 0 && mark.y < down
     ? mark
     : null;
 }
@@ -103,10 +110,10 @@ export type FilmPuck = (
 ) => PuckSpot<Mark> | null;
 
 export const filmPuck =
-  (record: GameRecord, head: SentHead): FilmPuck =>
+  (record: GameRecord, head: SentHead, view?: ReplayView): FilmPuck =>
   (seconds, still) => {
     const found = puckAt(record, seconds, still);
-    const at = found && onFilm(head, found.at);
+    const at = found && onFilm(head, found.at, view);
     return at && { at, solid: found.solid };
   };
 

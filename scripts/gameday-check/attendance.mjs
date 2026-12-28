@@ -117,7 +117,7 @@ export async function run(h, size) {
     const late = t.answered((body) => body.action === "attendance-mark");
     await button(warning, "Mark late").click();
     assert.equal((await late).request().postDataJSON().status, "late");
-    await p.getByText("Jr late").waitFor();
+    await p.getByText("Ortiz late").waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }

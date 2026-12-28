@@ -41,6 +41,7 @@ import { TrainingUnread } from "./library-unread";
 import { filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
+import { RateProvider } from "./rated";
 import { ReplayAccess } from "./replay/access";
 import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
@@ -729,11 +730,13 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         clip={clip}
         csrf={query.data?.csrf}
       >
-        <WatchTraining data={data} staff={staff} send={send} busy={busy}>
-          <HonePages.Provider value={nested}>
-            <Suspense fallback={waiting}>{screen()}</Suspense>
-          </HonePages.Provider>
-        </WatchTraining>
+        <RateProvider data={data} guild={guild} team={team} staff={staff}>
+          <WatchTraining data={data} staff={staff} send={send} busy={busy}>
+            <HonePages.Provider value={nested}>
+              <Suspense fallback={waiting}>{screen()}</Suspense>
+            </HonePages.Provider>
+          </WatchTraining>
+        </RateProvider>
       </ReplayAccess>
     </div>
   );
