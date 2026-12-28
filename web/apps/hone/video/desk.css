@@ -134,6 +134,10 @@
       /* The box of the large number hangs over the button's corner. */
       pointer-events: none;
     }
+    /* "of 240 min" moves whole under the number. */
+    .hv-total span {
+      white-space: nowrap;
+    }
     .hv-total b {
       display: inline-block;
       font-size: clamp(6rem, min(19dvh, 44cqi), 13rem);
@@ -161,6 +165,8 @@
     .hv-go > .hv-stay {
       margin: 0;
       font-weight: 650;
+    }
+    .hv-go > .hv-stay {
       text-align: center;
     }
     .hv-fixtures .facts-row {
