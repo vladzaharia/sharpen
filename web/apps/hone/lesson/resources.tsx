@@ -1,7 +1,7 @@
 import { ArrowUpRight, Play } from "lucide-react";
 import { memo, useId } from "react";
 import { encode } from "uqr";
-import { QRCode } from "../../../../packages/ui/src";
+import { ActionLink, QRCode } from "../../../../packages/ui/src";
 import { motion, variants } from "../../../../src/training/motion";
 import {
   cueTime,
@@ -101,7 +101,8 @@ export function VideoShortcut(selection: Selection) {
   if (!video) return null;
   const jump = video.seconds ? ` ${cueTime(video.seconds)}` : "";
   return (
-    <a
+    <ActionLink
+      variant="secondary"
       className="hone-shortcut"
       href={video.url}
       target="_blank"
@@ -112,7 +113,7 @@ export function VideoShortcut(selection: Selection) {
       <LessonStyles />
       Watch{jump}
       <ArrowUpRight size={16} aria-hidden />
-    </a>
+    </ActionLink>
   );
 }
 

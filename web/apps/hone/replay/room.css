@@ -56,6 +56,28 @@
       display: none;
     }
   }
+  /* On a phone the open view above names the list, and its rows are low: two of
+     them stand on the first screen. */
+  @media (max-width: 47.99em) {
+    .hone-room__panel--clips > section > [data-named] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: clip;
+      clip-path: inset(50%);
+    }
+    .hone-room__panel--clips .hone-room__rows .hone-room__row {
+      min-height: 58px;
+      padding-block: 4px;
+    }
+    .hone-room__panel--clips .hone-room__row-still .hone-still {
+      width: 88px;
+    }
+    .hone-room__block-body:is(.hone-room:not([data-clip], [data-full]) > *) {
+      gap: 4px;
+      padding-top: 0;
+    }
+  }
   .hone-room__row {
     display: flex;
     align-items: center;
@@ -133,6 +155,42 @@
   .hone-room__none > * {
     min-width: 0;
     width: min(100%, 40rem);
+  }
+  /* The strip stands where the film would, from edge to edge. */
+  .hone-room__none > .hone-art--bare {
+    width: auto;
+    margin-block-start: 0;
+    margin-inline: calc(var(--pad, 16px) * -1);
+  }
+  .hone-room__broke {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: min(460px, 76dvh);
+    margin-bottom: calc(-24px - var(--nav, 0px) - var(--safe-bottom));
+    padding-bottom: calc(var(--nav, 0px) + var(--safe-bottom));
+    background: var(--film);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  /* A still drawing has no script that fits the words to the field. */
+  .hone-room__broke .er__page {
+    --n: 11.4;
+    --m: 20;
+  }
+  /* A low scene has a calmer slant than the page's head: its words stay under it. */
+  @container (min-aspect-ratio: 1.15) and (max-height: 599.98px) {
+    .hone-room__broke .er__title {
+      translate: 0 calc(100cqi * (var(--climb) - var(--tan)) + 6px);
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-room__broke {
+      grid-area: 2 / 1 / -1 / -1;
+      min-height: 0;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
   }
   .hone-room__games {
     margin: 0;
@@ -249,12 +307,13 @@
   .hone-room__view > * {
     pointer-events: auto;
   }
-  /* The six jerseys and the menu share a line when the picture is wide. */
+  /* The six jerseys, who is followed and the shifts share one line. Only the
+     narrowest picture, or the largest text, needs a second one. */
   .hone-room__view:has(.hone-ice-row)
     > :where(.hone-room__picture, .hone-keys__console) {
     --rows: 102px;
   }
-  @container (min-width: 660px) {
+  @container (min-width: 21.875rem) {
     .hone-room__view:has(.hone-ice-row)
       > :where(.hone-room__picture, .hone-keys__console) {
       --rows: 56px;
@@ -376,18 +435,49 @@
     scrollbar-width: none;
   }
   .hone-room__modes button {
-    flex: none;
-    height: 48px;
-    padding: 0 10px;
+    position: relative;
+    flex: 1 0 auto;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 5px;
+    height: 52px;
+    padding: 0 4px;
     color: var(--film-dim);
-    font: 800 1.0625rem / 1 var(--heading);
-    font-stretch: 82%;
+    font: 750 min(var(--t-small), 24px) / 1 var(--heading);
+    font-stretch: 88%;
     white-space: nowrap;
     outline-offset: -4px;
+    --icon-size: 20px;
+    --icon-stroke: 2.3;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-room__modes button {
+      transition: color 160ms;
+    }
+    .hone-room__modes button::after {
+      transition: opacity 160ms;
+    }
+    .hone-room__modes button:active:not(:disabled) svg {
+      scale: 0.86;
+    }
+    .hone-room__modes svg {
+      transition: scale 160ms var(--ease);
+    }
   }
   .hone-room__modes button[aria-pressed="true"] {
     color: var(--film-ink);
-    box-shadow: inset 0 -4px var(--hone);
+  }
+  .hone-room__modes button::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: var(--hone);
+    opacity: 0;
+  }
+  .hone-room__modes button[aria-pressed="true"]::after {
+    opacity: 1;
   }
   .hone-room__modes button:disabled {
     color: var(--film-off);
@@ -533,11 +623,12 @@
     .hone-room[data-view] {
       --name: 58px;
       --under: 232px;
-      /* As tall as the room allows, never taller than three by two. */
+      /* Everything the window leaves over the controls. The row of numbers has
+         its place from the start, so a game with or without it stands alike. */
       --pic: clamp(
-        min(300px, 100dvh - 404px),
-        calc(100dvh - 420px),
-        calc(var(--film-width) * 2 / 3)
+        min(300px, 100dvh - 354px),
+        calc(100dvh - 354px),
+        calc(var(--film-width) * 1.5)
       );
     }
     .hone-room__name:is(.hone-room > *) {
@@ -618,9 +709,6 @@
     .hone-room__modes:is(.hone-room *) {
       margin-inline: -10px;
       padding-inline: 0;
-    }
-    .hone-room__modes button {
-      padding-inline: 6px;
     }
   }
   .hone-room__name:is(.hone-room *) :is(b, em) {

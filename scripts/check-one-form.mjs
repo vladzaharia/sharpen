@@ -205,11 +205,12 @@ export const RULES = {
     // The task and the yes-or-no are what the layers are for.
     // The profile's editor is a short choice (a number, positions) that Front
     // Office shares and that sends the focus, which a task cannot take.
-    // A running session covers the whole window, the side pane too: what it opens lies over it.
+    // A running session or workout covers the whole window, the side pane too: what it opens lies over it.
     allowed: [
       "web/shell/side.tsx",
       "web/profile-form.tsx",
       "web/apps/hone/runner.tsx",
+      "web/apps/hone/away/running.tsx",
     ],
     find: layersIn,
   },

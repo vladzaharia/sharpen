@@ -153,7 +153,16 @@ export async function checkTaps(t) {
   const place = async () => {
     const box = await me.boundingBox();
     assert.ok(box);
-    return [box.x, box.y, box.width, box.height].map(Math.round);
+    return [box.x, box.y, box.width, box.height];
+  };
+  /** Browsers round a place on the half pixel now up, now down.
+   * @param {number[]} was */
+  const still = async (was) => {
+    const now = await place();
+    assert.ok(
+      now.every((side, i) => Math.abs(side - was[i]) < 1.5),
+      `Moved from ${was} to ${now}`,
+    );
   };
   const back = async () => {
     await question.waitFor({ state: "detached" });
@@ -174,10 +183,10 @@ export async function checkTaps(t) {
   const stands = await place();
   await press("Skip");
   await shift("Shift 3 of 5, 0:26 into the film");
-  assert.deepEqual(await place(), stands);
+  await still(stands);
   await press("Skip");
   await shift("Shift 4 of 5, 0:44 into the film");
-  assert.deepEqual(await place(), stands);
+  await still(stands);
   await press("Skip");
   await back();
   assert.deepEqual(film.presses, []);
@@ -189,19 +198,19 @@ export async function checkTaps(t) {
   film.next = "refuse";
   await me.click();
   await shift("Overlaps another of your shifts");
-  assert.deepEqual(await place(), stands);
+  await still(stands);
   film.next = "out";
   await me.click();
   await shift("Session expired.");
   await question.getByRole("link", { name: "Sign in" }).waitFor();
-  assert.deepEqual(await place(), stands);
+  await still(stands);
   film.next = "fail";
   await me.click();
   await shift("Couldn't save");
-  assert.deepEqual(await place(), stands);
+  await still(stands);
   await press("Try again");
   await shift("Shift 3 of 5, 0:26 into the film");
-  assert.deepEqual(await place(), stands);
+  await still(stands);
   assert.deepEqual(film.presses.splice(0), [
     { shift: "a", answer: "me" },
     { shift: "a", answer: "me" },
@@ -229,7 +238,7 @@ export async function checkTaps(t) {
   await say("Not me").click();
   await page.getByText("Left out of My shifts", { exact: true }).waitFor();
   await shift("Shift 4 of 5, 0:44 into the film");
-  assert.deepEqual(await place(), stands);
+  await still(stands);
   await say("Not me").click();
   await shift("Nothing left to check");
   assert.deepEqual(

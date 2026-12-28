@@ -87,7 +87,6 @@
     display: none;
   }
   .hone-reference a,
-  .hone-shortcut,
   .hone-watch {
     display: flex;
     align-items: center;
@@ -107,8 +106,7 @@
     font-size: var(--text-sm);
     color: var(--muted);
   }
-  .hone-reference svg,
-  .hone-shortcut svg {
+  .hone-reference svg {
     flex: none;
   }
   .hone-reference p {
@@ -121,7 +119,6 @@
     align-content: center;
     color: var(--accent);
   }
-  .hone-shortcut,
   .hone-watch {
     display: inline-flex;
     flex: none;
@@ -133,7 +130,6 @@
     font-variant-numeric: tabular-nums;
   }
   @media (hover: hover) {
-    .hone-shortcut:hover,
     .hone-reference a:hover strong,
     .hone-references summary:hover {
       text-decoration: underline;

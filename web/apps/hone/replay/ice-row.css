@@ -186,6 +186,56 @@
       transform: translateY(-100%);
     }
   }
+  /* On a phone all of it is one row of keys: the lit number says mine, so "You"
+     needs no tile, and a teammate's tile no name. */
+  @container (min-width: 21.875rem) {
+    .hone-ice-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-inline: var(--edge);
+    }
+    .hone-ice-row__six {
+      flex: 1;
+      gap: 3px;
+      padding-inline: 0;
+    }
+    .hone-ice-row__line {
+      flex: none;
+      gap: 8px;
+      height: 50px;
+      padding: 0;
+    }
+    .hone-ice-row__who {
+      gap: 4px;
+      font-size: 1.1875rem;
+    }
+    .hone-ice-row__line .hone-my-shifts__key {
+      min-width: 0;
+      padding-inline: 11px;
+    }
+    .hone-ice-row__team[data-over] {
+      bottom: calc(62px + var(--rows));
+    }
+  }
+  @container (min-width: 21.875rem) and (max-width: 29.99rem) {
+    .hone-ice-row__who[data-me] .hone-ice-row__tile,
+    .hone-ice-row__tile + span:is(.hone-ice-row__who:not([data-me]) *) {
+      display: none;
+    }
+    .hone-ice-row__six:is(.hone-ice-row:has(.hone-room__moved) *) {
+      display: none;
+    }
+    .hone-ice-row__line:has(.hone-room__moved) {
+      flex: 1;
+    }
+  }
+  @container (min-width: 30rem) {
+    .hone-ice-row__who {
+      gap: 8px;
+      font-size: min(1.375rem, 32px);
+    }
+  }
   @container (min-width: 660px) {
     /* The six keep their width whoever stands beside them. */
     .hone-ice-row,

@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
 import { Button, Crest, Empty, SelectField } from "../../../../packages/ui/src";
-import { Slab } from "../../../../packages/ui/src/slab";
 import { creditRate } from "../../../../src/credits/catalog";
 import { clubCrest } from "../../../brand/crest";
 import { plural } from "../../../team/format";
@@ -28,6 +27,23 @@ const levels = [
   },
 ] as const;
 
+/** What one costs: its number large, or that it is free. */
+const Rate = ({ rate }: { rate: string }) => {
+  const [, count, unit] = /^(\d+) (.+)$/.exec(rate) ?? [];
+  return (
+    <span className="hone-scout__rate">
+      {count ? (
+        <>
+          <b>{count}</b> {unit}
+        </>
+      ) : (
+        <b>{rate}</b>
+      )}
+    </span>
+  );
+};
+
+/** How far to look: three painted rows, the chosen one black. */
 export function ScoutDepth({
   value,
   change,
@@ -37,27 +53,26 @@ export function ScoutDepth({
   change: (level: Depth) => void;
   desk: Desk;
 }) {
-  const says = useId();
+  const name = useId();
   return (
-    <fieldset className="hone-scout__depth" aria-describedby={says}>
+    <fieldset className="hone-scout__depth">
       <legend className="sr-only">Scouting depth</legend>
-      <Slab
-        value={value}
-        disabled={desk.busy}
-        onChange={change}
-        options={levels.map(({ level, title }) => ({
-          value: level,
-          label: title,
-          disabled: level !== "quick" && !available(desk.options),
-        }))}
-      />
-      <div id={says} className="hone-scout__says">
-        {levels.map(({ level, rate }) => (
-          <p key={level} data-off={level === value ? undefined : ""}>
-            {rate}
-          </p>
-        ))}
-      </div>
+      {levels.map(({ level, title, rate }) => (
+        <label key={level} className="hone-scout__level">
+          <input
+            type="radio"
+            name={name}
+            value={level}
+            checked={level === value}
+            disabled={
+              desk.busy || (level !== "quick" && !available(desk.options))
+            }
+            onChange={() => change(level)}
+          />
+          <span className="hone-scout__name">{title}</span>
+          <Rate rate={rate} />
+        </label>
+      ))}
     </fieldset>
   );
 }
@@ -99,6 +114,8 @@ export function SavedReports({
       <div className="hv-form hone-scout">
         <SelectField
           label="Saved opponent"
+          hideLabel
+          className="hone-scout__team"
           value={report?.id ?? ""}
           empty={report ? undefined : "Choose opponent"}
           disabled={busy}

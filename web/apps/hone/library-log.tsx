@@ -9,7 +9,6 @@ import { plural, stamp } from "../../team/format";
 import { clock } from "./away/tools";
 import { SaveWorkout } from "./health";
 import { HowFailed, HowFields, useRemark } from "./how";
-import { DimRink } from "./library-side";
 import { Cut, Strip } from "./library-strip";
 import { drillsOf, GROUPS, sessionRows } from "./library-words";
 import {
@@ -177,15 +176,17 @@ export function LogPage({
   const entries = active
     ? log.filter((s) => (s.counts ?? [s.people]).includes(active))
     : log;
+  // Before the first one here, what was logged in Rally is the log.
+  const counted = log.length > 0 ? entries : old;
   const minutes = Math.round(
-    entries.reduce(
+    counted.reduce(
       (sum, s) => sum + (elapsedSeconds(s, s.at) ?? s.minutes * 60),
       0,
     ) / 60,
   );
-  const drills = entries.reduce((sum, s) => sum + s.drills.length, 0);
+  const drills = counted.reduce((sum, s) => sum + s.drills.length, 0);
   const some = log.length > 0;
-  const runs = entries
+  const runs = counted
     .slice(0, 8)
     .reverse()
     .map((s) => {
@@ -212,21 +213,17 @@ export function LogPage({
     <>
       <Band {...head}>
         {tabs}
-        {some ? (
+        {counted.length > 0 || some ? (
           <LogTotal
             total={`${minutes} min`}
             facts={[
-              plural(entries.length, "session"),
+              plural(counted.length, "session"),
               ...(drills ? [plural(drills, "drill")] : []),
             ]}
             runs={runs}
           />
         ) : (
-          <LogEmpty
-            action="Browse sessions"
-            pick={pick}
-            picture={<DimRink />}
-          />
+          <LogEmpty action="Browse sessions" pick={pick} />
         )}
       </Band>
       {!some && (

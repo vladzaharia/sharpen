@@ -81,10 +81,6 @@
   .hone-home__stage[data-side="film"] {
     pointer-events: none;
   }
-  /* The ruler under the film plays it: one play button and one timeline. */
-  .hone-home__film .hone-reel__play {
-    display: none;
-  }
   .hone-home__strip:empty {
     display: none;
   }
@@ -373,11 +369,6 @@
     }
     .hone-home__act .hone-answer__switch {
       min-inline-size: 0;
-    }
-    .hone-home__act:has(.hone-answer__switch)
-      .hone-home__duo:has(.hone-home__start)
-      > .hone-home__next {
-      display: none;
     }
     .hone-home__say .ui-poster[data-capped] {
       --tall: calc(var(--cap) * 0.84);

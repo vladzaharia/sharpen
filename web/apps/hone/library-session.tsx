@@ -23,6 +23,7 @@ import { Gone } from "../../shell/gone";
 import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
+import { Bare, type Kind } from "./empty/art";
 import { DrillStill } from "./film";
 import css from "./library.css?url";
 import { DimRink, useSide } from "./library-side";
@@ -190,7 +191,10 @@ export function GonePage({
   back,
   also,
   side,
+  art,
 }: {
+  /** The place's own picture where nothing has gone, only nothing is there yet. */
+  art?: Kind;
   name?: string;
   sign: ReactElement;
   title: string;
@@ -207,7 +211,7 @@ export function GonePage({
       <PageBack onBack={back} />
       {side}
       <Band paint="steel" className="hone-library__top" sign={sign} name={name}>
-        <DimRink />
+        {art ? <Bare of={art} /> : <DimRink />}
         <Gone as="h1" lines={posterLines(title)} action={action} go={go}>
           <Actions>
             {also.map(({ name, sign, go }) => (

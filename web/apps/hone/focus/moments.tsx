@@ -1,6 +1,4 @@
-import { ChevronLeft, ChevronRight, Maximize } from "lucide-react";
 import { useState } from "react";
-import { IconButton } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import type {
   LearningJump,
@@ -9,7 +7,8 @@ import type {
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { type Activity, previewDrill } from "../../../../src/training/practice";
 import { DrillPreview } from "../drill-band";
-import { DrillStill, FilmRuler, FilmStill, Reel, useFilm } from "../film";
+import { DrillStill, FilmStill, useFilm } from "../film";
+import { Clip, type ClipStep } from "../film/clip";
 import { validScene } from "../lesson/geometry";
 import { replayClock } from "../replay/clock";
 
@@ -90,16 +89,17 @@ export function Still({
   return drill ? <DrillStill drill={drill} /> : null;
 }
 
-function Play({ moment, label }: { moment: Moment; label: string }) {
+function Played({
+  moment,
+  ...rest
+}: {
+  moment: Moment;
+  label: string;
+  step: ClipStep;
+  full: () => void;
+}) {
   const film = useFilm(moment.film, moment.at);
-  return (
-    <>
-      <div className="hf-film__picture">
-        <Reel film={film} label={label} draws bleed />
-      </div>
-      <FilmRuler film={film} label="Time of the clip" bleed />
-    </>
-  );
+  return <Clip film={film} draws {...rest} />;
 }
 
 function Board({ card }: { card: Opportunity }) {
@@ -131,49 +131,14 @@ export function ChosenPlay({
   return (
     <div {...paintProps("black")} className="hf-film">
       {moment ? (
-        <Play
-          key={`${moment.film.id}:${moment.at}`}
+        <Played
           moment={moment}
           label={card.title}
+          step={{ index: at, count: list.length, go: turn }}
+          full={() => !busy && jump(moment.jump)}
         />
       ) : (
         <Board card={card} />
-      )}
-      {moment && (
-        <div className="hf-step">
-          {list.length > 1 && (
-            <div className="hf-clips">
-              <IconButton
-                label="Previous clip"
-                variant="quiet"
-                disabled={at === 0}
-                onClick={() => turn(at - 1)}
-              >
-                <ChevronLeft aria-hidden />
-              </IconButton>
-              <span aria-live="polite" aria-atomic="true">
-                Clip {at + 1} of {list.length}
-              </span>
-              <IconButton
-                label="Next clip"
-                variant="quiet"
-                disabled={at === list.length - 1}
-                onClick={() => turn(at + 1)}
-              >
-                <ChevronRight aria-hidden />
-              </IconButton>
-            </div>
-          )}
-          <IconButton
-            label="Full screen"
-            variant="quiet"
-            className="hf-full"
-            disabled={busy}
-            onClick={() => jump(moment.jump)}
-          >
-            <Maximize aria-hidden />
-          </IconButton>
-        </div>
       )}
     </div>
   );

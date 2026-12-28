@@ -1,6 +1,7 @@
 import { BookmarkPlus, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button, Poster, toast } from "../../../../packages/ui/src";
+import { Band, Button, Poster, toast } from "../../../../packages/ui/src";
+import { celly } from "../../../../packages/ui/src/celly";
 import {
   DEFAULT_LOAD_UNIT,
   type Movement,
@@ -10,10 +11,14 @@ import {
   type Workout,
   weightText,
 } from "../../../../src/training/away/workout";
+import { PageBack } from "../../../shell/back";
+import { useTop } from "../../../shell/stage";
+import { Styles } from "../../../shell/styles";
 import { focusAfterDialog } from "../../../ui";
-import { FilmStyles } from "../film/styles";
+import library from "../library.css?url";
+import runner from "../runner.css?url";
 import type { Room } from "../workouts/model";
-import { Pic, Place } from "../workouts/parts";
+import { Pic } from "../workouts/parts";
 import styles from "./workout.css?url";
 
 export type Ending = { sheet: Workout; seconds?: number };
@@ -53,14 +58,18 @@ export function Finished({
   state,
   busy,
   send,
-  browse,
   back,
   done,
-}: Pick<Room, "state" | "busy" | "send" | "browse" | "back"> & {
+}: Pick<Room, "state" | "busy" | "send" | "back"> & {
   ending: Ending;
   done: () => void;
 }) {
+  useTop("snow");
   const [kept, keep] = useState(false);
+  const rows = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (rows.current) celly(rows.current, { kind: "target" });
+  }, []);
   // The action that finished the workout is gone: the keyboard goes on to the next one.
   const foot = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -70,71 +79,73 @@ export function Finished({
     );
   }, []);
   const count = sheet.lines.flatMap((l) => l.sets).filter((s) => s.order);
-  const minutes =
-    seconds === undefined ? undefined : Math.max(1, Math.round(seconds / 60));
+  const spent = [
+    sheet.name,
+    seconds !== undefined && `${Math.max(1, Math.round(seconds / 60))} min`,
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
-    <>
-      <FilmStyles href={styles} />
-      <Place
-        title={sheet.name || "Workout"}
-        className="hone-workout hone-workout--done"
-        fact="In the log"
+    <article className="hone-library hone-workout hone-workout--done">
+      <Styles href={library} />
+      <Styles href={runner} />
+      <Styles href={styles} />
+      <PageBack onBack={back} />
+      <Band
         paint="snow"
-        {...{ back, browse, busy }}
-        field={
-          <div className="hone-workout__over">
-            <Poster
-              as="h2"
-              lines={said(count.length, setCount(sheet))}
-              cap={0.12}
-            />
-            {minutes !== undefined && <p>{minutes} min</p>}
-            <ul className="hone-workout__did" aria-label="Exercises">
-              {sheet.lines.map((l) => {
-                const x = movementFor(l.id);
-                const did = what(l, state.unit ?? DEFAULT_LOAD_UNIT);
-                return (
-                  <li key={l.id} data-left={!did.sets || undefined}>
-                    <Pic id={l.id} />
-                    <b>{x.title}</b>
-                    <span className="hone-workout__ticks" aria-hidden>
-                      {l.sets.map((s, i) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: a set is its place
-                        <i key={i} data-done={!!s.order || undefined} />
-                      ))}
-                    </span>
-                    <strong>
-                      {did.sets ?? "Not done"}
-                      {did.load && <small>{did.load}</small>}
-                    </strong>
-                  </li>
-                );
-              })}
-            </ul>
-            <div ref={foot} className="hone-workout__foot">
-              <Button variant="primary" size="big" onClick={done}>
-                <Check aria-hidden />
-                Done
-              </Button>
-              <Button
-                size="big"
-                disabled={busy || kept}
-                onClick={async () => {
-                  if (
-                    await send({ op: "workout", move: "save-routine", sheet })
-                  ) {
-                    keep(true);
-                    toast("Routine saved", "success");
-                  }
-                }}
-              >
-                <BookmarkPlus aria-hidden />
-                Save routine
-              </Button>
-            </div>
-          </div>
-        }
-      />
-    </>
+        className="hone-library__top"
+        sign={<Check />}
+        name="In the log"
+      >
+        {spent && <p className="hone-library__spent">{spent}</p>}
+        <Poster
+          as="h1"
+          lines={said(count.length, setCount(sheet))}
+          cap={0.14}
+        />
+        <ul className="hone-workout__did" aria-label="Exercises" ref={rows}>
+          {sheet.lines.map((l) => {
+            const x = movementFor(l.id);
+            const did = what(l, state.unit ?? DEFAULT_LOAD_UNIT);
+            return (
+              <li key={l.id} data-left={!did.sets || undefined}>
+                <Pic id={l.id} />
+                <b>{x.title}</b>
+                <span className="hone-workout__ticks" aria-hidden>
+                  {l.sets.map((s, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a set is its place
+                    <i key={i} data-done={!!s.order || undefined} />
+                  ))}
+                </span>
+                <strong>
+                  {did.sets ?? "Not done"}
+                  {did.load && <small>{did.load}</small>}
+                </strong>
+              </li>
+            );
+          })}
+        </ul>
+        <div ref={foot} className="hone-library__foot hone-runner__foot">
+          <Button size="big" variant="primary" wide onClick={done}>
+            <Check aria-hidden />
+            Done
+          </Button>
+          <Button
+            size="big"
+            wide
+            disabled={busy || kept}
+            onClick={async () => {
+              if (await send({ op: "workout", move: "save-routine", sheet })) {
+                keep(true);
+                toast("Routine saved", "success");
+              }
+            }}
+          >
+            <BookmarkPlus aria-hidden />
+            Save routine
+          </Button>
+        </div>
+      </Band>
+    </article>
   );
 }

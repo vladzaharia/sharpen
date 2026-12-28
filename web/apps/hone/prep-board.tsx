@@ -17,13 +17,12 @@ import { dayLabel } from "../../team/format";
 import { DrillPreview } from "./drill-band";
 import {
   FilmMoments,
-  FilmRuler,
   FilmStill,
   momentStills,
-  Reel,
   useFilm,
   useStills,
 } from "./film";
+import { Clip as ClipFrame } from "./film/clip";
 import { opportunityFor } from "./learning";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
@@ -444,38 +443,34 @@ export function OnFilm({
     <div className="hone-prep__habit">
       {!wide && line}
       <div {...paintProps("black")} className="hone-prep__picture">
-        <div className="hone-prep__film" ref={near}>
-          {/* Under the drawing the film takes no focus. */}
-          <div className="hone-prep__reel" inert={side === "do"}>
-            <Reel
-              film={film}
-              label={`${dayLabel(at, Date.now() / 1000, zone)}, ${vs}`}
-              picture={pictures.decision ?? pictures.before}
-              bleed
+        <ClipFrame
+          className="hone-prep__film"
+          film={film}
+          near={near}
+          label={`${dayLabel(at, Date.now() / 1000, zone)}, ${vs}`}
+          picture={pictures.decision ?? pictures.before}
+          print={moment.print}
+          hidden={side === "do"}
+          over={
+            <div
+              className="hone-prep__stage"
+              data-side={side}
+              ref={setStage}
+              aria-hidden={side === "film" || undefined}
             />
-          </div>
-          <div
-            className="hone-prep__stage"
-            data-side={side}
-            ref={setStage}
-            aria-hidden={side === "film" || undefined}
-          />
-        </div>
+          }
+        >
+          {parts && (
+            <FilmMoments
+              film={film}
+              moment={parts}
+              times={stamps([parts.before, parts.decision, parts.after])}
+              plain
+            />
+          )}
+        </ClipFrame>
         <div ref={setRow} />
         <div className="hone-prep__strip" ref={setStrip} />
-        {side === "film" && (
-          <>
-            <FilmRuler film={film} label="Time of the clip" bleed />
-            {parts && (
-              <FilmMoments
-                film={film}
-                moment={parts}
-                times={stamps([parts.before, parts.decision, parts.after])}
-                plain
-              />
-            )}
-          </>
-        )}
       </div>
       <div className="hone-prep__words" tabIndex={-1}>
         {head}

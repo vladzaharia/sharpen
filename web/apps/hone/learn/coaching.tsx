@@ -52,6 +52,7 @@ import { Touches } from "../../../shell/side";
 import { sampleScope } from "../card";
 import { clubDates, clubDay } from "../club-zone";
 import { iceTime } from "../data";
+import { Bare as EmptyArt } from "../empty/art";
 import { DrillRow, plusPaint } from "../film";
 import { ChosenPlay, moments, Still } from "../focus/moments";
 import { personalIce } from "../ice/model";
@@ -59,7 +60,7 @@ import { opportunityFor } from "../learning";
 import { canSave, draftOf, samePlan, toggleDrill } from "../practice/session";
 import { broken } from "../replay/answer";
 import { useWide } from "../replay/use-wide";
-import { type Head, Rink } from "../review/band";
+import type { Head } from "../review/band";
 import { coachingSetup } from "../training-choice";
 import { COACHING, DrillPlay, Frame } from "./frame";
 import { PlanAction, StepDrills, StepHome, useStep } from "./step";
@@ -553,7 +554,7 @@ export function Bare({
   return (
     <Frame root={root} head={head} busy={busy} onBack={onBack} below={below}>
       {choices}
-      <Rink />
+      <EmptyArt of={head === COACHING ? "reviews" : "clips"} />
       <Poster lines={broken(says)} cap={0.11} />
       {action && <Foot>{action}</Foot>}
     </Frame>

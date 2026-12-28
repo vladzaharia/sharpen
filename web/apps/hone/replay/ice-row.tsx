@@ -213,6 +213,7 @@ export function WhoKey({
       type="button"
       className="hone-ice-row__who"
       data-follow
+      data-me={(shown && word === "You") || undefined}
       data-out={out || undefined}
       aria-expanded={open}
       aria-label={

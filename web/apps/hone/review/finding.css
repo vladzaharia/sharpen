@@ -68,7 +68,7 @@
   .hone-finding__ink {
     --ink-of-paint: var(--ink);
   }
-  .hone-finding__ink > .hone-finding__cut ~ * {
+  .hone-finding__ink > :is(.hone-finding__cut, .hone-clip) ~ * {
     --ink: var(--film-ink);
     color: var(--film-ink);
   }
@@ -88,8 +88,12 @@
   .hone-finding__stage[data-side="film"] {
     pointer-events: none;
   }
-  .hone-finding__cut .hone-reel__play {
-    display: none;
+  /* The black field under it begins on the slant. */
+  .hone-finding__teaching:last-child .hone-jersey-frames {
+    padding-block-end: calc(100cqi * var(--tan) + 8px);
+  }
+  .hone-finding__told {
+    padding-block-start: calc(100cqi * var(--tan));
   }
   .hone-finding .hone-answer__steps {
     block-size: max(48px, 3rem);
@@ -140,11 +144,23 @@
     min-inline-size: 0;
   }
   .hone-finding__tell-to {
+    /* No wider than its words: the turned end would lie over the film's keys. */
+    inline-size: fit-content;
     margin: 0;
     font: 800 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 80%;
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
+  }
+  .hone-finding__tell-to > em {
+    display: block;
+    font-style: normal;
+    font-weight: 650;
+  }
+  .hone-finding__drill {
+    margin: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
   }
   .hone-finding__tell-man {
     position: absolute;
@@ -175,12 +191,13 @@
     gap: 8px;
   }
   .hone-finding__go .button--big {
-    justify-content: space-between;
+    min-block-size: 60px;
     inline-size: 100%;
     padding-inline: 16px;
     font-size: 1.125rem;
   }
   .hone-finding__go em {
+    margin-inline-start: auto;
     font-style: normal;
     white-space: nowrap;
   }
@@ -224,22 +241,6 @@
     font: 850 var(--t-title) / 1 var(--heading);
     font-stretch: 78%;
   }
-  .hone-finding__topic h2 > em {
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 84%;
-  }
-  /* The clips, or without any the games, stand under the name of the topic. */
-  .hone-finding__topic[data-bare] + * h2:first-child {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .hone-finding__topic[data-bare] {
-    margin-block-end: -26px;
-  }
-
   /* One game: every shift a slat as wide as it was long */
   .hone-finding__night {
     min-inline-size: 0;
@@ -311,6 +312,7 @@
   }
   .hone-finding__cuts > li {
     grid-column: span 2;
+    container-type: inline-size;
   }
   .hone-finding__cuts button {
     --still: 100%;
@@ -360,6 +362,15 @@
     block-size: calc(15 * var(--icon));
     stroke-width: 4;
   }
+  .hone-finding__cuts-time > b {
+    display: none;
+    font-weight: inherit;
+  }
+  @container (inline-size >= 9.5rem) {
+    .hone-finding__cuts-time > b {
+      display: inline;
+    }
+  }
   .hone-finding__cuts-time[data-missed] svg {
     color: var(--danger);
   }
@@ -403,6 +414,9 @@
       --down: 0px;
       --foot: -30px;
       --reel: clamp(300px, 100dvh - 424px, 700px);
+    }
+    .hone-finding__words {
+      padding-block-start: 38px;
     }
     .hone-finding .ui-strip__words {
       justify-content: flex-start;
@@ -458,8 +472,9 @@
       inset-block-start: var(--under);
       display: block;
       block-size: var(--top);
-      margin: 0 calc(var(--layer-end) * -1) calc(var(--top) * -1)
-        calc(var(--layer-start) * -1);
+      /* It waits in the padding above the words and takes no room of theirs. */
+      margin: var(--under) calc(var(--layer-end) * -1)
+        calc(var(--under) * -1 - var(--top)) calc(var(--layer-start) * -1);
       background: var(--block);
     }
     .hone-finding__words {
