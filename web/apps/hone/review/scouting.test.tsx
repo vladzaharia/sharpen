@@ -38,6 +38,7 @@ vi.mock("../../../shell/stage", async (actual) => ({
   useTop: vi.fn(),
 }));
 vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../prep-place.css?url", () => ({ default: "/prep-place.css" }));
 vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
@@ -170,7 +171,8 @@ describe("Scouting and team adjustments", () => {
       );
     const html = view();
     expect(html).toContain("Seals");
-    expect(html).not.toContain("Sharks");
+    // The other club is in the choice of opponents alone.
+    expect(html.match(/Sharks/g)).toHaveLength(1);
     // Open on the rink, in the words and in the list, and nothing else is.
     const open3 = [
       ...html.matchAll(/<button[^>]*aria-pressed="true".*?<\/button>/g),
@@ -197,10 +199,10 @@ describe("Scouting and team adjustments", () => {
       id: "",
     });
     data.evidence.scouts.push({ ...side });
-    expect(words(view())).toContain("Scouting unavailable");
+    expect(words(view())).toContain("Scouting report unavailable");
     data.evidence.scouts.pop();
     side.findings.pop();
-    expect(words(view())).toContain("Scouting unavailable");
+    expect(words(view())).toContain("Scouting report unavailable");
     expect(view()).not.toContain(topics.scout4.name);
     Object.assign(data, { plus: false });
     expect(view()).toContain("Review unavailable");
@@ -383,13 +385,9 @@ describe("Scouting and team adjustments", () => {
       for (const content of [t.name, "2 of 3"]) expect(row).toContain(content);
       // What is counted stands under every name.
       expect(html).not.toContain("unclear, excluded");
-      for (const content of [
-        t.observed,
-        t.action,
-        t.more,
-        drillFor(key)?.x.title,
-      ])
+      for (const content of [t.observed, t.action, t.more])
         expect(html).toContain(content);
+      expect(html).toContain("Practice from film");
       expect(html).not.toMatch(/<video|Watch clip|href=""/);
     }
   });
@@ -450,7 +448,7 @@ describe("Scouting and team adjustments", () => {
     expect(html).not.toMatch(/Set at release|[Ww]ide entries|of 3|Watch/);
     surface.data.next.kind = "scrimmage";
     expect(render(<Prep surface={surface} />)).not.toMatch(
-      /Inside pressure|Scouting|Head to head|Goalie/,
+      /Inside pressure|Goalie/,
     );
   });
   it("scopes the postgame and head-to-head reports to their meetings and keeps the two clubs separate", () => {

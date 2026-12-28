@@ -1,42 +1,26 @@
-import { ArrowLeftRight, Binoculars, ChevronDown } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { ArrowLeftRight, ChevronDown } from "lucide-react";
+import { useState } from "react";
 import {
-  Block,
   Button,
   Crest,
   ListRow,
-  Poster,
   RowList,
-  Strip,
   Sweater,
 } from "../../../packages/ui/src";
-import { ICE } from "../../../packages/ui/src/ice";
-import { paintProps } from "../../../packages/ui/src/paint";
-import { Slab } from "../../../packages/ui/src/slab";
 import { ALL_DATES } from "../../../src/copy";
 import { count, directGames, forGame } from "../../../src/team/coaching/reads";
 import { Task } from "../../shell/side";
-import { useTop } from "../../shell/stage";
-import { dayLabel, plural } from "../../team/format";
-import { PlusMark } from "./mark";
+import { plural } from "../../team/format";
 import { Board, Seen } from "./prep-board";
-import { paintOf } from "./prep-paint";
-import { Nothing } from "./prep-rink";
+import { Bare, idOf, Part, Place, rivalsOf } from "./prep-place";
+import { BareIce } from "./prep-rink";
 import { Games, Reports } from "./prep-scout";
-import {
-  chosen,
-  firstOpponent,
-  type Out,
-  out,
-  type Read,
-  weigh,
-} from "./prep-words";
+import { chosen, firstOpponent, out, type Read, weigh } from "./prep-words";
 import {
   counterFindings,
   matchup,
   type Page,
   type Surface,
-  scout,
   unitName,
 } from "./review/model";
 
@@ -62,9 +46,14 @@ export function Matchups({
   );
   if (!id)
     return (
-      <Nothing name="Head to head" lines={["No games", "against them yet"]}>
+      <Bare
+        surface={surface}
+        tab="lines"
+        id={surface.data.next ? idOf(surface.data.next) : undefined}
+        lines={["No games", "against them yet"]}
+      >
         <Reports surface={surface} />
-      </Nothing>
+      </Bare>
     );
   return <Match surface={surface} page={{ name: "match", id, game }} />;
 }
@@ -77,24 +66,29 @@ export function Match({
   surface: Surface;
   page: Extract<Page, { name: "match" }>;
 }) {
-  const { data, open, select, color } = surface;
+  const { data, open, select, color, logo } = surface;
   const { id, game } = page;
-  const [menu, setMenu] = useState<"clubs" | "lines">();
+  const [menu, setMenu] = useState<"lines">();
   const match = matchup(data, id);
   const dates = match ? directGames(match) : [];
   const gone = !match || (game && !dates.some((d) => d.id === game));
-  const own = paintOf(color);
-  const theirs = [data.next, data.last].find((g) => g?.opponent === id)?.color;
-  useTop(gone ? "steel" : own, false, gone ? undefined : paintOf(theirs));
+  const at = { surface, tab: "lines", id } as const;
   if (!match)
     return (
-      <Nothing name="Head to head" lines={["Matchup", "unavailable"]}>
+      <Bare
+        {...at}
+        lines={
+          rivalsOf(data).some((r) => r.id === id)
+            ? ["No games", "against them yet"]
+            : ["Matchup", "unavailable"]
+        }
+      >
         <Reports surface={surface} />
-      </Nothing>
+      </Bare>
     );
   if (gone)
     return (
-      <Nothing name="Head to head" lines={["Meeting", "unavailable"]}>
+      <Bare {...at} lines={["Meeting", "unavailable"]}>
         <Button
           variant="primary"
           size="big"
@@ -102,7 +96,7 @@ export function Match({
         >
           {ALL_DATES}
         </Button>
-      </Nothing>
+      </Bare>
     );
   const team = forGame(match.findings, game);
   const units = match.units.flatMap((u) => {
@@ -117,7 +111,6 @@ export function Match({
   const pickLine = (at: number) =>
     select({ ...page, line: units[at]?.players });
   const rows = line ? weigh(line.findings, team) : [];
-  const opponent = scout(data, id);
   const counters = forGame(counterFindings(data, id), game).toSorted(
     (a, b) => Number(b.hits > 0) - Number(a.hits > 0),
   );
@@ -136,7 +129,7 @@ export function Match({
   const pressed = page.counter ?? page.key;
   if (pressed && game && !items.some((item) => item.finding.key === pressed))
     return (
-      <Nothing lines={["No clips", "in this game"]}>
+      <Bare {...at} lines={["No clips", "in this game"]}>
         <Button
           variant="primary"
           size="big"
@@ -144,57 +137,60 @@ export function Match({
         >
           {ALL_DATES}
         </Button>
-      </Nothing>
+      </Bare>
     );
   const shown = chosen(items, pressed);
-  const others = metIn(surface);
+  const colors = color ? { primary: color, secondary: "#ffffff" } : undefined;
+  const said =
+    units.length || line
+      ? undefined
+      : !game && !match.units.length
+        ? ["No line has", "met them yet"]
+        : game && !match.units.some((u) => forGame(u.findings, game).length)
+          ? ["No line", "in this game"]
+          : ["No line", "named"];
   return (
     <>
-      <div className="hone-prep__board hone-prep__versus">
-        <Block
-          id="clash"
-          paint={own}
-          shut={{ sign: <PlusMark label="Hone+" />, name: "Head to head" }}
-        >
-          <Clash
-            surface={surface}
-            line={line}
-            them={{ name: match.name, colour: theirs }}
-          />
-          <div className="hone-prep__odds">
-            <Poster
-              as="h2"
-              lines={
-                units.length > 1
-                  ? ["Who goes out", "against them?"]
-                  : line
-                    ? ["How we do", "against them"]
-                    : !game && !match.units.length
-                      ? ["No line has", "met them yet"]
-                      : game &&
-                          !match.units.some(
-                            (u) => forGame(u.findings, game).length,
-                          )
-                        ? ["No line", "in this game"]
-                        : ["No line", "named"]
-              }
-            />
+      <Place
+        {...at}
+        aside={
+          <Part name={units.length > 1 ? "Who goes out?" : "Lines"}>
+            {dates.length > 1 && (
+              <Games
+                zone={data.timeZone}
+                games={dates}
+                game={game}
+                all={ALL_DATES}
+                change={(to) => select({ ...page, game: to })}
+              />
+            )}
             {units.length > 3 ? (
               <Button onClick={() => setMenu("lines")}>
                 {line?.name} <ChevronDown aria-hidden />
               </Button>
             ) : (
-              units.length > 1 && (
-                <Slab
-                  label="Line"
-                  value={String(line ? units.indexOf(line) : 0)}
-                  options={units.map((u, at) => ({
-                    value: String(at),
-                    label: u.name,
-                    say: u.full,
-                  }))}
-                  onChange={(to) => pickLine(Number(to))}
-                />
+              units.length > 0 && (
+                <ul className="hone-scout__rows" aria-label="Lines">
+                  {units.map((u, n) => {
+                    const best = weigh(u.findings, team).find(
+                      (row) => row.lead === "ours",
+                    );
+                    return (
+                      <li key={u.players.join()}>
+                        <button
+                          type="button"
+                          aria-label={u.full}
+                          aria-pressed={u === line}
+                          onClick={() => pickLine(n)}
+                        >
+                          <span>{u.name}</span>
+                          <b>{best && count(best.ours)}</b>
+                          {best && <small>{best.name}</small>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
               )
             )}
             {data.next?.home && data.next.opponent === id && (
@@ -203,12 +199,56 @@ export function Match({
                 you.
               </p>
             )}
+          </Part>
+        }
+        below={
+          items.length > 0 && (
+            <Board
+              empty={["No clips yet"]}
+              surface={surface}
+              paint="black"
+              start="rink"
+              name={`Against ${match.name}`}
+              fact={!game && plural(dates.length, "game")}
+              items={items}
+              selected={pressed}
+              choose={(counter) => select({ ...page, counter })}
+              label="Habits"
+              seen={
+                shown && (
+                  <Seen read={shown} own={data.name} zone={data.timeZone} />
+                )
+              }
+            />
+          )
+        }
+      >
+        {said ? (
+          <BareIce lines={said} />
+        ) : (
+          <>
+            <h2 className="sr-only">How we do against them</h2>
+            {line && (
+              <ul className="hone-scout__line">
+                {line.at.slice(0, 6).map(({ player, short }) => (
+                  <li key={player.id}>
+                    <Sweater number={player.number} colors={colors} />
+                    <span>{short}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {line && rows.length > 0 && (
               <div className="hone-prep__weigh">
                 <p>
                   <span>This line</span>
                   <span>
-                    <strong>{data.name}</strong> Whole team
+                    <Crest
+                      team={{ name: data.name, colour: color, logoUrl: logo }}
+                      size={24}
+                      decorative
+                    />
+                    Whole team
                   </span>
                 </p>
                 <ul>
@@ -243,51 +283,9 @@ export function Match({
                 </ul>
               </div>
             )}
-            <div className="hone-prep__pick">
-              {dates.length > 1 && (
-                <Games
-                  zone={data.timeZone}
-                  games={dates}
-                  game={game}
-                  all={ALL_DATES}
-                  change={(to) => select({ ...page, game: to })}
-                />
-              )}
-              {others.length > 1 && (
-                <Button onClick={() => setMenu("clubs")}>
-                  Opponents <ChevronDown aria-hidden />
-                </Button>
-              )}
-            </div>
-          </div>
-        </Block>
-      </div>
-      {items.length > 0 && (
-        <Board
-          empty={["No clips yet"]}
-          surface={surface}
-          paint={paintOf(theirs)}
-          start="rink"
-          name={`Against ${match.name}`}
-          fact={!game && plural(dates.length, "game")}
-          items={items}
-          selected={pressed}
-          choose={(counter) => select({ ...page, counter })}
-          label="Habits"
-          seen={
-            shown && <Seen read={shown} own={data.name} zone={data.timeZone} />
-          }
-        />
-      )}
-      {opponent && (
-        <Strip
-          paint="black"
-          sign={<Binoculars />}
-          name="Scouting"
-          fact={plural(opponent.findings.length, "habit")}
-          onPress={() => open({ name: "opponent", id, game })}
-        />
-      )}
+          </>
+        )}
+      </Place>
       {menu === "lines" && (
         <Task title="Lines" onClose={() => setMenu(undefined)}>
           <RowList label="Lines">
@@ -311,81 +309,6 @@ export function Match({
           </RowList>
         </Task>
       )}
-      {menu === "clubs" && (
-        <Task title="Opponents" onClose={() => setMenu(undefined)}>
-          <RowList label="Head to head">
-            {others.map((m) => (
-              <ListRow
-                key={m.id}
-                item={m.id}
-                name={m.name}
-                meta={`${plural(m.played, "meeting")}, ${dayLabel(m.at, Date.now() / 1000, data.timeZone)}`}
-                open={
-                  <button
-                    type="button"
-                    aria-current={m.id === id || undefined}
-                    onClick={() => {
-                      setMenu(undefined);
-                      open({ name: "match", id: m.id });
-                    }}
-                  />
-                }
-              />
-            ))}
-          </RowList>
-        </Task>
-      )}
     </>
-  );
-}
-
-/** Both clubs over the seam, from edge to edge. Our line stands where it does
- * for the faceoff; of theirs only the club is known. */
-function Clash({
-  surface,
-  line,
-  them,
-}: {
-  surface: Surface;
-  line?: Out;
-  them: { name: string; colour?: string };
-}) {
-  const { data, color, logo } = surface;
-  const colors = color ? { primary: color, secondary: "#ffffff" } : undefined;
-  return (
-    <div
-      className="hone-prep__clash"
-      style={{ "--seam": ICE.red } as CSSProperties}
-    >
-      <div className="hone-prep__halves">
-        <i className="hone-prep__dot" />
-        {line ? (
-          <ul className="hone-prep__us" data-out={Math.min(line.at.length, 6)}>
-            {line.at.slice(0, 6).map(({ player, short, spot }) => (
-              <li key={player.id} data-spot={spot}>
-                <Sweater number={player.number} colors={colors} />
-                <span>{short}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="hone-prep__club-side">
-            <Crest
-              team={{ name: data.name, colour: color, logoUrl: logo }}
-              size={200}
-              decorative
-            />
-            <strong>{data.name}</strong>
-          </div>
-        )}
-        <div {...paintProps(paintOf(them.colour))} className="hone-prep__them">
-          <i className="hone-prep__dot" />
-          <div className="hone-prep__club-side">
-            <Crest team={them} size={200} decorative />
-            <strong>{them.name}</strong>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }

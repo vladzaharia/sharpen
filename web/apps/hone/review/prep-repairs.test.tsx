@@ -28,6 +28,7 @@ vi.mock("../../../shell/stage", async (actual) => ({
   useTop: vi.fn(),
 }));
 vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../prep-place.css?url", () => ({ default: "/prep-place.css" }));
 vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
@@ -120,8 +121,12 @@ function build(keys: Metric[]) {
 }
 
 describe("Game prep repairs", () => {
-  it("draws the club’s own logo in Head to head", () => {
+  it("draws the club’s own logo over the whole team’s counts", () => {
     const { data } = build(["scout1"]);
+    data.practice.roster = [{ id: "7", name: "Shoresy", number: "7" }] as never;
+    const match = data.evidence.matchups[0];
+    if (!match) throw Error("Missing matchup");
+    match.units = [{ players: ["7"], findings: match.findings }] as never;
     const html = render(
       <ReviewSurface
         data={data}
@@ -205,8 +210,8 @@ describe("Game prep choices", () => {
           />,
         ),
       );
-    expect(shown(["7"])).toContain("Head to head Skater 7");
-    expect(shown()).toContain("Head to head Skater 19");
+    expect(shown(["7"])).toContain("against themSkater 7");
+    expect(shown()).toContain("against themSkater 19");
     match.units = [unit("unknown")] as never;
     expect(shown()).toContain("No line named");
     match.units = [];

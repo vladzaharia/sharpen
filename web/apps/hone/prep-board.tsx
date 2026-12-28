@@ -26,7 +26,9 @@ import { Clip as ClipFrame } from "./film/clip";
 import { opportunityFor } from "./learning";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
+import { Start } from "./one/start";
 import { Lines } from "./prep-lines";
+import { Place, type Tab } from "./prep-place";
 import { BareIce, HabitMap, HabitSign } from "./prep-rink";
 import { Ticks } from "./prep-ticks";
 import {
@@ -81,6 +83,9 @@ type Props = {
   counted?: boolean;
   /** What stands under the habit's links. */
   under?: ReactNode;
+  /** Where the board is a view of Scouting: its tab, the club, and what
+   * stands beside it, over and under the rows. */
+  place?: { tab: Tab; id: string; aside?: ReactNode; foot?: ReactNode };
   children?: ReactNode;
 };
 
@@ -115,6 +120,57 @@ export function Board(props: Props) {
   const head = props.head && (
     <div className="hone-prep__pick">{props.head}</div>
   );
+  const { place } = props;
+  if (place)
+    return (
+      <Place
+        ref={board}
+        surface={surface}
+        tab={place.tab}
+        id={place.id}
+        aside={
+          (place.aside || place.foot || (!pictures && others)) && (
+            <>
+              {place.aside}
+              {!pictures && others}
+              {place.foot}
+            </>
+          )
+        }
+        below={
+          <>
+            {read && pictures && items.length > 1 ? (
+              <Others items={items} read={read} choose={choose} label={label} />
+            ) : (
+              props.seen
+            )}
+            {props.children}
+          </>
+        }
+      >
+        {head}
+        {read ? (
+          <Habit
+            key={key}
+            surface={surface}
+            read={read}
+            items={items}
+            choose={choose}
+            start={props.start ?? "film"}
+            counted={props.counted}
+            below={props.under}
+            main={props.main}
+            actions={props.actions}
+            sums={pictures && !read.game}
+            placed
+          />
+        ) : (
+          <BareIce lines={props.empty}>
+            {props.actions && <Actions>{props.actions}</Actions>}
+          </BareIce>
+        )}
+      </Place>
+    );
   return (
     <>
       <div className="hone-prep__board" ref={board}>
@@ -187,7 +243,10 @@ function Habit({
   jobs,
   counted,
   below: tail,
+  placed = false,
 }: {
+  /** One column in the field of Scouting, with the drill as its large button. */
+  placed?: boolean;
   surface: Surface;
   read: Read;
   items: Read[];
@@ -209,7 +268,7 @@ function Habit({
   const [side, setSide] = useState<Side>(
     shown && start === "film" ? "film" : "rink",
   );
-  const wide = useWide();
+  const wide = useWide() && !placed;
   const { finding } = read;
   const drill = drillFor(finding.key);
   const todo = whatToDo(shown, Boolean(drill));
@@ -233,6 +292,7 @@ function Habit({
   );
   const under = (
     <>
+      {placed && line}
       <div className="hone-prep__duo">
         {side === "rink" && shown && (
           <Button variant="primary" size="big" onClick={() => setSide("film")}>
@@ -251,10 +311,17 @@ function Habit({
         )}
         {main}
       </div>
+      {placed && drill && !(read.subject.kind === "scout" && !finding.hits) && (
+        <Start
+          drill={drill.x}
+          label="Practice from film"
+          onStart={() => surface.practice(drill.i, drill.detail)}
+        />
+      )}
       {rows}
       {games}
-      <Links surface={surface} read={read}>
-        {filmed && start === "rink" && (
+      <Links surface={surface} read={read} placed={placed}>
+        {filmed && (placed || start === "rink") && (
           <Action sign={<Spline />} onClick={() => setSide("rink")}>
             On the rink
           </Action>
@@ -285,7 +352,7 @@ function Habit({
         shown={filmed}
         side={side}
         onSide={setSide}
-        line={line}
+        line={!placed && line}
         head={head}
         wide={wide}
         seen={below}
@@ -302,12 +369,12 @@ function Habit({
         {side === "drill" && drill ? (
           <Rink drill={drill.x} />
         ) : (
-          <HabitMap items={items} read={read} choose={choose} />
+          <HabitMap items={items} read={read} choose={choose} counts={placed} />
         )}
       </div>
       <div className="hone-prep__words" tabIndex={-1}>
         {head}
-        {line}
+        {!placed && line}
         <Words read={read} />
         {under}
       </div>
@@ -324,7 +391,7 @@ export function Rink({ drill }: { drill: Activity }) {
   );
 }
 
-function Jobs({ jobs }: { jobs: Job[] }) {
+export function Jobs({ jobs }: { jobs: Job[] }) {
   return (
     jobs.length > 0 && (
       <ul className="hone-prep__shifts">
@@ -499,10 +566,13 @@ export function OnFilm({
 function Links({
   surface,
   read,
+  placed,
   children,
 }: {
   surface: Surface;
   read: Read;
+  /** The drill has its own large button. */
+  placed?: boolean;
   children?: ReactNode;
 }) {
   const { finding, subject, game } = read;
@@ -540,7 +610,7 @@ function Links({
       >
         Examples
       </Action>
-      {!none && drill && (
+      {!placed && !none && drill && (
         <Action
           sign={<Timer />}
           aria-label={`Practice, ${drill.x.title}`}
@@ -577,7 +647,7 @@ type Rows = {
 };
 
 /** Every habit with how often it was there. The one on the ice is lit. */
-function Habits({ items, read, choose, label }: Rows) {
+export function Habits({ items, read, choose, label }: Rows) {
   const mixed = items.some((r) => r.subject.kind !== read.subject.kind);
   return (
     <ul className="hone-prep__habits" aria-label={label}>

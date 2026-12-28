@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Block, Poster } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { count } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import { useTop } from "../../shell/stage";
 import { FilmStyles } from "./film/styles";
@@ -29,9 +30,12 @@ export function HabitMap({
   items,
   read,
   choose,
+  counts = false,
 }: {
   items: Read[];
   read: Read;
+  /** "3 of 5" on each line, where the names stand beside the rink. */
+  counts?: boolean;
   choose(key: Metric): void;
 }) {
   const open = read.finding.key;
@@ -45,7 +49,12 @@ export function HabitMap({
   );
   return (
     // biome-ignore lint/a11y/useSemanticElements: these are not form fields
-    <div className="hone-prep__map" role="group" aria-label="On the rink">
+    <div
+      className="hone-prep__map"
+      role="group"
+      aria-label="On the rink"
+      data-counts={counts || undefined}
+    >
       <FilmStyles href={rink} />
       <svg viewBox="0 0 200 85" aria-hidden="true">
         <Ice />
@@ -70,11 +79,15 @@ export function HabitMap({
       </svg>
       {keys.map((key) => {
         const [x, y] = ways[key].at;
+        const { name } = topics[key];
+        const seen = items.find((item) => item.finding.key === key);
+        const often = counts && seen && count(seen.finding);
         return (
           <button
             key={key}
             type="button"
             aria-pressed={key === open}
+            aria-label={often ? `${name}, ${often}` : undefined}
             style={
               {
                 "--x": `${x / 2}%`,
@@ -83,7 +96,7 @@ export function HabitMap({
             }
             onClick={() => choose(key)}
           >
-            <b>{topics[key].name}</b>
+            <b>{often || name}</b>
           </button>
         );
       })}

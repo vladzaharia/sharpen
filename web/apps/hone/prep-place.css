@@ -1,0 +1,198 @@
+@layer screens {
+  /* One column inside the field: the board does not split beside the aside. */
+  .hone-prep:has(.hone-scout) {
+    container-name: hone-scout;
+  }
+  .hone-scout {
+    --band-top: calc(var(--head) + var(--safe-top));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    background: var(--block);
+    color: var(--ink);
+  }
+  .hone-scout > * {
+    min-inline-size: 0;
+  }
+  .hone-scout__aside,
+  .hone-scout__below {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 28px;
+    padding: 18px var(--pad-r) 24px var(--pad);
+  }
+  .hone-scout__below > .hone-prep__list {
+    padding: 0;
+  }
+  .hone-scout__below > .hone-prep__board,
+  .hone-scout__below > .ui-strip__place {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .hone-scout__part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: start;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .hone-scout__part > * {
+    inline-size: 100%;
+  }
+  .hone-scout__part > .button {
+    inline-size: auto;
+  }
+  .hone-scout__part > h2 {
+    margin: 0;
+    font: 900 1.75rem / 1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-scout__part .list-rows {
+    --list-inset: 0px;
+  }
+  .hone-scout__part > .hone-prep__facts {
+    padding: 0;
+    color: var(--dim);
+  }
+  .hone-scout__part > .hone-prep__shifts {
+    margin-block-start: 0;
+  }
+  .hone-scout__part > .hone-prep__shifts > li:first-child {
+    border-block-start: 0;
+  }
+  .hone-scout__score {
+    margin: 0;
+    font: 900 calc(2.25 * var(--display-rem)) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-scout .hone-head__under .crest {
+    flex: none;
+  }
+
+  /* Who goes over the boards: large numbers, their names under them. */
+  .hone-scout__line {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px 8px;
+    max-inline-size: 34rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-scout__line > li {
+    display: grid;
+    flex: 1 1 26%;
+    justify-items: center;
+    gap: 4px;
+    min-inline-size: 0;
+    font: 780 1.0625rem / 1.1 var(--heading);
+    font-stretch: 84%;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .hone-scout__line .ui-sweater {
+    --sweater: min(25cqi, 128px);
+  }
+
+  /* Our own crest stands beside the word over the second count. */
+  .hone-scout .hone-prep__weigh > p {
+    align-items: center;
+  }
+  .hone-scout .hone-prep__weigh > p > :last-child {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  /* How often stands with the words, as it does under every habit. */
+  .hone-scout .hone-prep__words .hone-prep__sample {
+    margin: 0;
+    font-size: 1.25rem;
+    transform: none;
+  }
+  /* A count is short enough for each line of a small rink. */
+  .hone-scout .hone-prep__map[data-counts] > button b {
+    font-variant-numeric: tabular-nums;
+    opacity: 1;
+  }
+
+  .hone-scout__rows {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-scout__rows button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 12px;
+    inline-size: 100%;
+    min-block-size: 60px;
+    padding: 8px 0 8px 14px;
+    border: 0;
+    border-block-end: 1px solid var(--rule);
+    background: none;
+    color: inherit;
+    font: 800 1.125rem / 1.15 var(--heading);
+    font-stretch: 84%;
+    text-align: start;
+  }
+  .hone-scout__rows button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--block);
+  }
+  .hone-scout__rows button > b {
+    padding-inline-end: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hone-scout__rows button > small {
+    grid-column: 1 / -1;
+    font: 600 var(--t-meta) / 1.25 var(--body);
+  }
+
+  @media (min-width: 68.75em) {
+    @container hone-scout (min-width: 46rem) {
+      .hone-scout {
+        --lean: calc((var(--screen, 100dvh) - var(--nav, 0px)) * var(--tan));
+        grid-template-columns: minmax(0, 1fr) clamp(300px, 30cqi, 460px);
+        grid-template-rows: auto 1fr;
+      }
+      .hone-scout__main {
+        grid-area: 1 / 1;
+      }
+      /* The film and the rink run on to the leaning edge, their controls stay. */
+      .hone-scout__main {
+        --past: var(--pad-r);
+      }
+      .hone-scout__main .hone-prep__picture {
+        --pad-r: calc(var(--past) + var(--lean));
+      }
+      .hone-scout__main .hone-prep__picture--map {
+        padding-inline-end: calc(12px + var(--lean));
+      }
+      .hone-scout__below {
+        grid-area: 2 / 1;
+      }
+      .hone-scout__aside {
+        grid-area: 1 / 2 / span 2;
+        padding: calc(var(--band-top) + 26px) var(--pad-r) 40px 14px;
+      }
+      /* The field leans away from the aside, down its whole height. */
+      .hone-scout .hone-head__field {
+        min-block-size: calc(var(--screen, 100dvh) - var(--nav, 0px));
+        padding-inline-end: calc(var(--pad-r) + var(--lean));
+        clip-path: polygon(
+          0 0,
+          100% 0,
+          calc(100% - var(--lean)) calc(100% - var(--rise)),
+          0 100%
+        );
+      }
+    }
+  }
+}

@@ -261,7 +261,7 @@ const addresses: Record<string, Address> = {
   scrimmages: filmList("scrimmages"),
   replays: filmList("replays"),
   prep: ({ phase, detail }) => {
-    const index = ["before", "bench", "after"].indexOf(phase ?? "");
+    const index = ["before", "bench", "after", "cues"].indexOf(phase ?? "");
     return {
       page: "prep",
       ...(index >= 0 && { phase: index }),
@@ -346,7 +346,9 @@ export function honeSearch(visit: Visit): Search {
     spacing: filters?.spacing,
     teamNote: filters?.teamNote,
     phase:
-      phase === undefined ? undefined : ["before", "bench", "after"][phase],
+      phase === undefined
+        ? undefined
+        : ["before", "bench", "after", "cues"][phase],
     role: visit.role,
     lesson: visit.resource ? keyOf(visit.resource) : visit.lesson,
   };

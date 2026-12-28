@@ -20,7 +20,7 @@ import { askPlan } from "../practice/asked";
 import { Prep } from "../prep";
 import prep from "../prep.css?url";
 import { MyPrep } from "../prep-mine";
-import { Meeting, Opponent, Scouting } from "../prep-scout";
+import { Brief, Meeting, Opponent, Scouting } from "../prep-scout";
 import { Match, Matchups } from "../prep-versus";
 import { TEAM } from "./band";
 import { Film } from "./finding";
@@ -82,7 +82,7 @@ function phaseName(
   // A player has no bench: the page is the same until the game is over.
   if (!staff) return phase === 2 ? "After the game" : GAME_PREP;
   const at = phase ?? (!next ? 2 : next.startsAt <= now ? 1 : 0);
-  return ["Before the game", "Bench cues", "After the game"][at];
+  return ["Before the game", "Bench cues", "After the game", "Bench cues"][at];
 }
 
 function title(page: Page, staff: boolean) {
@@ -130,7 +130,9 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
     case "scouting":
       return <Scouting surface={surface} />;
     case "opponent":
-      return (
+      return page.key === undefined && !page.game && !page.habits ? (
+        <Brief surface={surface} id={page.id} />
+      ) : (
         <Opponent
           surface={surface}
           id={page.id}
@@ -459,11 +461,14 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
             disabled={props.busy}
             listed={pages?.fromHome}
           />
-          <h1 className="sr-only">
-            {page.name === "prep"
-              ? phaseName(data, page, staff)
-              : title(page, staff)}
-          </h1>
+          {/* Scouting names itself in its own head. */}
+          {(page.name === "meeting" || !staff) && (
+            <h1 className="sr-only">
+              {page.name === "prep"
+                ? phaseName(data, page, staff)
+                : title(page, staff)}
+            </h1>
+          )}
           {screen(page, surface, clip)}
         </fieldset>
       </div>
