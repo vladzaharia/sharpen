@@ -20,7 +20,7 @@ import {
   Panel,
   SelectField,
 } from "../../../../packages/ui/src";
-import { ALL_DATES } from "../../../../src/copy";
+import { ALL_DATES, TRAINING_TITLES } from "../../../../src/copy";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
 import { decisionExample } from "../../../../src/team/coaching/practice-reads";
 import { count, unitOf } from "../../../../src/team/coaching/reads";
@@ -557,7 +557,7 @@ export function PlayerReview({
                 (reports?.goalies
                   ? { label: "Open ice", go: () => visit({ page: "ice" }) }
                   : {
-                      label: "OnIce sessions",
+                      label: TRAINING_TITLES.onice,
                       go: () => visit({ page: "onice" }),
                     })
           }

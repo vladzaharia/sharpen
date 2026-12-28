@@ -21,7 +21,12 @@ import {
   RowList,
 } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
-import { MANAGE_FILM, NEXT_STEP, REVIEWS } from "../../../../src/copy";
+import {
+  MANAGE_FILM,
+  NEXT_STEP,
+  REVIEWS,
+  TRAINING_TITLES,
+} from "../../../../src/copy";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
 import {
   exampleFor,
@@ -574,7 +579,7 @@ export function FirstDrill({
         disabled={busy}
         onClick={() => go(goalie ? "ice" : "onice")}
       >
-        {goalie ? "Open ice" : "OnIce sessions"}
+        {goalie ? "Open ice" : TRAINING_TITLES.onice}
       </Action>
       <Action
         sign={<ArrowRight />}
