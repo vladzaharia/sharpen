@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef } from "react";
 import type { GameAnnouncement } from "../../../src/team/announcements";
+import { toastHeld } from "../../sign-in-again";
 import { clearToasts, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { gameKey, todayKey } from "./data";
@@ -123,8 +124,7 @@ export function useAnnouncementQueue(session: QueueSession) {
       },
       onHold(op, error) {
         const target = op.payload as Target;
-        if (target.team === team)
-          toast((error as Error).message, "error", failure(op.opId));
+        if (target.team === team) toastHeld(error, undefined, failure(op.opId));
         if ((error as { status?: number }).status === 401)
           refused(target, error);
       },

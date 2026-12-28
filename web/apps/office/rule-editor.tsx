@@ -192,7 +192,7 @@ export function RuleEditor({
         className="office-rule-editor"
         footer={
           <div className="office-rule-editor__foot">
-            {trouble && <Refusal>{trouble}</Refusal>}
+            {trouble && <Refusal error={write.error}>{trouble}</Refusal>}
             {stale ? (
               <Button
                 variant="primary"

@@ -235,10 +235,11 @@ export function StrideFrame() {
       : undefined);
   // Without a choice, training opens for the team that its page would take.
   const training = honeTeam ?? ownTeam;
-  // Without a team its page is still a place of the menu, by its plain name.
+  // Without a team, or with no read that could name one, its page is still a place of
+  // the menu and the bar, by its plain name.
   const level =
     levelOf(training) ??
-    (onHone && header && !header.teams.length ? "basic" : undefined);
+    ((header ? !header.teams.length : identity.isError) ? "basic" : undefined);
   const shown = selected ?? preferred ?? barTeam;
   // The slot stays empty while registration decides between the team and its club.
   const named =

@@ -254,6 +254,7 @@ export function useTeamDraft(
   }
   async function upload(file?: File) {
     if (!file) return;
+    write.reset();
     setFileError("");
     setFileRefusal("");
     if (

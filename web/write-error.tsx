@@ -20,19 +20,6 @@ export function WriteError({
   guild: string;
   reset: () => void;
 }) {
-  const queryClient = useQueryClient();
-  const { pathname, searchStr } = useLocation();
-  const expired = error instanceof ApiError && error.status === 401;
-  useEffect(() => {
-    if (!expired || embedded) return;
-    function back() {
-      void queryClient
-        .invalidateQueries({ queryKey: workspaceKey(guild) })
-        .then(reset);
-    }
-    window.addEventListener("focus", back, { once: true });
-    return () => window.removeEventListener("focus", back);
-  }, [expired, guild, queryClient, reset]);
   if (
     error instanceof ApiError &&
     error.status === 403 &&
@@ -44,22 +31,5 @@ export function WriteError({
         <Button onClick={() => location.reload()}>Reload</Button>
       </div>
     );
-  if (!expired) return <Refusal>{error.message}</Refusal>;
-  return (
-    <div className="notice notice--error write-expired" role="alert">
-      <span>Session expired.</span>
-      {embedded ? (
-        <Button onClick={() => location.reload()}>Reload</Button>
-      ) : (
-        <a
-          className="button button--primary"
-          href={signInUrl(pathname + searchStr)}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Sign in
-        </a>
-      )}
-    </div>
-  );
+  return <Refusal error={error} onBack={reset} />;
 }

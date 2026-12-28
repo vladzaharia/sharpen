@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, useRouterState } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { SignInWay as SignInWayContext } from "../packages/ui/src/states";
 import { adoptWait, settleWait } from "../packages/ui/src/wait";
 import { nativeClient } from "../src/core/native-client";
 import { entryApp } from "../src/core/sweater";
@@ -17,6 +18,7 @@ import { queryClient } from "./query-client";
 import { router } from "./router";
 import { guardEdge } from "./shell/edge";
 import { onLayer } from "./shell/layers";
+import { SignInWay } from "./sign-in-way";
 import { resetTheme } from "./theme";
 import { ComponentProvider, ErrorBoundary } from "./ui";
 
@@ -155,24 +157,26 @@ if (root) {
     <FirstDrawing>
       <ComponentProvider onLayer={onLayer} onFeel={feel}>
         <QueryClientProvider client={queryClient}>
-          <ErrorBoundary>
-            <Suspense
-              fallback={
-                platform ? <AppPending app="dashboard" /> : <HomePending />
-              }
-            >
-              {rinkPage ? (
-                <RinkPage />
-              ) : platform ? (
-                <PlatformApp />
-              ) : (
-                <>
-                  <Standing />
-                  <RouterProvider router={router} />
-                </>
-              )}
-            </Suspense>
-          </ErrorBoundary>
+          <SignInWayContext value={SignInWay}>
+            <ErrorBoundary>
+              <Suspense
+                fallback={
+                  platform ? <AppPending app="dashboard" /> : <HomePending />
+                }
+              >
+                {rinkPage ? (
+                  <RinkPage />
+                ) : platform ? (
+                  <PlatformApp />
+                ) : (
+                  <>
+                    <Standing />
+                    <RouterProvider router={router} />
+                  </>
+                )}
+              </Suspense>
+            </ErrorBoundary>
+          </SignInWayContext>
         </QueryClientProvider>
       </ComponentProvider>
     </FirstDrawing>,

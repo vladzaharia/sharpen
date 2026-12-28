@@ -392,6 +392,7 @@ describe("dashboard authentication", () => {
     expect(pending.status).toBe(503);
     expect(await pending.json()).toMatchObject({
       error: expect.stringContaining("still saving"),
+      code: "still-saving",
     });
     vi.setSystemTime(Date.now() + 2000);
     expect((await write(headers, form)).status).toBe(200);

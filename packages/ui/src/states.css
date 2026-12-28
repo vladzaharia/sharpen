@@ -358,6 +358,14 @@
     min-inline-size: 0;
     overflow-wrap: anywhere;
   }
+  /* A way on stands at the end of the line, and under it where there is no room. */
+  .refusal:has(> .button) {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .refusal > .button {
+    margin-inline-start: auto;
+  }
   .notice--neutral {
     border-inline-start-color: var(--line-strong);
   }

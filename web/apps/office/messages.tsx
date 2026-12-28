@@ -248,7 +248,7 @@ function Choices({
 }) {
   // Only what was picked, so that another try never puts back what a colleague changed.
   const [draft, setDraft] = useState<Partial<Values>>();
-  const [refusal, setRefusal] = useState<string>();
+  const [refusal, setRefusal] = useState<Error>();
   const [busy, setBusy] = useState(false);
   const picks = held ? held.draft : draft;
   const shown: Values = { ...toValues(settings), ...picks };
@@ -283,7 +283,7 @@ function Choices({
         },
       });
     } catch (error) {
-      setRefusal(error instanceof Error ? error.message : "Unable to save.");
+      setRefusal(error instanceof Error ? error : new Error("Unable to save."));
     } finally {
       setBusy(false);
     }
@@ -365,7 +365,7 @@ function Choices({
     <>
       {refusal && (
         <div className="office-messages__refusal">
-          <Refusal>{refusal}</Refusal>
+          <Refusal error={refusal} />
           <div className="actions">
             <Button disabled={busy} onClick={() => draft && void put(draft)}>
               Try again

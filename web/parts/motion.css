@@ -91,6 +91,7 @@
 
   .parts-motion__swipe {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 1rem;
     margin-inline: calc(-1 * var(--pad));

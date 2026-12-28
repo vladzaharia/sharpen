@@ -69,6 +69,9 @@ export type TourStep = {
   within?: "dialog" | "pane";
   /** `point` shows the anchor; `do` waits for the person to use it. */
   kind: "point" | "do";
+  /** What a do step's button says, a verb. Never read from the page, where the step may point at
+   * a whole line and its facts. Without one it says "Open". */
+  act?: string;
   /** Up to `TITLE_WORDS` words. */
   title: string;
   /** Up to `BODY_WORDS` words. */
@@ -189,12 +192,14 @@ export const TOURS: readonly TourDescriptor[] = [
         route: "/apps/gameday",
         anchor: "gd-step-lineup",
         kind: "do",
+        act: "Open",
         ...TOUR_STEP_COPY.gamedayLineup,
       },
       {
         route: "/apps/gameday/$gameId",
         anchor: "gd-step-roll",
         kind: "do",
+        act: "Open",
         ...TOUR_STEP_COPY.gamedayRoll,
       },
       {
@@ -213,6 +218,7 @@ export const TOURS: readonly TourDescriptor[] = [
         route: "/apps/gameday/$gameId",
         anchor: "gd-step-after",
         kind: "do",
+        act: "Open",
         ...TOUR_STEP_COPY.gamedayWrap,
       },
       {
@@ -309,6 +315,7 @@ export const DEMO_TOUR: TourDescriptor = {
       route: "/hollows",
       anchor: "hollows-availability",
       kind: "do",
+      act: "Choose",
       title: "Set availability",
       body: "Choose which hollows people can reserve.",
     },
@@ -317,6 +324,7 @@ export const DEMO_TOUR: TourDescriptor = {
       anchor: "availability-save",
       within: "dialog",
       kind: "do",
+      act: "Save",
       title: "Save your choice",
       body: "Check which hollows players can reserve.",
     },

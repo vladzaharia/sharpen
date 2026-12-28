@@ -114,7 +114,7 @@ export function Header({
   hrefOf(to: string): string;
   onGo(event: MouseEvent<HTMLAnchorElement>, to: string): void;
   /** What stands under its right end, when that is not the field. */
-  view?: "ground" | "ice" | "corner" | "search";
+  view?: "ground" | "ice" | "corner" | "field" | "search";
   calm: boolean;
   /** The places stand under its left half. */
   aside?: boolean;

@@ -1381,7 +1381,10 @@ async function route(
     );
     if ("error" in outcome) {
       if (outcome.retry)
-        return Response.json({ error: outcome.error }, { status: 503 });
+        return Response.json(
+          { error: outcome.error, code: "still-saving" },
+          { status: 503 },
+        );
       throw new InputError(outcome.error, outcome.field);
     }
     return Response.json(outcome.result);
