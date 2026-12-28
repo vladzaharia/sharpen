@@ -8,12 +8,13 @@ import {
   forGame,
   gameDates,
   groupFindings,
+  lastly,
   roleOf,
   teachingSetup,
   teamReads,
 } from "./reads";
 import { reviewHistory } from "./review-summary";
-import { type Finding, isRisk, topics } from "./topics";
+import { type Finding, isRisk, type Metric, topics } from "./topics";
 import type { HoneData, Recap } from "./view";
 
 // An explicit preference controls personal coaching. It never assigns
@@ -255,7 +256,8 @@ export function sample(p: Profile, game?: string) {
 
 // Preserve the evidence service's sample weighting. When dates are narrowed
 // prioritize the reads with a visible alternative over a perfect sample.
-export function lessons(findings: Finding[]) {
+export function lessons(findings: Finding[], last?: readonly Metric[]) {
+  const later = lastly(last);
   return findings
     .flatMap((f) => {
       const setup = teachingSetup(f.key);
@@ -263,7 +265,9 @@ export function lessons(findings: Finding[]) {
       const missed = isRisk(f.key) ? f.hits : f.seen - f.hits;
       return [{ f, setup, missed }];
     })
-    .sort((a, b) => Number(b.missed > 0) - Number(a.missed > 0));
+    .sort(
+      (a, b) => later(a.f, b.f) || Number(b.missed > 0) - Number(a.missed > 0),
+    );
 }
 
 // Prefer the missed decision. A successful rep can still teach the same
@@ -278,6 +282,7 @@ export function decisionExample(f: Finding, game?: string) {
       if (!row.seen || (matched ? !row.hits : row.hits >= row.seen)) continue;
       const clip = row.clips.find(
         (c) =>
+          !c.out &&
           c.matched === matched &&
           (c.angle === "rink" || roleOf(f) === "goalie"),
       );

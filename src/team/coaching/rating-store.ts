@@ -74,5 +74,6 @@ onGameMerged(
       to,
     );
   },
-  { tables: ["hone_ratings"], after: ["coaching"] },
+  // `tables` lists those with a `game_id`; a rating keeps its game in `game`.
+  { after: ["coaching"] },
 );
