@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
+import { type Stage, StageContext } from "../../../shell/stage";
 import type { HubData } from "../data";
 import { Camera } from "./camera";
 import { cameraGame, type Game } from "./model";
@@ -71,17 +72,19 @@ function camera(
       : { data: options, isFetchedAfterMount: fresh },
   );
   return renderToStaticMarkup(
-    <Camera
-      guild="server"
-      data={data}
-      gameId={gameId}
-      staff={staff}
-      sessionId={sessionId}
-      visit={vi.fn()}
-      go={vi.fn()}
-      onBack={vi.fn()}
-      refresh={vi.fn()}
-    />,
+    <StageContext value={{ setTop: vi.fn() } as unknown as Stage}>
+      <Camera
+        guild="server"
+        data={data}
+        gameId={gameId}
+        staff={staff}
+        sessionId={sessionId}
+        visit={vi.fn()}
+        go={vi.fn()}
+        onBack={vi.fn()}
+        refresh={vi.fn()}
+      />
+    </StageContext>,
   );
 }
 

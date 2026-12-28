@@ -1,0 +1,69 @@
+{
+  "order": {
+    "level": "own",
+    "advice": true,
+    "maxClips": 96,
+    "openaiMicros": 6624000
+  },
+  "ask": {
+    "question": "read",
+    "form": { "moment": true },
+    "pictures": 7,
+    "name": "hockey",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "answer": { "type": "string", "enum": ["yes", "no", "unknown"] },
+        "confidence": { "type": "integer" },
+        "before": { "type": "integer" },
+        "decision": { "type": "integer" },
+        "after": { "type": "integer" },
+        "follow": { "type": "boolean" }
+      },
+      "required": ["answer", "confidence", "before", "decision", "after", "follow"],
+      "additionalProperties": false
+    }
+  },
+  "status": {
+    "reviewed": 0,
+    "clips": [],
+    "advice": [
+      {
+        "kind": "onTime",
+        "at": 25385,
+        "path": 812061,
+        "shift": 812,
+        "question": true,
+        "says": 1,
+        "readers": [
+          { "answer": "yes", "confidence": 90 },
+          { "answer": "yes", "confidence": 85 }
+        ],
+        "published": true,
+        "clip": { "from": 2537.6, "to": 2539.1 }
+      },
+      {
+        "kind": "recovery",
+        "at": 26010,
+        "path": 812070,
+        "shift": 815,
+        "question": true,
+        "says": 0,
+        "readers": [{ "answer": "no", "confidence": 90 }, null],
+        "published": false,
+        "clip": { "from": 2598.0, "to": 2601.9 }
+      },
+      {
+        "kind": "change",
+        "at": 26400,
+        "path": 812090,
+        "shift": 820,
+        "question": false,
+        "says": 1,
+        "readers": null,
+        "published": true,
+        "clip": { "from": 2639.0, "to": 2642.0 }
+      }
+    ]
+  }
+}

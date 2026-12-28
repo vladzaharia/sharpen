@@ -11,8 +11,6 @@ import {
 import { computeAccess } from "../src/core/access";
 import { ROLE_REGISTRY, SLOT_REGISTRY } from "../src/core/module-registry";
 import {
-  type GroupId,
-  groupFields,
   mayEdit,
   SECTIONS,
   type SectionField,
@@ -192,26 +190,6 @@ const _bad = (field: SectionField) =>
         : field.kind === "text"
           ? "25:99"
           : undefined;
-/** The same value as the Discord component that carries it. */
-const _component = (
-  field: SectionField,
-  discord: string,
-  value: unknown,
-): ModalComponent["component"] =>
-  field.kind === "channel"
-    ? { type: 8, custom_id: discord, values: [String(value)] }
-    : field.kind === "role" || field.kind === "roles"
-      ? { type: 6, custom_id: discord, values: [value].flat() as string[] }
-      : field.kind === "boolean"
-        ? { type: 3, custom_id: discord, values: [value ? "on" : "off"] }
-        : field.kind === "choice"
-          ? { type: 3, custom_id: discord, values: [String(value)] }
-          : { type: 4, custom_id: discord, value: String(value) };
-const own = (group: GroupId) =>
-  groupFields(group).filter(({ field }) => field.group === group);
-const _discordName = (field: SectionField) =>
-  own(field.group).find((entry) => entry.field === field)?.discord ?? "";
-
 describe("who may edit", () => {
   it("refuses each field to a rank below its editor, on both surfaces", async () => {
     await server(workshop());

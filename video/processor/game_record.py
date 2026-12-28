@@ -8,8 +8,9 @@ from __future__ import annotations
 import hashlib
 import shutil
 import sys
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
+from itertools import pairwise
 from math import ceil
 from pathlib import Path
 from time import monotonic
@@ -21,6 +22,7 @@ from vision import times
 from vision.media import _FFMPEG, Image, Source, _run, probe
 from vision.record.build import Reads, build
 from vision.record.form import check_head, record_file
+from vision.record.sheet import TeamSheet
 from vision.record.sightings import Sightings
 from vision.rinkfind import alike, discover
 from vision.rinkmap import Rink, clear_picture, moments
@@ -241,7 +243,7 @@ def _at_seams(
     parts = [(p["start"], p["start"] + p["seconds"]) for p in index["parts"]]
     seams = [
         (job["startsAt"] + (a + b) / 2) // 1800 * 1800 - job["startsAt"]
-        for before, (a, b) in zip(parts, parts[1:], strict=False)
+        for before, (a, b) in pairwise(parts)
         if (before in blind) != ((a, b) in blind)
     ]
     return [
@@ -264,6 +266,7 @@ def write(
     sightings: Sightings | None = None,
     make: str | None = None,
     seams: list[tuple[float, float]] | None = None,
+    sheets: Sequence[TeamSheet] = (),
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -293,6 +296,7 @@ def write(
             sightings=sightings,
             until=until,
             make=make,
+            sheets=sheets,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
@@ -347,7 +351,19 @@ def record(
                 sources, rinks = theirs, found
                 seams = _at_seams(job, index, blind)
         return write(
-            index, sources, dest, rinks, of, hints, reads, until, worn, sightings, make, seams
+            index,
+            sources,
+            dest,
+            rinks,
+            of,
+            hints,
+            reads,
+            until,
+            worn,
+            sightings,
+            make=make,
+            seams=seams,
+            sheets=job.get("sheets", []),
         )
 
 

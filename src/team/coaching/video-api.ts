@@ -1,5 +1,6 @@
 import type { JerseyColors } from "../../core/jerseys";
 import type { IceEvent } from "../../stick-puck/film-calendar";
+import type { AdviceMoment } from "./advice";
 import type { BudgetLevel, BudgetQuote, BudgetUsage } from "./budget";
 import type { Still } from "./stills";
 import type {
@@ -133,6 +134,8 @@ export type AnalysisResult = {
   /** Clips chosen for review, only when some of them were not reviewed. */
   offered?: number;
   passedOver?: PassedOver;
+  /** Moments of a review by advice from the tracking. */
+  advice?: AdviceMoment[];
   /** Independent checks, omitted when every primary review was checked. */
   crossChecks?: number;
   /** Part of openaiMicros used for the blind detailed checks (protocol 3). */
@@ -157,7 +160,6 @@ export type VideoJob = {
   goalieCamera?: true;
   cameraSessionId?: string;
   replayOnly?: true;
-  additionalReviews?: number;
   id: string;
   gameId: string | null;
   title: string;
@@ -167,9 +169,8 @@ export type VideoJob = {
   level: BudgetLevel;
   startsAt: number;
   created: number;
-  clips: number;
-  seen: number;
-  coverage: Coverage | null;
+  /** Only how far the film was seen, when time ran out. */
+  coverage: Pick<Coverage, "cut"> | null;
   error: string | null;
 };
 // The browser only receives film and recording quantities. All monetary

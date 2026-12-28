@@ -287,6 +287,9 @@
     justify-items: start;
     min-inline-size: 0;
   }
+  .hone-drill-page__peek:is(.hone-library *) {
+    padding: 12px var(--pad-r, var(--pad)) 40px var(--pad);
+  }
   .hone-drill-page__peek > :not(button) {
     justify-self: stretch;
   }
@@ -322,7 +325,7 @@
     text-wrap: pretty;
   }
   /* In the pane beside the ice it is one column. */
-  .hone-drill-page__more:is(.shell-side *) {
+  .hone-drill-page__more:is(.shell-side *, .hone-drill-page__peek *) {
     grid-template-columns: minmax(0, 1fr);
     padding: 12px 0 0;
   }
@@ -344,8 +347,8 @@
   .hone-drill-page__whole {
     margin-block-start: 20px;
   }
-  @media (min-width: 48em) {
-    .hone-drill-page > .hone-drill-page__more {
+  @container shell-main (min-width: 48rem) {
+    .hone-drill-page .hone-drill-page__more {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 32px;
     }
@@ -579,7 +582,7 @@
     }
     .hone-drill-page,
     .hone-drill-page__act,
-    .hone-drill-page > .hone-drill-page__more,
+    .hone-drill-page .hone-drill-page__more,
     .hone-drill-page__top > .ui-band__field {
       display: block;
     }

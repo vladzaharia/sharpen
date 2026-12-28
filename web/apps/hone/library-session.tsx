@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   type ReactElement,
   type ReactNode,
+  useRef,
   useState,
 } from "react";
 import {
@@ -32,7 +33,6 @@ import { iceOffer, iceSession } from "./watch-plan";
 
 /** One session: every drill as deep as it is long, and Start under the thumb. */
 export function SessionPage({
-  staff,
   session,
   open,
   edit,
@@ -46,7 +46,6 @@ export function SessionPage({
   side: ReactNode;
   /** The pane with one drill playing; `plan` leads back to the plan. */
   peek: (drill: DrillChoice, plan: () => void) => ReactNode;
-  staff: boolean;
   session: (typeof quickSessions)[number];
   open: OpenDrill;
   edit: (draft: Draft) => void;
@@ -60,20 +59,22 @@ export function SessionPage({
   const { people, minutes, goalie } = setup;
   const skated = drillsOf(drills, setup);
   const wide = useSide();
-  // Where there is a pane, the first drill plays in it until the plan is asked for.
-  const [chosen, choose] = useState<number | null>(0);
-  const playing = wide && chosen !== null ? skated[chosen] : undefined;
+  // The first drill is a suggestion in the side pane. Only keep a drill
+  // below the session after a turn if someone actually chose or used it.
+  const [picked, choose] = useState<number | null>();
+  const chosen = picked === undefined ? (wide ? 0 : null) : picked;
+  const playing = chosen === null ? undefined : skated[chosen];
+  const list = useRef<HTMLOListElement>(null);
+  const preview = useRef<HTMLDivElement>(null);
+  function close() {
+    if (!wide)
+      list.current?.querySelector<HTMLButtonElement>("[aria-current]")?.focus();
+    choose(null);
+  }
   return (
     <article className="hone-library">
       <Styles href={css} />
       <PageBack onBack={back} disabled={busy} />
-      {playing ? (
-        <Touches of={`drill-${chosen}`} title={playing.x.title}>
-          {peek(playing, () => choose(null))}
-        </Touches>
-      ) : (
-        side
-      )}
       <Band
         paint="accent"
         className="hone-library__top"
@@ -91,7 +92,7 @@ export function SessionPage({
           <li>{effortLabels[rating.intensity]} intensity</li>
           {goalie && <li>{goalieSessionPace(drills)}</li>}
         </ul>
-        <ol className="hone-library__down" aria-label="Drills">
+        <ol ref={list} className="hone-library__down" aria-label="Drills">
           {skated.map(({ i, x }, at) => (
             <li
               // biome-ignore lint/suspicious/noArrayIndexKey: a drill may stand twice in one session, and the order never changes.
@@ -104,7 +105,15 @@ export function SessionPage({
                 type="button"
                 aria-label={`${x.title}, ${x.minutes} min`}
                 aria-current={playing && at === chosen ? "true" : undefined}
-                onClick={() => (wide ? choose(at) : open({ i, x }))}
+                onClick={() => {
+                  if (wide) choose(at);
+                  else if (at === chosen) {
+                    preview.current
+                      ?.querySelector("button")
+                      ?.focus({ preventScroll: true });
+                    preview.current?.scrollIntoView({ block: "start" });
+                  } else open({ i, x });
+                }}
               />
               <span className="hone-library__tag" aria-hidden>
                 <span>
@@ -154,6 +163,19 @@ export function SessionPage({
           }
         />
       </Band>
+      {playing ? (
+        <Touches below of={`drill-${chosen}`} title={playing.x.title}>
+          <div
+            ref={preview}
+            onFocusCapture={() => choose(chosen)}
+            onPointerDownCapture={() => choose(chosen)}
+          >
+            {peek(playing, close)}
+          </div>
+        </Touches>
+      ) : (
+        side
+      )}
     </article>
   );
 }

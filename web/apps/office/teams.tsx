@@ -326,9 +326,9 @@ function TeamList({
           Suggested {suggestionText(data, item)}
         </span>
       );
-    const recheckLink = has("Can't post") && data.manager;
+    const recheckLink = has("Can’t post") && data.manager;
     const recheckThread =
-      (has(NO_THREAD) || has(CANT_ADD)) && !has("Can't post") && data.manager;
+      (has(NO_THREAD) || has(CANT_ADD)) && !has("Can’t post") && data.manager;
     const canRecheck = recheckLink || recheckThread;
     const reinstall = recheckThread && has(NO_THREAD) && data.reinstallUrl;
     const recheck = () =>

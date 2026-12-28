@@ -16,12 +16,20 @@ import { reservationArrival } from "../session-state";
 import { hollowFact, slotAt } from "../sharpening/words";
 import { summaries } from "../training/summary";
 import { type AnswerRow, isLate, leavesEarly } from "./availability";
+import { shirtColors } from "./coaching/replay-print";
+import { sweaterAsk } from "./coaching/sweater-asks";
 import { type DmGame, DUTY_YOURS, dmId, remindersButton } from "./dm-messages";
 import { gameDuties } from "./duties";
 import { slotKind, slotLine } from "./lineup-slots";
 import { targetSession } from "./offer-store";
 import type { TeamRoom } from "./rink/room";
 import { publishedSpot, readRoster } from "./roster";
+import {
+  inClubColor,
+  sweaterFact,
+  sweaterKit,
+  sweaterRow,
+} from "./sweater-discord";
 import { wordsAlone } from "./ticket/buttons";
 import { DRESSED_BEFORE, faceOf } from "./ticket/night";
 import { clock } from "./ticket/times";
@@ -153,7 +161,7 @@ function practicePlan(core: Core, game: DmGame, personId: string) {
     0,
   );
   return {
-    title: `${name(nameOf(core.storage.sql, row.owner_person).split(" ")[0] ?? "")}'s plan`,
+    title: `${name(nameOf(core.storage.sql, row.owner_person).split(" ")[0] ?? "")}’s plan`,
     minutes,
   };
 }
@@ -196,6 +204,8 @@ export function nightMessage(
     room?: TeamRoom;
     /** Set when the message is redrawn; after the start it has no buttons. */
     now?: number;
+    /** "Change sweater" was pressed: the question stands again. */
+    asking?: boolean;
   } = {},
 ): Message {
   const { sql } = core.storage;
@@ -226,6 +236,20 @@ export function nightMessage(
   const where = [game.rink.trim() && name(game.rink.trim()), room]
     .filter(Boolean)
     .join(", ");
+  const now = given.now ?? Math.floor(Date.now() / 1000);
+  const ask = sweaterAsk(sql, game.id, personId, now);
+  // What he said stays on the ticket after the start, when nothing is asked any more.
+  const told =
+    ask ??
+    sweaterAsk(sql, game.id, personId, Math.min(now, game.starts_at - 1));
+  const asking = !!ask && (!ask.said || !!given.asking);
+  const said = asking ? undefined : told?.said;
+  const worn = said && told && sweaterFact(said, told, game.jersey ?? "");
+  // His own word takes the place of the color everyone was told.
+  const jersey = worn
+    ? // The line that says he is the goalie already says it.
+      !(said?.answer === "goal" && place.word === "In goal") && worn
+    : kitFact(game, false);
   const facts: (Fact | false | undefined)[] = out
     ? [gameFact(game)]
     : [
@@ -250,7 +274,7 @@ export function nightMessage(
           ],
         !!mine &&
           leavesEarly(mine.timing) && ["answer_early", "", "Leaves early"],
-        !practice && !skates && kitFact(game, false),
+        !practice && (worn || !skates) && jersey,
         !practice && gameFact(game, skates && room),
       ];
   const guildId = core.storage.kv.get<string>("guild-id") ?? "";
@@ -264,6 +288,7 @@ export function nightMessage(
     wordsAlone([
       ...answers,
       ...(guide || plan ? [press("more", id("more"))] : []),
+      ...(worn && ask ? [press("sweaterchange", id("sweater-change"))] : []),
     ]),
   ];
   // After puck drop there is nothing left to answer; only the way in stays.
@@ -272,18 +297,47 @@ export function nightMessage(
       ? [[guide ?? remindersButton(guildId).components[0]]]
       : shown;
   const number = numberOf(sql, personId, game.team_id);
+  // The picture wears what he said, also while he is asked to change it.
+  const own =
+    told?.said?.answer === "worn"
+      ? {
+          number: String(told.said.number),
+          kit: sweaterKit(told.said.color, told, game.jersey ?? ""),
+          color: told.said.color,
+        }
+      : {
+          number,
+          kit: game.jersey === "light" ? ("light" as const) : ("dark" as const),
+        };
   return ticket({
-    face: orWords(() =>
-      yoursPicture(core, game, {
+    face: orWords(() => {
+      const picture = yoursPicture(core, game, {
         who: nameOf(sql, personId),
-        ...(number && { number }),
-        word: practice ? "Practice" : place.word,
+        ...(own.number && { number: own.number }),
+        kit: own.kit,
+        // The picture never says he is in once he said he is not.
+        word: out ? "You are out" : practice ? "Practice" : place.word,
         ...(label && { room: roomWords(label) }),
-      }),
-    ),
+      });
+      if (!picture) return;
+      const club =
+        own.color !== undefined && inClubColor(picture.data.us, own.color)
+          ? shirtColors[own.color]?.toLowerCase()
+          : undefined;
+      // In the club's own color the words are those of the jersey line.
+      // A press keeps the picture only while its words are the same, so they name the sweater.
+      return {
+        ...picture,
+        data: { ...picture.data, ...(club && { kit: "club" as const }) },
+        alt: [`${picture.alt},`, `${club ?? own.kit} sweater`, own.number]
+          .filter(Boolean)
+          .join(" "),
+      };
+    }),
     say,
     facts: facts as Fact[],
     buttons: buttons as unknown as Rows,
+    ...(ask && asking && { below: sweaterRow(ask, id) }),
   });
 }
 

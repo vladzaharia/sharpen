@@ -149,6 +149,11 @@
   background: #000;
   color: var(--snow);
 }
+/* Safari paints above and beneath a page with the ground of its html: black, as the stage is,
+   in every theme. */
+:root:has(> .auth-page) {
+  background: #000;
+}
 /* As much more to scroll as the keyboard covers, so that a low field can stand above it. */
 .auth-page {
   padding-block-end: var(--keys, 0px);

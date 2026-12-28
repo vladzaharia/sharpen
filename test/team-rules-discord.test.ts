@@ -188,7 +188,7 @@ describe("/rules", () => {
     );
     const nodes = flat(reply);
 
-    const link = nodes.find((n) => n.label === "League's own page");
+    const link = nodes.find((n) => n.label === "League’s own page");
     expect(link?.style).toBe(5);
     expect(String(link?.url)).toBe(
       "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
@@ -302,7 +302,7 @@ describe("/rules", () => {
     const reply = await workshop().handle(search("zzzzqx"));
     const nodes = flat(reply);
     expect(text(reply)).toContain("### No rules found");
-    expect(nodes.some((n) => n.label === "League's own page")).toBe(false);
+    expect(nodes.some((n) => n.label === "League’s own page")).toBe(false);
     expect(nodes.some((n) => n.label === "Search on the web")).toBe(true);
   });
 

@@ -23,7 +23,12 @@ import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
 import { tripsSide } from "../device/preference";
-import { Credits, useCreditsKnown, useCreditTeams } from "../hone/credits";
+import {
+  Credits,
+  useCreditsKnown,
+  useCreditsPaint,
+  useCreditTeams,
+} from "../hone/credits";
 import { PrivacyRow, usePrivacyKnown } from "../hone/privacy-ways";
 import { meQuery } from "../player/api";
 import { levelName, Reminders, SubRequests } from "../player/preferences";
@@ -94,11 +99,14 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   const privacyKnown = usePrivacyKnown(guild, true, name === "settings");
   const onBack = useBackToSettings(name);
   const key = `${guild}:${mine?.personId}`;
+  const theirs = useCreditsPaint(paying);
+  const paint = name === "credits" ? (theirs ?? "steel") : undefined;
   return (
     <SettingsPanel
       name={name}
       onBack={onBack}
       onClose={onClose}
+      paint={paint}
       fact={name === "blocked" ? blocked : undefined}
     >
       <PanelBody>

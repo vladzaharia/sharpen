@@ -434,7 +434,7 @@ describe("a Walk-in that waits", () => {
     const [receipt] = await stored<{ response: string }>(
       `SELECT response FROM replies WHERE id = '${confirm.id}'`,
     );
-    expect(receipt?.response).toContain("Guest's 1/2″, 10 passes");
+    expect(receipt?.response).toContain("Guest’s 1/2″, 10 passes");
     expect(receipt?.response).toContain(`sharpen:undo:${id}:${guest}:${at}`);
     await registeredHandle(press(`sharpen:undo:${id}:${guest}:${at}`));
     expect((await roster(id)).walkIns).toMatchObject([{ note: "Loose blade" }]);

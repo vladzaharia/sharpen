@@ -13,7 +13,7 @@ import { confirm } from "../src/core/links";
 import type { Core } from "../src/core/module";
 import { creditBalance } from "../src/credits/ledger";
 import type { Env } from "../src/env";
-import { admit, admitGame, FILM_DELAY } from "../src/team/coaching/admission";
+import { admit, admitGame } from "../src/team/coaching/admission";
 import { autoFilmWake, runAutoFilm } from "../src/team/coaching/auto-film";
 import {
   emptyUsage,
@@ -22,6 +22,7 @@ import {
 } from "../src/team/coaching/budget-pricing";
 import { saveEvidence } from "../src/team/coaching/evidence";
 import { nameFilms } from "../src/team/coaching/film-names";
+import { FILM_LISTED } from "../src/team/coaching/film-standing";
 import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
 import { nextSignIn } from "../src/team/coaching/sign-in-hold";
@@ -258,7 +259,7 @@ function look(sql: SqlStorage, job: string) {
 it("orders without the sheet, the lineup's numbers as hints that name nobody", () =>
   run((storage) => {
     const { sql } = storage;
-    const result = order(storage, now - 26 * HOUR + FILM_DELAY);
+    const result = order(storage, now - 26 * HOUR + FILM_LISTED);
     expect(
       result?.dispatch?.request.assignment.numbers.map((n) => n.number),
     ).toContain(9);
@@ -323,7 +324,7 @@ it("hints the linked numbers when no lineup was published", () =>
   run((storage) => {
     const { sql } = storage;
     sql.exec("DELETE FROM rosters");
-    const result = order(storage, now - 26 * HOUR + FILM_DELAY);
+    const result = order(storage, now - 26 * HOUR + FILM_LISTED);
     expect(
       result?.dispatch?.request.assignment.numbers
         .map((n) => n.number)
@@ -1352,7 +1353,7 @@ it("wakes when a game is next due, and not while nothing can change", () =>
   run(({ sql }) => {
     const ends = now - 26 * HOUR;
     const wake = () => autoFilmWake(sql, ends, ends);
-    expect(wake()).toEqual([(ends + 20 * 60) * 1000]);
+    expect(wake()).toEqual([(ends + FILM_LISTED) * 1000]);
     // Overdue: waits out the time since the last pass, not a spin.
     expect(autoFilmWake(sql, now, now - 60)).toEqual([(now - 60 + 600) * 1000]);
     sql.exec(
@@ -1405,7 +1406,7 @@ it("is ordered by the server's alarm, which comes back for a later game", () =>
     await storage.deleteAlarm();
     await (instance as unknown as { schedule(): Promise<void> }).schedule();
     expect(await storage.getAlarm()).toBe(
-      Math.max(ends + 20 * 60, Math.ceil(ends / 1800) * 1800) * 1000,
+      (Math.ceil(ends / 1800) * 1800 + FILM_LISTED) * 1000,
     );
   }));
 
@@ -1661,18 +1662,18 @@ function ended(sql: SqlStorage, ago: number) {
   sheet(sql, "a", "9");
 }
 
-it("orders 20 minutes after the end, once the last half hour is over", () =>
+it("orders five minutes after the last half hour is over", () =>
   run((storage) => {
     const { sql } = storage;
+    // It ends on a half hour.
     ended(sql, 0);
-    // It ends on a half hour, so only the delay holds it.
-    expect(order(storage, now + 19 * MINUTE)).toBeUndefined();
-    expect(autoFilmWake(sql, now)).toEqual([(now + 20 * MINUTE) * 1000]);
+    expect(order(storage, now + 4 * MINUTE)).toBeUndefined();
+    expect(autoFilmWake(sql, now)).toEqual([(now + 5 * MINUTE) * 1000]);
     // Run late by five minutes: the recording is whole at the next half hour.
     sql.exec("UPDATE games SET ends_at=?", now + 5 * MINUTE);
-    expect(autoFilmWake(sql, now)).toEqual([(now + 30 * MINUTE) * 1000]);
-    expect(order(storage, now + 29 * MINUTE)).toBeUndefined();
-    expect(order(storage, now + 30 * MINUTE)?.dispatch).toBeDefined();
+    expect(autoFilmWake(sql, now)).toEqual([(now + 35 * MINUTE) * 1000]);
+    expect(order(storage, now + 34 * MINUTE)).toBeUndefined();
+    expect(order(storage, now + 35 * MINUTE)?.dispatch).toBeDefined();
   }));
 
 it("asks for a recording that is not there yet after 10, 20 and 40 minutes, then every 6 hours", () =>

@@ -99,6 +99,8 @@ async function openCalendar(h, size) {
     { timezoneId: "UTC" },
   );
   const { page, server } = t;
+  // After 6 PM the event form suggests tomorrow. Every visit starts at the fixture’s 9 AM.
+  await page.clock.install({ time: server.now * 1000 });
   const who = {
     viewer: server.viewer,
     guildId: h.guildId,
@@ -176,7 +178,6 @@ export async function run(h, size) {
   const { shot, noOverflow, url, guildId, origin } = h;
   const t = await openCalendar(h, size);
   const { page, server, personal } = t;
-  await page.clock.install({ time: server.now * 1000 });
   const room = {
     source: null,
     label: null,
@@ -623,6 +624,8 @@ async function pendingChanges(h) {
 async function actions(h) {
   const t = await openCalendar(h, h.sizes[0]);
   const { page, server } = t;
+  // From 6 PM on, a new event starts tomorrow.
+  await page.clock.install({ time: server.now * 1000 });
   const fixture = server.games[0];
   const next = "2027-01-11";
   server.action = (route, payload) => {

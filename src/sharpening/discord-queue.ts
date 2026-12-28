@@ -139,7 +139,7 @@ export function bench(
         "pairdone",
         `sharpen:done:${id}:${next.user_id}:${next.hollow_id}`,
         {
-          label: `${cut(called(next), 16)}'s ${x} is done`,
+          label: `${cut(called(next), 16)}’s ${x} is done`,
         },
       );
   return only(
@@ -328,7 +328,7 @@ export const alreadySaid = (pair: Pair | undefined) => {
   if (!pair) return "That pair is no longer on the list";
   return bookingOutcome(pair) === "not-sharpened"
     ? `${said(pair)} is already marked not sharpened`
-    : `${said(pair)}'s pair is already done`;
+    : `${said(pair)}’s pair is already done`;
 };
 
 export const hollowChanged = (pair: Pair) =>
@@ -460,8 +460,8 @@ export function askDrop(
   return only(
     sentence({
       say: reserved
-        ? `Cancel ${said(pair)}'s ${clock(slotAt(queue.config, pair.slot), queue.zone)} slot?`
-        : `Cancel ${said(pair)}'s Walk-in?`,
+        ? `Cancel ${said(pair)}’s ${clock(slotAt(queue.config, pair.slot), queue.zone)} slot?`
+        : `Cancel ${said(pair)}’s Walk-in?`,
       note: again
         ? "This changed while you had it open"
         : reserved
@@ -504,7 +504,7 @@ export function askCancelSession(queue: Queue) {
     .join("\n");
   return only(
     sentence({
-      say: `Cancel ${day(config, zone)}'s sharpening?`,
+      say: `Cancel ${day(config, zone)}’s sharpening?`,
       ...(note && { note }),
       buttons: [
         press("callsession", `sharpen:confirm-close:${config.id}`),
@@ -521,7 +521,7 @@ export function sessionCancelled(queue: Queue) {
   return only(
     sentence({
       mark: "cancel",
-      say: `${when.charAt(0).toUpperCase()}${when.slice(1)}'s sharpening is cancelled`,
+      say: `${when.charAt(0).toUpperCase()}${when.slice(1)}’s sharpening is cancelled`,
       ...(bookings.length && {
         note: `${who(bookings)} ${bookings.length > 1 ? "were" : "was"} told`,
       }),
@@ -706,7 +706,7 @@ export const replaceQuestion = (ring: Ring) =>
           "replace",
           `hollows:replace-confirm:${ringTarget(ring, ring.epoch)}`,
           {
-            label: "Yes, it's new",
+            label: "Yes, it’s new",
             look: "yes",
           },
         ),

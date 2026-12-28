@@ -125,7 +125,7 @@ export function renderSession(
     return post({
       word: "Cancelled",
       tone: "off",
-      say: `${capital(day)}'s sharpening is cancelled${done.length ? `. ${pairs(done.length)} sharpened` : ""}`,
+      say: `${capital(day)}’s sharpening is cancelled${done.length ? `. ${pairs(done.length)} sharpened` : ""}`,
       note: had.length
         ? `${list(had.map(who))} had ${had.length > 1 ? "slots" : "a slot"}`
         : before,
@@ -178,7 +178,7 @@ export function renderSession(
   if (!free.length)
     return post({
       word: "Full",
-      say: `${capital(day)}'s sharpening is full${config.capacity > 1 ? `, all ${config.capacity} slots` : ""}`,
+      say: `${capital(day)}’s sharpening is full${config.capacity > 1 ? `, all ${config.capacity} slots` : ""}`,
       note: `${time}, ${beforeWhat(config, place)}`,
       facts: taken,
       buttons: [slots, sessions],

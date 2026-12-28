@@ -384,7 +384,7 @@ function goals(
   const game = opGame(sql, caller, now, payload.gameId);
   const closed = (message: string) =>
     new GamedayRefusal(message, "game-closed");
-  if (game.starts_at > now) throw closed("The game hasn't started.");
+  if (game.starts_at > now) throw closed("The game hasn’t started.");
   const score = sql
     .exec<{
       status: string;
@@ -396,8 +396,8 @@ function goals(
     )
     .one();
   if (score.result_source === "league")
-    throw closed("The league's result is in.");
-  if (goalsOf(sql, game.id).league) throw closed("The league's goals are in.");
+    throw closed("The league’s result is in.");
+  if (goalsOf(sql, game.id).league) throw closed("The league’s goals are in.");
   if (
     score.goals_for === null ||
     (score.status !== "final" && score.status !== "forfeit")

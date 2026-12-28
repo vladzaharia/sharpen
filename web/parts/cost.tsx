@@ -19,7 +19,7 @@ export const states: States = {
   "Too long": () => (
     <Cost
       price="1,250"
-      left="1,240 of this month's passes left after this one"
+      left="1,240 of this month’s passes left after this one"
     />
   ),
 };

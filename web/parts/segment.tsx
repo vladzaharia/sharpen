@@ -63,7 +63,7 @@ export const states: States = {
     </span>
   ),
   Counting,
-  "On today's pages": () => (
+  "On today’s pages": () => (
     <div className="actions">
       <SegmentTime time="10:45" period="PM" size="compact" />
       <SegmentScore home={4} away={2} size="compact" />

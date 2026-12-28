@@ -15,6 +15,8 @@ import {
 import type { UnitReview } from "../smartmatch/unit-review";
 import { button, check, link, row, type Training } from "./discord-controls";
 import { drillLinks } from "./discord-game";
+import { rateRow } from "./discord-rate";
+import { lineupKey } from "./rating-types";
 import {
   count,
   groupFindings,
@@ -281,15 +283,15 @@ export function lineup(c: Training) {
   for (const [i, { title, facts }] of reasons.entries()) {
     const seen = enhanced ? draft.lines?.[i]?.connected : undefined;
     if (seen && !replay) replay = connectedLink(c, title, seen);
-    const reason = [
-      `**${title}**`,
+    const said = [
       seen?.slots.every((s) => names?.has(s))
         ? escapeMarkdown(groupLabel(seen.slots, names))
         : "",
       ...facts.slice(0, seen ? 4 : 2),
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
+    const reason = `**${title}**: ${said}`;
     if (reason.length + 1 > room) {
       full = true;
       continue;
@@ -297,7 +299,9 @@ export function lineup(c: Training) {
     lines.push(reason);
     room -= reason.length + 1;
   }
-  const rows: MessageRows = [];
+  const rows: MessageRows = evidence
+    ? rateRow(c, lineupKey(next.id, draft))
+    : [];
   if (evidence) {
     const { media } = evidence;
     if (replay) media.push(replay);
@@ -305,6 +309,6 @@ export function lineup(c: Training) {
     if (media.length) rows.push(row(...media));
     rows.push(...drillLinks(c, lineDrills(draft)));
   }
-  rows.push(row(button(`tm:game:${next.id}:manage`, "Who's in"), c.home));
+  rows.push(row(button(`tm:game:${next.id}:manage`, "Who’s in"), c.home));
   return c.page(heading, [...lines, ...notes], rows);
 }

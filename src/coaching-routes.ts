@@ -20,6 +20,7 @@ import {
 import { jsonObject } from "./request-body";
 import { sessionWorkshop } from "./review/access";
 import { stillsResponse } from "./stills-route";
+import { ratingWrite } from "./team/coaching/ratings";
 import type {
   FiguresAnswer,
   SeasonAnswer,
@@ -44,7 +45,7 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures(?:\/season)?|stills|goalie|ice|privacy|number|taps))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures(?:\/season)?|stills|goalie|ice|privacy|number|taps|rating))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
@@ -60,6 +61,7 @@ export async function coachingRoute(
   const upload = camera || resource === "upload";
   if (
     resource &&
+    resource !== "rating" &&
     (playback ||
     camera ||
     resource === "taps" ||
@@ -71,7 +73,7 @@ export async function coachingRoute(
     return bad("Unavailable.", 404);
   const method = request.method;
   if (
-    !(method === "GET" && resource !== "upload") &&
+    !(method === "GET" && resource !== "upload" && resource !== "rating") &&
     !(method === "POST" && !playback)
   )
     return bad("Method not allowed.", 405);
@@ -115,6 +117,8 @@ export async function coachingRoute(
     }
     if (upload && body.action === "part") return bad("Choose a recording.");
   }
+  const rating = body && resource === "rating" ? ratingWrite(body) : undefined;
+  if (resource === "rating" && !rating) return bad("Check the request.");
   // A number's address says whose film it is, also for a change: its body is the change alone.
   const team =
     body && resource !== "number" && resource !== "taps"
@@ -138,6 +142,12 @@ export async function coachingRoute(
     readsRecord &&
     (await waitInWindow(env, `record:${actor.id}`, readsAnHour, 3_600_000));
   if (wait) return tooManyRequests(wait, tryIn(wait * 1000));
+  if (rating) {
+    const reply = await workshop.honeRate(actor, surface, team, rating);
+    if (reply.result) return success(reply.result);
+    if (reply.wait) return tooManyRequests(reply.wait, reply.error);
+    return reply.denied || !reply.error ? missing() : bad(reply.error);
+  }
   if (resource === "replay") {
     const query = url.searchParams;
     const id = query.get("id") ?? "";

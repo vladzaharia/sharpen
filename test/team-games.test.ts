@@ -184,7 +184,7 @@ describe("manual games", () => {
           addGame(sql, manager, ZONE, NOW, { teamId: blue, date, time, pick }),
         );
       expect(add("2027-03-14", "02:30")).toBe(
-        "That time doesn't exist on Mar 14, 2027.",
+        "That time doesn’t exist on Mar 14, 2027.",
       );
       expect(add("2027-11-07", "01:30")).toBe(
         "That time happens twice on Nov 7, 2027. Pick PDT or PST.",
@@ -197,7 +197,7 @@ describe("manual games", () => {
         )
         .toArray();
       expect((late?.starts_at ?? 0) - (early?.starts_at ?? 0)).toBe(3600);
-      expect(add("2027-02-30", "10:00")).toBe("That date doesn't exist.");
+      expect(add("2027-02-30", "10:00")).toBe("That date doesn’t exist.");
     }));
 
   it("refuses the past, and a league game within three hours unless forced", () =>
@@ -429,7 +429,7 @@ describe("editing, cancelling and deleting", () => {
       expect(active(sql, "game:other:card")).toBe(1);
       expect(
         fails(() => editGame(sql, manager, NOW, made.id, { rink: "x" })),
-      ).toBe("This game can't be changed.");
+      ).toBe("This game can’t be changed.");
       expect(restoreGame(sql, manager, NOW, made.id).status).toBe("scheduled");
       expect(fails(() => restoreGame(sql, manager, NOW, made.id))).toBe(
         "Only a cancelled or postponed game can be restored.",
@@ -744,7 +744,7 @@ describe("message settings inheritance", () => {
             max_dressed: 12,
           }),
         ),
-      ).toBe("Minimum can't be more than Maximum.");
+      ).toBe("Minimum can’t be more than Maximum.");
       expect(gameSettings(sql, blue)).toMatchObject({
         max_lines: 4,
         max_pairs: 3,

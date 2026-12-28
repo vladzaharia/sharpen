@@ -236,7 +236,8 @@ describe("what a record answers", () => {
   it("is what Python answers", async () => {
     const loaded = await parts();
     same(openRecord(head, loaded));
-    same(openRecord(sentHead(head), loaded));
+    const { answers: _, ...sent } = loaded; // Not sent to a page.
+    same(openRecord(sentHead(head), sent));
   });
 
   it("does not hang on what was filled in", async () => {

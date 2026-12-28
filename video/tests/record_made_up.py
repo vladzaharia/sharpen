@@ -274,6 +274,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
     after("plays", "places", "movement", "paths", "clock")
     after("tally", "places", "movement", "paths", "shifts", "clock")
     after("puck", "places", "paths")
+    after("answers", "places", "paths", "shifts", "clock", "puck")
     head = {
         "v": 1,
         "seconds": SECONDS,
@@ -316,6 +317,15 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
     rest = {"paths": {0: paths}, "shifts": {0: shifts}, "clock": {0: clock}, "plays": {0: plays}}
     rest["tally"] = {0: tally}
     rest["puck"] = the_puck()
+    one = {"kind": "onTime", "at": 100, "path": 1, "shift": 1}
+    rest["answers"] = {
+        0: [
+            one | {"says": 1, "sure": 80, "weak": False, "facts": {"feet": 8}},
+            one
+            | {"kind": "pass", "shift": None}
+            | {"says": None, "sure": 0, "weak": True, "facts": {"took": 12}},
+        ]
+    }
     return head, {"places": places, "movement": movement, **rest}
 
 
@@ -479,14 +489,15 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
         value = changed(head, where, new)
         if name == "no clock":
             del value["parts"]["clock"], value["parts"]["plays"], value["parts"]["tally"]
+            del value["parts"]["answers"]
         out.append((name, good, json.dumps(value)))
     value = changed(head, ("puck",), {"there": 0.61, "steady": True})
     del value["parts"]["puck"]
     out.append(("a puck's figure without a puck", False, json.dumps(value)))
-    for name, more in (("16 parts", 8), ("17 parts", 9)):
+    for name, more in (("16 parts", 7), ("17 parts", 8)):
         value = copy.deepcopy(head)
         value["parts"] |= {f"later{chr(97 + n)}": one for n in range(more)}
-        out.append((name, more == 8, json.dumps(value)))
+        out.append((name, more == 7, json.dumps(value)))
     text = json.dumps(head)
     out += [
         ("whole numbers written as 1.0", True, text.replace('"v": 1', '"v": 1.0')),
@@ -503,6 +514,7 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
 
 def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, bytes]]:
     clock, plays = parts["clock"][0], parts["plays"][0]
+    said = parts["answers"][0][0]
     who = parts["paths"][0]
     shift = parts["shifts"][0][0]
     bare = {"id": 1, "side": None, "kind": "unknown", "on": 0, "off": 1}
@@ -537,6 +549,15 @@ def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, b
 
     values: list[tuple[str, str, bool, Any]] = [
         ("nobody", "places", True, []),
+        ("no answers", "answers", True, []),
+        ("5000 answers", "answers", True, [said] * 5000),
+        ("5001 answers", "answers", False, [said] * 5001),
+        ("a kind of answer unknown", "answers", False, [said | {"kind": "shot"}]),
+        ("says as yes", "answers", False, [said | {"says": True}]),
+        ("a sureness of no number", "answers", False, [said | {"number": None}]),
+        ("a weak answer unmarked", "answers", False, [said | {"kind": "pass"}]),
+        ("a fact unknown", "answers", False, [said | {"facts": {"yards": 1}}]),
+        ("an answer with a name", "answers", False, [said | {"name": "x"}]),
         ("400 paths", "places", True, [path(n + 1, n) for n in range(400)]),
         ("401 paths", "places", False, [path(n + 1, n) for n in range(401)]),
         ("40 at once", "places", True, [path(n + 1) for n in range(40)]),

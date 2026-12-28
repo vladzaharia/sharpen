@@ -44,7 +44,7 @@ export default function SubOffer() {
           disabled={!!result}
           onClick={() => send("accept")}
         >
-          I'm in
+          I’m in
         </Button>
         <Button disabled={!!result} onClick={() => send("pass")}>
           Can't play

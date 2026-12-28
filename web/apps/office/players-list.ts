@@ -11,23 +11,6 @@ export type PlayersView = NonNullable<ReturnType<typeof playersView>> & {
 export type MatchReview = NonNullable<PlayersView["matchReview"]>;
 type Suggestion = PlayerRow["suggestions"][number];
 
-/** Statuses that need a league roster. Without one there is nothing to filter by. */
-export const FROM_ROSTER = [
-  "review",
-  "conflict",
-  "league-only",
-  "not-on-league",
-];
-export const STATUSES = [
-  { value: "review", label: "Review" },
-  { value: "conflict", label: "Conflict" },
-  { value: "league-only", label: "League only" },
-  { value: "not-on-league", label: "Not on league" },
-  { value: "suspended", label: "Suspended" },
-  { value: "likely", label: "Likely suspension" },
-  { value: "ignored", label: "Hidden" },
-];
-
 /** League-only keys can contain a name, so an address carries a digest of them. */
 export const playerRef = (row: PlayerRow) =>
   row.personId ?? leagueRowRef(row.key);

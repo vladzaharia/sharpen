@@ -32,9 +32,11 @@ import { iceAction } from "./discord-ice";
 import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
 import { planAction, sessionMenu } from "./discord-plan";
+import { rateAction } from "./discord-rate";
 import { reviewAction, reviewButton } from "./discord-review";
 import { scrimmageAction } from "./discord-scrimmages";
 import { clipSources, trainingPosition } from "./practice-reads";
+import type { Kept } from "./ratings";
 import { coachingAccess } from "./service";
 
 function hub(c: Training, picker: MessageRows) {
@@ -119,7 +121,7 @@ function hub(c: Training, picker: MessageRows) {
   if (plus) game.push(c.button("scout", "Scouting"));
   if (plus && c.data.replays?.length)
     game.push(c.open("Game replays", "replays"));
-  if (next) game.push(button(`tm:game:${next.id}:manage`, "Who's in"));
+  if (next) game.push(button(`tm:game:${next.id}:manage`, "Who’s in"));
   if (game.length) rows.push(row(...game));
   if (c.captain)
     rows.push(
@@ -141,6 +143,8 @@ export function training(
   context: TeamContext,
   teamId: string,
   picker: MessageRows = [],
+  /** A page drawn again after a press is saved: what it would refuse is thrown. */
+  redraw?: { kept?: Kept },
 ): object {
   const { i, core, actor, target } = context;
   const guildId = i.guild_id;
@@ -183,6 +187,7 @@ export function training(
         now: Math.floor(Date.now() / 1000),
       },
       captain,
+      redraw?.kept,
     );
     if (!c.practice.self) return refuse("Training unavailable", [myGamesRow()]);
     // Older private group messages can still have personal workout buttons.
@@ -209,6 +214,7 @@ export function training(
       (i.type === 5) ===
         [
           "find",
+          "rated",
           "built",
           "edited",
           "sharing",
@@ -300,6 +306,9 @@ export function training(
     if (action === "usage" || action === "usage-month")
       return usagePage(c, action === "usage-month");
     const response =
+      rateAction(c, action, (next, kept) =>
+        training(next, teamId, picker, { kept }),
+      ) ??
       focusAction(c, action) ??
       awayAction(c, action) ??
       learnAction(c, action) ??
@@ -310,7 +319,7 @@ export function training(
     check(response);
     return response;
   } catch (error) {
-    if (!(error instanceof InputError)) throw error;
+    if (redraw || !(error instanceof InputError)) throw error;
     if (ice && c)
       return refuse(error.discord ?? error.message, [
         row(

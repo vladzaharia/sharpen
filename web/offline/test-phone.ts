@@ -133,7 +133,7 @@ export function testPhone() {
         device: {
           async clear(kept) {
             phone.removed.push(
-              kept ? "device, but for the site's data" : "device",
+              kept ? "device, but for the site’s data" : "device",
             );
             await phone.onDevice();
           },

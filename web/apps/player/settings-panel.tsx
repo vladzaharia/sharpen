@@ -59,7 +59,7 @@ export function SettingsPanel({
   name: PanelName;
   onBack?: () => void;
   children: ReactNode;
-} & Pick<TaskProps, "onClose" | "fact">) {
+} & Pick<TaskProps, "onClose" | "fact" | "paint">) {
   const { title } = PANELS[name];
   useReturnFocus();
   return (

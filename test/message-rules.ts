@@ -56,7 +56,6 @@ const PROPER = new Set([
   "AM",
   "I",
   "I'm",
-  "I’m",
   "Mon",
   "Tue",
   "Wed",
@@ -180,7 +179,11 @@ const drawnAs = (
 
 /** A label in Title Case: a later word that starts with a capital and has a lowercase letter, not a proper noun. */
 export function titleCase(label: string): boolean {
-  const words = DATA.reduce((text, data) => text.replace(data, " "), label)
+  // Names are listed with the straight apostrophe, messages carry the curly one.
+  const words = DATA.reduce(
+    (text, data) => text.replace(data, " "),
+    label.replaceAll("’", "'"),
+  )
     .replace(CUSTOM_EMOJI, " ")
     .split(/[\s·/(),:]+/)
     .filter(Boolean);

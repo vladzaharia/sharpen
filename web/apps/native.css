@@ -216,12 +216,6 @@
     left: var(--sharpen-inset-left);
     right: var(--sharpen-inset-right);
   }
-  :root[data-sharpen-rail] .shell-shell .sport-board {
-    padding-inline: max(5px, 1.5cqi);
-  }
-  :root[data-sharpen-rail] .shell-shell .game-hero > .facts-row {
-    padding-inline: max(7px, 2cqi);
-  }
   :root[data-sharpen-rail] .choice-dialog {
     inline-size: auto;
     padding-inline: var(--choice-gap);

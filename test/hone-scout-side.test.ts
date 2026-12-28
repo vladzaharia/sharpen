@@ -6,6 +6,7 @@ import {
 } from "../src/team/coaching/scout-sheet.ts";
 import { scoutSide, type TeamSheet } from "../src/team/coaching/scout-side.ts";
 import scoresheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
+import shared from "./fixtures/record/scout-side.json";
 
 const sides = { a: 1, b: 2 };
 const sheet = (skaters: number[], goalies: number[] = []): TeamSheet => ({
@@ -18,63 +19,15 @@ const rows = (color: number, numbers: number[], sure = 90): NumberRow[] =>
   numbers.map((n, i) => [i + 1, n, color, 3, sure, 0, 10]);
 
 describe("whose side", () => {
-  it("answers with the side the opponent wears", () => {
-    const read = [...rows(1, [4, 8, 15]), ...rows(2, [3, 7, 11])];
-    expect(scoutSide(read, sides, theirs, other)).toBe("a");
-    // Sheets handed over the other way round turn the answer: the caller
-    // has to hand them over in order.
-    expect(scoutSide(read, sides, other, theirs)).toBe("b");
-  });
-  it("needs one color only, and bears a misread", () => {
-    const read = rows(2, [4, 8, 15, 16, 17]);
-    expect(scoutSide(read, sides, theirs, other)).toBe("b");
+  // The film program answers the same cases: video/tests/test_record_sheet.py.
+  it.each(shared)("$name", ({ sides, theirs, other, rows, answer }) => {
+    const read = rows as NumberRow[];
+    expect(scoutSide(read, sides, theirs, other)).toBe(answer);
   });
   it("is open without both sheets", () => {
     const read = rows(1, [4, 8, 15, 16]);
     expect(scoutSide(read, sides, undefined, other)).toBeNull();
     expect(scoutSide(read, sides, theirs, undefined)).toBeNull();
-    expect(scoutSide(read, sides, theirs, sheet([]))).toBeNull();
-  });
-  it("is open without two colors", () => {
-    const read = rows(1, [4, 8, 15, 16]);
-    for (const colors of [
-      { a: null, b: 2 },
-      { a: 1, b: null },
-      { a: 1, b: 1 },
-    ])
-      expect(scoutSide(read, colors, theirs, other)).toBeNull();
-  });
-  it("is open on too few readings", () => {
-    expect(scoutSide([], sides, theirs, other)).toBeNull();
-    expect(scoutSide(rows(1, [4, 8], 99), sides, theirs, other)).toBeNull();
-  });
-  it("counts a number once however often it was read", () => {
-    const read = rows(1, [4, 4, 4, 4, 4, 4]);
-    expect(scoutSide(read, sides, theirs, other)).toBeNull();
-  });
-  it("is open when both colors speak for the same team", () => {
-    const read = [...rows(1, [4, 8, 15]), ...rows(2, [16, 23, 42])];
-    expect(scoutSide(read, sides, theirs, other)).toBeNull();
-  });
-  it("takes nothing from goalies", () => {
-    const goalies = sheet([4, 8, 15, 16, 23], [30, 33, 35]);
-    const read = rows(1, [30, 33, 35]);
-    expect(scoutSide(read, sides, goalies, other)).toBeNull();
-  });
-  it("takes nothing from a number worn twice", () => {
-    const read = rows(1, [4, 8, 15, 16]);
-    const both = sheet([4, 8, 15, 16, 23, 42]);
-    expect(scoutSide(read, sides, theirs, both)).toBeNull();
-    const doubled = sheet([4, 4, 8, 8, 15, 15, 16, 16, 42]);
-    expect(scoutSide(read, sides, doubled, other)).toBeNull();
-  });
-  it("leaves out rows without a number or in a third color", () => {
-    const read: NumberRow[] = [
-      [0, null, null, 1, 0, 0, 10],
-      [1, null, 1, 3, 90, 0, 10],
-      ...rows(3, [4, 8, 15, 16]),
-    ];
-    expect(scoutSide(read, sides, theirs, other)).toBeNull();
   });
 
   it("is right and mostly answers on 1,000 made-up games", () => {

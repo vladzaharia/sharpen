@@ -38,7 +38,7 @@ async function checkTabClearance(page, gap) {
 }
 
 async function checkOffers(page, reduced) {
-  const send = button(page, "I'm in");
+  const send = button(page, "I’m in");
   const pass = button(page, "Can't play");
   const reset = button(page, "Reset offer");
   await send.press("Enter");

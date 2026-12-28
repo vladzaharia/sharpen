@@ -16,7 +16,7 @@ import {
 } from "../draw";
 import type { Announced } from "./announced";
 import { roomName } from "./night";
-import { type Kit, sweater } from "./sweater";
+import { type Kit, sweater, sweaterRim } from "./sweater";
 
 export type Yours = Announced & {
   /** The name and number on his back; either may be missing. */
@@ -62,6 +62,8 @@ export function yours(game: Yours, alt: string) {
         { wide: 78 },
       ) +
       sign(game.us, 440, 290, 104) +
+      // On the club's own color the outline alone is too little.
+      (game.kit === "club" ? sweaterRim(-12, 54, 300, WHITE, 5) : "") +
       sweater("s", game.us, game, -12, 54, 300),
     stub(game, u.deep, u.onDeep),
   );

@@ -2,11 +2,13 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
+import { initAdvice } from "./coaching/advice";
 import { initBodyBudget, initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
 import { initFilmNames } from "./coaching/film-hints";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
+import { initRatings } from "./coaching/rating-store";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
 import {
   initNumberFixes,
@@ -35,6 +37,7 @@ import {
   initSweaterColors,
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
+import { initSweaterAsks } from "./coaching/sweater-asks";
 import { warningFacts } from "./discipline-record";
 import { hiddenRow } from "./league/hidden";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
@@ -2612,6 +2615,44 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0110-hone-taps",
     run(sql) {
       initTaps(sql);
+    },
+  },
+  {
+    // Advice from the tracking: moments that name a path and a shift.
+    name: "team-0111-hone-advice",
+    run: initAdvice,
+  },
+  {
+    // Thumbs up and down on what Hone+ says.
+    name: "team-0113-hone-ratings",
+    run(sql) {
+      initRatings(sql);
+    },
+  },
+  {
+    // What a player says before a scrimmage about their sweater.
+    name: "team-0114-hone-sweaters",
+    run(sql) {
+      initSweaterAsks(sql);
+    },
+  },
+  {
+    // Which film job asked the league for a game's sheet. A job that ended asks no more.
+    name: "team-0118-hone-sheet-asks",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS hone_sheet_asks(job TEXT PRIMARY KEY, key TEXT NOT NULL, ask TEXT NOT NULL)",
+      );
+      for (const [name, on] of [
+        [
+          "ended",
+          "UPDATE OF state ON hone_jobs WHEN NEW.state NOT IN ('reserved','running')",
+        ],
+        ["deleted", "DELETE ON hone_jobs"],
+      ])
+        sql.exec(
+          `CREATE TRIGGER IF NOT EXISTS hone_sheet_asks_${name} AFTER ${on} BEGIN DELETE FROM hone_sheet_asks WHERE job=OLD.id; END`,
+        );
     },
   },
   {

@@ -137,6 +137,39 @@ export function DrillFilm({
   const [shown, setShown] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const { wide, fullscreen, expand } = useFullScreen(frame);
+  // Fullscreen takes this film out of the scrollable page. A turn can
+  // also move the very same rink into or out of the side pane.
+  const back = useRef(false);
+  useLayoutEffect(() => {
+    if (wide) {
+      back.current = true;
+      return;
+    }
+    if (!back.current) return;
+    const rink = frame.current?.querySelector(
+      preview ? ".hone-reel" : ".hone-drill-page__rink",
+    );
+    if (!rink) return;
+    // The pane has restored its own scroll by the first inline layout.
+    const returned = new ResizeObserver(() => {
+      returned.disconnect();
+      back.current = false;
+      const { top, bottom, height } = rink.getBoundingClientRect();
+      // Steps scrolls below a heading. Centering a taller rink there
+      // would hide the button needed to open it again.
+      const sheet = rink.closest(".layer-body")?.getBoundingClientRect();
+      const start = Math.max(0, sheet?.top ?? 0);
+      const end = Math.min(innerHeight, sheet?.bottom ?? innerHeight);
+      if (top >= start && bottom <= end) return;
+      rink.scrollIntoView({
+        block: height > end - start ? "start" : "center",
+        inline: "nearest",
+        behavior: "instant",
+      });
+    });
+    returned.observe(rink);
+    return () => returned.disconnect();
+  }, [wide, preview]);
   const small = !!preview && !wide;
   // A compact board's caption always describes the recommended play.
   useLayoutEffect(() => {

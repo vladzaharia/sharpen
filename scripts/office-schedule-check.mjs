@@ -317,7 +317,7 @@ export async function checkGameRights({
   const next = base("g-next");
   const failed = (retryable) => ({
     key: "card",
-    label: "Who's in",
+    label: "Who’s in",
     state: "failed",
     at: next.now - 3600,
     error: "The channel is missing.",
@@ -366,7 +366,7 @@ export async function checkGameRights({
     );
     response = { json: { ...next, posts: [failed(true)] } };
     await page.goto(game("g-next"));
-    await button("Retry Who's in").click();
+    await button("Retry Who’s in").click();
     await page.getByText(asSaid("Retrying.", true)).waitFor();
     assert.equal(payloads[0].action, "post-retry");
     assert.equal(payloads[0].key, "card");

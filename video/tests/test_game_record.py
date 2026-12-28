@@ -349,8 +349,11 @@ class JobRecordTests(Offline):
             self.assertEqual(api.call("GET", "/record/places/0"), (404, b""))
 
     def test_a_fault_in_the_maker_leaves_the_review_whole(self) -> None:
-        with patch("processor.game_record.build", side_effect=RuntimeError), self.service() as api:
-            result = self.reviewed(api)
+        sheets = [{"skaters": [4], "goalies": [30]}, {"skaters": [5], "goalies": [31]}]
+        fault = patch("processor.game_record.build", side_effect=RuntimeError)
+        with fault as build, self.service() as api:
+            result = self.reviewed(api, sheets=sheets)
+            self.assertEqual(build.call_args.kwargs["sheets"], sheets)
             self.assertEqual(result["state"], "complete", result)
             self.assertIn("replay", result)
             self.assertFalse({"record", "numbers"} & result.keys())
@@ -955,9 +958,9 @@ class LongGameTests(Offline):
                     self.assertEqual(made(full, left), (without, "record_no_puck\n"))
             parts, said = made(full)
             self.assertEqual(said, "")
-            self.assertEqual(
-                {k: v for k, v in parts.items() if k not in ("puck", "plays")}, without
-            )
+            # The answers come from the puck, so they are there only with it.
+            self.assertEqual(parts.keys() - without.keys(), {"puck", "plays", "answers"})
+            self.assertEqual({k: parts[k] for k in without}, without)
             file = folder / "record" / record_form.record_file("puck", parts["puck"]["make"], 0, 1)
             minute = json.loads(gzip.decompress(file.read_bytes()))
             self.assertIn("s", "".join(run["how"] for run in minute["runs"]))

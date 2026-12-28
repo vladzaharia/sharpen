@@ -290,7 +290,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
     name(first(core, one.person_id)),
   );
   const rest = no.length
-    ? `${list(no)} can't ${night}`
+    ? `${list(no)} can’t ${night}`
     : ask.state === "stopped"
       ? playing
         ? "nobody else is being asked"

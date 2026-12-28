@@ -452,9 +452,9 @@ function Suggested({
 }
 
 /** One of each drill that these findings ask for. */
-function drillsOf(findings: Parameters<typeof lessons>[0]) {
+function drillsOf(...read: Parameters<typeof lessons>) {
   const found = new Map<string, ReturnType<typeof lessons>[number]>();
-  for (const pick of lessons(findings)) {
+  for (const pick of lessons(...read)) {
     const id = pick.setup.i + pick.setup.detail;
     if (!found.has(id)) found.set(id, pick);
   }
@@ -559,6 +559,7 @@ export function Video(
     const picks = drillsOf(
       (selected ?? choices.find((p) => p.subject.kind !== "scout"))?.findings ??
         [],
+      data.rate?.last.topics,
     );
     return (
       <>
@@ -823,7 +824,7 @@ export function Video(
             </Section>
             <Drills
               title="Drills from this game"
-              drills={drillsOf(reads)}
+              drills={drillsOf(reads, data.rate?.last.topics)}
               go={go}
             />
           </>

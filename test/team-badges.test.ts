@@ -30,7 +30,7 @@ describe("team badges", () => {
     expect(shown(link({ channelId: "gone", effective: fallback }))).toEqual([]);
     expect(shown(link({ channelId: null, effective: fallback }))).toEqual([]);
     expect(shown(link({ channelId: "gone", effective: null }))).toEqual([
-      ["Can't post", "cant-post"],
+      ["Can’t post", "cant-post"],
     ]);
   });
 
@@ -47,7 +47,7 @@ describe("team badges", () => {
     ]);
     expect(shown(link({ channelId: "gone", unadded: ["Raj", "Kim"] }))).toEqual(
       [
-        ["Can't post", "cant-post"],
+        ["Can’t post", "cant-post"],
         [`${CANT_ADD} Raj, Kim`, "cant-add"],
       ],
     );

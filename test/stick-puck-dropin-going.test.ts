@@ -251,7 +251,7 @@ describe("I'm going for drop-ins", () => {
     const target = await urlOf(weekPostId("drop-in", WEEK));
     const reply = await handled(press(PICK, MAYA, [key]));
     expect(reply.type).toBe(7);
-    expect(words(reply)).toContain("You're going");
+    expect(words(reply)).toContain("You’re going");
     expect(await ticked(MAYA)).toEqual([key]);
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
     await pass();
@@ -292,7 +292,7 @@ describe("I'm going for drop-ins", () => {
     diUrl = await urlOf(weekPostId("drop-in", WEEK));
     const reply = await handled(press(PICK, MAYA, []));
     await pass();
-    expect(words(reply)).toContain("You're not going");
+    expect(words(reply)).toContain("You’re not going");
     expect((await rows()).map((r) => r.session_key)).toEqual([spKey]);
     expect(patches().map((c) => c.url)).toEqual([
       expect.stringContaining(diUrl),
@@ -399,7 +399,7 @@ describe("I'm going for drop-ins", () => {
     await evictDurableObject(workshop());
     const reply = await handled(press(PICK, MAYA, [key]));
     expect(reply.type).toBe(7);
-    expect(words(reply)).toContain("You're going");
+    expect(words(reply)).toContain("You’re going");
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
   });
 

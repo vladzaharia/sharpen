@@ -2,12 +2,14 @@ import { InputError } from "../../errors";
 import { isSkaterSlot, slotKind } from "../lineup-slots";
 import { readRoster } from "../roster";
 import { lineupSettings } from "../smartmatch/method";
+import { adviceReads } from "./advice";
 import { admittedSamples, type ClipTimes, measuredGames } from "./control";
 import { ControlWindows, controlLimit } from "./control-windows";
 import { filmHints } from "./film-hints";
 import { iceRead } from "./ice-prints";
 import { iceReviewSql } from "./ice-sql";
 import { assignedNumbers, linkedFixture } from "./identity";
+import { playKey } from "./rating-types";
 import {
   comparisonGames,
   type DateRow,
@@ -203,8 +205,8 @@ type Decision = {
 
 // Compare on the processor's microsecond clock. Subtracting decimal
 // seconds can turn an exact two-second gap into a duplicate.
-const decisionTime = (at: number) => Math.round(at * 1e6);
-const nearby = (a: number, b: number) => Math.abs(a - b) < 2_000_000;
+export const decisionTime = (at: number) => Math.round(at * 1e6);
+export const nearby = (a: number, b: number) => Math.abs(a - b) < 2_000_000;
 
 // An anonymous angle cannot prove a second wearer. Resolve identified reads
 // first so a higher-scoring anonymous copy cannot replace a private read or
@@ -609,6 +611,19 @@ export function playPlaces(sql: Sql, job: string) {
   return { kind, roles };
 }
 
+const recent = `recent AS (
+      SELECT j.*, CASE WHEN ${publishedReplay("?3")} THEN 1 ELSE 0 END replay,
+        CASE WHEN g.ends_at<=?3 AND (g.opponent_ref IS NOT NULL OR trim(g.opponent_team_id)<>'')
+          THEN g.id END direct_game,
+        CASE WHEN j.level='deep' AND json_valid(j.request) THEN json_type(j.request,'$.replayParent')='text' END inherited
+      FROM hone_jobs j LEFT JOIN games g ON j.game_id=g.id
+      WHERE j.team_id=?1 AND j.state='complete' AND j.active=1 AND j.starts_at BETWEEN ?2 AND ?3
+        AND ${linkedFixture}
+      ORDER BY j.starts_at DESC,j.id DESC LIMIT 60
+    )`;
+const gameOf = `coalesce(j.game_id,CASE WHEN j.level='own' THEN ${iceReviewSql} END,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
+      ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1))`;
+
 function facts(
   sql: Sql,
   team: string,
@@ -619,24 +634,14 @@ function facts(
   // A second angle can retain an unrelated metric after its copy of a
   // private decision was dropped. Protect the full cut across the job,
   // including when the original assignment has since been disputed.
-  return sql
+  const rows = sql
     .exec<ClipRow>(
-      `WITH recent AS (
-      SELECT j.*, CASE WHEN ${publishedReplay("?3")} THEN 1 ELSE 0 END replay,
-        CASE WHEN g.ends_at<=?3 AND (g.opponent_ref IS NOT NULL OR trim(g.opponent_team_id)<>'')
-          THEN g.id END direct_game,
-        CASE WHEN j.level='deep' AND json_valid(j.request) THEN json_type(j.request,'$.replayParent')='text' END inherited
-      FROM hone_jobs j LEFT JOIN games g ON j.game_id=g.id
-      WHERE j.team_id=?1 AND j.state='complete' AND j.active=1 AND j.starts_at BETWEEN ?2 AND ?3
-        AND ${linkedFixture}
-      ORDER BY j.starts_at DESC,j.id DESC LIMIT 60
-    ), valid AS MATERIALIZED (${assignedNumbers("recent")}), private AS MATERIALIZED (
+      `WITH ${recent}, valid AS MATERIALIZED (${assignedNumbers("recent")}), private AS MATERIALIZED (
       SELECT coalesce(j.game_id,j.id) scope,r.clip,c.start,c.end,(?=0 AND (n.person_id IS NULL OR n.person_id IS NOT ?)) restricted
       FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
       LEFT JOIN valid n ON n.job=j.id AND n.number=r.jersey
       WHERE j.our_side=r.side AND r.jersey IS NOT NULL
-    ) SELECT coalesce(j.game_id,CASE WHEN j.level='own' THEN ${iceReviewSql} END,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
-      ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.direct_game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
+    ) SELECT ${gameOf} game,j.direct_game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
         (j.game_id IS NULL AND j.level='own') open_ice,
         c.id clip,c.start,c.end,j.ends_at-j.starts_at seconds,CASE WHEN c.source_only=0 THEN j.replay ELSE 0 END replay,
         CASE WHEN c.source_only=0 THEN j.inherited ELSE 0 END inherited,
@@ -677,6 +682,48 @@ function facts(
       person ?? null,
     )
     .toArray();
+  const advised = sql
+    .exec<ClipRow>(
+      `WITH ${recent} SELECT ${gameOf} game,j.direct_game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,
+        j.home_name,j.away_name,coalesce(j.our_side,'home') our_side,j.kind,j.ends_at-j.starts_at seconds,
+        j.replay,j.inherited
+      FROM recent j JOIN hone_advice a ON a.job=j.id WHERE j.replay=1`,
+      team,
+      now - 180 * 86400,
+      now,
+    )
+    .toArray()
+    .flatMap((job) =>
+      adviceReads(sql, team, job.job).map(
+        (read): ClipRow => ({
+          ...job,
+          ...read,
+          side: job.our_side as ClipRow["side"],
+          angle: "rink",
+          score: 90,
+          open_ice: 0,
+          individual: 1,
+          restricted: Number(!staff && read.person !== person),
+          unit: null,
+          before_at: null,
+          after_at: null,
+          jersey_first: null,
+          jersey_last: null,
+          jersey_points: null,
+          sync_ms: null,
+          samples: null,
+        }),
+      ),
+    );
+  // The newest game first, as the reads come.
+  return advised.length
+    ? [...rows, ...advised].sort(
+        (a, b) =>
+          b.starts_at - a.starts_at ||
+          b.job.localeCompare(a.job) ||
+          b.at - a.at,
+      )
+    : rows;
 }
 
 // Read beside the decisions: a clip repeats once per decision there.
@@ -837,6 +884,7 @@ function marker(
   }
   return {
     id: r.clip,
+    rate: playKey(r.clip, r.side === r.our_side ? "us" : "them", r.metric),
     ...(net && { net: { start: r.start + shift, end: r.end + shift } }),
     ...(seenAt && { sourceStart: r.start + shift }),
     // Apply an observed competitive color only to this moment. Control and
@@ -986,6 +1034,8 @@ export type Evidence = {
   skating?: TeamSkating[];
   matchups: Matchup[];
   players: { id: string; findings: Finding[] }[];
+  /** Topics this viewer's ratings put last. */
+  last?: Metric[];
 };
 // A saved focus can outlive a ten-game picker or the three suggestions
 // for an opponent. Keep this resolver local to the request. It reuses the
@@ -1304,8 +1354,8 @@ export function evidence(
   return project(sql, team, now, person, staff, opponent).report;
 }
 
-// Every marker this viewer is given. Nothing outside it plays or is shown.
-const delivered = (report: Evidence): ClipMarker[] =>
+/** Every game with a marker this viewer is given. */
+export const deliveredGames = (report: Evidence): EvidenceGame[] =>
   [
     ...report.personal,
     ...report.team,
@@ -1316,7 +1366,11 @@ const delivered = (report: Evidence): ClipMarker[] =>
       ...m.findings,
       ...m.units.flatMap((u) => u.findings),
     ]),
-  ].flatMap((f) => f.games.flatMap((g) => g.clips));
+  ].flatMap((f) => f.games);
+
+// Every marker this viewer is given. Nothing outside it plays or is shown.
+const delivered = (report: Evidence): ClipMarker[] =>
+  deliveredGames(report).flatMap((g) => g.clips);
 
 /** The pictures of moments whose own marker is delivered to this viewer. */
 export function clipStills(

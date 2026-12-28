@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Action, press, row } from "../src/discord/parts";
 import { messageRows } from "../src/discord-layout";
+import { weekTicket } from "../src/team/ticket/week";
 
 const emojiOf = (action: Action, to: string) =>
   (press(action, to) as { emoji?: { name?: string } }).emoji?.name?.replace(
@@ -32,5 +33,28 @@ describe("the emoji of a button", () => {
     expect(
       button?.type === 2 && "emoji" in button && button.emoji?.name,
     ).toMatch(/waitlist/);
+  });
+});
+
+describe("a heading with a cut name", () => {
+  it("has one ellipsis and no period behind it", ({ task }) => {
+    // A typed name is not copy: the message rules do not read it.
+    Object.assign(task.meta, { typedNames: true });
+    const message = weekTicket({
+      game: {
+        id: "g1",
+        kind: "game",
+        opponent: "Everett Lumberjacks Oldtimers",
+        starts_at: 1_800_000_000,
+        time_zone: "America/Los_Angeles",
+        rink: "Kraken Community Iceplex Rink 2",
+        jersey: null,
+      },
+      state: "open",
+      who: { groups: [] },
+    } as unknown as Parameters<typeof weekTicket>[0]);
+    const said = JSON.stringify(message);
+    expect(said).toContain("vs Everett Lumberjacks Old… In or out?");
+    expect(said).not.toContain("….");
   });
 });

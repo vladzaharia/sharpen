@@ -24,13 +24,7 @@ const sections = [
     imports: `
 import { LineDiagram, SessionHero, TacticalRink } from "./web/brand";`,
     source: `
-const startsAt = Date.UTC(2026,11,13,5,30) / 1000;
-const game = {
-  left: {name:"Ice Owls", logoUrl:"/team-logos/1.png"},
-  right: {name:"Northshore", logoUrl:"/team-logos/2.png"},
-  startsAt, timeZone:"America/Los_Angeles", now:startsAt - 38*60,
-  rink:"Iceplex · Rink 2", lockerRoom:"4", jersey:"dark",
-};
+const rink = "Iceplex · Rink 2";
 const shifts = [
   {position:"LW",number:"7",name:"Sam Ortiz"},
   {position:"C",number:"19",name:"Kim Lee"},
@@ -42,14 +36,10 @@ function Section() {
   const [chosen,choose] = useState("in");
   const [filled,fill] = useState(false);
   const [count,review] = useState(3);
-  const [score,finish] = useState(null);
-  const [minutes,tick] = useState(38);
-  const [puckDrop,reschedule] = useState(startsAt);
   const [players,answer] = useState(9);
   const slots = [...shifts, {position:"G",name:filled?"Cole Reed":null,number:filled?"00":null,onSelect:()=>fill(!filled)}];
   return (
     <section data-section="sport">
-      <div data-match><GameHero {...game} startsAt={puckDrop} now={puckDrop - minutes*60} score={score} /></div>
       <div className="kit-content">
         <div className="kit-grid">
           <div className="kit-tools">
@@ -63,18 +53,12 @@ function Section() {
           <TacticalRink slots={slots} />
         </div>
       </div>
-      <div data-session><SessionHero title="Saturday skate" when="Tonight · 7–9 PM" rink={game.rink} staff="Kim Lee" reviewed={count} total={4} heading="h2" /></div>
+      <div data-session><SessionHero title="Saturday skate" when="Tonight · 7–9 PM" rink={rink} staff="Kim Lee" reviewed={count} total={4} heading="h2" /></div>
       <div className="kit-content kit-row">
-        <button type="button" className="button" data-move onClick={()=>reschedule(startsAt+3600)}>Change time</button>
         <button type="button" className="button" data-answer onClick={()=>answer(10)}>Join</button>
         <button type="button" className="button" data-review onClick={()=>review(count===3?4:3)}>Review</button>
-        <button type="button" className="button" data-final onClick={()=>finish({left:(score?.left??0)+1,right:0})}>Score</button>
-        <button type="button" className="button" data-tick onClick={()=>tick(minutes-1)}>Minute</button>
       </div>
       <div data-stress>
-        <GameHero {...game} heading="h2" left={{name:"Port Angeles Long Hockey Club"}} right={{name:"NorthshoreWinterHockeyClubWithAnExceptionallyLongName"}} startsAt={startsAt+3600} now={startsAt+1800} rink="LongArenaLocationWithoutWordBreaksLongArenaLocationWithoutWordBreaks" />
-        <GameHero {...game} heading="h2" score={{left:10,right:12}} compact />
-        <GameHero {...game} heading="h2" right={null} compact />
         <div className="kit-content">
           <TacticalRink slots={[
             {...shifts[0],name:"Avery Johnson-Washington"},
@@ -89,18 +73,7 @@ function Section() {
   );
 }`,
     async check(page) {
-      const match = page.locator("[data-match]");
-      assert.equal(
-        await match.locator(".sport-detail").textContent(),
-        "In 38 min",
-      );
-      assert.equal(
-        await match.locator(".game-hero__top").textContent(),
-        "Sat Dec 12 · PT",
-      );
       assert.equal(await page.locator(".sport-dial, [data-lit]").count(), 0);
-      assert.equal(await match.locator(".facts-row__item").count(), 3);
-      assert.equal(await match.locator(".crest--logo").count(), 2);
       assert.equal(
         await page.locator("[data-session] .session-reviewed").textContent(),
         "3 of 4 reviewed",
@@ -138,14 +111,13 @@ function Section() {
   {
     name: "Published lineup",
     imports: `
-import { PublishedRink, PublishedLineup } from "./web/brand/published-lineup";`,
+import { PublishedLineup } from "./web/brand/published-lineup";`,
     source: `
 function Section() {
-  const [updated, refresh] = useState(false);
   const slots = [
     {slot:"L1W1",name:"Sam Ortiz",number:"00"},
     {slot:"L1C",name:"Jo Park",number:"7"},
-    {slot:"L1W2",name:"Frankie Lee",number:"14",lateMinutes:updated ? 15 : null},
+    {slot:"L1W2",name:"Frankie Lee",number:"14",lateMinutes:15},
     {slot:"L3W2",name:"Kim Lee",number:"0",mine:true},
     {slot:"P1L",name:"Alex Wu",number:"88"},
     {slot:"P1R",name:"Avery Johnson-Washington",number:"31"},
@@ -154,28 +126,15 @@ function Section() {
   return <section className="kit-content" data-section="published">
     <h2>Published lineup</h2>
     <div className="kit-grid">
-      <PublishedRink slots={slots} />
       <PublishedLineup slots={slots} />
     </div>
-    <button type="button" className="button" onClick={()=>refresh(true)}>Refresh lineup</button>
   </section>;
 }`,
     async check(page) {
       const root = page.locator('[data-section="published"]');
-      const rink = root.locator(".published-rink");
-      assert.equal(
-        await rink.locator('[aria-pressed="true"]').textContent(),
-        "Line 3",
-      );
-      await rink.getByRole("img", { name: /, 0, you$/ }).waitFor();
-      assert.equal(await rink.locator("[data-place=RD]").count(), 0);
-      const first = rink.getByRole("button", { name: "Line 1" });
-      await first.focus();
-      await page.keyboard.press("Enter");
-      await root.getByRole("button", { name: "Refresh lineup" }).click();
-      await rink.getByText("15 minutes late").waitFor();
-      assert.equal(await first.getAttribute("aria-pressed"), "true");
-      await rink.getByRole("img", { name: /^Left wing, .+, 00\b/ }).waitFor();
+      const lineup = root.locator(".published-lineup");
+      await lineup.getByText("15 minutes late").waitFor();
+      await lineup.getByRole("img", { name: "Jersey 0, you" }).waitFor();
     },
   },
   {
@@ -183,7 +142,7 @@ function Section() {
     imports: `
 import { CalendarDays, DoorOpen, Shirt, MapPin } from "lucide-react";
 import { useState } from "react";
-import { AnswerControl, Crest, FactsRow, GameHero, JerseyDisc } from "./web/brand";
+import { AnswerControl, Crest, FactsRow, JerseyDisc } from "./web/brand";
 import { Badge } from "./web/ui";`,
     source: `
 const teams = [
@@ -216,9 +175,6 @@ function Section() {
     {sizes.map((s) => (<div className="row" key={s}>{states.map((st) => <JerseyDisc key={st} number="00" size={s} rollCall={st} />)}
       {states.map((st) => <JerseyDisc key={"me" + st} number="7" size={s} variant="me" rollCall={st} />)}
       <JerseyDisc number="7" size={s} variant="me" /><JerseyDisc number="" size={s} variant="gap" rollCall="here" /></div>))}
-    <h2>Game hero</h2>
-    <GameHero left={teams[0]} right={teams[1]} top={{ icon: CalendarDays, text: "Tomorrow \\u00b7 Thu Dec 10" }} under="Puck drop in 2 h" rink="Rink 2 at Oak Arena"><SegmentTime time="10:15" period="PM" /></GameHero>
-    <GameHero left={teams[2]} right={teams[3]} top={{ text: "Final" }} rink="Rink 1"><SegmentScore home={5} away={3} /></GameHero>
     <h2>Facts</h2>
     <FactsRow items={[{ icon: CalendarDays, text: "Thu Dec 10, 10:15 PM" }, { icon: MapPin, text: "Rink 2 at Oak Arena" }, { icon: DoorOpen, text: "Locker room 3" }, { icon: Shirt, text: "Dark jersey" }]} />
     <h2>Answer</h2>
@@ -373,19 +329,6 @@ function Section() {
       );
     },
   },
-  {
-    name: "Game travel details",
-    imports: "",
-    source: `
-function Section() {
-  return <section className="kit-content" data-section="travel">
-    <GameHero heading="h2" left={{name:"Ice Owls"}} right={{name:"Northshore"}}
-      startsAt={Date.UTC(2030,0,8,5,30)/1000} now={Date.UTC(2030,0,1,20)/1000}
-      timeZone="America/Los_Angeles" rink="Kraken Community Iceplex · Rink 2"
-      lockerRoom="3" jersey="dark" />
-  </section>;
-}`,
-  },
 ];
 
 const entry = `
@@ -495,7 +438,7 @@ async function checkLayout(tab, name, scale) {
       );
     }
     for (const el of all(
-      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .ui-slab__option",
+      ".sport-session, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .ui-slab__option",
     )) {
       if (el.scrollWidth > el.clientWidth + 1)
         problems.push(
@@ -556,7 +499,7 @@ try {
     );
     await fixtureMedia(tab);
     await tab.goto(origin);
-    await tab.waitForSelector("[data-section=travel] .facts-row__item");
+    await tab.waitForSelector("[data-session] .session-reviewed");
     await tab.evaluate(() => document.fonts.ready);
     assert.deepEqual(
       await tab
@@ -598,9 +541,6 @@ try {
       }
     }
     await tab
-      .locator("[data-match]")
-      .screenshot({ path: path.join(output, `game-${width}.png`) });
-    await tab
       .locator("[data-session]")
       .screenshot({ path: path.join(output, `session-${width}.png`) });
     await tab
@@ -616,41 +556,6 @@ try {
     });
     for (const scale of ["150%", "200%"]) {
       await checkLayout(tab, name, scale);
-      if (width === 320 && scale === "200%") {
-        const next = tab
-          .locator("[data-section=travel] .facts-row__item")
-          .first();
-        const header = tab.locator("[data-section=travel] .game-hero");
-        assert.equal(
-          await header.locator(".game-hero__top").textContent(),
-          "Mon Jan 7 · PT",
-        );
-        assert.equal(
-          await header
-            .locator(".sport-reading .nr-seg")
-            .getAttribute("aria-label"),
-          "9:30 PM",
-        );
-        assert.deepEqual(
-          await header.locator(".facts-row__item").allTextContents(),
-          ["Kraken Community Iceplex · Rink 2", "Locker room 3", "Dark jersey"],
-        );
-        assert.ok(
-          await next.evaluate((el) => {
-            const { right, left, height } = el.getBoundingClientRect();
-            return (
-              left >= 0 &&
-              right <= innerWidth &&
-              el.scrollWidth <= el.clientWidth + 1 &&
-              height > Number.parseFloat(getComputedStyle(el).lineHeight)
-            );
-          }),
-          "the full venue wraps within the panel",
-        );
-        await tab
-          .locator("[data-section=travel]")
-          .screenshot({ path: path.join(output, "travel-320-200.png") });
-      }
       if (width === 320 || width === 820)
         await tab.locator("[data-section=sport]").screenshot({
           path: path.join(output, `scaled-${width}-${scale}.png`),
@@ -658,16 +563,6 @@ try {
     }
     await tab.emulateMedia({ forcedColors: "active" });
     await checkLayout(tab, name, "100%");
-    assert.ok(
-      await tab
-        .locator("[data-match] .game-hero")
-        .evaluate(
-          (stage) =>
-            getComputedStyle(stage.querySelector(".sport-matchup")).color !==
-            getComputedStyle(stage).backgroundColor,
-        ),
-      "team names stay legible in forced colors",
-    );
     if (width === 390)
       await tab
         .locator("[data-section=sport]")
@@ -684,17 +579,7 @@ try {
     const otherMark = tab.locator(".jersey-disc--default").first();
     assert.notEqual(await face(userMark), await face(otherMark));
     await tab.emulateMedia({ forcedColors: "none", media: "print" });
-    assert.equal(
-      await tab.locator("[data-match] .sport-ice").isVisible(),
-      false,
-    );
     assert.notEqual(await face(userMark), await face(otherMark));
-    assert.equal(
-      await tab
-        .locator("[data-match] .sport-detail")
-        .evaluate((node) => getComputedStyle(node).color),
-      "rgb(0, 0, 0)",
-    );
     await tab.emulateMedia({ media: "screen" });
     await checkHockeyMotion(tab);
     if (external.length)

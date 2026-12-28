@@ -17,8 +17,10 @@ import {
 } from "../src/team/coaching/budget";
 import {
   openaiPacket,
+  priceBudget,
   verificationPacket,
 } from "../src/team/coaching/budget-pricing";
+import { checkedScreening } from "../src/team/coaching/screening";
 
 const pair = openaiPacket + verificationPacket;
 const workshop = (name = "hone-budget") =>
@@ -59,6 +61,53 @@ const refuses = (fn: () => unknown, code: BudgetError["code"]) =>
   );
 
 describe("Hone+ monthly commitments", () => {
+  it("holds an order of advice for its questions, not for clips", () => {
+    const order: BudgetRequest = { ...job, level: "own", advice: true };
+    expect(priceBudget(order, "2030-01")).toMatchObject({
+      advice: true,
+      clips: 96,
+      openaiMicros: 6_624_000,
+    });
+    expect(priceBudget({ ...order, rankedClips: 40 }, "2030-01")).toMatchObject(
+      { clips: 40, openaiMicros: 40 * pair },
+    );
+    expect(priceBudget(order, "2030-01")).not.toHaveProperty("screenWindows");
+  });
+
+  it("takes what an order of advice paid without an answer", () => {
+    const quote = priceBudget(
+      { ...job, level: "own", advice: true },
+      "2030-01",
+    );
+    // 96 reads and 96 checks, none of which came back.
+    const passedOver = {
+      plays: 0,
+      action: 0,
+      wide: 0,
+      lost: { action: 0, wide: 0, read: 192, check: 192 },
+      micros: 192 * pair,
+      heldMicros: 0,
+    };
+    const check = (over: object, openaiMicros: number) =>
+      checkedScreening(
+        { ...quote, state: "held" },
+        3600,
+        { reviewed: 0, clips: [], passedOver: over } as never,
+        { openaiMicros, anthropicMicros: 0 },
+        undefined,
+      );
+    expect(() => check(passedOver, quote.openaiMicros)).toThrow();
+    const some = { ...passedOver, micros: 2 * pair, heldMicros: pair };
+    expect(() => check(some, 2 * pair)).not.toThrow();
+    for (const wrong of [
+      { ...some, plays: 1 },
+      { ...some, lost: { ...some.lost, read: 193 } },
+    ])
+      expect(() => check(wrong, 2 * pair)).toThrow();
+    // The sum told holds all that was paid.
+    expect(() => check(some, 2 * pair - 1)).toThrow();
+  });
+
   it("leaves Quick read-only and requires server metering for paid jobs", () =>
     run((sql) => {
       const quick = holdBudget(sql, { ...job, level: "quick" }, now);

@@ -361,14 +361,14 @@ describe("Private Discord lineup decisions", () => {
       sql.exec("UPDATE team_hone SET plus_granted=0");
     });
     const plain = await open();
-    expect(plain.text).toContain("2 in preferred positions");
+    expect(plain.text).toContain("2 play where they prefer");
     expect(plain.text).not.toMatch(
       /Dolo|Manual review|forecheck|Seen together/,
     );
     expect(plain.links).toEqual([]);
     expect(plain.drill).toBeUndefined();
     expect(plain.controls.map((b) => b.label)).toEqual([
-      "Who's in",
+      "Who’s in",
       "Group ice",
     ]);
     await db((sql) => {
@@ -524,7 +524,7 @@ describe("Private Discord lineup decisions", () => {
       tab: "lineup",
     });
     expect(page.controls.map((c) => c.label)).toEqual(
-      expect.arrayContaining(["Group ice", "Who's in", "Open lineup"]),
+      expect.arrayContaining(["Group ice", "Who’s in", "Open lineup"]),
     );
     expect(page.drill?.options).toEqual(
       expect.arrayContaining([
@@ -568,6 +568,34 @@ describe("Private Discord lineup decisions", () => {
       });
     }
     expect(page.drill?.options).toMatchObject([{ value: "1.3s" }]);
+  });
+
+  it("takes thumbs on the suggested swap, with the lineup's own reasons", async () => {
+    await db((sql) => {
+      exchange(sql);
+      sql.exec("DELETE FROM hone_reads WHERE metric<>'finish'");
+      sql.exec(
+        "UPDATE availability SET timing='late' WHERE game_id='next' AND person_id IN ('t-a','t-b')",
+      );
+    });
+    const id = (page: Awaited<ReturnType<typeof open>>, label: string) =>
+      String(page.controls.find((c) => c.label === label)?.custom_id);
+    const page = await open();
+    const asked = await open(captain, id(page, "Not helpful"));
+    expect(asked.text).toContain("What was off?");
+    expect(asked.controls.flatMap((c) => (c.label ? [c.label] : []))).toEqual([
+      "Wrong position",
+      "Not useful",
+      "Comment",
+      "Back",
+    ]);
+    const back = await open(captain, id(asked, "Back"));
+    expect(back.controls.find((c) => c.label === "Not helpful")?.style).toBe(1);
+    expect(
+      await db((sql) =>
+        sql.exec("SELECT kind, verdict FROM hone_ratings").toArray(),
+      ),
+    ).toEqual([{ kind: "lineup", verdict: "down" }]);
   });
 
   it("shows the other pair's misses for a rotation swap with no film-led suggestion", async () => {
@@ -706,7 +734,7 @@ describe("Private Discord lineup decisions", () => {
     expect(controls.map((c) => c.label)).toEqual(
       expect.arrayContaining([
         "Open lineup",
-        "Who's in",
+        "Who’s in",
         "Group ice",
         "Watch skaters on line 1",
         "One forechecker",
@@ -740,7 +768,7 @@ describe("Private Discord lineup decisions", () => {
       });
     }
     // `projected` fails on a page that ends in "… more".
-    expect(projected(data).controls.map((c) => c.label)).toContain("Who's in");
+    expect(projected(data).controls.map((c) => c.label)).toContain("Who’s in");
   });
 
   it("offers only the opponent's published scouting marker, never the unpublished pressure key", async () => {

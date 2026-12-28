@@ -1,6 +1,6 @@
 {
-  "made": "aa3789cddb751109:1,1,1,1",
-  "no": "only a replay read again checks each half hour for a turned camera; other records are made as before",
+  "made": "715929a31330fb33:1,1,1,1",
+  "no": "A stored replay can be read again; a film read the first time is read as before",
   "places": [
     {
       "gain": "What main made on December 27, 2026"

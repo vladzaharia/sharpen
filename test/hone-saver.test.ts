@@ -6,13 +6,8 @@ import {
 import { env } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import storeCode from "../lab/src/lab.ts?raw";
 import type { Env } from "../src/env";
-import {
-  type FilmAt,
-  type Piece,
-  pieceGap,
-} from "../src/team/coaching/film-store";
+import type { FilmAt, Piece } from "../src/team/coaching/film-store";
 import type { Dispatch } from "../src/team/coaching/jobs";
 import type { SaveOrder } from "../src/team/coaching/save-work";
 import {
@@ -96,6 +91,8 @@ function world() {
       | undefined,
     uploads: new Map<string, { film: FilmAt; piece: Piece; bytes: number }>(),
     partFails: 0,
+    /** The store finds that the pieces do not join. */
+    apart: false,
     // LiveBarn.
     balance: 10_000,
     bought: [] as string[],
@@ -317,6 +314,7 @@ function world() {
       return { state: "have" as const };
     },
     async done(film: FilmAt) {
+      if (w.apart) return { state: "refused" as const, why: "apart" };
       w.saved.add(nameOf(film));
       return { state: "saved" as const };
     },
@@ -1149,6 +1147,17 @@ describe("the store and the container", () => {
     expect(m.w.bought).toHaveLength(1);
   });
 
+  it("buys nothing again for a film whose half hours do not join", async () => {
+    expectLogs("film_save_stopped");
+    m.w.apart = true;
+    await m.night(NIGHT);
+    expect(await m.states()).toEqual(["failed"]);
+    expect((await m.month()).last?.why).toBe("apart");
+    await m.night(NEXT);
+    expect(m.w.bought).toHaveLength(3);
+    once(m);
+  });
+
   it("stops the film of somebody who is left out, and goes on with the others", async () => {
     expectLogs("film_save_stopped");
     m.w.rows = [game, after];
@@ -1337,8 +1346,6 @@ describe("a review that looks for its film", () => {
   });
 
   it("takes the joints the store takes, and no wider ones", async () => {
-    // One number in two programs.
-    expect(storeCode).toContain(`\nconst GAP = ${pieceGap};\n`);
     await m.night(NIGHT);
     const pieces = m.w.kept.get(nameOf(film(game)));
     const put = (offsets: [number, number][]) => {
@@ -1349,23 +1356,30 @@ describe("a review that looks for its film", () => {
       }
     };
     const look = async () => (await savedFilm(real, job())).state;
-    // Listed 2 s off, begun at the next whole picture 1.07 s later, ended 2 s early.
+    // A camera 6 s early: a first piece 6 s short, and every other one begun where it ended.
     put([
-      [3.07, 1794.93],
-      [1803.07, 1794.93],
-      [3603.07, 894.93],
+      [0, 1794],
+      [1794, 1794],
+      [3588, 900],
+    ]);
+    expect(await look()).toBe("stored");
+    // 30 s filmed twice, then 30 s missing.
+    put([
+      [0, 1800],
+      [1770, 1800],
+      [3600, 900],
     ]);
     expect(await look()).toBe("stored");
     put([
-      [0, 1795],
-      [1805, 1790],
-      [3605, 890],
+      [0, 1800],
+      [1830.1, 1770],
+      [3600, 900],
     ]);
-    expect(await look()).toBe("stored");
+    expect(await look()).toBe("no");
     put([
-      [0, 1794.9],
-      [1805, 1790],
-      [3605, 890],
+      [0, 1800],
+      [1769.9, 1830],
+      [3600, 900],
     ]);
     expect(await look()).toBe("no");
   });

@@ -513,7 +513,7 @@ describe("a sheet held before sections existed", () => {
     await inServer(stub(), "fake-none", (server) => {
       expect(() =>
         takeLeagueSheet(server.core, GAME, legacy({ summary: true }), NOW),
-      ).toThrow("That change can't be decided here.");
+      ).toThrow("That change can’t be decided here.");
       expect(server.stats()).toEqual([]);
       expect(() =>
         takeLeaguePenalties(
@@ -523,7 +523,7 @@ describe("a sheet held before sections existed", () => {
           "home",
           NOW,
         ),
-      ).toThrow("That change can't be decided here.");
+      ).toThrow("That change can’t be decided here.");
     });
   });
 });

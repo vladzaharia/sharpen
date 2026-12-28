@@ -16,8 +16,9 @@ import numpy as np
 from ..media import Record
 from ..rinkmap import Rink
 from ..sweater import Worn, side_colors
+from .answers import answers
 from .carry import NumberRow
-from .clock import clock, only_warmup
+from .clock import clock, only_warmup, surely_left
 from .everywhere import Track, everywhere
 from .form import (
     MINUTE,
@@ -27,8 +28,10 @@ from .form import (
     Made,
     PathMinute,
     PathRow,
+    Period,
     PuckMinute,
     RinkForm,
+    check_part,
     check_parts,
     made,
     pack,
@@ -38,6 +41,7 @@ from .form import (
     unpack,
     versions_now,
 )
+from .goalies import keep
 from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
@@ -45,6 +49,7 @@ from .paths import paths
 from .press import press
 from .press import read as read_press
 from .puck import People, Places, both_had, find, minutes, only_in_play, worth_showing
+from .sheet import TeamSheet, dressed, off_sheet
 from .shifts import shifts
 from .sides import settle
 from .sightings import Checked, Sightings, checked
@@ -192,6 +197,7 @@ def build(
     sightings: Sightings | None = None,
     until: float = inf,
     make: str | None = None,
+    sheets: Sequence[TeamSheet] = (),
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -203,7 +209,8 @@ def build(
     spans of film with no places. worn is the skaters' trunk cloth, from which each
     side's color for drawing is taken. sightings are what the puck finders saw; without
     any there is no puck. until is when check will raise: the puck ends before it, so
-    that a slow one costs only itself.
+    that a slow one costs only itself. sheets are the numbers both teams dressed, in no
+    order: the film tells which is which.
 
     check raises when less than so many seconds are left. That ends the record until the
     shifts have begun: without them no number has a row, and the digits of the replay's
@@ -253,12 +260,6 @@ def build(
     whole, rows = settle(
         whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
     )
-    # Other readings, or somebody forgotten, make other shifts, which judge the paths,
-    # and so does other trunk cloth.
-    asked = json.dumps([sorted(reads.items()), sorted(closed), sorted((worn or {}).items())])
-    told = hashlib.sha256(asked.encode()).hexdigest()[:12]
-    add("paths", [rows], after, told=told)
-    add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
     camera = rink.camera
     head: Head = {
         "v": 1,
@@ -281,23 +282,49 @@ def build(
         "parts": parts,
         "versions": versions_now(),
     }
+    spots = {n: unpack("places", data, head) for n, data in enumerate(packed["places"])}
+    # The clock comes first, from the skaters alone: a goalie's side follows from it.
+    times: Clock | None = None
+    ends: list[Period] = []
+    warmup = False
+    if begins("clock"):
+        try:
+            # A head names its paths, and these are still to be judged by the ends.
+            parts["paths"] = made(of, after, 1)
+            record = open_record(head, {"places": spots})
+            told_clock = clock(record, head, rows)
+            check_part("clock", told_clock, head)
+            ends = surely_left(record, head, rows, told_clock["periods"])
+            times = told_clock
+            warmup = only_warmup(record, head, rows)
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            print("record_no_clock", file=sys.stderr)
+    sheet = dressed(numbers, sides, sheets)
+    if sheets:
+        said = "open" if sheet is None else "known"
+        print(f"record_sheet {said}", *off_sheet(numbers, sides, sheets), file=sys.stderr)
+    # Other readings, or somebody forgotten, make other shifts, which judge the paths,
+    # and so does other trunk cloth.
+    asked: list[Any] = [sorted(reads.items()), sorted(closed), sorted((worn or {}).items())]
+    kept = keep(whole, rows, numbers, places, ends, sides, length, width, sheet, closed)
+    if kept != (whole, rows, numbers):
+        # Only where a goalie was put together: a film without one keeps its names.
+        whole, rows, numbers = kept
+        asked.append([[*map(sorted, some.values())] for some in sheet or ()])
+    told = hashlib.sha256(json.dumps(asked).encode()).hexdigest()[:12]
+    add("paths", [rows], after, told=told)
+    add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
     kits = side_colors(head["sides"], rows, looks, worn or {})
     if kits:
         head["kits"] = kits
     # Nothing is written that a reader would refuse.
-    written = {k: {n: unpack(k, data, head) for n, data in enumerate(v)} for k, v in packed.items()}
+    written = {
+        k: spots if k == "places" else {n: unpack(k, data, head) for n, data in enumerate(v)}
+        for k, v in packed.items()
+    }
     check_parts(written, head)
-    warmup = False
-    if begins("clock"):
-        try:
-            record = open_record(head, {"places": written["places"]})
-            add("clock", [clock(record, head, rows)], after | {"paths": parts["paths"]["make"]})
-            unpack("clock", packed["clock"][0], head)
-            warmup = only_warmup(record, head, rows)
-        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
-            parts.pop("clock", None)
-            packed.pop("clock", None)
-            print("record_no_clock", file=sys.stderr)
+    if times:
+        add("clock", [times], after | {"paths": parts["paths"]["make"]})
     if begins("tally"):
         try:
             record = open_record(head, {k: written[k] for k in ("places", "movement")})
@@ -355,6 +382,28 @@ def build(
                     parts.pop("plays", None)
                     packed.pop("plays", None)
                     print("record_no_plays", file=sys.stderr)
+    # What the tracking says of single moments. Without the clock or the puck: nothing.
+    # They take a few seconds, so they need no turn of their own at check.
+    if "clock" in packed and "puck" in packed:
+        try:
+            if monotonic() > until - _AFTER_PUCK:
+                raise TimeoutError
+            of_moments = {
+                "places": written["places"],
+                "paths": written["paths"],
+                "clock": {0: unpack("clock", packed["clock"][0], head)},
+                "puck": {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])},
+            }
+            said = answers(head, of_moments, whole)
+            made_from = {k: parts[k]["make"] for k in ("paths", "shifts", "clock", "puck")}
+            add("answers", [said], after | made_from, told=told)
+            unpack("answers", packed["answers"][0], head)
+        except TimeoutError:
+            late.append("answers")
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            parts.pop("answers", None)
+            packed.pop("answers", None)
+            print("record_no_answers", file=sys.stderr)
     if late:
         print("record_out_of_time", *late, file=sys.stderr)
     for name, blobs in packed.items():

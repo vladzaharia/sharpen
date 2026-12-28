@@ -177,7 +177,7 @@ export async function run(h, size) {
           ? route.fulfill({
               status: 409,
               json: {
-                error: "The league's goals are in.",
+                error: "The league’s goals are in.",
                 code: "game-closed",
               },
             })
@@ -197,7 +197,7 @@ export async function run(h, size) {
     await t.page
       .locator(".layer-footer")
       .getByRole("alert")
-      .getByText(asSaid("The league's goals are in."))
+      .getByText(asSaid("The league’s goals are in."))
       .waitFor();
     await noOverflow(t, "goals refused");
     await shot(t, "goals-refused");

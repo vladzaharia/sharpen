@@ -416,7 +416,7 @@ describe("the private Going message", () => {
     const done = await handled(press(PICK("kraken"), MAYA, [a, b]));
     expect(done.type).toBe(7);
     expect(messageViolations(done.data as never)).toEqual([]);
-    expect(words(done)).toContain("**You're going tomorrow**");
+    expect(words(done)).toContain("**You’re going tomorrow**");
     expect(words(done)).toContain("Tomorrow, 5:00 AM\nTomorrow, 7:00 AM");
     expect(selects(done)).toEqual([]);
     expect(await rows()).toHaveLength(2);
@@ -424,7 +424,7 @@ describe("the private Going message", () => {
     expect(words(one)).toContain("Spots are booked at the arena");
     expect(await rows()).toEqual([{ session_key: b, user_id: MAYA }]);
     const none = await handled(press(PICK("kraken"), MAYA, []));
-    expect(words(none)).toContain("You're not going");
+    expect(words(none)).toContain("You’re not going");
     expect(await rows()).toEqual([]);
   });
 
@@ -598,14 +598,14 @@ describe("the private Going message", () => {
     await pass();
     const stale = await handled(press(BUTTON("kraken"), MAYA));
     expect(messageViolations(stale.data as never)).toEqual([]);
-    expect(words(stale)).toContain("Iceplex's times can't be read right now");
+    expect(words(stale)).toContain("Iceplex’s times can’t be read right now");
     expect(buttons(stale).map((b) => (b as { label?: string }).label)).toEqual([
       "Try again",
       "Arena site",
     ]);
     const inPlace = await handled(press(PICK("kraken"), MAYA, []));
     expect(inPlace.type).toBe(7);
-    expect(words(inPlace)).toContain("can't be read right now");
+    expect(words(inPlace)).toContain("can’t be read right now");
   });
 
   it("keeps the picks when a refused list is tried again", async () => {
@@ -659,7 +659,7 @@ describe("the private Going message", () => {
     ]);
     const gone = await handled(press(`sp:going:2026-12-28:kraken`, MAYA));
     expect(messageViolations(gone.data as never)).toEqual([]);
-    expect(words(gone)).toContain("can't be read right now");
+    expect(words(gone)).toContain("can’t be read right now");
     expect(buttons(gone).map((b) => (b as { label?: string }).label)).toEqual([
       "Try again",
       "Arena site",

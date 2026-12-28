@@ -123,7 +123,7 @@ describe("two places and one yes", () => {
     await b.inServer((_, sql) =>
       sql.exec("DELETE FROM sub_ask_people WHERE person_id = 'Reed'"),
     );
-    await b.press("I'm in", "Braden");
+    await b.press("I’m in", "Braden");
     await b.alarm(3);
     expect(captain(b)).toMatch(/Braden is playing [^|]*\. 1 spot left/);
     expect(captain(b)).not.toContain("first two yeses");
@@ -136,7 +136,7 @@ describe("two places and one yes", () => {
 
   it("never says the one who is in did not answer", async () => {
     const b = await asked();
-    await b.press("I'm in", "Braden");
+    await b.press("I’m in", "Braden");
     await b.alarm(3);
     const start = await b.inServer((_, sql) =>
       Number(
@@ -161,12 +161,12 @@ describe("two places and one yes", () => {
 
   it("is not done when everybody has answered and one is missing", async () => {
     const b = await asked();
-    await b.press("I'm in", "Braden");
-    await b.press("Can't", "Wu");
-    await b.press("Can't", "Reed");
+    await b.press("I’m in", "Braden");
+    await b.press("Can’t", "Wu");
+    await b.press("Can’t", "Reed");
     await b.alarm(3);
     const message = captain(b);
-    expect(message).toContain("Wu and Reed can't");
+    expect(message).toContain("Wu and Reed can’t");
     expect(message).toContain("1 spot left");
   });
 });
@@ -227,7 +227,7 @@ describe("two asks for one league player", () => {
             (_, sql) => sql.exec("SELECT state FROM join_requests").one().state,
           ),
         ).toBe("accepted");
-        expect(shown(b)).toContain("can't both be yes, so they stay open");
+        expect(shown(b)).toContain("can’t both be yes, so they stay open");
       },
     );
   });
@@ -252,7 +252,7 @@ describe("an ask about a person", () => {
       );
       expect(shown(b)).toMatch(
         new RegExp(
-          `Is [^|]* your Gaffney\\?\\*\\*\\\\n<@${PEOPLE.Reed.id}>, number 1 on the league's list`,
+          `Is [^|]* your Gaffney\\?\\*\\*\\\\n<@${PEOPLE.Reed.id}>, number 1 on the league’s list`,
         ),
       );
       expect(message?.allowed_mentions).toEqual({ parse: [] });

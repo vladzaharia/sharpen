@@ -79,7 +79,7 @@ export function registrationModal(
         emoji: hollowRingEmoji(h.id),
         default: playerHollow(profile) === h.id,
       })),
-      { label: "I don't know", value: "none" },
+      { label: "I don’t know", value: "none" },
     );
   const choices = [...teams]
     .sort(
@@ -304,7 +304,7 @@ export function takenNumberMessage(
   return view({
     body: [
       text(
-        `${textEmoji("denied")} **Number ${wanted} is ${holder ? `${escapeMarkdown(holder)}'s` : "taken"}${kept ? `. You still wear ${kept}` : ""}**`,
+        `${textEmoji("denied")} **Number ${wanted} is ${holder ? `${escapeMarkdown(holder)}’s` : "taken"}${kept ? `. You still wear ${kept}` : ""}**`,
       ),
       pick(
         continuation ? `profile:number:${continuation}` : "profile:number",

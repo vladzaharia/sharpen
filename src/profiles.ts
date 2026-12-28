@@ -933,7 +933,7 @@ export class Profiles {
     if (made.total + count > LABELS_PER_SERVER)
       throw new InputError("This server has reached its label limit.");
     if (made.today + count > LABELS_PER_DAY)
-      throw new InputError("That is today's label limit. Try again tomorrow.");
+      throw new InputError("That is today’s label limit. Try again tomorrow.");
     for (let i = 0; i < count; i++) {
       let code = newLabelCode();
       while (
@@ -1045,7 +1045,7 @@ export class Profiles {
     if (current.revoked_at) throw new InputError("This label was revoked.");
     if (current.profile_id !== (expectedProfileId ?? null))
       throw new InputError(
-        "This label's assignment changed. Refresh before assigning it.",
+        "This label’s assignment changed. Refresh before assigning it.",
       );
     if (profileId) {
       const holder = this.read(profileId);

@@ -21,6 +21,7 @@ import { leagueOnly } from "../night-goals";
 import { applyPractice, notePassed } from "./practice";
 import type { PracticeChange } from "./practice-api";
 import { hasReview, positionView } from "./practice-reads";
+import type { Kept } from "./ratings";
 import { keyOf } from "./report-key";
 import { challenge } from "./service";
 import type { Metric } from "./topics";
@@ -73,8 +74,15 @@ export class Training {
     readonly context: TeamContext,
     readonly actor: CoachingActor,
     readonly captain: boolean,
+    /** Set while the page of a pressed answer is drawn again. */
+    readonly kept?: Kept,
   ) {
-    this.authorized = honeView(leagueOnly(context.core.storage.sql), actor);
+    this.authorized = honeView(
+      leagueOnly(context.core.storage.sql),
+      actor,
+      undefined,
+      kept,
+    );
     this.data = positionView(this.authorized, actor.staff);
     this.arg = context.target.arg ?? "";
     this.value = context.i.data?.values?.[0];

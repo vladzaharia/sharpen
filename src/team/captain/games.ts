@@ -80,7 +80,6 @@ const clockLabel = (time: string) => {
   const { hour, minute } = Temporal.PlainTime.from(time);
   return clockOfDay(hour * 60 + minute, "context");
 };
-/** "practice", "game vs Fog Hawks". */
 /** For a heading, where Discord reads markdown. */
 const named = (game: CardGame) =>
   `${game.kind}${game.opponent && game.kind !== "practice" ? ` vs ${escapeMarkdown(game.opponent)}` : ""}`;
