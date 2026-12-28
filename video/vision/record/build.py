@@ -12,6 +12,7 @@ from time import monotonic
 from typing import Any
 
 import numpy as np
+from processor import weights
 
 from ..board import Boards
 from ..board import rows as board_rows
@@ -396,6 +397,7 @@ def build(
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            weights.failed("puck-judge")
             parts.pop("puck", None)
             packed.pop("puck", None)
             print("record_no_puck", file=sys.stderr)
@@ -442,6 +444,7 @@ def build(
             print("record_no_answers", file=sys.stderr)
     if late:
         print("record_out_of_time", *late, file=sys.stderr)
+    head["nets"] = weights.nets("puck" in parts)
     for name, blobs in packed.items():
         for n, data in enumerate(blobs):
             file = out / record_file(name, parts[name]["make"], n, len(blobs))

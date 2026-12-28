@@ -16,6 +16,7 @@ from typing import Any
 from unittest import mock
 
 import numpy as np
+from processor import weights
 
 from record_made_up import map_spots
 from test_record_puck import judge
@@ -442,6 +443,44 @@ class FormTests(unittest.TestCase):
         self.assertLessEqual(
             75 * 60 * record_build._PUCK + record_build._AFTER_PUCK, record_build.PUCK_SECONDS
         )
+
+    def test_an_order_of_the_released_networks_adds_their_names_to_the_head_and_nothing_else(
+        self,
+    ) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        _, u, v = looks[0][1][0][:3]
+        finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
+        listed = json.loads(weights._MANIFEST.read_bytes())
+        released = {part: listed[part]["live"] for part in weights.SHAPES}
+        made = []
+        for ran in ({}, released):
+            weights.forget()
+            self.addCleanup(weights.forget)
+            for part, sha in ran.items():
+                weights.opened(part, sha)
+            with tempfile.TemporaryDirectory() as temp:
+                folder = Path(temp)
+                (folder / "0.json").write_text(json.dumps(ticks))
+                of = {"map": "drawn.1", "rules": "1"}
+                seen = Sightings(finder, finder, judge())
+                build(index, folder, _rink(), of, {}, {}, sightings=seen)
+                files = {
+                    f.relative_to(folder): f.read_bytes()
+                    for f in (folder / "record").rglob("*")
+                    if f.is_file()
+                }
+            # The head is in the record too, and it alone may differ: by the new field.
+            said = json.loads(files.pop(Path("record/head.json")))
+            self.assertEqual(said.pop("nets"), ran)
+            made.append((said, files))
+        self.assertIn("puck", made[0][0]["parts"])
+        self.assertTrue(made[0][1])
+        self.assertEqual(made[0][0], made[1][0])
+        self.assertEqual(made[0][1].keys(), made[1][1].keys())
+        for name, data in made[0][1].items():
+            self.assertEqual(data, made[1][1][name], name)
 
     def test_a_puck_figure_that_cannot_be_worked_out_leaves_the_puck(self) -> None:
         looks = _draw({1: _skater(1, 0)}, _times(20))

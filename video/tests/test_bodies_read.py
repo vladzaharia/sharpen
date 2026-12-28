@@ -87,12 +87,15 @@ def on_chip(test: unittest.TestCase, standing: StandIn | None, weights: Path | N
     folder.mkdir(exist_ok=True)
     data = b"a compiled form"
     row = read._ROW + read.WAYS * 36 + 1
-    form = chip._Form(sha256(data).hexdigest(), len(data), 1, "cut", (8, 3, SIZE, SIZE), row, False)
+    form = chip._Form(1, "cut", (8, 3, SIZE, SIZE), row, False)
+    want = sha256(data).hexdigest()
     if standing:
-        (folder / f"{form.sha}.coreml").write_bytes(data)
+        (folder / f"{want}.coreml").write_bytes(data)
+    said = {"bytes": len(data), "sha256": want}
+    (folder / f"bodies.{network().sha}.form.json").write_text(json.dumps(said))
     test.enterContext(patch.object(chip, "HERE", True))
     test.enterContext(patch.object(chip, "_Model", return_value=standing))
-    test.enterContext(patch.dict(chip._FORMS, {network().sha: form}))
+    test.enterContext(patch.dict(chip._FORMS, {"bodies": form}))
     test.enterContext(patch.dict(os.environ, {} if weights else {"HONE_MODELS": str(folder)}))
     test.addCleanup(chip.forget)
     chip.forget()

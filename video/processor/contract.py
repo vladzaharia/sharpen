@@ -221,10 +221,10 @@ def _lessons(job: Record) -> None:
         and isinstance(keep, list)
         and keep in (["record"], ["numbers"], ["puck"], ["numbers", "puck"], ["puck", "numbers"])
         and isinstance(nets, dict)
-        and nets.keys() <= {"numbers", "puck"}
+        and nets.keys() <= {"numbers", "puck-judge", "puck"}  # "puck": the judge, before.
         and all(
             isinstance(net, dict)
-            and net.keys() <= {"sha256", "bytes", "chip"}
+            and net.keys() <= {"sha256", "bytes", "form", "chip"}  # "chip": the form, before.
             and isinstance(net.get("sha256"), str)
             and bool(_SHA.fullmatch(net["sha256"]))
             for net in nets.values()

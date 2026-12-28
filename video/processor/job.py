@@ -288,6 +288,7 @@ def _given(job: Record, raw: Path, gate: RecordingGate | None, usage: Usage) -> 
 def _candidate(job: Record, root: Path) -> None:
     """A second reading names its networks: the handed-over files must be those."""
     for part, net in job.get("weights", {}).items():
+        # "puck": the order's old word for the judge.
         model = weights.ready(root, "puck-judge" if part == "puck" else part)
         require(model is not None and model.sha == net["sha256"], "invalid_weights")
 
