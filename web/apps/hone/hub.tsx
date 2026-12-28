@@ -23,7 +23,6 @@ import { FilmTouches, HoneTouches } from "./hub/touches";
 import { basicBlock } from "./hub-basic";
 import { plusBlock } from "./hub-plus";
 import { firstOpen, honeJobs } from "./jobs";
-import { StepPicker } from "./learn/step";
 import { iceStyle } from "./lesson/ice";
 import { useWide } from "./replay/use-wide";
 import { type Origin, useOrigin } from "./return";
@@ -37,7 +36,14 @@ export type HomeProps = {
   examples: (example: FilmExample) => void;
   jump?: (jump: LearningJump, study?: string) => void;
   visit?: (target: Visit) => void;
-  send: (change: PracticeChange) => Promise<boolean>;
+  send: (
+    change: PracticeChange,
+    id?: string,
+    says?: {
+      wait?: boolean;
+      when?: (practice: HubData["practice"]) => boolean;
+    },
+  ) => Promise<boolean>;
   busy: boolean;
   origin?: Origin;
   /** The team's own color. */
@@ -94,9 +100,8 @@ export function Hub(props: HomeProps) {
       (!!strength.active || !!strength.plan?.length || !!strength.log.length),
   }).flatMap(({ id }) => {
     const block =
-      plusBlock(id, props, film, head, shown, setShown, () =>
-        setRoom("steps"),
-      ) ?? basicBlock(id, props, turning);
+      plusBlock(id, props, film, head, shown, setShown) ??
+      basicBlock(id, props, turning);
     return block ? [{ id, block }] : [];
   });
   const open = openOf(
@@ -170,9 +175,6 @@ export function Hub(props: HomeProps) {
       )}
       {room === "drills" && (
         <Library {...props} onClose={() => setRoom(undefined)} />
-      )}
-      {room === "steps" && (
-        <StepPicker {...props} onClose={() => setRoom(undefined)} />
       )}
       {room === "film" && (
         <FilmPlace {...props} onClose={() => setRoom(undefined)} />

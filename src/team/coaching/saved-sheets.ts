@@ -4,7 +4,7 @@
 // page arrives.
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
-import { leagueDay } from "../league/feed";
+import { BACKGROUND_GAP_MS, leagueDay } from "../league/feed";
 import { effectiveScope } from "../league/jobs";
 import type { FeedResponse } from "../league/provider";
 import { withheld } from "./job-sheets";
@@ -40,11 +40,11 @@ const DAY = 24 * HOUR;
 /** A sheet that was not whole is asked for again after this long, and this often in all. */
 const AGAIN = 3 * DAY;
 const TRIES = 3;
-/** The rest follows an hour later. */
-const PER_RUN = 20;
 /** The most games the store takes at once. */
 const GAMES = 500;
 const NEXT = "saved-sheets-next";
+/** No sheet is asked for before this: the pause after the last ask, or the day after a refusal. */
+const WAIT = "saved-sheets-wait";
 /** How many starts and team names the results had when last looked at, how many sheets came so far, and the last line of the log. */
 const STARTS = "saved-sheets-starts";
 const CAME = "saved-sheets-came";
@@ -153,7 +153,8 @@ export async function savedSheetsDay(core: Core): Promise<boolean> {
       now,
     );
     // Unless a results page has brought new games meanwhile.
-    if (!more && kv.get(NEXT) === now + HOUR) kv.put(NEXT, now + DAY);
+    if (kv.get(NEXT) === now + HOUR)
+      kv.put(NEXT, more ? (kv.get<number>(WAIT) ?? now) : now + DAY);
     report(storage, films, tied);
   } catch (error) {
     console.error(
@@ -235,12 +236,13 @@ async function askMissing(
     if (!row.numbers && !missing.some((game) => refs(game).join() === ref))
       drop(sql, row);
   const scope = effectiveScope(core, league.fetch);
-  let sent = 0;
+  // One sheet a run, and none before its time.
+  let waiting = (core.storage.kv.get<number>(WAIT) ?? 0) > now;
   for (const game of missing) {
     const row = known.get(refs(game).join());
     if (row && (row.numbers || row.tries >= TRIES || row.next_at > now))
       continue;
-    if (sent++ === PER_RUN) return { films, tied: missing.length, more: true };
+    if (waiting) return { films, tied: missing.length, more: true };
     const { provider, league_ref: leagueRef, season_ref: seasonRef } = game;
     const request = await scoutSheetRequest(
       { teamId: "", provider, leagueRef, seasonRef, leagueTeamRef: "" },
@@ -259,12 +261,14 @@ async function askMissing(
       request.key,
       now + AGAIN,
     );
+    core.storage.kv.put(WAIT, now + BACKGROUND_GAP_MS);
+    waiting = true;
     await league
       .feed(provider)
       .request(
         league.guildId,
         `saved-sheet:${game.game_ref}`,
-        { ...request, cls: 0 },
+        { ...request, cls: 0, background: true },
         scope,
       );
   }
@@ -295,10 +299,22 @@ export function savedSheetsResponse(
     if (response.refused) {
       // Nothing was sent. The day's budget and the server's own choice can be others the next day; the league's word stays.
       const barred = response.refused === "disallowed";
+      if (!barred) kv.put(WAIT, Date.now() + DAY);
       sql.exec(
         `UPDATE hone_saved_sheets SET tries=?,next_at=?,outcome='refused' WHERE ${ONE}`,
         barred ? TRIES : row.tries - 1,
         leagueDay(Date.now()).endsAt,
+        ...refs(row),
+      );
+      continue;
+    }
+    // The league said no: nothing more is asked today. Asked to slow down, the sheet keeps its try; refused, it does not,
+    // so that one refused again and again rests after its last.
+    if (response.status === 403 || response.status === 429) {
+      kv.put(WAIT, Date.now() + DAY);
+      sql.exec(
+        `UPDATE hone_saved_sheets SET tries=?,outcome='refused' WHERE ${ONE}`,
+        response.status === 429 ? row.tries - 1 : row.tries,
         ...refs(row),
       );
       continue;
