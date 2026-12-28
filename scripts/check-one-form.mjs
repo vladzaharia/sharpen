@@ -267,10 +267,7 @@ export const WAITING = {
     "web/apps/device/trip-alarms.tsx": 1,
     "web/apps/device/trip-widgets.tsx": 1,
     "web/apps/device/trip-words.ts": 1,
-    "web/apps/hone/credit-view.ts": 1,
     "web/apps/hone/credits.tsx": 1,
-    "web/apps/hone/jobs.ts": 1,
-    "web/apps/hone/workouts/model.ts": 1,
     "web/rinks/shelf.ts": 1,
   },
   layers: {

@@ -267,7 +267,7 @@ function Fare(props: Shown) {
         <div className="hone-cost-sheet__row">
           <span className="hone-cost-sheet__cost">
             <Roll value={cost} />
-            <span className="sr-only"> credits</span>
+            <small> {cost === 1 ? "credit" : "credits"}</small>
           </span>
           {props.payers ? (
             <Choose payers={props.payers} cost={cost} />

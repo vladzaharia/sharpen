@@ -21,6 +21,7 @@ export function PictureRow({
   covered,
   camera,
   on,
+  draw,
   children,
 }: {
   desk: Desk;
@@ -31,6 +32,8 @@ export function PictureRow({
   camera?(element: HTMLSpanElement | null): void;
   /** Whom the picture stays on. */
   on?: { number: number | null };
+  /** A Captain's Draw, beside full screen. */
+  draw?: ReactNode;
   children?: ReactNode;
 }) {
   const { wide } = desk;
@@ -69,6 +72,7 @@ export function PictureRow({
           </button>
         )
       )}
+      {draw}
       <FullScreenButton
         wide={wide}
         className="hone-room__pictures-full"

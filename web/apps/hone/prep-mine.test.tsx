@@ -234,7 +234,7 @@ describe("a player's game prep", () => {
       personal: { id: card.id, since: now, baseline },
     };
     props.data.evidence?.team.push(read("support"));
-    expect(render(props)).toContain("Team cues");
+    expect(render(props)).toContain("Bench cues");
     render(props, "scout4");
     click("Practice from film");
     expect(props.learn).toHaveBeenCalledWith(card.id);

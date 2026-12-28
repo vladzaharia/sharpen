@@ -72,7 +72,7 @@ export function SharedPage({
   if (!state.shared.length)
     return (
       <GonePage
-        name={title}
+        name={SHARED_PLANS}
         title={NO_SHARED_PLANS}
         sign={<Users />}
         action="View plan"

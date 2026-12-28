@@ -189,12 +189,14 @@ describe("Is this you? in Discord", () => {
       "Not me",
       "Skip",
       "My shifts",
-      "Watch it",
+      expect.stringMatching(/^Watch \d+:\d\d$/),
     ]);
     expect(
-      Number(asked.url("Watch it").searchParams.get("replay")),
+      Number(asked.url(asked.labels.at(-1) ?? "").searchParams.get("replay")),
     ).toBeGreaterThanOrEqual(0);
-    expect(asked.url("Watch it").searchParams.get("detail")).toBe("9");
+    expect(
+      asked.url(asked.labels.at(-1) ?? "").searchParams.get("detail"),
+    ).toBe("9");
 
     const done = await asked.click("Me");
     expect(done.text).toContain("Added to My shifts");
@@ -338,9 +340,9 @@ describe("Is this you? in Discord", () => {
     // Not where the shift starts: the clip lies inside it.
     expect(moment).not.toBe(Math.floor(first.from));
     expect(asked.text).toContain(`, ${filmClock(moment)} into the film.`);
-    expect(Number(asked.url("Watch it").searchParams.get("replay"))).toBe(
-      moment,
-    );
+    expect(
+      Number(asked.url(asked.labels.at(-1) ?? "").searchParams.get("replay")),
+    ).toBe(moment);
   });
 
   it.each([
@@ -412,7 +414,9 @@ describe("Is this you? in Discord", () => {
 
   it("names what to take back by the moment that was asked about", async () => {
     const asked = await question();
-    const moment = asked.url("Watch it").searchParams.get("replay");
+    const moment = asked
+      .url(asked.labels.at(-1) ?? "")
+      .searchParams.get("replay");
     const label = `Take back me, ${filmClock(Number(moment))}`;
     expect((await asked.click("Me")).labels).toContain(label);
   });

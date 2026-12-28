@@ -98,7 +98,7 @@ export function Resources({
       <p className="hone-scrim__story">
         {story.text}{" "}
         <small>
-          {total.plays + total.highlights > items.length && "Full replay, "}
+          {total.plays + total.highlights > items.length && "Replay, "}
           {chapterCount(total)}
         </small>
       </p>
@@ -177,9 +177,6 @@ function Example({
           {card.scene && <strong>Next time: </strong>}
           {card.lesson.cue}
         </p>
-        {card.scene?.limit && (
-          <p className="hone-scrim__note">{card.scene.limit}</p>
-        )}
       </div>
       <div className="hone-scrim__acts">
         <Button

@@ -1,6 +1,5 @@
 import { ArrowRight, Play } from "lucide-react";
 import { Button, ListRow, RowList } from "../../../../packages/ui/src";
-import { unitOf } from "../../../../src/team/coaching/reads";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import { summaries } from "../../../../src/training/summary";
 import { stopPlayback } from "../lesson";
@@ -90,14 +89,7 @@ function ReadRows({
                 <span className="hr-count">{count(finding)}</span>
               </span>
             }
-            meta={
-              <>
-                <span className="hr-meta">
-                  {unitOf(finding.key, finding.seen)}
-                </span>
-                <span className="hr-body">{answer.action}</span>
-              </>
-            }
+            meta={<span className="hr-body">{answer.action}</span>}
             open={
               <button
                 type="button"

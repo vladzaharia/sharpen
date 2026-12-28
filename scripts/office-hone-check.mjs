@@ -379,7 +379,7 @@ export async function checkOfficeHone({
     processing = true;
     await refresh.click();
     await film.getByText("Uploads and LiveBarn").waitFor();
-    await film.getByText("Resets Feb 1").waitFor();
+    await film.getByText("Resets Fri Feb 1").waitFor();
     await film.getByText("262 left").waitFor();
     assert.doesNotMatch(
       (await film.textContent()) ?? "",

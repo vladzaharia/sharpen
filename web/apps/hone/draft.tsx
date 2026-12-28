@@ -8,7 +8,7 @@ import {
   KeyValue,
 } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
-import { monthDay } from "../../../src/core/game-clock";
+import { dayLabel } from "../../../src/core/game-clock";
 import { lineupKey } from "../../../src/team/coaching/rating-types";
 import { lineDrills, unitOf } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
@@ -431,7 +431,7 @@ function Matchup({
           game={e.watch}
           detail={e.key}
         >
-          {forecheck[e.pressure]}, {monthDay(e.startsAt, Date.now() / 1000)},{" "}
+          {forecheck[e.pressure]}, {dayLabel(e.startsAt, Date.now() / 1000)},{" "}
           {filmClock(e.at)}
         </HoneLink>
       ))}

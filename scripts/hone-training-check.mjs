@@ -381,7 +381,10 @@ export function checkProgress(capture) {
     assert.deepEqual(wrapped, []);
     const period = page.getByRole("group", { name: "Game", exact: true });
     const chosen = period.getByRole("button", { pressed: true });
-    const every = period.getByRole("button", { name: "Overall", exact: true });
+    const every = period.getByRole("button", {
+      name: "All dates",
+      exact: true,
+    });
     const rate = page.locator(".hone-frame__rate");
     const wolves = page.locator(".hone-frame__plot-who", { hasText: "Wolves" });
     await button("Choose a game").click();
@@ -405,7 +408,7 @@ export function checkProgress(capture) {
       assert.equal(await summary.count(), 0);
       await controls(t).audience(/Hollander/);
       await overall();
-      await chosen.filter({ hasText: "Overall" }).waitFor();
+      await chosen.filter({ hasText: "All dates" }).waitFor();
     }
     await unfold(page, "Numbers");
     await dates.getByRole("button").last().click();
@@ -429,7 +432,7 @@ export function checkCoaching(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function coaching(t, traffic, { staff }) {
     const { page } = t;
-    const { button, radio, heading, back, select } = controls(t);
+    const { button, radio, heading, back } = controls(t);
     const home = "Hone+";
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Reviews");
@@ -447,7 +450,7 @@ export function checkCoaching(capture) {
     });
     const summary = page.getByRole("region", { name: "Overall review" });
     const overall = async () => {
-      await chosen.filter({ hasText: "Overall" }).waitFor();
+      await chosen.filter({ hasText: "All dates" }).waitFor();
       await rate.getByText("3 of 5", { exact: true }).waitFor();
       await unfold(page, "Numbers");
       await summary.waitFor();
@@ -455,7 +458,7 @@ export function checkCoaching(capture) {
     };
     await overall();
     await capture(t, `${id}-findings`);
-    // Overall, then the games, newest first: the Falcons game is the older one.
+    // All dates, then the games, newest first: the Falcons game is the older one.
     const older = period.getByRole("button").last();
     const oneGame = async () => {
       await rate.getByText("2 of 3", { exact: true }).waitFor();
@@ -472,10 +475,12 @@ export function checkCoaching(capture) {
     );
     await unfold(page, "Follow-up");
     await button("Examples").click();
-    await heading("Film room");
+    await heading("Reviews");
     await back(title);
     await oneGame();
-    await period.getByRole("button", { name: "Overall", exact: true }).click();
+    await period
+      .getByRole("button", { name: "All dates", exact: true })
+      .click();
     await overall();
     const byGame = page
       .getByRole("list", { name: "By game" })
@@ -490,10 +495,10 @@ export function checkCoaching(capture) {
       true,
     );
     if (!staff) {
-      await button("Team reviews").click();
+      await button("Reviews").click();
       await heading("Reviews");
       await period
-        .getByRole("button", { name: "Overall", exact: true })
+        .getByRole("button", { name: "All dates", exact: true })
         .waitFor();
       await back(title);
       await overall();
@@ -607,7 +612,7 @@ export function checkCoaching(capture) {
     }
     await back("Reviewed clips");
     const before = traffic.replays.length;
-    await page.getByRole("button", { name: /^Watch the game/ }).click();
+    await page.getByRole("button", { name: /^Watch replay/ }).click();
     await replayFrame(page, "blue");
     assert.equal(traffic.replays[before]?.id, gameId);
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));
@@ -668,7 +673,7 @@ export function checkNet(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function goaltending(t, traffic, { staff }) {
     const { page } = t;
-    const { button, radio, heading, select, back } = controls(t);
+    const { button, radio, heading, back } = controls(t);
     const id = staff ? "rally" : "stride";
     if (!staff) await setGoalie(page, true);
     await visitHone(page, staff ? "Goalie training" : "OnIce Training");
@@ -679,7 +684,7 @@ export function checkNet(capture) {
     await heading("Reviews");
     const period = page.getByRole("group", { name: "Game", exact: true });
     const chosen = period.getByRole("button", { pressed: true });
-    await chosen.filter({ hasText: "Overall" }).waitFor();
+    await chosen.filter({ hasText: "All dates" }).waitFor();
     const markers = page.locator(".hr-trend strong > :first-child");
     await unfold(page, "Follow-up");
     await heading("In net");
@@ -707,13 +712,15 @@ export function checkNet(capture) {
     await back("Reviews");
     await oneGame();
     assert.equal(await page.locator(".hr-overall").count(), 0);
-    await period.getByRole("button", { name: "Overall", exact: true }).click();
-    await chosen.filter({ hasText: "Overall" }).waitFor();
+    await period
+      .getByRole("button", { name: "All dates", exact: true })
+      .click();
+    await chosen.filter({ hasText: "All dates" }).waitFor();
     await unfold(page, "Follow-up");
     await heading("In net");
     const history = button("History, Second efforts");
     await history.press("Enter");
-    await heading("Film room");
+    await heading("Reviews");
     await button("Back").press("Enter");
     await heading("In net");
     assert.equal(
@@ -772,7 +779,7 @@ export function checkNet(capture) {
     if (staff) assert.equal(await button("TrainAway").count(), 0);
     else {
       await button("TrainAway").click();
-      await workoutsPlace(page, "Goalie workout");
+      await workoutsPlace(page);
       await counted(page, "Pick your own", 20);
       await back("Goalie training");
     }

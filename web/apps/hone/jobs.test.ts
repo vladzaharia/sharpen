@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayName, firstOpen, type Has, honeJobs } from "./jobs";
+import { firstOpen, type Has, honeJobs } from "./jobs";
 
 const all: Has = {
   plus: true,
@@ -47,10 +47,5 @@ describe("Hone's home", () => {
     expect(firstOpen(honeJobs(all), false)).toBe("clips");
     expect(firstOpen(honeJobs({ ...all, workout: false }), true)).toBe("clips");
     expect(firstOpen([], false)).toBeNull();
-  });
-  it("names a near day and dates a far one", () => {
-    const sunday = Date.parse("2026-12-13T20:00:00-08:00") / 1000;
-    expect(dayName(sunday, sunday + 2 * 86400)).toBe("Sunday");
-    expect(dayName(sunday, sunday + 9 * 86400)).toBe("Dec 13");
   });
 });

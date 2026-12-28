@@ -8,6 +8,7 @@ import {
   ListRow,
   RowList,
 } from "../../../../packages/ui/src";
+import { REVIEWS } from "../../../../src/copy";
 import { comparePlays } from "../../../../src/team/coaching/scrimmage-review";
 import {
   type Scrimmage,
@@ -103,7 +104,7 @@ export function TeamFilm({
                 disabled={busy}
                 onClick={() => go("team", scrimmageKey(session.date))}
               >
-                Team reviews
+                {REVIEWS}
               </Action>
             }
           />

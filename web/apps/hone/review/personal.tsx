@@ -20,6 +20,7 @@ import {
   Panel,
   SelectField,
 } from "../../../../packages/ui/src";
+import { ALL_DATES, TRAINING_TITLES } from "../../../../src/copy";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
 import { decisionExample } from "../../../../src/team/coaching/practice-reads";
 import { count, unitOf } from "../../../../src/team/coaching/reads";
@@ -125,7 +126,7 @@ export function GamePicker({
         hideLabel={!showLabel}
         disabled={disabled}
         options={[
-          ...(overall ? [{ value: "", label: "Overall" }] : []),
+          ...(overall ? [{ value: "", label: ALL_DATES }] : []),
           ...games.map((g) => ({
             value: g.id,
             label: `${when(g.at)}, ${g.title}`,
@@ -232,7 +233,7 @@ function Coaching({
     return review ? (
       <Report surface={surface} review={review} />
     ) : (
-      <Empty>No confirmed observations yet.</Empty>
+      <Empty>No clips yet</Empty>
     );
   const { key } = focus;
   const topic = topics[key];
@@ -523,7 +524,7 @@ export function PlayerReview({
           {...frame}
           fact={reviewRange(reviewed)}
           findings={all}
-          empty={["Nothing yet"]}
+          empty={["No clips yet"]}
           act={act}
           also={also}
           lead={lead}
@@ -556,7 +557,7 @@ export function PlayerReview({
                 (reports?.goalies
                   ? { label: "Open ice", go: () => visit({ page: "ice" }) }
                   : {
-                      label: "OnIce sessions",
+                      label: TRAINING_TITLES.onice,
                       go: () => visit({ page: "onice" }),
                     })
           }

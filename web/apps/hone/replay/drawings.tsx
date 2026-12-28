@@ -15,6 +15,8 @@ export type Drawn = {
   reel?: string;
   /** One clip of a review, instead of the game. */
   clip?: string;
+  /** A review asked for the tool, for this player's clip. */
+  ask?: { player: string; clip: string };
   /** Not sent and not discarded, by film and second. */
   kept?: Map<string, Shape[]>;
 };

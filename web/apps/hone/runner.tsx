@@ -298,10 +298,13 @@ function Live({
     ended?.();
     if (!elsewhere) back();
   }
+  // A held clock ends the session when it last ran, not when this is pressed.
+  const stoodAt = run.end === undefined ? run.stood : undefined;
+  const sinceStart = () =>
+    Math.floor(((stoodAt ?? Date.now()) - started) / 1000);
   async function log(done: number[]) {
-    // A held clock ends the session when it last ran, not when this is pressed.
-    const until = run.end === undefined ? run.stood : undefined;
-    const elapsed = Math.floor(((until ?? Date.now()) - started) / 1000);
+    const until = stoodAt;
+    const elapsed = sinceStart();
     const ago = until ? Math.floor((Date.now() - until) / 1000) : 0;
     const known = elapsed > 0 && elapsed <= maxWorkoutSeconds;
     stopPlayback();
@@ -403,6 +406,8 @@ function Live({
   const cells = { "--cols": cols } as CSSProperties;
   const spent = 1 - left / run.total;
   const done = skated(run, left);
+  // With no drill finished, the minutes since the start can be logged.
+  const onIce = done.length ? 0 : Math.min(120, Math.floor(sinceStart() / 60));
 
   return (
     <Cover
@@ -621,10 +626,10 @@ function Live({
             </Button>
             {!staff && (
               <Button
-                disabled={busy || !done.length}
+                disabled={busy || !(done.length || onIce)}
                 onClick={() => void log(done)}
               >
-                Log what you did
+                {onIce ? `Log ${onIce} min` : "Log what you did"}
               </Button>
             )}
             <Button disabled={busy} onClick={end}>

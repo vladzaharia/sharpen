@@ -90,7 +90,7 @@ export function SavedReports({
             )
           }
         >
-          No scouting reports yet
+          No scouting yet
         </Empty>
       </div>
     );

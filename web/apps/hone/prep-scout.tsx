@@ -15,6 +15,7 @@ import {
 } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
+import { ALL_DATES } from "../../../src/copy";
 import { recordingDates } from "../../../src/team/coaching/practice-reads";
 import { habitKey } from "../../../src/team/coaching/rating-types";
 import {
@@ -22,7 +23,6 @@ import {
   directGames,
   forGame,
   gameDates,
-  unitOf,
 } from "../../../src/team/coaching/reads";
 import type { Metric } from "../../../src/team/coaching/topics";
 import { Task } from "../../shell/side";
@@ -55,7 +55,7 @@ export const Reports = ({ surface }: { surface: Surface }) => (
     size="big"
     onClick={() => surface.open({ name: "scouting" })}
   >
-    Scouting reports
+    Scouting
   </Button>
 );
 
@@ -67,7 +67,7 @@ export function Scouting({ surface }: { surface: Surface }) {
   );
   if (!id)
     return (
-      <Nothing lines={["No scouting", "reports yet"]}>
+      <Nothing lines={["No scouting", "yet"]}>
         {surface.visit && (
           <Button
             variant="primary"
@@ -136,7 +136,7 @@ export function Opponent({
     );
   if (!side)
     return (
-      <Nothing lines={["Scouting report", "unavailable"]}>
+      <Nothing lines={["Scouting", "unavailable"]}>
         <Reports surface={surface} />
       </Nothing>
     );
@@ -153,7 +153,7 @@ export function Opponent({
     return (
       <Nothing lines={["Game", "unavailable"]}>
         <Button variant="primary" size="big" onClick={() => change()}>
-          All games
+          {ALL_DATES}
         </Button>
       </Nothing>
     );
@@ -172,9 +172,9 @@ export function Opponent({
     );
   if (selected && findings.length && !findings.some((f) => f.key === selected))
     return (
-      <Nothing lines={["No observations", "in this game"]}>
+      <Nothing lines={["No clips", "in this game"]}>
         <Button variant="primary" size="big" onClick={() => change()}>
-          All games
+          {ALL_DATES}
         </Button>
       </Nothing>
     );
@@ -223,7 +223,7 @@ export function Opponent({
             games={dates}
             game={game}
             change={change}
-            all="All games"
+            all={ALL_DATES}
             zone={data.timeZone}
           />
         }
@@ -231,7 +231,7 @@ export function Opponent({
         selected={selected}
         choose={(key) => select({ name: "opponent", id, game, key, lead })}
         label="Habits"
-        empty={["Nothing yet"]}
+        empty={["No clips yet"]}
         seen={
           read && (
             <Seen read={read} own={data.name} zone={data.timeZone}>
@@ -338,7 +338,7 @@ export function Games(props: React.ComponentProps<typeof GamePicker>) {
       label="Game"
       value={game ?? "all"}
       options={[
-        { value: "all", label: games.length === 2 ? "Both games" : all },
+        { value: "all", label: all },
         ...games.map((g) => ({
           value: g.id,
           label: dayLabel(g.at, Date.now() / 1000, props.zone),
@@ -367,40 +367,37 @@ function ByGame({
     data.timeZone,
   );
   return (
-    <>
-      <p className="hone-prep__of">{unitOf(read.finding.key, 2)}</p>
-      <RowList label="By game" cells={{ fact: true }}>
-        {rows.map((g) => (
-          <ListRow
-            key={g.id}
-            item={g.id}
-            name={`${when(g.at)}, ${g.title === data.name ? "against us" : `vs ${g.title}`}`}
-            meta={[
-              g.seen > 0 ? "" : "No observations",
-              g.id === data.last?.id && data.last.score
-                ? result(data.last.score)
-                : "",
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            fact={
-              g.seen > 0 && (
-                <>
-                  <Ticks hits={g.hits} seen={g.seen} /> {count(g)}
-                </>
-              )
-            }
-            open={
-              <button
-                type="button"
-                aria-current={g.id === read.game || undefined}
-                onClick={() => open(g.id)}
-              />
-            }
-          />
-        ))}
-      </RowList>
-    </>
+    <RowList label="By game" cells={{ fact: true }}>
+      {rows.map((g) => (
+        <ListRow
+          key={g.id}
+          item={g.id}
+          name={`${when(g.at)}, ${g.title === data.name ? "against us" : `vs ${g.title}`}`}
+          meta={[
+            g.seen > 0 ? "" : "No clips yet",
+            g.id === data.last?.id && data.last.score
+              ? result(data.last.score)
+              : "",
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          fact={
+            g.seen > 0 && (
+              <>
+                <Ticks hits={g.hits} seen={g.seen} /> {count(g)}
+              </>
+            )
+          }
+          open={
+            <button
+              type="button"
+              aria-current={g.id === read.game || undefined}
+              onClick={() => open(g.id)}
+            />
+          }
+        />
+      ))}
+    </RowList>
   );
 }
 
@@ -591,7 +588,7 @@ export function Meeting({
         })
       }
       label="In this game"
-      empty={["Nothing yet"]}
+      empty={["No clips yet"]}
     >
       <section {...paintProps("snow")} className="hone-prep__list">
         <Control times={data.evidence?.times} game={game} />
@@ -599,7 +596,7 @@ export function Meeting({
       {side.id !== "team" && (
         <Strip
           paint="black"
-          name="Scouting report"
+          name="Scouting"
           fact={side.name}
           onPress={() =>
             open({

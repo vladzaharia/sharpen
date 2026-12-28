@@ -112,15 +112,10 @@ export function IceDetails({ review, facts }: { review: Recap; facts: Facts }) {
   ));
   return (
     <>
-      {(zones.length > 0 || review.located !== undefined) && (
+      {zones.length > 0 && (
         <section className="hr-tight">
           <div className="hr-spread">
             <h3>Zone time</h3>
-            <span className="hr-meta">
-              {review.located === undefined
-                ? "Located time only"
-                : `${review.located}% of ice time located`}
-            </span>
           </div>
           <GameFigures
             items={zones.map((z) => ({

@@ -18,6 +18,8 @@ export type Jump = {
   stamp?: number;
   name: string;
   detail?: string;
+  /** Set on a judged play: done right, or one to improve. */
+  made?: boolean;
   play?: ReplayPlay;
   eventId?: string;
   seekAt?: number;

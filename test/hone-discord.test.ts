@@ -1653,7 +1653,7 @@ describe("Private scouting", () => {
     });
     const expired = await choose(page, "Pick a game", captain, keyOf("past"));
     expect(expired.text).toContain("1 of 2");
-    expect(expired.text).toContain("No clips available");
+    expect(expired.text).toContain("No clips left");
     expect(expired.has("Full scouting")).toBe(true);
     expect(expired.text).not.toContain("other look");
     expect(outbound).not.toHaveBeenCalled();
@@ -1941,7 +1941,7 @@ describe("Review and game prep", () => {
         "4:04 on ice, 4 shifts, 1:01 average, 1:28 longest",
       );
       expect(page.text).toContain(
-        "**Located time** 73%, Offensive 32%, Neutral 23%, Defensive 45%",
+        "**Zone time**: Offensive 32%, Neutral 23%, Defensive 45%",
       );
       expect(page.text).toContain("**Shift lengths**: 0:50, 0:51, 0:55, 1:28");
       expect(page.text).toContain("1 estimated start or end");
@@ -1964,7 +1964,7 @@ describe("Review and game prep", () => {
     ]) {
       expect(page.has("Shift chart")).toBe(false);
       expect(page.text).not.toMatch(
-        /Located time|Shared ice|#72|4:04 on ice|32%|45%/,
+        /Zone time|Shared ice|#72|4:04 on ice|32%|45%/,
       );
     }
     expect(outbound).not.toHaveBeenCalled();
@@ -1981,7 +1981,7 @@ describe("Review and game prep", () => {
     for (const id of [`${personal}-report`, `tm:me:${team}:film`]) {
       const page = await click(id, me, undefined, 0);
       expect(page.text).toContain("1:40 on ice, 1 shift, 1:40 longest");
-      expect(page.text).toContain("**Located time**: Offensive 0%");
+      expect(page.text).toContain("**Zone time**: Offensive 0%");
       expect(page.text).not.toMatch(
         /\d:\d\d average|(?:Defensive|Neutral) \d+%|\*\*Shared ice\*\*/,
       );
@@ -1995,7 +1995,7 @@ describe("Review and game prep", () => {
     for (const id of [`${personal}-report`, `tm:me:${team}:film`]) {
       const page = await click(id, me, undefined, 0);
       expect(page.has("Shift chart")).toBe(false);
-      expect(page.text).not.toMatch(/1:40 on ice|Located time/);
+      expect(page.text).not.toMatch(/1:40 on ice|Zone time/);
       expect(JSON.stringify(page.data)).not.toContain("skyblue-hockey");
     }
     expect(outbound).not.toHaveBeenCalled();
@@ -2460,7 +2460,7 @@ describe("Player review positions in Discord", () => {
     const drill = await choose(support, "Practice a drill", me, "2.2s");
     expect(drill.url("Open it").searchParams.get("detail")).toBe("2s");
     const sample = await click(support.id("My focus"));
-    expect(sample.text).toContain("Reviews, skater");
+    expect(sample.text).toContain("Reviews");
     expect(sample.text).toContain("0:05");
     expect(sample.url("All examples").searchParams.get("role")).toBe("skater");
     expect(sample.url("Movement demo").searchParams.get("role")).toBe("skater");
@@ -2611,7 +2611,7 @@ describe("Player review positions in Discord", () => {
     );
     const before = await state();
     const newest = await click(hub.id("Reviews"));
-    const overall = await click(newest.id("Overall"));
+    const overall = await click(newest.id("All dates"));
     expect(overall.control("Pick a game").options).toHaveLength(2);
     const goalie = await click(overall.id("Goalie reviews"));
     expect(goalie.text).toContain("Net cue");
@@ -2626,7 +2626,7 @@ describe("Player review positions in Discord", () => {
       detail: "goalie",
     });
     const netFocus = await click(goalie.id("My focus"));
-    expect(netFocus.text).toContain("My report, goalie");
+    expect(netFocus.text).toContain("In net");
     expect(netFocus.url("Animated lesson").searchParams.get("detail")).toMatch(
       /g$/,
     );
@@ -2667,7 +2667,7 @@ describe("Player review positions in Discord", () => {
     const recap = await click(old.id("Not my number"));
     expect((await click(recap.id("Keep it"))).text).toBe(old.text);
     expect((await click(shifts.id("Reviews"))).text).toBe(old.text);
-    expect((await click(old.id("Overall"))).text).toBe(skating.text);
+    expect((await click(old.id("All dates"))).text).toBe(skating.text);
     expect((await click(old.id("Goalie reviews"))).text).toContain("Net cue");
     expect((await click(chart.id("Remove it"))).text).toContain(
       "Removed from your reviews",

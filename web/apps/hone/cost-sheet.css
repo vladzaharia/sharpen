@@ -24,6 +24,11 @@
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
   }
+  .hone-cost-sheet__cost > small {
+    font: 850 var(--t-title, 1.75rem) / 1 var(--heading);
+    font-stretch: 76%;
+    letter-spacing: 0;
+  }
   .hone-cost-sheet__then {
     display: grid;
     justify-items: end;

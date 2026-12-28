@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { CrestTeam } from "../../../packages/ui/src";
+import { dayOfDate, gameDateTime } from "../../../src/core/game-clock";
 import {
   type CreditBalance,
   type CreditEntry,
@@ -50,12 +51,12 @@ export const tankLabel = ({ included, left, held, used, extra }: Tank) =>
 export const runsLow = ({ total, included }: Tank) =>
   included > 0 && total < features.game.credits;
 
-/** "Jan 1": the first day of the next month. */
+/** "Fri Jan 1": the first day of the next month. */
 export function resetDay(month: string) {
   const first = Temporal.PlainYearMonth.from(month)
     .add({ months: 1 })
     .toPlainDate({ day: 1 });
-  return first.toLocaleString("en-US", { month: "short", day: "numeric" });
+  return dayOfDate(first, gameDateTime(Date.now() / 1000));
 }
 
 /** The year only where it is not this one. */

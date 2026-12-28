@@ -1,4 +1,4 @@
-import { clock, dayLabel, monthDay } from "../../core/game-clock";
+import { clock, dayLabel } from "../../core/game-clock";
 import type { Position } from "../../training/platform";
 import { validSetup } from "../../training/summary";
 import { viewerFirst } from "../viewer-first";
@@ -238,7 +238,7 @@ export function recordingDates(starts: number[], zone?: string) {
   return (at: number) => {
     const day = days.get(at) ?? dayLabel(at, now, zone);
     return (counts.get(day) ?? 0) > 1
-      ? `${clock(at, zone)}, ${monthDay(at, now, zone)}`
+      ? `${clock(at, zone)}, ${dayLabel(at, now, zone)}`
       : day;
   };
 }

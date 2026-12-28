@@ -443,17 +443,20 @@
   .hone-ice__jumps .hone-still {
     --still: 100%;
   }
+  /* The button goes under the name before a word of it has to break. */
   .hone-ice__mine {
-    display: grid;
-    grid-template-columns: 76px minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     margin-block-end: 8px;
   }
   .hone-ice__mine > .ui-sweater {
     --sweater: 100%;
+    inline-size: 76px;
   }
   .hone-ice__mine > div {
+    flex: 1 1 7em;
     display: grid;
   }
   .hone-ice__mine span {

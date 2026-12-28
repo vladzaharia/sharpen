@@ -32,7 +32,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
       .waitFor();
     assert.equal(await habits.locator('[aria-pressed="true"]').count(), 1);
   };
-  const watch = button("Watch it");
+  const watch = button("Watch clip");
   const versus = page.getByRole("button", { name: /^Head to head/ });
   const picked = () => new URL(page.url()).searchParams.get("game");
   const deep = new URL(page.url());
@@ -40,7 +40,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await openDoor(page, "Scouting");
   await heading("Scouting");
   assert.equal(
-    await games.getByRole("radio", { name: "Both games" }).isChecked(),
+    await games.getByRole("radio", { name: "All dates" }).isChecked(),
     true,
   );
   assert.equal(await habits.getByRole("button").count(), 6);
@@ -134,7 +134,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   deep.searchParams.set("detail", `${keyOf("hogs")}.scout3`);
   deep.searchParams.set("game", "scouting-game");
   await page.goto(deep.href);
-  await heading("Scouting report");
+  await heading("Scouting");
   await lit("Near-post looks", "1 of 3");
   assert.match(
     (await habits.getByRole("button").first().textContent()) ?? "",
@@ -152,9 +152,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await watch.waitFor();
   deep.searchParams.set("detail", `${keyOf("unknown")}.scout3`);
   await page.goto(deep.href);
-  await page
-    .getByText("Scouting report unavailable", { exact: true })
-    .waitFor();
+  await page.getByText("Scouting unavailable", { exact: true }).waitFor();
   assert.equal(await habits.count(), 0);
   assert.deepEqual(traffic.clips, []);
   assert.deepEqual(

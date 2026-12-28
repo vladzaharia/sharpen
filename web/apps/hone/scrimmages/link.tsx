@@ -12,6 +12,7 @@ import {
   Sweater,
 } from "../../../../packages/ui/src";
 import { refusalWords } from "../../../../packages/ui/src/states";
+import { dayOfDate, gameDateTime } from "../../../../src/core/game-clock";
 import {
   shirtColors,
   validColor,
@@ -22,10 +23,12 @@ import type {
 } from "../../../../src/team/coaching/scrimmage-types";
 import { filmFacts } from "../../../../src/team/film-facts";
 import { Task } from "../../../shell/side";
-import { dateLabel, plural } from "../../../team/format";
+import { plural } from "../../../team/format";
 import { label } from "../practice/session";
 import { clothOf } from "./cloth";
 import { Figures } from "./person";
+
+const today = () => gameDateTime(Date.now() / 1000);
 
 type Props = {
   history: ScrimmageHistory;
@@ -146,7 +149,7 @@ export function jerseyReview(
   const player = choices.find((p) => p.id === selection.player);
   const options = dates.map(({ date, taken }) => ({
     value: date,
-    label: `${dateLabel(date, null)}, ${date.slice(0, 4)}`,
+    label: dayOfDate(date, today()),
     disabled: !owner && taken.includes(selection.player),
   }));
   const valid =
@@ -285,7 +288,7 @@ function Picker({
         <Task
           title={`${sweater ? "Sweater" : "Jersey"} #${number}`}
           paint="plus"
-          fact={dateLabel(date, null)}
+          fact={dayOfDate(date, today())}
           busy={pending}
           onClose={close}
           footer={
@@ -368,7 +371,7 @@ function Picker({
               )}
               {sweater ? (
                 <RadioGroup
-                  label={`${opened.name}, ${dateLabel(date, null)}, ${date.slice(0, 4)}`}
+                  label={`${opened.name}, ${dayOfDate(date, today())}`}
                   options={review.options}
                   value={selection.sweater ?? ""}
                   disabled={pending}

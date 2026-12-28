@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Route, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Route, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -116,6 +116,17 @@ export function DrillPreview({
   );
 }
 
+/** The words of a drill's button: what it does, and the minutes at its end. */
+export function StartWords({ minutes }: { minutes: number }) {
+  return (
+    <>
+      <Styles href={css} />
+      <Play aria-hidden /> Start drill{" "}
+      <b className="hone-drill-page__mins">{minutes} min</b>
+    </>
+  );
+}
+
 /** The ice, its time, the head with the two ways and the three moments. The
  * drill page, the pane and a running session all show a drill with this. */
 export function DrillFilm({
@@ -123,6 +134,8 @@ export function DrillFilm({
   name,
   bleed,
   preview,
+  titled: Titled,
+  start,
   children,
 }: {
   film: Film;
@@ -130,6 +143,11 @@ export function DrillFilm({
   /** Runs on to the edges of its page or sheet. */
   bleed?: boolean;
   preview?: "board" | "reel";
+  /** The drill's name is the large word, its cue the line beneath. Without
+   * it the cue is large, as a running session wants it. */
+  titled?: "h1" | "h2" | "h3";
+  /** What starts it, straight under its name. */
+  start?: ReactNode;
   /** What one can do with it, after its moments. */
   children?: ReactNode;
 }) {
@@ -264,7 +282,21 @@ export function DrillFilm({
       </div>
       {!small && (
         <div className="hone-drill-page__act">
-          {!wide && (
+          {!wide && Titled && (
+            <div className="hone-drill-page__named">
+              <Titled className="hone-drill-page__point">{name}</Titled>
+              <p className="hone-drill-page__cue">
+                {wrong && (
+                  <span className="hone-drill-page__no">
+                    <X aria-hidden /> {NOT_THIS}
+                  </span>
+                )}{" "}
+                {title}
+              </p>
+            </div>
+          )}
+          {!wide && start}
+          {!wide && !Titled && (
             <h2 className="hone-drill-page__point">
               {wrong ? (
                 <>

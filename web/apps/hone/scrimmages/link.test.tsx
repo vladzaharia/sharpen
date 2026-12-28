@@ -110,9 +110,9 @@ describe("scrimmage jersey confirmation", () => {
     );
     expect(review({}).body?.dates).toEqual([date]);
     expect(review({}).options.map((d) => d.label)).toEqual([
-      "Jan 13, 2030",
-      "Jan 20, 2030",
-      "Jan 6, 2030",
+      "Sun Jan 13",
+      "Sun Jan 20",
+      "Sun Jan 6",
     ]);
     const multi = review({ dates: [date, earlier] });
     expect(multi.consequence).toContain("2 scrimmages");

@@ -19,8 +19,8 @@ import { Button, Menu, MenuItem, Poster } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { Sweater } from "../../../../packages/ui/src/sweater";
-import { REVIEWS } from "../../../../src/copy";
-import { comparisonGames, unitOf } from "../../../../src/team/coaching/reads";
+import { ALL_DATES, REVIEWS } from "../../../../src/copy";
+import { comparisonGames } from "../../../../src/team/coaching/reads";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import {
   type Finding,
@@ -87,7 +87,7 @@ type Seen = Shown & { id: string; matched: boolean };
 const mine = ({ kind }: Subject) => kind === "personal" || kind === "player";
 const headOf = (subject: Subject): Head => ({
   id: mine(subject) ? MINE.id : TEAM.id,
-  title: "Film room",
+  title: REVIEWS,
 });
 
 /** Every clip of a finding that can stand on the stage, the newest game first. */
@@ -506,7 +506,7 @@ function Room({
         ? "Next matchup"
         : subject.kind === "team"
           ? "Team adjustment"
-          : "Next shift";
+          : undefined;
   const lede = absent
     ? game
       ? "No matching plays in this game"
@@ -517,7 +517,7 @@ function Room({
         : response
       : shown
         ? `${shown.vs}, ${observationTime(shown.moment.decision)}`
-        : unitOf(key, finding.seen);
+        : topic.name;
 
   const same = {
     film,
@@ -537,7 +537,7 @@ function Room({
   );
   const words = (
     <div className="hone-finding__tell" data-man={number ? "" : undefined}>
-      <p className="hone-finding__tell-to">{lede}</p>
+      {lede && <p className="hone-finding__tell-to">{lede}</p>}
       {number && (
         <Sweater
           className="hone-finding__tell-man"
@@ -608,7 +608,7 @@ function Room({
           disabled={busy}
           value={game ?? ""}
           options={[
-            { value: "", label: "All" },
+            { value: "", label: ALL_DATES },
             ...games.map((g) => ({ value: g.id, label: day(g.at) })),
           ]}
           onChange={(id) =>

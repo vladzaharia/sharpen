@@ -222,7 +222,7 @@ async function depth(ctx, desk) {
     await open.press("Enter");
     const report = ctx.page.locator(".hone-prep");
     await report
-      .getByRole("heading", { name: "Scouting report", exact: true })
+      .getByRole("heading", { name: "Scouting", exact: true })
       .waitFor();
     await report
       .getByRole("button", { name: "Northshore Opponents", exact: true })

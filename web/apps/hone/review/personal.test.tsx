@@ -224,7 +224,7 @@ describe("game film from a review", () => {
     combined.visit = p.visit;
     combined.data.replays = [row];
     expect(total()).toContain("My open ice");
-    expect(total()).toContain("Overall");
+    expect(total()).toContain("All dates");
     expect(total().match(/\d+ shifts?/gi)).toEqual(
       baseline.match(/\d+ shifts?/gi),
     );
@@ -519,7 +519,6 @@ describe("personal coaching", () => {
       "1:37",
       "1:11",
       "1 estimated start or end",
-      "74% of ice time located",
       "51%",
       "28%",
       "21%",

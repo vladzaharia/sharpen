@@ -57,15 +57,3 @@ export const firstOpen = (
   begun && jobs.some(({ id }) => id === "work")
     ? "work"
     : (jobs[0]?.id ?? null);
-
-const day = (at: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", {
-    ...options,
-    timeZone: "America/Los_Angeles",
-  }).format(at * 1000);
-
-/** "Sunday" within a week, "Dec 13" beyond it. */
-export const dayName = (at: number, now: number) =>
-  Math.abs(now - at) < 6 * 86400
-    ? day(at, { weekday: "long" })
-    : day(at, { month: "short", day: "numeric" });
