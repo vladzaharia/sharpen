@@ -37,8 +37,11 @@ type Sql = Pick<SqlStorage, "exec">;
 
 /** Longer films would need more of the Workshop's memory at the switch than it has. */
 const longest = 90 * 60;
-/** What a film takes, for each second of it: 0.4 was measured, the rest is room. */
-const pace = 0.5;
+/**
+ * What a film takes, for each second of it. A scrimmage of 72 minutes took 0.51 with its
+ * skeletons, its goal posts looked for in the film's order. The rest is room.
+ */
+const pace = 0.65;
 const maxTries = 3;
 /** A start that was lost is sent again. The runner knows a try it already has. */
 const resend = 300;
