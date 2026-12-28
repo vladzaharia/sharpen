@@ -653,7 +653,7 @@ export const PLACES: Record<string, Place> = {
   hone_taps: {
     kind: "film",
     theirs: "person_id",
-    plain: "team_id film path first answer at",
+    plain: "team_id film path first answer at waits",
   },
   hone_number_fixes: {
     kind: "film",
@@ -662,7 +662,7 @@ export const PLACES: Record<string, Place> = {
       number:
         "A sweater number; a change to or from one of theirs goes with its path",
     },
-    plain: "team_id film path first moment at",
+    plain: "team_id film path first moment at waits",
   },
   hone_bodies: {
     kind: "film",

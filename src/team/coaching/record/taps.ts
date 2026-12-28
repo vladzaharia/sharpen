@@ -88,7 +88,7 @@ function asked(sql: SqlStorage, access: Access, id: string) {
 const keyOf = ({ parts: [part] }: Shift) => `${part?.[0]}.${part?.[1]}`;
 
 /** What the player is shown of a shift: the middle of its longest stretch. */
-export function clipOf({ parts }: Shift): Shift["parts"][number] {
+function clipOf({ parts }: Shift): Shift["parts"][number] {
   const [path, first, last] = parts.reduce((a, b) =>
     b[2] - b[1] > a[2] - a[1] ? b : a,
   );
@@ -283,6 +283,12 @@ export async function pressTap(
     const [part] = named?.parts ?? [];
     if (!named || !part) throw new InputError(moved);
     const person = who.personId as string;
+    // What they say of that time now goes before an answer that waits since an earlier reading.
+    sql.exec(
+      `DELETE FROM hone_taps WHERE team_id=? AND film=? AND person_id=? AND path<0
+        AND waits->>'$.at[0][0]'<=? AND waits->>'$.at[#-1][0]'>=?`,
+      ...[who.teamId, film, person, named.off, named.on],
+    );
     // Taking back is always open, also where a change by hand has since beaten the answer.
     if (answer === null)
       dropTap(sql, who.teamId, film, person, part[0], part[1]);

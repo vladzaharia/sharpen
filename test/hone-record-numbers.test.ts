@@ -36,12 +36,17 @@ import {
 } from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
 import {
+  type Fix,
   filmOf,
   filmRevision,
+  fixesOf,
   initNumberFixes,
   numbersForMaking,
   numbersOf,
+  putFix,
   readChanged,
+  readOf,
+  waitingOf,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
 import { Busy } from "../src/team/coaching/record/places";
@@ -1712,6 +1717,36 @@ describe("a wrong number, put right by hand", () => {
     JSON.stringify(numbersOf(sql, "t", "game-first"));
   const stored = (sql: SqlStorage) =>
     sql.exec("SELECT * FROM hone_paths ORDER BY path,first").toArray();
+
+  it("closes a change that waits when what stands for it is taken back", async () => {
+    await filmed();
+    await change(to(null));
+    await db((sql) => {
+      const [stands] = fixesOf(sql, "t", "game-first") as [Fix];
+      const second = readOf(sql, "t", "game-first").find(
+        (r) => r[0] === 1 && r[5] !== stands.first,
+      ) as NumberRow;
+      const put = (over: Partial<Fix>) =>
+        putFix(sql, "t", "game-first", { ...stands, ...over });
+      put({ of: -1 });
+      put({ of: -1, first: second[5], moment: second[5] });
+      const stood = { color: 1, kind: "skater", at: [] };
+      put({ path: -1, number: 22, stood });
+      put({ path: -2, number: 30, stood });
+    });
+    // The list has what stands on the paths, and nothing of what waits.
+    expect((await list())?.map((c) => c.number)).toEqual([null, null]);
+    expect(await change({ path: 1, at: 10, undo: true })).toEqual({ ok: true });
+    await db((sql) => {
+      expect(
+        waitingOf(sql, "t", "game-first").fixes.map((f) => f.path),
+      ).toEqual([-2]);
+      // The other stretch would read the wrong number again: it stays, as a change by itself.
+      const rest = fixesOf(sql, "t", "game-first");
+      expect(rest).toMatchObject([{ path: 1, number: null }]);
+      expect(rest[0]).not.toHaveProperty("of");
+    });
+  });
 
   // 9 is what was read and 22 what it was changed to: either of them closes the whole shift.
   it.each(["t-a", "t-c"])(

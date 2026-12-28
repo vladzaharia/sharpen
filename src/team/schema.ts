@@ -11,6 +11,7 @@ import {
   initNumberFixes,
   initNumbers,
   initTaps,
+  initWaits,
 } from "./coaching/record/numbers";
 import {
   chartNumber,
@@ -2574,6 +2575,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0108-hone-taps",
     run(sql) {
       initTaps(sql);
+    },
+  },
+  {
+    // What was said of a film that was read again and has no place in it yet.
+    name: "team-0116-hone-waits",
+    run(sql) {
+      initWaits(sql);
     },
   },
 ];

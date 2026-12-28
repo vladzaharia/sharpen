@@ -170,14 +170,25 @@ function change(
     readFilmAgain(sql, who.teamId, film, who.now);
     outdateBodies(sql, who.now);
   };
-  const drop = (on: number, first: number) =>
+  const drop = (on: number, first: number) => {
+    const [gone] = sql
+      .exec<{ waits: string | null }>(
+        "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=? AND first=? RETURNING waits",
+        ...[who.teamId, film, on, first],
+      )
+      .toArray();
+    if (!gone?.waits) return;
+    // It stood for a change that waits, and this is the answer to it. The others that stand for it stay by themselves.
+    const its = [who.teamId, film, gone.waits];
     sql.exec(
-      "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=? AND first=?",
-      who.teamId,
-      film,
-      on,
-      first,
+      "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=?",
+      ...its,
     );
+    sql.exec(
+      "UPDATE hone_number_fixes SET waits=NULL WHERE team_id=? AND film=? AND waits=?",
+      ...its,
+    );
+  };
 
   if (undo === true) {
     if (!changed) throw new InputError(refused);

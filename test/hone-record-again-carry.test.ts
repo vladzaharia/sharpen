@@ -18,6 +18,7 @@ import {
   type Side,
 } from "../src/team/coaching/record/form";
 import {
+  dropTap,
   type Fix,
   fixesOf,
   numbersOf,
@@ -25,6 +26,7 @@ import {
   putTap,
   type Tap,
   tapsOfFilm,
+  waitingOf,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
 import { teamModule } from "../src/team/module";
@@ -132,6 +134,11 @@ const three = (ids: [number, number, number] = [1, 2, 3]): Path[] => [
 ];
 const old = made(three());
 const was = [reads(1, 9), reads(2, 17)];
+/** Without the "can't tell" that stands for what waits. */
+const said = (got: ReturnType<typeof carryOver>) =>
+  "refused" in got
+    ? got
+    : { ...got, fixes: got.fixes.filter((f) => f.of === undefined) };
 /** The correction and the answer, each alone, in a new reading. */
 const both = (
   now: Reading,
@@ -141,19 +148,30 @@ const both = (
 ) => {
   const all = { old: before, now, was: read, rows };
   return {
-    fix: carryOver({ ...all, fixes: [fix()], taps: [] }),
+    fix: said(carryOver({ ...all, fixes: [fix()], taps: [] })),
     tap: carryOver({ ...all, fixes: [], taps: [tap()] }),
   };
 };
 const refused = (why: string) => ({ refused: why });
+/** Neither moved nor lost, and why. */
+const waits = (why: string) => ({
+  fixes: [],
+  taps: [],
+  why: [why],
+  waiting: expect.objectContaining({}),
+});
+const moves = (over: { fixes?: Fix[]; taps?: Tap[] }) => ({
+  ...{ fixes: [], taps: [], why: [], waiting: { fixes: [], taps: [] } },
+  ...over,
+});
 
 describe("a correction and an answer in a new reading", () => {
   it("follow the person to a new id, with who said it and when", () => {
     const now = made(three([31, 7, 2]));
     const rows = [reads(31, 9, [120, 380]), reads(7, 17)];
     const { fix: moved, tap: answered } = both(now, rows);
-    expect(moved).toEqual({ fixes: [fix({ path: 31, first: 120 })], taps: [] });
-    expect(answered).toEqual({ fixes: [], taps: [tap({ path: 31 })] });
+    expect(moved).toEqual(moves({ fixes: [fix({ path: 31, first: 120 })] }));
+    expect(answered).toEqual(moves({ taps: [tap({ path: 31 })] }));
   });
 
   it("never stay on an id that is somebody else's now", () => {
@@ -171,66 +189,104 @@ describe("a correction and an answer in a new reading", () => {
         fixes: [fix({ number: null })],
         taps: [tap({ answer: "not" })],
       }),
-    ).toEqual({
-      fixes: [fix({ number: null, path: 31 })],
-      taps: [tap({ answer: "not", path: 31 })],
-    });
+    ).toEqual(
+      moves({
+        fixes: [fix({ number: null, path: 31 })],
+        taps: [tap({ answer: "not", path: 31 })],
+      }),
+    );
   });
 
-  it("refuse where two cross, in the old reading or in the new one", () => {
-    // Bea comes over to Ann for seconds 18 to 40 and goes back.
-    const over: Walk = (m) => [20 + m / 10, m > 180 && m < 400 ? 22 : 30];
-    const crossing = (ids: [number, number]) =>
+  it("go by any clear moment, and wait where two are together all along", () => {
+    // Bea comes over to Ann for these seconds and goes back. The correction looked at 20.0.
+    const crossing = (
+      from: number,
+      to: number,
+      ids: [number, number] = [1, 2],
+    ) =>
       made([
         { id: ids[0], way: ann },
-        { id: ids[1], way: over },
+        {
+          id: ids[1],
+          way: (m) => [20 + m / 10, m > from && m < to ? 22 : 30],
+        },
       ]);
     const rows = [reads(1, 9)];
-    expect(both(made(three()), rows, crossing([1, 2]))).toEqual({
-      ...{ fix: refused("crowd"), tap: refused("crowd") },
-    });
-    expect(both(crossing([1, 2]), rows)).toEqual({
-      ...{ fix: refused("crowd"), tap: refused("crowd") },
-    });
-  });
-
-  it("refuse where the paths swap people after the moment", () => {
-    const swap =
-      (a: Walk, b: Walk): Walk =>
-      (m) =>
-        m < 360 ? a(m) : b(m);
-    const now = made([
-      { id: 1, way: swap(ann, bea) },
-      { id: 2, way: swap(bea, ann) },
-      { id: 3, way: cat, side: "b" },
-    ]);
-    expect(both(now, was)).toEqual({
-      ...{ fix: refused("parted"), tap: refused("parted") },
+    const before = both(made(three()), rows, crossing(180, 300));
+    expect(before.fix).toEqual(moves({ fixes: [fix()] }));
+    expect(before.tap).toEqual(moves({ taps: [tap()] }));
+    const after = both(crossing(180, 300, [2, 1]), [reads(2, 9)]);
+    expect(after.fix).toEqual(moves({ fixes: [fix({ path: 2 })] }));
+    // The whole stretch: whose number it was is not certain, whose shift it is still is.
+    expect(both(crossing(90, 410), rows).fix).toEqual(waits("unread"));
+    expect(both(crossing(10, 690), rows)).toEqual({
+      ...{ fix: waits("crowd"), tap: waits("crowd") },
     });
   });
 
-  it("refuse where nobody stands, or only somebody a few feet off", () => {
+  it("wait where the paths swap people, also after the number's stretch", () => {
+    for (const then of [360, 450]) {
+      const swap =
+        (a: Walk, b: Walk): Walk =>
+        (m) =>
+          m < then ? a(m) : b(m);
+      const now = made([
+        { id: 1, way: swap(ann, bea) },
+        { id: 2, way: swap(bea, ann) },
+        { id: 3, way: cat, side: "b" },
+      ]);
+      expect(both(now, was)).toEqual({
+        ...{ fix: waits("cut"), tap: waits("cut") },
+      });
+    }
+  });
+
+  it("wait where nobody stands, or only somebody a few feet off", () => {
     const [, second, third] = three() as [Path, Path, Path];
     expect(both(made([second, third]), [reads(2, 17)])).toEqual({
-      ...{ fix: refused("nobody"), tap: refused("nobody") },
+      ...{ fix: waits("nobody"), tap: waits("nobody") },
     });
-    const beside = made([{ id: 1, way: lane(24.5) }]);
+    const beside = made([{ id: 1, way: lane(24.5) }, second, third]);
     expect(both(beside, was)).toEqual({
-      ...{ fix: refused("nobody"), tap: refused("nobody") },
+      ...{ fix: waits("nobody"), tap: waits("nobody") },
     });
   });
 
-  it("refuse where two stand", () => {
+  it("wait where two stand", () => {
     const now = made([...three(), { id: 4, way: lane(21) }]);
     expect(both(now, was)).toEqual({
-      ...{ fix: refused("crowd"), tap: refused("crowd") },
+      ...{ fix: waits("crowd"), tap: waits("crowd") },
     });
   });
 
-  it("refuse a place that was only guessed", () => {
-    const now = made([{ id: 1, way: ann, how: "f" }]);
+  it("wait where the old path or the new one is only a few seconds of it", () => {
+    // Clear for two seconds: two people pass for one that long.
+    const short = made([
+      { id: 1, way: ann, first: 190, last: 210 },
+      ...three().slice(1),
+    ]);
+    const rows = [reads(1, 9, [190, 210])];
+    expect(both(short, rows)).toEqual({
+      ...{ fix: waits("nobody"), tap: waits("nobody") },
+    });
+    // Six seconds of an old path name no shift of seventy.
+    const six = made([
+      { id: 1, way: ann, first: 180, last: 240 },
+      ...three().slice(1),
+    ]);
+    const all = { old: six, now: old, was: [reads(1, 9, [180, 240])] };
+    expect(
+      carryOver({
+        ...{ ...all, rows: was, taps: [tap({ first: 180 })] },
+        fixes: [fix({ first: 180 })],
+      }),
+    ).toEqual({ refused: "many", why: ["brief", "brief"] });
+  });
+
+  it("wait for a place that was only guessed", () => {
+    const now = made([{ id: 1, way: ann, how: "f" }, ...three().slice(1)]);
     expect(both(now, was)).toEqual({
-      ...{ fix: refused("unseen"), tap: refused("unseen") },
+      ...{ fix: waits("unseen"), tap: waits("unseen") },
     });
   });
 
@@ -239,9 +295,8 @@ describe("a correction and an answer in a new reading", () => {
       ...p,
       side: (p.side === "b" ? "a" : "b") as Side,
     }));
-    const away = made(turned);
-    expect(both(away, was)).toEqual({
-      ...{ fix: refused("side"), tap: refused("side") },
+    expect(both(made(turned), was)).toEqual({
+      ...{ fix: waits("side"), tap: waits("side") },
     });
     const letters = made(turned, undefined, { sides: { a: 6, b: 1 } });
     expect(both(letters, was)).toMatchObject({
@@ -253,29 +308,25 @@ describe("a correction and an answer in a new reading", () => {
       { sides: { a: null, b: 6 } },
     ])
       expect(both(made(three(), undefined, over), was)).toEqual({
-        ...{ fix: refused("side"), tap: refused("side") },
+        ...{ fix: waits("side"), tap: waits("side") },
       });
     const unsided = made([{ id: 1, way: ann, side: null }]);
-    expect(both(unsided, was).fix).toEqual(refused("side"));
+    expect(both(unsided, was).fix).toEqual(waits("side"));
     // The same path, but its number was read on a sweater of the other color.
-    expect(both(old, [reads(1, 9, [100, 400], 6)]).fix).toEqual(
-      refused("side"),
-    );
+    expect(both(old, [reads(1, 9, [100, 400], 6)]).fix).toEqual(waits("side"));
   });
 
-  it("refuse a path cut in two where a part would lose what was said", () => {
+  it("wait where a path is cut in two and a part would lose what was said", () => {
     const pieces: Path[] = [
       { id: 11, way: ann, last: 290 },
       { id: 12, way: ann, first: 310 },
       { id: 2, way: bea },
     ];
     const first = reads(11, 9, [100, 280]);
-    const apart = made(pieces);
-    // The second piece still reads 9, which was put right.
-    expect(both(apart, [first, reads(12, 9, [320, 400])])).toEqual({
-      ...{ fix: refused("cut"), tap: refused("cut") },
+    // Nobody can say that both pieces are hers.
+    expect(both(made(pieces), [first])).toEqual({
+      ...{ fix: waits("cut"), tap: waits("cut") },
     });
-    // It reads what was meant, or nothing: nothing is lost. One shift holds both pieces.
     const joined = made(pieces, [
       [
         [11, 0, 290],
@@ -283,28 +334,27 @@ describe("a correction and an answer in a new reading", () => {
       ],
       [[2, 0, end]],
     ]);
+    // The second piece still reads 9, which was put right.
+    const again = both(joined, [first, reads(12, 9, [420, 600])]);
+    expect(again.fix).toMatchObject({ why: ["cut"] });
+    // It reads what was meant, or nothing: nothing is lost.
     for (const rows of [[first], [first, reads(12, 22, [320, 400])]])
       expect(both(joined, rows)).toMatchObject({
         ...{ fix: { fixes: [{ path: 11 }] }, tap: { taps: [{ path: 11 }] } },
       });
   });
 
-  it("refuse where the new stretch or shift takes in somebody else's", () => {
+  it("wait where the new shift takes in somebody else's, with or without a number", () => {
     const pieces: Path[] = [
-      { id: 1, way: ann, last: 290 },
-      { id: 2, way: ann, first: 310 },
+      { id: 1, way: ann, last: 400 },
+      { id: 2, way: ann, first: 420 },
     ];
-    const got = both(
-      made([{ id: 1, way: ann }]),
-      [reads(1, 9, [100, 600])],
-      made(pieces),
-      [reads(1, 9, [100, 280]), reads(2, 17, [320, 600])],
-    );
-    expect(got).toEqual({ fix: refused("joined"), tap: refused("joined") });
-  });
-
-  it("differ where only the shift is another", () => {
-    // The path is the same one, but the new reading takes two people's stretches for one shift.
+    const whole = made([{ id: 1, way: ann }]);
+    for (const other of [[reads(2, 17, [430, 600])], []])
+      expect(
+        both(whole, [reads(1, 9)], made(pieces), [reads(1, 9), ...other]),
+      ).toEqual({ fix: waits("joined"), tap: waits("joined") });
+    // Another path of the same new shift, which is Bea from there on.
     const now = made(
       [
         { id: 1, way: ann, last: 400 },
@@ -317,48 +367,123 @@ describe("a correction and an answer in a new reading", () => {
         ],
       ],
     );
-    const got = both(now, [reads(1, 9)]);
-    expect(got.fix).toEqual({ fixes: [fix()], taps: [] });
-    expect(got.tap).toEqual(refused("parted"));
+    expect(both(now, [reads(1, 9)])).toEqual({
+      ...{ fix: waits("parted"), tap: waits("parted") },
+    });
   });
 
-  it("need a number read there, and a shift", () => {
-    expect(both(old, [reads(1, 9, [100, 150])]).fix).toEqual(refused("unread"));
+  it("need the number that was put right, or the one meant, and a shift", () => {
+    expect(both(old, [reads(1, 17)]).fix).toEqual(waits("third"));
+    expect(both(old, [reads(1, 22)]).fix).toEqual(moves({ fixes: [fix()] }));
+    expect(both(old, [reads(1, 9, [500, 600])]).fix).toMatchObject({
+      why: ["unread"],
+    });
     const loose = made(three(), [[[2, 0, end]]]);
-    expect(both(loose, was).tap).toEqual(refused("shiftless"));
+    expect(both(loose, was).tap).toEqual(waits("shiftless"));
   });
 
-  it("need the same clock and every minute's places", () => {
+  it("need the same clock from its first moment, and every minute's places", () => {
     const longer = made(three(), undefined, { seconds: 70.4 });
     expect(both(longer, was)).toEqual({
       ...{ fix: refused("clock"), tap: refused("clock") },
     });
-    const late = made(
-      three().map((p) => ({ ...p, way: (m: number) => p.way(m + 100) })),
-    );
-    expect(both(late, was).fix).toEqual(refused("nobody"));
+    // As long, but begun later. Two seconds are two tenths of a foot at this pace, so they skate faster.
+    const fast = (late: number) =>
+      made(
+        three().map(({ way, ...p }) => ({
+          ...p,
+          way: (m) => [20 + ((m + late) % 160), way(m)[1]],
+        })),
+      );
+    expect(both(fast(20), was, fast(0))).toEqual({
+      ...{ fix: refused("clock"), tap: refused("clock") },
+    });
     const missing = { ...old, minutes: new Set([1]) };
     expect(both(missing, was).fix).toEqual(refused("places"));
   });
+});
 
-  it("refuse all when one is in doubt, and two that fall on one", () => {
-    const now = made(three());
-    const all = { old, now, was, rows: [reads(1, 9)] };
-    expect(
+describe("what finds no certain place", () => {
+  const [annOnly, beaOnly] = [tap(), tap({ path: 2, person_id: "t-b" })];
+  const all = { old, was, now: made(three([1, 2, 3])), rows: [reads(1, 9)] };
+
+  it("waits alone, and refuses the film only as more than a quarter of it", () => {
+    const people = ["a", "b", "c", "d", "e", "f"];
+    // Bea is not there any more.
+    const now = made([three()[0], three()[2]] as Path[]);
+    const say = (lost: number, stay: number) =>
       carryOver({
-        ...all,
-        fixes: [fix(), fix({ path: 2, number: 9 })],
-        taps: [],
-      }),
-    ).toEqual(refused("unread"));
-    const twice = [reads(1, 9, [100, 210]), reads(1, 22, [300, 400])];
+        ...{ ...all, now, fixes: [] },
+        taps: [
+          ...people.slice(0, lost).map((p) => ({ ...beaOnly, person_id: p })),
+          ...people.slice(0, stay).map((p) => ({ ...annOnly, person_id: p })),
+        ],
+      });
+    expect(say(1, 0)).toMatchObject({ why: ["nobody"] });
+    expect(say(2, 6)).toMatchObject({ why: ["nobody", "nobody"] });
+    expect(say(2, 5)).toMatchObject({ refused: "many" });
+    // Those that waited already do not hold it back.
+    const first = say(2, 6);
+    if ("refused" in first) throw new Error(first.refused);
     expect(
+      carryOver({ ...all, now, fixes: [], taps: first.waiting.taps }),
+    ).toMatchObject({ taps: [], why: ["nobody", "nobody"] });
+  });
+
+  it("finds its place in a later reading by where that person stood", () => {
+    const away = made([
+      ...three([1, 2, 3]).slice(1),
+      { id: 1, way: ann, how: "f" },
+    ]);
+    for (const [now, why] of [
+      [away, "unseen"],
+      [made([...three(), { id: 9, way: lane(21) }]), "crowd"],
+    ] as const) {
+      const got = carryOver({ ...all, now, fixes: [fix()], taps: [] });
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got).toMatchObject({
+        why: [why],
+        waiting: { fixes: [{ path: -1 }] },
+      });
+      const next = { old: now, now: made(three([31, 2, 3])), was: [] };
+      const { fixes } = got.waiting;
+      expect(
+        carryOver({ ...next, rows: [reads(31, 9)], fixes, taps: [] }),
+      ).toEqual(moves({ fixes: [fix({ path: 31 })] }));
+    }
+  });
+
+  it("does not come back as the number that was put right", () => {
+    // Somebody is beside Ann all the time now, and her path reads 9 again.
+    const now = made([...three([31, 2, 3]), { id: 4, way: lane(25) }]);
+    const rows = [reads(31, 9), reads(2, 9)];
+    const got = carryOver({ ...all, now, rows, fixes: [fix()], taps: [] });
+    expect(got).toMatchObject({
+      fixes: [{ path: 31, first: 100, number: null, by: "captain", of: -1 }],
+      why: ["crowd"],
+    });
+  });
+
+  it("waits where two that were apart fall on one and do not say the same", () => {
+    const twice = [reads(1, 9, [100, 210]), reads(1, 9, [300, 400])];
+    const say = (number: number) =>
       carryOver({
-        ...{ ...all, was: twice, rows: [reads(1, 9)] },
-        fixes: [fix(), fix({ first: 300, moment: 350 })],
-        taps: [],
-      }),
-    ).toEqual(refused("twice"));
+        ...{
+          ...all,
+          was: twice,
+          taps: ["a", "b", "c", "d", "e", "f"].map((p) => ({
+            ...annOnly,
+            person_id: p,
+          })),
+        },
+        fixes: [fix(), fix({ first: 300, moment: 350, number, at: 6 })],
+      });
+    expect(say(22)).toMatchObject({
+      ...{ fixes: [{ at: 6, first: 100 }], why: ["twice"] },
+    });
+    expect(say(30)).toMatchObject({
+      ...{ fixes: [{ number: null }], why: ["joined", "joined"] },
+    });
   });
 });
 
@@ -428,13 +553,14 @@ describe("the switch to a new reading", () => {
       const done = ctx.storage.transactionSync(() =>
         switchNumbers(sql, "t", film, old, swapped, rows),
       );
-      expect(done).toEqual({ ok: true });
+      expect(done).toEqual({ ok: true, waiting: [] });
       expect(worn(sql)).toEqual({ 1: 17, 2: 22 });
       expect(fixesOf(sql, "t", film)).toEqual([fix({ path: 2 })]);
       expect(tapsOfFilm(sql, "t", film)).toEqual([tap({ path: 2 })]);
       // From here on it is the old reading of the next one.
       expect(switchNumbers(sql, "t", film, swapped, old, was)).toEqual({
         ok: true,
+        waiting: [],
       });
       expect(worn(sql)).toEqual({ 1: 22, 2: 17 });
     });
@@ -445,7 +571,7 @@ describe("the switch to a new reading", () => {
       seed(sql);
       const before = all(sql);
       const tries: [Reading, Reading, NumberRow[], string][] = [
-        [old, made([{ id: 2, way: bea }]), [reads(2, 17)], "nobody"],
+        [old, made([{ id: 2, way: bea }]), [reads(2, 17)], "many"],
         // The record is not the one these corrections were made on.
         [swapped, old, was, "old"],
         // A number on a path there is not.
@@ -453,7 +579,7 @@ describe("the switch to a new reading", () => {
       ];
       for (const [from, to, read, why] of tries) {
         expect(switchNumbers(sql, "t", film, from, to, read)).toEqual(
-          refused(why),
+          expect.objectContaining(refused(why)),
         );
         expect(all(sql)).toBe(before);
       }
@@ -466,6 +592,61 @@ describe("the switch to a new reading", () => {
       putFix(sql, "t", film, fix({ path: 2, number: 30, at: 6 }));
       switchNumbers(sql, "t", film, old, swapped, rows);
       expect(worn(sql)).toEqual({ 1: 30, 2: 22 });
+    });
+  });
+
+  /** Only the correction, which now waits: somebody is beside Ann. */
+  const crowd = made([...three([2, 1, 3]), { id: 4, way: lane(25) }]);
+  const wait = (sql: SqlStorage) => {
+    seed(sql);
+    dropTap(sql, "t", film, "t-a", 1, 0);
+    expect(switchNumbers(sql, "t", film, old, crowd, rows)).toEqual({
+      ok: true,
+      waiting: ["crowd"],
+    });
+  };
+
+  it("keeps what waits out of sight, and gives it its place in a later reading", async () => {
+    await db((sql) => {
+      wait(sql);
+      expect(waitingOf(sql, "t", film).fixes).toMatchObject([
+        { ...fix({ path: -1 }), stood: { color: 1 } },
+      ]);
+      // Neither the wrong number nor the right one: nobody can tell.
+      expect(worn(sql)).toEqual({ 1: 17, 2: -1 });
+      // The same numbers written once more lose nothing.
+      const before = all(sql);
+      writeNumbers(sql, "t", film, rows, crowd);
+      expect(all(sql)).toBe(before);
+      expect(switchNumbers(sql, "t", film, crowd, old, was)).toEqual({
+        ok: true,
+        waiting: [],
+      });
+      expect(fixesOf(sql, "t", film)).toEqual([fix()]);
+      expect(waitingOf(sql, "t", film)).toEqual({ fixes: [], taps: [] });
+      expect(worn(sql)).toEqual({ 1: 22, 2: 17 });
+    });
+  });
+
+  it("forgets what waits with anybody in the film", async () => {
+    await db((sql) => {
+      wait(sql);
+      forgetFilm(sql, "t-b", now);
+      expect(waitingOf(sql, "t", film).fixes).toEqual([]);
+    });
+  });
+
+  it("keeps an answer that waits its player's alone", async () => {
+    await db((sql) => {
+      seed(sql);
+      sql.exec("DELETE FROM hone_number_fixes");
+      switchNumbers(sql, "t", film, old, crowd, rows);
+      expect(tapsOfFilm(sql, "t", film)).toEqual([]);
+      expect(waitingOf(sql, "t", film).taps).toMatchObject([
+        { person_id: "t-a", answer: "me", path: -1 },
+      ]);
+      switchNumbers(sql, "t", film, crowd, old, was);
+      expect(tapsOfFilm(sql, "t", film)).toEqual([tap()]);
     });
   });
 
