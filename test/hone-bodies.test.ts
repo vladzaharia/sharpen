@@ -444,14 +444,42 @@ describe("the bodies of a film", () => {
     ]);
   });
 
-  it("tell the program the span of a picture that is not 2:1", async () => {
+  // It cuts 2:1 pictures only, and knows only the maps it is built with.
+  it.each([
+    [
+      "of a picture with a span of its own",
+      "index.json",
+      { ...replay, view: [180, 45] },
+    ],
+    [
+      "of a picture the replay has no lens for",
+      "index.json",
+      {
+        version: 1,
+        seconds: 20,
+        parts: [{ start: 0, seconds: 20 }],
+      },
+    ],
+    [
+      "of a rink that was mapped from the film",
+      "record/head.json",
+      { ...made, rink: { ...made.rink, id: "found-0123456789ab" } },
+    ],
+  ])("are not ordered %s", async (_, file, content) => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const m = await begun();
-    await real.HONE_FILM.put(
-      `${prefix}index.json`,
-      JSON.stringify({ ...replay, view: [180, 45] }),
-    );
+    const key = file === "index.json" ? `${prefix}${file}` : headKey(prefix);
+    await real.HONE_FILM.put(key, JSON.stringify(content));
     await m.go();
-    expect(m.host.posts[0]).toMatchObject({ view: [180, 45] });
+    later(86400);
+    await tick();
+    await m.go();
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(await row()).toMatchObject({ state: "without", tries: 1 });
+    expect(await costs()).toEqual({ held: 0, spent: 0 });
+    expect(log.mock.calls).toEqual([
+      ['{"event":"film_bodies_left","code":"uncut"}'],
+    ]);
   });
 
   it("ask the container only what its own side knows, within its limits", async () => {

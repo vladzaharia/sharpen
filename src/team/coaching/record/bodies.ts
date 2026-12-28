@@ -28,10 +28,22 @@ const holdMicros = bodyLimit * computeMicrosPerSecond;
  * again, so 20 reviews leave room for 12 of those. */
 const gameMicros = 1_000_000;
 /** By how the last one ended. A review and a change of the film may end more of them than a failure. */
-const maxTries = { failed: 3, form: 3, changed: 6, busy: 6 } as const;
+const maxTries = {
+  failed: 3,
+  form: 3,
+  changed: 6,
+  busy: 6,
+  uncut: 1,
+} as const;
 const day = 86_400;
 /** After a try: longer than a write that was given up can still take to land (`lateWait`). */
-const again = { busy: 900, changed: 3600, failed: 3600, form: 3600 } as const;
+const again = {
+  busy: 900,
+  changed: 3600,
+  failed: 3600,
+  form: 3600,
+  uncut: 0,
+} as const;
 /** A start that was lost is sent again. The runner knows a try it already has. */
 const resend = 300;
 /** Films whose files go in one alarm. */
@@ -310,7 +322,12 @@ export function commitBodies(
       if (row?.state !== "running") return true;
       const { why } = update;
       // Whatever ended it: once its container began, it was paid for.
-      const counts = why === "failed" || why === "form" || update.seconds > 0;
+      // What the program cannot cut stays so, though no container began.
+      const counts =
+        why === "failed" ||
+        why === "form" ||
+        why === "uncut" ||
+        update.seconds > 0;
       const tries = row.tries + (counts ? 1 : 0);
       const left = tries >= maxTries[why];
       if (left)

@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import replace
 from math import ceil
 from pathlib import Path
@@ -63,7 +63,6 @@ def rink_of(
     stop: when a new sheet is given up, so that the record keeps time for itself.
     """
     if source.panorama is None:
-        print("record_no_rink flat", file=sys.stderr)
         return None
     # The map is measured in the film's own proportions and carried onto the canvas.
     wide, high = CANVAS[0], _high(source)
@@ -92,19 +91,15 @@ def rink_of(
     rink, why = None, "paint" if frames else "pictures"
     try:
         picture = clear_picture(frames)
-        rink = find(picture)
+        rink = find(picture, _shaped(maps(), high))
         if rink is None and not plane:
             frames.clear()
-            own = [
-                m.onto(high)
-                for m in made
-                if m.sheet_id.startswith(_FOUND) and round(m.picture[1] / m.camera.tall) == high
-            ]
+            own = _shaped((m for m in made if m.sheet_id.startswith(_FOUND)), high)
             rink = find(picture, own) if own else None
-            if rink is not None:
-                rink = rink.onto(CANVAS[1])
-            else:
+            if rink is None:
                 rink = _new_rink(picture, until if stop is None else stop, made)
+        if rink is not None:
+            rink = rink.onto(CANVAS[1])
     except Exception:  # noqa: BLE001, S110 - a film without a rink still gets its review
         pass
     # The fixed ice plane passes only for the camera r1 was surveyed
@@ -121,6 +116,11 @@ def _high(source: Source) -> int:
     assert source.panorama is not None
     wide, high = source.panorama.native
     return 2 * round(high * CANVAS[0] / wide / 2)
+
+
+def _shaped(known: Iterable[Rink], high: int) -> list[Rink]:
+    """The maps of a picture of this height at the canvas width, carried back to it."""
+    return [m.onto(high) for m in known if round(m.picture[1] / m.camera.tall) == high]
 
 
 def usual(job: Record, inputs: list[Record], i: int) -> bool:

@@ -202,8 +202,8 @@ def _confirm_lens(
     pano: set[int],
     deadline: float | None,
 ) -> None:
-    """A span other than half round is a shape's, not a camera's: the film's own map has
-    the last word. A film whose map says otherwise gets no lens. One without a map keeps it.
+    """A span other than half round is a shape's, not a camera's: only the film's own map
+    can confirm it. A film without one that does gets no lens.
     """
     if archive.view == FULL:
         return
@@ -216,12 +216,12 @@ def _confirm_lens(
     rinks = game_record.find_rinks(job, inputs, wanted, frozenset(), until, archive.rinks)
     if monotonic() < until:  # A search cut short may have seen fewer pictures.
         archive.rinks.update(rinks)
-    off = {
+    sure = {
         i
         for i, rink in rinks.items()
-        if abs(degrees(rink.camera.pixel * CANVAS[0]) - archive.view[0]) > _SPAN_OFF
+        if abs(degrees(rink.camera.pixel * CANVAS[0]) - archive.view[0]) <= _SPAN_OFF
     }
-    if off:
+    if off := wanted - sure:
         print("replay_no_lens span", file=sys.stderr)
         pano -= off
 
@@ -355,11 +355,11 @@ def _candidates(
     def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
         if kept and kept[0].done():
             kept[0].result()  # A recording that cannot be kept ends the search at once.
-        if index in pano and 0 <= at < options["gameSeconds"]:
+        if index in whole and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
 
     def ended(index: int, ends: list[End]) -> None:
-        for end in ends if index in pano else ():
+        for end in ends if index in whole else ():
             for at, number, sure in end.numbers:
                 archive.heard.setdefault((index, end.path), {})[at] = number, sure
             for at, name, trunk in end.cloth:
@@ -378,7 +378,7 @@ def _candidates(
             record().result()
         end = _review_until(job, deadline, archive, job["maxClips"])
         # The record begins after the screening and the clips, beside the review.
-        if end is not None and (late or archive.index) and pano:
+        if end is not None and (late or archive.index) and whole:
             end -= _record_room(job, puck if pucks is not None else 0)
         return end
 

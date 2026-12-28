@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from bisect import bisect_right
 from collections.abc import Collection
 from pathlib import Path
@@ -38,14 +39,16 @@ def cameras(
         ):
             continue
         shape = probe(i, raw, panorama=True, ordered=ordered).panorama
-        if shape:
-            whole.add(i)
-            # One index names one span: a film of another stays plain.
-            if shape.span and named in (None, shape.span):
-                named = shape.span
-                lens.add(i)
-                if spans is not None:
-                    spans[i] = shape.span
+        if not shape:
+            print("record_no_rink flat", file=sys.stderr)
+            continue
+        whole.add(i)
+        # One index names one span: a film of another stays plain.
+        if shape.span and named in (None, shape.span):
+            named = shape.span
+            lens.add(i)
+            if spans is not None:
+                spans[i] = shape.span
     return whole, lens
 
 

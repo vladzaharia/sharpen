@@ -36,6 +36,7 @@ from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
 from vision import Cutting
+from vision.joins import End
 from vision.media import VisionError, probe
 from vision.record import build as record_build
 from vision.record import form as record_form
@@ -45,7 +46,6 @@ from vision.record.form import check_head, check_parts, unpack
 from vision.record.make import solve
 from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import METRIC, Rink, Sheet, read, survey
-from vision.rinks import find
 from vision.shape import CANVAS, Shape
 
 PANO = {**FEED, "panorama": True}
@@ -74,7 +74,7 @@ class RinkOfTests(Offline):
                 timeout=120,
             )  # fmt: skip
             source = probe(0, {**PANO, "path": str(path)}, panorama=True)
-            with patch("processor.game_record.find", lambda image: find(image, known)):
+            with patch("processor.game_record.maps", return_value=known):
                 rink = game_record.rink_of(source, monotonic() + 60)
                 assert rink is not None
                 self.assertEqual(rink.sheet_id, "drawn")
@@ -192,18 +192,49 @@ class OtherPictureTests(Offline):
                 self.assertLess(off, max(usual, 0.3) + 0.2)
 
     def test_a_shapes_span_is_the_films_own_maps_to_refuse(self) -> None:
-        # Half round with a map within 2 degrees or with none, no lens past that.
-        for across, kept in ((179.7, {0}), (182.1, set()), (177.9, set()), (None, {0})):
+        # A lens only with a map of the film's own within 2 degrees of the span.
+        for across, kept in ((179.7, {0}), (182.1, set()), (177.9, set()), (None, set())):
             pano, archive = {0}, SimpleNamespace(view=(180, 45), rinks={})
             camera = SimpleNamespace(pixel=radians(across or 0) / 3840)
             found = {} if across is None else {0: SimpleNamespace(camera=camera)}
             with (
                 patch.object(game_record, "usual", return_value=False),
                 patch.object(game_record, "find_rinks", return_value=found),
-                redirect_stderr(io.StringIO()),
+                redirect_stderr(io.StringIO()) as said,
             ):
                 job_module._confirm_lens({}, [{"path": "x"}], archive, pano, None)
             self.assertEqual(pano, kept, across)
+            self.assertEqual(said.getvalue(), "" if kept else "replay_no_lens span\n", across)
+
+    def test_a_known_map_holds_for_its_own_shape_and_is_told_on_the_canvas(self) -> None:
+        low = replace(_rink((3840, 1536)), sheet_id="low")
+        source = SimpleNamespace(
+            panorama=Shape((3840, 1536)), duration_ms=60_000, local=[], path="x", index=0
+        )
+        offered: list[str] = []
+
+        def told(_: object, among: list[Rink] | None = None) -> Rink:
+            offered.extend(m.sheet_id for m in among or [])
+            return low
+
+        with (
+            patch("processor.game_record._run", return_value=bytes(3840 * 1536 * 3)),
+            patch("processor.game_record.clear_picture", side_effect=lambda f: f[0]),
+            patch("processor.game_record.maps", return_value=[_rink(), low]),
+            patch("processor.game_record.find", side_effect=told),
+        ):
+            rink = game_record.rink_of(source, monotonic() + 60)
+        self.assertEqual(rink, low.onto(CANVAS[1]))
+        self.assertEqual(offered, ["low"])
+
+    def test_a_film_of_no_listed_shape_is_left_out_with_a_word(self) -> None:
+        with (
+            patch.object(replay_delivery, "probe", return_value=SimpleNamespace(panorama=None)),
+            redirect_stderr(io.StringIO()) as said,
+        ):
+            got = replay_delivery.cameras({"feeds": [PANO]}, [{"angle": "rink", "path": "x"}])
+        self.assertEqual(got, (set(), set()))
+        self.assertEqual(said.getvalue(), "record_no_rink flat\n")
 
     def test_our_own_rink_stands_in_for_a_2_to_1_film_only(self) -> None:
         job = {"feeds": []}
@@ -215,6 +246,7 @@ class OtherPictureTests(Offline):
 
 class JobRecordTests(Offline):
     pano: bytes
+    narrow: bytes  # A shape the replay has no lens for.
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -223,6 +255,9 @@ class JobRecordTests(Offline):
             path = Path(directory) / "skater.mp4"
             _movie(path, size="640:320", count=40)
             cls.pano = path.read_bytes()
+            path = Path(directory) / "narrow.mp4"
+            _movie(path, size="564:216", count=40)
+            cls.narrow = path.read_bytes()
 
     def setUp(self) -> None:
         super().setUp()
@@ -266,6 +301,36 @@ class JobRecordTests(Offline):
                 with self.subTest(path=path):
                     self.assertEqual(api.call("GET", path), (404, b""))
             self.assertEqual(api.call("GET", "/record/places/0", auth="Bearer no")[0], 401)
+
+    def test_a_film_without_a_lens_has_its_players_and_numbers(self) -> None:
+        self.pano = self.narrow
+        search, direct = job_module.vision.process, OwnArchive.direct
+        directed: list[tuple] = []
+
+        def numbered(inputs: object, work: Path, options: object, **hooks: Any) -> Any:
+            hooks["ended"](0, [End(7, 1.0, "lost", (), (), ((1.0, 12, 0.9),))])
+            return search(inputs, work, options, **hooks)
+
+        def seen(archive: OwnArchive, pano: set[int], observations: list) -> None:
+            directed.append((set(pano), list(observations), dict(archive.heard)))
+            direct(archive, pano, observations)
+
+        with (
+            patch.object(job_module.vision, "process", numbered),
+            patch.object(OwnArchive, "direct", seen),
+            self.service() as api,
+        ):
+            result = self.reviewed(api)
+        self.assertEqual(result["state"], "complete", result)
+        self.assertNotIn("lens", result["replay"])
+        ((pano, observations, heard),) = directed
+        self.assertEqual(pano, set())
+        self.assertTrue(observations)
+        self.assertEqual(heard, {(0, 7): {1.0: (12, 0.9)}})
+
+    def test_a_film_without_a_lens_keeps_the_same_time_back(self) -> None:
+        self.pano = self.narrow
+        self.test_the_screening_keeps_the_time_of_the_record_back()
 
     def test_a_map_the_program_made_names_the_record(self) -> None:
         found = replace(_rink(), sheet_id="found-0123456789ab")
@@ -707,11 +772,10 @@ class CameraTests(Offline):
         self.assertEqual(self.rinks({0: _rink()}, frozenset({0})), {})
 
     def test_only_a_whole_rink_is_searched(self) -> None:
-        with patch("processor.game_record._run") as run, patch("sys.stderr") as log:
+        with patch("processor.game_record._run") as run:
             film = SimpleNamespace(panorama=None)
             self.assertIsNone(game_record.rink_of(film, monotonic() + 60))
         run.assert_not_called()
-        self.assertIn("record_no_rink flat", str(log.write.call_args_list))
 
     def test_another_camera_gets_no_places(self) -> None:
         rink = _rink()

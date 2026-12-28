@@ -1023,11 +1023,12 @@ def _download(
     return files
 
 
-def _lens(source: Source, pano: bool) -> tuple[int, int] | None:
+def _shown_shape(source: Source, pano: bool) -> tuple[tuple[int, int] | None, float] | None:
     """Which picture of the whole rink a film shows. A panorama must show one."""
     shape = source.panorama if pano else None
     require(not pano or shape, "invalid_video")
-    return shape.span if shape else None
+    # The span alone is not enough: every shape without one has none.
+    return (shape.span, round(shape.native[0] / shape.native[1], 2)) if shape else None
 
 
 class Halves:
@@ -1047,7 +1048,7 @@ class Halves:
         self.fetching = False
         self._blocks: list[Record] = []
         self._listed: list[int] = []
-        self._shown: tuple[int, int] | None = None  # The lens of all of them.
+        self._shown: tuple[object, ...] | None = None  # The shape of all of them.
         self._threads: list[Thread] = []
         self._error: BaseException | None = None
         self._unwanted = Event()
@@ -1104,7 +1105,7 @@ class Halves:
             record = {"angle": "rink", **self.film.wait(i)}
             source = probe(i, record, panorama=pano, ordered=pano)
             short = abs(source.duration_ms / 1000 - half.seconds) > _HANDED_APART
-            shown = _lens(source, pano)
+            shown = _shown_shape(source, pano)
             require(not short and (i == 0 or shown == self._shown), "invalid_video")
             self._shown = shown
 
@@ -1214,7 +1215,7 @@ class Halves:
                     require(left >= 0, "input_limit")
                     # What the search was told of the first camera must hold for all.
                     if pano:
-                        shown = _lens(probe(0, record, panorama=True, ordered=True), pano)
+                        shown = _shown_shape(probe(0, record, panorama=True, ordered=True), pano)
                         require(i == 0 or shown == self._shown, "invalid_video")
                         self._shown = shown
                     order.give(i, record)

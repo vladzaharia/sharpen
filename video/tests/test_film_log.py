@@ -52,7 +52,7 @@ WRITES = Counter(
         ("processor/__main__.py", 'sys.stderr.write("film_fault\\n")'): 1,
         ("processor/__main__.py", "sys.stderr.flush()"): 1,
         ("processor/bodies.py", 'print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)'): 1,
-        ("processor/game_record.py", 'print("record_no_rink flat", file=sys.stderr)'): 1,
+        ("processor/replay_delivery.py", 'print("record_no_rink flat", file=sys.stderr)'): 1,
         ("processor/game_record.py", 'print(f"record_no_rink {why}", file=sys.stderr)'): 1,
         ("processor/game_record.py", "print(word, file=sys.stderr)"): 1,
         ("processor/job.py", 'print("puck_finders_failed", file=sys.stderr)'): 1,

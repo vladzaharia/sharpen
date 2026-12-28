@@ -54,7 +54,6 @@ type Work = {
   etag?: string;
   head?: Head;
   lens?: ReplayManifest["lens"];
-  view?: ReplayManifest["view"];
   pieces: Piece[];
   /** The program in the container, by the mark of its start, and how many there were. */
   program?: string;
@@ -258,10 +257,13 @@ export class BodyWork {
     ]);
     if (!validHead(head) || !validReplayManifest(replay))
       return this.end(work, "failed");
+    // The program cuts 2:1 pictures only, whose index has a lens and no span, and knows the maps it is built with: none
+    // that was found in a film. Said before a container is paid for.
+    if (!replay.lens || replay.view || head.rink.id.startsWith("found-"))
+      return this.end(work, "uncut");
     work.etag = record.etag;
     work.head = head;
     work.lens = replay.lens;
-    work.view = replay.view;
     // A piece from a flat camera has no map: nobody's place in it is known.
     work.pieces = replay.parts.flatMap(({ start, seconds, plain }, n) =>
       plain ? [] : [{ n, start, seconds }],
@@ -414,7 +416,6 @@ export class BodyWork {
         body: JSON.stringify({
           head,
           lens: work.lens,
-          view: work.view,
           pieces: work.pieces,
           closed,
         }),
