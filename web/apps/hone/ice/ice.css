@@ -405,7 +405,7 @@
     display: grid;
     gap: 10px;
   }
-  .list-row b + .hone-ice__reviewed {
+  .hone-ice__reviewed:not(:only-child) {
     margin-inline-start: 8px;
     vertical-align: -4px;
   }

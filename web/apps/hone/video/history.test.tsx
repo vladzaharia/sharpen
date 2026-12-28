@@ -61,12 +61,12 @@ describe("Rally analysis history", () => {
     history({ ...job, goalieCamera: true, gameId: null });
     expect(link).not.toHaveBeenCalled();
   });
-  it("says the outcome and never how the film was read", () => {
+  it("marks only what is not a normal result and never how the film was read", () => {
     for (const html of [
       history(job),
       history({ ...job, level: "deep", gameId: null }),
     ]) {
-      expect(html).toContain(">Reviewed<");
+      expect(html).not.toContain(">Reviewed<");
       expect(html).toContain('aria-label="More for Bears"');
       expect(html).not.toMatch(
         /sampled|screened|clips?|observations?|frames|1:23|\$|USD/,
