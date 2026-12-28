@@ -5,6 +5,8 @@
  */
 import { sha256Hex } from "../../sha256";
 import { teamMemberIds } from "../whos-in";
+import type { Clip } from "./forget";
+import { placeMoment, type Reading, tellMoment } from "./record/again-carry";
 import type { Head, PathRow, Shift } from "./record/form";
 import { countedFor, isGame, whoWears, wornIn } from "./record/grant";
 import { numbersOf } from "./record/numbers";
@@ -47,7 +49,7 @@ export type AdviceRecord = {
  */
 function compact(
   { sides, paths, shifts }: AdviceRecord,
-  moments: readonly AdviceMoment[],
+  moments: readonly Pick<AdviceMoment, "at">[],
 ) {
   const sure = ({ on, off, sure: runs }: Shift) => {
     const all = runs.flatMap(([s, n]) => new Array<number>(n).fill(s));
@@ -165,6 +167,51 @@ export function saveAdvice(
       90,
       now + 30 * 86400,
     );
+}
+
+/** Each moment of a film's advice, with what finds its person in another reading. */
+export const tellAdvice = (sql: Sql, job: string, old: Reading) =>
+  sql
+    .exec<{ value: string }>(
+      "SELECT m.value FROM hone_advice, json_each(moments) m WHERE job=? ORDER BY m.key",
+      job,
+    )
+    .toArray()
+    .map(({ value }) => {
+      const moment = JSON.parse(value) as Pick<AdviceMoment, "at" | "path">;
+      return { moment, told: tellMoment(old, moment.path, moment.at) };
+    });
+
+/**
+ * The same moments on the paths of a new reading, inside the caller's transaction. One without exactly one place there
+ * is nobody's from now on, and its clip is in the answer, to be deleted. The others keep their number, by which their
+ * clips are found, and get the tenth at which the new reading sees their player; the clip keeps its own time.
+ */
+export function moveAdvice(
+  sql: Sql,
+  team: string,
+  job: string,
+  advice: ReturnType<typeof tellAdvice>,
+  now: Reading,
+): Clip[] {
+  if (!advice.length) return [];
+  const moments = advice.map(({ moment, told }) => ({
+    ...moment,
+    ...(placeMoment(told, now) ?? { path: -1, shift: null }),
+  }));
+  sql.exec(
+    "UPDATE hone_advice SET record=?,moments=?,told=NULL WHERE job=?",
+    compact({ ...now, sides: now.head.sides }, moments),
+    JSON.stringify(moments),
+    job,
+  );
+  return sql
+    .exec<Clip>(
+      `SELECT c.id,c.job,c.source,? team_id FROM hone_advice a, json_each(a.moments) m
+        JOIN hone_clips c ON c.job=a.job AND c.source='advice-'||m.key WHERE a.job=? AND m.value->>'path'<0`,
+      ...[team, job],
+    )
+    .toArray();
 }
 
 type Worn = ReturnType<typeof wornIn>;

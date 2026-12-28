@@ -505,10 +505,15 @@ export class Deck {
     this.update();
   }
 
+  /** Where the film stands now, for another deck to go on from. */
+  place(): NonNullable<Deck["lost"]> {
+    const { start, end, seconds, playing, rate } = this;
+    return { start, end, seconds, playing, rate };
+  }
+
   private fail(error: unknown) {
     const status = (error as { status?: number } | null)?.status;
-    const { start, end, seconds, playing, rate } = this;
-    this.lost = { start, end, seconds, playing, rate };
+    this.lost = this.place();
     this.dispose();
     this.update();
     this.options.error(

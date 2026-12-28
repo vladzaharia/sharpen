@@ -7,6 +7,7 @@ import type { NumberRow } from "./carry";
 import { recordHead, recordPart } from "./feet";
 import { type PathRow, RATE } from "./form";
 import { ourRows, recordGrant } from "./grant";
+import { OtherMaking, sameMaking } from "./making";
 import {
   filmOf,
   fixesOf,
@@ -14,12 +15,13 @@ import {
   putFix,
   readFilmAgain,
   readOf,
+  waitingOf,
 } from "./numbers";
 import { Busy } from "./places";
 
 const refused = "That number can’t be changed here.";
 const moved = "Film changed. Try again.";
-// Changes of one film.
+// Changes that people entered in one film.
 const most = 400;
 
 type Who = Parameters<typeof recordGrant>[1] &
@@ -43,18 +45,20 @@ const sweater = (n: unknown): n is number =>
 /**
  * Reads what of the film lies in storage. What it gives back asks who is asking and the grant once more, in the same turn
  * as what is done with the answer: a film withdrawn or a player forgotten while storage was read counts. Nothing: not
- * theirs to see.
+ * theirs to see. `make` is the reading of the page that asks: of another one its paths and its moments mean nothing.
  */
 async function look(
   sql: SqlStorage,
   bucket: Pick<R2Bucket, "get">,
   access: Access,
   id: string,
+  make?: string | null,
 ) {
   const ask = () => {
     const who = access();
     if (!who.staff || who.admin || who.review || who.readOnly) return;
     const grant = recordGrant(sql, who, id);
+    if (grant && !sameMaking(make, grant.made)) throw new OtherMaking();
     return grant && { who, grant };
   };
   const first = ask()?.grant.prefix;
@@ -114,8 +118,9 @@ export async function numberFixes(
   bucket: Pick<R2Bucket, "get">,
   access: Access,
   id: string,
+  make?: string | null,
 ): Promise<Changes | undefined> {
-  const seen = (await look(sql, bucket, access, id))?.();
+  const seen = (await look(sql, bucket, access, id, make))?.();
   return (
     seen &&
     listed(sql, seen.who.teamId, seen)
@@ -140,9 +145,10 @@ export async function changeNumber(
   id: string,
   body: Record<string, unknown>,
   over?: () => boolean,
+  make?: string | null,
 ): Promise<Changed | undefined> {
   const { sql } = storage;
-  const ask = await look(sql, bucket, access, id);
+  const ask = await look(sql, bucket, access, id, make);
   if (!ask) return;
   return storage.transactionSync(() => {
     // Asked here, where no timer comes between: either saved and said so, or neither.
@@ -170,14 +176,26 @@ function change(
     readFilmAgain(sql, who.teamId, film, who.now);
     outdateBodies(sql, who.now);
   };
-  const drop = (on: number, first: number) =>
+  const drop = (on: number, first: number) => {
+    const [gone] = sql
+      .exec<{ waits: string | null }>(
+        "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=? AND first=? RETURNING waits",
+        ...[who.teamId, film, on, first],
+      )
+      .toArray();
+    // Zero stands on a shift that is mostly somebody else's.
+    if (!gone?.waits || gone.waits === "0") return;
+    // It stood for a change that waits, and this is the answer to it. The others that stand for it stay by themselves.
+    const its = [who.teamId, film, gone.waits];
     sql.exec(
-      "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=? AND first=?",
-      who.teamId,
-      film,
-      on,
-      first,
+      "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=?",
+      ...its,
     );
+    sql.exec(
+      "UPDATE hone_number_fixes SET waits=NULL WHERE team_id=? AND film=? AND waits=?",
+      ...its,
+    );
+  };
 
   if (undo === true) {
     if (!changed) throw new InputError(refused);
@@ -206,11 +224,13 @@ function change(
   const read = readOf(sql, who.teamId, film).find(
     (r) => r[0] === on && r[5] === first,
   );
-  const fixes = fixesOf(sql, who.teamId, film);
+  const fixes = fixesOf(sql, who.teamId, film).filter(
+    (f) => f.of === undefined,
+  );
   if (
     !read ||
     (number !== read[1] &&
-      fixes.length >= most &&
+      fixes.length + waitingOf(sql, who.teamId, film).fixes.length >= most &&
       !fixes.some((f) => f.path === on && f.first === first))
   )
     throw new InputError(refused);

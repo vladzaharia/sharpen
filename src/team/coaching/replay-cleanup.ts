@@ -1,5 +1,6 @@
 import { jobKey } from "./evidence";
 import { dropMarks, filmFolder } from "./forgotten";
+import { hurryAgain, madeOf, readAgainTarget } from "./record/making";
 import { replayPartLimit } from "./replay-format";
 import { archivePrefix, historyPrefix } from "./replays";
 import { keyOf } from "./resources";
@@ -14,9 +15,11 @@ const ended = `${recordOnly("hone_jobs")} AND state NOT IN ('reserved','running'
 type Bucket = Pick<R2Bucket, "list" | "delete">;
 const pageSize = 500;
 // A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights, stills and evidence.
-// Its record has a file of places, of movement and of the puck for each of 240 minutes, five more parts and a head.
+// Its record has a file of places, of movement, of the puck and of skeletons for each of 240 minutes, five more parts and
+// a head. For a day after a film was read again a second reading lies beside it: maps, their index and a record.
+const reading = replayPartLimit + 1 + 4 * 240 + 6;
 const maxPages = Math.ceil(
-  (2 * replayPartLimit + 7 + evidenceFiles + 3 * 240 + 6) / pageSize,
+  (replayPartLimit + 6 + evidenceFiles + 2 * reading) / pageSize,
 );
 type Removal = {
   id: number;
@@ -91,6 +94,29 @@ function scope(sql: Sql, guild: string, item: Removal) {
       },
     };
   }
+  const again = readAgainTarget(target);
+  if (again) {
+    // The files of a reading that does not stand: its folder, or in the film's own only what was read from the picture.
+    const { film, made } = again;
+    const folder = `replays/${keyOf(guild, team)}/${film}/`;
+    if (made)
+      return {
+        prefixes: [`${folder}${made}/`],
+        retained: () => madeOf(sql, team, film) === made,
+      };
+    return {
+      keys: [
+        `${folder}sightings.json`,
+        ...Array.from(
+          { length: replayPartLimit },
+          (_, n) => `${folder}${n}.json`,
+        ),
+      ],
+      prefixes: [`${folder}record/`],
+      // A film that is gone, or came back, is not this one's to touch.
+      retained: () => madeOf(sql, team, film) === undefined,
+    };
+  }
   if (target.endsWith(evidenceTarget)) {
     const job = target.slice(0, -evidenceTarget.length);
     if (!jobKey(job)) return;
@@ -145,6 +171,13 @@ function scope(sql: Sql, guild: string, item: Removal) {
 async function remove(sql: Sql, bucket: Bucket, guild: string, item: Removal) {
   const target = scope(sql, guild, item);
   if (!target || target.retained()) return;
+  // Nobody may ask again for a run that was reading it.
+  if (target.film) hurryAgain(sql, item.team_id, target.film);
+  // One call takes 1,000 keys.
+  for (let at = 0; at < (target.keys?.length ?? 0); at += 1000) {
+    if (target.retained()) return;
+    await bucket.delete(target.keys?.slice(at, at + 1000) ?? []);
+  }
   for (const prefix of target.prefixes) {
     // Always restart at the first remaining key. A cursor into a changing
     // directory could skip a partially deleted page after an interrupted RPC.

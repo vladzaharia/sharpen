@@ -93,6 +93,11 @@ type Waiting = { recording: boolean; seen: number };
 type Body = { token: string; until: number };
 /** The one run that saves film. It takes a place and the sign-in, and only while no review needs them. */
 type Save = Body;
+/** The one film that is read again at night. It takes no processor, only `own` while no job wants anything. `seen` is its
+ * runner's last word, `heard` that of the place. */
+type Night = Body & { seen: number; heard?: number };
+/** A run of the night whose runner says nothing for this long has none any more. */
+const nightSilent = 300_000;
 /** Within a runner's wait for its answer. */
 const yieldWait = 8000;
 const untilExpiry = 181 * 86400000;
@@ -115,7 +120,11 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   async work({ report, origin = "", ...said }: Said) {
     const word = this.notes.word();
     const old = !!report && report.courier < oldestCourier;
-    const found = this.places.work(said, old || word === "none");
+    const found = this.places.work(
+      said,
+      old || word === "none",
+      word === "all" ? this.night()?.token : undefined,
+    );
     await this.notes.note(said.state, report, origin);
     if ("runner" in found) this.notes.taken();
     return { ...found, ...(word !== "all" && { word }) };
@@ -129,7 +138,15 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   /** The newest numbers of the place and its last failures, for the operator. */
   machine(): MachineNow {
     const reading = this.places.reading();
-    return { ...this.notes.now(), ...(reading && { reading }) };
+    const now = this.notes.now();
+    const heard = this.night()?.heard;
+    return {
+      ...now,
+      // A place that reads asks for no work, but it was heard.
+      ...(now.last &&
+        heard && { last: { ...now.last, at: Math.max(now.last.at, heard) } }),
+      ...(reading && { reading }),
+    };
   }
   /** The operator's stop word. Under `none` a game being read ends at once and goes on elsewhere. */
   async setStopWord(to: StopWord, seen: StopWord, operatorId: string) {
@@ -160,6 +177,8 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       } catch {
         failed("film_audit_failed");
       }
+    const night = this.notes.word() !== "all" && this.night();
+    if (night) await this.endNight(night);
     const holder = this.notes.word() === "none" && this.places.holder();
     if (holder)
       try {
@@ -248,13 +267,87 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     }
     return false;
   }
-  /** A review that has its place still waits while the body job in it ends. */
+  private night() {
+    const night = this.ctx.storage.kv.get<Night>("night");
+    const now = Date.now();
+    return night && night.until > now && night.seen > now - nightSilent
+      ? night
+      : undefined;
+  }
+  /** Reading a film again: only at the word `all`, while nothing works or waits and `own` has just asked. The run asks
+   * this over and over, and has ended when it hears no. */
+  enterNight(token: string, until: number, heard?: number) {
+    const now = Date.now();
+    // Seven hours in the night that has an hour twice.
+    if (
+      !Number.isSafeInteger(until) ||
+      until <= now ||
+      until > now + 7 * 3600000 + 60000
+    )
+      return false;
+    const { kv } = this.ctx.storage;
+    const night = this.night();
+    if (night && night.token !== token) return false;
+    if (
+      this.notes.word() !== "all" ||
+      (!night &&
+        (this.body() ||
+          Object.keys(this.leases()).length > 0 ||
+          Object.values(kv.get<Record<string, Waiting>>("waiting") ?? {}).some(
+            (w) => w.seen > now - 120000,
+          ) ||
+          !this.places.idle()))
+    )
+      return false;
+    kv.put<Night>("night", {
+      token,
+      until,
+      seen: now,
+      ...(heard && { heard }),
+    });
+    return true;
+  }
+  leaveNight(token: string) {
+    const { kv } = this.ctx.storage;
+    if (kv.get<Night>("night")?.token === token) kv.delete("night");
+  }
+  /** Its place is gone before it hears of it, so a runner that does not answer is in nobody's way. */
+  private async endNight({ token }: Night) {
+    this.leaveNight(token);
+    this.places.yielding();
+    const runners = this.env.HONE_RUNNERS;
+    try {
+      const there = await within(
+        Promise.resolve(runners.get(runners.idFromString(token)).yieldAgain()),
+        AbortSignal.timeout(yieldWait),
+      );
+      if (there !== undefined) this.places.yielded(there);
+    } catch {
+      // The place itself says whether it is free, and a job waits for that a moment.
+    }
+  }
+  /** A film of the night gives way to every job, also to one that must wait for something else. */
   enter(
     token: string,
     recording: boolean,
     deadline: number,
   ): boolean | Promise<boolean> {
     const placed = this.place(token, recording, deadline);
+    const night = this.night();
+    if (
+      !night ||
+      !(
+        placed === true ||
+        this.ctx.storage.kv.get<Record<string, Waiting>>("waiting")?.[token]
+      )
+    )
+      return this.entered(placed);
+    return Promise.all([this.entered(placed), this.endNight(night)]).then(
+      ([answer]) => answer,
+    );
+  }
+  /** A review that has its place still waits while the body job in it ends. */
+  private entered(placed: boolean | "save"): boolean | Promise<boolean> {
     const save = this.save();
     if (placed === "save" && save) return this.askSave(save);
     if (placed !== true) return false;

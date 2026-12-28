@@ -43,6 +43,7 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "downloads",
     "upgrade",
     "recordOnly",
+    "again",
     "sheets",
     "livebarnEmail",
     "livebarnPassword",
@@ -131,6 +132,29 @@ def own_replay(job: Record) -> bool:
     )
 
 
+def _again(job: Record, seconds: int) -> None:
+    """A stored replay read again: `saved` is its pieces, in their order."""
+    again = job["again"]
+    require(
+        job.get("recordOnly") is True
+        and "saved" in job
+        and isinstance(again, dict)
+        and again.keys() == {"make", "scouting"}
+        and isinstance(again["make"], str)
+        and re.fullmatch(r"[0-9a-f]{12}", again["make"])
+        and type(again["scouting"]) is bool
+    )
+    end = 0
+    for piece in job["saved"]:
+        require(
+            piece["offset"] >= end - 1e-6
+            and piece["seconds"] <= PIECE_SECONDS
+            and piece["offset"] + piece["seconds"] <= seconds + 1e-6,
+            "invalid_input",
+        )
+        end = piece["offset"] + piece["seconds"]
+
+
 def whole_film(job: Record) -> bool:
     """The whole film is mapped: the team's own replay, or a game read for its record alone."""
     return own_replay(job) or job.get("recordOnly") is True
@@ -142,8 +166,13 @@ def validate(job: Record) -> Scope:
     recording = job.get("recording")
     if scope.open_ice:
         require(
-            job.get("archiveFirst") is True
-            and ("screenWindows" in job or "advice" in job)
+            (
+                "again" in job
+                or (
+                    job.get("archiveFirst") is True
+                    and ("screenWindows" in job or "advice" in job)
+                )
+            )
             and job.get("feeds") == []
             and isinstance(recording, dict)
             and recording.get("view") == "pano"
@@ -186,10 +215,11 @@ def validate(job: Record) -> Scope:
         screening = ((count + 3) // 4) * per_batch
     record_only = "recordOnly" in job
     if record_only:
-        # Another team's game, for its record: no clip, no reader, and nothing for OpenAI.
+        # Another team's game, or the team's own film read again, for its record: no clip, no
+        # reader, and nothing for OpenAI.
         require(
             job["recordOnly"] is True
-            and scope.level == "medium"
+            and (scope.level == "medium" or ("again" in job and own_replay(job)))
             and not job["upgrade"]
             and "screenWindows" not in job
             and limit == 0
@@ -250,7 +280,8 @@ def validate(job: Record) -> Scope:
     if (
         not isinstance(feeds, list)
         or not isinstance(saved, list)
-        or len(feeds) + len(saved) + job["downloads"] > MAX_INPUTS
+        or len(feeds) + len(saved) + job["downloads"]
+        > (MAX_PIECES if "again" in job else MAX_INPUTS)
     ):
         raise JobError("invalid_input")
     seconds = job["endsAt"] - job["startsAt"]
@@ -286,6 +317,8 @@ def validate(job: Record) -> Scope:
             and piece["offset"] + piece["seconds"] > 0,
             "invalid_input",
         )
+    if "again" in job:
+        _again(job, seconds)
     if job["upgrade"]:
         require(
             scope.level == "deep"

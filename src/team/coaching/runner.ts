@@ -46,6 +46,8 @@ import {
   opened,
   stored,
 } from "./places/lease";
+import type { AgainJob } from "./record/again";
+import { AgainWork } from "./record/again-work";
 import type { BodyJob } from "./record/bodies";
 import { BodyWork } from "./record/body-work";
 import type { NumberRow } from "./record/carry";
@@ -569,6 +571,18 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   }
   stopBody(): Promise<void> {
     return this.bodies.stop();
+  }
+  /** A film that is read again at night has an object for each try. */
+  private nightly = new AgainWork(() => ({
+    ctx: this.ctx,
+    env: this.env,
+    leases: this.leases,
+  }));
+  startAgain(job: AgainJob): Promise<void> {
+    return this.nightly.start(job);
+  }
+  yieldAgain(): Promise<boolean | undefined> {
+    return this.nightly.yield();
   }
   /** The next three are for the doors: a place takes its lease, speaks within it, and loses it. */
   hand(place: "own") {
@@ -2336,6 +2350,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   async alarm(): Promise<void> {
     if (await this.bodies.alarm()) return;
     if (await this.saving.alarm()) return;
+    if (await this.nightly.alarm()) return;
     this.dropWaiting(true);
     const run = this.ctx.storage.kv.get<Run>("run");
     // A closed job has nothing left but the second clearing. A step that was

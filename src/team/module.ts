@@ -34,6 +34,7 @@ import { changeTick, changeWake } from "./change-notices";
 import { clipNoticeReady } from "./coaching/clip-sends";
 import { jobSheetsResponse } from "./coaching/job-sheets";
 import { deliverReserved, reservedWake } from "./coaching/jobs";
+import { againWake, deliverAgain } from "./coaching/record/again";
 import { bodiesWake, deliverBodies } from "./coaching/record/bodies";
 import { scoutResponse } from "./coaching/scout";
 import { autoScoutResponse } from "./coaching/scout-run";
@@ -215,6 +216,7 @@ export const teamModule: Module = {
       () => eveningWake(core, Math.floor(Date.now() / 1000)),
       () => reservedWake(core.storage.sql),
       () => bodiesWake(core.storage.sql),
+      () => againWake(core.storage.sql),
       () => rinkWake(core),
       () => modelWake(core, Date.now()),
       () => {
@@ -289,6 +291,10 @@ export const teamModule: Module = {
     );
     await runModuleStep(core.storage, "team", "tick:bodies", () =>
       deliverBodies(core),
+    );
+    // After everything a person waits for.
+    await runModuleStep(core.storage, "team", "tick:again", () =>
+      deliverAgain(core),
     );
     await runModuleStep(core.storage, "team", "tick:lineup-model", async () => {
       refreshModels(core, Date.now());

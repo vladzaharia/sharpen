@@ -2192,6 +2192,26 @@ describe("Feet and digits of a study", () => {
     ]);
   });
 
+  it("come from the reading that stands in a film that was read again", async () => {
+    await keepFilm([null, null], null);
+    await storeRecord();
+    await storeRows();
+    const made = "0123456789ab";
+    for (const { key } of (await film().list({ prefix: own })).objects) {
+      const file = await film().get(key);
+      await film().put(
+        `${own}${made}/${key.slice(own.length)}`,
+        (await file?.arrayBuffer()) as ArrayBuffer,
+      );
+      await film().delete(key);
+    }
+    await db(({ sql }) => sql.exec("UPDATE hone_path_films SET made=?", made));
+    expect(await counted()).toEqual([
+      { 9: 13.8, 10: 27.8, 17: 9.8 },
+      [[9, 10, 13.8]],
+    ]);
+  });
+
   it("are none in a new film without a record", async () => {
     await keepFilm([null, null], null);
     await storeRows();

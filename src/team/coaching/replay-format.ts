@@ -7,6 +7,8 @@ export type ReplayLens = [yaw: number, pitch: number, roll: number];
 /** How much of the world the picture holds, in degrees. Named only where it is
  * not the 180 by 90 of a 2:1 film. */
 export type ReplayView = [wide: number, high: number];
+/** The spans the film program measured. Keep in sync with SPANS in vision/shape.py: a new one lands here first. */
+const spans = ["180,90", "180,45"];
 /** How high a canvas pixel is beside how wide, in degrees of the picture. */
 export const viewStretch = ([wide, high]: ReplayView = [180, 90]) =>
   (2 * high) / wide;
@@ -108,8 +110,8 @@ export function validReplayManifest(v: unknown): v is ReplayManifest {
     (lens === undefined ||
       !Array.isArray(view) ||
       view.length !== 2 ||
-      !inside(view[0], 30, 180) ||
-      !inside(view[1], 15, 90))
+      !view.every(Number.isSafeInteger) ||
+      !spans.includes(view.join()))
   )
     return false;
   if (

@@ -2,6 +2,7 @@ import { InputError } from "../../errors";
 import { localDate } from "../../local-time";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { ownColorSet } from "./record/grant";
+import { hurryAgain, readAgainTarget } from "./record/making";
 import { closeForgotten, outdateBodies } from "./record/numbers";
 import { historyPrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
@@ -57,8 +58,11 @@ export function checkForgotten(
     throw new InputError(`Choose another player for ${row.number}.`);
 }
 
-/** The film's own folder: the last piece of its prefix. */
-export const filmFolder = (prefix: string) => prefix.split("/").at(-2) ?? "";
+/** The film's own folder, also from the folder of one of its readings. */
+export const filmFolder = (prefix: string) => {
+  const pieces = prefix.split("/");
+  return (pieces[0] === "replays" ? pieces[2] : pieces.at(-2)) ?? "";
+};
 
 // Alarms read these even when the Teams module failed before installing the table.
 const installed = (sql: Sql) =>
@@ -409,4 +413,15 @@ export function forgetOtherSide(
 ) {
   markForgotten(sql, { ...film, color: OTHER_SIDE }, now);
   outdateBodies(sql, now);
+  // A film with a mark is not switched: what lies beside it goes, also where it has no bodies.
+  for (const { target } of sql
+    .exec<{ target: string }>(
+      "SELECT target FROM hone_replay_cleanup WHERE team_id=? AND kind='own' AND attempts=0",
+      film.team_id,
+    )
+    .toArray()) {
+    const again = readAgainTarget(target);
+    if (again && forgottenIn(sql, film.team_id, again.film).length)
+      hurryAgain(sql, film.team_id, again.film);
+  }
 }

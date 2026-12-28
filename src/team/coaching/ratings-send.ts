@@ -8,6 +8,7 @@ import { chooseRatings } from "./ratings-choice";
 import { recordHead, recordPart } from "./record/feet";
 import { type Head, type PathRow, RATE } from "./record/form";
 import { ownColor } from "./record/grant";
+import { madeIn, madeOf } from "./record/making";
 import { fixesOf, readOf } from "./record/numbers";
 import { within } from "./record/store";
 import { archivePrefix } from "./replays";
@@ -259,12 +260,18 @@ async function factsOf(
   records: Records,
 ): Promise<{ known?: Known } | undefined> {
   if (job.level !== "own" || !env.HONE_FILM) return;
-  let reading = records.get(job.id);
+  const made = madeOf(sql, team, `game-${job.id}`);
+  const key = `${job.id}/${made ?? ""}`;
+  let reading = records.get(key);
   if (!reading) {
-    reading = readRecord(env, archivePrefix(server, team, job.id, true));
-    records.set(job.id, reading);
+    const prefix = archivePrefix(server, team, job.id, true);
+    reading = readRecord(env, madeIn({ prefix, made }));
+    records.set(key, reading);
   }
   const record = await reading;
+  // Another reading stands since: the numbers are of its paths now.
+  if (madeOf(sql, team, `game-${job.id}`) !== made)
+    return factsOf(sql, env, server, team, job, subject, records);
   if (!record) return;
   const { sides, paths } = record;
   const own = ownColor(sql, job.id);

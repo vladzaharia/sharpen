@@ -26,6 +26,8 @@ import {
   numbersOf,
   putFix,
   putTap,
+  type Tap,
+  waitingOf,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
 import { Places } from "../src/team/coaching/record/places";
@@ -327,6 +329,33 @@ describe("Is this you?", () => {
         { path: 1 },
       ]);
     });
+  });
+
+  it("lets a new answer go before the player's own that waits from that time", async () => {
+    await asked();
+    const wait = (person_id: string, path: number, from: number): Tap => ({
+      ...{ person_id, path, first: 0, answer: "not", at: 1 },
+      stood: {
+        color: 1,
+        kind: "skater",
+        at: [from, from + 100].map((m) => [m, 9, 9, 1]),
+      },
+    });
+    await db((sql) => {
+      putTap(sql, "t", "game-first", wait("t-a", -1, 60));
+      putTap(sql, "t", "game-first", wait("t-a", -2, 9000));
+      putTap(sql, "t", "game-first", wait("t-b", -3, 60));
+    });
+    // It shows nowhere: the shift is asked about once more.
+    const before = await read_("t-a");
+    expect(before?.answered).toEqual([]);
+    expect(before?.ask.map((q) => q.shift)).toContain("1.50");
+    await press("t-a", "1.50", "me");
+    await db((sql) =>
+      expect(waitingOf(sql, "t", "game-first").taps.map((t) => t.path)).toEqual(
+        [-2, -3],
+      ),
+    );
   });
 
   it("refuses a shift that is not asked, and a fourth answer", async () => {
