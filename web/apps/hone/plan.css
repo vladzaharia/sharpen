@@ -174,6 +174,24 @@
       font-size: calc(2.5 * var(--display-rem));
     }
   }
+  /* Beside its page the plan is as narrow as on a phone, however wide the window. */
+  .hone-plan[data-plan] .hone-plan__row > .hone-library__row {
+    min-block-size: 84px;
+    gap: 12px;
+  }
+  .hone-plan[data-plan] .hone-plan__rows .ui-reorder__row {
+    column-gap: 4px;
+  }
+  .hone-plan[data-plan] .hone-plan__row .hone-library__small {
+    --w: 96px;
+    block-size: 68px;
+  }
+  .hone-plan[data-plan] .hone-plan__row .hone-library__name b {
+    font-size: 1.1875rem;
+  }
+  .hone-plan[data-plan] .hone-plan__rows em {
+    font-size: calc(2 * var(--display-rem));
+  }
   .hone-plan .hone-library__foot[data-two] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

@@ -990,7 +990,32 @@
     margin-block-end: 8px;
     padding-block-start: 14px;
   }
+  .hone-library__clip {
+    --reel: clamp(140px, 100dvh - 690px, 340px);
+    --reel-least: 0px;
+    margin-block-end: 6px;
+  }
+  .hone-library__cue {
+    margin: 0 0 12px;
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 84%;
+    text-wrap: pretty;
+  }
+  .hone-library__acts {
+    margin-block-start: 10px;
+  }
+  .hone-library__acts [aria-pressed="true"] {
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
   @media (max-width: 47.99em) {
+    .hone-library__clip {
+      --reel: clamp(120px, 100dvh - 700px, 200px);
+    }
+    /* The clip has its time under it: the name gives way for the button. */
+    .hone-library__clip + .ui-poster[data-capped] {
+      --tall: 0.145;
+    }
     .hone-library__place .hone-library__first > .hone-library__ice {
       --h: clamp(96px, calc(100svh - 690px), 158px);
     }

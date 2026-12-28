@@ -1,6 +1,6 @@
-import { Check, Layers, Play, Plus, Timer } from "lucide-react";
+import { Check, Layers, ListChecks, Play, Plus, Timer } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { Button, Poster } from "../../../../packages/ui/src";
+import { Action, Actions, Button, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { START_SESSION, STEPS } from "../../../../src/copy";
 import type {
@@ -8,14 +8,14 @@ import type {
   LearningJump,
 } from "../../../../src/team/coaching/learning-types";
 import { filmClock } from "../../../../src/team/film-facts";
-import { levels } from "../../../../src/training/platform";
-import { ratingFor } from "../../../../src/training/practice";
-import { goaliePace } from "../../../../src/training/summary";
+import type { Activity } from "../../../../src/training/practice";
 import { PageBack } from "../../../shell/back";
 import { useTop } from "../../../shell/stage";
 import { Styles } from "../../../shell/styles";
 import { plural } from "../../../team/format";
+import { DrillPreview } from "../drill-band";
 import { DrillStill, FilmStill } from "../film";
+import { rinkCue, useJerseys } from "../lesson/jersey";
 import { DrillFind, SessionFind, SkillFind, skatedOf, TABS } from "../library";
 import css from "../library.css?url";
 import { LogPage } from "../library-log";
@@ -49,6 +49,7 @@ import type {
   PlanActions,
   Skate,
 } from "../practice/session";
+import { SaveAction } from "../save-action";
 
 type Props = {
   tab: TrainingPage;
@@ -263,8 +264,8 @@ function SessionList({
 }) {
   return (
     <Rows label="Sessions">
-      {rows.map(({ i, title, line, minutes, session }) => {
-        const first = drillsOf(session.drills, session.setup)[0];
+      {rows.map(({ i, title, minutes, session: { drills, setup } }) => {
+        const first = drillsOf(drills, setup)[0];
         return (
           <Row
             key={i}
@@ -272,7 +273,7 @@ function SessionList({
             back={`session-${i}`}
             still={first && <DrillStill drill={first.x} />}
             name={title}
-            fact={`${minutes} min, ${line}`}
+            fact={`${minutes} min, ${groupWord(setup.people, setup.goalie).toLowerCase()}`}
             onOpen={() => openSession(i)}
           />
         );
@@ -322,6 +323,15 @@ function Skills(props: View) {
   );
 }
 
+/** The drill that leads, playing, with its time under it. */
+function Clip({ drill }: { drill: Activity }) {
+  return (
+    <div className="hone-library__clip">
+      <DrillPreview drill={drill} />
+    </div>
+  );
+}
+
 function Drills(props: View) {
   const { goalie, actions, editor, tabs } = props;
   const { plan } = actions;
@@ -330,18 +340,19 @@ function Drills(props: View) {
     plan,
     editor.state.favorites,
   )[0];
+  const kit = useJerseys();
+  const planned = !!lead && plan.drills.includes(lead.i);
+  const saved = !!lead && editor.state.favorites.includes(lead.i);
   return (
     <>
       <Top title={props.title} tabs={tabs}>
         {lead && (
           <div className="hone-library__first">
-            <Strip drills={[lead]} open={actions.open} />
-            <Poster
-              as="p"
-              lede={lead.x.skill}
-              lines={posterLines(lead.x.title)}
-              cap={lead.x.title.length < 15 ? 0.25 : 0.2}
-            />
+            <Clip key={lead.x.idKey} drill={lead.x} />
+            <Poster as="p" lines={posterLines(lead.x.title)} cap={0.2} />
+            <p className="hone-library__cue">
+              {rinkCue(lead.x.pair.show.title, lead.x.pair.show, kit)}
+            </p>
             <Start
               drill={lead.x}
               disabled={actions.busy}
@@ -354,27 +365,43 @@ function Drills(props: View) {
                 })
               }
             />
-            <div className="hone-library__duo">
-              <Button
+            <Actions className="hone-library__acts">
+              <Action
+                sign={planned ? <Check /> : <Plus />}
                 disabled={actions.busy || !!actions.full?.(lead.i)}
-                aria-pressed={plan.drills.includes(lead.i)}
                 onClick={() => actions.toggle(lead)}
               >
-                {plan.drills.includes(lead.i) ? (
-                  <Check aria-hidden />
-                ) : (
-                  <Plus aria-hidden />
-                )}
-                In my plan
-              </Button>
-              <Button onClick={() => actions.open(lead)}>{STEPS}</Button>
-            </div>
+                {planned ? "In plan" : "Add to plan"}
+              </Action>
+              <SaveAction
+                saved={saved}
+                disabled={actions.busy}
+                onClick={() =>
+                  editor.send({ op: "favorite", drill: lead.i, save: !saved })
+                }
+              />
+              <Action
+                sign={<ListChecks />}
+                disabled={actions.busy}
+                onClick={() => actions.open(lead)}
+              >
+                {STEPS}
+              </Action>
+            </Actions>
           </div>
         )}
       </Top>
       <DrillFind {...props} lead={lead?.i} List={DrillList} />
     </>
   );
+}
+
+/** Who a drill needs: "2 skaters", "goalie and 1 skater". */
+function crew({ selectedCount, selectedGoalie }: Activity) {
+  const skaters = selectedCount - Number(selectedGoalie);
+  return [selectedGoalie && "goalie", skaters > 0 && plural(skaters, "skater")]
+    .filter(Boolean)
+    .join(" and ");
 }
 
 function DrillList({
@@ -393,14 +420,6 @@ function DrillList({
         const wait =
           !x.parallel &&
           x.roles.length + Number(x.selectedGoalie) < x.selectedCount;
-        const more = [
-          levels[ratingFor(x).difficulty],
-          x.selectedGoalie && goaliePace(i)?.toLowerCase(),
-          wait &&
-            (x.selectedGoalie && !x.roles.length
-              ? groupWord(1, true)
-              : "Take turns"),
-        ].filter(Boolean);
         return (
           <Row
             key={i}
@@ -408,13 +427,7 @@ function DrillList({
             back={`drill-${i}`}
             still={<DrillStill drill={x} />}
             name={x.title}
-            fact={
-              <>
-                {x.minutes} min, {x.skill}
-                <br />
-                {more.join(", ")}
-              </>
-            }
+            fact={`${x.minutes} min, ${crew(x)}${wait ? ", take turns" : ""}`}
             onOpen={() => actions.open(choice)}
             action={
               <AddDrill
