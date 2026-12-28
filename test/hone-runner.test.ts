@@ -1002,7 +1002,8 @@ describe("the map of a rink's sheet", () => {
 
   it("that is longer than the program takes reads as none", async () => {
     await keepRink(film, recording, rink);
-    const [{ key }] = (await film.list({ prefix: "rinks/" })).objects;
+    const [file] = (await film.list({ prefix: "rinks/" })).objects;
+    const key = file?.key ?? "";
     await film.put(key, "x".repeat(16384));
     expect(await keptRink(film, recording)).toHaveLength(16384);
     await film.put(key, "x".repeat(16385));
