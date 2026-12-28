@@ -440,3 +440,14 @@ describe("paint", () => {
     }
   });
 });
+
+// The header's name lies on the other team's half, light page or dark.
+describe("ink over the other team's half", () => {
+  it.each(["#0b6b46", "#0a1f44", "#ffd100", "#f2f2f2", "#c8102e"])(
+    "reads on %s",
+    (team) => {
+      const ink = (paintProps({ team }).style as Values)["--paint-ink"] ?? "";
+      expect(contrast(ink, team)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
