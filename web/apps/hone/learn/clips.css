@@ -56,15 +56,6 @@
   .hone-clips__keys {
     margin: -10px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
   }
-  /* On the field what is chosen is the black of the big button. */
-  .hone-clips [data-paint]:not([data-quiet]) .hone-answer__switch {
-    --slab: color-mix(in srgb, var(--ink) 16%, var(--block));
-    --slab-ink: var(--ink);
-    --slab-edge: var(--slab);
-    --rim: 0px;
-    --thumb-fill: var(--solid);
-    --thumb-ink: var(--block);
-  }
   /* The words stand under their topic. */
   .hone-clips .hone-answer__says > * {
     grid-template-rows: auto auto;

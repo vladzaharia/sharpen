@@ -39,8 +39,9 @@
     --accent: var(--hone);
     --on-accent: var(--hone-ink);
   }
-  .hone-workouts .ui-slab,
-  .hone-workouts__beside .ui-slab {
+  /* On a painted field the shared part marks what is chosen. */
+  .hone-workouts .ui-slab:where(:not([data-paint] *)),
+  .hone-workouts__beside .ui-slab:where(:not([data-paint] *)) {
     --thumb-fill: var(--hone);
     --thumb-ink: var(--hone-ink);
   }
@@ -53,8 +54,6 @@
   .hone-workouts__tabs .ui-slab {
     --slab: var(--film);
     --slab-ink: var(--film-ink);
-    --thumb-fill: var(--hone);
-    --thumb-ink: var(--hone-ink);
     border: 3px solid var(--film);
   }
   .hone-workouts__place .ui-band__sign,

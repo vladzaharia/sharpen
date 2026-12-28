@@ -51,11 +51,6 @@
     position: relative;
     z-index: 1;
   }
-  .hone-ice__day {
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 80%;
-    white-space: nowrap;
-  }
   /* In trouble nothing is painted: a red line stands where the band ends. */
   .hone-ice__trouble {
     display: flex;
@@ -81,10 +76,6 @@
     margin: 0;
     font: 900 var(--t-title) / 1 var(--heading);
     font-stretch: 74%;
-  }
-  .hone-ice__trouble span {
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 80%;
   }
 
   .hone-ice__picture {

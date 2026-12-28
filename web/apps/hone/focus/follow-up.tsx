@@ -64,15 +64,14 @@ function Sample({
         ? "Open report"
         : `${other ? "Compare" : "Watch"} ${replayClock(target.at)}${outcome && outcome !== "Review" ? `, ${outcome}` : ""}`;
     return (
-      <button
-        type="button"
+      <Button
         disabled={busy}
         aria-label={`${text}, ${when}`}
         onClick={() => jump(target)}
       >
         {target.kind !== "report" && <Play size={16} aria-hidden />}
         {text}
-      </button>
+      </Button>
     );
   }
   return (

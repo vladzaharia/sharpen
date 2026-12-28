@@ -52,7 +52,12 @@ export function Measured({
       <div className="hr-spread">
         <h3>Video estimates</h3>
         {source && (
-          <ActionLink href={source} target="_blank" rel="noopener noreferrer">
+          <ActionLink
+            variant="secondary"
+            href={source}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Open report <ArrowUpRight size={16} aria-hidden />
           </ActionLink>
         )}

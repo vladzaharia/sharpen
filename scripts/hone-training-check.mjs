@@ -779,7 +779,7 @@ export function checkNet(capture) {
     if (staff) assert.equal(await button("TrainAway").count(), 0);
     else {
       await button("TrainAway").click();
-      await workoutsPlace(page, "Goalie workout");
+      await workoutsPlace(page);
       await counted(page, "Pick your own", 20);
       await back("Goalie training");
     }
