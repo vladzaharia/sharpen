@@ -45,6 +45,8 @@ MAC = sys.platform == "darwin"
 COMMON = ("/tmp", "/var/tmp", "/dev/shm", "/dev/mqueue", "/run/lock", "/Users/Shared")
 PROGRAMS = ("/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin")
 TRIAL_TIME = 90
+# The kinds of a job, and the word that starts each one's program. `film.STARTS` has its walls.
+PROGRAMS_OF = {"film": "program", "teach": "teach"}
 JOBS = film.SHARED / "jobs"  # On macOS, where the courier makes them.
 SPARE = 64_998  # A user number nobody has.
 # Two at once would stop each other's helper, which is the film's user too.
@@ -112,6 +114,8 @@ def _begin(
     if MAC:
         told = {"HONE_YOLOX_PATH": str(film.weights()), "HONE_RUN_TOKEN": token}
         command = _film(what, str(program), str(job), about)
+    elif film.STARTS[what] == "teach.sb":  # There is no wall for it on a card.
+        raise ValueError("no_teaching_here")
     else:
         told = film.environment(job)
         if token:
@@ -120,8 +124,8 @@ def _begin(
     return _open(command, cwd=program / "video", env=told, stderr=subprocess.DEVNULL, **how)
 
 
-def start(program: Path, job: Path, listening: socket.socket) -> Program:
-    """The film program behind the walls, with the socket the courier opened as its input."""
+def start(program: Path, job: Path, listening: socket.socket, kind: str = "film") -> Program:
+    """The program of this kind behind its walls, with the courier's socket as its input."""
     if not ipaddress.ip_address(listening.getsockname()[0]).is_loopback:
         raise ValueError("not_listening_here")
     listening.listen(16)  # Fails on a socket that is connected to somebody.
@@ -131,7 +135,7 @@ def start(program: Path, job: Path, listening: socket.socket) -> Program:
     program, job = program.resolve(strict=True), job.resolve(strict=True)
     token = secrets.token_urlsafe(32)
     process = _begin(
-        "program",
+        PROGRAMS_OF[kind],
         program,
         job,
         token=token,
@@ -223,9 +227,9 @@ def _left(program: Path, job: Path) -> list[str]:
     return wrong
 
 
-def _serves(program: Path, job: Path, listening: socket.socket) -> bool:
-    """The film program itself answers through the socket it was handed."""
-    started = start(program, job, listening)
+def _serves(program: Path, job: Path, listening: socket.socket, kind: str) -> bool:
+    """The program itself answers through the socket it was handed."""
+    started = start(program, job, listening, kind)
     port = listening.getsockname()[1]
     listening.close()
     deadline = time.monotonic() + TRIAL_TIME
@@ -241,8 +245,10 @@ def _serves(program: Path, job: Path, listening: socket.socket) -> bool:
     return False
 
 
-def _wrong(program: Path, job: Path, key: Path | None) -> list[str]:
+def _wrong(program: Path, job: Path, key: Path | None, kind: str) -> list[str]:
     """The fixed names of what did not hold."""
+    teaching = kind == "teach"
+    before = "teach_" if teaching else ""
     if not MAC:
         _close()
     program, job = program.resolve(strict=True), job.resolve(strict=True)
@@ -267,27 +273,30 @@ def _wrong(program: Path, job: Path, key: Path | None) -> list[str]:
             "folders": [str(path) for path in folders],
             "closed": [str(path) for path in closed],
             "programs": ["/bin/sh", "/usr/bin/env"],
-            "environment": list(film.environment(job).items()),
+            "environment": list(film.environment(job, PROGRAMS_OF[kind]).items()),
         }
-        wrong = _asked("refusals", about, program, job, listening)
-        wrong += _left(program, job)
+        if teaching:  # Nor any tool that reads a film.
+            about["programs"] += [str(film.tool("ffmpeg")), str(film.tool("ffprobe"))]
+        wrong = _asked(f"{before}refusals", about, program, job, listening)
+        if not teaching:  # The sweep is the same for both.
+            wrong += _left(program, job)
         _fresh(job)
         _give(job)
-        wrong += _asked("needs", about, program, job, listening)
+        wrong += _asked(f"{before}needs", about, program, job, listening)
     _fresh(job)
     # A new one: the trial may have shut the first.
     with socket.socket() as listening:
         listening.bind(("127.0.0.1", 0))
         listening.listen()
-        if not _serves(program, job, listening):
+        if not _serves(program, job, listening, kind):
             wrong.append("serving")
     return wrong
 
 
-def tried(program: Path, job: Path, key: Path | None) -> bool:
+def tried(program: Path, job: Path, key: Path | None, kind: str = "film") -> bool:
     """Tries every wall from inside, and all the program needs. What cannot be tried has failed."""
     try:
-        wrong = _wrong(program, job, key)
+        wrong = _wrong(program, job, key, kind)
     except Exception:  # noqa: BLE001 - whatever it was, nothing is proven
         wrong = ["trial"]
     if not sweep():

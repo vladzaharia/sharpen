@@ -27,6 +27,8 @@ sources = [
     for source in line.split()[1:-1]
     if not source.startswith("video/browser/")
 ]
+# The teaching program, which no image of ours runs: only a machine of our own.
+sources.append("video/teach")
 needs = "video/places/own/requirements.txt"
 files = {}
 with tarfile.open(fileobj=io.BytesIO(git("archive", "HEAD", "--", *sources, needs))) as tar:

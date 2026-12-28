@@ -198,7 +198,8 @@ class MadeUpMac(unittest.TestCase):
         (parts / "python/bin").mkdir(parents=True)
         # It does nothing, but for the one step that swaps two folders.
         (parts / "python/bin/python3").write_text(
-            f'#!/bin/sh\ncase "$*" in *renamex_np*) exec {sys.executable} "$@" ;; esac\n'
+            f'#!/bin/sh\nprintf "python3 %s\\n" "$*" >>"{self.top}/calls"\n'
+            f'case "$*" in *renamex_np*) exec {sys.executable} "$@" ;; esac\n'
         )
         (parts / "python/bin/python3").chmod(0o755)
         subprocess.run(["tar", "-czf", "python.tar.gz", "python"], cwd=parts, check=True)
@@ -207,7 +208,7 @@ class MadeUpMac(unittest.TestCase):
                 made.writestr(name, FFMPEG)
         (parts / "yolox.onnx").write_bytes(b"weights")
         tree = self.top / "tree"
-        for name in ("places", "vision", "livebarn", "processor", "reviewer"):
+        for name in ("places", "vision", "livebarn", "processor", "reviewer", "teach"):
             shutil.copytree(
                 VIDEO / name, tree / "video" / name, ignore=shutil.ignore_patterns("*.pyc")
             )
@@ -388,8 +389,17 @@ class InstallTests(MadeUpMac):
         self.assertEqual(
             allowed.split("NOPASSWD: ")[1].split(", "),
             [f"{film} {word}" for word in ("stop", "go", "end")]
-            + [f"{film} {word} *" for word in ("loosen", "program", "refusals", "leaves", "needs")],
+            + [f"{film} {word} *" for word in ("loosen", "program", "refusals", "leaves", "needs")]
+            + [f"{film} {word} *" for word in ("teach", "teach_refusals", "teach_needs")],
         )
+
+    def test_what_teaching_needs_is_installed_apart_and_by_hash(self) -> None:
+        self.done("install", ONE)
+        installs = [line for line in self.calls() if " pip " in line and " install " in line]
+        self.assertEqual(len(installs), 2)
+        (teaching,) = [line for line in installs if "/teaching " in line]
+        self.assertIn("--require-hashes --only-binary=:all:", teaching)
+        self.assertTrue(teaching.endswith("/source/video/teach/requirements.txt"))
 
     def test_the_couriers_log_is_there_and_its_own_before_it_is_started(self) -> None:
         self.done("install", ONE)

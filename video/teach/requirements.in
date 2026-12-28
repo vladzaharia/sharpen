@@ -1,0 +1,9 @@
+# The film program's own list (video/places/own/requirements.in) and what teaching needs beside it.
+cryptography==51.0.1
+numpy==2.5.5
+onnxruntime==1.32.0
+opencv-python-headless==5.0.0.93
+torch==2.16.0
+safetensors
+onnx
+scipy

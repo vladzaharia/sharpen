@@ -37,9 +37,9 @@ class Process(Protocol):
 class Walls(Protocol):
     """What `places.walls` provides."""
 
-    def start(self, program: Path, job: Path, listening: socket.socket) -> Process: ...
+    def start(self, program: Path, job: Path, listening: socket.socket, kind: str) -> Process: ...
 
-    def tried(self, program: Path, job: Path, key: Path | None) -> bool: ...
+    def tried(self, program: Path, job: Path, key: Path | None, kind: str) -> bool: ...
 
     def sweep(self) -> bool:
         """Ends every process of the film's user and lets the courier delete what they wrote."""
@@ -94,9 +94,16 @@ class Job:
     """One lease. `why` is what `end` says, or None when the app knows already."""
 
     def __init__(
-        self, courier: Courier, lease: str, secret: str, until: float, spare: bool = False
+        self,
+        courier: Courier,
+        lease: str,
+        secret: str,
+        until: float,
+        spare: bool = False,
+        kind: str = "film",
     ):
         self.courier = courier
+        self.kind = kind  # Which program, and so which walls.
         self.spare = spare  # A job of the learning store, in time the app has no use for.
         link = courier.store if spare else courier.link
         assert link
@@ -267,7 +274,7 @@ class Job:
         watcher = threading.Thread(target=self.watch, name="watch", daemon=True)
         watcher.start()
         self.watcher = watcher  # Only a started one is waited for.
-        if not self.courier.trial(program):
+        if not self.courier.trial(program, self.kind):
             self.stop("walls")
         if self.stopped.is_set():
             return
@@ -279,7 +286,7 @@ class Job:
             listening.bind(self.courier.local)
             listening.listen(16)
             self.address = listening.getsockname()[:2]
-            process = self.courier.walls.start(program, folder, listening)
+            process = self.courier.walls.start(program, folder, listening, self.kind)
         # Closed here, so that a program that ended refuses a call instead of keeping it.
         self.token = process.token
         self.started = True

@@ -532,7 +532,7 @@ fetch_code() {
     fi
     mkdir "$NEW/source"
     git_here archive --format=tar -o "$NEW/source.tar" "$1" video/places video/vision video/livebarn \
-        video/processor video/reviewer src/team/coaching/topics.json
+        video/processor video/reviewer src/team/coaching/topics.json video/teach/requirements.txt
     tar -xf "$NEW/source.tar" -C "$NEW/source"
 }
 
@@ -651,6 +651,10 @@ build() {
     done
     "$made/python/bin/python3" -I -B -m pip --isolated install --quiet --require-hashes --only-binary=:all: \
         --no-cache-dir --disable-pip-version-check -r "$own/requirements.txt" </dev/null
+    # What teaching needs lies apart: the film program never sees it.
+    "$made/python/bin/python3" -I -B -m pip --isolated install --quiet --require-hashes --only-binary=:all: \
+        --no-cache-dir --disable-pip-version-check --target "$made/teaching" \
+        -r "$NEW/source/video/teach/requirements.txt" </dev/null
     part weights "$made/weights/yolox.onnx"
     # The courier's own modules reach into the film program's, so root's copy holds both.
     cp -R "$NEW/source/video/places" "$made/video/places"
@@ -791,7 +795,8 @@ supplies() {
 sudo_rule() {
     # Its first word is one of these; a word listed alone takes nothing after it.
     words=
-    for word in stop go end "loosen *" "program *" "refusals *" "leaves *" "needs *"; do
+    for word in stop go end "loosen *" "program *" "refusals *" "leaves *" "needs *" \
+        "teach *" "teach_refusals *" "teach_needs *"; do
         words="$words${words:+, }$PROGRAMS/live/video/places/film $word"
     done
     cat >"$NEW/sudoers" <<EOF
