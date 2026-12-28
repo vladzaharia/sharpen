@@ -12,6 +12,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   Action,
   Actions,
+  AddAction,
   type BlockProps,
   Button,
   CheckboxGroup,
@@ -566,6 +567,9 @@ export function Fixtures({
   const other = () => chooseGame(true);
   const acts = game && (
     <>
+      <AddAction disabled={busy} aria-haspopup="dialog" onClick={other}>
+        Add game
+      </AddAction>
       {options.upload && cameraGame(game) && (
         <Action
           sign={<GoalieMask />}
