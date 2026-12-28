@@ -179,6 +179,8 @@ export type LeagueSheetRecord = {
   }[];
   score?: { home: number; away: number };
   dressed: { side: Side; number: string; name: string; goalie: boolean }[];
+  /** The source's list of who dressed leaves somebody's name or number out. */
+  leftOut?: boolean;
   players: {
     side: Side;
     playerRef: string;

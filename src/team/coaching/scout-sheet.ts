@@ -8,9 +8,12 @@ import type {
   Side,
 } from "../league/provider";
 import { leagueSource, type SourceLink } from "../league/source";
-import type { TeamSheet } from "./scout-side";
+import { normalizeName } from "../league/util";
+import { type TeamSheet, WHOLE } from "./scout-side";
 
 export type ScoutSheet = Record<Side, TeamSheet>;
+/** What goes out with a film: two teams, their order without meaning. */
+export type FilmSheets = [TeamSheet, TeamSheet];
 
 /** The one page that names who dressed. Null: this source has no sheets, or the server may not read them. */
 export async function scoutSheetRequest(
@@ -43,12 +46,11 @@ function teamOf(dressed: LeagueSheetRecord["dressed"], side: Side): TeamSheet {
   return { skaters: of(false), goalies: of(true) };
 }
 
-/** Both teams' numbers from the answer to `scoutSheetRequest`. Null: no sheet, or one that did not parse whole. */
-export function scoutSheetNumbers(
+function sheetOf(
   provider: string,
   gameRef: string,
   response: FeedResponse,
-): ScoutSheet | null {
+): LeagueSheetRecord | null {
   const sheet = leagueSource(provider)?.sheet;
   if (!sheet || response.status !== 200) return null;
   try {
@@ -59,9 +61,53 @@ export function scoutSheetNumbers(
       round: "scout",
       sides: { home: "", away: "" },
     });
-    const { dressed } = sheet.compose(gameRef, staged);
-    return { home: teamOf(dressed, "home"), away: teamOf(dressed, "away") };
+    return sheet.compose(gameRef, staged);
   } catch {
     return null;
   }
+}
+
+/** Both teams' numbers from the answer to `scoutSheetRequest`. Null: no sheet, or one that did not parse whole. */
+export function scoutSheetNumbers(
+  provider: string,
+  gameRef: string,
+  response: FeedResponse,
+): ScoutSheet | null {
+  const dressed = sheetOf(provider, gameRef, response)?.dressed;
+  return dressed
+    ? { home: teamOf(dressed, "home"), away: teamOf(dressed, "away") }
+    : null;
+}
+
+/**
+ * The numbers a film may carry. Null unless both teams have a whole sheet, every line has a number of one or two
+ * digits, and nobody is left out or goes by a name in `withheld` (normalized).
+ */
+export function filmSheets(
+  provider: string,
+  gameRef: string,
+  response: FeedResponse,
+  withheld: ReadonlySet<string>,
+): FilmSheets | null {
+  const sheet = sheetOf(provider, gameRef, response);
+  if (
+    !sheet ||
+    sheet.leftOut ||
+    sheet.dressed.some(
+      (d) => !/^\d{1,2}$/.test(d.number) || withheld.has(normalizeName(d.name)),
+    )
+  )
+    return null;
+  const teams: FilmSheets = [
+    teamOf(sheet.dressed, "home"),
+    teamOf(sheet.dressed, "away"),
+  ];
+  return teams.every(
+    ({ skaters, goalies }) =>
+      new Set([...skaters, ...goalies]).size >= WHOLE &&
+      skaters.length <= 30 &&
+      goalies.length <= 4,
+  )
+    ? teams
+    : null;
 }

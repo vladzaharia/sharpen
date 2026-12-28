@@ -877,6 +877,27 @@ function weightStore() {
   };
 }
 
+describe("who dressed", () => {
+  const teams = [
+    { skaters: [8, 9], goalies: [30] },
+    { skaters: [4], goalies: [1] },
+  ] as const;
+
+  it("goes out with the job when it has arrived", async () => {
+    const h = await setup();
+    await h.stub.takeSheets([...teams]);
+    await launch(h);
+    expect(h.posts()[0].sheets).toEqual(teams);
+    expect(JSON.stringify(await h.snapshot())).not.toContain("skaters");
+  });
+
+  it("is left out when it has not", async () => {
+    const h = await setup();
+    await launch(h);
+    expect(h.posts()[0]).not.toHaveProperty("sheets");
+  });
+});
+
 describe("Hone+ model files", () => {
   const sent = (h: Harness) =>
     h.traffic.filter((r) => r.path.startsWith("/weights/")).map((r) => r.path);
