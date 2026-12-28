@@ -468,7 +468,8 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
       const box = node?.getBoundingClientRect();
       return !!box && box.top >= 0 && box.bottom <= innerHeight;
     });
-    if (byCard) await cue.getByRole("button", { name: "Open", exact: true }).click();
+    if (byCard)
+      await cue.getByRole("button", { name: "Open", exact: true }).click();
     else await row.click();
   };
   const tall = page.viewportSize();
