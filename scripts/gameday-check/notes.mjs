@@ -51,8 +51,13 @@ export async function run(h, size) {
     return chips;
   };
   const chips = await openPlayers();
+  // A player's row, not the place on the ice that names the same player.
   const row = (name) =>
-    t.page.getByRole("listitem").filter({ hasText: name }).first();
+    t.page
+      .getByRole("listitem")
+      .and(t.page.locator(".list-row"))
+      .filter({ hasText: name })
+      .first();
   await row("Dunlop").waitFor();
   const words = async (name) => (await row(name).textContent()) ?? "";
   assert.match(await words("Dunlop"), /Note: Parking.*10 minutes late/);
