@@ -220,6 +220,8 @@
     .hone-room__games button:hover {
       --over: color-mix(in srgb, currentcolor 9%, transparent);
       background: var(--over);
+      /* The field reaches past the words, as the mark of the current row does. */
+      box-shadow: 12px 0 0 var(--over);
     }
   }
   .hone-room__name-press {
