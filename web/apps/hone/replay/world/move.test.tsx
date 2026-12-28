@@ -15,6 +15,7 @@ vi.mock("react", async (original) => ({
     typeof first === "function" ? (first as () => T)() : first,
     () => {},
   ],
+  useContext: (of: { _currentValue: unknown }) => of._currentValue,
   useEffect: () => {},
   useLayoutEffect: () => {},
 }));
