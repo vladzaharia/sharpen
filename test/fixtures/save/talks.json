@@ -12,7 +12,7 @@
         "protocol": 3,
         "asks": 1,
         "fetch": 1,
-        "cheapFirst": true, "passOver": true,
+        "cheapFirst": true, "passOver": true, "again": true,
         "saved": true
       }
     },
@@ -398,7 +398,7 @@
         "protocol": 3,
         "asks": 1,
         "fetch": 1,
-        "cheapFirst": true, "passOver": true,
+        "cheapFirst": true, "passOver": true, "again": true,
         "saved": true
       }
     },
@@ -574,7 +574,7 @@
         "protocol": 3,
         "asks": 1,
         "fetch": 1,
-        "cheapFirst": true, "passOver": true,
+        "cheapFirst": true, "passOver": true, "again": true,
         "saved": true
       }
     },

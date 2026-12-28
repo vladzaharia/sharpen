@@ -15,6 +15,7 @@ from pathlib import Path
 from time import monotonic
 
 import numpy as np
+
 from reviewer.contract import Record
 from vision import times
 from vision.media import _FFMPEG, Image, Source, _run, probe
@@ -240,6 +241,7 @@ def write(
     until: float,
     worn: Worn | None = None,
     sightings: Sightings | None = None,
+    make: str | None = None,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -267,6 +269,7 @@ def write(
             worn=worn,
             sightings=sightings,
             until=until,
+            make=make,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
@@ -292,13 +295,14 @@ def record(
     worn: Worn | None = None,
     sightings: Sightings | None = None,
     known: dict[int, Rink] | None = None,
+    make: str | None = None,
 ) -> Record:
     """Rink search and record together, stopped at until."""
     if index["seconds"] > MAX_FILM:
         return {"numbers": []}
     with times.span("record"):
         rinks = find_rinks(job, inputs, pano & set(sources), planes, until, known)
-        return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings)
+        return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings, make)
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:
@@ -306,6 +310,10 @@ def record_path(status: Record, part: str, n: int) -> str | None:
     head = status.get("record")
     if status.get("state") not in ("complete", "failed") or not head:
         return None
+    if part == "map":  # A replay read again: its new maps, under the make of the places.
+        if n not in status.get("maps", ()):
+            return None
+        return f"map-{head['parts']['places']['make']}/{n}.gz"
     made = head["parts"].get(part)
     if made is None:
         return None

@@ -29,6 +29,7 @@ from vision.confine import CODECS, confined
 from vision.media import MAX_BYTES, Source, VisionError, media_env, probe
 from vision.shape import MAX_PIXELS
 
+from . import again
 from .contract import JobError, require
 from .pieces import HALF_WAIT, Arrivals, Film, Piece
 from .pieces import Block as Half
@@ -1278,6 +1279,10 @@ def acquire(
     With `halves`, a recording with no upload beside it is handed on half hour by half
     hour: every input after the first may still be without a `path`.
     """
+    if "again" in job:
+        inputs = again.joined(job, raw, lambda: getattr(gate, "closing", False))
+        usage.committed = True
+        return inputs
     feeds = job["feeds"]
     staged = len(feeds) + len(job.get("saved", []))
     require(set(raw.iterdir()) == {raw / str(i) for i in range(staged)}, "invalid_input")

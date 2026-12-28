@@ -36,6 +36,7 @@ EMPTY = {
     "cheapFirst": True,
     "passOver": True,
     "saved": True,
+    "again": True,
 }
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
@@ -498,7 +499,7 @@ class HTTPTests(Offline):
 
     def test_rejects_bad_lengths_indices_and_json_without_starting(self) -> None:
         with self.service() as api:
-            for key in ("-1", "00", "12", "..", "1.mp4", "%30"):
+            for key in ("-1", "00", "1024", "..", "1.mp4", "%30"):
                 self.assertEqual(api.call("PUT", "/input/" + key, b"data")[0], 404)
             self.assertEqual(
                 api.call("PUT", "/cache", b"", **{"Content-Length": str(257 * 1024**2)})[0], 413

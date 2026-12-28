@@ -975,9 +975,11 @@ def record_file(part: PartName, make: str, n: int, files: int) -> str:
     return f"{part}-{make}/{n}.gz"
 
 
-def made(of: dict[str, str], from_: dict[str, str], files: int) -> Made:
+def made(
+    of: dict[str, str], from_: dict[str, str], files: int, make: str | None = None
+) -> Made:
     text = json.dumps({"from": from_, "of": of}, sort_keys=True, separators=(",", ":"))
-    make = hashlib.sha256(text.encode()).hexdigest()[:12]
+    make = make or hashlib.sha256(text.encode()).hexdigest()[:12]
     one: Made = {"make": make, "of": dict(of), "from": dict(from_), "files": files}
     if not _made(one):
         raise ValueError(_REFUSED)
