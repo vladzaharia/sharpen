@@ -11,6 +11,7 @@ import { teamMembership } from "../league/matching";
 import { messagesOn, STILL_HERE } from "../message";
 import { lineupSettings } from "../smartmatch/method";
 import { dmId } from "../sub-messages";
+import { type Drawing, readDrawing } from "./clip-drawing";
 import type { Evidence } from "./evidence";
 import { reviewEvidence } from "./evidence";
 import { type Finding, isMetric, topics } from "./topics";
@@ -28,6 +29,7 @@ export type ClipCue = {
   game: string;
   habit: string;
   words: string;
+  drawing?: Drawing;
   from: string;
   /** Who sent it, to block them by. */
   person: string;
@@ -55,6 +57,20 @@ export function initClipSends(sql: Sql) {
   END`);
 }
 
+/** The drawing of one moment of the clip, beside the words and gone with their row. */
+export function initClipDrawings(sql: Sql) {
+  if (
+    !sql
+      .exec(
+        "SELECT 1 FROM pragma_table_info('clip_sends') WHERE name='drawing'",
+      )
+      .toArray().length
+  )
+    sql.exec(
+      "ALTER TABLE clip_sends ADD COLUMN drawing TEXT CHECK (drawing IS NULL OR length(CAST(drawing AS BLOB))<=2048)",
+    );
+}
+
 type Row = {
   id: string;
   team_id: string;
@@ -63,6 +79,7 @@ type Row = {
   game_id: string;
   habit: string;
   words: string;
+  drawing: string | null;
   sender_person: string;
   refused: number;
 };
@@ -108,7 +125,7 @@ function words(value: unknown) {
   return text;
 }
 
-/** The only way a clip is sent. It runs inside the writing turn, and takes only the clip's key and the words from the page. */
+/** The only way a clip is sent. It runs inside the writing turn, and takes only the clip's key, the words and a drawing from the page. */
 export function sendClip(
   storage: DurableObjectStorage,
   a: {
@@ -152,6 +169,20 @@ export function sendClip(
     )
   )
     throw new InputError("Clip changed. Open it again.");
+  const drawing =
+    body.drawing == null
+      ? null
+      : JSON.stringify(
+          readDrawing(
+            body.drawing,
+            sql
+              .exec<{ start: number; end: number }>(
+                'SELECT start,"end" FROM hone_clips WHERE id=?',
+                clip,
+              )
+              .one(),
+          ),
+        );
   const sent = sql
     .exec(
       "SELECT 1 FROM clip_sends WHERE team_id=? AND person_id=? AND clip_id=?",
@@ -174,11 +205,11 @@ export function sendClip(
     count("person_id", player) >= DAILY_TO
   )
     throw new InputError("Try again tomorrow.");
-  // A refusal keeps no words and reads as sent.
+  // A refusal keeps no words or drawing and reads as sent.
   const refused = blocked(sql, me, player);
   const id = crypto.randomUUID();
   sql.exec(
-    "INSERT OR IGNORE INTO clip_sends (team_id,person_id,clip_id,id,game_id,habit,words,sender_person,refused,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    "INSERT OR IGNORE INTO clip_sends (team_id,person_id,clip_id,id,game_id,habit,words,drawing,sender_person,refused,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
     a.teamId,
     player,
     clip,
@@ -186,6 +217,7 @@ export function sendClip(
     game,
     habit,
     refused ? "" : text,
+    refused ? null : drawing,
     me,
     refused ? 1 : 0,
     a.now,
@@ -328,6 +360,7 @@ export function clipSends(
       game: row.game_id,
       habit: row.habit,
       words: row.words,
+      ...(row.drawing && { drawing: JSON.parse(row.drawing) as Drawing }),
       from: nameOf(sql, row.sender_person),
       person: row.sender_person,
     }));
