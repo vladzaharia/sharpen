@@ -84,7 +84,7 @@ async function seed() {
     ])
       sql.exec("INSERT INTO teams (id, name) VALUES (?, ?)", id, name);
     for (const [id, name, number] of [
-      ["keep", "Jane Doe", "17"],
+      ["keep", "Banks", "17"],
       ["drop", "Jane D", ""],
       ["third", "J Doe", ""],
     ])
@@ -167,7 +167,7 @@ describe("reviewed joins", () => {
   });
   it("holds a changed name, number, account or consequence for fresh review", async () => {
     for (const edit of [
-      "UPDATE people SET name='Jane Doe Jr' WHERE id='drop'",
+      "UPDATE people SET name='Banks Jr' WHERE id='drop'",
       "UPDATE people SET number='00' WHERE id='keep'",
       "UPDATE people SET number='0' WHERE id='keep'",
       "INSERT INTO profiles (discord_id,person_id) VALUES ('100000000000000391','keep')",

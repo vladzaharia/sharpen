@@ -198,11 +198,11 @@ describe("positions and number plates", () => {
       <Room.Provider
         value={{ guild: "g", view: undefined, open() {}, back() {} }}
       >
-        <SweaterHead name="Kim Lee" colors={{}} sweater="a" />
+        <SweaterHead name="Hollander" colors={{}} sweater="a" />
       </Room.Provider>,
     );
     expect(head).toContain("shell-account__blank");
-    expect(head).toContain("<b>Lee</b>");
+    expect(head).toContain("<b>Hollander</b>");
     expect(html(<TacticalRink slots={[]} />)).toBe("");
     const out = html(
       <TacticalRink

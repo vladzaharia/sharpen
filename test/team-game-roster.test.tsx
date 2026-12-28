@@ -265,14 +265,14 @@ describe("a game's face", () => {
     goals_against: null,
     decided_in: null,
     previous_starts_at: null,
-    resultInfo: { score: null, mvp: "Jane Doe" },
+    resultInfo: { score: null, mvp: "Banks" },
   };
   const html = (extra: object) =>
     renderToStaticMarkup(
       <GameFace data={{ ...base, ...extra } as never} now={STARTS + 3600} />,
     );
   it("hides the MVP for a cancelled game and a practice", () => {
-    expect(html({})).toContain("MVP Jane Doe");
+    expect(html({})).toContain("MVP Banks");
     expect(html({ status: "cancelled" })).not.toContain("MVP");
     expect(html({ kind: "practice" })).not.toContain("MVP");
   });

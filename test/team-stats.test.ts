@@ -233,7 +233,7 @@ describe("stats", () => {
       const player = member("1", ["b"]);
       link(player, "s1");
       const id = game();
-      line(id, "s1", { sheet_name: "Jane Doe", goals: 2 });
+      line(id, "s1", { sheet_name: "Banks", goals: 2 });
       line(id, "name:zed", { sheet_name: "Zed", goals: 1, pim: 2 });
       line(id, "g9", {
         sheet_name: "Dee",
