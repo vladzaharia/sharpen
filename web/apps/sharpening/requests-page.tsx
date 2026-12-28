@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { CircleMinus, Ellipsis, Send } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Button,
   Chips,
@@ -11,6 +11,7 @@ import {
   MenuItem,
   SearchField,
   Table,
+  TextArea,
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -21,6 +22,7 @@ import { ApiError, type Dashboard } from "../../client";
 import { hollowSize, isFire } from "../../hollows/blade";
 import { Ring as Drawn } from "../../hollows/ring";
 import { grindPaths } from "../../routes";
+import { type Leaving, Task } from "../../shell/side";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
@@ -382,6 +384,8 @@ function Decide({
   const asked = [request, ...(decision.rest ?? [])];
   const many = asked.length > 1;
   const refresh = useDashboardRefresh(close);
+  const [reason, setReason] = useState("");
+  const leaving = useRef<Leaving>(null);
   /** Still waiting as they were shown. */
   const waiting = asked.filter((one) =>
     data.requests.some(
@@ -418,6 +422,7 @@ function Decide({
           userId: request.user_id,
           hollow: request.hollow_id,
           expectedCreatedAt: request.created_at,
+          reason: dismiss ? reason.trim() || undefined : undefined,
         });
       toast(
         dismiss
@@ -429,24 +434,98 @@ function Decide({
       close();
     } catch {}
   }
+  const records = asked.map((one) => (
+    <div
+      key={`${one.user_id}:${one.created_at}`}
+      className="grind-requests-page__record"
+    >
+      {!many && <Drawn id={one.hollow_id} small />}
+      <p>
+        <strong>
+          <Worn request={one} />
+          {one.name}
+        </strong>
+        <span>
+          {many ? "Asked" : `${cut}, asked`}{" "}
+          {day(one.created_at, data.settings.timeZone)}
+        </span>
+        {one.note && <span>{one.note}</span>}
+      </p>
+    </div>
+  ));
+  const refusal = stale
+    ? "This request was updated or closed."
+    : resolve.error?.message;
+  if (dismiss) {
+    const atReason =
+      !stale &&
+      resolve.error instanceof ApiError &&
+      resolve.error.field === "reason";
+    return (
+      <Task
+        unshared
+        title={`Dismiss ${request.name}’s request`}
+        busy={resolve.isPending}
+        unsaved={reason.trim() !== ""}
+        leaving={leaving}
+        onClose={close}
+        footer={
+          <>
+            {refusal && !atReason && <Refusal>{refusal}</Refusal>}
+            <div className="grind-requests-page__ends">
+              <Button size="big" onClick={() => leaving.current?.(close)}>
+                Keep it
+              </Button>
+              <Button
+                type="submit"
+                form="grind-dismiss"
+                variant={stale ? "primary" : "danger"}
+                size="big"
+                aria-disabled={resolve.isPending || undefined}
+              >
+                {stale ? "Refresh" : "Dismiss"}
+              </Button>
+            </div>
+          </>
+        }
+      >
+        <Styles href={asks} />
+        <form
+          id="grind-dismiss"
+          className="grind-requests-page__dismiss"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void settle();
+          }}
+        >
+          {records}
+          <TextArea
+            label="Reason"
+            hint={`${request.name} reads this.`}
+            rows={2}
+            maxLength={200}
+            value={reason}
+            readOnly={resolve.isPending}
+            error={atReason ? refusal : null}
+            onChange={(event) => {
+              if (resolve.error) resolve.reset();
+              setReason(event.currentTarget.value);
+            }}
+          />
+        </form>
+      </Task>
+    );
+  }
   return (
     <ConfirmDialog
-      tone={dismiss ? "danger" : "primary"}
+      tone="primary"
       title={
         many
           ? `Tell ${asked.length} players?`
-          : dismiss
-            ? `Dismiss ${request.name}’s request?`
-            : `Mark ${request.name}’s request done?`
+          : `Mark ${request.name}’s request done?`
       }
       confirm={
-        stale
-          ? "Refresh"
-          : many
-            ? `Tell ${asked.length} players`
-            : dismiss
-              ? "Dismiss"
-              : "Mark done"
+        stale ? "Refresh" : many ? `Tell ${asked.length} players` : "Mark done"
       }
       cancel="Keep it"
       busy={resolve.isPending}
@@ -454,7 +533,7 @@ function Decide({
       onConfirm={() => void settle()}
     >
       <ul className="grind-requests-page__told">
-        {!open && !dismiss && (
+        {!open && (
           <li>
             <CircleMinus size={20} aria-hidden />
             {cut} stays unavailable for booking.
@@ -463,7 +542,7 @@ function Decide({
         <li>
           <Send size={20} aria-hidden />
           {many ? `${asked.length} players get` : `${request.name} gets`} a
-          message that it is {dismiss ? "dismissed" : "done"}.
+          message that it is done.
         </li>
       </ul>
       {many && (
@@ -474,32 +553,8 @@ function Decide({
           </p>
         </div>
       )}
-      {asked.map((one) => (
-        <div
-          key={`${one.user_id}:${one.created_at}`}
-          className="grind-requests-page__record"
-        >
-          {!many && <Drawn id={one.hollow_id} small />}
-          <p>
-            <strong>
-              <Worn request={one} />
-              {one.name}
-            </strong>
-            <span>
-              {many ? "Asked" : `${cut}, asked`}{" "}
-              {day(one.created_at, data.settings.timeZone)}
-            </span>
-            {one.note && <span>{one.note}</span>}
-          </p>
-        </div>
-      ))}
-      {(stale || resolve.error) && (
-        <Refusal>
-          {stale
-            ? "This request was updated or closed."
-            : resolve.error?.message}
-        </Refusal>
-      )}
+      {records}
+      {refusal && <Refusal>{refusal}</Refusal>}
     </ConfirmDialog>
   );
 }
