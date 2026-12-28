@@ -200,6 +200,7 @@ export function DrillFilm({
           {film.spatial && !wide && (
             <Slab
               label="Rink view"
+              lead
               options={[
                 { value: "above", label: "From above" },
                 { value: "three", label: "3D" },

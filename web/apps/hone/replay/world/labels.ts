@@ -98,8 +98,19 @@ function labels(found: Scene, layout: Layout): Label[] {
     const d = (dot.r + 3) * 2;
     taken.push(centred(...dot.puck.at, d, d));
   }
+  const area = layout.area;
   if (found.hidden)
-    taken.push({ x: size.w - 110, y: 0, w: 110, h: safe.y + 44 });
+    taken.push({
+      x: (area ? area.x + area.w : size.w) - 110,
+      y: area?.y ?? 0,
+      w: 110,
+      h: safe.y + 44,
+    });
+  if (area && found.skaters.some((one) => one.known === "hollow")) {
+    // On narrow screens the outline key sits just below the view switch.
+    const x = size.h > size.w ? area.x : area.x + area.w - 144;
+    taken.push({ x, y: area.y, w: 144, h: 36 });
+  }
   for (const ghost of found.ghosts) {
     const at = project([ghost.x, layout.rinkWidth - ghost.y], 0);
     if (at) taken.push(centred(at.x, at.y, 24, 14));
@@ -109,7 +120,6 @@ function labels(found: Scene, layout: Layout): Label[] {
     const end = project([lane.end[0], layout.rinkWidth - lane.end[1]], 0);
     if (from && end) lines.push([from, end]);
   }
-  const area = layout.area;
   const free = (at: Box) =>
     (!area ||
       (at.x >= area.x &&

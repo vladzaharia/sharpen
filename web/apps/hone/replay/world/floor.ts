@@ -329,8 +329,13 @@ export function open3d(
         fov,
       );
     };
-    if (safe.area && pane.h > pane.w) {
-      const portrait = frameFrom(end, 0.87);
+    if (safe.area) {
+      // Fullscreen has room for a stable side view. A wide film lens on
+      // a short phone screen can otherwise flatten the rink to a strip.
+      const portrait = pane.h > pane.w;
+      const yaw = portrait ? end : Math.atan2(origin[0], origin[2]);
+      const pitch = portrait ? 0.87 : 0.78;
+      const view = frameFrom(yaw, pitch);
       // Fit a goalie or official at the edge of this play. A distant
       // goalie at the other end should not pull us away from the action.
       const count = spots.length;
@@ -338,7 +343,7 @@ export function open3d(
         if (one.look.kind !== "goalie" && one.look.kind !== "official")
           continue;
         const at = ofRink([one.x, rink.width - one.y], rink);
-        const p = project(portrait, aspect, at);
+        const p = project(view, aspect, at);
         if (
           one.id === props.chosen ||
           (p &&
@@ -347,7 +352,7 @@ export function open3d(
         )
           spots.push(at);
       }
-      return count === spots.length ? portrait : frameFrom(end, 0.87);
+      return count === spots.length ? view : frameFrom(yaw, pitch);
     }
     const view = framed(origin, spots, rink, aspect);
     const { out, held } = clear(view, aspect, spots, found);

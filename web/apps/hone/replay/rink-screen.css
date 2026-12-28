@@ -24,6 +24,15 @@
       width: 100%;
       overflow: clip;
     }
+    & > .hone-room__view::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      height: var(--safe-top);
+      z-index: 10;
+      pointer-events: none;
+      background: var(--ice-bar);
+    }
     & .hone-room__picture,
     & .hone-glass__stage {
       height: 100dvh;
@@ -118,6 +127,15 @@
     }
   }
 
+  @media (orientation: landscape) and (width >= 700px) {
+    .hone-rink-screen[data-full][data-ice="replay"]:not(
+        :has(.hone-room__compare:not(:empty), .hone-room__moved)
+      )
+      .hone-room__pictures-said {
+      position: static;
+      order: -1;
+    }
+  }
   @media (orientation: portrait) {
     .hone-rink-screen[data-full][data-ice="lesson"] {
       --under: 124px;

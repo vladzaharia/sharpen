@@ -39,6 +39,17 @@
       --reel: clamp(220px, 37dvh, 430px);
     }
   }
+  /* Leave room for the view switch above Start drill and the phone's bar. */
+  @media screen and (orientation: portrait) and (width < 600px) {
+    .hone-drill-page__top
+      .hone-drill-page__film[data-spatial]:not([data-full]) {
+      --reel: clamp(
+        205px,
+        min(37dvh, 100dvh - 30rem - var(--safe-top) - var(--safe-bottom)),
+        430px
+      );
+    }
+  }
   .hone-drill-page__film:where([data-paint] *) {
     --tag: var(--solid);
     --tag-ink: var(--solid-ink);
@@ -107,6 +118,12 @@
     display: grid;
     gap: 8px;
     min-inline-size: 0;
+  }
+  @container (21rem <= width < 34rem) {
+    .hone-drill-page__film[data-spatial]:not([data-full])
+      .hone-drill-page__way {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   .hone-drill-page__point {
     display: grid;
