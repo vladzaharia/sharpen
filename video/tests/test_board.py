@@ -351,6 +351,23 @@ class ReadingTests(unittest.TestCase):
         reading = _read(board, film)
         self.assertAlmostEqual(reading.values["clock"][at] or 0, _game(300).clock, delta=1)
 
+    def test_a_shape_that_is_no_digit_is_no_score(self) -> None:
+        def face(t: float) -> Any:
+            return _game(t)._replace(home="B") if 300 <= t < 360 else _game(t)
+
+        about, arrays = _parts("type")
+        ((_, shape),) = boards._shapes(_type(face(300)), TYPE_BOXES["home"][0], color=True)
+        assert shape is not None
+        shapes = np.stack([*arrays["shapes"], shape, shape * 0.99])
+        # Far from every digit, and as near to one as to another.
+        torn = opened(_file(about | {"names": "012345678983"}, arrays | {"shapes": shapes}))
+        for name, board in (("far", self.boards["type"]), ("between", torn)):
+            with self.subTest(name):
+                reading = _read(board, _pictures(board, face))
+                self.assertEqual({*reading.values["home"][150:180]}, {None})
+                self.assertEqual({*reading.why["home"][150:180]}, {"unsure"})
+                self.assertEqual(sorted(_scores(reading)), sorted(GOALS))
+
     def test_another_games_board_before_and_after_gives_no_score(self) -> None:
         def face(t: float) -> Face:
             if t < 40:
@@ -461,6 +478,49 @@ class PeriodTests(unittest.TestCase):
         for i, v in enumerate(reading.values["clock"]):
             if v is not None:
                 self.assertEqual(v, int(_long(reading.times[i]).clock))
+
+    def test_a_clock_put_back_by_hand_leads_on(self) -> None:
+        def face(t: float) -> Face:
+            # It stands from 400 s, is put back 10 s at 410, and runs again from 420.
+            left = _long(min(t, 400)).clock if t < 420 else _long(t).clock + 20
+            return Face(left + 10 * (t >= 410), home=int(t >= 600))
+
+        reading, part = _told(face, 1200)
+        self.assertEqual(reading.values["clock"], [int(face(t).clock) for t in reading.times])
+        self.assertEqual(part["changes"][0]["clock"], [612, 610])
+
+    def test_a_clock_set_up_by_more_is_not_known(self) -> None:
+        def face(t: float) -> Face:
+            return _long(t)._replace(clock=_long(t).clock + 90 * (t >= 400))
+
+        reading, _ = _told(face, 1200)
+        self.assertEqual({*reading.values["clock"][200:]}, {None})
+
+    def test_one_reading_too_high_is_dropped(self) -> None:
+        for more in (3, 30, 300):
+            with self.subTest(more):
+                reading, _ = _told(
+                    lambda t, more=more: _long(t)._replace(
+                        clock=_long(t).clock + more * (t == 600)
+                    ),
+                    1200,
+                )
+                clock: Any = [int(_long(t).clock) for t in reading.times]
+                clock[300] = None
+                self.assertEqual(reading.values["clock"], clock)
+
+    def test_a_break_counted_down_is_no_clock_put_back(self) -> None:
+        for more in (58, 60, 300):
+            with self.subTest(more):
+                reading, _ = _told(
+                    lambda t, more=more: (
+                        _long(t)._replace(clock=more - (t - 1200))
+                        if 1200 <= t < 1200 + more
+                        else _long(t)
+                    ),
+                    1200 + more,
+                )
+                self.assertEqual({*reading.values["clock"][600:]}, {None})
 
     def test_a_goal_has_the_period_that_the_board_shows(self) -> None:
         def goal(at: float, dark: tuple[float, float], late: float = 0) -> Any:

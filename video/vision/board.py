@@ -43,6 +43,7 @@ AGREE = 0.85  # Between 0.92 for a board in sight and 0.69 for one half covered.
 FOLLOWED = 0.80  # Of the pictures with a lit clock. A board in its place has 0.85 to 0.95.
 _FULL = 18 * 60  # Every period of the league's games begins with this clock.
 _EXTRA = 5 * 60  # And overtime with this one.
+_BACK = 60  # Seconds by which a clock is put back at most.
 _TENS = 600  # Seconds by which a clock is wrong whose first digit is dark.
 _STANDS = 180  # Seconds. A clock that stands longer is not run.
 _WHOLE = 60  # Seconds from a clock value to a picture that shows the whole clock.
@@ -640,6 +641,12 @@ def _trusted(
 ) -> Numbers:
     """The clock while a start that was seen leads to it, falling no faster than the film
     runs. One whose first digit went dark has fallen ten minutes at once."""
+
+    def leads(a: tuple[float, int], b: tuple[float, int]) -> bool:
+        passed = b[0] - a[0]
+        return passed < _TENS - 2 and -1 <= a[1] - b[1] <= passed + 2
+
+    known = [(t, v) for t, v in zip(times, clock, strict=True) if v is not None]
     out: Numbers = []
     last: tuple[float, int] | None = None  # The last one trusted.
     before, anew = 0, False
@@ -652,16 +659,23 @@ def _trusted(
             continue
         # Overtime starts where the clock was set up to it, in a period after the third.
         anew = v > before + 1 or (anew and v == before)
-        before = v
+        before, now = v, (t, v)
+        known.pop(0)
         extra = anew and number is not None and number > 3 and _EXTRA - 2 <= v <= _EXTRA
         good = extra or _FULL - 2 <= v <= _FULL
-        if last is not None and v > last[1] + 1:
-            last = None  # Set up. What it falls to from here says nothing.
         if last is not None and not good:
-            passed = t - last[0]
-            good = passed < _TENS - 2 and -1 <= last[1] - v <= passed + 2
+            ahead = known[:2]
+            stays = len(ahead) == 2 and all(leads(now, one) for one in ahead)
+            good = leads(last, now)
+            if v > last[1] + 1 and stays:
+                # Put back by hand, but not after it could have run out: then it counts a break.
+                good = v - last[1] < _BACK and t - last[0] < last[1]
+                last = last if good else None
+            elif good and len(ahead) == 2 and not stays:
+                # Read too high, where the next ones follow the one before it.
+                good = not all(leads(last, one) and not leads(now, one) for one in ahead)
         if good:
-            last = t, v
+            last = now
         out.append(v if good else None)
     return out
 
@@ -925,10 +939,7 @@ class Boards:
     def _taken(self, src: Source, n: int, still: bool) -> tuple[list[int], NDArray[np.uint8]]:
         """The native times of the pictures, and the pictures."""
         assert src.window is not None
-        board, (file, thread) = self._boards[n], self._files[src.index, n, still]
-        thread.join(_LATE)
-        if self._lost or thread.is_alive():
-            raise OSError
+        board, (file, _) = self._boards[n], self._files[src.index, n, still]
         w, h = (board.look if still else board.cut)[:2]
         shape = (h, w) if still else (h, w, 3)
         pts = np.array(src.window.pts[int(src.skip_opening_frame) :], np.int64)
@@ -946,7 +957,10 @@ class Boards:
     def read(self, seconds: float) -> tuple[Reading, Board | None]:
         """What the board said over a replay of this length, on its clock, and which it was.
         An OSError where the disk had no room for the pictures."""
-        if self._lost:
+        # All of them, before the first file is mapped: a late failure empties every file.
+        for _, thread in self._files.values():
+            thread.join(_LATE)
+        if self._lost or any(thread.is_alive() for _, thread in self._files.values()):
             raise OSError
         sources = sorted(self._sources.values(), key=lambda s: s.offset_ms)
         best: tuple[float, Board, list[Part]] | None = None
