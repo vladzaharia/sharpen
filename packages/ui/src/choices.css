@@ -84,6 +84,16 @@
     box-shadow: inset 0 0 0 2px var(--switch-edge, transparent);
     pointer-events: none;
   }
+  /* The input lies over the track: hover and press show on the track. */
+  .ui-switch > input:enabled:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  .ui-switch > input:enabled:not([aria-disabled="true"]):hover + .ui-switch__track {
+    filter: brightness(1.2);
+  }
+  .ui-switch > input:enabled:not([aria-disabled="true"]):active + .ui-switch__track {
+    scale: 0.93;
+  }
   .ui-switch__track > span {
     position: absolute;
     display: grid;
