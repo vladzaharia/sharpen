@@ -46,10 +46,11 @@ import { scopedSearch } from "../../../workspace";
 import { GoalieMask } from "../../calendar/signs";
 import { calendarLink } from "../../gameday/calendar-search";
 import { gameLink } from "../../gameday/game-links";
+import { plusPaint } from "../film";
 import { PlusMark } from "../mark";
 import { type Desk, failure, path, videoKey } from "./api";
 import { Editor } from "./editor";
-import { DeskStack, Say } from "./frame";
+import { DeskStack, Field, Say } from "./frame";
 import {
   available,
   cameraGame,
@@ -59,7 +60,6 @@ import {
 } from "./model";
 import { type Depth, SavedReports, ScoutDepth } from "./scout-depth";
 import { Reel, Table } from "./table";
-import { FixtureVenue } from "./venue";
 
 const polls = 8;
 const count = 10;
@@ -408,7 +408,7 @@ function GamesTask({
   return (
     <Task
       title="Game film"
-      paint="black"
+      paint={plusPaint}
       sign={<PlusMark />}
       onClose={onClose}
       className="hone-desk hv-pick-game"
@@ -429,8 +429,6 @@ function GamesTask({
           }}
         />
       )}
-      {/* The chosen game's rink, with the way to its guide. */}
-      {!scouting && game?.rink && <FixtureVenue game={game} />}
       {options.games.length ? (
         <RowList label="Games" cells={{ lead: true, fact: true }}>
           {options.games.map((g) => {
@@ -517,11 +515,13 @@ function Bare({
                 startsAt={when?.startsAt}
                 seconds={when && when.endsAt - when.startsAt}
               />
-              <Say lines={[word]} />
-              <div className="hv-go">
-                {note && <p className="hv-note">{note}</p>}
-                {main}
-              </div>
+              <Field>
+                <Say lines={[word]} />
+                <div className="hv-go">
+                  {note && <p className="hv-note">{note}</p>}
+                  {main}
+                </div>
+              </Field>
             </>
           ),
         },
