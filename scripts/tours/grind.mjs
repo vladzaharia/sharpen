@@ -402,7 +402,7 @@ export async function grind({
     await step("identity", "1 of 3", null);
     await page.keyboard.press("Escape");
     await cue.waitFor({ state: "detached" });
-    await closeKeeping("Germaine", "00");
+    await closeKeeping("Germaine", "5");
 
     // Opening a label dialog or reading the inventory does not look up a code,
     // print or create a batch. The chooser can lead back to the actual Bench.
@@ -455,7 +455,7 @@ export async function grind({
       await button(work, "Guides and tours").waitFor();
       assert.equal(await passes.inputValue(), "5");
     }
-    await closeKeeping("Germaine", "00");
+    await closeKeeping("Germaine", "5");
 
     // The pair in hand is the first in the server's order. A roster poll
     // retires the guide instead of pointing it at another skater.
@@ -568,7 +568,7 @@ export async function grind({
       user_id: server.guest.discord_id,
     });
     await show("/walk-in");
-    await find("Wu");
+    await find("Reed");
     await chooseWork("Review a receipt");
     await step("walk-receipt", null, null);
     await done();
@@ -620,7 +620,7 @@ export async function grind({
     await step("add-label-options", "4 of 5");
     await step("add-find", "5 of 5");
     await done();
-    await find("Wu");
+    await find("Reed");
     await work.getByText("Walk-in", { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("event"), session.id);
     await closeWork();
@@ -670,9 +670,9 @@ export async function grind({
       .getByRole("searchbox", { name: "Name, number or team" });
     await lookup.waitFor();
     await offer(page).waitFor({ state: "detached" });
-    await lookup.fill("Wu");
+    await lookup.fill("Reed");
     await lookup.press("/");
-    assert.equal(await lookup.inputValue(), "Wu/");
+    assert.equal(await lookup.inputValue(), "Reed/");
     // The first Escape empties the search, the second closes it.
     await page.keyboard.press("Escape");
     assert.equal(await lookup.inputValue(), "");
@@ -798,7 +798,7 @@ export async function grind({
     await step("label-options", "2 of 3");
     await step("find", "3 of 3");
     await done();
-    await find("Wu");
+    await find("Reed");
     await work.getByText(/Walk-in, no session/).waitFor();
     await chooseWork("Check the hollow");
     await step("preferred", "1 of 3", null);
