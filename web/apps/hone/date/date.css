@@ -73,12 +73,9 @@
   .hone-date__head:has(.hone-head__under) .hone-date__reel {
     margin-block-start: -4px;
   }
+  /* With the time under it, as a clip has. */
   .hone-date__blank {
     display: grid;
-    min-block-size: var(--reel);
-  }
-  /* With the time under it, as a clip has. */
-  .hone-date__blank[data-waits] {
     min-block-size: calc(var(--reel) + max(58px, 3.625rem));
   }
   .hone-date__blank > .hone-frame__ice {
@@ -190,21 +187,27 @@
       0 100%
     );
   }
-  .hone-date__flags,
+  .hone-date__sky,
   .hone-date__shifts {
     transform: skewY(var(--slope));
   }
-  .hone-date__flags {
-    position: relative;
-    block-size: 82px;
+  /* Everything in it goes by its letters, so larger ones have room too. */
+  .hone-date__sky {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
     font: 800 var(--t-small) / 1 var(--heading);
     font-variant-numeric: tabular-nums;
   }
+  .hone-date__flags {
+    --step: calc(1em + 13px);
+    position: relative;
+    min-block-size: calc(max(2, var(--rows)) * var(--step) + 10px);
+  }
   /* Ours fly higher than theirs. */
   .hone-date__flag {
-    --flag: color-mix(in srgb, currentColor 24%, transparent);
+    --flag: color-mix(in srgb, var(--black) 24%, var(--rink-ice));
     position: absolute;
-    inset: 26px auto 24px var(--at);
+    inset: calc(var(--row) * var(--step)) auto 0 var(--at);
     border-inline-start: 2px solid var(--flag);
   }
   .hone-date__flag > b {
@@ -212,19 +215,56 @@
     padding: 5px 8px 5px 5px;
     background: var(--flag);
     font: inherit;
+    white-space: nowrap;
     clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   }
   .hone-date__flag[data-ours] {
     --flag: var(--black);
-    inset-block-start: 0;
   }
   .hone-date__flag[data-ours] > b {
     color: var(--white);
   }
-  .hone-date__flags > small {
+  .hone-date__flag[data-on] {
+    --flag: var(--day-mine);
+  }
+  .hone-date__times {
+    position: relative;
+    block-size: calc(1em + 14px);
+  }
+  .hone-date__times > small {
     position: absolute;
-    inset: auto auto 8px var(--at);
+    inset: 6px auto auto var(--at);
     font: inherit;
+  }
+  .hone-date__lane {
+    position: relative;
+    block-size: 24px;
+    border-block-end: 2px solid currentColor;
+  }
+  .hone-date__lane > i {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--at);
+    inline-size: max(4px, var(--wide));
+    background: var(--day-mine);
+    transform: skewX(var(--slope));
+  }
+  /* With nobody's shifts the flags stand on the line itself. */
+  .hone-date__sky > .hone-date__lane:empty {
+    block-size: 0;
+  }
+  /* In the place of the clip it is as tall as one, with the time under it. */
+  .hone-date__strip[data-large] > div {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    box-sizing: border-box;
+    min-block-size: calc(var(--reel) + max(58px, 3.625rem));
+  }
+  .hone-date__strip[data-large] .hone-date__sky {
+    font-size: var(--t-lead);
+  }
+  .hone-date__strip[data-large] .hone-date__lane {
+    block-size: 44px;
   }
   .hone-date__shifts {
     position: relative;
@@ -348,6 +388,7 @@
   @media (min-width: 75em) {
     @container shell-main (min-width: 56em) {
       .hone-date {
+        --beside: 1;
         --band-top: 14px;
         grid-template-columns: minmax(0, 1fr) clamp(400px, 31vw, 560px);
         grid-template-rows: auto 1fr;
@@ -377,6 +418,10 @@
         grid-row: 1 / span 2;
         grid-column: 2;
         grid-template-columns: minmax(0, 1fr);
+        /* It stays beside the lists while they pass. */
+        position: sticky;
+        align-self: start;
+        inset-block-start: min(0px, 100dvh - var(--tall, 100dvh));
         z-index: 4;
         padding: 78px max(28px, var(--pad-r)) 40px 8px;
       }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scrimmageFixture } from "../../../../test/scrimmage-fixture";
-import { goalsOf, shiftsOf, spread } from "./hour-model";
+import { goalsOf, hang, shiftsOf, ticksOf } from "./hour-model";
 
 const base = scrimmageFixture("2026-11-29");
 const session = {
@@ -41,8 +41,43 @@ describe("the hour of a scrimmage", () => {
     ]);
   });
 
-  it("moves tabs apart and keeps them inside", () => {
-    expect(spread([10, 12, 295], 40, 300)).toEqual([20, 60, 280]);
-    expect(spread([290, 295], 40, 300)).toEqual([240, 280]);
+  it("hangs a goal that would cover another one row lower", () => {
+    const goals = [
+      { at: 0.1, ours: true },
+      { at: 0.12, ours: false },
+      { at: 0.15, ours: true },
+      { at: 0.6, ours: true },
+      { at: 0.97, ours: false },
+    ];
+    expect(hang(goals, 0.1)).toEqual([
+      { at: 0.1, row: 0 },
+      { at: 0.12, row: 1 },
+      { at: 0.15, row: 2 },
+      { at: 0.6, row: 0 },
+      { at: 0.9, row: 1 },
+    ]);
+  });
+
+  it("covers no goal and stays inside, however large the words are", () => {
+    const goals = Array.from({ length: 9 }, (_, n) => ({
+      at: n / 9,
+      ours: n % 3 > 0,
+    }));
+    for (const wide of [0.05, 0.15, 0.3, 0.45]) {
+      const hung = hang(goals, wide);
+      for (const [n, one] of hung.entries()) {
+        expect(one.at + wide).toBeLessThanOrEqual(1.0001);
+        for (const other of hung.slice(0, n))
+          expect(other.at + wide <= one.at + 1e-9 || other.row < one.row).toBe(
+            true,
+          );
+      }
+    }
+  });
+
+  it("writes as many times as have room", () => {
+    const words = (most: number) => ticksOf(480, most).map((t) => t.words);
+    expect(words(8)).toEqual(["0:00", "2:00", "4:00", "6:00"]);
+    expect(words(2)).toEqual(["0:00", "5:00"]);
   });
 });

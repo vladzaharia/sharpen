@@ -38,6 +38,7 @@ const ice = (
       session={session}
       skater={skaterOf(session, number)}
       staff={false}
+      strip
       nameOf={nameOf}
       choose={vi.fn()}
       watch={vi.fn()}

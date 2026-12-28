@@ -30,7 +30,7 @@ export function DateWaiting({
           end={<span className="hone-date__wait" data-of="day" />}
         >
           <div className="hone-date__reel">
-            <div className="hone-date__blank" data-waits>
+            <div className="hone-date__blank">
               <Rink waiting />
             </div>
           </div>

@@ -14,7 +14,9 @@ import {
   Users,
 } from "lucide-react";
 import {
+  cloneElement,
   type ReactNode,
+  type RefObject,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -122,7 +124,9 @@ import {
 import { Resources, resourceCount } from "./resources";
 import {
   ByDate,
+  hasStrip,
   Ice,
+  IceStrip,
   Jersey,
   jerseyDates,
   ownerOf,
@@ -173,8 +177,11 @@ export function DatePage(props: Props) {
   );
   const root = useOrigin(props.origin);
   const wide = useMedia("(min-width: 75em)");
+  const beside = useBeside(root);
   const habit = habitOf(model, visit.detail);
   const half: Half = visit.half && habit ? "todo" : "happened";
+  // The dark half is the film's: a date without clips stands on the page's own.
+  const looks = !!habit && half === "happened";
   const here = (more: Partial<Visit>) =>
     change({
       ...dateVisit(subject, game, {
@@ -439,6 +446,106 @@ export function DatePage(props: Props) {
         )?.card.id
       : visit.resource;
   const spent = model.review ?? own;
+  // Without a clip the goals and the shifts are the picture of the date.
+  const league = !session && !model.sides && date && (
+    <Game
+      key={game}
+      guild={data.guildId}
+      staff={staff}
+      game={game}
+      shifts={
+        model.review?.role === "skater" ? model.review.shiftSeconds : undefined
+      }
+      session={!!date.session}
+      them={date.title}
+      result={result}
+      part="all"
+    />
+  );
+  const rink = (
+    <div className="hone-date__blank">
+      <Rink />
+    </div>
+  );
+  const picture =
+    session && hasStrip(session) ? (
+      <IceStrip session={session} skater={skater} large />
+    ) : league ? (
+      cloneElement(league, { part: "picture", blank: rink })
+    ) : (
+      rink
+    );
+  const rest = (
+    <>
+      {session && resourceCount(session, data.learning) && (
+        <Resources
+          staff={staff}
+          session={session}
+          number={String(skater?.number ?? "")}
+          busy={busy}
+          guide={data.learning}
+          resource={lesson}
+          onChoose={(resource) => here({ resource, lesson: undefined })}
+          open={leave}
+        />
+      )}
+      <Ways
+        ways={[
+          ...gameFocus(data, staff, game).map((cue) => ({
+            label: cue.name,
+            fact: cue.title,
+            sign: Target,
+            go: () => leave({ page: "focus", detail: cue.detail }),
+          })),
+          ...(model.dates.length > 1 && habit
+            ? [
+                {
+                  label: "Compare dates",
+                  sign: ArrowLeftRight,
+                  go: () => leave({ page: "findings", filters: topicFilter }),
+                },
+              ]
+            : []),
+          ...(skater && dates.length > 1
+            ? [
+                {
+                  label: "Ice time by date",
+                  sign: CalendarDays,
+                  go: () => compare(true),
+                },
+              ]
+            : []),
+          ...(!staff && subject.kind === "personal"
+            ? [
+                {
+                  label: `${data.name} review`,
+                  sign: Users,
+                  go: () => here({ ...dateVisit("team", game) }),
+                },
+              ]
+            : []),
+          ...(mayReport
+            ? [{ label: "Report a wrong jersey", sign: Shirt, go: begin }]
+            : []),
+        ]}
+      />
+      {session && !staff && !mine && data.scrimmages?.reviewRoster && (
+        <ReviewMatch guild={data.guildId} />
+      )}
+      {session?.venue && (
+        <EventRink rink={session.venue} surface={session.rink} />
+      )}
+      {drill !== undefined && half === "todo" && (
+        <details className="hone-date__guides" onToggle={stopPlayback}>
+          <summary>
+            <BookOpen aria-hidden />
+            Videos and guides
+          </summary>
+          <References i={drill} x={setup?.x} />
+        </details>
+      )}
+    </>
+  );
   return (
     <div
       className="hone-date"
@@ -459,7 +566,7 @@ export function DatePage(props: Props) {
               : `${REVIEWS}, ${isScrimmage(game) ? "scrimmage" : "game"}`
           }
           name={REVIEWS}
-          tone={half === "todo" ? "todo" : "happened"}
+          tone={looks ? "happened" : "todo"}
           end={
             <Choice
               label="Dates"
@@ -467,7 +574,7 @@ export function DatePage(props: Props) {
               rows={model.dates.map((d) =>
                 dateChoice(dressed(d, results.data)),
               )}
-              paint={half === "todo" ? "plus" : "steel"}
+              paint={looks ? "steel" : "plus"}
               onChange={(id) => id && here({ game: id, detail: visit.detail })}
             />
           }
@@ -475,6 +582,7 @@ export function DatePage(props: Props) {
         >
           <Film
             {...{ props, model, clip, half, habit }}
+            blank={picture}
             step={(next) => next && pick(next)}
             onReport={mayReport ? begin : undefined}
           />
@@ -664,12 +772,14 @@ export function DatePage(props: Props) {
             />
           )}
         </section>
+        {beside && rest}
       </div>
       <div className="hone-date__below">
         {session && (
           <Ice
             key={game}
             {...{ session, skater, staff, nameOf }}
+            strip={!!clip}
             choose={wear}
             watch={(at, shift) => leave(atSecond(at, shift))}
           />
@@ -692,89 +802,8 @@ export function DatePage(props: Props) {
             )}
           </Jersey>
         )}
-        {session && resourceCount(session, data.learning) && (
-          <Resources
-            staff={staff}
-            session={session}
-            number={String(skater?.number ?? "")}
-            busy={busy}
-            guide={data.learning}
-            resource={lesson}
-            onChoose={(resource) => here({ resource, lesson: undefined })}
-            open={leave}
-          />
-        )}
-        {!session && !model.sides && date && (
-          <Game
-            key={game}
-            guild={data.guildId}
-            staff={staff}
-            game={game}
-            shifts={
-              model.review?.role === "skater"
-                ? model.review.shiftSeconds
-                : undefined
-            }
-            session={!!date.session}
-            them={date.title}
-            result={result}
-          />
-        )}
-        <Ways
-          ways={[
-            ...gameFocus(data, staff, game).map((cue) => ({
-              label: cue.name,
-              fact: cue.title,
-              sign: Target,
-              go: () => leave({ page: "focus", detail: cue.detail }),
-            })),
-            ...(model.dates.length > 1 && habit
-              ? [
-                  {
-                    label: "Compare dates",
-                    sign: ArrowLeftRight,
-                    go: () => leave({ page: "findings", filters: topicFilter }),
-                  },
-                ]
-              : []),
-            ...(skater && dates.length > 1
-              ? [
-                  {
-                    label: "Ice time by date",
-                    sign: CalendarDays,
-                    go: () => compare(true),
-                  },
-                ]
-              : []),
-            ...(!staff && subject.kind === "personal"
-              ? [
-                  {
-                    label: `${data.name} review`,
-                    sign: Users,
-                    go: () => here({ ...dateVisit("team", game) }),
-                  },
-                ]
-              : []),
-            ...(mayReport
-              ? [{ label: "Report a wrong jersey", sign: Shirt, go: begin }]
-              : []),
-          ]}
-        />
-        {session && !staff && !mine && data.scrimmages?.reviewRoster && (
-          <ReviewMatch guild={data.guildId} />
-        )}
-        {session?.venue && (
-          <EventRink rink={session.venue} surface={session.rink} />
-        )}
-        {drill !== undefined && half === "todo" && (
-          <details className="hone-date__guides" onToggle={stopPlayback}>
-            <summary>
-              <BookOpen aria-hidden />
-              Videos and guides
-            </summary>
-            <References i={drill} x={setup?.x} />
-          </details>
-        )}
+        {league && cloneElement(league, { part: clip ? "all" : "lists" })}
+        {!beside && rest}
       </div>
       {choosing && (
         <ChooseClips
@@ -951,6 +980,28 @@ function Who({
   );
 }
 
+/** Whether the page has its second column. Its style says so, for the width of
+ * the page is not the window's. */
+function useBeside(root: RefObject<HTMLElement | null>) {
+  const [beside, setBeside] = useState(false);
+  useLayoutEffect(() => {
+    const page = root.current;
+    if (!page) return;
+    const side = page.querySelector<HTMLElement>(".hone-date__aside");
+    const read = () => {
+      setBeside(getComputedStyle(page).getPropertyValue("--beside") === "1");
+      // One taller than the screen stays with its end in view.
+      side?.style.setProperty("--tall", `${side.offsetHeight}px`);
+    };
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(page);
+    if (side) watch.observe(side);
+    return () => watch.disconnect();
+  }, [root]);
+  return beside;
+}
+
 /** The clip on top, with the drill over it in the other half. */
 function Film({
   props: { data, clip: load },
@@ -958,6 +1009,7 @@ function Film({
   clip,
   half,
   habit,
+  blank,
   step,
   onReport,
 }: {
@@ -966,6 +1018,8 @@ function Film({
   clip?: DateClip;
   half: Half;
   habit?: DateClip["habit"];
+  /** What stands in the place of a clip. */
+  blank: ReactNode;
   step: (clip?: DateClip) => void;
   onReport?: () => void;
 }) {
@@ -1022,14 +1076,7 @@ function Film({
     data.cues?.some(
       (c) => c.drawing && c.habit === clip?.habit && c.clip === now,
     );
-  if (!clip && !drawn)
-    return (
-      <div className="hone-date__reel">
-        <div className="hone-date__blank">
-          <Rink />
-        </div>
-      </div>
-    );
+  if (!clip && !drawn) return <div className="hone-date__reel">{blank}</div>;
   const cut = (
     <Clip
       film={clip ? tape : none}

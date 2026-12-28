@@ -1,31 +1,4 @@
 @layer screens {
-  /* Goals over the shifts they fell in, on one clock. */
-  .hone-scrimmage__lane {
-    block-size: 104px;
-  }
-  .hone-scrimmage__lane > .hone-date__flag {
-    inset-block-end: 44px;
-  }
-  .hone-scrimmage__lane > .hone-date__flag[data-on] {
-    --flag: var(--day-mine);
-  }
-  .hone-scrimmage__lane > small {
-    inset-block-end: 0;
-  }
-  .hone-scrimmage__shifts {
-    position: absolute;
-    inset: auto 0 20px;
-    block-size: 24px;
-    border-block-end: 2px solid currentColor;
-  }
-  .hone-scrimmage__shifts > i {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: var(--at);
-    inline-size: max(4px, var(--wide));
-    background: var(--day-mine);
-    transform: skewX(var(--slope));
-  }
   .hone-scrimmage__shared {
     display: flex;
     flex-wrap: wrap;
@@ -136,6 +109,9 @@
     }
     .hone-scrimmage__example > :only-child {
       grid-column: 1 / -1;
+    }
+    .hone-date__aside .hone-scrimmage__example {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 }
