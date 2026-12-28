@@ -253,7 +253,7 @@ function archivedCopy(j: Job, saved?: ReplayStored) {
       typeof saved.mapped === "boolean" &&
       (saved.master === undefined ||
         (saved.master === true && !saved.mapped)) &&
-      (saved.record === undefined || (saved.record === true && saved.mapped)),
+      (saved.record === undefined || saved.record === true),
   );
   return { replayOnly: true, replay: saved };
 }

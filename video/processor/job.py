@@ -217,6 +217,8 @@ def _record_alone(
         archive.heard,
         archive.reads,
         archive.cloth,
+        archive.whole,
+        archive.view,
     )
     if replay is not None:
         _record(job, archive, replay, sources, inputs, pano, deadline)

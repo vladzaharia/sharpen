@@ -1,7 +1,13 @@
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  type Head,
+  sentHead,
+} from "../../../../../src/team/coaching/record/form";
+import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { Above } from "./above";
 import { type Picture, putBack, usePictures } from "./pictures";
+import { onFilm } from "./puck";
 
 // No DOM here: just enough of React's hooks to run `usePictures`.
 const hooks = vi.hoisted(() => ({
@@ -56,6 +62,9 @@ const found = vi.hoisted(() => ({
   /** The record is still read. */
   read: false,
   retry: vi.fn(),
+  /** What a picture that follows somebody reads. */
+  head: undefined as object | undefined,
+  layers: undefined as object | undefined,
 }));
 vi.mock("./load", async (original) => ({
   ...(await original<typeof import("./load")>()),
@@ -64,7 +73,8 @@ vi.mock("./load", async (original) => ({
       found.refused || found.read
         ? undefined
         : { present: () => ({ ids: found.here ? [1] : [] }) },
-    head: { sides: { a: 14, b: 11 } },
+    head: found.head ?? { sides: { a: 14, b: 11 } },
+    layers: found.layers,
     look: () => ({ side: "a", number: 18 }),
     figures: "all",
     known: found.known,
@@ -79,7 +89,10 @@ const Space = vi.hoisted(() => () => null);
 vi.mock("./space", () => ({ Space, load3d: async () => {} }));
 
 const leave = vi.fn();
-function render(recorded = false) {
+function render(
+  recorded = false,
+  more: Partial<Parameters<typeof usePictures>[0]> = {},
+) {
   let out: ReturnType<typeof usePictures> | undefined;
   for (let turn = 0; turn < 5; turn++) {
     hooks.next = 0;
@@ -93,6 +106,7 @@ function render(recorded = false) {
       away: false,
       leave,
       toggle: () => {},
+      ...more,
     });
     if (!hooks.changed) break;
   }
@@ -122,6 +136,8 @@ beforeEach(() => {
     until: undefined,
     refused: undefined,
     read: false,
+    head: undefined,
+    layers: undefined,
   });
   vi.clearAllMocks();
 });
@@ -200,6 +216,25 @@ describe("the picture a film shows", () => {
     row().pick("above");
     expect(found.retry).not.toHaveBeenCalled();
     expect(row().line).toBeUndefined();
+  });
+});
+
+describe("the skater a question is about", () => {
+  it("is followed by their path, where the film's own span puts them", () => {
+    const head = sentHead(madeUp.head as unknown as Head);
+    const trail = vi.fn(() => [{ ice: [10, 5], as: "seen" }]);
+    Object.assign(found, { head, layers: { trail } });
+    const { chase } = render(false, {
+      asked: { shift: "7.0", path: 7 },
+      span: [180, 45],
+    });
+    expect(chase?.key).toBe("path-7");
+    const at = chase?.at(1);
+    expect(trail).toHaveBeenCalledWith({ path: 7 }, 1, 1.1);
+    const mark = onFilm(head, [10, 5], [180, 45]);
+    expect(at).toMatchObject({ x: mark?.x, y: mark?.y });
+    expect(at?.y).not.toBe(onFilm(head, [10, 5])?.y);
+    expect(at?.tall).toBeGreaterThan(0);
   });
 });
 

@@ -999,7 +999,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     const { replay, job } = run;
     // A reading without plays has no replay to wait for, and keeps no number.
     const only = job?.request.recordOnly && review.action === "complete";
-    if (only || (job?.level === "own" && replay?.published && replay.mapped)) {
+    if (only || (job?.level === "own" && replay?.published)) {
       const { numbers } = result;
       // A value of the store holds 2 MiB.
       if (Array.isArray(numbers) && JSON.stringify(numbers).length <= 1024 ** 2)
