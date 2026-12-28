@@ -692,6 +692,7 @@
     }
     .hone-library__deep > .hone-library__tag {
       gap: 10px;
+      margin-block: auto;
       padding-inline-start: 12px;
       background: none;
     }
