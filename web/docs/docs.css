@@ -96,7 +96,8 @@
 .prose [data-out]:not(.btn) { display: inline-flex; align-items: center; min-height: 44px; }
 @media (min-width: 1100px) { .rail38 { scroll-padding-top: 76px; } .rail38 .tree section:first-child { margin-top: 12px; } }
 /* Large text: main counts in rem. */
-.foot-bar > * { font-size: min(1.0625rem, 5vw); } .foot-bar > :first-child { white-space: nowrap; }
+/* At large text the words grow as far as the narrower of the two places holds them. */
+.foot-bar > * { font-size: min(1.0625rem, 6.4vw); padding-inline: min(14px, 2.5vw); } .foot-bar > :first-child { white-space: nowrap; }
 @container main (max-width: 19rem) { .emos { grid-template-columns: minmax(0, 1fr); } .code38 { flex-wrap: wrap; } .code38 pre { flex: 1 1 100%; } .crumb { flex-wrap: wrap; } .hits a { flex-wrap: wrap; } .hit__of { max-width: none; text-align: left; } }
 
 /* ---------- What stands in the product ---------- */
