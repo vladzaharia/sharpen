@@ -332,7 +332,7 @@ try {
       account,
     });
     const namesakes = [
-      skater("p1", "7", ["Ice Owls"], true),
+      skater("p1", "44", ["Ice Owls"], true),
       skater("p2", "19", [], false),
     ];
     let leftOut = false;
@@ -368,7 +368,7 @@ try {
     const removeLook = () => ({
       id: "p1",
       name: "Reed",
-      number: "7",
+      number: "44",
       teams: ["Ice Owls"],
       joined: ["Sammy Reed"],
       captain: true,
@@ -1131,7 +1131,7 @@ try {
       assert.ok(await find.isDisabled());
       await leaving.getByLabel("Discord ID or name").fill("sam reed");
       await find.click();
-      await leaving.getByRole("button", { name: /Reed, #44/ }).waitFor();
+      await leaving.getByRole("button", { name: /Reed, #19/ }).waitFor();
       await leaveShot("found");
       await leaving.getByRole("button", { name: /Reed, #44/ }).click();
       await leaving.getByText("Stays on Ice Owls").waitFor();
@@ -1197,7 +1197,7 @@ try {
 
       refused = "Their game is on. Try again after 9:40 PM.";
       await openRemoving("sam reed");
-      await removing.getByRole("button", { name: /Reed, #44/ }).waitFor();
+      await removing.getByRole("button", { name: /Reed, #19/ }).waitFor();
       await removeShot("found");
       await choose();
       await removing.getByText(asSaid(refused)).waitFor();
