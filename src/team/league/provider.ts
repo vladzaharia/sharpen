@@ -64,6 +64,8 @@ export type FeedRequest = {
   cls?: 0 | 1 | 2 | 3 | 4 | 5;
   /** Sync Now: skip the TTL, still conditional; a copy under 10 minutes old serves it. */
   bypassTtl?: boolean;
+  /** A copy read before this time (ms) does not serve. */
+  notBefore?: number;
 };
 /** An image body is a binary string: one character per byte. */
 /** Why the last read of a calendar link failed: a small closed set, kept with the link and shown to its administrator. */

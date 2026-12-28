@@ -152,6 +152,7 @@ type Status =
       cheapFirst?: boolean;
       saved?: boolean;
       passOver?: boolean;
+      sheets?: boolean;
     }
   | {
       state: "running";
@@ -1731,7 +1732,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         remaining,
         film,
         run.saved,
-        this.dressed,
+        // An older film program refuses a job with a field it does not know.
+        result.sheets ? this.dressed : undefined,
       );
       // Another place may read what the container still has to download.
       const stands =

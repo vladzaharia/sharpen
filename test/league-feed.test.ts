@@ -580,6 +580,29 @@ describe("cache", () => {
     expect((await feed().status(guild)).server.sent).toBe(2);
   });
 
+  it.each([200, 404])(
+    "serves no copy read before a request's `notBefore` (%i)",
+    async (status) => {
+      site.page = () => new Response(status === 200 ? "a" : "", { status });
+      const guild = await server();
+      const sheet = request("/scoresheet?game=1", {
+        page: "scoresheet",
+        accept: "html",
+      });
+      await feed().request(guild, "before", sheet);
+      await drain();
+      vi.setSystemTime(Date.now() + 25 * MINUTE);
+      const due = { ...sheet, notBefore: Date.now() };
+      await feed().request(guild, "round", due);
+      await drain();
+      expect(pages()).toHaveLength(2);
+      // The copy read for it serves the next one.
+      await feed().request(guild, "another", due);
+      await drain();
+      expect(pages()).toHaveLength(2);
+    },
+  );
+
   it("serves the suspensions page at most once an hour, whatever asks", async () => {
     const guild = await server();
     const suspensions = request("/suspensions/?page=1", {

@@ -1,5 +1,6 @@
 // The sweater numbers both teams of a league game dressed, sent with its film. Asked once, as the job starts, and never
-// waited for. Storage holds only which job asked about which game: the numbers go straight to the job's runner.
+// waited for. Storage holds only which job asked about which game, until the answer comes or the job ends: the
+// numbers go straight to the job's runner.
 import type { Core } from "../../core/module";
 import { hiddenSql } from "../league/hidden";
 import { effectiveScope } from "../league/jobs";
@@ -13,8 +14,6 @@ type Sql = Pick<SqlStorage, "exec">;
 type Ticket = { guildId: string; teamId: string; id: string };
 type Game = { link: SourceLink; gameRef: string };
 type Asked = Game & { ticket: Ticket };
-
-const askKey = (key: string) => `hone-sheets:${key}`;
 
 export const isReserved = (sql: Sql, t: Ticket) =>
   sql
@@ -82,11 +81,12 @@ export async function askJobSheets(core: Core, ticket: Ticket) {
     guildId: ticket.guildId,
   });
   if (!request) return;
-  const key = askKey(request.key);
-  storage.kv.put(key, [
-    ...(storage.kv.get<Asked[]>(key) ?? []),
-    { ...game, ticket },
-  ]);
+  storage.sql.exec(
+    "INSERT OR REPLACE INTO hone_sheet_asks(job,key,ask) VALUES(?,?,?)",
+    ticket.id,
+    request.key,
+    JSON.stringify({ ...game, ticket } satisfies Asked),
+  );
   await league
     .feed(game.link.provider)
     .request(
@@ -114,10 +114,13 @@ const withheld = (sql: Sql, { provider, leagueRef }: SourceLink) =>
 /** The first answer for a game settles it, whatever it says. */
 export function jobSheetsResponse(core: Core, response: FeedResponse) {
   const { storage, env } = core;
-  const key = askKey(response.key);
-  const asked = storage.kv.get<Asked[]>(key);
-  if (!asked) return;
-  storage.kv.delete(key);
+  const asked = storage.sql
+    .exec<{ ask: string }>(
+      "DELETE FROM hone_sheet_asks WHERE key=? RETURNING ask",
+      response.key,
+    )
+    .toArray()
+    .map((row) => JSON.parse(row.ask) as Asked);
   if (!env || response.status !== 200 || response.refused) return;
   for (const { link, gameRef, ticket } of asked) {
     const sheets = filmSheets(

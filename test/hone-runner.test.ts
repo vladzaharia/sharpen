@@ -885,14 +885,23 @@ describe("who dressed", () => {
 
   it("goes out with the job when it has arrived", async () => {
     const h = await setup();
+    Object.assign(h.host.status, { sheets: true });
     await h.stub.takeSheets([...teams]);
     await launch(h);
     expect(h.posts()[0].sheets).toEqual(teams);
     expect(JSON.stringify(await h.snapshot())).not.toContain("skaters");
   });
 
+  it("is kept from a film program that does not say it takes them", async () => {
+    const h = await setup();
+    await h.stub.takeSheets([...teams]);
+    await launch(h);
+    expect(h.posts()[0]).not.toHaveProperty("sheets");
+  });
+
   it("is left out when it has not", async () => {
     const h = await setup();
+    Object.assign(h.host.status, { sheets: true });
     await launch(h);
     expect(h.posts()[0]).not.toHaveProperty("sheets");
   });

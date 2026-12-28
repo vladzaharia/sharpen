@@ -2613,4 +2613,23 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       initTaps(sql);
     },
   },
+  {
+    // Which film job asked the league for a game's sheet. A job that ended asks no more.
+    name: "team-0111-hone-sheet-asks",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS hone_sheet_asks(job TEXT PRIMARY KEY, key TEXT NOT NULL, ask TEXT NOT NULL)",
+      );
+      for (const [name, on] of [
+        [
+          "ended",
+          "UPDATE OF state ON hone_jobs WHEN NEW.state NOT IN ('reserved','running')",
+        ],
+        ["deleted", "DELETE ON hone_jobs"],
+      ])
+        sql.exec(
+          `CREATE TRIGGER IF NOT EXISTS hone_sheet_asks_${name} AFTER ${on} BEGIN DELETE FROM hone_sheet_asks WHERE job=OLD.id; END`,
+        );
+    },
+  },
 ];

@@ -1130,6 +1130,10 @@ async function dispatch(
         ...request,
         cls: row.cls as 0 | 1 | 2 | 3 | 4 | 5,
         ...(payload.syncNow ? { bypassTtl: true } : {}),
+        // A round after a game is not answered from a copy read before it was due, which may lack the sheet.
+        ...(row.kind === "game-sheet" && /^h\d+$/.test(payload.round ?? "")
+          ? { notBefore: row.due_at * 1000 }
+          : {}),
       },
       scope,
     );

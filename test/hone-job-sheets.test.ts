@@ -96,7 +96,7 @@ function harness(storage: DurableObjectStorage) {
         teamModule.league?.(core, sent.at(-1)?.id ?? "", response),
       );
     },
-    stored: () => [...storage.kv.list({ prefix: "hone-sheets:" })],
+    stored: () => storage.sql.exec("SELECT * FROM hone_sheet_asks").toArray(),
   };
 }
 let servers = 0;
@@ -238,6 +238,22 @@ describe("the sheets a film goes out with", () => {
       await ctx.ask("own");
       expect(ctx.held.size).toBe(0);
     }));
+
+  it.each([
+    ["is done", "UPDATE hone_jobs SET state='complete'"],
+    ["failed", "UPDATE hone_jobs SET state='failed'"],
+    ["was stopped", "UPDATE hone_jobs SET state='cancelled'"],
+    ["is left unsettled", "UPDATE hone_jobs SET state='uncertain'"],
+    ["is removed", "DELETE FROM hone_jobs"],
+  ])("forgets an unanswered ask once the job %s", (_, end) =>
+    run(async (ctx) => {
+      await ctx.ask("own");
+      ctx.sql.exec("UPDATE hone_jobs SET state='running'");
+      expect(ctx.stored()).toHaveLength(1);
+      ctx.sql.exec(end);
+      expect(ctx.stored()).toEqual([]);
+    }),
+  );
 
   it("is answered after the server restarted", () =>
     run(async (ctx, storage) => {

@@ -55,7 +55,13 @@ const THEIRS = "15309";
 const GAME_REF = "53470";
 const GAME = "g1";
 
-type Sent = { jobId: string; key: string; page: string; cls: number };
+type Sent = {
+  jobId: string;
+  key: string;
+  page: string;
+  cls: number;
+  notBefore?: number;
+};
 type Pages = {
   summary?: string | null;
   scoresheet?: string | null;
@@ -122,6 +128,7 @@ async function inServer<T>(
           key: request.key,
           page: request.page,
           cls: request.cls,
+          ...(request.notBefore && { notBefore: request.notBefore }),
         });
       },
       reserve: async () => {},
@@ -408,6 +415,25 @@ describe("game sheet fetch plan", () => {
       for (const day of [3, 4, 5, 14, 21])
         expect(await ctx.night(NOW + day * DAY)).toEqual([]);
       expect(ctx.attendance()).toEqual([]);
+    });
+  });
+
+  it("takes no copy of a sheet from before the round was due", async () => {
+    await inServer(async (ctx) => {
+      const round = await ctx.night(NOW);
+      expect(round).toHaveLength(3);
+      for (const one of round)
+        expect(one.notBefore).toBe(
+          ctx.sql
+            .exec<{ due: number }>(
+              "SELECT due_at * 1000 due FROM league_jobs WHERE id = ?",
+              one.jobId,
+            )
+            .one().due,
+        );
+      // Check again is a Sync Now: it has its own rule.
+      for (const one of await ctx.again(NOW + HOUR))
+        expect(one.notBefore).toBeUndefined();
     });
   });
 
