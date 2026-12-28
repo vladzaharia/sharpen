@@ -533,20 +533,24 @@ export const messagesInstalled = (sql: Sql) =>
 const staleAsked = (sql: Sql, now: number) =>
   sql.exec<{ message_id: string; user_id: string }>(STALE_ASKED, now).toArray();
 
-/** Queues one edit for each games-to-answer DM that an answer given elsewhere has left behind. An edit makes no sound. */
+/** An edit of one games-to-answer DM, drawn as it goes out. An edit makes no sound. */
+const queueAskedEdit = (core: Core, messageId: string, userId: string) =>
+  enqueueNotice(core.storage, {
+    id: `answers:${messageId}:${userId}`,
+    userId,
+    ring: "dm.toAnswer",
+    startsAt: null,
+    module: "team",
+    replace: true,
+    at: Date.now() + EDIT_DEBOUNCE_MS,
+    message: {} as Message,
+  });
+
+/** Queues one edit for each games-to-answer DM that an answer given elsewhere has left behind. */
 function queueAskedEdits(core: Core, now: number) {
   const sql = core.storage.sql;
   for (const { message_id, user_id } of staleAsked(sql, now)) {
-    enqueueNotice(core.storage, {
-      id: `answers:${message_id}:${user_id}`,
-      userId: user_id,
-      ring: "dm.toAnswer",
-      startsAt: null,
-      module: "team",
-      replace: true,
-      at: Date.now() + EDIT_DEBOUNCE_MS,
-      message: {} as Message,
-    });
+    queueAskedEdit(core, message_id, user_id);
     for (const { game_id } of sql
       .exec<{ game_id: string }>(
         "SELECT game_id FROM person_messages WHERE kind = 'answer' AND message_id = ?",
@@ -596,7 +600,18 @@ function recordAsked(
   );
   core.storage.kv.delete(shownKey(noticeId));
   core.storage.kv.delete(askedKey(noticeId));
-  for (const row of shown ?? [])
+  // A game has one row for each reader, so this message takes it from an older one, which is then drawn again.
+  const older = new Set<string>();
+  for (const row of shown ?? []) {
+    for (const { message_id } of core.storage.sql
+      .exec<{ message_id: string }>(
+        "SELECT message_id FROM person_messages WHERE kind = 'answer' AND game_id = ? AND user_id = ? AND message_id != ?",
+        row.game_id,
+        userId,
+        sent.messageId,
+      )
+      .toArray())
+      older.add(message_id);
     core.storage.sql.exec(
       `INSERT OR REPLACE INTO person_messages (kind, game_id, user_id, channel_id, message_id, place, asked, starts_at)
        SELECT 'answer', id, ?, ?, ?, ?, ?, starts_at FROM games WHERE id = ?`,
@@ -607,6 +622,8 @@ function recordAsked(
       row.asked,
       row.game_id,
     );
+  }
+  for (const messageId of older) queueAskedEdit(core, messageId, userId);
 }
 
 /** What a manual nudge did: how many DMs were queued, when they go out (epoch seconds), or that quiet hours left no time before the game. */
@@ -1878,15 +1895,17 @@ export function redrawnTicket(
 export function gameDayEditTarget(core: Core, noticeId: string) {
   const answers = ANSWERS_EDIT.exec(noticeId);
   if (answers) {
+    // A message whose games a newer one took has no row left; it is in the same DM.
     const sent = core.storage.sql
-      .exec<{ channel_id: string; message_id: string }>(
-        "SELECT channel_id, message_id FROM person_messages WHERE kind = 'answer' AND message_id = ? AND user_id = ?",
+      .exec<{ channel_id: string }>(
+        `SELECT channel_id FROM person_messages WHERE kind = 'answer' AND message_id = ?1 AND user_id = ?2
+         UNION ALL SELECT channel_id FROM dm_channels WHERE user_id = ?2 AND channel_id IS NOT NULL`,
         answers[1] ?? "",
         answers[2] ?? "",
       )
       .toArray()[0];
     return sent
-      ? { channelId: sent.channel_id, messageId: sent.message_id }
+      ? { channelId: sent.channel_id, messageId: answers[1] ?? "" }
       : ("drop" as const);
   }
   const edit = GAME_DAY_EDIT.exec(noticeId);

@@ -1,5 +1,5 @@
 /** Games to answer, all in one message: whose games it shows, how each reads, and what is left behind. */
-import { runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import {
   afterAll,
   beforeAll,
@@ -10,6 +10,9 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { keepAway } from "../src/people/removed";
+import { lookAt } from "../src/person-removal/look";
+import { removePerson } from "../src/person-removal/store";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import {
@@ -20,7 +23,7 @@ import {
   planNotices,
   prunePicks,
 } from "../src/team/nudges";
-import { guildId, interaction, workshop } from "./helpers";
+import { guildId, interaction, nextId, workshop } from "./helpers";
 import { allowNoControl, expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -41,7 +44,9 @@ const inServer = <T>(run: (core: Core, sql: SqlStorage) => T | Promise<T>) =>
     run({ storage: state.storage } as Core, state.storage.sql),
   );
 
-async function seed(names: { t1?: string; t2?: string; me?: string } = {}) {
+async function seed(
+  names: { t1?: string; t2?: string; me?: string; myId?: string } = {},
+) {
   allowNoControl();
   held = { [ME]: [ROLE.t1, ROLE.t2], [OTHER]: [ROLE.t1] };
   vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
@@ -59,13 +64,13 @@ async function seed(names: { t1?: string; t2?: string; me?: string } = {}) {
       );
     }
     for (const [id, discord, roles] of [
-      ["me", ME, [ROLE.t1, ROLE.t2]],
+      [names.myId ?? "me", ME, [ROLE.t1, ROLE.t2]],
       ["other", OTHER, [ROLE.t1]],
     ] as const) {
       sql.exec(
         "INSERT INTO people (id, name) VALUES (?, ?)",
         id,
-        id === "me" ? (names.me ?? "me") : id,
+        discord === ME ? (names.me ?? "me") : id,
       );
       sql.exec(
         "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
@@ -354,6 +359,200 @@ describe("games to answer", () => {
         "late-told:g1:other",
         `to-answer:${nudgeNoticeId("g1", 1, OTHER)}`,
       ]);
+    });
+  });
+});
+
+describe("an older message whose games a newer one takes", () => {
+  type Call = { method: string; url: string; body: string };
+  let calls: Call[] = [];
+  let gone = false;
+
+  // An id and a name of its own: a removal looks for both everywhere.
+  const MINE = "7d1c2a90-5b7e-4f0a-9c3d-2e8b6f4a1c55";
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await seed({ myId: MINE, me: "Quillon Vexley" });
+    calls = [];
+    gone = false;
+    outbound.mockImplementation(async (url, init) => {
+      const call = {
+        method: init?.method ?? "GET",
+        url: String(url),
+        body:
+          init?.body instanceof FormData
+            ? String(init.body.get("payload_json"))
+            : String(init?.body ?? ""),
+      };
+      calls.push(call);
+      if (call.url.includes("/members/"))
+        return Response.json({
+          roles: held[ME],
+          user: { id: ME, username: "x" },
+        });
+      if (gone && call.method === "PATCH")
+        return Response.json(
+          { message: "Unknown Message", code: 10008 },
+          { status: 404 },
+        );
+      return Response.json({ id: nextId() });
+    });
+  });
+
+  const deliver = () =>
+    runInDurableObject(workshop(), async (instance, state) => {
+      planNotices({ storage: state.storage } as Core, now());
+      await (
+        instance as unknown as { deliverNotices(): Promise<void> }
+      ).deliverNotices();
+    });
+  const later = (seconds: number) => vi.setSystemTime((now() + seconds) * 1000);
+  const messageOf = (gameId: string) =>
+    inServer(
+      (_, sql) =>
+        sql
+          .exec<{ message_id: string }>(
+            "SELECT message_id FROM person_messages WHERE kind = 'answer' AND game_id = ? AND user_id = ?",
+            gameId,
+            ME,
+          )
+          .one().message_id,
+    );
+  const edits = () =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ id: string }>(
+          "SELECT id FROM notices WHERE substr(id, 1, 8) = 'answers:'",
+        )
+        .toArray()
+        .map((row) => row.id),
+    );
+  const sends = () =>
+    calls.filter((c) => c.method === "POST" && c.url.endsWith("/messages"));
+  const patched = (message: string) =>
+    calls.filter(
+      (c) => c.method === "PATCH" && c.url.endsWith(`/messages/${message}`),
+    );
+  /** Two games, the second due more than a day after the first message: it takes that game over. */
+  async function twoMessages(secondAt = 3 * DAY + 7200) {
+    const at = now() + secondAt;
+    await game("g1", "t1", now() + 2 * DAY);
+    await game("g2", "t1", at, { opponent: "Survivors" });
+    await answer("g1", "other", "out");
+    await answer("g2", "other", "out");
+    await deliver();
+    const older = await messageOf("g2");
+    later(secondAt - 2 * DAY);
+    await deliver();
+    return { older, newer: await messageOf("g2"), at };
+  }
+
+  it("edits the older one without a sound, and it keeps the game still its own", async () => {
+    const { older, newer } = await twoMessages();
+    expect(newer).not.toBe(older);
+    expect(await edits()).toEqual([`answers:${older}:${ME}`]);
+    later(30);
+    await deliver();
+    expect(sends()).toHaveLength(2);
+    const [edit, ...more] = patched(older);
+    expect(more).toEqual([]);
+    expect(edit?.body).toContain("1 game to answer");
+    expect(edit?.body).toContain("ga:g1:");
+    expect(edit?.body).not.toContain("ga:g2:");
+    expect(await edits()).toEqual([]);
+  });
+
+  it("says nothing is left to answer when the newer one took its last open game", async () => {
+    const { older } = await twoMessages(9 * DAY);
+    later(30);
+    await deliver();
+    const [edit] = patched(older);
+    expect(edit?.body).toContain("No games to answer");
+    expect(edit?.body).not.toContain(":ga:");
+  });
+
+  it("saves a press on the older one before its edit", async () => {
+    const { older, newer } = await twoMessages();
+    expect(await press(ME, "ga:g2", "in", older)).toContain("ga:g1:");
+    expect(
+      await inServer(
+        (_, sql) =>
+          sql
+            .exec(
+              "SELECT status FROM availability WHERE game_id = 'g2' AND person_id = ?",
+              MINE,
+            )
+            .one().status,
+      ),
+    ).toBe("in");
+    // Both are drawn again: the older one now, the newer one a moment after.
+    for (let i = 0; i < 2; i++) {
+      later(30);
+      await deliver();
+    }
+    expect(patched(newer).at(-1)?.body).toContain("In on");
+  });
+
+  it("queues one edit when the delivery is recorded again after a restart", async () => {
+    const { older, newer, at } = await twoMessages();
+    await evictDurableObject(workshop());
+    await inServer((core) => {
+      teamModule.noticeSent?.(core, nudgeNoticeId("g2", at, ME), ME, {
+        channelId: "c",
+        messageId: newer,
+      });
+    });
+    expect(await edits()).toEqual([`answers:${older}:${ME}`]);
+  });
+
+  it("drops the edit of a deleted older message and still messages them", async () => {
+    const { older } = await twoMessages();
+    gone = true;
+    later(30);
+    await deliver();
+    expect(patched(older)).toHaveLength(1);
+    expect(await edits()).toEqual([]);
+    expect(
+      await inServer((_, sql) =>
+        sql
+          .exec("SELECT 1 FROM dm_channels WHERE blocked_at IS NOT NULL")
+          .toArray(),
+      ),
+    ).toEqual([]);
+  });
+
+  it("leaves nothing of a removed person, the queued edit too", async () => {
+    await twoMessages();
+    await runInDurableObject(workshop(), async (_, state) => {
+      const { storage } = state;
+      const roles = {
+        managerRoleIds: [],
+        sharpenerRoleIds: [],
+        captainRoleId: "",
+        alternateRoleId: "",
+        administratorRoleIds: [],
+      };
+      const look = lookAt(storage, MINE, { now: now(), roles });
+      removePerson({ storage } as Core, MINE, {
+        operatorId: "operator",
+        now: now(),
+        shown: {
+          name: look?.name ?? "",
+          counts: look?.counts ?? [],
+          film: true,
+        },
+        roles,
+        keepAway,
+      });
+      expect(
+        storage.sql
+          .exec(
+            "SELECT id FROM notices WHERE user_id = ?1 UNION ALL SELECT message_id FROM person_messages WHERE user_id = ?1",
+            ME,
+          )
+          .toArray(),
+      ).toEqual([]);
     });
   });
 });
