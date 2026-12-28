@@ -34,6 +34,7 @@ import {
   withHelper,
 } from "./night-goals";
 import type { Game } from "./ops";
+import { useRallyQueues } from "./queues";
 
 const WHO = "Who scored?";
 const goalName = (at: number) => `Goal ${at + 1}`;
@@ -149,6 +150,7 @@ function NameGoals({
   onNamed: () => void;
 }) {
   const send = useSendInOrder(guild);
+  const { queue } = useRallyQueues().game.offline;
   const [at, setAt] = useState(first);
   const [helpers, setHelpers] = useState(false);
   /** What was changed here, over the version it was read at. Until then the page's list stands. */
@@ -258,7 +260,11 @@ function NameGoals({
         return;
       }
       if (!answer?.saved)
-        return setRefused(new Error("Couldn’t save the goals"));
+        return setRefused(
+          (navigator.onLine
+            ? (queue.missed() as Error | undefined)
+            : new TypeError()) ?? new Error("Couldn’t save the goals"),
+        );
       feel("light");
       const three = hatTrick(live?.goals ?? [], goals);
       toast(

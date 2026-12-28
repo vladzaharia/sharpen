@@ -149,8 +149,7 @@ export function useOrder(desk: Desk, targets: Target[]) {
       );
       if (!signal.aborted) show(checked);
     } catch (e) {
-      if (!signal.aborted)
-        fail(failure(e, "Couldn’t check the video. Try again."));
+      if (!signal.aborted) fail(failure(e));
     } finally {
       finish();
       if (transfer.length && !signal.aborted) refresh();

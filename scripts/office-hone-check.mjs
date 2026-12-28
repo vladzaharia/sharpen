@@ -70,6 +70,7 @@ export async function checkOfficeHone({
     processing = false;
   const ids = new Set();
   const stale = "Settings changed. Refresh and try again.";
+  let down = false;
   /** @param {import("playwright").Route} route */
   const mock = async (route) => {
     const request = route.request();
@@ -151,6 +152,10 @@ export async function checkOfficeHone({
           (id) => (plus || !premiumFactor(id)) && body.disabled.includes(id),
         ),
       });
+      if (down) {
+        down = false;
+        return route.fulfill({ headers, status: 500, json: { error: "No" } });
+      }
       if (body.revision !== revision)
         return route.fulfill({ headers, status: 400, json: { error: stale } });
       disabled = [
@@ -331,6 +336,17 @@ export async function checkOfficeHone({
     assert.ok(await toggle("Scoring balance").isChecked());
     await flip("Video strengths", true);
     assert.deepEqual(disabled, ["equalTime", "matchup"]);
+    // A broken server is said as such, and the switch stays for another try.
+    down = true;
+    await toggle("Video strengths").click();
+    await page.getByText("Sharpen is down", { exact: true }).waitFor();
+    await sources
+      .getByRole("switch", {
+        name: "Video strengths",
+        checked: true,
+        disabled: false,
+      })
+      .waitFor();
     await back();
 
     const before = ids.size;
