@@ -760,6 +760,25 @@ export function Missed({ what, retry }: { what: string; retry(): void }) {
   );
 }
 
+/** The rink while its positions are read: as large and in the place where it stands with them, so
+ * that nothing under it moves. */
+function Resting({ line }: { line: boolean }) {
+  return (
+    <div
+      className={`hone-rink__map ${line ? "hone-rink__map--line" : "hone-rink__map--heat"}`}
+    >
+      <div className="hone-rink__ice" data-resting>
+        <svg viewBox={line ? "0 0 200 85" : "0 0 85 200"} aria-hidden="true">
+          <g transform={line ? undefined : upright}>
+            <Ice />
+          </g>
+        </svg>
+        <InFlight>Loading positions</InFlight>
+      </div>
+    </div>
+  );
+}
+
 /** The one fact about an empty rink, the way on, and the rink itself under them. */
 function Bare({ say, children }: { say: ReactNode; children?: ReactNode }) {
   return (
@@ -957,12 +976,15 @@ export function IceMap({
             bare()
           ) : (
             <>
-              {who()}
+              {mode !== "line" && who()}
               {missed ? (
                 <Missed what="Positions" retry={missed} />
-              ) : (
+              ) : slots?.stage ? (
                 <InFlight>Loading positions</InFlight>
+              ) : (
+                <Resting line={mode === "line"} />
               )}
+              {mode === "line" && who()}
             </>
           )}
           {shifts}

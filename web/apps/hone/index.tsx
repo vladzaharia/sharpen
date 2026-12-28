@@ -237,7 +237,10 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const waiting = findings ? (
     <FindingsWaiting head={findings} onBack={back} />
   ) : (
-    <HoneWaiting back={page === "hub" ? undefined : back} />
+    <HoneWaiting
+      back={page === "hub" ? undefined : back}
+      film={surface === "replays"}
+    />
   );
   // The addendum is a read of its own: it does not wait for the team’s page.
   if (page === "privacy")

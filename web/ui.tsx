@@ -57,12 +57,19 @@ function useFelt(waits: boolean) {
 /** Rally's pages that head themselves without their name: they wait under no banner either. */
 const BARE = /^\/apps\/gameday\/team\/(calendar|players)(\?|$)/;
 
-export function Pending({ page }: { page?: boolean }) {
+export function Pending({
+  page,
+  head: given,
+}: {
+  page?: boolean;
+  /** Where the page knows more than its address tells. */
+  head?: ReturnType<typeof waitHead>;
+}) {
   const frame = useContext(FrameContext);
   const level = frame?.level;
   // Three panes wide it starts at the very top, under the header; below that it starts beneath it.
   const under = useMedia(media.three);
-  const head = page && headHere(level);
+  const head = page && (given ?? headHere(level));
   const felt = useFelt(!!page && !!frame && under);
   useTop(felt && head ? head[1] : null);
   return head && !BARE.test(here()[1]) ? (
