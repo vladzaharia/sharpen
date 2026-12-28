@@ -141,6 +141,9 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   askhollow: "request",
   create: "sharpening",
   keepit: false,
+  sweater: false,
+  sweaterother: false,
+  sweaterchange: false,
   markin: false,
   leaveout: false,
   approvesub: false,
@@ -332,6 +335,10 @@ export const ACTIONS = {
   walkin: ["Add Walk-in", "plain"],
   bench: ["Back to the list", "main"],
   keepit: ["Keep it", "plain"],
+  sweater: ["Sweater", "plain"],
+  sweatergoal: ["In goal", "plain"],
+  sweaterother: ["Another", "plain"],
+  sweaterchange: ["Change sweater", "plain"],
   callsession: ["Cancel session", "danger"],
   rings: ["All rings", "plain"],
   ring: ["View ring", "plain"],
@@ -586,6 +593,8 @@ export const ticket = (
     buttons?: Rows;
     /** Parts that stand between the facts and the buttons. */
     above?: readonly Part[];
+    /** Parts that stand under the buttons. */
+    below?: readonly Part[];
   },
 ) => {
   const { face } = given;
@@ -596,6 +605,7 @@ export const ticket = (
       factText(given.facts),
       ...(given.above ?? []),
       ...rows(given.buttons),
+      ...(given.below ?? []),
     ],
     face,
   );

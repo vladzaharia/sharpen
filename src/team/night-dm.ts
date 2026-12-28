@@ -16,12 +16,14 @@ import { reservationArrival } from "../session-state";
 import { hollowFact, slotAt } from "../sharpening/words";
 import { summaries } from "../training/summary";
 import { type AnswerRow, isLate, leavesEarly } from "./availability";
+import { sweaterAsk } from "./coaching/sweater-asks";
 import { type DmGame, DUTY_YOURS, dmId, remindersButton } from "./dm-messages";
 import { gameDuties } from "./duties";
 import { slotKind, slotLine } from "./lineup-slots";
 import { targetSession } from "./offer-store";
 import type { TeamRoom } from "./rink/room";
 import { publishedSpot, readRoster } from "./roster";
+import { sweaterFact, sweaterRow } from "./sweater-discord";
 import { wordsAlone } from "./ticket/buttons";
 import { DRESSED_BEFORE, faceOf } from "./ticket/night";
 import { clock } from "./ticket/times";
@@ -196,6 +198,8 @@ export function nightMessage(
     room?: TeamRoom;
     /** Set when the message is redrawn; after the start it has no buttons. */
     now?: number;
+    /** "Change sweater" was pressed: the question stands again. */
+    asking?: boolean;
   } = {},
 ): Message {
   const { sql } = core.storage;
@@ -226,6 +230,20 @@ export function nightMessage(
   const where = [game.rink.trim() && name(game.rink.trim()), room]
     .filter(Boolean)
     .join(", ");
+  const ask = sweaterAsk(
+    sql,
+    game.id,
+    personId,
+    given.now ?? Math.floor(Date.now() / 1000),
+  );
+  const asking = !!ask && (!ask.said || !!given.asking);
+  const said = ask && !asking ? ask.said : undefined;
+  const worn = said && ask && sweaterFact(said, ask, game.jersey ?? "");
+  // His own word takes the place of the color everyone was told.
+  const jersey = worn
+    ? // The line that says he is the goalie already says it.
+      !(said?.answer === "goal" && place.word === "In goal") && worn
+    : kitFact(game, false);
   const facts: (Fact | false | undefined)[] = out
     ? [gameFact(game)]
     : [
@@ -250,7 +268,7 @@ export function nightMessage(
           ],
         !!mine &&
           leavesEarly(mine.timing) && ["answer_early", "", "Leaves early"],
-        !practice && !skates && kitFact(game, false),
+        !practice && (worn || !skates) && jersey,
         !practice && gameFact(game, skates && room),
       ];
   const guildId = core.storage.kv.get<string>("guild-id") ?? "";
@@ -264,6 +282,7 @@ export function nightMessage(
     wordsAlone([
       ...answers,
       ...(guide || plan ? [press("more", id("more"))] : []),
+      ...(worn ? [press("sweaterchange", id("sweater-change"))] : []),
     ]),
   ];
   // After puck drop there is nothing left to answer; only the way in stays.
@@ -284,6 +303,7 @@ export function nightMessage(
     say,
     facts: facts as Fact[],
     buttons: buttons as unknown as Rows,
+    ...(ask && asking && { below: sweaterRow(ask, id) }),
   });
 }
 
