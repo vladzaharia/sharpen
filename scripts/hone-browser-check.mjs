@@ -386,7 +386,7 @@ async function enter(t, options, traffic) {
     // With no play of their own to watch, the review is one of the doors of Film and reviews.
     await drill
       .getByRole("button", {
-        name: staff ? "Time drill" : "Start drill",
+        name: "Start drill",
         exact: true,
       })
       .waitFor();
@@ -402,11 +402,7 @@ async function enter(t, options, traffic) {
     await drill
       .getByRole("button", {
         name:
-          options.archive && options.learning
-            ? "Watch play"
-            : staff
-              ? "Time drill"
-              : "Start drill",
+          options.archive && options.learning ? "Watch play" : "Start drill",
         exact: true,
       })
       .waitFor();

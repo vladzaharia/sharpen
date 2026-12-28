@@ -429,7 +429,7 @@ export function checkCoaching(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function coaching(t, traffic, { staff }) {
     const { page } = t;
-    const { button, radio, heading, back, select } = controls(t);
+    const { button, radio, heading } = controls(t);
     const home = "Hone+";
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Reviews");
@@ -668,7 +668,7 @@ export function checkNet(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function goaltending(t, traffic, { staff }) {
     const { page } = t;
-    const { button, radio, heading, select, back } = controls(t);
+    const { button, radio, heading } = controls(t);
     const id = staff ? "rally" : "stride";
     if (!staff) await setGoalie(page, true);
     await visitHone(page, staff ? "Goalie training" : "OnIce Training");

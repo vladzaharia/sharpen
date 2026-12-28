@@ -13,13 +13,13 @@ import {
   ListRow,
   RowList,
 } from "../../../packages/ui/src";
-import { type Metric, } from "../../../src/team/coaching/topics";
+import type { Metric } from "../../../src/team/coaching/topics";
 import type { Recap } from "../../../src/team/coaching/view";
 import { previewDrill } from "../../../src/training/practice";
 import { Task } from "../../shell/side";
 import { dayLabel } from "../../team/format";
 import { answerTo, countOf, within } from "./prep-mine-words";
-import { type Read, } from "./prep-words";
+import type { Read } from "./prep-words";
 import type { Surface } from "./review/model";
 import { coachingSetup } from "./training-choice";
 
