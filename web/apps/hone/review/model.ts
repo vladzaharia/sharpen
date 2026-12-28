@@ -110,6 +110,7 @@ export type ReviewProps = {
     drill: number,
     detail: string | undefined,
     from: ReviewReturn,
+    run?: true,
   ) => void;
   clip: (id: string, signal: AbortSignal) => Promise<Blob>;
   dispute: (request: Dispute) => Promise<boolean>;
@@ -206,7 +207,8 @@ export type Surface = Pick<
   visit?: (target: Visit) => void;
   replay?: (visit: PlayerReplay) => void;
   learn?: (detail: string) => void;
-  practice: (drill: number, detail?: string) => void;
+  /** Opens a drill; with `run` it starts at once. */
+  practice: (drill: number, detail?: string, run?: true) => void;
   /** Takes a drill into the plan and opens it. */
   work?: { disabled: boolean; add: (choice: DrillChoice) => void };
   open: (page: Page) => void;
