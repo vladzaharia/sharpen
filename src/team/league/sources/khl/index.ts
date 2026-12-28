@@ -1,6 +1,7 @@
 import { ROLLING_WINDOW } from "../../provider";
 import type {
   DirectoryTeam,
+  JobSpec,
   LeagueSource,
   SourceJob,
   SourceResult,
@@ -149,6 +150,15 @@ function divisionRequest({ payload }: Pick<SourceJob, "payload">) {
   };
 }
 
+/** The schedule page of one team, with its results. */
+const resultsJob = (leagueTeamRef: string): JobSpec => ({
+  kind: "division-stats",
+  key: leagueTeamRef,
+  part: `results-${leagueTeamRef}`,
+  cls: 1,
+  payload: { leagueTeamRef, page: "results" },
+});
+
 /** What one page of a division read gives: the division's own record, and the page after it. */
 function divisionParse(
   { payload }: Pick<SourceJob, "payload">,
@@ -183,15 +193,7 @@ function divisionParse(
           goalies: stats.goalies,
         },
       },
-      next: [
-        {
-          kind: "division-stats",
-          key: leagueTeamRef,
-          part: `results-${leagueTeamRef}`,
-          cls: 1,
-          payload: { leagueTeamRef, page: "results" },
-        },
-      ],
+      next: [resultsJob(leagueTeamRef)],
     };
   }
   if (standingsRef) {
@@ -340,6 +342,7 @@ export const khlSource: LeagueSource = {
     };
   },
   divisionStats: true,
+  divisionResults: resultsJob,
   divisionNeighbours: khlDivisionNeighbours,
   divisionRank: khlDivisionRank,
   // KHL pages are public: no secret.

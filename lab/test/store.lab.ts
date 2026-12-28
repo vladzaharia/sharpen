@@ -10,10 +10,14 @@ import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RatingRow } from "../../src/team/coaching/rating-row";
 import { REASONS } from "../../src/team/coaching/rating-types";
+import type {
+  SavedGame,
+  SavedSheet,
+} from "../../src/team/coaching/saved-sheet";
 import { FIXED, NOT_ME } from "../../test/fixtures/thumb-rows";
 import rules from "../bucket-rules.json";
 import list from "../leagues.json";
-import { type Env, Ratings } from "../src/index";
+import { type Env, Ratings, Sheets } from "../src/index";
 import { KEEP_DAYS, MAC_DAYS, SAVING_DAYS } from "../src/lab";
 import { allowedUse, casesOf, type Rated } from "../src/ratings";
 import { KINDS, RATE_REASONS } from "../src/shape";
@@ -1485,5 +1489,227 @@ describe("thumbs", () => {
       expect((await ratings().put(SERVER, [play(1, at)])).kept).toHaveLength(1);
       expect((await stored())[0]).toMatchObject({ film_id: null });
     });
+  });
+});
+
+describe("the numbers beside a saved game", () => {
+  const SERVER = "100000000000000001";
+  const sql = (query: string, ...values: unknown[]) =>
+    runInDurableObject(lab(), (_, state) =>
+      state.storage.sql.exec(query, ...values).toArray(),
+    );
+  const sheets = () => (exports as unknown as { Sheets: Sheets }).Sheets;
+  // Awaited here: a refusal handed straight to `expect` is also reported as unhandled.
+  const wants = async (...games: SavedGame[]) => await sheets().wants(games);
+  const hand = async (
+    one: SavedGame,
+    sheet: SavedSheet,
+    ...more: SavedGame[]
+  ) => await sheets().put([one, ...more], [{ game: 0, sheet }]);
+  const NONE = { films: 0, games: [] };
+  const forTheMac = async () => (await send("sheets", "{}")).json();
+  const uuid = (n: number) =>
+    `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  async function film(n: number, more: Record<string, string | number> = {}) {
+    const row = {
+      id: uuid(n),
+      game: `kraken-${n}`,
+      league: "kraken",
+      division: "1",
+      season: "",
+      sheet: 1,
+      starts_at: "2026-12-10T20:00:00",
+      ends_at: "2026-12-10T21:15:00",
+      home_id: 11,
+      home: "Shoresy's Six",
+      away_id: 12,
+      away: "Hanson Bros",
+      purpose: "training",
+      asked_at: 0,
+      basis: "allow-list",
+      adult: 1,
+      state: "saved",
+      saved_at: 0,
+      expires_at: NOW + DAY,
+      ...more,
+    };
+    const names = Object.keys(row);
+    await sql(
+      `INSERT INTO films (${names}) VALUES (${names.map(() => "?")})`,
+      ...Object.values(row),
+    );
+  }
+
+  const GAME: SavedGame = {
+    start: "2026-12-10T20:00",
+    home: "SHORESYS SIX",
+    away: "Hanson Bros.",
+  };
+  const TURNED = { ...GAME, home: GAME.away, away: GAME.home };
+  const SIX = { skaters: [4, 10, 69, 85, 88], goalies: [1] };
+  const BROS = { skaters: [16, 17, 18, 23, 7], goalies: [30, 31] };
+  const SHEET: SavedSheet = { home: SIX, away: BROS };
+  const stored = () => rows("dressed");
+
+  it("lets the app ask about its own games and hand numbers in, and nothing else", () => {
+    expect(Object.getOwnPropertyNames(Sheets.prototype).sort()).toEqual([
+      "constructor",
+      "put",
+      "wants",
+    ]);
+  });
+
+  it("keeps both teams' numbers by the film's sides and gives them to the Mac", async () => {
+    await film(1);
+    const other = { ...GAME, start: "2026-12-11T20:00" };
+    expect(await wants(other, GAME)).toEqual({ films: 1, games: [1] });
+    await sheets().put([other, GAME], [{ game: 1, sheet: SHEET }]);
+    expect(await wants(GAME)).toEqual(NONE);
+    const all = [{ game: "kraken-1", home: SIX, away: BROS }];
+    expect(await forTheMac()).toEqual(all);
+    // The league calls the other team home, and the sheet comes a second time.
+    await hand(TURNED, { home: BROS, away: SIX });
+    expect(await forTheMac()).toEqual(all);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it.each<[string, SavedGame, boolean?]>([
+    ["three hours at most", { ...GAME, start: "2026-12-10T17:00" }],
+    ["one name, the minute", { ...GAME, away: "The Hansons" }],
+    ["the other name, the minute", { ...GAME, home: "The Six" }],
+    ["one name, turned", { ...TURNED, home: "The Hansons" }, true],
+  ])("ties a game and its film by %s", async (_, one, turned) => {
+    await film(1);
+    // Others of the same day change nothing.
+    await film(2, { home: "Ice Ducks", away: "Mighty Ducks" });
+    const more = { ...GAME, home: "Chiefs", away: "Long Island" };
+    expect(await wants(one, more)).toEqual({ films: 2, games: [0] });
+    await hand(one, turned ? { home: BROS, away: SIX } : SHEET, more);
+    expect(await forTheMac()).toEqual([
+      { game: "kraken-1", home: SIX, away: BROS },
+    ]);
+  });
+
+  const HANSONS = { ...GAME, away: "The Hansons" };
+  const NEXT_DAY = "2026-12-11T20:00";
+  it.each<
+    [
+      string,
+      SavedGame,
+      { film?: object; films?: object[]; games?: SavedGame[] },
+    ]
+  >([
+    ["another day", { ...GAME, start: NEXT_DAY }, {}],
+    ["a second meeting that day", { ...GAME, start: "2026-12-10T16:59" }, {}],
+    ["one name a minute later", { ...HANSONS, start: "2026-12-10T20:01" }, {}],
+    ["no name", { ...HANSONS, home: "The Six" }, {}],
+    [
+      "one team twice",
+      { ...GAME, away: GAME.home },
+      { film: { away: "Shoresy's Six" } },
+    ],
+    ["a session", GAME, { film: { away_id: 11 } }],
+    ["film taken out", GAME, { film: { state: "withdrawn" } }],
+    ["film that ended", GAME, { film: { expires_at: NOW } }],
+    [
+      "one name, the league's other known from another film",
+      HANSONS,
+      { films: [{ away: "The Hansons", starts_at: `${NEXT_DAY}:00` }] },
+    ],
+    [
+      "one name, the calendar's other known from another game",
+      HANSONS,
+      { games: [{ start: NEXT_DAY, home: "Ice Ducks", away: "Hanson Bros" }] },
+    ],
+    ["two games of one day", GAME, { games: [TURNED] }],
+    [
+      "one name in two games",
+      HANSONS,
+      { games: [{ ...GAME, away: "Ice Ducks" }] },
+    ],
+    ["two films", GAME, { films: [{ sheet: 2 }] }],
+  ])(
+    "ties nothing: %s",
+    async (_, one, { film: own, films = [], games = [] }) => {
+      await film(1, own as Record<string, string | number>);
+      for (const [i, more] of films.entries())
+        await film(2 + i, more as Record<string, string | number>);
+      expect((await wants(one, ...games)).games).toEqual([]);
+      await hand(one, SHEET, ...games);
+      expect(await stored()).toEqual([]);
+    },
+  );
+
+  it.each<[string, Record<string, string>, () => Promise<unknown>]>([
+    [
+      "is taken out",
+      {},
+      () => call("remove", { film: uuid(1), reason: "team_asked" }),
+    ],
+    [
+      "has somebody left out",
+      {},
+      () =>
+        call("leave-out", {
+          team: "Hanson Bros",
+          number: "17",
+          from: "2026-12-01",
+          to: null,
+          reason: "person_asked",
+        }),
+    ],
+    [
+      "ends",
+      {},
+      async () => {
+        vi.setSystemTime(NOW + 2 * DAY);
+        await runInDurableObject(lab(), (one) => one.alarm());
+      },
+    ],
+    [
+      "goes with its server",
+      { server: SERVER, basis: "team" },
+      () =>
+        (
+          exports as unknown as {
+            ServerRemoval: { remove(id: string): Promise<unknown> };
+          }
+        ).ServerRemoval.remove(SERVER),
+    ],
+  ])("lets the numbers go when the film %s", async (_, more, go) => {
+    await film(1, more);
+    await hand(GAME, SHEET);
+    expect(await stored()).toHaveLength(1);
+    await go();
+    expect(await stored()).toEqual([]);
+    expect(await forTheMac()).toEqual([]);
+    expect(await wants(GAME)).toEqual(NONE);
+    await hand(GAME, SHEET);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("lets them go with a saving that broke off", async () => {
+    await film(1, { state: "saving" });
+    await hand(GAME, SHEET);
+    expect(await stored()).toHaveLength(1);
+    await call("drop", { film: uuid(1) });
+    expect(await stored()).toEqual([]);
+  });
+
+  it.each<[string, unknown]>([
+    ["a name", { ...SHEET, name: "Shoresy" }],
+    [
+      "a name for a number",
+      { ...SHEET, home: { ...SIX, goalies: ["Sanger"] } },
+    ],
+    [
+      "a number of three digits",
+      { ...SHEET, away: { ...BROS, skaters: [100] } },
+    ],
+    ["one team", { home: SIX }],
+  ])("refuses a sheet with %s", async (_, sheet) => {
+    await film(1);
+    await expect(hand(GAME, sheet as SavedSheet)).rejects.toThrow();
+    expect(await stored()).toEqual([]);
   });
 });

@@ -3,13 +3,20 @@ import type {
   RatingCount,
   RatingRow,
 } from "../../src/team/coaching/rating-row";
+import type {
+  Handed,
+  SavedGame,
+  Wanted,
+} from "../../src/team/coaching/saved-sheet";
 import { HoneLab, MAX_PART, type ServerRemoved, sendPart } from "./lab";
 import {
   type FilmAt,
+  handedSheet,
   id,
   type Piece,
   Refusal,
   rating,
+  savedGame,
   serverId,
   several,
   whole,
@@ -57,6 +64,25 @@ export class Ratings extends WorkerEntrypoint<Env> {
 
   async counts(): Promise<RatingCount[]> {
     return storeOf(this.env).countRatings();
+  }
+}
+
+/**
+ * What the app calls to hand in the numbers both teams of a saved league game dressed. It names its own games, and
+ * learns of those alone whether their numbers are missing here. Every public method can be called, so there is no
+ * other one.
+ */
+export class Sheets extends WorkerEntrypoint<Env> {
+  /** How many films of league games lack their numbers, and which of these games, by place, they are. At most 500. */
+  async wants(games: SavedGame[]): Promise<Wanted> {
+    return storeOf(this.env).wantsSheets(several(games, 500).map(savedGame));
+  }
+
+  /** Sheets of these games, by place. A second one replaces the first, and one without film is let go. */
+  async put(games: SavedGame[], sheets: Handed[]): Promise<void> {
+    const known = several(games, 500).map(savedGame);
+    const handed = several(sheets, 500).map(handedSheet);
+    await storeOf(this.env).putSheets(known, handed);
   }
 }
 

@@ -36,6 +36,7 @@ import { jobSheetsResponse } from "./coaching/job-sheets";
 import { deliverReserved, reservedWake } from "./coaching/jobs";
 import { againWake, deliverAgain } from "./coaching/record/again";
 import { bodiesWake, deliverBodies } from "./coaching/record/bodies";
+import { savedSheetsResponse } from "./coaching/saved-sheets";
 import { scoutResponse } from "./coaching/scout";
 import { autoScoutResponse } from "./coaching/scout-run";
 import {
@@ -391,7 +392,9 @@ export const teamModule: Module = {
     scoutResponse(core, jobId, response);
     autoScoutResponse(core, response);
     jobSheetsResponse(core, response);
-    return leagueJobResponse(core, jobId, response);
+    leagueJobResponse(core, jobId, response);
+    // Last: it looks at the results the page has brought.
+    savedSheetsResponse(core, response);
   },
   // The profile card is the member's own, shown to them alone.
   profileSection: (core, personId) =>
