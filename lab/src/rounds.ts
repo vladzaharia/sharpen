@@ -117,6 +117,8 @@ type RoundRow = {
   whole: number | null;
   counted: string | null;
 };
+/** An exam that was opened: its games, and the night. */
+type Use = { games: string[]; night: string };
 type StateRow = { n: number; bytes: number; sha256: string };
 type NetRow = {
   part: Part;
@@ -385,15 +387,16 @@ export class Rounds {
   }
   /**
    * Lays down where the rounds of a part begin. Its files are in the bucket already. `used` are the exams that were
-   * opened by hand: each counts like one of a round.
+   * opened by hand: each counts like one of a round. Says which of them are new and which were there, or null while a
+   * round is open.
    */
   begin(
     net: Omit<NetRow, "marked" | "taught"> & { taught: string[] },
     set: { sha256: string; bytes: number },
-    used: { games: string[]; night: string }[],
-  ): boolean {
+    used: Use[],
+  ): { entered: Use[]; there: Use[] } | null {
     const { part, onnx } = net;
-    if (this.rows(part).some(({ state }) => state === "open")) return false;
+    if (this.rows(part).some(({ state }) => state === "open")) return null;
     const now = Date.now();
     // What it was taught once stays known, whoever enters it again.
     const before = listOf(this.taught({ part, base: onnx }));
@@ -424,11 +427,18 @@ export class Rounds {
       set.sha256,
       set.bytes,
     );
-    for (const { games, night } of used) {
+    const entered: Use[] = [];
+    const there: Use[] = [];
+    for (const use of used) {
+      const { night } = use;
+      const games = [...new Set(use.games)].sort();
       const known = this.rows(part);
-      const exam = JSON.stringify([...new Set(games)].sort());
-      if (known.some((row) => row.exam === exam && row.exam_night === night))
-        continue;
+      const exam = JSON.stringify(games);
+      const isThere = known.some(
+        (row) => row.exam === exam && row.exam_night === night,
+      );
+      (isThere ? there : entered).push({ games, night });
+      if (isThere) continue;
       const n = (known.at(-1)?.n ?? 0) + 1;
       this.sql.exec(
         `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
@@ -445,7 +455,7 @@ export class Rounds {
         night,
       );
     }
-    return true;
+    return { entered, there };
   }
 
   private history(part: Part): History[] {
@@ -626,7 +636,7 @@ export class Rounds {
       });
     if (!choose.length || teach.filter(isNew).length < rules.new) return null;
     // A round that stopped or found nothing is not tried again with the same.
-    const last = rows.at(-1);
+    const last = rows.findLast(({ state }) => state !== "closed");
     if (last?.program === LAB_TEACH.program && last.base === base.onnx) {
       const known = [...listOf(last.teach), ...listOf(last.choose)];
       if (last.state === "stopped") return null;

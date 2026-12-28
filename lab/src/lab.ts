@@ -2206,9 +2206,9 @@ export class HoneLab extends DurableObject<Env> {
     }
     const [net_bytes = 0, onnx_bytes = 0, bytes = 0] = sizes;
     const row = { part, net, net_bytes, onnx, onnx_bytes, taught };
-    if (!this.rounds.begin(row, { sha256: open, bytes }, used))
-      throw new Refusal("wrong_state");
-    return {};
+    const said = this.rounds.begin(row, { sha256: open, bytes }, used);
+    if (!said) throw new Refusal("wrong_state");
+    return { used: said };
   }
 
   // What the workflow of a release asks (doors.ts): the oldest candidate that waits for its review.
