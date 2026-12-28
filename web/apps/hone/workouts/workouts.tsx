@@ -93,7 +93,7 @@ export function browseWorkouts(f: Filters) {
 }
 
 /** What today is for: the routine done last, or a good one to begin with. */
-function pick({ state, role }: Room): { work: Work; title: string } {
+function pick({ state, role }: Room): { work: Work; title?: string } {
   const own = (state.routines ?? []).map(ofRoutine);
   const last = state.log
     .map((l) => own.find((w) => l.sheet?.name === w.name))
@@ -101,10 +101,7 @@ function pick({ state, role }: Room): { work: Work; title: string } {
   const mine = last ?? own[0];
   if (mine) return { work: mine, title: "My routine" };
   const id = role === "goalie" ? "crease-control" : "steady-start";
-  return {
-    work: ofKey(id) as Work,
-    title: role === "goalie" ? "Goalie workout" : "A good first one",
-  };
+  return { work: ofKey(id) as Work };
 }
 
 /** The workout plan in short, beside the workouts and beside the log. */
@@ -234,7 +231,7 @@ export function Workouts(room: Browse) {
           <Poster
             lede={
               <>
-                <span>{title}</span>
+                {title && <span>{title}</span>}
                 <small>
                   {done
                     ? `Last done ${dateOf(done.at)}`

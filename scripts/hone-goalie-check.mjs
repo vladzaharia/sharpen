@@ -126,7 +126,7 @@ export function checkGoalie(capture) {
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
         await heading("TrainAway Training");
-        await page.getByText("A good first one", { exact: true }).waitFor();
+        await page.locator(".hone-workouts__said").waitFor();
       }
       const quick = await openAccount(page);
       const goalies = quick.getByRole("switch", {
