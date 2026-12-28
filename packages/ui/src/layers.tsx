@@ -428,19 +428,26 @@ export const LayerBase = createContext(true);
 /** A refusal above the buttons takes new room, never the field above it. A layer
  * grows upwards only, so the pressed button stays where it was: one on the lower
  * edge does so by itself, one in the middle is moved. With no room left its body
- * gives up some, and scrolls so that what was read last stays in sight. */
+ * gives up some, and scrolls by what the foot gained so that what was read last
+ * stays in sight. A keyboard that opens takes no room from the foot, so it
+ * scrolls nothing, and somebody who has since scrolled or typed is not moved. */
 function growUpwards(footer: HTMLElement) {
   const layer = footer.parentElement as HTMLElement;
   const body = layer.querySelector<HTMLElement>(":scope > .layer-body");
-  const refused = () => footer.querySelector('[role="alert"]');
+  const alert = () => footer.querySelector('[role="alert"]');
   let height = layer.offsetHeight;
   let room = body?.clientHeight ?? 0;
+  let foot = footer.offsetHeight;
+  let said = "";
+  let moved = false;
   let lost = 0;
-  let frame = 0;
+  let scrolling = 0;
+  let measuring = 0;
   // Scrolling waits for the next frame: inside the observer it would be a
   // change of layout in the pass that reports one.
   const follow = () => {
-    if (!body) return;
+    scrolling = 0;
+    if (!body || moved || !lost) return;
     body.scrollTop += lost;
     lost = 0;
     // What is left below is then only the body's own room: show its end.
@@ -449,42 +456,59 @@ function growUpwards(footer: HTMLElement) {
   };
   const sizes = new ResizeObserver(() => {
     const left = body?.clientHeight ?? 0;
-    if (refused() && left < room) {
-      lost += room - left;
-      frame ||= requestAnimationFrame(() => {
-        frame = 0;
-        follow();
-      });
+    const tall = footer.offsetHeight;
+    const gained = Math.min(tall - foot, room - left);
+    if (alert() && gained > 0) {
+      lost += gained;
+      scrolling ||= requestAnimationFrame(follow);
     }
     room = left;
-    if (!refused()) height = layer.offsetHeight;
+    foot = tall;
+    if (!alert()) height = layer.offsetHeight;
   });
-  const said = new MutationObserver(() => {
+  const own = () => {
+    moved = true;
+  };
+  const moves = ["wheel", "touchmove", "keydown", "input"] as const;
+  for (const type of moves)
+    layer.addEventListener(type, own, { passive: true });
+  const comes = new MutationObserver(() => {
+    // A spinner or a label that changes in the foot is no new refusal.
+    const now = alert()?.querySelector("span")?.textContent ?? "";
+    if (now === said) return;
+    said = now;
+    lost = 0;
+    moved = false;
     layer.style.top = "";
     const viewport = layer.parentElement;
-    if (!refused() || !viewport) return;
+    if (!now || !viewport) return;
     // Where the whole panel scrolls, the refusal can start out below its edge. Two
     // frames: the layer is measured in the first.
-    frame ||= requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        if (layer.hasAttribute("data-unpinned"))
+    cancelAnimationFrame(measuring);
+    measuring = requestAnimationFrame(() => {
+      measuring = requestAnimationFrame(() => {
+        if (!moved && layer.hasAttribute("data-unpinned"))
           footer.scrollIntoView({ block: "nearest", behavior: "instant" });
-        else follow();
-        frame = 0;
       });
     });
     if (getComputedStyle(viewport).alignItems !== "center") return;
     const half = (layer.offsetHeight - height) / 2;
     layer.style.top = `${-Math.min(half, layer.offsetTop)}px`;
   });
-  // A refusal changes the foot's height and everything else the body's.
+  // A refusal changes the foot's height and the body's room.
   sizes.observe(footer);
   if (body) sizes.observe(body);
-  said.observe(footer, { childList: true, subtree: true });
+  comes.observe(footer, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
   return () => {
-    cancelAnimationFrame(frame);
+    cancelAnimationFrame(scrolling);
+    cancelAnimationFrame(measuring);
+    for (const type of moves) layer.removeEventListener(type, own);
     sizes.disconnect();
-    said.disconnect();
+    comes.disconnect();
     layer.style.top = "";
   };
 }
