@@ -1,5 +1,6 @@
 import { Navigation } from "lucide-react";
 import { useState } from "react";
+import { clock, monthDay } from "../../../src/core/game-clock";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import {
   type Estimate,
@@ -12,7 +13,7 @@ import type { Phone } from "./context";
 import { MinuteField } from "./minutes";
 import type { useCommand } from "./phone";
 import { previewTrip, savedDrive, withDrive } from "./plans";
-import { TripSummary } from "./timeline";
+import { elsewhere, TripSummary } from "./timeline";
 
 export function Drive({
   plan,
@@ -97,15 +98,9 @@ export function Drive({
         )}
         {visible?.at && (
           <span>
-            Apple Maps,{" "}
-            {new Intl.DateTimeFormat("en-US", {
-              timeZone: plan.zone,
-              month: "short",
-              day: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-              timeZoneName: "short",
-            }).format(visible.at)}
+            Apple Maps, {monthDay(visible.at / 1000, null, plan.zone)},{" "}
+            {clock(visible.at / 1000, plan.zone)}
+            {elsewhere(visible.at, plan.zone)}
           </span>
         )}
       </div>

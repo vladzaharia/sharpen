@@ -9,7 +9,8 @@
     <color name="widget_soft">#c3cdd2</color>
     <color name="widget_snow">#f3f7f8</color>
     <color name="widget_ice">#f8fbfc</color>
-    <color name="widget_plan">#7fd6f7</color>
+    <!-- The ice of the packaged drill drawings, so their edge is not seen on the field. -->
+    <color name="widget_rink">#e7f1f7</color>
     <color name="widget_plus">#12e8ca</color>
     <color name="widget_trouble">#ff857b</color>
     <!-- The live card's bar: what is done and what is to come, on a light and a dark shade alike. -->

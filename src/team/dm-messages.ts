@@ -168,16 +168,9 @@ export function toAnswerMessage(
     press("calendar", meId({ dm: true, guildId }, "-", "calendar")),
     press("reminders", reminderIds(guildId).open),
   ] as const;
-  const days = open.map(({ game }) =>
-    dayClock(game.starts_at, game.time_zone).split(" ", 1).join(""),
-  );
+  const days = buttonDays(open.map(({ game }) => game));
   const items = open.map(({ game, thumb, in: coming }, index) => {
-    const weekday = days[index] ?? "";
-    // Two games on the same weekday are told apart by their dates.
-    const day =
-      days.indexOf(weekday) === days.lastIndexOf(weekday)
-        ? weekday
-        : `${weekday} ${dayNumber(game)}`;
+    const day = days[index] ?? "";
     const press1 = (answer: Answer) =>
       press(answer, dmId(guildId, `ga:${game.id}`, answer), {
         label: `${capital(answer)} ${day}`,
@@ -209,10 +202,23 @@ export function toAnswerMessage(
   });
 }
 
-const dayNumber = (game: CardGame) =>
-  Temporal.Instant.fromEpochMilliseconds(
-    game.starts_at * 1000,
-  ).toZonedDateTimeISO(game.time_zone).day;
+/** Each game's day on its button: the weekday, with the date when two share one, or the time when they share the date. */
+function buttonDays(games: readonly CardGame[]) {
+  const days = games.map((game) => ({
+    weekday: weekday(game.starts_at, game.time_zone),
+    date: Temporal.Instant.fromEpochMilliseconds(
+      game.starts_at * 1000,
+    ).toZonedDateTimeISO(game.time_zone).day,
+    time: clock(game.starts_at, game.time_zone),
+  }));
+  return days.map((day) => {
+    const same = days.filter((other) => other.weekday === day.weekday);
+    if (same.length === 1) return day.weekday;
+    return same.filter((other) => other.date === day.date).length === 1
+      ? `${day.weekday} ${day.date}`
+      : `${day.weekday} ${day.time}`;
+  });
+}
 
 export const remindersButton = (guildId: string): MessageRows[number] => ({
   type: 1,
@@ -611,11 +617,13 @@ export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
   const teams = new Set(moves.map(({ game }) => game.team_name));
   const team = teams.size === 1 ? moves[0]?.game.team_name : undefined;
   // A message carries one drawn picture, so the letters stand only where a single club has no logo.
-  const bare = moves.slice(0, 5).filter((one) => !one.thumb);
+  const shown = moves.slice(0, 5);
+  const bare = shown.filter((one) => !one.thumb);
   const crest = bare.length === 1 ? bare[0]?.crest : undefined;
-  const items = moves.slice(0, 5).map(({ game, was, thumb, status, dated }) => {
+  const days = buttonDays(shown.map(({ game }) => game));
+  const items = shown.map(({ game, was, thumb, status, dated }, index) => {
     const off = game.status !== "scheduled";
-    const day = weekday(game.starts_at, game.time_zone);
+    const day = days[index] ?? "";
     const action = status === "out" ? "in" : "out";
     return {
       say: `${dateClock(game.starts_at, game.time_zone)} ${game.opponent ? `vs ${name(game.opponent)}` : versus(game)}`,

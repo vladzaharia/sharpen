@@ -36,6 +36,7 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { feel } from "../../../../packages/ui/src/feel";
 import { prefersReducedMotion } from "../../../../packages/ui/src/motion";
+import { refusalWords } from "../../../../packages/ui/src/states";
 import { media } from "../../../../packages/ui/src/tokens";
 import {
   cycles,
@@ -311,7 +312,9 @@ export function PairBody({
     hollows: hollowsChanged,
   });
   const trouble: Trouble | undefined = unconfirmed
-    ? { said: "Couldn’t save" }
+    ? {
+        said: refusalWords(write.error ?? bench.attempts.get(player)?.error),
+      }
     : denied && !sent
       ? {
           said: "Sharpening access required",
@@ -412,7 +415,7 @@ export function PairBody({
                   (error, again) =>
                     pair.booked && UNDO_CLOSED.test(error.message)
                       ? bench.correct(player)
-                      : toast(error.message, "error", {
+                      : toast(refusalWords(error), "error", {
                           scope: `pair-${player}`,
                           action: again && { label: "Try again", run: again },
                         }),
@@ -420,8 +423,10 @@ export function PairBody({
             : undefined,
       });
     } catch (error) {
-      if (lostAnswer(error)) attempt.failed = true;
-      else {
+      if (lostAnswer(error)) {
+        attempt.failed = true;
+        attempt.error = error;
+      } else {
         bench.attempts.delete(player);
         // A refusal often means the ring or the hollows moved on: read which.
         void work.profile.refetch();
