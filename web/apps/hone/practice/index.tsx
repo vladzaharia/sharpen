@@ -2,7 +2,7 @@ import { Layers, Route, TrendingUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog, clearToasts, toast } from "../../../../packages/ui/src";
 import { refusalWords } from "../../../../packages/ui/src/states";
-import { DRILLS, GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
+import { DRILLS, SHARED_PLANS, TRAINING_TITLES } from "../../../../src/copy";
 import type {
   Learning,
   LearningJump,
@@ -11,6 +11,7 @@ import { guidedSession } from "../../../../src/team/coaching/lesson-links";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
+import { Task, Touches } from "../../../shell/side";
 import type { Visit } from "../data";
 import { DrillLayout } from "../drill-band";
 import { DrillPage, DrillPeek } from "../drill-page";
@@ -20,11 +21,11 @@ import { DrillJerseys } from "../lesson/jersey";
 import { TrainingLibrary } from "../library";
 import type { NextIce } from "../library-next";
 import { GonePage, SessionPage } from "../library-session";
-import { Beside, PlanSide } from "../library-side";
+import { Beside, PlanFoot, PlanSide, useSide } from "../library-side";
 import type { SessionFilters } from "../library-words";
 import { type Nested, useHonePages } from "../pages";
-import { PlanPage } from "../plan-page";
-import { SharedPage } from "../plan-shared";
+import { PlanPanel } from "../plan-page";
+import { SharedList } from "../plan-shared";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import { Runner } from "../runner";
 import { RunnerDone } from "../runner-done";
@@ -233,6 +234,7 @@ function Workspace(props: Props) {
   const locked = useRef(false);
   const [long, ask] = useState<{ choice: DrillChoice; minutes: number }>();
   const root = useRef<HTMLDivElement>(null);
+  const wide = useSide();
 
   const session =
     typeof page === "object" && "preset" in page
@@ -538,12 +540,78 @@ function Workspace(props: Props) {
           side={beside}
         />
       );
-    if (page !== "plan" && page !== "shared")
-      return (
+    const before = pages?.previous?.practice?.page;
+    const tab =
+      page !== "plan" && page !== "shared"
+        ? page
+        : typeof before === "string" &&
+            before !== "plan" &&
+            before !== "shared" &&
+            before !== "missing"
+          ? before
+          : "sessions";
+    const leave = () =>
+      pages?.previous?.practice ? back() : go("sessions", "replace");
+    const panel = (titled: boolean) => (
+      <PlanPanel
+        name={planName}
+        titled={titled}
+        editor={editor}
+        actions={actions}
+        dirty={dirty}
+        change={change}
+        update={update}
+        save={(next = plan) => send(next)}
+        reset={() => stage(undefined)}
+        build={() =>
+          send({
+            op: "build",
+            setup: plan.setup,
+            participants: plan.participants,
+          })
+        }
+        start={go}
+        library={() => go("library")}
+        shared={() => go("shared")}
+        log={tab === "log" ? undefined : () => go("log")}
+        steps={props.steps}
+      />
+    );
+    return (
+      <>
         <TrainingLibrary
-          tab={page}
-          side={beside}
-          title={goalie ? GOALIE_TRAINING : TRAINING_TITLES.onice}
+          tab={tab}
+          side={
+            wide ? (
+              <Touches of="plan" title={planName}>
+                <div className="hone-library__side hone-plan__side">
+                  {panel(true)}
+                </div>
+              </Touches>
+            ) : null
+          }
+          foot={
+            wide ? null : (
+              <PlanFoot
+                name={planName}
+                plan={plan}
+                busy={busy}
+                open={viewPlan}
+                start={
+                  dirty || !plan.drills.length || !canSave(plan)
+                    ? undefined
+                    : () =>
+                        go({
+                          people: plan.setup.people,
+                          goalie: plan.setup.goalie,
+                          drills: plan.drills,
+                          participants: plan.participants,
+                        })
+                }
+              />
+            )
+          }
+          title={TRAINING_TITLES.onice}
           goalie={goalie}
           setGoalie={(on) => {
             setGoalie(on);
@@ -553,11 +621,8 @@ function Workspace(props: Props) {
           }}
           editor={editor}
           actions={actions}
-          planName={planName}
-          dirty={dirty}
           browse={(next) => go(next, "tab")}
           back={back}
-          viewPlan={viewPlan}
           start={go}
           openSession={(preset) => go({ preset })}
           openSkill={(id) =>
@@ -580,49 +645,25 @@ function Workspace(props: Props) {
           now={props.now}
           watch={props.watch}
         />
-      );
-    if (page === "shared")
-      return (
-        <SharedPage
-          title={goalie ? GOALIE_TRAINING : TRAINING_TITLES.onice}
-          editor={editor}
-          side={beside}
-          open={go}
-          viewPlan={viewPlan}
-          library={() => go("library")}
-          log={() => go("log")}
-          start={go}
-          replace={dirty || !!state.plan}
-          copy={async (id) => {
-            if (await send({ op: "copy", id })) viewPlan();
-          }}
-          back={back}
-        />
-      );
-    return (
-      <PlanPage
-        name={planName}
-        editor={editor}
-        actions={actions}
-        dirty={dirty}
-        change={change}
-        update={update}
-        save={(next = plan) => send(next)}
-        reset={() => stage(undefined)}
-        build={() =>
-          send({
-            op: "build",
-            setup: plan.setup,
-            participants: plan.participants,
-          })
-        }
-        start={go}
-        library={() => go("library")}
-        shared={() => go("shared")}
-        log={() => go("log")}
-        back={back}
-        steps={props.steps}
-      />
+        {page === "plan" && !wide && (
+          <Task title={planName} paint="accent" onClose={leave}>
+            {panel(false)}
+          </Task>
+        )}
+        {page === "shared" && (
+          <Task title={SHARED_PLANS} paint="accent" onClose={leave}>
+            <SharedList
+              editor={editor}
+              open={go}
+              start={go}
+              replace={dirty || !!state.plan}
+              copy={async (id) => {
+                if (await send({ op: "copy", id })) viewPlan();
+              }}
+            />
+          </Task>
+        )}
+      </>
     );
   }
   return (

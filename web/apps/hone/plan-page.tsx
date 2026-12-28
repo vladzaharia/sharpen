@@ -1,26 +1,16 @@
 import {
   History,
-  ListChecks,
   Play,
   Plus,
-  Route,
   Share2,
   SlidersHorizontal,
   Users,
   Volume2,
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import {
-  Action,
-  Actions,
-  Band,
-  Button,
-  Climb,
-  Poster,
-} from "../../../packages/ui/src";
+import { Action, Actions, Button } from "../../../packages/ui/src";
 import {
   BUILD_PLAN,
-  DRILLS,
   SHARE_PLAN,
   SHARED_PLANS,
   START_SESSION,
@@ -28,20 +18,17 @@ import {
 } from "../../../src/copy";
 import { activity, drills as known } from "../../../src/training/practice";
 import { fitsSession } from "../../../src/training/summary";
-import { PageBack } from "../../shell/back";
-import { Task, Touches } from "../../shell/side";
-import { useTop } from "../../shell/stage";
+import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { WhyLine } from "./drill-why";
-import { Bare } from "./empty/art";
 import css from "./library.css?url";
-import { PlanBar, useSide } from "./library-side";
+import { PlanBar } from "./library-side";
 import { AddDrill, Cut } from "./library-strip";
 import { PlusMark } from "./mark";
 import planCss from "./plan.css?url";
 import { PlanNoteField, usePlanNote } from "./plan-note";
 import { PlanRows } from "./plan-rows";
-import { SetupSide, SetupTask } from "./plan-setup";
+import { SetupTask } from "./plan-setup";
 import { mayShare, ShareTask } from "./plan-share";
 import { StepsTask } from "./plan-steps";
 import {
@@ -81,9 +68,11 @@ export function fitting(plan: Draft, state: Editor["state"]): DrillChoice[] {
     .map((i) => ({ i, x: activity(i, setup.people, setup.goalie) }));
 }
 
-/** The plan: a row for every drill, and the time that is left. */
-export function PlanPage({
+/** The plan: beside the tabs on a wide window, the sheet behind the bar at the
+ * foot on a phone. */
+export function PlanPanel({
   name,
+  titled,
   actions,
   editor,
   dirty,
@@ -96,10 +85,11 @@ export function PlanPage({
   library,
   shared,
   log,
-  back,
   steps,
 }: {
   name: string;
+  /** Says its own name, where no sheet does. */
+  titled?: boolean;
   actions: PlanActions;
   editor: Editor;
   dirty: boolean;
@@ -114,16 +104,14 @@ export function PlanPage({
   start: (skate: Skate) => void;
   library: () => void;
   shared: () => void;
-  log: () => void;
-  back: () => void;
+  /** Left out on the log itself. */
+  log?: () => void;
   steps?: boolean;
 }) {
   const { plan, busy } = actions;
   const { setup, drills: ids, participants } = plan;
   const { staff } = editor;
   const empty = !ids.length;
-  useTop(empty ? "steel" : "accent");
-  const wide = useSide();
   const used = planned(ids);
   const timed = validTime(setup.minutes);
   const free = setup.minutes - used;
@@ -147,36 +135,11 @@ export function PlanPage({
     </div>
   );
   const [task, open] = useState<"setup" | "share" | "sound" | "steps">();
-  const showing = task;
   const ask = (at: NonNullable<typeof task>) => open(at);
   const close = () => open(undefined);
   const setupOf = { draft: plan, editor, change, build };
   const picks = choices.length > 0 && (
     <Picks choices={choices} actions={actions} />
-  );
-  const links = (
-    <>
-      <Action sign={<Route />} disabled={busy} onClick={library}>
-        {DRILLS}
-      </Action>
-      {steps && (
-        <Action
-          sign={<PlusMark label="Hone+" />}
-          disabled={busy}
-          onClick={() => ask("steps")}
-        >
-          {STEPS}
-        </Action>
-      )}
-      <Action sign={<Users />} disabled={busy} onClick={shared}>
-        {SHARED_PLANS}
-      </Action>
-      {!staff && (
-        <Action sign={<History />} disabled={busy} onClick={log}>
-          Training log
-        </Action>
-      )}
-    </>
   );
   const changed = dirty && (
     <>
@@ -194,203 +157,176 @@ export function PlanPage({
     </>
   );
   return (
-    <article className="hone-library hone-plan">
+    <article className="hone-library hone-plan" data-plan="">
       <Styles href={css} />
       <Styles href={planCss} />
-      <PageBack onBack={back} disabled={busy} />
-      {wide && (
-        <Touches of="setup" title="Time and people">
-          <div className="hone-library__side hone-plan__side">
-            <h2>Time and people</h2>
-            <SetupSide {...setupOf} />
-            {picks}
-          </div>
-        </Touches>
+      <div className="hone-plan__head">
+        {titled && <h2>{name}</h2>}
+        <span className="hone-plan__used">
+          {empty
+            ? "No drills yet"
+            : timed
+              ? `${used} of ${setup.minutes} min`
+              : `${used} min`}
+        </span>
+      </div>
+      {timed && <PlanBar plan={plan} />}
+      {timed && !empty && free !== 0 && (
+        <b className="hone-plan__spare">
+          {Math.abs(free)} min {free < 0 ? "over" : "free"}
+        </b>
       )}
-      <Band
-        paint={empty ? "steel" : "accent"}
-        className="hone-library__top"
-        sign={<ListChecks />}
-        name={name}
-        action={
-          timed && !empty && free ? (
-            <Climb as="span">
-              <b className="hone-library__min">
-                {Math.abs(free)} min {free < 0 ? "over" : "free"}
-              </b>
-            </Climb>
-          ) : undefined
-        }
-      >
-        {empty ? (
-          <>
-            <Bare of="plan" />
-            <Poster as="h1" lines={["No drills yet"]} cap={0.24} />
-            {(!wide || dirty) && (
-              <div className="hone-plan__begin">
-                {!wide && (
-                  <Button
-                    variant={dirty ? undefined : "primary"}
-                    size="big"
-                    disabled={busy}
-                    onClick={() => ask("setup")}
-                  >
-                    {BUILD_PLAN}
-                  </Button>
-                )}
-                {changed}
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <Poster
-              as="h1"
-              lines={[
-                timed ? `${used} of ${setup.minutes} min` : `${used} min`,
-              ]}
-              cap={0.2}
-            />
-            {timed && <PlanBar plan={plan} />}
-            {tight && (
-              <div className="hone-plan__tight" role="status">
-                <b>Leave {WARM_UP} min for warm-up and resets</b>
-                {used <= 120 && (
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      change({
-                        ...plan,
-                        setup: { ...setup, minutes: used },
-                      })
-                    }
-                  >
-                    Use {used} min
-                  </Button>
-                )}
-              </div>
-            )}
-            <div className="hone-plan__rows">
-              <p className="hone-plan__warm">
-                <i aria-hidden />
-                <b>Warm-up and resets</b>
-                <em>
-                  {WARM_UP} <small>min</small>
-                </em>
-              </p>
-              <PlanRows
-                label="Session plan"
-                busy={busy}
-                items={ids.map((i) => ({
-                  id: String(i),
-                  i,
-                  label: preview(i, setup)?.title ?? "Drill unavailable",
-                }))}
-                order={(next) =>
-                  update({ ...plan, drills: next.map((item) => item.i) })
-                }
-                remove={({ i }) =>
-                  update({ ...plan, drills: ids.filter((id) => id !== i) })
-                }
+      {tight && (
+        <div className="hone-plan__tight" role="status">
+          <b>Leave {WARM_UP} min for warm-up and resets</b>
+          {used <= 120 && (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                change({ ...plan, setup: { ...setup, minutes: used } })
+              }
+            >
+              Use {used} min
+            </Button>
+          )}
+        </div>
+      )}
+      {(changed || !empty) && (
+        <div className="hone-library__foot" data-two={dirty || undefined}>
+          {changed || (
+            <Button
+              variant="primary"
+              size="big"
+              disabled={busy || !valid}
+              onClick={() => start({ ...setup, drills: ids, participants })}
+            >
+              <Play aria-hidden />
+              {START_SESSION}
+            </Button>
+          )}
+        </div>
+      )}
+      {empty ? (
+        <Button
+          variant={dirty ? undefined : "primary"}
+          size="big"
+          disabled={busy}
+          onClick={() => ask("setup")}
+        >
+          {BUILD_PLAN}
+        </Button>
+      ) : (
+        <>
+          <div className="hone-plan__rows">
+            <p className="hone-plan__warm">
+              <i aria-hidden />
+              <b>Warm-up and resets</b>
+              <em>
+                {WARM_UP} <small>min</small>
+              </em>
+            </p>
+            <PlanRows
+              label="Session plan"
+              busy={busy}
+              items={ids.map((i) => ({
+                id: String(i),
+                i,
+                label: preview(i, setup)?.title ?? "Drill unavailable",
+              }))}
+              order={(next) =>
+                update({ ...plan, drills: next.map((item) => item.i) })
+              }
+              remove={({ i }) =>
+                update({ ...plan, drills: ids.filter((id) => id !== i) })
+              }
+            >
+              {({ i }, _, menu) => (
+                <PlannedDrill i={i} plan={plan} actions={actions} menu={menu} />
+              )}
+            </PlanRows>
+            {choices.length > 0 && (
+              <button
+                type="button"
+                className="hone-plan__free"
+                data-add
+                aria-label="Add a drill"
+                disabled={busy}
+                onClick={library}
               >
-                {({ i }, _, menu) => (
-                  <PlannedDrill
-                    i={i}
-                    plan={plan}
-                    actions={actions}
-                    menu={menu}
-                  />
-                )}
-              </PlanRows>
-              {choices.length > 0 && (
-                <button
-                  type="button"
-                  className="hone-plan__free"
-                  data-add
-                  aria-label="Add a drill"
+                <Plus aria-hidden />
+                <b>Add a drill</b>
+                <em>
+                  {free} <small>min</small>
+                </em>
+              </button>
+            )}
+          </div>
+          {longRoute(ids, setup) && (
+            <p className="hone-library__rest">
+              Skate long routes one at a time. Switch roles after each set.
+            </p>
+          )}
+        </>
+      )}
+      <div className="hone-plan__tools">
+        <Actions>
+          {!empty && (
+            <>
+              <Action
+                sign={<SlidersHorizontal />}
+                disabled={busy}
+                onClick={() => ask("setup")}
+              >
+                Time and people
+              </Action>
+              {mayShare(plan, editor) && (
+                <Action
+                  sign={<Share2 />}
                   disabled={busy}
-                  onClick={library}
+                  onClick={() => ask("share")}
                 >
-                  <Plus aria-hidden />
-                  <b>Add a drill</b>
-                  <em>
-                    {free} <small>min</small>
-                  </em>
-                </button>
-              )}
-            </div>
-            {longRoute(ids, setup) && (
-              <p className="hone-library__rest">
-                Skate long routes one at a time. Switch roles after each set.
-              </p>
-            )}
-            <div className="hone-library__foot" data-two={dirty || undefined}>
-              {changed || (
-                <Button
-                  variant="primary"
-                  size="big"
-                  disabled={busy || !valid}
-                  onClick={() => start({ ...setup, drills: ids, participants })}
-                >
-                  <Play aria-hidden />
-                  {START_SESSION}
-                </Button>
-              )}
-            </div>
-          </>
-        )}
-        <div className="hone-plan__tools">
-          <Actions>
-            {!empty && (
-              <>
-                {!wide && (
-                  <Action
-                    sign={<SlidersHorizontal />}
-                    disabled={busy}
-                    onClick={() => ask("setup")}
-                  >
-                    Time and people
-                  </Action>
-                )}
-                {mayShare(plan, editor) && (
-                  <Action
-                    sign={<Share2 />}
-                    disabled={busy}
-                    onClick={() => ask("share")}
-                  >
-                    {SHARE_PLAN}
-                  </Action>
-                )}
-                <Action sign={<Volume2 />} onClick={() => ask("sound")}>
-                  {SOUND_AND_VIBRATION}
+                  {SHARE_PLAN}
                 </Action>
-              </>
-            )}
-            {links}
-          </Actions>
-        </div>
-        {!empty && (
-          <ToWatch
-            disabled={dirty || !valid}
-            create={(self) =>
-              iceOffer(
-                iceSession("OnIce session", ids, setup.people, setup.goalie),
-                self,
-              )
-            }
-          />
-        )}
-      </Band>
-      {((!wide && picks) || noted) && (
-        <div className="hone-library__list hone-plan__after">
-          {!wide && picks}
-          {noted}
-        </div>
+              )}
+              <Action sign={<Volume2 />} onClick={() => ask("sound")}>
+                {SOUND_AND_VIBRATION}
+              </Action>
+            </>
+          )}
+          {steps && (
+            <Action
+              sign={<PlusMark label="Hone+" />}
+              disabled={busy}
+              onClick={() => ask("steps")}
+            >
+              {STEPS}
+            </Action>
+          )}
+          <Action sign={<Users />} disabled={busy} onClick={shared}>
+            {SHARED_PLANS}
+          </Action>
+          {!staff && log && (
+            <Action sign={<History />} disabled={busy} onClick={log}>
+              Training log
+            </Action>
+          )}
+        </Actions>
+      </div>
+      {noted}
+      {!empty && (
+        <ToWatch
+          disabled={dirty || !valid}
+          create={(self) =>
+            iceOffer(
+              iceSession("OnIce session", ids, setup.people, setup.goalie),
+              self,
+            )
+          }
+        />
       )}
-      {showing === "setup" && !wide && (
-        <SetupTask {...setupOf} onClose={close} />
-      )}
-      {showing === "share" && (
+      {picks}
+      {task === "setup" && <SetupTask {...setupOf} onClose={close} />}
+      {task === "share" && (
         <ShareTask
           title={SHARE_PLAN}
           plan={plan}
@@ -401,8 +337,8 @@ export function PlanPage({
           onClose={close}
         />
       )}
-      {showing === "steps" && <StepsTask actions={actions} onClose={close} />}
-      {showing === "sound" && (
+      {task === "steps" && <StepsTask actions={actions} onClose={close} />}
+      {task === "sound" && (
         <Task
           title={SOUND_AND_VIBRATION}
           sign={<Volume2 />}

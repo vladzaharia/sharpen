@@ -1,6 +1,7 @@
 import { Play, SlidersHorizontal } from "lucide-react";
 import { type CSSProperties, type ReactNode, useContext } from "react";
 import { Button } from "../../../packages/ui/src";
+import { paintProps } from "../../../packages/ui/src/paint";
 import { LOG, START_SESSION, TRAINING_TITLES } from "../../../src/copy";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { elapsedSeconds } from "../../../src/training/timing";
@@ -69,6 +70,38 @@ export type SideProps = {
   /** Leads to the whole log. Without it the log is the page itself. */
   log?: () => void;
 };
+
+/** The plan behind its bar at the foot, where no pane stands beside the page. */
+export function PlanFoot({
+  name,
+  plan,
+  busy,
+  open,
+  start,
+}: {
+  name: string;
+  plan: Draft;
+  busy: boolean;
+  open: () => void;
+  /** Left out where the plan cannot be started as it stands. */
+  start?: () => void;
+}) {
+  return (
+    <div className="hone-library__planfoot" {...paintProps("accent")}>
+      <button type="button" data-open disabled={busy} onClick={open}>
+        <span>
+          {name}, {planned(plan.drills)} of {plan.setup.minutes} min
+        </span>
+        <PlanBar plan={plan} />
+      </button>
+      {start && (
+        <button type="button" data-start disabled={busy} onClick={start}>
+          <Play aria-hidden /> Start
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** The plan and the last sessions, beside every page of the library. */
 export function PlanSide({

@@ -1,31 +1,13 @@
-import { Copy, History, Layers, Play, Route, Users } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import {
-  Action,
-  Actions,
-  Band,
-  Button,
-  ConfirmDialog,
-  Plate,
-  Poster,
-} from "../../../packages/ui/src";
-import {
-  DRILLS,
-  NO_SHARED_PLANS,
-  SHARED_PLANS,
-  START_SESSION,
-} from "../../../src/copy";
+import { Copy, Play } from "lucide-react";
+import { useState } from "react";
+import { Button, ConfirmDialog, Plate } from "../../../packages/ui/src";
+import { NO_SHARED_PLANS, START_SESSION } from "../../../src/copy";
 import type { SharedSkate } from "../../../src/team/coaching/practice-api";
-import { PageBack } from "../../shell/back";
-import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { stamp } from "../../team/format";
 import css from "./library.css?url";
-import { GonePage } from "./library-session";
-import { useSide } from "./library-side";
 import { Strip } from "./library-strip";
 import { drillsOf, groupWord } from "./library-words";
-import { HeavyName } from "./on-ice";
 import planCss from "./plan.css?url";
 import {
   duration,
@@ -38,81 +20,32 @@ import {
 } from "./practice/session";
 
 /** The sessions that name you, and the ones you share yourself. */
-export function SharedPage({
-  title,
+export function SharedList({
   editor,
-  side,
   open,
-  viewPlan,
-  library,
-  log,
   start,
   replace,
   copy,
-  back,
 }: {
-  /** The menu's own word for the ice drills. */
-  title: string;
   editor: Editor;
-  side: ReactNode;
   open: OpenDrill;
-  viewPlan: () => void;
-  library: () => void;
-  log: () => void;
   start: (skate: Skate) => void;
   /** A plan already stands: copying takes its place. */
   replace: boolean;
   copy: (id: string) => void;
-  back: () => void;
 }) {
-  const { state, staff, busy, send } = editor;
-  const wide = useSide();
+  const { state, busy, send } = editor;
   const [asked, ask] = useState<SharedSkate>();
-  useTop(state.shared.length ? "accent" : "steel");
   if (!state.shared.length)
-    return (
-      <GonePage
-        name={SHARED_PLANS}
-        title={NO_SHARED_PLANS}
-        sign={<Users />}
-        art="plan"
-        action="View plan"
-        go={viewPlan}
-        back={back}
-        side={side}
-        also={[
-          { name: DRILLS, sign: <Route />, go: library },
-          ...(staff
-            ? []
-            : [{ name: "Training log", sign: <History />, go: log }]),
-        ]}
-      />
-    );
+    return <p className="hone-plan__none">{NO_SHARED_PLANS}</p>;
   const names = (plan: SharedSkate) =>
     plan.participants
       .map((p, index) => label(p) + (plan.goalie && !index ? " (G)" : ""))
       .join(", ");
   return (
-    <article className="hone-library">
+    <div className="hone-library hone-plan">
       <Styles href={css} />
       <Styles href={planCss} />
-      <PageBack onBack={back} disabled={busy} />
-      {side}
-      <Band
-        paint="accent"
-        className="hone-library__top"
-        sign={<Users />}
-        name={<HeavyName name={title} />}
-      >
-        <Poster as="h1" lines={[SHARED_PLANS]} cap={0.2} />
-        {!wide && (
-          <Actions>
-            <Action sign={<Layers />} disabled={busy} onClick={viewPlan}>
-              View plan
-            </Action>
-          </Actions>
-        )}
-      </Band>
       <div className="hone-library__list">
         <ul className="hone-library__rows">
           {state.shared.map((plan) => {
@@ -205,6 +138,6 @@ export function SharedPage({
           </p>
         </ConfirmDialog>
       )}
-    </article>
+    </div>
   );
 }

@@ -109,7 +109,9 @@ describe("Practice library on return from a lesson", () => {
     expect(open("plan", { staff: true }, plan).html).not.toContain(
       "Training log",
     );
-    expect(open("plan", {}, plan).html).toContain("Training log");
+    // The plan is a sheet over the last tab, behind the bar at the foot.
+    expect(open("plan", {}, plan).words).toContain("My plan");
+    expect(open("plan", { staff: true }, plan).words).toContain("Group plan");
   });
   it("uses the exact setup of a drill shared by skaters and goalies", () => {
     const direct = open(
@@ -161,7 +163,7 @@ describe("Practice library on return from a lesson", () => {
   it("restores the selected role and search when returning from a skill", () => {
     const skills = { role: "goalie" as const, query: "Post play" };
     const view = open("onice", { skills });
-    expect(view.html).toContain("Goalie training");
+    expect(view.html).toContain("OnIce Training");
     expect(view.html).toContain('value="Post play"');
     expect(
       open("onice", { goalie: true, skills: { role: "skater" } }).html,

@@ -7,7 +7,7 @@ import { rivers } from "../../../src/team/coaching/rivers";
 import { stepDrills } from "../../../src/team/coaching/step-card";
 import { StageContext } from "../../shell/stage";
 import { LogPage } from "./library-log";
-import { fitting, PlanPage } from "./plan-page";
+import { fitting, PlanPanel } from "./plan-page";
 import { SetupSide } from "./plan-setup";
 import {
   ownShare,
@@ -16,7 +16,7 @@ import {
   shareMissing,
   withSelf,
 } from "./plan-share";
-import { SharedPage } from "./plan-shared";
+import { SharedList } from "./plan-shared";
 import { planDrill, StepsTask } from "./plan-steps";
 import { draftOf, type Editor, issue } from "./practice/session";
 
@@ -93,7 +93,7 @@ const markup = (page: ReactNode) =>
   renderToStaticMarkup(<StageContext value={stage}>{page}</StageContext>);
 function render(e: Editor, dirty = false) {
   return markup(
-    <PlanPage
+    <PlanPanel
       name="Hone"
       editor={e}
       dirty={dirty}
@@ -112,7 +112,6 @@ function render(e: Editor, dirty = false) {
       library={noop}
       shared={noop}
       log={noop}
-      back={noop}
     />,
   );
 }
@@ -337,11 +336,10 @@ describe("Session history", () => {
     ];
     const html = markup(
       <LogPage
-        head={{ paint: "accent", name: "OnIce Training" }}
+        head={(body) => body}
         editor={e}
         open={noop}
         pick={noop}
-        tabs={null}
         goalie={false}
         openSession={noop}
       />,
@@ -358,11 +356,10 @@ describe("Session history", () => {
     e.state.rallyHistory = { revision: 3, ice: [older] };
     const past = markup(
       <LogPage
-        head={{ paint: "accent", name: "OnIce Training" }}
+        head={(body) => body}
         editor={e}
         open={noop}
         pick={noop}
-        tabs={null}
         goalie={false}
         openSession={noop}
       />,
@@ -387,19 +384,7 @@ describe("Session history", () => {
       owner: self.name,
     }));
     const html = markup(
-      <SharedPage
-        title="OnIce Training"
-        editor={e}
-        side={null}
-        open={noop}
-        viewPlan={noop}
-        library={noop}
-        log={noop}
-        start={noop}
-        copy={noop}
-        back={noop}
-        replace
-      />,
+      <SharedList editor={e} open={noop} start={noop} replace copy={noop} />,
     );
     // The goalie's plate stands beside the name, on both plans.
     const people = html.match(/<ul class="hone-plan__people">[\s\S]*?<\/ul>/g);

@@ -8,7 +8,6 @@ import {
   GAME_FOCUS,
   GAME_PREP,
   GAME_REPLAYS,
-  GOALIE_TRAINING,
   GROUP_PLAN,
   HEAD_TO_HEAD,
   HONE_PLUS,
@@ -71,7 +70,7 @@ function headOf(
     case "goalies":
       return detail === "findings"
         ? plus(REVIEWS, "reviews")
-        : at(<Layers />, GOALIE_TRAINING, words);
+        : at(<Layers />, TRAINING_TITLES.onice, words);
     case "sessions":
       return at(
         <Layers />,

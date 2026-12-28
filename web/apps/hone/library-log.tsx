@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
-import { type ComponentProps, useState } from "react";
-import { Band, Button, Chips, ConfirmDialog } from "../../../packages/ui/src";
+import { useState } from "react";
+import { Button, Chips, ConfirmDialog } from "../../../packages/ui/src";
 import { TRAINING_TITLES } from "../../../src/copy";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { practiceGroupLabel } from "../../../src/training/practice";
@@ -154,7 +154,6 @@ export function LogPage({
   editor,
   open,
   head,
-  tabs,
   pick,
   goalie,
   openSession,
@@ -162,8 +161,7 @@ export function LogPage({
   editor: Editor;
   open: OpenDrill;
   /** The band all the lists share. */
-  head: Omit<ComponentProps<typeof Band>, "children">;
-  tabs: React.ReactNode;
+  head: (children: React.ReactNode) => React.ReactNode;
   pick: () => void;
   goalie: boolean;
   openSession: (index: number) => void;
@@ -211,21 +209,22 @@ export function LogPage({
     });
   return (
     <>
-      <Band {...head}>
-        {tabs}
-        {counted.length > 0 || some ? (
-          <LogTotal
-            total={`${minutes} min`}
-            facts={[
-              plural(counted.length, "session"),
-              ...(drills ? [plural(drills, "drill")] : []),
-            ]}
-            runs={runs}
-          />
-        ) : (
-          <LogEmpty action="Browse sessions" pick={pick} />
-        )}
-      </Band>
+      {head(
+        <>
+          {counted.length > 0 || some ? (
+            <LogTotal
+              total={`${minutes} min`}
+              facts={[
+                plural(counted.length, "session"),
+                ...(drills ? [plural(drills, "drill")] : []),
+              ]}
+              runs={runs}
+            />
+          ) : (
+            <LogEmpty action="Browse sessions" pick={pick} />
+          )}
+        </>,
+      )}
       {!some && (
         <div className="hone-library__list">
           <QuickOnes

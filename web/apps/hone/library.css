@@ -977,3 +977,59 @@
     scale: 1 -1;
   }
 }
+
+@layer screens {
+  /* On a phone the plan is one black bar under the thumb. */
+  .hone-library__planfoot {
+    display: flex;
+    align-items: stretch;
+    position: sticky;
+    z-index: 5;
+    inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+    background: var(--black);
+    color: var(--white);
+  }
+  .hone-library__planfoot > button {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hone-library__planfoot > button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -4px;
+  }
+  .hone-library__planfoot > button[data-open] {
+    display: grid;
+    flex: 1;
+    align-content: center;
+    gap: 7px;
+    min-inline-size: 0;
+    min-block-size: 64px;
+    padding: 9px var(--pad);
+    font: 800 1.0625rem / 1.15 var(--heading);
+    font-stretch: 82%;
+    text-align: start;
+  }
+  .hone-library__planfoot > button[data-start] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 22px var(--pad-r, var(--pad));
+    background: var(--paint);
+    color: var(--paint-on);
+    clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-library__planfoot > button:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  .hone-library__planfoot svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+}

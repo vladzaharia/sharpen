@@ -1,8 +1,8 @@
-import { Layers, Play, Timer } from "lucide-react";
+import { Check, Layers, Play, Plus, Timer } from "lucide-react";
 import { type CSSProperties, useState } from "react";
-import { Band, Button, Poster, Toggle } from "../../../packages/ui/src";
+import { Button, Poster, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
-import { LOG, START_SESSION } from "../../../src/copy";
+import { LOG, START_SESSION, STEPS } from "../../../src/copy";
 import type {
   Learning,
   LearningJump,
@@ -15,7 +15,7 @@ import { PageBack } from "../../shell/back";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
-import { FilmStill } from "./film";
+import { DrillStill, FilmStill } from "./film";
 import css from "./library.css?url";
 import { Find, type Pick } from "./library-find";
 import { LogPage } from "./library-log";
@@ -26,7 +26,6 @@ import {
   type NextIce,
   nextSession,
 } from "./library-next";
-import { PlanBar, useSide } from "./library-side";
 import { AddDrill, Cut, Strip } from "./library-strip";
 import {
   drillsOf,
@@ -43,6 +42,9 @@ import {
 } from "./library-words";
 import { PlusMark } from "./mark";
 import { HeavyName } from "./on-ice";
+import { Head } from "./one/head";
+import { Row, Rows } from "./one/row";
+import { Start } from "./one/start";
 import { lengths, type Selection, type TrainingPage } from "./practice/catalog";
 import {
   allDrills,
@@ -52,14 +54,11 @@ import {
   sizes,
   spaces,
 } from "./practice/library";
-import {
-  canSave,
-  type Draft,
-  type DrillChoice,
-  type Editor,
-  type PlanActions,
-  planned,
-  type Skate,
+import type {
+  DrillChoice,
+  Editor,
+  PlanActions,
+  Skate,
 } from "./practice/session";
 
 const TABS = {
@@ -72,16 +71,15 @@ const TABS = {
 type Props = {
   tab: TrainingPage;
   side: React.ReactNode;
+  /** The plan's bar, where no pane stands beside the page. */
+  foot: React.ReactNode;
   title: string;
   goalie: boolean;
   setGoalie: (on: boolean) => void;
   editor: Editor;
   actions: PlanActions;
-  planName: string;
-  dirty: boolean;
   browse: (tab: TrainingPage) => void;
   back: () => void;
-  viewPlan: () => void;
   start: (skate: Skate) => void;
   openSession: (index: number) => void;
   openSkill: (id: string) => void;
@@ -131,27 +129,48 @@ export function TrainingLibrary(props: Props) {
         <LogPage
           editor={editor}
           open={actions.open}
-          head={headOf(title)}
-          tabs={tabs}
+          head={(children) => (
+            <Top title={title} tabs={tabs}>
+              {children}
+            </Top>
+          )}
           pick={() => browse("sessions")}
           goalie={props.goalie}
           openSession={props.openSession}
         />
       )}
+      {props.foot}
     </div>
   );
 }
 type View = Props & { tabs: React.ReactNode };
 
-/** All four lists stand under the menu's own word. */
-const headOf = (name: string) =>
-  ({
-    paint: "accent",
-    className: "hone-library__top",
-    sign: <Layers />,
-    name: <HeavyName name={name} />,
-    heading: "h1",
-  }) as const;
+/** All four lists stand under the menu's own word, the tabs along its whole
+ * length. */
+function Top({
+  title,
+  tabs,
+  children,
+}: {
+  title: string;
+  tabs: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="shell-place hone-library__place">
+      <Head
+        id="onice"
+        title={title}
+        name={<HeavyName name={title} />}
+        tone="training"
+        sign={<Layers />}
+        bar={tabs}
+      >
+        {children}
+      </Head>
+    </div>
+  );
+}
 
 const GoalieChip = ({ goalie, setGoalie }: Props) => (
   <>
@@ -162,11 +181,8 @@ const GoalieChip = ({ goalie, setGoalie }: Props) => (
   </>
 );
 
-const startable = (plan: Draft, dirty: boolean) =>
-  !dirty && plan.drills.length > 0 && canSave(plan);
-
 function Sessions(props: View) {
-  const { goalie, sessions: f, setSessions, actions, tabs, planName } = props;
+  const { goalie, sessions: f, setSessions, actions, tabs } = props;
   const { plan, busy } = actions;
   const patch = (next: SessionFilters) => setSessions({ ...f, ...next });
   const rows = sessionRows(f, goalie);
@@ -174,11 +190,11 @@ function Sessions(props: View) {
     Boolean,
   ).length;
   const looking = !!f.query?.trim() || narrow > 0;
-  const own = plan.drills.length > 0;
-  // Your own plan stands first. Without one, the session for your next ice does.
-  const lead = own
-    ? undefined
-    : nextSession(sessionRows({}, goalie), props.editor.state.priorities);
+  // The session for your next ice leads; your own plan stands beside it.
+  const lead = nextSession(
+    sessionRows({}, goalie),
+    props.editor.state.priorities,
+  );
   const ice = iceLine(props.nextIce, props.editor.staff);
   const note =
     lead &&
@@ -201,94 +217,56 @@ function Sessions(props: View) {
   });
   return (
     <>
-      <Band {...headOf(props.title)}>
-        {tabs}
-        {own ? (
+      <Top title={props.title} tabs={tabs}>
+        {lead && (
           <div className="hone-library__first">
             <Strip
-              drills={drillsOf(plan.drills, plan.setup)}
+              drills={drillsOf(lead.session.drills, lead.session.setup)}
               open={actions.open}
+              film={<FilmCut note={note} watch={props.watch} />}
             />
             <Poster
               as="p"
-              lede={`${planned(plan.drills)} of ${plan.setup.minutes} min`}
-              lines={[planName]}
+              lede={
+                <>
+                  <span>{lead.minutes} min</span>
+                  {note ? (
+                    <small className="hone-library__saw">
+                      <PlusMark label="Hone+" />
+                      {note.words}
+                    </small>
+                  ) : (
+                    ice && <small>{ice}</small>
+                  )}
+                </>
+              }
+              lines={posterLines(lead.title)}
+              cap={lead.title.length < 15 ? 0.25 : 0.2}
             />
             <div className="hone-library__duo">
-              {startable(plan, props.dirty) && (
-                <Button
-                  variant="primary"
-                  size="big"
-                  disabled={busy}
-                  onClick={() =>
-                    props.start({
-                      people: plan.setup.people,
-                      goalie: plan.setup.goalie,
-                      drills: plan.drills,
-                      participants: plan.participants,
-                    })
-                  }
-                >
-                  <Play aria-hidden />
-                  {START_SESSION}
-                </Button>
-              )}
-              <Button size="big" disabled={busy} onClick={props.viewPlan}>
-                View plan
+              <Button
+                variant="primary"
+                size="big"
+                disabled={busy}
+                onClick={() =>
+                  props.start({
+                    people: lead.session.setup.people,
+                    goalie: lead.session.setup.goalie,
+                    drills: lead.session.drills,
+                    participants: [],
+                  })
+                }
+              >
+                <Play aria-hidden />
+                {START_SESSION}
+              </Button>
+              <Button size="big" onClick={() => props.openSession(lead.i)}>
+                See drills
               </Button>
             </div>
           </div>
-        ) : (
-          lead && (
-            <div className="hone-library__first">
-              <Strip
-                drills={drillsOf(lead.session.drills, lead.session.setup)}
-                open={actions.open}
-                film={<FilmCut note={note} watch={props.watch} />}
-              />
-              <Poster
-                as="p"
-                lede={
-                  <>
-                    <span>{lead.minutes} min</span>
-                    {note ? (
-                      <small className="hone-library__saw">
-                        <PlusMark label="Hone+" />
-                        {note.words}
-                      </small>
-                    ) : (
-                      ice && <small>{ice}</small>
-                    )}
-                  </>
-                }
-                lines={posterLines(lead.title)}
-                cap={lead.title.length < 15 ? 0.25 : 0.2}
-              />
-              <div className="hone-library__duo">
-                <Button
-                  variant="primary"
-                  size="big"
-                  disabled={busy}
-                  onClick={() =>
-                    props.start({
-                      people: lead.session.setup.people,
-                      goalie: lead.session.setup.goalie,
-                      drills: lead.session.drills,
-                      participants: [],
-                    })
-                  }
-                >
-                  <Play aria-hidden />
-                  {START_SESSION}
-                </Button>
-                <Button size="big" onClick={() => props.openSession(lead.i)}>
-                  See drills
-                </Button>
-              </div>
-            </div>
-          )
         )}
-      </Band>
+      </Top>
       <Find
         find={{
           item: "session",
@@ -400,27 +378,22 @@ function SessionList({
   openSession: (index: number) => void;
 }) {
   return (
-    <ul className="hone-library__rows" aria-label="Sessions">
-      {rows.map(({ i, title, line, minutes, session }) => (
-        <li key={i}>
-          <button
-            type="button"
-            className="hone-library__ses"
-            data-return={`session-${i}`}
-            onClick={() => openSession(i)}
-          >
-            <span className="hone-library__name">
-              <b>{title}</b>
-              <small>{line}</small>
-            </span>
-            <em>
-              {minutes} <small>min</small>
-            </em>
-            <Strip drills={drillsOf(session.drills, session.setup)} />
-          </button>
-        </li>
-      ))}
-    </ul>
+    <Rows label="Sessions">
+      {rows.map(({ i, title, line, minutes, session }) => {
+        const first = drillsOf(session.drills, session.setup)[0];
+        return (
+          <Row
+            key={i}
+            item={`session-${i}`}
+            back={`session-${i}`}
+            still={first && <DrillStill drill={first.x} />}
+            name={title}
+            fact={`${minutes} min, ${line}`}
+            onOpen={() => openSession(i)}
+          />
+        );
+      })}
+    </Rows>
   );
 }
 
@@ -439,8 +412,7 @@ function Skills(props: View) {
   const next = lead?.drills.find(({ i }) => !done.has(i)) ?? lead?.drills[0];
   return (
     <>
-      <Band {...headOf(props.title)}>
-        {tabs}
+      <Top title={props.title} tabs={tabs}>
         {lead && next && (
           <div className="hone-library__first">
             <Strip drills={lead.drills} open={actions.open} />
@@ -468,7 +440,7 @@ function Skills(props: View) {
             </div>
           </div>
         )}
-      </Band>
+      </Top>
       <Find
         find={{
           item: "skill",
@@ -605,28 +577,50 @@ function Drills(props: View) {
     (["category", "size", "space", "intensity", "level"] as const).filter(
       (key) => f[key] && f[key] !== allDrills[key],
     ).length + Number(collected);
-  const wide = useSide();
+  const looking = !!f.query.trim() || narrow > 0;
+  const lead = looking ? undefined : rows[0];
   return (
     <>
-      <Band {...headOf(props.title)}>
-        {tabs}
-        {!wide && (
-          <button
-            type="button"
-            className="hone-library__plan"
-            disabled={actions.busy}
-            onClick={props.viewPlan}
-          >
-            <span>
-              <span>{props.planName}</span>
-              <span>
-                {planned(plan.drills)} of {plan.setup.minutes} min
-              </span>
-            </span>
-            <PlanBar plan={plan} />
-          </button>
+      <Top title={props.title} tabs={tabs}>
+        {lead && (
+          <div className="hone-library__first">
+            <Strip drills={[lead]} open={actions.open} />
+            <Poster
+              as="p"
+              lede={lead.x.skill}
+              lines={posterLines(lead.x.title)}
+              cap={lead.x.title.length < 15 ? 0.25 : 0.2}
+            />
+            <Start
+              drill={lead.x}
+              disabled={actions.busy}
+              onStart={() =>
+                props.start({
+                  people: lead.x.selectedCount,
+                  goalie: lead.x.selectedGoalie,
+                  drills: [lead.i],
+                  participants: [],
+                })
+              }
+            />
+            <div className="hone-library__duo">
+              <Button
+                disabled={actions.busy || !!actions.full?.(lead.i)}
+                aria-pressed={plan.drills.includes(lead.i)}
+                onClick={() => actions.toggle(lead)}
+              >
+                {plan.drills.includes(lead.i) ? (
+                  <Check aria-hidden />
+                ) : (
+                  <Plus aria-hidden />
+                )}
+                In my plan
+              </Button>
+              <Button onClick={() => actions.open(lead)}>{STEPS}</Button>
+            </div>
+          </div>
         )}
-      </Band>
+      </Top>
       <Find
         find={{
           item: "drill",
@@ -687,7 +681,10 @@ function Drills(props: View) {
           </Closest>
         }
       >
-        <DrillList rows={rows} actions={actions} />
+        <DrillList
+          rows={rows.filter((row) => row.i !== lead?.i)}
+          actions={actions}
+        />
       </Find>
     </>
   );
@@ -702,7 +699,7 @@ function DrillList({
 }) {
   const [pressed, press] = useState<number>();
   return (
-    <ul className="hone-library__rows" aria-label="Drills">
+    <Rows label="Drills" action>
       {rows.map((choice) => {
         const { i, x } = choice;
         // Fewer places in the drill than people in the group.
@@ -718,34 +715,35 @@ function DrillList({
               : "Take turns"),
         ].filter(Boolean);
         return (
-          <li key={i} className="hone-library__drl">
-            <button
-              type="button"
-              className="hone-library__row"
-              data-return={`drill-${i}`}
-              onClick={() => actions.open(choice)}
-            >
-              <Cut drill={x} />
-              <span className="hone-library__name">
-                <b>{x.title}</b>
-                <small>{x.skill}</small>
-                <small>{more.join(", ")}</small>
-              </span>
-              <em>{x.minutes} min</em>
-            </button>
-            <AddDrill
-              name={x.title}
-              on={actions.plan.drills.includes(i)}
-              going={actions.busy && pressed === i}
-              disabled={actions.busy || !!actions.full?.(i)}
-              press={() => {
-                press(i);
-                actions.toggle(choice);
-              }}
-            />
-          </li>
+          <Row
+            key={i}
+            item={`drill-${i}`}
+            back={`drill-${i}`}
+            still={<DrillStill drill={x} />}
+            name={x.title}
+            fact={
+              <>
+                {x.minutes} min, {x.skill}
+                <br />
+                {more.join(", ")}
+              </>
+            }
+            onOpen={() => actions.open(choice)}
+            action={
+              <AddDrill
+                name={x.title}
+                on={actions.plan.drills.includes(i)}
+                going={actions.busy && pressed === i}
+                disabled={actions.busy || !!actions.full?.(i)}
+                press={() => {
+                  press(i);
+                  actions.toggle(choice);
+                }}
+              />
+            }
+          />
         );
       })}
-    </ul>
+    </Rows>
   );
 }
