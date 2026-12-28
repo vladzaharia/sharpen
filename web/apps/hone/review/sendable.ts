@@ -22,6 +22,9 @@ export type Sendable = {
   sent: boolean;
 };
 
+/** Whether anybody is left who does not have the clip yet. */
+export const unsent = (players: Sendable[]) => players.some((p) => !p.sent);
+
 export function sendable(data: HoneData, moment: Moment): Sendable[] {
   const self = data.practice.self?.id;
   return (data.evidence?.players ?? []).flatMap(({ id, findings }) => {

@@ -369,16 +369,37 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
   const refs = useRef(new Map<string, HTMLButtonElement>());
   const prefix = useId();
   const { games } = finding;
-  useLayoutEffect(() => {
-    if (!active) return;
-    const button = refs.current.get(active);
-    const pane = scrollerOf(button);
-    if (!button || !pane) return;
-    const bounds = viewOf(pane);
-    const top = button.getBoundingClientRect().top;
-    if (top < bounds.top || bounds.bottom - top < Math.min(490, bounds.height))
-      pane.scrollTop += top - bounds.top - 8;
-  }, [active]);
+  const section = useRef<HTMLElement>(null);
+  const [opened] = useState(jump?.game);
+  // After the page itself went to its top, as it does when a link opens it.
+  useEffect(() => {
+    const all = section.current;
+    if (!active || !all) return;
+    const show = () => {
+      const button = refs.current.get(active);
+      const pane = scrollerOf(button);
+      if (!button || !pane) return;
+      const bounds = viewOf(pane);
+      const top = button.getBoundingClientRect().top;
+      if (
+        top < bounds.top ||
+        bounds.bottom - top < Math.min(490, bounds.height)
+      )
+        pane.scrollTop += top - bounds.top - 8;
+    };
+    show();
+    // The page still grows and shrinks while the film comes: the clip a link
+    // opened stays in view until the reader moves.
+    if (opened !== active) return;
+    const rest = new AbortController();
+    const grown = new ResizeObserver(show);
+    grown.observe(all.closest(".hone-frame") ?? all);
+    const stop = () => rest.abort();
+    rest.signal.addEventListener("abort", () => grown.disconnect());
+    for (const moved of ["wheel", "touchstart", "pointerdown", "keydown"])
+      addEventListener(moved, stop, { capture: true, signal: rest.signal });
+    return stop;
+  }, [active, opened]);
 
   function move(e: KeyboardEvent<HTMLButtonElement>, index: number) {
     const size = games.length;
@@ -397,7 +418,7 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
     }
   }
   return (
-    <section className="hr-tight hr-games">
+    <section className="hr-tight hr-games" ref={section}>
       <h2>Recent games</h2>
       <div className="hr-dates">
         {games.map((row, i) => {

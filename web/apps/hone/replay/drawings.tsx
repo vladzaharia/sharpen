@@ -38,11 +38,7 @@ export type Told = {
 
 /** The reader's own findings, as their review holds them. */
 export function myFindings(of: Drawn): Finding[] {
-  const self = of.surface.data.practice.self?.id;
-  return (
-    of.surface.data.evidence?.players.find(({ id }) => id === self)?.findings ??
-    []
-  );
+  return of.surface.data.evidence?.personal ?? [];
 }
 
 export function toldOn(of: Drawn | undefined): Told[] {
@@ -68,10 +64,32 @@ export function toldOn(of: Drawn | undefined): Told[] {
   });
 }
 
+/** The game's film that a clip sent with a drawing is cut from, where the reader
+ * has that film too: only its record says where the ice lies. */
+export const groundOf = (of: Drawn | undefined) => {
+  if (!of?.clip) return;
+  const reel = toldOn(of).find(({ at }) => at !== undefined)?.marker.reel;
+  return of.surface.data.replays?.some(({ id }) => id === reel)
+    ? reel
+    : undefined;
+};
+
+/** Less than this after the start of the film there is nothing to run over. */
+const FIRST = 0.25;
+export const atFirst = (at: number, start: number) => at - start < FIRST;
+
 /** The film was before it and is now at it or just past it: it ran over it. A
- * jump over it is none. */
-export const ranOver = (at: number, was: number, now: number) =>
-  was < at - 0.02 && now >= at - 0.001 && now - was < 1.5;
+ * jump over it is none. A film that starts there has not been before it. */
+export const ranOver = (at: number, was: number, now: number, start?: number) =>
+  (start !== undefined && atFirst(at, start)
+    ? was <= at + 0.001
+    : was < at - 0.02) &&
+  now >= at - 0.001 &&
+  now - was < 1.5;
+
+/** It has it before it again, after a jump back. */
+export const ahead = (at: number, was: number | undefined, now: number) =>
+  now < at - 0.5 || (was !== undefined && was - now > 0.5 && now <= at + 0.001);
 
 /** How much of each shape is there, `ms` after the film stopped. */
 export const drawnBy = (ms: number) => (index: number) =>

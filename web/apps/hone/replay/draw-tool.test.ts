@@ -8,9 +8,10 @@ import {
   drop,
   full,
   set,
+  underHand,
   undo,
 } from "./draw-tool";
-import { drawnBy, drawnIn, ranOver } from "./drawings";
+import { ahead, drawnBy, drawnIn, ranOver } from "./drawings";
 
 const rink = { length: 200, width: 85 };
 const three = () => {
@@ -53,6 +54,15 @@ it("keeps the set place when the second is too near", () => {
   expect(draw(tool, [40, 40], [41, 40], rink)).toBe(tool);
 });
 
+it("shows the shape under the hand before it is let go", () => {
+  const tool = set(three(), [40, 40]);
+  expect(underHand(tool, undefined, rink)).toBe(tool.shapes);
+  expect(underHand(tool, [41, 40], rink)).toBe(tool.shapes);
+  const [shape] = underHand(tool, [90, 40], rink).slice(3);
+  expect(shape).toMatchObject({ kind: "line" });
+  expect(tool.shapes).toHaveLength(3);
+});
+
 it("takes twelve shapes and no more", () => {
   let tool = begin();
   for (let i = 0; i < 14; i++)
@@ -74,6 +84,16 @@ it("stops where the film ran over the moment, not where it jumped over it", () =
   expect(ranOver(10, 9.9, 9.95)).toBe(false);
   expect(ranOver(10, 10, 10.1)).toBe(false);
   expect(ranOver(10, 4, 14)).toBe(false);
+});
+
+it("stops at a moment the clip starts with, once until it goes back", () => {
+  expect(ranOver(10, 10, 10, 10)).toBe(true);
+  expect(ranOver(10, 9.9, 10.05, 9.9)).toBe(true);
+  expect(ranOver(10, 10, 10.1, 6)).toBe(false);
+  expect(ahead(10, 10, 10.1)).toBe(false);
+  expect(ahead(10, 18, 10)).toBe(true);
+  expect(ahead(10, 18, 12)).toBe(false);
+  expect(ahead(10, undefined, 6)).toBe(true);
 });
 
 it("brings the shapes in one after another", () => {

@@ -17,7 +17,7 @@ import { ConfirmDialog } from "../../../../packages/ui/src";
 import { LayerHome } from "../../../../packages/ui/src/layers";
 import type { Point, Shape } from "../../../../src/team/coaching/clip-drawing";
 import { SendDrawing } from "../review/clip-send";
-import { type Sendable, sendable } from "../review/sendable";
+import { type Sendable, sendable, unsent } from "../review/sendable";
 import {
   begin,
   canUndo,
@@ -30,9 +30,10 @@ import {
   kinds,
   set,
   type Tool,
+  underHand,
   undo,
 } from "./draw-tool";
-import { drawingOf, type Kind, made, paintDrawing } from "./drawing";
+import { drawingOf, type Kind, paintDrawing } from "./drawing";
 import { Drawings } from "./drawings";
 import { type Eye, iceUnder } from "./eye";
 import { type Colors, Ink } from "./ink";
@@ -295,7 +296,7 @@ export function useDraw({
     again.current();
   }
   function press() {
-    if (!ready() || full(tool)) return;
+    if (hold.current || !ready() || full(tool)) return;
     const place = aimed();
     if (!place) return;
     if (tool.first) commit(tool.first, place);
@@ -307,7 +308,7 @@ export function useDraw({
   }
   function opens() {
     const box = pad.current;
-    if (!box || !shapes.length || !players.length) return;
+    if (!box || !shapes.length || !unsent(players)) return;
     const style = getComputedStyle(box);
     send({
       still: filmStill(eye, shapes, {
@@ -320,8 +321,14 @@ export function useDraw({
     end.current = undefined;
     if (!full(tool)) change(choose(tool, kind));
   };
-  const back = () => {
+  /** What the hand still holds is no shape any more. */
+  const release = () => {
+    hold.current = undefined;
     end.current = undefined;
+    magnify(undefined);
+  };
+  const back = () => {
+    release();
     change(undo(tool));
   };
 
@@ -353,6 +360,7 @@ export function useDraw({
     const step = move[key];
     if (step && !button) {
       event.preventDefault();
+      if (hold.current) return;
       const look = eye.get();
       if (!look) return;
       const by = event.shiftKey ? 0.004 : 0.02;
@@ -380,7 +388,7 @@ export function useDraw({
       l: () => pick("line"),
       f: desk.fullscreen,
       Escape: () => {
-        end.current = undefined;
+        release();
         if (tool.first) change(drop(tool));
         else cancel();
       },
@@ -443,7 +451,7 @@ export function useDraw({
     magnify(undefined);
     const to = iceUnder(eye, local(event)) ?? end.current ?? held.from;
     if (held.moved) {
-      if (!commit(held.from, to)) change(drop(tool));
+      if (!commit(held.from, to)) change(set(tool, held.from));
     } else if (held.first) {
       if (!commit(held.first, held.from))
         change({ ...tool, first: held.first });
@@ -523,7 +531,9 @@ export function useDraw({
     }
     const rink = round.querySelector<HTMLElement>(".hone-draw__loupe-rink");
     if (rink) {
-      const world = pad.current?.parentElement?.querySelector(".hone-world");
+      const world = desk.room.current?.querySelector(
+        ".hone-room__over .hone-world",
+      );
       if (look.kind !== "above" || !world) rink.replaceChildren();
       else if (!rink.firstChild) {
         const copy = world.cloneNode(true) as HTMLElement;
@@ -538,13 +548,7 @@ export function useDraw({
   });
 
   /** The shapes, and the one under the hand. */
-  function whole() {
-    const next =
-      tool.first &&
-      end.current &&
-      made(tool.kind, tool.first, end.current, eye.rink());
-    return next ? [...shapes, next] : shapes;
-  }
+  const whole = () => underHand(tool, end.current, eye.rink());
   function over(ctx: CanvasRenderingContext2D, colors: Colors) {
     const look = eye.get();
     if (!look) return;
@@ -563,11 +567,7 @@ export function useDraw({
         ctx.stroke();
       }
     };
-    const next =
-      tool.first &&
-      end.current &&
-      made(tool.kind, tool.first, end.current, eye.rink());
-    const first = tool.first && !next && look.view.project(tool.first);
+    const first = tool.first && look.view.project(tool.first);
     if (first) ring(first, 5, true);
     if (keyed.current && !full(tool)) {
       const at: Point = [
@@ -632,7 +632,7 @@ export function useDraw({
     {
       name: "Clear",
       press: () => {
-        end.current = undefined;
+        release();
         change(clear(tool));
       },
       off: !shapes.length,
@@ -643,7 +643,7 @@ export function useDraw({
     {
       name: "Send clip",
       press: opens,
-      off: !shapes.length || !players.length,
+      off: !shapes.length || !unsent(players),
       className: "hone-draw__send",
       icon: <Send aria-hidden />,
     },
@@ -686,7 +686,7 @@ export function useDraw({
             again.current();
           }}
         >
-          <Ink eye={eye} shapes={whole()} more={over} again={again} />
+          <Ink eye={eye} shapes={whole} more={over} again={again} />
         </div>
         {loupe && (
           <div
