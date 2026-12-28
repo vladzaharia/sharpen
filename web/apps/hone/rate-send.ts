@@ -12,7 +12,8 @@ export type RateAt = {
   guild: string;
   team: string;
   staff: boolean;
-  csrf: string;
+  /** As the page has it when the write goes. */
+  csrf: () => string;
 };
 
 function rated(
@@ -46,6 +47,7 @@ export function rateSender(client: QueryClient, at: RateAt, subject: string) {
     },
     leave() {
       here = false;
+      removeEventListener("focus", refetch);
       settle();
     },
     async send(change: RatingChange) {
@@ -55,7 +57,7 @@ export function rateSender(client: QueryClient, at: RateAt, subject: string) {
         const { rating } = await post<RatingReply>(
           `/api/${surface}/hone/rating`,
           at.guild,
-          at.csrf,
+          at.csrf(),
           write,
         );
         // A read begun before this write would bring the old rating back.
@@ -79,6 +81,9 @@ export function rateSender(client: QueryClient, at: RateAt, subject: string) {
       } catch (error) {
         // Gone, or no longer theirs: the page is behind and reads again now.
         if (error instanceof ApiError && error.status === 404) refetch();
+        // Signed in again in another tab: the next write needs the new session's data.
+        if (error instanceof ApiError && error.status === 401 && here)
+          addEventListener("focus", refetch, { once: true });
         throw error;
       } finally {
         pending--;

@@ -2649,7 +2649,7 @@ async function thumbsOnAPlay(t, traffic) {
       const top = document
         .querySelector(".hone-rate__bar")
         ?.getBoundingClientRect().top;
-      return [...document.querySelectorAll("video, [data-picture]")]
+      return [...document.querySelectorAll("video")]
         .map((node) => node.getBoundingClientRect())
         .filter((film) => film.height && film.bottom > (top ?? 0)).length;
     });

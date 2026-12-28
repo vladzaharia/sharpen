@@ -63,6 +63,7 @@ type Row = {
   verdict: Verdict;
   reason: Reason | null;
   comment: string | null;
+  films: string[];
   first: number;
   at: number;
 };
@@ -409,14 +410,18 @@ function matched(answers: Map<string, Answer>, rows: Row[]) {
 
 const rowsOf = (sql: Sql, a: CoachingActor): Row[] =>
   sql
-    .exec<Omit<Row, "subject"> & { subject: string }>(
-      `SELECT id,subject,verdict,reason,comment,first,at FROM hone_ratings
+    .exec<Omit<Row, "subject" | "films"> & { subject: string; films: string }>(
+      `SELECT id,subject,verdict,reason,comment,films,first,at FROM hone_ratings
         WHERE team_id=? AND person_id=?`,
       a.teamId,
       a.personId ?? "",
     )
     .toArray()
-    .map((row) => ({ ...row, subject: JSON.parse(row.subject) as Subject }));
+    .map((row) => ({
+      ...row,
+      subject: JSON.parse(row.subject) as Subject,
+      films: JSON.parse(row.films) as string[],
+    }));
 
 const shownRating = ({
   verdict,
@@ -700,7 +705,10 @@ export function rate(
     actor.admin ? "coach" : actor.staff ? "captain" : "player",
     answer.maker,
     JSON.stringify(answer.made()),
-    JSON.stringify(answer.films?.() ?? []),
+    // What stays was said about the films before, today's or not: with any of them it goes.
+    JSON.stringify([
+      ...new Set([...(same?.films ?? []), ...(answer.films?.() ?? [])]),
+    ]),
     was?.first ?? actor.now,
     actor.now,
   );
