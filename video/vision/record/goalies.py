@@ -113,7 +113,8 @@ def _found(
 ) -> list[_Goalie]:
     """The goalies of every net and period, in order.
 
-    Standing there alone makes nobody one: he is in gear, or the other net is kept as well.
+    Standing there alone makes nobody one: he is in gear, or the other net is kept as well
+    in a game, whose ends are known. In a practice skaters stand at both nets.
     """
     ways = tracks(places)
     stays: dict[tuple[int, int], list[tuple[float, bool, _Span]]] = defaultdict(list)
@@ -151,9 +152,9 @@ def _found(
             for _, c, d in theirs
         )
         gear = _time(span for span in group if span[0] in geared)
-        if max(gear, across) < _HALF * _time(group):
-            continue
         left = periods[n]["left"]
+        if max(gear, across if left else 0) < _HALF * _time(group):
+            continue
         side: Side = None if left is None else left if end == 0 else "b" if left == "a" else "a"
         for k, parts in enumerate(_groups(group, _JOIN)):
             out.append(_Goalie(_Net(n, end, side, side is not None), parts, k == 0))
@@ -370,6 +371,7 @@ def _named(
             if len(at) > 2 and max(at) - min(at) >= _APART:
                 name = number
         for k in some:
+            # Another goalie than the one listed, never read, gets the listed number too.
             if side in only and goalies[k].net.shown:
                 out[k] = only[side]
             elif sure[k] or (name is not None and worn[name] == 1):

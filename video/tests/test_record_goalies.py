@@ -193,6 +193,24 @@ class SideTests(unittest.TestCase):
             night.add(x, 0, FIVE - 1, kind="unknown", how=0)
         self.assertEqual({side for _, side, _ in night.goalies()}, {"a", "b"})
 
+    def test_two_skaters_at_both_nets_of_a_practice_stay_skaters(self) -> None:
+        """No faceoff told the ends, and neither is in gear."""
+        night = Night(None)
+        for x in (LEFT, RIGHT):
+            night.add(x, 0, FIVE - 1, kind="skater")
+        self.assertEqual(night.kept(), (night.shifts, night.rows, night.numbers))
+
+    def test_two_lines_of_a_practice_keep_their_own_shifts(self) -> None:
+        """Ten at each net, one after another."""
+        night = Night(None)
+        for k in range(10):
+            for x in (LEFT, RIGHT):
+                night.add(x, k * 300, k * 300 + 280, kind="skater")
+        self.assertEqual(night.kept(), (night.shifts, night.rows, night.numbers))
+        # In a game, whose ends are known, that is how a net's goalie is put together.
+        night.periods[0]["left"] = "a"
+        self.assertEqual({side for _, side, _ in night.goalies()}, {"a", "b"})
+
     def test_what_is_not_touched_keeps_its_id(self) -> None:
         night = Night("a")
         skater = night.add(100, 0, FIVE - 1, side="a", kind="skater")
