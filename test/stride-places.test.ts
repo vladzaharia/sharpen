@@ -63,6 +63,13 @@ describe("Stride's places", () => {
     expect(basic.Settings).toContain("Credits");
   });
 
+  it("offers TrainAway only where its page opens", () => {
+    const plus = Object.fromEntries(groups("plus"));
+    expect(plus["Hone+"]).toContain("TrainAway Training");
+    const basic = Object.fromEntries(groups("basic"));
+    expect(basic.Training).toEqual(["Overview", "OnIce Training", "Goalies"]);
+  });
+
   it("names neither before the team is known, and keeps the room in the bar", () => {
     const entries = stridePlaces(everybody, undefined);
     expect(entries.some(({ group }) => group === "training")).toBe(false);

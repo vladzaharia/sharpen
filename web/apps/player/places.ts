@@ -290,13 +290,14 @@ export function stridePlaces(
         hone("goalies"),
         "goalie drills crease",
       );
-    add(
-      "training",
-      signFor("workouts"),
-      TRAINING_TITLES.away,
-      hone("away"),
-      "workout gym strength",
-    );
+    if (plus)
+      add(
+        "training",
+        signFor("workouts"),
+        TRAINING_TITLES.away,
+        hone("away"),
+        "workout gym strength",
+      );
   } else if (now.onTraining)
     // Nobody stands on a place that the menu does not have.
     add(
