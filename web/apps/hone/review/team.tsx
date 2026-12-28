@@ -8,17 +8,19 @@ import {
   Film,
   Gauge,
   GitCompare,
+  Layers,
   ListChecks,
   NotebookPen,
   Swords,
   Target,
   Timer,
   Trophy,
+  Upload,
   Users,
   Waypoints,
 } from "lucide-react";
 import { Button, ListRow, RowList } from "../../../../packages/ui/src";
-import { ALL_DATES } from "../../../../src/copy";
+import { ALL_DATES, MANAGE_FILM } from "../../../../src/copy";
 import { teamPattern } from "../../../../src/team/coaching/position-review";
 import { count, roleOf, staffReads } from "../../../../src/team/coaching/reads";
 import { reviewRange } from "../../../../src/team/coaching/review-summary";
@@ -330,7 +332,22 @@ export function Team({
             ? ["No clips", "in this game"]
             : ["No team", "clips"]
       }
-      act={lost || absent || game ? everything : undefined}
+      act={
+        lost || absent || game
+          ? everything
+          : visit &&
+            (staff
+              ? {
+                  label: MANAGE_FILM,
+                  sign: Upload,
+                  go: () => visit({ page: "video" }),
+                }
+              : {
+                  label: "Drills",
+                  sign: Layers,
+                  go: () => visit({ page: "library" }),
+                })
+      }
       busy={busy}
       choose={(id) =>
         select({
