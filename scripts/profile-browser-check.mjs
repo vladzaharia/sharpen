@@ -1576,6 +1576,18 @@ try {
             disabled: [],
             revision: 1,
             jobs: [],
+            credits: {
+              balance: {
+                plan: "regular",
+                month: "2026-12",
+                included: 300,
+                used: 0,
+                reserved: 0,
+                grantBalance: 0,
+                available: 300,
+              },
+              kinds: [],
+            },
             usage: {
               teamId: u.searchParams.get("team"),
               month: "2026-12",
