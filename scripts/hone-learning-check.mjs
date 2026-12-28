@@ -356,16 +356,18 @@ export function checkLearning(capture) {
       await button("Back").click();
       await heading(focus);
     }
-    const drill = side
+    await side
       .locator(".hone-frame__drill")
-      .getByRole("button", { name: /^Start /, exact: false })
-      .first();
-    const title = (await drill.textContent())?.slice("Start ".length);
-    assert.ok(title);
-    await drill.click();
-    await heading(title);
-    await page.getByRole("button", { name: /^Start drill/ }).waitFor();
-    await button("Back").click();
+      .getByRole("button", { name: /^Start drill/ })
+      .first()
+      .click();
+    // The drill runs at once, and leads back to where it was started.
+    await button("Pause").waitFor();
+    await button("End session").click();
+    await page
+      .getByRole("dialog", { name: "End session?" })
+      .getByRole("button", { name: /^(End session|Leave without logging)$/ })
+      .click();
     await heading(focus);
     for (const kind of staff ? ["Session"] : ["Session", "Workout"]) {
       const link = side.getByRole("button", {

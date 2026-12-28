@@ -110,16 +110,20 @@ export function Bar({
       {main ? entry("main", main) : <span className="shell-bar__place" />}
       {/* Until the team is known it is what was here last, as in the first frame. */}
       {training &&
-        link(
-          "training",
-          training.to,
-          drawn === "plus" ? (
-            <HoneMark plus size={24} />
-          ) : (
-            <PlaceSign sign={training.sign} name={training.name} />
-          ),
-          trainingName(drawn),
-        )}
+        (drawn ? (
+          link(
+            "training",
+            training.to,
+            drawn === "plus" ? (
+              <HoneMark plus size={24} />
+            ) : (
+              <PlaceSign sign={training.sign} name={training.name} />
+            ),
+            trainingName(drawn),
+          )
+        ) : (
+          <span className="shell-bar__place" />
+        ))}
       <button
         type="button"
         className="shell-bar__place"
