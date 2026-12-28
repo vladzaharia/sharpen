@@ -37,12 +37,17 @@ import {
 import { openRecord } from "../src/team/coaching/record/judge";
 import {
   checkLate,
+  type Fix,
   filmOf,
   filmRevision,
+  fixesOf,
   initNumberFixes,
   numbersForMaking,
   numbersOf,
+  putFix,
   readChanged,
+  readOf,
+  waitingOf,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
 import { Busy } from "../src/team/coaching/record/places";
@@ -1714,6 +1719,61 @@ describe("a wrong number, put right by hand", () => {
   const stored = (sql: SqlStorage) =>
     sql.exec("SELECT * FROM hone_paths ORDER BY path,first").toArray();
 
+  it("closes a change that waits when what stands for it is taken back", async () => {
+    await filmed();
+    await change(to(null));
+    await db((sql) => {
+      const [stands] = fixesOf(sql, "t", "game-first") as [Fix];
+      const second = readOf(sql, "t", "game-first").find(
+        (r) => r[0] === 1 && r[5] !== stands.first,
+      ) as NumberRow;
+      const put = (over: Partial<Fix>) =>
+        putFix(sql, "t", "game-first", { ...stands, ...over });
+      put({ of: -1 });
+      put({ of: -1, first: second[5], moment: second[5] });
+      const stood = { color: 1, kind: "skater", at: [] };
+      put({ path: -1, number: 22, stood });
+      put({ path: -2, number: 30, stood });
+    });
+    // The list has what stands on the paths, and nothing of what waits.
+    expect((await list())?.map((c) => c.number)).toEqual([null, null]);
+    expect(await change({ path: 1, at: 10, undo: true })).toEqual({ ok: true });
+    await db((sql) => {
+      expect(
+        waitingOf(sql, "t", "game-first").fixes.map((f) => f.path),
+      ).toEqual([-2]);
+      // The other stretch would read the wrong number again: it stays, as a change by itself.
+      const rest = fixesOf(sql, "t", "game-first");
+      expect(rest).toMatchObject([{ path: 1, number: null }]);
+      expect(rest[0]).not.toHaveProperty("of");
+    });
+  });
+
+  it("leaves a change that waits when a can't tell on somebody else is taken back", async () => {
+    await filmed();
+    await change(to(null));
+    await db((sql) => {
+      const [stands] = fixesOf(sql, "t", "game-first") as [Fix];
+      const second = readOf(sql, "t", "game-first").find(
+        (r) => r[0] === 1 && r[5] !== stands.first,
+      ) as NumberRow;
+      const put = (over: Partial<Fix>) =>
+        putFix(sql, "t", "game-first", { ...stands, ...over });
+      put({ of: 0 });
+      put({ of: 0, first: second[5], moment: second[5] });
+      const stood = { color: 1, kind: "skater", at: [] };
+      put({ path: -1, number: 22, stood });
+    });
+    expect(await change({ path: 1, at: 10, undo: true })).toEqual({ ok: true });
+    await db((sql) => {
+      expect(waitingOf(sql, "t", "game-first").fixes).toMatchObject([
+        { path: -1, number: 22 },
+      ]);
+      // Nobody said the other one either: it does not become a change by itself.
+      expect(fixesOf(sql, "t", "game-first")).toMatchObject([{ of: 0 }]);
+    });
+  });
+
   // 9 is what was read and 22 what it was changed to: either of them closes the whole shift.
   it.each(["t-a", "t-c"])(
     "closes the whole shift when %s is left out or forgotten",
@@ -1886,10 +1946,23 @@ describe("a wrong number, put right by hand", () => {
       writeNumbers(sql, "t", "game-first", read, drawn);
       for (let i = 0; i < 400; i++)
         sql.exec(
-          "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES ('t','game-first',?,0,0,1,'captain',1)",
+          "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at,waits) VALUES ('t','game-first',?,0,0,NULL,'captain',1,'-1')",
           1000 + i,
         );
     });
+    // Nobody entered those: they stand for a change that waits.
+    await change(to(19));
+    await change({ ...to(19), undo: true });
+    await db((sql) =>
+      sql.exec("UPDATE hone_number_fixes SET waits=NULL WHERE path>=1000"),
+    );
+    await expect(change(to(19))).rejects.toThrow(no);
+    // Those that wait were entered too.
+    await db((sql) =>
+      sql.exec(
+        "UPDATE hone_number_fixes SET path=-path,waits='{}' WHERE path>=1000",
+      ),
+    );
     await expect(change(to(19))).rejects.toThrow(no);
     await db((sql) => {
       sql.exec("DELETE FROM hone_path_films WHERE film='game-first'");

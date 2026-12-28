@@ -14,12 +14,13 @@ import {
   putFix,
   readFilmAgain,
   readOf,
+  waitingOf,
 } from "./numbers";
 import { Busy } from "./places";
 
 const refused = "That number can't be changed here.";
 const moved = "Film changed. Try again.";
-// Changes of one film.
+// Changes that people entered in one film.
 const most = 400;
 
 type Who = Parameters<typeof recordGrant>[1] &
@@ -170,14 +171,26 @@ function change(
     readFilmAgain(sql, who.teamId, film, who.now);
     outdateBodies(sql, who.now);
   };
-  const drop = (on: number, first: number) =>
+  const drop = (on: number, first: number) => {
+    const [gone] = sql
+      .exec<{ waits: string | null }>(
+        "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=? AND first=? RETURNING waits",
+        ...[who.teamId, film, on, first],
+      )
+      .toArray();
+    // Zero stands on a shift that is mostly somebody else's.
+    if (!gone?.waits || gone.waits === "0") return;
+    // It stood for a change that waits, and this is the answer to it. The others that stand for it stay by themselves.
+    const its = [who.teamId, film, gone.waits];
     sql.exec(
-      "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=? AND first=?",
-      who.teamId,
-      film,
-      on,
-      first,
+      "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=?",
+      ...its,
     );
+    sql.exec(
+      "UPDATE hone_number_fixes SET waits=NULL WHERE team_id=? AND film=? AND waits=?",
+      ...its,
+    );
+  };
 
   if (undo === true) {
     if (!changed) throw new InputError(refused);
@@ -206,11 +219,13 @@ function change(
   const read = readOf(sql, who.teamId, film).find(
     (r) => r[0] === on && r[5] === first,
   );
-  const fixes = fixesOf(sql, who.teamId, film);
+  const fixes = fixesOf(sql, who.teamId, film).filter(
+    (f) => f.of === undefined,
+  );
   if (
     !read ||
     (number !== read[1] &&
-      fixes.length >= most &&
+      fixes.length + waitingOf(sql, who.teamId, film).fixes.length >= most &&
       !fixes.some((f) => f.path === on && f.first === first))
   )
     throw new InputError(refused);

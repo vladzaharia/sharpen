@@ -1,0 +1,725 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { forgetFilm } from "../src/team/coaching/forget";
+import {
+  carryOver,
+  openReading,
+  type Reading,
+  switchNumbers,
+} from "../src/team/coaching/record/again-carry";
+import type { NumberRow } from "../src/team/coaching/record/carry";
+import {
+  checkParts,
+  type Head,
+  MINUTE,
+  type PathMinute,
+  type PathRow,
+  type Shift,
+  type Side,
+} from "../src/team/coaching/record/form";
+import {
+  dropTap,
+  type Fix,
+  fixesOf,
+  numbersOf,
+  putFix,
+  putTap,
+  type Tap,
+  tapsOfFilm,
+  waitingOf,
+  writeNumbers,
+} from "../src/team/coaching/record/numbers";
+import { teamModule } from "../src/team/module";
+import madeUp from "./fixtures/record/made-up.json";
+import { userId, workshop } from "./helpers";
+import { outbound } from "./setup";
+import { seedTeam } from "./smartmatch-golden";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+afterEach(() => expect(outbound).not.toHaveBeenCalled());
+
+// Seventy seconds. Side a wears 1, ours, and side b wears 6.
+const head = madeUp.head as unknown as Head;
+const end = 699;
+const film = "game-first";
+
+type Walk = (m: number) => [x: number, y: number];
+type Path = {
+  id: number;
+  way: Walk;
+  side?: Side;
+  first?: number;
+  last?: number;
+  how?: string;
+};
+/** Everybody skates along the rink, each in a lane, ten feet from the next. */
+const lane =
+  (y: number): Walk =>
+  (m) => [20 + m / 10, y];
+const [ann, bea, cat] = [lane(20), lane(30), lane(40)];
+
+/** A record of these paths. Each is a shift of its own unless `shifts` joins or cuts them. */
+function made(
+  paths: Path[],
+  shifts?: [path: number, first: number, last: number][][],
+  over: Partial<Head> = {},
+): Reading {
+  const rows = paths.map(
+    ({ id, side = "a", first = 0, last = end }): PathRow => [
+      ...([id, "skater", 95, side, 95, first, last] as const),
+    ],
+  );
+  const places: Record<number, PathMinute[]> = { 0: [], 1: [] };
+  for (const { id, way, first = 0, last = end, how = "s" } of paths)
+    for (const n of [0, 1]) {
+      const from = Math.max(first, n * MINUTE);
+      const to = Math.min(last, (n + 1) * MINUTE - 1);
+      if (to < from) continue;
+      const at = Array.from({ length: to - from + 1 }, (_, i) =>
+        way(from + i).map((v) => Math.round(v * 10)),
+      );
+      const steps = (k: number) =>
+        at.map((p, i) => (p[k] as number) - (at[i - 1]?.[k] ?? 0));
+      places[n]?.push({
+        ...{ id, from: from - n * MINUTE, x: steps(0), y: steps(1) },
+        ...{ how: how.repeat(at.length), off: at.map(() => 15) },
+      });
+    }
+  const cut =
+    shifts ?? rows.map((r) => [[r[0], r[5], r[6]] as [number, number, number]]);
+  const drawn = cut.map((parts, i): Shift => {
+    const [on, off] = [parts[0]?.[1] ?? 0, parts.at(-1)?.[2] ?? 0];
+    const fill = parts.slice(1).flatMap(([, first], k) => {
+      const from = (parts[k]?.[2] ?? 0) + 1;
+      const still = Array.from({ length: first - from }, (_, j) => +!j * 500);
+      return still.length ? [{ from, x: still, y: still }] : [];
+    });
+    return {
+      ...{ id: i + 1, kind: "skater", on, off, parts, sure: [], fill },
+      side: rows.find((r) => r[0] === parts[0]?.[0])?.[3] ?? null,
+    };
+  });
+  const parts = { places, paths: { 0: rows }, shifts: { 0: drawn } };
+  const its = { ...head, ...over };
+  checkParts(parts, its);
+  return openReading(its, parts);
+}
+
+/** A number read on a path. */
+const reads = (
+  path: number,
+  number: number,
+  [first, last]: [number, number] = [100, 400],
+  color = 1,
+): NumberRow => [path, number, color, 20, 94, first, last];
+/** Ann's 9 was wrong: she is 22. Looked at at 20.0. */
+const fix = (over: Partial<Fix> = {}): Fix => ({
+  ...{ path: 1, first: 100, moment: 200, number: 22, by: "captain", at: 5 },
+  ...over,
+});
+const tap = (over: Partial<Tap> = {}): Tap => ({
+  ...{ person_id: "t-a", path: 1, first: 0, answer: "me", at: 7 },
+  ...over,
+});
+
+const three = (ids: [number, number, number] = [1, 2, 3]): Path[] => [
+  { id: ids[0], way: ann },
+  { id: ids[1], way: bea },
+  { id: ids[2], way: cat, side: "b" },
+];
+const old = made(three());
+const was = [reads(1, 9), reads(2, 17)];
+/** Without the "can't tell" that stands for what waits. */
+const said = (got: ReturnType<typeof carryOver>) =>
+  "refused" in got
+    ? got
+    : { ...got, fixes: got.fixes.filter((f) => f.of === undefined) };
+/** The correction and the answer, each alone, in a new reading. */
+const both = (
+  now: Reading,
+  rows: NumberRow[],
+  before: Reading = old,
+  read = was,
+) => {
+  const all = { old: before, now, was: read, rows };
+  return {
+    fix: said(carryOver({ ...all, fixes: [fix()], taps: [] })),
+    tap: carryOver({ ...all, fixes: [], taps: [tap()] }),
+  };
+};
+const refused = (why: string) => ({ refused: why });
+/** Neither moved nor lost, and why. */
+const waits = (why: string) => ({
+  fixes: [],
+  taps: [],
+  why: [why],
+  waiting: expect.objectContaining({}),
+});
+const moves = (over: { fixes?: Fix[]; taps?: Tap[] }) => ({
+  ...{ fixes: [], taps: [], why: [], waiting: { fixes: [], taps: [] } },
+  ...over,
+});
+
+describe("a correction and an answer in a new reading", () => {
+  it("follow the person to a new id, with who said it and when", () => {
+    const now = made(three([31, 7, 2]));
+    const rows = [reads(31, 9, [120, 380]), reads(7, 17)];
+    const { fix: moved, tap: answered } = both(now, rows);
+    expect(moved).toEqual(moves({ fixes: [fix({ path: 31, first: 120 })] }));
+    expect(answered).toEqual(moves({ taps: [tap({ path: 31 })] }));
+  });
+
+  it("never stay on an id that is somebody else's now", () => {
+    const now = made(three([2, 1, 3]));
+    const got = both(now, [reads(2, 9), reads(1, 17)]);
+    expect(got.fix).toMatchObject({ fixes: [{ path: 2 }] });
+    expect(got.tap).toMatchObject({ taps: [{ path: 2 }] });
+  });
+
+  it("keep a Not me and a can't tell as they are", () => {
+    const now = made(three([31, 7, 2]));
+    expect(
+      carryOver({
+        ...{ old, now, was, rows: [reads(31, 9)] },
+        fixes: [fix({ number: null })],
+        taps: [tap({ answer: "not" })],
+      }),
+    ).toEqual(
+      moves({
+        fixes: [fix({ number: null, path: 31 })],
+        taps: [tap({ answer: "not", path: 31 })],
+      }),
+    );
+  });
+
+  it("go by any clear moment, and wait where two are together all along", () => {
+    // Bea comes over to Ann for these seconds and goes back. The correction looked at 20.0.
+    const crossing = (
+      from: number,
+      to: number,
+      ids: [number, number] = [1, 2],
+    ) =>
+      made([
+        { id: ids[0], way: ann },
+        {
+          id: ids[1],
+          way: (m) => [20 + m / 10, m > from && m < to ? 22 : 30],
+        },
+      ]);
+    const rows = [reads(1, 9)];
+    const before = both(made(three()), rows, crossing(180, 300));
+    expect(before.fix).toEqual(moves({ fixes: [fix()] }));
+    expect(before.tap).toEqual(moves({ taps: [tap()] }));
+    const after = both(crossing(180, 300, [2, 1]), [reads(2, 9)]);
+    expect(after.fix).toEqual(moves({ fixes: [fix({ path: 2 })] }));
+    // The whole stretch: whose number it was is not certain, whose shift it is still is.
+    expect(both(crossing(90, 410), rows).fix).toEqual(waits("unread"));
+    expect(both(crossing(10, 690), rows)).toEqual({
+      ...{ fix: waits("crowd"), tap: waits("crowd") },
+    });
+  });
+
+  it("wait where the paths swap people, also after the number's stretch", () => {
+    for (const then of [360, 450]) {
+      const swap =
+        (a: Walk, b: Walk): Walk =>
+        (m) =>
+          m < then ? a(m) : b(m);
+      const now = made([
+        { id: 1, way: swap(ann, bea) },
+        { id: 2, way: swap(bea, ann) },
+        { id: 3, way: cat, side: "b" },
+      ]);
+      expect(both(now, was)).toEqual({
+        ...{ fix: waits("cut"), tap: waits("cut") },
+      });
+    }
+  });
+
+  it("wait where nobody stands, or only somebody a few feet off", () => {
+    const [, second, third] = three() as [Path, Path, Path];
+    expect(both(made([second, third]), [reads(2, 17)])).toEqual({
+      ...{ fix: waits("nobody"), tap: waits("nobody") },
+    });
+    const beside = made([{ id: 1, way: lane(24.5) }, second, third]);
+    expect(both(beside, was)).toEqual({
+      ...{ fix: waits("nobody"), tap: waits("nobody") },
+    });
+  });
+
+  it("wait where two stand", () => {
+    const now = made([...three(), { id: 4, way: lane(21) }]);
+    expect(both(now, was)).toEqual({
+      ...{ fix: waits("crowd"), tap: waits("crowd") },
+    });
+  });
+
+  it("wait where the old path or the new one is only a few seconds of it", () => {
+    // Clear for two seconds: two people pass for one that long.
+    const short = made([
+      { id: 1, way: ann, first: 190, last: 210 },
+      ...three().slice(1),
+    ]);
+    const rows = [reads(1, 9, [190, 210])];
+    expect(both(short, rows)).toEqual({
+      ...{ fix: waits("nobody"), tap: waits("nobody") },
+    });
+    // Six seconds of an old path name no shift of seventy.
+    const six = made([
+      { id: 1, way: ann, first: 180, last: 240 },
+      ...three().slice(1),
+    ]);
+    const all = { old: six, now: old, was: [reads(1, 9, [180, 240])] };
+    expect(
+      carryOver({
+        ...{ ...all, rows: was, taps: [tap({ first: 180 })] },
+        fixes: [fix({ first: 180 })],
+      }),
+    ).toEqual({ refused: "many", why: ["brief", "brief"] });
+  });
+
+  it("wait for a place that was only guessed", () => {
+    const now = made([{ id: 1, way: ann, how: "f" }, ...three().slice(1)]);
+    expect(both(now, was)).toEqual({
+      ...{ fix: waits("unseen"), tap: waits("unseen") },
+    });
+  });
+
+  it("go by the color of a side, never by its letter", () => {
+    const turned = three().map((p) => ({
+      ...p,
+      side: (p.side === "b" ? "a" : "b") as Side,
+    }));
+    expect(both(made(turned), was)).toEqual({
+      ...{ fix: waits("side"), tap: waits("side") },
+    });
+    const letters = made(turned, undefined, { sides: { a: 6, b: 1 } });
+    expect(both(letters, was)).toMatchObject({
+      ...{ fix: { fixes: [{ path: 1 }] }, tap: { taps: [{ path: 1 }] } },
+    });
+    // Nobody can say which side it is.
+    for (const over of [
+      { sides: { a: 1, b: 1 } },
+      { sides: { a: null, b: 6 } },
+    ])
+      expect(both(made(three(), undefined, over), was)).toEqual({
+        ...{ fix: waits("side"), tap: waits("side") },
+      });
+    const unsided = made([{ id: 1, way: ann, side: null }]);
+    expect(both(unsided, was).fix).toEqual(waits("side"));
+    // The same path, but its number was read on a sweater of the other color.
+    expect(both(old, [reads(1, 9, [100, 400], 6)]).fix).toEqual(waits("side"));
+  });
+
+  it("wait where a path is cut in two and a part would lose what was said", () => {
+    const pieces: Path[] = [
+      { id: 11, way: ann, last: 290 },
+      { id: 12, way: ann, first: 310 },
+      { id: 2, way: bea },
+    ];
+    const first = reads(11, 9, [100, 280]);
+    // Nobody can say that both pieces are hers.
+    expect(both(made(pieces), [first])).toEqual({
+      ...{ fix: waits("cut"), tap: waits("cut") },
+    });
+    const joined = made(pieces, [
+      [
+        [11, 0, 290],
+        [12, 310, end],
+      ],
+      [[2, 0, end]],
+    ]);
+    // The second piece still reads 9, which was put right.
+    const again = both(joined, [first, reads(12, 9, [420, 600])]);
+    expect(again.fix).toMatchObject({ why: ["cut"] });
+    // It reads what was meant, or nothing: nothing is lost.
+    for (const rows of [[first], [first, reads(12, 22, [320, 400])]])
+      expect(both(joined, rows)).toMatchObject({
+        ...{ fix: { fixes: [{ path: 11 }] }, tap: { taps: [{ path: 11 }] } },
+      });
+  });
+
+  it("wait where the new shift takes in somebody else's, with or without a number", () => {
+    const pieces: Path[] = [
+      { id: 1, way: ann, last: 400 },
+      { id: 2, way: ann, first: 420 },
+    ];
+    const whole = made([{ id: 1, way: ann }]);
+    for (const other of [[reads(2, 17, [430, 600])], []])
+      expect(
+        both(whole, [reads(1, 9)], made(pieces), [reads(1, 9), ...other]),
+      ).toEqual({ fix: waits("joined"), tap: waits("joined") });
+    // Another path of the same new shift, which is Bea from there on.
+    const now = made(
+      [
+        { id: 1, way: ann, last: 400 },
+        { id: 2, way: bea, first: 420 },
+      ],
+      [
+        [
+          [1, 0, 400],
+          [2, 420, end],
+        ],
+      ],
+    );
+    expect(both(now, [reads(1, 9)])).toEqual({
+      ...{ fix: waits("parted"), tap: waits("parted") },
+    });
+  });
+
+  it("wait where the new shift runs on with somebody of no old shift, or whom the old reading missed", () => {
+    const whole = made([{ id: 1, way: ann }]);
+    const first: Path = { id: 1, way: ann, last: 400 };
+    const loose = made(
+      [first, { id: 2, way: ann, first: 420 }],
+      [[[1, 0, 400]]],
+    );
+    for (const before of [loose, made([first])])
+      expect(both(whole, [reads(1, 9)], before, [reads(1, 9)])).toEqual({
+        ...{ fix: waits("joined"), tap: waits("joined") },
+      });
+    // Three seconds more of her are no other person.
+    const longer = made([{ ...first, last: 425 }]);
+    expect(both(longer, [reads(1, 9)], made([first]))).toMatchObject({
+      ...{ fix: { fixes: [{ path: 1 }] }, tap: { taps: [{ path: 1 }] } },
+    });
+  });
+
+  it("need the number that was put right, or the one meant, and a shift", () => {
+    expect(both(old, [reads(1, 17)]).fix).toEqual(waits("third"));
+    expect(both(old, [reads(1, 22)]).fix).toEqual(moves({ fixes: [fix()] }));
+    expect(both(old, [reads(1, 9, [500, 600])]).fix).toMatchObject({
+      why: ["unread"],
+    });
+    const loose = made(three(), [[[2, 0, end]]]);
+    expect(both(loose, was).tap).toEqual(waits("shiftless"));
+  });
+
+  it("need the same clock from its first moment, and every minute's places", () => {
+    const longer = made(three(), undefined, { seconds: 70.4 });
+    expect(both(longer, was)).toEqual({
+      ...{ fix: refused("clock"), tap: refused("clock") },
+    });
+    // As long, but begun later. Two seconds are two tenths of a foot at this pace, so they skate faster.
+    const fast = (late: number) =>
+      made(
+        three().map(({ way, ...p }) => ({
+          ...p,
+          way: (m) => [20 + ((m + late) % 160), way(m)[1]],
+        })),
+      );
+    expect(both(fast(20), was, fast(0))).toEqual({
+      ...{ fix: refused("clock"), tap: refused("clock") },
+    });
+    const missing = { ...old, minutes: new Set([1]) };
+    expect(both(missing, was).fix).toEqual(refused("places"));
+  });
+});
+
+describe("what finds no certain place", () => {
+  const [annOnly, beaOnly] = [tap(), tap({ path: 2, person_id: "t-b" })];
+  const all = { old, was, now: made(three([1, 2, 3])), rows: [reads(1, 9)] };
+
+  it("waits alone, and refuses the film only as more than a quarter of it", () => {
+    const people = ["a", "b", "c", "d", "e", "f"];
+    // Bea is not there any more.
+    const now = made([three()[0], three()[2]] as Path[]);
+    const say = (lost: number, stay: number) =>
+      carryOver({
+        ...{ ...all, now, fixes: [] },
+        taps: [
+          ...people.slice(0, lost).map((p) => ({ ...beaOnly, person_id: p })),
+          ...people.slice(0, stay).map((p) => ({ ...annOnly, person_id: p })),
+        ],
+      });
+    expect(say(1, 0)).toMatchObject({ why: ["nobody"] });
+    expect(say(2, 6)).toMatchObject({ why: ["nobody", "nobody"] });
+    expect(say(2, 5)).toMatchObject({ refused: "many" });
+    // Those that waited already do not hold it back.
+    const first = say(2, 6);
+    if ("refused" in first) throw new Error(first.refused);
+    expect(
+      carryOver({ ...all, now, fixes: [], taps: first.waiting.taps }),
+    ).toMatchObject({ taps: [], why: ["nobody", "nobody"] });
+  });
+
+  it("finds its place in a later reading by where that person stood", () => {
+    const away = made([
+      ...three([1, 2, 3]).slice(1),
+      { id: 1, way: ann, how: "f" },
+    ]);
+    for (const [now, why] of [
+      [away, "unseen"],
+      [made([...three(), { id: 9, way: lane(21) }]), "crowd"],
+    ] as const) {
+      const got = carryOver({ ...all, now, fixes: [fix()], taps: [] });
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got).toMatchObject({
+        why: [why],
+        waiting: { fixes: [{ path: -1 }] },
+      });
+      const next = { old: now, now: made(three([31, 2, 3])), was: [] };
+      const { fixes } = got.waiting;
+      expect(
+        carryOver({ ...next, rows: [reads(31, 9)], fixes, taps: [] }),
+      ).toEqual(moves({ fixes: [fix({ path: 31 })] }));
+    }
+  });
+
+  it("does not come back as the number that was put right", () => {
+    // Somebody is beside Ann all the time now, and her path reads 9 again.
+    const now = made([...three([31, 2, 3]), { id: 4, way: lane(25) }]);
+    const rows = [reads(31, 9), reads(2, 9)];
+    const got = carryOver({ ...all, now, rows, fixes: [fix()], taps: [] });
+    expect(got).toMatchObject({
+      fixes: [{ path: 31, first: 100, number: null, by: "captain", of: -1 }],
+      why: ["crowd"],
+    });
+  });
+
+  it("does not come back on a sweater of another color either", () => {
+    const rows = [reads(1, 9, [100, 400], 6)];
+    expect(carryOver({ ...all, rows, fixes: [fix()], taps: [] })).toMatchObject(
+      { fixes: [{ path: 1, number: null, of: -1 }], why: ["side"] },
+    );
+  });
+
+  it("lets no other number stand there either, and leaves everybody else theirs", () => {
+    const marks = (now: Reading, rows: NumberRow[]) => {
+      const got = carryOver({ ...all, now, rows, fixes: [fix()], taps: [] });
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got.waiting.fixes).toHaveLength(1);
+      return got.fixes.map((f) => [f.path, f.number, f.of]);
+    };
+    const ann17 = [reads(1, 17), reads(2, 9)];
+    expect(marks(made(three()), ann17)).toEqual([[1, null, -1]]);
+    // Bea is two feet from her for twelve seconds and is still Bea. The number that was meant may stand.
+    const beside = made([
+      { id: 1, way: ann, side: "b" },
+      { id: 2, way: (m) => [20 + m / 10, m > 180 && m < 300 ? 22 : 30] },
+    ]);
+    expect(
+      marks(
+        beside,
+        ann17.map((r) => reads(r[0], 17)),
+      ),
+    ).toEqual([[1, null, -1]]);
+    expect(marks(beside, [reads(1, 22), reads(2, 17)])).toEqual([]);
+    // Ann is missed now, and Bea stands for six of her seventy seconds where Ann stood.
+    const six = made([
+      { id: 2, way: (m) => [20 + m / 10, m >= 180 && m < 240 ? 20 : 30] },
+      { id: 3, way: cat, side: "b" },
+    ]);
+    expect(marks(six, [reads(2, 17)])).toEqual([]);
+    expect(marks(six, [reads(2, 17, [100, 400], 6)])).toEqual([]);
+    // The wrong number is told nowhere she may stand. What is said of Bea there is no answer about her: 0.
+    expect(marks(six, [reads(2, 9)])).toEqual([[2, null, 0]]);
+  });
+
+  it("waits where two that were apart fall on one and do not say the same", () => {
+    const twice = [reads(1, 9, [100, 210]), reads(1, 9, [300, 400])];
+    const say = (number: number) =>
+      carryOver({
+        ...{
+          ...all,
+          was: twice,
+          taps: ["a", "b", "c", "d", "e", "f"].map((p) => ({
+            ...annOnly,
+            person_id: p,
+          })),
+        },
+        fixes: [fix(), fix({ first: 300, moment: 350, number, at: 6 })],
+      });
+    expect(say(22)).toMatchObject({
+      ...{ fixes: [{ at: 6, first: 100 }], why: ["twice"] },
+    });
+    expect(say(30)).toMatchObject({
+      ...{ fixes: [{ number: null }], why: ["joined", "joined"] },
+    });
+  });
+});
+
+describe("the switch to a new reading", () => {
+  const db = <T>(fn: (sql: SqlStorage, ctx: DurableObjectState) => T) =>
+    runInDurableObject(workshop(), (_, ctx) => fn(ctx.storage.sql, ctx));
+  const now = Date.UTC(2030, 0, 15, 20) / 1000;
+  const start = now - 2 * 86400;
+
+  /** A reviewed game with the old reading, a correction and an answer. */
+  function seed(sql: SqlStorage) {
+    seedTeam(sql, "t");
+    sql.exec(
+      "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES ('t',1,1,1)",
+    );
+    sql.exec(
+      `INSERT INTO games(id,team_id,kind,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        VALUES ('first','t','game',?1,?1+3600,'America/Los_Angeles','2030-01-13','12:00','Wolves','manual','final',0,0)`,
+      start,
+    );
+    sql.exec(
+      `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
+        home_ref,away_ref,home_name,away_name,our_side,request,quote,active,coverage)
+        VALUES ('first','t','first','first','own','game',?1,'complete',?2,?2,?2,?2+3600,'t',json_array('name','wolves'),
+          'Ours','Wolves','home','{}','{}',1,'{"complete":false,"replay":{"parts":1,"mapped":true}}')`,
+      ...[userId, start],
+    );
+    for (const [person, number] of [
+      ["t-a", 9],
+      ["t-b", 17],
+    ])
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES ('first',?,?,0)",
+        ...[number, person],
+      );
+    expect(writeNumbers(sql, "t", film, was, old)).toBe(true);
+    putFix(sql, "t", film, fix());
+    putTap(sql, "t", film, tap());
+  }
+  const all = (sql: SqlStorage) =>
+    JSON.stringify(
+      ["hone_path_films", "hone_paths", "hone_number_fixes", "hone_taps"].map(
+        (table) => sql.exec(`SELECT * FROM ${table}`).toArray(),
+      ),
+    );
+  // Ann and Bea have each other's ids now.
+  const swapped = made(three([2, 1, 3]));
+  const rows = [reads(2, 9), reads(1, 17)];
+  const worn = (sql: SqlStorage) =>
+    Object.fromEntries(
+      (numbersOf(sql, "t", film) ?? []).map((r) => [r[0], r[1]]),
+    );
+
+  it("gave the name to somebody else when it went by the path's id", async () => {
+    await db((sql) => {
+      seed(sql);
+      writeNumbers(sql, "t", film, rows, swapped);
+      // Path 1 is Bea, who was never corrected and never answered.
+      expect(worn(sql)).toEqual({ 1: 22, 2: 9 });
+      expect(tapsOfFilm(sql, "t", film)).toMatchObject([{ path: 1 }]);
+    });
+  });
+
+  it("writes the numbers, corrections and answers of the new paths at once", async () => {
+    await db((sql, ctx) => {
+      seed(sql);
+      const done = ctx.storage.transactionSync(() =>
+        switchNumbers(sql, "t", film, old, swapped, rows),
+      );
+      expect(done).toEqual({ ok: true, waiting: [] });
+      expect(worn(sql)).toEqual({ 1: 17, 2: 22 });
+      expect(fixesOf(sql, "t", film)).toEqual([fix({ path: 2 })]);
+      expect(tapsOfFilm(sql, "t", film)).toEqual([tap({ path: 2 })]);
+      // From here on it is the old reading of the next one.
+      expect(switchNumbers(sql, "t", film, swapped, old, was)).toEqual({
+        ok: true,
+        waiting: [],
+      });
+      expect(worn(sql)).toEqual({ 1: 22, 2: 17 });
+    });
+  });
+
+  it("changes nothing when it refuses", async () => {
+    await db((sql) => {
+      seed(sql);
+      const before = all(sql);
+      const tries: [Reading, Reading, NumberRow[], string][] = [
+        [old, made([{ id: 2, way: bea }]), [reads(2, 17)], "many"],
+        // The record is not the one these corrections were made on.
+        [swapped, old, was, "old"],
+        // A number on a path there is not.
+        [old, swapped, [...rows, reads(99, 4)], "form"],
+      ];
+      for (const [from, to, read, why] of tries) {
+        expect(switchNumbers(sql, "t", film, from, to, read)).toEqual(
+          expect.objectContaining(refused(why)),
+        );
+        expect(all(sql)).toBe(before);
+      }
+    });
+  });
+
+  it("counts a correction made while the film was read", async () => {
+    await db((sql) => {
+      seed(sql);
+      putFix(sql, "t", film, fix({ path: 2, number: 30, at: 6 }));
+      switchNumbers(sql, "t", film, old, swapped, rows);
+      expect(worn(sql)).toEqual({ 1: 30, 2: 22 });
+    });
+  });
+
+  /** Only the correction, which now waits: somebody is beside Ann. */
+  const crowd = made([...three([2, 1, 3]), { id: 4, way: lane(25) }]);
+  const wait = (sql: SqlStorage) => {
+    seed(sql);
+    dropTap(sql, "t", film, "t-a", 1, 0);
+    expect(switchNumbers(sql, "t", film, old, crowd, rows)).toEqual({
+      ok: true,
+      waiting: ["crowd"],
+    });
+  };
+
+  it("keeps what waits out of sight, and gives it its place in a later reading", async () => {
+    await db((sql) => {
+      wait(sql);
+      expect(waitingOf(sql, "t", film).fixes).toMatchObject([
+        { ...fix({ path: -1 }), stood: { color: 1 } },
+      ]);
+      // Neither the wrong number nor the right one: nobody can tell.
+      expect(worn(sql)).toEqual({ 1: 17, 2: -1 });
+      // The same numbers written once more lose nothing.
+      const before = all(sql);
+      writeNumbers(sql, "t", film, rows, crowd);
+      expect(all(sql)).toBe(before);
+      expect(switchNumbers(sql, "t", film, crowd, old, was)).toEqual({
+        ok: true,
+        waiting: [],
+      });
+      expect(fixesOf(sql, "t", film)).toEqual([fix()]);
+      expect(waitingOf(sql, "t", film)).toEqual({ fixes: [], taps: [] });
+      expect(worn(sql)).toEqual({ 1: 22, 2: 17 });
+    });
+  });
+
+  it("forgets what waits with anybody in the film", async () => {
+    await db((sql) => {
+      wait(sql);
+      forgetFilm(sql, "t-b", now);
+      expect(waitingOf(sql, "t", film).fixes).toEqual([]);
+    });
+  });
+
+  it("keeps an answer that waits its player's alone", async () => {
+    await db((sql) => {
+      seed(sql);
+      sql.exec("DELETE FROM hone_number_fixes");
+      switchNumbers(sql, "t", film, old, crowd, rows);
+      expect(tapsOfFilm(sql, "t", film)).toEqual([]);
+      expect(waitingOf(sql, "t", film).taps).toMatchObject([
+        { person_id: "t-a", answer: "me", path: -1 },
+      ]);
+      switchNumbers(sql, "t", film, crowd, old, was);
+      expect(tapsOfFilm(sql, "t", film)).toEqual([tap()]);
+    });
+  });
+
+  it("skips a film in which somebody was forgotten, or that is gone", async () => {
+    await db((sql) => {
+      seed(sql);
+      forgetFilm(sql, "t-b", now);
+      const before = all(sql);
+      expect(switchNumbers(sql, "t", film, old, swapped, rows)).toEqual(
+        refused("forgotten"),
+      );
+      expect(all(sql)).toBe(before);
+      sql.exec("UPDATE hone_jobs SET state='withdrawn',active=0");
+      expect(switchNumbers(sql, "t", film, old, swapped, rows)).toEqual(
+        refused("gone"),
+      );
+    });
+  });
+});

@@ -90,6 +90,15 @@ function asked(sql: SqlStorage, access: Access, id: string) {
 
 const keyOf = ({ parts: [part] }: Shift) => `${part?.[0]}.${part?.[1]}`;
 
+/** What the player is shown of a shift: the middle of its longest stretch. */
+function clipOf({ parts }: Shift): Shift["parts"][number] {
+  const [path, first, last] = parts.reduce((a, b) =>
+    b[2] - b[1] > a[2] - a[1] ? b : a,
+  );
+  const from = Math.max(first, Math.floor((first + last - clip) / 2));
+  return [path, from, Math.min(last, from + clip)];
+}
+
 /** Everything about one player and one film, asked anew. Nothing: there is nothing to ask this viewer. */
 function look(sql: SqlStorage, access: Access, id: string, read: Files) {
   const now = asked(sql, access, id);
@@ -209,16 +218,12 @@ function answerFor(sql: SqlStorage, id: string, read: Files, seen: Seen): Taps {
         : [],
     );
   /** What is played of a shift: the middle of its longest stretch. */
-  const played = (s: Shift) => {
-    const [path, first, last] = s.parts.reduce((a, b) =>
-      b[2] - b[1] > a[2] - a[1] ? b : a,
-    );
-    const from = Math.max(first, Math.floor((first + last - clip) / 2));
-    const to = Math.min(last, from + clip);
+  const asked = (s: Shift) => {
+    const [path, from, to] = clipOf(s);
     return { path, from, to, clip: { from: from / RATE, to: to / RATE } };
   };
   const question = (s: Shift): TapQuestion => {
-    const { path, from, to, clip } = played(s);
+    const { path, from, to, clip } = asked(s);
     return { ...shiftSent(s), clip, path, with: mates(s, from, to) };
   };
   const given = [...taps.given]
@@ -234,7 +239,7 @@ function answerFor(sql: SqlStorage, id: string, read: Files, seen: Seen): Taps {
     answered: given.map(({ s, answer }) => ({
       ...shiftSent(s),
       answer,
-      clip: played(s).clip,
+      clip: asked(s).clip,
     })),
     mine: mine.map((s) => s.on / RATE).sort((a, b) => a - b),
   };
@@ -285,6 +290,12 @@ export async function pressTap(
     const [part] = named?.parts ?? [];
     if (!named || !part) throw new InputError(moved);
     const person = who.personId as string;
+    // What they say of that time now goes before an answer that waits since an earlier reading.
+    sql.exec(
+      `DELETE FROM hone_taps WHERE team_id=? AND film=? AND person_id=? AND path<0
+        AND waits->>'$.at[0][0]'<=? AND waits->>'$.at[#-1][0]'>=?`,
+      ...[who.teamId, film, person, named.off, named.on],
+    );
     // Taking back is always open, also where a change by hand has since beaten the answer.
     if (answer === null)
       dropTap(sql, who.teamId, film, person, part[0], part[1]);
