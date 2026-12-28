@@ -87,7 +87,11 @@ function Games({
         value={game}
         options={[
           ...(overall ? [{ value: "", label: ALL_DATES }] : []),
-          ...shown.map((d) => ({ value: d.id, label: day(d.at) })),
+          // The month and its number stay together where a date takes two lines.
+          ...shown.map((d) => ({
+            value: d.id,
+            label: day(d.at).replace(/ (?=\d+$)/, "\u00a0"),
+          })),
         ]}
         onChange={(id) => choose(id || undefined)}
       />
