@@ -19,7 +19,7 @@ type Print = {
   color: number;
   /** Two readers agreed on a clip. */
   reviewed: boolean;
-  /** The measurements in looks that are sure enough to name somebody, and when those began and ended. */
+  /** The measurements in looks that are sure enough to name somebody, when the first look ended and the last began. */
   looked: number;
   first: number;
   last: number;
@@ -79,8 +79,8 @@ function read({ clips, rows }: Reads) {
     places.set(key, [...others, row as NumberRow]);
     if (sure >= him && reads >= lookReads) {
       print.looked += reads;
-      print.first = Math.min(print.first, first / 10);
-      print.last = Math.max(print.last, last / 10);
+      print.first = Math.min(print.first, last / 10);
+      print.last = Math.max(print.last, first / 10);
     }
   }
   return { prints, twice };
@@ -130,9 +130,11 @@ export function nameScrimmage(
     .toArray();
   if (!day) return;
   // Who spoke that date, and every number they named, is kept from the roster, also where no word can be used.
-  const { only, words } = wordsOf(sql, team, day.local_date);
+  const { only, words, held } = wordsOf(sql, team, day.local_date);
   const spoken = new Set<string>();
-  const numbers = new Set<number>();
+  const numbers = new Set(
+    held.filter((h) => !forgotten.has(h.person_id)).map((h) => h.number),
+  );
   const named = new Map<number, string[]>();
   for (const { person_id, said } of words) {
     if (forgotten.has(person_id) || said.answer === "skip") continue;
@@ -178,13 +180,29 @@ export function nameScrimmage(
       .toArray()
       .map((row) => [row.number, row.color]),
   );
+  // A link taken away that evening, by staff or by its player, stays away: the person and the number.
+  const removed = sql
+    .exec<{ person_id: string; number: number }>(
+      `SELECT person_id,before->>1 AS number FROM team_audit
+        WHERE team_id=? AND subject='scrimmage-link' AND after IS NULL
+        AND CASE WHEN json_valid(before) THEN before->>0=? ELSE 0 END`,
+      team,
+      day.local_date,
+    )
+    .toArray();
   const links = [...picks]
-    .filter(([person, { number, color }]) =>
-      chart.every(
-        (c) =>
-          (c.person_id === person) === (c.number === number) &&
-          (c.number !== number || (colors.get(number) ?? color) === color),
-      ),
+    .filter(
+      ([person, { number, color }]) =>
+        // Unless somebody put exactly that link back.
+        (chart.some((c) => c.person_id === person && c.number === number) ||
+          !removed.some(
+            (r) => r.person_id === person || r.number === number,
+          )) &&
+        chart.every(
+          (c) =>
+            (c.person_id === person) === (c.number === number) &&
+            (c.number !== number || (colors.get(number) ?? color) === color),
+        ),
     )
     .slice(0, 50);
   for (const [person, { number, color }] of links)

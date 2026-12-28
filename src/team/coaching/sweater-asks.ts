@@ -216,19 +216,34 @@ export function wordsOf(sql: Sql, team: string, localDate: string) {
       localDate,
     )
     .toArray();
-  const words = games.flatMap(({ id }) => {
+  const words: { person_id: string; said: Sweater }[] = [];
+  // Numbers said by somebody who may yet have played: not there as far as we know, but neither Out nor a no-show.
+  const held: { person_id: string; number: number }[] = [];
+  for (const { id } of games) {
     const here = present(sql, id);
-    return sql
-      .exec<Row & { person_id: string }>(
-        "SELECT person_id,answer,number,color FROM hone_sweaters WHERE game_id=? AND team_id=? ORDER BY person_id",
-        id,
-        team,
-      )
-      .toArray()
-      .filter((row) => here.has(row.person_id))
-      .map((row) => ({ person_id: row.person_id, said: sweater(row) }));
-  });
-  return { only: games.length === 1, words };
+    const gone = new Set(
+      sql
+        .exec<{ person_id: string }>(
+          `SELECT person_id FROM availability WHERE game_id=?1 AND status='out'
+            UNION SELECT person_id FROM attendance WHERE game_id=?1 AND status='no_show'`,
+          id,
+        )
+        .toArray()
+        .map((row) => row.person_id),
+    );
+    for (const row of sql.exec<Row & { person_id: string }>(
+      "SELECT person_id,answer,number,color FROM hone_sweaters WHERE game_id=? AND team_id=? ORDER BY person_id",
+      id,
+      team,
+    )) {
+      const { person_id } = row;
+      const said = sweater(row);
+      if (here.has(person_id)) words.push({ person_id, said });
+      else if (!gone.has(person_id) && said.answer === "worn")
+        held.push({ person_id, number: said.number });
+    }
+  }
+  return { only: games.length === 1, words, held };
 }
 
 /** The words of an evening. None when the team has two scrimmages on that date. */

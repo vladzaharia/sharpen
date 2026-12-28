@@ -17,6 +17,7 @@ import {
 import { ownSweaters, recordGrant } from "../src/team/coaching/record/grant";
 import { filmTaps } from "../src/team/coaching/record/taps";
 import {
+  disputeScrimmage,
   linkScrimmage,
   scrimmageHistory,
 } from "../src/team/coaching/scrimmages";
@@ -104,14 +105,25 @@ const worn = (number: number, color = WHITE): Sweater => ({
 });
 
 /** A number on a path from one second to another. */
-const row = (
+const look = (
   number: number,
   color = WHITE,
   [from, to] = [6, 40],
   path = number,
 ): NumberRow => [path, number, color, 20, 94, from * 10, to * 10];
+/** A number seen twice, far apart. */
+const row = (number: number, color = WHITE, path = number) => [
+  look(number, color, [6, 16], path),
+  look(number, color, [40, 50], path),
+];
 
-type Film = { rows?: NumberRow[]; paths?: PathRow[]; shifts?: Shift[] };
+type Film = {
+  rows?: NumberRow[];
+  paths?: PathRow[];
+  shifts?: Shift[];
+  /** What happens while the film is being read. */
+  during?: (sql: SqlStorage) => void;
+};
 
 function order(storage: DurableObjectStorage) {
   const ordered = admitGame(
@@ -153,6 +165,7 @@ function film(storage: DurableObjectStorage, read: Film) {
   expect(dispatch.request.assignment.numbers).toEqual([]);
   step(storage, id, { action: "begin" });
   const { revision } = step(storage, id, { action: "check", delivery: true });
+  read.during?.(storage.sql);
   const reviewed = 1;
   const reply = step(storage, id, {
     action: "complete",
@@ -261,7 +274,7 @@ describe("An automatically read scrimmage", () => {
       shifts: await drawnPart<Shift[]>("shifts"),
     };
     // 9 is read for 14 seconds in the drawn film: a second look far from it.
-    const rows = [...drawn.rows, row(9, WHITE, [45, 48], 1)].sort(
+    const rows = [...drawn.rows, look(9, WHITE, [45, 48], 1)].sort(
       (a, b) => a[0] - b[0] || a[5] - b[5],
     );
     const { id, prefix } = await run((storage) => {
@@ -296,7 +309,7 @@ describe("An automatically read scrimmage", () => {
   });
 
   it("needs no clip reads: the numbers of the record are enough", async () => {
-    expect(await names([row(9), row(17), row(10)])).toEqual([
+    expect(await names([...row(9), ...row(17), ...row(10)])).toEqual([
       "t-a 9/1",
       "t-b 17/1",
     ]);
@@ -305,19 +318,21 @@ describe("An automatically read scrimmage", () => {
   it("1, 2: gives a sweater to the one who named it, and them no roster number", async () => {
     // t-b wears the sweater of t-a: neither gets their own roster number's shifts.
     expect(
-      await names([row(9), row(17), row(22)], (sql) => say(sql, "b", worn(9))),
+      await names([...row(9), ...row(17), ...row(22)], (sql) =>
+        say(sql, "b", worn(9)),
+      ),
     ).toEqual(["t-b 9/1", "t-c 22/1"]);
   });
 
   it("2: keeps a named number from the roster also in the other color", async () => {
     expect(
-      await names([row(9, YELLOW)], (sql) => say(sql, "d", worn(9))),
+      await names([...row(9, YELLOW)], (sql) => say(sql, "d", worn(9))),
     ).toEqual([]);
   });
 
   it("3: gives a sweater two people named to nobody", async () => {
     expect(
-      await names([row(9), row(17)], (sql) => {
+      await names([...row(9), ...row(17)], (sql) => {
         say(sql, "b", worn(9));
         say(sql, "d", worn(9));
       }),
@@ -326,7 +341,7 @@ describe("An automatically read scrimmage", () => {
 
   it("4: matches nobody in goal by their word to a skater", async () => {
     expect(
-      await names([row(9), row(17)], (sql) =>
+      await names([...row(9), ...row(17)], (sql) =>
         say(sql, "a", { answer: "goal" }),
       ),
     ).toEqual(["t-b 17/1"]);
@@ -334,7 +349,7 @@ describe("An automatically read scrimmage", () => {
 
   it("4: leaves out who the published lineup has in goal", async () => {
     expect(
-      await names([row(9), row(17)], (sql) =>
+      await names([...row(9), ...row(17)], (sql) =>
         sql.exec(
           "INSERT INTO rosters(game_id,state,published_slots,updated_at) VALUES('game','published',?,1)",
           JSON.stringify([{ slot: "G1", personId: "t-a" }]),
@@ -344,27 +359,27 @@ describe("An automatically read scrimmage", () => {
   });
 
   it("5: names nobody by the roster for a number read in both colors", async () => {
-    const rows = [row(9), row(9, YELLOW, [6, 40], 30)];
+    const rows = [...row(9), ...row(9, YELLOW, 30)];
     expect(await names(rows)).toEqual([]);
   });
 
   it("5: settles by the word a number that is read in both colors", async () => {
     expect(
-      await names([row(9), row(9, YELLOW, [6, 40], 30)], (sql) =>
+      await names([...row(9), ...row(9, YELLOW, 30)], (sql) =>
         say(sql, "a", worn(9, YELLOW)),
       ),
     ).toEqual(["t-a 9/6"]);
   });
 
   it("6: names nobody by a sweater the film never read", async () => {
-    expect(await names([row(17)], (sql) => say(sql, "a", worn(44)))).toEqual([
-      "t-b 17/1",
-    ]);
+    expect(await names([...row(17)], (sql) => say(sql, "a", worn(44)))).toEqual(
+      ["t-b 17/1"],
+    );
   });
 
   it("7: names nobody by one short look, whatever they said", async () => {
     expect(
-      await names([row(9, WHITE, [6, 20]), row(44, WHITE, [6, 20])], (sql) =>
+      await names([look(9, WHITE, [6, 20]), look(44, WHITE, [6, 20])], (sql) =>
         say(sql, "d", worn(44)),
       ),
     ).toEqual([]);
@@ -372,7 +387,7 @@ describe("An automatically read scrimmage", () => {
 
   it("matches who skipped by the roster, and nobody who is not there", async () => {
     expect(
-      await names([row(9), row(17)], (sql) => {
+      await names([...row(9), ...row(17)], (sql) => {
         say(sql, "a", { answer: "skip" });
         sql.exec("UPDATE availability SET status='out' WHERE person_id='t-b'");
       }),
@@ -381,7 +396,7 @@ describe("An automatically read scrimmage", () => {
 
   it("matches who is marked here without having said In", async () => {
     expect(
-      await names([row(9)], (sql) => {
+      await names([...row(9)], (sql) => {
         sql.exec("DELETE FROM availability WHERE person_id='t-a'");
         sql.exec(
           "INSERT INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at) VALUES('game','t-a','here','roll-call','test',0)",
@@ -392,7 +407,7 @@ describe("An automatically read scrimmage", () => {
 
   it("keeps nothing of somebody on the forgotten list", async () => {
     expect(
-      await names([row(9), row(17), row(44)], (sql) => {
+      await names([...row(9), ...row(17), ...row(44)], (sql) => {
         say(sql, "a", worn(44));
         sql.exec(
           "INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',0),('t-b',0)",
@@ -403,7 +418,7 @@ describe("An automatically read scrimmage", () => {
 
   it("uses no word on a date with two scrimmages", async () => {
     expect(
-      await names([row(9), row(44)], (sql) => {
+      await names([...row(9), ...row(44)], (sql) => {
         say(sql, "a", worn(44));
         scrimmage(sql, "second");
       }),
@@ -412,7 +427,7 @@ describe("An automatically read scrimmage", () => {
 
   it("keeps who spoke, and every number named, from the roster on such a date", async () => {
     expect(
-      await names([row(9), row(17), row(22)], (sql) => {
+      await names([...row(9), ...row(17), ...row(22)], (sql) => {
         say(sql, "a", worn(44));
         say(sql, "b", { answer: "goal" });
         say(sql, "d", worn(22));
@@ -422,37 +437,40 @@ describe("An automatically read scrimmage", () => {
   });
 
   it("names nobody by a sweater read at two places at once", async () => {
-    const rows = [row(9), row(9, WHITE, [20, 60], 2), row(17)];
+    const rows = [...row(9), ...row(9, WHITE, 2), ...row(17)];
     expect(await names(rows)).toEqual(["t-b 17/1"]);
   });
 
   it("nor by a word about such a sweater", async () => {
-    const rows = [row(9), row(9, WHITE, [20, 60], 2), row(17)];
+    const rows = [...row(9), ...row(9, WHITE, 2), ...row(17)];
     expect(await names(rows, (sql) => say(sql, "d", worn(9)))).toEqual([
       "t-b 17/1",
     ]);
   });
 
+  const MARK =
+    "INSERT INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at) SELECT game_id,person_id,'no_show','roll-call','test',0 FROM availability";
   it.each([
-    ["waitlisted", "UPDATE availability SET wait_seq=1"],
-    ["not confirmed", "UPDATE availability SET reconfirm=1"],
-    ["on Maybe", "UPDATE availability SET status='maybe'"],
-    [
-      "a no-show",
-      "INSERT INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at) SELECT game_id,person_id,'no_show','roll-call','test',0 FROM availability",
-    ],
-  ])("takes no sweater by the word of somebody %s", async (_, change) => {
-    expect(
-      await names([row(9)], (sql) => {
-        say(sql, "d", worn(9));
-        sql.exec(`${change} WHERE person_id='t-d'`);
-      }),
-    ).toEqual(["t-a 9/1"]);
-  });
+    ["waitlisted", "UPDATE availability SET wait_seq=1", []],
+    ["not confirmed", "UPDATE availability SET reconfirm=1", []],
+    ["on Maybe", "UPDATE availability SET status='maybe'", []],
+    ["Out", "UPDATE availability SET status='out'", ["t-a 9/1"]],
+    ["a no-show", MARK, ["t-a 9/1"]],
+  ])(
+    "takes no sweater by the word of somebody %s",
+    async (_, change, expected) => {
+      expect(
+        await names([...row(9)], (sql) => {
+          say(sql, "d", worn(9));
+          sql.exec(`${change} WHERE person_id='t-d'`);
+        }),
+      ).toEqual(expected);
+    },
+  );
 
   it("takes the word of who said Out and was marked here", async () => {
     expect(
-      await names([row(9), row(44)], (sql) => {
+      await names([...row(9), ...row(44)], (sql) => {
         say(sql, "a", worn(44));
         sql.exec("UPDATE availability SET status='out' WHERE person_id='t-a'");
         sql.exec(
@@ -471,6 +489,73 @@ describe("An automatically read scrimmage", () => {
     ).toEqual([]);
   });
 
+  it.each([
+    ["one unbroken stay", [look(9, WHITE, [6, 27])]],
+    ["a path that breaks", [look(9, WHITE, [6, 18]), look(9, WHITE, [19, 40])]],
+  ])("takes %s for one look", async (_, rows) => {
+    expect(await names(rows)).toEqual([]);
+  });
+
+  /** The evening's chart: the league roster gives t-a 9 and t-b 17. */
+  const date = "2030-01-19";
+  function chart(sql: SqlStorage) {
+    const report = scrimmageFixture(date);
+    Object.assign(report, { startsAt: starts, endsAt: starts + HOUR });
+    report.skaters = report.skaters.map((skater, i) => ({
+      ...skater,
+      number: [9, 17][i] as number,
+    }));
+    sql.exec(
+      "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES('t',?,?)",
+      date,
+      JSON.stringify(report),
+    );
+  }
+  const removals: [string, (sql: SqlStorage) => void][] = [
+    [
+      "a Captain removed",
+      (sql) => {
+        const who = { ...viewer, personId: "t-c", userId: "c", staff: true };
+        linkScrimmage(sql, who, {
+          version: scrimmageHistory(sql, who)?.version,
+          dates: [date],
+          number: 9,
+          person: null,
+        });
+      },
+    ],
+    [
+      "its player disputed",
+      (sql) => disputeScrimmage(sql, viewer, `scrimmage-${date}`),
+    ],
+  ];
+
+  it.each(removals)(
+    "gives no sweater that %s before the film",
+    async (_, remove) => {
+      expect(
+        await names([...row(9), ...row(17)], (sql) => {
+          chart(sql);
+          remove(sql);
+        }),
+      ).toEqual(["t-b 17/1"]);
+    },
+  );
+
+  it.each(removals)("nor one that %s during it", (_, remove) =>
+    run((storage) => {
+      seed(storage.sql);
+      film(storage, {
+        rows: [...row(9), ...row(17)],
+        during: (sql) => {
+          chart(sql);
+          remove(sql);
+        },
+      });
+      expect(named(storage.sql)).toEqual(["t-b 17/1"]);
+    }),
+  );
+
   it("names by two looks of three measurements", async () => {
     expect(
       await names([
@@ -482,7 +567,7 @@ describe("An automatically read scrimmage", () => {
 
   it("counts a second color too unsure to name anybody against the roster", async () => {
     expect(
-      await names([row(9), [30, 9, YELLOW, 3, 85, 600, 610], row(17)]),
+      await names([...row(9), [30, 9, YELLOW, 3, 85, 600, 610], ...row(17)]),
     ).toEqual(["t-b 17/1"]);
   });
 
@@ -491,7 +576,7 @@ describe("An automatically read scrimmage", () => {
       const { sql } = storage;
       seed(sql);
       say(sql, "d", worn(44));
-      film(storage, { rows: [row(44), row(17)] });
+      film(storage, { rows: [...row(44), ...row(17)] });
       expect(named(sql)).toEqual(["t-b 17/1", "t-d 44/1"]);
       const date = "2030-01-19";
       const report = scrimmageFixture(date);
@@ -542,7 +627,7 @@ describe("An automatically read scrimmage", () => {
         "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,'t-d',9,0,1)",
         id,
       );
-      nameScrimmage(sql, "t", id, "game", { clips: [], rows: [row(17)] });
+      nameScrimmage(sql, "t", id, "game", { clips: [], rows: [...row(17)] });
       expect(named(sql)).toEqual(["t-d 9/1"]);
     }));
 
@@ -550,7 +635,7 @@ describe("An automatically read scrimmage", () => {
     run((storage) => {
       const { sql } = storage;
       seed(sql);
-      const id = film(storage, { rows: [row(9), row(17)] });
+      const id = film(storage, { rows: [...row(9), ...row(17)] });
       expect(named(sql)).toHaveLength(2);
       sql.exec("UPDATE hone_jobs SET state='running' WHERE id=?", id);
       expect(step(storage, id, { action: "check" })).toMatchObject({
@@ -568,7 +653,7 @@ describe("An automatically read scrimmage", () => {
     run((storage) => {
       const { sql } = storage;
       seed(sql);
-      const id = film(storage, { rows: [row(9), row(17)] });
+      const id = film(storage, { rows: [...row(9), ...row(17)] });
       sql.exec(
         "INSERT INTO team_lineup_method(team_id,method,match_positions,set_by,set_at) VALUES('t','smartmatch',1,'test',0)",
       );
