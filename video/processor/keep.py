@@ -71,6 +71,9 @@ class Keep:
         self._undo: list[tuple[Any, str, Any]] = []
 
     def __enter__(self) -> Self:
+        # A network that never opened finds nothing, and a film is not read for good on that.
+        if "numbers" in self.parts:
+            require(numbers.reader() is not None, "invalid_model")
         out = self.out
         out.mkdir(parents=True, exist_ok=True)
         if "numbers" in self.parts:
@@ -300,6 +303,9 @@ class Keep:
         that the film gave nothing for has no file.
         """
         out = self.out
+        # Written when the search began, so both finders had looked and seen something.
+        if "puck" in self.parts:
+            require((out / "puck.npz").exists(), "invalid_model")
         (out / "head.json").write_text(json.dumps(made["record"]))
         (out / "numbers.json").write_text(json.dumps(made.get("numbers", [])))
         names = ["head.json", "numbers.json"]
@@ -310,16 +316,6 @@ class Keep:
             names.append("record.tar")
         if "numbers" in self.parts:
             names += self._crops()
-        if "puck" in self.parts and not (out / "puck.npz").exists():
-            # No puck was looked for: the part still has its file.
-            np.savez_compressed(
-                out / "puck.npz",
-                looked=np.zeros((2, 0), bool),
-                own=_lists([]),
-                two=_lists([]),
-                size=[0.0, 0.0],
-                men=np.zeros((0, 6)),
-            )
         names += [n for n in ("solver.json", "puck.npz", "periods.json") if (out / n).exists()]
         files = []
         for name in names:

@@ -110,6 +110,7 @@ class KeepTests(unittest.TestCase):
         self.work.mkdir()
         self.record.mkdir()
         (self.record / "paths").write_bytes(b"x")
+        self.enterContext(patch.object(numbers, "reader", Mock()))
 
     def write(self, keep: Keep) -> dict[str, Record]:
         files = keep.write({"record": {"seconds": 60}}, self.record)
@@ -201,12 +202,23 @@ class KeepTests(unittest.TestCase):
         self.assertIn("numbers-0.tar", files)
         self.assertNotIn("crops.jsonl", files)
 
-    def test_no_puck_looked_for_still_has_its_file(self) -> None:
+    def test_numbers_asked_of_a_network_that_never_opened(self) -> None:
+        look = numbers.Pace.look
+        with (
+            patch.object(numbers, "reader", return_value=None),
+            self.assertRaises(JobError) as refused,
+            Keep(["numbers"], self.work, self.out),
+        ):
+            pass
+        self.assertEqual(refused.exception.code, "invalid_model")
+        self.assertIs(numbers.Pace.look, look)
+
+    def test_a_puck_asked_and_never_searched_for(self) -> None:
         with Keep(["puck"], self.work, self.out) as keep:
             pass
-        self.assertIn("puck.npz", self.write(keep))
-        puck = np.load(self.out / "puck.npz", allow_pickle=False)
-        self.assertEqual((puck["own"].shape, puck["men"].shape), ((0, 4), (0, 6)))
+        with self.assertRaises(JobError) as refused:
+            self.write(keep)
+        self.assertEqual(refused.exception.code, "invalid_model")
 
     def test_the_cut_of_a_thing_of_the_rink_is_let_go(self) -> None:
         stays, goes = Mock(), Mock()
@@ -265,6 +277,7 @@ class GiveTests(unittest.TestCase):
             return {"seconds": 60}, [0]
 
         def record(job: Any, archive: Any, *_: Any) -> None:
+            build.find([], [], [], b"", 61.0, 26.0, None)
             archive.record = {"record": {"seconds": 60}}
 
         for name, value in (
@@ -273,6 +286,8 @@ class GiveTests(unittest.TestCase):
             ("_record", record),
         ):
             self.enterContext(patch.object(processor, name, value))
+        self.enterContext(patch.object(numbers, "reader", Mock()))
+        self.enterContext(patch.object(build, "find", Mock()))
         self.server = serving.Server(("127.0.0.1", 0), "processor-test", self.root)
         thread = Thread(target=self.server.serve_forever, args=(0.01,))
         thread.start()
