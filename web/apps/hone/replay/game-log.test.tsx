@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Evidence } from "../../../../src/team/coaching/evidence";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
+import { validGoals } from "../../../../src/team/coaching/replay-goals";
 import {
   type ReplayHighlight,
   validHighlights,
@@ -597,6 +598,35 @@ describe("Game timeline", () => {
     expect(html).not.toContain("Goal against");
     expect(html).not.toContain("Goal on video");
     expect(html).not.toContain("Contact to review");
+  });
+
+  it("shows the goals of a league game in the same row, and never beside those set by hand", () => {
+    const found = [
+      { at: 0, stamp: 8, forTeam: true, score: "1–0" },
+      { at: 5, stamp: 30, forTeam: false },
+    ];
+    expect(validGoals(found, 60)).toBe(true);
+    for (const wrong of [
+      null,
+      [...found].reverse(),
+      [{ ...found[0], at: 9 }],
+      [{ ...found[0], stamp: 60 }],
+      [{ ...found[0], score: "won" }],
+      [{ ...found[0], forTeam: undefined }],
+    ])
+      expect(validGoals(wrong, 60)).toBe(false);
+    const { goals } = gameLog(
+      events(undefined, undefined, [], [], found),
+      ranges(index),
+    );
+    expect(goals).toEqual([
+      { at: 0, stamp: 8, forTeam: true, goal: true, name: "Goal for, 1–0" },
+      { at: 5, stamp: 30, forTeam: false, goal: true, name: "Goal against" },
+    ]);
+    expect(goals.map(jumpId)).toEqual(["goal-8", "goal-30"]);
+    expect(events(session, undefined, [], [], found)).toEqual(
+      events(session, undefined, [], []),
+    );
   });
 
   it("only offers shifts for the selected jersey and caps the last window at the movie end", () => {

@@ -24,7 +24,11 @@ import {
   MINUTE,
   recordKey,
 } from "../src/team/coaching/record/form";
-import { deliverGoals, goalsWake } from "../src/team/coaching/record/goals";
+import {
+  deliverGoals,
+  goalsWake,
+  shownGoals,
+} from "../src/team/coaching/record/goals";
 import {
   type Film,
   type Moments,
@@ -855,6 +859,54 @@ describe("in the Workshop", () => {
     expect(await row()).toBeUndefined();
   });
 
+  it("shows the tied goals alone, each 25 seconds before its stop, with the score of a whole sheet", async () => {
+    await record();
+    await played();
+    const shown = () => db((sql) => shownGoals(sql, "t", "game-one"));
+    const list = [
+      { period: 1, left: 655 },
+      { period: 1, left: 620, ref: "them" },
+      { period: 2, left: 900, ref: "them" },
+      { period: 2, left: 555 },
+    ];
+    await db((sql) => sheet(sql, list));
+    expect(await shown()).toEqual([]);
+    await tick();
+    const all = await shown();
+    // The third is not on the film, and counts in the score of the last.
+    expect(all).toEqual(
+      [
+        { forTeam: true, score: "1–0" },
+        { forTeam: false, score: "1–1" },
+        { forTeam: true, score: "2–2" },
+      ].map((g) => ({
+        ...g,
+        at: expect.any(Number),
+        stamp: expect.any(Number),
+      })),
+    );
+    for (const [i, at] of [500, 535, 1800].entries()) {
+      near((all[i]?.stamp ?? 0) * 10, at);
+      expect((all[i]?.stamp ?? 0) - (all[i]?.at ?? 0)).toBeCloseTo(25);
+    }
+    // A goal without a usable clock, or of nobody known, leaves no score to tell.
+    await db((sql) => sheet(sql, [...list, { period: 1, left: 1200 }]));
+    await tick();
+    expect(await shown()).toHaveLength(3);
+    expect((await shown())[0]).not.toHaveProperty("score");
+    await db((sql) => sheet(sql, [...list, { period: 3, left: 585, ref: "" }]));
+    await tick();
+    expect(await shown()).toHaveLength(3);
+    expect((await shown())[0]).not.toHaveProperty("score");
+    // Another reading of the film stands: its own tie is not made yet.
+    await db((sql) =>
+      sql.exec("UPDATE hone_path_films SET made='0123456789ab'"),
+    );
+    expect(await shown()).toEqual([]);
+    await db((sql) => sql.exec("DROP TABLE hone_goal_moments"));
+    expect(await shown()).toEqual([]);
+  });
+
   it("leaves a scrimmage with goals set by hand alone", async () => {
     const report = JSON.stringify({
       ...{ date: "2030-01-13", recording: "scrim", skaters: [] },
@@ -872,6 +924,9 @@ describe("in the Workshop", () => {
     expect(await wake()).toBeUndefined();
     expect(await tick()).toBe(0);
     expect(await row()).toBeUndefined();
+    expect(await db((sql) => shownGoals(sql, "t", "scrimmage-one"))).toEqual(
+      [],
+    );
     await db((sql) =>
       expect(sql.exec("SELECT report FROM hone_scrimmages").one().report).toBe(
         report,

@@ -3,10 +3,12 @@
 // set by hand belong to scrimmages, whose films have no job and no sheet: they get no row.
 import type { Core } from "../../../core/module";
 import { lineupSettings } from "../../smartmatch/method";
+import type { ReplayGoal } from "../replay-goals";
 import { filmReady } from "../resources";
 import { recordOnly } from "../storage";
 import { filmFolder } from "./again";
-import { anchorsOf, goalStops, tieGoals } from "./anchors";
+import { anchorsOf, goalStops, type TiedGoal, tieGoals } from "./anchors";
+import { RATE } from "./form";
 import { goalFilm } from "./goal-film";
 import { madeIn } from "./making";
 import { type Moments, momentsOf } from "./moments";
@@ -104,15 +106,52 @@ function due(sql: Sql, film: string | null = null): Film | undefined {
     .toArray()[0];
 }
 
+const hasGoals = (sql: Sql) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_goal_moments'",
+    )
+    .toArray().length > 0;
+
+/** Seconds a film starts before a goal's stop, which can be said late. */
+const before = 25;
+
+/** The goals that are tied to this film, as its page shows them. One whose side is not known is not shown. */
+export function shownGoals(sql: Sql, team: string, film: string): ReplayGoal[] {
+  if (!hasGoals(sql)) return [];
+  const [row] = sql
+    .exec<{ tied: string; sheet: number }>(
+      `SELECT m.tied,(SELECT count(*) FROM games g JOIN game_goals c
+            ON c.provider=g.provider AND c.league_ref=g.league_ref AND c.game_ref=g.game_ref
+          WHERE g.id=j.game_id AND c.period IN ('1','2','3')) sheet
+        FROM hone_goal_moments m JOIN hone_path_films f ON f.team_id=m.team_id AND f.film=m.film AND f.made IS m.made
+        JOIN hone_jobs j ON j.id=f.job AND j.team_id=f.team_id
+        WHERE m.team_id=? AND m.film=? AND m.tied IS NOT NULL`,
+      team,
+      film,
+    )
+    .toArray();
+  if (!row) return [];
+  const goals: TiedGoal[] = JSON.parse(row.tied);
+  // A goal left out, or of nobody known, would make every later score wrong.
+  const whole = goals.length === row.sheet && goals.every((g) => g.side);
+  let [us, them] = [0, 0];
+  return goals.flatMap(({ side, whistle }) => {
+    if (side === "ours") us++;
+    else them++;
+    if (!side || whistle === null) return [];
+    const stamp = whistle / RATE;
+    return {
+      at: Math.max(0, stamp - before),
+      stamp,
+      forTeam: side === "ours",
+      ...(whole && { score: `${us}–${them}` }),
+    };
+  });
+}
+
 export function goalsWake(sql: Sql, now = Date.now()) {
-  if (
-    !sql
-      .exec(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_goal_moments'",
-      )
-      .toArray().length
-  )
-    return [];
+  if (!hasGoals(sql)) return [];
   const next = due(sql);
   return next ? [Math.max(now, next.next_at * 1000)] : [];
 }

@@ -16,6 +16,7 @@ import {
   videoOptions,
   withdraw,
 } from "./jobs";
+import { shownGoals } from "./record/goals";
 import { drainReplayCleanup, retryWithdrawal } from "./replay-cleanup";
 import { replayLocation, showsHighlights } from "./replays";
 import {
@@ -113,7 +114,13 @@ export async function mediaOperation(
       opponentFor(sql, who.teamId, who.now),
     );
     expectVideo(replay, "Replay unavailable.");
-    return { replay } as const;
+    const goals =
+      replay.fullGame && showsHighlights(replay)
+        ? shownGoals(sql, who.teamId, task.id)
+        : [];
+    return {
+      replay: goals.length ? { ...replay, goals } : replay,
+    } as const;
   }
   if (task.kind === "stills") {
     const rival = () => opponentFor(sql, who.teamId, who.now);
