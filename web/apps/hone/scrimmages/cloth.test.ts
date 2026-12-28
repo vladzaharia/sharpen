@@ -1,24 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import { clothFor, clothOf } from "./cloth";
-import { goalsOf } from "./hour-model";
 
-describe("a scrimmage hour", () => {
-  it("keeps each goal's side when the chart is out of order", () => {
-    const session = {
-      goals: [
-        { at: 90, forTeam: false, onIce: [] },
-        { at: 30, forTeam: true, onIce: [] },
-      ],
-      skaters: [],
-      opponent: "Kettle",
-    } as unknown as Scrimmage;
-    expect(goalsOf(session).map((goal) => [goal.at, goal.by])).toEqual([
-      [30, "Ours"],
-      [90, "Kettle"],
-    ]);
-  });
-
+describe("the sweaters of a scrimmage", () => {
   it("gives one jersey one sweater colour", () => {
     const session = {
       myNumber: 7,

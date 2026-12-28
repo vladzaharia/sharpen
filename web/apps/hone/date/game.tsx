@@ -23,17 +23,21 @@ type Props = {
   game: string;
   /** The length of each shift, where the film was read. */
   shifts?: readonly number[];
+  /** A practice has no goals of its own to read. */
+  session?: boolean;
   /** Whose goals the pale flags are. */
   them: string;
   result?: { us: number; them: number; decidedIn?: string | null };
 };
 
 /** The night in one strip: the goals of both teams over the shifts. */
-export function Game({ staff, ...props }: Props) {
+export function Game({ staff, session, ...props }: Props) {
+  if (session)
+    return <Night {...props} name="Shifts" waiting={false} steps={[]} />;
   return staff ? <RallyGame {...props} /> : <StrideGame {...props} />;
 }
 
-function StrideGame(props: Omit<Props, "staff">) {
+function StrideGame(props: Omit<Props, "staff" | "session">) {
   const { data, isPending } = useQuery(gameQuery(props.guild, props.game));
   return (
     <Night
@@ -44,7 +48,7 @@ function StrideGame(props: Omit<Props, "staff">) {
   );
 }
 
-function RallyGame(props: Omit<Props, "staff">) {
+function RallyGame(props: Omit<Props, "staff" | "session">) {
   const { data, isPending } = useGameRead(props.guild, props.game);
   const { result } = props;
   const steps =
@@ -58,11 +62,13 @@ const timeOf = (step: RecapStep) =>
   [periodWords(step), step.time].filter(Boolean).join(", ");
 
 function Night({
+  name = "Game",
   shifts,
   them,
   steps,
   waiting,
-}: Omit<Props, "staff" | "guild" | "game"> & {
+}: Pick<Props, "shifts" | "them"> & {
+  name?: string;
   steps: RecapStep[];
   waiting: boolean;
 }) {
@@ -71,7 +77,7 @@ function Night({
   const at = spread(steps as GoalStep[]);
   return (
     <section className="hone-date__game">
-      <h2 className="hone-date__h">Game</h2>
+      <h2 className="hone-date__h">{name}</h2>
       <div className="hone-date__strip">
         <div>
           {(steps.length > 0 || waiting) && (

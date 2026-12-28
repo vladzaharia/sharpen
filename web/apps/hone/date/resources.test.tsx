@@ -84,7 +84,8 @@ function markup(
       busy={false}
       guide={{ cards }}
       resource={resource}
-      openResource={vi.fn()}
+      onChoose={vi.fn()}
+      open={vi.fn()}
     />,
   );
 }

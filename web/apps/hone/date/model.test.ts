@@ -82,9 +82,11 @@ const me = { kind: "personal" } as const;
 const team = { kind: "team" } as const;
 
 describe("one date", () => {
-  it("lists every league date once, the newest first", () => {
+  it("lists every date once, the newest first", () => {
     expect(dateModel(data(), me, "seen").dates.map((d) => d.id)).toEqual([
+      "scrimmage-2026-12-01",
       "film",
+      "s",
       "counted",
       "gone",
       "seen",

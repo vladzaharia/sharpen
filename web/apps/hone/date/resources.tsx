@@ -17,7 +17,7 @@ import { exerciseIds } from "../../../../src/training/away/catalog";
 import { exercise } from "../../../../src/training/away/session";
 import { previewDrill } from "../../../../src/training/practice";
 import { Gone } from "../../../shell/gone";
-import type { ScrimmageReturn, Visit } from "../data";
+import type { Visit } from "../data";
 import { learningVisit } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import { replayClock } from "../replay/clock";
@@ -26,7 +26,7 @@ export type ResourceProps = {
   guide?: Learning;
   resource?: string;
   onChoose?: (selection: string) => void;
-  openResource?: (from: ScrimmageReturn, destination: Visit) => void;
+  open: (destination: Visit) => void;
 };
 type ActionProps = {
   item: ScrimmageResource;
@@ -50,7 +50,7 @@ export function Resources({
   guide,
   resource,
   onChoose,
-  openResource,
+  open,
 }: ResourceProps & {
   session: Scrimmage;
   staff: boolean;
@@ -60,7 +60,6 @@ export function Resources({
   function choose(id: string) {
     onChoose?.(id);
   }
-  if (!openResource) return null;
   const { items, lead, story } = teamExamples(session, guide);
   // A jersey picker is only a filter. Respect the viewer's shift supplied
   // with the example, including when the team has no personal link.
@@ -70,7 +69,7 @@ export function Resources({
     : lead;
   if (!recommended) {
     const count = chapterCount(session.study);
-    return count ? <p className="hone-scrim__note">{count}</p> : null;
+    return count ? <p className="hone-date__none">{count}</p> : null;
   }
   const plays = items.filter((item) => item.card.source === "play").length;
   const total = session.study ?? { plays, highlights: items.length - plays };
@@ -83,29 +82,26 @@ export function Resources({
   const actions: ActionProps | undefined = item && {
     item,
     busy,
-    open: (visit) =>
-      openResource(
-        { game: session.date, detail: number, resource: item.card.id },
-        visit,
-      ),
+    open,
   };
   function adjacent(delta: number) {
     const next = items[i + delta];
     if (next) choose(next.card.id);
   }
   return (
-    <section aria-label="Team film" className="hone-scrim__film">
-      <p className="hone-scrim__story">
+    <section className="hone-scrimmage__film">
+      <h2 className="hone-date__h">Team film</h2>
+      <p className="hone-scrimmage__story">
         {story.text}{" "}
         <small>
           {total.plays + total.highlights > items.length && "Replay, "}
           {chapterCount(total)}
         </small>
       </p>
-      <div className="hone-scrim__example">
+      <div className="hone-scrimmage__example">
         <div>
           {(items.length > 1 || !item) && (
-            <div className="hone-scrim__pick">
+            <div className="hone-scrimmage__pick">
               <SelectField
                 label="Team example"
                 hideLabel
@@ -167,7 +163,11 @@ function Example({
   const { card, jump, shift } = item;
   return (
     <>
-      <div className="hone-scrim__read" aria-live="polite" aria-atomic="true">
+      <div
+        className="hone-scrimmage__read"
+        aria-live="polite"
+        aria-atomic="true"
+      >
         <h3>{card.title}</h3>
         {showShift && shift !== undefined && (
           <small>During your shift {shift}</small>
@@ -178,7 +178,7 @@ function Example({
           {card.lesson.cue}
         </p>
       </div>
-      <div className="hone-scrim__acts">
+      <div className="hone-scrimmage__acts">
         <Button
           disabled={busy}
           onClick={() => open(learningVisit(jump, card.id))}

@@ -25,8 +25,8 @@ import { filmFacts } from "../../../../src/team/film-facts";
 import { Task } from "../../../shell/side";
 import { plural } from "../../../team/format";
 import { label } from "../practice/session";
-import { clothOf } from "./cloth";
-import { Figures } from "./person";
+import { clothOf } from "../scrimmages/cloth";
+import { Figures } from "./figures";
 
 const today = () => gameDateTime(Date.now() / 1000);
 
@@ -260,7 +260,7 @@ function Picker({
       {target.withheld && (
         <Notice tone="warning">Jersey link excluded from coaching.</Notice>
       )}
-      <div className="hone-scrim__duo">
+      <div className="hone-scrimmage__duo">
         <Button
           aria-label={`${trigger} ${target.owner ? "from" : "to"} #${number}`}
           aria-haspopup="dialog"
@@ -325,7 +325,7 @@ function Picker({
             </Notice>
           ) : (
             <Form
-              className="hone-scrim__form"
+              className="hone-scrimmage__form"
               id={form}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -333,7 +333,7 @@ function Picker({
               }}
             >
               {skater && (
-                <div className="hone-scrim__both">
+                <div className="hone-scrimmage__both">
                   <Figures
                     items={[
                       { label: "On the ice", value: filmFacts(skater).ice },

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
   BookOpen,
+  CalendarDays,
   ChevronRight,
   Plus,
   Scissors,
@@ -26,15 +27,25 @@ import {
   MenuItem,
   Poster,
   RowList,
-  toast,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { GAME_FOCUS, REVIEWS } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
 import { clipSources } from "../../../../src/team/coaching/practice-reads";
+import {
+  printKey,
+  printLabel,
+} from "../../../../src/team/coaching/replay-print";
+import { keyOf } from "../../../../src/team/coaching/report-key";
+import { scrimmageResources } from "../../../../src/team/coaching/scrimmage-resources";
+import {
+  type ScrimmageChange,
+  scrimmageKey,
+} from "../../../../src/team/coaching/scrimmage-types";
 import { topics } from "../../../../src/team/coaching/topics";
 import { filmClock } from "../../../../src/team/film-facts";
 import { motion } from "../../../../src/training/motion";
+import { EventRink } from "../../../rinks/event";
 import { PageBack } from "../../../shell/back";
 import { useMedia } from "../../../shell/standing";
 import { plural } from "../../../team/format";
@@ -87,9 +98,13 @@ import {
   type Surface,
 } from "../review/model";
 import { sendable, unsent } from "../review/sendable";
+import { ReviewMatch } from "../scrimmages/match";
+import { scoring } from "../scrimmages/score";
 import { coachingSetup, drillFor } from "../training-choice";
 import css from "./date.css?url";
 import { Game } from "./game";
+import { lengthOf } from "./hour-model";
+import { LinkJersey } from "./link";
 import {
   type DateClip,
   type DateModel,
@@ -98,10 +113,22 @@ import {
   dateVisit,
   type Half,
   habitOf,
+  isScrimmage,
+  jerseyOf,
   playersOn,
   subjectKey,
   subjectOf,
 } from "./model";
+import { Resources, resourceCount } from "./resources";
+import {
+  ByDate,
+  Ice,
+  Jersey,
+  jerseyDates,
+  ownerOf,
+  skaterOf,
+  TeamFacts,
+} from "./scrimmage";
 
 type Props = {
   data: HubData;
@@ -121,7 +148,8 @@ type Props = {
       action: "film-side";
       game: string;
       side: FilmSide;
-    }) => Promise<boolean>);
+    }) => Promise<boolean>) &
+    ((change: ScrimmageChange) => Promise<boolean>);
   /** Another date, half or habit: the way back stays where it was. */
   change: (visit: Visit) => void;
   go: (visit: Visit) => void;
@@ -154,8 +182,19 @@ export function DatePage(props: Props) {
         half: visit.half,
         role: visit.role,
       }),
+      // Another date or subject starts on its own jersey and its own lesson.
+      ...(!more.game && {
+        player: visit.player,
+        resource: visit.resource,
+        lesson: visit.lesson,
+      }),
       ...more,
     });
+  const { session } = model;
+  const jersey = jerseyOf(model, visit.player);
+  const skater = skaterOf(session, jersey.number);
+  const own = skaterOf(session, jersey.own);
+  const mine = !!skater && skater.number === session?.myNumber;
   const [watched, watch] = useState({ game, id: visit.watch });
   const clips = model.clips;
   const clip =
@@ -183,8 +222,11 @@ export function DatePage(props: Props) {
   );
   const row = results.data?.games.find((g) => g.id === game);
   const { goalsFor, goalsAgainst, decidedIn } = row?.result ?? {};
-  const result =
-    goalsFor != null && goalsAgainst != null
+  const scored = session?.goals.length ? scoring(session).goals : undefined;
+  const ours = scored?.filter((goal) => goal.forTeam).length ?? 0;
+  const result = scored
+    ? { us: ours, them: scored.length - ours, decidedIn: undefined }
+    : goalsFor != null && goalsAgainst != null
       ? { us: goalsFor, them: goalsAgainst, decidedIn }
       : undefined;
   const ended = result && resultWords(result.us, result.them, { decidedIn });
@@ -192,6 +234,7 @@ export function DatePage(props: Props) {
   const me = data.practice.self?.id;
   const players = staff ? playersOn(data, game) : [];
   const [choosing, choose] = useState(false);
+  const [comparing, compare] = useState(false);
   const [reporting, report] = useState<ReturnType<typeof personalGame>>();
   const [reported, setReported] = useState<string>();
   const done = reported === game;
@@ -202,8 +245,21 @@ export function DatePage(props: Props) {
   const drill = topic?.drill;
   const card = habit && opportunityFor(data, subject, habit, game);
   const replay = playerReplay(data, staff, game, model.review);
+  /** The film of a scrimmage at one second, with the open jersey in it. */
+  function atSecond(at: number, shift?: number): Visit {
+    const date = session?.date ?? "";
+    return {
+      page: "scrimmages",
+      game: date,
+      detail: String(skater?.number ?? ""),
+      at,
+      ...(skater && { playerView: true }),
+      ...(shift !== undefined && { bookmark: { game: date, at, shift } }),
+    };
+  }
   const watchReplay =
     replay ??
+    (session && atSecond(0)) ??
     (model.replay && {
       page: "replays" as const,
       game: model.replay.id,
@@ -235,13 +291,21 @@ export function DatePage(props: Props) {
             : model.findings.length && topic
               ? topic.name
               : (ended ??
-                (model.standing === "none"
-                  ? "Nothing from this game yet"
+                (model.standing === "none" && !session
+                  ? isScrimmage(game)
+                    ? "Scrimmage unavailable"
+                    : "Nothing from this game yet"
                   : model.standing === "film"
                     ? "Not reviewed"
                     : "No clips yet"));
   const waiting =
-    !habit && !ended && !model.sides && results.isPending && !done;
+    !habit &&
+    !ended &&
+    !model.sides &&
+    !isScrimmage(game) &&
+    !model.date?.session &&
+    results.isPending &&
+    !done;
 
   const to = sendable(
     data,
@@ -313,12 +377,23 @@ export function DatePage(props: Props) {
       : [watchKey, focus, plan, follow];
 
   const reports = !staff && !!me && subject.kind === "personal";
+  const version = data.reviewVersions?.[game];
+  const pending =
+    personalGame(data, game) ??
+    (session?.myNumber !== undefined && version
+      ? {
+          id: game,
+          version,
+          at: session.startsAt,
+          title: printLabel(printKey(session.myNumber, session.myColor)),
+        }
+      : undefined);
   const mayReport =
     reports &&
     !done &&
-    (!!model.review || model.findings.length > 0) &&
-    !!personalGame(data, game);
-  const begin = () => report(personalGame(data, game));
+    (!!model.review || model.findings.length > 0 || !!own) &&
+    !!pending;
+  const begin = () => report(pending);
   const surface: Surface = {
     data,
     staff,
@@ -339,6 +414,31 @@ export function DatePage(props: Props) {
   const who = <Who {...{ props, subject, players, here }} />;
   const choices = clipSources(data, staff);
   const date = model.date;
+  const dates = jerseyDates(
+    data.scrimmages?.sessions ?? [],
+    skater?.number,
+    mine,
+  );
+  const nameOf = (number: number) =>
+    staff && data.scrimmages && session
+      ? ownerOf(data.scrimmages, session, number)
+      : undefined;
+  const wear = (number?: number) =>
+    here({
+      player:
+        number === jersey.own
+          ? undefined
+          : number === undefined
+            ? "all"
+            : String(number),
+    });
+  const lesson =
+    session && visit.lesson
+      ? scrimmageResources(session, data.learning).find(
+          (r) => keyOf(r.card.id) === visit.lesson,
+        )?.card.id
+      : visit.resource;
+  const spent = model.review ?? own;
   return (
     <div
       className="hone-date"
@@ -354,7 +454,9 @@ export function DatePage(props: Props) {
         <Head
           id="hone-date"
           title={
-            date ? `${clubDay(date.at)}, ${dateName(date)}` : `${REVIEWS}, game`
+            date
+              ? `${clubDay(date.at)}, ${dateName(date)}`
+              : `${REVIEWS}, ${isScrimmage(game) ? "scrimmage" : "game"}`
           }
           name={REVIEWS}
           tone={half === "todo" ? "todo" : "happened"}
@@ -443,15 +545,22 @@ export function DatePage(props: Props) {
           ) : (
             <>
               <div className="hone-date__say">
-                {model.review ? (
+                {spent ? (
                   <p>
-                    {model.review.role === "goalie"
-                      ? `${filmClock(model.review.seconds)} on the ice`
-                      : `${plural(model.review.shifts, "shift")}, ${filmClock(model.review.seconds)} on the ice`}
+                    {spent.role === "goalie"
+                      ? `${filmClock(spent.seconds)} on the ice`
+                      : `${plural(spent.shifts, "shift")}, ${filmClock(spent.seconds)} on the ice`}
                   </p>
                 ) : (
-                  model.replay && (
-                    <p>{Math.round(model.replay.seconds / 60)} min of film</p>
+                  (session || model.replay) && (
+                    <p>
+                      {Math.round(
+                        (session
+                          ? lengthOf(session)
+                          : (model.replay?.seconds ?? 0)) / 60,
+                      )}{" "}
+                      min of film
+                    </p>
                   )
                 )}
               </div>
@@ -510,10 +619,16 @@ export function DatePage(props: Props) {
         </Head>
       </div>
       <div className="hone-date__aside">
-        {subject.kind !== "team" && (model.review || official) && (
+        {subject.kind !== "team" && (spent || official) && (
           <section>
             <h2 className="hone-date__h">On the ice</h2>
-            <Numbers film={done ? undefined : model.review} line={official} />
+            <Numbers film={done ? undefined : spent} line={official} />
+          </section>
+        )}
+        {subject.kind === "team" && session && (
+          <section>
+            <h2 className="hone-date__h">On the ice</h2>
+            <TeamFacts session={session} />
           </section>
         )}
         <section>
@@ -558,7 +673,45 @@ export function DatePage(props: Props) {
         </section>
       </div>
       <div className="hone-date__below">
-        {!model.sides && date && (
+        {session && (
+          <Ice
+            key={game}
+            {...{ session, skater, staff, nameOf }}
+            choose={wear}
+            watch={(at, shift) => leave(atSecond(at, shift))}
+          />
+        )}
+        {session && skater && (
+          <Jersey
+            key={`${game}.${skater.number}`}
+            {...{ session, skater, busy, nameOf }}
+            own={skater.number === jersey.own}
+            choose={wear}
+          >
+            {staff && data.scrimmages && (
+              <LinkJersey
+                history={data.scrimmages}
+                date={session.date}
+                number={skater.number}
+                write={props.write}
+                busy={busy}
+              />
+            )}
+          </Jersey>
+        )}
+        {session && resourceCount(session, data.learning) && (
+          <Resources
+            staff={staff}
+            session={session}
+            number={String(skater?.number ?? "")}
+            busy={busy}
+            guide={data.learning}
+            resource={lesson}
+            onChoose={(resource) => here({ resource, lesson: undefined })}
+            open={leave}
+          />
+        )}
+        {!session && !model.sides && date && (
           <Game
             key={game}
             guild={data.guildId}
@@ -569,6 +722,7 @@ export function DatePage(props: Props) {
                 ? model.review.shiftSeconds
                 : undefined
             }
+            session={!!date.session}
             them={date.title}
             result={result}
           />
@@ -590,6 +744,15 @@ export function DatePage(props: Props) {
                   },
                 ]
               : []),
+            ...(skater && dates.length > 1
+              ? [
+                  {
+                    label: "Ice time by date",
+                    sign: CalendarDays,
+                    go: () => compare(true),
+                  },
+                ]
+              : []),
             ...(!staff && subject.kind === "personal"
               ? [
                   {
@@ -604,6 +767,12 @@ export function DatePage(props: Props) {
               : []),
           ]}
         />
+        {session && !staff && !mine && data.scrimmages?.reviewRoster && (
+          <ReviewMatch guild={data.guildId} />
+        )}
+        {session?.venue && (
+          <EventRink rink={session.venue} surface={session.rink} />
+        )}
         {drill !== undefined && half === "todo" && (
           <details className="hone-date__guides" onToggle={stopPlayback}>
             <summary>
@@ -628,7 +797,7 @@ export function DatePage(props: Props) {
           onChoose={(next) => {
             choose(false);
             const key = next.subject.startsWith("scout-");
-            if (next.game && !key && !next.game.startsWith("scrimmage-"))
+            if (next.game && !key)
               here({
                 ...dateVisit(subjectOf(data, staff, next.subject), next.game),
               });
@@ -640,10 +809,29 @@ export function DatePage(props: Props) {
           }}
         />
       )}
+      {comparing && session && skater && (
+        <ByDate
+          rows={dates}
+          number={skater.number}
+          mine={mine}
+          current={session.date}
+          onClose={() => compare(false)}
+          choose={(date, number) => {
+            compare(false);
+            if (date !== session.date)
+              here({
+                game: scrimmageKey(date),
+                ...(!(mine && subject.kind === "personal") && {
+                  player: String(number),
+                }),
+              });
+          }}
+        />
+      )}
       {reporting && (
         <JerseyDispute
           pending={reporting}
-          current={personalGame(data, game)}
+          current={pending}
           send={props.write}
           onClose={() => report(undefined)}
           onSuccess={() => {

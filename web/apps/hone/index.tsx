@@ -71,8 +71,8 @@ const Review = lazy(async () => ({
 const DatePage = lazy(async () => ({
   default: (await import("./date")).DatePage,
 }));
-const Scrimmages = lazy(async () => ({
-  default: (await import("./scrimmages")).Scrimmages,
+const NoScrimmage = lazy(async () => ({
+  default: (await import("./date/none")).NoScrimmage,
 }));
 const IceFilm = lazy(async () => ({
   default: (await import("./ice")).IceFilm,
@@ -142,8 +142,6 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     resume,
     playerView,
     bookmark,
-    resource,
-    followMine,
     filters,
   } = visit;
   const go = (page: Screen, detail?: string, player?: string) => {
@@ -172,7 +170,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       data.guildId !== guild ||
       data.team !== team ||
       game ||
-      detail !== undefined ||
+      (detail !== undefined && page !== "scrimmages") ||
       nested.current
     )
       return;
@@ -181,7 +179,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page === "replays"
         ? data.replays?.[0]?.id
         : page === "scrimmages"
-          ? data.scrimmages?.sessions[0]?.date
+          ? (
+              data.scrimmages?.sessions.find((s) =>
+                s.skaters.some((p) => String(p.number) === detail),
+              ) ?? data.scrimmages?.sessions[0]
+            )?.date
           : undefined;
     if (first) select({ ...visit, game: first }, "replace");
   }, [
@@ -621,11 +623,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             busy={busy}
             scrimmage={page === "scrimmages"}
             initialGame={game}
-            // A scrimmage has no other games: its way on is the list.
+            // A scrimmage has no other games: its way on is its date.
             select={(game) =>
               select(
                 page === "scrimmages"
-                  ? { page: "scrimmages" }
+                  ? { page: "scrimmages", game: visit.game }
                   : { page: "replays", game },
               )
             }
@@ -647,28 +649,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       );
     }
     if (page === "scrimmages" && plus)
-      return (
-        <Scrimmages
-          history={data.scrimmages ?? { sessions: [] }}
-          reviews={data.reviews}
-          guild={data.guildId}
-          origin={origin}
-          initialFollow={followMine}
-          versions={data.reviewVersions}
-          dispute={write}
-          guide={data.learning}
-          resource={resource}
-          lesson={visit.lesson}
-          openResource={(fromScrimmage, destination) => {
-            navigate({ fromScrimmage, destination });
-          }}
-          staff={staff}
-          busy={busy}
-          write={write}
-          initialDate={game}
-          initialNumber={detail}
-          onBack={back}
-        />
+      return data.scrimmages?.sessions.length ? null : (
+        <NoScrimmage staff={staff} busy={busy} go={navigate} onBack={back} />
       );
     if (page === "camera")
       return plus ? (

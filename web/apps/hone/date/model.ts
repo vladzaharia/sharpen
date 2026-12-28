@@ -1,5 +1,9 @@
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
+  type Scrimmage,
+  scrimmageKey,
+} from "../../../../src/team/coaching/scrimmage-types";
+import {
   type Finding,
   isMetric,
   type Metric,
@@ -9,8 +13,9 @@ import type { Visit } from "../data";
 import { type Dated, datedReplay } from "../one/dates";
 import { clipsOf, type Seen } from "../review/clips";
 import { forGame, person, resolve } from "../review/model";
+import { scoring } from "../scrimmages/score";
 
-/** Whose date it is. A scrimmage has the same three. */
+/** Whose date it is. */
 export type DateSubject =
   { kind: "personal" } | { kind: "team" } | { kind: "player"; id: string };
 
@@ -36,12 +41,14 @@ export type DateModel = {
   clips: DateClip[];
   review?: Recap;
   replay?: NonNullable<HoneData["replays"]>[number];
+  /** What the film of a scrimmage holds of everybody on it. */
+  session?: Scrimmage;
   standing: Standing;
   /** Nobody said yet which of the two sides on the film is ours. */
   sides: boolean;
 };
 
-/** A scrimmage keeps its own page; its address starts with this. */
+/** The address of a scrimmage starts with this. */
 export const isScrimmage = (game: string) => game.startsWith("scrimmage-");
 
 /** Who the address names, among those this reader may see. A player goes by an
@@ -82,21 +89,35 @@ export function dateModel(
   const { title, findings: all = [] } = resolve(data, subject);
   const id = personOf(data, subject);
   const reviews = (data.reviews ?? []).filter(
-    (r) => id !== undefined && r.personId === id && !isScrimmage(r.gameId),
+    (r) => id !== undefined && r.personId === id,
   );
   const rows = new Map<string, Dated>();
   // The film has the least to say of a date, so what was seen in it wins.
   for (const listing of data.replays ?? [])
-    if (listing.kind !== "scrimmage" && !isScrimmage(listing.game))
-      rows.set(listing.game, {
-        ...datedReplay(listing),
-        note: "Not reviewed",
-      });
+    rows.set(listing.game, {
+      ...datedReplay(listing),
+      note: "Not reviewed",
+    });
   for (const r of reviews)
-    rows.set(r.gameId, { id: r.gameId, at: r.startsAt, title: r.title });
+    rows.set(r.gameId, {
+      id: r.gameId,
+      at: r.startsAt,
+      title: r.title,
+      ...(isScrimmage(r.gameId) && { session: "scrimmage" as const }),
+    });
   for (const { games } of all)
     for (const { id, at, title, session } of games)
-      if (!isScrimmage(id)) rows.set(id, { id, at, title, session });
+      rows.set(id, { id, at, title, session });
+  for (const one of data.scrimmages?.sessions ?? []) {
+    const id = scrimmageKey(one.date);
+    rows.set(id, {
+      id,
+      at: one.startsAt,
+      title: one.opponent,
+      session: "scrimmage",
+      end: one.goals.length ? scoring(one).score : undefined,
+    });
+  }
 
   const findings = forGame(all, game);
   const clips = findings
@@ -104,6 +125,9 @@ export function dateModel(
     .toSorted((a, b) => +a.matched - +b.matched);
   const review = reviews.find((r) => r.gameId === game);
   const replay = data.replays?.find((r) => r.game === game);
+  const session = data.scrimmages?.sessions.find(
+    (s) => scrimmageKey(s.date) === game,
+  );
   const standing: Standing = clips.length
     ? "clips"
     : findings.length
@@ -123,6 +147,7 @@ export function dateModel(
     clips,
     review,
     replay,
+    session,
     standing,
     sides:
       standing === "film" &&
@@ -141,6 +166,36 @@ export function habitOf(
 ): Metric | undefined {
   if (isMetric(asked) && findings.some((f) => f.key === asked)) return asked;
   return clips[0]?.habit ?? findings[0]?.key;
+}
+
+/** The jersey a scrimmage opens on. An address can name another, or "all". */
+export function jerseyOf(
+  {
+    session,
+    subject,
+    review,
+  }: Pick<DateModel, "session" | "subject" | "review">,
+  asked?: string,
+) {
+  const own =
+    subject.kind === "personal"
+      ? session?.myNumber
+      : subject.kind === "player"
+        ? (session?.links?.find((l) => !l.withheld && l.personId === subject.id)
+            ?.number ?? review?.number)
+        : undefined;
+  const number =
+    asked === "all"
+      ? undefined
+      : asked && /^\d{1,3}$/.test(asked)
+        ? Number(asked)
+        : own;
+  return {
+    own: own ?? undefined,
+    number: session?.skaters.some((s) => s.number === number)
+      ? (number ?? undefined)
+      : undefined,
+  };
 }
 
 /** The players somebody can read on this date, in the order of the roster. */

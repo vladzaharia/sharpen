@@ -149,7 +149,16 @@ describe("Hone navigation", () => {
       filters: { subject: "team" },
     });
     own({ page: "findings", filters: { subject: "team", topic: "touch" } });
-    own({ page: "review", game: "scrimmage-2026-12-05" });
+    own({ page: "review", game: "scrimmage-2026-12-05", move: "wide" });
+    own({ page: "scrimmages", game: "2026-12-05", at: 0 });
+    own({ page: "scrimmages" });
+    expect(dated({ page: "review", game: "scrimmage-2026-12-05" })).toEqual({
+      page: "date",
+      game: "scrimmage-2026-12-05",
+    });
+    expect(
+      dated({ page: "scrimmages", game: "2026-12-05", detail: "8" }),
+    ).toEqual({ page: "date", game: "scrimmage-2026-12-05", player: "8" });
     own({ page: "review", game: "g1", move: "wide" });
     own({ page: "watch", filters: { subject: "scout-hogs", game: "g1" } });
     own({ page: "scouting", game: "g1" });
@@ -183,7 +192,17 @@ describe("Hone navigation", () => {
       { page: "prep", phase: 0, detail: "onTime" },
       { page: "prep", phase: 2 },
       { page: "scrimmages", game: "2026-12-05", detail: "0", at: 0 },
-      { page: "scrimmages", game: "2026-12-05", detail: "" },
+      {
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        player: "0",
+        lesson: "l1",
+      },
+      {
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        player: "all",
+      },
       { page: "replays", game: "game-one", playerView: true, at: 49.25 },
       { page: "video", game: "game-two" },
       { page: "video", detail: "scouting" },
@@ -923,9 +942,9 @@ describe("every old Hone address", () => {
     [
       "section=scrimmages&game=2026-12-05&detail=7.1&lesson=l1",
       {
-        page: "scrimmages",
-        game: "2026-12-05",
-        detail: "7.1",
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        player: "7",
         lesson: "l1",
       },
       "That date, sweater and resource kept",

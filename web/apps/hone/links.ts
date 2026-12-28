@@ -1,4 +1,5 @@
 import { keyOf } from "../../../src/team/coaching/report-key";
+import { scrimmageKey } from "../../../src/team/coaching/scrimmage-types";
 import { isMetric } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import type { Search } from "../../router";
@@ -15,6 +16,8 @@ export function viewPosition(
   const { page, detail, game } = visit;
   if (page === "goalies") return "goalie";
   if (page === "ice" || page === "scrimmages") return "skater";
+  if (page === "date" && game?.startsWith("scrimmage-"))
+    return visit.role ?? "skater";
   if (page === "replays" && game) {
     const film = data?.replays?.find((r) => r.id === game);
     if (film?.kind === "scrimmage" || film?.sessionId) return "skater";
@@ -47,14 +50,29 @@ export function reviewTarget(from: Visit, to: Visit): Visit {
 
 const ownSubject = /^(personal$|team$|player-)/;
 
-/** A visit that names a league game opens the page of that date, whatever page
- * it was made for. A scrimmage, another club and a visit without a game keep
- * their own. */
+/** A scrimmage without a second to watch is its date. The number was its
+ * jersey, and an empty one the whole team. */
+function scrimmageDate({ game, detail, ...visit }: Visit): Visit {
+  const [number] = detail?.match(/^\d{1,3}/) ?? [];
+  return {
+    page: "date",
+    game: scrimmageKey(game ?? ""),
+    ...(number && { player: number }),
+    ...(detail === "" && { filters: { subject: "team" } }),
+    ...(visit.lesson && { lesson: visit.lesson }),
+    ...(visit.resource && { resource: visit.resource }),
+  };
+}
+
+/** A visit that names a date opens the page of that date, whatever page it was
+ * made for. Another club and a visit without a date keep their own. */
 export function dated(visit: Visit): Visit {
   const { page, example, film, filters, detail, player, move } = visit;
   if (move || filters?.spacing || filters?.teamNote) return visit;
   const game = example?.game ?? visit.game ?? filters?.game;
-  if (!game || game.startsWith("scrimmage-")) return visit;
+  if (!game) return visit;
+  if (page === "scrimmages" && visit.at === undefined)
+    return scrimmageDate(visit);
   const open = (subject?: string, habit?: string, half?: "do"): Visit =>
     subject && !ownSubject.test(subject)
       ? visit
@@ -293,6 +311,9 @@ const addresses: Record<string, Address> = {
           ...(isMetric(search.detail) && { detail: search.detail }),
           ...(search.subject && { filters: { subject: search.subject } }),
           ...(search.half === "do" && { half: "do" }),
+          ...(search.player &&
+            /^(\d{1,3}|all)$/.test(search.player) && { player: search.player }),
+          ...(search.lesson && { lesson: search.lesson }),
           ...position(search),
         }
       : { page: "findings", ...position(search) },
