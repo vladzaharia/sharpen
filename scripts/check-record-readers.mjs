@@ -9,10 +9,15 @@
 // adds up their steps, and nothing in src/ takes anything from that reader. The
 // reader may read how a body is known, only from `row.how`; every other
 // rule holds for it too.
+//
+// The teaching program's judge is frozen: rules.json names its SHA-256. It skips
+// filled-in places itself, and any change to it brings it under these rules.
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const HOMES = ["video/vision/record/", "src/team/coaching/record/"];
+const FROZEN = "video/teach/judge.py";
 // Hone is where a record can be at hand. Elsewhere `how` is another word.
 const NEAR = /^(src\/team\/coaching|web\/apps\/hone|video)\//;
 
@@ -257,6 +262,12 @@ const files = (dir) =>
         : files(path);
     return /(?<!\.test)\.(tsx?|mjs|js|py)$/.test(entry.name) ? [path] : [];
   });
+const { judge } = JSON.parse(
+  readFileSync(join(root, "video/teach/rules.json"), "utf8"),
+);
+const frozen = (name, source) =>
+  name === FROZEN &&
+  createHash("sha256").update(source).digest("hex") === judge;
 const found = [];
 let homes = 0;
 for (const path of ["src", "web", "video"].flatMap((dir) =>
@@ -272,6 +283,7 @@ for (const path of ["src", "web", "video"].flatMap((dir) =>
     continue;
   }
   const source = readFileSync(path, "utf8");
+  if (frozen(name, source)) continue;
   const lines = opens(source, name);
   if (NEAR.test(name) || RECORD.test(source))
     lines.push(...reads(source, name.endsWith(".py") ? "py" : "ts", name));

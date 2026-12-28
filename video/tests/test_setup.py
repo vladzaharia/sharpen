@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import io
 import json
 import os
 import plistlib
@@ -14,8 +15,14 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager, redirect_stdout
 from importlib.util import find_spec
 from pathlib import Path
+from unittest.mock import patch
+
+from places import settings, walls
+from places.own import first_trial
 
 SCRIPT = Path(__file__).parents[1] / "places" / "own" / "setup.sh"
 
@@ -53,6 +60,15 @@ NAMES = [
     "netstat",
     "xcode-select",
 ]
+
+
+@contextmanager
+def keeping_umask() -> Iterator[None]:
+    before = os.umask(0o022)
+    try:
+        yield
+    finally:
+        os.umask(before)
 
 
 @unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
@@ -199,7 +215,8 @@ class MadeUpMac(unittest.TestCase):
         (parts / "python/bin").mkdir(parents=True)
         # It does nothing, but for the one step that swaps two folders.
         (parts / "python/bin/python3").write_text(
-            f'#!/bin/sh\ncase "$*" in *renamex_np*) exec {sys.executable} "$@" ;; esac\n'
+            f'#!/bin/sh\nprintf "python3 %s\\n" "$*" >>"{self.top}/calls"\n'
+            f'case "$*" in *renamex_np*) exec {sys.executable} "$@" ;; esac\n'
         )
         (parts / "python/bin/python3").chmod(0o755)
         subprocess.run(["tar", "-czf", "python.tar.gz", "python"], cwd=parts, check=True)
@@ -208,7 +225,7 @@ class MadeUpMac(unittest.TestCase):
                 made.writestr(name, FFMPEG)
         (parts / "yolox.onnx").write_bytes(b"weights")
         tree = self.top / "tree"
-        for name in ("places", "vision", "livebarn", "processor", "reviewer"):
+        for name in ("places", "vision", "livebarn", "processor", "reviewer", "teach"):
             shutil.copytree(
                 VIDEO / name, tree / "video" / name, ignore=shutil.ignore_patterns("*.pyc")
             )
@@ -389,8 +406,23 @@ class InstallTests(MadeUpMac):
         self.assertEqual(
             allowed.split("NOPASSWD: ")[1].split(", "),
             [f"{film} {word}" for word in ("stop", "go", "end")]
-            + [f"{film} {word} *" for word in ("loosen", "program", "refusals", "leaves", "needs")],
+            + [f"{film} {word} *" for word in ("loosen", "program", "refusals", "leaves", "needs")]
+            + [f"{film} {word} *" for word in ("teach", "teach_refusals", "teach_needs")],
         )
+
+    def test_what_teaching_needs_is_installed_apart_and_by_hash(self) -> None:
+        self.done("install", ONE)
+        installs = [line for line in self.calls() if " pip " in line and " install " in line]
+        self.assertEqual(len(installs), 2)
+        (teaching,) = [line for line in installs if "/teaching " in line]
+        self.assertIn("--require-hashes --only-binary=:all:", teaching)
+        self.assertTrue(teaching.endswith("/source/video/teach/requirements.txt"))
+
+    def test_the_trial_package_holds_the_teaching_program(self) -> None:
+        self.done("install", ONE)
+        trial = self.root / "opt/hone/live/trial/video"
+        for name in ("server.py", "round.py", "rules.json", "judge.py"):
+            self.assertTrue((trial / "teach" / name).is_file(), name)
 
     def test_the_couriers_log_is_there_and_its_own_before_it_is_started(self) -> None:
         self.done("install", ONE)
@@ -502,6 +534,43 @@ class InstallTests(MadeUpMac):
         image = (VIDEO / "Dockerfile").read_text()
         self.assertIn(own[-2], image)
         self.assertIn(own[-1], image)
+
+
+class FirstTrialTests(unittest.TestCase):
+    def tried(self, *answers: bool) -> tuple[int, list[tuple[str, Path]], str]:
+        """The trial with walls that answer so: what it gave, what was tried and what it said."""
+        top = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, top, True)
+        asked, said, left = [], io.StringIO(), list(answers)
+
+        def walls_tried(_program: Path, job: Path, _key: Path | None, kind: str) -> bool:
+            self.assertEqual(list(job.iterdir()), [])
+            (job / "left").write_text("x")
+            asked.append((kind, job))
+            return left.pop(0)
+
+        with (
+            patch.object(settings, "SHARED", top),
+            patch.object(settings, "KEY_FILE", top / "none"),
+            patch.object(walls, "tried", walls_tried),
+            patch.object(walls, "sweep", return_value=True),
+            redirect_stdout(said),
+            keeping_umask(),
+        ):
+            ended = first_trial.main(top / "program")
+        self.assertFalse([job for _, job in asked if job.exists()])
+        return ended, asked, said.getvalue()
+
+    def test_both_walls_are_tried_each_in_a_folder_of_its_own(self) -> None:
+        ended, asked, said = self.tried(True, True)
+        self.assertEqual((ended, said), (0, "walls_held\n"))
+        self.assertEqual([kind for kind, _ in asked], ["film", "teach"])
+        self.assertNotEqual(asked[0][1], asked[1][1])
+
+    def test_one_wall_that_does_not_hold_fails_the_trial(self) -> None:
+        for answers in ((True, False), (False, True)):
+            ended, asked, said = self.tried(*answers)
+            self.assertEqual((ended, said, len(asked)), (1, "", 2))
 
 
 @unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")

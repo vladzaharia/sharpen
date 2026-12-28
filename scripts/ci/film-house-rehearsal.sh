@@ -167,7 +167,9 @@ ready() {
 
     mkdir "$WORK"
     git -C "$CHECKOUT" archive HEAD video/places video/vision video/livebarn video/processor \
-        video/reviewer video/tests/test_walls.py src/team/coaching/topics.json | tar -x -C "$WORK"
+        video/reviewer video/teach video/tests/test_walls.py video/tests/test_teach_round.py \
+        video/tests/tiny_onnx.py \
+        src/team/coaching/topics.json | tar -x -C "$WORK"
     git -C "$WORK" init -q -b main
     git -C "$WORK" add -A
     commit -m one
@@ -434,6 +436,14 @@ walls_tests() {
     said "test_every_wall_holds_and_the_program_works"
     not grep -E "Needs the film program's Python packages" "$SAID"
     NOTE="$(grep -E '^(Ran |OK)' "$SAID" | paste -sd ' ' -)"
+    # A round of each part of teaching, with what the set-up installed for it.
+    (cd "$WORK/video" && PYTHONPATH="$LIVE/teaching" PYTHONDONTWRITEBYTECODE=1 \
+        "$LIVE/python/bin/python3" -m unittest -v tests.test_teach_round) >"$SAID" 2>&1 || {
+        cat "$SAID"
+        return 1
+    }
+    cat "$SAID"
+    not grep -E "skipped" "$SAID"
 }
 
 remove() {

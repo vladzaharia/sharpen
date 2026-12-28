@@ -63,6 +63,8 @@ NAMES = frozenset(
 # Where its networks ran is no wall: Core ML may choose the processors, and not every Mac has the
 # chip. A film only takes longer then, so this is said and nothing is stopped.
 OFF_CHIP = {"off-chip": "chip_not_used", "off-finder": "chip_not_used finder"}
+# The kinds of a job, and the word that starts each one's program. `film.STARTS` has its walls.
+PROGRAMS_OF = {"film": "program", "teach": "teach"}
 JOBS = film.SHARED / "jobs"  # On macOS, where the courier makes them.
 SPARE = 64_998  # A user number nobody has.
 # Two at once would stop each other's helper, which is the film's user too.
@@ -130,6 +132,8 @@ def _begin(
     if MAC:
         told = {"HONE_YOLOX_PATH": str(film.weights()), "HONE_RUN_TOKEN": token}
         command = _film(what, str(program), str(job), about)
+    elif film.STARTS[what] == "teach.sb":  # There is no wall for it on a card.
+        raise ValueError("no_teaching_here")
     else:
         told = film.environment(job)
         if token:
@@ -139,8 +143,10 @@ def _begin(
     return _open(command, cwd=program / "video", env=told, **how)
 
 
-def start(program: Path, job: Path, listening: socket.socket, *, trial: bool = False) -> Program:
-    """The film program behind the walls, with the socket the courier opened as its input.
+def start(
+    program: Path, job: Path, listening: socket.socket, kind: str = "film", *, trial: bool = False
+) -> Program:
+    """The program of this kind behind its walls, with the courier's socket as its input.
 
     In a `trial` it is given no film, so nobody expects its finder to run.
     """
@@ -153,7 +159,7 @@ def start(program: Path, job: Path, listening: socket.socket, *, trial: bool = F
     program, job = program.resolve(strict=True), job.resolve(strict=True)
     token = secrets.token_urlsafe(32)
     process = _begin(
-        "program",
+        PROGRAMS_OF[kind],
         program,
         job,
         token=token,
@@ -161,7 +167,7 @@ def start(program: Path, job: Path, listening: socket.socket, *, trial: bool = F
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
-    said.pass_on(process, chip=MAC and not trial)
+    said.pass_on(process, chip=MAC and not trial and kind == "film")
     if MAC:  # On a card it is the film's user from its first instruction.
         _taken_over(process)
     return Program(token, process)
@@ -264,10 +270,12 @@ def _left(program: Path, job: Path, limit: float) -> Iterator[str]:
         yield "leaves"
 
 
-def _serves(program: Path, job: Path, listening: socket.socket, limit: float) -> bool:
-    """The film program itself answers through the socket it was handed."""
+def _serves(
+    program: Path, job: Path, listening: socket.socket, limit: float, kind: str = "film"
+) -> bool:
+    """The program itself answers through the socket it was handed."""
     deadline = time.monotonic() + limit
-    started = start(program, job, listening, trial=True)
+    started = start(program, job, listening, kind, trial=True)
     port = listening.getsockname()[1]
     listening.close()
     while started.poll() is None and time.monotonic() < deadline:
@@ -300,8 +308,12 @@ def _bring_finders(program: Path, job: Path, kept: Path | None) -> None:
             (job / f"{part}.onnx").write_bytes(data)
 
 
-def _wrong(program: Path, job: Path, key: Path | None, kept: Path | None = None) -> Iterator[str]:
+def _wrong(
+    program: Path, job: Path, key: Path | None, kept: Path | None = None, kind: str = "film"
+) -> Iterator[str]:
     """The fixed names of what did not hold, each at once: a later part may run out of time."""
+    teaching = kind == "teach"
+    before = "teach_" if teaching else ""
     ends = time.monotonic() + WHOLE_TIME
 
     def within(most: float, kept_back: float = 0) -> float:
@@ -331,16 +343,21 @@ def _wrong(program: Path, job: Path, key: Path | None, kept: Path | None = None)
             "folders": [str(path) for path in folders],
             "closed": [str(path) for path in closed],
             "programs": ["/bin/sh", "/usr/bin/env"],
-            "environment": list(film.environment(job).items()),
+            "environment": list(film.environment(job, PROGRAMS_OF[kind]).items()),
         }
-        yield from _asked("refusals", about, program, job, listening, within(TRIAL_TIME))
-        yield from _left(program, job, within(TRIAL_TIME))
+        if teaching:  # Nor any tool that reads a film.
+            about["programs"] += [str(film.tool("ffmpeg")), str(film.tool("ffprobe"))]
+        limit = within(TRIAL_TIME)
+        yield from _asked(f"{before}refusals", about, program, job, listening, limit)
+        if not teaching:  # The sweep is the same for both.
+            yield from _left(program, job, within(TRIAL_TIME))
         _fresh(job)
         _give(job)
-        _bring_finders(program, job, kept)
+        if not teaching:
+            _bring_finders(program, job, kept)
         try:
             limit = within(NEEDS_TIME, TRIAL_TIME)
-            yield from _asked("needs", about, program, job, listening, limit)
+            yield from _asked(f"{before}needs", about, program, job, listening, limit)
         except subprocess.TimeoutExpired:
             # Every wall was tried before this, and held or was named. The program had found
             # nothing missing either, so a machine that is only slow has not failed.
@@ -350,11 +367,13 @@ def _wrong(program: Path, job: Path, key: Path | None, kept: Path | None = None)
     with socket.socket() as listening:
         listening.bind(("127.0.0.1", 0))
         listening.listen()
-        if not _serves(program, job, listening, within(TRIAL_TIME)):
+        if not _serves(program, job, listening, within(TRIAL_TIME), kind):
             yield "serving"
 
 
-def tried(program: Path, job: Path, key: Path | None, kept: Path | None = None) -> bool:
+def tried(
+    program: Path, job: Path, key: Path | None, kept: Path | None = None, kind: str = "film"
+) -> bool:
     """Tries every wall from inside, and all the program needs. What cannot be tried has failed.
 
     `kept` holds the networks that earlier jobs brought, each under its hash.
@@ -362,7 +381,7 @@ def tried(program: Path, job: Path, key: Path | None, kept: Path | None = None) 
     wrong: list[str] = []
     untried = False
     try:
-        for name in _wrong(program, job, key, kept):
+        for name in _wrong(program, job, key, kept, kind):
             wrong.append(name)  # noqa: PERF402 - kept whatever comes after it
     except subprocess.TimeoutExpired:
         # Not a wall that is open, and not one that holds: nothing runs behind it.

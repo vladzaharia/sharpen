@@ -10,6 +10,7 @@ import errno
 import gzip
 import hashlib
 import io
+import itertools
 import json
 import os
 import re
@@ -133,12 +134,23 @@ class Walls:
         self.programs: list[Program] = []
         self.sweeps = 0
         self.paused: list[bool] = []
+        self.tries: list[str] = []
+        self.kinds: list[str] = []
 
-    def start(self, program: Path, job: Path, listening: socket.socket) -> Program:
+    def start(self, program: Path, job: Path, listening: socket.socket, kind: str) -> Program:
+        self.kinds.append(kind)
         self.programs.append(Program(listening, self.answer))
         return self.programs[-1]
 
-    def tried(self, program: Path, job: Path, key: Path | None, kept: Path | None = None) -> bool:
+    def tried(
+        self,
+        program: Path,
+        job: Path,
+        key: Path | None,
+        kept: Path | None = None,
+        kind: str = "film",
+    ) -> bool:
+        self.tries.append(kind)
         return self.good
 
     def sweep(self) -> bool:
@@ -950,6 +962,7 @@ class Spare(Leased):
             "X-Package": VALUES["package"],
             "X-Spare": self.free_until,
         }
+        self.kind = ""  # What the store says its order is. Nothing: a film's.
         self.word_of_the_app = lambda: None
         self.courier.store = Link(
             self.sleep, self.store.connect, lambda: self.clock, settings.STORE_HOST
@@ -966,7 +979,10 @@ class Spare(Leased):
         path = seen[1].replace("/leases/", "/api/film/leases/", 1)
         if path == "/work":
             path = "/api/film/work"
-        return self.route((seen[0], path, *seen[2:]))
+        status, named, data = self.route((seen[0], path, *seen[2:]))
+        if self.kind and path == "/api/film/work" and data:
+            data = json.dumps({**json.loads(data), "kind": self.kind}).encode()
+        return status, named, data
 
     def answered(self) -> list[tuple]:
         return [seen for seen in self.store.seen if seen[0] == "PUT"]
@@ -1046,9 +1062,9 @@ class Spare(Leased):
         given: list[tuple[Path, Path, list[str]]] = []
         start = self.walls.start
 
-        def noted(program, job, listening):
+        def noted(program, job, *handed):
             given.append((program, job, sorted(os.listdir(job))))
-            return start(program, job, listening)
+            return start(program, job, *handed)
 
         self.walls.start = noted
         self.courier.ask()
@@ -1058,6 +1074,27 @@ class Spare(Leased):
         self.assertEqual(len(set(jobs)), len(jobs))
         self.assertTrue(all(held == [] for _, _, held in given))
         self.assertFalse(any(job.exists() for job in jobs))
+
+    def test_a_teaching_order_is_tried_and_started_in_the_walls_of_teaching(self) -> None:
+        self.kind = "teach"
+        self.courier.ask()
+        self.assertEqual((self.walls.tries, self.walls.kinds), (["film", "teach"], ["teach"]))
+        self.assert_clean()
+
+    def test_the_app_cannot_order_teaching(self) -> None:
+        self.named = {"X-Package": VALUES["package"]}
+        handed = json.loads(reply_of("work-job")[2])
+        self.app.route = lambda seen: (200, {}, json.dumps({**handed, "kind": "teach"}).encode())
+        self.assertEqual(self.courier.ask(), settings.ASK_EVERY)
+        self.assertEqual((self.walls.tries, self.walls.programs), (["film"], []))
+
+    def test_teaching_walls_that_fail_their_trial_hold_no_game_back(self) -> None:
+        self.kind, tried = "teach", self.walls.tried
+        self.walls.tried = lambda *asked: tried(*asked) and asked[-1] == "film"
+        self.courier.ask()
+        self.assertEqual((self.walls.tries, self.walls.programs), (["film", "teach"], []))
+        self.assertEqual(self.store_ends(), ["walls"])
+        self.assertFalse(self.courier.walls_failed)
 
     def test_an_order_of_an_unknown_kind_is_not_run(self) -> None:
         handed = json.loads(reply_of("work-job")[2])
@@ -1075,9 +1112,9 @@ class Spare(Leased):
             "silence": (503, {}, b""),
         }
         self.calls = []
-        for name, answer in ways.items():
-            with self.subTest(name):
-                self.clock, self.courier.store_after = NOW, 0.0
+        for (name, answer), kind in itertools.product(ways.items(), ("", "teach")):
+            with self.subTest(name, kind=kind):
+                self.clock, self.courier.store_after, self.kind = NOW, 0.0, kind
                 asked: list[float] = []
 
                 def said(answer=answer, asked=asked):
@@ -2092,7 +2129,7 @@ class Hard(Case):
             def poll(self) -> None:
                 return None
 
-        def start(program: Path, job: Path, listening: socket.socket) -> Process:
+        def start(program: Path, job: Path, listening: socket.socket, kind: str) -> Process:
             threading.Thread(target=drip, args=(listening.dup(),), daemon=True).start()
             return Process()
 

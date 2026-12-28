@@ -144,18 +144,19 @@ class Courier:
             log("sweep_failed")
             return False
 
-    def trial(self, program: Path) -> bool:
+    def trial(self, program: Path, kind: str = "film") -> bool:
         """Whether the walls hold around this program and nothing of the trial is left."""
         self.dirty = True
         job = Path(tempfile.mkdtemp(dir=self.jobs))
         held = False
         try:
-            held = self.walls.tried(program, job, self.key_file, self.weights)
+            held = self.walls.tried(program, job, self.key_file, self.weights, kind)
         except Exception:  # noqa: BLE001 - walls that cannot be tried do not hold
             log("trial_failed")
         finally:
             clean = self.cleanup()
-        self.walls_failed = not held
+        if kind == "film":  # What the app is told: teaching's walls are no matter of games.
+            self.walls_failed = not held
         return held and clean
 
     def report(self, why: str) -> dict[str, object]:
@@ -335,20 +336,21 @@ class Courier:
 
     def take(self, handed: dict[str, object], package: str, spare: bool = False) -> float:
         lease, secret, until = (handed.get(name) for name in ("lease", "pass", "until"))
+        # The order's kind picks the program and its walls, here and nowhere else. Without
+        # one it is film; only the store has teaching to give.
+        kind = handed.get("kind", "film")
         if not (
             isinstance(lease, str)
             and LEASE.fullmatch(lease)
             and isinstance(secret, str)
             and SECRET.fullmatch(secret)
             and type(until) is int
-            # The order's kind picks the program and its walls, here and nowhere else.
-            # Without one it is film, and there is no other yet.
-            and handed.get("kind", "film") == "film"
+            and kind in (("film", "teach") if spare else ("film",))
         ):
             log("work_malformed")
             return settings.ASK_EVERY
         program = self.packages.folder / package
-        return self.run_lease(lease, secret, package, program, until / 1000, spare)
+        return self.run_lease(lease, secret, package, program, until / 1000, spare, kind)
 
     def run_lease(
         self,
@@ -358,10 +360,11 @@ class Courier:
         program: Path,
         until: float,
         spare: bool = False,
+        kind: str = "film",
     ) -> float:
         """Does the job. The seconds until the next ask."""
         wait = 0.0
-        job = Job(self, lease, secret, until, spare)
+        job = Job(self, lease, secret, until, spare, kind)
         log("spare_taken" if spare else "job_taken")
         tender = None
         try:
