@@ -7,7 +7,8 @@ import { rivers } from "../../../src/team/coaching/rivers";
 import { stepDrills } from "../../../src/team/coaching/step-card";
 import { StageContext } from "../../shell/stage";
 import { LogPage } from "./library-log";
-import { fitting, PlanPanel } from "./plan-page";
+import { PlanPanel } from "./onice/plan";
+import { fitting } from "./plan-page";
 import { SetupSide } from "./plan-setup";
 import {
   ownShare,
@@ -16,7 +17,7 @@ import {
   shareMissing,
   withSelf,
 } from "./plan-share";
-import { SharedList } from "./plan-shared";
+import { SharedSheet } from "./plan-shared";
 import { planDrill, StepsTask } from "./plan-steps";
 import { draftOf, type Editor, issue } from "./practice/session";
 
@@ -384,7 +385,7 @@ describe("Session history", () => {
       owner: self.name,
     }));
     const html = markup(
-      <SharedList editor={e} open={noop} start={noop} replace copy={noop} />,
+      <SharedSheet editor={e} open={noop} start={noop} replace copy={noop} />,
     );
     // The goalie's plate stands beside the name, on both plans.
     const people = html.match(/<ul class="hone-plan__people">[\s\S]*?<\/ul>/g);

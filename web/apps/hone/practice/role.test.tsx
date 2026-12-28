@@ -56,6 +56,7 @@ function open(
   start: Props["start"],
   options: Pick<Props, "detail" | "learning" | "skills" | "goalie"> & {
     staff?: boolean;
+    plus?: boolean;
   } = {},
   saved: IcePlan | null = null,
 ) {
@@ -63,6 +64,7 @@ function open(
   const html = renderToStaticMarkup(
     <StageContext value={stage}>
       <Practice
+        plus
         staff={false}
         busy={false}
         start={start}
@@ -95,6 +97,20 @@ function open(
 }
 
 describe("Practice library on return from a lesson", () => {
+  it("keeps the pages of a team without Hone+", () => {
+    const basic = { plus: false };
+    const page = open("onice", basic).html;
+    expect(page).toContain("hone-library__top");
+    expect(page).not.toContain("hone-head");
+    expect(open("onice", { ...basic, goalie: true }).html).not.toContain(
+      "hone-library__planfoot",
+    );
+    // The plan is a page there, with every way on.
+    const { html } = open("plan", basic, plan);
+    for (const words of ["Training log", "Shared plans", "Start session"])
+      expect(html).toContain(words);
+    expect(html).not.toContain("hone-library__planfoot");
+  });
   it("keeps team practice and redirects retired staff log shortcuts", () => {
     for (const entry of ["onice", "log"] as const) {
       const { html } = open(entry, { staff: true, detail: "log" });

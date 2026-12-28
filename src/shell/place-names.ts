@@ -3,6 +3,7 @@ import {
   GAME_FILM,
   GAME_FOCUS,
   GAME_PREP,
+  GOALIE_TRAINING,
   GROUP_PLAN,
   HEAD_TO_HEAD,
   MANAGE_FILM,
@@ -196,19 +197,27 @@ export type WaitPaint = "accent" | "teal" | "black";
 type Head = [name: string, paint: WaitPaint];
 
 const onice: Head = [TRAINING_TITLES.onice, "accent"];
+const goalie: Head = [GOALIE_TRAINING, "accent"];
 const reviews: Head = [REVIEWS, "teal"];
 
 /** The head of a section of the training page, from its address alone. `staff` is Rally, where the
- * captains are. A section that is not here opens the overview. */
-function headOf(search: URLSearchParams, staff: boolean): Head | undefined {
+ * captains are, `plain` a team without Hone+, whose goalies have a page of their own. A section
+ * that is not here opens the overview. */
+function headOf(
+  search: URLSearchParams,
+  staff: boolean,
+  plain: boolean,
+): Head | undefined {
   const of = (key: string) => search.get(key) ?? "";
+  const net = of("role") === "goalie" || of("detail") === "goalie";
+  const ice = plain && (net || of("section") === "goalies") ? goalie : onice;
   const heads: Record<string, Head> = {
-    onice,
+    onice: ice,
     sessions: onice,
-    library: onice,
+    library: ice,
     basics: onice,
     log: onice,
-    goalies: of("detail") === "findings" ? reviews : onice,
+    goalies: of("detail") === "findings" ? reviews : ice,
     plan: [staff ? GROUP_PLAN : MY_PLAN, "accent"],
     skate: [staff ? GROUP_PLAN : MY_PLAN, "accent"],
     shared: [SHARED_PLANS, "accent"],
@@ -237,7 +246,7 @@ function headOf(search: URLSearchParams, staff: boolean): Head | undefined {
 }
 
 /** The training page's section at this address, where the address names one. */
-function section(app: Product, path: string): Head | undefined {
+function section(app: Product, path: string, plain = false): Head | undefined {
   const [page = "", query] = path.split("?", 2);
   const clean = page.replace(/(.)\/+$/, "$1");
   const staff = app === "gameday";
@@ -247,13 +256,13 @@ function section(app: Product, path: string): Head | undefined {
       : app !== "player" || clean !== playerPaths.hone
   )
     return;
-  return headOf(new URLSearchParams(query), staff);
+  return headOf(new URLSearchParams(query), staff, plain);
 }
 
 /** What the place at this address is called, or the app where the address does not tell. `path` is
  * the internal path with its query. */
-export function placeName(app: Product, path: string): string {
-  const head = section(app, path);
+export function placeName(app: Product, path: string, plain = false): string {
+  const head = section(app, path, plain);
   if (head) return head[0];
   const [page = "", query] = path.split("?", 2);
   return (
@@ -266,7 +275,7 @@ export function placeName(app: Product, path: string): string {
  * has another word for Training, and the address does not tell. Where it is known that the team has
  * no Hone+, its pages open the overview and wait as it does. */
 export function waitHead(app: Product, path: string, plain = false): Head {
-  const head = section(app, path);
+  const head = section(app, path, plain);
   if (head && !(plain && head[1] !== "accent" && head[0] !== MANAGE_FILM))
     return head;
   const name = head ? "" : placeName(app, path);

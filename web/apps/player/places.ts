@@ -2,6 +2,7 @@ import type { CrestTeam } from "../../../packages/ui/src";
 import {
   BLOCKED_PEOPLE,
   COACHING,
+  GOALIE_TRAINING,
   MY_PROFILE,
   OPEN_ICE,
   OPPONENT_FALLBACK,
@@ -306,8 +307,16 @@ export function stridePlaces(
         "development",
         "skate",
         "#",
-        "goalies",
+        ...(plus ? ["goalies"] : []),
       ].map(hone);
+    if (!plus)
+      add(
+        "training",
+        "glyph:goalie-mask",
+        GOALIE_TRAINING,
+        hone("goalies"),
+        "goalie drills crease",
+      );
     if (plus)
       add(
         "training",

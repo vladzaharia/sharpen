@@ -478,6 +478,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     if (training)
       return (
         <Practice
+          plus={plus}
           learning={plus ? data.learning : undefined}
           film={plus ? { data, open: (card) => go("focus", card) } : undefined}
           steps={plus && staff}

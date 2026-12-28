@@ -618,7 +618,8 @@
 }
 
 @layer screens {
-  .hone-plan.hone-library {
+  /* The plan and the shared sessions in a sheet or a pane, not on a page of their own. */
+  .hone-plan[data-plan] {
     display: grid;
     gap: 12px;
     align-content: start;
