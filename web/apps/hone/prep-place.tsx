@@ -8,13 +8,14 @@ import { clock, dayLabel, plural } from "../../team/format";
 import { FilmStyles } from "./film/styles";
 import { Choice } from "./one/choice";
 import { Head } from "./one/head";
-import css from "./scout.css?url";
 import { BareIce } from "./prep-rink";
 import { gameDay } from "./prep-words";
 import { clubs, matchup, type Page, type Surface, scout } from "./review/model";
 import { tendencies } from "./review/report-model";
+import css from "./scout.css?url";
 
-export type Tab = "brief" | "habits" | "lines" | "bench" | "after";
+/** The game that was played has a page of its own and no tab. */
+export type Tab = "brief" | "habits" | "lines" | "after";
 type Data = Surface["data"];
 
 /** Only a league game is played against a club that can be scouted. */
@@ -62,18 +63,20 @@ export function rivalsOf(data: Data): Rival[] {
 /** The habits of one club, open at the first of them. */
 export function habitsOf(data: Data, id: string, game?: string): Page {
   const side = scout(data, id);
-  const key = side && tendencies(side, game)[0]?.key;
+  const [first] = side ? [...tendencies(side, game), ...tendencies(side)] : [];
+  const key = first?.key;
   return key
     ? { name: "opponent", id, game, key }
     : { name: "opponent", id, habits: true };
 }
 
-function pageOf(data: Data, rival: Rival, tab: Tab): Page {
+/** The view of one club. The game that was chosen stays from view to view. */
+function pageOf(data: Data, rival: Rival, tab: Tab, game?: string): Page {
   const { id, next, last, known } = rival;
-  if (tab === "habits" && known) return habitsOf(data, id);
-  if (tab === "lines" && (known || matchup(data, id)))
-    return { name: "match", id };
-  if (tab === "bench" && next) return { name: "prep", phase: 3 };
+  if (tab === "habits" && known) return habitsOf(data, id, game);
+  const met = matchup(data, id);
+  if (tab === "lines" && (known || met))
+    return { name: "match", id, game: met && game };
   if (tab === "after" && last) return { name: "prep", phase: 2 };
   if (next) return { name: "prep", phase: 0 };
   if (known) return { name: "opponent", id };
@@ -81,11 +84,12 @@ function pageOf(data: Data, rival: Rival, tab: Tab): Page {
 }
 
 /** Scouting is one place: the opponent stands in its line, and the views under
- * it say what to do, how they play, who goes out, and how it went. */
+ * it say what to do, how they play and who goes out. */
 export function Place({
   surface,
   tab,
   id,
+  game: chosen,
   aside,
   below,
   ref,
@@ -95,6 +99,8 @@ export function Place({
   tab: Tab;
   /** The club, or the game without one. */
   id?: string;
+  /** The one game the view is about. */
+  game?: string;
   /** Stands beside the field on a wide page and under it on a narrow one. */
   aside?: ReactNode;
   below?: ReactNode;
@@ -162,24 +168,18 @@ export function Place({
           }
           bar={
             rival && (
-              <Slab<Tab>
+              <Slab<Exclude<Tab, "after">>
                 views
                 label={SCOUTING}
-                value={tab}
+                value={tab === "after" ? null : tab}
                 options={[
                   { value: "brief", label: "Brief" },
                   { value: "habits", label: "Habits", disabled: !rival.known },
                   { value: "lines", label: "Lines", disabled: !club },
-                  {
-                    value: "bench",
-                    label: "Bench cues",
-                    disabled: !rival.next,
-                  },
-                  ...(rival.last
-                    ? [{ value: "after" as const, label: "After the game" }]
-                    : []),
                 ]}
-                onChange={(to) => to !== tab && select(pageOf(data, rival, to))}
+                onChange={(to) =>
+                  to !== tab && select(pageOf(data, rival, to, chosen))
+                }
               />
             )
           }

@@ -1,7 +1,8 @@
-import { Binoculars, Swords, TrafficCone } from "lucide-react";
+import { Binoculars, ListPlus, Swords } from "lucide-react";
 import {
   Action,
   Button,
+  Chips,
   ListRow,
   RowList,
   Strip,
@@ -13,32 +14,35 @@ import { recordingDates } from "../../../src/team/coaching/practice-reads";
 import { habitKey } from "../../../src/team/coaching/rating-types";
 import {
   count,
+  type DateRow,
   directGames,
   forGame,
   gameDates,
 } from "../../../src/team/coaching/reads";
 import type { Metric } from "../../../src/team/coaching/topics";
 import { useTop } from "../../shell/stage";
-import { dayLabel, plural, stamp } from "../../team/format";
+import { dayLabel, stamp } from "../../team/format";
 import { HowTheyPlay } from "./how-they-play";
-import { Prep } from "./prep";
-import { Board, Seen } from "./prep-board";
+import { Row, Rows } from "./one/row";
+import { After, Prep } from "./prep";
+import { Board, Jobs, Seen } from "./prep-board";
 import { Bare, habitsOf, idOf, opponentOf, Part } from "./prep-place";
 import { Nothing } from "./prep-rink";
 import { Ticks } from "./prep-ticks";
-import { chosen, firstOpponent, type Read, result } from "./prep-words";
+import { chosen, firstOpponent, jobs, type Read, result } from "./prep-words";
 import { workOn } from "./prep-work";
 import { Rated } from "./rated";
 import { Control } from "./review/control";
 import {
   clubs,
+  matchup,
   meetings,
   type Surface,
   scout,
   shownSkating,
 } from "./review/model";
 import { GamePicker } from "./review/personal";
-import { retained, tendencies } from "./review/report-model";
+import { tendencies } from "./review/report-model";
 
 /** The way on from a report that is gone. */
 export const Reports = ({ surface }: { surface: Surface }) => (
@@ -104,7 +108,7 @@ export function Brief({ surface, id }: { surface: Surface; id: string }) {
     (finding): Read => ({ finding, subject: { kind: "scout", id } }),
   );
   const [read] = items;
-  const job = read && workOn(surface, read);
+  const games = gameDates(side.findings);
   return (
     <Board
       surface={surface}
@@ -112,20 +116,11 @@ export function Brief({ surface, id }: { surface: Surface; id: string }) {
       name="Scouting"
       items={items}
       choose={(key) => select({ name: "opponent", id, key })}
-      label="Their other habits"
-      pictures
+      counted
       empty={["No clips yet"]}
       actions={
         <>
-          {job && (
-            <Action
-              sign={<TrafficCone />}
-              disabled={job.disabled}
-              onClick={job.press}
-            >
-              {job.words}
-            </Action>
-          )}
+          {read && <Plan surface={surface} read={read} />}
           {scoutGames(surface)}
         </>
       }
@@ -133,33 +128,46 @@ export function Brief({ surface, id }: { surface: Surface; id: string }) {
         tab: "brief",
         id,
         aside: (
-          <Part name="Games">
-            <RowList label="Games">
-              {gameDates(side.findings).map((g) => (
-                <ListRow
-                  key={g.id}
-                  item={g.id}
-                  name={g.title === data.name ? "Against us" : `vs ${g.title}`}
-                  meta={dayLabel(g.at, Date.now() / 1000, data.timeZone)}
-                  open={
-                    <button
-                      type="button"
-                      onClick={() => open({ name: "meeting", game: g.id })}
+          <>
+            {read && (
+              <Part name="Bench cues">
+                <Jobs jobs={jobs(data, [], items, read)} />
+              </Part>
+            )}
+            {games.length > 0 && (
+              <Part name="Games">
+                <Rows label="Games" plain small>
+                  {games.map((g) => (
+                    <Row
+                      key={g.id}
+                      item={g.id}
+                      name={
+                        g.title === data.name ? "Against us" : `vs ${g.title}`
+                      }
+                      end={dayLabel(g.at, Date.now() / 1000, data.timeZone)}
+                      onOpen={() => open({ name: "meeting", game: g.id })}
                     />
-                  }
-                />
-              ))}
-            </RowList>
-          </Part>
+                  ))}
+                </Rows>
+              </Part>
+            )}
+            <After surface={surface} />
+          </>
         ),
       }}
-    >
-      {shownSkating(data, id) && (
-        <section {...paintProps("black")} className="hone-prep__list">
-          <HowTheyPlay surface={surface} id={id} />
-        </section>
-      )}
-    </Board>
+    />
+  );
+}
+
+/** Puts the drill of a habit into the plan of the next practice. */
+function Plan({ surface, read }: { surface: Surface; read: Read }) {
+  const job = workOn(surface, read);
+  return (
+    job && (
+      <Action sign={<ListPlus />} disabled={job.disabled} onClick={job.press}>
+        {job.words}
+      </Action>
+    )
   );
 }
 
@@ -228,9 +236,20 @@ export function Opponent({
       key: selected ?? first,
       lead: selected ?? first,
     });
+  const picks = (
+    <Dates games={dates} game={game} change={change} zone={data.timeZone} />
+  );
+  // A game they played against us may have none of their habits on film.
+  const met = matchup(data, id);
+  const played = met && directGames(met).some((g) => g.id === game);
   if (game && !dates.some((d) => d.id === game))
     return (
-      <Bare {...at} lines={["Game", "unavailable"]}>
+      <Bare
+        {...at}
+        game={game}
+        lines={played ? ["No clips", "in this game"] : ["Game", "unavailable"]}
+        aside={played && <Part name="Habits">{picks}</Part>}
+      >
         <Button variant="primary" size="big" onClick={() => change()}>
           {ALL_DATES}
         </Button>
@@ -251,7 +270,12 @@ export function Opponent({
     );
   if (selected && findings.length && !findings.some((f) => f.key === selected))
     return (
-      <Bare {...at} lines={["No clips", "in this game"]}>
+      <Bare
+        {...at}
+        game={game}
+        lines={["No clips", "in this game"]}
+        aside={<Part name="Habits">{picks}</Part>}
+      >
         <Button variant="primary" size="big" onClick={() => change()}>
           {ALL_DATES}
         </Button>
@@ -261,7 +285,6 @@ export function Opponent({
     (finding): Read => ({ finding, game, subject: { kind: "scout", id } }),
   );
   const read = chosen(items, selected);
-  const job = read && workOn(surface, read);
   return (
     <Board
       surface={surface}
@@ -295,41 +318,15 @@ export function Opponent({
       }
       actions={
         <>
-          {job && (
-            <Action
-              sign={<TrafficCone />}
-              disabled={job.disabled}
-              onClick={job.press}
-            >
-              {job.words}
-            </Action>
-          )}
+          {read && <Plan surface={surface} read={read} />}
           {scoutGames(surface)}
         </>
       }
       place={{
         tab: "habits",
         id,
-        aside: (
-          <Part name="Habits">
-            <ul className="hone-prep__facts">
-              <li>{plural(retained(findings), "clip")}</li>
-              {!game && (
-                <li>
-                  Through{" "}
-                  {dayLabel(side.last, Date.now() / 1000, data.timeZone)}
-                </li>
-              )}
-            </ul>
-            <Games
-              games={dates}
-              game={game}
-              change={change}
-              all={ALL_DATES}
-              zone={data.timeZone}
-            />
-          </Part>
-        ),
+        game,
+        dates: picks,
         foot: <Recent surface={surface} />,
       }}
     >
@@ -362,28 +359,42 @@ export function Opponent({
   );
 }
 
-/** Two or three games stand side by side; more of them are a list. */
-export function Games(props: React.ComponentProps<typeof GamePicker>) {
-  const { games, game, change, all } = props;
-  if (!games.length) return null;
-  if (games.length > 3 || !all) return <GamePicker {...props} />;
-  const when = recordingDates(
-    games.map((g) => g.at),
-    props.zone,
-  );
+/** All games or one of them. More than three are a list. */
+export function Dates({
+  games,
+  game,
+  change,
+  zone,
+}: {
+  games: DateRow[];
+  game?: string;
+  change(game?: string): void;
+  zone?: string;
+}) {
+  if (games.length < 2 && !game) return null;
+  if (games.length > 3)
+    return (
+      <GamePicker
+        games={games}
+        game={game}
+        change={change}
+        all={ALL_DATES}
+        zone={zone}
+      />
+    );
   return (
-    <Slab
+    <Chips
+      single
       label="Game"
-      value={game ?? "all"}
+      value={[game ?? ""]}
       options={[
-        { value: "all", label: all },
+        { value: "", label: ALL_DATES, count: games.length },
         ...games.map((g) => ({
           value: g.id,
-          label: dayLabel(g.at, Date.now() / 1000, props.zone),
-          say: `${when(g.at)}, ${g.title}`,
+          label: dayLabel(g.at, Date.now() / 1000, zone),
         })),
       ]}
-      onChange={(id) => change(id === "all" ? undefined : id)}
+      onChange={([id]) => change(id || undefined)}
     />
   );
 }
