@@ -13,6 +13,7 @@ import {
 } from "react";
 import { Crest } from "../../../../packages/ui/src/crest";
 import { Group } from "../../../../packages/ui/src/group";
+import { LayerHome } from "../../../../packages/ui/src/layers";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
 import type { Shape } from "../../../../src/team/coaching/clip-drawing";
@@ -77,6 +78,7 @@ import { Keys, MiniBar, type Opened } from "./keys";
 import keysStyles from "./keys.css?url";
 import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
+import lowStyles from "./low.css?url";
 import { reelSaid, ShiftsKey, ShiftsOver } from "./my-shifts";
 import shiftsStyles from "./my-shifts.css?url";
 import { NameOf, rowOf, useMates, useNames } from "./names";
@@ -103,7 +105,7 @@ import { useGround, useTold } from "./told";
 import { lineOf } from "./trails";
 import { TrailsPanel } from "./trails-key";
 import type { Desk } from "./use-desk";
-import { useWide } from "./use-wide";
+import { useLow, useWide } from "./use-wide";
 import {
   firstWay,
   heldSwitch,
@@ -172,6 +174,7 @@ const sheets = [
   drawStyles,
   passingStyles,
   spaceStyles,
+  lowStyles,
 ];
 
 type View =
@@ -230,6 +233,10 @@ export function Frame({
   stopped?: boolean;
 }) {
   const [choosing, choose] = useState(false);
+  const low = useLow();
+  // A phone on its side: the head and the menu make room, all else stays in reach.
+  const beside =
+    low && !!heading && !desk?.wide && view !== "empty" && view !== "failed";
   const goals = desk?.session?.goals;
   const result = heading?.fact ?? (goals?.length ? outcome(goals) : undefined);
   const others = heading?.games.some((game) => game.id !== heading.game);
@@ -243,6 +250,18 @@ export function Frame({
       {result && <em>{result}</em>}
     </>
   );
+  // The shell's own arrow is away with its head.
+  const bare = beside || !!desk?.wide;
+  const up = heading && (
+    <button
+      type="button"
+      className="hone-room__name-up"
+      aria-label="Back to Hone+"
+      onClick={heading.back}
+    >
+      <ChevronLeft aria-hidden />
+    </button>
+  );
   return (
     <section
       {...paintProps("black")}
@@ -253,7 +272,7 @@ export function Frame({
       ref={room}
       data-view={view}
       data-clip={heading ? undefined : ""}
-      data-full={desk?.wide || undefined}
+      data-full={desk?.wide ? true : beside ? "beside" : undefined}
       data-ice={ice}
       data-playing={desk?.state.playing || undefined}
       data-off={desk ? undefined : ""}
@@ -282,18 +301,14 @@ export function Frame({
             ) : (
               <div className="hone-room__name-press">{name}</div>
             )}
-            <PageBack onBack={heading.back}>
-              <button
-                type="button"
-                className="hone-room__name-up"
-                aria-label="Back to Hone+"
-                onClick={heading.back}
-              >
-                <ChevronLeft aria-hidden />
-              </button>
-            </PageBack>
+            <PageBack onBack={heading.back}>{!bare && up}</PageBack>
+            {bare && up}
           </div>
-          {choosing && <Games heading={heading} close={() => choose(false)} />}
+          {choosing && (
+            <LayerHome value={desk?.wide ? desk.room.current : null}>
+              <Games heading={heading} close={() => choose(false)} />
+            </LayerHome>
+          )}
         </>
       )}
       {children}

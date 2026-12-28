@@ -1,7 +1,7 @@
 @layer screens {
   /* The ice extends behind the keys, even when they're showing. Size the
      camera's guide once per layout so a tap never reframes the play. */
-  .hone-rink-screen[data-full][data-ice] {
+  .hone-rink-screen[data-full="true"][data-ice] {
     --ice-bar: color-mix(in srgb, var(--film) 91%, transparent);
     --ice-side: max(
       8px,
@@ -170,7 +170,7 @@
   }
 
   @media (orientation: landscape) and (width >= 700px) {
-    .hone-rink-screen[data-full][data-ice="replay"]:not(
+    .hone-rink-screen[data-full="true"][data-ice="replay"]:not(
         :has(.hone-room__compare:not(:empty), .hone-room__moved)
       )
       .hone-room__pictures-said {
@@ -179,10 +179,10 @@
     }
   }
   @media (orientation: portrait) {
-    .hone-rink-screen[data-full][data-ice="lesson"] {
+    .hone-rink-screen[data-full="true"][data-ice="lesson"] {
       --under: 124px;
     }
-    .hone-rink-screen[data-full][data-ice="replay"] {
+    .hone-rink-screen[data-full="true"][data-ice="replay"] {
       --under: 154px;
       & .hone-room__view {
         --pad: 16px;

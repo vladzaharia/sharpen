@@ -1,0 +1,228 @@
+@layer screens {
+  /* A phone on its side: the film and all that works it stand at the left, whole,
+     and the name with the ways to watch beside them. The page itself never scrolls. */
+  .shell-shell__page:has(.hone-room[data-full="beside"]) {
+    --aisle: 0px;
+    --rail: 0px;
+    --nav: 0px;
+  }
+  .shell-shell:has(.hone-room[data-full="beside"]) {
+    display: block;
+    position: relative;
+    height: 100dvh;
+    min-height: 0;
+    padding: 0;
+    overflow: clip;
+
+    & > :is(.shell-header, .shell-shell__places, .shell-bar) {
+      display: none;
+    }
+  }
+  .hone-room[data-full="beside"] {
+    --name: 46px;
+    --under: 106px;
+    --notch: env(safe-area-inset-left, 0px);
+    --far: env(safe-area-inset-right, 0px);
+    --rise: 0px;
+    --cut: 0;
+    --tan: 0;
+    display: grid;
+    grid-template:
+      calc(var(--name) + var(--safe-top)) minmax(0, 1fr) /
+      minmax(0, 1fr) calc(clamp(224px, 34vw, 300px) + var(--far));
+    gap: 0;
+    height: 100dvh;
+    min-height: 0;
+    padding: 0;
+    overflow: clip;
+
+    & > .hone-room__view {
+      --pic: calc(100dvh - var(--under) - var(--safe-bottom));
+      --pad: 16px;
+      position: relative;
+      inset: auto;
+      z-index: 1;
+      grid-area: 1 / 1 / 3 / 2;
+      height: 100dvh;
+      padding-left: var(--notch);
+    }
+    /* The keys stand below the picture here, so another picture fills it. */
+    & .hone-room__over {
+      bottom: 0;
+    }
+    & .hone-room__over::after {
+      content: none;
+    }
+    & .hone-keys__console {
+      padding-left: calc(var(--pad) + var(--notch));
+      opacity: 1;
+      transition: none;
+    }
+    & .hone-keys__console::before {
+      background: var(--film);
+    }
+    & .hone-keys__console > * {
+      translate: none;
+      transition: none;
+      pointer-events: auto;
+    }
+    & > .hone-room__name {
+      --pad: 12px;
+      grid-area: 1 / 2;
+      height: auto;
+      padding: var(--safe-top) var(--far) 0 0;
+    }
+    & .hone-room__name-press {
+      height: var(--name);
+      min-height: 0;
+      margin: 0;
+      padding: 0 var(--pad) 0 44px;
+      gap: 8px;
+    }
+    & .hone-room__name-press .hone-mark__plus {
+      padding: 0;
+    }
+    & > .hone-room__block-body {
+      --pad: 12px;
+      --pad-r: 12px;
+      grid-area: 2 / 2;
+      z-index: 1;
+      min-width: 0;
+      min-height: 0;
+      padding: 0 calc(var(--pad) + var(--far)) calc(16px + var(--safe-bottom))
+        var(--pad);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      visibility: visible;
+      scrollbar-width: none;
+    }
+    /* The ways stay while what they opened scrolls. */
+    & .hone-room__modes {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background: var(--block);
+      padding-inline: 4px;
+    }
+    & .hone-room__modes button {
+      padding: 0 5px;
+    }
+    & .hone-room__panel,
+    & .hone-room__panel > section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .hone-room__panel .hone-room__row .hone-still {
+      width: clamp(76px, 13vw, 112px);
+    }
+    & > .hone-room__block-body .hone-room__panel.hone-room__panel--moment {
+      position: static;
+      width: auto;
+      max-height: none;
+      padding: 0;
+      overflow: visible;
+    }
+  }
+
+  /* Beside the jerseys the time line would be too short to press on the
+     smallest phones: it gets a row of its own. */
+  @media (width < 48em) {
+    .hone-room[data-full="beside"] {
+      &:has(.hone-ice-row) {
+        --under: 154px;
+
+        & .hone-keys__console {
+          grid-template-rows: 44px minmax(0, 1fr) 48px 48px 48px;
+        }
+        & .hone-ice-row {
+          grid-area: 3 / 1 / 4 / 4;
+        }
+        & .hone-game-line__gamebar {
+          grid-area: 4 / 1 / 5 / 4;
+        }
+        & .hone-keys {
+          grid-area: 5 / 1 / 6 / 4;
+        }
+      }
+      & .hone-room__name-press {
+        gap: 6px;
+        font-size: min(1.125rem, 20px);
+      }
+      & .hone-room__panel .hone-room__row {
+        gap: 8px;
+
+        & .hone-still {
+          width: 72px;
+        }
+      }
+      & .hone-question__duo > button:first-child {
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 8px 12px;
+
+        & > svg {
+          display: none;
+        }
+        & > :is(span, em) {
+          flex: 1 0 100%;
+          text-align: start;
+        }
+      }
+    }
+  }
+
+  /* The way back stands at the left of the name wherever the head is away. */
+  .hone-room[data-full] > .hone-room__name > .hone-room__name-up {
+    display: flex;
+    top: var(--safe-top);
+    justify-content: center;
+    width: 44px;
+    height: var(--name);
+    padding: 0;
+  }
+
+  /* With the whole screen for the film the name comes and goes with the keys. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .hone-room[data-full="true"] {
+      --name: 44px;
+
+      & > .hone-room__name {
+        --pad: 12px;
+        --edge-left: max(6px, env(safe-area-inset-left, 0px));
+        --rise: 0px;
+        --cut: 0;
+        position: fixed;
+        z-index: 32;
+        inset: calc(8px + var(--safe-top)) auto auto var(--edge-left);
+        display: none;
+        height: var(--name);
+        max-width: 46vw;
+        background: var(--film);
+        color: var(--film-ink);
+      }
+      &:has(> .hone-room__view[data-awake]):not(
+          [data-drawing],
+          [data-drawn],
+          :has(.hone-room__moved, .hone-room__compare:not(:empty))
+        )
+        > .hone-room__name {
+        display: block;
+      }
+      & .hone-room__name-press {
+        height: var(--name);
+        min-height: 0;
+        margin: 0;
+        padding: 0 var(--pad) 0 44px;
+      }
+      & .hone-room__name-press .hone-mark__plus {
+        padding: 0;
+      }
+      & > .hone-room__name > .hone-room__name-up {
+        top: 0;
+      }
+      /* The score keeps one place, under the name's. */
+      &:not([data-clip]) :is(.hone-glass__bug, .hone-my-shifts__plate) {
+        top: calc(60px + var(--safe-top));
+      }
+    }
+  }
+}
