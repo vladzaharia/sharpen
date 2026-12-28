@@ -1,5 +1,11 @@
 {
   "extends": "../tsconfig.json",
-  "include": ["src", "test", "*.ts", "../src/raw.d.ts"],
+  "include": [
+    "src",
+    "test",
+    "*.ts",
+    "../src/raw.d.ts",
+    "../.cloudflare/types/index.d.ts"
+  ],
   "exclude": []
 }

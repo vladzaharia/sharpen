@@ -27,7 +27,18 @@ import {
 } from "./allowed";
 import { type Ask, MAX_BYTES as MAX_ANSWER, readDay } from "./calendar";
 import type { Env } from "./index";
+import {
+  type Idle,
+  lessonsOrder,
+  type Made,
+  type Night,
+  nextOrder,
+  nightOf,
+  type Unread,
+} from "./orders";
 import { casesOf, type Rated, sums, type Tallied } from "./ratings";
+import { type Part, purposeOf, type Sides, sidesOf } from "./rules";
+import type { End } from "./runner";
 import {
   day,
   type FilmAt,
@@ -183,6 +194,48 @@ type FileRow = {
   piece_offset: number | null;
   piece_length: number | null;
 };
+/** What became of reading a film, one row for each film ever handed out. */
+type ReadingRow = {
+  film_id: string;
+  package: string;
+  /** Failed tries with this film program. */
+  tries: number;
+  night: string;
+  /** Interrupted in this night. */
+  cuts: number;
+  /** The object that has the try, while there is one. */
+  runner: string | null;
+  began: number;
+  until: number;
+  read_at: number | null;
+};
+type NightRow = {
+  day: string;
+  until: number;
+  films: number;
+  minutes: number;
+  gave_way: number;
+  idle_why: Idle | null;
+};
+/** What the app shows its operators: numbers and fixed words. `needed` and the parts come with the rounds. */
+export type Learned = {
+  night: {
+    films: number;
+    gaveWay: number;
+    teaching: { part: Part; done: number; of: number }[];
+  } | null;
+  exceptions: (
+    | {
+        what: "failed";
+        part: Part;
+        bar: "answered" | "sure" | "offRoster" | "agree" | "open" | null;
+      }
+    | { what: "review"; part: Part }
+    | { what: "games"; needed: number }
+  )[];
+  /** Since when film has waited with none read. Null while nothing waits. */
+  stuck: number | null;
+};
 type LeftOut = {
   team: string;
   number: string;
@@ -224,6 +277,13 @@ const FILMS_TABLE = `
     expires_at INTEGER NOT NULL
   ) STRICT
 `;
+
+/** The league's own number of a game. */
+const numberOf = (game: string) => game.slice(game.lastIndexOf("-") + 1);
+
+/** One line of the log: fixed words and numbers. */
+const tell = (event: string, facts: object) =>
+  console.log(JSON.stringify({ event, ...facts }));
 
 const FILM = "id, game, home, away, starts_at, purpose, state, expires_at";
 
@@ -313,6 +373,31 @@ export class HoneLab extends DurableObject<Env> {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS ratings_by_film ON ratings (film_id);
       CREATE TABLE IF NOT EXISTS dressed (film_id TEXT PRIMARY KEY, numbers TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS sides (
+        film_id TEXT PRIMARY KEY,
+        numbers TEXT NOT NULL CHECK (numbers IN ('teach', 'choose', 'exam')),
+        puck TEXT NOT NULL CHECK (puck IN ('teach', 'choose', 'exam'))
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS readings (
+        film_id TEXT PRIMARY KEY,
+        package TEXT NOT NULL,
+        tries INTEGER NOT NULL,
+        night TEXT NOT NULL,
+        cuts INTEGER NOT NULL,
+        runner TEXT UNIQUE,
+        began INTEGER NOT NULL,
+        until INTEGER NOT NULL,
+        read_at INTEGER
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS nights (
+        day TEXT PRIMARY KEY,
+        until INTEGER NOT NULL,
+        films INTEGER NOT NULL DEFAULT 0,
+        minutes INTEGER NOT NULL DEFAULT 0,
+        gave_way INTEGER NOT NULL DEFAULT 0,
+        idle_why TEXT,
+        told INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
     `);
     // A film from before pieces is one file, and has none of these.
     const columns = this.sql.exec(`PRAGMA table_info(files)`).toArray();
@@ -324,6 +409,34 @@ export class HoneLab extends DurableObject<Env> {
           ALTER TABLE files ADD COLUMN piece_length REAL;
         `);
       });
+    // What the film program calls a file it made.
+    if (!columns.some(({ name }) => name === "name"))
+      this.sql.exec(`ALTER TABLE files ADD COLUMN name TEXT`);
+    this.settleSides();
+    if (!this.ctx.storage.kv.get("reading_since"))
+      this.ctx.storage.kv.put("reading_since", Date.now());
+  }
+
+  /** The films saved before sides were written down. */
+  private settleSides() {
+    const films = this.sql
+      .exec<{ id: string; game: string; starts_at: string }>(
+        `SELECT id, game, starts_at FROM films
+         WHERE purpose <> 'scouting' AND id NOT IN (SELECT film_id FROM sides)`,
+      )
+      .toArray();
+    for (const { id, game, starts_at } of films) {
+      const sides = sidesOf(numberOf(game), starts_at.slice(0, 10));
+      if (sides) this.settle(id, sides);
+    }
+  }
+  private settle(film: string, { numbers, puck }: Sides) {
+    this.sql.exec(
+      `INSERT INTO sides (film_id, numbers, puck) VALUES (?, ?, ?)`,
+      film,
+      numbers,
+      puck,
+    );
   }
 
   private makeFilms() {
@@ -468,6 +581,11 @@ export class HoneLab extends DurableObject<Env> {
   /** Why this game may not be saved, or null. */
   private refusal(wanted: Game): string | null {
     if (!mayBeSaved(wanted)) return "not_allowed";
+    if (
+      wanted.purpose !== "scouting" &&
+      !sidesOf(String(wanted.game), wanted.start.slice(0, 10))
+    )
+      return "never";
     if (this.isLeftOut(wanted.home.name, wanted.away.name, wanted.start))
       return "left_out";
     const [known] = this.sql
@@ -515,6 +633,12 @@ export class HoneLab extends DurableObject<Env> {
     const film = crypto.randomUUID();
     const expiresAt = Date.now() + SAVING_DAYS * DAY;
     const { home, away } = wanted;
+    // The game's number says what it is for, not the one who saves it.
+    const sides =
+      wanted.purpose === "scouting"
+        ? null
+        : sidesOf(String(wanted.game), wanted.start.slice(0, 10));
+    const purpose = sides ? purposeOf(sides) : wanted.purpose;
     this.sql.exec(
       `INSERT INTO films (id, game, league, division, season, sheet, starts_at, ends_at, home_id, home, away_id, away,
          purpose, asked_at, basis, adult, state, saved_at, expires_at)
@@ -531,12 +655,13 @@ export class HoneLab extends DurableObject<Env> {
       home.name,
       away.id,
       away.name,
-      wanted.purpose,
+      purpose,
       Date.now(),
       expiresAt,
     );
+    if (sides) this.settle(film, sides);
     await this.schedule();
-    return { film, expiresAt };
+    return { film, expiresAt, purpose };
   }
 
   // What the app's binding calls (`Saving` in index.ts). None of it is at the public address. A refusal is a word.
@@ -1323,6 +1448,9 @@ export class HoneLab extends DurableObject<Env> {
     if (film.purpose === "scouting") throw new Refusal("wrong_purpose");
     if (purpose === "scouting" && !isListed(film.game))
       throw new Refusal("not_allowed");
+    const sides = this.sidesOf(film.id);
+    if (purpose !== "scouting" && (!sides || purposeOf(sides) !== purpose))
+      throw new Refusal("wrong_side");
     // A model may have learned from a film that was opened, so it can no longer be a fair test.
     if (purpose === "test" && this.wasOpened(film.id))
       throw new Refusal("opened");
@@ -1369,6 +1497,7 @@ export class HoneLab extends DurableObject<Env> {
     if (!empty) throw new Refusal("not_empty");
     this.sql.exec(`DELETE FROM files WHERE film_id = ?`, film);
     this.sql.exec(`DELETE FROM films WHERE id = ?`, film);
+    this.sql.exec(`DELETE FROM sides WHERE film_id = ?`, film);
     this.sql.exec(`DELETE FROM wanted WHERE film_id = ?`, film);
     this.detachRatings(film);
     this.write("drop", "broke_off", film, null, removed.length);
@@ -1386,6 +1515,7 @@ export class HoneLab extends DurableObject<Env> {
     this.sql.exec(`DELETE FROM ratings WHERE film_id = ?`, film.id);
     this.undress(film.id);
     await this.schedule();
+    await this.stop(film.id);
     const { removed, empty } = await this.erase(film.id);
     if (empty || removed.length)
       this.write("remove", reason, film.id, null, removed.length);
@@ -1513,6 +1643,312 @@ export class HoneLab extends DurableObject<Env> {
     return {};
   }
 
+  // What the machine at home is given to read (doors.ts), and what comes back (runner.ts). None of it is an entrypoint.
+
+  private sidesOf(film: string): Sides | undefined {
+    return this.sql
+      .exec<Sides>(`SELECT numbers, puck FROM sides WHERE film_id = ?`, film)
+      .toArray()[0];
+  }
+
+  /** The league films of which no reading is kept, each for its side alone. */
+  private unread(night?: Night): (Unread & { saved_at: number })[] {
+    return this.sql
+      .exec<
+        Omit<Unread, "tries" | "cuts"> &
+          Pick<FilmRow, "home" | "away" | "purpose"> & {
+            saved_at: number;
+            package: string | null;
+            tries: number | null;
+            night: string | null;
+            cuts: number | null;
+          }
+      >(
+        `SELECT films.id AS film, game, sheet, starts_at, ends_at, home, away, purpose, saved_at,
+           sides.numbers, sides.puck, files.id AS file, bytes, sha256, piece_offset,
+           readings.package, tries, readings.night, cuts
+         FROM films JOIN sides ON sides.film_id = films.id
+           JOIN files ON files.film_id = films.id AND kind = 'film' AND place = 'bucket' AND stored_at IS NOT NULL
+           LEFT JOIN readings ON readings.film_id = films.id
+         WHERE state = 'saved' AND expires_at > ? AND read_at IS NULL`,
+        Date.now(),
+      )
+      .toArray()
+      .filter(
+        (row) =>
+          row.purpose === purposeOf(row) &&
+          !this.isLeftOut(row.home, row.away, row.starts_at),
+      )
+      .map((row) => ({
+        ...row,
+        tries: row.package === this.env.HONE_PACKAGE ? (row.tries ?? 0) : 0,
+        cuts: night && row.night === night.day ? (row.cuts ?? 0) : 0,
+      }));
+  }
+
+  /** The machine asks: which film program it should have, and the object of the try that is its own. */
+  async work({
+    state,
+    package: has,
+  }: {
+    state: string;
+    package: string | null;
+  }): Promise<{ package: string; runner?: string }> {
+    const own = this.env.HONE_PACKAGE;
+    const now = Date.now();
+    const [open] = this.sql
+      .exec<{ runner: string }>(
+        `SELECT runner FROM readings WHERE runner IS NOT NULL`,
+      )
+      .toArray();
+    if (open) {
+      await this.sendOrder(open.runner);
+      return { package: own, runner: open.runner };
+    }
+    const night = nightOf(now);
+    if (!night || state !== "free" || !own || has !== own)
+      return { package: own };
+    this.sql.exec(
+      `INSERT OR IGNORE INTO nights (day, until) VALUES (?, ?)`,
+      night.day,
+      night.until,
+    );
+    const film = nextOrder(this.unread(night), now, night);
+    if (typeof film === "string") {
+      this.sql.exec(
+        `UPDATE nights SET idle_why = ? WHERE day = ?`,
+        film,
+        night.day,
+      );
+      await this.schedule();
+      return { package: own };
+    }
+    const runner = this.env.LAB_RUNNERS.newUniqueId().toString();
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        `INSERT INTO readings (film_id, package, tries, night, cuts, runner, began, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (film_id) DO UPDATE SET package = excluded.package, tries = excluded.tries, night = excluded.night,
+           cuts = excluded.cuts, runner = excluded.runner, began = excluded.began, until = excluded.until`,
+        film.film,
+        own,
+        film.tries,
+        night.day,
+        film.cuts,
+        runner,
+        now,
+        night.until,
+      );
+      const { purpose } = this.film(film.film);
+      this.write(
+        "open",
+        purpose === "test" ? "test" : "train",
+        film.film,
+        film.file,
+      );
+    });
+    await this.schedule();
+    await this.sendOrder(runner);
+    return { package: own, runner };
+  }
+
+  private runnerOf(runner: string) {
+    const { LAB_RUNNERS } = this.env;
+    return LAB_RUNNERS.get(LAB_RUNNERS.idFromString(runner));
+  }
+  private readingOf(runner: string): ReadingRow | undefined {
+    return this.sql
+      .exec<ReadingRow>(`SELECT * FROM readings WHERE runner = ?`, runner)
+      .toArray()[0];
+  }
+  /** Sends the try its order, again after an answer that was lost. */
+  private async sendOrder(runner: string) {
+    const row = this.readingOf(runner);
+    const film = this.unread().find((one) => one.film === row?.film_id);
+    if (row && film)
+      await this.runnerOf(runner).start({
+        film: film.film,
+        file: film.file,
+        order: lessonsOrder(film),
+        until: row.until,
+      });
+  }
+  /** Ends the try of a film that was taken out. A machine that has it hears of it with its next message. */
+  private async stop(film: string) {
+    const [row] = this.sql
+      .exec<{ runner: string | null }>(
+        `SELECT runner FROM readings WHERE film_id = ?`,
+        film,
+      )
+      .toArray();
+    if (!row?.runner) return;
+    try {
+      // One that has not begun never does: its film is not to be had any more.
+      if (!(await this.runnerOf(row.runner).stop()))
+        await this.over(row.runner, { end: "cut", why: "stopped" });
+    } catch {
+      console.error("runner_failed");
+    }
+  }
+
+  /** The film of a try, while something may still be made from it. */
+  private reads(runner: string): string | null {
+    const read = this.readingOf(runner)?.film_id;
+    const sides = read && this.sidesOf(read);
+    if (!sides) return null;
+    try {
+      const film = this.live(read);
+      return film.purpose === purposeOf(sides) ? film.id : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Lists a file the film program made, before its first byte is written. Asked again, it is the same file. */
+  keep(
+    runner: string,
+    { name, bytes, sha256 }: Made,
+  ): { file: string; stored: boolean } | null {
+    const film = this.reads(runner);
+    if (!film) return null;
+    const [known] = this.sql
+      .exec<FileRow>(
+        `SELECT * FROM files WHERE film_id = ? AND kind = 'kept' AND name = ?`,
+        film,
+        name,
+      )
+      .toArray();
+    if (known) return { file: known.id, stored: known.stored_at !== null };
+    const file = crypto.randomUUID();
+    this.sql.exec(
+      `INSERT INTO files (id, film_id, kind, place, bytes, sha256, name) VALUES (?, ?, 'kept', 'bucket', ?, ?, ?)`,
+      file,
+      film,
+      bytes,
+      sha256,
+      name,
+    );
+    return { file, stored: false };
+  }
+
+  /** The bucket has the file and has checked its hash. */
+  kept(runner: string, file: string): boolean {
+    const film = this.reads(runner);
+    if (!film) return false;
+    return (
+      this.sql
+        .exec(
+          `UPDATE files SET stored_at = coalesce(stored_at, ?) WHERE id = ? AND film_id = ? RETURNING id`,
+          Date.now(),
+          file,
+          film,
+        )
+        .toArray().length > 0
+    );
+  }
+
+  /** A try is over, and nothing of it is written any more. Told twice, it counts once. */
+  async over(runner: string, end: End): Promise<void> {
+    const row = this.readingOf(runner);
+    if (!row) return;
+    const film = this.film(row.film_id);
+    // Taken out in the last moment, it is not read.
+    const done = end.end === "done" && this.reads(runner) !== null;
+    if (!done) await this.unkeep(film);
+    if (!this.readingOf(runner)) return;
+    const now = Date.now();
+    const minutes = Math.round((now - row.began) / 60_000);
+    const failed = end.end === "failed";
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        `UPDATE readings SET runner = NULL, read_at = ?, tries = tries + ?, cuts = cuts + ? WHERE runner = ?`,
+        done ? now : null,
+        failed ? 1 : 0,
+        end.end === "cut" ? 1 : 0,
+        runner,
+      );
+      this.sql.exec(
+        `UPDATE nights SET films = films + ?, minutes = minutes + ?, gave_way = gave_way + ? WHERE day = ?`,
+        done ? 1 : 0,
+        minutes,
+        end.end === "cut" && end.why === "busy" ? 1 : 0,
+        row.night,
+      );
+    });
+    const game = numberOf(film.game);
+    if (done) {
+      const { bytes } = this.sql
+        .exec<{ bytes: number }>(
+          `SELECT coalesce(sum(bytes), 0) AS bytes FROM files WHERE film_id = ? AND kind = 'kept'`,
+          film.id,
+        )
+        .one();
+      tell("lessons_kept", { game, minutes, mb: Math.round(bytes / 1e6) });
+    } else if (failed) tell("lessons_failed", { game, why: end.why });
+    await this.schedule();
+  }
+
+  /** Deletes what a try that broke off has left, or the whole folder of a film that was taken out meanwhile. */
+  private async unkeep(film: FilmRow) {
+    if (film.state !== "saved") {
+      if (!(await this.erase(film.id)).empty) throw new Error("Not empty");
+      return;
+    }
+    const files = this.sql
+      .exec<{ id: string }>(
+        `SELECT id FROM files WHERE film_id = ? AND kind = 'kept'`,
+        film.id,
+      )
+      .toArray();
+    if (!files.length) return;
+    await this.env.FILMS.delete(files.map(({ id }) => `${film.id}/${id}`));
+    this.sql.exec(
+      `DELETE FROM files WHERE film_id = ? AND kind = 'kept'`,
+      film.id,
+    );
+  }
+
+  /** One line for each night that is over and in which the machine asked. */
+  private tellNights() {
+    const nights = this.sql
+      .exec<NightRow>(
+        `UPDATE nights SET told = 1 WHERE told = 0 AND until <= ?
+         RETURNING day, until, films, minutes, gave_way, idle_why`,
+        Date.now(),
+      )
+      .toArray();
+    for (const { films, minutes, gave_way, idle_why } of nights)
+      tell("night_over", {
+        films,
+        turns: 0,
+        minutes,
+        given_back: gave_way,
+        idle_why,
+      });
+  }
+
+  /** What the app may know of it. */
+  learned(): Learned {
+    const [night] = this.sql
+      .exec<NightRow>(`SELECT * FROM nights ORDER BY day DESC LIMIT 1`)
+      .toArray();
+    const waiting = this.unread().map(({ saved_at }) => saved_at);
+    const { read } = this.sql
+      .exec<{ read: number | null }>(
+        `SELECT max(read_at) AS read FROM readings`,
+      )
+      .one();
+    const since = this.ctx.storage.kv.get<number>("reading_since") ?? 0;
+    return {
+      night: night
+        ? { films: night.films, gaveWay: night.gave_way, teaching: [] }
+        : null,
+      exceptions: [],
+      stuck: waiting.length
+        ? Math.max(since, read ?? 0, Math.min(...waiting))
+        : null,
+    };
+  }
+
   private async abort(film: string, file: string, upload: string) {
     try {
       await this.env.FILMS.resumeMultipartUpload(
@@ -1567,15 +2003,23 @@ export class HoneLab extends DurableObject<Env> {
     return { removed, empty: true };
   }
 
-  /** The next end date, or in a minute when a removal is under way and may be cut short. */
+  /** The next end date or end of a night, or in a minute when a removal is under way and may be cut short. */
   private async schedule() {
-    const { next } = this.sql
-      .exec<{ next: number | null }>(
+    const { film } = this.sql
+      .exec<{ film: number | null }>(
         `SELECT min(CASE WHEN state IN ('saving', 'saved') THEN expires_at
-           WHEN id IN (SELECT film_id FROM files WHERE place = 'bucket') THEN 0 END) AS next FROM films`,
+           WHEN id IN (SELECT film_id FROM files WHERE place = 'bucket'
+             UNION SELECT film_id FROM readings WHERE runner IS NOT NULL) THEN 0 END) AS film
+         FROM films`,
       )
       .one();
-    if (next === null) await this.ctx.storage.deleteAlarm();
+    const { night } = this.sql
+      .exec<{ night: number | null }>(
+        `SELECT min(until) AS night FROM nights WHERE told = 0`,
+      )
+      .one();
+    const next = Math.min(film ?? Infinity, night ?? Infinity);
+    if (next === Infinity) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(Math.max(next, Date.now() + SOON));
   }
 
@@ -1583,7 +2027,15 @@ export class HoneLab extends DurableObject<Env> {
   override async alarm() {
     // The next time is set before any work, so whatever fails here is tried again.
     await this.ctx.storage.setAlarm(Date.now() + SOON);
+    this.tellNights();
     await this.withdrawLeftOut("cut_short");
+    for (const film of this.sql
+      .exec<{ id: string }>(
+        `SELECT id FROM films JOIN readings ON film_id = id
+         WHERE runner IS NOT NULL AND state IN ('withdrawn', 'expired')`,
+      )
+      .toArray())
+      await this.stop(film.id);
     const due = this.sql
       .exec<FilmRow>(
         `SELECT ${FILM} FROM films
@@ -1609,6 +2061,7 @@ export class HoneLab extends DurableObject<Env> {
     this.undress(film.id);
     // A film that was taken out has lost its ratings already.
     this.detachRatings(film.id);
+    await this.stop(film.id);
     const { removed, empty } = await this.erase(film.id);
     if (empty || removed.length)
       this.write(

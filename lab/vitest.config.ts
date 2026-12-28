@@ -9,7 +9,13 @@ export default defineConfig({
     cloudflareTest({
       config: "./cloudflare.config.ts",
       miniflare: {
-        bindings: { LAB_KEY: "test-only-lab-key-of-at-least-32-characters" },
+        bindings: {
+          LAB_KEY: "test-only-lab-key-of-at-least-32-characters",
+          HONE_PACKAGE: "a".repeat(64),
+          // Of "m" 43 times.
+          LAB_MINI_KEY_HASH:
+            "6950df1962704ead20733418df924c40db679667c3d2ab56385a13d6d4f055a5",
+        },
       },
     }),
   ],

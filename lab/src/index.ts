@@ -8,7 +8,15 @@ import type {
   SavedGame,
   Wanted,
 } from "../../src/team/coaching/saved-sheet";
-import { HoneLab, MAX_PART, type ServerRemoved, sendPart } from "./lab";
+import { doors, isDoor } from "./doors";
+import {
+  HoneLab,
+  type Learned,
+  MAX_PART,
+  type ServerRemoved,
+  sendPart,
+} from "./lab";
+import { LabRunner } from "./runner";
 import {
   type FilmAt,
   handedSheet,
@@ -22,13 +30,19 @@ import {
   whole,
 } from "./shape";
 
-export type { FilmAt, Piece };
-export { HoneLab, MAX_PART };
+export type { FilmAt, Learned, Piece };
+export { HoneLab, LabRunner, MAX_PART };
 
 export interface Env {
   HONE_LAB: DurableObjectNamespace<HoneLab>;
   FILMS: R2Bucket;
   LAB_KEY: string;
+  LAB_RUNNERS: DurableObjectNamespace<LabRunner>;
+  /** Networks under their SHA-256. */
+  HONE_WEIGHTS: R2Bucket;
+  /** The film program this store hands work to. Empty: none. */
+  HONE_PACKAGE: string;
+  LAB_MINI_KEY_HASH?: string;
 }
 
 /** The git hash of this folder, put in by the build: which of its versions is online. */
@@ -148,6 +162,13 @@ export class Saving extends WorkerEntrypoint<Env> {
   }
 }
 
+/** What the app calls to show how far the lessons are: numbers and fixed words. Every public method can be called. */
+export class Learning extends WorkerEntrypoint<Env> {
+  async now(): Promise<Learned> {
+    return storeOf(this.env).learned();
+  }
+}
+
 const MAX_JSON = 100_000;
 
 const digest = (value: string) =>
@@ -215,6 +236,7 @@ async function answer(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request, env): Promise<Response> {
+    if (isDoor(new URL(request.url).pathname)) return doors(request, env);
     if (!(await allowed(request, env)))
       return new Response(null, {
         status: 401,

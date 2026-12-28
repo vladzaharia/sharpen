@@ -69,6 +69,9 @@ const game = (number: number, more: object = {}) => ({
   ...more,
 });
 
+/** Its number makes it an exam's, in both parts. */
+const EXAM = 18;
+
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 async function sha(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -241,44 +244,84 @@ describe("the index", () => {
   });
 
   it("is not changed by asking for a saved game again", async () => {
-    await saved(1, { purpose: "test" });
+    await saved(EXAM);
     for (const purpose of ["training", "test"])
-      expect(await call("begin", { game: game(1, { purpose }) })).toMatchObject(
-        { status: 409, error: "saved" },
-      );
+      expect(
+        await call("begin", { game: game(EXAM, { purpose }) }),
+      ).toMatchObject({ status: 409, error: "saved" });
     expect((await call("status")).films).toMatchObject([{ purpose: "test" }]);
   });
 
-  it("changes a purpose only when that is asked for, and writes it down", async () => {
-    const { film, file } = await saved(1, { purpose: "test" });
+  it("gives every game the side of its number, whatever it was asked for", async () => {
+    await saved(1, { purpose: "test" });
+    await saved(EXAM, { purpose: "training" });
+    await saved(8);
+    expect((await call("status")).films).toMatchObject([
+      { game: "kraken-1", purpose: "training" },
+      { game: "kraken-18", purpose: "test" },
+      { game: "kraken-8", purpose: "training" },
+    ]);
+    expect(await rows("sides")).toMatchObject([
+      { numbers: "teach", puck: "teach" },
+      { numbers: "exam", puck: "exam" },
+      { numbers: "choose", puck: "choose" },
+    ]);
+  });
+
+  it("refuses the games and days that are never used", async () => {
+    const never = [
+      game(398913),
+      game(1, { start: "2026-12-13T20:00:00", end: "2026-12-13T21:15:00" }),
+    ];
+    const check = await send("check", JSON.stringify({ games: never }));
+    expect(await check.json()).toEqual(["never", "never"]);
+    for (const one of never)
+      expect(await call("begin", { game: one })).toMatchObject({
+        status: 409,
+        error: "never",
+      });
+    expect(await rows("films")).toEqual([]);
+  });
+
+  it("changes a purpose only to the game's own side, and writes it down", async () => {
+    const { film, file } = await saved(1);
+    const other = await saved(EXAM);
+    // As both were saved before a game had a side.
+    const asBefore = (id: string, purpose: string) =>
+      runInDurableObject(lab(), (_, state) => {
+        state.storage.sql.exec(
+          `UPDATE films SET purpose = ? WHERE id = ?`,
+          purpose,
+          id,
+        );
+      });
+    await asBefore(film, "test");
+    await asBefore(other.film, "training");
     for (const [purpose, error] of [
       [undefined, "bad_request"],
       ["both", "bad_request"],
       ["scouting", "not_allowed"],
+      ["test", "same_purpose"],
     ])
       expect(await call("change", { film, purpose })).toMatchObject({ error });
-    expect(await call("change", { film, purpose: "test" })).toMatchObject({
-      error: "same_purpose",
-    });
     vi.setSystemTime(NOW + DAY);
-    const change = (purpose: string) => call("change", { film, purpose });
-    expect((await change("training")).status).toBe(200);
+    const change = (id: string, purpose: string) =>
+      call("change", { film: id, purpose });
+    expect((await change(film, "training")).status).toBe(200);
     expect((await call("status")).films).toMatchObject([
       { purpose: "training", askedAt: NOW + DAY },
+      { purpose: "training", askedAt: NOW },
     ]);
     const log = await send("log", "{}");
     expect(await log.json()).toMatchObject([
       { at: NOW + DAY, action: "change", reason: "training", film },
     ]);
-    // Nobody has opened it, so it can still be a fair test. After that it cannot.
-    expect((await change("test")).status).toBe(200);
-    expect((await change("training")).status).toBe(200);
-    const opened = { film, file, reason: "train", purpose: "training" };
+    expect(await change(film, "test")).toMatchObject({ error: "wrong_side" });
+    // A model may have learned from a film that was opened, so it can no longer be a fair test.
+    const opened = { ...other, reason: "train", purpose: "training" };
     await (await send("open", JSON.stringify(opened))).text();
-    expect(await change("test")).toMatchObject({ error: "opened" });
-    expect((await call("status")).films).toMatchObject([
-      { purpose: "training" },
-    ]);
+    expect(await change(other.film, "test")).toMatchObject({ error: "opened" });
+    expect(await inBucket(film)).toEqual([`${film}/${file}`]);
   });
 
   it("changes nothing of a game that is not saved or stays out", async () => {
@@ -795,16 +838,16 @@ describe("files on the Mac", () => {
       call("usable", { game: `kraken-${number}`, purpose });
     const no = { status: 200, usable: false };
     expect(await usable(1)).toEqual(no);
-    const { film } = await saved(1, { purpose: "test" });
-    expect(await usable(1, "test")).toEqual({
+    const { film } = await saved(EXAM);
+    expect(await usable(EXAM, "test")).toEqual({
       status: 200,
       usable: true,
       film,
       expiresAt: NOW + KEEP_DAYS * DAY,
     });
-    expect(await usable(1, "training")).toEqual(no);
-    expect(await usable(1, "scouting")).toEqual(no);
-    expect(await usable(1, "both")).toMatchObject({ status: 400 });
+    expect(await usable(EXAM, "training")).toEqual(no);
+    expect(await usable(EXAM, "scouting")).toEqual(no);
+    expect(await usable(EXAM, "both")).toMatchObject({ status: 400 });
     expect(await call("usable", { game: "kraken-1" })).toEqual({
       status: 400,
       error: "bad_request",
@@ -812,7 +855,7 @@ describe("files on the Mac", () => {
     await call("begin", { game: game(2) });
     expect(await usable(2)).toEqual(no);
     await call("remove", { film, reason: "team_asked" });
-    expect(await usable(1, "test")).toEqual(no);
+    expect(await usable(EXAM, "test")).toEqual(no);
     await saved(3);
     expect((await usable(3)).usable).toBe(true);
     expect(await usable(3, "test")).toEqual(no);
@@ -822,7 +865,7 @@ describe("files on the Mac", () => {
 
   it("opens a film only for the purpose it was asked for", async () => {
     const training = await saved(1);
-    const test = await saved(2, { purpose: "test" });
+    const test = await saved(EXAM);
     const open = (film: object, reason: string, purpose?: string) =>
       call("open", { ...film, reason, purpose });
     for (const [film, reason, purpose] of [
@@ -1036,7 +1079,7 @@ describe("film for scouting", () => {
   });
 
   it("finds its place in a store made before it, with every film kept", async () => {
-    const { film, file } = await saved(1, { purpose: "test" });
+    const { film, file } = await saved(EXAM);
     const before = [await rows("films"), await rows("files")];
     await runInDurableObject(lab(), (_, state) => {
       const { sql } = state.storage;
