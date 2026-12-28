@@ -82,7 +82,8 @@ function headHere(level: Level | undefined) {
   // Before the team is known it is what stood here last, and has no name where that is not known.
   const known = level ?? recalledTraining();
   const [name, paint] = waitHead(...here(), !!known && known !== "plus");
-  return [name || (known ? trainingName(known) : ""), paint] as const;
+  if (name || !known) return [name, paint] as const;
+  return [trainingName(known), known === "plus" ? "teal" : paint] as const;
 }
 /** Whether the address opens a side of Home beside the page. */
 export const sideHere = () => placeBeside(...here());
