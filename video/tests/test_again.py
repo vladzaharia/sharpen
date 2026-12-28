@@ -33,7 +33,7 @@ from processor.contract import JobError, validate, whole_film
 from processor.game_record import record_path
 from processor.server import Server
 from vision import chip
-from vision.media import VisionError
+from vision.media import VisionError, apart
 from vision.record.form import pack, record_file, unpack
 
 MAKE = "0123456789ab"
@@ -45,11 +45,12 @@ def small(
     seconds: float = 0.2,
     codec: str = "libx264",
     start: int = 0,
+    every: int = 30,
 ) -> None:
     command = ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi"]
     command += ["-i", f"testsrc2=s={size}:r=30:d={seconds}", "-c:v", codec, "-bf", "0"]
     command += ["-preset", "veryfast", "-pix_fmt", "yuv420p", "-video_track_timescale", "90000"]
-    command += ["-output_ts_offset", str(start)]
+    command += ["-output_ts_offset", str(start), "-g", str(every), "-sc_threshold", "0"]
     subprocess.run([*command, str(path)], check=True)
 
 
@@ -244,6 +245,26 @@ class Joining(Staged):
                 small(self.root / f"{name}.mp4", **more)
                 parts = self.stage([self.root / "good.mp4", self.root / f"{name}.mp4"], 0.2)
                 self.refused(ordered(parts), "broken")
+
+    def test_a_film_written_anew_when_it_was_stored_is_not_read_again(self) -> None:
+        own, ours = self.root / "own.mp4", self.root / "ours.mp4"
+        small(own, seconds=4, every=32)
+        small(ours, seconds=4, every=60)
+        # A few parts, such as the one at a game's first edge, are written anew in every film.
+        parts = self.stage([ours, *[own] * 19], 4)
+        self.assertEqual(len(again.joined(ordered(parts), self.raw, lambda: False)), 1)
+        (self.raw / "rink.mp4").unlink()
+        self.stage([ours, ours, *[own] * 18], 4)
+        self.refused(ordered(parts), "anew")
+        self.assertFalse((self.raw / "rink.mp4").exists())
+
+    def test_a_replays_own_encoding_is_told_from_a_camera(self) -> None:
+        film(self.root / "film.mp4")
+        source = {"path": str(self.root / "film.mp4"), "offset": 0, "angle": "rink"}
+        with patch("processor.replay._copies", lambda parts, *_: parts):
+            parts, _ = replay(self.root, [source], 65)
+        pieces = [self.root / "replay" / f"{n}.mp4" for n in range(len(parts))]
+        self.assertTrue(all(apart(path, 0) > again._APART for path in pieces))
 
     def test_a_full_disk_is_its_own_word(self) -> None:
         small(self.root / "one.mp4")

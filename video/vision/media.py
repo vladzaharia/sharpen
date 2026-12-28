@@ -337,6 +337,19 @@ def probe(
         raise VisionError("invalid_video", index) from None
 
 
+def apart(path: Path, index: int) -> float:
+    """The longest time from a key picture to the next, or to the film's end, in seconds."""
+    shown = ["-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "json"]
+    command = ["ffprobe", "-v", "error", *_GUARDS, *shown, str(_local_file(index, str(path)))]
+    try:
+        packets = json.loads(_run(command, index, "invalid_video", 20))["packets"]
+        keys = [float(p["pts_time"]) for p in packets if "K" in p["flags"]]
+        ends = [*keys[1:], float(packets[-1]["pts_time"])]
+        return max(end - key for key, end in zip(keys, ends, strict=True))
+    except (LookupError, TypeError, ValueError):
+        raise VisionError("invalid_video", index) from None
+
+
 def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
     """Put the replay's parts of one half hour together again without encoding any picture.
 
