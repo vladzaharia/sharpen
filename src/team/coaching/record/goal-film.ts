@@ -1,4 +1,5 @@
 // A film's record as the search for goals wants it: read from the store a minute at a time, and kept as plain numbers.
+import { longest } from "./again";
 import {
   type Clock,
   type Head,
@@ -26,17 +27,18 @@ function* feet(steps: { x: number[]; y: number[] }) {
   }
 }
 
-/** It throws when a file is missing or is not what it should be. */
+/** Undefined: the film is too long for the memory there is. It throws when a file is missing or is not what it should be. */
 export async function goalFilm(
   bucket: Pick<R2Bucket, "get">,
   prefix: string,
-): Promise<Film> {
+): Promise<Film | undefined> {
   const open = async (key: string) => {
     const file = await within<R2ObjectBody | null>(bucket.get(key));
     if (!file) throw new Error("The record lost a file");
     return within(file.arrayBuffer());
   };
   const head: Head = readHead(await open(headKey(prefix)));
+  if (head.seconds > longest) return;
   const read = async (part: PartName, n = 0) => {
     const made = head.parts[part];
     if (!made || n >= made.files) return;

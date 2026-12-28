@@ -30,6 +30,11 @@ const DECK = 14;
 const LAST = 90;
 /** The usual skater's pace in play. */
 const FAST = 7;
+/** Seconds before 18:00 in which play may already rest for the last time, and after it: the clock stops at the end. */
+const EARLY = 30;
+const LATE = 150;
+/** Seconds nobody plays before a period's first drop. Only film that shows them shows an opener. */
+const IDLE = 60;
 /** Near a net. */
 const NET = 25;
 
@@ -184,11 +189,38 @@ function waitsOf(at: Skater[][], dots: Head["rink"]["dots"]) {
   return out;
 }
 
+/**
+ * A period lies between two openers: play goes on until its 18:00, and the longest pause is the one before the second.
+ * After a goal's faceoff it is not so, because the break comes too early or lies between.
+ */
+function isPeriod(a: Wait, b: Wait, play: Float64Array) {
+  let last = a.end;
+  let long = 0;
+  for (let k = a.end; k < b.end; k++)
+    if ((play[k] as number) >= FAST) {
+      long = Math.max(long, k - last);
+      last = k;
+    }
+  const lasted = (last - a.end) / LOOKS - PERIOD;
+  return lasted >= -EARLY && lasted <= LATE && b.end - last > long;
+}
+
 /** The first line-ups of the three periods: three at center that lie as far apart as periods do, after still minutes. */
-function openers(waits: Wait[], pace: Float64Array, count: Float64Array) {
+function openers(
+  waits: Wait[],
+  pace: Float64Array,
+  play: Float64Array,
+  count: Float64Array,
+) {
   const slow = smooth(pace, 45);
+  const idles = ({ end }: Wait) =>
+    end >= IDLE * LOOKS &&
+    !play.slice(end - IDLE * LOOKS, end).some((p) => p >= FAST);
   const all = waits
-    .filter((w) => w.dot === CENTER && (count[w.start] as number) <= DECK + 3)
+    .filter(
+      (w) =>
+        w.dot === CENTER && (count[w.start] as number) <= DECK + 3 && idles(w),
+    )
     .map((wait) => {
       let still = 99;
       for (let k = Math.max(0, wait.start - LAST * LOOKS); k < wait.end; k++)
@@ -201,7 +233,7 @@ function openers(waits: Wait[], pace: Float64Array, count: Float64Array) {
     });
   const next = (a: Wait, b: Wait) => {
     const gap = (b.end - a.end) / LOOKS;
-    return gap >= NEXT[0] && gap <= NEXT[1] ? gap : undefined;
+    if (gap >= NEXT[0] && gap <= NEXT[1] && isPeriod(a, b, play)) return gap;
   };
   let best = Number.POSITIVE_INFINITY;
   let found: [Wait, Wait, Wait] | undefined;
@@ -271,9 +303,9 @@ export function momentsOf(film: Film): Moments | undefined {
     10,
   );
   const waits = waitsOf(at, film.rink.dots);
-  const first = openers(waits, pace, count);
-  if (!first) return;
   const play = smooth(pace, 2);
+  const first = openers(waits, pace, play, count);
+  if (!first) return;
   const starts = first.map((w) => w.end * EVERY) as Moments["starts"];
   const stops: Stop[] = [];
   let last: Stop | undefined;
@@ -303,7 +335,7 @@ export function momentsOf(film: Film): Moments | undefined {
         period > 0 &&
         ends !== undefined &&
         // Between the end of a running period and the next one nobody plays.
-        (drop - (starts[period - 1] as number) > (PERIOD + 150) * 10 ||
+        (drop - (starts[period - 1] as number) > (PERIOD + LATE) * 10 ||
           drop > ends - 600)
       )
         kind = "break";

@@ -1,6 +1,6 @@
 // The goals of our score sheet as marks on the film's time, tied in order to the stops the film shows. No name and no
 // number of anybody is read here.
-import { sheetRowOf } from "../../league/sheet-key";
+import { sourceOf } from "../../league/sources";
 import { RATE } from "./form";
 import { type Moments, PERIOD, type Stop } from "./moments";
 
@@ -36,26 +36,31 @@ const NEAR_STOPPED = 75;
 /** What a goal or a stop costs that stays alone. */
 const ALONE = 1;
 
-/** The goals of a game's three periods by the clock. Overtime and shootouts have no opener to count from. */
+/**
+ * The goals of a game's three periods by the clock, from the league's own sheet. Overtime and shootouts have no opener to
+ * count from. An uploaded sheet does not say whether its times are time left, so it has none.
+ */
 export function anchorsOf(sql: Sql, game: string): Anchor[] {
   const link = `SELECT l.league_team_ref FROM team_league_links l WHERE l.team_id=g.team_id AND l.provider=g.provider
     AND l.league_ref=g.league_ref AND l.conflict IS NULL`;
   return sql
     .exec<{
+      provider: string;
       period: string;
       clock: string;
       side: Anchor["side"];
       strength: string;
     }>(
-      `SELECT c.period,c.clock,c.strength,CASE
-          WHEN c.league_team_ref=g.team_id OR c.league_team_ref IN (${link}) THEN 'ours'
-          WHEN g.provider IS NULL OR (c.league_team_ref<>'' AND EXISTS(${link})) THEN 'theirs' END side
-        FROM games g JOIN game_goals c ON ${sheetRowOf("c", "g")}
-        WHERE g.id=? AND c.period IN ('1','2','3')`,
+      `SELECT c.provider,c.period,c.clock,c.strength,CASE
+          WHEN c.league_team_ref IN (${link}) THEN 'ours'
+          WHEN c.league_team_ref<>'' AND EXISTS(${link}) THEN 'theirs' END side
+        FROM games g JOIN game_goals c ON c.provider=g.provider AND c.league_ref=g.league_ref AND c.game_ref=g.game_ref
+        WHERE g.id=? AND c.source='league' AND c.period IN ('1','2','3')`,
       game,
     )
     .toArray()
-    .flatMap(({ period, clock, side, strength }) => {
+    .flatMap(({ provider, period, clock, side, strength }) => {
+      if (sourceOf(provider)?.sheetClock !== "left") return [];
       const [, minutes, seconds] = /^(\d{1,2}):([0-5]\d)$/.exec(clock) ?? [];
       return minutes === undefined
         ? []
@@ -152,9 +157,9 @@ export const goalStops = ({ stops }: Moments) =>
       (s.kind === "center" || s.kind === "again") && s.whistle !== null,
   );
 
-export function tieGoals(moments: Moments, goals: Anchor[]): TiedGoal[] {
-  // Periods of another length: this clock is not theirs.
-  if (goals.some((g) => g.left > PERIOD)) return [];
+/** A goal with more left than a period has is a wrong entry, and is left out. */
+export function tieGoals(moments: Moments, sheet: Anchor[]): TiedGoal[] {
+  const goals = sheet.filter((g) => g.left <= PERIOD);
   const stops = goalStops(moments);
   const at = goals.map((g) => filmSecond(moments, g));
   const costs = goals.map((g, i) =>

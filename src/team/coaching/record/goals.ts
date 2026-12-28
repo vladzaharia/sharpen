@@ -2,7 +2,6 @@
 // tied to them. Either can change by itself, so the stops are kept and the tie is made again without the film. Goals
 // set by hand belong to scrimmages, whose films have no job and no sheet: they get no row.
 import type { Core } from "../../../core/module";
-import { sheetRowOf } from "../../league/sheet-key";
 import { lineupSettings } from "../../smartmatch/method";
 import { filmReady } from "../resources";
 import { recordOnly } from "../storage";
@@ -21,7 +20,7 @@ const nextDay = 86_400;
 
 /**
  * `made`: the reading of the film it is from. `moments` empty: the film tells nothing. `tied` empty: there is no sheet.
- * `next_at` empty: nothing is to be done.
+ * `next_at` empty: nothing is to be done. `tries`: readings begun and not finished.
  */
 export function initGoals(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_goal_moments (
@@ -30,29 +29,48 @@ export function initGoals(sql: Sql) {
     PRIMARY KEY(team_id,film),
     FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
   )`);
+  // Each goes from its game to the job and so to the one row, by keys: a sheet's goals come many at a time.
   const trigger = (name: string, on: string, films: string) =>
     sql.exec(
       `CREATE TRIGGER IF NOT EXISTS hone_goals_${name} AFTER ${on} BEGIN
         UPDATE hone_goal_moments SET tied=NULL,next_at=0 WHERE moments IS NOT NULL AND (team_id,film) IN (
-          SELECT f.team_id,f.film FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job ${films}); END`,
+          SELECT j.team_id,'game-'||j.id FROM ${films}); END`,
     );
-  for (const [on, row] of [
+  const changes = [
     ["INSERT", "new"],
     ["UPDATE", "old"],
     ["UPDATE", "new"],
     ["DELETE", "old"],
-  ] as const)
+  ] as const;
+  for (const [on, row] of changes)
     trigger(
       `sheet_${on}_${row}`,
-      `${on === "UPDATE" ? "UPDATE OF provider,league_ref,game_ref,league_team_ref,period,clock,strength" : on} ON game_goals`,
-      `JOIN games g ON g.id=j.game_id WHERE ${sheetRowOf(row, "g")}`,
+      `${on === "UPDATE" ? "UPDATE OF provider,league_ref,game_ref,league_team_ref,period,clock,strength,source" : on} ON game_goals`,
+      `games g JOIN hone_jobs j ON j.game_id=g.id
+        WHERE g.provider=${row}.provider AND g.league_ref=${row}.league_ref AND g.game_ref=${row}.game_ref`,
     );
-  trigger("game", "UPDATE OF game_id ON hone_jobs", "WHERE j.id=new.id");
+  trigger(
+    "game",
+    "UPDATE OF game_id ON hone_jobs",
+    "hone_jobs j WHERE j.id=new.id",
+  );
   trigger(
     "league",
     "UPDATE OF provider,league_ref,game_ref ON games",
-    "WHERE j.game_id=new.id",
+    "hone_jobs j WHERE j.game_id=new.id",
   );
+  // Which side is ours. A reading of the league writes the link again as it was.
+  const link = (row: string) =>
+    ["team_id", "provider", "league_ref", "league_team_ref", "conflict"]
+      .map((column) => `${row}.${column}`)
+      .join();
+  for (const [on, row] of changes)
+    trigger(
+      `link_${on}_${row}`,
+      `${on} ON team_league_links${on === "UPDATE" ? ` WHEN (${link("old")}) IS NOT (${link("new")})` : ""}`,
+      `games g JOIN hone_jobs j ON j.game_id=g.id
+        WHERE g.team_id=${row}.team_id AND g.provider=${row}.provider AND g.league_ref=${row}.league_ref`,
+    );
 }
 
 type Film = {
@@ -66,7 +84,7 @@ type Film = {
   tries: number;
   next_at: number;
 };
-/** The film that is due first, the newest of them. */
+/** The film that is due first, the newest of them. Or the one that is named, due or not. */
 function due(sql: Sql, film: string | null = null): Film | undefined {
   return sql
     .exec<Film>(
@@ -79,7 +97,7 @@ function due(sql: Sql, film: string | null = null): Film | undefined {
         WHERE j.level='own' AND j.state='complete' AND NOT ${recordOnly("j")}
           AND j.game_id IS NOT NULL AND j.kind NOT IN ('practice','scrimmage')
           AND CASE WHEN json_valid(j.coverage) THEN j.coverage->'$.replay.record' IS NOT NULL END
-          AND (m.film IS NULL OR m.made IS NOT f.made OR m.next_at IS NOT NULL) AND (?1 IS NULL OR f.film=?1)
+          AND CASE WHEN ?1 IS NULL THEN m.film IS NULL OR m.made IS NOT f.made OR m.next_at IS NOT NULL ELSE f.film=?1 END
         ORDER BY next_at,j.starts_at DESC,f.film LIMIT 1`,
       film,
     )
@@ -101,8 +119,9 @@ export function goalsWake(sql: Sql, now = Date.now()) {
 
 /** The sheet's goals on the film. Undefined: there is none, or none that has a clock. */
 function tie(sql: Sql, game: string, moments: Moments) {
-  const goals = tieGoals(moments, anchorsOf(sql, game));
-  if (!goals.length) return;
+  const sheet = anchorsOf(sql, game);
+  if (!sheet.length) return;
+  const goals = tieGoals(moments, sheet);
   const sure = goals
     .flatMap((g) => (g.whistle === null ? [] : g.sure))
     .sort((a, b) => a - b);
@@ -110,6 +129,7 @@ function tie(sql: Sql, game: string, moments: Moments) {
     JSON.stringify({
       event: "film_goals_tied",
       goals: goals.length,
+      offClock: sheet.length - goals.length,
       tied: sure.length,
       stopsLeft: goalStops(moments).length - sure.length,
       sure: sure[sure.length >> 1] ?? 0,
@@ -157,17 +177,14 @@ export async function deliverGoals(core: Core) {
     prefix: filmFolder({ guildId, teamId, film: film.film }),
     made: made ?? undefined,
   });
-  let moments: Moments | undefined;
+  // Counted before it is read: a reading that ends the object counts too. After the last it rests, until the film has
+  // another record.
+  const tries = film.tries + 1;
+  put(undefined, tries < maxTries ? { tries, at: now + later } : { tries });
   try {
-    moments = momentsOf(await goalFilm(env.HONE_FILM, prefix));
+    const read = await goalFilm(env.HONE_FILM, prefix);
+    put(read && momentsOf(read));
   } catch {
-    const tries = film.tries + 1;
     console.error(JSON.stringify({ event: "film_goals_failed", tries }));
-    // The last time it rests, until the film has another record.
-    return put(
-      undefined,
-      tries < maxTries ? { tries, at: now + later } : { tries },
-    );
   }
-  put(moments);
 }

@@ -32,6 +32,7 @@ import {
   type Stop,
 } from "../src/team/coaching/record/moments";
 import { keyOf } from "../src/team/coaching/resources";
+import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import { head } from "./fixtures/record/readings";
 import { guildId, userId, workshop } from "./helpers";
@@ -105,9 +106,9 @@ function place(script: Script, i: number, t: number): [number, number] {
 }
 const net = [186, 42.5] as const;
 
-/** From the second `from` on, as if the camera had begun there. */
-function film(script: Script, from = 0): Film {
-  const looks = (seconds - from) * 5;
+/** From the second `from` on, as if the camera had begun there, `to` another. */
+function film(script: Script, from = 0, to = seconds): Film {
+  const looks = (to - from) * 5;
   const puck = {
     x: new Float32Array(looks * 2).fill(Number.NaN),
     y: new Float32Array(looks * 2).fill(Number.NaN),
@@ -165,13 +166,52 @@ describe("the stops a film shows", () => {
     }
   });
   it("finds the same in a film that begins just before the first faceoff", () => {
-    const { starts, stops } = found(58);
-    near(starts[0], 17);
-    near(stops[1]?.whistle, 442);
+    const { starts, stops } = found(12);
+    near(starts[0], 63);
+    near(stops[1]?.whistle, 488);
   });
   it("says nothing without three openers", () => {
     expect(momentsOf(film(game, 100))).toBeUndefined();
     expect(momentsOf({ ...film(game), looks: 0, ways: [] })).toBeUndefined();
+  });
+  // With an hour after it the film has room for three periods from any goal on.
+  it.each([58, 100, 510, 900])(
+    "takes no goal's faceoff for an opener in a film from second %i on",
+    (from) => {
+      expect(momentsOf(film(game, from, 4300))).toBeUndefined();
+    },
+  );
+  it.each([
+    // The faceoff after it lies as far from the real second opener as openers do.
+    ["early in period 1", 160, 100, 23],
+    ["in the first minute", 105, 80, 23],
+    // As still before it as before an opener: only the period's end tells.
+    ["after which nobody plays for a minute", 120, 80, 70],
+  ])("nor that of a goal %s", (_, at, from, stop) => {
+    const early: Script = {
+      ...game,
+      play: [[75, at], [at + stop, 500], ...game.play.slice(1)],
+      waits: [...game.waits, [at + stop - 8, at + stop, center]],
+    };
+    expect(momentsOf(film(early))?.starts.map((m) => m / 10)).toHaveLength(3);
+    expect(momentsOf(film(early, from))).toBeUndefined();
+  });
+  it("nor that of a goal early in the next period", () => {
+    // The third opener is out of the picture.
+    const missed: Script = {
+      ...game,
+      play: [
+        ...game.play.filter(([from]) => from !== 2475),
+        [2475, 2520],
+        [2543, 2700],
+      ],
+      waits: [
+        ...game.waits.filter(([from]) => from !== 2460),
+        [2535, 2543, center],
+      ],
+      end: 4200,
+    };
+    expect(momentsOf(film(missed, 0, 4300))).toBeUndefined();
   });
 });
 
@@ -243,8 +283,20 @@ describe("the sheet's time on the film", () => {
     expect(far).toBeLessThan(close);
     expect(between).toBeLessThan(far);
   });
-  it("ties nothing on a clock of longer periods", () => {
-    expect(tieGoals(made, [{ ...goal(700), left: 1200 }])).toEqual([]);
+  it("leaves only the goal out whose clock shows more than a period has", () => {
+    const wrong = { ...goal(700), left: 1081 };
+    expect(only(tieGoals(made, [wrong, goal(733)]))).toEqual([730]);
+  });
+  it("looks 75 seconds far where the clock stops with play, else 25", () => {
+    const third = (played: number): Anchor => ({
+      ...{ period: 3, side: "ours", strength: "" },
+      left: 1080 - played,
+    });
+    // The clock stood until 3140: 305 seconds of play are at 3175.
+    expect(only(tieGoals(made, [third(305)]))).toEqual([3100]);
+    expect(only(tieGoals(made, [third(306)]))).toEqual([null]);
+    expect(only(tieGoals(made, [goal(675)]))).toEqual([700]);
+    expect(only(tieGoals(made, [goal(674)]))).toEqual([null]);
   });
 });
 
@@ -279,6 +331,7 @@ beforeEach(async () => {
     sql.exec(
       "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES ('t',1,1,1)",
     );
+    link(sql);
   });
 });
 afterEach(() => {
@@ -388,8 +441,10 @@ async function played() {
   await db((sql) => {
     for (const id of ["one", "other"])
       sql.exec(
-        `INSERT INTO games(id,team_id,kind,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
-          VALUES (?1,'t','game',1893974400,1893978000,'America/Los_Angeles','2030-01-13','12:00','Wolves','manual','final',0,0)`,
+        `INSERT INTO games(id,team_id,kind,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at,
+          provider,league_ref,season_ref,game_ref)
+          VALUES (?1,'t','game',1893974400,1893978000,'America/Los_Angeles','2030-01-13','12:00','Wolves','manual','final',0,0,
+            'khl','L1','S1',?1)`,
         id,
       );
     sql.exec(
@@ -410,6 +465,12 @@ const putFilm = (sql: SqlStorage) =>
   sql.exec(
     "INSERT INTO hone_path_films(team_id,film,job,parts) VALUES ('t','game-one','one','{}')",
   );
+/** The league's team that is ours. */
+const link = (sql: SqlStorage) =>
+  sql.exec(
+    `INSERT INTO team_league_links(team_id,provider,league_ref,season_ref,league_team_ref,confirmed_by,confirmed_at)
+      VALUES ('t','khl','L1','S1','us','tester',0)`,
+  );
 const clockOf = (left: number) =>
   `${Math.floor(left / 60)}:${`${left % 60}`.padStart(2, "0")}`;
 /** The sheet as it is stored: with who scored. */
@@ -417,15 +478,25 @@ const sheet = (
   sql: SqlStorage,
   list: { period: number | string; left: number; ref?: string }[] = goals,
   id = "one",
+  source = "league",
 ) => {
   sql.exec("DELETE FROM game_goals WHERE game_ref=?", id);
-  for (const [i, { period, left, ref = "t" }] of list.entries())
+  for (const [i, { period, left, ref = "us" }] of list.entries())
     sql.exec(
       `INSERT INTO game_goals(provider,league_ref,game_ref,seq,league_team_ref,period,clock,scorer_ref,strength,source)
-        VALUES ('team','t',?,?,?,?,?,'Bobby Shoresy 69','PP','upload')`,
-      ...[id, i + 1, ref, `${period}`, clockOf(left)],
+        VALUES ('khl','L1',?,?,?,?,?,'Bobby Shoresy 69','PP',?)`,
+      ...[id, i + 1, ref, `${period}`, clockOf(left), source],
     );
 };
+/** The table's first row again under other names. */
+function copy(sql: SqlStorage, table: string, over: Record<string, string>) {
+  const [first] = sql.exec(`SELECT * FROM ${table} LIMIT 1`).toArray();
+  const all = { ...first, ...over } as Record<string, SqlStorageValue>;
+  sql.exec(
+    `INSERT INTO ${table}(${Object.keys(all)}) VALUES (${Object.keys(all).map(() => "?")})`,
+    ...Object.values(all),
+  );
+}
 const row = () =>
   db((sql) => {
     const [one] = sql
@@ -492,7 +563,8 @@ describe("in the Workshop", () => {
     expect(logged()).toEqual([
       {
         event: "film_goals_tied",
-        ...{ goals: 4, tied: 4, stopsLeft: 1, sure: expect.any(Number) },
+        ...{ goals: 4, offClock: 0, tied: 4, stopsLeft: 1 },
+        ...{ sure: expect.any(Number) },
       },
     ]);
     // Again is the same, and nothing is due.
@@ -504,7 +576,7 @@ describe("in the Workshop", () => {
 
     await db((sql) =>
       sheet(sql, [
-        { period: 1, left: 655, ref: "opponent" },
+        { period: 1, left: 655, ref: "them" },
         { period: "OT", left: 100 },
       ]),
     );
@@ -566,10 +638,197 @@ describe("in the Workshop", () => {
       await tick();
       vi.setSystemTime(Date.now() + 600_000);
     }
+    expect(await tick()).toBe(0);
     expect(error).toHaveBeenCalledTimes(3);
     await db((sql) => sheet(sql));
     expect(await wake()).toBeUndefined();
     expect(await row()).toMatchObject({ moments: null, tied: null, tries: 3 });
+  });
+
+  it("counts a reading that never came to its end, and rests after three", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await record();
+    await played();
+    for (const tries of [1, 2, 3]) {
+      const next = now + tries * 600_000;
+      // What is stored during the reading is all there is if the object ends then.
+      const during: unknown[] = [];
+      await tick({
+        HONE_FILM: {
+          get: async () => {
+            during.push(await row(), await wake());
+            throw new Error("Ended");
+          },
+        } as unknown as R2Bucket,
+      });
+      const stored = {
+        ...{ made: null, moments: null, tied: null, tries },
+        next_at: tries < 3 ? next / 1000 : null,
+      };
+      expect(during).toEqual([stored, tries < 3 ? next : undefined]);
+      expect(await row()).toEqual(stored);
+      expect(await tick()).toBe(0);
+      vi.setSystemTime(next);
+    }
+    expect(await tick()).toBe(0);
+    // Another record of the film counts from the start.
+    await record("0123456789ab");
+    await db((sql) =>
+      sql.exec("UPDATE hone_path_films SET made='0123456789ab'"),
+    );
+    expect(await tick()).toBeGreaterThan(100);
+    expect(await row()).toMatchObject({ tries: 0, next_at: null });
+    expect((await row())?.moments).not.toBeNull();
+  });
+
+  it("keeps the third reading when it does come to its end", async () => {
+    await record();
+    await played();
+    await db((sql) =>
+      sql.exec(
+        "INSERT INTO hone_goal_moments(team_id,film,tries,next_at) VALUES ('t','game-one',2,0)",
+      ),
+    );
+    await tick();
+    expect(await row()).toMatchObject({ tries: 0, next_at: null });
+    expect((await row())?.moments).not.toBeNull();
+  });
+
+  it("reads no more than the head of a film over 90 minutes, and rests", async () => {
+    await record();
+    await played();
+    const { places, movement, puck } = head.parts;
+    const files = 91;
+    const long = {
+      ...{ ...head, seconds: 5401 },
+      parts: {
+        ...head.parts,
+        places: { ...places, files },
+        movement: { ...movement, files },
+        puck: { ...puck, files },
+      },
+    };
+    await real.HONE_FILM.put(headKey(folder()), JSON.stringify(long));
+    expect(await tick()).toBe(1);
+    expect(await row()).toMatchObject({ moments: null, next_at: null });
+    expect(await wake()).toBeUndefined();
+  });
+
+  it("drops what it read when the film's parts changed meanwhile", async () => {
+    await record();
+    await played();
+    await tick({
+      HONE_FILM: {
+        get: async (key: string) => {
+          await db((sql) =>
+            sql.exec(`UPDATE hone_path_films SET parts='{"puck":1}'`),
+          );
+          return real.HONE_FILM.get(key);
+        },
+      } as unknown as R2Bucket,
+    });
+    expect(await row()).toMatchObject({ moments: null, tries: 1 });
+  });
+
+  it("ties anew when the game's league keys or our team in the league change", async () => {
+    await record();
+    await played();
+    await db((sql) => {
+      sheet(sql);
+      sheet(sql, [{ period: 2, left: 555 }], "elsewhere");
+    });
+    await tick();
+    const sides = async () => {
+      const tied = (await row())?.tied as TiedGoal[];
+      return tied.map((g) => g.side);
+    };
+    expect(await sides()).toEqual(["ours", "ours", "ours", "ours"]);
+    const changed = async (change: string) => {
+      await db((sql) => sql.exec(change));
+      const due = (await row())?.next_at === 0;
+      await tick();
+      return due;
+    };
+    expect(await changed("DELETE FROM team_league_links")).toBe(true);
+    expect(await sides()).toEqual([null, null, null, null]);
+    await db(link);
+    await tick();
+    expect(await sides()).toEqual(["ours", "ours", "ours", "ours"]);
+    const set = "UPDATE team_league_links SET";
+    expect(await changed(`${set} league_team_ref='them'`)).toBe(true);
+    expect(await sides()).toEqual(["theirs", "theirs", "theirs", "theirs"]);
+    // A weekly reading that finds the same is no change.
+    expect(await changed(`${set} league_team_ref='them',confirmed_at=9`)).toBe(
+      false,
+    );
+    expect(
+      await changed("UPDATE games SET game_ref='elsewhere' WHERE id='one'"),
+    ).toBe(true);
+    expect(await sides()).toHaveLength(1);
+  });
+
+  it("follows a game that is merged into another", async () => {
+    await record();
+    await played();
+    await db((sql) => {
+      sheet(sql);
+      sheet(sql, [{ period: 2, left: 555 }], "other");
+    });
+    await tick();
+    await db((sql) => runGameMerged(sql, "one", "other", 0));
+    expect(await tick()).toBe(0);
+    expect((await row())?.tied).toHaveLength(1);
+  });
+
+  it("ties no goal of overtime, none of an uploaded sheet, and leaves a wrong clock out", async () => {
+    await record();
+    await played();
+    await db((sql) =>
+      sheet(sql, [
+        { period: 1, left: 655 },
+        { period: 2, left: 1140 },
+        { period: "OT", left: 180 },
+      ]),
+    );
+    await tick();
+    expect((await row())?.tied).toMatchObject([{ period: 1, left: 655 }]);
+    expect(logged()).toMatchObject([{ goals: 1, offClock: 1, tied: 1 }]);
+    await db((sql) => sheet(sql, goals, "one", "upload"));
+    await tick();
+    expect((await row())?.tied).toBeNull();
+    // A league whose clock may be time played.
+    await db((sql) => {
+      sheet(sql);
+      expect(anchorsOf(sql, "one")).toHaveLength(4);
+      sql.exec("UPDATE games SET provider='unknown'");
+      sql.exec("UPDATE game_goals SET provider='unknown'");
+      expect(anchorsOf(sql, "one")).toEqual([]);
+    });
+  });
+
+  it("finds a sheet's film without looking through the others", async () => {
+    await played();
+    const cost = (n: number) =>
+      db((sql) => {
+        for (let i = 0; i < n; i++) {
+          const id = `more${i}`;
+          copy(sql, "games", { id, game_ref: id });
+          copy(sql, "hone_jobs", { id, game_id: id, fixture: id });
+          copy(sql, "hone_path_films", { film: `game-${id}`, job: id });
+        }
+        sql.exec(
+          "INSERT OR REPLACE INTO hone_goal_moments(team_id,film,moments) SELECT team_id,film,'{}' FROM hone_path_films",
+        );
+        sql.exec("DELETE FROM game_goals");
+        const goal = sql.exec(
+          `INSERT INTO game_goals(provider,league_ref,game_ref,seq,league_team_ref,period,source)
+            VALUES ('khl','L1','one',1,'us','1','league')`,
+        );
+        return goal.rowsRead;
+      });
+    const one = await cost(0);
+    expect(await cost(200)).toBe(one);
+    expect(one).toBeLessThan(20);
   });
 
   it("does nothing for a team without Hone+ until the next day", async () => {
