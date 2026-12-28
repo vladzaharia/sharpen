@@ -200,14 +200,18 @@ function place(was: Stood, now: Reading, old?: From) {
     if (!here) without++;
     else if (far <= near) together++;
     const one = old && alone ? find(old.reading, m, { x, y }) : undefined;
-    const its =
-      old && typeof one === "number" ? shiftAt(old.reading, one, m) : undefined;
-    if (its && its !== old?.shift) throw new Refused("joined");
+    // Somebody else, whether in a shift or in none.
+    if (
+      old &&
+      typeof one === "number" &&
+      shiftAt(old.reading, one, m) !== old.shift
+    )
+      throw new Refused("joined");
   }
-  // Nobody can tell any more who else was there then.
-  if (!old && without >= enough) throw new Refused("joined");
   if (2 * together < Math.max(was.at.length, is.length))
     throw new Refused("brief");
+  // The old reading may have missed who was there then.
+  if (without >= enough) throw new Refused("joined");
   return { shift, hits };
 }
 
@@ -311,17 +315,19 @@ function moveTap({ entry, old }: Entry<Tap>, { now }: Saying): Tap {
 }
 
 /**
- * While a correction waits, the number that was put right is told nowhere that person may stand, or it would be back.
- * "Can't tell" stands there instead, in the list of whoever puts numbers right.
+ * While a correction waits, no number but the one meant is told where that person may stand: the wrong one would be back,
+ * or a third in its place. "Can't tell" stands there instead, in the list of whoever puts numbers right.
  */
 function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
   const { at, said } = fix.stood;
   const before = new Map(at.map(([m, x, y]) => [m, { x, y }]));
   return rows.flatMap((row) => {
     const [path, number, color, , , first, last] = row;
-    if (!said || number !== said.number) return [];
-    if (color !== null && said.color !== null && color !== said.color)
+    if (!said || number === UNKNOWN || number === (fix.number ?? UNKNOWN))
       return [];
+    const wrong =
+      number === said.number &&
+      (color === null || said.color === null || color === said.color);
     const parts = wearing(now, row).flatMap((s) => s.parts);
     let together = 0;
     for (const [p, m] of moments(
@@ -329,7 +335,13 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
     )) {
       const here = before.get(m);
       const there = here && now.record.show(p, m / RATE);
-      if (here && there && feet(here, there) <= near) together++;
+      if (!here || !there || feet(here, there) > near) continue;
+      // Any other number may be that of somebody who only came by: whoever stands nearest counts.
+      if (
+        wrong ||
+        now.all(m).every(([, s]) => feet(here, s) >= feet(here, there))
+      )
+        together++;
     }
     if (together < Math.min(enough, Math.max(1, at.length / 2))) return [];
     const moment = Math.min(Math.max(fix.moment, first), last);

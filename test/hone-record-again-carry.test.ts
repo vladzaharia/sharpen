@@ -372,6 +372,24 @@ describe("a correction and an answer in a new reading", () => {
     });
   });
 
+  it("wait where the new shift runs on with somebody of no old shift, or whom the old reading missed", () => {
+    const whole = made([{ id: 1, way: ann }]);
+    const first: Path = { id: 1, way: ann, last: 400 };
+    const loose = made(
+      [first, { id: 2, way: ann, first: 420 }],
+      [[[1, 0, 400]]],
+    );
+    for (const before of [loose, made([first])])
+      expect(both(whole, [reads(1, 9)], before, [reads(1, 9)])).toEqual({
+        ...{ fix: waits("joined"), tap: waits("joined") },
+      });
+    // Three seconds more of her are no other person.
+    const longer = made([{ ...first, last: 425 }]);
+    expect(both(longer, [reads(1, 9)], made([first]))).toMatchObject({
+      ...{ fix: { fixes: [{ path: 1 }] }, tap: { taps: [{ path: 1 }] } },
+    });
+  });
+
   it("need the number that was put right, or the one meant, and a shift", () => {
     expect(both(old, [reads(1, 17)]).fix).toEqual(waits("third"));
     expect(both(old, [reads(1, 22)]).fix).toEqual(moves({ fixes: [fix()] }));
@@ -462,6 +480,36 @@ describe("what finds no certain place", () => {
       fixes: [{ path: 31, first: 100, number: null, by: "captain", of: -1 }],
       why: ["crowd"],
     });
+  });
+
+  it("does not come back on a sweater of another color either", () => {
+    const rows = [reads(1, 9, [100, 400], 6)];
+    expect(carryOver({ ...all, rows, fixes: [fix()], taps: [] })).toMatchObject(
+      { fixes: [{ path: 1, number: null, of: -1 }], why: ["side"] },
+    );
+  });
+
+  it("lets no other number stand there either, and leaves everybody else theirs", () => {
+    const marks = (now: Reading, rows: NumberRow[]) => {
+      const got = carryOver({ ...all, now, rows, fixes: [fix()], taps: [] });
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got.waiting.fixes).toHaveLength(1);
+      return got.fixes.map((f) => [f.path, f.number, f.of]);
+    };
+    const ann17 = [reads(1, 17), reads(2, 9)];
+    expect(marks(made(three()), ann17)).toEqual([[1, null, -1]]);
+    // Bea is two feet from her for twelve seconds and is still Bea. The number that was meant may stand.
+    const beside = made([
+      { id: 1, way: ann, side: "b" },
+      { id: 2, way: (m) => [20 + m / 10, m > 180 && m < 300 ? 22 : 30] },
+    ]);
+    expect(
+      marks(
+        beside,
+        ann17.map((r) => reads(r[0], 17)),
+      ),
+    ).toEqual([[1, null, -1]]);
+    expect(marks(beside, [reads(1, 22), reads(2, 17)])).toEqual([]);
   });
 
   it("waits where two that were apart fall on one and do not say the same", () => {
