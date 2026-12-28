@@ -196,7 +196,7 @@ def game() -> dict[str, Any]:
         if number is not None and side and kind in ("skater", "goalie")
     ]
     return {
-        "head": {**head, "parts": sent},
+        "head": {**{k: v for k, v in head.items() if k != "versions"}, "parts": sent},
         "paths": paths,
         **text,
         "read": read,
