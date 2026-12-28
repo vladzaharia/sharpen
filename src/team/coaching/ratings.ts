@@ -24,13 +24,19 @@ import {
   stepKey,
   type Verdict,
 } from "./rating-types";
-import { groupFindings, roleOf } from "./reads";
+import { groupFindings, lastly, roleOf } from "./reads";
 import { overallReview } from "./review-coach";
 import { reviewHistory } from "./review-summary";
 import { stepDrill } from "./step-card";
 import { stepList } from "./steps";
 import { happened } from "./told";
-import { type Finding, type Metric, topics } from "./topics";
+import {
+  type ClipMarker,
+  type Finding,
+  isRisk,
+  type Metric,
+  topics,
+} from "./topics";
 import type { CoachingActor, HoneData } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -200,9 +206,17 @@ function reviews(
   const findings = a.staff ? groupFindings(report) : report.personal;
   const recaps = a.staff ? [] : (reviewHistory(data, false) ?? []);
   // The words as they stood before a rating moved them can still be open.
-  for (const seen of [data, { ...data, rate: undefined }])
+  const before = { ...data, rate: undefined };
+  const views = [
+    { seen: data, lead: undefined },
+    { seen: before, lead: undefined },
+    ...(data.rate?.last.topics ?? []).map((lead) => ({ seen: before, lead })),
+  ];
+  for (const { seen, lead } of views)
     for (const role of [undefined, "skater", "goalie"] as const) {
-      const of = role ? findings.filter((f) => roleOf(f) === role) : findings;
+      const of = findings
+        .filter((f) => !role || roleOf(f) === role)
+        .sort((a, b) => Number(b.key === lead) - Number(a.key === lead));
       const films = role ? recaps.filter((r) => r.role === role) : recaps;
       const { advice } = overallReview(of, films, {
         data: seen,
@@ -380,6 +394,51 @@ const shownRating = ({
   ...(comment && { noted: true }),
 });
 
+/** How long "Not useful" puts something last. */
+const LAST = 60 * 86_400;
+const topicOf = (s: Subject): Metric | undefined => {
+  const topic =
+    s.kind === "play" || s.kind === "habit"
+      ? s.metric
+      : s.kind === "review"
+        ? s.topic
+        : undefined;
+  return topic === "all" || topic === "film" ? undefined : topic;
+};
+
+/** The viewer's own plays they called somebody else's, or never played. */
+const goneOf = (answers: Map<string, Answer>, mine: RateData["mine"]) =>
+  new Set(
+    Object.entries(mine).flatMap(([key, { reason }]) => {
+      const subject = answers.get(key)?.subject;
+      return subject?.kind === "play" &&
+        subject.about === "me" &&
+        (reason === "notMe" || reason === "didntHappen")
+        ? [key]
+        : [];
+    }),
+  );
+
+/** Topics none of whose plays that ask for work is left. A player has their own plays, a Captain the team's. */
+function spent(
+  actor: CoachingActor,
+  answers: Map<string, Answer>,
+  gone: Set<string>,
+) {
+  const left = new Map<Metric, boolean>();
+  for (const [key, { subject: s }] of answers) {
+    if (
+      s.kind !== "play" ||
+      s.side !== "us" ||
+      (!actor.staff && s.about !== "me") ||
+      s.observed !== isRisk(s.metric)
+    )
+      continue;
+    left.set(s.metric, !!left.get(s.metric) || !gone.has(key));
+  }
+  return [...left].flatMap(([metric, some]) => (some ? [] : [metric]));
+}
+
 const nothing = (): RateData => ({
   mine: {},
   last: { drills: [], topics: [] },
@@ -392,10 +451,87 @@ export function ratingsFor(
   actor: CoachingActor,
   answers: Map<string, Answer>,
 ): RateData {
-  const data = nothing();
-  for (const [key, [row]] of matched(answers, rowsOf(sql, actor)))
-    if (row) data.mine[key] = shownRating(row);
-  return data;
+  const rows = rowsOf(sql, actor);
+  const mine: RateData["mine"] = {};
+  for (const [key, [row]] of matched(answers, rows))
+    if (row) mine[key] = shownRating(row);
+  const of = (wanted: Row[]) => ({
+    drills: new Set(
+      wanted.flatMap(({ subject: s }) => (s.kind === "step" ? [s.drill] : [])),
+    ),
+    topics: new Set(wanted.flatMap(({ subject }) => topicOf(subject) ?? [])),
+  });
+  const last = of(
+    rows.filter((r) => r.reason === "notUseful" && r.at > actor.now - LAST),
+  );
+  for (const topic of spent(actor, answers, goneOf(answers, mine)))
+    last.topics.add(topic);
+  const first = of(rows.filter((r) => r.verdict === "up"));
+  return {
+    mine,
+    last: { drills: [...last.drills], topics: [...last.topics] },
+    first: {
+      drills: [...first.drills].filter((d) => !last.drills.has(d)),
+      topics: [...first.topics].filter((t) => !last.topics.has(t)),
+    },
+  };
+}
+
+/**
+ * The film's reads as this viewer's ratings leave them: the same counts, with their own refused plays marked and at the
+ * end of their game, and the topics they put last at the end of each list. Opponents' habits keep the order they were
+ * read in, because what a Captain may pin goes by it.
+ */
+export function ratedReport(
+  sql: Sql,
+  actor: CoachingActor,
+  data: Pick<HoneData, "plus">,
+  report: Evidence,
+): { report: Evidence; rate?: RateData; mark(finding: Finding): Finding } {
+  const asRead = { report, mark: (f: Finding) => f };
+  if (!mayRate(sql, actor, data) || !rowsOf(sql, actor).length) return asRead;
+  const answers = new Map<string, Answer>();
+  plays(sql, actor, report, answers);
+  const rate = ratingsFor(sql, actor, answers);
+  const gone = goneOf(answers, rate.mine);
+  const isGone = (c: ClipMarker) => !!c.rate && gone.has(c.rate);
+  const mark = (f: Finding): Finding => ({
+    ...f,
+    games: f.games.map((g) =>
+      g.clips.some(isGone)
+        ? {
+            ...g,
+            clips: [
+              ...g.clips.filter((c) => !isGone(c)),
+              ...g.clips
+                .filter(isGone)
+                .map((c) => ({ ...c, out: true as const })),
+            ],
+          }
+        : g,
+    ),
+  });
+  const list = (findings: Finding[]) =>
+    findings.map(mark).sort(lastly(rate.last.topics));
+  return {
+    rate,
+    mark,
+    report: {
+      ...report,
+      personal: list(report.personal),
+      team: list(report.team),
+      ...(report.group && { group: list(report.group) }),
+      players: report.players.map((p) => ({
+        ...p,
+        findings: p.findings.map(mark),
+      })),
+      matchups: report.matchups.map((m) => ({
+        ...m,
+        findings: m.findings.map(mark),
+        units: m.units.map((u) => ({ ...u, findings: u.findings.map(mark) })),
+      })),
+    },
+  };
 }
 
 /** The ratings for a whole view. Nothing where this viewer rates nothing. */

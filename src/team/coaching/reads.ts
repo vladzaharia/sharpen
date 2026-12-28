@@ -11,6 +11,13 @@ import {
 } from "./topics";
 import type { HoneData, HoneGame, Recap } from "./view";
 
+/** Sorts what a person found not useful after the rest. Nothing else moves. */
+export const lastly =
+  (last: readonly Metric[] = []) =>
+  (a: { key?: Metric }, b: { key?: Metric }) =>
+    Number(!!a.key && last.includes(a.key)) -
+    Number(!!b.key && last.includes(b.key));
+
 export type DateRow = Pick<EvidenceGame, "id" | "at" | "title">;
 
 export function gameDates(findings: Finding[], reviews: Recap[] = []) {
@@ -549,7 +556,7 @@ export function lineDrills(draft: NonNullable<HoneData["draft"]>) {
  * A scrimmage never uses the player's regular position in net. */
 export function briefing(
   data: Pick<HoneData, "next" | "reviews" | "evidence"> &
-    Partial<Pick<HoneData, "practice" | "hone" | "plus">>,
+    Partial<Pick<HoneData, "practice" | "hone" | "plus" | "rate">>,
   staff: boolean,
 ) {
   const { next, evidence, reviews, practice } = data;
@@ -577,7 +584,7 @@ export function briefing(
   );
   const counter = against[0];
   const team = staff
-    ? staffReads(evidence)
+    ? staffReads(evidence).sort(lastly(data.rate?.last.topics))
     : self?.role === "skater"
       ? teamReads(groupFindings(evidence))
       : self?.goalie && evidence?.group

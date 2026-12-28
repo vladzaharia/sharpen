@@ -1988,6 +1988,8 @@ describe("every table that names a person", () => {
     "discipline_events.person_id":
       "derived from the penalties: a merge evaluates both people again",
     "league_review.subject": "a league player or team reference",
+    "hone_ratings.subject":
+      "the play, step or lineup a rating is about, by game and sweater",
     "posts.subject": "the game or team a post is about",
     "team_audit.subject": "the kind of change",
     "module_audit.subject": "the kind of change",
