@@ -35,7 +35,7 @@ import {
   UPLOAD_GOALIE_CLIP,
   YOUR_CREDITS,
 } from "../../../../src/copy";
-import { dayAndTime, length, shortDay } from "../../../../src/core/game-clock";
+import { dayAndTime, length } from "../../../../src/core/game-clock";
 import { gameSheet } from "../../../../src/core/rink-guides";
 import { features } from "../../../../src/credits/catalog";
 import { longSession } from "../../../../src/team/coaching/budget-pricing";
@@ -297,7 +297,6 @@ export function Session(props: Details) {
   const attended = went(event, now);
   const price = features[event.kind === "drop-in" ? "dropIn" : "stickPuck"];
 
-  const day = shortDay(event.startsAt);
   const watch = event.replay && !already;
   const sweaters = shown && (
     <>
@@ -323,7 +322,6 @@ export function Session(props: Details) {
       {trouble ? (
         <div className="hone-ice__trouble">
           <h2>{kind}</h2>
-          <span>{day}</span>
         </div>
       ) : (
         <Band
@@ -331,7 +329,6 @@ export function Session(props: Details) {
           sign={<PlusMark />}
           name={kind}
           heading="h2"
-          action={<span className="hone-ice__day">{day}</span>}
         />
       )}
       {!asks && <Picture event={event} state={state} />}
