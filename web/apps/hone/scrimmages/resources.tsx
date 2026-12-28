@@ -177,9 +177,6 @@ function Example({
           {card.scene && <strong>Next time: </strong>}
           {card.lesson.cue}
         </p>
-        {card.scene?.limit && (
-          <p className="hone-scrim__note">{card.scene.limit}</p>
-        )}
       </div>
       <div className="hone-scrim__acts">
         <Button

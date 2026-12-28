@@ -156,7 +156,7 @@ function skillPlan(
       empty
         ? role === "goalie"
           ? "No goalie footage reviewed"
-          : "No observations yet"
+          : "No clips yet"
         : "",
       `**Next:** ${step.cue} ${step.question}`,
       `**On ice:** ${x.title}, ${counted(x.minutes, "minute")}, ${x.players}${done(drill.done)}`,
@@ -383,10 +383,10 @@ function reports(c: Training, action: string) {
         reports
           ? counted(reports, "scrimmage")
           : all.length
-            ? "No team observations yet"
+            ? "No team clips yet"
             : goalie
               ? "No goalie footage reviewed"
-              : "No observations yet",
+              : "No clips yet",
       ],
       body: [
         ...reportMenu(c, all, prefix),
@@ -487,7 +487,7 @@ function reports(c: Training, action: string) {
         row(recordingFocus(c, card)),
       );
     } else rows.push(...drillLinks(c, [], recap.drill));
-  } else lines.push("No observations");
+  } else lines.push("No clips yet");
   for (let i = 0; i < dates.length; i += 24) {
     const part = dates.slice(i, i + 24);
     rows.push(

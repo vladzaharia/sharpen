@@ -13,13 +13,7 @@ import {
 import { ICE } from "../../../packages/ui/src/ice";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
-import {
-  count,
-  directGames,
-  forGame,
-  unitOf,
-} from "../../../src/team/coaching/reads";
-import { topics } from "../../../src/team/coaching/topics";
+import { count, directGames, forGame } from "../../../src/team/coaching/reads";
 import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { dayLabel, plural } from "../../team/format";
@@ -141,7 +135,7 @@ export function Match({
   const pressed = page.counter ?? page.key;
   if (pressed && game && !items.some((item) => item.finding.key === pressed))
     return (
-      <Nothing lines={["No observations", "in this game"]}>
+      <Nothing lines={["No clips", "in this game"]}>
         <Button
           variant="primary"
           size="big"
@@ -242,9 +236,6 @@ export function Match({
                         <b data-lead={row.lead === "team" || undefined}>
                           {count(row.team)}
                         </b>
-                        <span className="hone-prep__of">
-                          {unitOf(row.key, 2)}
-                        </span>
                       </button>
                     </li>
                   ))}
@@ -272,7 +263,7 @@ export function Match({
       </div>
       {items.length > 0 && (
         <Board
-          empty={["Nothing yet"]}
+          empty={["No clips yet"]}
           surface={surface}
           paint={paintOf(theirs)}
           start="rink"

@@ -19,7 +19,6 @@ import type {
 } from "../../../../src/team/coaching/learning-types";
 import { count } from "../../../../src/team/coaching/reads";
 import type { HoneData } from "../../../../src/team/coaching/view";
-import { positionName } from "../../../../src/training/platform";
 import { useSignal } from "../../../offline/signal";
 import { PageBack } from "../../../shell/back";
 import { PaneContext } from "../../../shell/frame";
@@ -36,7 +35,7 @@ import { Band, Rink } from "../review/band";
 import { Finder, type Scope } from "./chooser";
 import styles from "./focus.css?url";
 import { Counts, Evidence, Practice } from "./follow-up";
-import { confirmed, type Filters, focusView, sources } from "./model";
+import { about, confirmed, type Filters, focusView } from "./model";
 import { ChosenPlay, moments, Still } from "./moments";
 
 const scopes: Record<Scope, string> = {
@@ -201,7 +200,7 @@ function Workspace({
                     </span>
                   }
                   name={c.title}
-                  meta={c === current ? `${name} now` : sources[c.source]}
+                  meta={c === current ? `${name} now` : about(c).join(", ")}
                   fact={lead?.count && count(lead.count)}
                   open={
                     <button
@@ -260,9 +259,9 @@ function Workspace({
             <div className="hf-lead" aria-live="polite" aria-atomic="true">
               <Poster as="h2" lines={broken(card.title)} cap={0.13} />
               <p>{card.lesson.cue}</p>
-              <span className="hf-meta">
-                {sources[card.source]}, {positionName(card.role).toLowerCase()}
-              </span>
+              {about(card).length > 0 && (
+                <span className="hf-meta">{about(card).join(", ")}</span>
+              )}
             </div>
             {change && (
               <div className="hf-stand">
@@ -395,9 +394,7 @@ function Workspace({
                   ? `Remove this focus for everyone on ${data.name}?`
                   : `Everyone on ${data.name} will see this game focus.`}
               </p>
-              <p>
-                {card.title}, {positionName(card.role).toLowerCase()}
-              </p>
+              <p>{[card.title, ...about(card)].join(", ")}</p>
               <p>{card.lesson.cue}</p>
               {source?.jump?.kind === "replay" && (
                 <p className="hf-meta">

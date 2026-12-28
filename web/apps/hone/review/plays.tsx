@@ -103,7 +103,6 @@ export function Play({
                 <dd>{story.text}</dd>
               </div>
             </dl>
-            {card.scene?.limit && <p>{card.scene.limit}</p>}
             <div className="hone-frame__play-go">
               {learn && (
                 <Button

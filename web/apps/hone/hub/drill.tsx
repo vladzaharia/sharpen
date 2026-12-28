@@ -22,7 +22,7 @@ import { goaliePace } from "../../../../src/training/summary";
 import { when } from "../data";
 import { DrillPreview } from "../drill-band";
 import { DrillRow, DrillStill } from "../film";
-import { sources } from "../focus/model";
+import { about } from "../focus/model";
 import type { HomeProps } from "../hub";
 import { validScene } from "../lesson/geometry";
 import { canSave, draftOf } from "../practice/session";
@@ -223,10 +223,7 @@ function From({
   const progress =
     !staff && !suggested && !shared && data.learning?.personal?.practice;
   const reading = study.samples[0];
-  const source =
-    study.source === "play" || study.source === "highlight"
-      ? `Team, ${sources[study.source].toLowerCase()}`
-      : sources[study.source];
+  const source = about(study).join(", ");
   return (
     <RowList label="From" cells={{ fact: true }}>
       <ListRow

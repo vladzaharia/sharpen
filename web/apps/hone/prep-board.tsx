@@ -597,10 +597,7 @@ function Habits({ items, read, choose, label }: Rows) {
             >
               <span className="hone-prep__name">
                 {topics[finding.key].name}
-                <small>
-                  {mixed && subject.kind !== "scout" && "Our team, "}
-                  {unitOf(finding.key, finding.seen)}
-                </small>
+                {mixed && subject.kind !== "scout" && <small>Our team</small>}
               </span>
               <Ticks hits={finding.hits} seen={finding.seen} />
               <b>{count(finding)}</b>
@@ -680,14 +677,7 @@ export function Other({
         )}
       </span>
       <b>{topics[finding.key].name}</b>
-      <small>
-        {by ?? (
-          <>
-            {ours && "Our team, "}
-            {unitOf(finding.key, finding.seen)}
-          </>
-        )}
-      </small>
+      {(by || ours) && <small>{by ?? "Our team"}</small>}
     </button>
   );
 }

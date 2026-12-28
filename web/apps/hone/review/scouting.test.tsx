@@ -6,7 +6,6 @@ import {
   benchCall,
   goalieCounters,
   sampleLabel,
-  unitOf,
 } from "../../../../src/team/coaching/reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
@@ -236,7 +235,7 @@ describe("Scouting and team adjustments", () => {
     expect(zero).toContain("No matching plays in this game");
     expect(zero).not.toContain(topics.scout4.action);
     expect(zero).not.toContain(topics.scout4.observed);
-    expect(words(show("unclear"))).toContain("Nothing yet");
+    expect(words(show("unclear"))).toContain("No clips yet");
     expect(words(show("unknown"))).toContain("Game unavailable");
     expect(
       words(render(<Opponent surface={surface} id="s" selected="scout15" />)),
@@ -379,7 +378,6 @@ describe("Scouting and team adjustments", () => {
       const t = topics[key];
       for (const content of [t.name, "2 of 3"]) expect(row).toContain(content);
       // What is counted stands under every name.
-      expect(row).toContain(unitOf(key, 3));
       expect(html).not.toContain("unclear, excluded");
       for (const content of [
         t.observed,

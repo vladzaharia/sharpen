@@ -57,7 +57,7 @@ export function FilmCoaching({
       <Bare
         {...page}
         props={props}
-        says={session ? "Nothing from this session yet" : "Nothing yet"}
+        says={session ? "No clips from this session yet" : "No clips yet"}
       />
     );
   const { ice, cue } = card.lesson;

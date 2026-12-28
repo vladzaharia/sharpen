@@ -582,9 +582,7 @@ describe("Findings and coaching from team film", () => {
       expect(screen).toContain("Watch 0:12");
       expect(screen).toContain("Game replays");
       expect(screen).toContain("Wings");
-      expect(screen).not.toMatch(
-        /No observations|your shift|<video|<iframe|#0|#18/,
-      );
+      expect(screen).not.toMatch(/No clips|your shift|<video|<iframe|#0|#18/);
       expect(p.jump).not.toHaveBeenCalled();
     },
   );
@@ -603,7 +601,7 @@ describe("Findings and coaching from team film", () => {
       expect(screen).toContain("OnIce, Low outlet");
       expect(screen.includes("TrainAway, ")).toBe(!staff);
       expect(screen).not.toMatch(
-        /No observations|During your shift|Reviews<|<video|<iframe/,
+        /No clips|During your shift|Reviews<|<video|<iframe/,
       );
     },
   );

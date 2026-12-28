@@ -216,9 +216,6 @@ function Lesson({
             <dd>{story.text}</dd>
           </div>
         </dl>
-        {card.scene?.limit && (
-          <p className="hone-team-lesson__limit">{card.scene.limit}</p>
-        )}
         <div className="hone-prep__duo">
           {learn && (
             <Button

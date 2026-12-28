@@ -428,7 +428,7 @@ describe("Team resources from private Discord scrimmages", () => {
       expect(page.options()).toHaveLength(3);
       expect(page.options()[0]).toMatchObject({
         label: play.title,
-        description: "Teaching play, 0:31 from faceoff",
+        description: "0:31 from faceoff",
       });
       expect(JSON.stringify(page.options())).not.toMatch(
         /Player|#0|goalie|shift|report|Other date/i,
@@ -469,7 +469,7 @@ describe("Team resources from private Discord scrimmages", () => {
       const moment = await example.choose(
         example.options().findIndex((x) => x.description.includes("3:30")),
       );
-      expect(moment.text).toContain("Highlight, 3:30 from faceoff");
+      expect(moment.text).toContain("3:30 from faceoff");
       expect(moment.text.includes("During your reported shift 2")).toBe(!staff);
       expect(moment.text).toContain("Shoot low from the catch");
       link(moment, "Watch replay", staff, {
@@ -570,7 +570,7 @@ describe("Team resources from private Discord scrimmages", () => {
     const page = await archive();
     const request = press(userId, page.id(menu), page.options()[1]?.value);
     const first = await handle(request);
-    expect(first.text).toContain("Teaching play, 0:00 from faceoff");
+    expect(first.text).toContain("0:00 from faceoff");
     link(first, "Watch replay", false, {
       section: "scrimmages",
       game: date,

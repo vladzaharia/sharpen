@@ -102,9 +102,6 @@ export function Example({
           {card.scene && <strong>Next time: </strong>}
           {card.lesson.cue}
         </p>
-        {card.scene?.limit && (
-          <p className="hp-meta hr-meta">{card.scene.limit}</p>
-        )}
         <div className="hp-actions hr-lesson-actions">
           {jump && (
             <Button

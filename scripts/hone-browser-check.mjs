@@ -693,7 +693,7 @@ async function clips(t, traffic) {
   await recent.press("ArrowDown");
   assert.ok(await older.evaluate((node) => node === document.activeElement));
   await older.click();
-  await page.getByText("No clips available").waitFor();
+  await page.getByText("No clips yet").waitFor();
   assert.deepEqual(
     traffic.clips,
     [],

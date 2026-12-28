@@ -45,13 +45,11 @@ export function suggestedFocus(c: Training) {
 export const focusButton = (c: Training, id = "") =>
   c.button("focus", name(c), id);
 
-const sources = {
+/** Whose play it is, where that is not the reader's own. */
+const sides: Partial<Record<Opportunity["source"], string>> = {
   personal: "Reviews",
-  report: "My report",
   team: "Team",
   opponent: "Opponent",
-  play: "Teaching play",
-  highlight: "Video moment",
 };
 
 function when(c: Training, game: HoneGame) {
@@ -60,10 +58,8 @@ function when(c: Training, game: HoneGame) {
 
 function context(card: Opportunity) {
   const first = card.samples[0];
-  const role = card.role === "goalie" ? "goalie" : "skater";
-  return [sources[card.source], role, first?.session]
-    .filter(Boolean)
-    .join(", ");
+  const net = card.role === "goalie" && "In net";
+  return [sides[card.source], net, first?.session].filter(Boolean).join(", ");
 }
 
 function times(s: LearningSample) {
