@@ -787,10 +787,8 @@ async function player(t, traffic) {
   await button(page, "Film room").click();
   await heading(page, "Film room");
   await clips(t, traffic);
-  await page
-    .getByRole("button", { name: /^Staggered entry/ })
-    .first()
-    .click();
+  await page.getByText("Staggered entry", { exact: true }).first().waitFor();
+  await page.getByRole("button", { name: /^Start drill/ }).click();
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");

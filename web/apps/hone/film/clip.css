@@ -87,8 +87,21 @@
   }
 
   .hone-clip .hone-jersey-frames {
+    flex-wrap: wrap;
     padding-block: 8px;
     color: var(--film-ink);
+    overflow-wrap: normal;
+  }
+  /* What follows rises on the slant. */
+  .hone-clip .hone-jersey-frames:not(:last-child) {
+    padding-block-end: calc(100cqi * var(--tan) + 8px);
+  }
+  /* A phone on its side shows the film with its time. */
+  @media (max-height: 30rem) {
+    .hone-clip:not([data-wide]) > .hone-clip__cut {
+      --reel-least: 0px;
+      --reel: max(150px, 100dvh - 202px);
+    }
   }
 
   /* Alone on the screen */

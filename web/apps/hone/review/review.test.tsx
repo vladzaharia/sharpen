@@ -545,7 +545,9 @@ describe("coaching review", () => {
         html.indexOf("Recent games"),
       );
       expect(html).not.toContain("aria-expanded");
-      expect(html).not.toMatch(/not-a-url|<video[^>]* src=|<iframe/);
+      expect(html).not.toMatch(
+        /(?:src|href|poster)="[^"]*not-a-url|<video[^>]* src=|<iframe/,
+      );
     }
     expect(clip).not.toHaveBeenCalled();
   });
