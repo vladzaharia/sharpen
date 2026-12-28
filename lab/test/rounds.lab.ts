@@ -380,6 +380,11 @@ describe("a round of teaching", () => {
     ]);
     vi.setSystemTime(NOW + 2 * DAY);
     await idle();
+    // An exam entered by hand meanwhile is no reason to try it again.
+    const used = [{ games: EXAM, night: "2026-12-25" }];
+    expect((await begins({ used })).status).toBe(200);
+    expect(await rows("rounds")).toHaveLength(2);
+    await idle();
   });
 
   it("stops after three nights in which it silenced the machine", async () => {
@@ -588,8 +593,14 @@ describe("a round of teaching", () => {
     expect(
       (await begins({ used: [{ games: [], night: "2026-12-25" }] })).status,
     ).toBe(400);
-    const used = [...nights, ...nights].map(use);
-    for (const _ of [1, 2]) expect((await begins({ used })).status).toBe(200);
+    // Whoever enters them sees which counted, also when one stands there twice.
+    const two = nights.map((night) => ({ games: EXAM, night }));
+    expect(
+      await begins({ used: [...nights, "2026-12-26"].map(use) }),
+    ).toMatchObject({ status: 200, used: { entered: two, there: [two[1]] } });
+    expect(await begins({ used: nights.map(use) })).toMatchObject({
+      used: { entered: [], there: two },
+    });
     expect(await rows("rounds")).toHaveLength(2);
     // The third use of the set is a round's.
     const files = { ...laid, "state-1": "state one" };
