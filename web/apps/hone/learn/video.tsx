@@ -67,6 +67,7 @@ import { StageContext, useTop } from "../../../shell/stage";
 import { plural } from "../../../team/format";
 import { clubDates } from "../club-zone";
 import { clock } from "../data";
+import { Bare } from "../empty/art";
 import {
   clipStill,
   DrillStill,
@@ -579,7 +580,7 @@ export function Video(
             <Suggested data={data} staff={staff} picks={picks} go={go} />
           )}
         >
-          <Rink />
+          <Bare of="clips" />
           <Poster
             lines={
               plain

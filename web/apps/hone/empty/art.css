@@ -16,6 +16,12 @@
       0 100%
     );
   }
+  /* A wide page climbs more and says it larger: its button stays on the first screen. */
+  @container (min-width: 700px) {
+    .hone-bare {
+      block-size: calc(clamp(130px, 22dvh, 270px) + var(--up));
+    }
+  }
   .hone-bare > svg {
     display: block;
     inline-size: 100%;

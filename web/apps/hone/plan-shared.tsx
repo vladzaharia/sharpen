@@ -75,6 +75,7 @@ export function SharedPage({
         name={title}
         title={NO_SHARED_PLANS}
         sign={<Users />}
+        art="plan"
         action="View plan"
         go={viewPlan}
         back={back}

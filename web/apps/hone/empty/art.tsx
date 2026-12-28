@@ -181,17 +181,20 @@ function Crease() {
         data-of="cuts"
         d="M-520 60C-400 20-260 90-120 50M-20 40C120 80 180 20 260 44M430 30C520 66 600 20 690 56M760 40C880 90 1000 30 1180 60"
       />
-      <path
-        data-of="crease"
-        data-part="last"
-        d="M212 176V136C228 44 412 44 428 136V176z"
-      />
-      <path
-        data-of="mesh"
-        d="M250 186L270 262H370L390 186M284 186L294 262M320 186V262M356 186L346 262M256 210H384M262 236H378"
-      />
-      <path data-of="post" d="M246 180L268 266H372L394 180" />
-      <path data-of="red" d="M-700 172H1340V186H-700z" />
+      {/* All of the goal stands inside the band, also where a wide page climbs more. */}
+      <g transform="translate(48 -14) scale(0.85)">
+        <path
+          data-of="crease"
+          data-part="last"
+          d="M212 176V136C228 44 412 44 428 136V176z"
+        />
+        <path
+          data-of="mesh"
+          d="M250 186L270 262H370L390 186M284 186L294 262M320 186V262M356 186L346 262M256 210H384M262 236H378"
+        />
+        <path data-of="post" d="M246 180L268 266H372L394 180" />
+        <path data-of="red" d="M-700 172H1340V186H-700z" />
+      </g>
     </>
   );
 }

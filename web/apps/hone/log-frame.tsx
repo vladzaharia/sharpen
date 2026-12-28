@@ -13,6 +13,7 @@ import {
   today,
   weekdayOf,
 } from "../../../src/core/game-clock";
+import { Bare } from "./empty/art";
 
 /* The one log, on the ice and off it: bars, then rows under a day block. */
 
@@ -43,21 +44,19 @@ export type Run = {
   open: () => void;
 };
 
-/** Nothing kept yet: the words, the way to the first one, then the place. */
+/** Nothing kept yet: the open sheet, the words, the way to the first one. */
 export function LogEmpty({
   action,
   pick,
   disabled,
-  picture,
 }: {
   action: string;
   pick: () => void;
   disabled?: boolean;
-  /** The rink on the ice, the bodies off it. */
-  picture: ReactNode;
 }) {
   return (
     <div className="hone-log__empty">
+      <Bare of="log" />
       <Poster as="p" lines={["Nothing", "logged yet"]} cap={0.2} />
       <Button
         variant="primary"
@@ -68,7 +67,6 @@ export function LogEmpty({
       >
         {action}
       </Button>
-      <div className="hone-log__picture">{picture}</div>
     </div>
   );
 }

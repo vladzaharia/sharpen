@@ -29,10 +29,11 @@ import {
 import { clubCrest } from "../../../brand";
 import { PaneContext } from "../../../shell/frame";
 import { Touches } from "../../../shell/side";
+import { Bare } from "../empty/art";
 import { momentStills } from "../film";
 import { iceStyle } from "../lesson/ice";
 import { Still } from "../replay/clips-list";
-import { Band, type Head, MINE, Rink } from "./band";
+import { Band, type Head, MINE } from "./band";
 import { observationTime } from "./model";
 
 /** The latest games that stand beside Overall. The rest are behind the filter button. */
@@ -468,7 +469,7 @@ export function ReviewFrame({
           main
         ) : (
           <Fragment>
-            <Rink />
+            <Bare of="reviews" />
             <Poster lines={empty} cap={0.16} />
             {act && (
               <Button

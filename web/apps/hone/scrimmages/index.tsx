@@ -26,13 +26,14 @@ import { useTop } from "../../../shell/stage";
 import { useMedia } from "../../../shell/standing";
 import { Styles } from "../../../shell/styles";
 import { clubDay } from "../club-zone";
+import { Bare } from "../empty/art";
 
 import { plusPaint } from "../film";
 import { PlusMark } from "../mark";
 import { useHonePages } from "../pages";
 import { broken } from "../replay/answer";
 import { type Origin, useOrigin } from "../return";
-import { Band, Rink } from "../review/band";
+import { Band } from "../review/band";
 import { JerseyDispute } from "../review/jersey-dispute";
 import type { PersonalGame, ReviewProps } from "../review/model";
 import { ByDate, Dates } from "./dates";
@@ -199,7 +200,7 @@ function Workspace({
           head={{ id: "hone.scrimmages", title: "Scrimmages" }}
           paint="plus"
         >
-          <Rink />
+          <Bare of="scrimmages" />
           <Poster
             lines={broken(
               sessions.length

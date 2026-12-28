@@ -27,12 +27,13 @@ import { Task, Touches } from "../../../shell/side";
 import { stamp } from "../../../team/format";
 import { clubDay } from "../club-zone";
 import type { Screen } from "../data";
+import { Bare } from "../empty/art";
 import { plusPaint } from "../film";
 import { iceStyle } from "../lesson/ice";
 import { broken } from "../replay/answer";
 import { replayClock } from "../replay/clock";
 import { useOrigin } from "../return";
-import { Band, Rink } from "../review/band";
+import { Band } from "../review/band";
 import { Finder, type Scope } from "./chooser";
 import styles from "./focus.css?url";
 import { Counts, Evidence, Practice } from "./follow-up";
@@ -309,7 +310,7 @@ function Workspace({
           </>
         ) : (
           <>
-            <Rink />
+            <Bare of="clips" />
             <Poster
               lines={broken(detail ? "Example unavailable" : "No examples yet")}
               cap={0.16}
