@@ -19,6 +19,7 @@ import { TOURS } from "../src/core/tours";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
+import plusMessages from "../web/docs/discord-examples-plus.json";
 import { normalize, partAt, ranked } from "../web/docs/find.mjs";
 import docs from "../web/generated/docs.json";
 import { outbound } from "./setup";
@@ -272,7 +273,8 @@ describe("the guides under /docs", () => {
       ),
     ]);
     expect([...new Set(samples.map((match) => match[1]))].sort()).toEqual(
-      Object.keys(messages).sort(),
+      // The unlisted Hone+ guide reads a file of its own.
+      Object.keys({ ...messages, ...plusMessages }).sort(),
     );
     for (const [figure, name] of samples) {
       expect(figure, name).toContain('<figcaption class="dc-head">');
