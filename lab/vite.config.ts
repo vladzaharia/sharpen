@@ -1,13 +1,16 @@
 import { relative } from "node:path/posix";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
-import { taken, version } from "./version.ts";
+import { taken, teach, version } from "./version.ts";
 
 const root = `${import.meta.dirname}/..`;
 
 export default defineConfig({
   envDir: false,
-  define: { LAB_VERSION: JSON.stringify(version()) },
+  define: {
+    LAB_VERSION: JSON.stringify(version()),
+    LAB_TEACH: JSON.stringify(teach()),
+  },
   plugins: [
     cloudflare(),
     {
