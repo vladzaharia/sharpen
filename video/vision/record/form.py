@@ -77,6 +77,15 @@ class PuckFigure(TypedDict):
     steady: bool  # steady enough to be drawn unasked
 
 
+class Versions(TypedDict):
+    """The numbers of a film's reading, a part each. None in an old record: 0."""
+
+    places: int
+    puck: int
+    answers: int
+    skeletons: int
+
+
 class Head(TypedDict):
     v: Literal[1]
     seconds: float
@@ -89,6 +98,7 @@ class Head(TypedDict):
     parts: dict[str, Made]
     prior: NotRequired[dict[str, Made]]
     puck: NotRequired[PuckFigure]  # only with a puck part
+    versions: NotRequired[Versions]
 
 
 PathMinute = TypedDict(
@@ -427,12 +437,16 @@ def _figure(v: object, parts: object) -> bool:
     )
 
 
+def _versions(v: object) -> bool:
+    return _fields(v, *Versions.__annotations__) and all(_int(n, 0, 1_000_000) for n in v.values())
+
+
 def check_head(raw: object) -> Head:
     """The head as given, or a ValueError. A part of a later version is left alone."""
     known = ("v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts")
     if (
         type(raw) is not dict
-        or not _fields(raw, *known, *(k for k in ("prior", "kits", "puck") if k in raw))
+        or not _fields(raw, *known, *(k for k in ("prior", "kits", "puck", "versions") if k in raw))
         or not all(_int(raw[k], n, n) for k, n in (("v", 1), ("rate", RATE), ("looks", 5)))
         or not _number(raw["seconds"], 0.001, MAX_MINUTES * 60)
         or not _rink(raw["rink"])
@@ -441,6 +455,7 @@ def check_head(raw: object) -> Head:
         or not all(c is None or _int(c, 1, 16) for c in raw["sides"].values())
         or ("kits" in raw and not _kits(raw["kits"], raw["sides"]))
         or ("puck" in raw and not _figure(raw["puck"], raw["parts"]))
+        or ("versions" in raw and not _versions(raw["versions"]))
         or not _parts(raw["parts"], raw["seconds"])
         or ("prior" in raw and not _parts(raw["prior"], raw["seconds"]))
         or len(json.dumps(raw, separators=(",", ":"))) > HEAD_BYTES

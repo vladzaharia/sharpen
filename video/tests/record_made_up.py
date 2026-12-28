@@ -295,6 +295,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
         "cam": {"at": [100, -20, 25], "yaw": 0, "pitch": -0.45, "roll": 0, "off": 1},
         "sides": {"a": 1, "b": 6},
         "parts": sets,
+        "versions": dict(NOW),
     }
     # Of both sides, as the job sends it: what is not ours goes when it is stored.
     tally = {
@@ -420,6 +421,9 @@ def puck_run(start: int = 0, size: int = 2) -> dict[str, Any]:
     }
 
 
+NOW = {"places": 1, "puck": 1, "answers": 1, "skeletons": 1}
+
+
 def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
     one = head["parts"]["places"]
     rows: list[tuple[str, bool, tuple, Any]] = [
@@ -454,6 +458,11 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
         ("color 16", True, ("sides", "a"), 16),
         ("color 17", False, ("sides", "a"), 17),
         ("no color", True, ("sides", "a"), None),
+        ("its numbers", True, ("versions",), {**NOW, "places": 0, "puck": 7}),
+        ("a number short", False, ("versions",), {"places": 1, "puck": 1, "answers": 1}),
+        ("a number more", False, ("versions",), {**NOW, "sound": 1}),
+        ("a number below 0", False, ("versions",), {**NOW, "puck": -1}),
+        ("a number as words", False, ("versions",), {**NOW, "puck": "1"}),
         ("the puck's figure", True, ("puck",), {"there": 0.61, "steady": True}),
         ("a puck there all of play", True, ("puck",), {"there": 1, "steady": False}),
         ("a puck there more than play", False, ("puck",), {"there": 1.01, "steady": True}),
@@ -461,7 +470,11 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
         ("a puck's figure with a field", False, ("puck",), {"there": 0.5, "steady": True, "n": 1}),
         ("a puck's figure half told", False, ("puck",), {"there": 0.5}),
     ]
-    out = [("the made-up head", True, json.dumps(head))]
+    old = {k: v for k, v in head.items() if k != "versions"}
+    out = [
+        ("the made-up head", True, json.dumps(head)),
+        ("an old record, without numbers", True, json.dumps(old)),
+    ]
     for name, good, where, new in rows:
         value = changed(head, where, new)
         if name == "no clock":
