@@ -180,7 +180,7 @@ export function TeamRoles({
       onClose={onClose}
       busy={busy}
       unsaved={differs(chosen, opened)}
-      error={write.error}
+      error={review ? null : write.error}
       refusal={
         chosen.length > 25
           ? `Choose up to 25 roles. You have ${chosen.length}`
@@ -459,7 +459,7 @@ export function TeamChannel({
       onClose={onClose}
       busy={busy}
       unsaved={chosen !== opened}
-      error={write.error}
+      error={confirming ? null : write.error}
       refusal={!stale && !confirming && write.error?.message}
       footer={
         <Button
