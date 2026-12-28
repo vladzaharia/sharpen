@@ -176,6 +176,8 @@
     stroke-width: 0.6;
   }
   .hone-prep__map > button {
+    /* The names stand on white ice. */
+    --focus: var(--film-key);
     position: absolute;
     inset: var(--y) auto auto var(--x);
     display: grid;
