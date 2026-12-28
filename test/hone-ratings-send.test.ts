@@ -1,4 +1,8 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import {
+  env as bindings,
+  evictDurableObject,
+  runInDurableObject,
+} from "cloudflare:test";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
@@ -14,8 +18,11 @@ import {
   ratingsWake,
   sendRatings,
 } from "../src/team/coaching/ratings-send";
+import { headKey, recordKey } from "../src/team/coaching/record/form";
+import { archivePrefix } from "../src/team/coaching/replays";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
+import madeUp from "./fixtures/record/made-up.json";
 import { admin, guildId, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
@@ -54,7 +61,8 @@ function store() {
         filmOver: async (_: number, at: number) => ({ start: at - 100 }),
       }),
     },
-  } as unknown as Pick<Env, "HONE_RATINGS" | "HONE_SAVER">;
+    HONE_FILM: (bindings as Env).HONE_FILM,
+  } as unknown as Pick<Env, "HONE_RATINGS" | "HONE_SAVER" | "HONE_FILM">;
   return { env, rows, puts, state };
 }
 type Store = ReturnType<typeof store>;
@@ -172,7 +180,7 @@ describe("What leaves for the learning store", () => {
     // Replaced without a delete.
     await db((sql) =>
       sql.exec(`INSERT OR REPLACE INTO hone_ratings
-        SELECT id,team_id,person_id,kind,game,key,fixture,second,number,subject,'down',NULL,comment,said,role,maker,made,films,first,at,NULL,NULL
+        SELECT id,team_id,person_id,kind,game,key,fixture,second,number,subject,'down',NULL,comment,said,role,maker,made,films,first,at,NULL,NULL,NULL
         FROM hone_ratings`),
     );
     await send(to);
@@ -364,5 +372,103 @@ describe("What leaves for the learning store", () => {
       await day(false);
       expect(to.puts).toEqual([1]);
     });
+  });
+});
+
+describe("What the server knows goes along", () => {
+  /** The drawn record: path 1 is ours, read as 9 from 6.0 to 20.0. t-a wears 9 and t-c 22. */
+  async function filmed() {
+    await seed();
+    const prefix = archivePrefix(guildId, "t", "first", true);
+    const film = (bindings as Env).HONE_FILM;
+    await film.put(headKey(prefix), JSON.stringify(madeUp.head));
+    const { make, files } = madeUp.head.parts.paths;
+    await film.put(
+      recordKey(prefix, "paths", make, 0, files),
+      Uint8Array.from(atob(madeUp.files.paths["0"]), (c) => c.charCodeAt(0)),
+    );
+    await db((sql) => {
+      sql.exec(`INSERT OR REPLACE INTO hone_studies(team_id,source,due,home_color,away_color)
+        VALUES('t','game-first',0,1,6)`);
+      sql.exec(`INSERT INTO hone_numbers(job,number,person_id,goalie)
+        VALUES('first',9,'t-a',0),('first',22,'t-c',0)`);
+      sql.exec(
+        `INSERT INTO hone_path_films(team_id,film,job,parts) VALUES('t','game-first','first','[[1,1,60,200]]')`,
+      );
+      sql.exec(
+        `INSERT INTO hone_paths(team_id,film,path,number,color,reads,sure,first,last)
+          VALUES('t','game-first',1,9,1,31,94,60,200)`,
+      );
+    });
+  }
+  const fix = (number: number | null) => (sql: SqlStorage) =>
+    void sql.exec(
+      `INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at)
+        VALUES('t','game-first',1,60,100,?,'captain',?)`,
+      number,
+      now,
+    );
+  const tap = (person: string, answer: "me" | "not") => (sql: SqlStorage) =>
+    void sql.exec(
+      `INSERT INTO hone_taps(team_id,film,person_id,path,first,answer,at)
+        VALUES('t','game-first',?,1,60,?,?)`,
+      person,
+      answer,
+      now,
+    );
+  const shown = (number: number) => (sql: SqlStorage) =>
+    rating(sql, "one", {
+      number,
+      subject: {
+        ...{ kind: "play", game: "first", fixture: "film-first", at: 10 },
+        ...{ metric: "press2", side: "us", about: "me", number },
+        observed: true,
+      },
+    });
+  const only = (to: Store) => {
+    const rows = [...to.rows.values()];
+    expect(rows).toHaveLength(1);
+    return rows[0]!;
+  };
+
+  const cases: [string, number, (sql: SqlStorage) => void, string?][] = [
+    ["nothing", 9, () => {}],
+    ["a fix that agrees", 22, fix(22), "right"],
+    ["a fix that contradicts", 9, fix(22), "wrong"],
+    ["a fix that can't tell", 9, fix(null)],
+    ['"Me" by the wearer', 9, tap("t-a", "me"), "right"],
+    ['"Me" by somebody else', 9, tap("t-c", "me")],
+    ['the person\'s own "Not me"', 9, tap("t-a", "not")],
+  ];
+  it.each(cases)("from %s", async (_, number, say, known) => {
+    await filmed();
+    const to = store();
+    await db((sql) => {
+      shown(number)(sql);
+      say(sql);
+    });
+    await send(to);
+    const row = only(to);
+    expect(row.film).toMatchObject({ color: 1, number });
+    expect(row.film?.known).toBe(known);
+    expect(row).not.toHaveProperty("role");
+  });
+
+  it("sends a row again when a fix comes, and again without it when it is taken back", async () => {
+    await filmed();
+    const to = store();
+    await db(shown(9));
+    await send(to);
+    const { id } = only(to);
+    await db(fix(22));
+    await send(to);
+    expect(only(to)).toMatchObject({ id, film: { known: "wrong" } });
+    await send(to);
+    await db((sql) => sql.exec("DELETE FROM hone_number_fixes"));
+    await send(to);
+    expect(only(to).id).toBe(id);
+    expect(only(to).film).not.toHaveProperty("known");
+    await send(to);
+    expect(to.puts).toEqual([1, 1, 1]);
   });
 });

@@ -27,6 +27,10 @@ export type RatingRow = {
     side: "us" | "them";
     number?: number;
     observed: boolean;
+    /** What the server's own facts say about the rated claim at that second. Left out where it knows nothing. */
+    known?: "wrong" | "right";
+    /** The record's color code of the rated side at that time: "us" means nothing to the store. */
+    color?: number;
   };
 };
 

@@ -1,10 +1,16 @@
 import list from "../../../lab/leagues.json";
 import type { Env } from "../../env";
 import { iceRink } from "./ice-rinks";
+import { assignedNumbers } from "./identity";
 import type { RatingRow } from "./rating-row";
 import type { Subject } from "./rating-types";
 import { chooseRatings } from "./ratings-choice";
+import { recordHead, recordPart } from "./record/feet";
+import { type Head, type PathRow, RATE } from "./record/form";
+import { ownColor } from "./record/grant";
+import { fixesOf, readOf } from "./record/numbers";
 import { within } from "./record/store";
+import { archivePrefix } from "./replays";
 
 /** The learning store's `Ratings`: it takes rows and takes them away, and gives none back. */
 export type RatingStore = {
@@ -14,7 +20,7 @@ export type RatingStore = {
 
 type Storage = Pick<DurableObjectStorage, "sql" | "kv">;
 type Sql = Pick<SqlStorage, "exec">;
-type SendEnv = Pick<Env, "HONE_RATINGS" | "HONE_SAVER">;
+type SendEnv = Pick<Env, "HONE_RATINGS" | "HONE_SAVER" | "HONE_FILM">;
 
 /**
  * What of the ratings left this server, and what has to be taken back there. The triggers do it, so that nothing that
@@ -23,6 +29,7 @@ type SendEnv = Pick<Env, "HONE_RATINGS" | "HONE_SAVER">;
 export function initRatingsSent(sql: Sql) {
   sql.exec(`ALTER TABLE hone_ratings ADD COLUMN sent_id TEXT;
     ALTER TABLE hone_ratings ADD COLUMN sent_at INTEGER;
+    ALTER TABLE hone_ratings ADD COLUMN sent_known TEXT;
     CREATE TABLE IF NOT EXISTS hone_ratings_gone (sent_id TEXT PRIMARY KEY) STRICT;
     CREATE TABLE IF NOT EXISTS hone_ratings_choice (
       kind TEXT NOT NULL CHECK (kind IN ('drill','topic')), item TEXT NOT NULL,
@@ -96,24 +103,156 @@ type Row = {
   made: string;
   at: number;
   sent_id: string | null;
+  sent_known: Known | null;
 };
+
+type Play = Extract<Subject, { kind: "play" }>;
+type Known = NonNullable<NonNullable<RatingRow["film"]>["known"]>;
+type Facts = { known?: Known; color?: number };
+type Job = { id: string; level: string; starts_at: number; request: string };
+type Record = { sides: Head["sides"]; paths: PathRow[] };
+/** Each film's record is read once in a run. */
+type Records = Map<string, Promise<Record | undefined>>;
+
+const jobOf = (sql: Sql, team: string, fixture: string) =>
+  sql
+    .exec<Job>(
+      `SELECT id,level,starts_at,request FROM hone_jobs WHERE team_id=? AND fixture=? AND state='complete'
+        ORDER BY active DESC, updated DESC LIMIT 1`,
+      team,
+      fixture,
+    )
+    .toArray()[0];
+
+async function readRecord(
+  env: SendEnv,
+  prefix: string,
+): Promise<Record | undefined> {
+  const head = await within(recordHead(env.HONE_FILM, prefix));
+  const paths =
+    head && (await within(recordPart(env.HONE_FILM, prefix, head, "paths")));
+  return head && paths
+    ? { sides: head.sides, paths: paths as PathRow[] }
+    : undefined;
+}
+
+/** Whether somebody who wears the number said "Me" to a shift that was on the ice then. */
+function saidMe(
+  sql: Sql,
+  team: string,
+  job: string,
+  number: number,
+  moment: number,
+) {
+  const film = `game-${job}`;
+  const [done] = sql
+    .exec<{ parts: string }>(
+      "SELECT parts FROM hone_path_films WHERE team_id=? AND film=?",
+      team,
+      film,
+    )
+    .toArray();
+  if (!done) return false;
+  const parts = JSON.parse(done.parts) as [number, number, number, number][];
+  const on = new Set(
+    parts.flatMap(([shift, , first, last]) =>
+      first <= moment && moment <= last ? [shift] : [],
+    ),
+  );
+  // Only "me": the rater's own "Not me" is the same voice as the thumb.
+  return sql
+    .exec<{ path: number; first: number }>(
+      `SELECT t.path,t.first FROM hone_taps t
+        JOIN (${assignedNumbers()}) v ON v.person_id=t.person_id AND v.job=?3 AND v.number%100=?4
+        WHERE t.team_id=?1 AND t.film=?2 AND t.answer='me'
+          AND t.person_id NOT IN (SELECT person_id FROM lineup_excluded)`,
+      team,
+      film,
+      job,
+      number,
+    )
+    .toArray()
+    .some((tap) =>
+      parts.some(
+        ([shift, path, first]) =>
+          path === tap.path && first === tap.first && on.has(shift),
+      ),
+    );
+}
+
+/** What the number fixes say of our number on the paths that were there then. */
+function fixed(
+  sql: Sql,
+  team: string,
+  job: string,
+  { number, moment }: { number: number; moment: number },
+  paths: number[],
+): Known | undefined {
+  const film = `game-${job}`;
+  const rows = readOf(sql, team, film);
+  const fixes = fixesOf(sql, team, film);
+  // Of each path the stretch that holds the moment, else the nearest one: a number is carried past where it was read.
+  const away = ([, , , , , first, last]: (typeof rows)[number]) =>
+    Math.max(first - moment, moment - last, 0);
+  const said = paths.flatMap((path) => {
+    const [row] = rows
+      .filter((r) => r[0] === path)
+      .sort((a, b) => away(a) - away(b));
+    const fix = row && fixes.find((f) => f.path === path && f.first === row[5]);
+    return fix ? [{ read: row[1], now: fix.number }] : [];
+  });
+  if (said.some((s) => s.now === number)) return "right";
+  // A fix with no number says that they can't tell, which is not a no.
+  return said.some((s) => s.read === number && s.now !== null)
+    ? "wrong"
+    : undefined;
+}
+
+/** What the server knows of a rated play. Nothing at all: the film's record cannot be read. */
+async function factsOf(
+  sql: Sql,
+  env: SendEnv,
+  server: string,
+  team: string,
+  job: Job,
+  subject: Play,
+  records: Records,
+): Promise<Facts | undefined> {
+  if (job.level !== "own" || !env.HONE_FILM) return;
+  let reading = records.get(job.id);
+  if (!reading) {
+    reading = readRecord(env, archivePrefix(server, team, job.id, true));
+    records.set(job.id, reading);
+  }
+  const record = await reading;
+  if (!record) return;
+  const { sides, paths } = record;
+  const own = ownColor(sql, job.id);
+  if (own === undefined || (sides.a !== own && sides.b !== own)) return {};
+  const color =
+    subject.side === "us" ? own : sides.a === own ? sides.b : sides.a;
+  const facts: Facts = color === null ? {} : { color };
+  // Fixes and "Me" are of our own sweaters alone, and only our plays have a number.
+  if (subject.side !== "us" || subject.number === null) return facts;
+  const moment = Math.floor(subject.at * RATE + 0.5);
+  const there = paths.flatMap(([path, , , side, , first, last]) =>
+    first <= moment && moment <= last && side && sides[side] === own
+      ? [path]
+      : [],
+  );
+  const said = { number: subject.number, moment };
+  const known =
+    fixed(sql, team, job.id, said, there) ??
+    (saidMe(sql, team, job.id, subject.number, moment) ? "right" : undefined);
+  return known ? { ...facts, known } : facts;
+}
 
 /** The saved film a rated play is on. Nothing is looked up for or bought. */
 async function filmOf(
-  sql: Sql,
   env: SendEnv,
-  row: Row,
-  subject: Extract<Subject, { kind: "play" }>,
+  job: Job,
+  subject: Play,
 ): Promise<RatingRow["film"]> {
-  const [job] = sql
-    .exec<{ starts_at: number; request: string }>(
-      `SELECT starts_at,request FROM hone_jobs WHERE team_id=? AND fixture=? AND state='complete'
-        ORDER BY active DESC, updated DESC LIMIT 1`,
-      row.team_id,
-      subject.fixture,
-    )
-    .toArray();
-  if (!job) return undefined;
   const { recording } = JSON.parse(job.request) as {
     recording?: Parameters<typeof iceRink>[0];
   };
@@ -142,8 +281,10 @@ async function filmOf(
 async function sentRow(
   sql: Sql,
   env: SendEnv,
+  server: string,
   row: Row,
   id: string,
+  records: Records,
 ): Promise<RatingRow> {
   const subject = JSON.parse(row.subject) as Subject;
   const topic =
@@ -153,8 +294,21 @@ async function sentRow(
       : subject.kind === "review" && subject.topic !== "film"
         ? subject.topic
         : undefined;
-  const film =
-    subject.kind === "play" ? await filmOf(sql, env, row, subject) : undefined;
+  const job =
+    subject.kind === "play"
+      ? jobOf(sql, row.team_id, subject.fixture)
+      : undefined;
+  const found =
+    subject.kind === "play" && job
+      ? await filmOf(env, job, subject)
+      : undefined;
+  const facts =
+    subject.kind === "play" && job
+      ? await factsOf(sql, env, server, row.team_id, job, subject, records)
+      : undefined;
+  // Kept also where there is no film, so that only a change sends the row again.
+  row.sent_known = facts?.known ?? null;
+  const film = found && { ...found, ...facts };
   const goalie = () =>
     sql
       .exec<{ kind: string }>(
@@ -187,6 +341,34 @@ async function sentRow(
   };
 }
 
+/** Marks the sent plays that are known otherwise by now: a fix or a "Me" came, or was taken back. */
+async function recheck(
+  sql: Sql,
+  env: SendEnv,
+  server: string,
+  records: Records,
+) {
+  const rows = sql
+    .exec<Row>(
+      `SELECT * FROM hone_ratings r WHERE sent_at IS NOT NULL AND kind='play' AND number IS NOT NULL
+        AND (sent_known IS NOT NULL OR EXISTS(SELECT 1 FROM hone_jobs j WHERE j.team_id=r.team_id
+          AND j.fixture=r.fixture AND j.state='complete' AND (
+            EXISTS(SELECT 1 FROM hone_number_fixes f WHERE f.team_id=j.team_id AND f.film='game-'||j.id)
+            OR EXISTS(SELECT 1 FROM hone_taps t WHERE t.team_id=j.team_id AND t.film='game-'||j.id AND t.answer='me'))))`,
+    )
+    .toArray();
+  for (const row of rows) {
+    const subject = JSON.parse(row.subject) as Subject;
+    if (subject.kind !== "play") continue;
+    const job = jobOf(sql, row.team_id, subject.fixture);
+    const facts =
+      job &&
+      (await factsOf(sql, env, server, row.team_id, job, subject, records));
+    if (facts && (facts.known ?? null) !== row.sent_known)
+      sql.exec("UPDATE hone_ratings SET sent_at=NULL WHERE id=?", row.id);
+  }
+}
+
 /**
  * Takes back what was removed or changed and, with `put`, sends what is new. An id is kept before it leaves, so a lost
  * answer or a restart sends the same row again, and a removal in between still reaches the store.
@@ -203,6 +385,8 @@ export async function sendRatings(
   takeBack(sql, "person_id IN (SELECT person_id FROM lineup_excluded)");
   await dropGone(sql, store, server);
   if (!put) return;
+  const records: Records = new Map();
+  await recheck(sql, env, server, records);
   let after = 0;
   for (;;) {
     const rows = sql
@@ -224,7 +408,7 @@ export async function sendRatings(
       row.sent_id = id;
     }
     for (const row of rows)
-      out.push(await sentRow(sql, env, row, row.sent_id!));
+      out.push(await sentRow(sql, env, server, row, row.sent_id!, records));
     // Taken back or changed while the film was looked up.
     const still = out.filter(
       (row) =>
@@ -233,11 +417,14 @@ export async function sendRatings(
     );
     if (!still.length) continue;
     const { kept } = await within(store.put(server, still));
-    sql.exec(
-      "UPDATE hone_ratings SET sent_at=? WHERE sent_id IN (SELECT value FROM json_each(?))",
-      now,
-      JSON.stringify(kept),
-    );
+    for (const row of rows)
+      if (row.sent_id && kept.includes(row.sent_id))
+        sql.exec(
+          "UPDATE hone_ratings SET sent_at=?,sent_known=? WHERE sent_id=?",
+          now,
+          row.sent_known,
+          row.sent_id,
+        );
   }
   await dropGone(sql, store, server);
 }

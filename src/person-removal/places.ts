@@ -672,7 +672,7 @@ export const PLACES: Record<string, Place> = {
       number: "A sweater number; `forgetFilm` takes the ones about theirs",
     },
     plain:
-      "id team_id kind game key fixture second verdict reason said role maker made films first at sent_id sent_at",
+      "id team_id kind game key fixture second verdict reason said role maker made films first at sent_id sent_at sent_known",
   },
   // A random id that only the learning store knows, until the store has dropped it.
   hone_ratings_gone: { kind: "film", plain: "sent_id" },
