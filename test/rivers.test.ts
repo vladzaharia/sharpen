@@ -206,7 +206,8 @@ describe("changing the focus and what is done", () => {
     expect(at({ gap: 1, high: 2 })).toBe("forward");
     expect(at({ high: 1, gap: 2 })).toBe("defense");
     // A step for both places says nothing.
-    expect(at({ gap: 1, stand: 2 })).toBe("forward");
+    expect(at({ gap: 1, stand: 2 })).toBe("defense");
+    expect(at({ stand: 2 })).toBe("forward");
     // Marked at once, as Start here does.
     expect(at({ stand: 2, gap: 2 })).toBe("defense");
     // A focus for both does not say either; one for one place does.
