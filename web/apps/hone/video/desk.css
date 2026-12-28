@@ -49,7 +49,7 @@
     .hv-field::after {
       position: absolute;
       inset: 100% 0 auto;
-      block-size: calc(var(--rise) + 24px);
+      block-size: calc(var(--rise) + 60px);
       background: inherit;
       content: "";
       pointer-events: none;
@@ -70,6 +70,10 @@
       margin: 0;
       padding: 0;
       border: 0;
+    }
+    /* A fieldset does not hand the height it was given on to what stands in it. */
+    .hv-order > fieldset {
+      display: contents;
     }
     .hv-go {
       display: grid;
