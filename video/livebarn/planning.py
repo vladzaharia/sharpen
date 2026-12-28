@@ -91,6 +91,8 @@ class Quote:
     game_end_ms: int
     # What LiveBarn lists for this sheet, in bits a second.
     bit_rate: int | None = None
+    # For each block, where a restarted camera left nothing, as `Recording.holes` has it.
+    holes: tuple[tuple[tuple[int, int], ...], ...] = ()
 
     @property
     def listed_bytes(self) -> tuple[int, ...] | None:
@@ -120,15 +122,19 @@ class Recording:
     holes: tuple[tuple[int, int], ...] = ()
 
     def filmed(self, block: Block) -> Block:
-        """A cut of this recording with no edge in a hole: it ends where the film stops and
-        begins where it goes on."""
-        first, last = block.trim_start_ms, block.trim_end_ms
-        for stop, again in self.holes:
-            if stop <= first < again:
-                first = again
-            if stop < last <= again:
-                last = stop
-        return replace(block, trim_start_ms=first, trim_end_ms=last)
+        return filmed(block, self.holes)
+
+
+def filmed(block: Block, holes: tuple[tuple[int, int], ...]) -> Block:
+    """A cut of a recording with no edge in a hole: it ends where the film stops and begins
+    where it goes on."""
+    first, last = block.trim_start_ms, block.trim_end_ms
+    for stop, again in holes:
+        if stop <= first < again:
+            first = again
+        if stop < last <= again:
+            last = stop
+    return replace(block, trim_start_ms=first, trim_end_ms=last)
 
 
 def zone(name: str) -> ZoneInfo:

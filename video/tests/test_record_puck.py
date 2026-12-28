@@ -192,6 +192,9 @@ class PuckPath(unittest.TestCase):
         # Where nothing is known of play, all stays.
         self.assertEqual(only_in_play(way, None), way)
         self.assertEqual(only_in_play(way, {"periods": [], "stops": []}), way)
+        # A film known to be a warm-up and nothing else has no puck that is seen.
+        warm = only_in_play(way, {"periods": [], "stops": []}, warmup=True)
+        self.assertEqual("".join(r["how"] for r in minutes(warm, [])[0]["runs"]), "wwww")
 
     def test_the_search_stops_when_the_time_is_up(self) -> None:
         def late() -> None:

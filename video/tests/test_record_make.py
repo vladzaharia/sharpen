@@ -460,6 +460,22 @@ class FormTests(unittest.TestCase):
         self.assertNotIn("puck", head)
         self.assertEqual(log.getvalue(), "record_no_puck_figure\n")
 
+    def test_the_puck_is_told_of_a_film_of_only_a_warmup(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        _, u, v = looks[0][1][0][:3]
+        finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
+        warm = mock.patch("vision.record.build.only_warmup", return_value=True)
+        told = mock.patch("vision.record.build.only_in_play", wraps=record_build.only_in_play)
+        with tempfile.TemporaryDirectory() as temp, warm, told as limited:
+            folder = Path(temp)
+            (folder / "0.json").write_text(json.dumps(ticks))
+            of = {"map": "drawn.1", "rules": "1"}
+            seen = Sightings(finder, finder, judge())
+            build(index, folder, _rink(), of, {}, {}, sightings=seen)
+        self.assertIs(limited.call_args.args[2], True)
+
     def test_a_third_color_among_a_sides_shades_gets_that_side(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(13)}
         # He, 13, comes on for 12.

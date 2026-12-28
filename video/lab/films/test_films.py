@@ -585,6 +585,21 @@ class SavingTest(Films):
         self.assertEqual({film["purpose"] for film in self.server.films.values()}, {"training"})
         self.assertEqual(self.said[-1], "120 min charged.")
 
+    def test_a_film_that_starts_after_a_gap_says_how_far_into_the_game(self):
+        barn = Barn()
+        real = barn.download
+
+        def download(quote, directory, *, max_minutes):
+            (recording,) = real(quote, directory, max_minutes=max_minutes)
+            # The camera restarted from 20:14:50 to 20:15:40, and the game began at 20:15.
+            holes = ((890_000, 940_000),) if barn.loaded[-1][1] == "20:00" else ()
+            return (replace(recording, holes=holes),)
+
+        barn.download = download
+        self.save(barn)
+        (film,) = self.server.files.values()
+        self.assertEqual(film.get("offset"), 40)
+
     def test_nothing_is_spent_when_it_would_cost_more_than_may_be_spent(self):
         for barn, spend, why in (
             (Barn(), 59, "60 min are needed and 59 may be spent"),

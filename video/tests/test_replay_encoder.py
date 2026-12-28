@@ -19,7 +19,7 @@ from processor import replay
 from processor.contract import JobError
 from processor.media import _local
 from processor.replay import build_replay
-from processor.replay_plan import plan
+from processor.replay_plan import _descriptions, plan
 from reviewer.contract import Record
 
 
@@ -464,6 +464,15 @@ def out_of_order(path: Path) -> None:
     path.replace(spare)
     other.replace(path)
     spare.replace(other)
+
+
+class ReplayBoxes(unittest.TestCase):
+    def test_a_file_of_countless_boxes_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            movie = Path(folder, "tiny.mp4")
+            movie.write_bytes((b"\x00\x00\x00\x08free") * 1_000_001)
+            with self.assertRaisesRegex(JobError, "^input_limit$"):
+                _descriptions(movie)
 
 
 class ReplayCheck(unittest.TestCase):
