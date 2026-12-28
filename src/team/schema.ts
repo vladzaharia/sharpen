@@ -52,6 +52,8 @@ import {
 import { nightGoalsSchema } from "./night-goals";
 import { initReviewMessages } from "./review-told";
 import { checkValue, keysOf } from "./rules/values";
+import { initReceipts } from "./smartmatch/receipts";
+import { initChecks } from "./smartmatch/store";
 import { timeAwaySchema } from "./time-away";
 
 /** Canonical JSON, so two writings of one value compare equal. */
@@ -2692,6 +2694,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0121-hone-saved-sheets",
     run(sql) {
       initSavedSheets(sql);
+    },
+  },
+  {
+    // What a captain was shown and published, and the lineup ratings' forecasts with how far off they were.
+    name: "team-0124-lineup-receipts",
+    run(sql) {
+      initReceipts(sql);
+      initChecks(sql);
     },
   },
 ];

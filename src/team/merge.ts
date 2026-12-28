@@ -26,6 +26,7 @@ import { refreshHone } from "./hone";
 import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
 import { WAITING } from "./ranks";
+import { moveReceiptPerson } from "./smartmatch/receipts";
 import { onMerged, onUnmerged } from "./smartmatch/store";
 import { bumpSubLists } from "./subs";
 
@@ -311,6 +312,9 @@ const ROWS: Spec[] = [
 export const MERGED_COLUMNS = [
   ...ROWS.map((s) => `${s.table}.${s.column}`),
   "rosters.published_slots",
+  // Re-keyed by their owners (`moveReceiptPerson`, `onMerged`).
+  "lineup_receipt_people.person_id",
+  "lineup_forecasts.person_id",
   // Cleared on account changes. A new jersey association requires a fresh review.
   "hone_scrimmage_links.person_id",
   // withdrawSkates removes both sides of a share, including its participant list.
@@ -1121,6 +1125,7 @@ function mergePeople(
   );
   if (discordId) repointProfile(sql, discordId, personId);
   onMerged(sql, from, personId, now);
+  moveReceiptPerson(sql, from, personId);
   for (const row of recountMoved(sql, from, personId, now))
     dropped.push({ table: "discipline_events", row });
   for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);

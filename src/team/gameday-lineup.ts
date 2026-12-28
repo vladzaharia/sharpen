@@ -42,6 +42,7 @@ import {
 
 import { draftInsights } from "./smartmatch/insights";
 import { lineupOptions } from "./smartmatch/method";
+import { noteTaken } from "./smartmatch/receipts";
 
 /**
  * The Game Day actions of the Lineup and After tabs. Each reuses the function
@@ -186,9 +187,12 @@ function moveOp(
     if (error instanceof InputError) throw bad(error.message);
     throw error;
   }
+  const changed = next.revision !== at.roster.revision;
+  if (changed && payload.evidenceVersion !== undefined)
+    noteTaken(sql, game.id, now);
   return {
     saved: true,
-    changed: next.revision !== at.roster.revision,
+    changed,
     current: rosterView(next),
     revision: revisionOf(sql, game.id),
   };

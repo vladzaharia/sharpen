@@ -5,15 +5,18 @@ import type { Core } from "../../core/module";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { disabledFactors } from "../coaching/preferences";
 import { signalRevision } from "../coaching/signals";
+import { onGameMerged } from "../league/game-merged";
 import type { DraftInput, DraftLookup } from "./build";
 import { readDivisionPrior, readEvidence } from "./evidence";
 import { filmPreferences, type ReplayExample, withFilm } from "./film";
 import { lineupSettings } from "./method";
 import { readProjection } from "./projection";
 import {
+  type GameEvidence,
   type Level,
   levelOf,
   MIN_USABLE_N_EFF,
+  type Prior,
   pairKey,
   pairScore,
   pairScores,
@@ -391,6 +394,302 @@ export function recompute(
   return { version, changed: true };
 }
 
+// The self-check: what the ratings forecast for a league game, and how far off that was once the sheet is in.
+
+/** A forecast is written from this long before the game. */
+const LEAD = 2 * 3600;
+/** The sum runs over this many of a team's latest counted games. */
+const CHECKED_GAMES = 40;
+
+export function initChecks(sql: Sql) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS lineup_checks (
+    game_id TEXT PRIMARY KEY, team_id TEXT NOT NULL, starts_at INTEGER NOT NULL, at INTEGER NOT NULL,
+    counted_at INTEGER, skaters INTEGER NOT NULL DEFAULT 0, miss_mean REAL, miss_rated REAL)`);
+  sql.exec(
+    "CREATE INDEX IF NOT EXISTS lineup_checks_team ON lineup_checks (team_id, starts_at)",
+  );
+  sql.exec(`CREATE TABLE IF NOT EXISTS lineup_forecasts (
+    game_id TEXT NOT NULL, team_id TEXT NOT NULL, person_id TEXT NOT NULL, mean REAL NOT NULL, rated REAL NOT NULL,
+    PRIMARY KEY (game_id, person_id))`);
+}
+
+const hasChecks = (sql: Sql) =>
+  sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'lineup_checks'").toArray()
+    .length > 0;
+
+const excludedPeople = (sql: Sql) =>
+  new Set(
+    sql
+      .exec<{ person_id: string }>("SELECT person_id FROM lineup_excluded")
+      .toArray()
+      .map((row) => row.person_id),
+  );
+
+/**
+ * From these earlier rows: the goals plus assists to expect of a skater, for the team's average and weighted by
+ * today's ratings. Undefined with nothing to learn from.
+ */
+function forecaster(
+  rows: readonly GameEvidence[],
+  latestDay?: number,
+  prior?: Prior,
+) {
+  if (!rows.length) return;
+  const { mu0, people } = rateTeam([...rows], latestDay, prior);
+  const mus = new Map(people.map((p) => [`${p.role}:${p.personId}`, p.mu]));
+  const weight = (personId: string, role: Role) =>
+    Math.max(mus.get(`${role}:${personId}`) ?? mu0[role], 0.02);
+  const mean = Math.max(
+    rows.reduce((n, r) => n + r.goals + r.assists, 0) / rows.length,
+    0.05,
+  );
+  const base =
+    rows.reduce((n, r) => n + weight(r.personId, r.role), 0) / rows.length;
+  return (personId: string, role: Role) => ({
+    mean,
+    rated: (mean * weight(personId, role)) / base,
+  });
+}
+
+/** League games about to start that have no forecast for their present start. */
+const awaiting = `FROM games g WHERE g.status = 'scheduled' AND g.kind IN ('game','playoff') AND g.archived_at IS NULL
+  AND g.starts_at > ?1
+  AND EXISTS (SELECT 1 FROM games f WHERE f.team_id = g.team_id AND f.status = 'final' AND f.kind IN ('game','playoff'))
+  AND NOT EXISTS (SELECT 1 FROM lineup_checks c WHERE c.game_id = g.id
+    AND (c.starts_at = g.starts_at OR c.counted_at IS NOT NULL))`;
+
+/** Writes down, before the game, what is forecast for each dressed skater. */
+function forecast(
+  sql: Sql,
+  game: { id: string; team_id: string; starts_at: number },
+  now: number,
+) {
+  const excluded = excludedPeople(sql);
+  const evidence = readEvidence(sql, game.team_id, excluded);
+  const predict = forecaster(
+    evidence.rows,
+    evidence.latestDay,
+    readDivisionPrior(
+      sql,
+      game.team_id,
+      excluded,
+      evidence.members,
+      evidence.firstChoice,
+      evidence.links,
+    ),
+  );
+  // The published lineup says who dresses; without one, everyone who is In.
+  const published = sql
+    .exec<{ person_id: string; slot: string | null }>(
+      `SELECT p.value ->> 'personId' AS person_id, p.value ->> 'slot' AS slot FROM rosters r, json_each(r.published_slots) p
+       WHERE r.game_id = ? AND r.state = 'published' AND p.value ->> 'personId' IS NOT NULL`,
+      game.id,
+    )
+    .toArray();
+  const dressed = published.length
+    ? published
+    : sql
+        .exec<{ person_id: string; slot: string | null }>(
+          "SELECT person_id, NULL AS slot FROM availability WHERE game_id = ? AND status = 'in' AND wait_seq IS NULL AND reconfirm = 0",
+          game.id,
+        )
+        .toArray();
+  sql.exec("DELETE FROM lineup_forecasts WHERE game_id = ?", game.id);
+  if (predict)
+    for (const { person_id: personId, slot } of dressed) {
+      if (excluded.has(personId) || slot?.startsWith("G")) continue;
+      const role: Role = slot?.startsWith("P")
+        ? "D"
+        : slot?.startsWith("L")
+          ? "F"
+          : evidence.firstChoice.get(personId) === "D"
+            ? "D"
+            : "F";
+      const { mean, rated } = predict(personId, role);
+      sql.exec(
+        "INSERT OR IGNORE INTO lineup_forecasts (game_id, team_id, person_id, mean, rated) VALUES (?, ?, ?, ?, ?)",
+        game.id,
+        game.team_id,
+        personId,
+        mean,
+        rated,
+      );
+    }
+  markForecast(sql, game, now);
+}
+
+/** The row is written even when nothing could be forecast, so the game is not asked about again. */
+const markForecast = (
+  sql: Sql,
+  game: { id: string; team_id: string; starts_at: number },
+  now: number,
+) =>
+  sql.exec(
+    "INSERT OR REPLACE INTO lineup_checks (game_id, team_id, starts_at, at) VALUES (?, ?, ?, ?)",
+    game.id,
+    game.team_id,
+    game.starts_at,
+    now,
+  );
+
+/** Poisson deviance of one skater's points against what was forecast. */
+const deviance = (points: number, expected: number) =>
+  2 *
+  (points
+    ? points * Math.log(points / expected) - (points - expected)
+    : expected);
+
+/**
+ * Counts the miss of every finished game of the team that has its sheet and no count yet, oldest first. A game with no
+ * forecast written beforehand gets one from the games before it only; the division's totals would look ahead.
+ */
+function countMisses(sql: Sql, teamId: string, now: number) {
+  if (!hasChecks(sql)) return;
+  const { rows } = readEvidence(sql, teamId, excludedPeople(sql));
+  const games = sql
+    .exec<{ id: string; starts_at: number; counted: number }>(
+      `SELECT g.id, g.starts_at, c.counted_at IS NOT NULL AS counted FROM games g LEFT JOIN lineup_checks c ON c.game_id = g.id
+       WHERE g.id IN (SELECT value FROM json_each(?)) ORDER BY g.starts_at, g.id`,
+      JSON.stringify([...new Set(rows.map((r) => r.gameId))]),
+    )
+    .toArray();
+  const starts = new Map(games.map((g) => [g.id, g.starts_at]));
+  for (const game of games.slice(-CHECKED_GAMES)) {
+    if (game.counted) continue;
+    const stored = new Map(
+      sql
+        .exec<{ person_id: string; mean: number; rated: number }>(
+          "SELECT person_id, mean, rated FROM lineup_forecasts WHERE game_id = ?",
+          game.id,
+        )
+        .toArray()
+        .map((row) => [row.person_id, row]),
+    );
+    const predict = stored.size
+      ? undefined
+      : forecaster(
+          rows.filter((r) => (starts.get(r.gameId) ?? 0) < game.starts_at),
+        );
+    let skaters = 0;
+    let mean = 0;
+    let rated = 0;
+    for (const row of rows) {
+      if (row.gameId !== game.id) continue;
+      const expected =
+        stored.get(row.personId) ?? predict?.(row.personId, row.role);
+      if (!expected) continue;
+      skaters++;
+      mean += deviance(row.goals + row.assists, expected.mean);
+      rated += deviance(row.goals + row.assists, expected.rated);
+    }
+    sql.exec(
+      `INSERT INTO lineup_checks (game_id, team_id, starts_at, at, counted_at, skaters, miss_mean, miss_rated)
+       VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7)
+       ON CONFLICT (game_id) DO UPDATE SET counted_at = excluded.counted_at, skaters = excluded.skaters,
+         miss_mean = excluded.miss_mean, miss_rated = excluded.miss_rated`,
+      game.id,
+      teamId,
+      game.starts_at,
+      now,
+      skaters,
+      mean,
+      rated,
+    );
+    sql.exec("DELETE FROM lineup_forecasts WHERE game_id = ?", game.id);
+    console.log(
+      JSON.stringify({
+        event: "lineup_checked",
+        team: teamId,
+        game: game.id,
+        skaters,
+      }),
+    );
+  }
+}
+
+/**
+ * How much smaller the ratings' miss is than the team average's over the latest counted games: 0.1 is a tenth better,
+ * below 0 is worse. Null with nothing counted.
+ */
+export function lineupCheck(
+  sql: Sql,
+  teamId: string,
+): { games: number; better: number | null } {
+  const sum = sql
+    .exec<{ games: number; mean: number | null; rated: number | null }>(
+      `SELECT count(*) AS games, sum(miss_mean) AS mean, sum(miss_rated) AS rated FROM
+         (SELECT miss_mean, miss_rated FROM lineup_checks WHERE team_id = ? AND counted_at IS NOT NULL AND skaters > 0
+          ORDER BY starts_at DESC LIMIT ?)`,
+      teamId,
+      CHECKED_GAMES,
+    )
+    .one();
+  return {
+    games: sum.games,
+    better: sum.mean ? 1 - (sum.rated ?? 0) / sum.mean : null,
+  };
+}
+
+/** The miss is counted apart from the rebuild: its failure leaves the new ratings in place. */
+function checkTeam(core: Core, teamId: string, now: number) {
+  try {
+    core.storage.transactionSync(() =>
+      countMisses(core.storage.sql, teamId, now),
+    );
+  } catch (error) {
+    checkFailed(teamId, error);
+  }
+}
+
+// The team and the kind of error, never its message.
+const checkFailed = (teamId: string, error: unknown) =>
+  console.error(
+    JSON.stringify({
+      event: "lineup_check_failed",
+      team: teamId,
+      error: error instanceof Error ? error.constructor.name : "unknown",
+    }),
+  );
+
+/** The forecasts that are due, a few a tick. */
+function writeForecasts(core: Core, now: number) {
+  const sql = core.storage.sql;
+  if (!hasChecks(sql)) return;
+  for (const game of sql
+    .exec<{ id: string; team_id: string; starts_at: number }>(
+      `SELECT g.id, g.team_id, g.starts_at ${awaiting} AND g.starts_at <= ?2 ORDER BY g.starts_at, g.id LIMIT ?3`,
+      now,
+      now + LEAD,
+      BATCH,
+    )
+    .toArray()) {
+    try {
+      core.storage.transactionSync(() => forecast(sql, game, now));
+    } catch (error) {
+      // Asked once: the count falls back to the games before this one.
+      markForecast(sql, game, now);
+      checkFailed(game.team_id, error);
+    }
+  }
+}
+
+onGameMerged(
+  "lineup-checks",
+  (sql, from, to) => {
+    if (!hasChecks(sql)) return;
+    // The survivor's own forecast and count stand; otherwise the absorbed game's follow it.
+    if (
+      !sql.exec("SELECT 1 FROM lineup_checks WHERE game_id = ?", to).toArray()
+        .length
+    )
+      for (const table of ["lineup_checks", "lineup_forecasts"])
+        sql.exec(`UPDATE ${table} SET game_id = ? WHERE game_id = ?`, to, from);
+    for (const table of ["lineup_checks", "lineup_forecasts"])
+      sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, from);
+  },
+  { tables: ["lineup_checks", "lineup_forecasts"] },
+);
+
 /** Marks a team for the next tick. Harmless when the team module's tables are not there. */
 export function markDirty(sql: Sql, teamId: string, now: number) {
   if (!present(sql)) return;
@@ -469,6 +768,13 @@ export function onMerged(sql: Sql, from: string, to: string, now: number) {
   }
   markPersonDirty(sql, from, now);
   markPersonDirty(sql, to, now);
+  if (!hasChecks(sql)) return;
+  sql.exec(
+    "UPDATE OR IGNORE lineup_forecasts SET person_id = ? WHERE person_id = ?",
+    to,
+    from,
+  );
+  sql.exec("DELETE FROM lineup_forecasts WHERE person_id = ?", from);
 }
 
 /**
@@ -509,6 +815,8 @@ export function forget(sql: Sql, personId: string, now: number): boolean {
     personId,
     personId,
   );
+  if (hasChecks(sql))
+    sql.exec("DELETE FROM lineup_forecasts WHERE person_id = ?", personId);
   // Two statements: an upsert would make the trigger that remembers their league players fail the second time.
   sql.exec(
     "INSERT OR IGNORE INTO lineup_excluded (person_id, at, inherited) VALUES (?, ?, 0)",
@@ -537,7 +845,11 @@ export function lineupRows(sql: Sql, people: string): number {
     .exec<{ n: number }>(
       `SELECT (SELECT count(*) FROM lineup_ratings WHERE person_id IN (SELECT value FROM json_each(?1)))
         + (SELECT count(*) FROM lineup_pairs WHERE person_id IN (SELECT value FROM json_each(?1))
-          OR partner_id IN (SELECT value FROM json_each(?1))) n`,
+          OR partner_id IN (SELECT value FROM json_each(?1)))${
+            hasChecks(sql)
+              ? "\n        + (SELECT count(*) FROM lineup_forecasts WHERE person_id IN (SELECT value FROM json_each(?1)))"
+              : ""
+          } n`,
       people,
     )
     .one().n;
@@ -551,6 +863,7 @@ export function forgetTeam(sql: Sql, teamId: string) {
     "lineup_pairs",
     "lineup_model",
     "lineup_dirty",
+    ...(hasChecks(sql) ? ["lineup_checks", "lineup_forecasts"] : []),
   ])
     sql.exec(`DELETE FROM ${table} WHERE team_id = ?`, teamId);
   sql.exec("DELETE FROM team_lineup_method WHERE team_id = ?", teamId);
@@ -622,10 +935,12 @@ export function refreshModels(core: Core, nowMs: number) {
         recompute(sql, teamId, nowSec);
         sql.exec("DELETE FROM lineup_dirty WHERE team_id = ?", teamId);
       });
+      checkTeam(core, teamId, nowSec);
     } catch (error) {
       recordFailure(sql, teamId, nowSec, error);
     }
   }
+  writeForecasts(core, nowSec);
   const local = Temporal.Instant.fromEpochMilliseconds(
     nowMs,
   ).toZonedDateTimeISO(zoneOf(core));
@@ -653,6 +968,7 @@ export function refreshModels(core: Core, nowMs: number) {
           recompute(sql, teamId, nowSec);
           sql.exec("DELETE FROM lineup_dirty WHERE team_id = ?", teamId);
         });
+        checkTeam(core, teamId, nowSec);
       } catch (error) {
         core.storage.kv.put<Night>(NIGHT_KEY, { date, after: teamId });
         recordFailure(sql, teamId, nowSec, error);
@@ -677,6 +993,18 @@ export function modelWake(core: Core, nowMs: number): number[] {
   if (dirty !== null && dirty !== undefined) {
     if (dirty * 1000 <= nowMs) return [nowMs];
     times.push(dirty * 1000);
+  }
+  if (hasChecks(sql)) {
+    const start = sql
+      .exec<{ at: number | null }>(
+        `SELECT MIN(g.starts_at) AS at ${awaiting}`,
+        Math.floor(nowMs / 1000),
+      )
+      .one().at;
+    if (start !== null) {
+      if ((start - LEAD) * 1000 <= nowMs) return [nowMs];
+      times.push((start - LEAD) * 1000);
+    }
   }
   if (
     !sql

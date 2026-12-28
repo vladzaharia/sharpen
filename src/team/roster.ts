@@ -32,6 +32,7 @@ import {
   TRADITIONAL_GENERATOR,
 } from "./smartmatch/build";
 import { type LineupOptions, lineupOptions } from "./smartmatch/method";
+import { noteProposed, notePublished } from "./smartmatch/receipts";
 import { buildSkaterLines } from "./smartmatch/skater-lines";
 import { levelsFor, modelVersion, pairsFor } from "./smartmatch/store";
 import { acceptedSpot } from "./sub-seat";
@@ -774,8 +775,10 @@ export function ensureRoster(
       rosterGenerator(sql, gameId),
       roster.inputHash,
     );
-    if (save(sql, roster, next.slots, null, now, next.hash))
+    if (save(sql, roster, next.slots, null, now, next.hash)) {
+      noteProposed(sql, gameId, now);
       roster = readRoster(sql, gameId) as Roster;
+    }
   }
   return roster;
 }
@@ -868,7 +871,8 @@ export function rosterAnswered(
         rosterGenerator(sql, gameId),
         roster.inputHash,
       );
-      save(sql, roster, next.slots, null, now, next.hash);
+      if (save(sql, roster, next.slots, null, now, next.hash))
+        noteProposed(sql, gameId, now);
       return;
     }
     const isIn = registeredFor(sql, gameId).includes(personId);
@@ -977,7 +981,8 @@ export function rosterRankedMany(
           rosterGenerator(sql, game_id),
           roster.inputHash,
         );
-        save(sql, roster, next.slots, null, seconds, next.hash);
+        if (save(sql, roster, next.slots, null, seconds, next.hash))
+          noteProposed(sql, game_id, seconds);
       });
   }
 }
@@ -1114,7 +1119,8 @@ export function adoptMethod(
       gameId,
     );
     const next = generate(sql, game, roster.slots, generator);
-    save(sql, roster, next.slots, null, now, next.hash);
+    if (save(sql, roster, next.slots, null, now, next.hash))
+      noteProposed(sql, gameId, now);
   });
 }
 
@@ -1207,7 +1213,8 @@ export function rebuildRoster(
     gameId,
   );
   const next = generate(sql, game, kept, generator);
-  save(sql, roster, next.slots, by, now, next.hash);
+  if (save(sql, roster, next.slots, by, now, next.hash))
+    noteProposed(sql, gameId, now);
   return readRoster(sql, gameId) as Roster;
 }
 
@@ -1314,6 +1321,7 @@ export function publishRoster(
     gameId,
   );
   recordPublish(sql, gameId, by, hard, now);
+  notePublished(sql, gameId, now, by !== "auto");
   return {
     roster: readRoster(sql, gameId) as Roster,
     changed: true,
@@ -1559,6 +1567,7 @@ export function publishFill(
     gameId,
   );
   recordPublish(sql, gameId, by, hard, now, true);
+  notePublished(sql, gameId, now, true);
   return {
     roster: readRoster(sql, gameId) as Roster,
     changed: true,
