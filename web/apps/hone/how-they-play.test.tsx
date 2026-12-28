@@ -142,4 +142,19 @@ describe("How they play", () => {
     expect(html).toContain("Ice Hogs");
     expect(html).toContain("Open scouting report");
   });
+
+  it("does not list a club without figures among the saved ones", () => {
+    const desk = {
+      data: {
+        ...data([entry({ state: "no_film" })]),
+        next: { opponent: club, title: "Ice Hogs" },
+      },
+      busy: false,
+      openReport: vi.fn(),
+      options: {},
+    } as unknown as Desk;
+    expect(
+      renderToStaticMarkup(<SavedReports desk={desk} choose={vi.fn()} />),
+    ).toContain("No scouting reports yet");
+  });
 });
