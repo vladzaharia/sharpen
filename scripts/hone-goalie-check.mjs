@@ -168,7 +168,7 @@ export function checkGoalie(capture) {
       assert.equal(cameraUrl.searchParams.has("game"), false);
       await heading("Drop-in");
       await page
-        .getByText(/Kraken Community Iceplex, Rink 2/)
+        .getByText(/Kraken Community Iceplex(,| ·) Rink 2/)
         .first()
         .waitFor();
       await button("Back").click();

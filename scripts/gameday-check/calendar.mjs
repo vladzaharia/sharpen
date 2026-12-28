@@ -623,6 +623,8 @@ async function pendingChanges(h) {
 async function actions(h) {
   const t = await openCalendar(h, h.sizes[0]);
   const { page, server } = t;
+  // From 6 PM on, a new event starts tomorrow.
+  await page.clock.install({ time: server.now * 1000 });
   const fixture = server.games[0];
   const next = "2027-01-11";
   server.action = (route, payload) => {
