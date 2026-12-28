@@ -2,6 +2,7 @@ import { InputError } from "../../errors";
 import { localDate } from "../../local-time";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { ownColorSet } from "./record/grant";
+import { hurryAgain, readAgainTarget } from "./record/making";
 import { closeForgotten, outdateBodies } from "./record/numbers";
 import { historyPrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
@@ -412,4 +413,15 @@ export function forgetOtherSide(
 ) {
   markForgotten(sql, { ...film, color: OTHER_SIDE }, now);
   outdateBodies(sql, now);
+  // A film with a mark is not switched: what lies beside it goes, also where it has no bodies.
+  for (const { target } of sql
+    .exec<{ target: string }>(
+      "SELECT target FROM hone_replay_cleanup WHERE team_id=? AND kind='own' AND attempts=0",
+      film.team_id,
+    )
+    .toArray()) {
+    const again = readAgainTarget(target);
+    if (again && forgottenIn(sql, film.team_id, again.film).length)
+      hurryAgain(sql, film.team_id, again.film);
+  }
 }

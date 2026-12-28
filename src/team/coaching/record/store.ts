@@ -149,7 +149,7 @@ export async function storedPaths(
 }
 
 /** The side of a record that wears our color, or both where the team plays itself. Nothing: not known. */
-function ourSide({ sides }: Head, own: CountedFor) {
+export function ourSide({ sides }: Head, own: CountedFor) {
   if (own === undefined || sides.a === sides.b) return;
   if (own === "both") return own;
   return sides.a === own ? "a" : sides.b === own ? "b" : undefined;

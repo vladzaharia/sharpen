@@ -6,6 +6,8 @@
 // are the Workshop's own.
 
 import { sha256Hex } from "../../../sha256";
+import { moveAdvice, tellAdvice } from "../advice";
+import { deleteClips } from "../forget";
 import { forgottenIn } from "../forgotten";
 import {
   manifestBytes,
@@ -20,6 +22,8 @@ import {
   type Reading,
   type Refusal,
   switchNumbers,
+  unsaid,
+  withoutPlaces,
 } from "./again-carry";
 import type { BodyFile } from "./body";
 import type { NumberRow } from "./carry";
@@ -33,18 +37,21 @@ import {
   unpackJson,
   unpackPart,
 } from "./form";
-import { ownColor } from "./grant";
+import { type CountedFor, countedFor } from "./grant";
 import { againTarget, hurryAgain, isMaking, madeIn, madeOf } from "./making";
-import { closedIn, filmRevision, stored } from "./numbers";
+import { closedIn, filmRevision, outdateBodies, stored } from "./numbers";
 import {
   keysForRecord,
   nameBody,
   options,
+  ourSide,
   readUpTo,
   storeOurs,
   storeWait,
+  tidyBodies,
   transferBody,
   transferRecord,
+  WAITS,
   type Waits,
   withBody,
   within,
@@ -74,7 +81,10 @@ export type Stop =
   | "changed"
   /** Skeletons of the reading that stands are being made: the same call again when they are done. */
   | "busy"
-  /** The old reading has the puck, the plays or skeletons and the new one has none: the old one stays, whole. */
+  /**
+   * The old reading has the puck, the plays or skeletons and the new one has none, or what is counted of us was promised
+   * and did not come: the old one stays, whole. The last step of the record, sent again, asks for what is counted.
+   */
   | "less"
   /** The files were given up, or are being removed. Begin again with another `made`. */
   | "late";
@@ -98,6 +108,7 @@ function all<T>(storage: DurableObjectStorage, work: () => T): T | Stopped {
   }
 }
 
+const jobOf = ({ film }: Again) => film.slice("game-".length);
 const filmPrefix = ({ guildId, teamId, film }: Again) =>
   `replays/${keyOf(guildId, teamId)}/${film}/`;
 
@@ -131,11 +142,13 @@ const removeAt = (
   at: number,
 ) =>
   sql.exec(
-    `INSERT INTO hone_replay_cleanup(team_id,kind,target,next_attempt) VALUES(?,'own',?,?)
-      ON CONFLICT(team_id,kind,target) DO UPDATE SET next_attempt=excluded.next_attempt`,
+    `INSERT INTO hone_replay_cleanup(team_id,kind,target,next_attempt,attempts) VALUES(?,'own',?,?,?)
+      ON CONFLICT(team_id,kind,target) DO UPDATE SET next_attempt=excluded.next_attempt,attempts=excluded.attempts`,
     teamId,
     againTarget(film, made),
     at,
+    // What goes at once holds a removal that waits for it (`holdsAgain`).
+    Number(!at),
   );
 
 /** A film that is gone takes the files of a run with it. */
@@ -152,7 +165,7 @@ export function reserveAgain(
   storage: DurableObjectStorage,
   again: Again,
   now: number,
-): { own: number | undefined } | { done: true } | Stopped {
+): { own: CountedFor } | { done: true } | Stopped {
   const { sql } = storage;
   const { teamId, film, made } = again;
   if (!isMaking(made)) throw new Error("Not a reading's folder");
@@ -163,7 +176,7 @@ export function reserveAgain(
     if (forgottenIn(sql, teamId, film).length) return { refused: "forgotten" };
     if (keptOf(sql, again, made)?.attempts) return { refused: "late" };
     removeAt(sql, again, made, now + kept);
-    return { own: ownColor(sql, film.slice("game-".length)) };
+    return { own: countedFor(sql, film) };
   });
 }
 
@@ -180,7 +193,7 @@ export const firstStep: AgainStep = { of: "maps", at: 0 };
 export async function transferAgain(
   bucket: R2Bucket,
   fetch: Fetch,
-  again: Again & { own: number | undefined },
+  again: Again & { own: CountedFor },
   sent: { head: Head; maps: readonly number[] },
   { of, at }: AgainStep,
   limit: AbortSignal,
@@ -259,6 +272,9 @@ export async function transferAgain(
   await within(
     bucket.put(`${prefix}index.json`, JSON.stringify({ ...index, parts }), {
       httpMetadata: { ...options.httpMetadata, contentType: json },
+      customMetadata: {
+        counted: WAITS.filter((part) => sent.head.parts[part]).join(),
+      },
     }),
     wait(),
   );
@@ -294,10 +310,18 @@ export async function transferSkeletons(
   const { body } = head.parts;
   if (!body) return "done";
   const prefix = madeIn({ prefix: filmPrefix(again), made: again.made });
-  const file = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
-  const named =
-    file && withBody(readHead(await within(file.arrayBuffer())), body);
-  if (!named) return "refused";
+  const lies = async () => {
+    const file = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
+    return file && { file, head: readHead(await within(file.arrayBuffer())) };
+  };
+  let there = await lies();
+  // Taken again: until every one of them is without the paths closed since, the head names none.
+  if (!at && there?.head.parts.body) {
+    await tidyBodies(bucket, prefix);
+    there = await lies();
+  }
+  const named = there && withBody(there.head, body);
+  if (!there || !named) return "refused";
   const shut = new Set(closed);
   const without: Fetch = async (path, init) => {
     const answer = await fetch(path, init);
@@ -334,7 +358,9 @@ export async function transferSkeletons(
     limit,
   );
   if (next !== "done") return next;
-  return (await nameBody(bucket, prefix, file.etag, body)) ? "done" : "refused";
+  return (await nameBody(bucket, prefix, there.file.etag, body))
+    ? "done"
+    : "refused";
 }
 
 /** One reading as it is stored, with every minute's places. Undefined: a file of it is not there. */
@@ -387,25 +413,56 @@ async function whole(bucket: R2Bucket, prefix: string, head: Head) {
 const lost = (old: Reading, now: Reading, part: "puck" | "plays" | "body") =>
   !!old.head.parts[part] && !now.head.parts[part];
 
+/** The reading that stands. Where nobody said anything its places are let go before the other one is opened. */
+async function readStanding(
+  { sql }: DurableObjectStorage,
+  bucket: R2Bucket,
+  again: Again,
+) {
+  const { teamId, film } = again;
+  const stands = madeOf(sql, teamId, film);
+  const prefix = madeIn({ prefix: filmPrefix(again), made: stands });
+  const old = await readReading(bucket, prefix);
+  if (!old) return;
+  const quiet = unsaid(sql, teamId, film);
+  return {
+    ...{ stands, quiet, old: quiet ? withoutPlaces(old) : old },
+    advice: tellAdvice(sql, jobOf(again), old),
+  };
+}
+
+type Both = NonNullable<Awaited<ReturnType<typeof readStanding>>> & {
+  now: Reading;
+};
 /** Both readings, opened: the slow half, before a transaction. */
 async function readBoth(
   storage: DurableObjectStorage,
   bucket: R2Bucket,
   again: Again,
-): Promise<
-  { stands: string | undefined; old: Reading; now: Reading } | Stopped
-> {
-  const stands = madeOf(storage.sql, again.teamId, again.film);
-  const prefix = filmPrefix(again);
-  const old = await readReading(bucket, madeIn({ prefix, made: stands }));
-  if (!old) return { refused: "old" };
-  const folder = madeIn({ prefix, made: again.made });
+): Promise<Both | Stopped> {
+  const standing = await readStanding(storage, bucket, again);
+  if (!standing) return { refused: "old" };
+  const { old } = standing;
+  const folder = madeIn({ prefix: filmPrefix(again), made: again.made });
   const now = await readReading(bucket, folder);
   if (!now || !(await whole(bucket, folder, now.head)))
     return { refused: "late" };
-  if (lost(old, now, "puck") || lost(old, now, "plays"))
+  const index = await within(bucket.head(`${folder}index.json`));
+  const promised = index?.customMetadata?.counted?.split(",");
+  // Of a side that is not known nothing is counted.
+  const known = ourSide(now.head, countedFor(storage.sql, again.film));
+  if (
+    lost(old, now, "puck") ||
+    lost(old, now, "plays") ||
+    WAITS.some(
+      (part) =>
+        promised?.includes(part) &&
+        !now.head.parts[part] &&
+        (known || old.head.parts[part]),
+    )
+  )
     return { refused: "less" };
-  return { stands, old, now };
+  return { ...standing, now };
 }
 
 /**
@@ -436,10 +493,12 @@ export async function closedAgain(
 function exchange(
   sql: SqlStorage,
   { teamId, film }: Again,
-  { stands, old, now }: { stands?: string; old: Reading; now: Reading },
+  { stands, quiet, old, now }: Both,
   rows: readonly NumberRow[],
 ) {
   if (madeOf(sql, teamId, film) !== stands) throw stop("changed");
+  // Somebody said something since, and where they meant was let go.
+  if (quiet && !unsaid(sql, teamId, film)) throw stop("changed");
   const done = switchNumbers(sql, teamId, film, old, now, rows);
   if ("refused" in done) throw stop(done.refused, done.why);
   return {
@@ -480,6 +539,8 @@ export async function switchFilm(
     if (!revision) throw stop("gone");
     if (revision !== took.revision) throw stop("changed");
     if (keptOf(sql, again, made)?.attempts !== 0) throw stop("late");
+    // Who was closed in the old skeletons since they were made is asked now, not at the next alarm.
+    outdateBodies(sql, Math.floor(now / 1000));
     const [bodies] = sql
       .exec<{ state: string; stale: number }>(
         "SELECT state,stale FROM hone_bodies WHERE team_id=? AND film=?",
@@ -496,6 +557,10 @@ export async function switchFilm(
     const without = new Set(took.closed);
     if (has && !closed.every((path) => without.has(path)))
       throw stop("changed");
+    deleteClips(
+      sql,
+      moveAdvice(sql, teamId, jobOf(again), both.advice, both.now),
+    );
     sql.exec(
       "UPDATE hone_path_films SET made=? WHERE team_id=? AND film=?",
       made,

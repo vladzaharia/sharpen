@@ -79,7 +79,8 @@ export function drawn(paths: Path[], shifts?: Cut) {
       return still.length ? [{ from, x: still, y: still }] : [];
     });
     return {
-      ...{ id: i + 1, kind: "skater", on, off, parts, sure: [], fill },
+      ...{ id: i + 1, kind: "skater", on, off, parts, fill },
+      sure: [[95, off - on + 1]],
       side: rows.find((r) => r[0] === parts[0]?.[0])?.[3] ?? null,
     };
   });

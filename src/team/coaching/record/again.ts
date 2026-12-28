@@ -24,6 +24,7 @@ import {
 } from "./again-switch";
 import type { NumberRow } from "./carry";
 import { headKey, readHead } from "./form";
+import type { CountedFor } from "./grant";
 import { madeIn, madeOf } from "./making";
 import { storeWait, within } from "./store";
 import { dueParts, versionsNow } from "./versions";
@@ -81,14 +82,14 @@ export type AgainUpdate =
   | { action: "end"; why: AgainEnd };
 export type AgainAnswer =
   | { go: boolean }
-  | { own: number | undefined }
+  | { own: CountedFor }
   | { revision: string; closed: number[] }
   | { done: true }
   | Stopped
   /** The row is of another try, or of none. */
   | { over: true };
 
-/** From 1:00 to 7:00 in Seattle, in milliseconds: the night that is, or the next one. */
+/** From 1:00 to 7:00 Pacific time, in milliseconds: the night that is, or the next one. */
 export function nightOf(now: number) {
   const on = (day: Temporal.PlainDate) => {
     const at = (hour: number) =>

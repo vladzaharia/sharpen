@@ -297,7 +297,12 @@ function markFilms(sql: Sql, people: string, now: number, tables: Set<string>) {
   return teams;
 }
 
-type Clip = { id: string; job: string; source: string; team_id: string };
+export type Clip = {
+  id: string;
+  job: string;
+  source: string;
+  team_id: string;
+};
 
 /**
  * The clips that must go with them, over every review of a game. `facts` in evidence.ts hides a player's own cut, and
@@ -332,7 +337,8 @@ const onlyTheirs = (sql: Sql, people: string) =>
     )
     .toArray();
 
-function deleteClips(sql: Sql, clips: Clip[]) {
+/** And their files. */
+export function deleteClips(sql: Sql, clips: Clip[]) {
   for (const { id, job, source, team_id } of clips) {
     sql.exec("DELETE FROM hone_clips WHERE id=?", id);
     sql.exec(
