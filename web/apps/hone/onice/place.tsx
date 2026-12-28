@@ -1,4 +1,4 @@
-import { Check, Layers, ListChecks, Play, Plus, Timer } from "lucide-react";
+import { Check, Layers, ListChecks, Play, Plus } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Action, Actions, Button, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
@@ -10,7 +10,6 @@ import type {
 import { filmClock } from "../../../../src/team/film-facts";
 import type { Activity } from "../../../../src/training/practice";
 import { PageBack } from "../../../shell/back";
-import { useTop } from "../../../shell/stage";
 import { Styles } from "../../../shell/styles";
 import { plural } from "../../../team/format";
 import { DrillPreview } from "../drill-band";
@@ -34,7 +33,6 @@ import {
   type SessionFilters,
   type SessionRow,
   sessionRows,
-  skillRows,
 } from "../library-words";
 import { PlusMark } from "../mark";
 import { HeavyName } from "../on-ice";
@@ -50,6 +48,7 @@ import type {
   Skate,
 } from "../practice/session";
 import { SaveAction } from "../save-action";
+import { type Player, SkillList, StepLead } from "./skills";
 
 type Props = {
   tab: TrainingPage;
@@ -79,12 +78,13 @@ type Props = {
   learning?: Learning;
   now?: number;
   watch?: (jump: LearningJump) => void;
+  /** Whose skill plan it is. */
+  player?: Player;
 };
 
 /** The library of ice time: sessions, skills, drills and what was skated. */
 export function OnIce(props: Props) {
   const { tab, title, editor, actions, back, browse } = props;
-  useTop("accent");
   const tabs = (
     <Slab
       label={title}
@@ -110,6 +110,7 @@ export function OnIce(props: Props) {
         <Drills {...props} tabs={tabs} />
       ) : (
         <LogPage
+          one
           editor={editor}
           open={actions.open}
           head={(children) => (
@@ -133,10 +134,13 @@ type View = Props & { tabs: ReactNode };
 function Top({
   title,
   tabs,
+  plus,
   children,
 }: {
   title: string;
   tabs: ReactNode;
+  /** What leads is what to do next, by Hone+. */
+  plus?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -145,8 +149,8 @@ function Top({
         id="onice"
         title={title}
         name={<HeavyName name={title} />}
-        tone="training"
-        sign={<Layers />}
+        tone={plus ? "todo" : "training"}
+        sign={plus ? undefined : <Layers />}
         bar={tabs}
       >
         {children}
@@ -282,44 +286,30 @@ function SessionList({
   );
 }
 
+/** A player's own steps lead here. A group has none: its skills begin at once. */
 function Skills(props: View) {
-  const { goalie, tabs, actions, editor } = props;
-  const lead = skillRows({}, goalie)[0];
-  const { done, skated } = skatedOf(editor);
-  const next = lead?.drills.find(({ i }) => !done.has(i)) ?? lead?.drills[0];
+  const { tabs, editor, player } = props;
+  const { skated } = skatedOf(editor);
+  const all = <SkillFind {...props} skated={skated} List={SkillList} />;
+  if (!player)
+    return (
+      <>
+        <Top title={props.title} tabs={tabs} />
+        {all}
+      </>
+    );
   return (
-    <>
-      <Top title={props.title} tabs={tabs}>
-        {lead && next && (
-          <div className="hone-library__first">
-            <Strip drills={lead.drills} open={actions.open} />
-            <Poster
-              as="p"
-              lede={
-                skated(lead)
-                  ? `${skated(lead)} of ${lead.drills.length} drills`
-                  : plural(lead.drills.length, "drill")
-              }
-              lines={posterLines(lead.title)}
-            />
-            <div className="hone-library__duo">
-              <Button
-                variant="primary"
-                size="big"
-                onClick={() => actions.open(next)}
-              >
-                <Timer aria-hidden />
-                {skated(lead) ? "Next drill" : "First drill"}
-              </Button>
-              <Button size="big" onClick={() => props.openSkill(lead.id)}>
-                See drills
-              </Button>
-            </div>
-          </div>
-        )}
-      </Top>
-      <SkillFind {...props} lead={lead?.id} skated={skated} />
-    </>
+    <StepLead player={player} start={props.start}>
+      {(lead, streams) => (
+        <>
+          <Top title={props.title} tabs={tabs} plus>
+            {lead}
+          </Top>
+          {streams}
+          {all}
+        </>
+      )}
+    </StepLead>
   );
 }
 

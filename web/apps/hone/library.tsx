@@ -449,16 +449,20 @@ function Skills(props: View) {
           </div>
         )}
       </Band>
-      <SkillFind {...props} lead={lead?.id} skated={skated} />
+      <SkillFind {...props} lead={lead?.id} skated={skated} List={SkillList} />
     </>
   );
 }
 
 /** The search over the skills. */
 export function SkillFind(
-  props: Finding & { lead?: string; skated: (row: SkillRow) => number },
+  props: Finding & {
+    lead?: string;
+    skated: (row: SkillRow) => number;
+    List: (of: SkillsOf) => ReactNode;
+  },
 ) {
-  const { goalie, skills: f, setSkills, skated } = props;
+  const { goalie, skills: f, setSkills, skated, List } = props;
   const patch = (next: Selection) => setSkills({ ...f, ...next });
   const rows = skillRows(f, goalie);
   const narrow = [f.level, f.intensity, f.duration].filter(Boolean).length;
@@ -497,7 +501,7 @@ export function SkillFind(
       }}
       closest={
         <Closest>
-          <SkillList
+          <List
             rows={nearest(
               f,
               { sort: f.sort, role: f.role },
@@ -525,7 +529,7 @@ export function SkillFind(
         </>
       }
     >
-      <SkillList
+      <List
         rows={rows.filter((row) => looking || row.id !== props.lead)}
         skated={skated}
         openSkill={props.openSkill}
@@ -534,15 +538,12 @@ export function SkillFind(
   );
 }
 
-function SkillList({
-  rows,
-  skated,
-  openSkill,
-}: {
+type SkillsOf = {
   rows: SkillRow[];
   skated: (row: SkillRow) => number;
   openSkill: (id: string) => void;
-}) {
+};
+function SkillList({ rows, skated, openSkill }: SkillsOf) {
   return (
     <ul className="hone-library__rows" aria-label="Skills">
       {rows.map((row) => (

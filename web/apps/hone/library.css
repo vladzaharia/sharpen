@@ -995,6 +995,9 @@
     --reel-least: 0px;
     margin-block-end: 6px;
   }
+  .hone-library__first > .hone-start {
+    margin-block-start: 10px;
+  }
   .hone-library__cue {
     margin: 0 0 12px;
     font: 750 var(--t-lead) / 1.2 var(--heading);
@@ -1003,6 +1006,20 @@
   }
   .hone-library__acts {
     margin-block-start: 10px;
+  }
+  .hone-library__streams,
+  .hone-library__skill {
+    padding-inline: var(--pad) var(--pad-r);
+  }
+  .hone-library__skill {
+    display: grid;
+    gap: 20px;
+    padding-block-end: 32px;
+  }
+  .hone-library__more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
   }
   .hone-library__acts [aria-pressed="true"] {
     background: var(--solid);
@@ -1018,6 +1035,66 @@
     }
     .hone-library__place .hone-library__first > .hone-library__ice {
       --h: clamp(96px, calc(100svh - 690px), 158px);
+    }
+  }
+
+  /* On a small phone, or one on its side, the main button waits on the bar. */
+  @media (max-height: 700px) and (max-width: 47.99em), (max-height: 480px) {
+    .hone-library:has(.hone-library__planfoot) {
+      --foot: 64px;
+    }
+    .hone-library__place .hone-library__clip {
+      --reel: 104px;
+    }
+    .hone-library__place .hone-library__first > .hone-library__ice {
+      --h: 84px;
+    }
+    .hone-library__first > :is(.hone-start, .hone-library__duo) {
+      display: contents;
+    }
+    .hone-library__clip ~ .ui-poster[data-capped],
+    .hone-library__ice + .ui-poster[data-capped] {
+      --tall: 0.12;
+    }
+    .hone-library__first > .hone-library__duo > .button--primary,
+    .hone-library__first > .button--primary,
+    .hone-library__first > .hone-start > .hone-start__go {
+      position: sticky;
+      z-index: 2;
+      inset-block-end: calc(
+        var(--nav, 0px) +
+        var(--safe-bottom, 0px) +
+        var(--foot, 0px)
+      );
+      inline-size: 100%;
+      margin-block: 10px 8px;
+    }
+  }
+  /* On its side the picture stands beside the words. */
+  @media (max-height: 480px) and (min-width: 40em) {
+    .hone-library__first {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: max-content;
+      align-items: start;
+      column-gap: 18px;
+    }
+    .hone-library__first > *,
+    .hone-library__first > :is(.hone-start, .hone-library__duo) > * {
+      grid-column: 2;
+    }
+    .hone-library__first > .hone-marks__rail ~ .ui-poster {
+      margin-block-start: 14px;
+    }
+    .hone-library__place
+      .hone-library__first
+      > :is(.hone-library__ice, .hone-library__clip) {
+      grid-row: 1 / span 9;
+      grid-column: 1;
+      margin-inline-end: 0;
+    }
+    .hone-library__clip :is(.hone-reel, .hone-ruler) {
+      margin-inline-end: 0;
     }
   }
 

@@ -30,6 +30,7 @@ import { Beside, PlanFoot, PlanSide, useSide } from "../library-side";
 import type { SessionFilters } from "../library-words";
 import { OnIce } from "../onice/place";
 import { PlanPanel } from "../onice/plan";
+import type { Player } from "../onice/skills";
 import { type Nested, useHonePages } from "../pages";
 import { PlanPage } from "../plan-page";
 import { SharedPage, SharedSheet } from "../plan-shared";
@@ -121,6 +122,8 @@ type Props = PracticeProps & {
   nextIce?: NextIce;
   now?: number;
   watch?: (jump: LearningJump) => void;
+  /** Whose skill plan it is. Hone+ only. */
+  player?: Player;
   /** The drill asked for starts as the page opens. */
   run?: true;
 };
@@ -487,6 +490,7 @@ function Workspace(props: Props) {
       if ("i" in page)
         return (
           <DrillPage
+            plus={props.plus}
             choice={page}
             select={(choice) =>
               pages?.open(
@@ -709,6 +713,7 @@ function Workspace(props: Props) {
           learning={props.learning}
           now={props.now}
           watch={props.watch}
+          player={props.player}
         />
         {page === "plan" && !wide && (
           <Task title={planName} paint="accent" onClose={leave}>

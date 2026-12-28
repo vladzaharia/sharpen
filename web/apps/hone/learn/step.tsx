@@ -120,6 +120,7 @@ export function StepMain({
   finish,
   leave,
   over = false,
+  second = false,
 }: Pick<Props, "busy"> & {
   steps: Steps;
   id: string;
@@ -128,6 +129,8 @@ export function StepMain({
   leave?: () => void;
   /** The step stands over the river: it goes first, so that the line is seen. */
   over?: boolean;
+  /** Something else is the main thing on the page. */
+  second?: boolean;
 }) {
   const online = useSignal().on;
   const [asked, ask] = useState(false);
@@ -155,8 +158,9 @@ export function StepMain({
   return (
     <>
       <Button
-        variant="primary"
-        size="big"
+        variant={second ? undefined : "primary"}
+        size={second ? undefined : "big"}
+        wide={second}
         disabled={off}
         onClick={ahead ? () => ask(true) : act(here ? finish : steps.focus)}
       >

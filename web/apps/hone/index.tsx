@@ -484,6 +484,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           learning={plus ? data.learning : undefined}
           film={plus ? { data, open: (card) => go("focus", card) } : undefined}
           steps={plus && staff}
+          player={plus && !staff ? shared : undefined}
           nextIce={
             data.next ? { ...data.next, timeZone: data.timeZone } : undefined
           }
