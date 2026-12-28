@@ -647,7 +647,7 @@ async function people(browser) {
     // The header names the team in view: a game's own team on its page.
     await page
       .getByRole("banner")
-      .getByText(url === game ? "Ice Owls" : "Ice Owls", { exact: true })
+      .getByText(url === game ? "Ice Owls" : "Owls Hockey", { exact: true })
       .filter({ visible: true })
       .waitFor();
     assert.equal(await page.evaluate(() => window.drawn), true);
