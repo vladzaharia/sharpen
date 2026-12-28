@@ -527,15 +527,17 @@ describe("taking out", () => {
       done: true,
       deleted: KINDS.length + 2,
       macUntil,
+      ratings: 0,
     });
     expect(await inBucket()).toEqual(kept);
     expect(await removeServer(server)).toEqual({
       done: true,
       deleted: 0,
       macUntil,
+      ratings: 0,
     });
     await call("gone", { files: [copy] });
-    const nothing = { done: true, deleted: 0, macUntil: null };
+    const nothing = { done: true, deleted: 0, macUntil: null, ratings: 0 };
     expect(await removeServer(server)).toEqual(nothing);
     expect(await removeServer(server)).toEqual(nothing);
     expect(await inBucket()).toEqual(kept);
@@ -568,6 +570,7 @@ describe("taking out", () => {
       done: true,
       deleted: 0,
       macUntil: null,
+      ratings: 0,
     });
     expect(await inBucket()).toEqual(kept);
   });

@@ -10,7 +10,7 @@ from pathlib import Path
 from label.store import Store
 from label.tasks import Record, Refused
 
-from . import made
+from . import made, ratings
 from .compare import PARTS, compare
 
 _FILE = 256 * 1024 * 1024
@@ -38,6 +38,12 @@ def _show(result: Record) -> None:
         print(f"  {reason}")
 
 
+def _read(path: Path) -> object:
+    if path.stat().st_size > _FILE:
+        raise Refused("the file is too large")
+    return json.loads(path.read_bytes())
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="score")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -51,6 +57,8 @@ def main() -> None:
     test = commands.add_parser("compare")
     for name in ("set", "old", "new"):
         test.add_argument(name)
+    # The cases from the thumbs, and what the old and the new version answer to them.
+    test.add_argument("--cases", type=Path, nargs=3, metavar=("CASES", "OLD", "NEW"))
     for one in (add, test):
         one.add_argument("--folder", type=Path, required=True)
     commands.add_parser("try")
@@ -66,11 +74,19 @@ def main() -> None:
     store = Store(given.folder)
     try:
         if given.command == "compare":
-            _show(compare(store, given.set, given.old, given.new))
+            result = compare(store, given.set, given.old, given.new)
+            _show(result)
+            if given.cases:
+                told = ratings.check(*map(_read, given.cases))
+                print(
+                    f"Cases: {told['passed'][0]} to {told['passed'][1]} of {told['counted']} confirmed, {len(told['lost'])} lost, {told['open']} open"
+                    + (f", {told['aside']} not about our reader" if told["aside"] else "")
+                )
+                for case in told["lost"]:
+                    print(f"  lost: {case}")
+                print(f"Goes out: {'yes' if ratings.goes_out(result['scores'], told) else 'no'}")
             return
-        if given.answers.stat().st_size > _FILE:
-            raise Refused("the file is too large")
-        said = json.loads(given.answers.read_bytes())
+        said = _read(given.answers)
         if not isinstance(said, dict):
             raise Refused("answers")
         store.add_version(given.name, given.part, said, given.trained or ())
