@@ -1,14 +1,15 @@
 import { LocateFixed } from "lucide-react";
-import { type MouseEvent, useRef } from "react";
+import { type MouseEvent, useMemo, useRef } from "react";
 import { InFlight } from "../../../../packages/ui/src";
 import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
 import { printKey } from "../../../../src/team/coaching/replay-print";
 import { useSignal } from "../../../offline/signal";
 import type { Chase } from "./chase";
+import { together } from "./eye";
 import type { Pause } from "./pause";
 import { OnFilm, useOnFilm } from "./pause-film";
 import { lensOf } from "./picture";
-import { type FilmTrails, ReplaySurface } from "./surface";
+import { type FilmPause, type FilmTrails, ReplaySurface } from "./surface";
 import type { Desk } from "./use-desk";
 import type { Kits } from "./world/load";
 import type { FilmPuck } from "./world/puck";
@@ -26,6 +27,7 @@ export function Stage({
   pause,
   chase,
   choose,
+  eye,
 }: {
   desk: Desk;
   /** A complete picture stands in front of the film. */
@@ -43,6 +45,8 @@ export function Stage({
   chase?: Chase;
   /** Somebody in the picture was pressed. Whether there is somebody to choose. */
   choose?(spot: ReplaySpot): boolean;
+  /** Who else is told where the ice lies: a drawing. */
+  eye?: FilmPause;
   /** With the settings open a press only says where to look. */
   recenter: boolean;
 }) {
@@ -58,6 +62,7 @@ export function Stage({
     recenter || covered || desk.step || desk.witness ? undefined : pause,
     awake,
   );
+  const told = useMemo(() => together(film.surface, eye), [film.surface, eye]);
   const tap = (event: MouseEvent, onFilm = false) => {
     const { pointerType } = event.nativeEvent as PointerEvent;
     if (picked.current) {
@@ -141,7 +146,7 @@ export function Stage({
           recordPuck={puck}
           // An open question has a drawing of its own.
           trails={desk.step || desk.witness ? undefined : trails}
-          pause={film.surface}
+          pause={told}
           chase={desk.step || desk.witness ? undefined : chase}
           cited={
             desk.moment &&

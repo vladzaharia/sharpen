@@ -74,11 +74,14 @@ export function FilmStrip({
   disabled,
   clip,
   again,
+  marks = [],
 }: {
   range: Window;
   now: number;
   /** What is played once more, slowly. */
   again?: Window;
+  /** Where something is drawn for the reader. */
+  marks?: readonly number[];
   /** The recording, and what is known to have happened in it. */
   id: string;
   log: Pick<Log, "entries" | "shifts">;
@@ -243,6 +246,13 @@ export function FilmStrip({
             }}
           />
         )}
+        {marks.map((at) => (
+          <i
+            key={at}
+            className="hone-keys__tape-drawing"
+            style={{ left: `${part(at) * 100}%` }}
+          />
+        ))}
         <i className="hone-keys__tape-at" />
       </div>
       {drag.at !== undefined && (

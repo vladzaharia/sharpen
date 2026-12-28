@@ -220,6 +220,29 @@ it("leaves nothing in any column of any table or in any stored key, and leaves s
   });
 });
 
+it("takes a sent clip's drawing with the person, sent to them or by them", () =>
+  store((storage) => {
+    club(storage);
+    const { sql } = storage;
+    join(sql, "third", SECOND, "Dary");
+    for (const [clip, player, sender] of [
+      ["to", "them", "other"],
+      ["from", "other", "them"],
+      ["rest", "other", "third"],
+    ])
+      sql.exec(
+        "INSERT INTO clip_sends(team_id,person_id,clip_id,id,game_id,habit,words,drawing,sender_person,refused,created_at) VALUES('blue',?,?,?,'g','touch','x','{}',?,0,1)",
+        player,
+        clip,
+        clip,
+        sender,
+      );
+    expect(remove(storage)).toMatchObject({ removed: true });
+    expect(
+      sql.exec("SELECT clip_id,drawing FROM clip_sends").toArray(),
+    ).toEqual([{ clip_id: "rest", drawing: "{}" }]);
+  }));
+
 /** Values that a table's own rules ask for, where the first one allowed would not do. */
 const ASKED: Record<string, Record<string, unknown>> = {
   credit_entries: { state: "granted", operator_id: "operator", settled_at: 1 },
