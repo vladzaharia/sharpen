@@ -98,7 +98,20 @@ const signIn = (scope: string, back: () => void) =>
 const reviewOf = (key: string | undefined) =>
   key?.startsWith("review:") ? key.split(".", 2).join(".") : undefined;
 
-const CHANGED = "This review has changed";
+const CHANGED = "This review has changed. Rate it again";
+
+type Draft = { about: string; words: string; rating: Rating };
+
+/** What was typed and not saved, by reader and answer. In memory only, so a
+ * page that a refused read replaced finds it again. */
+const drafts = new Map<string, Draft>();
+
+/** Drops what another reader of this server typed. */
+export function forgetDrafts(guild: string, reader: string) {
+  for (const slot of drafts.keys())
+    if (slot.startsWith(`${guild}:`) && !slot.startsWith(`${reader} `))
+      drafts.delete(slot);
+}
 
 type Answer = {
   /** The read this was last taken from, and what the server has taken since. */
@@ -111,12 +124,14 @@ type Answer = {
 
 /** What the reader did with the answers that stood in one place. Each answer's
  * writes go one after the other, so the server ends on what is shown. */
-export function createRatings() {
+export function createRatings(reader?: string) {
   const answers = new Map<string, Answer>();
   const listeners = new Set<() => void>();
   let here: string | undefined;
   let open = false;
   let turn = 0;
+  /** The question found again is not asked until its thumbs are on screen. */
+  let unseen = false;
   /** The answer the question is about, and what is written there and not saved. */
   let about: string | undefined;
   let words = "";
@@ -145,10 +160,19 @@ export function createRatings() {
   const holds = (key: string) =>
     key === about ||
     (!!words.trim() && !!reviewOf(key) && reviewOf(key) === reviewOf(about));
+  const slot = (key: string) => `${reader} ${reviewOf(key) ?? key}`;
+  const keep = () => {
+    if (reader === undefined || !about) return;
+    const rating = shown(answer(about));
+    if (words.trim() && rating)
+      drafts.set(slot(about), { about, words, rating });
+    else drafts.delete(slot(about));
+  };
   /** The popover comes to the answer on screen, and only there. */
   const ask = (key: string, wanted: boolean) => {
     if (key !== here || (!wanted && key !== about)) return;
     open = wanted;
+    unseen = false;
     about = key;
     if (wanted) turn++;
     else words = "";
@@ -160,7 +184,10 @@ export function createRatings() {
     const op = { change };
     clearToasts(scope);
     one.waiting.push(op);
-    if (asks) ask(key, change.verdict !== null);
+    if (asks) {
+      ask(key, change.verdict !== null);
+      keep();
+    }
     const asked = turn;
     changed();
     const run = one.last.then(async () => {
@@ -188,10 +215,11 @@ export function createRatings() {
       if (taken) {
         one.held = after(one.held, change);
         if (noted) {
-          if (key === about) {
-            if (turn === asked) open = false;
-            if (words.trim() === change.comment) words = "";
-          }
+          if (key === about && turn === asked) open = false;
+          // Also where the question has moved to the review's new words.
+          if (holds(key) && words.trim() === change.comment) words = "";
+          if (drafts.get(slot(key))?.words.trim() === change.comment)
+            drafts.delete(slot(key));
           toast("Comment saved", "success", { scope });
         }
       } else if (!replaced(change, later)) {
@@ -207,6 +235,7 @@ export function createRatings() {
                   // The press on the notice may have closed it over the words.
                   if (!noted || key !== about) return;
                   open = true;
+                  keep();
                   changed();
                 })
               : gone
@@ -233,9 +262,16 @@ export function createRatings() {
     at(key: string) {
       if (key === here) return;
       here = key;
+      unseen = false;
       if (!holds(key)) {
         open = false;
         words = "";
+      }
+      const draft = reader === undefined ? undefined : drafts.get(slot(key));
+      if (draft && !words) {
+        ({ about, words } = draft);
+        if (about !== key) answer(about).held = draft.rating;
+        unseen = true;
       }
       changed();
     },
@@ -251,6 +287,7 @@ export function createRatings() {
       return {
         rating: shown(one),
         open: open && holds(key),
+        unseen,
         turn,
         about,
         asked: its && shown(its),
@@ -260,8 +297,17 @@ export function createRatings() {
         words,
       };
     },
+    /** The thumbs of the question found again have come on screen. */
+    show() {
+      if (!unseen) return;
+      unseen = false;
+      open = true;
+      turn++;
+      changed();
+    },
     type(next: string) {
       words = next;
+      keep();
       changed();
     },
     thumb(key: string, verdict: Verdict, send: Send) {
@@ -281,9 +327,11 @@ export function createRatings() {
       const verdict = shown(answer(key))?.verdict;
       if (comment && verdict) write(key, { verdict, comment }, send, false);
     },
-    close() {
+    /** `dismissed` by the reader, and not by a turned or filled screen. */
+    close(dismissed = true) {
       if (!open) return;
       open = false;
+      if (dismissed && about) drafts.delete(slot(about));
       changed();
     },
   };
@@ -321,7 +369,7 @@ export function Question({
   saving: boolean;
   /** The low bar of a phone: one line to write in, which names who reads it. */
   bar?: boolean;
-  /** The review has other words now: what was written can only be copied. */
+  /** The review has other words now: what was written waits for a thumb. */
   changed?: boolean;
   words: string;
   onWords: (words: string) => void;
@@ -331,6 +379,7 @@ export function Question({
 }) {
   const who = useId();
   const down = rating.verdict === "down";
+  const stale = changed && !saving;
   return (
     <>
       <div className="hone-rate__head">
@@ -375,9 +424,9 @@ export function Question({
           <p
             id={who}
             aria-live="polite"
-            className={bar && !changed ? "sr-only" : undefined}
+            className={bar && !stale ? "sr-only" : undefined}
           >
-            {changed ? CHANGED : WHO}
+            {stale ? CHANGED : WHO}
           </p>
           <Button
             type="submit"
@@ -460,6 +509,8 @@ type Asking = {
   /** Where the focus returns: the thumb that was pressed. */
   back: RefObject<HTMLElement | null>;
   onClose: () => void;
+  /** Closed by scrolling it away, which keeps the words. */
+  onLeave?: () => void;
   children: ReactNode;
 };
 
@@ -515,10 +566,10 @@ function useLeaving(
 
 /** The small popover at the thumb, on the side away from the film. The focus
  * comes to the popover itself, never into the text. */
-function Above({ label, anchor, back, onClose, children }: Asking) {
+function Above({ label, anchor, back, onClose, onLeave, children }: Asking) {
   const popup = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<Side>("bottom");
-  useLeaving(anchor, popup, onClose);
+  useLeaving(anchor, popup, onLeave ?? onClose);
   const placed = useCallback(
     (node: HTMLDivElement | null) => {
       popup.current = node;
@@ -568,11 +619,11 @@ const moves = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** The low bar of a phone, along the foot of the screen. It dims nothing and
  * holds nobody: the film plays on and can be used, and the focus stays where it
  * was. Tab goes from the thumbs into it and out again. */
-function Bar({ label, anchor, back, onClose, children }: Asking) {
+function Bar({ label, anchor, back, onClose, onLeave, children }: Asking) {
   const bar = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
-  useLeaving(anchor, bar, onClose);
+  useLeaving(anchor, bar, onLeave ?? onClose);
   useLayoutEffect(() => {
     const node = bar.current;
     const pair = anchor.current;
@@ -700,7 +751,10 @@ export function Rate({
   read,
   send,
   reasons = REASONS[kind],
+  reader,
 }: {
+  /** Who rates, so that typed words are found again only by them. */
+  reader?: string;
   kind: Kind;
   subject: string;
   value: Rating | undefined;
@@ -710,15 +764,12 @@ export function Rate({
   /** Fewer than the kind has, where one of them would be refused. */
   reasons?: readonly Reason[];
 }) {
-  const [ratings] = useState(createRatings);
+  const [ratings] = useState(() => createRatings(reader));
   useSyncExternalStore(ratings.subscribe, ratings.version, ratings.version);
   const key = `${kind}:${subject}`;
   useLayoutEffect(() => ratings.at(key), [ratings, key]);
-  const { rating, open, turn, about, asked, saving, words } = ratings.read(
-    key,
-    value,
-    read,
-  );
+  const { rating, open, unseen, turn, about, asked, saving, words } =
+    ratings.read(key, value, read);
   const { on } = useSignal();
   const wide = useMedia(WIDE);
   const turned = useMedia(TURNED);
@@ -729,10 +780,22 @@ export function Rate({
   );
   const quiet = turned || full;
   useEffect(() => {
-    if (quiet && open) ratings.close();
+    if (quiet && open) ratings.close(false);
   }, [ratings, quiet, open]);
   const anchor = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const node = anchor.current;
+    if (!unseen || !node) return;
+    const watch = new IntersectionObserver(
+      (entries) => {
+        if (entries.at(-1)?.isIntersecting) ratings.show();
+      },
+      { threshold: 1 },
+    );
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [ratings, unseen]);
   // The one tip of the thumb that was just chosen.
   const [tipped, setTipped] = useState<string>();
   return (
@@ -774,7 +837,8 @@ export function Rate({
           label={headOf(asked)}
           anchor={anchor}
           back={back}
-          onClose={ratings.close}
+          onClose={() => ratings.close()}
+          onLeave={() => ratings.close(false)}
         >
           <Question
             reasons={reasons}
@@ -782,12 +846,12 @@ export function Rate({
             on={on}
             saving={saving}
             bar={!wide}
-            changed={about !== key && !saving}
+            changed={about !== key}
             words={words}
             onWords={ratings.type}
             onReason={(reason) => ratings.reason(key, reason, send)}
             onSave={(words) => ratings.comment(key, words, send)}
-            onClose={ratings.close}
+            onClose={() => ratings.close()}
           />
         </Ask>
       )}

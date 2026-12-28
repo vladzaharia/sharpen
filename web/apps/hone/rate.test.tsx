@@ -8,6 +8,7 @@ import {
   awaySide,
   type Change,
   createRatings,
+  forgetDrafts,
   Question,
   Rate,
   type Rating,
@@ -420,7 +421,7 @@ describe("A review that gets other words", () => {
     await later();
     await host.answer(new ApiError("Unavailable.", 404));
     const [words, , options] = said.toast.mock.lastCall ?? [];
-    expect(words).toBe("This review has changed");
+    expect(words).toBe("This review has changed. Rate it again");
     // The same write can never be taken.
     expect(options.action).toBeUndefined();
     expect(see(undefined, old)).toMatchObject({
@@ -438,12 +439,112 @@ describe("A review that gets other words", () => {
     expect(see(undefined, next)).toMatchObject({ open: false, words: "" });
   });
 
+  it("drops the saved words from a question a thumb has moved on", async () => {
+    const { store, see, host } = await asking("Wrong shift");
+    store.comment(old as string, "Wrong shift", host.send);
+    store.at(next as string);
+    see(undefined, next);
+    store.thumb(next as string, "down", host.send);
+    await later();
+    await host.answer();
+    await later();
+    await host.answer();
+    expect(see(undefined, next)).toMatchObject({
+      ...{ open: true, about: next, words: "" },
+    });
+  });
+
   it("does not hold for the words about a play", async () => {
     const { store, see, host } = at();
     store.thumb("play:a", "down", host.send);
     store.type("Wrong shift");
     store.at("play:b");
     expect(see(undefined, "play:b")).toMatchObject({ open: false, words: "" });
+  });
+});
+
+describe("Words typed and not saved", () => {
+  /** The same answer on a page drawn anew. */
+  const again = (reader: string, key: string, value?: Rating) => {
+    const store = createRatings(reader);
+    store.at(key);
+    store.read(key, value, "new");
+    store.show();
+    return store.read(key, value, "new");
+  };
+  const typed = async (reader: string, key = "play:a") => {
+    const store = createRatings(reader);
+    const host = server();
+    store.at(key);
+    store.read(key, undefined, "first");
+    store.thumb(key, "down", host.send);
+    await later();
+    await host.answer();
+    store.type("Wrong shift");
+    return { store, host };
+  };
+  const down: Rating = { verdict: "down" };
+
+  it("are found again by their reader alone", async () => {
+    await typed("g:p1");
+    expect(again("g:p2", "play:a", down)).toMatchObject({ words: "" });
+    expect(again("g:p1", "play:a", down)).toMatchObject({
+      ...{ open: true, words: "Wrong shift", asked: down },
+    });
+  });
+
+  it("are asked about only once their thumbs are on screen", async () => {
+    await typed("g:p9");
+    const store = createRatings("g:p9");
+    store.at("play:a");
+    expect(store.read("play:a", down, "new")).toMatchObject({
+      ...{ open: false, unseen: true },
+    });
+    store.show();
+    expect(store.read("play:a", down, "new").open).toBe(true);
+  });
+
+  it("go when another reader of the server comes", async () => {
+    await typed("g:p3");
+    forgetDrafts("other", "other:p4");
+    expect(again("g:p3", "play:a", down).words).toBe("Wrong shift");
+    forgetDrafts("g", "g:p4");
+    expect(again("g:p3", "play:a", down).words).toBe("");
+  });
+
+  it("go when the question is dismissed, not when the screen turns", async () => {
+    const { store } = await typed("g:p5");
+    store.close(false);
+    expect(again("g:p5", "play:a", down).words).toBe("Wrong shift");
+    store.thumb("play:a", "down", async () => true);
+    store.thumb("play:a", "down", async () => true);
+    store.type("Wrong shift");
+    store.close();
+    expect(again("g:p5", "play:a", down).words).toBe("");
+  });
+
+  it("go once they are saved, also after the page has gone", async () => {
+    const { store, host } = await typed("g:p6");
+    store.comment("play:a", "Wrong shift", host.send);
+    await later();
+    await host.answer();
+    expect(again("g:p6", "play:a", down).words).toBe("");
+  });
+
+  it("stay through a refused save", async () => {
+    const { store, host } = await typed("g:p7");
+    store.comment("play:a", "Wrong shift", host.send);
+    await later();
+    await host.answer(new ApiError("Sign in first.", 401));
+    expect(again("g:p7", "play:a", down).words).toBe("Wrong shift");
+  });
+
+  it("wait for a thumb where the review has changed meanwhile", async () => {
+    const [old, next] = ["1", "2"].map((n) => `review:review:all.me.x.${n}`);
+    await typed("g:p8", old);
+    expect(again("g:p8", next as string)).toMatchObject({
+      ...{ open: true, about: old, words: "Wrong shift", asked: down },
+    });
   });
 });
 
@@ -537,10 +638,20 @@ describe("What is drawn", () => {
         ...{ bar, changed: true, words: "Wrong shift" },
       });
       expect(page).toMatch(/<textarea[^>]*readOnly=""[^>]*>Wrong shift</i);
-      expect(page).toMatch(/<p(?![^>]*sr-only)[^>]*>This review has changed</);
+      expect(page).toMatch(
+        /<p(?![^>]*sr-only)[^>]*>This review has changed\. Rate it again</,
+      );
       expect(page).toMatch(/<button[^>]*disabled=""[^>]*>Save</);
       expect(page).not.toContain("ui-chips");
     }
+  });
+
+  it("offers no reason for a changed review while words are saved", () => {
+    const page = question("down", {
+      ...{ changed: true, saving: true, words: "Wrong shift" },
+    });
+    expect(page).not.toContain("ui-chips");
+    expect(page).not.toContain("This review has changed");
   });
 
   it("is a bar on a phone that dims nothing and holds nobody", () => {

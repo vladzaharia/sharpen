@@ -13,12 +13,13 @@ import {
   REASONS,
 } from "../../../src/team/coaching/rating-types";
 import { type HubData, honeQuery } from "./data";
-import { Rate } from "./rate";
+import { forgetDrafts, Rate } from "./rate";
 import { type RateAt, rateSender } from "./rate-send";
 
 type Rates = Omit<RateAt, "csrf"> & {
   csrf: string;
   mine: RateData["mine"];
+  reader: string;
 };
 
 const Context = createContext<Rates | undefined>(undefined);
@@ -31,7 +32,9 @@ export function RateProvider({
   staff,
   children,
 }: {
-  data: Pick<HubData, "csrf" | "rate"> | undefined;
+  data:
+    | (Pick<HubData, "csrf" | "rate"> & Partial<Pick<HubData, "practice">>)
+    | undefined;
   guild: string;
   team: string;
   staff: boolean;
@@ -39,12 +42,16 @@ export function RateProvider({
 }) {
   const csrf = data?.csrf;
   const mine = data?.rate?.mine;
+  const reader = `${guild}:${data?.practice?.self?.id ?? ""}`;
+  useEffect(() => {
+    if (data) forgetDrafts(guild, reader);
+  }, [data, guild, reader]);
   const rates = useMemo(
     () =>
       mine && csrf !== undefined
-        ? { guild, team, staff, csrf, mine }
+        ? { guild, team, staff, csrf, mine, reader }
         : undefined,
-    [guild, team, staff, csrf, mine],
+    [guild, team, staff, csrf, mine, reader],
   );
   return <Context.Provider value={rates}>{children}</Context.Provider>;
 }
@@ -129,6 +136,7 @@ function Thumbs({ rates, kind, subject, own }: Answer & { rates: Rates }) {
       subject={subject}
       value={rates.mine[subject]}
       read={rates.mine}
+      reader={rates.reader}
       send={sender.send}
       reasons={REASONS[kind].filter((reason) => own || reason !== "notMe")}
     />
