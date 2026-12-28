@@ -601,6 +601,13 @@ import {
   reconcileFilm,
 } from "./team/coaching/reconciliation";
 import {
+  type AgainAnswer,
+  type AgainUpdate,
+  againWake,
+  commitAgain,
+} from "./team/coaching/record/again";
+import type { Again } from "./team/coaching/record/again-switch";
+import {
   type BodyTicket,
   type BodyUpdate,
   bodiesWake,
@@ -1225,7 +1232,8 @@ export class Workshop extends DurableObject<Env> {
         scrubWake(ctx.storage) !== undefined ||
         replayCleanupWake(ctx.storage.sql) !== undefined ||
         studyAlarm(ctx.storage.sql) !== undefined ||
-        removalWake(ctx.storage) !== undefined
+        removalWake(ctx.storage) !== undefined ||
+        againWake(ctx.storage.sql).length
       )
         await this.schedule();
       await this.afterMigrations();
@@ -4168,6 +4176,20 @@ export class Workshop extends DurableObject<Env> {
     );
     if (update.action !== "check") await this.schedule();
     return held;
+  }
+  /** Only the runner that reads a film again asks. */
+  async honeAgain(again: Again, update: AgainUpdate): Promise<AgainAnswer> {
+    if (this.review || again.guildId !== this.serverIdOrNull())
+      return { over: true };
+    const answer = await commitAgain(
+      this.ctx.storage,
+      this.env.HONE_FILM,
+      !this.teamOff() && !this.suspended(),
+      again,
+      update,
+    );
+    if (update.action !== "enter") await this.schedule();
+    return answer;
   }
   /** `/api/team/me`: only the caller's own teams, games and answers. */
   async teamMe(actor: Actor) {
