@@ -354,7 +354,9 @@ export function checkLearning(capture) {
     assert.ok(title);
     await drill.click();
     await heading(title);
-    await button(staff ? "Time drill" : "Start drill").waitFor();
+    await page
+      .getByRole("button", { name: staff ? /^Time drill/ : /^Start drill/ })
+      .waitFor();
     await button("Back").click();
     await heading(focus);
     for (const kind of staff ? ["Session"] : ["Session", "Workout"]) {

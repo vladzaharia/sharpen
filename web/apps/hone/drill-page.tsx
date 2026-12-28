@@ -1,4 +1,4 @@
-import { Check, Gauge, ListChecks, Play, Plus, Route, X } from "lucide-react";
+import { Check, Gauge, ListChecks, Plus, Route, X } from "lucide-react";
 import { useContext, useState } from "react";
 import {
   Action,
@@ -23,7 +23,7 @@ import { PaneContext } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
-import { DrillFilm, useDrillFilm } from "./drill-band";
+import { DrillFilm, StartWords, useDrillFilm } from "./drill-band";
 import css from "./drill-page.css?url";
 import { DrillWhy } from "./drill-why";
 import { References, stopPlayback, VideoShortcut } from "./lesson";
@@ -91,31 +91,34 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
       paint={paint}
       className="hone-drill-page__top"
       sign={<Route size={24} />}
-      name={x.title}
-      heading="h1"
+      name="Drill"
       action={
         <Climb as="span">
-          <b className="hone-drill-page__fact">
-            {x.minutes} min, {x.players}
-          </b>
+          <b className="hone-drill-page__fact">{x.players}</b>
         </Climb>
       }
     >
-      <DrillFilm film={film} name={x.title} bleed>
-        <div className="hone-drill-page__start">
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            disabled={busy}
-            onClick={() =>
-              start({ people, goalie, drills: [i], participants: [] })
-            }
-          >
-            <Play aria-hidden />
-            {editor.staff ? "Time drill" : "Start drill"}
-          </Button>
-        </div>
+      <DrillFilm
+        film={film}
+        name={x.title}
+        bleed
+        titled="h1"
+        start={
+          <div className="hone-drill-page__start">
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              disabled={busy}
+              onClick={() =>
+                start({ people, goalie, drills: [i], participants: [] })
+              }
+            >
+              <StartWords staff={editor.staff} minutes={x.minutes} />
+            </Button>
+          </div>
+        }
+      >
         <Actions className="hone-drill-page__tools">
           <Action
             sign={inPlan ? <Check /> : <Plus />}
@@ -199,8 +202,7 @@ export function DrillPeek({
         {beside ? <ListChecks aria-hidden /> : <X aria-hidden />}
         {beside ? (editor.staff ? "Group plan" : "My plan") : "Close drill"}
       </Button>
-      <h2>{x.title}</h2>
-      <DrillFilm film={film} name={x.title} />
+      <DrillFilm film={film} name={x.title} titled="h2" />
       <div className="hone-drill-page__links">
         <Button
           variant="primary"
@@ -214,8 +216,7 @@ export function DrillPeek({
             })
           }
         >
-          <Play aria-hidden />
-          {editor.staff ? "Time drill" : "Start drill"}
+          <StartWords staff={editor.staff} minutes={x.minutes} />
         </Button>
         <Button
           disabled={actions.busy || !!actions.full?.(i)}
@@ -232,7 +233,8 @@ export function DrillPeek({
 
 /** The play a smaller group's drill is taken from. */
 function WholePlay({ x }: Pick<DrillChoice, "x">) {
-  return <DrillFilm film={useDrillFilm(x.pair)} name={x.title} />;
+  const film = useDrillFilm(x.pair);
+  return <DrillFilm film={film} name={x.title} titled="h3" />;
 }
 
 /** Everything written about a drill. */
@@ -310,7 +312,6 @@ export function DrillNotes({ i, x }: DrillChoice) {
         </div>
         {whole && (
           <div className="hone-drill-page__whole">
-            <h3>{whole.title}</h3>
             <WholePlay x={whole} />
             <p>
               <b>
