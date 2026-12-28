@@ -36,7 +36,7 @@ import { dueParts, versionsNow } from "./versions";
 type Sql = Pick<SqlStorage, "exec">;
 
 /** Longer films would need more of the Workshop's memory at the switch than it has. */
-const longest = 90 * 60;
+export const longest = 90 * 60;
 /**
  * What a film takes, for each second of it. A scrimmage of 72 minutes took 0.51 with its
  * skeletons, its goal posts looked for in the film's order. The rest is room.

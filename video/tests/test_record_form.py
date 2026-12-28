@@ -120,6 +120,16 @@ class FormTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_part("paths", rows, self.head)
 
+    def test_scoreboards(self):
+        cases = json.loads((FOLDER / "scoreboard.json").read_text())
+        places = self.head["parts"]["places"] | {"files": cases["seconds"] // 60}
+        head = {**self.head, "seconds": cases["seconds"], "parts": {"places": places}}
+        for name in ("known", "none"):
+            check_part("scoreboard", cases[name], head)
+        for case in cases["bad"]:
+            with self.subTest(case["name"]), self.assertRaises(ValueError):
+                check_part("scoreboard", cases["known"] | case["with"], head)
+
     def test_a_part_nobody_knows_is_not_read(self):
         for name in ("facing", "joins", "../places", ""):
             with self.assertRaises(ValueError):

@@ -20,6 +20,7 @@ type FilmAsset = {
   sightings?: 1;
   highlights?: 1;
   puck?: 1;
+  goals?: 1;
   motion?: 1;
   jersey?: number;
   color?: number;

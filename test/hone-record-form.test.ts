@@ -25,6 +25,7 @@ import {
 import answers from "./fixtures/record/answers.json";
 import cases from "./fixtures/record/cases.json";
 import madeUp from "./fixtures/record/made-up.json";
+import scoreboard from "./fixtures/record/scoreboard.json";
 
 // Made by video/tests/record_made_up.py. The answers are Python's.
 const head = madeUp.head as unknown as Head;
@@ -92,6 +93,20 @@ describe("the form of a record", () => {
     ]);
     expect(validPart("paths", rows.slice(1), head)).toBe(true);
     expect(validPart("paths", rows, head)).toBe(false);
+  });
+
+  it("reads what the scoreboard showed, and keeps it from the page", () => {
+    const { seconds } = scoreboard;
+    const places = { ...head.parts.places, files: seconds / 60 };
+    const game = { ...head, seconds, parts: { ...head.parts, places } };
+    const good = (part: unknown) => validPart("scoreboard", part, game);
+    expect(good(scoreboard.known)).toBe(true);
+    expect(good(scoreboard.none)).toBe(true);
+    for (const { name, with: wrong } of scoreboard.bad)
+      expect(good({ ...scoreboard.known, ...wrong }), name).toBe(false);
+    const parts = { ...head.parts, scoreboard: head.parts.paths };
+    expect(validHead({ ...head, parts })).toBe(true);
+    expect(sentHead({ ...head, parts } as Head)).toEqual(sentHead(head));
   });
 
   it("does not read a part nobody knows", async () => {

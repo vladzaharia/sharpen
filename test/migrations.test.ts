@@ -134,10 +134,25 @@ describe("migrations", () => {
         "link_DELETE",
       ])
         sql.exec(`DROP TRIGGER IF EXISTS hone_sheet_${trigger}`);
+      // So do the goals on a film.
+      for (const trigger of [
+        "sheet_INSERT_new",
+        "sheet_UPDATE_old",
+        "sheet_UPDATE_new",
+        "sheet_DELETE_old",
+        "game",
+        "league",
+        "link_INSERT_new",
+        "link_UPDATE_old",
+        "link_UPDATE_new",
+        "link_DELETE_old",
+      ])
+        sql.exec(`DROP TRIGGER IF EXISTS hone_goals_${trigger}`);
       // Time away watches games and reads teams; it is younger than profiles.
       sql.exec("DROP TRIGGER IF EXISTS time_away_game_made");
       sql.exec("DROP TRIGGER IF EXISTS time_away_game_moved");
       for (const table of [
+        "hone_goal_moments",
         "hone_again",
         "hone_bodies",
         "hone_number_fixes",

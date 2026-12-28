@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Evidence } from "../../../../src/team/coaching/evidence";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
+import { validGoals } from "../../../../src/team/coaching/replay-goals";
 import {
   type ReplayHighlight,
   validHighlights,
@@ -597,6 +598,70 @@ describe("Game timeline", () => {
     expect(html).not.toContain("Goal against");
     expect(html).not.toContain("Goal on video");
     expect(html).not.toContain("Contact to review");
+  });
+
+  it("shows the goals of a league game in the same row, and never beside those set by hand", () => {
+    const found = [
+      { at: 0, stamp: 8, forTeam: true, score: "1–0" },
+      { at: 5, stamp: 30, forTeam: false },
+    ];
+    expect(validGoals(found, 60)).toBe(true);
+    for (const wrong of [
+      null,
+      [...found].reverse(),
+      [{ ...found[0], at: 9 }],
+      [{ ...found[0], stamp: 60 }],
+      [{ ...found[0], score: "won" }],
+      [{ ...found[0], forTeam: undefined }],
+    ])
+      expect(validGoals(wrong, 60)).toBe(false);
+    const { goals } = gameLog(
+      events(undefined, undefined, [], [], found),
+      ranges(index),
+    );
+    expect(goals).toEqual([
+      { at: 0, stamp: 8, forTeam: true, goal: true, name: "Goal for, 1–0" },
+      { at: 5, stamp: 30, forTeam: false, goal: true, name: "Goal against" },
+    ]);
+    expect(goals.map(jumpId)).toEqual(["goal-8", "goal-30"]);
+    expect(events(session, undefined, [], [], found)).toEqual(
+      events(session, undefined, [], []),
+    );
+  });
+
+  it("shows a goal of the sheet and the one seen on the film as one row, with the clip of the one seen", () => {
+    const found = [
+      { at: 0, stamp: 20, forTeam: true, score: "1–0" },
+      { at: 10, stamp: 35, forTeam: false, score: "1–1" },
+    ];
+    const seen = (at: number, kind: ReplayHighlight["kind"] = "goal") =>
+      ({ kind, before: at - 1, at, after: at + 1 }) as ReplayHighlight;
+    const log = (highlights: ReplayHighlight[]) =>
+      gameLog(
+        events(undefined, undefined, [], [], found),
+        ranges(index),
+        highlights,
+      );
+    const both = log([seen(12), seen(18), seen(34, "shot"), seen(51)]);
+    expect(both.entries.map((e) => [e.name, atEvent(e), jumpId(e)])).toEqual([
+      ["Goal on video", 12, "highlight-goal-12"],
+      ["Goal for, 1–0", 18, "highlight-goal-18"],
+      ["Shot", 34, "highlight-shot-34"],
+      ["Goal against, 1–1", 35, "goal-35"],
+      ["Goal on video", 51, "highlight-goal-51"],
+    ]);
+    expect(both.goals).toEqual(both.entries.filter((e) => e.goal));
+    expect(both.goals[0]?.highlight).toEqual(seen(18));
+    // The clip can come up to 15 seconds after the goal, and goes to the nearer one.
+    expect(log([seen(29), seen(50)]).goals.map(atEvent)).toEqual([20, 29]);
+    expect(log([seen(50)]).goals.map(atEvent)).toEqual([20, 50]);
+    // One seen is one goal, also where two of the sheet lie around it.
+    expect(log([seen(19)]).entries.map((e) => [e.name, !!e.highlight])).toEqual(
+      [
+        ["Goal for, 1–0", true],
+        ["Goal against, 1–1", false],
+      ],
+    );
   });
 
   it("only offers shifts for the selected jersey and caps the last window at the movie end", () => {
