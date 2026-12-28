@@ -240,11 +240,27 @@ export function stridePlaces(
       "practice drills plan",
     );
     if (plus) {
-      add("training", signFor("film"), REVIEWS, hone("findings"), "film clips");
+      add(
+        "training",
+        signFor("film"),
+        REVIEWS,
+        hone("findings"),
+        "film clips replays scrimmages focus",
+      );
       const reviews = entries.at(-1);
       // One player's review, the team's and what the film shows are this page too.
       if (reviews)
-        reviews.also = ["review", "players", "team", "film"].map(hone);
+        reviews.also = [
+          "review",
+          "players",
+          "team",
+          "film",
+          "watch",
+          "scrimmages",
+          "replays",
+          "focus",
+          "camera",
+        ].map(hone);
       add(
         "training",
         signFor("coaching"),
@@ -265,7 +281,7 @@ export function stridePlaces(
       signFor("drills"),
       TRAINING_TITLES.onice,
       hone("onice"),
-      "drills practice skating",
+      "drills practice skating plan skills goalie log",
     );
     // Every page of ice time marks this place, not the overview.
     const ice = entries.at(-1);
