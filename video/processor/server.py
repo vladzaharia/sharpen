@@ -41,6 +41,7 @@ from .contract import (
     given,
     require,
 )
+from .count import CountJob
 from .evidence import listed
 from .game_record import record_path
 from .job import execute
@@ -168,6 +169,7 @@ class Server(ThreadingHTTPServer):
         self.size = 0
         self.bodies = BodiesJob(self)
         self.saving = SaveJob(self)
+        self.counting = CountJob(self)
         # The film of a job that is handed it half hour by half hour, and does not fetch it.
         self.film: Film | None = None
         self.halves: Halves | None = None
@@ -423,7 +425,7 @@ class Server(ThreadingHTTPServer):
                 self.lock.notify_all()
 
         with self.lock:
-            if self.staging or self.bodies.started or self.saving.started:
+            if self.staging or self.bodies.started or self.saving.started or self.counting.started:
                 return 409
             if self.worker is None:
                 self.status = {"state": "running"}
@@ -531,6 +533,11 @@ class Handler(BaseHTTPRequestHandler):
                 code, why = self.server.put_weight(weight[1], size, self.rfile, name, file, of)
                 self._reply(code, {"error": why} if why else None)
             return
+        if held := re.fullmatch(r"/count/set/([0-9a-f]{64})", self.path):
+            if size := self._length():
+                code, why = self.server.counting.put_set(held[1], size, self.rfile)
+                self._reply(code, {"error": why} if why else None)
+            return
         if record := re.fullmatch(r"/record/(paths|places)/(0|[1-9][0-9]{0,2})", self.path):
             part, n = record[1], int(record[2])
             if n >= (MAX_MINUTES if part == "places" else 1):
@@ -580,6 +587,7 @@ class Handler(BaseHTTPRequestHandler):
             "/bodies": ORDER_BYTES,
             "/save": 65536,
             "/save/word": 512,
+            "/count": 512,
         }
         if self.path not in limits:
             self._reply(404)
@@ -608,6 +616,9 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(self.server.saving.start(data))
         elif self.path == "/save/word":
             self._reply(self.server.saving.word(data))
+        elif self.path == "/count":
+            code, why = self.server.counting.start(data)
+            self._reply(code, {"error": why} if why else None)
         elif self.path == "/bodies":
             try:
                 order = bodies_order(data)
