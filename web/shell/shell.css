@@ -317,22 +317,16 @@
         0 100%
       );
     }
-    /* Without views only the corner of the bell and the number stays: what scrolls
-       there is cut away, so that nothing under it can be seen or pressed. */
+    /* Without views the corner is clear while the page is scrolled: what stands in it
+       steps aside, so that no line of the page lies under it. It is back at the top of
+       the page, or as soon as the keyboard reaches it. */
     .shell-shell:not([data-wing="beside"], [data-wing="over"]):not(
         :has(> .shell-shell__views > *)
-      )
-      > .shell-shell__main[data-scrolled]:not([data-under]) {
-      --under: calc(76px + var(--safe-own) + var(--head) - var(--head-own));
-      scroll-padding-block-start: var(--under);
-      clip-path: polygon(
-        0 var(--safe-own),
-        calc(100% - var(--corner)) var(--safe-own),
-        calc(100% - var(--corner) - var(--under) * var(--tan)) var(--under),
-        100% var(--under),
-        100% 100%,
-        0 100%
-      );
+      ):has(> .shell-shell__main[data-scrolled])
+      .shell-header:not([data-view="search"])
+      .shell-header__side--right:not(:focus-within) {
+      opacity: 0;
+      pointer-events: none;
     }
     /* What scrolls under something that stays is cut twice, each to a part of a pixel: along
        the cut it would show as a hair of light. */
