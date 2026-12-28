@@ -58,7 +58,7 @@ const morning = async (bench: Bench) => {
 };
 const asked = async (bench: Bench) => {
   await morning(bench);
-  return bench.press("That's not me", "Moreau");
+  return bench.press("Not my number", "Moreau");
 };
 const scene = (title: string, act: Parameters<typeof stored>[1]): Scene => ({
   page: "05",

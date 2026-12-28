@@ -1,0 +1,79 @@
+@layer screens {
+  .hone-is-you {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-width: 0;
+    color: var(--film-ink);
+    --rule: var(--film-rule);
+    --muted: var(--film-dim);
+    --focus: var(--film-ink);
+  }
+  .hone-is-you__head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--control-height);
+  }
+  .hone-is-you__back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--control-height);
+    height: var(--control-height);
+    /* Its own room hangs out, so the arrow stands on the edge. */
+    margin-left: -10px;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    --icon-size: 24px;
+  }
+  .hone-is-you__title {
+    flex: 1;
+    min-width: 0;
+    font: 850 min(var(--t-title), 38px) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-is-you__title:focus {
+    outline: none;
+  }
+  .hone-is-you__head > span {
+    flex: none;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  /* As tall as "Try again", so a refusal moves nothing. */
+  .hone-is-you__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 12px;
+    min-height: var(--control-height);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The button goes below only where a word would break beside it. */
+  .hone-is-you__line > :first-child {
+    flex: 1;
+    min-width: min-content;
+  }
+  .hone-is-you__line > .refusal > span {
+    min-width: min-content;
+    overflow-wrap: break-word;
+  }
+  .hone-is-you__line > button {
+    flex: none;
+  }
+  .hone-is-you__less {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    scroll-margin-bottom: 8px;
+  }
+  .hone-is-you__row,
+  .hone-is-you__answers {
+    --list-inset: 0px;
+  }
+}

@@ -111,6 +111,19 @@ const ROWS: Spec[] = [
   { table: "time_away", column: "person_id", key: ["id"] },
   { table: "captain_lists", column: "person_id", key: ["id"] },
   { table: "review_told", column: "person_id", key: ["game_id"] },
+  {
+    table: "hone_taps",
+    column: "person_id",
+    key: ["team_id", "film", "path", "first"],
+    unique: ["team_id", "film", "path", "first"],
+  },
+  {
+    table: "hone_ratings",
+    column: "person_id",
+    key: ["id"],
+    unique: ["team_id", "kind", "game", "key"],
+    newest: "at",
+  },
   { table: "clip_sends", column: "person_id", key: ["team_id", "clip_id"] },
   {
     table: "clip_sends",
@@ -1122,15 +1135,20 @@ function mergePeople(
     now,
     JSON.stringify(prior),
     JSON.stringify(moved),
-    // A join cannot be undone, so no phone number is kept in its snapshot.
+    // A join cannot be undone, so no phone number is kept in its snapshot. No snapshot keeps a comment.
     JSON.stringify(
-      discordId
+      (discordId
         ? dropped
         : dropped.filter(
             (item) =>
               item.table !== "person_phones" &&
               item.table !== "person_phone_meta",
-          ),
+          )
+      ).map((item) =>
+        item.table === "hone_ratings"
+          ? { ...item, row: { ...item.row, comment: null } }
+          : item,
+      ),
     ),
   );
   audit(

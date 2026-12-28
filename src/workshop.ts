@@ -559,6 +559,7 @@ import {
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
 import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
+import { type TapsRead, tapsPress } from "./team/coaching/discord-taps";
 import { forgetFilm, samePerson } from "./team/coaching/forget";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
@@ -579,6 +580,8 @@ import {
   type Shown,
 } from "./team/coaching/leave-out";
 import { plainName } from "./team/coaching/plain-name";
+import type { RatingWrite } from "./team/coaching/rating-types";
+import { rate } from "./team/coaching/ratings";
 import {
   filmCharges,
   filmStatus,
@@ -605,7 +608,9 @@ import {
 } from "./team/coaching/record/grant";
 import { outdateBodies, readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
-import { recordResponse } from "./team/coaching/record/serve";
+import { ownShifts, recordResponse } from "./team/coaching/record/serve";
+import type { TapPress } from "./team/coaching/record/tap-types";
+import { filmTaps, pressTap } from "./team/coaching/record/taps";
 import {
   drainReplayCleanup,
   replayCleanupWake,
@@ -628,7 +633,7 @@ import {
   mediaOperation,
   videoOperation,
 } from "./team/coaching/video-service";
-import type { CoachingActor } from "./team/coaching/view";
+import { type CoachingActor, honeView } from "./team/coaching/view";
 import { contactLimits } from "./team/contact";
 import {
   applyDisciplineAction,
@@ -3694,6 +3699,175 @@ export class Workshop extends DurableObject<Env> {
       if (error instanceof InputError) return { error: error.message, denied };
       throw error;
     }
+  }
+  /**
+   * "Is this you?" for one film: the player's questions, or with a body their answer to one. Nothing: there is nothing
+   * to ask them.
+   */
+  async honeTaps(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    id: string,
+    body?: Record<string, unknown>,
+    // The asker has stopped waiting: nothing is saved after.
+    late = () => false,
+  ) {
+    let denied = true;
+    const ask = this.honeActor(actor, surface, team);
+    try {
+      const access = () => {
+        denied = true;
+        this.pauseRefusal();
+        const who = ask();
+        denied = false;
+        return who;
+      };
+      access();
+      const { storage } = this.ctx;
+      const bucket = this.env.HONE_FILM;
+      const result = await this.figurePlaces.film(async (over) =>
+        body
+          ? pressTap(storage, bucket, access, id, body, () => over() || late())
+          : filmTaps(storage.sql, bucket, access, id),
+      );
+      return { result };
+    } catch (error) {
+      if (error instanceof Busy) return { result: "busy" } as const;
+      if (error instanceof InputError) return { error: error.message, denied };
+      throw error;
+    }
+  }
+  /** A thumb on one thing Hone+ said, by the key its page has it under. Not theirs and gone are one answer. */
+  async honeRate(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    write: RatingWrite,
+  ) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team)();
+      denied = false;
+      const { sql } = this.ctx.storage;
+      const saved = this.ctx.storage.transactionSync(() =>
+        rate(sql, who, honeView(sql, who), write.subject, write),
+      );
+      if ("rating" in saved) return { result: saved };
+      return "bad" in saved ? { error: saved.bad, denied } : { denied: true };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message, denied };
+      throw error;
+    }
+  }
+  /** `honeTaps` for a Discord press, with a failed or refused one as something to show. */
+  private async discordTaps(
+    actor: Actor,
+    { team, film, press }: NonNullable<ReturnType<typeof tapsPress>>,
+    late: () => boolean,
+  ): Promise<TapsRead> {
+    const asked = async (
+      body?: TapPress,
+    ): Promise<TapsRead | { refused: string | undefined }> => {
+      const reply = await this.honeTaps(
+        actor,
+        "player",
+        team,
+        film,
+        body,
+        late,
+      );
+      if (reply.result === "busy") return { failed: true } as const;
+      if (reply.result) return { taps: reply.result };
+      return { refused: reply.error };
+    };
+    try {
+      const answered = await asked(press);
+      if (!("refused" in answered)) return answered;
+      // Asked again, to say why on what is open now. No reason: the film changed under an old button.
+      const now = press ? await asked() : answered;
+      if ("taps" in now)
+        return {
+          ...now,
+          refused:
+            answered.refused?.replace(". Try again.", "") ?? "Film changed",
+        };
+      return "failed" in now ? now : { none: true };
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "hone_taps_failed",
+          error: error instanceof Error ? error.message : "unknown",
+        }),
+      );
+      return { failed: true };
+    }
+  }
+  /** The player's own shifts of a film, read as the web's "My shifts" reads them, for a Discord press. */
+  private async discordShifts(
+    actor: Actor,
+    { team, film }: NonNullable<ReturnType<typeof tapsPress>>,
+  ): Promise<TapsRead["own"]> {
+    try {
+      const ask = this.honeActor(actor, "player", team);
+      return await this.figurePlaces.film(() =>
+        ownShifts(this.env.HONE_FILM, this.recordFor(ask, film).result),
+      );
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "hone_shifts_failed",
+          error: error instanceof Error ? error.message : "unknown",
+        }),
+      );
+      return "failed";
+    }
+  }
+  /**
+   * What a Discord press reads of a film before it is answered, with its answer saved first. Only for a page of the
+   * player's own shifts, and given up in time for Discord, which waits three seconds.
+   */
+  private async discordReads(
+    actor: Actor,
+    tapped: NonNullable<ReturnType<typeof tapsPress>>,
+  ): Promise<TapsRead | undefined> {
+    const { team, film, sweater } = tapped;
+    if (
+      sweater !== undefined &&
+      !this.ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM confirmed_scrimmage_film f JOIN profiles p USING(person_id) WHERE p.discord_id=? AND f.team_id=? AND f.local_date=? AND f.number=?",
+          actor.id,
+          team,
+          film.slice("scrimmage-".length),
+          Number(sweater),
+        )
+        .toArray().length
+    )
+      return;
+    let late = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const slow = new Promise<"slow">((done) => {
+      timer = setTimeout(() => {
+        late = true;
+        done("slow");
+      }, 2_000);
+    });
+    const taps = await Promise.race([
+      this.discordTaps(actor, tapped, () => late),
+      slow,
+    ]);
+    // After the press, so that the shifts include its answer.
+    const own =
+      taps === "slow"
+        ? taps
+        : await Promise.race([this.discordShifts(actor, tapped), slow]);
+    clearTimeout(timer);
+    return {
+      ...(taps === "slow" ? { failed: true as const } : taps),
+      own: own === "slow" ? "failed" : own,
+    };
   }
   /** One film's counted numbers for this person. Nothing: the film is not theirs to see. */
   async honeFigures(
@@ -8298,6 +8472,16 @@ export class Workshop extends DurableObject<Env> {
         this.config(target[2] ?? "")?.channelId !== interaction.channel_id)
     )
       viewable = await this.visibleChannels(interaction, actor);
+    // "Is this you?" waits on the film's record, and saves an answer, before the synchronous route.
+    const tapped = tapsPress(custom, interaction.data?.values);
+    // A second delivery of a press that is still to be answered saves nothing again.
+    const taps =
+      tapped &&
+      !this.ctx.storage.sql
+        .exec("SELECT 1 FROM replies WHERE id = ?", interaction.id)
+        .toArray().length
+        ? await this.discordReads(actor, tapped)
+        : undefined;
     // Sync Now from a button needs the day's league counts, read before the synchronous route.
     this.syncStatus = await this.syncStatusFor(custom);
     if (custom.startsWith("tm:join:"))
@@ -8321,7 +8505,7 @@ export class Workshop extends DurableObject<Env> {
         if (late) return late;
         const answer = withWebOrigin(origin, interaction.guild_id, () =>
           this.withEquipmentReply(interaction.id, () =>
-            this.route(interaction, actor, viewable),
+            this.route(interaction, actor, viewable, taps),
           ),
         );
         this.keepForm(interaction, actor, answer);
@@ -8635,6 +8819,7 @@ export class Workshop extends DurableObject<Env> {
     i: Interaction,
     actor: Actor,
     viewable?: ReadonlySet<string>,
+    honeTaps?: TapsRead,
   ): object {
     const owner = this.moduleFor(i);
     if (owner)
@@ -8642,6 +8827,7 @@ export class Workshop extends DurableObject<Env> {
         {
           storage: this.ctx.storage,
           syncStatus: this.syncStatus,
+          honeTaps,
           env: this.env,
           respond: (message) =>
             privateMessage(message, i, (shown) => this.respond(i, shown)),

@@ -1,4 +1,8 @@
 import { createContext } from "react";
+import type {
+  TapPress,
+  Taps,
+} from "../../../../src/team/coaching/record/tap-types";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import type { LoadNet, NetCut } from "./paired";
 import type {
@@ -36,6 +40,11 @@ export type ReadReplay = ((
   numbers?: {
     list: (id: string, signal: AbortSignal) => Promise<NumberChanges>;
     change: (id: string, change: NumberChange) => Promise<NumberChanged>;
+  };
+  /** The reader's shifts that are not known to be theirs, and their answers. */
+  taps?: {
+    read: (id: string, signal: AbortSignal) => Promise<Taps>;
+    press: (id: string, press: TapPress) => Promise<Taps>;
   };
 };
 export const ReadContext = createContext<ReadReplay | undefined>(undefined);

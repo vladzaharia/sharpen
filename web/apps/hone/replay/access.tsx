@@ -92,6 +92,23 @@ export function ReplayAccess({
           ),
       };
     }
+    if (csrf) {
+      const address = (id: string) =>
+        endpoint(route.replace(/replay$/, "taps"), guild, { team, id });
+      read.taps = {
+        read: async (id, signal) => (await get(address(id), signal)).json(),
+        // Told to wait, nothing was kept yet.
+        press: (id, press) =>
+          patiently(() =>
+            post(
+              `${address(id).pathname}${address(id).search}`,
+              guild,
+              csrf,
+              press,
+            ),
+          ),
+      };
+    }
     // Web browsers send the existing same-origin session on each range. In
     // embedded clients use the authenticated request path for media too.
     if (

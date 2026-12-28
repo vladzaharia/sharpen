@@ -8,6 +8,7 @@ import { filmHints } from "./film-hints";
 import { iceRead } from "./ice-prints";
 import { iceReviewSql } from "./ice-sql";
 import { assignedNumbers, linkedFixture } from "./identity";
+import { playKey } from "./rating-types";
 import {
   comparisonGames,
   type DateRow,
@@ -201,8 +202,8 @@ type Decision = {
 
 // Compare on the processor's microsecond clock. Subtracting decimal
 // seconds can turn an exact two-second gap into a duplicate.
-const decisionTime = (at: number) => Math.round(at * 1e6);
-const nearby = (a: number, b: number) => Math.abs(a - b) < 2_000_000;
+export const decisionTime = (at: number) => Math.round(at * 1e6);
+export const nearby = (a: number, b: number) => Math.abs(a - b) < 2_000_000;
 
 // An anonymous angle cannot prove a second wearer. Resolve identified reads
 // first so a higher-scoring anonymous copy cannot replace a private read or
@@ -835,6 +836,7 @@ function marker(
   }
   return {
     id: r.clip,
+    rate: playKey(r.clip, r.side === r.our_side ? "us" : "them", r.metric),
     ...(net && { net: { start: r.start + shift, end: r.end + shift } }),
     ...(seenAt && { sourceStart: r.start + shift }),
     // Apply an observed competitive color only to this moment. Control and
@@ -1290,8 +1292,8 @@ export function evidence(
   return project(sql, team, now, person, staff, opponent).report;
 }
 
-// Every marker this viewer is given. Nothing outside it plays or is shown.
-const delivered = (report: Evidence): ClipMarker[] =>
+/** Every game with a marker this viewer is given. */
+export const deliveredGames = (report: Evidence): EvidenceGame[] =>
   [
     ...report.personal,
     ...report.team,
@@ -1302,7 +1304,11 @@ const delivered = (report: Evidence): ClipMarker[] =>
       ...m.findings,
       ...m.units.flatMap((u) => u.findings),
     ]),
-  ].flatMap((f) => f.games.flatMap((g) => g.clips));
+  ].flatMap((f) => f.games);
+
+// Every marker this viewer is given. Nothing outside it plays or is shown.
+const delivered = (report: Evidence): ClipMarker[] =>
+  deliveredGames(report).flatMap((g) => g.clips);
 
 /** The pictures of moments whose own marker is delivered to this viewer. */
 export function clipStills(

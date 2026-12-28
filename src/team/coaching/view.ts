@@ -22,6 +22,8 @@ import type { Learning, StudyKits } from "./learning-types";
 import { practiceState } from "./practice";
 import type { PracticeActor, PracticeState } from "./practice-api";
 import { trainingPosition } from "./practice-reads";
+import type { RateData } from "./rating-types";
+import { viewRatings } from "./ratings";
 import {
   forGame,
   gameDates,
@@ -92,6 +94,8 @@ export type HoneData = {
   replays?: ReplayListing[];
   reviews?: Recap[];
   reviewVersions?: Record<string, string>;
+  /** The viewer's own thumbs. Absent: they rate nothing. */
+  rate?: RateData;
   notes?: { game: string; title: string; at: number; note: string }[];
   corrections?: {
     id: string;
@@ -513,6 +517,8 @@ export function honeView(
         player: called.get(c.id) ?? "Player",
       }));
     }
+    const rate = viewRatings(sql, a, data);
+    if (rate) data.rate = rate;
   }
   return data;
 }

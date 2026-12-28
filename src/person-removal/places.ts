@@ -657,6 +657,23 @@ export const PLACES: Record<string, Place> = {
     },
     plain: "team_id film path color reads sure first last",
   },
+  hone_taps: {
+    kind: "film",
+    theirs: "person_id",
+    plain: "team_id film path first answer at",
+  },
+  hone_ratings: {
+    kind: "film",
+    theirs: "person_id",
+    words: "comment",
+    stays: {
+      subject:
+        "Which play, step or lineup it is about, by game and sweater; `forgetFilm` takes the ones about their sweater",
+      number: "A sweater number; `forgetFilm` takes the ones about theirs",
+    },
+    plain:
+      "id team_id kind game key fixture second verdict reason said role maker made first at",
+  },
   hone_number_fixes: {
     kind: "film",
     gone: "by",
