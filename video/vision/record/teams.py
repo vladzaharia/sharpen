@@ -15,7 +15,7 @@ import math
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from itertools import product
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -42,7 +42,7 @@ _BLOCKS = 2  # At least so many with play in each half.
 _SAME = 0.95  # Of the time to which both halves give a side.
 _MOST_OPEN = 0.30  # Of the skaters' time.
 _CLEAR = 0.5  # Cloth is clearly a side's at most this much as far from it as from the other.
-_MOST_CLEAR = 0.80  # Of each side's time, at least, in cloth that is clearly its own.
+_MOST_CLEAR = 0.90  # Of each side's time, at least, in cloth that is clearly its own.
 _NAMED = 0.5  # A side has a color's name if more than this share of its looks say it,
 _SHARED = 0.1  # and fewer than this share of the other side's.
 _IN_VIEW = 8, 13  # Skaters seen at once in play. More is a warm-up, fewer a stop.
@@ -326,15 +326,24 @@ class Told(NamedTuple):
 
 
 def _by_split(looks: list[Look], found: Ways, worn: Worn, cloth: Split) -> Told:
-    """Everything a path shows is named after its side, or not at all."""
+    """Everything a path shows is named after its side, or not at all. Where both sides have
+    a color's name, a goalie keeps the names of his own cloth: they tell him better."""
     code = {ident: cloth.codes[side] for ident, side in cloth.side.items()}
-    named: list[Look] = [
-        (at, spots and [[*s[:8], code.get(s[0] or 0, 0), *s[9:]] for s in spots])
-        for at, spots in looks
-    ]
-    dyed = {ident: [(code.get(ident, 0), trunk) for _, trunk in w] for ident, w in worn.items()}
-    rows, sides = paths(named, found, cloth.codes)
-    return Told(named, dyed, rows, sides, True, ())
+    colors = max(cloth.codes) < min(UNNAMED)
+    own = {ident for ident, way in found.items() if colors and way.kind == "goalie"}
+
+    def named(spot: list[Any]) -> list[Any]:
+        return spot if spot[0] in own else [*spot[:8], code.get(spot[0] or 0, 0), *spot[9:]]
+
+    looks = [(at, spots and [named(spot) for spot in spots]) for at, spots in looks]
+    dyed = {
+        ident: [look for look in w if look[0]]
+        if ident in own
+        else [(code.get(ident, 0), trunk) for _, trunk in w]
+        for ident, w in worn.items()
+    }
+    rows, sides = paths(looks, found, cloth.codes)
+    return Told(looks, dyed, rows, sides, True, ())
 
 
 def by_names(looks: list[Look], found: Ways, worn: Worn, why: tuple[Why, ...]) -> Told:

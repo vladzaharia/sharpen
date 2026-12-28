@@ -328,18 +328,31 @@ class Told(unittest.TestCase):
             {i: "ab"[team] for i, team in game.team.items()},
         )
 
-    def test_a_goalie_wears_his_sweaters_side(self) -> None:
-        names = {A: WHITE, B: BLACK}
+    def _with_goalies(self, names: dict[int, int], *goalies: tuple[int, int]) -> list[str | None]:
+        """The side of each goalie, in cloth so light and with a name, or 0 for none."""
         game = Game({A: _shade(88), B: _shade(24)}, names)
-        for ident, team, shade in ((901, A, 84), (902, B, 30), (903, OFFICIAL, 56)):
-            t = np.arange(MOMENTS)
-            game.team[ident] = team
-            game.found[ident] = Way(0, MOMENTS - 1, [t], kind="goalie", sure=70)
-            game.worn[ident] = [(0, _trunk(shade))] * 40
-        told = told_paths(game.looks({}), game.found, game.worn)
+        looks = game.looks(names)
+        for ident, (shade, name) in enumerate(goalies, 901):
+            game.found[ident] = Way(0, MOMENTS - 1, [np.arange(MOMENTS)], kind="goalie", sure=70)
+            game.worn[ident] = [(name, _trunk(shade))] * 40
+            for _, spots in looks:
+                spots.extend(map_spots([[ident, 0, 0, 40, 90, 0, 0, -1, 0, name]]))
+        told = told_paths(looks, game.found, game.worn)
         self.assertTrue(told.by_cloth)
         side = {row[0]: row[3] for row in told.rows}
-        self.assertEqual([side[ident] for ident in (901, 902, 903)], ["a", "b", None])
+        cloth = {side[i]: {name for name, _ in told.worn[i]} for i in (901, 902)}
+        self.assertEqual(cloth, {n: {told.sides[n]} for n in "ab"})
+        return [side[ident] for ident in range(901, 901 + len(goalies))]
+
+    def test_a_goalie_has_the_side_of_his_cloth_where_a_side_has_no_name(self) -> None:
+        said = self._with_goalies({A: WHITE}, (84, WHITE), (30, 0), (56, 0), (56, WHITE))
+        self.assertEqual(said, ["a", "b", None, None])
+
+    def test_a_goalies_own_name_tells_where_both_sides_have_one(self) -> None:
+        names = {A: WHITE, B: BLACK}
+        # The last three: nearer to the other's cloth, without a name, in nobody's color.
+        said = self._with_goalies(names, (84, WHITE), (30, BLACK), (30, WHITE), (84, 0), (84, NAVY))
+        self.assertEqual(said, ["a", "b", "a", None, None])
 
     def test_names_stay_where_nothing_speaks_against_them(self) -> None:
         names = {A: WHITE, B: NAVY}
