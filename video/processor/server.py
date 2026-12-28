@@ -25,7 +25,7 @@ from . import weights
 from .asks import ANSWER_BYTES, Asks
 from .bodies import BodiesJob
 from .cache import CACHE_BYTES
-from .contract import NAME, ORDER_BYTES, JobError, bodies_order, decode
+from .contract import MAX_PIECES, NAME, ORDER_BYTES, JobError, bodies_order, decode
 from .evidence import listed
 from .game_record import record_path
 from .job import execute
@@ -53,6 +53,7 @@ class Server(ThreadingHTTPServer):
         # saved: this image takes a job's recording from the store's pieces.
         # passOver: a job may ask for a review that outlasts a failed question.
         # sheets: a job may bring the numbers both teams dressed.
+        # again: a job may ask for a stored replay to be read again.
         self.status: Record = {
             "state": "empty",
             "protocol": 3,
@@ -62,6 +63,7 @@ class Server(ThreadingHTTPServer):
             "passOver": True,
             "saved": True,
             "sheets": True,
+            "again": True,
         }
         # In every answer: another one means that this program began anew and holds nothing.
         self.program = secrets.token_hex(8)
@@ -398,7 +400,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/cache":
             name = "cache"
-        elif match := re.fullmatch(r"/input/([0-9]|1[01])", self.path):
+        elif (match := re.fullmatch(r"/input/(0|[1-9][0-9]{0,3})", self.path)) and (
+            int(match[1]) < MAX_PIECES
+        ):
             name = match[1]
         else:
             self._reply(404)
@@ -486,7 +490,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         key = self.path.removeprefix("/clip/")
         replay = re.fullmatch(r"/replay/(0|[1-9][0-9]{0,3})\.(mp4|json)", self.path)
-        record = re.fullmatch(r"/record/([a-z]{1,16})/(0|[1-9][0-9]{0,2})", self.path)
+        record = re.fullmatch(r"/record/([a-z]{1,16})/(0|[1-9][0-9]{0,3})", self.path)
         if record:
             name = record_path(status, record[1], int(record[2]))
             if name is None:

@@ -15,6 +15,7 @@ from pathlib import Path
 from time import monotonic
 
 import numpy as np
+
 from reviewer.contract import Record
 from vision import times
 from vision.media import _FFMPEG, Image, Source, _run, probe
@@ -230,6 +231,27 @@ def _one_camera(
     ]
 
 
+def _at_seams(
+    job: Record, index: Record, blind: list[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    """The pieces too near a turn's seam to say which side of it they are.
+
+    A recording begins some seconds before the clock's half hour, so the pieces within
+    30 s of the half hour where the camera changes are left out as well.
+    """
+    parts = [(p["start"], p["start"] + p["seconds"]) for p in index["parts"]]
+    seams = [
+        (job["startsAt"] + (a + b) / 2) // 1800 * 1800 - job["startsAt"]
+        for before, (a, b) in zip(parts, parts[1:], strict=False)
+        if (before in blind) != ((a, b) in blind)
+    ]
+    return [
+        (a, b)
+        for a, b in parts
+        if (a, b) not in blind and any(a <= at + 30 and b >= at - 30 for at in seams)
+    ]
+
+
 def write(
     index: Record,
     sources: list[int],
@@ -242,6 +264,8 @@ def write(
     worn: Worn | None = None,
     sightings: Sightings | None = None,
     sheets: Sequence[TeamSheet] = (),
+    make: str | None = None,
+    seams: list[tuple[float, float]] | None = None,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -256,6 +280,7 @@ def write(
 
     try:
         rink, blind = _one_camera(index, sources, rinks)
+        blind = sorted([*blind, *(seams or [])])
         of = {**of, "map": f"{rink.sheet_id}.{rink.version}"}
         head, numbers = build(
             index,
@@ -270,6 +295,7 @@ def write(
             sightings=sightings,
             until=until,
             sheets=sheets,
+            make=make,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
@@ -295,14 +321,50 @@ def record(
     worn: Worn | None = None,
     sightings: Sightings | None = None,
     known: dict[int, Rink] | None = None,
+    make: str | None = None,
+    stretches: tuple[list[Record], list[int]] | None = None,
 ) -> Record:
-    """Rink search and record together, stopped at until."""
+    """Rink search and record together, stopped at until.
+
+    stretches: films of the parts of one input, and each part's number among them, from 1.
+    """
     if index["seconds"] > MAX_FILM:
         return {"numbers": []}
     with times.span("record"):
         rinks = find_rinks(job, inputs, pano & set(sources), planes, until, known)
         sheets = job.get("sheets", [])
-        return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings, sheets)
+        seams: list[tuple[float, float]] = []
+        if stretches:
+            # A camera turned in one of them is left out, as between a job's own inputs.
+            films, theirs = stretches
+            # No ice plane for them: its stand-in is the camera as it should be.
+            each = find_rinks(
+                job, [*inputs, *films], set(range(len(films) + 1)), frozenset(), until, rinks
+            )
+            found = {i: rink for i, rink in each.items() if i}
+            # Where the whole film's looks all fit the plane, a half hour that shows
+            # nothing (snow on the paint) is no turn: only one found elsewhere is.
+            if 0 in planes and 0 in rinks:
+                found = {i: found.get(i, rinks[0]) for i in set(theirs)}
+            blind = _one_camera(index, theirs, found)[1] if found else []
+            if 0 not in rinks or not found or blind:
+                sources, rinks = theirs, found
+                seams = _at_seams(job, index, blind)
+        return write(
+            index,
+            sources,
+            dest,
+            rinks,
+            of,
+            hints,
+            reads,
+            until,
+            worn,
+            sightings,
+            sheets,
+            make,
+            seams,
+        )
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:
@@ -310,6 +372,10 @@ def record_path(status: Record, part: str, n: int) -> str | None:
     head = status.get("record")
     if status.get("state") not in ("complete", "failed") or not head:
         return None
+    if part == "map":  # A replay read again: its new maps, under the make of the places.
+        if n not in status.get("maps", ()):
+            return None
+        return f"map-{head['parts']['places']['make']}/{n}.gz"
     made = head["parts"].get(part)
     if made is None:
         return None
