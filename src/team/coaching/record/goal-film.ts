@@ -12,6 +12,7 @@ import {
   RATE,
   readHead,
   recordKey,
+  type Scoreboard,
   unpackPart,
 } from "./form";
 import { EVERY, type Film, type Way } from "./moments";
@@ -31,7 +32,7 @@ function* feet(steps: { x: number[]; y: number[] }) {
 export async function goalFilm(
   bucket: Pick<R2Bucket, "get">,
   prefix: string,
-): Promise<Film | undefined> {
+): Promise<(Film & { board?: Scoreboard }) | undefined> {
   const open = async (key: string) => {
     const file = await within<R2ObjectBody | null>(bucket.get(key));
     if (!file) throw new Error("The record lost a file");
@@ -84,7 +85,9 @@ export async function goalFilm(
         }
   }
   const clock = (await read("clock")) as Clock | undefined;
+  const board = (await read("scoreboard")) as Scoreboard | undefined;
   return {
+    board,
     looks: Math.floor(moments / EVERY) + 1,
     ways: [...ways.values()],
     puck,

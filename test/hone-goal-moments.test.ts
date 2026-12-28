@@ -18,11 +18,13 @@ import {
   type TiedGoal,
   tieGoals,
 } from "../src/team/coaching/record/anchors";
+import type { AgreedGoal } from "../src/team/coaching/record/board";
 import {
   type Head,
   headKey,
   MINUTE,
   recordKey,
+  type Scoreboard,
 } from "../src/team/coaching/record/form";
 import {
   deliverGoals,
@@ -38,7 +40,9 @@ import {
 import { keyOf } from "../src/team/coaching/resources";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
+import { part as boardPart, change } from "./fixtures/record/board";
 import { head } from "./fixtures/record/readings";
+import scoreboard from "./fixtures/record/scoreboard.json";
 import { guildId, userId, workshop } from "./helpers";
 import { admitted } from "./hone-admitted-fixture";
 import { outbound } from "./setup";
@@ -432,8 +436,25 @@ const steps = (values: number[]) =>
   );
 const folder = (made = "") =>
   `replays/${keyOf(guildId, "t")}/game-one/${made && `${made}/`}`;
+/** The made-up game's board: the numbers of the goals at 8:20, 8:55 and 30:00 come 10 seconds late. */
+const board = boardPart(
+  [
+    { at: 0, period: 1, left: 1080 },
+    { at: 76, left: 1079, runs: true },
+    { at: 1156, left: 0 },
+    { at: 1276, period: 2, left: 1079, runs: true },
+    { at: 2356, left: 0 },
+    { at: 2476, period: 3, left: 1079, runs: true },
+  ],
+  seconds,
+  [
+    change("home", 0, 1, 510),
+    change("guest", 0, 1, 546),
+    change("home", 1, 2, 1810),
+  ],
+);
 /** The made-up game as a record in the store. */
-async function record(made?: string) {
+async function record(made?: string, scoreboard?: Scoreboard) {
   const files = Math.ceil(seconds / 60);
   const { places, movement, paths, clock, puck } = head.parts;
   const stored = {
@@ -444,10 +465,11 @@ async function record(made?: string) {
       movement: { ...movement, files },
       ...{ paths, clock },
       puck: { ...puck, files },
+      ...(scoreboard && { scoreboard: clock }),
     },
   } as Head;
   const put = async (
-    part: "places" | "paths" | "clock" | "puck",
+    part: "places" | "paths" | "clock" | "puck" | "scoreboard",
     n: number,
     value: unknown,
   ) => {
@@ -512,6 +534,7 @@ async function record(made?: string) {
     periods: [{ from: 750, to: game.end * 10, left: null }],
     stops: [],
   });
+  if (scoreboard) await put("scoreboard", 0, scoreboard);
   await real.HONE_FILM.put(headKey(folder(made)), JSON.stringify(stored));
 }
 async function played() {
@@ -582,15 +605,20 @@ const row = () =>
         made: string | null;
         moments: string | null;
         tied: string | null;
+        board: string | null;
+        agreed: string | null;
         tries: number;
         next_at: number | null;
-      }>("SELECT made,moments,tied,tries,next_at FROM hone_goal_moments")
+      }>(
+        "SELECT made,moments,tied,board,agreed,tries,next_at FROM hone_goal_moments",
+      )
       .toArray();
     return (
       one && {
         ...one,
         moments: one.moments && (JSON.parse(one.moments) as Moments),
         tied: one.tied && (JSON.parse(one.tied) as TiedGoal[]),
+        agreed: one.agreed && (JSON.parse(one.agreed) as AgreedGoal[]),
       }
     );
   });
@@ -617,10 +645,10 @@ async function tick(over: Partial<Env> = {}) {
   );
   return reads;
 }
-const logged = () =>
+const logged = (event = "film_goals_tied") =>
   log.mock.calls
     .map(([line]: unknown[]) => JSON.parse(String(line)))
-    .filter((l: { event: string }) => l.event === "film_goals_tied");
+    .filter((l: { event: string }) => l.event === event);
 
 describe("in the Workshop", () => {
   it("reads a film once, and ties its goals when the sheet comes, is corrected and goes", async () => {
@@ -736,6 +764,7 @@ describe("in the Workshop", () => {
       });
       const stored = {
         ...{ made: null, moments: null, tied: null, tries },
+        ...{ board: null, agreed: null },
         next_at: tries < 3 ? next / 1000 : null,
       };
       expect(during).toEqual([stored, tries < 3 ? next : undefined]);
@@ -986,8 +1015,8 @@ describe("in the Workshop", () => {
     expect(await row()).toBeUndefined();
   });
 
-  it("shows the tied goals alone, each 25 seconds before its stop, with the score of a whole sheet", async () => {
-    await record();
+  it("shows the goals alone that the board has too, each 25 seconds before it, with the score of a whole sheet", async () => {
+    await record("", board);
     await played();
     const shown = () => db((sql) => shownGoals(sql, "t", "game-one"));
     const list = [
@@ -996,22 +1025,11 @@ describe("in the Workshop", () => {
       { period: 2, left: 900, ref: "them" },
       { period: 2, left: 555 },
     ];
-    /** Tied anew, with the first as sure as this and the others at the floor. */
-    const tie = async (first = 90) => {
-      await tick();
-      const tied = (await row())?.tied as TiedGoal[];
-      await db((sql) =>
-        sql.exec(
-          "UPDATE hone_goal_moments SET tied=?",
-          JSON.stringify(tied.map((g, i) => ({ ...g, sure: i ? 90 : first }))),
-        ),
-      );
-    };
     await db((sql) => sheet(sql, list));
     expect(await shown()).toEqual([]);
-    await tie();
+    await tick();
     const all = await shown();
-    // The third is not on the film, and counts in the score of the last.
+    // The third is not on the board, and counts in the score of the last.
     expect(all).toEqual(
       [
         { forTeam: true, score: "1–0" },
@@ -1024,29 +1042,80 @@ describe("in the Workshop", () => {
       })),
     );
     for (const [i, at] of [500, 535, 1800].entries()) {
-      near((all[i]?.stamp ?? 0) * 10, at);
+      expect(Math.abs((all[i]?.stamp ?? 0) - at)).toBeLessThan(1);
       expect((all[i]?.stamp ?? 0) - (all[i]?.at ?? 0)).toBeCloseTo(25);
     }
-    // A goal that is less sure is left out, and counts in the score.
-    await db((sql) => sql.exec("UPDATE hone_goal_moments SET next_at=0"));
-    await tie(89);
-    expect(await shown()).toEqual(all.slice(1));
+    expect(logged("goal_ties")).toEqual([
+      {
+        event: "goal_ties",
+        ...{ sheet: 4, agreed: 3, late: 3 },
+        ...{ board_only: 0, sheet_only: 1, no_board: 0 },
+      },
+    ]);
+    // A corrected sheet is held against the board again, without the film.
+    await db((sql) => sheet(sql, [...list.slice(0, 1), ...list.slice(2)]));
+    expect(await shown()).toEqual([]);
+    expect(await tick()).toBe(0);
+    expect((await shown()).map((g) => g.score)).toEqual(["1–0", "2–1"]);
     // A goal without a usable clock, or of nobody known, leaves no score to tell.
-    await db((sql) => sheet(sql, [...list, { period: 1, left: 1200 }]));
-    await tie();
-    expect(await shown()).toHaveLength(3);
-    expect((await shown())[0]).not.toHaveProperty("score");
-    await db((sql) => sheet(sql, [...list, { period: 3, left: 585, ref: "" }]));
-    await tie();
-    expect(await shown()).toHaveLength(3);
-    expect((await shown())[0]).not.toHaveProperty("score");
-    // Another reading of the film stands: its own tie is not made yet.
+    for (const odd of [
+      { period: 1, left: 1200 },
+      { period: 3, left: 585, ref: "" },
+    ]) {
+      await db((sql) => sheet(sql, [...list, odd]));
+      await tick();
+      expect(await shown()).toHaveLength(3);
+      expect((await shown())[0]).not.toHaveProperty("score");
+    }
+    // Another reading of the film stands: its own goals are not held against the sheet yet.
     await db((sql) =>
       sql.exec("UPDATE hone_path_films SET made='0123456789ab'"),
     );
     expect(await shown()).toEqual([]);
     await db((sql) => sql.exec("DROP TABLE hone_goal_moments"));
     expect(await shown()).toEqual([]);
+  });
+
+  it("keeps the goals of a film without a readable board, and shows none", async () => {
+    const none = scoreboard.none as Scoreboard;
+    for (const part of [undefined, none]) {
+      await record("", part);
+      await played();
+      await db((sql) => sheet(sql));
+      await tick();
+      expect(await row()).toMatchObject({ board: null, agreed: null });
+      expect((await row())?.tied).toHaveLength(4);
+      expect(await db((sql) => shownGoals(sql, "t", "game-one"))).toEqual([]);
+      expect(logged("goal_ties").at(-1)).toMatchObject({
+        ...{ sheet: 4, agreed: 0, sheet_only: 0, no_board: 4 },
+      });
+      await db((sql) => {
+        for (const table of ["hone_path_films", "hone_jobs", "games"])
+          sql.exec(`DELETE FROM ${table}`);
+      });
+    }
+  });
+
+  it("holds sheet and board together where the film has no openers, and once a game", async () => {
+    await record("", board);
+    await played();
+    // Without paths there are no line-ups.
+    const { paths } = head.parts;
+    await real.HONE_FILM.put(
+      recordKey(folder(), "paths", paths.make, 0, paths.files),
+      await pack([]),
+    );
+    await tick();
+    expect(await row()).toMatchObject({ moments: null, agreed: null });
+    await db((sql) => sheet(sql));
+    expect(await wake()).toBe(now);
+    expect(await tick()).toBe(0);
+    const { agreed, tied } = (await row()) ?? {};
+    expect(tied).toBeNull();
+    expect(agreed).toHaveLength(2);
+    await db((sql) => sql.exec("UPDATE hone_goal_moments SET next_at=0"));
+    await tick();
+    expect((await row())?.agreed).toEqual(agreed);
   });
 
   it("leaves a scrimmage with goals set by hand alone", async () => {

@@ -733,7 +733,7 @@ export const PLACES: Record<string, Place> = {
   },
   hone_goal_moments: {
     kind: "film",
-    plain: "team_id film made moments tied tries next_at",
+    plain: "team_id film made moments tied board agreed tries next_at",
   },
   hone_scout_reads: {
     kind: "film",

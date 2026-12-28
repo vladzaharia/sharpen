@@ -29,7 +29,7 @@ const DECK = 14;
 /** Play is looked for this long before a line-up. */
 const LAST = 90;
 /** The usual skater's pace in play. */
-const FAST = 7;
+export const FAST = 7;
 /** Seconds before 18:00 in which play may already rest for the last time, and after it: the clock stops at the end. */
 const EARLY = 30;
 const LATE = 150;
@@ -318,18 +318,25 @@ function endOf(
     : { end: null, by: null };
 }
 
-/** Undefined: no three openers were found, so nothing can be said of any stop. */
-export function momentsOf(film: Film): Moments | undefined {
+/** Everybody at every look, and the usual skater's pace: as it is, and as play goes. */
+export function playOf(film: Film) {
   const at = skaters(film);
   const pace = Float64Array.from(at, (on) =>
     on.length > 3 ? median(on.map((s) => s.pace)) : Number.NaN,
   );
+  return { at, pace, play: smooth(pace, 2) };
+}
+
+/** Undefined: no three openers were found, so nothing can be said of any stop. */
+export function momentsOf(
+  film: Film,
+  { at, pace, play } = playOf(film),
+): Moments | undefined {
   const count = smooth(
     Float64Array.from(at, (on) => on.length),
     10,
   );
   const waits = waitsOf(at, film.rink.dots);
-  const play = smooth(pace, 2);
   const found = openers(waits, pace, play, count);
   if (!found) return;
   const { first, after } = found;

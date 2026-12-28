@@ -37,13 +37,13 @@ const NEAR_STOPPED = 75;
 const ALONE = 1;
 
 /**
- * The goals of a game's three periods by the clock, from the league's own sheet. Overtime and shootouts have no opener to
- * count from. An uploaded sheet does not say whether its times are time left, so it has none.
+ * The goals of the league's own sheet, without a shootout's. `clock` null: the sheet does not say whether its times are
+ * time left. An uploaded one has no goal here.
  */
-export function anchorsOf(sql: Sql, game: string): Anchor[] {
+export function sheetOf(sql: Sql, game: string) {
   const link = `SELECT l.league_team_ref FROM team_league_links l WHERE l.team_id=g.team_id AND l.provider=g.provider
     AND l.league_ref=g.league_ref AND l.conflict IS NULL`;
-  return sql
+  const rows = sql
     .exec<{
       provider: string;
       period: string;
@@ -55,23 +55,38 @@ export function anchorsOf(sql: Sql, game: string): Anchor[] {
           WHEN c.league_team_ref IN (${link}) THEN 'ours'
           WHEN c.league_team_ref<>'' AND EXISTS(${link}) THEN 'theirs' END side
         FROM games g JOIN game_goals c ON c.provider=g.provider AND c.league_ref=g.league_ref AND c.game_ref=g.game_ref
-        WHERE g.id=? AND c.source='league' AND c.period IN ('1','2','3')`,
+        WHERE g.id=? AND c.source='league' ORDER BY c.seq`,
       game,
     )
-    .toArray()
-    .flatMap(({ provider, period, clock, side, strength }) => {
-      if (sourceOf(provider)?.sheetClock !== "left") return [];
-      const [, minutes, seconds] = /^(\d{1,2}):([0-5]\d)$/.exec(clock) ?? [];
-      return minutes === undefined
-        ? []
-        : {
-            period: Number(period) as Anchor["period"],
-            left: Number(minutes) * 60 + Number(seconds),
-            ...{ side, strength },
-          };
-    })
-    .sort((a, b) => a.period - b.period || b.left - a.left);
+    .toArray();
+  const goals = rows.map(({ period, clock, side, strength }) => {
+    const [, minutes, seconds] = /^(\d{1,2}):([0-5]\d)$/.exec(clock) ?? [];
+    const number = ["1", "2", "3", "OT"].indexOf(period) + 1;
+    return {
+      period: number,
+      left:
+        minutes === undefined || !number
+          ? null
+          : Number(minutes) * 60 + Number(seconds),
+      ...{ side, strength },
+    };
+  });
+  const [first] = rows;
+  const clock = (first && sourceOf(first.provider)?.sheetClock) ?? null;
+  return { goals, clock };
 }
+
+/** The sheet's goals of the three periods by the clock. Overtime has no opener to count from. */
+export const anchorsOf = (sql: Sql, game: string): Anchor[] => {
+  const { goals, clock } = sheetOf(sql, game);
+  return (clock ? goals : [])
+    .flatMap(({ period, left, ...goal }) =>
+      left === null || period > 3
+        ? []
+        : { ...goal, period: period as Anchor["period"], left },
+    )
+    .sort((a, b) => a.period - b.period || b.left - a.left);
+};
 
 /** One stop for each whistle: a line-up that breaks up and forms again drops the puck at its last. */
 const once = <S extends { whistle: number }>(stops: S[]) =>

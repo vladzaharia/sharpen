@@ -1931,7 +1931,7 @@ describe("Replay highlights", () => {
     ]);
   });
 
-  it("answers with the goals that are tied to the film of a whole game, and nothing else of them", async () => {
+  it("answers with the goals that sheet and scoreboard agree on in the film of a whole game, and nothing else of them", async () => {
     const { replay, as } = await setup();
     await archive();
     const goals = "&goals=1";
@@ -1943,12 +1943,12 @@ describe("Replay highlights", () => {
         ...[full, job],
       );
       sql.exec(
-        "INSERT INTO hone_goal_moments(team_id,film,moments,tied) VALUES ('t',?,'{}',?)",
+        "INSERT INTO hone_goal_moments(team_id,film,moments,tied,agreed) VALUES ('t',?,'{}',?,?)",
         full,
         JSON.stringify([
-          { ...goal, side: "ours", whistle: 1840, drop: 2000 },
-          { ...goal, left: 500, side: "theirs", whistle: null, drop: null },
+          { ...goal, left: 500, side: "theirs", whistle: 2400, drop: 2500 },
         ]),
+        JSON.stringify([{ side: "ours", at: 184 }]),
       );
     });
     for (const surface of [player, rally]) {
