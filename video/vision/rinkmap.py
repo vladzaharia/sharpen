@@ -475,7 +475,7 @@ def _snappable(mark: Mark) -> bool:
     return mark.name != "center-dot" and not mark.name.endswith("end")
 
 
-def _snap(gray: Image, camera: Camera, mark: Mark) -> Mark:
+def _snap(gray: Image, camera: Camera, mark: Mark, least: float = 6) -> Mark:
     """Move a click to the middle of its dot or line, if one stands out within reach."""
     if not _snappable(mark):
         return mark
@@ -515,7 +515,7 @@ def _snap(gray: Image, camera: Camera, mark: Mark) -> Mark:
         paint.astype(np.float32), core.astype(np.float32), cv.TM_CCORR
     ).astype(float)
     j, i = (int(k) for k in np.unravel_index(score.argmax(), score.shape))
-    if score[j, i] < max(6, 2 * noise) or i in (0, 2 * m) or (dot and j in (0, 2 * m)):
+    if score[j, i] < max(least, 2 * noise) or i in (0, 2 * m) or (dot and j in (0, 2 * m)):
         return mark
 
     def peak(a: float, b: float, c: float) -> float:
@@ -618,6 +618,8 @@ _STARTS = [
     for pitch in np.radians((0, -1.25, 1.25, -2.5, 2.5))
     for yaw in np.radians((0, -2, 2))
 ]
+# So many clear marks say where faint paint has to be. It counts there and nowhere else.
+_CLEAR, _FAINT = 6, 4
 
 
 def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
@@ -633,7 +635,8 @@ def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
 
 
 def seen_turned(rink: Rink, gray: Image) -> Rink | None:
-    """The sheet through its own camera turned further than seen follows, or None.
+    """The sheet through its own camera turned further than seen follows, or its paint
+    too faint for seen. None if neither.
 
     A turn this far could be another sheet's paint, so at most one mark found may be
     elsewhere, and every start that ends at a camera has to end at the same one.
@@ -686,7 +689,7 @@ def _look(
     agreed: list[tuple[int, Mark]] = []
     # Again from the turned camera: far paint is only within reach after the first turn.
     # From a start elsewhere the first turns have only the few marks nearest the camera.
-    rounds = (_AGREE,) * 3 if astray is None else (3, 4, 5, _AGREE, _AGREE, _AGREE)
+    rounds = (_AGREE,) * 3 if astray is None else (3, 4, 5, _CLEAR, _CLEAR, _CLEAR)
     for least in rounds:
         starts = [
             replace(m, u=float(u), v=float(v), snapped=False)
@@ -702,9 +705,19 @@ def _look(
             camera = turn(agreed)
             agreed = near(camera, found)
 
+    if astray is not None:
+        if len(agreed) < _CLEAR or len(found) - len(agreed) > astray:
+            return None
+        clear = {i for i, _ in found}
+        for i, (m, u, v) in enumerate(zip(marks, *camera.picture(x, y), strict=True)):
+            if i in clear:
+                continue
+            m = _snap(gray, camera, replace(m, u=float(u), v=float(v), snapped=False), _FAINT)
+            if m.snapped and np.hypot(*off(camera, [(i, m)]))[0] <= _TYPICAL * wide:
+                agreed.append((i, m))
+        camera = turn(agreed)
+        agreed = near(camera, agreed)
     if len(agreed) < max(_AGREE, len(marks) // 2):
-        return None
-    if astray is not None and len(found) - len(agreed) > astray:
         return None
     along = _targets([m for _, m in agreed], sheet)[0]
     parts = along < -MIDDLE_FT, np.abs(along) < MIDDLE_FT, along > MIDDLE_FT

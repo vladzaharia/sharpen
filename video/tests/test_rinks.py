@@ -116,6 +116,21 @@ class FindTests(unittest.TestCase):
             with self.subTest(x=x):
                 self.assertEqual(find(image, self.known) is not None, there)
 
+    def test_faint_paint_counts_only_where_the_clear_paint_says_it_is(self) -> None:
+        v, u = np.mgrid[0 : SIZE[1], 0 : SIZE[0]].astype(float)
+        x, y = ONE.feet(u, v)
+        for at, there in ((69, True), (68.5, False)):
+            image = _draw(ONE, SIZE)
+            image[np.hypot(x - 69, y - 22) < 2] = 215
+            image[np.hypot(x - at, y - 22) < 1] = 208
+            with self.subTest(at=at):
+                gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), np.uint8)
+                self.assertIsNone(seen(self.known[0], gray))
+                rink = find(image, self.known)
+                self.assertEqual(rink is not None, there)
+                if rink is not None:
+                    self.assertLess(max(_miss(rink, ONE)), 0.35)
+
     def test_a_camera_hung_again_says_it_is_less_sure_or_gives_none(self) -> None:
         near = find(_draw(replace(ONE, x=ONE.x + 0.25), SIZE), self.known)
         assert near is not None
