@@ -193,8 +193,7 @@
     -webkit-line-clamp: 2;
     overflow: hidden;
     line-height: 1.1;
-    /* At the end of a line the dots of a cut name fall outside the box. */
-    text-align: start;
+    text-wrap: balance;
     white-space: normal;
     /* A word too wide for the room is cut with dots, not broken. */
     overflow-wrap: normal;
