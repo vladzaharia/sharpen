@@ -59,7 +59,7 @@ export function Asked({
       <ConfirmDialog
         {...shared}
         title={`Dismiss it for ${name}?`}
-        cancel="Keep it"
+        cancel="Cancel"
         confirm="Dismiss"
         error={error}
         disabled={!warning}
@@ -141,7 +141,7 @@ export function Asked({
       <ConfirmDialog
         {...answer}
         title={`Let ${name} play?`}
-        cancel="Keep it"
+        cancel="Cancel"
         confirm="Lift it"
         onConfirm={() => send({ reason: why })}
       >

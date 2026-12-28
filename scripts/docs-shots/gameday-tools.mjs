@@ -95,7 +95,11 @@ async function device({ page, go, server, shot }) {
   await go("/team/settings");
   await page.getByText("Trips and alarms", { exact: true }).click();
   await button(page, "Team schedule").waitFor();
-  await shot("mobile-settings");
+  await shot("mobile-settings", {
+    selector: "[role=dialog]",
+    pad: 0,
+    fit: true,
+  });
   await button(page, "Team schedule").click();
   const trip = page.getByRole("dialog");
   await button(trip, "Add to calendar").waitFor();

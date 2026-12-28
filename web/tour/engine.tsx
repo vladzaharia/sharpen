@@ -20,7 +20,15 @@ import {
 } from "../../src/core/tours";
 import type { Search } from "../router";
 import { Button, IconButton } from "../ui";
-import { APP_MARK, DIALOG, over as dialogOver, POPUP, target } from "./anchors";
+import {
+  APP_MARK,
+  DIALOG,
+  over as dialogOver,
+  loading,
+  POPUP,
+  shown,
+  target,
+} from "./anchors";
 import { follow } from "./follow";
 import { climbs, type Hole, Light, RIM, slat } from "./light";
 import {
@@ -39,7 +47,9 @@ import {
   ACROSS_MIN,
   type Box,
   DOCK_WIDTH,
+  LEAST,
   type Placement,
+  pastOf,
   placeCard,
   shortOf,
 } from "./place";
@@ -65,6 +75,33 @@ const anchorOf = (tour: TourDescriptor | null, index: number) => {
   // A desktop stands in the side pane what a narrower page puts in a dialog.
   return node.closest("[data-tour-pane]") ? node : null;
 };
+
+/** The later steps of this page whose anchor it does not have. A step that presses may bring up
+ * what follows it, so nothing after one is judged. */
+function absent(tour: TourDescriptor, index: number) {
+  const step = tour.steps[index];
+  const gone: number[] = [];
+  if (!tour.overview || step?.kind !== "point" || loading()) return gone;
+  for (let i = index + 1; i < tour.steps.length; i++) {
+    const next = tour.steps[i];
+    if (!next || next.route !== step.route || next.within || next.search) break;
+    if (!shown(next)) gone.push(i);
+    if (next.kind === "do") break;
+  }
+  return gone;
+}
+
+/** The controls the card leaves free although the step is not about them: an answer beside
+ * the act the step names, the line under the field it names. */
+const kept = (anchor: Element) =>
+  [...document.querySelectorAll("[data-tour-keep]")]
+    .filter(
+      (node) =>
+        node.getClientRects().length &&
+        !node.contains(anchor) &&
+        !anchor.contains(node),
+    )
+    .map((node) => round(node.getBoundingClientRect()));
 
 function scrollParent(anchor: HTMLElement) {
   for (
@@ -92,10 +129,35 @@ function heldTop(anchor: HTMLElement, box: DOMRect) {
   return Number.POSITIVE_INFINITY;
 }
 
+function inSight(anchor: HTMLElement, parent: Element | null) {
+  const box = anchor.getBoundingClientRect();
+  const frame = clearOf(
+    { left: 0, top: 0, width: innerWidth, height: innerHeight },
+    false,
+    anchor,
+  );
+  const panel =
+    parent && parent !== document.scrollingElement
+      ? parent.getBoundingClientRect()
+      : undefined;
+  return (
+    box.top >= Math.max(frame.top, panel?.top ?? 0) &&
+    box.bottom <=
+      Math.min(
+        frame.top + frame.height,
+        panel?.bottom ?? innerHeight,
+        heldTop(anchor, box),
+      )
+  );
+}
+
 /** A fixed app frame clips its contents. scrollIntoView would scroll that
  * clipping ancestor too, carrying the header and the switcher off screen. */
 function reveal(anchor: HTMLElement) {
   const parent = scrollParent(anchor);
+  // What is in sight stays where it is: nearest scrolling also moves the clipping boxes of a
+  // fixed frame, and with them the page under its menu.
+  if (!anchor.closest(DIALOG) && inSight(anchor, parent)) return;
   if (parent && parent !== document.scrollingElement) {
     const panel = parent.getBoundingClientRect();
     const control = anchor.getBoundingClientRect();
@@ -176,6 +238,15 @@ function lower(anchor: HTMLElement, short: number) {
   return true;
 }
 
+/** A target that fills the little room there is goes further up, its end still in sight. */
+function raise(anchor: HTMLElement, past: number) {
+  const scroller = scrollParent(anchor) ?? document.scrollingElement;
+  if (past <= 0 || !scroller) return false;
+  const start = anchor.getBoundingClientRect().top;
+  scroller.scrollBy({ top: past, behavior: "instant" });
+  return Math.abs(start - anchor.getBoundingClientRect().top) >= 1;
+}
+
 /** The name of the part the anchor belongs to, which the card leaves in sight if it can. */
 function headingOf(anchor: HTMLElement) {
   const part = anchor.closest(
@@ -230,28 +301,68 @@ const actName = (control: HTMLElement | null | undefined) => {
 };
 
 const HEADLINE = ".ui-poster";
+/** A headline's words; anything else as it stands. */
+// A headline fills its box from top to bottom but seldom from side to side. Where the box climbs,
+// its edges are followed from its own corners to the words' ends.
+const wordsOf = (node: Element, climb = 0) => {
+  const own = node.getBoundingClientRect();
+  if (!node.matches(".ui-poster__text")) return own;
+  const words = document.createRange();
+  words.selectNodeContents(node);
+  const said = words.getBoundingClientRect();
+  const top = own.top + (own.right - said.right) * climb;
+  const bottom = own.bottom - (said.left - own.left) * climb;
+  return new DOMRect(said.left, top, said.width, bottom - top);
+};
+const around = (boxes: readonly DOMRect[]) => {
+  const left = Math.min(...boxes.map((box) => box.left));
+  const top = Math.min(...boxes.map((box) => box.top));
+  return new DOMRect(
+    left,
+    top,
+    Math.max(...boxes.map((box) => box.right)) - left,
+    Math.max(...boxes.map((box) => box.bottom)) - top,
+  );
+};
 // A headline that climbs stands above its own box, and seldom fills it: the light takes in its words.
 // Its edges climb as the words do, so a short first line needs more room above it than its own box says.
 const litBox = (anchor: Element, tan: number) => {
+  // An anchor on a block that holds more than the thing names its parts.
+  const parts = anchor.getAttribute("data-tour-frame");
+  if (parts)
+    return around(
+      [...anchor.querySelectorAll(parts)].map((node) => wordsOf(node)),
+    );
+  // The link of a row is stretched over the whole row, sign and arrow too.
+  const row = anchor.matches(".list-row__open") && anchor.closest(".list-row");
+  if (row) return row.getBoundingClientRect();
   const own = anchor.getBoundingClientRect();
   const alone =
     anchor.matches(HEADLINE) ||
     (anchor.childElementCount === 1 &&
       !!anchor.firstElementChild?.matches(HEADLINE));
+  // More than the headline is lit whole: as it stands, or up the slope with all it holds.
+  const climb = alone || climbs(anchor) ? tan : 0;
   const boxes = [
     ...anchor.querySelectorAll(".ui-poster__lede, .ui-poster__text"),
   ].flatMap((line) => {
+    if (climb && line.matches(".ui-poster__text"))
+      return line.textContent ? [wordsOf(line, climb)] : [];
     const words = document.createRange();
     words.selectNodeContents(line);
     const box = words.getBoundingClientRect();
     return box.width && box.height ? [box] : [];
   });
   if (!boxes.length) return own;
-  if (!alone) boxes.push(own);
+  if (!alone)
+    boxes.push(
+      own,
+      ...[...anchor.children]
+        .map((node) => node.getBoundingClientRect())
+        .filter((box) => climb && box.width && box.height),
+    );
   const left = Math.min(...boxes.map((box) => box.left));
   const width = Math.max(...boxes.map((box) => box.right)) - left;
-  // More than the headline is lit whole, as it stands.
-  const climb = alone ? tan : 0;
   const top =
     Math.min(...boxes.map((box) => box.top + (box.right - left) * climb)) -
     width * climb;
@@ -305,6 +416,8 @@ export default function TourEngine({
   const location = useRouterState({ select: (s) => s.location });
   const { pathname } = location;
   const [state, dispatch] = useReducer(tourReducer, IDLE);
+  /** The step whose way in was opened for the reader: once, so closing it stays closed. */
+  const entered = useRef(-1);
   const [spot, setSpot] = useState<Box | null>(null);
   const [light, setLight] = useState<{
     hole: Hole;
@@ -461,9 +574,23 @@ export default function TourEngine({
       // A route still on its way scrolls to its top once drawn, undoing the reveal.
       const moving = router.state.status !== "idle";
       if (anchor && !moving && !dialogOver(anchor)) {
+        // A narrow page holds the step's control in a sheet: it is opened here, so that the
+        // step comes once, beside the control. `opens` holds it to a way in.
+        if (
+          anchor.matches("[data-tour-through]") &&
+          entered.current !== state.index &&
+          opens(anchor)
+        ) {
+          entered.current = state.index;
+          anchor.click();
+          return;
+        }
         done = true;
         reveal(anchor);
-        dispatch({ type: "found" });
+        dispatch({
+          type: "found",
+          absent: state.tour ? absent(state.tour, state.index) : [],
+        });
         return;
       }
       // A dialog the person has open pauses the wait: they may be on their way.
@@ -584,6 +711,7 @@ export default function TourEngine({
     let watched: Element | null = null;
     // The width at which this step found too little room: from then on its card stands level.
     let tight = 0;
+    let raised = false;
     let previous: {
       spot: Box;
       layer: Box;
@@ -737,6 +865,7 @@ export default function TourEngine({
           across,
           dialog: next.dialog ?? undefined,
           heading: headingOf(anchor),
+          keep: kept(anchor),
           inset: calm ? 8 : 0,
           rim: calm ? 0 : RIM,
         },
@@ -749,6 +878,14 @@ export default function TourEngine({
       ) {
         measure();
         return;
+      }
+      const past = raised ? 0 : pastOf(placed, next.spot, next.height);
+      if (past) {
+        raised = true;
+        if (raise(anchor, past)) {
+          measure();
+          return;
+        }
       }
       const flat = across && placed.width >= ACROSS_MIN;
       if (placed.maxHeight) tight = frame.width;
@@ -768,7 +905,10 @@ export default function TourEngine({
         top: lit.top,
         width,
         height,
-        rise: calm || !climbs(anchor) ? 0 : Math.min(width * tan, height * 0.7),
+        rise:
+          calm || anchor.hasAttribute("data-tour-frame") || !climbs(anchor)
+            ? 0
+            : Math.min(width * tan, height * 0.7),
         calm,
       };
       setLight({
@@ -926,10 +1066,9 @@ export default function TourEngine({
         data-anchor={view.step.anchor}
         data-across={place?.across ? "" : undefined}
         data-level={place?.level ? "" : undefined}
-        // From this height the title and the buttons both fit with text at twice
-        // its size, and only the words between them scroll.
+        // Only the words between the title and the buttons scroll.
         data-limited={
-          place?.maxHeight && place.maxHeight >= 128 ? "" : undefined
+          place?.maxHeight && place.maxHeight >= LEAST ? "" : undefined
         }
         data-moves={moves === "on" ? "" : undefined}
         aria-describedby={view.step.body ? bodyId : undefined}

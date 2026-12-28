@@ -360,7 +360,7 @@ export default async function ({ browser, origin, output }) {
         await record.getByText("1 of 13").waitFor();
         assert.equal(await record.getByRole("button").count(), 0);
         // One team of two: its own numbers, then both again.
-        await page.getByRole("button", { name: "Winter 2026" }).click();
+        await page.getByRole("button", { name: "This season" }).click();
         const picker = task(page, "Team and season");
         await picker.getByText("Purple Team").click();
         await figure(page, "3 points");
@@ -378,9 +378,12 @@ export default async function ({ browser, origin, output }) {
         // Nothing to show: no ruling.
         assert.equal(await page.getByText(/Suspended/).count(), 0);
       } else if (kind === "suspended") {
-        await page.getByText("Suspended 2 games").waitFor();
         const ruling = group(page, "Suspended");
         await ruling.getByText("2 games left").waitFor();
+        // Said once: the strip stands only where no ruling is beside the page.
+        const strip = page.getByText("Suspended 2 games");
+        if (page.viewportSize().width < 1100) await strip.waitFor();
+        else assert.equal(await strip.count(), 0);
         await ruling.getByText("Blue Team").waitFor();
         await ruling
           .getByText(`Appeal by ${dayLabel(isoDay(PINNED_NOW + 4 * DAY))}`)
@@ -1256,7 +1259,7 @@ async function profileScopes(browser, origin) {
       route.fulfill({ json: mineView }),
     );
     await page.goto(playerUrl(origin, "/profile"));
-    await page.getByRole("button", { name: "Winter 2026" }).click();
+    await page.getByRole("button", { name: "This season" }).click();
     const picker = task(page, "Team and season");
     await picker.getByText("Purple Team").click();
     await page.keyboard.press("Escape");

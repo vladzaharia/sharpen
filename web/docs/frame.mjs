@@ -17,6 +17,13 @@ const esc = (s) =>
 const mark = (name) =>
   `<svg class="mark" viewBox="${markup(name).box}" aria-hidden="true" focusable="false"><use href="#mark-${name}"/></svg>`;
 
+// A phone number and a hyphenated word stay on one line; tags and code are left as they are.
+const whole = (html) =>
+  html.replace(
+    /(<(script|style|svg|code|pre|option)\b[\s\S]*?<\/\2>|<[^>]*>)|\+1 \(\d{3}\) \d{3}-\d{4}|\b(?:[Ww]rap-up|[Dd]rop-in|[Gg]ame-day)\b/g,
+    (found, tag) => tag ?? `<span class="nb">${found}</span>`,
+  );
+
 /** The marks that a page shows, once each. */
 export const marks = (html) =>
   [...new Set([...html.matchAll(/href="#mark-([\w-]+)"/g)].map((m) => m[1]))]
@@ -241,6 +248,6 @@ export const plain = ({
       after:
         after ??
         `<div class="stamp38" aria-hidden="true">${markSvg("var(--stamp-cut)")}</div>`,
-    })}${prose ? `<div class="cols cols--plain"><article class="prose">${body}</article>${contents(toc, "Back to page")}</div>` : body}</main>${foot}${long ? `<nav class="foot-bar foot-bar--one" aria-label="Page"><a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a></nav>${sheets(' data-paint="accent"')}` : ""}`,
+    })}${prose ? `<div class="cols cols--plain"><article class="prose">${whole(body)}</article>${contents(toc, "Back to page")}</div>` : body}</main>${foot}${long ? `<nav class="foot-bar foot-bar--one" aria-label="Page"><a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a></nav>${sheets(' data-paint="accent"')}` : ""}`,
   );
 };

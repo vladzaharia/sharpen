@@ -505,7 +505,12 @@ export function Groups({
         </Group>
       )}
       {(skates || account) && (
-        <RowList className="stride-me__links" label="More" cells={LINKS}>
+        <RowList
+          className="stride-me__links"
+          label="More"
+          cells={skates ? LINKS : undefined}
+          data-plain
+        >
           {skates && (
             <ListRow
               lead={<Sign of="skates" />}
@@ -526,7 +531,7 @@ export function Groups({
           )}
           {account && (
             <ListRow
-              lead={<Sign of="account" />}
+              lead={skates && <Sign of="account" />}
               open={<SideLink side="account" />}
               name="Account"
             />

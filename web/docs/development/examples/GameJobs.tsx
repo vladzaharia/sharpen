@@ -41,7 +41,10 @@ export default function GameJobs({
             opened={{ name: "Owls at Northshore", fact: job }}
             heading={heading}
           >
-            <Poster lines={[fact]} aside={<Badge>Rink 2</Badge>} />
+            <Poster lines={[fact]} />
+            <p>
+              <Badge>Rink 2</Badge>
+            </p>
             <Fill ratio={2} small>
               <svg viewBox="0 0 200 100" role="img" aria-label="Half the ice">
                 <path

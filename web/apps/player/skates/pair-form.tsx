@@ -11,6 +11,7 @@ import { Task } from "../../../shell/side";
 import {
   MAX_INTERVAL,
   MAX_PAIR_NAME,
+  NAME_TAKEN,
   removeFromLog,
   type SkateLog,
   savePair,
@@ -40,16 +41,16 @@ export function PairForm({
   const [interval, setEvery] = useState(String(pair?.interval ?? 6));
   const [removing, setRemoving] = useState(false);
   const { busy, error, run } = useSaving();
+  const changed =
+    name !== (pair?.name ?? "") || interval !== String(pair?.interval ?? 6);
+  const taken = error?.message === NAME_TAKEN;
   return (
     <>
       <Task
         title={pair ? "Edit pair" : "Add pair"}
         onClose={onClose}
         busy={busy}
-        unsaved={
-          name !== (pair?.name ?? "") ||
-          interval !== String(pair?.interval ?? 6)
-        }
+        unsaved={changed}
         footer={
           <>
             <Button
@@ -58,13 +59,14 @@ export function PairForm({
               variant="primary"
               size="big"
               wide
-              disabled={busy}
+              disabled={busy || (!!pair && !changed)}
             >
               {pair ? "Save" : "Add pair"}
             </Button>
             {pair && (
               <Button
                 variant="quiet"
+                className="stride-skates-rest__remove"
                 wide
                 disabled={busy}
                 onClick={() => setRemoving(true)}
@@ -97,6 +99,7 @@ export function PairForm({
             maxLength={MAX_PAIR_NAME}
             autoComplete="off"
             required
+            error={taken ? NAME_TAKEN : undefined}
           />
           <NumberField
             label="Skates between sharpenings"
@@ -108,7 +111,7 @@ export function PairForm({
             onChange={(event) => setEvery(event.target.value)}
             required
           />
-          {!removing && <FormRefused error={error} />}
+          {!removing && !taken && <FormRefused error={error} />}
         </Form>
       </Task>
       {removing && pair && (

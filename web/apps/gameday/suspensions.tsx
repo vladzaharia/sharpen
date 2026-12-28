@@ -47,6 +47,7 @@ import type { rulesView } from "../../../src/team/rules/api";
 import { Crest, clubCrest } from "../../brand";
 import { get } from "../../client";
 import { useRinkDay } from "../../session-clock";
+import { Failed } from "../../shell/failed";
 import { useFrame } from "../../shell/frame";
 import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -59,7 +60,6 @@ import { timeParts } from "../player/next/words";
 import {
   disciplineQuery,
   type Home,
-  readFailure,
   retryRead,
   type TeamDiscipline,
   todayKey,
@@ -84,6 +84,7 @@ import {
 } from "./suspension-words";
 import styles from "./suspensions.css?url";
 import { RallyTells } from "./tells";
+import { fieldPaint, TeamField } from "./views/team-field";
 
 type Suspension = TeamDiscipline["open"][number];
 type Match = Suspension["matches"][number];
@@ -203,7 +204,6 @@ export function Suspensions({ team, guild }: ViewProps) {
 
   const failed = read.error || (!read.data && read.isPaused);
   if (failed) {
-    const error = readFailure(read.error, online, "Couldn’t load suspensions");
     const status = (read.error as { status?: number } | null)?.status;
     if (status === 401 || status === 403)
       return (
@@ -213,41 +213,14 @@ export function Suspensions({ team, guild }: ViewProps) {
           retry={() => void read.refetch()}
         />
       );
-    return page(
-      <>
-        <div className="rally-suspensions__zero" aria-hidden>
-          <Clock time={null} />
-        </div>
-        <div
-          {...snow}
-          className="rally-suspensions__boards rally-suspensions__boards--none"
-          role="alert"
-        >
-          <i
-            className="rally-suspensions__kick"
-            data-paint="warning"
-            aria-hidden
-          />
-          <Poster
-            as="h2"
-            lines={
-              /load suspensions/.test(error.message)
-                ? ["Couldn’t load", "suspensions"]
-                : [error.message.replace(/\.$/, "")]
-            }
-            cap={0.2}
-          />
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            className="rally-suspensions__main"
-            onClick={() => void read.refetch()}
-          >
-            Try again
-          </Button>
-        </div>
-      </>,
+    return (
+      <Failed
+        scene="broke"
+        what="suspensions"
+        error={read.error}
+        online={online}
+        retry={() => void read.refetch()}
+      />
     );
   }
   if (!read.data) return <Pending page />;
@@ -324,32 +297,31 @@ export function Suspensions({ team, guild }: ViewProps) {
     seated.find(({ id }) => id === seat.value) ??
     (freed && !seat.value ? freed.row : seated[0]);
 
-  if (!shown) {
-    return page(
-      <>
-        <div className="rally-suspensions__zero" aria-hidden>
-          <Clock time="0:00" />
-        </div>
-        <div
-          {...snow}
-          className="rally-suspensions__boards rally-suspensions__boards--none"
+  if (!shown)
+    return (
+      <div className="rally-suspensions">
+        <Styles href={styles} />
+        <TopPaint paint={fieldPaint(team)} />
+        <TeamField
+          page
+          team={team}
+          as="h2"
+          line="No open suspensions"
+          art="box"
         >
-          <i
-            className="rally-suspensions__kick"
-            data-paint="warning"
-            aria-hidden
-          />
-          <Poster as="h2" lines={["No open", "suspensions"]} cap={0.2} />
           <Link
             {...view("players")}
-            className={`${buttonClass({ variant: "primary", size: "big", wide: true })} rally-suspensions__main`}
+            className={buttonClass({
+              variant: "primary",
+              size: "big",
+              wide: true,
+            })}
           >
             <Users aria-hidden /> Players
           </Link>
-        </div>
-      </>,
+        </TeamField>
+      </div>
     );
-  }
 
   const free = shown.id === freed?.row.id;
   const plays = free || isServed(shown);

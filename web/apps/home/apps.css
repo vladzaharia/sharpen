@@ -40,115 +40,16 @@
     box-sizing: border-box;
     padding-block-end: var(--toast, 0px);
   }
-  /* The strip lies over the cloth, between the header and the name that is sewn on: nothing of the
-     page moves for it. */
-  .home-apps .shell-door[data-strip] {
-    --head: var(--head-own);
+  /* The strip has its own band under the header and pushes the page, as in the apps. */
+  .home-apps:not(:has(.home-me, .home-stop)):has(.shell-door[data-strip]) {
+    --room: calc(100vw * var(--tan) + 48px);
   }
-  .home-apps .shell-signal[data-where="head"] {
-    min-block-size: 30px;
+  .home-apps .shell-door[data-strip] :is(.home-me, .home-stop) {
+    --head: calc(max(62px, 3rem) + var(--strip, 44px) + 100vw * var(--tan));
   }
-  .home-apps .shell-signal > button {
-    margin-block: -7px;
-  }
-  /* On a phone the name on the back is near the header: the strip hangs a little higher and stays
-     clear of its seam. */
-  @media (max-width: 47.99em) and (min-height: 481px) {
-    .home-apps .shell-signal[data-where="head"] {
-      min-block-size: 26px;
-      inset-block-start: calc(
-        var(--safe-top) +
-        var(--head-own) +
-        100vw *
-        var(--tan) -
-        12px
-      );
-    }
-    .home-apps .shell-signal > button {
-      margin-block: -9px;
-    }
-  }
-  /* On a wider page it passes between the controls of the bar and the name patch. */
-  @media (min-width: 48em) and (min-height: 481px) {
-    .home-apps .shell-signal[data-where="head"] {
-      min-block-size: 24px;
-      inset-block-start: calc(
-        var(--safe-top) +
-        var(--head-own) +
-        100vw *
-        var(--tan) -
-        22px
-      );
-    }
-    .home-apps .shell-signal > button {
-      margin-block: -10px;
-    }
-  }
-  /* Beside the rows of My profile it ends before the bar's controls come so low. */
-  @media (min-width: 1100px) and (min-height: 481px) {
-    .home-apps:has(.home-me) .shell-signal[data-where="head"] {
-      inset-block-start: calc(
-        var(--safe-top) +
-        var(--head-own) +
-        min(100vw, 1440px) *
-        var(--tan) -
-        34px
-      );
-    }
-  }
-  /* A tablet on its side: the sweater's name is in the middle, and the strip ends before it. */
-  @media (min-width: 48em) and (max-width: 1099.98px) and (
-      min-height: 481px
-    ) and (max-height: 899.98px) {
-    .home-apps:not(:has(.home-me)) .shell-signal[data-where="head"] {
-      inset-inline-end: 66%;
-    }
-  }
-  /* On a large screen the name patch reaches the bar, so the strip of My apps runs along the
-     cloth's lower edge, as on a turned phone. */
-  @media (min-width: 1500px) and (min-height: 481px) {
-    .home-apps[data-state="apps"]:not(:has(.home-me, .home-stop))
-      .shell-signal[data-where="head"] {
-      inset-block: auto 40px;
-    }
-  }
-  /* On a turned phone it passes between the page's name and its first row. */
   @media (orientation: landscape) and (max-height: 480px) {
-    .home-apps:has(.home-me) .shell-signal[data-where="head"] {
-      min-block-size: 26px;
-      inset-block-start: calc(
-        var(--safe-top) +
-        var(--head-own) +
-        100vw *
-        var(--tan) -
-        18px
-      );
-    }
-    .home-apps .shell-signal > button {
-      margin-block: -9px;
-    }
-    /* My apps has no room for it up there: it runs along the cloth's lower edge. */
-    .home-apps:is([data-state="apps"], [data-state="loading"]):not(
-        :has(.home-me, .home-stop)
-      )
-      .shell-signal[data-where="head"] {
-      inset-block: auto 36px;
-      min-block-size: 26px;
-    }
     .home-apps .home-stop .stride-season__over {
       margin-block-start: -12px;
-    }
-  }
-  /* The name of My profile stands there first. */
-  @media (max-width: 47.99em) and (min-height: 481px) {
-    .home-apps:has(.home-me) .shell-signal[data-where="head"] {
-      inset-block-start: calc(
-        var(--safe-top) +
-        var(--head-own) +
-        100vw *
-        var(--tan) +
-        2rem
-      );
     }
   }
   /* Until the sweater is known the name takes the ink that was kept with its yoke. */
@@ -627,6 +528,13 @@
     white-space: nowrap;
     transition: translate 200ms var(--ease);
   }
+  /* Words on two lines: the name stays in line with its sign, and they keep off the edges. */
+  .home-apps__in:has(.home-apps__words:not(:empty)) > b {
+    align-self: center;
+  }
+  .home-apps__in {
+    padding-block: 3px;
+  }
   .home-apps__words,
   .home-apps__fact > small {
     display: -webkit-box;
@@ -1071,6 +979,12 @@
     .home-apps__you .home-apps__empty {
       display: none;
     }
+    /* One app fills half the page with its name alone: the places hold the other half. */
+    .home-apps__plane:has(.home-apps__hem[data-count="1"])
+      .home-apps__you
+      .home-apps__empty {
+      display: inline;
+    }
     /* Nothing to open: the words, what to do about it, and the bare hem, one under the other. */
     .home-apps__plane:has(> .home-apps__says) {
       grid-template-rows: minmax(0, 1fr);
@@ -1263,12 +1177,6 @@
       --h: 44px;
       grid-area: 1 / 2;
       margin-block-start: calc(100cqi * var(--tan));
-    }
-    /* With nothing to open the signal strip has its own room, by the same fall. */
-    .home-apps:not([data-state="apps"], [data-state="loading"]):not(
-      :has(.home-me, .home-stop)
-    ):has(.shell-door[data-strip]) {
-      --room: calc(100vw * var(--tan) + 48px);
     }
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__join {

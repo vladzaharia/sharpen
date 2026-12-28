@@ -110,8 +110,8 @@ export function NetAheadBody({ game, turn }: { game: Upcoming; turn: Turn }) {
             text: (
               <span data-tour="gd-reply-counts">
                 {standing.skatersOf
-                  ? `${standing.skaters} of ${standing.skatersOf} in`
-                  : `${standing.skaters} in`}
+                  ? `${standing.skaters} of ${standing.skatersOf} skaters in`
+                  : `${standing.skaters} ${standing.skaters === 1 ? "skater" : "skaters"} in`}
               </span>
             ),
           },

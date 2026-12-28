@@ -258,6 +258,21 @@
       justify-self: end;
     }
   }
+  /* Larger text on a phone: day, name and time no longer stand side by side. */
+  @container office-sessions (inline-size < 18rem) {
+    .office-sessions__table tbody tr {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "day day"
+        "name name"
+        "time time"
+        "post post"
+        "bar count";
+    }
+    .office-sessions__time {
+      justify-self: start;
+    }
+  }
   .office-sessions__side {
     display: grid;
     gap: 16px;

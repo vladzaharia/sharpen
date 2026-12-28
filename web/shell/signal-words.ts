@@ -29,7 +29,7 @@ export function signalWords(
   if (on) return ["Back.", sent > 0 ? `${sent} sent.` : undefined];
   if (still) return ["Still no signal."];
   return [
-    "No signal.",
+    "No signal",
     waiting
       ? `${waiting} to send.`
       : savedAt === undefined

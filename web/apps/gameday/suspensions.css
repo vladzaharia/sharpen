@@ -246,6 +246,11 @@
   .rally-suspensions__stand > .rally-suspensions__main {
     margin-block-start: 0;
   }
+  /* It keeps the edge of the page, clear of the button above it. */
+  .rally-suspensions__reach {
+    margin-block-start: 16px;
+    margin-inline: 0;
+  }
   .rally-suspensions__trouble {
     display: flex;
     align-items: center;
@@ -276,20 +281,6 @@
     text-decoration: underline;
     text-underline-offset: 3px;
     cursor: pointer;
-  }
-  /* An empty box has one thing to press, no wider than its words need. */
-  .rally-suspensions__boards--none > .rally-suspensions__main {
-    max-inline-size: 420px;
-  }
-  .rally-suspensions__zero {
-    display: flex;
-    align-items: end;
-    block-size: calc(var(--top) + var(--seat) + var(--rise));
-    padding: 0 var(--pad) calc(var(--rise) + 34px);
-    color: var(--dim);
-    font-size: min(7.5rem, 27cqi);
-    transform: skewY(var(--cut));
-    transform-origin: 0 100%;
   }
   .rally-suspensions__below {
     padding: 18px var(--pad-r) calc(var(--nav, 0px) + 24px) var(--pad);
@@ -340,8 +331,7 @@
     .rally-suspensions__band > .ui-band__field {
       min-block-size: 100dvh;
     }
-    .rally-suspensions__seats,
-    .rally-suspensions__zero {
+    .rally-suspensions__seats {
       flex: 1 1 260px;
       min-block-size: 260px;
       block-size: auto;
@@ -380,6 +370,9 @@
     }
     .rally-suspensions__stand > * {
       flex: 1;
+    }
+    .rally-suspensions__reach {
+      margin-block-start: 0;
     }
     .rally-suspensions__below {
       padding: 0;

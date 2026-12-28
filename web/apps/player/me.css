@@ -79,6 +79,7 @@
     }
   }
   .stride-me__links {
+    --list-inset: 0px;
     margin-block-start: 24px;
   }
   .stride-me__plays {

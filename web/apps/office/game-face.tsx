@@ -27,6 +27,7 @@ import {
   CALLED_OFF,
   crestOf,
   type OpenGame,
+  opponentCrest,
   opponentOf,
   scoreOf,
   started,
@@ -38,11 +39,12 @@ export const sides = (data: OpenGame) => ({
     colour: data.colours?.team,
   },
   them: {
-    name: opponentOf(data),
+    ...opponentCrest(
+      data.opponentTeam ?? undefined,
+      opponentOf(data),
+      data.opponentLogo,
+    ),
     colour: data.colours?.opponent,
-    logoUrl: data.opponentTeam?.logo_emoji_id
-      ? `/team-logos/${data.opponentTeam.logo_emoji_id}.png`
-      : data.opponentLogo,
   },
 });
 

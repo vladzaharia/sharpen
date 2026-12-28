@@ -116,7 +116,7 @@ export default function Players({ team, guild, today }: ViewProps) {
             )}
           </>
         }
-        action={count > 0 && <AddFirst onAdd={add} />}
+        action={count > 0 && <AddFirst disabled={!online} onAdd={add} />}
       >
         {count ? (
           <>
@@ -128,7 +128,7 @@ export default function Players({ team, guild, today }: ViewProps) {
             />
           </>
         ) : (
-          <NoPlayers colors={list.dark} onAdd={add} />
+          <NoPlayers colors={list.dark} disabled={!online} onAdd={add} />
         )}
       </RosterFrame>
       <SideArea sides={rallySides} place="/apps/gameday/team/players" />

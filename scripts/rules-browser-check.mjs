@@ -537,7 +537,7 @@ try {
     await page.getByText(/^No rules yet/).waitFor();
     const rulebooks = page
       .getByRole("main")
-      .getByRole("link", { name: "Rulebooks", exact: true });
+      .getByRole("link", { name: "Enable a rulebook", exact: true });
     assert.equal(await rulebooks.count(), 0);
     grants.administrator = true;
     listed.servers[0].administrator = true;
