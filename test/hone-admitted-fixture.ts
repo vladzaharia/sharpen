@@ -4,10 +4,12 @@ import { admitGame } from "../src/team/coaching/admission";
 import { seedTeam } from "./smartmatch-golden";
 
 export type Admitted = { request: string; starts_at: number; kind: string };
-type Kind = "game" | "scrimmage";
+/** The playoff game is played away. */
+type Kind = "game" | "scrimmage" | "playoff";
 const servers = {
   game: "100000000000000077",
   scrimmage: "100000000000000078",
+  playoff: "100000000000000079",
 };
 const starts = Date.UTC(2030, 0, 13, 20) / 1000;
 const kit = (primary: string) => ({ primary, secondary: "#112233" });
@@ -35,9 +37,10 @@ export async function admitted(kind: Kind): Promise<Admitted> {
     );
     sql.exec(
       `INSERT INTO games(id,team_id,kind,starts_at,ends_at,time_zone,local_date,local_time,opponent,opponent_team_id,home,rink,source,status,created_at,updated_at)
-        VALUES ('game','t',?1,?2,?2+4500,'America/Los_Angeles','2030-01-13','12:00',?3,?4,1,'Sno-King Renton Large Ice','manual','scheduled',0,0)`,
+        VALUES ('game','t',?1,?2,?2+4500,'America/Los_Angeles','2030-01-13','12:00',?3,?4,?5,'Sno-King Renton Large Ice','manual','scheduled',0,0)`,
       ...[kind, starts],
-      ...(kind === "game" ? ["Team u", "u"] : ["Scrimmage", null]),
+      ...(kind === "scrimmage" ? ["Scrimmage", null] : ["Team u", "u"]),
+      kind === "playoff" ? 0 : 1,
     );
     const ordered = admitGame(
       storage,

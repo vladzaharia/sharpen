@@ -53,7 +53,12 @@ import { keyOf } from "../src/team/coaching/resources";
 import { HoneRunner } from "../src/team/coaching/runner";
 import type { ReviewedClip } from "../src/team/coaching/video-api";
 import { honeView } from "../src/team/coaching/view";
+import { hideLeaguePlayer } from "../src/team/league/hidden";
+import { leagueSources, stageKey } from "../src/team/league/source";
 import { teamModule } from "../src/team/module";
+import dressedPage from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
+import summaryPage from "./fixtures/khl/g53470_game_53470_summary.html?raw";
+import statsPage from "./fixtures/khl/g53470_game_53470_team_stats.html?raw";
 import said from "./fixtures/places-report.json";
 import orders from "./fixtures/record/again-orders.json";
 import { bytes, gz } from "./fixtures/record/bodies";
@@ -185,6 +190,42 @@ const row = () =>
         .toArray()[0],
   );
 
+/** The film's game is one of the league's, and this server read the pages of its score sheet. */
+const inLeague = (dressed = dressedPage) =>
+  db((sql, { storage }) => {
+    const source = leagueSources().find((s) => s.sheet);
+    if (!source?.sheet) throw new Error("Missing a source with sheets");
+    const game = "53470";
+    let staged: object = {};
+    for (const [page, body] of [
+      ["summary", summaryPage],
+      ["scoresheet", dressed],
+      ["team-stats", statsPage],
+    ] as const) {
+      const sides = { home: "", away: "" };
+      for (const team of source.sheet.compose(game, staged).teams)
+        sides[team.side] = team.leagueTeamRef ?? "";
+      staged = source.sheet.stage({
+        ...{ staged, page, body, round: "final", sides },
+      }).staged as object;
+    }
+    // Pages from before the end of 2026 do not say that somebody is left out.
+    storage.kv.put(
+      stageKey(source.id, "l", game) ?? "",
+      JSON.parse(
+        JSON.stringify(staged, (key, value) =>
+          key === "leftOut" ? undefined : value,
+        ),
+      ),
+    );
+    sql.exec("UPDATE team_league_links SET provider=?", source.id);
+    sql.exec(
+      "UPDATE games SET provider=?,league_ref='l',season_ref='s',game_ref=?",
+      ...[source.id, game],
+    );
+    return source.id;
+  });
+
 /** A play of Ann's that she can put a thumb on. */
 const play: ReviewedClip = {
   ...{ id: "play", at: 200, start: 196, end: 205, score: 86, angle: "rink" },
@@ -297,7 +338,7 @@ function machine() {
     pieces: {} as Record<string, string>,
     ran: [] as Record<string, unknown>[],
     /** What `/status` adds, before and after the order. */
-    empty: { again: true } as object,
+    empty: { again: true, sheets: true } as object,
     ends: undefined as object | undefined,
     refuses: undefined as string | undefined,
     looks: 0,
@@ -724,11 +765,17 @@ describe("a night with one film", () => {
   });
 
   // `video/tests/test_again.py` puts the same file through the program's own rules.
-  it.each(["game", "scrimmage"] as const)(
+  it.each([
+    ["game", "game"],
+    ["scrimmage", "scrimmage"],
+    ["playoff", "playoff"],
+    ["league", "game"],
+  ] as const)(
     "orders the film of a %s in the words that the film program takes",
-    async (kind) => {
+    async (order, kind) => {
       const h = await night();
       const job = await admitted(kind);
+      if (order === "league") await inLeague();
       await db((sql) =>
         sql.exec(
           "UPDATE hone_jobs SET request=?,starts_at=?,kind=?",
@@ -738,14 +785,79 @@ describe("a night with one film", () => {
       await h.begin();
       await h.until("film");
       while (!h.mini.ran.length) await h.step();
-      const [order] = h.mini.ran;
-      expect(order?.again).toEqual({ make: h.job.made, scouting: false });
+      const [ran] = h.mini.ran;
+      expect(ran?.again).toEqual({ make: h.job.made, scouting: false });
       expect({
-        ...order,
+        ...ran,
         again: { make: "0123456789ab", scouting: false },
-      }).toEqual(orders[kind]);
+      }).toEqual(orders[order]);
     },
   );
+
+  const edited = (page: string) => {
+    expect(page).not.toBe(dressedPage);
+    return page;
+  };
+  it.each<[string, (h: Awaited<ReturnType<typeof night>>) => Promise<unknown>]>(
+    [
+      [
+        "one team's is missing",
+        () =>
+          inLeague(
+            edited(
+              dressedPage.replace(
+                /(&nbsp;&nbsp;)Player (1[89]|2\d|3\d)\b[^<]*</gi,
+                "$1.<",
+              ),
+            ),
+          ),
+      ],
+      [
+        "only the statistics have somebody's number",
+        () =>
+          inLeague(
+            edited(
+              dressedPage.replace(
+                />3<\/div><\/td>(\s*<td[^>]*>&nbsp;&nbsp;)Player 2</,
+                ">3</div></td>$1.<",
+              ),
+            ),
+          ),
+      ],
+      [
+        "somebody on them is shown to nobody",
+        async () => {
+          const provider = await inLeague();
+          await db((sql) => {
+            sql.exec(
+              "INSERT INTO league_players(provider,league_ref,player_ref,name,seen_at) VALUES(?,'l','x','Player 2',1)",
+              provider,
+            );
+            hideLeaguePlayer(sql, {
+              ...{ provider, leagueRef: "l", playerRef: "x" },
+            });
+          });
+        },
+      ],
+      [
+        "the film program does not know them",
+        async (h) => {
+          await inLeague();
+          h.mini.empty = { again: true };
+        },
+      ],
+    ],
+  )("orders the film without the sheets when %s", async (_, change) => {
+    const h = await night();
+    await h.begin();
+    await h.until("film");
+    // As late as this: nothing of them is kept from the start of the night.
+    await change(h);
+    while (!h.mini.ran.length) await h.step();
+    expect(h.mini.ran[0]).not.toHaveProperty("sheets");
+    await h.until("gone");
+    expect(await stands()).toBe(2);
+  });
 
   it("buys nothing, spends nothing and tells nobody", async () => {
     const h = await night();

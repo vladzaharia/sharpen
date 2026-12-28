@@ -68,7 +68,8 @@ class Order(unittest.TestCase):
         # test/hone-again-work.test.ts makes these from requests as they are admitted, and compares them with this file.
         folder = Path(__file__).parents[2] / "test" / "fixtures" / "record"
         orders = json.loads((folder / "again-orders.json").read_bytes())
-        self.assertEqual(set(orders), {"game", "scrimmage"})
+        self.assertEqual(set(orders), {"game", "scrimmage", "playoff", "league"})
+        self.assertEqual([kind for kind in orders if "sheets" in orders[kind]], ["league"])
         for kind, order in orders.items():
             with self.subTest(kind=kind):
                 validate(order)

@@ -8,12 +8,14 @@ import type { Env } from "../../../env";
 import { DEFAULT_TIMEZONE } from "../../../zones";
 import { lineupSettings } from "../../smartmatch/method";
 import { iceRink } from "../ice-rinks";
+import { storedSheets } from "../job-sheets";
 import {
   manifestBytes,
   replayPartLimit,
   validReplayManifest,
 } from "../replay-format";
 import { filmReady, keyOf } from "../resources";
+import type { TeamSheet } from "../scout-side";
 import { recordOnly } from "../storage";
 import {
   type Again,
@@ -70,6 +72,8 @@ export type AgainJob = Again & {
 export type AgainEnd = "stopped" | "failed" | "never" | "gone";
 export type AgainUpdate =
   | { action: "enter" }
+  /** Asked with the order, and kept nowhere. */
+  | { action: "sheets" }
   /** Before every step that writes files. */
   | { action: "write" }
   | { action: "closed"; rows: NumberRow[] }
@@ -82,6 +86,7 @@ export type AgainUpdate =
   | { action: "end"; why: AgainEnd };
 export type AgainAnswer =
   | { go: boolean }
+  | { sheets: TeamSheet[] | null }
   | { own: CountedFor }
   | { revision: string; closed: number[] }
   | { done: true }
@@ -409,6 +414,17 @@ export async function commitAgain(
   switch (update.action) {
     case "enter":
       return { go: quiet(sql, Math.floor(Date.now() / 1000)) };
+    case "sheets": {
+      const { id } = sql
+        .exec<{ id: string }>(
+          "SELECT job id FROM hone_path_films WHERE team_id=? AND film=?",
+          teamId,
+          film,
+        )
+        .one();
+      const ticket = { guildId: again.guildId, teamId, id };
+      return { sheets: storedSheets(storage, ticket) };
+    }
     case "write":
       return reserveAgain(storage, again, Date.now());
     case "closed":

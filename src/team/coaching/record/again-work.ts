@@ -12,6 +12,7 @@ import {
   replayPartLimit,
   validReplayManifest,
 } from "../replay-format";
+import type { TeamSheet } from "../scout-side";
 import { type Handover, handover, handWeights, liveWeights } from "../weights";
 import {
   type AgainAnswer,
@@ -82,6 +83,7 @@ type Status = {
   protocol?: unknown;
   asks?: unknown;
   again?: unknown;
+  sheets?: unknown;
   error?: unknown;
   record?: unknown;
   numbers?: unknown;
@@ -118,7 +120,11 @@ const leaseEnd = (lease?: Lease): AgainEnd =>
     : "stopped";
 
 /** The order of a record alone: nothing to download, to cut, to ask or to pay. */
-export function orderAgain(job: AgainJob, saved: Piece[]) {
+export function orderAgain(
+  job: AgainJob,
+  saved: Piece[],
+  sheets?: TeamSheet[] | null,
+) {
   return {
     level: "medium",
     kind: "game",
@@ -136,6 +142,7 @@ export function orderAgain(job: AgainJob, saved: Piece[]) {
     recordOnly: true,
     saved,
     again: { make: job.made, scouting: false },
+    ...(sheets && { sheets }),
   };
 }
 
@@ -395,7 +402,7 @@ export class AgainWork {
   private async hand(
     work: Work,
     fetch: ReturnType<AgainWork["asks"]>,
-    { protocol, asks, again }: Status,
+    { protocol, asks, again, sheets }: Status,
   ) {
     if (protocol !== filmProtocol || asks !== asksVersion || again !== true)
       return this.end(work, "failed");
@@ -427,10 +434,16 @@ export class AgainWork {
     );
     if (more) return this.next(state);
     if (work.begins >= maxBegins) return this.end(work, "failed");
+    // An older film program refuses a job with a field it does not know.
+    const answer =
+      sheets === true
+        ? await this.tell(work, { action: "sheets" })
+        : { sheets: null };
+    if (!("sheets" in answer)) return this.refused(work, answer);
     const reply = await fetch("/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(orderAgain(job, pieces)),
+      body: JSON.stringify(orderAgain(job, pieces, answer.sheets)),
       signal: this.limit(callWait),
     });
     if (reply.status === 202) {
