@@ -28,6 +28,8 @@ export type Seen = Shown & {
   item: ClipMarker;
   /** A file of its own, without a recording around it. */
   plain: boolean;
+  /** From the goalie's own camera, which the frame then shows. */
+  net: boolean;
 };
 
 /** A file's length is known when it is there. */
@@ -39,14 +41,17 @@ function seenIn(
   item: ClipMarker,
 ): Seen {
   const from = item.sourceStart ?? 0;
-  const { start, end } = item.replay ?? { start: from, end: from + GUESS };
+  const net = item.angle === "goalie" ? item.net : undefined;
+  const { start, end } = net ??
+    item.replay ?? { start: from, end: from + GUESS };
   return {
     id: item.id,
     matched: item.matched,
     row,
     item,
-    plain: !item.replay,
-    film: (item.replay && item.reel) ?? item.id,
+    plain: !item.replay && !net,
+    net: !!net,
+    film: (!net && item.replay && item.reel) || item.id,
     at: row.at,
     vs: row.title,
     moment: {
@@ -62,7 +67,8 @@ function seenIn(
       unclear,
       clip: item.id,
       ...(item.stills && { stills: item.stills }),
-      decision: item.replay || item.sourceStart !== undefined ? item.at : start,
+      decision:
+        net || item.replay || item.sourceStart !== undefined ? item.at : start,
       ...(item.print && { print: item.print }),
       ...(item.sequence && { sequence: item.sequence }),
     },

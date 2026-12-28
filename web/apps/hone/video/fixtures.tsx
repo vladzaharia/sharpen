@@ -61,6 +61,7 @@ import {
 } from "./model";
 import { type Depth, SavedReports, ScoutDepth } from "./scout-depth";
 import { Reel, Table } from "./table";
+import { FixtureVenue } from "./venue";
 
 const polls = 8;
 const count = 10;
@@ -433,6 +434,8 @@ function GamesTask({
           }}
         />
       )}
+      {/* The chosen game's rink, with the way to its guide. */}
+      {!scouting && game?.rink && <FixtureVenue game={game} />}
       {options.games.length ? (
         <RowList label="Games" cells={{ lead: true, fact: true }}>
           {options.games.map((g) => {
