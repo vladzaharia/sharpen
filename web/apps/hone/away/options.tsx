@@ -11,6 +11,7 @@ import {
   Switch,
   TextField,
 } from "../../../../packages/ui/src";
+import { midLine } from "../../../../src/copy";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import {
   exerciseLabel,
@@ -143,7 +144,7 @@ export function PickExercise({
                     ? []
                     : [exerciseLabel(x)]),
                   whole(workload(x)),
-                  whole(equipmentLabel(x.equipment)),
+                  whole(midLine(equipmentLabel(x.equipment))),
                 ].join(", ")}
                 action={
                   <Button
