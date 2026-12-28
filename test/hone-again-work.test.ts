@@ -926,6 +926,7 @@ describe("a night with one film", () => {
     `);
     expect(changed(before.coordinator, await kept())).toMatchInlineSnapshot(`
       [
+        "heard",
         "machine",
         "newest",
       ]

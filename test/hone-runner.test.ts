@@ -9978,6 +9978,19 @@ describe("Hone+ a game at another place", () => {
     expect((await at.begin()).status).toBe(410);
   });
 
+  it("is read at the container when the place is gone and takes no offer", async () => {
+    const h = await setup();
+    await away(h);
+    expect(await leases(h)).toMatchObject([{ n: 1, place: "own" }]);
+    vi.setSystemTime(Date.now() + 90_000);
+    await until(h.step, () => files(h, /^\/read$/).length === 1);
+    expect(await leases(h)).toMatchObject([
+      { place: "own", ended: { why: "start" } },
+      { place: "container" },
+    ]);
+    await endsAtContainer(h);
+  });
+
   it("is given every network, then the forms for the chip", async () => {
     const h = await setup();
     const store = weightStore();

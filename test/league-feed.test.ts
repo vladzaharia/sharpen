@@ -26,7 +26,7 @@ import {
 import type { FeedResponse } from "../src/team/league/provider";
 import { allowed, parseRobots } from "../src/team/league/robots";
 import { nextId } from "./helpers";
-import { expectLogs, outbound } from "./setup";
+import { expectLogs, loggedLines, outbound } from "./setup";
 import { teamStub } from "./team-stub";
 
 const ORIGIN = "https://krakenhockeyleague.com";
@@ -681,6 +681,7 @@ describe("suspensions pages", () => {
 
 describe("backoff", () => {
   it("holds the host for Retry-After on a 429 and delivers the status to the job", async () => {
+    expectLogs("league_refused");
     const guild = await server();
     await warm(guild);
     site.page = (url) =>
@@ -718,6 +719,274 @@ describe("backoff", () => {
     expect(responses().map((response) => response.status)).toEqual([
       503, 500, 500, 403, 200,
     ]);
+  });
+});
+
+/** Gives a server a successful read on an earlier day. */
+describe("background reading", () => {
+  const sheet = (n: number, extra: Partial<QueuedRequest> = {}) =>
+    schedule(`bg${n}`, { cls: 0, background: true, ...extra });
+  /** The warnings of one event, as they were logged. */
+  const logged = (event: string) =>
+    loggedLines()
+      .map((line) => JSON.parse(line))
+      .filter((line) => line.event === event);
+  const at = () => pages().map((call) => call.at);
+
+  it("goes only when the host has been quiet, one every few minutes, after what a team asked", async () => {
+    expectLogs("league_background");
+    const guild = await server();
+    await warm(guild);
+    const start = Date.now();
+    await feed().request(guild, "x", sheet(1));
+    await feed().request(guild, "y", sheet(2));
+    await feed().request(guild, "team", schedule(1));
+    await drain();
+    const [team, first, second] = at() as [number, number, number];
+    expect(pages()[0]?.url).toContain("team=1");
+    expect(team - start).toBeLessThanOrEqual(10 * SECOND);
+    expect(first - team).toBe(5 * MINUTE);
+    expect(second - first).toBe(5 * MINUTE);
+  });
+
+  it("stops alone at a refusal, for a day and then twice as long, and holds nobody", async () => {
+    expectLogs("league_refused", "league_background");
+    const guild = await server();
+    await warm(guild);
+    let status = 403;
+    site.page = (url) =>
+      new Response("ok", { status: url.includes("bg") ? status : 200 });
+    await feed().request(guild, "x", sheet(1));
+    await feed().request(guild, "y", sheet(2));
+    await drain();
+    // The second is turned away here, and a team's page goes at once.
+    await feed().request(guild, "team", schedule(1));
+    await drain();
+    expect(pages().map((call) => /team=(\w+)/.exec(call.url)?.[1])).toEqual([
+      "bg1",
+      "1",
+    ]);
+    expect(responses().map((r) => r.refused ?? r.status)).toEqual([
+      403,
+      "budget",
+      200,
+    ]);
+    expect(logged("league_refused")).toEqual([
+      {
+        event: "league_refused",
+        page: "schedule",
+        status: 403,
+        challenge: false,
+        background: true,
+        lastMinute: 1,
+        pauseDays: 1,
+      },
+    ]);
+    vi.setSystemTime(Date.now() + DAY);
+    await feed().request(guild, "z", sheet(3));
+    await drain();
+    expect(logged("league_refused").at(-1)).toMatchObject({ pauseDays: 2 });
+    vi.setSystemTime(Date.now() + DAY);
+    await feed().request(guild, "early", sheet(4));
+    await drain();
+    expect(responses().at(-1)?.refused).toBe("budget");
+    // A sheet that is read ends the doubling.
+    vi.setSystemTime(Date.now() + DAY);
+    status = 200;
+    await feed().request(guild, "w", sheet(5));
+    await drain();
+    status = 403;
+    await feed().request(guild, "v", sheet(6));
+    await drain();
+    expect(logged("league_refused").at(-1)).toMatchObject({ pauseDays: 1 });
+  });
+
+  it.each([
+    ["a challenge", 403, { "cf-mitigated": "challenge" }],
+    ["a 401", 401, {}],
+  ])(
+    "holds the host for everybody at %s, whatever was asked for",
+    async (_, status, headers) => {
+      expectLogs("league_refused");
+      const guild = await server();
+      await warm(guild);
+      site.page = () => new Response("no", { status, headers });
+      await feed().request(guild, "x", sheet(1));
+      await drain();
+      await feed().request(guild, "team", schedule(1));
+      await drain(Date.now() + HOUR);
+      expect(pages()).toHaveLength(1);
+    },
+  );
+
+  it("waits as long as a refusal of one sheet asks", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    site.page = () =>
+      new Response("no", { status: 403, headers: { "Retry-After": "600" } });
+    await feed().request(guild, "x", sheet(1));
+    await drain();
+    const refused = Date.now();
+    site.page = () => new Response("ok");
+    await feed().request(guild, "team", schedule(1));
+    await drain(Date.now() + HOUR);
+    expect((at()[1] ?? 0) - refused).toBe(10 * MINUTE);
+  });
+
+  it("stops at a 429, holding the host only as long as it asks", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    site.page = () =>
+      new Response("no", { status: 429, headers: { "Retry-After": "120" } });
+    await feed().request(guild, "x", sheet(1));
+    await drain();
+    expect(logged("league_refused")).toMatchObject([
+      { status: 429, background: true, pauseDays: 1 },
+    ]);
+    site.page = () => new Response("ok");
+    await feed().request(guild, "y", sheet(2));
+    await feed().request(guild, "team", schedule(1));
+    await drain(Date.now() + HOUR);
+    expect(pages()).toHaveLength(2);
+    expect(responses().map((r) => r.refused ?? r.status)).toEqual([
+      429,
+      "budget",
+      200,
+    ]);
+  });
+
+  it.each([429, 503])("logs a team's page answered %i", async (status) => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    let asked = 0;
+    site.page = () => new Response("no", { status: asked++ ? 200 : status });
+    await feed().request(guild, "team", schedule(1));
+    await drain(Date.now() + HOUR);
+    expect(logged("league_refused")).toMatchObject([
+      { status, background: false },
+    ]);
+  });
+
+  it("doubles up to 32 days and no further, also across restarts", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    site.page = () => new Response("no", { status: 403 });
+    const days: number[] = [];
+    for (let n = 0; n < 8; n++) {
+      await evictDurableObject(feed());
+      await feed().request(guild, `s${n}`, sheet(n));
+      await drain(Date.now() + HOUR);
+      const last = logged("league_refused").at(-1);
+      days.push(last.pauseDays);
+      vi.setSystemTime(Date.now() + last.pauseDays * DAY);
+    }
+    expect(days).toEqual([1, 2, 4, 8, 16, 32, 32, 32]);
+  });
+
+  it("keeps the pause and the quiet time across a restart", async () => {
+    expectLogs("league_background");
+    const guild = await server();
+    await warm(guild);
+    const start = Date.now();
+    await feed().request(guild, "x", sheet(1));
+    await evictDurableObject(feed());
+    await drain();
+    expect((at()[0] ?? 0) - start).toBeGreaterThanOrEqual(4 * MINUTE);
+  });
+
+  it("reads a sheet two servers want once, and answers both", async () => {
+    expectLogs("league_background");
+    const [one, two] = [await server(), await server()];
+    await warm(one);
+    await feed().request(one, "a", sheet(1));
+    await feed().request(two, "b", sheet(1));
+    await drain();
+    expect(pages()).toHaveLength(1);
+    expect(received.map((item) => item.jobId).sort()).toEqual(["a", "b"]);
+  });
+
+  it("does not end a team's waiting ask with a paused one", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    site.page = () => new Response("no", { status: 403 });
+    await feed().request(guild, "x", sheet(1));
+    await drain();
+    received.length = 0;
+    site.page = () => new Response("ok");
+    await feed().request(guild, "team", schedule("bg2"));
+    await feed().request(guild, "again", sheet(2));
+    expect(received).toEqual([]);
+    await drain(Date.now() + HOUR);
+    expect(responses().map((r) => r.status)).toEqual([200]);
+  });
+
+  it("marks the sheets queued before there was a background", async () => {
+    const guild = await server();
+    await warm(guild);
+    await runInDurableObject(feed(), (_instance, state) => {
+      for (const [job, cls] of [
+        ["saved-sheet:1", 0],
+        ["sheet-backfill:g1", 0],
+        ["sheet-backfill:g2", 4],
+        ["schedule", 0],
+      ] as const)
+        state.storage.sql.exec(
+          "INSERT INTO queue(guild_id,key,job_id,request,cls,due_at,enqueued_at) VALUES (?,?,?,?,?,?,0)",
+          guild,
+          job,
+          job,
+          JSON.stringify(schedule(job, { cls })),
+          cls,
+          Number.MAX_SAFE_INTEGER,
+        );
+    });
+    await evictDurableObject(feed());
+    expect(
+      (await queued())
+        .filter((row) => JSON.parse(row.request as string).background)
+        .map((row) => row.job_id)
+        .sort(),
+    ).toEqual(["saved-sheet:1", "sheet-backfill:g1"]);
+  });
+
+  it("holds the host when a team's page is refused, saying how many just went out", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    let asked = 0;
+    site.page = () =>
+      new Response("no", {
+        status: asked++ ? 403 : 200,
+        headers: { "cf-mitigated": asked > 1 ? "challenge" : "" },
+      });
+    for (const n of [1, 2, 3])
+      await feed().request(guild, `t${n}`, schedule(n));
+    await drain();
+    expect(pages()).toHaveLength(2);
+    expect(logged("league_refused")).toMatchObject([
+      { status: 403, challenge: true, background: false, lastMinute: 4 },
+    ]);
+  });
+
+  it("does not take over, or delay, a page a team then asks for", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    site.page = () => new Response("no", { status: 403 });
+    await feed().request(guild, "x", sheet(1));
+    // Deferred, since the host was just asked; then the team wants the same page.
+    await runDurableObjectAlarm(feed());
+    await feed().request(guild, "team", schedule("bg1"));
+    await feed().request(guild, "again", sheet(1));
+    await drain(Date.now() + MINUTE);
+    expect(pages()).toHaveLength(1);
+    expect(logged("league_refused")).toMatchObject([{ background: false }]);
+    expect(received.map((item) => item.jobId)).toContain("team");
   });
 });
 
