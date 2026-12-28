@@ -896,7 +896,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     const denied = traffic.replays.slice(beforeSeek);
     assert.ok(denied.some((r) => r.kind === "denied" && r.id === gameId));
     assert.ok(!denied.some((r) => r.part === 8 && r.kind !== "denied"));
-    // The page keeps the shape of the keys, but none of them works.
+    // Nothing plays, so no key is shown.
     assert.equal(
       await t.page.locator(".hone-keys:not([inert] .hone-keys)").count(),
       0,

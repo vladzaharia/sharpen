@@ -33,8 +33,9 @@ import { Task, Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { WhyLine } from "./drill-why";
+import { Bare } from "./empty/art";
 import css from "./library.css?url";
-import { DimRink, PlanBar, useSide } from "./library-side";
+import { PlanBar, useSide } from "./library-side";
 import { AddDrill, Cut } from "./library-strip";
 import { PlusMark } from "./mark";
 import planCss from "./plan.css?url";
@@ -223,7 +224,7 @@ export function PlanPage({
       >
         {empty ? (
           <>
-            <DimRink />
+            <Bare of="plan" />
             <Poster as="h1" lines={["No drills yet"]} cap={0.24} />
             {(!wide || dirty) && (
               <div className="hone-plan__begin">

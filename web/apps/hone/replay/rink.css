@@ -315,25 +315,25 @@
     text-align: center;
     color: var(--hone);
   }
-  /* The ice and its fact share one cell: same place whatever it says. */
-  .hone-rink__sheet {
-    display: grid;
-    place-items: center;
+  .hone-rink__bare > svg {
     width: 100%;
     max-width: 420px;
+    opacity: 0.45;
   }
-  .hone-rink__sheet > * {
-    grid-area: 1 / 1;
+  @media (max-width: 47.99em) {
+    /* Whole above the lower bar. */
+    .hone-rink__bare {
+      gap: 10px;
+    }
+    .hone-rink__bare > svg {
+      max-width: 184px;
+    }
   }
-  .hone-rink__sheet > svg {
-    width: 100%;
-  }
-  .hone-rink__sheet > :not(svg) {
-    position: relative;
-    max-width: calc(100% - 24px);
-    margin: 0;
-    padding: 4px 10px;
-    background: var(--block);
+  /* One line high from the start, so what loads is answered in its place. */
+  .hone-rink__say {
+    display: grid;
+    place-items: center;
+    min-height: 32px;
     color: var(--ink);
     font: 850 var(--t-title) / 1.1 var(--heading);
     font-stretch: 82%;

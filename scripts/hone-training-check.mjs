@@ -976,7 +976,7 @@ export function checkAway(capture) {
     await setDone(page, 1, "Bodyweight squat");
     await button("Undo set 1, Bodyweight squat").waitFor();
     await capture(t, `${name}-workout`);
-    await button("Back").click();
+    await button("Close").click();
     await named(page, "Exercise", "Bodyweight squat");
     await t.context.clock.fastForward("02:00");
     await button("Resume Bodyweight squat").click();
@@ -984,7 +984,7 @@ export function checkAway(capture) {
     assert.equal(new URL(page.url()).searchParams.get("detail"), "active");
     await page.reload();
     await button("Undo set 1, Bodyweight squat").waitFor();
-    await button("Back").click();
+    await button("Close").click();
     await named(page, "Exercise", "Bodyweight squat");
     await visitHone(page, "Overview");
     await heading(home);
@@ -1130,7 +1130,7 @@ export function checkWorkout(capture) {
     await page.reload();
     await button("Resume").waitFor();
     assert.equal(await first.getAttribute("aria-label"), kept);
-    await button("Back").click();
+    await button("Close").click();
     await workoutsPlace(page);
     await button("Workout guide").click();
     await heading("Workout guide");
