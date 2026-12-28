@@ -10,9 +10,9 @@ that is not known, only his own sweater tells it. What is not clear stays open.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from itertools import pairwise
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -20,6 +20,7 @@ from numpy.typing import NDArray
 from .carry import ENOUGH, HIM, NumberRow, together
 from .form import RATE, Fill, PathMinute, PathRow, Period, Shift, Side
 from .paths import GOAL_LINE, HINTED_FT, tracks
+from .sheet import Dressed
 
 # Feet from the middle of the goal, and moments.
 _BRIDGE = 3 * RATE  # Farther out for no longer is the same stay.
@@ -44,6 +45,7 @@ class _Net(NamedTuple):
     period: int
     end: int
     side: Side
+    shown: bool  # The ends told his side, and no sweater spoke against them.
 
 
 class _Goalie(NamedTuple):
@@ -97,14 +99,23 @@ def _groups(spans: list[_Span], gap: int) -> list[list[_Span]]:
     return out
 
 
+def _time(spans: Iterable[_Span]) -> int:
+    return sum(b - a + 1 for _, a, b in spans)
+
+
 def _found(
     shifts: list[Shift],
     places: list[list[PathMinute]],
     periods: list[Period],
     length: float,
     width: float,
+    geared: Collection[int],
 ) -> list[_Goalie]:
-    """The goalies of every net and period, in order."""
+    """The goalies of every net and period, in order.
+
+    Standing there alone makes nobody one: he is in gear, or the other net is kept as well
+    in a game, whose ends are known. In a practice skaters stand at both nets.
+    """
     ways = tracks(places)
     stays: dict[tuple[int, int], list[tuple[float, bool, _Span]]] = defaultdict(list)
     for s in shifts:
@@ -125,35 +136,50 @@ def _found(
                         long = len(here) >= _LONG and float(np.median(here)) <= _CLOSE_FT
                         span = path, int(t[at[i]]), int(t[at[j]])
                         stays[n, end].append((float((HINTED_FT - here).sum()), long, span))
-    out = []
+    kept: list[tuple[int, int, list[_Span]]] = []
     for (n, end), some in sorted(stays.items()):
-        left = periods[n]["left"]
-        side: Side = None if left is None else left if end == 0 else "b" if left == "a" else "a"
         for group in _groups(_keeper(some), _GONE):
-            there = sum(b - a + 1 for _, a, b in group)
-            if there < _KEEPS or there < _HALF * (group[-1][2] - group[0][1] + 1):
-                continue
-            for k, parts in enumerate(_groups(group, _JOIN)):
-                out.append(_Goalie(_Net(n, end, side), parts, k == 0))
+            if _time(group) >= max(_KEEPS, _HALF * (group[-1][2] - group[0][1] + 1)):
+                kept.append((n, end, group))
+
+    out = []
+    for n, end, group in kept:
+        across = sum(
+            max(0, min(b, d) - max(a, c) + 1)
+            for m, other, theirs in kept
+            if m == n and other != end
+            for _, a, b in group
+            for _, c, d in theirs
+        )
+        gear = _time(span for span in group if span[0] in geared)
+        left = periods[n]["left"]
+        if max(gear, across if left else 0) < _HALF * _time(group):
+            continue
+        side: Side = None if left is None else left if end == 0 else "b" if left == "a" else "a"
+        for k, parts in enumerate(_groups(group, _JOIN)):
+            out.append(_Goalie(_Net(n, end, side, side is not None), parts, k == 0))
     return out
 
 
 def _sided(found: list[_Goalie], told: Mapping[int, Side]) -> list[_Goalie]:
     """Their sides held against the sweaters, `told` by path.
 
-    A goalie long at the other side's end: the ends changed and nobody noticed, so in that
-    period the ends say nothing. Then he has the side of his sweater, if it tells one.
+    A goalie at the other side's end is open: the ends changed and nobody noticed, or he
+    wears what the others wear. If he was there for long, the ends say nothing in that
+    period of who tells no side himself. With no ends he has the side of his sweater.
     """
     against: Counter[int] = Counter()
     own: list[Side] = []
+    conflict: list[bool] = []
     for g in found:
         worn: Counter[Side] = Counter()
         for path, a, b in g.parts:
             if path in told:
                 worn[told[path]] += b - a + 1
-        if g.net.side:
-            against[g.net.period] += worn.total() - worn[g.net.side]
-        there = sum(b - a + 1 for _, a, b in g.parts)
+        there = _time(g.parts)
+        wrong = worn.total() - worn[g.net.side] if g.net.side else 0
+        against[g.net.period] += wrong
+        conflict.append(wrong >= _HALF * there)
         clear = len(worn) == 1 and worn.total() >= _HALF * there
         own.append(next(iter(worn)) if clear else None)
 
@@ -170,8 +196,12 @@ def _sided(found: list[_Goalie], told: Mapping[int, Side]) -> list[_Goalie]:
 
     out = []
     for k, g in enumerate(found):
-        side = g.net.side if against[g.net.period] < _KEEPS else None
-        out.append(g._replace(net=g.net._replace(side=side or (own[k] if alone(k) else None))))
+        side, shown = g.net.side, against[g.net.period] < _KEEPS
+        if side is None:
+            side, shown = own[k] if alone(k) else None, False
+        elif conflict[k] or not (shown or own[k]):
+            side, shown = None, False
+        out.append(g._replace(net=g.net._replace(side=side, shown=shown)))
     return out
 
 
@@ -243,85 +273,109 @@ def _cut_rows(numbers: list[NumberRow], mine: Mapping[int, list[_Span]]) -> list
     return out
 
 
-def _of_skaters(shifts: list[Shift], numbers: list[NumberRow]) -> set[int]:
-    """Numbers that skaters surely wear. Read at a net they are of somebody in front of it."""
+def _of_skaters(shifts: list[Shift], numbers: list[NumberRow]) -> dict[Side, set[int]]:
+    """The numbers each side's skaters surely wear: at a net they are of somebody before it."""
+    of: dict[int, list[NumberRow]] = defaultdict(list)
+    for r in numbers:
+        if r.number is not None and r.sure >= HIM:
+            of[r.path].append(r)
+    out: dict[Side, set[int]] = {"a": set(), "b": set()}
+    for s in shifts:
+        if s["kind"] == "skater" and s["side"]:
+            for path, a, b in s["parts"]:
+                out[s["side"]] |= {
+                    r.number
+                    for r in of[path]
+                    if r.number is not None and r.first <= b and r.last >= a
+                }
+    return out
+
+
+def _sures(g: _Goalie, of: Mapping[int, Sequence[NumberRow]]) -> set[int]:
+    """The numbers surely read of him."""
+    some: dict[int, list[float]] = defaultdict(list)
+    for path, a, b in g.parts:
+        for r in of.get(path, ()):
+            if r.number is not None and a <= r.first and r.last <= b:
+                some[r.number].append(r.sure / 100)
+    return {n for n, sures in some.items() if together(sures) >= ENOUGH / 100}
+
+
+def _agreed(
+    sheet: Dressed | None, found: list[_Goalie], numbers: list[NumberRow]
+) -> list[Literal["a", "b"]]:
+    """The sides whose sheet no number read at their net speaks against: the film wins."""
+    if sheet is None:
+        return []
+    of = _by_path(numbers)
+    out: list[Literal["a", "b"]] = []
+    for side in ("a", "b"):
+        listed = {*sheet.goalies[side], *sheet.skaters[side]}
+        if all(_sures(g, of) <= listed for g in found if g.net.side == side):
+            out.append(side)
+    return out
+
+
+def _by_path(numbers: Iterable[NumberRow]) -> dict[int, list[NumberRow]]:
     of: dict[int, list[NumberRow]] = defaultdict(list)
     for r in numbers:
         of[r.path].append(r)
-    out = set[int]()
-    for s in shifts:
-        if s["kind"] != "skater" or not s["side"]:
-            continue
-        some: dict[int, list[float]] = defaultdict(list)
-        for path, a, b in s["parts"]:
-            for r in of[path]:
-                if r.number is not None and r.first <= b and r.last >= a:
-                    some[r.number].append(r.sure / 100)
-        out |= {n for n, sures in some.items() if together(sures) >= ENOUGH / 100}
-    return out
+    return of
 
 
 def _named(
     goalies: list[_Goalie],
     numbers: list[NumberRow],
+    others: Mapping[Side, Collection[int]],
     only: Mapping[Side, int],
     closed: Collection[int],
 ) -> list[int | None]:
-    """The number of each, where nothing speaks against it."""
-    reads: list[dict[int, float]] = []
+    """The number of each, where nothing speaks against it. `others` are not a side's goalies'."""
+    of = _by_path(numbers)
+    sure = [_sures(g, of) - set(others.get(g.net.side, ())) for g in goalies]
     when: dict[tuple[Side, int], list[int]] = defaultdict(list)
-    of: dict[int, list[NumberRow]] = defaultdict(list)
-    for r in numbers:
-        of[r.path].append(r)
     for g in goalies:
-        some: dict[int, list[float]] = defaultdict(list)
         for path, a, b in g.parts:
-            for r in of[path]:
-                if r.number is not None and a <= r.first and r.last <= b:
-                    some[r.number].append(r.sure / 100)
-                    if r.sure >= ENOUGH:
-                        when[g.net.side, r.number] += [r.first, r.last]
-        reads.append({n: together(v) for n, v in some.items()})
-    sure = [{n for n, s in some.items() if s >= ENOUGH / 100} for some in reads]
-    forgotten = [any(path in closed for path, _, _ in g.parts) for g in goalies]
+            for r in of.get(path, ()):
+                if r.number is not None and r.sure >= ENOUGH and a <= r.first and r.last <= b:
+                    when[g.net.side, r.number] += [r.first, r.last]
 
-    # One carry: a side through the game, a net through a period where the side is open.
-    # A net that nobody kept for long in the middle of a period ends it.
+    # One carry: a net through a period. A net that nobody kept for long ends it, and so
+    # does a break: who comes out after it has to be read again.
     carries: dict[tuple[Side, int, int, int], list[int]] = defaultdict(list)
     order: dict[tuple[Side, int, int], list[int]] = defaultdict(list)
-    count: Counter[tuple[Side, int, int]] = Counter()
-    before: dict[tuple[Side, int, int], int] = {}
+    count: Counter[tuple[int, int]] = Counter()
+    gone = set[Side]()
     for k, g in sorted(enumerate(goalies), key=lambda kg: kg[1].parts[0][1]):
-        side, n = g.net.side, g.net.period
-        whose = (side, 0, 0) if side else (side, n, g.net.end)
-        count[whose] += g.after and before.get(whose) == n
-        before[whose] = n
-        carries[*whose, count[whose]].append(k)
-        order[whose] += [number for number in sorted(sure[k]) if [number] != order[whose][-1:]]
+        side, n, end = g.net.side, g.net.period, g.net.end
+        count[n, end] += g.after
+        carries[side, n, end, count[n, end]].append(k)
+        # A side through the game, or a net through a period where the side is open.
+        turns = order[(side, 0, 0) if side else (side, n, end)]
+        turns += [number for number in sorted(sure[k]) if [number] != turns[-1:]]
+        if any(path in closed for path, _, _ in g.parts):
+            gone.add(side)
     worn = Counter(number for some in order.values() for number in set(some))
 
-    def seen(side: Side, number: int) -> bool:
-        at = when[side, number]
-        return bool(at) and max(at) - min(at) >= _APART and len(at) > 2
-
     out: list[int | None] = [None] * len(goalies)
-    for (side, n, end, _), some_ in carries.items():
-        said = set[int]().union(*(sure[k] for k in some_))
+    for (side, n, end, _), some in carries.items():
+        if side in gone:
+            continue
+        said = set[int]().union(*(sure[k] for k in some))
         # A number that comes back after another was misread, one or the other.
-        turns = order[side, n, end]
-        mixed = len(set(turns)) < len(turns)
-        for k in some_:
-            if any(forgotten[j] for j in some_):
-                continue
-            if side in only:
-                # The sheet has one goalie for this side. With another number read he is open.
-                out[k] = only[side] if sure[k] <= {only[side]} else None
-            elif mixed or len(sure[k]) > 1:
-                continue
-            elif sure[k]:
-                out[k] = min(sure[k]) if seen(side, min(sure[k])) else None
-            elif len(said) == 1 and worn[min(said)] == 1 and seen(side, min(said)):
-                out[k] = min(said)
+        turns = order[(side, 0, 0) if side else (side, n, end)]
+        name: int | None = None
+        if len(said) == 1 and len(set(turns)) == len(turns):
+            (number,) = said
+            at = when[side, number]
+            if len(at) > 2 and max(at) - min(at) >= _APART:
+                name = number
+        for k in some:
+            # Another goalie than the one listed, never read, gets the listed number too.
+            if side in only and goalies[k].net.shown:
+                out[k] = only[side]
+            elif sure[k] or (name is not None and worn[name] == 1):
+                out[k] = name
     return out
 
 
@@ -361,31 +415,70 @@ def keep(
     sides: Mapping[str, int | None],
     length: float,
     width: float,
-    only: Mapping[int, int],
+    sheet: Dressed | None = None,
     closed: Collection[int] = (),
 ) -> tuple[list[Shift], list[PathRow], list[NumberRow]]:
     """The shifts, paths and numbers with one goalie to a net.
 
-    `only` is the number of a side's one goalie on the game sheet, by the side's color.
+    `sheet` is who dressed, where the film tells which side is which team. What the rule
+    does not touch comes back as it was, by the same ids.
     """
     if not periods:
         return shifts, rows, numbers
     told = {r[0]: r[3] for r in rows if r[1] == "goalie" and r[3]}
-    found = _sided(_found(shifts, places, periods, length, width), told)
+    geared = {r[0] for r in rows if r[1] == "goalie" and r[2] >= _KIND}
+    found = _sided(_found(shifts, places, periods, length, width, geared), told)
+    same = _paths(rows, [], periods) == rows and all(_open(s, periods) == s for s in shifts)
+    if not found and same:
+        return shifts, rows, numbers
     mine: dict[int, list[_Span]] = defaultdict(list)
     for g in found:
         for span in g.parts:
             mine[span[0]].append(span)
     numbers = _cut_rows(numbers, mine)
-    skaters = _of_skaters(shifts, numbers)
-    his = [r for r in numbers if r.number not in skaters]
-    goalies = [one for g in found for one in _changed(g, his)]
     codes = {side: code for side, code in sides.items() if code is not None}
-    sheet: dict[Side, int] = {}
-    for side in ("a", "b"):
-        if len(set(codes.values())) == 2 and codes[side] in only:
-            sheet[side] = only[codes[side]]
-    named = _named(goalies, his, sheet, closed)
+    # What is no goalie's number, though it was read at his net.
+    others = _of_skaters(shifts, numbers)
+    skaters = others["a"] | others["b"]
+    # And what may be of somebody before the net: the other side's skater, in his color.
+    theirs = _by_path(
+        r
+        for r in numbers
+        for side in ("a", "b")
+        if r.number in others[side] and r.color == codes.get(side)
+    )
+    only: dict[Side, int] = {}
+    for side in _agreed(sheet, found, numbers):
+        assert sheet
+        his = sheet.goalies[side]
+        others[side] = (others[side] | set(sheet.skaters[side])) - set(his)
+        if len(his) == 1:
+            only[side] = min(his)
+    goalies = [
+        one
+        for g in found
+        for one in _changed(
+            g, [r for r in numbers if r.number not in others.get(g.net.side, ())]
+        )
+    ]
+    passing = {
+        (g.net.side, r.number)
+        for g in found
+        for path, a, b in g.parts
+        for r in theirs.get(path, ())
+        if a <= r.first and r.last <= b and r.color != codes.get(g.net.side or "")
+    }
+    named = [
+        None
+        if g.net.side is None
+        and number in skaters
+        or (g.net.side, number) in passing
+        and only.get(g.net.side) != number
+        else number
+        for g, number in zip(
+            goalies, _named(goalies, numbers, others, only, closed), strict=True
+        )
+    ]
 
     ids = [max((s["id"] for s in shifts), default=0)]
     out: list[Shift] = []
@@ -404,15 +497,17 @@ def keep(
         for path, way in tracks(places).items()
         if path in mine
     }
-    of: dict[int, list[NumberRow]] = defaultdict(list)
-    for r in numbers:
-        of[r.path].append(r)
+    of = _by_path(numbers)
+    before = {tuple(map(tuple, s["parts"])): s["id"] for s in shifts}
     for g, number in zip(goalies, named, strict=True):
         on, off = g.parts[0][1], g.parts[-1][2]
-        ids[0] += 1
+        ident = before.get(tuple(g.parts))
+        if ident is None:
+            ids[0] += 1
+            ident = ids[0]
         out.append(
             {
-                "id": ids[0],
+                "id": ident,
                 "side": g.net.side,
                 "kind": "goalie",
                 "on": on,
@@ -428,7 +523,7 @@ def keep(
         for path, a, b in g.parts:
             here = [r for r in of[path] if a <= r.first and r.last <= b]
             if number is None:
-                here = [r for r in here if r.number in skaters]
+                here = [r for r in here if r.number in others.get(g.net.side, ())]
             of[path] = [r for r in of[path] if r not in here]
             read += [r for r in here if r.number == number]
         if number is None:

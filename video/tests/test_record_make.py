@@ -27,6 +27,7 @@ from vision.record.form import Look, check_head, record_file, unpack
 from vision.record.judge import open_record
 from vision.record.make import places
 from vision.record.movement import movement
+from vision.record.sheet import Dressed, TeamSheet
 from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Camera, Rink, Sheet
 
@@ -475,6 +476,39 @@ class FormTests(unittest.TestCase):
             seen = Sightings(finder, finder, judge())
             build(index, folder, _rink(), of, {}, {}, sightings=seen)
         self.assertIs(limited.call_args.args[2], True)
+
+    def test_the_sheets_reach_the_goalies_and_the_log_gets_counts(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        sheets: list[TeamSheet] = [{"skaters": [4], "goalies": [30]}] * 2
+        known = Dressed({"a": {30}, "b": {30}}, {"a": {4}, "b": {4}})
+        lines, makes = [], []
+        cases: list[Any] = [
+            ((), None, lambda *a: a[:3]),  # Without the rule.
+            ((), None, record_build.keep),
+            (sheets, None, record_build.keep),
+            (sheets, known, record_build.keep),
+            ((), None, lambda *a: ([{**s, "kind": "unknown"} for s in a[0]], *a[1:3])),
+        ]
+        for given, sheet, rule in cases:
+            told = mock.patch("vision.record.build.dressed", return_value=sheet)
+            nets = mock.patch("vision.record.build.keep", side_effect=rule)
+            log = io.StringIO()
+            with tempfile.TemporaryDirectory() as temp, told, nets as kept, redirect_stderr(log):
+                folder = Path(temp)
+                (folder / "0.json").write_text(json.dumps(ticks))
+                of = {"map": "drawn.1", "rules": "1"}
+                head, _ = build(index, folder, _rink(), of, {}, {}, sheets=given)
+            self.assertIs(kept.call_args.args[8], sheet)
+            lines.append(log.getvalue())
+            makes.append(head["parts"]["shifts"]["make"])
+        self.assertEqual(
+            lines, ["", "", "record_sheet open 0 0 0 0\n", "record_sheet known 0 0 0 0\n", ""]
+        )
+        # A film where nobody kept a net has the names it had without the rule.
+        self.assertEqual(makes[:4], makes[:1] * 4)
+        self.assertNotEqual(makes[4], makes[0])
 
     def test_a_third_color_among_a_sides_shades_gets_that_side(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(13)}

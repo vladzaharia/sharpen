@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Sequence
 from math import ceil, inf
 from pathlib import Path
 from time import monotonic
@@ -47,6 +47,7 @@ from .paths import paths
 from .press import press
 from .press import read as read_press
 from .puck import People, Places, both_had, find, minutes, only_in_play, worth_showing
+from .sheet import TeamSheet, dressed, off_sheet
 from .shifts import shifts
 from .sides import settle
 from .sightings import Checked, Sightings, checked
@@ -193,7 +194,7 @@ def build(
     worn: Worn | None = None,
     sightings: Sightings | None = None,
     until: float = inf,
-    only: Mapping[int, int] | None = None,
+    sheets: Sequence[TeamSheet] = (),
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -205,8 +206,8 @@ def build(
     spans of film with no places. worn is the skaters' trunk cloth, from which each
     side's color for drawing is taken. sightings are what the puck finders saw; without
     any there is no puck. until is when check will raise: the puck ends before it, so
-    that a slow one costs only itself. only is the number of the one goalie the game
-    sheet has for a side, by the side's color.
+    that a slow one costs only itself. sheets are the numbers both teams dressed, in no
+    order: the film tells which is which.
 
     check raises when less than so many seconds are left. That ends the record until the
     shifts have begun: without them no number has a row, and the digits of the replay's
@@ -292,20 +293,19 @@ def build(
             warmup = only_warmup(record, head, rows)
         except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
             print("record_no_clock", file=sys.stderr)
-    whole, rows, numbers = keep(
-        whole, rows, numbers, places, ends, sides, length, width, only or {}, closed
-    )
+    sheet = dressed(numbers, sides, sheets)
+    if sheets:
+        said = "open" if sheet is None else "known"
+        print(f"record_sheet {said}", *off_sheet(numbers, sides, sheets), file=sys.stderr)
     # Other readings, or somebody forgotten, make other shifts, which judge the paths,
-    # and so does other trunk cloth, or another sheet.
-    asked = json.dumps(
-        [
-            sorted(reads.items()),
-            sorted(closed),
-            sorted((worn or {}).items()),
-            sorted((only or {}).items()),
-        ]
-    )
-    told = hashlib.sha256(asked.encode()).hexdigest()[:12]
+    # and so does other trunk cloth.
+    asked: list[Any] = [sorted(reads.items()), sorted(closed), sorted((worn or {}).items())]
+    kept = keep(whole, rows, numbers, places, ends, sides, length, width, sheet, closed)
+    if kept != (whole, rows, numbers):
+        # Only where a goalie was put together: a film without one keeps its names.
+        whole, rows, numbers = kept
+        asked.append([[*map(sorted, some.values())] for some in sheet or ()])
+    told = hashlib.sha256(json.dumps(asked).encode()).hexdigest()[:12]
     add("paths", [rows], after, told=told)
     add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
     kits = side_colors(head["sides"], rows, looks, worn or {})
