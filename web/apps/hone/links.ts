@@ -65,7 +65,8 @@ function scrimmageDate({ game, detail, ...visit }: Visit): Visit {
 }
 
 /** A visit that names a date opens the page of that date, whatever page it was
- * made for. Another club and a visit without a date keep their own. */
+ * made for. Another club and a visit without a date keep their own, and so
+ * does the review of a scrimmage: its skating is read only there. */
 export function dated(visit: Visit): Visit {
   const { page, example, film, filters, detail, player, move } = visit;
   if (move || filters?.spacing || filters?.teamNote) return visit;
@@ -73,6 +74,7 @@ export function dated(visit: Visit): Visit {
   if (!game) return visit;
   if (page === "scrimmages" && visit.at === undefined)
     return scrimmageDate(visit);
+  if (game.startsWith("scrimmage-")) return visit;
   const open = (subject?: string, habit?: string, half?: "do"): Visit =>
     subject && !ownSubject.test(subject)
       ? visit

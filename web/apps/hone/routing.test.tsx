@@ -152,10 +152,7 @@ describe("Hone navigation", () => {
     own({ page: "review", game: "scrimmage-2026-12-05", move: "wide" });
     own({ page: "scrimmages", game: "2026-12-05", at: 0 });
     own({ page: "scrimmages" });
-    expect(dated({ page: "review", game: "scrimmage-2026-12-05" })).toEqual({
-      page: "date",
-      game: "scrimmage-2026-12-05",
-    });
+    own({ page: "review", game: "scrimmage-2026-12-05" });
     expect(
       dated({ page: "scrimmages", game: "2026-12-05", detail: "8" }),
     ).toEqual({ page: "date", game: "scrimmage-2026-12-05", player: "8" });
