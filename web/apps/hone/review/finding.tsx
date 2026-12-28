@@ -426,7 +426,7 @@ function Room({
       id: shown?.film ?? "",
       start,
       end,
-      camera: shown?.plain ? "net" : undefined,
+      camera: shown?.plain || shown?.net ? "net" : undefined,
     },
     decision,
   );

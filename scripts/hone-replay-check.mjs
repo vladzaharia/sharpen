@@ -105,11 +105,11 @@ export async function chooseSpeed(page, speed) {
     .getByRole("region", { name: "Film", exact: true })
     .getByRole("button", { name: /^Settings/ });
   await settings.click();
-  await page
-    .getByRole("region", { name: "Settings", exact: true })
-    .getByRole("radio", { name: speed, exact: true })
-    .check();
-  await settings.click();
+  const pane = page.getByRole("region", { name: "Settings", exact: true });
+  await pane.getByRole("radio", { name: speed, exact: true }).check();
+  // Over the large player the pane covers its own button.
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.waitFor({ state: "hidden" });
 }
 
 export async function privateScreen(page, profile) {
@@ -1258,16 +1258,20 @@ export async function checkOpenWithoutSignal(t) {
   const back = await loseSignal(t);
   await page.locator(".hone-room__name-press").first().click();
   await page.getByRole("button", { name: /Drop-in/ }).click();
-  await page.getByText("Film needs a signal", { exact: true }).waitFor();
+  const lost = page.getByRole("heading", { name: "No signal" });
+  await lost.waitFor();
   await page
     .getByText(/Drop-in/)
     .first()
     .waitFor();
-  const others = page.getByRole("region", { name: "Other games" });
-  assert.equal(await others.getByRole("button").count(), 2);
+  // The head still leads to the other games.
+  await page.locator(".hone-room__name-press").first().click();
+  const games = page.locator(".hone-room__games");
+  await games.waitFor();
+  assert.equal(await games.getByRole("button").count(), 3);
+  await games.getByRole("button", { name: /Drop-in/ }).click();
+  await games.waitFor({ state: "detached" });
   await back();
-  await page
-    .getByText("Film needs a signal", { exact: true })
-    .waitFor({ state: "hidden" });
+  await lost.waitFor({ state: "hidden" });
   await page.getByRole("slider").first().waitFor();
 }
