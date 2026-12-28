@@ -298,7 +298,7 @@ export async function run(h, size) {
       ),
     );
     const marks = await openBlock(p, /^Roll call/);
-    await heading(p, /^Roll call 1 of 6, Sam/).waitFor();
+    await heading(p, /^Roll call 1 of 6, Dolo/).waitFor();
     assert.deepEqual(await counts(marks), [
       "Here 0",
       "Late 1",

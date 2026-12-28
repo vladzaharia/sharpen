@@ -110,7 +110,7 @@ export async function run(h, size) {
     await press(t, /Hollander/);
     await press(t, /Dolo/);
     // A third helper takes the second one's place.
-    await press(t, /Hill/);
+    await press(t, /Reilly/);
     const sent = await t.written(() => foot(t, "Save").click());
     assert.deepEqual(
       [sent.action, sent.version, sent.goals],
@@ -147,7 +147,7 @@ export async function run(h, size) {
         .locator(".layer-footer")
         .getByRole("button", { name: "Next goal" })
         .click()
-        .then(() => press(t, /Hill/))
+        .then(() => press(t, /Reilly/))
         .then(() => foot(t, "Save").click()),
     );
     assert.equal(sent.version, "v1");
