@@ -115,13 +115,37 @@ function possession(jumps: Jump[], spans: Window[]) {
   }
   return combine(samples);
 }
+/** A goal found from the score sheet and the one seen on the film are one row, which plays the clip of the one seen. */
+function together(jumps: Jump[], highlights: ReplayHighlight[]) {
+  const left = new Set(highlights);
+  let last = 0;
+  const entries = jumps.map((jump) => {
+    // One set by hand has its own id, and stays as it was set.
+    if (!jump.goal || jump.eventId) return jump;
+    const stop = atEvent(jump);
+    // One before the last goal's stop is not this goal.
+    const from = Math.max(jump.at, last);
+    last = stop;
+    const far = (h: ReplayHighlight) => Math.abs(h.at - stop);
+    const [seen] = [...left]
+      .filter((h) => h.kind === "goal" && h.at >= from && h.at <= stop + 5)
+      .sort((a, b) => far(a) - far(b));
+    if (!seen) return jump;
+    left.delete(seen);
+    return { ...jump, at: seen.at, stamp: seen.at, highlight: seen };
+  });
+  return { entries, left: [...left] };
+}
 export type Log = ReturnType<typeof gameLog>;
 export function gameLog(
   groups: ReturnType<typeof events>,
   spans: Window[],
   highlights: ReplayHighlight[] = [],
 ) {
-  const jumps = groups.flatMap((g) => g.items);
+  const { entries: jumps, left } = together(
+    groups.flatMap((g) => g.items),
+    highlights,
+  );
   const controls = possession(jumps, spans);
   const shifts = jumps.filter((j) => j.shift !== undefined);
   const goals = jumps.filter((j) => j.goal);
@@ -135,7 +159,7 @@ export function gameLog(
       name: controlLabels[control],
       detail: `${stamp(at, 1)}–${stamp(end, 1)}`,
     })),
-    ...highlights.map((h) => ({
+    ...left.map((h) => ({
       at: h.at,
       name: highlightNames[h.kind],
       highlight: h,

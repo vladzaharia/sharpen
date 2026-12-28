@@ -35,6 +35,8 @@ const EARLY = 30;
 const LATE = 150;
 /** Seconds nobody plays before a period's first drop. Only film that shows them shows an opener. */
 const IDLE = 60;
+/** Seconds with more skaters than that in view: only a warm-up is so long. */
+const WARM = 120;
 /** Near a net. */
 const NET = 25;
 
@@ -74,6 +76,8 @@ export type Stop = {
 export type Moments = {
   /** The first drops of the three periods. */
   starts: [number, number, number];
+  /** No warm-up was seen before the first of them: it may be another period's. */
+  late: boolean;
   end: number;
   stops: Stop[];
 };
@@ -205,7 +209,10 @@ function isPeriod(a: Wait, b: Wait, play: Float64Array) {
   return lasted >= -EARLY && lasted <= LATE && b.end - last > long;
 }
 
-/** The first line-ups of the three periods: three at center that lie as far apart as periods do, after still minutes. */
+/**
+ * The first line-ups of the three periods: three at center that lie as far apart as periods do, after still minutes. None
+ * where a fourth fits: nobody knows which of them is overtime's.
+ */
 function openers(
   waits: Wait[],
   pace: Float64Array,
@@ -244,6 +251,7 @@ function openers(
       for (const c of all) {
         const two = next(b.wait, c.wait);
         if (two === undefined) continue;
+        if (all.some((d) => next(c.wait, d.wait) !== undefined)) return;
         // A film without the first opener: too little is left for a third period.
         if (pace.length - c.wait.end < PERIOD * LOOKS) continue;
         const cost =
@@ -261,6 +269,16 @@ function openers(
       }
     }
   return found;
+}
+
+/** Whether everybody was on the ice for minutes, no longer before a line-up than a period is. */
+function warmUp(count: Float64Array, { start }: Wait) {
+  let long = 0;
+  for (let k = Math.max(0, start - NEXT[0] * LOOKS); k < start; k++) {
+    long = (count[k] as number) > DECK ? long + 1 : 0;
+    if (long >= WARM * LOOKS) return true;
+  }
+  return false;
 }
 
 /** Where play was in the last seconds before a moment: the puck near a net, else the usual skater. */
@@ -306,6 +324,9 @@ export function momentsOf(film: Film): Moments | undefined {
   const play = smooth(pace, 2);
   const first = openers(waits, pace, play, count);
   if (!first) return;
+  const late = !warmUp(count, first[0]);
+  // The period before it has room in the film, and may be the first.
+  if (late && first[0].end >= NEXT[0] * LOOKS) return;
   const starts = first.map((w) => w.end * EVERY) as Moments["starts"];
   const stops: Stop[] = [];
   let last: Stop | undefined;
@@ -350,5 +371,5 @@ export function momentsOf(film: Film): Moments | undefined {
     stops.push(stop);
     if (kind === "center" || kind === "start") last = stop;
   }
-  return { starts, end: film.end, stops };
+  return { starts, late, end: film.end, stops };
 }

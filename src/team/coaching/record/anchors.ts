@@ -73,13 +73,19 @@ export function anchorsOf(sql: Sql, game: string): Anchor[] {
     .sort((a, b) => a.period - b.period || b.left - a.left);
 }
 
+/** One stop for each whistle: a line-up that breaks up and forms again drops the puck at its last. */
+const once = <S extends { whistle: number }>(stops: S[]) =>
+  stops.filter((s, i) => s.whistle !== stops[i + 1]?.whistle);
+
 type Dead = { whistle: number; drop: number };
 /** The stops of play in seconds, those left out where nobody played before. */
 const deadOf = ({ stops }: Moments): Dead[] =>
-  stops.flatMap(({ kind, whistle, drop }) =>
-    whistle === null || ["start", "crowd", "break"].includes(kind)
-      ? []
-      : { whistle: whistle / RATE, drop: drop / RATE },
+  once(
+    stops.flatMap(({ kind, whistle, drop }) =>
+      whistle === null || ["start", "crowd", "break"].includes(kind)
+        ? []
+        : { whistle: whistle / RATE, drop: drop / RATE },
+    ),
   );
 
 /** How much of period 3's dead time the clock really stood: its last second must fall on the end of play. */
@@ -152,9 +158,11 @@ function order(costs: number[][], stops: number) {
 
 /** The stops a goal can be: play started again at center, and it was seen before. */
 export const goalStops = ({ stops }: Moments) =>
-  stops.filter(
-    (s): s is Stop & { whistle: number } =>
-      (s.kind === "center" || s.kind === "again") && s.whistle !== null,
+  once(
+    stops.filter(
+      (s): s is Stop & { whistle: number } =>
+        (s.kind === "center" || s.kind === "again") && s.whistle !== null,
+    ),
   );
 
 /** A goal with more left than a period has is a wrong entry, and is left out. */

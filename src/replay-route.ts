@@ -420,7 +420,6 @@ export async function replayResponse(
           "X-Replay-Highlights": "1",
           ...(full && index.lens && { "X-Replay-Puck": "1" }),
         }),
-        ...(loc.goals && { "X-Replay-Goals": "1" }),
       },
     });
   const selected = index.parts.find((p) => p.index === Number(part));

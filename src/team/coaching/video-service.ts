@@ -68,7 +68,7 @@ type Task = {
 };
 export type MediaAction =
   | { kind: "clip"; id: string }
-  | { kind: "replay"; id: string }
+  | { kind: "replay"; id: string; goals?: boolean }
   | { kind: "stills"; asks: StillAsk[] }
   | { kind: "upload"; body: Record<string, unknown> }
   | {
@@ -115,12 +115,10 @@ export async function mediaOperation(
     );
     expectVideo(replay, "Replay unavailable.");
     const goals =
-      replay.fullGame && showsHighlights(replay)
-        ? shownGoals(sql, who.teamId, task.id)
-        : [];
-    return {
-      replay: goals.length ? { ...replay, goals } : replay,
-    } as const;
+      task.goals && replay.fullGame && showsHighlights(replay)
+        ? { goals: shownGoals(sql, who.teamId, task.id) }
+        : {};
+    return { replay: { ...replay, ...goals } } as const;
   }
   if (task.kind === "stills") {
     const rival = () => opponentFor(sql, who.teamId, who.now);

@@ -629,6 +629,38 @@ describe("Game timeline", () => {
     );
   });
 
+  it("shows a goal of the sheet and the one seen on the film as one row, with the clip of the one seen", () => {
+    const found = [
+      { at: 0, stamp: 20, forTeam: true, score: "1–0" },
+      { at: 10, stamp: 35, forTeam: false, score: "1–1" },
+    ];
+    const seen = (at: number, kind: ReplayHighlight["kind"] = "goal") =>
+      ({ kind, before: at - 1, at, after: at + 1 }) as ReplayHighlight;
+    const log = (highlights: ReplayHighlight[]) =>
+      gameLog(
+        events(undefined, undefined, [], [], found),
+        ranges(index),
+        highlights,
+      );
+    const both = log([seen(12), seen(18), seen(34, "shot"), seen(41)]);
+    expect(both.entries.map((e) => [e.name, atEvent(e), jumpId(e)])).toEqual([
+      ["Goal on video", 12, "highlight-goal-12"],
+      ["Goal for, 1–0", 18, "highlight-goal-18"],
+      ["Shot", 34, "highlight-shot-34"],
+      ["Goal against, 1–1", 35, "goal-35"],
+      ["Goal on video", 41, "highlight-goal-41"],
+    ]);
+    expect(both.goals).toEqual(both.entries.filter((e) => e.goal));
+    expect(both.goals[0]?.highlight).toEqual(seen(18));
+    // One seen is one goal, also where two of the sheet lie around it.
+    expect(log([seen(19)]).entries.map((e) => [e.name, !!e.highlight])).toEqual(
+      [
+        ["Goal for, 1–0", true],
+        ["Goal against, 1–1", false],
+      ],
+    );
+  });
+
   it("only offers shifts for the selected jersey and caps the last window at the movie end", () => {
     for (const number of [undefined, "8"]) {
       const log = gameLog(events(session, number, [], []), ranges(index));

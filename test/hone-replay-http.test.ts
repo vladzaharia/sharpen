@@ -1931,15 +1931,12 @@ describe("Replay highlights", () => {
     ]);
   });
 
-  it("offers the goals that are tied to the film of a whole game, and nothing else of them", async () => {
+  it("answers with the goals that are tied to the film of a whole game, and nothing else of them", async () => {
     const { replay, as } = await setup();
     await archive();
     const goals = "&goals=1";
-    const offered = async (query = "") =>
-      (await replay(full, query)).headers.get("X-Replay-Goals");
-    expect(await offered()).toBeNull();
-    await missing(replay(full, goals));
-    const goal = { period: 1, left: 900, strength: "PP", at: 180, sure: 41 };
+    expect(await json(replay(full, goals))).toEqual([]);
+    const goal = { period: 1, left: 900, strength: "PP", at: 180, sure: 95 };
     await db((sql) => {
       sql.exec(
         "INSERT INTO hone_path_films(team_id,film,job,parts) VALUES ('t',?,?,'{}')",
@@ -1954,8 +1951,6 @@ describe("Replay highlights", () => {
         ]),
       );
     });
-    expect(await offered()).toBe("1");
-    expect(await offered("&part=1")).toBeNull();
     for (const surface of [player, rally]) {
       as(member, alternate);
       expect(await json(replay(full, goals, surface))).toEqual([
@@ -1971,7 +1966,6 @@ describe("Replay highlights", () => {
         "UPDATE hone_jobs SET state='failed',active=0,coverage=json_set(coverage,'$.replayOnly',json('true'))",
       ),
     );
-    expect(await offered()).toBeNull();
     await missing(replay(full, goals));
     as();
     expect((await replay(full, goals)).status).not.toBe(200);

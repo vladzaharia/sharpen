@@ -2727,7 +2727,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   {
     // The stops of a game's film that can be goals, and the score sheet's goals tied to them.
-    name: "team-0126-goal-moments",
+    name: "team-0127-goal-moments",
     run: initGoals,
   },
 ];

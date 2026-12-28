@@ -203,7 +203,7 @@ describe("the steps that build a server's tables", () => {
                 "team-0116-hone-waits",
                 "team-0119-hone-makings",
                 "team-0120-hone-again",
-                "team-0126-goal-moments",
+                "team-0127-goal-moments",
               ].includes(step.name),
           ),
           module,

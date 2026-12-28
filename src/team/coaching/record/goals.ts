@@ -21,7 +21,8 @@ const later = 600;
 const nextDay = 86_400;
 
 /**
- * `made`: the reading of the film it is from. `moments` empty: the film tells nothing. `tied` empty: there is no sheet.
+ * `made`: the reading of the film it is from. `moments` empty: the film tells nothing. `tied` empty: there is no sheet, or
+ * one that does not fit the film for sure.
  * `next_at` empty: nothing is to be done. `tries`: readings begun and not finished.
  */
 export function initGoals(sql: Sql) {
@@ -56,9 +57,13 @@ export function initGoals(sql: Sql) {
     "UPDATE OF game_id ON hone_jobs",
     "hone_jobs j WHERE j.id=new.id",
   );
+  const league = (row: string) =>
+    ["provider", "league_ref", "game_ref", "decided_in"]
+      .map((column) => `${row}.${column}`)
+      .join();
   trigger(
     "league",
-    "UPDATE OF provider,league_ref,game_ref ON games",
+    `UPDATE OF provider,league_ref,game_ref,decided_in ON games WHEN (${league("old")}) IS NOT (${league("new")})`,
     "hone_jobs j WHERE j.game_id=new.id",
   );
   // Which side is ours. A reading of the league writes the link again as it was.
@@ -115,8 +120,10 @@ const hasGoals = (sql: Sql) =>
 
 /** Seconds a film starts before a goal's stop, which can be said late. */
 const before = 25;
+/** A goal less sure than this is not shown. */
+const floor = 90;
 
-/** The goals that are tied to this film, as its page shows them. One whose side is not known is not shown. */
+/** The goals that are tied to this film, as its page shows them. One whose side is not known is left out. */
 export function shownGoals(sql: Sql, team: string, film: string): ReplayGoal[] {
   if (!hasGoals(sql)) return [];
   const [row] = sql
@@ -136,10 +143,10 @@ export function shownGoals(sql: Sql, team: string, film: string): ReplayGoal[] {
   // A goal left out, or of nobody known, would make every later score wrong.
   const whole = goals.length === row.sheet && goals.every((g) => g.side);
   let [us, them] = [0, 0];
-  return goals.flatMap(({ side, whistle }) => {
+  return goals.flatMap(({ side, whistle, sure }) => {
     if (side === "ours") us++;
     else them++;
-    if (!side || whistle === null) return [];
+    if (!side || whistle === null || sure < floor) return [];
     const stamp = whistle / RATE;
     return {
       at: Math.max(0, stamp - before),
@@ -156,10 +163,22 @@ export function goalsWake(sql: Sql, now = Date.now()) {
   return next ? [Math.max(now, next.next_at * 1000)] : [];
 }
 
-/** The sheet's goals on the film. Undefined: there is none, or none that has a clock. */
+const wentOn = (sql: Sql, game: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM games g WHERE g.id=? AND (g.decided_in IN ('OT','SO') OR EXISTS(SELECT 1 FROM game_goals c
+        WHERE c.provider=g.provider AND c.league_ref=g.league_ref AND c.game_ref=g.game_ref AND c.period='OT'))`,
+      game,
+    )
+    .toArray().length > 0;
+
+/**
+ * The sheet's goals on the film. Undefined: there is none, or none that has a clock. Or the film begins late and the game
+ * had overtime, so that its three openers may be those of period 2, period 3 and overtime.
+ */
 function tie(sql: Sql, game: string, moments: Moments) {
   const sheet = anchorsOf(sql, game);
-  if (!sheet.length) return;
+  if (!sheet.length || (moments.late && wentOn(sql, game))) return;
   const goals = tieGoals(moments, sheet);
   const sure = goals
     .flatMap((g) => (g.whistle === null ? [] : g.sure))

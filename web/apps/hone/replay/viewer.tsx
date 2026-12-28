@@ -8,10 +8,7 @@ import {
   useState,
 } from "react";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
-import {
-  type ReplayGoal,
-  validGoals,
-} from "../../../../src/team/coaching/replay-goals";
+import type { ReplayGoal } from "../../../../src/team/coaching/replay-goals";
 import {
   type ReplayHighlight,
   validHighlights,
@@ -30,6 +27,7 @@ import { useSignal } from "../../../offline/signal";
 import type { ReplayReturn } from "../data";
 import { ReadContext, type ReadReplay } from "./context";
 import { currentStudy, type ReplayLessons } from "./film-practice";
+import { askGoals } from "./found-goals";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";
 import { readingOf } from "./readings";
@@ -189,23 +187,15 @@ export function Viewer(props: ViewProps) {
         else late();
       }
       if (signal.aborted) return;
-      if (!clip && initial.headers.get("X-Replay-Goals") === "1") {
-        // The film does not wait for them, and is whole without them.
-        let tries = 0;
-        const ask = () =>
-          void load(id, { goals: 1 }, signal)
-            .then(async (r) => {
-              const goals: unknown = r.ok ? await r.json() : undefined;
-              if (signal.aborted) return;
-              if (!validGoals(goals, index.seconds)) throw Error();
-              setFound({ id, goals });
-            })
-            .catch((error) => {
-              if (!signal.aborted && !refused(error))
-                askAgain(signal, tries++, ask);
-            });
-        ask();
-      }
+      // The goals of a league game. A scrimmage brings its own.
+      if (
+        !clip &&
+        !history &&
+        initial.headers.get("X-Replay-Highlights") === "1"
+      )
+        askGoals(id, load, index.seconds, signal, (goals) =>
+          setFound({ id, goals }),
+        );
       update({
         id,
         index,

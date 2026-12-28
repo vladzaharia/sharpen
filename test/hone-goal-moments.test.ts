@@ -219,6 +219,53 @@ describe("the stops a film shows", () => {
   });
 });
 
+// Overtime after 75 seconds of rest, and the camera runs on for 18 minutes after it.
+const overtime: Script = {
+  ...game,
+  play: [...game.play, [3683, 3983]],
+  waits: [...game.waits, [3668, 3683, center]],
+  end: 3983,
+};
+/** Everybody on the ice for two and a half minutes, four and a half before the first faceoff. */
+const warmed = (script: Script, to = seconds): Film => {
+  const made = film(script, -300, to);
+  const still = new Float32Array(750).fill(100);
+  return {
+    ...made,
+    ways: [
+      ...made.ways,
+      ...Array.from({ length: 16 }, (): Film["ways"][number] => ({
+        ...{ side: "a", first: 150, x: still, y: still },
+      })),
+    ],
+  };
+};
+describe("whether the first opener is period 1's", () => {
+  it("knows it by the warm-up before it", () => {
+    expect(found().late).toBe(true);
+    const made = momentsOf(warmed(game));
+    expect(made?.late).toBe(false);
+    near(made?.starts[0], 375);
+  });
+  it("cannot say it of a film that begins in the first break", () => {
+    // Its openers are those of period 2, period 3 and overtime.
+    const made = momentsOf(film(overtime, 1200, 4800));
+    expect(made?.late).toBe(true);
+    near(made?.starts[0], 75);
+    near(made?.starts[2], 2483);
+  });
+  it("says nothing where a period before the first or a fourth opener has room", () => {
+    const missed: Script = {
+      ...overtime,
+      waits: overtime.waits.filter(([from]) => from !== 60),
+    };
+    expect(momentsOf(film(missed, 0, 4800))).toBeUndefined();
+    expect(momentsOf(warmed(missed, 4800))).toBeUndefined();
+    expect(momentsOf(film(overtime, 0, 4800))).toBeUndefined();
+    expect(momentsOf(warmed(overtime, 4800))).toBeUndefined();
+  });
+});
+
 describe("the sheet's time on the film", () => {
   const stop = (
     kind: Stop["kind"],
@@ -231,6 +278,7 @@ describe("the sheet's time on the film", () => {
   });
   const made: Moments = {
     starts: [4000, 16_000, 28_000],
+    late: false,
     end: 39_500,
     stops: [
       stop("center", 1, 700, 720),
@@ -271,6 +319,22 @@ describe("the sheet's time on the film", () => {
   });
   it("ties two goals half a minute apart in order", () => {
     expect(only(tieGoals(made, [goal(698), goal(733)]))).toEqual([700, 730]);
+  });
+  it("takes a line-up that forms again for the same stop", () => {
+    const again: Moments = {
+      ...made,
+      stops: [
+        stop("center", 1, 700, 712),
+        stop("again", 1, 700, 724),
+        stop("dot", 3, 3000, 3015),
+        ...made.stops.slice(3),
+      ],
+    };
+    const tied = tieGoals(again, [goal(698), goal(702)]);
+    expect(only(tied).filter(Boolean)).toEqual([700]);
+    expect(tied.find((g) => g.whistle)?.drop).toBe(7240);
+    // Nor does the clock stand twice for it.
+    expect(filmSecond(again, { period: 3, left: 1080 - 210 })).toBe(3040);
   });
   it("leaves a stop without a goal and a goal without a stop alone", () => {
     const tied = tieGoals(made, [goal(500), goal(733)]);
@@ -578,12 +642,7 @@ describe("in the Workshop", () => {
     expect(await tick()).toBe(0);
     expect(await wake()).toBeUndefined();
 
-    await db((sql) =>
-      sheet(sql, [
-        { period: 1, left: 655, ref: "them" },
-        { period: "OT", left: 100 },
-      ]),
-    );
+    await db((sql) => sheet(sql, [{ period: 1, left: 655, ref: "them" }]));
     expect((await row())?.tied).toBeNull();
     expect(await tick()).toBe(0);
     expect((await row())?.tied).toEqual([
@@ -791,8 +850,25 @@ describe("in the Workshop", () => {
       sheet(sql, [
         { period: 1, left: 655 },
         { period: 2, left: 1140 },
+      ]),
+    );
+    await tick();
+    expect((await row())?.tied).toHaveLength(1);
+    // Overtime: the film shows no warm-up, so its first opener may be period 2's.
+    await db((sql) =>
+      sheet(sql, [
+        { period: 1, left: 655 },
+        { period: 2, left: 1140 },
         { period: "OT", left: 180 },
       ]),
+    );
+    await tick();
+    expect(await row()).toMatchObject({ tied: null, next_at: null });
+    log.mockClear();
+    await db((sql) =>
+      sql.exec(
+        "UPDATE hone_goal_moments SET moments=json_set(moments,'$.late',json('false')),next_at=0",
+      ),
     );
     await tick();
     expect((await row())?.tied).toMatchObject([{ period: 1, left: 655 }]);
@@ -808,6 +884,26 @@ describe("in the Workshop", () => {
       sql.exec("UPDATE game_goals SET provider='unknown'");
       expect(anchorsOf(sql, "one")).toEqual([]);
     });
+  });
+
+  it("ties nothing on a film that begins late once the game is said to have gone on", async () => {
+    await record();
+    await played();
+    await db((sql) => sheet(sql));
+    await tick();
+    expect((await row())?.tied).toHaveLength(4);
+    const ended = async (how: string) => {
+      await db((sql) =>
+        sql.exec("UPDATE games SET decided_in=? WHERE id='one'", how),
+      );
+      const due = (await row())?.next_at === 0;
+      await tick();
+      return [due, (await row())?.tied?.length];
+    };
+    // A shootout after overtime without a goal: no row of the sheet tells it.
+    expect(await ended("SO")).toEqual([true, undefined]);
+    expect(await ended("SO")).toEqual([false, undefined]);
+    expect(await ended("REG")).toEqual([true, 4]);
   });
 
   it("finds a sheet's film without looking through the others", async () => {
@@ -869,9 +965,20 @@ describe("in the Workshop", () => {
       { period: 2, left: 900, ref: "them" },
       { period: 2, left: 555 },
     ];
+    /** Tied anew, with the first as sure as this and the others at the floor. */
+    const tie = async (first = 90) => {
+      await tick();
+      const tied = (await row())?.tied as TiedGoal[];
+      await db((sql) =>
+        sql.exec(
+          "UPDATE hone_goal_moments SET tied=?",
+          JSON.stringify(tied.map((g, i) => ({ ...g, sure: i ? 90 : first }))),
+        ),
+      );
+    };
     await db((sql) => sheet(sql, list));
     expect(await shown()).toEqual([]);
-    await tick();
+    await tie();
     const all = await shown();
     // The third is not on the film, and counts in the score of the last.
     expect(all).toEqual(
@@ -889,13 +996,17 @@ describe("in the Workshop", () => {
       near((all[i]?.stamp ?? 0) * 10, at);
       expect((all[i]?.stamp ?? 0) - (all[i]?.at ?? 0)).toBeCloseTo(25);
     }
+    // A goal that is less sure is left out, and counts in the score.
+    await db((sql) => sql.exec("UPDATE hone_goal_moments SET next_at=0"));
+    await tie(89);
+    expect(await shown()).toEqual(all.slice(1));
     // A goal without a usable clock, or of nobody known, leaves no score to tell.
     await db((sql) => sheet(sql, [...list, { period: 1, left: 1200 }]));
-    await tick();
+    await tie();
     expect(await shown()).toHaveLength(3);
     expect((await shown())[0]).not.toHaveProperty("score");
     await db((sql) => sheet(sql, [...list, { period: 3, left: 585, ref: "" }]));
-    await tick();
+    await tie();
     expect(await shown()).toHaveLength(3);
     expect((await shown())[0]).not.toHaveProperty("score");
     // Another reading of the film stands: its own tie is not made yet.
