@@ -265,6 +265,79 @@ describe("the streams of steps in Discord", () => {
     expect((await stored()).steps).toEqual({});
   });
 
+  /** A defense pairing in the lineup of a game already played. */
+  const toDefense = () =>
+    runInDurableObject(workshop(), (_, { storage }) => {
+      storage.sql.exec(
+        "UPDATE profiles SET person_id='t-c' WHERE discord_id=?",
+        userId,
+      );
+      seedGame(storage.sql, "t", "g", 3000, {});
+    });
+  const focusOn = (id: string) =>
+    runInDurableObject(workshop(), (_, { storage }) => {
+      storage.sql.exec(
+        "UPDATE hone_practice SET data=json_set(data,'$.goals',json(?))",
+        JSON.stringify({ skater: id }),
+      );
+    });
+
+  it("writes nothing for a pick from before the lineup changed", async () => {
+    let page = await send("tm:me:t:train-develop:skater");
+    page = await choose(page, "Stream", "getting-open");
+    page = await choose(page, "Pick a step", "short-shifts");
+    const old = await choose(page, "Stream", "getting-open");
+    const before = await stored();
+    await toDefense();
+    const now = await choose(old, "Pick a step", "swing-low");
+    expect(now.text).toContain("Your position in the lineup changed");
+    expect(values(now, "Stream")).toEqual(skater.defense.streams);
+    expect(await stored()).toEqual(before);
+  });
+
+  it("keeps a focus the lineup place lacks without showing it", async () => {
+    await choose(
+      await send("tm:me:t:train-develop:skater"),
+      "Pick a step",
+      "short-shifts",
+    );
+    await focusOn("swing-low");
+    await toDefense();
+    const page = await send("tm:me:t:train-develop:skater");
+    expect(page.text).not.toContain("Swing low to take the pass");
+    expect(values(page, "Pick a step")).toEqual(skater.defense.first);
+    expect((await stored()).goals).toEqual({ skater: "swing-low" });
+  });
+
+  it("puts a player with no lineup place where their focus is", async () => {
+    await choose(
+      await send("tm:me:t:train-develop:skater"),
+      "Pick a step",
+      "short-shifts",
+    );
+    await focusOn("across-to-partner");
+    const page = await send("tm:me:t:train-develop:skater");
+    expect(values(page, "Stream")).toEqual(skater.defense.streams);
+    expect(has(page, "Start here")).toBe(true);
+  });
+
+  it("marks done once, and not from a message out of date", async () => {
+    let page = await send("tm:me:t:train-develop:skater");
+    page = await choose(page, "Pick a step", "short-shifts");
+    const done = press(control(page, "Done").id);
+    await deliver(done);
+    const first = await stored();
+    expect(Object.keys(first.steps ?? {})).toEqual(["short-shifts"]);
+    await deliver(done);
+    expect(await stored()).toEqual(first);
+
+    const old = await send("tm:me:t:train-develop:skater");
+    await choose(old, "Pick a step", "short-shifts");
+    const stale = await click(old, "Done");
+    expect(stale.text).toContain("Your plan changed");
+    expect((await stored()).steps).toEqual(first.steps);
+  });
+
   it("offers the list once every step is done", async () => {
     await choose(
       await send("tm:me:t:train-develop:skater"),

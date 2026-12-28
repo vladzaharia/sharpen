@@ -488,6 +488,7 @@ export const SUGGESTED_STEP = "Suggested";
 export const DONE_TODAY = "Done today";
 export const STEP_DONE = "Done";
 export const EVERY_STEP_DONE = "Every step is done";
+export const POSITION_CHANGED = "Your position in the lineup changed";
 export const STEP_NOT_DONE = "Not done";
 export const START_HERE = "Start here";
 export const FOCUS_STEP = "Focus on this";
