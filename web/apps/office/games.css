@@ -334,8 +334,7 @@
     .office-games__name {
       display: block;
     }
-    :where(.office-games__table[data-teams])
-      .office-games__name
+    .office-games__name:where(.office-games__table[data-teams] *)
       > span:first-child {
       -webkit-line-clamp: 1;
       line-clamp: 1;
@@ -355,8 +354,7 @@
     .office-games__table:not([data-teams]) .office-games__rink {
       display: inline;
     }
-    :where(.office-games__table:not([data-teams]))
-      .office-games__name
+    .office-games__name:where(.office-games__table:not([data-teams]) *)
       > span:first-child {
       -webkit-line-clamp: 1;
       line-clamp: 1;
