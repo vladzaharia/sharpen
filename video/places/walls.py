@@ -271,7 +271,7 @@ def _left(program: Path, job: Path, limit: float) -> Iterator[str]:
 
 
 def _serves(
-    program: Path, job: Path, listening: socket.socket, limit: float, kind: str = "film"
+    program: Path, job: Path, listening: socket.socket, limit: float, *, kind: str = "film"
 ) -> bool:
     """The program itself answers through the socket it was handed."""
     deadline = time.monotonic() + limit
@@ -367,7 +367,7 @@ def _wrong(
     with socket.socket() as listening:
         listening.bind(("127.0.0.1", 0))
         listening.listen()
-        if not _serves(program, job, listening, within(TRIAL_TIME), kind):
+        if not _serves(program, job, listening, within(TRIAL_TIME), kind=kind):
             yield "serving"
 
 

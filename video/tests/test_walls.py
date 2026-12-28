@@ -1068,7 +1068,12 @@ class TriedTests(unittest.TestCase):
 
     @staticmethod
     def takes(
-        used: float, now: list[float], given: list[float], answer: object, *words: object
+        used: float,
+        now: list[float],
+        given: list[float],
+        answer: object,
+        *words: object,
+        **_: object,
     ) -> object:
         given.append(words[-1])
         now[0] += used * words[-1]
