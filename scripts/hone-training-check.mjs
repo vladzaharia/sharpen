@@ -495,7 +495,7 @@ export function checkCoaching(capture) {
       true,
     );
     if (!staff) {
-      await button("Team reviews").click();
+      await button("Reviews").click();
       await heading("Reviews");
       await period
         .getByRole("button", { name: "All dates", exact: true })

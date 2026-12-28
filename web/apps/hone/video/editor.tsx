@@ -553,7 +553,7 @@ export function Editor({
             {acts}
             {under && (
               <Action sign={<HistoryIcon />} onClick={() => show(under.id)}>
-                History
+                Analysis history
               </Action>
             )}
           </Actions>

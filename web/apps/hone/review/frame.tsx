@@ -425,13 +425,7 @@ export function ReviewFrame({
           {drill(focus)}
         </section>
       )}
-      <AlsoRows
-        rows={also}
-        title={
-          head === MINE && !picker ? "Also from your film" : "Also from film"
-        }
-        busy={busy}
-      />
+      <AlsoRows rows={also} title={"Also from film"} busy={busy} />
     </div>
   );
   return (

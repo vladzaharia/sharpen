@@ -338,7 +338,7 @@ export function scouting(c: Training) {
   if (!side)
     return c.page(
       "Scouting",
-      [club ? "Report unavailable" : "No scouting reports yet"],
+      [club ? "Report unavailable" : "No scouting yet"],
       [row(c.home, c.plan)],
     );
   const selected = key

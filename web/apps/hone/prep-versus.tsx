@@ -292,7 +292,7 @@ export function Match({
         <Strip
           paint="black"
           sign={<Binoculars />}
-          name="Scouting report"
+          name="Scouting"
           fact={plural(opponent.findings.length, "habit")}
           onPress={() => open({ name: "opponent", id, game })}
         />

@@ -2335,7 +2335,7 @@ async function skatingReview(t, traffic) {
   await heading(page, "Shifts");
   const teamNotes = page.getByRole("region", { name: "Team observations" });
   await positioning.getByText("2 examples").waitFor();
-  // The team's notes are read behind "Team reviews", not on a player's own.
+  // The team's notes are read behind "Reviews", not on a player's own.
   assert.equal(await teamNotes.count(), 0);
   await chooseExample.click();
   await page.getByRole("option", { name: /0:15, Inside support/ }).click();
@@ -2373,7 +2373,7 @@ async function skatingReview(t, traffic) {
   await heading(page, "Low outlet");
   await back.click();
   await watch.waitFor();
-  await button(page, "Team reviews").click();
+  await button(page, "Reviews").click();
   await heading(page, "Reviews");
   await page.getByText(asSaid("The defender closes on the wall.")).waitFor();
   await unfold(page, "Team observations");

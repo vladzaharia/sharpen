@@ -56,7 +56,7 @@ export const Reports = ({ surface }: { surface: Surface }) => (
     size="big"
     onClick={() => surface.open({ name: "scouting" })}
   >
-    Scouting reports
+    Scouting
   </Button>
 );
 
@@ -137,7 +137,7 @@ export function Opponent({
     );
   if (!side)
     return (
-      <Nothing lines={["Scouting report", "unavailable"]}>
+      <Nothing lines={["Scouting", "unavailable"]}>
         <Reports surface={surface} />
       </Nothing>
     );
@@ -600,7 +600,7 @@ export function Meeting({
       {side.id !== "team" && (
         <Strip
           paint="black"
-          name="Scouting report"
+          name="Scouting"
           fact={side.name}
           onPress={() =>
             open({

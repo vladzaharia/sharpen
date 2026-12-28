@@ -45,7 +45,7 @@ export function tellScout(
       detail: opponent,
     });
     const message = alert({
-      say: `Scouting report: ${name(next.opponent ?? "")}`,
+      say: `Scouting: ${name(next.opponent ?? "")}`,
       note: `${dayLabel(next.starts_at, now, next.time_zone)}, ${clock(next.starts_at, next.time_zone)}`,
       buttons: [[press("rally", webUrl(`/apps/gameday/team/hone?${query}`))]],
     });

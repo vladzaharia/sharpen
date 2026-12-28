@@ -128,11 +128,11 @@ export function Say({
   return (
     <>
       <Action sign={<Megaphone />} onClick={() => setShown(true)}>
-        Team cues
+        Bench cues
       </Action>
       {shown && (
-        <Task title="Team cues" onClose={() => setShown(false)}>
-          <RowList label="Team cues" cells={{ fact: true }}>
+        <Task title="Bench cues" onClose={() => setShown(false)}>
+          <RowList label="Bench cues" cells={{ fact: true }}>
             {cues.map((read) => (
               <ListRow
                 key={read.finding.key}

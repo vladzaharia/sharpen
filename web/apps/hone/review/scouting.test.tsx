@@ -194,10 +194,10 @@ describe("Scouting and team adjustments", () => {
       id: "",
     });
     data.evidence.scouts.push({ ...side });
-    expect(words(view())).toContain("Scouting report unavailable");
+    expect(words(view())).toContain("Scouting unavailable");
     data.evidence.scouts.pop();
     side.findings.pop();
-    expect(words(view())).toContain("Scouting report unavailable");
+    expect(words(view())).toContain("Scouting unavailable");
     expect(view()).not.toContain(topics.scout4.name);
     Object.assign(data, { plus: false });
     expect(view()).toContain("Review unavailable");
