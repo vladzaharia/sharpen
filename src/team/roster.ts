@@ -32,6 +32,7 @@ import {
   TRADITIONAL_GENERATOR,
 } from "./smartmatch/build";
 import { type LineupOptions, lineupOptions } from "./smartmatch/method";
+import { noteProposed, notePublished } from "./smartmatch/receipts";
 import { buildSkaterLines } from "./smartmatch/skater-lines";
 import { levelsFor, modelVersion, pairsFor } from "./smartmatch/store";
 import { acceptedSpot } from "./sub-seat";
@@ -522,7 +523,10 @@ function generate(
     kept,
     version,
   );
-  if (cached !== null && cached === hash) return { slots: current, hash };
+  // What arranged these lines: the method needs a stored model, and a team without one is built as before.
+  const built = method === "smartmatch" && !version ? GENERATOR : generator;
+  if (cached !== null && cached === hash)
+    return { slots: current, hash, generator: built };
   const input = {
     gameId: game.id,
     players: players
@@ -612,7 +616,7 @@ function generate(
       vacatedBy: null,
     });
   }
-  return { slots: [...slots, ...others], hash };
+  return { slots: [...slots, ...others], hash, generator: built };
 }
 
 /** The review note a changed start time leaves; publishing the lineup clears it (design 7.6). */
@@ -774,8 +778,10 @@ export function ensureRoster(
       rosterGenerator(sql, gameId),
       roster.inputHash,
     );
-    if (save(sql, roster, next.slots, null, now, next.hash))
+    if (save(sql, roster, next.slots, null, now, next.hash)) {
+      noteProposed(sql, gameId, now, next.generator);
       roster = readRoster(sql, gameId) as Roster;
+    }
   }
   return roster;
 }
@@ -868,7 +874,8 @@ export function rosterAnswered(
         rosterGenerator(sql, gameId),
         roster.inputHash,
       );
-      save(sql, roster, next.slots, null, now, next.hash);
+      if (save(sql, roster, next.slots, null, now, next.hash))
+        noteProposed(sql, gameId, now, next.generator);
       return;
     }
     const isIn = registeredFor(sql, gameId).includes(personId);
@@ -977,7 +984,8 @@ export function rosterRankedMany(
           rosterGenerator(sql, game_id),
           roster.inputHash,
         );
-        save(sql, roster, next.slots, null, seconds, next.hash);
+        if (save(sql, roster, next.slots, null, seconds, next.hash))
+          noteProposed(sql, game_id, seconds, next.generator);
       });
   }
 }
@@ -1114,7 +1122,8 @@ export function adoptMethod(
       gameId,
     );
     const next = generate(sql, game, roster.slots, generator);
-    save(sql, roster, next.slots, null, now, next.hash);
+    if (save(sql, roster, next.slots, null, now, next.hash))
+      noteProposed(sql, gameId, now, next.generator);
   });
 }
 
@@ -1207,7 +1216,8 @@ export function rebuildRoster(
     gameId,
   );
   const next = generate(sql, game, kept, generator);
-  save(sql, roster, next.slots, by, now, next.hash);
+  if (save(sql, roster, next.slots, by, now, next.hash))
+    noteProposed(sql, gameId, now, next.generator);
   return readRoster(sql, gameId) as Roster;
 }
 
@@ -1314,6 +1324,7 @@ export function publishRoster(
     gameId,
   );
   recordPublish(sql, gameId, by, hard, now);
+  notePublished(sql, gameId, now, by !== "auto");
   return {
     roster: readRoster(sql, gameId) as Roster,
     changed: true,
@@ -1559,6 +1570,7 @@ export function publishFill(
     gameId,
   );
   recordPublish(sql, gameId, by, hard, now, true);
+  notePublished(sql, gameId, now, true);
   return {
     roster: readRoster(sql, gameId) as Roster,
     changed: true,

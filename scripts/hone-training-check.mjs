@@ -306,7 +306,18 @@ export function checkDraft(capture) {
     await button("Swap players").waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
-    assert.deepEqual(t.writes, []);
+    // The swap Rally showed is noted once. Nothing moved, and the home notes nothing.
+    assert.deepEqual(
+      t.writes.map(({ opId, ...write }) => write),
+      [
+        {
+          action: "roster-advice-seen",
+          gameId: "g-hero",
+          evidenceVersion: 10,
+          expectedRevision: 3,
+        },
+      ],
+    );
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(t.errors, []);
   };

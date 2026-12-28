@@ -38,6 +38,7 @@ import { releaseTyped } from "./rink/provenance";
 import type { SeasonRow } from "./season";
 import { seasonKey, seasonName } from "./season-label";
 import { gameSettings } from "./settings";
+import { forgetTeamReceipts } from "./smartmatch/receipts";
 import { forgetTeam, markDirty } from "./smartmatch/store";
 import { forgetGameAsks } from "./sub-asks";
 import { type MarkRow, opponentMark, teamMark, teamMarks } from "./team-marks";
@@ -824,6 +825,9 @@ const GAME_DEPENDENTS = [
   "clip_sends",
   "game_rink_events",
   "game_duties",
+  "lineup_receipts",
+  "lineup_checks",
+  "lineup_forecasts",
 ];
 export const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
@@ -954,6 +958,7 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   if (people.length) evaluatePeople(sql, people, now);
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
   forgetTeam(sql, teamId);
+  forgetTeamReceipts(sql, teamId);
   if (tableExists(sql, "team_events")) forgetTeamEvents(sql, teamId);
   if (tableExists(sql, "team_questions")) forgetTeamQuestions(sql, teamId);
   forgetTeamHandovers(sql, teamId);

@@ -327,6 +327,26 @@ export const PLACES: Record<string, Place> = {
     again: "since fails retry_at",
     plain: "team_id",
   },
+  // Receipts name people by number only; without its row here a number names nobody.
+  lineup_receipt_people: {
+    kind: "lineups",
+    theirs: "person_id",
+    plain: "n team_id at",
+  },
+  lineup_receipts: {
+    kind: "lineups",
+    plain: "id team_id game_id kind at generator weights body",
+  },
+  lineup_forecasts: {
+    kind: "lineups",
+    theirs: "person_id",
+    plain: "game_id team_id mean rated",
+  },
+  lineup_checks: {
+    kind: "lineups",
+    plain:
+      "game_id team_id starts_at at counted_at skaters miss_mean miss_rated source format",
+  },
 
   // Suspensions and penalties.
   suspensions: {

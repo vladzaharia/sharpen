@@ -113,6 +113,8 @@ describe("tables that follow a merged game", () => {
         "gameday_redirect",
         "league_approvals",
         "league_review",
+        "lineup-checks",
+        "lineup-receipts",
         "night_goals",
         "notices",
         "nudges",
