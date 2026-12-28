@@ -1,0 +1,10 @@
+@layer screens {
+  .hone-half {
+    --slab-height: 50px;
+  }
+  @container shell-main (min-width: 48em) {
+    .hone-half {
+      --slab-height: 56px;
+    }
+  }
+}

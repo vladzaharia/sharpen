@@ -19,9 +19,6 @@ import { scoring } from "../scrimmages/score";
 export type DateSubject =
   { kind: "personal" } | { kind: "team" } | { kind: "player"; id: string };
 
-/** The two halves of the page: what the film shows, and the drill for it. */
-export type Half = "happened" | "todo";
-
 export type DateClip = Seen & { habit: Metric };
 
 /** What there is of a date. Each stands without the others.

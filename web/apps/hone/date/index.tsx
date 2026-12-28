@@ -73,6 +73,7 @@ import { iceStyle } from "../lesson/ice";
 import { usePlayback } from "../lesson/playback";
 import { Choice } from "../one/choice";
 import { dateChoice, dateName } from "../one/dates";
+import { type Half, HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Numbers } from "../one/numbers";
 import { Row, Rows, Verdict } from "../one/row";
@@ -111,7 +112,6 @@ import {
   type DateSubject,
   dateModel,
   dateVisit,
-  type Half,
   habitOf,
   isScrimmage,
   jerseyOf,
@@ -491,15 +491,8 @@ export function DatePage(props: Props) {
           </div>
           {habit ? (
             <>
-              <Slab
-                label={REVIEWS}
-                buttons
-                views
+              <HalfSwitch
                 value={half}
-                options={[
-                  { value: "happened", label: "What happened" },
-                  { value: "todo", label: "What to do" },
-                ]}
                 onChange={(next) => {
                   stopPlayback();
                   here({ half: next === "todo" ? "do" : undefined });
@@ -904,67 +897,57 @@ function Who({
   };
   if (staff) {
     if (!players.length && subject.kind !== "player") return null;
-    return (
-      <>
-        <Slab
-          label="Whose clips"
-          buttons
-          views
-          disabled={busy}
-          value={subject.kind === "player" ? "player" : "team"}
-          options={[
-            { value: "team", label: "Team" },
-            { value: "player", label: "Players" },
-          ]}
-          onChange={(next) => {
-            const [first] = players;
-            if (next === "team") move({ kind: "team" });
-            else if (first) move({ kind: "player", id: first.id });
-          }}
-        />
-        {subject.kind === "player" && (
-          <Choice
-            label="Players"
-            value={subject.id}
-            rows={players.map((p) => ({
-              id: p.id,
-              name: p.name,
-              end: p.number && `#${p.number}`,
-            }))}
-            onChange={(id) => id && move({ kind: "player", id })}
-          />
-        )}
-      </>
-    );
-  }
-  if (!data.practice.self || (!both && subject.kind === "personal"))
+  } else if (!data.practice.self || (!both && subject.kind === "personal"))
     return null;
   const role = data.practice.position ?? "skater";
+  const mine = both
+    ? [
+        { value: "skater", label: "Skater" },
+        { value: "goalie", label: "Goalie" },
+      ]
+    : [{ value: "me", label: "Me" }];
   return (
-    <Slab
-      label="Whose clips"
-      buttons
-      views
-      disabled={busy}
-      value={subject.kind === "team" ? "team" : both ? role : "me"}
-      options={[
-        ...(both
-          ? [
-              { value: "skater", label: "Skater" },
-              { value: "goalie", label: "Goalie" },
-            ]
-          : [{ value: "me", label: "Me" }]),
-        { value: "team", label: data.name },
-      ]}
-      onChange={(next) =>
-        next === "team"
-          ? move({ kind: "team" }, visit.role)
-          : move(
+    <>
+      <Slab
+        label="Whose clips"
+        buttons
+        views
+        disabled={busy}
+        value={
+          subject.kind === "personal" ? (both ? role : "me") : subject.kind
+        }
+        options={
+          staff
+            ? [
+                { value: "team", label: "Team" },
+                { value: "player", label: "Players" },
+              ]
+            : [...mine, { value: "team", label: data.name }]
+        }
+        onChange={(next) => {
+          const [first] = players;
+          if (next === "team") move({ kind: "team" }, visit.role);
+          else if (next !== "player")
+            move(
               { kind: "personal" },
               next === "goalie" || next === "skater" ? next : undefined,
-            )
-      }
-    />
+            );
+          else if (first) move({ kind: "player", id: first.id });
+        }}
+      />
+      {subject.kind === "player" && (
+        <Choice
+          label="Players"
+          value={subject.id}
+          rows={players.map((p) => ({
+            id: p.id,
+            name: p.name,
+            end: p.number && `#${p.number}`,
+          }))}
+          onChange={(id) => id && move({ kind: "player", id })}
+        />
+      )}
+    </>
   );
 }
 
