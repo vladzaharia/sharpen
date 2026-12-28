@@ -6,6 +6,7 @@ import hashlib
 import math
 import os
 import sys
+import threading
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -96,9 +97,11 @@ class Detector:
     # The finders of the whole rink, each part asked for once. None: not to be had.
     # Only ever replaced, never changed in place.
     _wholes: Mapping[str, InferenceSession | None] = {}
+    _slow: frozenset[str] = frozenset()  # Parts that failed on the chip in the middle of a film.
     _named = False
 
     def __init__(self) -> None:
+        self._changing = threading.Lock()
         self.net: InferenceSession | None = None
         model = os.environ.get("HONE_YOLOX_PATH")
         if not model:
@@ -158,18 +161,32 @@ class Detector:
         for part in ("finder-wide", "finder") if w > _WIDE * h else ("finder",):
             if part not in self._wholes:
                 self._wholes = {**self._wholes, part: _whole_rink(part)}
-            if self._wholes[part] is None:
-                continue
-            try:
-                if self.ahead and FINDERS > 1:
-                    return self.ahead.look(self._wholes[part], image)
-                return _find_whole(self._wholes[part], image)
-            except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
-                # A model's file never ends a review. The next finder takes over.
-                self._wholes = {**self._wholes, part: None}
-                if self.ahead:
-                    self.ahead.stop()
+            while (session := self._wholes[part]) is not None:
+                try:
+                    if self.ahead and FINDERS > 1:
+                        return self.ahead.look(session, image)
+                    return _find_whole(session, image)
+                except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
+                    if self.ahead:
+                        self.ahead.stop()
+                    self._after(part, session)
         return None
+
+    def _after(self, part: str, failed: InferenceSession) -> None:
+        """A model's file never ends a review. The same file goes on on the processors, once,
+        and then the next finder takes over."""
+        with self._changing:
+            if self._wholes[part] is not failed:
+                return  # Another look failed too, and has seen to it.
+            again = None
+            if chip.HERE and part not in self._slow:
+                self._slow = self._slow | {part}
+                again = _whole_rink(part, chips=False)
+            else:
+                print("finder_failed", file=sys.stderr)
+            if again is None:
+                weights.dropped(part)
+            self._wholes = {**self._wholes, part: again}
 
     def apart(self) -> bool:
         """Its finder of the whole rink runs beside the processors, on a chip or a card."""
@@ -297,23 +314,29 @@ def strong(found: list[Found]) -> list[Box]:
     return [one.box for one in found if one.score > _REVIEW_SCORE_F32]
 
 
-def _whole_rink(part: str) -> InferenceSession | None:
+def _whole_rink(part: str, *, chips: bool = True) -> InferenceSession | None:
     folder = os.environ.get("HONE_MODELS")
-    model = weights.ready(Path(folder).parent, part) if folder else None
+    if not folder:
+        return None
+    model = weights.ready(Path(folder).parent, part)
     if model is None:
+        print("finder_not_opened", file=sys.stderr)
         return None
     # Core ML compiles this file as it opens it, and may be refused that behind walls. The same
     # file then looks on the processors: slower, and still far better than the image's own.
-    for chips in (True, False) if chip.HERE else (True,):
+    ways = ((True, False) if chips else (False,)) if chip.HERE else (True,)
+    for way in ways:
         with suppress(Exception):  # As above: whatever the runtime raises.
-            session = _open(model.data, chips=chips)
+            session = _open(model.data, chips=way)
             # Some files open and fail only at their first look. Let that one be blank.
             _find_whole(session, np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
             break
     else:
         print("finder_not_opened", file=sys.stderr)
         return None
-    if not chips:
+    if way and chip.HERE and session.get_providers()[0] != _PROCESSOR:
+        print("finder_on_chip", file=sys.stderr)
+    elif not way:
         print("finder_on_processors", file=sys.stderr)
         chip.left([model.sha])
     weights.opened(part, model.sha)

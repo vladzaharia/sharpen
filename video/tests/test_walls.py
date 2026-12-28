@@ -1,8 +1,10 @@
 import hashlib
 import http.client
+import io
 import json
 import os
 import pwd
+import select
 import shutil
 import signal
 import socket
@@ -13,7 +15,9 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import suppress
+import warnings
+from contextlib import redirect_stderr, suppress
+from functools import partial
 from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -207,7 +211,13 @@ class WholeTests(unittest.TestCase):
 
     @TRIAL
     def test_every_wall_holds_and_the_program_works(self) -> None:
-        self.assertEqual(walls._wrong(self.program, self.job, self.key), [])
+        with redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(walls._wrong(self.program, self.job, self.key), [])
+            walls.sweep()
+            for one in threading.enumerate():
+                if one.name == "said":
+                    one.join(30)
+        self.assertNotIn("chip", said.getvalue())
         self.assertTrue(walls.sweep())
         shutil.rmtree(self.job)
         self.assertTrue(walls.tried(self.program, self.new_job(), self.key))
@@ -218,12 +228,45 @@ class WholeTests(unittest.TestCase):
         kept.mkdir()
         sha = hashlib.sha256(b"no network").hexdigest()
         manifest = self.program / "video/weights.json"
-        manifest.write_text(json.dumps({"finder": {"live": sha}}))
         # One that is not what its name says is not tried.
-        for data, wrong in ((b"no network", ["finder"]), (b"other", [])):
+        for part, data, wrong in (
+            ("finder", b"no network", ["finder"]),
+            ("finder-wide", b"no network", ["finder"]),
+            ("finder", b"other", []),
+        ):
+            parts = {"finder": {"live": "0" * 64}, part: {"live": sha}}
+            manifest.write_text(json.dumps(parts))
             (kept / sha).write_bytes(data)
             job = self.new_job()
             self.assertEqual(walls._wrong(self.program, job, self.key, kept), wrong)
+
+    @TRIAL
+    def test_a_machine_that_is_only_slow_has_not_failed(self) -> None:
+        said = io.StringIO()
+        with patch.object(walls, "NEEDS_TIME", 0.01), redirect_stderr(said):
+            self.assertTrue(walls.tried(self.program, self.job, self.key))
+            # A wall that could not be tried is not open. Nothing runs behind it either.
+            with patch.object(walls, "TRIAL_TIME", 0.01):
+                self.assertFalse(walls.tried(self.program, self.new_job(), self.key))
+        words = [line for line in said.getvalue().splitlines() if line.startswith("walls")]
+        self.assertEqual(words, ["walls_slow", "walls_untried"])
+
+    def test_what_a_slow_one_had_found_wrong_still_counts(self) -> None:
+        slow = subprocess.TimeoutExpired("trial", 1)
+        for answer, wrong in ((b"chip\n", ["chip"]), (b"held\n", ["held"]), (b"", None)):
+            process = Mock(**{"communicate.side_effect": [slow, (answer, None)]})
+            with (
+                self.subTest(answer),
+                socket.socket() as given,
+                patch.object(walls, "_begin", return_value=process),
+                patch.object(walls, "sweep") as sweep,
+            ):
+                asked = partial(walls._asked, "needs", {}, self.program, self.job, given)
+                if wrong is None:
+                    self.assertRaises(subprocess.TimeoutExpired, asked)
+                else:
+                    self.assertEqual(asked(), wrong)
+                sweep.assert_called_once_with()
 
     @TRIAL
     def test_the_trial_sees_every_wall_that_is_open(self) -> None:
@@ -654,6 +697,100 @@ class ReachTests(unittest.TestCase):
             self.assertTrue(walls.sweep())
             pausing.join(10)
         self.assertEqual(order, ["stop", "end", "loosened", "stop"])
+
+
+class SaidTests(unittest.TestCase):
+    """What a program says on its way through `start` into the courier's log."""
+
+    def passed(self, code: str, *, chip: bool = False) -> list[str]:
+        """The log, once the program and whoever reads it have ended."""
+        code = f"import subprocess, sys, time; out = sys.stderr.buffer; {code}"
+
+        def run(_: list[str], **how: object) -> subprocess.Popen[bytes]:
+            how = {"stdout": how["stdout"], "stderr": how["stderr"]}
+            return subprocess.Popen([sys.executable, "-c", code], **how)  # type: ignore[call-overload]
+
+        log = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            listening() as here,
+            patch.object(film, "environment", return_value={}),
+            patch.object(film, "weights", return_value=Path(sys.executable)),
+            patch.object(walls, "MAC", chip),
+            patch.object(walls, "sweep", return_value=True),
+            patch.object(walls, "_give"),
+            patch.object(walls, "_open", run),
+            patch.object(walls, "_taken_over"),
+            redirect_stderr(log),
+            # Python's own word about a process that another test left running.
+            warnings.catch_warnings(action="ignore", category=ResourceWarning),
+        ):
+            process = walls.start(Path(folder), Path(folder), here).process
+            self.assertEqual(process.wait(timeout=60), 0)
+            for one in threading.enumerate():
+                if one.name == "said":
+                    one.join(30)
+                    self.assertFalse(one.is_alive())
+        return log.getvalue().splitlines()
+
+    def test_only_a_whole_known_line_reaches_the_log_and_nobody_hears_of_the_rest(self) -> None:
+        said = [
+            "finder_on_processors",
+            "a private name",
+            "network_off_chip numbers",
+            "network_off_chip abababababab",
+            "network_off_chip",
+            "finder_on_processors a private name",
+            " finder_failed",
+            "finder_failed\r",
+            "clips_over_size_limit 12",
+            'film_times {"private": 1}',
+            "x" * 200_000 + "finder_failed",
+            "helpers_lost",
+        ]
+        code = f"out.write({chr(10).join(said).encode()!r}); out.write(b'\\nfilm_fault')"
+        self.assertEqual(self.passed(code), [said[0], said[2], said[-1]])
+
+    def test_a_word_in_two_pieces_is_one_word(self) -> None:
+        code = "[(out.write(x), out.flush(), time.sleep(0.1)) for x in (b'helpers', b'_lost\\n')]"
+        self.assertEqual(self.passed(code), ["helpers_lost"])
+
+    def test_a_flood_neither_fills_the_log_nor_stops_the_program(self) -> None:
+        many = "out.write(b'helpers_lost\\n' * 300_000)"
+        self.assertEqual(self.passed(many), ["helpers_lost"] * 40)
+        # One line without an end is not kept, and what follows it is not looked at.
+        endless = "out.write(b'x' * 3_000_000 + b'\\nhelpers_lost\\n')"
+        self.assertEqual(self.passed(endless), [])
+
+    def test_a_finder_that_was_not_said_to_run_on_the_chip_did_not(self) -> None:
+        good, off, slow = "finder_on_chip", "finder_not_on_chip", "finder_on_processors"
+        for name, text, said in (
+            ("said", f"{good}\n", [good]),
+            ("silent", "", [off]),
+            ("an end in the middle", good, [off]),
+            ("more behind it", f"{good} yes\n", [off]),
+            ("cut off after it", f"{good}\nfinder_fai", [good, off]),
+            ("failed later", f"{good}\nfinder_failed\n", [good, "finder_failed", off]),
+            ("went on slower", f"{good}\n{slow}\n", [good, slow, off]),
+            ("too much to read it all", f"{good}\nLONG\n", [good, off]),
+        ):
+            with self.subTest(name):
+                code = f"out.write({text!r}.replace('LONG', 'x' * 2_000_000).encode())"
+                self.assertEqual(self.passed(code, chip=True), said)
+        with patch.object(select, "select", side_effect=[([0], [], []), OSError]):
+            self.assertEqual(self.passed(f"out.write(b'{good}\\n')", chip=True), [good, off])
+
+    def test_nobody_reads_on_for_one_that_the_program_left_behind(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            note = Path(folder) / "pid"
+            code = (
+                "p = subprocess.Popen(['/bin/sleep', '600']);"
+                f"open({str(note)!r}, 'w').write(str(p.pid)); out.write(b'helpers_lost\\n')"
+            )
+            try:
+                self.assertEqual(self.passed(code), ["helpers_lost"])
+            finally:
+                os.kill(int(note.read_text()), signal.SIGKILL)
 
 
 class HandedSocketTests(unittest.TestCase):

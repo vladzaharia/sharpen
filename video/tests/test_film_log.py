@@ -15,44 +15,20 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
+from places import said
 from vision import chip, detection, times
 
 VIDEO = Path(__file__).parents[1]
 MARKER = "MARKER_rink7_sweater_42"
 
-# Every line the log may hold. A new word goes here and nowhere else.
+# Every line the log may hold. A new word goes to `places/said.py`, which lets it into the
+# courier's own log word for word, or here, which keeps it out of there. Nowhere else.
 LINES = (
-    r"record_no_rink (flat|pictures|paint)",
-    r"replay_no_lens span",
-    r"again_refused (long|flat|scouting|missing|broken|shape|anew|disk)",
-    r"again_no_bodies",
-    r"again_skipped \d+ (decode_failed|invalid_map|invalid_video)",
-    r"record_no_clock",
-    r"record_sheet (open|known) \d+ \d+ \d+ \d+",
-    r"record_no_tally",
-    r"record_no_puck",
-    r"record_no_puck_figure",
-    r"record_no_answers",
-    r"record_no_plays",
-    r"record_shifts_hurried",
-    r"record_no_time",
-    r"puck_finders_failed",
-    r"finder_(not_opened|on_processors)",
-    r"numbers_(not_opened|failed)",
-    r"network_off_chip ([0-9a-f]{12}|puck-[bc])",
-    r"helpers_lost",
-    r"record_out_of_time(( clock)? tally( puck| answers)?| puck| answers)",
-    r"record_failed",
-    r"advice_(failed|no_pictures|stopped)",
+    *map(re.escape, said.WORDS),
     r"clips_over_size_limit \d+",
-    r"clip_no_movie",
     r"record_paths_over_limit \d+",
-    r"livebarn_refused_(sign_in_page|password|token|account)",
-    r"sign_in_browser_without_sandbox",
-    r"missing_run_token",
-    r"media_tools_unavailable",
-    r"film_fault",
-    r"replay_decoded",
+    r"again_skipped \d+ (decode_failed|invalid_map|invalid_video)",
+    r"record_sheet (open|known) \d+ \d+ \d+ \d+",
     r"film_times \{.*\}",  # Its keys and values are checked below.
     r"bodies_done pieces=\d+ skipped=\d+ looks=\d+ files=\d+ off_chip=\d+ seconds=\d+",
     r"bodies_failed [a-z_]+ seconds=\d+",
@@ -82,9 +58,11 @@ WRITES = Counter(
         ("vision/__init__.py", 'print("clip_no_movie", file=sys.stderr)'): 1,
         ("vision/__init__.py", 'print(f"clips_over_size_limit {len(given) - len(clips)}", file=sys.stderr)'): 1,
         ("reviewer/advice.py", 'print("advice_stopped", file=sys.stderr)'): 1,
-        ("vision/chip.py", 'print(f"network_off_chip {sha[:12]}", file=sys.stderr)'): 1,
+        ("vision/chip.py", 'print(f"network_off_chip {weights.part(sha)}", file=sys.stderr)'): 1,
         ("vision/crew.py", 'print("helpers_lost", file=sys.stderr)'): 1,
-        ("vision/detection.py", 'print("finder_not_opened", file=sys.stderr)'): 1,
+        ("vision/detection.py", 'print("finder_failed", file=sys.stderr)'): 1,
+        ("vision/detection.py", 'print("finder_not_opened", file=sys.stderr)'): 2,
+        ("vision/detection.py", 'print("finder_on_chip", file=sys.stderr)'): 1,
         ("vision/detection.py", 'print("finder_on_processors", file=sys.stderr)'): 1,
         ("vision/numbers.py", 'print("numbers_failed", file=sys.stderr)'): 1,
         ("vision/numbers.py", 'print("numbers_not_opened", file=sys.stderr)'): 1,
@@ -268,7 +246,7 @@ if __name__ == "__main__":
                 chip.net("ab" * 32, lambda: detection)
             times.end()
         word, line = out.getvalue().splitlines()
-        self.assertEqual(word, "network_off_chip abababababab")
+        self.assertEqual(word, "network_off_chip other")
         self.assertNotIn(MARKER, line)
         told = json.loads(line.removeprefix("film_times "))
         self.assertEqual(told["off_chip"], 1)

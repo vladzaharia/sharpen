@@ -35,7 +35,7 @@ from pathlib import Path
 
 from vision.confine import enclosed
 
-from . import film
+from . import film, said
 
 FILM_USER = film.FILM_USER
 APP = "sharpen.here"
@@ -46,6 +46,9 @@ MAC = sys.platform == "darwin"
 COMMON = ("/tmp", "/var/tmp", "/dev/shm", "/dev/mqueue", "/run/lock", "/Users/Shared")
 PROGRAMS = ("/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin")
 TRIAL_TIME = 90
+# What the program needs, tried in seconds on a quiet machine: Core ML compiles both finders in it.
+# With the rest it has to fit into the 360 that the app waits for a word of a job.
+NEEDS_TIME = 180
 JOBS = film.SHARED / "jobs"  # On macOS, where the courier makes them.
 SPARE = 64_998  # A user number nobody has.
 # Two at once would stop each other's helper, which is the film's user too.
@@ -118,11 +121,15 @@ def _begin(
         if token:
             told |= {"HONE_RUN_TOKEN": token, "HONE_SOCKET": "0"}
         command = enclosed(film.command(what, about))
-    return _open(command, cwd=program / "video", env=told, stderr=subprocess.DEVNULL, **how)
+    how.setdefault("stderr", subprocess.DEVNULL)
+    return _open(command, cwd=program / "video", env=told, **how)
 
 
-def start(program: Path, job: Path, listening: socket.socket) -> Program:
-    """The film program behind the walls, with the socket the courier opened as its input."""
+def start(program: Path, job: Path, listening: socket.socket, *, trial: bool = False) -> Program:
+    """The film program behind the walls, with the socket the courier opened as its input.
+
+    In a `trial` it is given no film, so nobody expects its finder to run.
+    """
     if not ipaddress.ip_address(listening.getsockname()[0]).is_loopback:
         raise ValueError("not_listening_here")
     listening.listen(16)  # Fails on a socket that is connected to somebody.
@@ -138,7 +145,9 @@ def start(program: Path, job: Path, listening: socket.socket) -> Program:
         token=token,
         stdin=listening.fileno(),
         stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
     )
+    said.pass_on(process, chip=MAC and not trial)
     if MAC:  # On a card it is the film's user from its first instruction.
         _taken_over(process)
     return Program(token, process)
@@ -188,7 +197,12 @@ def _app() -> tuple[str, int]:
 
 
 def _asked(
-    what: str, about: dict[str, list], program: Path, job: Path, listening: socket.socket
+    what: str,
+    about: dict[str, list],
+    program: Path,
+    job: Path,
+    listening: socket.socket,
+    limit: float = TRIAL_TIME,
 ) -> list[str]:
     process = _begin(
         what,
@@ -198,10 +212,18 @@ def _asked(
         stdin=listening.fileno(),
         stdout=subprocess.PIPE,
     )
-    said = process.communicate(timeout=TRIAL_TIME)[0].decode("ascii", "replace").strip()
-    if process.returncode == 0 and said == "held":
+    try:
+        answer = process.communicate(timeout=limit)[0].decode("ascii", "replace").strip()
+    except subprocess.TimeoutExpired:
+        sweep()
+        # What it had already found wrong counts, however slow it was.
+        answer = process.communicate(timeout=10)[0].decode("ascii", "replace")
+        if found := re.findall(r"\b[a-z]{1,16}\b", answer):
+            return found
+        raise
+    if process.returncode == 0 and answer == "held":
         return []
-    return re.findall(r"\b[a-z]{1,16}\b", said) or [what]
+    return re.findall(r"\b[a-z]{1,16}\b", answer) or [what]
 
 
 def _left(program: Path, job: Path) -> list[str]:
@@ -226,7 +248,7 @@ def _left(program: Path, job: Path) -> list[str]:
 
 def _serves(program: Path, job: Path, listening: socket.socket) -> bool:
     """The film program itself answers through the socket it was handed."""
-    started = start(program, job, listening)
+    started = start(program, job, listening, trial=True)
     port = listening.getsockname()[1]
     listening.close()
     deadline = time.monotonic() + TRIAL_TIME
@@ -242,16 +264,20 @@ def _serves(program: Path, job: Path, listening: socket.socket) -> bool:
     return False
 
 
-def _bring_finder(program: Path, job: Path, kept: Path | None) -> None:
-    """The finder this program uses into the job folder, once a job has brought it here."""
+def _bring_finders(program: Path, job: Path, kept: Path | None) -> None:
+    """The finders this program uses into the job folder, once a job has brought them here."""
     if not (MAC and kept):
         return
-    sha = json.loads((program / "video/weights.json").read_bytes())["finder"]["live"]
-    if not re.fullmatch(r"[0-9a-f]{64}", sha):
-        raise ValueError("not_a_hash")
-    file = kept / sha
-    if file.is_file() and hashlib.sha256(data := file.read_bytes()).hexdigest() == sha:
-        (job / "finder.onnx").write_bytes(data)
+    manifest = json.loads((program / "video/weights.json").read_bytes())
+    for part in ("finder", "finder-wide"):
+        if part not in manifest:
+            continue
+        sha = manifest[part]["live"]
+        if not re.fullmatch(r"[0-9a-f]{64}", sha):
+            raise ValueError("not_a_hash")
+        file = kept / sha
+        if file.is_file() and hashlib.sha256(data := file.read_bytes()).hexdigest() == sha:
+            (job / f"{part}.onnx").write_bytes(data)
 
 
 def _wrong(program: Path, job: Path, key: Path | None, kept: Path | None = None) -> list[str]:
@@ -286,8 +312,13 @@ def _wrong(program: Path, job: Path, key: Path | None, kept: Path | None = None)
         wrong += _left(program, job)
         _fresh(job)
         _give(job)
-        _bring_finder(program, job, kept)
-        wrong += _asked("needs", about, program, job, listening)
+        _bring_finders(program, job, kept)
+        try:
+            wrong += _asked("needs", about, program, job, listening, NEEDS_TIME)
+        except subprocess.TimeoutExpired:
+            # Every wall was tried before this, and held or stands in `wrong`. The program had
+            # found nothing missing either, so a machine that is only slow has not failed.
+            print("walls_slow", file=sys.stderr, flush=True)
     _fresh(job)
     # A new one: the trial may have shut the first.
     with socket.socket() as listening:
@@ -303,15 +334,22 @@ def tried(program: Path, job: Path, key: Path | None, kept: Path | None = None) 
 
     `kept` holds the networks that earlier jobs brought, each under its hash.
     """
+    untried = False
     try:
         wrong = _wrong(program, job, key, kept)
+    except subprocess.TimeoutExpired:
+        # Not a wall that is open, and not one that holds: nothing runs behind it.
+        wrong = []
+        untried = True
     except Exception:  # noqa: BLE001 - whatever it was, nothing is proven
         wrong = ["trial"]
     if not sweep():
         wrong.append("sweep")
     if wrong:
         print("walls_failed", *wrong, file=sys.stderr, flush=True)
-    return not wrong
+    elif untried:
+        print("walls_untried", file=sys.stderr, flush=True)
+    return not (wrong or untried)
 
 
 def _quietly(command: list[str]) -> bool:

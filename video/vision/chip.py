@@ -29,6 +29,7 @@ from typing import Any, NamedTuple, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
+from processor import weights
 
 from . import times
 
@@ -137,7 +138,7 @@ def left(shas: Iterable[str]) -> None:
     if HERE:
         times.put("off_chip", len(_off))
         for sha in new:
-            print(f"network_off_chip {sha[:12]}", file=sys.stderr)
+            print(f"network_off_chip {weights.part(sha)}", file=sys.stderr)
 
 
 def forget() -> None:

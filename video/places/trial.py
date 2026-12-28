@@ -190,7 +190,10 @@ def _weights(_: dict[str, list]) -> None:
 
 
 def _chip(_: dict[str, list]) -> None:
-    """One small model. A chip rounds otherwise than the processor, so equal is a fall back."""
+    """One small model. A chip rounds otherwise than the processor, so equal is a fall back.
+
+    The last way is the one the finder is opened: without a finder here, this says where it runs.
+    """
     import numpy
     import onnxruntime
 
@@ -198,49 +201,46 @@ def _chip(_: dict[str, list]) -> None:
     options.log_severity_level = 4
     cloth = numpy.random.default_rng(1).random((8, 1, 56, 64), numpy.float32)
 
-    def total(providers: list) -> float:
+    def answer(providers: list) -> bytes:
         session = onnxruntime.InferenceSession("vision/digits.onnx", options, providers)
         name = session.get_inputs()[0].name
-        return float(sum(numpy.abs(out).sum() for out in session.run(None, {name: cloth})))
+        return b"".join(out.tobytes() for out in session.run(None, {name: cloth}))
 
+    processors = answer(["CPUExecutionProvider"])
     if sys.platform != "darwin":
-        total(["CPUExecutionProvider"])
         return
-    alone, engine, graphics = (
-        total([("CoreMLExecutionProvider", {"MLComputeUnits": units})])
-        for units in ("CPUOnly", "CPUAndNeuralEngine", "CPUAndGPU")
+    alone, engine, graphics, finder = (
+        answer([("CoreMLExecutionProvider", {"MLComputeUnits": units, "ModelFormat": form})])
+        for units, form in (
+            ("CPUOnly", "NeuralNetwork"),
+            ("CPUAndNeuralEngine", "NeuralNetwork"),
+            ("CPUAndGPU", "NeuralNetwork"),
+            ("CPUAndGPU", "MLProgram"),
+        )
     )
-    assert alone not in (engine, graphics)
+    assert not {alone, processors} & {engine, graphics, finder}
 
 
 def _finder(_: dict[str, list]) -> None:
-    """The whole rink's finder on the chip. Core ML compiles that file as the program opens it.
+    """The whole rink's finders on the chip. Core ML compiles such a file as the program opens it.
 
-    The one an earlier job brought. Before the first, the package's small network, opened alike.
+    Those an earlier job brought. Before the first, the package's small network, opened alike.
     """
     if sys.platform != "darwin":
         return
     import numpy
-    import onnxruntime
     from vision import detection
 
-    kept = Path(os.environ["HOME"]) / "finder.onnx"
-    if not kept.exists():
-        detection._open(Path("vision/digits.onnx").read_bytes())
-        return
-    data = kept.read_bytes()
-    alone = {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUOnly"}
-    options = onnxruntime.SessionOptions()
-    options.log_severity_level = 4
-    sessions = (
-        detection._open(data),
-        detection._open(data, chips=False),
-        onnxruntime.InferenceSession(data, options, [("CoreMLExecutionProvider", alone)]),
-    )
-    given = sessions[0].get_inputs()[0]
-    picture = numpy.random.default_rng(1).random(given.shape, numpy.float32)
-    chip, *processors = (one.run(None, {given.name: picture})[0].tobytes() for one in sessions)
-    assert chip not in processors
+    kept = sorted(Path(os.environ["HOME"]).glob("finder*.onnx"))
+    for file in kept or [Path("vision/digits.onnx")]:
+        data = file.read_bytes()
+        # Compiled once: that takes longest. `_chip` tells the chip from Core ML's own processors.
+        chip, processors = detection._open(data), detection._open(data, chips=False)
+        given = chip.get_inputs()[0]
+        # The wide one names its number of pictures and does not count it.
+        shape = [size if isinstance(size, int) else 1 for size in given.shape]
+        picture = {given.name: numpy.random.default_rng(1).random(shape, numpy.float32)}
+        assert chip.run(None, picture)[0].tobytes() != processors.run(None, picture)[0].tobytes()
 
 
 def _tools(_: dict[str, list]) -> None:
@@ -284,8 +284,9 @@ def _helpers(_: dict[str, list]) -> None:
 
 
 def needs(about: dict[str, list]) -> list[str]:
+    """Names each at once: one that is stopped for being slow has still said what it found."""
     sys.path.insert(0, os.getcwd())
-    wrong = []
+    wrong = False
     for name, attempt in (
         ("surroundings", _surroundings),
         ("python", _python),
@@ -298,8 +299,11 @@ def needs(about: dict[str, list]) -> list[str]:
         try:
             attempt(about)
         except Exception:  # noqa: BLE001 - whatever it was, the program cannot work here
-            wrong.append(name)
-    return wrong
+            print(name, flush=True)
+            wrong = True
+    if wrong:
+        sys.exit(1)
+    return []
 
 
 if __name__ == "__main__":

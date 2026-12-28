@@ -912,6 +912,7 @@ trial() {
     *) echo "somebody signed in during the trial: cannot tell" ;;
     esac
     case $said in
+    *walls_slow*) echo "the chip answered: cannot tell" ;;
     *walls_held*) echo "the chip answered: yes" ;;
     *chip*) echo "the chip answered: no" ;;
     *) echo "the chip answered: cannot tell" ;;

@@ -213,11 +213,27 @@ def noted(name: str, sha: str) -> dict[str, Any]:
     return json.loads(_MANIFEST.read_bytes())[name]["versions"][sha]
 
 
+def part(sha: str) -> str:
+    """Which part uses this file now. `other` for one that no part does."""
+    for name, note in json.loads(_MANIFEST.read_bytes()).items():
+        if sha in (name, note["live"]):
+            return name
+    return "other"
+
+
 def opened(name: str, sha: str | None) -> None:
     """Said by the one that opened a model, after its first good look. None: the image's."""
     # "numbers-stopped": the number reader reached its time and read no further.
     if name in (*PARTS, "numbers-stopped") and sha:
         _ran[name] = sha
+
+
+def dropped(name: str) -> None:
+    """This part looks no further, and another model looks in its place: it is not named."""
+    sha = _ran.pop(name, None)
+    # `finder` also names a wide one that looked alone.
+    if sha and _ran.get("finder") == sha:
+        del _ran["finder"]
 
 
 def ran() -> dict[str, str]:

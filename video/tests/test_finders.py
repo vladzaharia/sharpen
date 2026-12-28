@@ -194,6 +194,7 @@ class FinderTests(unittest.TestCase):
         spans: list[tuple[int, int]] = []
         with (
             patch.object(detection, "FINDERS", finders),
+            patch.object(detection.chip, "HERE", False),
             patch.object(detection, "_whole_rink", side_effect=opened),
             patch.object(tracking, "decode", reading),
             patch.object(contacts, "collect", collected),
@@ -317,6 +318,7 @@ class OpeningTests(unittest.TestCase):
         with (
             patch.dict(os.environ, HONE_YOLOX_PATH="", HONE_MODELS="/nowhere/weights"),
             patch.object(detection, "FINDERS", 4),
+            patch.object(detection.chip, "HERE", False),
             patch.object(weights, "ready", return_value=Mock(data=b"checked", sha="ab")) as ready,
             patch.object(weights, "opened") as opened,
             patch.object(detection, "_open", return_value=session) as load,
@@ -336,15 +338,18 @@ class OpeningTests(unittest.TestCase):
         self.assertEqual(set(looks[1:]), {f"finder_{i}" for i in range(4)})
 
     def test_a_file_that_the_chip_refuses_looks_on_the_processors(self) -> None:
-        good, bad = Mock(), Mock()
-        for session in good, bad:
+        good, bad, none = Mock(), Mock(), Mock()
+        for session in good, bad, none:
             session.get_inputs.return_value = [Mock(shape=[1, 3, 736, 1472])]
-        good.run.return_value = [np.zeros((1, 22_218, 6), np.float32)]
+            session.run.return_value = [np.zeros((1, 22_218, 6), np.float32)]
+            session.get_providers.return_value = ["CoreMLExecutionProvider"]
+        none.get_providers.return_value = ["CPUExecutionProvider"]
         bad.run.side_effect = Exception("the runtime")
         refused = Exception("no permission to save weight.bin")
         slow = "finder_on_processors\n"
         cases = {
-            "opens on the chip": ([good], good, [True], [], ""),
+            "opens on the chip": ([good], good, [True], [], "finder_on_chip\n"),
+            "opens without one": ([none], none, [True], [], ""),
             "is refused as it opens": ([refused, good], good, [True, False], ["ab"], slow),
             "fails at its first look": ([bad, good], good, [True, False], ["ab"], slow),
             "opens nowhere": ([refused, refused], None, [True, False], [], "finder_not_opened\n"),
