@@ -90,7 +90,13 @@ import {
   skipModal,
 } from "./my-games";
 import { nightMessage } from "./night-dm";
-import { askedMessage, cardUrl, isToday, redrawAsked } from "./nudges";
+import {
+  askedMessage,
+  cardUrl,
+  isToday,
+  redrawAsked,
+  redrawnTicket,
+} from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer, dropOutSpot, type ShownOffer } from "./offer-store";
 import { whichAfterIn } from "./players-discord";
@@ -1037,7 +1043,11 @@ function record(context: TeamContext, gameId: string, change: Change) {
       const kind = dmSubject(context.target.subject).kind;
       const edit = (message: Message) => ({
         type: 7,
-        data: withOffer(message, context, result?.offer ?? null, now),
+        // No file goes with the answer to a press: the picture the DM has is kept.
+        data: redrawn(
+          withOffer(message, context, result?.offer ?? null, now),
+          i.message,
+        ),
       });
       if (kind === "mv" || kind === "mr")
         return edit(
@@ -1226,7 +1236,16 @@ function record(context: TeamContext, gameId: string, change: Change) {
         now,
       )) ||
     nightMessage(core, game, seat.personId, { mine, now, room });
-  return { type: 7, data: withOffer(data, context, gameOffer, now) };
+  return {
+    type: 7,
+    data: redrawnTicket(
+      sql,
+      game.id,
+      context.actor.id ?? "",
+      withOffer(data, context, gameOffer, now),
+      i.message,
+    ),
+  };
 }
 
 /** A press on an older My Games message: Next takes its place. */

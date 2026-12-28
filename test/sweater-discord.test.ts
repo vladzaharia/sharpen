@@ -168,6 +168,47 @@ describe("the question on a scrimmage ticket", () => {
     ]);
   });
 
+  const picture = () =>
+    (
+      parts().find((part) => part.type === 12) as
+        | { items?: { description?: string }[] }
+        | undefined
+    )?.items?.[0]?.description;
+
+  it("draws a borrowed sweater in the edit that follows the press", async () => {
+    await sent();
+    expect(picture()).toContain(`light sweater ${NUMBER}`);
+    await press("sweater-other");
+    await bench.submit({ number: "31", color: String(BLUE) });
+    // The answer to a press carries no file, and the old picture would say another number.
+    expect(words()).toContain("Light blue 31 tonight");
+    expect(picture()).toBeUndefined();
+    bench.at("2026-12-17T20:06");
+    await bench.alarm();
+    expect(picture()).toContain("dark sweater 31");
+    expect(Object.keys(ticket().files)).toContain("ticket.png");
+    expect(words()).toContain("Light blue 31 tonight");
+    // Asked to change it, the picture still wears the last word.
+    await press("sweater-change");
+    expect(picture()).toContain("dark sweater 31");
+    // In goal is no sweater of its own: back to his number, by another edit.
+    await press("sweater-goal");
+    expect(picture()).toBeUndefined();
+    bench.at("2026-12-17T20:07");
+    await bench.alarm();
+    expect(picture()).toContain(`light sweater ${NUMBER}`);
+  });
+
+  it.each(["sweater", "sweater-goal", "sweater-skip"])(
+    "keeps the picture where %s leaves his number on it",
+    async (action) => {
+      await sent();
+      const before = picture();
+      await press(action);
+      expect(picture()).toBe(before);
+    },
+  );
+
   it("opens a form with tonight's color chosen already", async () => {
     await sent();
     await press("sweater-other");
@@ -227,5 +268,72 @@ describe("the question on a scrimmage ticket", () => {
     await bench.pressOn(old, `${ID}:sweater-keep`);
     expect(refusal()).toContain("**You aren't In for this game**");
     expect(await stored()).toEqual([]);
+  });
+
+  it("says a game is cancelled, not that he is out", async () => {
+    await sent();
+    const old = { ...ticket(), message: ticket().message };
+    await bench.inServer((_, sql) => {
+      sql.exec("UPDATE games SET status='cancelled'");
+    });
+    for (const action of ["sweater-goal", "sweater-keep"]) {
+      await bench.pressOn(old, `${ID}:${action}`);
+      expect(refusal()).toContain("is cancelled. Nobody needs your answer");
+    }
+    expect(await stored()).toEqual([]);
+  });
+
+  it("draws the ticket without the question once Hone+ is off", async () => {
+    await sent();
+    await bench.inServer((_, sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=0");
+    });
+    await press("sweater-goal");
+    expect(words()).not.toContain("Which sweater");
+    expect(words()).toContain("Light jersey");
+    expect(rows()).toEqual([["I'm late", "Can't make it"]]);
+    expect(await stored()).toEqual([]);
+  });
+
+  describe("the ticket's own presses", () => {
+    /** The picture goes with the message: kept by its address, or left out until an edit brings it. */
+    const whole = (shown = ticket()) => {
+      const sent = JSON.stringify(shown.message);
+      expect(
+        !sent.includes("attachment://") || "ticket.png" in shown.files,
+      ).toBe(true);
+    };
+
+    it("keeps the picture through I'm late", async () => {
+      await sent();
+      await press("late");
+      await bench.submit({ minutes: "10" });
+      // The bench sends a form without the message it came from, so no picture is there to keep.
+      whole();
+      bench.at("2026-12-17T20:06");
+      await bench.alarm();
+      whole();
+      expect(parts()[0]?.type).toBe(12);
+    });
+
+    it("sends no picture without its file on Can't make it and In", async () => {
+      await sent();
+      await press("out");
+      whole();
+      await press("in");
+      whole();
+      bench.at("2026-12-17T20:06");
+      await bench.alarm();
+      whole();
+      expect(parts()[0]?.type).toBe(12);
+    });
+
+    it("sends no picture without its file from a moved game's message", async () => {
+      await sent();
+      await bench.pressOn(ticket(), `tm:dm:${guildId}:mv:northshore:in`);
+      const moved = bench.out.at(-1);
+      expect(JSON.stringify(moved?.message)).toContain("moved to");
+      whole(moved);
+    });
   });
 });

@@ -1,5 +1,6 @@
 /** "Which sweater tonight?": the row of a scrimmage ticket, its form and its presses. */
 
+import { dayLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { F, form, line, type Part, press, row, text } from "../discord/parts";
 import { says } from "../discord/refusals";
@@ -15,8 +16,8 @@ import { dmRows } from "./dm";
 import { type DmGame, dmId, dmSubject } from "./dm-messages";
 import { playingSeat } from "./game-discord";
 import { nightMessage } from "./night-dm";
+import { redrawnTicket } from "./nudges";
 import { teamRoom } from "./rink/room";
-import { redrawn } from "./ticket/answers";
 
 const QUESTION =
   "**Which sweater tonight?**\n-# Teammates see your name on the film.";
@@ -62,18 +63,29 @@ const LIGHT = new Set([
   "Pink",
 ]);
 
+/** Which of the two sweaters the color he named is. */
+export function sweaterKit(
+  color: number,
+  ask: SweaterAsk,
+  jersey: string,
+): "light" | "dark" {
+  // The game says which of the two is worn tonight, so the team's other color is the other sweater.
+  const other = jersey === "light" ? "dark" : "light";
+  if (jersey === "light" || jersey === "dark")
+    return color === ask.colors[0] ? jersey : other;
+  // Without that the color says it, and beside white every other color is the dark one.
+  const name = shirtColors[color] ?? "";
+  const white = ask.colors.some((one) => shirtColors[one] === "White");
+  return (white ? name === "White" : LIGHT.has(name)) ? "light" : "dark";
+}
+
 /** What he said, in the words of the ticket's jersey line. */
 export function sweaterFact(said: Sweater, ask: SweaterAsk, jersey: string) {
   if (said.answer === "skip") return undefined;
   if (said.answer === "goal") return ["pos_g", "", "In goal tonight"] as const;
   const color = shirtColors[said.color] ?? "";
-  // The game says which of the two is worn tonight; without that the color says it.
-  const light =
-    (jersey === "light" || jersey === "dark") && said.color === ask.colors[0]
-      ? jersey === "light"
-      : LIGHT.has(color);
   return [
-    light ? "jersey_light" : "jersey_dark",
+    `jersey_${sweaterKit(said.color, ask, jersey)}`,
     "",
     `${color} ${said.number} tonight`,
   ] as const;
@@ -113,13 +125,25 @@ function pressed(
   };
 }
 
-/** Why the question is not there to be answered any more. */
-const closed = ({ game, now }: Press) =>
-  refuse(
-    now >= game.starts_at
-      ? "The game has started."
-      : "You aren't In for this game.",
-  );
+/**
+ * Why the question is not there to be answered any more. Where nothing is wrong with the game or the player, the team has
+ * stopped asking: the ticket is drawn without it.
+ */
+function closed(at: Press) {
+  const { context, game, personId, now } = at;
+  const { sql } = context.core.storage;
+  if (game.status === "cancelled" || game.status === "postponed")
+    return refuse(
+      says("cancelled", {
+        day: dayLabel(game.starts_at, now, game.time_zone),
+        postponed: game.status === "postponed",
+      }),
+    );
+  if (now >= game.starts_at) return refuse("The game has started.");
+  if (answerAndPlace(sql, game.id, personId)?.status !== "in")
+    return refuse("You aren't In for this game.");
+  return redraw(at);
+}
 
 const asked = ({ context, game, personId, now }: Press) =>
   sweaterAsk(context.core.storage.sql, game.id, personId, now);
@@ -128,24 +152,27 @@ const asked = ({ context, game, personId, now }: Press) =>
 function redraw({ context, game, personId, now }: Press, asking = false) {
   const { sql } = context.core.storage;
   const room = teamRoom(sql, game.id, now);
-  return {
-    type: 7,
-    data: redrawn(
-      nightMessage(context.core, game, personId, {
-        mine: answerAndPlace(sql, game.id, personId),
-        room,
-        now,
-        asking,
-      }),
-      context.i.message,
-    ),
-  };
+  const message = nightMessage(context.core, game, personId, {
+    mine: answerAndPlace(sql, game.id, personId),
+    room,
+    now,
+    asking,
+  });
+  const data = redrawnTicket(
+    sql,
+    game.id,
+    context.actor.id ?? "",
+    message,
+    context.i.message,
+  );
+  return { type: 7, data };
 }
 
 /** Saves once, however often Discord delivers the press, and draws what is stored. */
 function save(at: Press, said: () => Sweater) {
   const { context, game, personId, now } = at;
   const { core } = context;
+  if (!asked(at)) return closed(at);
   const refused = runMutation(
     core.storage,
     "mutations",

@@ -23,7 +23,7 @@ import { slotKind, slotLine } from "./lineup-slots";
 import { targetSession } from "./offer-store";
 import type { TeamRoom } from "./rink/room";
 import { publishedSpot, readRoster } from "./roster";
-import { sweaterFact, sweaterRow } from "./sweater-discord";
+import { sweaterFact, sweaterKit, sweaterRow } from "./sweater-discord";
 import { wordsAlone } from "./ticket/buttons";
 import { DRESSED_BEFORE, faceOf } from "./ticket/night";
 import { clock } from "./ticket/times";
@@ -230,15 +230,15 @@ export function nightMessage(
   const where = [game.rink.trim() && name(game.rink.trim()), room]
     .filter(Boolean)
     .join(", ");
-  const ask = sweaterAsk(
-    sql,
-    game.id,
-    personId,
-    given.now ?? Math.floor(Date.now() / 1000),
-  );
+  const now = given.now ?? Math.floor(Date.now() / 1000);
+  const ask = sweaterAsk(sql, game.id, personId, now);
+  // What he said stays on the ticket after the start, when nothing is asked any more.
+  const told =
+    ask ??
+    sweaterAsk(sql, game.id, personId, Math.min(now, game.starts_at - 1));
   const asking = !!ask && (!ask.said || !!given.asking);
-  const said = ask && !asking ? ask.said : undefined;
-  const worn = said && ask && sweaterFact(said, ask, game.jersey ?? "");
+  const said = asking ? undefined : told?.said;
+  const worn = said && told && sweaterFact(said, told, game.jersey ?? "");
   // His own word takes the place of the color everyone was told.
   const jersey = worn
     ? // The line that says he is the goalie already says it.
@@ -282,7 +282,7 @@ export function nightMessage(
     wordsAlone([
       ...answers,
       ...(guide || plan ? [press("more", id("more"))] : []),
-      ...(worn ? [press("sweaterchange", id("sweater-change"))] : []),
+      ...(worn && ask ? [press("sweaterchange", id("sweater-change"))] : []),
     ]),
   ];
   // After puck drop there is nothing left to answer; only the way in stays.
@@ -291,15 +291,36 @@ export function nightMessage(
       ? [[guide ?? remindersButton(guildId).components[0]]]
       : shown;
   const number = numberOf(sql, personId, game.team_id);
+  // The picture wears what he said, also while he is asked to change it.
+  const own =
+    told?.said?.answer === "worn"
+      ? {
+          number: String(told.said.number),
+          kit: sweaterKit(told.said.color, told, game.jersey ?? ""),
+        }
+      : {
+          number,
+          kit: game.jersey === "light" ? ("light" as const) : ("dark" as const),
+        };
   return ticket({
-    face: orWords(() =>
-      yoursPicture(core, game, {
+    face: orWords(() => {
+      const picture = yoursPicture(core, game, {
         who: nameOf(sql, personId),
-        ...(number && { number }),
+        ...(own.number && { number: own.number }),
+        kit: own.kit,
         word: practice ? "Practice" : place.word,
         ...(label && { room: roomWords(label) }),
-      }),
-    ),
+      });
+      // A press keeps the picture only while its words are the same, so they name the sweater.
+      return (
+        picture && {
+          ...picture,
+          alt: [`${picture.alt},`, `${own.kit} sweater`, own.number]
+            .filter(Boolean)
+            .join(" "),
+        }
+      );
+    }),
     say,
     facts: facts as Fact[],
     buttons: buttons as unknown as Rows,

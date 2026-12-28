@@ -59,6 +59,7 @@ import {
 } from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions } from "./smartmatch/method";
+import { redrawn } from "./ticket/answers";
 import { nextAfter } from "./ticket/changed";
 import { quietAdjust } from "./timing";
 import { waitlistPlace } from "./waitlist";
@@ -1834,6 +1835,30 @@ export function recordGameDayDm(
     );
   }
   queueGameDayEdits(sql, gameId, userId);
+}
+
+/**
+ * A DM redrawn in the answer to a press. No file goes with that answer, so a game-day ticket whose picture would now say
+ * something else loses it and gets it back in an edit.
+ */
+export function redrawnTicket(
+  sql: Sql,
+  gameId: string,
+  userId: string,
+  message: Message,
+  pressed: unknown,
+): Message {
+  const data = redrawn(message, pressed);
+  if (message.pictures && !data.components?.some(({ type }) => type === 12)) {
+    // The edit goes only to a ticket that shows another time or place, so this one is marked as one.
+    sql.exec(
+      "UPDATE person_messages SET place = '' WHERE kind = 'night' AND game_id = ? AND user_id = ?",
+      gameId,
+      userId,
+    );
+    queueGameDayEdits(sql, gameId, userId);
+  }
+  return data;
 }
 
 /** Where an edit of a sent game-day DM goes; undefined for any other notice. */

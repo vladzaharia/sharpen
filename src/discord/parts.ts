@@ -142,6 +142,7 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   create: "sharpening",
   keepit: false,
   sweater: false,
+  sweatergoal: false,
   sweaterother: false,
   sweaterchange: false,
   markin: false,
