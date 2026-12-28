@@ -180,7 +180,7 @@ export function nameScrimmage(
       .toArray()
       .map((row) => [row.number, row.color]),
   );
-  // A link taken away that evening, by staff or by its player, stays away: the person and the number.
+  // A link taken away that evening, by staff or by its player, stays away: that player with that number.
   const removed = sql
     .exec<{ person_id: string; number: number }>(
       `SELECT person_id,before->>1 AS number FROM team_audit
@@ -190,13 +190,25 @@ export function nameScrimmage(
       day.local_date,
     )
     .toArray();
+  // Whoever said "That's not me" about this game is not named in it by a second read.
+  const denied = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM team_audit WHERE team_id=? AND subject='film-correction' AND after=?",
+        team,
+        game,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
   const links = [...picks]
     .filter(
       ([person, { number, color }]) =>
         // Unless somebody put exactly that link back.
+        !denied.has(person) &&
         (chart.some((c) => c.person_id === person && c.number === number) ||
           !removed.some(
-            (r) => r.person_id === person || r.number === number,
+            (r) => r.person_id === person && r.number === number,
           )) &&
         chart.every(
           (c) =>

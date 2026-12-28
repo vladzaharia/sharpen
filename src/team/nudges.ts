@@ -1356,6 +1356,8 @@ const KEPT_FOR_NOTICE = [
   "gdplace:",
   "gdat:",
 ];
+/** `kv` key prefix: the ticket stands with the sweater question open again. Ends with the game and the account. */
+const SWEATER_ASKING = "sweater-asking:";
 /** How often somebody was said to be late: the key ends with the game and the person. */
 const LATE_TOLD = "late-told:";
 /** Whether somebody was asked which player they are: the key ends with the person. */
@@ -1382,10 +1384,11 @@ function pruneKept(core: Core, now: number): void {
           .toArray().length
       )
         kv.delete(key);
-  for (const [key] of [...kv.list({ prefix: LATE_TOLD })]) {
-    const game = findGame(sql, key.split(":")[1] ?? "");
-    if (!game || game.ends_at <= now) kv.delete(key);
-  }
+  for (const prefix of [LATE_TOLD, SWEATER_ASKING])
+    for (const [key] of [...kv.list({ prefix })]) {
+      const game = findGame(sql, key.split(":")[1] ?? "");
+      if (!game || game.ends_at <= now) kv.delete(key);
+    }
   // Two records were joined, and this one is gone.
   for (const [key] of [...kv.list({ prefix: WHICH_ASKED })])
     if (
@@ -1411,7 +1414,7 @@ export function forgetKeptFor(core: Core, personId: string): void {
     )
     .toArray()
     .map(({ discord_id }) => `:${discord_id}`);
-  for (const prefix of KEPT_FOR_NOTICE)
+  for (const prefix of [...KEPT_FOR_NOTICE, SWEATER_ASKING])
     for (const [key] of [...kv.list({ prefix })])
       if (ends.some((end) => key.endsWith(end))) kv.delete(key);
   for (const [key] of [...kv.list({ prefix: LATE_TOLD })])
@@ -1842,9 +1845,8 @@ export function recordGameDayDm(
   queueGameDayEdits(sql, gameId, userId);
 }
 
-/** `kv` key: this person's ticket stands with the sweater question open again. */
 const askingKey = (gameId: string, userId: string) =>
-  `sweater-asking:${gameId}:${userId}`;
+  `${SWEATER_ASKING}${gameId}:${userId}`;
 
 /**
  * A DM redrawn in the answer to a press. No file goes with that answer, so a game-day ticket whose picture would now say

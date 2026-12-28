@@ -556,6 +556,27 @@ describe("An automatically read scrimmage", () => {
     }),
   );
 
+  it("keeps only the removed link away, not the number or the player", async () => {
+    expect(
+      await names([...row(9), ...row(17), ...row(44)], (sql) => {
+        chart(sql);
+        removals[0]?.[1](sql);
+        say(sql, "d", worn(9));
+        say(sql, "a", worn(44));
+      }),
+    ).toEqual(["t-a 44/1", "t-b 17/1", "t-d 9/1"]);
+  });
+
+  it("names nobody again who said That's not me about this game", async () => {
+    expect(
+      await names([...row(9), ...row(17)], (sql) => {
+        sql.exec(
+          "INSERT INTO team_audit(team_id,person_id,subject,actor_id,at,after) VALUES('t','t-a','film-correction','a',0,'game')",
+        );
+      }),
+    ).toEqual(["t-b 17/1"]);
+  });
+
   it("names by two looks of three measurements", async () => {
     expect(
       await names([

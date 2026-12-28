@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shirtColors } from "../src/team/coaching/replay-print";
+import { prunePicks } from "../src/team/nudges";
 import { refreshRoom } from "../src/team/rink/room";
 import { inClubColor } from "../src/team/sweater-discord";
 import { guildId } from "./helpers";
@@ -350,8 +351,12 @@ describe("the question on a scrimmage ticket", () => {
     await press("sweater-goal");
     await press("sweater-change");
     expect(rows()[1]?.join()).not.toContain(`Navy ${NUMBER}`);
+    expect(rows()[1]?.join()).not.toContain(`Gray ${NUMBER}`);
     await press("sweater-other");
-    expect(JSON.stringify(form())).not.toContain('"default":true');
+    // Both sweaters can be named, the silver one by the nearest color film has.
+    expect(JSON.stringify(form())).toContain(
+      '{"label":"Gray","value":"3"},{"label":"Navy","value":"10"}',
+    );
     await bench.submit({ number: "31", color: "10" });
     bench.at("2026-12-17T20:06");
     await bench.alarm();
@@ -369,6 +374,23 @@ describe("the question on a scrimmage ticket", () => {
     expect(words()).toContain(ASKED);
     await press("sweater-keep");
     expect(words()).not.toContain(ASKED);
+  });
+
+  it("forgets that the question stood open once the game is over", async () => {
+    await sent();
+    await press("sweater-goal");
+    await press("sweater-change");
+    const open = () =>
+      bench.inServer(
+        ({ storage }) =>
+          [...storage.kv.list({ prefix: "sweater-asking:" })].length,
+      );
+    expect(await open()).toBe(1);
+    bench.at("2026-12-18T01:00");
+    await bench.inServer((core) =>
+      prunePicks(core, Math.floor(Date.now() / 1000)),
+    );
+    expect(await open()).toBe(0);
   });
 
   /** Runs `during` while the first edit is on its way to Discord. */

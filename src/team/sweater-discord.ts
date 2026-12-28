@@ -75,7 +75,7 @@ export function sweaterKit(
   // The game says which of the two is worn tonight, so the team's other color is the other sweater.
   const other = jersey === "light" ? "dark" : "light";
   if (jersey === "light" || jersey === "dark")
-    return color === ask.tonight ? jersey : other;
+    return color === ask.colors[0] ? jersey : other;
   // Without that the color says it, and beside white every other color is the dark one.
   const name = shirtColors[color] ?? "";
   const white = ask.colors.some((one) => shirtColors[one] === "White");

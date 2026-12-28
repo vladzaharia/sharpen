@@ -1204,6 +1204,7 @@ export const KEYS: Record<string, "D" | "K"> = {
   "gdroom:": "D",
   "gdplace:": "D",
   "gdat:": "D",
+  "sweater-asking:": "D",
   "link-asked:": "D",
   "which-asked:": "D",
   "access-asked:": "D",
