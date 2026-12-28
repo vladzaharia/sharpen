@@ -118,6 +118,13 @@ describe("streams of steps", () => {
       "snow",
     ]);
   });
+  it("goes on with what the step done last has opened", () => {
+    // Glide is open too and comes first in the stream.
+    expect(suggested("forward", { stand: 1, snow: 2 }, list)?.id).toBe("turn");
+    expect(suggested("forward", { snow: 1, stand: 2 }, list)?.id).toBe("glide");
+    // Nothing opened by the last one: the first open step of its stream.
+    expect(suggested("forward", { stand: 1, glide: 2 }, list)?.id).toBe("snow");
+  });
   it("goes on in the stream of the step done last", () => {
     expect(suggested("forward", {}, list)?.id).toBe("stand");
     expect(suggested("defense", {}, list)?.id).toBe("grip");

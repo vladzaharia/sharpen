@@ -132,21 +132,26 @@ export function opened(
   );
 }
 
-/** The step to go on with: in the stream of the step done last, else in the
- * first stream that has one. */
+/** The step to go on with: the first one the step done last has opened, else
+ * one in its stream, else in the first stream that has one. */
 export function suggested(
   place: Place,
   done: Done,
   list = stepList,
 ): Step | undefined {
   const streams = rivers(place, done, undefined, list);
-  let last: { stream: Stream; at: number } | undefined;
+  let last: { stream: Stream; id: string; at: number } | undefined;
   for (const stream of streams)
     for (const { step } of stream.steps) {
       const at = done[step.id];
-      if (at !== undefined && at >= (last?.at ?? 0)) last = { stream, at };
+      if (at !== undefined && at >= (last?.at ?? 0))
+        last = { stream, id: step.id, at };
     }
-  return last?.stream.next ?? streams.find((s) => s.next)?.next;
+  return (
+    (last && opened(last.id, place, done, list)[0]) ??
+    last?.stream.next ??
+    streams.find((s) => s.next)?.next
+  );
 }
 
 /** The step a saved focus or a change names, for a skater or a goalie. A
