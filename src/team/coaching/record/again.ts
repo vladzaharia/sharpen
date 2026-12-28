@@ -158,7 +158,8 @@ function waiting(sql: Sql, now?: number): Waiting | undefined {
         FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job AND j.team_id=f.team_id
         LEFT JOIN hone_again a ON a.team_id=f.team_id AND a.film=f.film
         WHERE j.level='own' AND j.state='complete' AND NOT ${recordOnly("j")}
-          AND j.coverage->'$.replay.record' IS NOT NULL AND (a.versions IS NOT ?1 OR a.state='waiting'))
+          AND CASE WHEN json_valid(j.coverage) THEN j.coverage->'$.replay.record' IS NOT NULL END
+          AND (a.versions IS NOT ?1 OR a.state='waiting'))
         WHERE ?2 IS NULL OR next_at<=?2
         ORDER BY ${now === undefined ? "next_at," : ""}starts_at DESC,film LIMIT 1`,
       numbersNow(),
