@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { LayoutGrid, Server } from "lucide-react";
 import { lazy, Suspense, useEffect } from "react";
-import { COMPLAINTS } from "../../../../src/copy";
+import { COMPLAINTS, RATINGS_HEADING } from "../../../../src/copy";
 import { DELETION_REQUESTS, USER_REPORTS } from "../../../../src/core/app-head";
 import type { Entry } from "../../../../src/shell/directory";
 import { appHref } from "../../../client";
@@ -35,6 +35,7 @@ import { DeletionsPage, inboxSides, ReportsPage } from "./inboxes";
 import { MachinePage } from "./machine";
 import { Screen as Page } from "./parts";
 import styles from "./platform.css?url";
+import { RatingsPage } from "./ratings";
 import { ServersPage } from "./servers";
 import { VersionsPage } from "./versions";
 
@@ -58,6 +59,7 @@ const ENTRIES: Entry[] = [
   ),
   entry("apps", signFor("appVersions"), "App versions", "/platform/apps"),
   entry("film", signFor("film"), "Film", "/platform/film"),
+  entry("ratings", signFor("ratings"), RATINGS_HEADING, "/platform/ratings"),
   entry("audit", signFor("past"), "Audit", "/platform/audit"),
   entry(
     "promotions",
@@ -79,6 +81,7 @@ function Screen({ path }: { path: string }) {
   if (path === "/platform/audit") return <AuditPage />;
   if (path === "/platform/apps") return <VersionsPage />;
   if (path === "/platform/film") return <MachinePage />;
+  if (path === "/platform/ratings") return <RatingsPage />;
   if (path === USER_REPORTS) return <ReportsPage />;
   if (path === DELETION_REQUESTS) return <DeletionsPage />;
   if (path === "/platform/promotion")

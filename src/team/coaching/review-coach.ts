@@ -1,5 +1,6 @@
 import { filmClock } from "../film-facts";
 import { timedShifts, zoneLean } from "../film-plan";
+import { moved } from "./ratings-choice";
 import { comparisonGames, count, lastly, roleOf } from "./reads";
 import { reviewTotals } from "./review-summary";
 import { skatingReview } from "./skating-review";
@@ -159,12 +160,17 @@ function decisions(
 ): Advice | undefined {
   const later = lastly(rate?.last.topics);
   const liked = (r: Read) => Number(!!rate?.first.topics.includes(r.key));
-  const reads = findings
-    .map(read)
-    .filter((r) => !!r)
-    .sort(
-      (a, b) => later(a, b) || b.priority - a.priority || liked(b) - liked(a),
-    );
+  const reads = moved(
+    findings
+      .map(read)
+      .filter((r) => !!r)
+      .sort(
+        (a, b) => later(a, b) || b.priority - a.priority || liked(b) - liked(a),
+      ),
+    (r) => r.key,
+    rate?.order?.topics,
+    (r) => !!rate?.last.topics.includes(r.key) || !!liked(r),
+  );
   const lead = reads[0];
   if (!lead) return;
   const other = reads.find(

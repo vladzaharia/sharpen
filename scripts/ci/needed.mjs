@@ -110,7 +110,7 @@ export function inputs(files, read) {
     lab: [
       ...how,
       ...files.filter((file) =>
-        /^(lab|video)\/|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$|^scripts\/ci\/film-package\.sh$/.test(
+        /^(lab|video)\/|^test\/fixtures\/thumb-rows\.ts$|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$|^scripts\/ci\/film-package\.sh$/.test(
           file,
         ),
       ),

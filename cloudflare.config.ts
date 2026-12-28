@@ -104,6 +104,15 @@ export default defineConfig({
         worker: "sharpen-hone-lab",
         exportName: "Saving",
       }),
+      // What the learning store takes of thumbs up and down. A deploy alone has it.
+      ...(buildVideo
+        ? {
+            HONE_RATINGS: bindings.worker({
+              worker: "sharpen-hone-lab",
+              exportName: "Ratings",
+            }),
+          }
+        : {}),
       HONE_PROCESSING: bindings.text<string>(buildVideo ? "on" : "off"),
       HONE_OPENAI_API_KEY: bindings.secret(),
       HONE_LIVEBARN_EMAIL: bindings.secret(),

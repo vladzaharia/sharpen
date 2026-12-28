@@ -1,5 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
+import type {
+  RatingCount,
+  RatingRow,
+} from "../../src/team/coaching/rating-row";
 import list from "../leagues.json";
 import {
   type CalendarFilm,
@@ -17,6 +21,7 @@ import {
 } from "./allowed";
 import { type Ask, MAX_BYTES as MAX_ANSWER, readDay } from "./calendar";
 import type { Env } from "./index";
+import { casesOf, type Rated, sums, type Tallied } from "./ratings";
 import {
   day,
   type FilmAt,
@@ -138,6 +143,8 @@ export type ServerRemoved = {
   done: boolean;
   deleted: number;
   macUntil: string | null;
+  /** The ratings of that server that were deleted. */
+  ratings: number;
 };
 type Answer = { status: number; body: unknown };
 
@@ -231,6 +238,28 @@ export class HoneLab extends DurableObject<Env> {
         file_id TEXT,
         files INTEGER
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS ratings (
+        server TEXT NOT NULL,
+        id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        verdict TEXT NOT NULL CHECK (verdict IN ('up', 'down')),
+        reason TEXT,
+        topic TEXT,
+        step TEXT,
+        drill TEXT,
+        maker TEXT NOT NULL CHECK (maker IN ('tracking', 'rules', 'hosted')),
+        made TEXT NOT NULL,
+        month TEXT NOT NULL,
+        role TEXT,
+        film_id TEXT,
+        at REAL,
+        side TEXT,
+        number INTEGER,
+        observed INTEGER,
+        known TEXT CHECK (known IN ('wrong', 'right')),
+        PRIMARY KEY (server, id)
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS ratings_by_film ON ratings (film_id);
     `);
     // A film from before pieces is one file, and has none of these.
     const columns = this.sql.exec(`PRAGMA table_info(files)`).toArray();
@@ -306,6 +335,8 @@ export class HoneLab extends DurableObject<Env> {
         return this.leaveOut(input);
       case "gone":
         return this.gone(input);
+      case "cases":
+        return this.cases(input);
       default:
         throw new Refusal("not_found", 404);
     }
@@ -833,6 +864,111 @@ export class HoneLab extends DurableObject<Env> {
     return { state: "read" as const, key: `${found.row.id}/${row.id}` };
   }
 
+  // What the app's binding `Ratings` calls, and the one look at it from the public address (`cases`).
+
+  putRatings(server: string, rows: RatingRow[]): { kept: string[] } {
+    const kept: string[] = [];
+    this.ctx.storage.transactionSync(() => {
+      for (const row of rows)
+        if (this.putRating(server, row)) kept.push(row.id);
+    });
+    return { kept };
+  }
+
+  /** False for a rating of film that was taken out: it is not stored, and what stood under its id goes. */
+  private putRating(server: string, row: RatingRow): boolean {
+    const found = row.film && this.filmOn(row.film);
+    if (
+      found &&
+      (found.state === "withdrawn" ||
+        this.isLeftOut(found.home, found.away, found.starts_at))
+    ) {
+      this.dropRating(server, row.id);
+      return false;
+    }
+    // Film the store does not hold, or no longer: the rating counts, and nothing of the film is kept.
+    const held =
+      found &&
+      (found.state === "saving" || found.state === "saved") &&
+      found.expires_at > Date.now()
+        ? found.id
+        : null;
+    const film = held ? row.film : undefined;
+    this.sql.exec(
+      `INSERT OR REPLACE INTO ratings (server, id, kind, verdict, reason, topic, step, drill, maker, made, month, role,
+         film_id, at, side, number, observed, known)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      server,
+      row.id,
+      row.kind,
+      row.verdict,
+      row.reason ?? null,
+      row.topic ?? null,
+      row.step ?? null,
+      row.drill ?? null,
+      row.maker,
+      row.made,
+      row.month,
+      row.role ?? null,
+      held,
+      film?.at ?? null,
+      film?.side ?? null,
+      film?.number ?? null,
+      film ? Number(film.observed) : null,
+      film?.known ?? null,
+    );
+    return true;
+  }
+
+  private dropRating(server: string, rating: string) {
+    this.sql.exec(
+      `DELETE FROM ratings WHERE server = ? AND id = ?`,
+      server,
+      rating,
+    );
+  }
+
+  dropRatings(server: string, ids: string[]) {
+    this.ctx.storage.transactionSync(() => {
+      for (const one of ids) this.dropRating(server, one);
+    });
+  }
+
+  countRatings(): RatingCount[] {
+    return sums(
+      this.sql
+        .exec<Tallied>(
+          `SELECT kind, made, verdict, reason, count(*) AS n FROM ratings
+           GROUP BY kind, made, verdict, reason ORDER BY kind, made`,
+        )
+        .toArray(),
+    );
+  }
+
+  private cases(input: unknown) {
+    fields(input, []);
+    return casesOf(
+      this.sql
+        .exec<Rated>(
+          `SELECT ratings.server, verdict, reason, topic, maker, role, film_id AS film, films.game,
+             films.purpose, substr(films.starts_at, 1, 10) AS day, at, side, number, observed, known
+           FROM ratings JOIN films ON films.id = film_id
+           WHERE films.state IN ('saving', 'saved') AND films.expires_at > ?`,
+          Date.now(),
+        )
+        .toArray(),
+    );
+  }
+
+  /** The film has ended: its ratings stay as counts, with nothing of the film. */
+  private detachRatings(film: string) {
+    this.sql.exec(
+      `UPDATE ratings SET film_id = NULL, at = NULL, side = NULL, number = NULL, observed = NULL, known = NULL
+         WHERE film_id = ?`,
+      film,
+    );
+  }
+
   private film(film: string): FilmRow {
     const [row] = this.sql
       .exec<FilmRow>(`SELECT ${FILM} FROM films WHERE id = ?`, film)
@@ -1115,6 +1251,7 @@ export class HoneLab extends DurableObject<Env> {
     this.sql.exec(`DELETE FROM files WHERE film_id = ?`, film);
     this.sql.exec(`DELETE FROM films WHERE id = ?`, film);
     this.sql.exec(`DELETE FROM wanted WHERE film_id = ?`, film);
+    this.detachRatings(film);
     this.write("drop", "broke_off", film, null, removed.length);
     await this.schedule();
   }
@@ -1127,6 +1264,7 @@ export class HoneLab extends DurableObject<Env> {
 
   private async withdraw(film: FilmRow, reason: string) {
     this.sql.exec(`UPDATE films SET state = 'withdrawn' WHERE id = ?`, film.id);
+    this.sql.exec(`DELETE FROM ratings WHERE film_id = ?`, film.id);
     await this.schedule();
     const { removed, empty } = await this.erase(film.id);
     if (empty || removed.length)
@@ -1156,12 +1294,15 @@ export class HoneLab extends DurableObject<Env> {
   }
 
   /**
-   * Everything made from one server's own film. Its corrections and rosters are only ever stored with a film of
-   * that server, so they go too. It can be asked for again at any time, and is done once the bucket is empty.
+   * The server's ratings, and everything made from its own film. Its corrections and rosters are only ever stored with
+   * a film of that server, so they go too. It can be asked for again at any time, and is done once the bucket is empty.
    * Copies on the Mac end by themselves, so it does not wait for that computer.
    */
   async removeServer(server: string): Promise<ServerRemoved> {
     // All at once and before the first wait: a removal cut short is finished by the alarm.
+    const ratings = this.sql
+      .exec(`DELETE FROM ratings WHERE server = ? RETURNING id`, server)
+      .toArray().length;
     this.sql.exec(
       `UPDATE films SET state = 'withdrawn' WHERE server = ?`,
       server,
@@ -1189,7 +1330,7 @@ export class HoneLab extends DurableObject<Env> {
       .one();
     const macUntil =
       until === null ? null : new Date(until).toISOString().slice(0, 10);
-    return { done, deleted, macUntil };
+    return { done, deleted, macUntil, ratings };
   }
 
   /** From now on, and for every game already saved. Only the team, the number and the dates are kept. */
@@ -1345,6 +1486,8 @@ export class HoneLab extends DurableObject<Env> {
     if (film.state === "saving") return this.forget(film.id);
     if (film.state === "saved")
       this.sql.exec(`UPDATE films SET state = 'expired' WHERE id = ?`, film.id);
+    // A film that was taken out has lost its ratings already.
+    this.detachRatings(film.id);
     const { removed, empty } = await this.erase(film.id);
     if (empty || removed.length)
       this.write(

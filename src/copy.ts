@@ -2599,3 +2599,14 @@ export const SCOUT_FIGURES = {
   width: "Side to side",
   faceoffs: "Faceoffs taken",
 } as const;
+
+/** The platform's page of what people rate about Hone+. */
+export const RATINGS_HEADING = "Ratings";
+/** Why a thumb went down, on the thumbs and on the operator's page. */
+export const RATING_REASONS = {
+  notMe: "Not me",
+  didntHappen: "Didn’t happen",
+  notUseful: "Not useful",
+  wrongTeam: "Wrong team",
+  wrongPosition: "Wrong position",
+} as const;

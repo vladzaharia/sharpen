@@ -1,6 +1,19 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
+import type {
+  RatingCount,
+  RatingRow,
+} from "../../src/team/coaching/rating-row";
 import { HoneLab, MAX_PART, type ServerRemoved, sendPart } from "./lab";
-import { type FilmAt, id, type Piece, Refusal, serverId, whole } from "./shape";
+import {
+  type FilmAt,
+  id,
+  type Piece,
+  Refusal,
+  rating,
+  serverId,
+  several,
+  whole,
+} from "./shape";
 
 export type { FilmAt, Piece };
 export { HoneLab, MAX_PART };
@@ -23,6 +36,29 @@ export class ServerRemoval extends WorkerEntrypoint<Env> {
 
 // Not a method of `Saving`, where the app could call it.
 const storeOf = (env: Env) => env.HONE_LAB.getByName("lab");
+
+/**
+ * What the app calls to send the thumbs on Hone+'s answers, to take them back, and to see their sums. It gives back no
+ * row, server or film. Every public method can be called, so there is no other one.
+ */
+export class Ratings extends WorkerEntrypoint<Env> {
+  /** At most 200. A known id replaces its row. `kept` names the ones stored. */
+  async put(server: string, rows: RatingRow[]): Promise<{ kept: string[] }> {
+    // Checked here: what the store throws does not come back through a binding cleanly.
+    const checked = several(rows, 200).map(rating);
+    return storeOf(this.env).putRatings(serverId(server), checked);
+  }
+
+  /** At most 200. An id the store does not have is no error. */
+  async drop(server: string, ids: string[]): Promise<void> {
+    const known = several(ids, 200).map(id);
+    await storeOf(this.env).dropRatings(serverId(server), known);
+  }
+
+  async counts(): Promise<RatingCount[]> {
+    return storeOf(this.env).countRatings();
+  }
+}
 
 /**
  * What the app calls to save film and to read it for a review. A binding to this cannot list, delete, change a
