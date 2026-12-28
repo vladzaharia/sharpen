@@ -510,6 +510,15 @@ describe("what finds no certain place", () => {
       ),
     ).toEqual([[1, null, -1]]);
     expect(marks(beside, [reads(1, 22), reads(2, 17)])).toEqual([]);
+    // Ann is missed now, and Bea stands for six of her seventy seconds where Ann stood.
+    const six = made([
+      { id: 2, way: (m) => [20 + m / 10, m >= 180 && m < 240 ? 20 : 30] },
+      { id: 3, way: cat, side: "b" },
+    ]);
+    expect(marks(six, [reads(2, 17)])).toEqual([]);
+    expect(marks(six, [reads(2, 17, [100, 400], 6)])).toEqual([]);
+    // The wrong number is told nowhere she may stand. What is said of Bea there is no answer about her: 0.
+    expect(marks(six, [reads(2, 9)])).toEqual([[2, null, 0]]);
   });
 
   it("waits where two that were apart fall on one and do not say the same", () => {

@@ -1748,6 +1748,31 @@ describe("a wrong number, put right by hand", () => {
     });
   });
 
+  it("leaves a change that waits when a can't tell on somebody else is taken back", async () => {
+    await filmed();
+    await change(to(null));
+    await db((sql) => {
+      const [stands] = fixesOf(sql, "t", "game-first") as [Fix];
+      const second = readOf(sql, "t", "game-first").find(
+        (r) => r[0] === 1 && r[5] !== stands.first,
+      ) as NumberRow;
+      const put = (over: Partial<Fix>) =>
+        putFix(sql, "t", "game-first", { ...stands, ...over });
+      put({ of: 0 });
+      put({ of: 0, first: second[5], moment: second[5] });
+      const stood = { color: 1, kind: "skater", at: [] };
+      put({ path: -1, number: 22, stood });
+    });
+    expect(await change({ path: 1, at: 10, undo: true })).toEqual({ ok: true });
+    await db((sql) => {
+      expect(waitingOf(sql, "t", "game-first").fixes).toMatchObject([
+        { path: -1, number: 22 },
+      ]);
+      // Nobody said the other one either: it does not become a change by itself.
+      expect(fixesOf(sql, "t", "game-first")).toMatchObject([{ of: 0 }]);
+    });
+  });
+
   // 9 is what was read and 22 what it was changed to: either of them closes the whole shift.
   it.each(["t-a", "t-c"])(
     "closes the whole shift when %s is left out or forgotten",

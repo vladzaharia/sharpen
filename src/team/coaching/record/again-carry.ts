@@ -329,10 +329,11 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
       number === said.number &&
       (color === null || said.color === null || color === said.color);
     const parts = wearing(now, row).flatMap((s) => s.parts);
-    let together = 0;
+    let [together, long] = [0, 0];
     for (const [p, m] of moments(
       parts.length ? parts : [[path, first, last]],
     )) {
+      long++;
       const here = before.get(m);
       const there = here && now.record.show(p, m / RATE);
       if (!here || !there || feet(here, there) > near) continue;
@@ -344,8 +345,11 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
         together++;
     }
     if (together < Math.min(enough, Math.max(1, at.length / 2))) return [];
+    if (!wrong && 2 * together < Math.min(at.length, long)) return [];
     const moment = Math.min(Math.max(fix.moment, first), last);
-    const { by, at: when, path: of } = fix;
+    const { by, at: when } = fix;
+    // Where it is mostly somebody else's shift, what is said there is no answer to this one.
+    const of = 2 * together > long ? fix.path : 0;
     return [{ path, first, moment, number: null, by, at: when, of }];
   });
 }

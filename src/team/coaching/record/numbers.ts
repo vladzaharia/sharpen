@@ -139,7 +139,10 @@ export type Fix = {
   at: number;
   /** It waits for a place in a later reading. */
   stood?: Stood;
-  /** Nobody said this one: it stands for the change that waits under that path (`marksFor` in again-carry.ts). */
+  /**
+   * Nobody said this one: it stands for the change that waits under that path (`marksFor` in again-carry.ts). Zero where
+   * the shift is mostly somebody else's: taking it back there closes no change that waits.
+   */
   of?: number;
 };
 

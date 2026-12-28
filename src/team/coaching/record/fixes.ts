@@ -177,7 +177,8 @@ function change(
         ...[who.teamId, film, on, first],
       )
       .toArray();
-    if (!gone?.waits) return;
+    // Zero stands on a shift that is mostly somebody else's.
+    if (!gone?.waits || gone.waits === "0") return;
     // It stood for a change that waits, and this is the answer to it. The others that stand for it stay by themselves.
     const its = [who.teamId, film, gone.waits];
     sql.exec(
