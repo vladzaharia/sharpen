@@ -8,7 +8,7 @@ import shutil
 import sys
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from contextlib import closing, suppress
+from contextlib import closing, nullcontext, suppress
 from functools import partial
 from itertools import islice
 from math import degrees
@@ -46,6 +46,7 @@ from .contract import (
     whole_film,
 )
 from .director import Observation
+from .keep import Keep
 from .media import Halves, RecordingGate, Usage, acquire
 from .moments import replay_moments
 from .puck_paths import PuckPath, puck_paths
@@ -241,6 +242,21 @@ def _record_alone(
     require("record" in archive.record, "no_record")
 
 
+def _given(job: Record, gate: RecordingGate | None, usage: Usage) -> list[Record]:
+    """A whole film, handed over at `/give` before the order: the one input there is."""
+    require(gate is not None, "invalid_input")
+    path = gate.whole()
+    usage.committed = True
+    return [{"path": str(path), "angle": "rink", "offset": job["whole"]["offset"]}]
+
+
+def _candidate(job: Record, root: Path) -> None:
+    """A second reading names its networks: the handed-over files must be those."""
+    for part, net in job.get("weights", {}).items():
+        model = weights.ready(root, "puck-judge" if part == "puck" else part)
+        require(model is not None and model.sha == net["sha256"], "invalid_weights")
+
+
 def _puck_models(root: Path) -> list[weights.Model] | None:
     """The finders' files and the judge's: all of them, or the record has no puck."""
     models = [model for part in _PUCK if (model := weights.ready(root, part)) is not None]
@@ -360,7 +376,10 @@ def _candidates(
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
         report, clips = cache.unpack(raw / "cache", work, job, scope)
         return report, clips, None
-    inputs.extend(acquire(job, raw, usage, gate, halves))
+    if "whole" in job:
+        inputs.extend(_given(job, gate, usage))
+    else:
+        inputs.extend(acquire(job, raw, usage, gate, halves))
     # A record's replay is planned after the search: a film it would refuse is refused before.
     if job.get("recordOnly") and "again" not in job and all("path" in raw for raw in inputs):
         check_times(inputs, job)
@@ -594,41 +613,48 @@ def _run(
     # The search of the film comes first, then its ranking: reading numbers gives way.
     ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
     numbers.finish_by(pace.last(export_by, limit) - ranked)
-    report, candidates, receipt = _candidates(
-        job,
-        scope,
-        raw,
-        work,
-        usage,
-        gate,
-        inputs,
-        pano,
-        observations,
-        archive,
-        deadline,
-        puck,
-        export_by,
-        overtime,
-        ask,
-        halves,
-        cutting,
-    )
-    _confirm_lens(job, inputs, archive, pano, deadline)
-    if job.get("recordOnly"):
-        cutting.stop()  # Its clip is shown to nobody.
-        stopped = lambda: getattr(gate, "closing", False)
-        dest = out / "replay"
-        _record_alone(job, archive, inputs, pano, observations, dest, deadline, stopped)
-        return {
-            "state": "complete",
-            "coverage": report,
-            "clips": [],
-            "reviewed": 0,
-            "verificationMicros": 0,
-            "cache": False,
-            **archive.record,
-            **usage.counters(),
-        }
+    _candidate(job, root)
+    kept = Keep(job["keep"], work, out / "made") if "whole" in job else None
+    # A league film's lessons are taken while it is searched and its record is made.
+    with kept or nullcontext():
+        report, candidates, receipt = _candidates(
+            job,
+            scope,
+            raw,
+            work,
+            usage,
+            gate,
+            inputs,
+            pano,
+            observations,
+            archive,
+            deadline,
+            puck,
+            export_by,
+            overtime,
+            ask,
+            halves,
+            cutting,
+        )
+        _confirm_lens(job, inputs, archive, pano, deadline)
+        if job.get("recordOnly"):
+            cutting.stop()  # Its clip is shown to nobody.
+            stopped = lambda: getattr(gate, "closing", False)
+            dest = out / "replay"
+            _record_alone(job, archive, inputs, pano, observations, dest, deadline, stopped)
+            if kept:
+                files = kept.write(archive.record, dest / "record")
+                return {"state": "complete", "files": files, **usage.counters()}
+            return {
+                "state": "complete",
+                "coverage": report,
+                "clips": [],
+                "reviewed": 0,
+                "verificationMicros": 0,
+                "cache": False,
+                **archive.record,
+                **usage.counters(),
+            }
     archive.direct(pano, observations)
     seen = set()
     for clip in candidates:

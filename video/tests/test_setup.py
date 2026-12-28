@@ -308,6 +308,22 @@ class InstallTests(MadeUpMac):
                 self.assertTrue((self.root / path.lstrip("/")).exists(), f"{file}: {path}")
             self.assertTrue(named or file.endswith(".py"), file)
 
+    def test_a_second_key_for_the_store_lies_beside_the_first_and_only_its_hash_is_printed(
+        self,
+    ) -> None:
+        self.installed()
+        kept = self.root / "Users/Shared/hone-courier/home/.hone-courier"
+        first = (kept / "key").read_text()
+        said = self.done("key", "store").strip()
+        key = (kept / "store-key.new").read_text()
+        self.assertEqual(said, hashlib.sha256(key.encode()).hexdigest())
+        self.assertEqual((kept / "store-key.new").stat().st_mode & 0o077, 0)
+        self.assertNotIn(key, (self.top / "calls").read_text())
+        self.done("key", "store", "use")
+        self.assertEqual((kept / "store-key").read_text(), key)
+        self.assertEqual((kept / "key").read_text(), first)
+        self.assertFalse((kept / "store-key.new").exists())
+
     def test_install_twice_then_key_then_remove_leaves_all_as_before(self) -> None:
         before = self.machine()
         self.assertIn("the courier is not started", self.done("install", ONE))
