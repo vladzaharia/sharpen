@@ -224,6 +224,28 @@
       padding: 4px 8px 6px 14px;
     }
   }
+  /* A card held short gives its margins to the words. */
+  .tour-card[data-level]:not([data-across]) .tour-card__name {
+    font-size: min(1.75rem, 10cqi);
+  }
+  .tour-card[data-level]:not([data-across]) .tour-card__head {
+    padding-block-start: 4px;
+  }
+  .tour-card[data-level]:not([data-across]) .tour-card__foot {
+    padding-block: 6px 8px;
+  }
+  /* With enlarged text the buttons set the height: nothing stands around them. */
+  @container tour-card (width < 15.5rem) {
+    .tour-card:not([data-across]) .tour-card__head:is([data-level] *) {
+      padding-block-start: 0;
+    }
+    .tour-card__close:is([data-level] *) {
+      margin-block: -4px;
+    }
+    .tour-card:not([data-across]) .tour-card__foot:is([data-level] *) {
+      padding-block: 2px 4px;
+    }
+  }
   .tour-card[data-across] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

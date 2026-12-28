@@ -17,11 +17,20 @@ export type Line = {
 export type OpenLine = Omit<Line, "art" | "name"> & { name: ReactNode };
 
 /** The words of a strip on one baseline. Its button or link is the caller's. */
-export function StripLine({ sign, name, fact }: OpenLine) {
+export type OpenLineProps = OpenLine & {
+  /** A tour's name for the line, and which of its parts it lights. */
+  mark?: { tour: string; frame: string };
+};
+
+export function StripLine({ sign, name, fact, mark }: OpenLineProps) {
   return (
     <>
       {sign && <span className="ui-strip__tab" aria-hidden="true" />}
-      <span className="ui-strip__line">
+      <span
+        className="ui-strip__line"
+        data-tour={mark?.tour}
+        data-tour-frame={mark?.frame}
+      >
         {sign && (
           <span className="ui-strip__sign" aria-hidden="true">
             {sign}

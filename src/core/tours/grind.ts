@@ -92,7 +92,7 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
         route: bench,
         anchor: "grind-scan",
         kind: "point",
-        title: "Skate label",
+        title: "Scan a label",
         body: "Match the label to this session.",
       },
       // Beside a waiting pair, Scan is in the bar on a phone and under More.
@@ -101,7 +101,7 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
         anchor: "grind-menu-scan",
         narrowAnchor: "shell-main",
         kind: "point",
-        title: "Skate label",
+        title: "Scan a label",
         body: "Match the label to this session.",
       },
       {
@@ -182,10 +182,10 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
       },
       {
         route: bench,
-        anchor: "grind-more",
+        anchor: "grind-not-sharpened",
         kind: "point",
-        title: "No work done",
-        body: "The menu can mark skates not sharpened.",
+        title: "Not sharpened",
+        body: "Use this if the skates weren’t sharpened.",
       },
       ...pane(
         "grind-identity",
@@ -194,7 +194,7 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
       ),
       ...pane(
         "grind-outcome",
-        "No work done",
+        "Not sharpened",
         "Use this if the skates weren’t sharpened.",
       ),
       ...pane(
@@ -228,8 +228,8 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
           route,
           anchor: "grind-open-receipt",
           kind: "do",
-          title: "Latest in view",
-          body: "Open this player’s receipt to check the result.",
+          title: "Open a receipt",
+          body: "Check what was done to this pair.",
         },
       ]),
       ...pane(

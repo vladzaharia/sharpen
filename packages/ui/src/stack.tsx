@@ -30,6 +30,7 @@ import {
 import {
   type Line,
   type OpenLine,
+  type OpenLineProps,
   StripArt,
   StripLine,
   stripProps,
@@ -61,6 +62,8 @@ export type BlockProps = {
   cover?: ReactNode;
   /** The name by which a tour finds the line of this job. */
   tour?: string;
+  /** A second mark for a tour while the block is open, on parts of its line. */
+  openMark?: OpenLineProps["mark"];
   children: ReactNode;
 };
 type Kid = ReactElement<BlockProps>;
@@ -94,6 +97,7 @@ export function Block({
   heading: Heading = "h2",
   cover,
   tour,
+  openMark,
   children,
 }: BlockProps) {
   const { form, first, last, only, alone, gone, press } = use(Seat);
@@ -102,7 +106,12 @@ export function Block({
   const line = open ? { ...opened, art: undefined } : shut;
   const covered = open && Boolean(cover);
   const words = (
-    <StripLine sign={line.sign} name={line.name} fact={line.fact} />
+    <StripLine
+      sign={line.sign}
+      name={line.name}
+      fact={line.fact}
+      mark={open ? openMark : undefined}
+    />
   );
   return (
     <div

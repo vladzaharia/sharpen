@@ -281,6 +281,10 @@ export function BenchView({
                   paint="accent"
                   heading="h2"
                   tour={job.id === upNext ? "grind-up-next" : undefined}
+                  openMark={{
+                    tour: "grind-skater",
+                    frame: ".ui-strip__sign, .ui-strip__name",
+                  }}
                   {...pairLook(event, pair)}
                 >
                   <PairBody key={pair.hollow_id} event={event} pair={pair} />
@@ -314,14 +318,11 @@ export function BenchView({
                 id={job.id}
                 paint={event?.order.length ? "steel" : "snow"}
                 heading="h2"
+                tour="grind-done"
                 shut={{
                   sign: <CheckCheck aria-hidden />,
                   name: `${event ? finishedWork(event).length : 0} done`,
-                  fact: event && (
-                    <span data-tour="grind-done">
-                      <Sharpened event={event} />
-                    </span>
-                  ),
+                  fact: event && <Sharpened event={event} />,
                 }}
                 opened={
                   event && {
@@ -351,6 +352,7 @@ export function BenchView({
                 id={job.id}
                 paint="steel"
                 heading="h2"
+                tour="grind-upcoming"
                 {...sessionLook(job.session, zone)}
               >
                 <SessionBody
@@ -414,6 +416,9 @@ function BenchTours({
     select: (l) => l.pathname !== grindPaths.walkIn,
   });
   const addSteps = onBench ? benchWalkSteps : walkSteps;
+  const short = useMedia("(max-height: 30em)");
+  const beside = useMedia(media.side);
+  const low = short && beside;
   if (quiet) return <GrindPlans />;
   if (adding || !event)
     return (
@@ -471,8 +476,10 @@ function BenchTours({
         subject,
         steps: [
           "grind-skater",
-          ...(event.reservations.some(({ user_id }) => user_id === first)
-            ? ["grind-more"]
+          // On a short desktop it stands under More, with nothing to point at.
+          ...(!low &&
+          event.reservations.some(({ user_id }) => user_id === first)
+            ? ["grind-not-sharpened"]
             : []),
           "grind-complete",
         ],

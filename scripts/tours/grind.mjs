@@ -715,7 +715,7 @@ export async function grind({
     await done();
     await chooseTour(page, "Finish a pair");
     await step("skater", "1 of 3", null);
-    await step("more", "2 of 3");
+    await step("not-sharpened", "2 of 3");
     await step("complete", "3 of 3");
     await done();
 

@@ -220,3 +220,20 @@ export const pastOf = (placed: Placement, anchor: Box, height: number) =>
         Math.min(Math.ceil(height - placed.maxHeight), anchor.height - SEEN),
       )
     : 0;
+
+/** A limited card keeps one line of its words: it takes the rest of the room from the target,
+ * growing away from the screen edge it stands on. */
+export function withLine(
+  placed: Placement,
+  least: number,
+  anchor: Box,
+): Placement {
+  if (placed.maxHeight === undefined || placed.maxHeight >= least)
+    return placed;
+  const under = placed.top > anchor.top;
+  return {
+    ...placed,
+    top: under ? placed.top - (least - placed.maxHeight) : placed.top,
+    maxHeight: least,
+  };
+}

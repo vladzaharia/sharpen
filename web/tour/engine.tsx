@@ -52,6 +52,7 @@ import {
   pastOf,
   placeCard,
   shortOf,
+  withLine,
 } from "./place";
 import { matches } from "./plan";
 
@@ -856,7 +857,7 @@ export default function TourEngine({
       const across = matchMedia(
         "(min-width: 33rem) and (max-height: 430px)",
       ).matches;
-      const placed = placeCard(
+      let placed = placeCard(
         frame,
         next.spot,
         next.height,
@@ -886,6 +887,12 @@ export default function TourEngine({
           measure();
           return;
         }
+      }
+      const say = card.current?.querySelector<HTMLElement>(".tour-card__say");
+      if (say) {
+        const line = Number.parseFloat(getComputedStyle(say).lineHeight);
+        const rest = Math.max(0, say.offsetHeight - line);
+        placed = withLine(placed, Math.ceil(next.height - rest), next.spot);
       }
       const flat = across && placed.width >= ACROSS_MIN;
       if (placed.maxHeight) tight = frame.width;
