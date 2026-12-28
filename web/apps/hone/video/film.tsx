@@ -32,7 +32,7 @@ import {
 } from "./model";
 import { stillAt } from "./stills";
 import { type Strand, Table } from "./table";
-import { minutes } from "./venue";
+import { gameMinutes } from "./venue";
 
 /** The most one review reads, across all its recordings. */
 export const mostMinutes = 240;
@@ -306,7 +306,7 @@ export function BarnTask({
           onChange={(e) => set({ ...now, surface: e.currentTarget.value })}
         />
         {target.game && (
-          <span className="hv-meta">{minutes(target.game)} min</span>
+          <span className="hv-meta">{gameMinutes(target.game)} min</span>
         )}
       </Form>
     </Task>

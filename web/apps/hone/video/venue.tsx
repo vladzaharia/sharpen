@@ -1,7 +1,7 @@
 import { RinkPlace } from "../../../rinks/place";
 import type { Game } from "./model";
 
-export const minutes = (game: Game) =>
+export const gameMinutes = (game: Game) =>
   Math.ceil((game.endsAt - game.startsAt) / 60);
 
 export function FixtureVenue({
@@ -18,7 +18,7 @@ export function FixtureVenue({
           {surface ? [game.rink, surface].join(", ") : undefined}
         </RinkPlace>
       )}
-      <span>{minutes(game)} min</span>
+      <span>{gameMinutes(game)} min</span>
     </span>
   );
 }
