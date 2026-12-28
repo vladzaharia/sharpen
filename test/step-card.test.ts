@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { namedStep } from "../src/team/coaching/rivers";
 import {
   stepCard,
   stepDrills,
-  stepFor,
   stepGroups,
 } from "../src/team/coaching/step-card";
 import { stepList } from "../src/team/coaching/steps";
@@ -48,6 +48,19 @@ describe("the step on the card", () => {
       stepCard(data({}, { goals: { skater: "posts" } }), "skater")?.why,
     ).toBeNull();
   });
+  it("goes on from what is done, and keeps a focus that is ahead", () => {
+    const first = stepCard(data(), "skater")?.step.id as string;
+    const steps = { [first]: now - 60 };
+    const next = stepCard(data({}, { steps }), "skater");
+    expect(next?.step.id).not.toBe(first);
+    expect(next?.why).toBeNull();
+    expect(next?.suggested?.id).toBe(next?.step.id);
+    const goals = { skater: "quick-turn-up" };
+    expect(stepCard(data({}, { goals, steps }), "skater")).toMatchObject({
+      step: { id: "quick-turn-up" },
+      line: "Your pick",
+    });
+  });
   it("marks a drill logged today", () => {
     const first = stepCard(data(), "skater");
     const log = [{ at: now - 3600, drills: [first?.drill.i] }];
@@ -60,10 +73,10 @@ describe("the step on the card", () => {
     for (const step of stepList.steps) {
       expect(stepDrills(step).length, step.id).toBeGreaterThan(0);
       const goalie = step.order.goalie !== undefined;
-      expect(stepFor("goalie", step.id), step.id).toBe(goalie);
-      expect(stepFor("skater", step.id), step.id).toBe(!goalie);
+      expect(namedStep(step.id, goalie)?.id).toBe(step.id);
+      expect(namedStep(step.id, !goalie), step.id).toBeUndefined();
     }
-    expect(stepFor("skater", "")).toBe(false);
+    expect(namedStep("", false)).toBeUndefined();
   });
   it("keeps the pick in the list when it is of another place", () => {
     const ids = (chosen?: (typeof stepList.steps)[number]) =>

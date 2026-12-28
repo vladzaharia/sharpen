@@ -2,6 +2,7 @@ import { loggedSheet } from "../../training/away/session";
 import type { Position } from "../../training/platform";
 import { previewDrill } from "../../training/practice";
 import { drillsFor, nextStep, stepsFor } from "./next-step";
+import { namedStep, suggested } from "./rivers";
 import type { Place, Step } from "./steps";
 import type { HoneData } from "./view";
 
@@ -36,10 +37,14 @@ export function stepCard(
 ) {
   const { practice, rate, now, timeZone = "America/Los_Angeles" } = data;
   const place = stepPlace(data, role);
-  const pick = practice.goals?.[role];
+  const at = place ?? "forward";
+  const done = practice.steps ?? {};
+  const focus = namedStep(practice.goals?.[role], role === "goalie");
+  const next = suggested(at, done);
   const card = nextStep({
     place,
-    pick,
+    // The focus, else the step the river goes on with.
+    pick: (focus ?? next)?.id,
     kept,
     now,
     timeZone,
@@ -56,12 +61,13 @@ export function stepCard(
   if (!card || !x) return;
   return {
     ...card,
+    why: card.step === focus ? card.why : null,
     x,
     /** The setup the drill opens with, as its address has it. */
     detail: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
-    line: card.why ?? (place ? LINE[place] : ""),
-    groups: stepGroups(place ?? "forward", card.step),
-    suggested: stepsFor(place ?? "forward")[0],
+    line: card.step === focus ? "Your pick" : place ? LINE[place] : "",
+    groups: stepGroups(at, card.step),
+    suggested: next ?? stepsFor(at)[0],
   };
 }
 export type StepCard = NonNullable<ReturnType<typeof stepCard>>;
@@ -88,10 +94,3 @@ export const stepDrills = (step: Step) =>
   });
 
 export type StepDrill = ReturnType<typeof stepDrills>[number];
-
-/** A step somebody may pick for a position. */
-export const stepFor = (role: Position, id: string) =>
-  (role === "goalie"
-    ? (["goalie"] as const)
-    : (["forward", "defense"] as const)
-  ).some((place) => stepsFor(place).some((step) => step.id === id));

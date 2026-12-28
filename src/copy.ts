@@ -486,6 +486,11 @@ export const STEPS = "Steps";
 export const PICK_STEP = "Pick a step";
 export const SUGGESTED_STEP = "Suggested";
 export const DONE_TODAY = "Done today";
+export const STEP_DONE = "Done";
+export const STEP_NOT_DONE = "Not done";
+export const START_HERE = "Start here";
+export const marksSteps = (n: number) =>
+  `Marks ${n} ${n === 1 ? "step" : "steps"} as done`;
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const PLAYER_KIND_NAMES = {
