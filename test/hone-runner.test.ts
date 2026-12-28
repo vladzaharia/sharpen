@@ -93,6 +93,7 @@ import { teamModule } from "../src/team/module";
 import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
 import questions from "./fixtures/asks/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
+import sheeted from "./fixtures/sheets/job.json";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { expectLogs, outbound } from "./setup";
@@ -885,10 +886,16 @@ describe("who dressed", () => {
 
   it("goes out with the job when it has arrived", async () => {
     const h = await setup();
-    Object.assign(h.host.status, { sheets: true });
+    Object.assign(h.host.status, sheeted.status);
     await h.stub.takeSheets([...teams]);
     await launch(h);
-    expect(h.posts()[0].sheets).toEqual(teams);
+    // The film program's tests hold this same job against its contract.
+    expect(h.posts()[0]).toEqual({
+      ...sheeted.job,
+      windowSeconds: expect.any(Number),
+      openaiMicros: expect.any(Number),
+    });
+    expect(sheeted.job.sheets).toEqual(teams);
     expect(JSON.stringify(await h.snapshot())).not.toContain("skaters");
   });
 

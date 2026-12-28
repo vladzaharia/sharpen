@@ -1,0 +1,65 @@
+{
+  "status": {
+    "sheets": true
+  },
+  "job": {
+    "kind": "game",
+    "level": "own",
+    "windowSeconds": 21600,
+    "archiveFirst": true,
+    "startsAt": 1895134800,
+    "endsAt": 1895136000,
+    "expectedSide": "away",
+    "numbers": [
+      {
+        "number": 18,
+        "goalie": false
+      }
+    ],
+    "jerseyColors": {
+      "home": {
+        "primary": "#112233",
+        "secondary": "#fffeee"
+      },
+      "away": {
+        "primary": "#ddccbb",
+        "secondary": "#123456"
+      }
+    },
+    "feeds": [],
+    "recording": {
+      "venue": "Test arena",
+      "surface": "West",
+      "view": "pano"
+    },
+    "maxClips": 384,
+    "screenWindows": 150,
+    "profile": "detailed",
+    "openaiMicros": 27636000,
+    "footageMinutes": 20,
+    "downloads": 2,
+    "upgrade": false,
+    "sheets": [
+      {
+        "skaters": [
+          8,
+          9
+        ],
+        "goalies": [
+          30
+        ]
+      },
+      {
+        "skaters": [
+          4
+        ],
+        "goalies": [
+          1
+        ]
+      }
+    ],
+    "livebarnEmail": "test-only@example.invalid",
+    "livebarnPassword": "test-only-password",
+    "fetch": true
+  }
+}
