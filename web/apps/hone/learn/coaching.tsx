@@ -373,8 +373,8 @@ function Habit({
         <DrillPlay key={`${i}${detail}`} x={x} />
       )}
       <div className="hl-ask">
-        <span className="hf-meta">{caption}</span>
         <Poster lines={broken(x.title)} cap={wide ? 0.05 : 0.09} />
+        <span className="hf-meta">{caption}</span>
         <p>{cue}</p>
       </div>
       <Foot>
