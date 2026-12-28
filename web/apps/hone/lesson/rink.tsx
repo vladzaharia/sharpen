@@ -27,6 +27,7 @@ const wrongWay = "#c0152f";
 const transform = ([x, y]: Point, scale: number) =>
   `translate(${round(x)} ${round(y)}) scale(${scale})`;
 
+const Names = memo(Landmarks);
 const Surface = memo(function Surface({
   scene,
   drawing,
@@ -39,7 +40,6 @@ const Surface = memo(function Surface({
   return (
     <>
       <Ice width={width} />
-      {/* Under the names: a name's halo breaks the line, so no word is crossed. */}
       {guideLine && (
         <line
           x1={guideLine[0][0]}
@@ -51,7 +51,6 @@ const Surface = memo(function Surface({
           strokeDasharray={`${unit * 4.5} ${unit * 5.2}`}
         />
       )}
-      <Landmarks scene={scene} drawing={drawing} />
       {bench && (
         <g>
           <rect
@@ -264,6 +263,8 @@ export function Rink({
             />
           ),
       )}
+      {/* Over both dashed lines: a name's halo breaks them, so no word is crossed. */}
+      <Names scene={scene} drawing={drawing} />
       {skaters.map(({ id, frames }) => (
         <Trail
           key={id}
