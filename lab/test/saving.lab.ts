@@ -3,10 +3,12 @@
 import { env as bound, reset, runInDurableObject, SELF } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import planning from "../../video/livebarn/planning.py?raw";
 import rules from "../bucket-rules.json";
 import list from "../leagues.json";
 import { instantOf } from "../src/allowed";
 import { type Env, type FilmAt, type Piece, Saving } from "../src/index";
+import { GAP } from "../src/shape";
 
 const env = bound as unknown as Env;
 const KEY = "test-only-lab-key-of-at-least-32-characters";
@@ -327,8 +329,8 @@ describe("saving a film in pieces", () => {
     const at = instantOf("2027-01-10T16:00:00") / 1000;
     const { piece } = await pieceOf({ at, offset: 0, length: 600 });
     for (const wrong of [
-      // Six seconds into the next half hour.
-      { ...piece, length: 606 },
+      // 31 s into the next half hour.
+      { ...piece, length: 631 },
       { ...piece, at: at - 1800 },
       // 16:30's half hour with film from before it.
       { ...piece, at: at + 1800 },
@@ -559,7 +561,7 @@ describe("when a film is begun and done", () => {
     expect(await saving().done(film)).toEqual({ state: "saved" });
   });
 
-  it("refuses a piece that misses 6 s, and stores nothing", async () => {
+  it("refuses a piece that misses 31 s, and stores nothing", async () => {
     const film = filmOf(GAME);
     await saving().begin(film);
     const [first, second] = GAME_HALVES as [
@@ -567,8 +569,8 @@ describe("when a film is begun and done", () => {
       (typeof GAME_HALVES)[number],
     ];
     for (const cut of [
-      { ...first, length: 1794 },
-      { ...second, offset: 1806, length: 1794 },
+      { ...first, length: 1769 },
+      { ...second, offset: 1831, length: 1769 },
     ])
       expect((await upload(film, cut)).answer).toEqual({
         state: "refused",
@@ -576,6 +578,120 @@ describe("when a film is begun and done", () => {
       });
     expect(await inBucket()).toEqual([]);
     expect(await sql(`SELECT * FROM files`)).toEqual([]);
+  });
+});
+
+// The session is kept from 16:20 to 17:32: ten minutes of the 4 PM half hour, then 4:30 and 5 PM,
+// then two minutes of 5:30. Offsets count from 16:20.
+const cut = (local: string, offset: number, length: number) =>
+  half(`2027-01-10T${local}:00`, offset, length);
+const FOUR = (offset = 0, length = 600) => cut("16:00", offset, length);
+const HALF_PAST = (offset = 600, length = 1800) => cut("16:30", offset, length);
+const FIVE = (offset = 2400, length = 1800) => cut("17:00", offset, length);
+const LAST = (offset = 4200, length = 120) => cut("17:30", offset, length);
+
+describe("a camera whose clock is not ours", () => {
+  const begun = async (row: Row) => {
+    const film = filmOf(row);
+    await saving().begin(film);
+    return film;
+  };
+  const answers = async (film: FilmAt, cuts: ReturnType<typeof cut>[]) => {
+    const said: unknown[] = [];
+    for (const one of cuts) said.push((await upload(film, one)).answer);
+    return said;
+  };
+  const have = { state: "have" };
+  const outside = { state: "refused", why: "outside" };
+  const short = { state: "refused", why: "short" };
+
+  it("has the tolerance of the program that reads LiveBarn's list", () => {
+    expect(planning).toContain(`\nOVERRUN = ${GAP}_000\n`);
+  });
+
+  // The second half hour of the game is 1800 to 3600.
+  it.each([
+    ["6.5 s early, as our rink's is", [0, 1793.5], [1793.5, 1800]],
+    ["30 s early", [0, 1770], [1770, 1800]],
+    ["30 s late", [30, 1800], [1830, 1770]],
+  ])("saves a game filmed %s", async (_, first, second) => {
+    const film = await begun(GAME);
+    const [one, two] = GAME_HALVES as [
+      (typeof GAME_HALVES)[number],
+      (typeof GAME_HALVES)[number],
+    ];
+    expect(
+      await answers(film, [
+        { ...one, offset: first[0] ?? 0, length: first[1] ?? 0 },
+        { ...two, offset: second[0] ?? 0, length: second[1] ?? 0 },
+      ]),
+    ).toEqual([have, have]);
+    expect(await saving().done(film)).toEqual({ state: "saved" });
+  });
+
+  it.each([
+    ["31 s short at its end", FOUR(0, 569), short],
+    ["31 s short at its start", FIVE(2431, 1769), short],
+    ["31 s into the half hour before", HALF_PAST(569), outside],
+    ["31 s into the half hour after", FOUR(0, 631), outside],
+    ["past the end of what is kept", LAST(4200, 122), outside],
+    ["of the half hour after what is kept", cut("18:00", 6000, 60), outside],
+    [
+      "of another half hour than it says",
+      { ...HALF_PAST(), ...FIVE(600) },
+      outside,
+    ],
+  ])("refuses a piece %s", async (_, wrong, said) => {
+    const film = await begun(SESSION);
+    expect(await answers(film, [wrong])).toEqual([said]);
+    expect(await inBucket()).toEqual([]);
+  });
+
+  it.each([
+    ["a hole of 31 s", FOUR(0, 590), HALF_PAST(621, 1779)],
+    ["a hole of a minute", FOUR(0, 570), HALF_PAST(630, 1770)],
+    ["31 s filmed twice", FOUR(0, 610), HALF_PAST(579)],
+    ["a minute filmed twice", FOUR(0, 630), HALF_PAST(570)],
+  ])("refuses %s between two pieces, whichever came first", async (_, a, b) => {
+    for (const [first, second] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const film = await begun(SESSION);
+      expect(await answers(film, [first, second])).toEqual([have, outside]);
+      expect(await inBucket()).toHaveLength(1);
+      await reset();
+    }
+  });
+
+  it("takes pieces that join within 30 s", async () => {
+    const film = await begun(SESSION);
+    expect(
+      await answers(film, [FOUR(0, 570), HALF_PAST(600, 1770), FIVE(), LAST()]),
+    ).toEqual([have, have, have, have]);
+    expect(await saving().done(film)).toEqual({ state: "saved" });
+  });
+
+  it("stores a half hour once", async () => {
+    const film = await begun(SESSION);
+    expect(await answers(film, [HALF_PAST(), HALF_PAST(590)])).toEqual([
+      have,
+      have,
+    ]);
+    expect(await inBucket()).toHaveLength(1);
+  });
+
+  it("is not done with a half hour missing in the middle", async () => {
+    const film = await begun(SESSION);
+    expect(await answers(film, [FOUR(), FIVE(), LAST()])).toEqual([
+      have,
+      have,
+      have,
+    ]);
+    expect(await saving().done(film)).toEqual({
+      state: "refused",
+      why: "incomplete",
+    });
   });
 });
 

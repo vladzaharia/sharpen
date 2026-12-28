@@ -22,9 +22,11 @@ import {
   type FilmAt,
   fields,
   filmAt,
+  GAP,
   game,
   hash,
   id,
+  joins,
   KINDS,
   MAX_BYTES,
   OPEN_REASONS,
@@ -55,8 +57,6 @@ const SOON = 60_000;
 export const MAX_PART = 64 * 1024 * 1024;
 /** Seconds a piece may reach past the kept time: cut pictures do not end on the second. */
 const SLACK = 1;
-/** Seconds a piece may miss of its half hour, or reach into the next: whole pictures and the rink's clock. */
-const GAP = 5;
 const ZONE = "America/Los_Angeles";
 
 type Cut = Pick<Piece, "at" | "offset" | "length">;
@@ -617,10 +617,22 @@ export class HoneLab extends DurableObject<Env> {
     )
       return refused("outside");
     // What is stored covers its half hour, so a second copy of it is not needed.
-    if (this.pieces(row.id).some((one) => one.piece_at === wanted.at))
+    const stored = this.pieces(row.id);
+    if (stored.some((one) => one.piece_at === wanted.at))
       return { state: "have" as const };
     if (found.state === "saved") return refused("saved");
     if (!covers(kept, wanted)) return refused("short");
+    // Each end is within the clock's error; together with the piece beside it, it has to be too.
+    const apart = stored.some((one) => {
+      const offset = one.piece_offset ?? 0;
+      return (
+        (one.piece_at === wanted.at - 1800 &&
+          !joins(offset + (one.piece_length ?? 0), wanted.offset)) ||
+        (one.piece_at === wanted.at + 1800 &&
+          !joins(wanted.offset + wanted.length, offset))
+      );
+    });
+    if (apart) return refused("outside");
     // An upload of this half hour that broke off is replaced.
     for (const old of this.sql
       .exec<FileRow>(
