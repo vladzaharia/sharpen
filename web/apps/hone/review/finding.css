@@ -137,6 +137,8 @@
     min-inline-size: 0;
   }
   .hone-finding__tell-to {
+    /* No wider than its words: the turned end would lie over the film's keys. */
+    inline-size: fit-content;
     margin: 0;
     font: 800 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 80%;
@@ -405,6 +407,9 @@
       --down: 0px;
       --foot: -30px;
       --reel: clamp(300px, 100dvh - 424px, 700px);
+    }
+    .hone-finding__words {
+      padding-block-start: 38px;
     }
     .hone-finding .ui-strip__words {
       justify-content: flex-start;
