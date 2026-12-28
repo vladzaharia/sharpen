@@ -26,6 +26,13 @@
       var(--safe-bottom)
     );
   }
+  /* A page with nothing on it ends on the slant, as its sisters do. */
+  .hone-prep__board--nothing .ui-stack__block[data-last] {
+    --edge-foot: var(--rise);
+  }
+  .hone-prep__board--nothing .ui-stack__body > :last-child {
+    padding-block-end: calc(100cqi * var(--tan));
+  }
   /* Only the first line of the page lies under the bar. */
   .hone-prep__board ~ .hone-prep__board .ui-stack__inside {
     padding-block-start: 0;
@@ -467,6 +474,26 @@
   }
   .hone-prep__list > * {
     min-inline-size: 0;
+  }
+  /* The cues stand on the page's own left line: a quiet label, a bold value. */
+  .hone-prep__cues {
+    --list-inset: 0px;
+  }
+  .hone-prep__cues .list-row__name > small {
+    display: block;
+    color: var(--dim);
+    font-size: var(--t-meta);
+    font-weight: 500;
+  }
+  .hone-prep__cues .list-row__name > b {
+    font-weight: 750;
+  }
+  /* Each word under its sign stays whole; the row wraps between them. */
+  .hone-prep__words .ui-actions-row > .ui-actions-row__item {
+    flex-basis: auto;
+  }
+  .hone-prep__words .ui-actions-row__item > span {
+    white-space: nowrap;
   }
   .hone-prep__list:not(:has(> :not(:empty))) {
     display: none;
