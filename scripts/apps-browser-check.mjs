@@ -1235,7 +1235,7 @@ async function checkMembership() {
   let denied;
   let viewer = {
     name: "Bennett",
-    number: "0",
+    number: "31",
     id: "100000000000000041",
   };
   let pending;
@@ -1601,7 +1601,7 @@ async function checkChooser(size, viewport) {
   await focused(current);
   await switcher(dialog).click();
   await focused(
-    picker(page).getByRole("button", { name: /Ice Owls/, pressed: true }),
+    picker(page).getByRole("button", { name: /Owls Hockey/, pressed: true }),
   );
   await page.goBack();
   await focused(switcher(dialog));
@@ -1817,7 +1817,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   });
   await trigger.click();
   await dialog.getByRole("status").waitFor();
-  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
+  await dialog.getByText("Owls Hockey", { exact: true }).waitFor();
   const rows = dialog.locator(".app-row");
   assert.equal(await rows.count(), 0);
   const mine = profileLink(dialog);
@@ -1885,7 +1885,10 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   assert.equal(await picker(page).count(), 0);
   assert.equal(await rows.count(), 0);
   assert.equal(await mine.count(), 0);
-  assert.equal(await dialog.getByText("Ice Owls", { exact: true }).count(), 0);
+  assert.equal(
+    await dialog.getByText("Owls Hockey", { exact: true }).count(),
+    0,
+  );
   // The refusal dropped the saved copy, so a failure now has nothing to show but itself.
   status = 503;
   await retry.click();
@@ -1927,7 +1930,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await trigger.click();
   // Without a signal the saved answer stands.
   await rows.nth(3).waitFor();
-  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
+  await dialog.getByText("Owls Hockey", { exact: true }).waitFor();
   assert.equal(await dialog.getByRole("alert").count(), 0);
   await page.context().setOffline(false);
   await rows.nth(3).waitFor();
