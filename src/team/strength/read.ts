@@ -1,7 +1,10 @@
 // The model over the stored division read. Worked out when asked: nothing is kept.
 import type { Core } from "../../core/module";
-import { type DivisionSeason, divisionResults } from "../league/division";
-import { visibleDivisionPlayer } from "../league/division-rows";
+import type { DivisionSeason } from "../league/division";
+import {
+  divisionResults,
+  visibleDivisionPlayer,
+} from "../league/division-rows";
 import { examine, figures, strengths, totals } from "./model";
 
 type Sql = Core["storage"]["sql"];

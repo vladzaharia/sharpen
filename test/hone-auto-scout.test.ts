@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   chooseScout,
   nextOpponent,
+  nextOpponents,
   type ScoutFilm,
   type ScoutSpent,
   scoutLimit,
@@ -12,6 +13,7 @@ import {
 import { teamModule } from "../src/team/module";
 import { workshop } from "./helpers";
 import { seedGame, seedTeam } from "./smartmatch-golden";
+import { seedResults } from "./strength-season";
 import { useTeamModule } from "./team-stub";
 
 const day = 86400;
@@ -167,5 +169,45 @@ describe("the next opponent", () => {
       expect(nextOpponent(sql, "t", now)?.opponent).toBe(next?.opponent);
       set("game", "playoff", "scheduled", 15);
       expect(nextOpponent(sql, "t", now)).toBeUndefined();
+    }));
+
+  it("takes the nearer to even of one day's two, by date while strength is silent", () =>
+    runInDurableObject(workshop(), (_, { storage: { sql } }) => {
+      seedTeam(sql, "t");
+      // We are B: C is close to us, D far behind.
+      const goals: Record<string, number> = {
+        A: 8,
+        "mine-t": 5,
+        C: 3,
+        D: 1,
+      };
+      const seed = (days: number) =>
+        seedResults(
+          sql,
+          "p",
+          ["A", "mine-t", "C", "D"],
+          (team) => goals[team] ?? 0,
+          days,
+        );
+      for (const [id, opponent, start] of [
+        ["early", "D", now + day],
+        ["late", "C", now + day + 3600],
+      ] as const) {
+        seedGame(sql, "t", id, 1, {});
+        sql.exec(
+          `UPDATE games SET status='scheduled',kind='game',starts_at=?,ends_at=?,season_ref='s',
+             opponent=?,opponent_ref=?,opponent_team_id=NULL WHERE id=?`,
+          start,
+          start + 3600,
+          opponent,
+          opponent,
+          id,
+        );
+      }
+      const order = () => nextOpponents(sql, "t", now).map((n) => n.gameId);
+      seed(19);
+      expect(order()).toEqual(["early", "late"]);
+      seed(20);
+      expect(order()).toEqual(["late", "early"]);
     }));
 });
