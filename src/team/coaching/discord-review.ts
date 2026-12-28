@@ -463,7 +463,8 @@ function review(c: Training, action: string) {
     const result = overall ? overallReview(source, recaps, c) : undefined;
     if (!result?.advice)
       return c.page(title, ["Review unavailable"], [row(c.home, c.plan)]);
-    const { notes, next, goalie, topic, drill } = result.advice;
+    const advice = c.kept?.advice ?? result.advice;
+    const { notes, next, goalie, topic, drill } = advice;
     const example = result.skating?.first;
     const spacing = spacingReview(c, recaps)?.lead;
     return c.page(
@@ -476,7 +477,7 @@ function review(c: Training, action: string) {
         `**${goalie ? "Next shot" : "Next shift"}**\n${next}`,
       ],
       [
-        ...rateRow(c, reviewKey("all", "me", result.advice), role?.charAt(0)),
+        ...rateRow(c, reviewKey("all", "me", advice), role?.charAt(0)),
         games(c, dates, 0),
         ...drillLinks(
           c,

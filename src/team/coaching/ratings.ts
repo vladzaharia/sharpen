@@ -52,7 +52,11 @@ export type Answer = {
   made(): object;
   /** The films a written review was made of. */
   films?(): string[];
+  /** A written review as it reads. */
+  advice?: ReturnType<typeof overallReview>["advice"];
 };
+/** An answer a press is being made on: its page is drawn again around it. */
+export type Kept = Answer & { key: string };
 type Row = {
   id: string;
   subject: Subject;
@@ -248,6 +252,7 @@ function reviews(
         ? latest(of.filter((f) => f.key === advice.topic))
         : films[0]?.gameId;
       answers.set(key, {
+        advice,
         subject: {
           ...{ kind: "review", game: "all", who, topic },
           role: advice.goalie ? "goalie" : "skater",
@@ -509,13 +514,14 @@ export function ratingsFor(
 /**
  * The film's reads as this viewer's ratings leave them: the same counts, with their own refused plays marked and at the
  * end of their game, and the topics they put last at the end of each list. Opponents' habits keep the order they were
- * read in, because what a Captain may pin goes by it.
+ * read in, because what a Captain may pin goes by it. While a press is answered, the answer it is on moves nothing.
  */
 export function ratedReport(
   sql: Sql,
   actor: CoachingActor,
   data: Pick<HoneData, "plus">,
   report: Evidence,
+  kept?: Kept,
 ): { report: Evidence; rate?: RateData; mark(finding: Finding): Finding } {
   const asRead = { report, mark: (f: Finding) => f };
   if (!mayRate(sql, actor, data) || !rowsOf(sql, actor).length) return asRead;
@@ -523,6 +529,11 @@ export function ratedReport(
   plays(sql, actor, report, answers);
   const rate = ratingsFor(sql, actor, answers);
   const gone = goneOf(answers, rate.mine);
+  if (kept) {
+    const topic = topicOf(kept.subject);
+    rate.last.topics = rate.last.topics.filter((t) => t !== topic);
+    gone.delete(kept.key);
+  }
   const isGone = (c: ClipMarker) => !!c.rate && gone.has(c.rate);
   const mark = (f: Finding): Finding => ({
     ...f,

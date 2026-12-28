@@ -23,7 +23,7 @@ import { practiceState } from "./practice";
 import type { PracticeActor, PracticeState } from "./practice-api";
 import { trainingPosition } from "./practice-reads";
 import type { RateData } from "./rating-types";
-import { ratedReport, viewRatings } from "./ratings";
+import { type Kept, ratedReport, viewRatings } from "./ratings";
 import {
   forGame,
   gameDates,
@@ -326,6 +326,7 @@ export function honeView(
   sql: Sql,
   a: CoachingActor,
   going?: GoingSessions,
+  kept?: Kept,
 ): HoneData {
   const { options, honePlusEnabled: plus } = lineupSettings(sql, a.teamId);
   const { name } = sql
@@ -352,7 +353,7 @@ export function honeView(
     : undefined;
   // Versions and lineups go by the film as it was read, everything shown by the reader's own ratings too.
   const asRead = review?.report;
-  const rated = asRead && ratedReport(sql, a, { plus }, asRead);
+  const rated = asRead && ratedReport(sql, a, { plus }, asRead, kept);
   const report = rated?.report;
   const later = rated?.rate?.last.topics;
   const reviews = report ? sessionHistory(sql, a, report) : undefined;

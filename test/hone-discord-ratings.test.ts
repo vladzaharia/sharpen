@@ -190,6 +190,25 @@ const clip = () => send(press(`${personal}-review`));
 /** A pressed or marked button is primary. */
 const marked = (page: Page, label: string) => button(page, label).style === 1;
 
+/** The written review needs two games. */
+const secondGame = () =>
+  db((sql) => {
+    seedGame(sql, "t", "early", 3, {});
+    sql.exec(`INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
+        home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
+        SELECT 'job-'||id,team_id,id,id,'own',kind,'staff','complete',ends_at,ends_at,starts_at,ends_at,
+        team_id,json_array('name','wolves'),'Ice Owls','Wolves','home','{}','{}',1 FROM games WHERE id='early'`);
+    sql.exec(
+      "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES('job-early',0,'t-a',0)",
+    );
+    sql.exec(
+      "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) SELECT 'early-'||id,'job-early',source,angle,start,end,at,score,expires FROM hone_clips",
+    );
+    sql.exec(
+      "INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) SELECT 'early-'||clip,side,metric,observed,confidence,jersey,at FROM hone_reads",
+    );
+  });
+
 describe("Thumbs under a play", () => {
   it("draws two unmarked buttons under the clip, and none without the reader's rating right", async () => {
     const page = await clip();
@@ -420,27 +439,97 @@ describe("Thumbs under a step and a written review", () => {
   });
 
   it("keeps the thumbs on the written review through the press", async () => {
-    await db((sql) => {
-      seedGame(sql, "t", "early", 3, {});
-      sql.exec(`INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
-        home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
-        SELECT 'job-'||id,team_id,id,id,'own',kind,'staff','complete',ends_at,ends_at,starts_at,ends_at,
-        team_id,json_array('name','wolves'),'Ice Owls','Wolves','home','{}','{}',1 FROM games WHERE id='early'`);
-      sql.exec(
-        "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES('job-early',0,'t-a',0)",
-      );
-      sql.exec(
-        "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) SELECT 'early-'||id,'job-early',source,angle,start,end,at,score,expires FROM hone_clips",
-      );
-      sql.exec(
-        "INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) SELECT 'early-'||clip,side,metric,observed,confidence,jersey,at FROM hone_reads",
-      );
-    });
+    await secondGame();
     const review = await send(press(`${personal}-review:skater.overall`));
     const up = await click(review, "Helpful");
     const [key] = Object.keys(await stored());
     expect(key).toMatch(/^review:all\.me\./);
     expect(marked(up, "Helpful")).toBe(true);
+  });
+});
+
+/** The form "Comment" opens, filled in and sent. */
+async function comment(page: Page) {
+  const form = await send(press(button(page, "Comment").id));
+  const { custom_id } = form.data as unknown as { custom_id: string };
+  return send(submit(custom_id, "Not for me"));
+}
+/** "Not helpful", then "Not useful": what moves a piece after the others. */
+const notUseful = async (page: Page) =>
+  click(await click(page, "Not helpful"), "Not useful");
+/** The names a list of the page offers, in their order. */
+const offered = (page: Page, list: string) =>
+  partsOf(page.data)
+    .controls.filter((c) => String(c.custom_id).includes(`-${list}`))
+    .flatMap((c) =>
+      ((c.options as { label: string }[] | undefined) ?? []).map((o) =>
+        o.label.replace(/^\d+ of \d+: /, ""),
+      ),
+    );
+
+describe("The piece being answered", () => {
+  it("is the written review that was pressed, until the page is opened afresh", async () => {
+    await db((sql) => {
+      read(sql, 25, "support", 0);
+      read(sql, 35, "support", 0);
+    });
+    await secondGame();
+    const open = () => send(press(`${personal}-review:skater.overall`));
+    const [shownFirst, other] = ["passing lane", "first touch across"];
+    const first = await open();
+    expect(first.text).toContain(shownFirst);
+
+    const off = await notUseful(first);
+    expect(off.text).toContain(shownFirst);
+    expect(off.text).not.toContain(other);
+    expect(marked(off, "Not useful")).toBe(true);
+
+    const sent = await comment(off);
+    expect(sent.text).toContain(shownFirst);
+    expect(sent.text).not.toContain(other);
+    expect(marked(sent, "Not helpful")).toBe(true);
+
+    expect((await click(off, "Back")).text).toContain(other);
+    expect((await open()).text).toContain(other);
+  });
+
+  it("is the step and drill that were pressed", async () => {
+    const suggested = await send(press(`${personal}-develop:skater`));
+    const [goal] = partsOf(suggested.data).controls.filter((c) =>
+      String(c.custom_id).includes("-goal:"),
+    );
+    await send(press(String(goal?.custom_id), "first-touch"));
+    const open = () => send(press(`${personal}-develop:skater`));
+    const first = await open();
+    const [onIce] = first.text.match(/\*\*On ice:\*\*.*/) ?? [];
+    expect.assert(onIce);
+
+    const off = await notUseful(first);
+    expect(off.text).toContain(onIce);
+    const sent = await comment(off);
+    expect(sent.text).toContain(onIce);
+    expect(marked(sent, "Not helpful")).toBe(true);
+
+    expect((await click(off, "Back")).text).not.toContain(onIce);
+    expect((await open()).text).not.toContain(onIce);
+  });
+
+  it("is what a clip was shown for, when it shows two things", async () => {
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) SELECT clip,side,'support',observed,confidence,jersey,at FROM hone_reads",
+      );
+    });
+    const heading = (page: Page) => page.text.match(/^### .*/m)?.[0];
+    const first = await clip();
+
+    const off = await notUseful(first);
+    expect(heading(off)).toBe(heading(first));
+    const sent = await comment(off);
+    expect(heading(sent)).toBe(heading(first));
+    expect(marked(sent, "Not helpful")).toBe(true);
+
+    expect(heading(await clip())).not.toBe(heading(first));
   });
 });
 
@@ -484,5 +573,12 @@ describe("Thumbs on the group's pages", () => {
     const back = await click(asked, "Back");
     expect(marked(back, "Not helpful")).toBe(true);
     expect(Object.keys(await stored(true))[0]).toMatch(/^habit:.+\.scout/);
+    const order = offered(back, "scout:");
+    const again = await click(await click(back, "Not helpful"), "Not helpful");
+    const sent = await comment(await click(again, "Not useful"));
+    expect(offered(sent, "scout:")).toEqual(order);
+    expect(offered(await send(press(`${group}-scout`)), "scout:")).not.toEqual(
+      order,
+    );
   });
 });

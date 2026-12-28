@@ -13,6 +13,8 @@ export type NextStepInput = {
   place?: Place;
   /** A step id, or a starting skill id saved earlier. */
   pick?: string;
+  /** A step and drill to stay on, whatever would be chosen now. */
+  kept?: { step: string; drill: string };
   /** Unix seconds. */
   now: number;
   timeZone: string;
@@ -82,11 +84,10 @@ export function nextStep(
   list = stepList,
 ): NextStep | undefined {
   const place = input.place ?? "forward";
-  const own =
-    input.pick === undefined
-      ? undefined
-      : picked(input.pick, place === "goalie", list.steps);
-  const step = own ?? stepsFor(place, list)[0];
+  const chosen = (id: string | undefined) =>
+    id === undefined ? undefined : picked(id, place === "goalie", list.steps);
+  const own = chosen(input.pick);
+  const step = chosen(input.kept?.step) ?? own ?? stepsFor(place, list)[0];
   if (!step) return;
 
   const day = (at: number) =>
@@ -106,7 +107,9 @@ export function nextStep(
   // Something done today stays on the card. Otherwise: not called "Not
   // useful", gear on hand, solo, the longest since it was done, a thumb up,
   // then the step's own order.
-  const drill = best(drillsFor(step), (d) => {
+  const drills = drillsFor(step);
+  const kept = drills.filter((d) => d.id === input.kept?.drill);
+  const drill = best(kept.length ? kept : drills, (d) => {
     const at = drillsAt.get(d.i) ?? 0;
     return [
       doneToday(at) ? 0 : 1,
@@ -136,7 +139,7 @@ export function nextStep(
   if (!drill || !exercise) return;
   return {
     step,
-    why: own ? "Your pick" : null,
+    why: own === step ? "Your pick" : null,
     drill: {
       i: drill.i,
       id: drill.id,
