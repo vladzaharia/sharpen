@@ -8,9 +8,9 @@ import { PlusMark } from "../mark";
 import { paintOf } from "../prep-paint";
 import css from "./head.css?url";
 
-/** What a page is about decides its field: what was, what to do about it, whom
+/** What a page is about decides its field, and a mistake turns it red: what was, what to do about it, whom
  * the team meets next, and training in the app's own color. */
-export type Tone = "happened" | "todo" | "opponent" | "training";
+export type Tone = "happened" | "todo" | "opponent" | "training" | "mistake";
 export const paintOfTone = (tone: Tone, color?: string): Paint =>
   tone === "opponent"
     ? paintOf(color)
@@ -18,7 +18,9 @@ export const paintOfTone = (tone: Tone, color?: string): Paint =>
       ? "steel"
       : tone === "todo"
         ? "plus"
-        : "accent";
+        : tone === "mistake"
+          ? "danger"
+          : "accent";
 
 type Page = { id: string; title: string };
 
