@@ -1,5 +1,15 @@
+@layer features {
+  /* The page paints its own field up to the top of the screen. */
+  .old-page:has(.hone-date) > .old-page__back {
+    display: none;
+  }
+  .old-page.old-page--own:has(.hone-date) {
+    padding-block: 0;
+  }
+}
 @layer screens {
   .hone-date {
+    --band-top: calc(var(--head) + var(--safe-top));
     --faint: color-mix(in srgb, currentColor 24%, transparent);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -41,29 +51,45 @@
     color: var(--muted);
   }
 
+  /* The thumbs stand beside the last line. */
+  .hone-date__say .hone-rate__beside > :first-child {
+    flex-basis: 10rem;
+  }
+
+  .hone-date .hone-clip-send__go {
+    margin-block: 6px 0;
+  }
+
   /* The clip keeps its room whether it is there or not. */
   .hone-date__head {
-    --reel: clamp(132px, calc(100dvh - 616px), 62.5cqi);
+    --reel: clamp(132px, calc(100dvh - 634px), 62.5cqi);
   }
+  /* It rises under the row of dates, as far as the slant leaves room. */
   .hone-date__reel {
     min-inline-size: 0;
+    margin-block-start: -34px;
+  }
+  .hone-date__head:has(.hone-head__under) .hone-date__reel {
+    margin-block-start: -4px;
   }
   .hone-date__blank {
-    container-type: inline-size;
-    block-size: var(--reel);
-    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
-    background: var(--film);
-    clip-path: polygon(
-      0 calc(100vi * var(--tan)),
-      100% 0,
-      100% calc(100% - 100vi * var(--tan)),
-      0 100%
-    );
+    display: grid;
+    min-block-size: var(--reel);
+  }
+  /* With the time under it, as a clip has. */
+  .hone-date__blank[data-waits] {
+    min-block-size: calc(var(--reel) + max(58px, 3.625rem));
+  }
+  .hone-date__blank > .hone-frame__ice {
+    margin-block-start: 0;
   }
   .hone-date__drill {
     position: absolute;
     inset: 0;
-    background: var(--rink-ice);
+  }
+  /* The drill covers the film to the point. */
+  .hone-date__drill .hone-reel__cut {
+    block-size: 100%;
   }
 
   .hone-date .hone-head__under > :first-child {
@@ -76,35 +102,34 @@
   .hone-date__poster {
     display: grid;
     align-items: end;
-    min-block-size: 2.4rem;
-    font: 900 2.25rem / 0.95 var(--heading);
-    font-stretch: 62%;
+    /* As tall for a short word as for a long line: the switch under it stays. */
+    min-block-size: 88px;
   }
   .hone-date__say {
     min-block-size: 2.7em;
     font-size: var(--t-body);
     line-height: 1.35;
   }
-  .hone-date__say > p {
+  .hone-date__say p {
     margin: 0;
     text-wrap: pretty;
   }
-  .hone-date__say > p + p {
-    font-weight: 650;
+  /* Both halves take their room, so the button under them stays in its place. */
+  .hone-date__say[data-both] {
+    display: grid;
+  }
+  .hone-date__say[data-both] > div {
+    grid-area: 1 / 1;
+  }
+  .hone-date__say > [aria-hidden] {
+    visibility: hidden;
   }
   .hone-date__sides {
     display: grid;
-    gap: 10px;
-    min-inline-size: 0;
-  }
-
-  .hone-date__sides .hone-rink__ask {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: 8px;
+    min-inline-size: 0;
+    font-weight: 700;
   }
-
   .hone-date__acts {
     display: grid;
     grid-auto-flow: column;
@@ -170,19 +195,29 @@
   }
   .hone-date__flags {
     position: relative;
-    block-size: 56px;
+    block-size: 82px;
     font: 800 var(--t-small) / 1 var(--heading);
     font-variant-numeric: tabular-nums;
   }
+  /* Ours fly higher than theirs. */
   .hone-date__flag {
+    --flag: color-mix(in srgb, currentColor 24%, transparent);
     position: absolute;
-    inset: 0 auto auto var(--at);
-    padding: 5px 7px;
-    background: var(--faint);
+    inset: 26px auto 24px var(--at);
+    border-inline-start: 2px solid var(--flag);
+  }
+  .hone-date__flag > b {
+    display: block;
+    padding: 5px 8px 5px 5px;
+    background: var(--flag);
+    font: inherit;
     clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   }
   .hone-date__flag[data-ours] {
-    background: var(--black);
+    --flag: var(--black);
+    inset-block-start: 0;
+  }
+  .hone-date__flag[data-ours] > b {
     color: var(--white);
   }
   .hone-date__flags > small {
@@ -192,60 +227,59 @@
   }
   .hone-date__shifts {
     position: relative;
-    padding-block-end: 20px;
+    padding-block-end: 22px;
     font: 700 var(--t-small) / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
   }
-  .hone-date__shifts > div {
+  .hone-date__shifts > fieldset {
     display: flex;
-    align-items: flex-end;
-    gap: 3px;
-    block-size: 44px;
-    margin-inline: 4px 8px;
+    min-inline-size: 0;
+    margin: 0 8px 0 4px;
+    padding: 0;
+    border: 0;
     border-block-end: 2px solid var(--black);
     transform: skewX(var(--slope));
   }
-  .hone-date__shifts i {
+  /* The whole height takes the press, however short the shift. */
+  .hone-date__shifts button {
+    display: flex;
     flex: 1 1 0;
+    align-items: flex-end;
+    min-inline-size: 0;
+    block-size: 48px;
+    padding: 0 1.5px;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hone-date__shifts i {
+    flex: 1;
     min-inline-size: 2px;
     block-size: calc(var(--share) * 100%);
     background: currentColor;
-    opacity: 0.42;
     transform-origin: 50% 100%;
   }
-  .hone-date__shifts i[data-longest] {
+  .hone-date__shifts [aria-pressed="true"] > i {
     background: var(--day-mine);
-    opacity: 1;
+  }
+  .hone-date__shifts button:focus-visible {
+    outline: 2px solid var(--black);
+    outline-offset: 1px;
+  }
+  @media (hover: hover) {
+    .hone-date__shifts button:not([aria-pressed="true"]):hover > i {
+      opacity: 0.6;
+    }
   }
   .hone-date__shifts > small {
     position: absolute;
     inset: auto auto 0 0;
     font: inherit;
+    white-space: nowrap;
   }
-  .hone-date__shifts > small[data-longest] {
+  .hone-date__shifts > small[data-lit] {
     inset-inline-start: max(5.5em, var(--at));
-  }
-  .hone-date__lengths {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(5.5em, 1fr));
-    gap: 6px 12px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-variant-numeric: tabular-nums;
-  }
-  .hone-date__lengths li {
-    font-weight: 700;
-  }
-  .hone-date__lengths span {
-    display: inline-block;
-    min-inline-size: 1.4em;
-    color: var(--muted);
-    font-weight: 500;
-  }
-  .hone-date__lengths em {
-    display: block;
-    font-size: var(--t-small);
-    font-style: normal;
   }
 
   .hone-date__ways {
@@ -287,7 +321,7 @@
   }
   .hone-date__wait[data-of="poster"] {
     inline-size: min(100%, 15em);
-    block-size: 2.4rem;
+    block-size: 3rem;
   }
   .hone-date__wait[data-of="bar"],
   .hone-date__wait[data-of="go"] {
@@ -307,29 +341,54 @@
       grid-column: 1 / -1;
     }
     .hone-date__poster {
-      font-size: 3rem;
+      min-block-size: 190px;
     }
   }
-  @media (min-width: 68.75em) {
-    @container shell-main (min-width: 48em) {
+  @media (min-width: 75em) {
+    @container shell-main (min-width: 56em) {
       .hone-date {
-        grid-template-columns: minmax(0, 1fr) clamp(20rem, 36cqi, 35rem);
+        --band-top: 14px;
+        grid-template-columns: minmax(0, 1fr) clamp(400px, 31vw, 560px);
         grid-template-rows: auto 1fr;
+        gap: 0;
       }
       .hone-date__head {
-        --reel: 46.67cqi;
+        --pad-r: 104px;
+        --reel: clamp(240px, calc(100dvh - 590px), 560px);
+        --reel-least: 0px;
+        position: relative;
+      }
+      .hone-date__reel {
+        margin-block-start: -48px;
+      }
+      /* The long cut between the two columns. */
+      .hone-date__head::after {
+        content: "";
+        position: absolute;
+        z-index: 3;
+        inset: 0 auto 0 100%;
+        inline-size: 12rem;
+        background: var(--ground);
+        transform: skewX(var(--cut));
+        transform-origin: 0 0;
+        pointer-events: none;
       }
       .hone-date__aside {
         grid-row: 1 / span 2;
         grid-column: 2;
         grid-template-columns: minmax(0, 1fr);
-        padding: 78px 28px 40px 0;
+        z-index: 4;
+        padding: 78px 28px 40px 8px;
       }
       .hone-date__poster {
-        font-size: 3.5rem;
+        min-block-size: 216px;
+        padding-block-end: 12px;
       }
       .hone-date__poster .ui-poster {
         --tall: 0.14;
+      }
+      .hone-date__poster .ui-poster[data-lines="2"] {
+        --tall: 0.17;
       }
     }
   }

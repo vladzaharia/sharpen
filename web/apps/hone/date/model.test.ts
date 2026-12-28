@@ -114,10 +114,13 @@ describe("one date", () => {
   });
 
   it("asks for our side only where film stands alone and nobody told", () => {
+    const id = "scrimmage-9";
+    const replays = [{ ...film, id }];
     const sides = (filmSides: object | undefined, game = "film") =>
-      dateModel(data({ filmSides }), me, game).sides;
+      dateModel(data({ filmSides, replays }), me, game).sides;
     expect(sides({})).toBe(true);
-    expect(sides({ "game-9": { side: "dark" } })).toBe(false);
+    expect(dateModel(data({ filmSides: {} }), me, "film").sides).toBe(false);
+    expect(sides({ [id]: "left" })).toBe(false);
     expect(sides(undefined)).toBe(false);
     expect(sides({}, "seen")).toBe(false);
   });

@@ -226,6 +226,7 @@ export function rallyPlaces(
       // One player's review, the team's and what the film shows are this page too.
       if (reviews)
         reviews.also = [
+          "reviews",
           "review",
           "players",
           "team",

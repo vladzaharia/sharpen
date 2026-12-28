@@ -3,6 +3,8 @@ import { PageBack } from "../../../shell/back";
 import type { Visit } from "../data";
 import { FilmStyles } from "../film/styles";
 import { Head } from "../one/head";
+import { Rink } from "../review/band";
+import frame from "../review/frame.css?url";
 import css from "./date.css?url";
 
 /** The page of one date before anything is read, at its own size. */
@@ -15,6 +17,7 @@ export function DateWaiting({
 }) {
   return (
     <div className="hone-date" aria-busy="true">
+      <FilmStyles href={frame} />
       <FilmStyles href={css} />
       <PageBack onBack={onBack} />
       <div className="hone-date__head">
@@ -27,14 +30,19 @@ export function DateWaiting({
           end={<span className="hone-date__wait" data-of="day" />}
         >
           <div className="hone-date__reel">
-            <div className="hone-date__blank" />
+            <div className="hone-date__blank" data-waits>
+              <Rink waiting />
+            </div>
           </div>
-          <span className="hone-date__wait" data-of="poster" />
+          <div className="hone-date__poster">
+            <span className="hone-date__wait" data-of="poster" />
+          </div>
           <span className="hone-date__wait" data-of="bar" />
           <span className="hone-date__wait" data-of="words" />
           <span className="hone-date__wait" data-of="go" />
         </Head>
       </div>
+      <div className="hone-date__aside" />
     </div>
   );
 }

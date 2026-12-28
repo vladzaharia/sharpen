@@ -127,6 +127,8 @@ export function dateModel(
     sides:
       standing === "film" &&
       !!replay &&
+      // The server takes the answer for a scrimmage's film alone.
+      replay.id.startsWith("scrimmage-") &&
       !!data.filmSides &&
       !data.filmSides[replay.id],
   };

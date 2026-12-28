@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useState } from "react";
-import { Chips } from "../../../../packages/ui/src";
+import { nextIndex } from "../../../../packages/ui/src/slab";
 import { filmClock } from "../../../../src/team/film-facts";
 import { plural } from "../../../team/format";
 import { useGameRead } from "../../gameday/data";
@@ -67,23 +67,15 @@ function Night({
   waiting: boolean;
 }) {
   const bars = shiftBars(shifts);
-  const [asked, ask] = useState<"goals" | "shifts">();
   if (!bars.length && !steps.length && !waiting) return null;
-  const view =
-    asked && (asked === "goals" ? steps.length : bars.length)
-      ? asked
-      : bars.length
-        ? "shifts"
-        : "goals";
   const at = spread(steps as GoalStep[]);
-  const longest = bars.find((bar) => bar.longest);
   return (
     <section className="hone-date__game">
       <h2 className="hone-date__h">Game</h2>
-      <div className="hone-date__strip" aria-hidden="true">
+      <div className="hone-date__strip">
         <div>
           {(steps.length > 0 || waiting) && (
-            <div className="hone-date__flags">
+            <div className="hone-date__flags" aria-hidden="true">
               {steps.map((step, n) => (
                 <span
                   key={step.key}
@@ -91,7 +83,7 @@ function Night({
                   data-ours={step.ours ? "" : undefined}
                   style={{ "--at": `${at[n]}%`, "--n": n } as CSSProperties}
                 >
-                  {step.score?.join("–") ?? n + 1}
+                  <b>{step.score?.join("–") ?? n + 1}</b>
                 </span>
               ))}
               {isTimed(steps) &&
@@ -105,49 +97,10 @@ function Night({
                 ))}
             </div>
           )}
-          {bars.length > 0 && (
-            <div className="hone-date__shifts">
-              <div>
-                {bars.map((bar) => (
-                  <i
-                    key={bar.n}
-                    data-longest={bar.longest ? "" : undefined}
-                    style={
-                      { "--share": bar.share, "--n": bar.n } as CSSProperties
-                    }
-                  />
-                ))}
-              </div>
-              <small>{plural(bars.length, "shift")}</small>
-              {longest && (
-                <small
-                  data-longest=""
-                  style={
-                    {
-                      "--at": `${Math.min(62, ((longest.n - 1) / bars.length) * 100)}%`,
-                    } as CSSProperties
-                  }
-                >
-                  Longest {filmClock(longest.seconds)}
-                </small>
-              )}
-            </div>
-          )}
+          {bars.length > 0 && <Shifts bars={bars} />}
         </div>
       </div>
-      {bars.length > 0 && steps.length > 0 && (
-        <Chips
-          single
-          label="Game"
-          value={[view]}
-          options={[
-            { value: "shifts", label: "Shifts", count: bars.length },
-            { value: "goals", label: "Goals", count: steps.length },
-          ]}
-          onChange={([next]) => next && ask(next as typeof view)}
-        />
-      )}
-      {view === "goals" && steps.length > 0 ? (
+      {steps.length > 0 && (
         <Rows label="Goals" plain small>
           {steps.map((step) => (
             <Row
@@ -165,18 +118,59 @@ function Night({
             />
           ))}
         </Rows>
-      ) : (
-        bars.length > 0 && (
-          <ol className="hone-date__lengths" aria-label="Shifts">
-            {bars.map((bar) => (
-              <li key={bar.n} data-longest={bar.longest ? "" : undefined}>
-                <span>{bar.n}</span> {filmClock(bar.seconds)}
-                {bar.longest && <em>Longest</em>}
-              </li>
-            ))}
-          </ol>
-        )
       )}
     </section>
+  );
+}
+
+/** Every shift as a bar. The line under them says the one that is lit: the
+ * longest, until another one is pressed. The arrows go from one to the next. */
+export function Shifts({ bars }: { bars: ReturnType<typeof shiftBars> }) {
+  const [picked, pick] = useState<number>();
+  const longest = Math.max(
+    0,
+    bars.findIndex((bar) => bar.longest),
+  );
+  const lit = picked === undefined ? longest : picked;
+  const bar = bars[lit];
+  if (!bar) return null;
+  return (
+    <div className="hone-date__shifts">
+      <fieldset aria-label="Shifts">
+        {bars.map((one, n) => (
+          <button
+            key={one.n}
+            type="button"
+            aria-label={`Shift ${one.n}, ${filmClock(one.seconds)}`}
+            aria-pressed={n === lit}
+            tabIndex={n === lit ? 0 : -1}
+            style={{ "--share": one.share, "--n": one.n } as CSSProperties}
+            onClick={() => pick(n)}
+            onKeyDown={(event) => {
+              const next = nextIndex(event.key, n, bars.length);
+              if (next === null) return;
+              event.preventDefault();
+              pick(next);
+              const row = event.currentTarget.parentElement;
+              (row?.children[next] as HTMLElement | undefined)?.focus();
+            }}
+          >
+            <i />
+          </button>
+        ))}
+      </fieldset>
+      <small>{plural(bars.length, "shift")}</small>
+      <small
+        data-lit=""
+        style={
+          {
+            "--at": `${Math.min(62, (lit / bars.length) * 100)}%`,
+          } as CSSProperties
+        }
+      >
+        {picked === undefined ? "Longest" : `Shift ${bar.n},`}{" "}
+        {filmClock(bar.seconds)}
+      </small>
+    </div>
   );
 }

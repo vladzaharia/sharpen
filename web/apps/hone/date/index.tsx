@@ -36,6 +36,7 @@ import { topics } from "../../../../src/team/coaching/topics";
 import { filmClock } from "../../../../src/team/film-facts";
 import { motion } from "../../../../src/training/motion";
 import { PageBack } from "../../../shell/back";
+import { useMedia } from "../../../shell/standing";
 import { plural } from "../../../team/format";
 import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
@@ -66,13 +67,17 @@ import { Numbers } from "../one/numbers";
 import { Row, Rows, Verdict } from "../one/row";
 import { Start } from "../one/start";
 import { askPlan } from "../practice/asked";
+import { Rated } from "../rated";
 import { answerWords } from "../replay/answer-words";
 import { stamps } from "../replay/clock";
 import { AngleContext } from "../replay/context";
-import { Ends } from "../replay/ends";
+import { endsPicked } from "../replay/ends";
+import type { FilmSide } from "../replay/sides";
 import { type Origin, useOrigin } from "../return";
-import { SendDrawing } from "../review/clip-send";
+import { Rink } from "../review/band";
+import { SendClip } from "../review/clip-send";
 import { useRecorded } from "../review/clips";
+import frame from "../review/frame.css?url";
 import { JerseyDispute } from "../review/jersey-dispute";
 import {
   observationTime,
@@ -81,7 +86,7 @@ import {
   type ReviewProps,
   type Surface,
 } from "../review/model";
-import { sendable } from "../review/sendable";
+import { sendable, unsent } from "../review/sendable";
 import { coachingSetup, drillFor } from "../training-choice";
 import css from "./date.css?url";
 import { Game } from "./game";
@@ -117,6 +122,8 @@ type Props = {
   onBack: () => void;
 };
 
+const SHOOT = "First period, we shoot";
+
 /** One date of one subject: its film, its clips, its numbers and its drill. */
 export function DatePage(props: Props) {
   const { data, staff, visit, busy, change, go, onBack } = props;
@@ -131,6 +138,7 @@ export function DatePage(props: Props) {
     [data, subject, game],
   );
   const root = useOrigin(props.origin);
+  const wide = useMedia("(min-width: 75em)");
   const habit = habitOf(model, visit.detail);
   const half: Half = visit.half && habit ? "todo" : "happened";
   const here = (more: Partial<Visit>) =>
@@ -178,7 +186,6 @@ export function DatePage(props: Props) {
   const me = data.practice.self?.id;
   const players = staff ? playersOn(data, game) : [];
   const [choosing, choose] = useState(false);
-  const [sending, send] = useState(false);
   const [reporting, report] = useState<ReturnType<typeof personalGame>>();
   const [reported, setReported] = useState<string>();
   const done = reported === game;
@@ -187,8 +194,7 @@ export function DatePage(props: Props) {
   const finding = model.findings.find((f) => f.key === habit);
   const setup = habit && drillFor(habit);
   const drill = topic?.drill;
-  const card =
-    habit && opportunityFor(data, { ...subject } as never, habit, game);
+  const card = habit && opportunityFor(data, subject, habit, game);
   const replay = playerReplay(data, staff, game, model.review);
   const watchReplay =
     replay ??
@@ -235,6 +241,17 @@ export function DatePage(props: Props) {
         }
       : { game: "", at: -1 },
   );
+  // The team's clip is sent from the replay, where one draws on it and picks who sees it.
+  const draw = () => {
+    const [first] = to.filter((p) => !p.sent);
+    if (!first || !clip || !model.replay) return;
+    leave({
+      page: "replays",
+      game: model.replay.id,
+      at: Math.round(clip.moment.decision * 10) / 10,
+      draw: { player: first.player, clip: first.clip },
+    });
+  };
   const watchKey = {
     label: "Watch replay",
     sign: Tv,
@@ -267,12 +284,16 @@ export function DatePage(props: Props) {
     ? []
     : staff
       ? [
-          {
-            label: "Send clip",
-            sign: Send,
-            off: !to.length || busy,
-            press: () => send(true),
-          },
+          ...(subject.kind === "team"
+            ? [
+                {
+                  label: "Send clip",
+                  sign: Send,
+                  off: !unsent(to) || !model.replay || busy,
+                  press: draw,
+                },
+              ]
+            : []),
           focus,
           plan,
           watchKey,
@@ -298,6 +319,7 @@ export function DatePage(props: Props) {
     learn: (detail) => go({ page: "focus", detail }),
     practice: (page, detail) => go({ page, detail }),
     report: () => (mayReport ? begin : undefined),
+    replay: leave,
     open: () => {},
     select: () => {},
   };
@@ -313,6 +335,7 @@ export function DatePage(props: Props) {
       style={iceStyle}
       data-half={half}
     >
+      <FilmStyles href={frame} />
       <FilmStyles href={css} />
       <PageBack onBack={onBack} disabled={busy} />
       <div className="hone-date__head">
@@ -341,14 +364,15 @@ export function DatePage(props: Props) {
             step={(next) => next && pick(next)}
             onReport={mayReport ? begin : undefined}
           />
-          <div
-            className="hone-date__poster"
-            data-long={words.length > 20 || undefined}
-          >
+          <div className="hone-date__poster">
             {waiting ? (
               <span className="hone-date__wait" data-of="poster" />
             ) : (
-              <Poster key={words} lines={[words]} as="h2" />
+              <Poster
+                key={words}
+                lines={wide ? inTwo(words) : [words]}
+                as="h2"
+              />
             )}
           </div>
           {habit ? (
@@ -367,22 +391,25 @@ export function DatePage(props: Props) {
                   here({ half: next === "todo" ? "do" : undefined });
                 }}
               />
-              <div className="hone-date__say">
-                {half === "todo" ? (
-                  <>
-                    <p>{topic?.action}</p>
-                    <p>{setup?.x.title}</p>
-                  </>
-                ) : (
-                  <>
-                    <p>
-                      {clip ? teachingWords(clip, said?.asks) : "No clips left"}
-                    </p>
+              <div className="hone-date__say" data-both>
+                <div aria-hidden={half === "todo" || undefined}>
+                  <p>
+                    {clip ? teachingWords(clip, said?.asks) : "No clips left"}
+                  </p>
+                  <Rated
+                    kind="play"
+                    subject={clip?.item.rate}
+                    own={subject.kind === "personal"}
+                  >
                     <p>
                       {topic?.name}, {finding?.hits} of {finding?.seen}
                     </p>
-                  </>
-                )}
+                  </Rated>
+                </div>
+                <div aria-hidden={half !== "todo" || undefined}>
+                  <p>{topic?.action}</p>
+                  <p>{setup?.x.title}</p>
+                </div>
               </div>
               {setup && drill !== undefined && (
                 <Start
@@ -418,14 +445,24 @@ export function DatePage(props: Props) {
               </div>
               {model.sides && model.replay && (
                 <div className="hone-date__sides">
-                  <Ends
-                    ask={(side) =>
-                      props.write({
-                        action: "film-side",
-                        game: model.replay?.id,
-                        side,
-                      } as never)
-                    }
+                  <span aria-hidden>{SHOOT}</span>
+                  <Slab
+                    label={SHOOT}
+                    buttons
+                    disabled={busy || props.offline}
+                    value={null}
+                    options={[
+                      { value: "left", label: "Left" },
+                      { value: "right", label: "Right" },
+                    ]}
+                    onChange={(shoot) => {
+                      if (model.replay)
+                        void props.write({
+                          action: "film-side",
+                          game: model.replay.id,
+                          side: endsPicked(shoot as FilmSide),
+                        });
+                    }}
                   />
                 </div>
               )}
@@ -443,6 +480,21 @@ export function DatePage(props: Props) {
             </>
           )}
           {acts.length > 0 && <Acts acts={acts} />}
+          {staff && subject.kind === "player" && subject.id !== me && (
+            <SendClip
+              key={`${subject.id}.${habit}`}
+              surface={surface}
+              subject={subject}
+              player={subject.id}
+              name={players.find((p) => p.id === subject.id)?.name ?? ""}
+              focus={
+                finding && {
+                  ...finding,
+                  games: finding.games.filter((g) => g.id === game),
+                }
+              }
+            />
+          )}
         </Head>
       </div>
       <div className="hone-date__aside">
@@ -560,7 +612,7 @@ export function DatePage(props: Props) {
         <ChooseClips
           data={data}
           staff={staff}
-          choices={choices as never}
+          choices={choices}
           view={
             subject.kind === "player" ? `player-${subject.id}` : subject.kind
           }
@@ -581,21 +633,6 @@ export function DatePage(props: Props) {
               });
           }}
         />
-      )}
-      {sending && clip && (
-        <SendDrawing
-          surface={surface}
-          players={to}
-          first={subject.kind === "player" ? subject.id : undefined}
-          drawing={[] as never}
-          onClose={() => send(false)}
-          onSent={(told) => {
-            send(false);
-            toast(told);
-          }}
-        >
-          <Still clip={clip} />
-        </SendDrawing>
       )}
       {reporting && (
         <JerseyDispute
@@ -636,6 +673,18 @@ function scoreOf(id: string, results?: Results) {
   return goalsFor != null && goalsAgainst != null
     ? resultWords(goalsFor, goalsAgainst, { decidedIn })
     : "";
+}
+
+/** Beside its column a longer line stands on two, parted where they come out
+ * nearest in length. */
+function inTwo(words: string) {
+  if (words.length < 13) return [words];
+  const all = words.split(" ");
+  const cuts = all
+    .slice(1)
+    .map((_, n) => [all.slice(0, n + 1).join(" "), all.slice(n + 1).join(" ")]);
+  const longest = (pair: string[]) => Math.max(...pair.map((p) => p.length));
+  return cuts.toSorted((a, b) => longest(a) - longest(b))[0] ?? [words];
 }
 
 /** What was seen, in a sentence: what to keep, or what to look at. */
@@ -779,6 +828,11 @@ function Film({
   };
   const scene = habit ? motion[topics[habit].scheme]?.show : undefined;
   const drawn = half === "todo" && scene;
+  const playback = usePlayback(scene ?? NO_SCENE, false);
+  const pauseDrill = playback.pause;
+  useLayoutEffect(() => {
+    if (!drawn) pauseDrill();
+  }, [drawn, pauseDrill]);
   const label = model.date
     ? `${clubDay(model.date.at)}, ${dateName(model.date)}`
     : REVIEWS;
@@ -794,7 +848,9 @@ function Film({
   if (!clip && !drawn)
     return (
       <div className="hone-date__reel">
-        <div className="hone-date__blank" data-still="" />
+        <div className="hone-date__blank">
+          <Rink />
+        </div>
       </div>
     );
   const cut = (
@@ -821,7 +877,23 @@ function Film({
       recorded={recorded}
       print={clip?.moment.print}
       hidden={!!drawn}
-      over={drawn && <Drill scene={drawn} />}
+      over={
+        drawn && (
+          <div className="hone-date__drill">
+            <DrillReel key={habit} scene={drawn} playback={playback} plays />
+          </div>
+        )
+      }
+      bar={
+        drawn && (
+          <DrillRuler
+            scene={drawn}
+            playback={playback}
+            label="Time of the play"
+            bleed
+          />
+        )
+      }
     >
       {clip && parts && same.length > 0 && (
         <FilmMoments
@@ -842,20 +914,8 @@ function Film({
   );
 }
 
-function Drill({ scene }: { scene: Parameters<typeof DrillReel>[0]["scene"] }) {
-  const playback = usePlayback(scene, false);
-  return (
-    <div className="hone-date__drill">
-      <DrillReel scene={scene} playback={playback} bleed plays />
-      <DrillRuler
-        scene={scene}
-        playback={playback}
-        label="Time of the play"
-        bleed
-      />
-    </div>
-  );
-}
+const NO_SCENE = { duration: 1, decision: 0 };
+
 function Still({ clip }: { clip: DateClip }) {
   const { near, pictures } = useStills(momentStills(clip.item));
   return (
