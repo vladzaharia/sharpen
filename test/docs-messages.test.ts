@@ -204,6 +204,11 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       seenAt: at,
     }),
   );
+  // The one who asked for the role has a Discord account, so the card opens it.
+  sql.exec("INSERT INTO people (id,name) VALUES ('tay','Jonesy')");
+  sql.exec(
+    "INSERT INTO profiles (discord_id,person_id) VALUES ('100000000000000074','tay')",
+  );
   syncScheduleAlerts(core, at);
   const change = sql
     .exec<Parameters<typeof alertMessage>[1]>(
