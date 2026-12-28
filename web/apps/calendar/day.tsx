@@ -155,13 +155,17 @@ function dayBlock(
             )}
             {(states.length > 0 || where) && (
               <span className="calendar-schedule__day-line">
-                {states.map(({ sign, text, short }) => (
-                  <span key={text}>
-                    {sign}
-                    <span data-long={short && true}>{text}</span>
-                    {short && <span data-short>{short}</span>}
+                {states.length > 0 && (
+                  <span data-facts>
+                    {states.map(({ sign, text, short }) => (
+                      <span key={text}>
+                        {sign}
+                        <span data-long={short && true}>{text}</span>
+                        {short && <span data-short>{short}</span>}
+                      </span>
+                    ))}
                   </span>
-                ))}
+                )}
                 {where && <span data-place>{where}</span>}
               </span>
             )}

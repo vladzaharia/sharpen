@@ -6,6 +6,7 @@ import {
   eventShown,
   followed,
   refused,
+  standing,
   withWaiting,
 } from "./answers";
 import type { Actions, PlayerGameRow, TeamEvent } from "./api";
@@ -121,4 +122,14 @@ it("shows the read of a cancelled event and of another event", () => {
   const other = { ...dinner("in", 1), id: "other" };
   for (const read of [cancelled, other])
     expect(eventShown(read, kept).value).toBe("in");
+});
+
+it("holds a saved answer until Home is read again", () => {
+  const home = { read: 1 };
+  const said = op({ action: "answer", gameId: "g", status: "in" });
+  const sent = { data: home, ops: [said], held: [] };
+  const held = standing(sent, home, [], () => true);
+  expect(held.held).toEqual([said]);
+  expect(standing(sent, home, [], () => false).held).toEqual([]);
+  expect(standing(held, { read: 2 }, [], () => true).held).toEqual([]);
 });

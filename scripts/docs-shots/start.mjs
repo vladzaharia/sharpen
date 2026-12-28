@@ -447,6 +447,24 @@ export async function run(kinds) {
       });
       const height = kind === "phone" ? Math.max(view.height, need) : need;
       await page.setViewportSize({ width: view.width, height });
+      // A step may scroll inside its frame: grow by what is still hidden there.
+      const hidden = await page.evaluate(() => {
+        const main = document.querySelector("main");
+        const nodes = [...main.querySelectorAll("*")].filter(
+          (node) =>
+            node.clientHeight > 100 &&
+            /auto|scroll/.test(getComputedStyle(node).overflowY),
+        );
+        for (let node = main; node; node = node.parentElement) nodes.push(node);
+        let more = 0;
+        for (const node of nodes)
+          more = Math.max(more, node.scrollHeight - node.clientHeight);
+        return Math.min(more, 600);
+      });
+      await page.setViewportSize({
+        width: view.width,
+        height: height + hidden,
+      });
       await page.evaluate(() => {
         for (const node of document.querySelectorAll("*")) node.scrollTop = 0;
       });

@@ -5,7 +5,7 @@ import type { XY } from "../../../../src/team/coaching/record/form";
 import type { Point as Pixel } from "./lens";
 import type { layers, Point } from "./world/layers";
 
-export type Layers = ReturnType<typeof layers>;
+export type Layers = Omit<ReturnType<typeof layers>, "pathAt">;
 
 /** What this device keeps: one of four words. */
 const words = ["me", "puck", "both", "off"] as const;
@@ -241,6 +241,12 @@ export const lineOf = (layers: Layers, key?: string): Whose =>
   key === undefined
     ? mineOf(layers)
     : { known: true, read: (from, to) => layers.trail(key, from, to) };
+
+/** One path of the record, whoever it is. */
+export const pathOf = (layers: Layers, path: number): Whose => ({
+  known: true,
+  read: (from, to) => layers.trail({ path }, from, to),
+});
 
 /** Mine, from one shift into the next: those the server marked as mine. */
 function mineOf(layers: Layers): Whose {

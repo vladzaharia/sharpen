@@ -67,6 +67,12 @@ const span = (from: number, to: number) => {
     width: `${Math.max(across(to) - left, 1)}%`,
   };
 };
+/** A thing that shares its hour: past the ones before it in the block, each as wide as its sign,
+ * and the last one as long as it lasts. */
+const beside = (mark: Mark, start: number, lane: number, of: number) => ({
+  left: `min(max(${across(mark.from)}%, ${across(start)}% + ${lane} * var(--least)), 100% - ${of - lane} * var(--least))`,
+  ...(lane < of - 1 && { width: "var(--least)" }),
+});
 const things = (count: number) =>
   count ? `, ${count} ${count === 1 ? "thing" : "things"}` : "";
 
@@ -179,7 +185,11 @@ export function WeekBoard({
             <div className="calendar-week-board__track">
               {marks.map((mark, at) => {
                 const { plate } = mark;
-                const { lane = 0, of = 1 } = lanes?.[at] ?? {};
+                const {
+                  lane = 0,
+                  of = 1,
+                  start = mark.from,
+                } = lanes?.[at] ?? {};
                 if (!plate)
                   return (
                     <span
@@ -213,17 +223,21 @@ export function WeekBoard({
                       {
                         ...style,
                         ...span(mark.from, mark.to),
-                        ...(of > 1 && { "--lane": lane, "--lanes": of }),
+                        ...(of > 1 && beside(mark, start, lane, of)),
                         "--at": Math.min(order++, LAST_IN),
                       } as CSSProperties
                     }
                     onClick={() => choose(mark)}
                   >
                     <i
-                      style={{
-                        left: `min(${((plate.start - mark.from) / long) * 100}%, 100% - var(--least))`,
-                        right: `${((mark.to - plate.end) / long) * 100}%`,
-                      }}
+                      style={
+                        of > 1
+                          ? { left: 0, right: 0 }
+                          : {
+                              left: `min(${((plate.start - mark.from) / long) * 100}%, 100% - var(--least))`,
+                              right: `${((mark.to - plate.end) / long) * 100}%`,
+                            }
+                      }
                     >
                       {mark.sign}
                     </i>

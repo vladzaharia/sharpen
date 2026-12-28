@@ -565,7 +565,7 @@ it.each(["the player", "the merged account"])(
     ).toEqual([{ subject: "merge" }]);
     await expect(
       merging({ action: "player-account-unlink", discordId: userId }),
-    ).rejects.toThrow("That account is not merged.");
+    ).rejects.toThrow("That account is not joined.");
     expect(
       await all(
         "SELECT job FROM hone_numbers WHERE person_id IN ('t-a','old')",

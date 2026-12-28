@@ -12,7 +12,6 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import type { VideoJob } from "../../../../src/team/coaching/video-api";
 import { post } from "../../../client";
-import { EmptyRowMenu } from "../../../list";
 import { RowMenu, RowMenuItem } from "../../../row-menu";
 import { when } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
@@ -177,15 +176,13 @@ export function History({ desk }: { desk: Desk }) {
                 meta={<Summary job={j} />}
                 badge={outcome(j, <Relay />)}
                 menu={
-                  j.state === "complete" || j.replayOnly ? (
-                    more(j.title, {
-                      id: j.id,
-                      title: `${j.title} · ${when(j.startsAt)}`,
-                      replayOnly: j.replayOnly,
-                    })
-                  ) : (
-                    <EmptyRowMenu label={`More for ${j.title}`} />
-                  )
+                  j.state === "complete" || j.replayOnly
+                    ? more(j.title, {
+                        id: j.id,
+                        title: `${j.title} · ${when(j.startsAt)}`,
+                        replayOnly: j.replayOnly,
+                      })
+                    : undefined
                 }
               />
             ))}

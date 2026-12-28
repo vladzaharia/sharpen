@@ -124,7 +124,7 @@ export function LeaveOpponent({
                     value: g.id,
                     label: [day(g.startsAt * 1000), g.opponent]
                       .filter(Boolean)
-                      .join(" · "),
+                      .join(", "),
                   }))}
                   onValueChange={edit(setGameId)}
                 />

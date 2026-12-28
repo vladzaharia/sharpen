@@ -8,7 +8,11 @@ import { initFilmNames } from "./coaching/film-hints";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
-import { initNumberFixes, initNumbers } from "./coaching/record/numbers";
+import {
+  initNumberFixes,
+  initNumbers,
+  initTaps,
+} from "./coaching/record/numbers";
 import {
   chartNumber,
   legacyScrimmageEligible,
@@ -2571,6 +2575,42 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0108-film-names",
     run(sql) {
       initFilmNames(sql);
+    },
+  },
+  {
+    // Opponents scouted by themselves: what was bought, the figures of the
+    // whole team or why there are none, and why nothing was bought.
+    name: "team-0109-hone-scout",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS hone_scout_reads (
+        job TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        opponent TEXT NOT NULL,
+        game TEXT NOT NULL,
+        month TEXT NOT NULL,
+        micros INTEGER NOT NULL,
+        minutes INTEGER NOT NULL,
+        at INTEGER NOT NULL,
+        asked INTEGER NOT NULL DEFAULT 0,
+        rows TEXT,
+        reason TEXT,
+        read_at INTEGER,
+        cleared INTEGER NOT NULL DEFAULT 0
+      )`);
+      sql.exec(`CREATE TABLE IF NOT EXISTS hone_scout_teams (
+        team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        opponent TEXT NOT NULL,
+        reason TEXT,
+        next INTEGER NOT NULL,
+        PRIMARY KEY (team_id, opponent)
+      )`);
+    },
+  },
+  {
+    // A player's answers to "Is this you?".
+    name: "team-0110-hone-taps",
+    run(sql) {
+      initTaps(sql);
     },
   },
 ];

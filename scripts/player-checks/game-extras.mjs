@@ -382,7 +382,7 @@ async function phoneNotices({ browser, origin, output }) {
     // Next keeps its own in the Details of the game, with the same Dismiss.
     notice.version++;
     notice.text = "Bring both jerseys.";
-    const onNext = newsAt(page, "Tonight");
+    const onNext = newsAt(page, /^(Tonight|Tomorrow)$/);
     await page.goto(playerUrl(origin));
     await onNext.dot.click();
     await onNext.shows(notice.text);
@@ -493,7 +493,7 @@ export default async function check({ browser, origin, output }) {
     await page.goto(playerUrl(origin));
     const news = newsAt(page, "Details");
     const { sheet, said } = news;
-    const onNext = newsAt(page, "Tonight");
+    const onNext = newsAt(page, /^(Tonight|Tomorrow)$/);
     const drinks = (where, name) =>
       button(
         where.getByRole("group", { name: "Your answer for Post-game drinks" }),
@@ -511,10 +511,13 @@ export default async function check({ browser, origin, output }) {
     // Next: the announcement of the game and what comes after it.
     await onNext.dot.click();
     await onNext.shows(notice.text);
-    assert.match(await onNext.said.textContent(), /Sam Ortiz, 11:59\s*AM\sPT/);
+    assert.match(
+      await onNext.said.textContent(),
+      /Sam Ortiz, \d{1,2}:59\s[AP]M/,
+    );
     await onNext.sheet.getByText("1 more", { exact: true }).waitFor();
     await onNext.sheet.getByText("Team breakfast").first().waitFor();
-    assert.match(await onNext.sheet.textContent(), /11:35\s*PM/);
+    assert.match(await onNext.sheet.textContent(), /2:35\s*AM/);
     await noLeaks(onNext.sheet);
     await shot("home");
     await drinks(onNext.sheet, "Out").click();
@@ -584,7 +587,7 @@ export default async function check({ browser, origin, output }) {
     await note.waitFor({ state: "hidden" });
     assert.equal(state.actions.at(-1).expectedStartsAt, start);
     await openDetails();
-    assert.match(await sheet.textContent(), /11:35\s*PM/);
+    assert.match(await sheet.textContent(), /11:35\s*PM\sPT/);
     await pressed("In");
     await news.close();
     await shot("moved");

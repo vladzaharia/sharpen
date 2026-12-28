@@ -175,12 +175,12 @@ export function changeOf(row: Held, zone: string): Change {
       title: `League dropped ${against}`,
       rest: [base.rest, "Not on the league schedule"]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
       apply: "Cancel game",
       keep: "Keep game",
       asks: {
         title: `Cancel ${against}?`,
-        line: `${gameTime} · Not on the league schedule`,
+        line: `${gameTime}, Not on the league schedule`,
       },
     };
   if (row.kind === "adopt") {
@@ -194,9 +194,9 @@ export function changeOf(row: Held, zone: string): Change {
           ? `${against} is there twice`
           : `${against} has no match`,
       rest: others.length
-        ? `${league} · ${plural(row.candidates.length, "game")} of ours`
+        ? `${league}, ${plural(row.candidates.length, "game")} of ours`
         : first
-          ? `Ours ${stamp(first.startsAt, Date.now() / 1000, zone)} · ${league}`
+          ? `Ours ${stamp(first.startsAt, Date.now() / 1000, zone)}, ${league}`
           : league,
       apply: "That's this game",
       keep: "Keep both",
@@ -252,7 +252,7 @@ export function changeOf(row: Held, zone: string): Change {
         keep: "Keep it on",
         asks: {
           title: `Cancel ${against}?`,
-          line: `${gameTime} · Cancelled by the league`,
+          line: `${gameTime}, Cancelled by the league`,
         },
       };
     return { ...base, ...words, title: `New status for ${against}` };

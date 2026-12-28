@@ -15,7 +15,12 @@ export function WhenFields({
   errors = {},
   disabled,
   required,
+  labels = ["Date", "Time"],
+  names = ["date", "time"],
 }: {
+  /** Another day and hour of the same form, under its own words. */
+  labels?: [string, string];
+  names?: [string, string];
   date: string;
   time: string;
   zone: string;
@@ -29,8 +34,8 @@ export function WhenFields({
     <>
       <div className="grind-sessions__field" data-blank={!date || undefined}>
         <DateField
-          label="Date"
-          name="date"
+          label={labels[0]}
+          name={names[0]}
           value={date}
           onValueChange={onDate}
           error={errors.date}
@@ -40,9 +45,9 @@ export function WhenFields({
       </div>
       <div className="grind-sessions__field" data-blank={!time || undefined}>
         <DateField
-          label="Time"
+          label={labels[1]}
           suffix={fieldZone(zone, date)}
-          name="time"
+          name={names[1]}
           type="time"
           value={time}
           onValueChange={onTime}

@@ -4,6 +4,7 @@ import type { Scene } from "./seen";
  * whoever a line goes to. In the drawing's own coordinates. */
 export function reached(found: Scene): [number, number][] {
   const lines = new Set(found.lanes.map((lane) => lane.to));
+  if (found.receiver) lines.add(found.receiver.id);
   return [
     ...found.skaters
       .filter((one) => one.moved || lines.has(one.id))

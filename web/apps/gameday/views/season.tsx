@@ -112,7 +112,9 @@ export default function Season({ team, guild }: ViewProps) {
   const lost = useFailedPaint();
   const unread = !!error && !waiting && (leaders || !(shown || data));
   const field = unread ? lost : bare ? "steel" : fieldOf(team);
-  useTop(field);
+  // Nothing of this team was read yet.
+  const blank = waiting && !shown && !last;
+  useTop(blank ? "accent" : field);
   const line = seasons.length > 0 && (
     <SeasonPick
       seasons={seasons}
@@ -131,6 +133,7 @@ export default function Season({ team, guild }: ViewProps) {
       Calendar
     </Link>
   );
+  if (blank) return <Pending page />;
   return (
     <SeasonLinksProvider value={rallySeasonLinks}>
       <SeasonGames

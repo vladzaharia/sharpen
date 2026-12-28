@@ -206,7 +206,7 @@ export async function skateLog({ browser, origin, output }) {
     await button("Add pair").first().click();
     const add = task("Add pair");
     await addPair(add, "home ice", "6");
-    await add.getByRole("alert").filter({ hasText: /name/i }).waitFor();
+    await add.getByText("Choose a different pair name.").waitFor();
     assert.equal((await pageLog()).pairs.length, 1);
     for (const value of ["0", "100000", "1.5"]) {
       await addPair(add, "Backup", value);

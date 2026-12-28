@@ -74,7 +74,10 @@ vi.mock("./load", async (original) => ({
     retry: found.retry,
   }),
 }));
-vi.mock("./seen", () => ({ nextSeen: () => found.until }));
+vi.mock("./seen", () => ({
+  nextSeen: () => found.until,
+  scene: () => ({ skaters: [] }),
+}));
 const Space = vi.hoisted(() => () => null);
 vi.mock("./space", () => ({ Space, load3d: async () => {} }));
 
@@ -106,11 +109,13 @@ type Row = {
   pick(next: Picture): void;
 };
 const row = () => (render().switch as ReactElement<Row>).props;
-const over = () => render().over as ReactElement<{ high?: boolean }> | null;
+const over = () =>
+  render().over as ReactElement<{ high?: boolean; ready?(): void }> | null;
 
 async function into3d() {
   row().pick("space");
   await vi.waitFor(() => expect(over()?.type).toBe(Space));
+  over()?.props.ready?.();
 }
 
 beforeEach(() => {

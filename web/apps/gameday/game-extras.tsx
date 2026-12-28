@@ -67,7 +67,7 @@ function CurrentGameFilm({ props }: { props: ScreenProps }) {
     time.nowMs >= game.endsAt * 1000 ? game.id : undefined,
   );
   return authorized && game.film ? (
-    <GameFilm props={props} film={game.film} />
+    <GameFilm props={props} film={game.film} hone={authorized} />
   ) : null;
 }
 

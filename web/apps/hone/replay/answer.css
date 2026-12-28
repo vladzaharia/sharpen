@@ -9,6 +9,10 @@
     display: grid;
     min-inline-size: 0;
   }
+  /* Under the switch the headline climbs towards it. */
+  .hone-answer__switch + .hone-answer__says {
+    padding-block-start: calc(100% * var(--tan));
+  }
   .hone-answer__says > * {
     grid-area: 1 / 1;
     display: grid;
@@ -38,6 +42,10 @@
   }
   .hone-answer__switch {
     --slab-height: 50px;
+  }
+  /* On a phone the switch comes first. Clear the raised end of the title. */
+  .hone-answer__switch + .hone-answer__says {
+    margin-block-start: max(0px, 100% * var(--tan) - 10px);
   }
 
   /* The picture: the film in grey behind the edge, the drawing before it. */

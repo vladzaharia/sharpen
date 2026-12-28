@@ -36,6 +36,7 @@ import {
   Cut,
   cutWords,
   LifeBar,
+  NoAccess,
   pairsLeft,
   RingLife,
   reserved,
@@ -97,19 +98,7 @@ export function StockGate({
       <Styles href={css} />
       <Styles href={lifeStyles} />
       {data || refused ? (
-        <Empty
-          poster
-          action={
-            <a
-              className={buttonClass({ variant: "secondary" })}
-              href={publicUrl("/apps", location.origin)}
-            >
-              My apps
-            </a>
-          }
-        >
-          Sharpening access required
-        </Empty>
+        <NoAccess what="Sharpening" />
       ) : (
         <Unread page said={unread} retry={() => void query.refetch()} />
       )}

@@ -94,6 +94,9 @@
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
+  .rinks-panels__ways > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   .rinks-panels__ways > .button {
     min-inline-size: 0;
   }
@@ -279,6 +282,10 @@
   .rinks-panels__shot > img {
     inline-size: 100%;
     border-radius: 4px;
+  }
+  .rinks-panels__credit a {
+    display: inline-block;
+    padding-block: 4px;
   }
   .rinks-panels__shot .rinks-panels__credit {
     display: block;

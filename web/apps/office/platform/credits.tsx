@@ -205,6 +205,11 @@ function Costs({
   if (costs.attempts) rows.push(["Attempts", usd(costs.attempts)]);
   rows.push(["Upload estimate", usd(costs.staging)]);
   rows.push(["On hold", usd(costs.held)]);
+  if (costs.scouting)
+    rows.push([
+      "Scouting",
+      `${usd(costs.scouting)} of ${usd(costs.scoutingLimit ?? 0)}`,
+    ]);
   if (balance.plan === "regular" && costs.analysisUnavailable)
     rows.push(["Video analysis", "Unavailable"]);
   return (
@@ -348,7 +353,7 @@ export function CreditsPage({ guild }: { guild: string }) {
                   }}
                   options={first.teams.map((t) => ({
                     value: t.id,
-                    label: t.archived ? `${t.name} · Archived` : t.name,
+                    label: t.archived ? `${t.name}, Archived` : t.name,
                   }))}
                 />
                 {!!club.archived && <Badge>Archived</Badge>}

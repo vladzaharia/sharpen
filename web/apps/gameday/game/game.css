@@ -71,31 +71,8 @@
     display: none;
   }
   /* A change to answer lies on the block itself. */
-  .rally-game__trouble .gd-decisions {
-    border-radius: 0;
-    background: none;
-  }
-  .rally-game__trouble .gd-decision {
-    padding-inline: 0;
-  }
   .rally-game__trouble .gd-decision + .gd-decision {
     border-color: var(--off);
-  }
-  .rally-game__trouble .gd-decision :is(h2, div > span),
-  .rally-game__trouble .gd-decision > svg {
-    color: inherit;
-  }
-  /* With large text the answer's button goes under its words. */
-  .rally-game__trouble .gd-decision {
-    display: flex;
-    flex-wrap: wrap;
-  }
-  .rally-game__trouble .gd-decision > svg + div {
-    flex: 1 1 6rem;
-    min-inline-size: 0;
-  }
-  .rally-game__trouble .gd-decision > svg + div ~ * {
-    margin-inline-start: auto;
   }
   .rally-game__night,
   .rally-game__final,

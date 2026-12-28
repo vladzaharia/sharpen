@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect } from "react";
 import type { Job } from "../../../src/shell/jobs";
-import type { Roll } from "./jobs";
+import { idle, type RallyJob, type Roll } from "./jobs";
 
 /** What a page of Rally adds to what every page tells the frame. */
 export type RallyTold = {
@@ -23,20 +23,23 @@ export const RallyTells = createContext<(told: Partial<RallyTold>) => void>(
 export function useToldJobs(
   team: string,
   /** Not told while they are not known: an empty list would count every job as done. */
-  jobs: Job[] | undefined,
+  jobs: RallyJob[] | undefined,
   roll?: RallyTold["roll"],
 ) {
   const tell = useContext(RallyTells);
   const told = JSON.stringify({
     todo: jobs && {
       team,
-      jobs: jobs.map(({ id, place, rank, until, pinned }) => ({
-        id,
-        place,
-        rank,
-        until,
-        pinned,
-      })),
+      // Only what a person can do is counted.
+      jobs: jobs
+        .filter((job) => !idle(job))
+        .map(({ id, place, rank, until, pinned }) => ({
+          id,
+          place,
+          rank,
+          until,
+          pinned,
+        })),
     },
     roll: roll && {
       game: roll.game,

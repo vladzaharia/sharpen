@@ -5,6 +5,7 @@ import { Sweater } from "../../../packages/ui/src";
 import { Poster } from "../../../packages/ui/src/poster";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
+import { thisNamed } from "../../parts/season/top";
 import { WordsWait } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { Failed } from "../../shell/failed";
@@ -51,7 +52,7 @@ export function useMates(team: string | undefined) {
       });
   return {
     read,
-    season: read.data?.seasons?.[0]?.name,
+    season: thisNamed(read.data?.seasons ?? [])[0]?.name,
     mates: [...mates.values()].sort(bySweater),
   };
 }

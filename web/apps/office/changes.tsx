@@ -263,7 +263,7 @@ export function ChangeList({
         <ConfirmDialog
           title={questions.asks.title}
           confirm={questions.apply}
-          cancel={asked.kind === "roster_removed" ? "Keep player" : "Keep game"}
+          cancel={asked.kind === "roster_removed" ? "Cancel" : "Keep game"}
           tone="danger"
           busy={write.isPending}
           disabled={locked(asked)}
@@ -429,7 +429,7 @@ function ChangePane({
             onValueChange={setTarget}
             options={row.candidates.map((one) => ({
               value: one.id,
-              label: `${one.opponent} · ${stamp(one.startsAt, Date.now() / 1000, zone)}`,
+              label: `${one.opponent}, ${stamp(one.startsAt, Date.now() / 1000, zone)}`,
             }))}
           />
         )}

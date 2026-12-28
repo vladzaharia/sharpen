@@ -254,7 +254,7 @@ const reserve = room("--receipt");
 
 /** What a page keeps in reach at its end, and its main button wherever that stands. */
 const FEET =
-  ".app-dock, main .ui-foot, main .ui-actions-row, main .button--primary";
+  '.app-dock, main .ui-foot, main .ui-actions-row, main .button--primary, main .ui-stack__block:not([data-form="open"]) button.ui-strip__press';
 
 /** Whatever stays put while the page scrolls under it: a page's own foot. */
 function stuckUnder(viewport: HTMLElement, left: number, width: number) {

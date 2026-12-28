@@ -1,6 +1,6 @@
 // The other picture, small beside the film: the rink from above, or the film
 // itself while something lies over it. A press changes their places.
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type { SentHead } from "../../../../../src/team/coaching/record/form";
 import type { Laid, Shown } from "../trails";
 import { outlined, Rink, Shirt, units } from "./above";
@@ -106,6 +106,27 @@ export function Beside({
 }) {
   const { length, width } = head.rink;
   const label = film ? "Enlarge the film" : "Enlarge the rink";
+  // The column scrolls separately. Stop asking for pictures once the
+  // small film leaves it, even when the main view keeps playing.
+  const attach = useCallback(
+    (canvas: HTMLCanvasElement | null) => {
+      if (!canvas || !film) return;
+      if (typeof IntersectionObserver === "undefined") {
+        film(canvas);
+        return () => film(null);
+      }
+      const observer = new IntersectionObserver((entries) => {
+        if (canvas.isConnected && entries.length)
+          film(entries.at(-1)?.isIntersecting ? canvas : null);
+      });
+      observer.observe(canvas);
+      return () => {
+        observer.disconnect();
+        film(null);
+      };
+    },
+    [film],
+  );
   return (
     <button
       type="button"
@@ -117,7 +138,7 @@ export function Beside({
       onClick={press}
     >
       {film ? (
-        <canvas ref={film} width={856} height={374} />
+        <canvas ref={attach} width={856} height={374} />
       ) : (
         <svg aria-hidden="true" viewBox={`-2 -2 ${length + 4} ${width + 4}`}>
           <Rink rink={head.rink} />
@@ -134,7 +155,12 @@ export function copyFilm(
   from: HTMLCanvasElement | null | undefined,
   to: HTMLCanvasElement | null,
 ) {
-  if (!to || !from?.width || !from.height) return;
+  if (!to) return;
+  if (!from) {
+    to.getContext("2d", { alpha: false })?.clearRect(0, 0, to.width, to.height);
+    return;
+  }
+  if (!from.width || !from.height) return;
   const by = Math.min(from.width / to.width, from.height / to.height);
   const [w, h] = [to.width * by, to.height * by];
   to.getContext("2d", { alpha: false })?.drawImage(

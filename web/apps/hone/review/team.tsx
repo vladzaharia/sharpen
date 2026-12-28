@@ -55,6 +55,7 @@ import { Control } from "./control";
 import { GameCues } from "./focus";
 import { type Act, type Also, ReviewFrame } from "./frame";
 import {
+  clubs,
   directGames,
   forGame,
   gameDates,
@@ -289,7 +290,7 @@ export function Team({
       go: () => open({ name: "players", game }),
     },
     staff &&
-      !!data.evidence?.scouts.length && {
+      clubs(data).length > 0 && {
         name: "Scouting",
         sign: Binoculars,
         go: () => open({ name: "scouting" }),

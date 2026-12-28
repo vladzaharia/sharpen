@@ -12,10 +12,10 @@ import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { decisionExample } from "../../../src/team/coaching/practice-reads";
 import { count, sampleLabel, unitOf } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
-import type { Scene } from "../../../src/training/motion";
+import type { Activity } from "../../../src/training/practice";
 import { dayLabel } from "../../team/format";
+import { DrillPreview } from "./drill-band";
 import {
-  DrillReel,
   FilmMoments,
   FilmRuler,
   FilmStill,
@@ -25,7 +25,6 @@ import {
   useStills,
 } from "./film";
 import { opportunityFor } from "./learning";
-import { usePlayback } from "./lesson/playback";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
 import { Lines } from "./prep-lines";
@@ -302,7 +301,7 @@ function Habit({
         className={`hone-prep__picture${side === "drill" && drill ? "" : " hone-prep__picture--map"}`}
       >
         {side === "drill" && drill ? (
-          <Rink scene={drill.x.pair.show} />
+          <Rink drill={drill.x} />
         ) : (
           <HabitMap items={items} read={read} choose={choose} />
         )}
@@ -318,11 +317,10 @@ function Habit({
   );
 }
 
-export function Rink({ scene }: { scene: Scene }) {
-  const playback = usePlayback(scene, false);
+export function Rink({ drill }: { drill: Activity }) {
   return (
     <div className="hone-prep__rink">
-      <DrillReel scene={scene} playback={playback} path bleed plays />
+      <DrillPreview drill={drill} board />
     </div>
   );
 }

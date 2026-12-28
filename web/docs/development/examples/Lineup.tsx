@@ -29,7 +29,7 @@ export default function Lineup() {
             position: "RD",
             name: "Hitch",
             number: "14",
-            delay: "10 minutes late",
+            delay: "10 min late",
           },
           { position: "G", name: "Goldberg", number: "33" },
         ]}

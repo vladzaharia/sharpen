@@ -15,6 +15,7 @@ import {
   sharedCounters,
   supportGames,
 } from "./reads";
+import type { TeamSkating } from "./record/scout";
 import {
   type ParentReplay,
   parentReplays,
@@ -22,6 +23,7 @@ import {
 } from "./replay-parent";
 import { printColor, printKey, printNumber, validColor } from "./replay-print";
 import { stillsPath } from "./resources";
+import { scoutReports } from "./scout-report";
 import {
   clipStillBytes,
   clipStillLimit,
@@ -980,6 +982,8 @@ export type Evidence = {
   /** Competitive reads safe to use for team recommendations and game cues. */
   group?: Finding[];
   scouts: ScoutProfile[];
+  /** How an opponent's whole team skates, for Captains and Alternates. */
+  skating?: TeamSkating[];
   matchups: Matchup[];
   players: { id: string; findings: Finding[] }[];
 };
@@ -1264,7 +1268,17 @@ function project(
     });
   }
   addOpponentMeetings(matchups, scouts, scoutRows);
-  return { report: { ...report, players, matchups }, parents, recall };
+  const skating = scoutReports(sql, team);
+  return {
+    report: {
+      ...report,
+      ...(skating.length && { skating }),
+      players,
+      matchups,
+    },
+    parents,
+    recall,
+  };
 }
 
 export function reviewEvidence(

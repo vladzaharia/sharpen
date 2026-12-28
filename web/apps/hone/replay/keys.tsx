@@ -6,6 +6,7 @@ import {
   Rewind,
   RotateCcw,
   SlidersHorizontal,
+  Waypoints,
 } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 import { againLeft, againSpeed } from "./again";
@@ -38,7 +39,7 @@ function PlayKey({
 }
 
 /** What stands open over or under the keys. */
-export type Opened = "angle" | "trails" | "follow" | "settings";
+export type Opened = "passing" | "angle" | "trails" | "follow" | "settings";
 
 /** Everything the hand needs while the film runs, under the picture. */
 export function Keys({
@@ -46,6 +47,7 @@ export function Keys({
   open,
   set,
   trails,
+  passing,
   held,
 }: {
   desk: Desk;
@@ -53,6 +55,7 @@ export function Keys({
   set(open?: Opened): void;
   /** Only where there is a record of the game. */
   trails?: TrailsChoice;
+  passing?: boolean;
   /** The record is on the way: its key stands in its place. */
   held?: boolean;
 }) {
@@ -108,11 +111,29 @@ export function Keys({
       >
         Again
       </button>
+      {passing && (
+        <button
+          type="button"
+          className="hone-keys__passing"
+          data-passing
+          disabled={state.playing}
+          aria-label="Passing"
+          title="Passing"
+          aria-expanded={open === "passing"}
+          onClick={() => set(open === "passing" ? undefined : "passing")}
+        >
+          <Waypoints aria-hidden />
+          <span>Passing</span>
+        </button>
+      )}
       {(trails || held) && (
         <TrailsKey
           trails={trails}
           open={open === "trails"}
-          press={() => set(open === "trails" ? undefined : "trails")}
+          press={() => {
+            if (trails && !trails.mine) trails.turn("puck");
+            else set(open === "trails" ? undefined : "trails");
+          }}
         />
       )}
       <button

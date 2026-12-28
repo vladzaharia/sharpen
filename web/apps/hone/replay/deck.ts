@@ -17,6 +17,8 @@ export type DeckState = {
 };
 
 export type DeckOptions = {
+  /** A deliberate seek, even within one displayed frame. */
+  jumped?(): void;
   index: ReplayIndex;
   load: (index: number, map: boolean, signal: AbortSignal) => Promise<Response>;
   /** Cookie sessions only. Bearer clients leave this unset and use load for both assets. */
@@ -344,6 +346,7 @@ export class Deck {
       if (this.lost) this.lost.asked = seconds;
       return;
     }
+    this.options.jumped?.();
     const at = Math.max(this.start, seconds);
     const part = this.holding(at);
     if (!part || part.start >= this.end || at >= this.end) {
@@ -425,6 +428,19 @@ export class Deck {
       if (slot.prepared) this.align(slot);
     }
     this.resume(slot);
+  }
+
+  /** Current decoder time between video frames for the 3D view. A stall,
+   * seek, gap or cue end never authorizes advancing the displayed play. */
+  betweenFrames(): number | undefined {
+    const slot = this.current;
+    if (!slot?.ready || !this.playing || this.disposed || this.ended) return;
+    const { video, part } = slot;
+    if (video.paused || video.seeking || video.readyState < 3) return;
+    const at = part.start + video.currentTime;
+    if (at < this.start || at >= Math.min(this.end, endOf(part))) return;
+    if (Math.abs(at - this.seconds) > 0.12) return;
+    return Math.max(this.seconds, at);
   }
 
   redraw() {

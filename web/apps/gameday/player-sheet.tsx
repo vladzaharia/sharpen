@@ -229,6 +229,8 @@ export function PlayerSheet({
           onChange={onAnswer}
           answer
         />
+        <PlayoffLine playoff={person.playoff} />
+        <DisciplineLine discipline={person.discipline} />
         <PhoneRow
           guild={game.guildId}
           csrf={game.csrf}
@@ -274,8 +276,6 @@ export function PlayerSheet({
             )}
           </RowList>
         )}
-        <DisciplineLine discipline={person.discipline} />
-        <PlayoffLine playoff={person.playoff} />
         {gameTeam(game)?.hone === "plus" && (
           <RowList label="Hone+" cells={{ lead: true }}>
             <ListRow

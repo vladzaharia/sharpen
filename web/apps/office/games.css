@@ -104,7 +104,7 @@
         align-items: center;
       }
       .office-games__filters > :has(> input, input[type="search"]) {
-        flex: 0 0 44px;
+        flex: 0 0 2.75rem;
         overflow: hidden;
       }
       .office-games__filters
@@ -112,7 +112,7 @@
           :focus-within,
           :has(input:not(:placeholder-shown))
         ) {
-        flex-basis: 176px;
+        flex-basis: 11rem;
       }
       .office-games__filters
         > :first-child:not(:focus-within)

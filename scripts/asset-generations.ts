@@ -21,7 +21,7 @@ export type Limits = {
 };
 
 // Vite's names: a name, a dash, an 8 character hash, an extension. No directories.
-const hashed = /^\w[\w.-]*-[\w-]{8}\.(js|css|woff2?|png|svg|webp|wasm)$/;
+const hashed = /^\w[\w.-]*-[\w-]{8}\.(js|css|woff2?|png|svg|webp|wasm|bin)$/;
 const clean = (name: unknown): name is string =>
   typeof name === "string" && hashed.test(name);
 

@@ -288,7 +288,13 @@ function GameDay({
             />
           )}
           {off && !game.restorable && (
-            <AddButton variant="primary" size="big" wide onClick={actions.add}>
+            <AddButton
+              variant="primary"
+              size="big"
+              wide
+              disabled={!online}
+              onClick={actions.add}
+            >
               Add game
             </AddButton>
           )}

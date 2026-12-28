@@ -367,6 +367,102 @@
     background: var(--block);
     color: var(--ink);
   }
+  /* How they play: theirs beside ours, the numbers in line. */
+  /* A report of film alone has no board over it: it clears the header itself. */
+  .hone-prep__list:has(> .hone-prep__pick) {
+    padding-block-start: calc(var(--head, 56px) + var(--safe-top) + 18px);
+  }
+  /* The quiet words of a shared part take the white ground's own grey. */
+  .hone-prep__list[data-paint] {
+    --muted: var(--paint-dim);
+  }
+  /* The fact stands under the name and climbs with it. */
+  .hone-prep__how .ui-climb[data-wraps] {
+    transform: skewY(var(--slope));
+  }
+  .hone-prep__how .ui-climb[data-wraps]::before {
+    content: "";
+  }
+  .hone-prep__how {
+    scroll-margin-block-start: var(--control-height);
+  }
+  .hone-prep__how table {
+    table-layout: fixed;
+    inline-size: 100%;
+    max-inline-size: 40rem;
+    overflow-wrap: anywhere;
+  }
+  .hone-prep__how table[data-sides="1"] {
+    max-inline-size: 28rem;
+  }
+  .hone-prep__how thead td {
+    inline-size: 40%;
+  }
+  .hone-prep__how :is(th, td) {
+    padding: 10px 0;
+  }
+  .hone-prep__how :is(th, td) + :is(th, td) {
+    padding-inline-start: 12px;
+    text-align: end;
+  }
+  .hone-prep__how thead th {
+    background: none;
+    color: inherit;
+    font: 850 1.0625rem / 1.15 var(--heading);
+    font-stretch: 78%;
+    text-wrap: balance;
+    vertical-align: top;
+    white-space: normal;
+  }
+  .hone-prep__how thead .crest {
+    display: block;
+    margin: 0 0 6px auto;
+  }
+  .hone-prep__how thead span {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+  .hone-prep__how small {
+    display: block;
+    color: var(--dim);
+    font: 600 var(--t-meta, 0.8125rem) / 1.3 var(--body);
+  }
+  .hone-prep__how .hone-prep__how-untold {
+    max-inline-size: 6em;
+    margin-inline-start: auto;
+  }
+  .hone-prep__how tbody th {
+    font-weight: 700;
+  }
+  .hone-prep__how b {
+    font: 850 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hone-prep__how tbody + tbody {
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-prep__how-zone {
+    border: 0;
+  }
+  .hone-prep__how .hone-prep__how-zone th {
+    padding-inline-start: 14px;
+    color: var(--dim);
+    font-weight: 600;
+  }
+  .hone-prep__how-zone :is(th, td) {
+    padding-block: 5px;
+  }
+  .hone-prep__how-film {
+    margin: 8px 0 0;
+    color: var(--dim);
+    font-size: var(--t-meta, 0.8125rem);
+  }
   .hone-prep__clips {
     display: grid;
     gap: 12px;
