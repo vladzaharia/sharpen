@@ -89,7 +89,7 @@ export function Resources({
     if (next) choose(next.card.id);
   }
   return (
-    <section className="hone-scrimmage__film">
+    <section aria-label="Team film" className="hone-scrimmage__film">
       <h2 className="hone-date__h">Team film</h2>
       <p className="hone-scrimmage__story">
         {story.text}{" "}

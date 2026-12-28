@@ -61,7 +61,6 @@ export function checkTeaching(capture) {
     const scrim = scrimmagePage(page);
     const back = page.getByRole("button", { name: "Back", exact: true });
     await scrim.shows(dates[0]);
-    await scrim.list("Team film");
     await resources.waitFor();
     assert.equal(await picker.textContent(), "Lesson 1 of 2");
     await resources
@@ -79,9 +78,9 @@ export function checkTeaching(capture) {
     if (!staff) {
       assert.equal(await scrim.jersey(), "0");
       await page
-        .getByRole("button", { name: "Compare dates", exact: true })
+        .getByRole("button", { name: "Ice time by date", exact: true })
         .click();
-      await page.getByRole("heading", { name: "You, by date" }).waitFor();
+      await page.getByRole("heading", { name: "Your ice time" }).waitFor();
       const list = page.getByRole("list", { name: "Dates", exact: true });
       await list.waitFor();
       assert.equal(await list.getByRole("listitem").count(), 3);
@@ -101,7 +100,6 @@ export function checkTeaching(capture) {
     await scrim.toDate(dates[0]);
     if (!staff) assert.equal(await scrim.jersey(), "0");
     else await scrim.toJersey("0");
-    await scrim.list("Team film");
     await resources.getByRole("button", { name: "Next example" }).click();
     await resources.getByText(outlet.cue).waitFor();
     const selected = "Lesson 2 of 2";
