@@ -753,10 +753,12 @@ class SaidTests(unittest.TestCase):
             "finder_failed finder\r",
             "clips_over_size_limit 12",
             'film_times {"private": 1}',
-            "x" * 200_000 + "finder_failed finder",
+            "LONGfinder_failed finder",
             "helpers_lost",
         ]
-        code = f"out.write({chr(10).join(said).encode()!r}); out.write(b'\\nfilm_fault')"
+        # Made in there: Linux takes no argument over 128 KiB.
+        text = f"{chr(10).join(said)!r}.replace('LONG', 'x' * 200_000).encode()"
+        code = f"out.write({text}); out.write(b'\\nfilm_fault')"
         self.assertEqual(self.passed(code), [said[0], said[2], said[-1]])
 
     def test_a_word_in_two_pieces_is_one_word(self) -> None:
