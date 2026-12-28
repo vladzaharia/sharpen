@@ -9,7 +9,7 @@ from typing import Any
 from unittest.mock import patch
 
 from record_made_up import made_up, steps
-from vision.record.clock import HZ, clock, only_warmup
+from vision.record.clock import HZ, clock, only_warmup, surely_left
 from vision.record.form import MINUTE, RATE, Clock, check_part, made
 from vision.record.judge import open_record
 
@@ -317,17 +317,34 @@ class PeriodTests(unittest.TestCase):
                 drawing.play(240, lean=-12 if n % 2 else 12)
             self.assertEqual(len(drawing.clock()["periods"]), periods)
 
-    def test_a_goalie_at_the_other_end_is_a_doubt(self) -> None:
-        """The same ends on both sides of a hole are one period, unless he says otherwise."""
-        for x, periods in ((13, 1), (187, 2)):
+    def test_a_goalie_says_nothing_of_the_ends(self) -> None:
+        """The same ends on both sides of a hole are one period. His side comes from the ends."""
+        for x in (13, 187):
             drawing = Drawing().play(200).empty(300).play(20).wait(3, 4).play(200)
             for look in drawing.looks[: 200 * HZ]:
                 look[90] = (x, MIDDLE)
-            self.assertEqual(len(drawing.clock()["periods"]), periods)
+            self.assertEqual(len(drawing.clock()["periods"]), 1)
 
 
 class EndsTests(unittest.TestCase):
     """Which side defends the left end, from how they lined up."""
+
+    def test_a_direction_nobody_showed_for_long_is_not_sure(self) -> None:
+        """Without line-ups in between, a period may have been played the other way."""
+
+        def ends(drawing: Drawing) -> list[str | None]:
+            def read(record: Any, head: Any, paths: Any) -> Any:
+                periods = clock(record, head, paths)["periods"]
+                self.assertEqual([p["left"] for p in periods], ["a"])
+                return [p["left"] for p in surely_left(record, head, paths, periods)]
+
+            return drawing.clock(read=read)  # type: ignore[return-value]
+
+        for quiet, left in ((400, "a"), (700, None)):
+            drawing = Drawing()
+            for seconds in (60, 60, quiet, 60, 60):
+                drawing.play(seconds).wait(3, 1)
+            self.assertEqual(ends(drawing), [left])
 
     def lined_up(self, votes: str, lean: float = 0) -> Drawing:
         """A line-up a letter, by the side at the left. Minutes of play between."""

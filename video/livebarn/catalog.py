@@ -194,6 +194,21 @@ def select(
             raise LiveBarnError("unsupported")
         listed.append((start, start + duration, row))
 
+    # LiveBarn sells whole half hours, and the cameras' clocks are not ours. A planned one may
+    # stop a moment before the game does, or begin a moment after it. No other is bought for
+    # those seconds: the film ends, or begins, with the planned one. An end that the last planned
+    # one should itself hold is no such case: it stopped early, and is not there yet.
+    first, last = windows[0].start_ms, windows[-1].start_ms
+    later = last + HALF_HOUR - OVERRUN
+    stops = max((e for s, e, _ in listed if last - OVERRUN <= s < later), default=finish)
+    if begin < stops < finish <= stops + OVERRUN and later < finish:
+        finish = stops
+        listed = [item for item in listed if item[0] < later]
+    opens = min((s for s, _, _ in listed if abs(s - first) <= OVERRUN), default=begin)
+    if begin < opens < finish and opens <= begin + OVERRUN:
+        begin = opens
+        listed = [item for item in listed if item[0] >= first - OVERRUN]
+
     # The list also has the evening's others. What is odd about them is no matter here.
     wanted = [item for item in listed if item[0] < finish and item[1] > begin]
     others = [item for item in listed if item not in wanted]

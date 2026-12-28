@@ -2,15 +2,30 @@
 
 from __future__ import annotations
 
+import json
 import unittest
+from pathlib import Path
 
-from test_processor import request
+from test_processor import EMPTY, request
 
 from processor.contract import JobError, validate
 from reviewer.contract import ReviewError
 
 
+# The job the app's tests take from its runner, and the status it was sent on.
+SHEETED = json.loads((Path(__file__).parents[2] / "test/fixtures/sheets/job.json").read_bytes())
+
+
 class SweaterContractTests(unittest.TestCase):
+    def test_the_job_the_app_sends_with_sheets_is_taken(self) -> None:
+        job = dict(SHEETED["job"])
+        # The server takes it off before the contract sees the job.
+        job.pop("fetch")
+        validate(job)
+        self.assertEqual(len(job["sheets"]), 2)
+        # `test_processor` holds that the program says this in `/status`.
+        self.assertLessEqual(SHEETED["status"].items(), EMPTY.items())
+
     def test_palette_is_optional_for_legacy_sessions_and_never_defaults(self) -> None:
         for kind in ("practice", "scrimmage"):
             self.assertFalse(validate(request(kind=kind, jerseyColors=None)).links)
@@ -78,3 +93,29 @@ class SweaterContractTests(unittest.TestCase):
             for level in ("medium", "deep"):
                 with self.assertRaisesRegex(JobError, "invalid_numbers"):
                     validate(request(kind=kind, level=level, numbers=[link]))
+
+    def test_two_whole_sheets_of_numbers_or_none(self) -> None:
+        one = {"skaters": [4, 8, 99], "goalies": [30]}
+        for sheets in (
+            [one, one],
+            [one, {"skaters": [], "goalies": []}],
+            [one, {"skaters": [0] * 30, "goalies": [1] * 4}],
+        ):
+            validate(request(kind="game", sheets=sheets))
+        for sheets in (
+            None,
+            {},
+            [],
+            [one],
+            [one, one, one],
+            [one, None],
+            [one, {"skaters": [4]}],
+            [one, dict(one, name="local")],
+            [one, dict(one, skaters=[0] * 31)],
+            [one, dict(one, goalies=[1] * 5)],
+            [one, dict(one, skaters=[100])],
+            [one, dict(one, skaters=["4"])],
+            [one, dict(one, goalies=30)],
+        ):
+            with self.subTest(sheets=sheets), self.assertRaisesRegex(JobError, "invalid_sheets"):
+                validate(request(kind="game", sheets=sheets))
