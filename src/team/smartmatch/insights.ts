@@ -16,6 +16,7 @@ import {
   validShape,
 } from "./ranking";
 import type { DraftLine } from "./reasons";
+import type { OfferedSwap } from "./receipts";
 import { reviewLinks } from "./review-links";
 import type { Contribution } from "./sources";
 import { levelsFor, modelVersion, pairsFor } from "./store";
@@ -75,6 +76,21 @@ const differences: Record<Contribution, [string, string]> = {
   matchup: ["Better support against pressure", "Less support against pressure"],
 };
 
+/** The kinds of reason a comparison shows, as `describe` words them. */
+function reasonKinds({ before, after, ...change }: Comparison) {
+  return [
+    ...(Object.keys(differences) as Contribution[]).flatMap((id) => {
+      const delta = (after.trace[id] ?? 0) - (before.trace[id] ?? 0);
+      return delta > 1e-9 ? [id] : delta < -1e-9 ? [`-${id}`] : [];
+    }),
+    ...(change.pressureDependent
+      ? ["!pressure"]
+      : change.sensitive
+        ? ["!oneGame"]
+        : []),
+  ];
+}
+
 function describe(
   change: Comparison,
   slots: Seat[],
@@ -121,6 +137,8 @@ export function draftInsights(
   gameId: string,
   now = Math.floor(Date.now() / 1000),
   report?: Evidence,
+  /** Told the swap this advice offers, with the kinds of reason it shows. */
+  offer?: (swap: OfferedSwap) => void,
 ): DraftInsights | null {
   const { options, honePlusEnabled } = lineupSettings(sql, teamId);
   if (!options.lineupEnabled || options.method !== "smartmatch") return null;
@@ -257,6 +275,12 @@ export function draftInsights(
   } else if (honePlusEnabled && !disabled.includes("matchup")) {
     matchup = matchupAdvisory(sql, teamId, gameId, now, visible);
   }
+  if (alternative)
+    offer?.({
+      from: alternative.from,
+      to: alternative.to,
+      reasons: reasonKinds(alternative),
+    });
   const lines = draftLines(slots, current, history);
   const version = modelVersion(sql, teamId, gameId);
   const connected = lines.flatMap((line) => line.connected ?? []);
