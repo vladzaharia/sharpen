@@ -27,6 +27,8 @@ APP_TOTAL = 900  # One request to the app, however it drips.
 TICK = 0.1  # How often a request under way is looked at.
 PROGRAM_TIMEOUT = 180
 PROGRAM_START = 90
+# How long the program's port may be taken, by one that is still ending, before a job goes back.
+PORT_WAIT = 30
 END_TRIES = 5
 
 MAX_JSON = 64 * 1024

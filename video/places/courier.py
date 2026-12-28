@@ -246,10 +246,10 @@ class Courier:
             raise
         except Full:
             log("disk_full")
+            job.short = True
             job.stop("busy")
-        except Exception:  # noqa: BLE001 - whatever it was, the job ends and a word says so
-            log("job_failed")
-            job.stop("program")
+        except Exception as error:  # noqa: BLE001 - whatever it was, the job ends and a word says so
+            job.fault("job_failed", error)
         finally:
             job.stop(None)
             job.unwatch()  # Before the cleaning: it pauses and ends.
@@ -264,6 +264,8 @@ class Courier:
                 "ended": job.why if job.why in report.WORDS["ended"] else "app",
             }
             log("job_over", *job.numbers())
+        if job.short:
+            wait = settings.ASK_EVERY
         return wait
 
 

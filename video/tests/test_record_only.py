@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import replace
 from math import radians
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ from typing import Any
 from unittest.mock import patch
 
 from processor import job as processor
+from processor import replay_plan
 from processor.contract import JobError, validate, whole_film
 from reviewer.contract import Record
 from test_panorama import _movie
@@ -120,6 +122,27 @@ class RecordOnlyTests(unittest.TestCase):
         ):
             result = processor.execute(Path(folder), dict(ORDER))
         self.assertEqual(planes, [frozenset({0})], result)
+
+    def test_picture_times_past_the_stated_length_fail_before_the_search(self) -> None:
+        probe = replay_plan.probe
+
+        def acquire(job: Any, raw: Path, *_: Any) -> list[Record]:
+            raw.mkdir(parents=True, exist_ok=True)
+            _movie(raw / "game.mp4", count=10)
+            return [{"path": str(raw / "game.mp4"), "offset": 0, "angle": "rink"}]
+
+        def stated(*args: Any, **kwargs: Any) -> Any:
+            return replace(probe(*args, **kwargs), duration_ms=100)
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(processor, "acquire", acquire),
+            patch.object(replay_plan, "probe", stated),
+            patch.object(processor.vision, "process") as scan,
+        ):
+            result = processor.execute(Path(folder), dict(ORDER))
+        self.assertEqual((result["state"], result["error"]), ("failed", "invalid_video"))
+        scan.assert_not_called()
 
     def test_a_film_of_any_shape_has_its_maps_for_the_record(self) -> None:
         half_round = SimpleNamespace(camera=SimpleNamespace(pixel=radians(180) / 3840))

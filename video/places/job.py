@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -25,6 +26,8 @@ if TYPE_CHECKING:
     from .courier import Courier
 
 MARK = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# What a call of the system says when the machine has run out of something.
+SHORT = (errno.ENOSPC, errno.EDQUOT, errno.ENOMEM, errno.EAGAIN, errno.EMFILE, errno.ENFILE)
 
 
 class Process(Protocol):
@@ -100,6 +103,7 @@ class Job:
         self.secret = secret
         self.until = until
         self.why: str | None = None
+        self.short = False  # The machine's trouble, which the next job would meet at once.
         self.stopped = threading.Event()
         self.running = threading.Event()
         self.running.set()
@@ -127,6 +131,18 @@ class Job:
             self.running.set()
         self.courier.sweep()
 
+    def fault(self, word: str, error: BaseException) -> None:
+        """Ends the job on something that broke here. What the machine ran out of is not the
+        film's failure, so that it takes none of its tries."""
+        if self.stopped.is_set():
+            return
+        short = isinstance(error, MemoryError) or (
+            isinstance(error, OSError) and error.errno in SHORT
+        )
+        log("machine_short" if short else word)
+        self.short = self.short or short
+        self.stop("busy" if short else "program")
+
     def over(self, tries: int = 0) -> bool:
         return self.stopped.is_set() or self.courier.now() >= self.until
 
@@ -144,9 +160,8 @@ class Job:
                 last = now
                 self.look(seen)
                 self.stopped.wait(settings.LOOK)
-        except BaseException:  # noqa: BLE001 - without it nobody gives way
-            log("watch_failed")
-            self.stop("program")
+        except BaseException as error:  # noqa: BLE001 - without it nobody gives way
+            self.fault("watch_failed", error)
 
     def look(self, seen: Callable[[], Seen] | None) -> None:
         if self.courier.now() - self.heard >= settings.APP_SILENCE:
@@ -256,7 +271,8 @@ class Job:
         folder = Path(tempfile.mkdtemp(dir=self.courier.jobs))
         with socket.socket() as listening:
             listening.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            listening.bind(self.courier.local)
+            if not self.bind(listening):
+                return
             listening.listen(16)
             self.address = listening.getsockname()[:2]
             process = self.courier.walls.start(program, folder, listening)
@@ -268,6 +284,25 @@ class Job:
             self.stop("program")
         elif self.begin(package, mark):
             self.serve(process)
+
+    def bind(self, listening: socket.socket) -> bool:
+        """Takes the program's port, waiting a while for whatever still has it."""
+        spent = self.clock(settings.PORT_WAIT)
+        while not self.over():
+            try:
+                listening.bind(self.courier.local)
+                return True
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+            if spent():
+                log("port_busy")
+                self.short = True
+                self.stop("busy")
+            else:
+                self.courier.sweep()  # An earlier program of ours may still be ending.
+                self.courier.link.sleep(1)
+        return False
 
     def mark(self, process: Process) -> str:
         """The program's own mark, from the first answer it gives."""
@@ -312,8 +347,12 @@ class Job:
                             pool.submit(self.answer, call)
             except BaseException as error:
                 # The workers are waited for below, so they are told first.
-                why = "stopped" if isinstance(error, KeyboardInterrupt) else "program"
-                self.stop(None if isinstance(error, Gone) else why)
+                if isinstance(error, KeyboardInterrupt):
+                    self.stop("stopped")
+                elif isinstance(error, Gone):
+                    self.stop(None)
+                else:
+                    self.fault("job_failed", error)
                 raise
 
     def next_calls(self) -> list[Call]:
@@ -388,10 +427,10 @@ class Job:
             pass
         except Full:
             log("disk_full")
+            self.short = True
             self.stop("busy")
-        except Exception:  # noqa: BLE001 - a worker thread must not lose a fault
-            log("call_failed")
-            self.stop("program")
+        except Exception as error:  # noqa: BLE001 - a worker thread must not lose a fault
+            self.fault("call_failed", error)
         finally:
             self.have.pop(call.id, None)
             body.unlink(missing_ok=True)

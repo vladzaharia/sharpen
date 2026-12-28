@@ -6,6 +6,7 @@ The shared examples in test/fixtures/places are walked from the courier's side. 
 from __future__ import annotations
 
 import contextlib
+import errno
 import gzip
 import hashlib
 import io
@@ -692,6 +693,48 @@ class Jobs(Leased):
         self.courier.ask()
         self.assertEqual(self.ends(), ["program"])
         self.assert_clean()
+
+    def test_a_port_that_stays_taken_gives_the_job_back(self) -> None:
+        with socket.create_server(("127.0.0.1", 0)) as taken:
+            self.courier.local = taken.getsockname()[:2]
+            wait = self.courier.ask()
+        self.assertEqual(self.walls.programs, [])
+        self.assertEqual(self.ends(), ["busy"])
+        self.assertEqual(wait, settings.ASK_EVERY)
+        self.assertEqual(self.slept.count(1), settings.PORT_WAIT)
+        self.assertIn("port_busy", self.said.getvalue())
+        self.assert_clean()
+
+    def test_a_port_that_comes_free_is_taken(self) -> None:
+        taken = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(taken.close)
+        self.courier.local = taken.getsockname()[:2]
+        sweep = self.walls.sweep
+
+        def ends_the_earlier_program() -> bool:
+            taken.close()
+            return sweep()
+
+        self.walls.sweep = ends_the_earlier_program
+        self.walls.tried = lambda *_: True
+        self.courier.run_lease(
+            VALUES["lease"], VALUES["pass"], VALUES["package"], self.home, self.clock + 3600
+        )
+        self.assertEqual(len(self.walls.programs), 1)
+        self.assertNotIn("port_busy", self.said.getvalue())
+
+    def test_what_the_machine_runs_out_of_is_not_the_films_failure(self) -> None:
+        for number, why in ((errno.ENOSPC, "busy"), (errno.ENOMEM, "busy"), (errno.EPERM, "program")):
+            with self.subTest(errno.errorcode[number]):
+
+                def broken(*_, number=number) -> None:
+                    raise OSError(number, "start")
+
+                self.walls.start = broken
+                self.app.seen.clear()
+                wait = self.courier.ask()
+                self.assertEqual(self.ends(), [why])
+                self.assertEqual(wait, settings.ASK_EVERY if why == "busy" else 0)
 
     def test_a_content_type_that_is_not_one_line(self) -> None:
         for kind in ("text/plain\r\n more", "text/\x00plain", "a" * 129):
