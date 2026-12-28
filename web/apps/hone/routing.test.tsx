@@ -31,6 +31,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
     return null;
   },
 }));
+vi.mock("../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../offline/signal")>()),
+  useSignal: () => ({ on: true }),
+}));
 vi.mock("./learn/coaching.css?url", () => ({ default: "/coaching.css" }));
 vi.mock("./review/review.css?url", () => ({ default: "/review.css" }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
@@ -626,9 +630,11 @@ describe("Back from a review drill", () => {
   const render = (current: ReviewProps) =>
     renderToStaticMarkup(
       <StrictMode>
-        <StageContext value={stage}>
-          <ReviewSurface {...current} />
-        </StageContext>
+        <QueryClientProvider client={new QueryClient()}>
+          <StageContext value={stage}>
+            <ReviewSurface {...current} />
+          </StageContext>
+        </QueryClientProvider>
       </StrictMode>,
     );
 

@@ -857,12 +857,17 @@ describe("Findings and coaching from team film", () => {
         const controls = screen.match(/<(?:button|select)\b[^>]*>/g) ?? [];
         expect(controls.length).toBeGreaterThan(0);
         if (page === "coaching") {
-          // A disabled group holds what is in it; playing a drawing saves nothing.
+          // A disabled group holds what is in it; watching a clip or a drawing
+          // saves nothing.
           const open = screen
             .replace(/<fieldset[^>]*disabled=""[^>]*>.*?<\/fieldset>/gs, "")
             .match(/<(?:button|select)\b[^>]*>/g);
           for (const control of open ?? [])
-            if (!/aria-label="Play|hone-reel|hone-ruler/.test(control))
+            if (
+              !/aria-label="(?:Play|Previous clip|Next clip)|hone-(?:clip|reel|ruler)/.test(
+                control,
+              )
+            )
               expect(control).toContain("disabled");
           continue;
         }

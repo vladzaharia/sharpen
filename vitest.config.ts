@@ -95,8 +95,9 @@ export default defineConfig(({ mode }) => ({
     fsModuleCache: false,
     // `--shard` deals the files by the time they take.
     sequence: { sequencer: EvenShares },
-    // Vitest empties style files unless asked, also those a test reads as text.
-    css: { include: [/\.css\?raw$/] },
+    // Vitest empties style files unless asked, also those a test reads as text
+    // and the address a page links one by.
+    css: { include: [/\.css\?(raw|url)$/] },
     setupFiles: ["./test/setup.ts"],
     deps: {
       optimizer: {
