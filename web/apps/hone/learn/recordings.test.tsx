@@ -14,6 +14,7 @@ import {
   scrimmageKey,
 } from "../../../../src/team/coaching/scrimmage-types";
 import { skatingReview } from "../../../../src/team/coaching/skating-review";
+import { stepList } from "../../../../src/team/coaching/steps";
 import type { Finding } from "../../../../src/team/coaching/topics";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { PaneContext } from "../../../shell/frame";
@@ -420,6 +421,15 @@ describe("Findings and coaching from team film", () => {
     delete s.links[0].withheld;
     captain.data.plus = false;
     expect(spacingReview(captain, rows)).toBeUndefined();
+  });
+
+  it("leads to the skill plan when every step is done", () => {
+    const p = props([]);
+    p.page = "coaching";
+    p.data.practice.steps = Object.fromEntries(
+      stepList.steps.map((step) => [step.id, 1]),
+    );
+    expect(words(html(p))).toContain("Skill plan");
   });
 
   it("switches the team coaching date without carrying the previous observation, colors, or practice choice", () => {
