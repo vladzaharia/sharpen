@@ -29,6 +29,8 @@ sources = [
 ]
 # The teaching program, which no image of ours runs: only a machine of our own.
 sources.append("video/teach")
+# Its walls, so that they can be tried from the package alone (video/teach/walls_trial.py).
+sources += [f"video/places/{name}" for name in ("__init__.py", "film.py", "teach.sb")]
 needs = "video/places/own/requirements.txt"
 files = {}
 with tarfile.open(fileobj=io.BytesIO(git("archive", "HEAD", "--", *sources, needs))) as tar:

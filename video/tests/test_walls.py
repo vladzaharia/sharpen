@@ -456,6 +456,44 @@ class TeachingWallsTests(unittest.TestCase):
         self.assertEqual(walls._wrong(self.program, job, key, "teach"), [])
         print("teach walls, the courier's trial and GET /status of teach.server: held")
 
+    def test_the_walls_trial_of_the_package_says_one_line_a_check(self) -> None:
+        for name in ("__init__.py", "film.py", "teach.sb"):
+            (self.program / "video/places").mkdir(exist_ok=True)
+            shutil.copy(VIDEO / "places" / name, self.program / "video/places" / name)
+        chip = "class ones:\n    def __init__(s, *_, **__): pass\n"
+        chip += "    def sum(s): return s\n    def item(s): return 2\n"
+        (self.folder / "teaching/torch.py").write_text(chip)
+        python = str(Path(sys.executable).resolve())
+        trial = [python, "-B", str(self.program / "video/teach/walls_trial.py")]
+        # The stand-ins first: the machine may have no media tools of its own.
+        told = os.environ | {"PATH": f"{self.folder / 'tools'}:{os.environ['PATH']}"}
+        done = subprocess.run(
+            [*trial, "--packages", str(self.folder / "teaching")],
+            env=told,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+        print(done.stdout, end="")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertEqual([line for line in lines if not line.startswith("ok ")], [])
+        self.assertIn("ok cannot read another job's file", lines)
+        self.assertIn("ok the teaching program answers", lines)
+        # And a check that does not hold is said, and the exit code with it.
+        (self.folder / "teaching/torch.py").unlink()
+        done = subprocess.run(
+            [*trial, "--packages", str(self.folder / "teaching")],
+            env=told,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("FAIL what teaching needs loads", done.stdout)
+
 
 class LeftBehindTests(unittest.TestCase):
     """What a program leaves so that an ordinary delete fails, and the sweep that opens it."""

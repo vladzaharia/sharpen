@@ -66,18 +66,24 @@ def drain(body, size):
 
 # ---- from what was given to the folders of round.py ---------------------------
 
+# The first bytes of each ending that has its own. `.npz`, `.safetensors`, `.done` and tar are looked at below.
+STARTS = {'.json': (b'{', b'['), '.jsonl': (b'{', b'['), '.npy': b'\x93NUMPY', '.onnx': b'\x08', '.gz': b'\x1f\x8b'}
+
+
 def plain(path, name):
-    """The bytes are what the name says: numbers, pictures or text, nothing that runs when it is opened."""
-    with open(path, 'rb') as f: head = f.read(9)
+    """The bytes are what the name says: numbers, pictures or text, nothing that runs when it is opened.
+
+    Only known forms go in. A name without an ending, as a state's, is a tar; any other ending is refused."""
+    with open(path, 'rb') as f: head = f.read(262)
     end = Path(name).suffix
     if end == '.npz':
         try:
             with zipfile.ZipFile(path) as z: good = all(q.endswith('.npy') and z.open(q).read(6) == b'\x93NUMPY' for q in z.namelist())
         except (zipfile.BadZipFile, NotImplementedError): good = False
-    elif end == '.npy': good = head[:6] == b'\x93NUMPY'
-    elif end == '.safetensors': good = len(head) == 9 and head[8:] == b'{' and int.from_bytes(head[:8], 'little') < os.path.getsize(path)
-    elif end in ('.json', '.jsonl'): good = head[:1] in (b'{', b'[') or end == '.jsonl' and not head
-    else: good = not head.startswith(b'\x80')
+    elif end == '.safetensors': good = head[8:9] == b'{' and int.from_bytes(head[:8], 'little') < os.path.getsize(path)
+    elif end == '.done': good = not head
+    elif end in ('.tar', ''): good = head[257:262] == b'ustar'
+    else: good = end in STARTS and (head.startswith(STARTS[end]) or end == '.jsonl' and not head)
     if not good: raise Wrong('not_plain')
 
 

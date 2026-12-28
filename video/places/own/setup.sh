@@ -532,7 +532,7 @@ fetch_code() {
     fi
     mkdir "$NEW/source"
     git_here archive --format=tar -o "$NEW/source.tar" "$1" video/places video/vision video/livebarn \
-        video/processor video/reviewer src/team/coaching/topics.json video/teach/requirements.txt
+        video/processor video/reviewer src/team/coaching/topics.json video/teach
     tar -xf "$NEW/source.tar" -C "$NEW/source"
 }
 
@@ -662,6 +662,7 @@ build() {
         cp -R "$NEW/source/video/$name" "$made/video/$name"
         cp -R "$NEW/source/video/$name" "$made/trial/video/$name"
     done
+    cp -R "$NEW/source/video/teach" "$made/trial/video/teach"
     cp "$NEW/source/src/team/coaching/topics.json" "$made/trial/src/team/coaching/topics.json"
     echo "$1" >"$made/commit"
     rm -rf "$NEW/repo" "$NEW/source" "$NEW/source.tar" "$NEW/python.tar.gz" "$NEW/ffmpeg.zip" "$NEW/ffprobe.zip"

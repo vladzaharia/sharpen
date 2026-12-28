@@ -128,7 +128,7 @@ export function inputs(files, read) {
   jobs["film-house"] = [
     ...how,
     ...files.filter((file) =>
-      /^video\/(places|vision|livebarn|processor|reviewer)\/|^video\/tests\/test_walls\.py$/.test(
+      /^video\/(places|teach|vision|livebarn|processor|reviewer)\/|^video\/tests\/test_walls\.py$/.test(
         file,
       ),
     ),

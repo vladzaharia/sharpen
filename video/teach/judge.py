@@ -1,10 +1,7 @@
-"""judge.py <record folder | inputs.pkl> [--roster file] [--code video] [--jobs 4] [--rebuilt] [--name n]
-judge.py --together results/*.json : several games, each of weight one, range from drawing games again.
+"""The frozen judge of one stored record. `parts/numbers.py` calls `judge` inside a
+round; nothing starts it by itself. Numbers only.
 
-One line of JSON about one stored record, printed and written to results/<name>.json. Numbers only.
-
-A record folder is head.json, numbers.json and record/ as a job leaves them. An inputs pickle is
-what the solver was given (looks, places, rows, reads, head), as the spent evenings lie.
+A record folder is head.json, numbers.json and record/ as a job leaves them.
 
 "play"   the moments (tenths of a second) inside the periods of the record's part `clock`; without
          a clock, the whole film, and the line says so.
@@ -24,21 +21,18 @@ SOLVES solves of the whole film: the looks of one shift go into different solves
 about a fifth of them, far apart. A look is then judged by carry(...).at(path, t) over its own
 moments: agree (most sure moments say its number), differ (another), unsure (no sure moment).
 
-Inputs of the solve. With the kept inputs (a pickle, or solver.pkl = {"looks","reads"} beside
-head.json) they are the program's own: "inputs": "kept". A job keeps neither, so for a plain record
-they are rebuilt: paths and places are the record's, readings come from the rows of numbers.json
-(as many as the row counts, 0.3 s apart from its first moment, each READ_SURE at most), meetings and breaks
-from places alone: "inputs": "rebuilt". Compare hidden looks only between lines with the same
-"inputs". `resolve_sure_players` says how near the unhidden solve comes to what the record says. The shares
-themselves never come from a re-solve of a record folder: they are what the record says.
+Inputs of the solve. A record keeps no raw readings, so they are rebuilt: paths and places are the
+record's, readings come from the rows of numbers.json (as many as the row counts, 0.3 s apart from
+its first moment, each READ_SURE at most), meetings and breaks from places alone: "inputs":
+"rebuilt". A caller that has what the solver was given puts its own `load` in place: "inputs":
+"kept". Compare hidden looks only between lines with the same "inputs". `resolve_sure_players` says
+how near the unhidden solve comes to what the record says. The shares themselves never come from a
+re-solve of a record folder: they are what the record says.
 """
 from __future__ import annotations
 
-import argparse
-import hashlib
 import json
 import math
-import pickle
 import random
 import sys
 import time
@@ -47,7 +41,6 @@ from concurrent.futures import ProcessPoolExecutor
 from itertools import accumulate
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
 SOLVES, LEAST_READS, LEAST_SURE, SEED = 5, 2, 80, 20261227
 READ_SURE = 0.9  # A rebuilt reading. Set on spent evenings, where the kept inputs are known.
 
@@ -245,16 +238,8 @@ def hidden_looks(inputs: dict, rows: list, shifts: list, periods: list, pool) ->
 # ---- one record -----------------------------------------------------------
 
 
-def load(source: Path, rebuilt: bool):
-    """(inputs, stored shifts or None, stored rows or None, periods, kind of play, sides)."""
-    if source.is_file():
-        d = pickle.loads(source.read_bytes())
-        d = d[0] if isinstance(d, tuple) else d
-        head, places = d["head"], d["places"]
-        inputs = {k: d[k] for k in ("looks", "places", "rows", "reads")}
-        inputs["sheet"] = head["rink"]["length"], head["rink"]["width"]
-        end = math.floor(head["seconds"] * 10)
-        return inputs, None, None, [(0, end - 1)], "whole film", "kept"
+def load(source: Path):
+    """(inputs, stored shifts, stored rows, periods, kind of play, kind of inputs)."""
     head = json.loads((source / "head.json").read_bytes())
     places = part(source, head, "places")
     paths = part(source, head, "paths")[0]
@@ -265,11 +250,6 @@ def load(source: Path, rebuilt: bool):
     play = "clock" if periods else "whole film"
     periods = periods or [(0, math.floor(head["seconds"] * 10) - 1)]
     sheet = head["rink"]["length"], head["rink"]["width"]
-    kept = source / "solver.pkl"
-    if kept.exists() and not rebuilt:
-        d = pickle.loads(kept.read_bytes())
-        inputs = {"looks": d["looks"], "places": places, "rows": paths, "reads": d["reads"], "sheet": sheet}
-        return inputs, shifts, rows, periods, play, "kept"
     reads: dict[int, list] = defaultdict(list)
     for r in rows:
         if r[0] and r[1] is not None:
@@ -278,16 +258,14 @@ def load(source: Path, rebuilt: bool):
     return inputs, shifts, rows, periods, play, "rebuilt"
 
 
-def judge(source: Path, code: str, roster=None, jobs: int = 4, rebuilt: bool = False) -> dict:
+def judge(source: Path, code: str, roster=None, jobs: int = 4) -> dict:
     t = time.time()
     use(code)
-    inputs, shifts, rows, periods, play, kind = load(source, rebuilt)
+    inputs, shifts, rows, periods, play, kind = load(source)
     with ProcessPoolExecutor(jobs, initializer=use, initargs=(code,)) as pool:
         again = None
-        if shifts is None or rows:  # A record without any number has nothing to hide.
+        if rows:  # A record without any number has nothing to hide.
             again = solve(inputs)
-        if shifts is None:
-            shifts, rows = again
         line = {"inputs": kind, "play": play, **shares(shifts, rows, periods)}
         line["off_roster"] = off_roster(line.pop("_numbers"), roster)
         line["resolve_sure_players"] = shares(*again, periods)["sure_players"] if again else None
@@ -295,44 +273,3 @@ def judge(source: Path, code: str, roster=None, jobs: int = 4, rebuilt: bool = F
         line.update(hidden_looks(inputs, base, again[0] if again else shifts, periods, pool))
     line["judge_s"] = round(time.time() - t)
     return line
-
-
-def together(files: list[str]) -> dict:
-    """Each game weighs one. The range is where 95 of 100 means fall when games are drawn again."""
-    games = [json.loads(Path(f).read_text()) for f in files]
-    dice, out = random.Random(SEED), {"games": len(games)}
-    for key in ("side", "sure_players", "sure_ice", "sure_sided", "sure_skaters", "sure_goalies",
-                "looks_agree", "looks_unsure", "agree_where_sure", "off_roster"):
-        v = [g[key] for g in games if g.get(key) is not None]
-        if not v:
-            continue
-        means = sorted(sum(dice.choices(v, k=len(v))) / len(v) for _ in range(10000))
-        out[key] = [round(sum(v) / len(v), 2), round(means[249], 2), round(means[9749], 2), len(v)]
-    return out
-
-
-def main() -> None:
-    ask = argparse.ArgumentParser()
-    ask.add_argument("source", nargs="+")
-    ask.add_argument("--roster")
-    ask.add_argument("--code", default=str(HERE / "code"))
-    ask.add_argument("--jobs", type=int, default=4)
-    ask.add_argument("--rebuilt", action="store_true")
-    ask.add_argument("--name")
-    ask.add_argument("--together", action="store_true")
-    a = ask.parse_args()
-    if a.together:
-        print(json.dumps(together(a.source)))
-        return
-    source = Path(a.source[0]).resolve()
-    name = a.name or source.stem
-    roster = json.loads(Path(a.roster).read_text()) if a.roster else None
-    line = {"record": name, **judge(source, a.code, roster, a.jobs, a.rebuilt)}
-    line["judge_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]
-    (HERE / "results").mkdir(exist_ok=True)
-    (HERE / "results" / f"{name}.json").write_text(json.dumps(line) + "\n")
-    print(json.dumps(line), flush=True)
-
-
-if __name__ == "__main__":
-    main()

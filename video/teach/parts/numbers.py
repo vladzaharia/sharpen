@@ -331,13 +331,12 @@ def open_exam(r, net, name):
 
 
 def sure_time(r, folder, dressed, name):
-    """The frozen judge on one record. What the solver was given comes as JSON; a pickle is never opened."""
+    """The frozen judge on one record. What the solver was given comes as JSON."""
     f = r.work / 'chance' / f'sure-{name}.json'; f.parent.mkdir(exist_ok=True)
     if f.exists(): return json.loads(f.read_text())
-    if list(folder.glob('*.pkl')): raise r.Refused('a pickle among the files of a game')
     load = J.load
-    def plain(source, rebuilt):
-        inputs, shifts, rows, periods, play, _ = load(source, True); return {**inputs, **solved(source)}, shifts, rows, periods, play, 'kept'
+    def plain(source):
+        inputs, shifts, rows, periods, play, _ = load(source); return {**inputs, **solved(source)}, shifts, rows, periods, play, 'kept'
     J.load, J.ProcessPoolExecutor, Pool.check = plain, Pool, staticmethod(r.check)
     try: got = json.loads(json.dumps(J.judge(folder, str(r.code), dressed, 4), default=float))
     finally: J.load = load

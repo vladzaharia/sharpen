@@ -11,6 +11,7 @@ import datetime
 import hashlib
 import io
 import json
+import pickle
 import re
 import tarfile
 import tempfile
@@ -53,7 +54,7 @@ def teach(r, run, folders):
     while r.night == '2026-11-02': r.check(); time.sleep(.1)
 def choose(r, games):
     (r.work / 'candidate' / part.WEIGHTS).write_bytes((2).to_bytes(8, 'little') + b'{{}}')
-    (r.work / 'candidate' / part.ONNX).write_bytes(b'candidate')
+    (r.work / 'candidate' / part.ONNX).write_bytes(b'\\x08candidate')
     return {{'fits': True, 'why': '', 'before': {{'sure': 1}}, 'after': {{'sure': 2}}, 'settings': {{}}}}
 part.lesson, part.teach, part.choose = lesson, teach, choose
 part.enough, part.ready = lambda lessons: '', lambda r: None
@@ -97,7 +98,7 @@ class StoreTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.net = (2).to_bytes(8, "little") + b"{}"
-        self.onnx = b"today"
+        self.onnx = b"\x08today"
 
     def order(self, gifts: Gifts, **more) -> dict[str, object]:
         """`TeachOrder` as `order()` of rounds.ts builds it."""
@@ -306,6 +307,41 @@ class StoreTests(unittest.TestCase):
         self.assertTrue([name for name in made if name.startswith("state-")], made.keys())
         lessons = {file["name"] for status in running for file in status["files"]}
         self.assertIn(f"lesson-{TEACH[0]}.tar", lessons)
+
+
+class PlainTests(unittest.TestCase):
+    """What the program opens is one of the known forms by its first bytes, never a pickle."""
+
+    def looked(self, name: str, data: bytes) -> bool:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "given"
+            path.write_bytes(data)
+            try:
+                server.plain(path, name)
+            except server.Wrong:
+                return False
+            return True
+
+    def test_a_pickle_of_any_protocol_passes_under_no_name(self) -> None:
+        for protocol in (0, 1, 2, pickle.HIGHEST_PROTOCOL):
+            held = pickle.dumps({"a": [1.5, "b"]}, protocol=protocol)  # Only its bytes are used.
+            for end in (*server.PLAIN, ".gz", ".jpg", ""):
+                self.assertFalse(self.looked(f"one{end}", held), (protocol, end))
+
+    def test_each_form_passes_under_its_own_name(self) -> None:
+        for name, data in (
+            ("head.json", b"{}"),
+            ("numbers.json", b"[]"),
+            ("crops.jsonl", b""),
+            ("0.gz", b"\x1f\x8b\x08"),
+            ("today.onnx", b"\x08\x08"),
+            ("today.safetensors", (2).to_bytes(8, "little") + b"{}"),
+            ("one.done", b""),
+            ("open.tar", tar({"a.json": b"{}"})),
+            ("state-3", tar({"a.json": b"{}"})),
+        ):
+            self.assertTrue(self.looked(name, data), name)
+
 
 
 if __name__ == "__main__":

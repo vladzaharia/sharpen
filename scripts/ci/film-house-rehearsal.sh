@@ -167,7 +167,8 @@ ready() {
 
     mkdir "$WORK"
     git -C "$CHECKOUT" archive HEAD video/places video/vision video/livebarn video/processor \
-        video/reviewer video/tests/test_walls.py src/team/coaching/topics.json | tar -x -C "$WORK"
+        video/reviewer video/teach video/tests/test_walls.py \
+        src/team/coaching/topics.json | tar -x -C "$WORK"
     git -C "$WORK" init -q -b main
     git -C "$WORK" add -A
     commit -m one
