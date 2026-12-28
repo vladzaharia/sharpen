@@ -48,6 +48,7 @@ const OWN: [table: string, where: string][] = [
   ["hone_film_sides", `person_id ${THEIRS}`],
   ["game_film", `person_id ${THEIRS}`],
   ["review_told", `person_id ${THEIRS}`],
+  ["hone_taps", `person_id ${THEIRS}`],
   ["hone_practice", `owner ${ACCOUNTS}`],
   ["hone_focus", `owner ${ACCOUNTS}`],
   ["hone_skates", `owner ${ACCOUNTS}`],
@@ -337,9 +338,33 @@ function deleteClips(sql: Sql, clips: Clip[]) {
   }
 }
 
+/** What was only read or hinted under their number, in every review of the same game. */
+function forgetUnnamed(sql: Sql, job: string, key: number) {
+  const jobs = `SELECT id FROM hone_jobs WHERE coalesce(game_id,id)=
+    (SELECT coalesce(game_id,id) FROM hone_jobs WHERE id=?1)`;
+  const clips = `clip IN (SELECT id FROM hone_clips WHERE job IN (${jobs}))`;
+  sql.exec(
+    `UPDATE hone_reads SET unnamed=NULL WHERE ${clips} AND unnamed=?2`,
+    job,
+    key,
+  );
+  sql.exec(
+    `UPDATE hone_reads SET unnamed_unit=NULL WHERE ${clips}
+       AND EXISTS(SELECT 1 FROM json_each(unnamed_unit) WHERE value=?2)`,
+    job,
+    key,
+  );
+  sql.exec(
+    `DELETE FROM hone_film_hints WHERE job IN (${jobs}) AND number=?2`,
+    job,
+    key,
+  );
+}
+
 /** Takes one sweater out of the clips that stay in one review. */
 function forgetNumber(sql: Sql, { job, team_id, number, color }: Link) {
   const key = printKey(number, color);
+  forgetUnnamed(sql, job, key);
   const clips = sql
     .exec<{
       id: string;

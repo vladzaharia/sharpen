@@ -9,6 +9,7 @@ import {
   lineOf,
   thisSeason,
 } from "../../parts/season/log";
+import { thisNamed } from "../../parts/season/top";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { useCurrentPage } from "../../use-current-page";
@@ -69,11 +70,15 @@ export function useMySeason(
   const played = gamesOf(data?.games ?? [], person?.personId);
   const games = older ? played : thisSeason(played, stats);
   const line = older ? lineFrom(games) : lineOf(stats, team);
+  const called = thisNamed(seasons);
+  const shown = season ?? seasons[0]?.id;
   return {
     team,
-    seasons,
+    seasons: called,
     season: older ? season : undefined,
-    name: seasons.find(({ id }) => id === (season ?? seasons[0]?.id))?.name,
+    name: called.find(({ id }) => id === shown)?.name,
+    /** By its own name, for what is shared and outlives the season. */
+    ownName: seasons.find(({ id }) => id === shown)?.name,
     games,
     onFilm: data?.onFilm,
     line,

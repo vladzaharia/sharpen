@@ -85,7 +85,9 @@ export function rightsOn(core: Core, teamIds: readonly string[]): RightsOn {
     storedChannel(core, slotId, teamId);
   const forums = forumsKnown(core.storage);
   return {
-    panel: !!channelOf(resolveChannel(core, "sharpening.panel")),
+    pins: (
+      ["sharpening.panel", "stick-puck.schedule", "stick-puck.dropIn"] as const
+    ).some((slotId) => !!channelOf(resolveChannel(core, slotId))),
     captains: [undefined, ...teamIds].some(
       (teamId) => !!channelOf(resolveChannel(core, "team.captains", teamId)),
     ),

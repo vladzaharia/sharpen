@@ -118,10 +118,10 @@ export const personMeta = (
   [
     person.number && `#${person.number}`,
     listed.format(person.teams),
-    person.account === false && "No account",
+    person.account === false && "no account",
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
 /** Every read of one person is asked for by the operator, so nothing is read again on its own. */
 export const once = {
@@ -191,7 +191,7 @@ export function PersonFind({
                     open={
                       <button
                         type="button"
-                        aria-label={`${one.name} · ${personMeta(one)}`}
+                        aria-label={`${one.name}, ${personMeta(one)}`}
                         onClick={() => choose(one.id)}
                       >
                         {null}

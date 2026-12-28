@@ -5,13 +5,14 @@
     container-type: inline-size;
   }
   /* With the games under it the field is as tall as what it holds. */
-  .rally-duties:has(.rally-duties__below) .ui-stack {
+  .rally-duties:not([data-set]):has(.rally-duties__below) .ui-stack {
     min-block-size: 0;
   }
-  .rally-duties:has(.rally-duties__below) .ui-stack__block[data-last] {
+  .rally-duties:not([data-set]):has(.rally-duties__below)
+    .ui-stack__block[data-last] {
     --edge-foot: var(--rise);
   }
-  .rally-duties:has(.rally-duties__below)
+  .rally-duties:not([data-set]):has(.rally-duties__below)
     .ui-stack__block[data-last]
     > .ui-stack__field
     > .ui-stack__inside {
@@ -22,9 +23,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
-  }
-  .rally-duties__unnamed {
-    visibility: hidden;
   }
   .rally-duties__crates {
     /* The slats keep their colors in the bright theme too. */
@@ -107,9 +105,6 @@
   .rally-duties__crate[data-state="none"] strong {
     font-size: min(1.4rem, 5.4cqi);
   }
-  .rally-duties__crate[data-state="blank"] > i {
-    opacity: 0.5;
-  }
   /* All given: each in the color of the team. */
   .rally-duties__crate[data-paint] {
     color: var(--paint-ink);
@@ -131,18 +126,6 @@
       text-decoration: underline;
       text-underline-offset: 3px;
     }
-  }
-  .rally-duties__bar {
-    inline-size: 96%;
-    block-size: min(130px, 21cqi);
-    margin-block-end: 7px;
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
-    background: currentColor;
-    opacity: 0.18;
-  }
-  .rally-duties__bar + .rally-duties__bar {
-    inline-size: 64%;
   }
   /* The field keeps room for the menu at the foot of a phone. A rail beside the page takes none. */
   .rally-duties__below {

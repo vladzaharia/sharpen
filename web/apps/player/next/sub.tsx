@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Compass, Globe, Hourglass, Shield } from "lucide-react";
+import { Check, Compass, Hourglass, Shield } from "lucide-react";
 import { useRef } from "react";
 import {
   Actions,
@@ -29,7 +29,7 @@ import { type Home, type JobOf, type Look, useHome } from "./context";
 import { IceNear, useIceNear } from "./ice-near";
 import { ComingUp } from "./night";
 import {
-  Away,
+  AtRink,
   askedWho,
   crestOf,
   DirectionsAction,
@@ -39,13 +39,7 @@ import {
   placeFacts,
   RinkDoor,
 } from "./parts";
-import {
-  hereTimes,
-  SUB_ASKED,
-  SUB_ENDED,
-  subBy,
-  subDeadline,
-} from "./sub-words";
+import { SUB_ASKED, SUB_ENDED, subBy, subDeadline } from "./sub-words";
 import { askWords, teamPaint } from "./words";
 
 /** A guest is asked by the other team, so it is that team's block. */
@@ -71,16 +65,6 @@ export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
       />,
     ),
   };
-}
-
-function awayTimes({ ask, ended }: JobOf<"sub">) {
-  const { startsAt, timeZone } = ask.game;
-  const times = hereTimes(ask, startsAt, timeZone, !!ended);
-  // One line: both are on the reader's clock, and it says so once.
-  const words = [times.deadline, times.puck]
-    .flatMap((text) => (text ? [text[0]?.toLowerCase() + text.slice(1)] : []))
-    .join(", ");
-  return words ? [{ icon: Globe, text: `Your time: ${words}` }] : [];
 }
 
 export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
@@ -122,7 +106,7 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           lines={gone ? SUB_ENDED[gone] : SUB_ASKED}
         />
       </div>
-      {!ended && <Away game={game} />}
+      {!ended && <AtRink game={game} />}
       {!ended && ask.turnEnded && (
         <Climb>Your turn ended. The spot is still open.</Climb>
       )}
@@ -132,7 +116,6 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
             { icon: Shield, text: subSeat(ask) },
             ...placeFacts({ game }, { arrive: trip?.arrive }),
             ...askedWho(ask),
-            ...awayTimes(job),
             ...(ask.turnEnded && !ended
               ? [
                   {

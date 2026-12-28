@@ -552,8 +552,15 @@ export const PLACES: Record<string, Place> = {
   hone_numbers: {
     kind: "film",
     theirs: "person_id",
-    plain: "job number goalie disputed color",
+    plain: "job number goalie disputed color sheet",
   },
+  // A linked number sent with an order, with nobody's id.
+  hone_film_hints: {
+    kind: "film",
+    stays: { number: "A sweater number; `forgetFilm` drops theirs" },
+    plain: "job goalie",
+  },
+  hone_sheet_news: { kind: "film", plain: "game_id" },
   hone_film_sides: {
     kind: "film",
     theirs: "person_id",
@@ -640,7 +647,7 @@ export const PLACES: Record<string, Place> = {
   },
   hone_path_films: {
     kind: "film",
-    plain: "team_id film job recording parts seen",
+    plain: "team_id film job recording parts seen checked",
   },
   hone_paths: {
     kind: "film",
@@ -649,6 +656,11 @@ export const PLACES: Record<string, Place> = {
         "A sweater number; `forgetFilm` closes the paths that wore theirs",
     },
     plain: "team_id film path color reads sure first last",
+  },
+  hone_taps: {
+    kind: "film",
+    theirs: "person_id",
+    plain: "team_id film path first answer at",
   },
   hone_number_fixes: {
     kind: "film",
@@ -662,6 +674,19 @@ export const PLACES: Record<string, Place> = {
   hone_bodies: {
     kind: "film",
     plain: "team_id film state tries next_at shut seen stale run",
+  },
+  hone_scout_reads: {
+    kind: "film",
+    stays: {
+      game: "Another team's game on the league's schedule",
+      rows: "Figures of a whole team, never of one player",
+    },
+    plain:
+      "job team_id opponent month micros minutes at asked reason read_at cleared",
+  },
+  hone_scout_teams: {
+    kind: "film",
+    plain: "team_id opponent reason next",
   },
   hone_budget_bodies: {
     kind: "film",
@@ -687,6 +712,8 @@ export const PLACES: Record<string, Place> = {
     kind: "film",
     stays: {
       jersey: "A sweater number; `forgetFilm` clears theirs",
+      unnamed: "A sweater number; `forgetFilm` clears theirs",
+      unnamed_unit: "Sweater numbers; `forgetFilm` clears theirs",
     },
     plain:
       "clip side metric observed confidence unit at before_at after_at jersey_first jersey_last jersey_points kind playoff role",

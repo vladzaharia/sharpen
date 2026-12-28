@@ -261,6 +261,16 @@ describe("Scouting and team adjustments", () => {
     expect(html).toContain("Recent games");
   });
 
+  it("leaves no empty block where film has nothing to add to the habits", () => {
+    const surface = build(["scout4"]);
+    Object.assign(surface.data.evidence, {
+      skating: [{ id: "s", state: "no_film", game: { at: 1, vs: "Bears" } }],
+    });
+    const html = render(<Opponent surface={surface} id="s" />);
+    expect(html).not.toMatch(/<section[^>]*hone-prep__list[^>]*><\/section>/);
+    expect(html).not.toContain("No film of their games");
+  });
+
   it("counts a clip only once, picks the match over a higher-scored contrast and leaves counts when it expires", () => {
     const surface = build(["scout4", "scout3"]);
     const side = surface.data.evidence.scouts[0];

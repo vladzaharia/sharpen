@@ -2153,7 +2153,7 @@ describe("Review and game prep", () => {
     expect(url.searchParams.has("sig")).toBe(true);
     const drill = await choose(review, "Practice a drill", me, "2.2s");
     expect(drill.has("Add to my plan")).toBe(true);
-    const confirm = await click(review.id("That's not me"));
+    const confirm = await click(review.id("Not my number"));
     expect(confirm.text).toContain("Official results stay");
     const submit = confirm.id("Remove it");
     expect((await click(submit, peer)).text).toContain("Review changed");
@@ -2219,7 +2219,7 @@ describe("Review and game prep", () => {
     await seed();
     await db(film);
     const review = await click(`${personal}-report`);
-    const confirm = await click(review.id("That's not me"));
+    const confirm = await click(review.id("Not my number"));
     const submit = confirm.id("Remove it");
     await db((sql) => {
       sql.exec("UPDATE hone_reads SET observed=1 WHERE metric='touch'");
@@ -2272,7 +2272,7 @@ describe("Review and game prep", () => {
       "scouting",
     );
     const teamReport = await click(page.id("Reviews"), alternate);
-    expect(teamReport.has("That's not me")).toBe(false);
+    expect(teamReport.has("Not my number")).toBe(false);
     for (const screen of [page, prep, scout, teamReport])
       expect(JSON.stringify(screen.data)).not.toMatch(
         /Private partner cue|My cue|private-marker|private-source/,
@@ -2514,7 +2514,7 @@ describe("Player review positions in Discord", () => {
     );
     const saved = await state();
     const review = await gameNotes(await click(home.id("Skater reviews")));
-    const confirm = await click(review.id("That's not me"));
+    const confirm = await click(review.id("Not my number"));
     expect((await gameNotes(await click(confirm.id("Keep it")))).text).toBe(
       review.text,
     );
@@ -2525,7 +2525,7 @@ describe("Player review positions in Discord", () => {
     );
     expect((await click(stale)).text).toContain("Review changed");
     const updated = await gameNotes(await click(home.id("Skater reviews")));
-    const submit = (await click(updated.id("That's not me"))).id("Remove it");
+    const submit = (await click(updated.id("Not my number"))).id("Remove it");
     await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
     expect((await click(submit)).text).toContain("Review unavailable");
     await db((sql) => {
@@ -2665,10 +2665,10 @@ describe("Player review positions in Discord", () => {
     });
     const shifts = await click(old.id("My shifts"));
     expect(shifts.text).toContain("Your jersey");
-    const chart = await click(shifts.id("That's not me"));
+    const chart = await click(shifts.id("Not my number"));
     expect(chart.text).toContain("#41");
     expect((await click(chart.id("Keep it"))).text).toBe(shifts.text);
-    const recap = await click(old.id("That's not me"));
+    const recap = await click(old.id("Not my number"));
     expect((await click(recap.id("Keep it"))).text).toBe(old.text);
     expect((await click(shifts.id("Reviews"))).text).toBe(old.text);
     expect((await click(old.id("Overall"))).text).toBe(skating.text);

@@ -127,7 +127,9 @@ export function Who({ nudged }: { nudged?: boolean }) {
         name="Who’s in"
         fact={
           <span data-tour="gd-reply-counts">
-            {total > skaters ? `${skaters} of ${total}` : skaters}
+            {total > skaters
+              ? `${skaters} of ${total} skaters`
+              : `${skaters} ${skaters === 1 ? "skater" : "skaters"}`}
           </span>
         }
         data-tour="gd-who"

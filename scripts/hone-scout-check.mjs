@@ -164,3 +164,29 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   assert.deepEqual(traffic.writes, []);
   assert.deepEqual(t.errors, []);
 }
+
+/** The team's figures, which the message's link lands on.
+ * @param {Harness} t */
+export async function checkTheirSkating(t) {
+  const { page } = t;
+  const link = new URL(page.url());
+  link.searchParams.set("section", "scouting");
+  link.searchParams.set("detail", `${keyOf("hogs")}.habits`);
+  await page.goto(link.href);
+  const section = page.locator(".hone-prep__how");
+  await section.getByRole("columnheader").first().waitFor();
+  assert.equal(await section.getByRole("columnheader").count(), 2);
+  await page.waitForFunction(() => {
+    const top = document
+      .querySelector(".hone-prep__how")
+      ?.getBoundingClientRect().top;
+    return top !== undefined && top >= 0 && top < innerHeight / 2;
+  });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    `How they play is wider than the screen at ${t.size[1]}px`,
+  );
+  assert.deepEqual(t.errors, []);
+}

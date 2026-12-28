@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Button, Segmented } from "../../../packages/ui/src";
-import { UNDO_MERGE, UNLINK_LEAGUE } from "../../../src/copy";
+import { JOIN_ACTION, UNDO_JOIN, UNLINK_LEAGUE } from "../../../src/copy";
 import { dayLabel } from "../../../src/core/game-clock";
 import type { PlayerRow } from "../../../src/team/players";
 import { Crest, emojiCrest } from "../../brand";
@@ -123,7 +123,7 @@ export function MergePane({
   );
   return (
     <OfficePane
-      title="Merge profiles"
+      title="Review join"
       fact={row.team || undefined}
       busy={busy}
       onClose={onClose}
@@ -140,7 +140,7 @@ export function MergePane({
             disabled={busy}
             onClick={() => onMerge(fields)}
           >
-            Merge
+            {JOIN_ACTION}
           </Button>
         </>
       }
@@ -153,13 +153,14 @@ export function MergePane({
             sign: <DiscordSign />,
             name: accountName(account),
             under: ["Discord account"],
-            end: [account.name, account.number].filter(Boolean).join(" "),
+            end: "Joins it",
           },
           {
             key: "player",
             number: row.number,
             name: playerName(row),
             under: ["Player record"],
+            end: "Stays",
           },
         ]}
       />
@@ -270,7 +271,7 @@ const happened = (row: PlayerRow) =>
       name:
         item.subject === "merge"
           ? item.after
-            ? "Merged"
+            ? "Joined"
             : "Unlinked account"
           : item.after
             ? "Linked to the league"
@@ -301,7 +302,7 @@ export function HistoryPane({
   onClose(): void;
 }) {
   const events = happened(row);
-  // The merge that can be undone is one row: its event gives it the date.
+  // The join that can be undone is one row: its event gives it the date.
   const standing = row.merge
     ? row.history.find((item) => item.subject === "merge" && item.after)
     : undefined;
@@ -310,11 +311,11 @@ export function HistoryPane({
         {
           key: "merge",
           sign: <Users aria-hidden size={20} />,
-          name: `Merged with ${row.merge.name || "Discord account"}`,
+          name: `Joined with ${row.merge.name || "Discord account"}`,
           under: standing ? [day(standing.at, timeZone)] : undefined,
           end: (
             <Button disabled={busy} onClick={onUndo}>
-              {UNDO_MERGE}
+              {UNDO_JOIN}
             </Button>
           ),
         },

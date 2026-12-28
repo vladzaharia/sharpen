@@ -423,17 +423,15 @@ export function PeoplePage() {
         key="name"
         name={person.name}
         word={word || null}
+        below={person.state === "conflict"}
         mark={<Letters letters={person.letters} />}
         onWord={wordStep(person)}
         under={person.positions}
         beside
         onOpen={() => open(person.ref)}
       />,
-      <KnownFrom
-        key="known"
-        known={person.known}
-        onLink={() => open(person.ref)}
-      />,
+      // A missing sign says nothing without a guess: its place stays empty.
+      <KnownFrom key="known" known={{ ...person.known, missing: null }} />,
       ...(several
         ? [
             on.length ? (

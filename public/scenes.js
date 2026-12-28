@@ -180,7 +180,7 @@ const SCENES = {
       s.put("spot", { x: spot.x, y: spot.y, s: spot.s * kf(t, .7, [2380, .7], [2640, 1, back]), o: kf(t, 0, [2380, 0], [2560, 1]) });
       s.put("first", { x: spot.x, y: spot.y, s: spot.s * kf(t, 2.6, [2520, 2.6], [2780, 1, inn], [2850, 1.16, out], [2940, 1, inn]), r: kf(t, -150, [2520, -150], [2980, 20, out]), o: kf(t, 0, [2500, 0], [2580, 1]) }); if (t > 2780) s.once("drop", () => s.jolt(.6));
     } });
-    return { still: () => [run(), rows === 3 ? 1560 : 1300], arrive: run, press: run, svg };
+    return { still: () => [run(), 3000], arrive: run, press: run, svg };
   },
 
   /* One letter is always wrong. */

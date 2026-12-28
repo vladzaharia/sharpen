@@ -260,7 +260,7 @@ function Season({
           dates,
         ]
           .filter(Boolean)
-          .join(" · ")}
+          .join(", ")}
         action={
           <div
             className="office-season__do"

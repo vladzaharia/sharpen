@@ -403,14 +403,15 @@ class FormTests(unittest.TestCase):
         # A puck sliding past the one skater.
         _, u, v = looks[0][1][0][:3]
         finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
-        every = {"places", "movement", "paths", "shifts", "clock", "tally", "puck"}
+        every = {"places", "movement", "paths", "shifts", "clock", "tally", "puck", "plays"}
         needed = 20 * record_build._PUCK + record_build._AFTER_PUCK
         # Time is asked for at the start, for the shifts, and before each part after them.
         for stands, missing, word in (
-            (2, {"clock", "tally", "puck"}, "record_out_of_time clock tally puck\n"),
-            (3, {"tally", "puck"}, "record_out_of_time tally puck\n"),
-            (4, {"puck"}, "record_out_of_time puck\n"),
-            (5, set(), ""),
+            (2, {"clock", "tally", "puck", "plays"}, "record_out_of_time clock tally puck\n"),
+            (3, {"tally", "puck", "plays"}, "record_out_of_time tally puck\n"),
+            (4, {"puck", "plays"}, "record_out_of_time puck\n"),
+            (5, {"plays"}, "record_out_of_time plays\n"),
+            (6, set(), ""),
         ):
             asked: list[float] = []
 
@@ -435,7 +436,7 @@ class FormTests(unittest.TestCase):
                 self.assertEqual(bool(files), "puck" not in missing)
                 self.assertEqual(log.getvalue(), word)
         # The puck asks for the time it takes, which for 75 minutes is within what it may.
-        self.assertEqual(asked[-1], needed)
+        self.assertEqual(asked[-2], needed)  # The plays ask last.
         self.assertLessEqual(
             75 * 60 * record_build._PUCK + record_build._AFTER_PUCK, record_build.PUCK_SECONDS
         )
@@ -458,6 +459,22 @@ class FormTests(unittest.TestCase):
         self.assertIn("puck", head["parts"])
         self.assertNotIn("puck", head)
         self.assertEqual(log.getvalue(), "record_no_puck_figure\n")
+
+    def test_the_puck_is_told_of_a_film_of_only_a_warmup(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        _, u, v = looks[0][1][0][:3]
+        finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
+        warm = mock.patch("vision.record.build.only_warmup", return_value=True)
+        told = mock.patch("vision.record.build.only_in_play", wraps=record_build.only_in_play)
+        with tempfile.TemporaryDirectory() as temp, warm, told as limited:
+            folder = Path(temp)
+            (folder / "0.json").write_text(json.dumps(ticks))
+            of = {"map": "drawn.1", "rules": "1"}
+            seen = Sightings(finder, finder, judge())
+            build(index, folder, _rink(), of, {}, {}, sightings=seen)
+        self.assertIs(limited.call_args.args[2], True)
 
     def test_a_third_color_among_a_sides_shades_gets_that_side(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(13)}

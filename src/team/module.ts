@@ -35,6 +35,7 @@ import { clipNoticeReady } from "./coaching/clip-sends";
 import { deliverReserved, reservedWake } from "./coaching/jobs";
 import { bodiesWake, deliverBodies } from "./coaching/record/bodies";
 import { scoutResponse } from "./coaching/scout";
+import { autoScoutResponse } from "./coaching/scout-run";
 import {
   detectDiscipline,
   disciplineNoticeReady,
@@ -381,6 +382,7 @@ export const teamModule: Module = {
     gameDayEditTarget(core, noticeId),
   league: (core, jobId, response) => {
     scoutResponse(core, jobId, response);
+    autoScoutResponse(core, response);
     return leagueJobResponse(core, jobId, response);
   },
   // The profile card is the member's own, shown to them alone.

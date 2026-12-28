@@ -14,10 +14,12 @@ import {
 } from "lucide-react";
 import {
   type ComponentProps,
+  type ComponentType,
   lazy,
   type ReactElement,
   type ReactNode,
   Suspense,
+  useState,
 } from "react";
 import {
   Action,
@@ -28,6 +30,7 @@ import {
 } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
+import { zoneShort } from "../../../../src/core/game-clock";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { roomName } from "../../../../src/core/rink-words";
 import { sideOfRink } from "../../../rinks/browse";
@@ -41,6 +44,7 @@ import { rinkOf } from "../game/state";
 import { askedBench } from "../game/who-words";
 import type { Night } from "../jobs";
 import { clock, opponentTeam, ownTeam } from "../shared";
+import { useHome } from "./context";
 import {
   isPractice,
   opponentOf,
@@ -50,11 +54,24 @@ import {
 } from "./words";
 
 const Door = lazy(() => import("./rink-door"));
-export const RinkDoor = (place: ComponentProps<typeof Door>) => (
-  <Suspense fallback={null}>
-    <Door {...place} />
-  </Suspense>
-);
+let read: ComponentType<ComponentProps<typeof Door>> | undefined;
+/** Reads the door before the side that opens with it, so it pushes nothing down there. */
+export const readRinkDoor = () =>
+  void import("./rink-door").then(
+    (door) => {
+      read = door.default;
+    },
+    // No signal: the door itself asks again.
+    () => {},
+  );
+export function RinkDoor(place: ComponentProps<typeof Door>) {
+  const [Here] = useState(() => read ?? Door);
+  return (
+    <Suspense fallback={null}>
+      <Here {...place} />
+    </Suspense>
+  );
+}
 
 export const crestOf = (game: PlayerGameRow) =>
   isPractice(game) ? (
@@ -272,6 +289,18 @@ export const inAction = (sign: ReactElement, words: string) => (
     {/* A word with a hyphen is one word: "Wrap-up". */}
     <span data-whole={words.includes("-") || undefined}>{words}</span>
   </>
+);
+
+/** The page reads at my clock; the rink's own time stands once beneath the big one. */
+export function AtRink({ game: { id, startsAt } }: { game: PlayerGameRow }) {
+  const zone = useHome().rinks.get(id);
+  return zone && <RinkTime at={startsAt} zone={zone} />;
+}
+
+export const RinkTime = ({ at, zone }: { at: number; zone: string }) => (
+  <Climb>
+    {oneZone(`${clock(at, zone)} ${zoneShort(at, zone)} at the rink`)}
+  </Climb>
 );
 
 /** The same game at my clock, when I am in another zone. */

@@ -349,6 +349,8 @@ export function useRecord(
   id: string,
   now: number,
   playing = false,
+  /** Counted up when the reader's own shifts changed: only those are read anew. */
+  answers = 0,
   /** The film's span, where its index names one. */
   span?: ReplayView,
 ) {
@@ -407,6 +409,21 @@ export function useRecord(
     );
     return () => stop.abort();
   }, [read, id, games]);
+
+  useEffect(() => {
+    if (!read || !id || !answers) return;
+    const stop = new AbortController();
+    loadGame(read, id, stop.signal).then(
+      ({ shifts, own }) =>
+        stop.signal.aborted ||
+        setGame(
+          (held) => held && { ...held, game: { ...held.game, shifts, own } },
+        ),
+      // What was held stays: the page has the answer from the press itself.
+      () => {},
+    );
+    return () => stop.abort();
+  }, [read, id, answers]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: parts asks again
   useEffect(() => {

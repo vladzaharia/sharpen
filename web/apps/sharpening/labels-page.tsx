@@ -71,7 +71,7 @@ import { batchStickers, drawnSticker, usePrint } from "./label-paper";
 import css from "./labels-page.css?url";
 import { day } from "./ring-panes";
 import ringsCss from "./rings-page.css?url";
-import { StockPlace, Unread, wornWords } from "./stock-parts";
+import { NoAccess, StockPlace, Unread, wornWords } from "./stock-parts";
 import { StockScene } from "./stock-scene";
 
 declare module "@tanstack/react-router" {
@@ -361,21 +361,25 @@ function Inventory({ guild }: { guild: string }) {
     accessRefused(inventory.error) || (id && accessRefused(target.error));
 
   const body = refused ? (
-    <div role="alert">
-      <Empty
-        poster
-        action={
-          <a
-            className={buttonClass({ variant: "secondary" })}
-            href={publicUrl("/apps", window.location.origin)}
-          >
-            My apps
-          </a>
-        }
-      >
-        Sharpening access required
-      </Empty>
-    </div>
+    grind ? (
+      <NoAccess what="Sharpening" />
+    ) : (
+      <div role="alert">
+        <Empty
+          poster
+          action={
+            <a
+              className={buttonClass({ variant: "secondary" })}
+              href={publicUrl("/apps", window.location.origin)}
+            >
+              My apps
+            </a>
+          }
+        >
+          Sharpening access required
+        </Empty>
+      </div>
+    )
   ) : inventory.error && !data ? (
     failed("labels", () => void inventory.refetch())
   ) : missing &&

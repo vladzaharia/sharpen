@@ -194,7 +194,7 @@ describe("Private scrimmage jerseys in Discord", () => {
   const jerseys = "Pick a jersey";
   const dates = "Pick a scrimmage";
   const compare = "Compare dates";
-  const mismatch = "That's not me";
+  const mismatch = "Not my number";
   const submit = "Remove it";
 
   beforeEach(async () => {
@@ -388,7 +388,7 @@ describe("Private scrimmage jerseys in Discord", () => {
     const reviews = await click(newest.id("Overall"));
     expect(reviews.text).toContain("Next shift");
     expect(reviews.url("Full review").searchParams.has("game")).toBe(false);
-    expect(reviews.has("That's not me")).toBe(false);
+    expect(reviews.has("Not my number")).toBe(false);
     expect(reviews.has("Practice a drill")).toBe(true);
     const review = await click(
       reviews.id("Pick a game"),
@@ -565,7 +565,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     expect(lesson.text).not.toMatch(
       /Player t-c|#0|shift|on ice|Official|My game/i,
     );
-    expect(lesson.has("That's not me")).toBe(false);
+    expect(lesson.has("Not my number")).toBe(false);
     expect(lesson.has("Set game focus")).toBe(false);
     const net = await click((await drillsOf(mine)).id("Goalies"));
     const goalie = await click(net.id("Goalie coaching"));
@@ -579,7 +579,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     const review = await click(linked.id("Reviews"), peer);
     expect(review.text).toContain("Skater #0");
     expect(review.text).not.toContain("Official");
-    expect(review.has("That's not me")).toBe(true);
+    expect(review.has("Not my number")).toBe(true);
     const group = await click(
       (await training(captain)).id("Group ice"),
       captain,
@@ -596,7 +596,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     expect((await click(group.id("Coaching"))).text).toContain(
       "Training unavailable",
     );
-    const confirm = await click(review.id("That's not me"), peer);
+    const confirm = await click(review.id("Not my number"), peer);
     const removed = await click(confirm.id("Remove it"), peer);
     expect(removed.text).toContain("Removed from your reviews");
     expect(removed.has("Reviews")).toBe(false);

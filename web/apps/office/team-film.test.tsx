@@ -115,6 +115,15 @@ describe("Front Office team analysis", () => {
     expect(html).not.toMatch(privateTerms);
   });
 
+  it("says what scouting has read against the month's limit", () => {
+    const html = renderUsage(
+      { ...usage, scouting: { games: 3, minutes: 330, limit: 600 } },
+      [],
+    );
+    expect(html).toContain("Scouting</dt><dd>3 games, 330 of 600 min<");
+    expect(html).not.toMatch(privateTerms);
+  });
+
   it("keeps prior usage when analysis is off and hides stale sources", () => {
     expect(renderUsage()).toContain("load video usage");
     const html = renderUsage({ ...usage, enabled: false });

@@ -328,7 +328,8 @@ class _Run:
             whole.replace(work / FILM)
             for piece in pieces:
                 piece.unlink()
-            _send(self.lab, self.folder, film["id"], work, {"sent": {}})
+            state = {**self.folder.kept(work), "sent": {}}
+            _send(self.lab, self.folder, film["id"], work, state)
             self.unsaved.pop(game.game, None)
             return None
         except _ENDS as error:
@@ -439,7 +440,8 @@ class _Run:
     def _cut(self, recording: Recording, game: Game, half: tuple[int, int, int]) -> None:
         """Cuts in the folder that every start empties. What was read back goes on into the game's own."""
         piece = self.now / f"{game.game}-{half[2]}.mp4"
-        part = recording.filmed(_part(game, recording.block))
+        asked = _part(game, recording.block)
+        part = recording.filmed(asked)
         try:
             try:
                 cut(recording.path, part, piece)
@@ -447,7 +449,12 @@ class _Run:
                 # Once more, because the half hour is paid for and is deleted in any case.
                 cut(recording.path, part, piece)
             _, work = self.begun[game.game]
-            self.folder.keep(work, {"sent": {}})
+            state = self.folder.kept(work)
+            # A game that begins in a gap has its first picture this long after its start.
+            late = part.trim_start_ms - asked.trim_start_ms
+            if late and half == _halves(self.allowed, game)[0]:
+                state["offset"] = late / 1000
+            self.folder.keep(work, state)
             piece.replace(_place(work, half))
         finally:
             piece.unlink(missing_ok=True)
@@ -466,7 +473,8 @@ def _part(game: Game, block: Block) -> Block:
 
 def _send(lab: Lab, folder: Folder, film: str, work: Path, state: dict) -> None:
     """Goes on wherever it was, and only then deletes the film here."""
-    lab.put(film, "film", work / FILM, state["sent"], lambda: folder.keep(work, state))
+    keep = functools.partial(folder.keep, work, state)
+    lab.put(film, "film", work / FILM, state["sent"], keep, state.get("offset", 0))
     shutil.rmtree(work)
 
 

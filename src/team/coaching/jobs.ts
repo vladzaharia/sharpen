@@ -18,6 +18,7 @@ import {
 } from "./budget";
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
+import { filmHints } from "./film-hints";
 import { filmLimits } from "./film-limits";
 import { askedLast, type Span } from "./film-standing";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
@@ -52,6 +53,7 @@ import {
 import { type RunReceipt, saveRun } from "./run-evidence";
 import { scoutTeams } from "./scout";
 import { checkedScreening } from "./screening";
+import { recordOnly } from "./storage";
 import type {
   AnalysisResult,
   Coverage,
@@ -111,6 +113,8 @@ export type Update =
       cache: boolean;
       cachedClips?: number;
       replay?: ReplayStored;
+      // The record of a reading without plays, which has no replay, is kept.
+      record?: true;
       receipt?: RunReceipt;
       numbers?: FilmNumbers;
     };
@@ -278,7 +282,7 @@ export function jobs(sql: Sql, teamId: string) {
       (SELECT count(*) FROM hone_clips WHERE job=j.id) clips,
       (SELECT count(*) FROM hone_clips c JOIN hone_reads r ON r.clip=c.id WHERE c.job=j.id AND r.observed IS NOT NULL) seen
       FROM hone_jobs j JOIN hone_budget_jobs b ON b.team_id=j.team_id AND b.job_id=j.id
-      WHERE j.team_id=? ORDER BY j.created DESC,j.id DESC LIMIT 40`,
+      WHERE j.team_id=? AND NOT ${recordOnly("j")} ORDER BY j.created DESC,j.id DESC LIMIT 40`,
       teamId,
     )
     .toArray();
@@ -428,7 +432,13 @@ function dispatchNumbers(sql: Sql, j: Job): NumberHint[] {
     j.owner,
     links.map((n) => n.person_id),
   );
-  return links.flatMap(
+  // The lineup's numbers only help the reading. They name nobody.
+  const hints = privateSession(j.kind)
+    ? []
+    : filmHints(sql, j.id).filter(
+        (h) => !links.some((l) => printNumber(l.number) === h.number),
+      );
+  const named = links.flatMap(
     ({ number: key, goalie: role, person_id }): NumberHint[] => {
       if (!visible.has(person_id)) return [];
       const number = printNumber(key),
@@ -439,6 +449,7 @@ function dispatchNumbers(sql: Sql, j: Job): NumberHint[] {
       return color === 0 ? [{ number, goalie }] : [];
     },
   );
+  return [...named, ...hints];
 }
 
 function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
@@ -752,7 +763,9 @@ export function lifecycle(
     const { recording, sessionId, goalieCamera, personal } = JSON.parse(
       j.request,
     ) as Dispatch["request"];
-    const unfinishedSearch = update.error === "search_timeout";
+    // A reading without plays is nobody's film: it limits no later order.
+    const unfinishedSearch =
+      update.error === "search_timeout" && !JSON.parse(j.request).recordOnly;
     if (unfinishedSearch && !uncertain)
       sql.exec(
         "UPDATE hone_budget_jobs SET unfinished=? WHERE team_id=? AND job_id=?",
@@ -826,6 +839,26 @@ export function lifecycle(
   // Validate the cumulative debit first. A malformed delivery with an
   // out-of-bounds meter must retain its hold even when screening is invalid.
   recordBudgetUsage(sql, { ...key, actual: result.usage }, now);
+  // A reading without plays keeps its record and nothing else: no evidence, no
+  // numbers, no run, and it is never active.
+  if (JSON.parse(j.request).recordOnly) {
+    const kept = allowed && !!update.record;
+    settleBudget(
+      sql,
+      { ...key, actual: result.usage, completed: kept, clips: 0 },
+      now,
+    );
+    const state = kept ? "complete" : allowed ? "failed" : "cancelled";
+    sql.exec(
+      "UPDATE hone_jobs SET state=?,coverage=?,error=?,updated=? WHERE id=?",
+      state,
+      kept ? JSON.stringify({ replay: { record: true } }) : null,
+      state === "failed" ? failure("no_record") : null,
+      now,
+      j.id,
+    );
+    return kept ? completed(sql, j, update) : { state };
+  }
   const usable = allowed && (!quote.upgrade || result.reviewed > 0);
   const state = usable ? "complete" : allowed ? "failed" : "cancelled";
   let coverage: Coverage | null = null;

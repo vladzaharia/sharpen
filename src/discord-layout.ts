@@ -162,6 +162,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "sub-undo",
     "takeback",
     "train-away-undo",
+    "train-scrim-untap",
   ]),
   ...anyOf("note", ["note"]),
   ...anyOf("reminder", ["reminders", "nudge"]),

@@ -361,7 +361,7 @@ export function signal() {
       else link.removeAttribute("aria-disabled");
     if (!off) strip.remove();
     else if (!strip.isConnected) $(".h-bar").after(strip);
-    words.textContent = off ? "No signal." : "";
+    words.textContent = off ? "No signal" : "";
   };
   $("button", strip).addEventListener("click", () => {
     paint();

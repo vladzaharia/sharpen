@@ -14,6 +14,7 @@ import type { Chosen } from "../on-ice";
 import {
   keepTrails,
   lineOf,
+  pathOf,
   readTrails,
   type Shown,
   shownBy,
@@ -141,6 +142,8 @@ export function usePictures({
   toggle,
   film,
   span,
+  asked: question,
+  answers,
 }: {
   /** Empty: a film without the choice. */
   id: string;
@@ -161,20 +164,24 @@ export function usePictures({
   film?(): Camera | null | undefined;
   /** The film's span, where its index names one. */
   span?: ReplayView;
+  /** A shift the page asks about: the film alone, and only this path in it. */
+  asked?: { shift: string; path: number };
+  /** See `useRecord`. */
+  answers?: number;
 }) {
   const [start, from] = useState<Camera>();
   const {
     layers,
     record,
     head,
-    look,
+    look: worn,
     figures,
     known,
     failed,
     refused,
     waiting,
     retry,
-  } = useRecord(id, now, playing, span);
+  } = useRecord(id, now, playing, answers, span);
   const kits = useMemo(() => head && kitsOf(head), [head]);
   const puck = useMemo(
     () => (record && head ? filmPuck(record, head, span) : undefined),
@@ -189,27 +196,49 @@ export function usePictures({
   );
   // A teammate's key ends with the shift, and the lines are read anew with the next.
   const theirs = who && !who.mine ? who.key : undefined;
+  const path = question?.path;
+  // Who that is, is the question: a number would answer it.
+  const look = useMemo<typeof worn>(
+    () =>
+      path === undefined
+        ? worn
+        : (id, now) => ({
+            ...worn(id, now),
+            ...(id === path && { number: null }),
+          }),
+    [worn, path],
+  );
   const chase = useMemo(
     () =>
-      who &&
-      layers &&
-      at &&
-      chaseOf(
-        who.mine ? "me" : `${who.number ?? who.key}`,
-        lineOf(layers, theirs),
-        at,
-        viewStretch(span),
-      ),
-    [who, layers, at, theirs, span],
+      path !== undefined
+        ? layers &&
+          at &&
+          chaseOf(`path-${path}`, pathOf(layers, path), at, viewStretch(span))
+        : who &&
+          layers &&
+          at &&
+          chaseOf(
+            who.mine ? "me" : `${who.number ?? who.key}`,
+            lineOf(layers, theirs),
+            at,
+            viewStretch(span),
+          ),
+    [who, layers, at, theirs, span, path],
   );
   const drawn = useMemo(() => {
     if (!layers || !at) return;
+    if (path !== undefined)
+      return {
+        laid: trailsOf(layers, pathOf(layers, path)),
+        shown: { me: true, puck: false },
+        film: at,
+      };
     return {
       laid: trailsOf(layers, lineOf(layers, theirs)),
       shown: shownBy(word, steady),
       film: at,
     };
-  }, [layers, at, word, steady, theirs]);
+  }, [layers, at, word, steady, theirs, path]);
   const turn = (one: keyof Shown) => {
     const now = shownBy(word, steady);
     const next = wordOf({ ...now, [one]: !now[one] });
@@ -238,8 +267,8 @@ export function usePictures({
   const held = !!recorded && !!id && !offered && !failed && gone !== id;
   const gap = offered && known && !record?.present(now).ids.length;
   // Who is shown the film stays on it: nothing opens again unasked.
-  if (gap && wanted !== "film") want("film");
-  const plain = gap || away || !known || !record || !head;
+  if (gap && !question && wanted !== "film") want("film");
+  const plain = gap || away || !!question || !known || !record || !head;
   const shown = plain ? "film" : rising ? "space" : wanted;
   // A climb that is cut short has no more to show.
   if (rising && plain) rise(false);

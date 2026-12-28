@@ -20,6 +20,7 @@ import {
   type ListedGame,
   type ListedTeam,
   marksOf,
+  opponentCrest,
   resultOf,
 } from "./games-list";
 import { lacksGoalie } from "./short";
@@ -93,7 +94,7 @@ function Opponent({
         <TrafficCone aria-hidden className="office-games__cone" />
       ) : (
         <Crest
-          team={{ ...crestOf(opponent, name), logoUrl: game.opponentLogo }}
+          team={opponentCrest(opponent, name, game.opponentLogo)}
           size={32}
           decorative
         />

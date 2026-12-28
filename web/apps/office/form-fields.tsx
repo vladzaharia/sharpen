@@ -405,14 +405,7 @@ export function SettingRow({
         aria-hidden={editable && shape !== "switch" ? true : undefined}
       >
         <strong>{props.label}</strong>
-        {(was || (unit && editable)) && (
-          <small>
-            {unit && editable && (
-              <span className="office-form__row-unit">{unit}</span>
-            )}
-            {was && <span>Was {was}</span>}
-          </small>
-        )}
+        {was && <small>Was {was}</small>}
       </span>
       <div className="office-form__row-control">
         {editable ? (
@@ -435,7 +428,7 @@ export function SettingRow({
             {fieldSummary(props)}
           </span>
         )}
-        {editable && unit && (
+        {editable && shape === "number" && (
           <span className="office-form__row-suffix">{unit}</span>
         )}
       </div>

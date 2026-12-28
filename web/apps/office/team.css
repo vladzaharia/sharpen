@@ -30,6 +30,11 @@
   .office-team__fact > .field {
     inline-size: 100%;
   }
+  /* "None" is the value's absence, not a disabled field. */
+  .office-team__count input:not(:disabled)::placeholder {
+    color: var(--snow);
+    opacity: 1;
+  }
   .office-team__count {
     flex: none;
     inline-size: 168px;

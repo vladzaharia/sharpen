@@ -95,7 +95,7 @@ export function AddPlayer({
       setFailure(
         error instanceof ApiError && error.status > 0
           ? { message: error.message, field: error.field }
-          : { message: "No signal." },
+          : { message: "No signal" },
       );
       setBusy(false);
     }

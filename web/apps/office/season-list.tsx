@@ -188,7 +188,7 @@ export function SeasonList({
           seasonDates(season.first, season.last, data.timeZone),
         ]
           .filter(Boolean)
-          .join(" · ");
+          .join(", ");
         const link = {
           to: "/league/seasons/$seasonId" as const,
           params: { seasonId: season.id },

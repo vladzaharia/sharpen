@@ -189,8 +189,8 @@ export const FIELD_LABELS = {
   quietEnd: "Quiet hours until",
   slotMinutes: "Slot length",
   maxSlots: "Maximum slots",
-  bookingCloseMinutes: "Close bookings",
-  cancellationCloseMinutes: "Close cancellations",
+  bookingCloseMinutes: "Bookings close",
+  cancellationCloseMinutes: "Cancellations close",
   everyoneCanSchedule: "Every member can create sessions",
   announcementDaysBefore: "Post",
   cyclesPerBlade: "Passes",
@@ -627,12 +627,11 @@ export const USE_ROLES = "Use roles";
 export const DISCORD_ROLES_SAY = (rank: string) => `Discord roles say ${rank}`;
 export const CLEAR_RANK = "Clear rank";
 
-/** Players page: removing a league link and undoing a merge are two different actions. */
+/** Players page: removing a league link and undoing a join are two different actions. */
 export const UNLINK_LEAGUE = "Unlink";
-export const UNDO_MERGE = "Undo merge";
-export const undoMergeTitle = (account: string) =>
-  `Undo merge with ${account}?`;
-export const undoMergeBody = (account: string) =>
+export const UNDO_JOIN = "Undo join";
+export const undoJoinTitle = (account: string) => `Undo join with ${account}?`;
+export const undoJoinBody = (account: string) =>
   `${account} gets back their own answers and lineup spots.`;
 export const linkAccountTitle = (account: string, player: string) =>
   `Link ${account} to ${player}?`;
@@ -1089,7 +1088,7 @@ export const GAME_SERVED = "Served";
 export const GAME_NOT_SERVED = "Not served";
 export const GAME_LEAGUE_DECIDES = "League decides";
 export const CHANGED_SHOWING_LATEST = "This changed. Showing the latest.";
-export const NO_GAMES_TO_MARK = "No games to mark yet.";
+export const NO_GAMES_TO_MARK = "No games to mark yet";
 export const servedCount = (count: number) => `${count} served`;
 export const PENALTY_SOURCE_NAMES = {
   league: "League",
@@ -1487,7 +1486,8 @@ export const disciplineCountsLine = (
   threePenalty: number,
   majors: number,
   months: number,
-) => `3-penalty games ${threePenalty} · Majors ${majors} · ${months} months`;
+) =>
+  `${counted(threePenalty, "game")} with 3 penalties, ${counted(majors, "major")} in ${months} months`;
 export const nextThreePenaltyLine = (games: number, openEnded: boolean) =>
   `Next 3-penalty game: ${games}${openEnded ? "+" : ""} ${games === 1 ? "game" : "games"}`;
 /** Game Day banners and the Discord alerts for the same two open states. */
@@ -1789,6 +1789,9 @@ export const MARK_EXEMPT = "Mark exempt";
 /** "3 of 5 games" on a player short of the playoff minimum. */
 export const gamesOfMinimum = (games: number, minimum: number) =>
   `${games} of ${minimum} ${minimum === 1 ? "game" : "games"}`;
+/** What a player short of the playoff minimum still needs. */
+export const gamesForPlayoffs = (missing: number) =>
+  `${missing} more ${missing === 1 ? "game" : "games"} for the playoffs`;
 // Discipline messages: suspension, appeal and penalty alerts and the player's messages.
 export const DISC_ADD = "Add suspension";
 export const DISC_DISMISS = "Dismiss";
@@ -1985,6 +1988,7 @@ export const EMAIL_INVALID = "Enter an email address.";
 export const CODE_WRONG = "That code didn’t work. Check it.";
 export const CODE_EXPIRED = "That code has expired.";
 export const CODE_TRIES = "Too many tries. Get a new code.";
+export const GET_NEW_CODE = "Get a new code";
 export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
 export const LINK_EXPIRED = "This link has expired";
 export const SIGN_IN = "Sign in";
@@ -2586,4 +2590,13 @@ export const FILM_WORK = {
   all: "All",
   games: "Games only",
   none: "Nothing",
+} as const;
+
+/** What a scouting report says of a whole team, read from film. */
+export const SCOUT_FIGURES = {
+  shift: "Shift length",
+  gap: "Forwards to defense",
+  length: "Up and down the ice",
+  width: "Side to side",
+  faceoffs: "Faceoffs taken",
 } as const;

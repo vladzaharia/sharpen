@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { weekLanes } from "./week-lanes";
 
-it("gives two things of one evening a lane each, and one alone the whole row", () => {
+it("sets two things of one evening in one block, and one alone by itself", () => {
   expect(
     weekLanes([
       { from: 19.75, to: 21 },
@@ -9,9 +9,9 @@ it("gives two things of one evening a lane each, and one alone the whole row", (
       { from: 19.1, to: 19.4 },
     ]),
   ).toEqual([
-    { lane: 1, of: 2 },
-    { lane: 0, of: 1 },
-    { lane: 0, of: 2 },
+    { lane: 1, of: 2, start: 19.1 },
+    { lane: 0, of: 1, start: 9 },
+    { lane: 0, of: 2, start: 19.1 },
   ]);
 });
 
