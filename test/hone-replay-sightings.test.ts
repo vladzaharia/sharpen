@@ -444,16 +444,18 @@ describe("Private sighting format", () => {
     ])
       expect(validSightings([[100, 82, color]], index)).toBe(false);
   });
-  it("takes a span only beside a lens, and only one a picture can have", () => {
+  it("takes a span only beside a lens, and only one the film program knows", () => {
     const index = manifest(1);
     for (const view of [
+      [180, 90],
       [180, 45],
-      [180, 72],
-      [120, 90],
-      [30, 15],
     ])
       expect(validReplayManifest({ ...index, view })).toBe(true);
     for (const view of [
+      [180, 72],
+      [120, 90],
+      [30, 15],
+      ["180", 45],
       [0, 45],
       [29.9, 45],
       [180, 14.9],
