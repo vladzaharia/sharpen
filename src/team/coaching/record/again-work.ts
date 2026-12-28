@@ -117,11 +117,12 @@ const faultOf = (error: unknown): AgainEnd =>
 /** Why a lease ended. These say something of the film; the others only of the machine. A film may take its machine down:
  * silence is the word only once the program had begun, and three such nights are enough. A pause is never the film's. */
 const itsFault = new Set(["program", "again", "time", "silent"]);
-const leaseEnd = (lease?: Lease): AgainEnd =>
-  !lease?.paused &&
-  itsFault.has(lease?.ended?.why ?? (lease?.program ? "silent" : "start"))
-    ? "failed"
-    : "stopped";
+const leaseEnd = (lease?: Lease): AgainEnd => {
+  if (lease?.paused) return "stopped";
+  if (lease?.ended?.why === "busy" && lease.program) return "busy";
+  const why = lease?.ended?.why ?? (lease?.program ? "silent" : "start");
+  return itsFault.has(why) ? "failed" : "stopped";
+};
 
 /** The order of a record alone: nothing to download, to cut, to ask or to pay. */
 export function orderAgain(

@@ -175,6 +175,23 @@ describe("what the courier says and hears", () => {
     );
   });
 
+  it("tells once of jobs that keep ending early, until one ends well", async () => {
+    const ended = (word: string) => ({
+      ...good,
+      last: { film: 1, took: 1, others: 0, ended: word },
+    });
+    await ask(ended("busy"));
+    expect(await told()).toEqual([]);
+    await ask(ended("stuck"));
+    await deliver();
+    vi.setSystemTime(Date.now() + 25 * 3600_000);
+    await ask(ended("stuck"));
+    expect(await told()).toEqual(["short"]);
+    await ask(ended("app"));
+    await ask(ended("stuck"));
+    expect(await told()).toEqual(["short", "short"]);
+  });
+
   it("tells of walls once for each job", async () => {
     const ended = (took: number) => ({
       ...good,
