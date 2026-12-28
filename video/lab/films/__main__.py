@@ -3,12 +3,14 @@ from __future__ import annotations
 import argparse
 import contextlib
 import functools
+import json
 import os
 import re
 import signal
 import subprocess
 import sys
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from .folder import Folder, today
 from .games import PURPOSES, Allowed
@@ -218,6 +220,8 @@ def arguments() -> argparse.Namespace:
     changing.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
     commands.add_parser("list", help="what is saved and what stays out")
     commands.add_parser("log", help="every open and removal")
+    asking = commands.add_parser("cases", help="write the cases from the thumbs to a file")
+    asking.add_argument("file", type=Path)
     copying = commands.add_parser("copy", help="copy one game to this Mac")
     copying.add_argument("game", type=int)
     copying.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
@@ -313,6 +317,10 @@ def run(options: argparse.Namespace, unsaved: dict) -> None:
                 for row in lab.call("log"):
                     when = datetime.fromtimestamp(row["at"] / 1000).strftime("%Y-%m-%d %H:%M")
                     print(f"{when}  {row['action']}  {row['reason']}  {row['film'] or ''}  {row['file'] or ''}")
+            elif options.command == "cases":
+                cases = lab.call("cases")
+                options.file.write_text(json.dumps(cases), encoding="utf-8")
+                print(f"{len(cases)} cases.")
             elif options.command == "copy":
                 copy(lab, folder, status, options.game, options.reason, options.purpose, print)
             elif options.command == "change":

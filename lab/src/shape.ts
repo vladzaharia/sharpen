@@ -1,3 +1,9 @@
+import type { RatingRow } from "../../src/team/coaching/rating-row";
+import type {
+  RateKind,
+  Reason,
+  Verdict,
+} from "../../src/team/coaching/rating-types";
 import { type Game, PURPOSES, type Purpose, type Side } from "./allowed";
 
 /** A fixed word for the program. Never a detail. */
@@ -198,5 +204,87 @@ export function piece(value: unknown): Piece {
     length: seconds(found.length),
     bytes: whole(found.bytes, 1, MAX_BYTES),
     sha256: hash(found.sha256),
+  };
+}
+
+// The app's own lists, spelled out here so that nothing of the app runs in this Worker. The types keep them whole.
+export const RATE_REASONS: Record<RateKind, readonly Reason[]> = {
+  play: ["notMe", "didntHappen", "notUseful"],
+  review: ["notMe", "didntHappen", "notUseful"],
+  habit: ["wrongTeam", "didntHappen", "notUseful"],
+  lineup: ["wrongPosition", "notUseful"],
+  step: ["notUseful"],
+};
+const KINDS_RATED = Object.keys(RATE_REASONS) as RateKind[];
+const VERDICTS: readonly Verdict[] = ["up", "down"];
+const MAKERS = ["tracking", "rules", "hosted"] as const;
+const ROLES = ["skater", "goalie", "staff"] as const;
+
+/** An object with these keys, any of those, and no other. */
+function some(
+  value: unknown,
+  keys: readonly string[],
+  may: readonly string[],
+): Fields {
+  const given = typeof value === "object" && value ? value : {};
+  return fields(value, [...keys, ...may.filter((key) => key in given)]);
+}
+
+function ratedFilm(value: unknown): NonNullable<RatingRow["film"]> {
+  const found = some(
+    value,
+    ["sheet", "start", "at", "side", "observed"],
+    ["number"],
+  );
+  if (typeof found.observed !== "boolean") throw bad();
+  return {
+    sheet: whole(found.sheet, 1, 1e9),
+    start: whole(found.start, 1, 1e11),
+    at: seconds(found.at),
+    side: oneOf(found.side, ["us", "them"]),
+    observed: found.observed,
+    ...("number" in found && { number: whole(found.number, 0, 99) }),
+  };
+}
+
+/** One rating. No field takes words: each is a fixed one, a number, or a short mark without a space. */
+export function rating(value: unknown): RatingRow {
+  const found = some(
+    value,
+    ["id", "kind", "verdict", "maker", "made", "month"],
+    ["reason", "topic", "step", "drill", "role", "film"],
+  );
+  const kind = oneOf(found.kind, KINDS_RATED);
+  const verdict = oneOf(found.verdict, VERDICTS);
+  const film = "film" in found ? ratedFilm(found.film) : undefined;
+  // A reason belongs to a thumb down, film to a play, and a role never to a number: the two would point at one person.
+  if (
+    ("reason" in found && verdict !== "down") ||
+    (film && kind !== "play") ||
+    (film?.number !== undefined && "role" in found)
+  )
+    throw bad();
+  const slug = /^[a-z0-9-]{1,60}$/;
+  return {
+    id: id(found.id),
+    kind,
+    verdict,
+    maker: oneOf(found.maker, MAKERS),
+    // The versions as the app wrote them down: hashes, model names and the marks of JSON.
+    made: text(found.made, /^[A-Za-z0-9_.:,{}[\]"-]{1,2000}$/),
+    month: text(found.month, /^20\d\d-(0[1-9]|1[0-2])$/),
+    ...("reason" in found && {
+      reason: oneOf(found.reason, RATE_REASONS[kind]),
+    }),
+    ...("topic" in found && {
+      topic: text(
+        found.topic,
+        /^[a-z][A-Za-z0-9]{0,39}$/,
+      ) as RatingRow["topic"],
+    }),
+    ...("step" in found && { step: text(found.step, slug) }),
+    ...("drill" in found && { drill: text(found.drill, slug) }),
+    ...("role" in found && { role: oneOf(found.role, ROLES) }),
+    ...(film && { film }),
   };
 }

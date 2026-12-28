@@ -99,6 +99,7 @@ class Server:
         self.teams = ["Chiefs", "Bulldogs"]
         self.done = True
         self.asked: list[str] = []
+        self.cases: list[dict] = []
         # The key it takes, the one before, and which requests go to a place that still has that one.
         self.key: str = "key"
         self.old: str | None = None
@@ -161,6 +162,9 @@ class Server:
         if place == "bucket":
             self.bucket[file] = data
         return file
+
+    def on_cases(self, _body):
+        self.reply(200, self.cases)
 
     def on_status(self, _body):
         self.reply(200, {"films": list(self.films.values()), "files": list(self.files.values()), "leftOut": []})
@@ -1072,6 +1076,16 @@ class CopyTest(Films):
         self.assertEqual(self.run_program("list")[0], 0)
         self.assertFalse(stuck.exists())
 
+    def test_the_cases_are_written_to_a_file(self):
+        self.close()
+        path = self.env.with_name("cases.json")
+        for cases in ([], [{"id": "made-up", "state": "open"}]):
+            self.server.cases = cases
+            code, shown = self.run_program("cases", str(path))
+            self.assertEqual((code, json.loads(path.read_bytes())), (0, cases))
+            self.assertIn(f"{len(cases)} cases.", shown)
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
+
     def test_nothing_is_copied_while_the_daily_job_is_not_loaded(self):
         self.server.add_file(self.server.add_film())
         self.close()
@@ -1399,6 +1413,7 @@ class OnlyTheOwnerTest(Films):
         "lab/cloudflare.config.ts",
         "lab/src/index.ts",
         "lab/src/lab.ts",
+        "lab/test/ratings.lab.ts",
         "lab/test/saving.lab.ts",
         "lab/test/store.lab.ts",
         "scripts/ci/test-needed.mjs",
