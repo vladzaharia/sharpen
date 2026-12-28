@@ -32,6 +32,7 @@ const words = (page: PlatformRatings, more?: () => void) =>
     <Ratings pages={[page]} today="2026-12-28" again={() => {}} more={more} />,
   )
     .replace(/<[^>]+>/g, "|")
+    .replaceAll("\u00a0", " ")
     .split("|")
     .filter(Boolean);
 const count = (up: number, down: number, since: string | null = "2026-12-27") =>
@@ -87,8 +88,34 @@ describe("the operator's page of ratings", () => {
     ).toEqual([
       "Comments",
       "Never skated that",
-      "Dec 27, Play, Administrator, Thumbs down, Didn’t happen, version since Dec 20, version 2",
+      "Didn’t happen, Play, Administrator, since Dec 20, version 2, Dec 27",
       "Load more",
+    ]);
+  });
+
+  it("names a comment's version only where it is not the newest", () => {
+    const comment = {
+      kind: "step",
+      role: "player",
+      verdict: "up",
+      reason: null,
+      words: "Good call",
+      day: "2026-12-27",
+    } as const;
+    const said = words(
+      read({
+        counts: [count(3, 0), count(18, 1, "2026-12-20")],
+        comments: [
+          { ...comment, since: "2026-12-27" },
+          { ...comment, since: "2026-12-20" },
+          { ...comment, verdict: "down", since: null },
+        ],
+      }),
+    );
+    expect(said.filter((line) => line.includes("Player"))).toEqual([
+      "Thumbs up, Next step, Player, Dec 27",
+      "Thumbs up, Next step, Player, since Dec 20, Dec 27",
+      "Thumbs down, Next step, Player, earlier version, Dec 27",
     ]);
   });
 
