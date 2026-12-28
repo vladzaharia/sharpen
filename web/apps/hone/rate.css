@@ -147,16 +147,14 @@
     --control-height: 44px;
     margin: -4px -10px -4px 0;
   }
-  /* One line that runs on sideways. */
+  /* One row where they fit, and none is ever cut off. */
   .hone-rate__bar .ui-chips,
   .hone-rate__left .ui-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
   }
   .hone-rate__bar .ui-chips__chip,
   .hone-rate__left .ui-chips__chip {
-    flex: none;
+    padding-inline: 10px;
     white-space: nowrap;
   }
   /* Large text: the words and the button each take a row. */
@@ -208,14 +206,9 @@
   .hone-rate__left .field textarea::placeholder {
     color: var(--muted);
   }
-  /* Large text, by the bar's width in its own letters: the reasons wrap and
-     the line's name has its two rows. */
+  /* Large text, by the bar's width in its own letters: the line's name has
+     its two rows. */
   @container hone-rate (max-width: 18rem) {
-    .hone-rate__bar .ui-chips,
-    .hone-rate__left .ui-chips {
-      flex-wrap: wrap;
-      overflow-x: visible;
-    }
     .hone-rate__bar .field textarea,
     .hone-rate__left .field textarea {
       min-block-size: calc(2lh + 20px);
