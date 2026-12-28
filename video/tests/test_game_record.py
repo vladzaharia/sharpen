@@ -46,6 +46,7 @@ from vision.record.form import check_head, check_parts, unpack
 from vision.record.make import solve
 from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import METRIC, Rink, Sheet, read, survey
+from vision.rinks import find
 from vision.shape import CANVAS, Shape
 
 PANO = {**FEED, "panorama": True}
@@ -137,6 +138,14 @@ class RinkOfTests(Offline):
                 new.side_effect = slow
                 stop = monotonic() - 1
                 self.assertIsNone(game_record.rink_of(source, monotonic() + 60, stop=stop))
+                # A known sheet is looked for further away no longer than that either.
+                with (
+                    patch("processor.game_record.find", find),
+                    patch("vision.rinks.seen", return_value=None),
+                    patch("vision.rinkmap._look") as look,
+                ):
+                    self.assertIsNone(game_record.rink_of(source, monotonic() + 60, stop=stop))
+                    look.assert_not_called()
                 for nothing in (
                     {"return_value": (None, "too few marks")},
                     {"side_effect": TimeoutError},
@@ -213,8 +222,8 @@ class OtherPictureTests(Offline):
         )
         offered: list[str] = []
 
-        def told(_: object, among: list[Rink] | None = None) -> Rink:
-            offered.extend(m.sheet_id for m in among or [])
+        def told(_: object, among: list[Rink], _check: object) -> Rink:
+            offered.extend(m.sheet_id for m in among)
             return low
 
         with (

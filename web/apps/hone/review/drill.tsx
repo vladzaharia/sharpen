@@ -1,7 +1,6 @@
 import { ArrowRight } from "lucide-react";
-import { useState } from "react";
 import { Button, Meter } from "../../../../packages/ui/src";
-import { DONE_TODAY, NEXT_STEP, PICK_STEP } from "../../../../src/copy";
+import { DONE_TODAY, NEXT_STEP } from "../../../../src/copy";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { stepKey } from "../../../../src/team/coaching/rating-types";
 import { roleOf } from "../../../../src/team/coaching/reads";
@@ -11,29 +10,20 @@ import { exercise } from "../../../../src/training/away/session";
 import { relatedSkill, stages } from "../../../../src/training/skills";
 import { goaliePace } from "../../../../src/training/summary";
 import type { HomeProps } from "../hub";
-import { StepPicker } from "../learn/step";
+import { SKILL_PLAN } from "../learn/frame";
 import { DrillPreview } from "../lesson/preview";
 import { Rated } from "../rated";
 import { drillFor } from "../training-choice";
 
-type Props = Pick<HomeProps, "data" | "staff" | "go" | "send" | "busy">;
+type Props = Pick<HomeProps, "data" | "staff" | "go" | "busy">;
 
 /** The drill for the finding that is shown, or the player's next step. */
-export function SkillDrill({
-  focus,
-  ...props
-}: Props & {
-  focus?: Finding;
-}) {
-  const { data, staff, send, busy } = props;
-  // A step that was picked stands here until another finding is chosen above.
-  const [other, setOther] = useState(false);
-  const [picking, setPicking] = useState(false);
-  if (staff) return null;
-  const found = focus && !other ? drillFor(focus.key) : undefined;
+export function SkillDrill({ focus, ...props }: Props & { focus?: Finding }) {
+  if (props.staff) return null;
+  const found = focus && drillFor(focus.key);
   return (
     <>
-      {found && focus ? (
+      {found ? (
         <Found {...props} focus={focus} found={found} />
       ) : (
         <Step {...props} />
@@ -41,24 +31,12 @@ export function SkillDrill({
       <div className="hone-frame__drill-more">
         <Button
           variant="quiet"
-          disabled={busy}
-          onClick={() => setPicking(true)}
+          disabled={props.busy}
+          onClick={() => props.go("development")}
         >
-          {PICK_STEP}
+          {SKILL_PLAN}
         </Button>
       </div>
-      {picking && (
-        <StepPicker
-          data={data}
-          busy={busy}
-          send={async (change) => {
-            const sent = await send(change);
-            if (sent) setOther(true);
-            return sent;
-          }}
-          onClose={() => setPicking(false)}
-        />
-      )}
     </>
   );
 }

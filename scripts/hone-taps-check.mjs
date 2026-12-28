@@ -126,7 +126,18 @@ export async function checkTaps(t) {
   for (let i = 0; i < 3; i++) await line.press("ArrowRight");
   const pause = page.getByRole("button", { name: "Pause", exact: true });
   if (await pause.count()) await pause.first().click();
-  const stood = await line.getAttribute("aria-valuenow");
+  // The line follows the last press once its picture is there: half a second at one place.
+  const stood = await page.evaluate(async () => {
+    const at = () =>
+      document.querySelector('[role="slider"]')?.getAttribute("aria-valuenow");
+    let was = at();
+    for (let same = 0; same < 5; ) {
+      await new Promise((done) => setTimeout(done, 100));
+      same = at() === was ? same + 1 : 0;
+      was = at();
+    }
+    return was;
+  });
 
   const question = page.getByRole("region", {
     name: "Is this you?",

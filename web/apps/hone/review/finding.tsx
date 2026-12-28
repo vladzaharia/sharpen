@@ -439,11 +439,19 @@ function Room({
   finding: Finding;
 }) {
   const { data, staff, report, practice, visit, learn, open, busy } = surface;
-  const { key, subject, game, watch } = page;
+  const { key, subject, game } = page;
+  const own = subject.kind === "personal";
+  // A clip with a drawing opens as it was sent, also from its message.
+  const watch =
+    page.watch ??
+    (own
+      ? data.cues?.findLast(
+          (c) => c.drawing && c.game === game && c.habit === key,
+        )?.clip
+      : undefined);
   const wide = !!useContext(PaneContext)?.pane;
   const root = useRef<HTMLDivElement>(null);
   const topic = topics[key];
-  const own = subject.kind === "personal";
   const scouting = subject.kind === "scout";
   const absent = scouting && !finding.hits;
   const goalie = counter(key, subject);

@@ -134,7 +134,17 @@ export function TeamRail({
 }) {
   const { guild } = useWorkspace();
   const wide = !!useFrame().pane;
-  const many = wide ? 7 : 4;
+  // What each sweater hangs over, as the rack letters it.
+  const names = mates.map(({ name }) => name);
+  const said = new Map(
+    mates.map((mate) => [
+      mate.personId,
+      mate.mine ? "You" : sweaterNameAmong(mate.name, names),
+    ]),
+  );
+  // A long name takes a wider hook, so that it stays on one line and readable.
+  const longest = Math.max(0, ...[...said.values()].map((name) => name.length));
+  const many = (wide ? 7 : 4) - (longest > 12 ? (wide ? 2 : 1) : 0);
   if (read.isError && !read.data) return <TeamFailed read={read} />;
   const racks = racksOf(mates, many);
   return (
@@ -185,13 +195,14 @@ export function TeamRail({
                   name={mate.name}
                   colors={team?.jerseyColors?.home}
                 />
-                <b>
-                  {mate.mine
-                    ? "You"
-                    : sweaterNameAmong(
-                        mate.name,
-                        mates.map(({ name }) => name),
-                      )}
+                <b
+                  style={
+                    {
+                      "--long": said.get(mate.personId)?.length,
+                    } as CSSProperties
+                  }
+                >
+                  {said.get(mate.personId)}
                 </b>
               </Link>
             </li>

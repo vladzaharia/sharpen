@@ -9,6 +9,8 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
@@ -113,6 +115,16 @@ public class WidgetIntegrationTest {
         return words.toString();
     }
 
+    private Bitmap drawn(View view, int side) {
+        int pixels = Math.round(side * context.getResources().getDisplayMetrics().density);
+        int spec = View.MeasureSpec.makeMeasureSpec(pixels, View.MeasureSpec.EXACTLY);
+        view.measure(spec, spec);
+        view.layout(0, 0, pixels, pixels);
+        Bitmap image = Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888);
+        view.draw(new Canvas(image));
+        return image;
+    }
+
     private static void inert(View view) {
         assertFalse(view.hasOnClickListeners());
         if (view instanceof ViewGroup group) {
@@ -181,13 +193,32 @@ public class WidgetIntegrationTest {
             assertTrue(plan.findViewById(R.id.widget_secondary).hasOnClickListeners());
             assertFalse(all(plan).contains("My private workout"));
 
-            View drill = show(training(DRILL, full));
-            assertEquals("Catch and release 8 min", text(drill, R.id.widget_number));
-            assertNotNull(((ImageView) drill.findViewById(R.id.widget_diagram)).getDrawable());
-            widget(DRILL, WidgetKind.TRAINING, full, 56, 56, WIDGET_CATEGORY_HOME_SCREEN).reapply(context, drill);
-            assertEquals("8 min", text(drill, R.id.widget_number));
-            assertFalse(drill.findViewById(R.id.widget_primary).hasOnClickListeners());
-            assertFalse(drill.findViewById(R.id.widget_secondary).hasOnClickListeners());
+            // A wide card has the minutes on the ice beside the drawing; on this tall one the
+            // drawing needs the whole field, and they follow the name instead.
+            RemoteViews wide = widget(DRILL, WidgetKind.TRAINING, full, 360, 220, WIDGET_CATEGORY_HOME_SCREEN);
+            for (RemoteViews large : new RemoteViews[]{wide, training(DRILL, full)}) {
+                View drill = show(large);
+                boolean beside = large == wide;
+                assertEquals(beside ? "8 min" : "", text(drill, R.id.widget_number));
+                assertEquals(beside ? "Favorite drill" : "", text(drill, R.id.widget_label));
+                assertEquals(beside ? "Catch and release" : "Catch and release 8 min", text(drill, R.id.widget_foot));
+                assertEquals(View.VISIBLE, drill.findViewById(R.id.widget_foot).getVisibility());
+                assertNotNull(((ImageView) drill.findViewById(R.id.widget_diagram)).getDrawable());
+                assertTrue(drill.findViewById(R.id.widget_primary).hasOnClickListeners());
+                assertTrue(drill.findViewById(R.id.widget_secondary).hasOnClickListeners());
+                RemoteViews small = widget(DRILL, WidgetKind.TRAINING, full, 56, 56, WIDGET_CATEGORY_HOME_SCREEN);
+                small.reapply(context, drill);
+                assertEquals("8 min", text(drill, R.id.widget_number));
+                assertNull(((ImageView) drill.findViewById(R.id.widget_diagram)).getDrawable());
+                assertEquals(View.GONE, drill.findViewById(R.id.widget_foot).getVisibility());
+                assertNull(drill.findViewById(R.id.widget_foot).getContentDescription());
+                // The card still says the drill's name aloud.
+                assertTrue(all(drill), all(drill).contains("Catch and release"));
+                assertFalse(drill.findViewById(R.id.widget_primary).hasOnClickListeners());
+                assertFalse(drill.findViewById(R.id.widget_secondary).hasOnClickListeners());
+                // Nothing of the large face stays: it looks as a new small one does.
+                assertTrue(drawn(show(small), 56).sameAs(drawn(drill, 56)));
+            }
 
             View workout = show(training(WORKOUT, full));
             if (stride) {

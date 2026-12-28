@@ -123,7 +123,7 @@ class Courier:
         job = Path(tempfile.mkdtemp(dir=self.jobs))
         held = False
         try:
-            held = self.walls.tried(program, job, self.key_file)
+            held = self.walls.tried(program, job, self.key_file, self.weights)
         except Exception:  # noqa: BLE001 - walls that cannot be tried do not hold
             log("trial_failed")
         finally:

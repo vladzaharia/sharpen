@@ -1,5 +1,6 @@
 // @ts-check
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 import { playKey } from "../src/team/coaching/rating-types.ts";
 import { recordStrength } from "../src/team/coaching/strength.ts";
@@ -30,14 +31,35 @@ import {
 } from "./player-checks/fixture.mjs";
 
 // The public UI guide's animated rink exercises actual decoding without private footage.
+// The app's own imports leave off ".ts" and the kind of a JSON file (the bundler knows both).
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.endsWith(".json"))
+      return {
+        ...next(specifier, context),
+        importAttributes: { type: "json" },
+      };
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      const missing =
+        error?.code === "ERR_MODULE_NOT_FOUND" ||
+        error?.code === "ERR_UNSUPPORTED_DIR_IMPORT";
+      if (!missing || !specifier.startsWith(".")) throw error;
+      return next(`${specifier}.ts`, context);
+    }
+  },
+});
+const { changeRiver } = await import("../src/team/coaching/rivers.ts");
+
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, rates?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, rates?: boolean, done?: string[], focus?: string, behind?: boolean, sends?: boolean | import("../src/team/coaching/clip-drawing").Drawing, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
-/** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/learning-types").FocusChange|import("../src/team/coaching/learning-types").KitChange|import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
+/** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/learning-types").FocusChange|import("../src/team/coaching/learning-types").KitChange|import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"clip-send",player:string,habit:string,game:string,clip:string,words:string,drawing?:import("../src/team/coaching/clip-drawing").Drawing}|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
 /** @typedef {{clips:string[],writes:Write[],rated:import("../src/team/coaching/rating-types").RatingWrite[],reads:number,camera?:string[],usual?:"goalie",replays:import("./hone-replay-fixture.mjs").ReplayRead[],reading?:string}} Traffic */
 const self = { id: person.personId, name: person.name, number: person.numeral };
 const day = hero("day", now);
@@ -278,6 +300,62 @@ export function fixture(team, staff, jerseyFrames = false) {
   return data;
 }
 
+/** Teammates with a clip of their own in the first film, for a Captain; for a
+ * player the clip a Captain sent, with a drawing or without.
+ * @param {Hub} data @param {boolean} staff @param {NonNullable<Scenario["sends"]>} sends */
+function sendable(data, staff, sends) {
+  const reel = data.replays?.[0];
+  const [first] = data.evidence?.personal ?? [];
+  const [game] = first?.games ?? [];
+  assert.ok(reel && data.evidence && first && game);
+  /** @param {string} id @param {number} start @param {number} end */
+  const about = (id, start, end) => ({
+    ...first,
+    games: [
+      {
+        ...game,
+        id: reel.game,
+        at: reel.startsAt,
+        clips: [
+          {
+            id,
+            at: (start + end) / 2,
+            angle: /** @type {const} */ ("rink"),
+            matched: true,
+            score: 94,
+            reel: reel.id,
+            replay: { start, end },
+          },
+        ],
+      },
+    ],
+  });
+  if (staff) {
+    data.evidence.players = [
+      ...(data.evidence.players ?? []),
+      ...roster.slice(1, 4).map(({ id }, i) => ({
+        id,
+        findings: [about(`sent-${i}`, 10 + i, 40 + i)],
+      })),
+    ];
+    return;
+  }
+  const [, captain] = roster;
+  assert.ok(captain);
+  data.evidence.personal = [about("told", 14, 34)];
+  data.cues = [
+    {
+      clip: "told",
+      game: reel.game,
+      habit: first.key,
+      words: "Wait here for the pass",
+      from: captain.name,
+      person: captain.id,
+      ...(typeof sends === "object" && { drawing: sends }),
+    },
+  ];
+}
+
 /** What was counted in one meeting, for the team or for one line.
  * @param {import("../src/team/coaching/topics").EvidenceGame} game
  * @param {[import("../src/team/coaching/topics").Metric, number, number][]} counts */
@@ -335,11 +413,20 @@ function rated(rate, { subject, verdict, reason, comment }) {
 
 /** @param {Hub} data @param {Write} body @param {boolean} staff */
 function save(data, body, staff) {
-  const { practice } = data;
+  // What is stored holds more than what a page is sent: the focus Done cleared.
+  const practice =
+    /** @type {Hub["practice"] & {left?: Hub["practice"]["goals"]}} */ (
+      data.practice
+    );
   assert.equal(body.team, data.team);
   assert.ok(body.requestId);
   if (body.action === "focus" || body.action === "study-colors")
     return focusChange(data, body, staff);
+  if (body.action === "clip-send") {
+    assert.ok(staff);
+    data.sent = [...(data.sent ?? []), `${body.player}.${body.clip}`];
+    return;
+  }
   if (body.action === "film-side") {
     assert.ok(data.filmSides && ["left", "right"].includes(body.side));
     data.filmSides = { ...data.filmSides, [body.game]: body.side };
@@ -413,7 +500,20 @@ function save(data, body, staff) {
       practice.position = change.position;
       break;
     case "goal":
-      practice.goals = { ...practice.goals, [change.position]: change.skill };
+    case "step":
+    case "start":
+      Object.assign(
+        practice,
+        changeRiver(
+          {
+            goals: practice.goals ?? {},
+            steps: practice.steps,
+            left: practice.left,
+          },
+          change,
+          data.now,
+        ),
+      );
       break;
     case "forget-rally": {
       const saved = practice.rallyHistory;
@@ -559,6 +659,10 @@ export async function mockHone(
     alone,
     ends,
     rates,
+    done,
+    focus,
+    behind,
+    sends,
     theme = "app",
     scenario = "day",
   },
@@ -1157,6 +1261,9 @@ export async function mockHone(
     delete data.evidence;
     data.practice.priorities = [];
   }
+  if (done)
+    data.practice.steps = Object.fromEntries(done.map((id) => [id, now - 1]));
+  if (focus) data.practice.goals = { [goalie ? "goalie" : "skater"]: focus };
   const base = staff ? "/api/gameday/hone" : "/api/player/hone";
   /** @type {Traffic} */
   const traffic = { clips: [], writes: [], rated: [], reads: 0, replays: [] };
@@ -1269,6 +1376,25 @@ export async function mockHone(
     );
   // Other API paths fall back to the app harness, which also mocks unknown calls.
   film?.dress(data, saves, alone);
+  // The net's camera has the first minute of the first film.
+  const reel = behind && data.replays?.[0];
+  const about = reel && data.evidence?.personal[0]?.games[0];
+  if (about)
+    Object.assign(about, {
+      id: reel.game,
+      at: reel.startsAt,
+      clips: [
+        {
+          id: "first",
+          at: 4,
+          angle: "goalie",
+          matched: true,
+          score: 94,
+          net: { start: 0, end: 60 },
+        },
+      ],
+    });
+  if (sends) sendable(data, staff, sends);
   // Which way the viewer's team shoots: asked until it is answered.
   if (ends) data.filmSides = {};
   // Safari keeps a sent file's bytes from the check, so the page says how many

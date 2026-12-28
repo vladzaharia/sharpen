@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "../../../../../packages/ui/src";
+import type { Shape } from "../../../../../src/team/coaching/clip-drawing";
 import type { XY } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import {
@@ -12,6 +13,15 @@ import { replayClock } from "../clock";
 import type { Camera } from "../lens";
 import type { Chosen } from "../on-ice";
 import {
+  distances,
+  type Held,
+  heldIn,
+  holdOn,
+  type Pause,
+  standers,
+  ways,
+} from "../pause";
+import {
   keepTrails,
   lineOf,
   pathOf,
@@ -21,12 +31,12 @@ import {
   trailsOf,
   wordOf,
 } from "../trails";
-import { Above } from "./above";
-import { Beside } from "./beside";
+import { Above, type AboveProps } from "./above";
+import { Beside, SmallRink } from "./beside";
 import { kitsOf, useRecord } from "./load";
 import { usePassing } from "./passing";
 import { type Cuts, placeAt } from "./place";
-import { filmPuck, onFilm } from "./puck";
+import { filmPuck, onFilm, puckAt } from "./puck";
 import { nextSeen } from "./seen";
 import type { RinkControls, Space as SpaceView } from "./space";
 import type { Moved } from "./view";
@@ -50,6 +60,13 @@ function drawable() {
     return false;
   }
 }
+
+/** Along the middle of the ice. */
+const spots: XY[] = [
+  [50, 42],
+  [100, 42],
+  [150, 42],
+];
 
 /** The title after a move. */
 export const movedTitle = (number: number | null | undefined, far: number) =>
@@ -111,6 +128,7 @@ export function Switch({
   loading,
   line,
   again,
+  drawing,
   pick,
 }: {
   shown: Picture;
@@ -122,6 +140,9 @@ export function Switch({
   line?: string;
   /** Nothing opened: the way to ask again, shut while asking is refused. */
   again?: { waiting: boolean; press(): void };
+  /** Something is drawn on the ice: not in 3D, and on the film only where it
+   * says where the ice lies. */
+  drawing?: { film: boolean };
   pick(next: Picture): void;
 }) {
   const all: Picture[] = three ? ["film", "above", "space"] : ["film", "above"];
@@ -135,7 +156,11 @@ export function Switch({
             type="button"
             aria-pressed={shown === one}
             aria-busy={(one === "space" && loading) || undefined}
-            disabled={gap && one !== "film"}
+            disabled={
+              (gap && one !== "film") ||
+              (drawing &&
+                (one === "space" || (one === "film" && !drawing.film)))
+            }
             onPointerEnter={one === "space" && !gap ? prepare : undefined}
             onFocus={one === "space" && !gap ? prepare : undefined}
             onClick={() => pick(one)}
@@ -161,6 +186,7 @@ export function Switch({
 export function usePictures({
   id,
   recorded,
+  bare = false,
   now,
   playing,
   seek = 0,
@@ -177,11 +203,16 @@ export function usePictures({
   span,
   asked: question,
   answers,
+  drawing,
+  overhead,
+  marked,
 }: {
   /** Empty: a film without the choice. */
   id: string;
   /** The film said that it has a record. */
   recorded?: boolean;
+  /** One clip of a review: it gets the ice, and none of what stands on it. */
+  bare?: boolean;
   now: number;
   playing: boolean;
   seek?: number;
@@ -206,6 +237,12 @@ export function usePictures({
   asked?: { shift: string; path: number };
   /** See `useRecord`. */
   answers?: number;
+  /** Something is drawn on it: who can be pressed waits until that is over. */
+  drawing?: { film: boolean };
+  /** Told how the rink from above lies in its box. */
+  overhead?: AboveProps["seen"];
+  /** What is drawn on the ice, to be seen whole from above. */
+  marked?: Shape[];
 }) {
   const [wanted, want] = useState<Picture>("film");
   const [presented, show] = useState(false);
@@ -338,23 +375,76 @@ export function usePictures({
     : who
       ? layers?.pathAt(who.key, now)
       : undefined;
-  const { last, found, chosen, choose, move, moved, panel, draft, clear } =
-    usePassing({
-      head,
-      record,
-      now,
-      playing,
-      review,
-      active: shown !== "film",
-      seek,
-      look,
-      figures,
-      ours,
-      mine,
-      cuts,
-      roster: who?.key,
-      follow,
-    });
+  // While the film stands still somebody can be pressed, and the last seconds
+  // drawn. He stays the chosen one in every picture until it runs again.
+  const [pressed, press] = useState<Held>();
+  const [back, turnBack] = useState(false);
+  const still = !playing && !plain && !review;
+  const all = useMemo(
+    () =>
+      still && record && layers
+        ? standers({ record, look, layers, now, ours, mine, cuts })
+        : [],
+    [still, record, layers, look, now, ours, mine, cuts],
+  );
+  const one = heldIn(all, pressed, head);
+  // Gone from the ice, or from the record as it is read now.
+  if (pressed && !one) press(undefined);
+  const {
+    last,
+    found,
+    chosen,
+    choose,
+    drop,
+    move,
+    moved,
+    panel,
+    draft,
+    clear,
+  } = usePassing({
+    head,
+    record,
+    now,
+    playing,
+    review,
+    active: shown !== "film",
+    seek,
+    look,
+    figures,
+    ours,
+    mine,
+    cuts,
+    roster: who?.key,
+    follow,
+    pressed: one?.id,
+    release: () => press(undefined),
+  });
+  // Not beside a pass or a player who was moved, as played or not.
+  const stands = still && !passingOpen && !draft && shown !== "space";
+  if (back && !stands) turnBack(false);
+  const acts = useRef({ choose, drop });
+  acts.current = { choose, drop };
+  const pause = useMemo<Pause | undefined>(
+    () =>
+      stands && !drawing && head && record && layers && all.length
+        ? {
+            all,
+            one,
+            puck: puckAt(record, now, true)?.at,
+            lines: one ? distances(all, one, head.rink.goals) : [],
+            press(id) {
+              const next = all.find((o) => o.id === id);
+              if (!next || next === one) return acts.current.choose();
+              acts.current.drop();
+              press(holdOn(next, head));
+            },
+            away: () => acts.current.choose(),
+            back: { on: back, turn: () => turnBack((was) => !was) },
+            ways: (fine, trim) => ways(layers, all, now, fine, trim, cuts),
+          }
+        : undefined,
+    [stands, drawing, head, layers, record, all, one, back, now, cuts],
+  );
   useEffect(() => {
     if (shown !== "space") show(false);
   }, [shown]);
@@ -467,7 +557,16 @@ export function usePictures({
   };
   let over = null;
   if (seen && shown === "above")
-    over = <Above {...seen} lens={film} slot={slot} />;
+    over = (
+      <Above
+        {...seen}
+        lens={film}
+        slot={slot}
+        pause={pause}
+        seen={overhead}
+        hold={marked}
+      />
+    );
   else if (seen && shown === "space" && Space)
     over = (
       <Space
@@ -492,11 +591,16 @@ export function usePictures({
       />
     );
 
+  // Where the ice lies goes with the lines on it, also where none is drawn.
+  const clean = useMemo(
+    () => drawn && { ...drawn, shown: { me: false, puck: false } },
+    [drawn],
+  );
   // Refused before anything opened: the row says why all the same.
   const shut = !offered && !!id && !!refused;
   const waitingAbove = shown === "space" && !presented && previous === "above";
 
-  return {
+  const whole = {
     offered,
     /** Room for the record that is on its way. */
     held,
@@ -506,6 +610,19 @@ export function usePictures({
     film: at,
     /** Where the one the page follows is. */
     chase,
+    /** The rink from above can stand in place of the film. */
+    rises: offered && !!record && !!head && known && !gap && !lesson && !asking,
+    /** A place of the ice can be drawn on now. */
+    draws: stands && !moved.length,
+    /** The film says where the ice lies. */
+    get filmed() {
+      return !!at && spots.some((one) => at(one));
+    },
+    /** The size of the ice. */
+    sheet: head?.rink,
+    /** Which picture stands. */
+    shown,
+    pick,
     covered:
       shown === "above" || waitingAbove || (shown === "space" && presented),
     beneath: waitingAbove && seen && <Above {...seen} lens={film} />,
@@ -519,6 +636,8 @@ export function usePictures({
     passing: panel,
     three: wanted === "space" && three && !!id && !!record && known && !gap,
     kits,
+    /** What a press and the last seconds show while the film stands still. */
+    pause,
     /** The lines on the ice, the same until one of them changes. */
     lines: drawn,
     /** What the key and its panel turn on and off. */
@@ -530,6 +649,7 @@ export function usePictures({
     beside: (
       hidden: boolean,
       paint: (canvas: HTMLCanvasElement | null) => void,
+      shapes?: Shape[],
     ) => {
       if (!head)
         return held ? <div className="hone-world__beside" data-held /> : null;
@@ -544,6 +664,7 @@ export function usePictures({
           view={(known && view) || undefined}
           trails={drawn}
           film={under ? paint : undefined}
+          shapes={shapes}
           press={
             under
               ? () => pick("film")
@@ -554,6 +675,15 @@ export function usePictures({
         />
       );
     },
+    /** The rink from above, small, with something drawn on it. */
+    small: (shapes: Shape[], empty = false) =>
+      (head || empty) && (
+        <SmallRink
+          rink={head?.rink}
+          view={(!empty && known && view) || undefined}
+          shapes={shapes}
+        />
+      ),
     field,
     switch:
       offered || shut || held ? (
@@ -564,8 +694,30 @@ export function usePictures({
           loading={loading || (shown === "space" && !presented)}
           line={shut ? refused : line}
           again={shut ? { waiting, press: retry } : undefined}
+          drawing={drawing}
           pick={pick}
         />
       ) : null,
+  };
+  if (!bare) return whole;
+  return {
+    ...whole,
+    offered: false,
+    held: false,
+    layers: undefined,
+    chase: undefined,
+    rises: false,
+    draws: false,
+    canPass: false,
+    passing: undefined,
+    three: false,
+    kits: undefined,
+    pause: undefined,
+    lines: clean,
+    trails: undefined,
+    puck: undefined,
+    beside: () => null,
+    field: undefined,
+    switch: null,
   };
 }

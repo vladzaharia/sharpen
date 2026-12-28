@@ -12,6 +12,7 @@ import {
 } from "react";
 import { toast } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { refusalWords } from "../../../packages/ui/src/states";
 import { REVIEWS, TRAINING } from "../../../src/copy";
 import { trainingName } from "../../../src/shell/level";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
@@ -43,6 +44,7 @@ import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
 import { RateProvider } from "./rated";
 import { ReplayAccess } from "./replay/access";
+import { Drawings } from "./replay/drawings";
 import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
@@ -95,6 +97,10 @@ type Says = {
   inlineFailure?: boolean;
   /** `trouble` where the change never came to an answer. */
   failed?: (message: string, trouble?: FilmTrouble, error?: Error) => void;
+  /** After the change that is on its way, instead of not at all. */
+  wait?: boolean;
+  /** Asked right before it is sent, of what is kept by then. */
+  when?: (practice: HubData["practice"]) => boolean;
 };
 
 type Props = {
@@ -123,7 +129,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const query = useQuery(options);
   const client = useQueryClient();
   const phone = usePhone();
-  const locked = useRef(false);
+  const locked = useRef<Promise<void>>(undefined);
   const [busy, setBusy] = useState(false);
   const signal = useSignal();
   const { visit, navigate, select, back, pane, origin, nested } =
@@ -229,10 +235,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     page === "log" ||
     page === "shared" ||
     page === "basics";
-  // Workouts and ice training, a running session with them, keep what was read
+  // Workouts, the skill plan and ice training, a running session with it, keep what was read
   // when a newer read does not come, unless refused.
   const refused = query.error instanceof ApiError && query.error.status < 500;
-  const kept = (page === "away" || training) && read && !refused;
+  const kept =
+    (page === "away" || page === "development" || training) && read && !refused;
   const findings = findingsAt(visit, staff);
   const waiting = findings ? (
     <FindingsWaiting head={findings} onBack={back} />
@@ -287,31 +294,35 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   }
   if (!query.isFetchedAfterMount || !data || !read) return waiting;
   const write = async (
-    body: object,
+    body: object | ((kept: HubData) => object),
     requestId = crypto.randomUUID() as string,
-    { inlineFailure = false, failed }: Says = {},
+    { inlineFailure = false, failed, wait, when }: Says = {},
   ) => {
-    if (locked.current) return false;
-    locked.current = true;
+    while (locked.current) {
+      if (!wait) return false;
+      await locked.current;
+    }
+    const kept = client.getQueryData<HubData>(options.queryKey) ?? data;
+    if (when && !when(kept.practice)) return false;
+    let free = () => {};
+    locked.current = new Promise((resolve) => {
+      free = resolve;
+    });
     setBusy(true);
     try {
       await client.cancelQueries({ queryKey: options.queryKey });
       const saved = await post<HubData>(url, guild, data.csrf, {
         team,
-        ...body,
+        ...(typeof body === "function" ? body(kept) : body),
         requestId,
       });
       client.setQueryData(options.queryKey, saved);
       return true;
     } catch (error) {
-      // Only the server's own words are shown, never the browser's.
+      // A refusal is the server's answer; anything else may be the signal.
       const refused = error instanceof ApiError && !error.foreign;
       const trouble = refused ? undefined : troubleOf(error, navigator.onLine);
-      const message = refused
-        ? error.message
-        : trouble === "signal"
-          ? "No signal"
-          : "Couldn’t save changes";
+      const message = refusalWords(error);
       // A page that says it itself, with a way on, is not talked over.
       if (failed) failed(message, trouble, error as Error);
       else if (!inlineFailure) toast(message, "error");
@@ -320,17 +331,19 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       else await query.refetch();
       return false;
     } finally {
-      locked.current = false;
+      locked.current = undefined;
       setBusy(false);
+      free();
     }
   };
   const send = async (change: PracticeChange, id?: string, says?: Says) => {
     const saved = await write(
-      {
+      // As it is kept now: an Undo comes from before the change it takes back.
+      ({ practice }) => ({
         action: "practice",
-        revision: data.practice.revision,
+        revision: practice.revision,
         change,
-      },
+      }),
       change.op === "watch" ? change.result.id : id,
       says,
     );
@@ -378,6 +391,10 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         onChange={(detail) => select({ page: "findings", detail })}
       />
     ) : null;
+  const drawings = {
+    surface: { data, tell: write, busy, guild: data.guildId },
+    staff: !!staff,
+  };
   const review = (
     target: Pick<
       ReviewProps,
@@ -385,36 +402,38 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     >,
     start: ReviewProps["start"] = "review",
   ) => (
-    <Review
-      {...target}
-      staff={staff}
-      color={color}
-      logo={logo}
-      start={start}
-      move={visit.move}
-      choice={{ spacing: filters?.spacing, teamNote: filters?.teamNote }}
-      prep={
-        page === "prep"
-          ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }
-          : page === "team"
-            ? { key: isMetric(detail) ? detail : undefined }
-            : start === "team" && isMetric(filters?.topic)
-              ? { key: filters.topic }
-              : undefined
-      }
-      busy={busy}
-      offline={!signal.on}
-      clip={clip}
-      onBack={back}
-      resume={resume}
-      openVisit={(target, fromReview) => navigate({ ...target, fromReview })}
-      practice={(page, detail, fromReview) =>
-        navigate({ page, detail, fromReview })
-      }
-      dispute={write}
-      tell={write}
-      guild={data.guildId}
-    />
+    <Drawings value={drawings}>
+      <Review
+        {...target}
+        staff={staff}
+        color={color}
+        logo={logo}
+        start={start}
+        move={visit.move}
+        choice={{ spacing: filters?.spacing, teamNote: filters?.teamNote }}
+        prep={
+          page === "prep"
+            ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }
+            : page === "team"
+              ? { key: isMetric(detail) ? detail : undefined }
+              : start === "team" && isMetric(filters?.topic)
+                ? { key: filters.topic }
+                : undefined
+        }
+        busy={busy}
+        offline={!signal.on}
+        clip={clip}
+        onBack={back}
+        resume={resume}
+        openVisit={(target, fromReview) => navigate({ ...target, fromReview })}
+        practice={(page, detail, fromReview) =>
+          navigate({ page, detail, fromReview })
+        }
+        dispute={write}
+        tell={write}
+        guild={data.guildId}
+      />
+    </Drawings>
   );
   const club =
     filters?.subject?.startsWith("club-") && staff && page === "watch"
@@ -586,6 +605,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           <Replays
             data={data}
             staff={staff}
+            tell={write}
+            busy={busy}
             scrimmage={page === "scrimmages"}
             initialGame={game}
             // A scrimmage has no other games: its way on is the list.

@@ -1,7 +1,7 @@
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
 import { InputError } from "../../errors";
-import { admitCamera } from "./admission";
+import { admitCamera, answerGoalie } from "./admission";
 import { clipLocation, clipStills, expectVideo, jobKey } from "./evidence";
 import {
   cameraOptions,
@@ -217,6 +217,15 @@ export async function videoOperation(
     ctx.waitUntil(
       drainReplayCleanup(storage, env.HONE_FILM, guildId).then(schedule),
     );
+    return { ok: true } as const;
+  }
+  if (body.action === "goalie") {
+    const { dispatch, discard } = storage.transactionSync(() =>
+      answerGoalie(storage, who, env, body.id, body.yes),
+    );
+    // The R2 lifecycle deletes what this delete leaves behind.
+    if (discard) await env.HONE_FILM.delete(discard).catch(() => {});
+    if (dispatch) await launch({ ctx, schedule, access }, env, [dispatch]);
     return { ok: true } as const;
   }
   if (body.action !== "preview" && body.action !== "run")

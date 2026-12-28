@@ -21,7 +21,7 @@ from processor.server import Server
 from record_made_up import made_up
 from test_bodies_make import CLOSED, RINK, USE, looks_at, places, points_at
 from test_bodies_read import StandIn, drawn, network, on_chip, ticks
-from vision import chip
+from vision import chip, detection
 from vision.record.bodies.join import kept
 from vision.record.bodies.make import _MOST, Bodies
 from vision.record.form import MAX_MINUTES, PARTS, check_parts, pack, unpack
@@ -217,6 +217,7 @@ class Job(unittest.TestCase):
     def test_on_the_chip_a_few_pieces_are_taken_before_the_first_is_done(self) -> None:
         standing = StandIn()
         on_chip(self, standing, self.root / "weights")
+        self.enterContext(patch.object(detection, "_asked", set()))
         self.begin()
         for n in (0, 1, 3):
             self.assertEqual(self.when("film"), {"state": "film", "next": n})
@@ -226,6 +227,7 @@ class Job(unittest.TestCase):
         self.assertGreater(len(standing.sizes), 1)
         self.stop()
         self.assertIn(" off_chip=0 ", self.log.getvalue())
+        self.assertIn("finder_not_needed\n", self.log.getvalue())
 
     def test_a_job_that_is_stopped_ends(self) -> None:
         self.begin()

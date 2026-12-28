@@ -1,6 +1,7 @@
 import { Plus, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { ListRow, Plate, Refusal, RowList } from "../../../packages/ui/src";
+import { refusalWords } from "../../../packages/ui/src/states";
 import { JERSEY_SIDES, type JerseyHint } from "../../../src/core/jerseys";
 import { validFilmDetail } from "../../../src/team/film-detail";
 import { filmClock } from "../../../src/team/film-facts";
@@ -17,6 +18,7 @@ import { useTeamText } from "../team-text";
 import { filmSeconds } from "./film-time";
 import type { ScreenProps } from "./frame";
 import type { Game } from "./ops";
+import { useRallyQueues } from "./queues";
 
 type Row = { key: number; personId: string; report: Film };
 const fields = [
@@ -154,6 +156,7 @@ export function FilmEditor({
 }) {
   const { game, sendInOrder, online } = props;
   const sharing = useTeamText();
+  const { queue } = useRallyQueues().game.offline;
   const [revision] = useState(game.revision);
   const [text, setText] = useState(note);
   const [rows, setRows] = useState<Row[]>(() =>
@@ -267,12 +270,17 @@ export function FilmEditor({
         note: text,
         reports: rows.map(({ personId, report }) => ({ personId, report })),
       });
-      if (!(answer as { saved?: boolean })?.saved)
+      if (!(answer as { saved?: boolean })?.saved) {
+        // Without a signal the app says so itself.
+        const why = queue.missed();
         return say(
-          navigator.onLine
-            ? "Couldn’t save reports. Reopen and try again."
-            : "",
+          !navigator.onLine
+            ? ""
+            : why
+              ? refusalWords(why)
+              : "Couldn’t save reports. Reopen and try again.",
         );
+      }
       toast("Reports saved");
       close();
     } catch (e) {

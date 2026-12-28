@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { closeAccount, openAccount } from "./account-controls.mjs";
 import { assertTouchLink } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
+import { teamKits } from "./hone-browser-fixture.mjs";
 import { openDoor, openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
 import {
   angleIs,
@@ -12,6 +13,7 @@ import {
   near,
   seconds,
 } from "./hone-replay-check.mjs";
+import { task } from "./mobile-browser-fixture.mjs";
 import { person, playerUrl } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -31,9 +33,11 @@ export function checkGoalie(capture) {
     const submit = button("Upload and analyze");
     const add = button("Upload goalie clip");
     const id = staff ? "rally" : "stride";
-    // The step on the page, and the list to pick another from.
-    const skill = page.locator(".hone-step__cue");
-    const skills = page.locator(".hone-step__list");
+    // The step the player is on has their sweater, in the stream that is open.
+    const skill = page.locator('.hone-river__step[aria-current="step"]');
+    /** @param {string} name */
+    const stream = (name) =>
+      page.locator(".hone-river").getByRole("heading", { name });
     // The skill plan stands behind the home's drill library.
     const skillPlan = async () => {
       await visitHone(page, "Overview");
@@ -62,9 +66,7 @@ export function checkGoalie(capture) {
       assert.equal(await add.count(), 0);
       assert.equal(await button("Reviews").count(), 0);
       await skillPlan();
-      await skills
-        .getByRole("heading", { name: "Stance", exact: true })
-        .waitFor();
+      await stream("Stance and recovery").waitFor();
       assert.equal(await add.count(), 0);
       assert.equal(await button("Reviews").count(), 0);
       assert.notEqual(await skill.textContent(), skater);
@@ -73,17 +75,18 @@ export function checkGoalie(capture) {
         await heading("TrainAway Training");
         await page.getByText("Goalie workout", { exact: true }).waitFor();
         await skillPlan();
-        await skills
-          .getByRole("heading", { name: "Stance", exact: true })
-          .waitFor();
+        await stream("Stance and recovery").waitFor();
         assert.equal(await add.count(), 0);
       }
-      const second = skills
-        .getByRole("listitem")
-        .filter({ hasText: "Small shuffles" });
-      const choice = "Push with the trailing skate";
-      await second.getByRole("button").click();
-      await skill.filter({ hasText: choice }).waitFor();
+      const choice = "Small shuffles";
+      await stream("Crease movement").getByRole("button").click();
+      const step = page.locator(".hone-river__step", { hasText: choice });
+      await step.click();
+      // The side names the step that was pressed, before it is the focus.
+      await page
+        .locator(".hone-step__cue", { hasText: "Push with the trailing skate" })
+        .waitFor();
+      assert.equal(await skill.filter({ hasText: choice }).count(), 0);
       await capture(t, "start-goalie");
       const title = (
         await page
@@ -92,6 +95,9 @@ export function checkGoalie(capture) {
           .textContent()
       )?.trim();
       assert.ok(title);
+      await button("Focus on this").click();
+      await skill.filter({ hasText: choice }).waitFor();
+      assert.equal(await page.locator(".hone-river__me").count(), 1);
       await page.goto(playerUrl(origin));
       await page
         .getByRole("link", { name: "OnIce Training", exact: true })
@@ -114,9 +120,8 @@ export function checkGoalie(capture) {
       await capture(t, "start-findings");
       await setGoalie(page, false);
       await skillPlan();
-      await skills
-        .getByRole("heading", { name: "Skating", exact: true })
-        .waitFor();
+      await skill.waitFor();
+      assert.equal(await stream("Stance and recovery").count(), 0);
       assert.equal(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
@@ -142,9 +147,15 @@ export function checkGoalie(capture) {
       await closeAccount(page);
       await skillPlan();
       await skill.filter({ hasText: choice }).waitFor();
+      if (t.size[0] !== "desktop") await skill.click();
+      await button("Done").click();
+      await page
+        .locator('.hone-river__step[data-state="done"]', { hasText: choice })
+        .waitFor();
+      await capture(t, "step-done");
       assert.deepEqual(
         traffic.writes.map((w) => w.action === "practice" && w.change.op),
-        ["position", "goal", "position", "position"],
+        ["position", "goal", "position", "position", "step"],
       );
     }
     assert.equal(await add.count(), 0);
@@ -391,5 +402,140 @@ export function checkGoalie(capture) {
     const revoked = await seconds(page);
     assert.ok(revoked >= 33.25 && revoked < 37, `${revoked}`);
     assert.deepEqual(t.errors, []);
+  };
+}
+
+/** A goalie's clip held for a yes: the Captain's row and question, and the goalie's own rows.
+ * @param {(t:Harness,name:string)=>Promise<void>} capture */
+export function checkHeld(capture) {
+  /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+  return async function heldClip(t, _traffic, { staff }) {
+    const { page } = t;
+    /** @param {string} name */
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const ask = {
+      id: "held",
+      name: "Gaffney",
+      number: 31,
+      seconds: 221,
+      credits: 1,
+      left: 3,
+      team: "Ice Owls",
+      game: "vs Bears",
+      startsAt: 1_795_000_000,
+    };
+    const game = {
+      id: "held-game",
+      kind: "game",
+      startsAt: 1_795_000_000,
+      endsAt: 1_795_004_200,
+      rink: "Olympic",
+      opponent: "Bears",
+      side: "home",
+    };
+    const meters = { downloads: 0, downloadMinutes: 0, footageMinutes: 0 };
+    let asks = [
+      ask,
+      { ...ask, id: "short", name: "Tinordi", left: 0 },
+      { ...ask, id: "taken", name: "Shoresy" },
+    ];
+    /** @type {unknown[]} */
+    const answers = [];
+    await page.route(/\/api\/gameday\/hone\/video(\?|$)/, (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON();
+        answers.push(body);
+        asks = asks.filter((a) => a.id !== body.id);
+        // Another Captain was first with this one.
+        if (body.id === "taken")
+          return route.fulfill({
+            status: 400,
+            json: { error: "This clip was already answered." },
+          });
+        return route.fulfill({ json: { ok: true } });
+      }
+      return route.fulfill({
+        json: {
+          teamId: new URL(route.request().url()).searchParams.get("team"),
+          games: [],
+          upload: true,
+          colors: teamKits,
+          month: "2026-12",
+          enabled: true,
+          livebarn: false,
+          teams: [],
+          jobs: [],
+          used: meters,
+          asks,
+        },
+      });
+    });
+    await page.route(/\/api\/player\/hone\/goalie\?/, (route) =>
+      route.fulfill({
+        json: {
+          teamId: new URL(route.request().url()).searchParams.get("team"),
+          upload: true,
+          self: "self",
+          colors: teamKits,
+          games: [game],
+          clips: [],
+          held: [
+            {
+              id: "a",
+              gameId: game.id,
+              offset: 0,
+              seconds: 221,
+              state: "waiting",
+            },
+            { id: "b", gameId: game.id, offset: 600, seconds: 95, state: "no" },
+          ],
+        },
+      }),
+    );
+    if (staff) {
+      await openDoor(page, "Manage film");
+      const row = page.getByText("Gaffney, in goal", { exact: true });
+      // A wide window has the history open beside the page; a narrow one opens it.
+      const history = page.getByRole("button", { name: /Analysis history/ });
+      await row.or(history).first().waitFor();
+      if (!(await row.isVisible())) await history.click();
+      await row.waitFor();
+      await capture(t, "held-asks");
+      await button("Answer").first().click();
+      await task(page, "Was Gaffney in goal?").waitFor();
+      await page.getByText(/^Ice Owls vs Bears, /).waitFor();
+      await capture(t, "held-question");
+      await button("Yes, analyze").click();
+      await page.getByText("Clip is being analyzed").waitFor();
+      await capture(t, "held-yes");
+      await button("Answer").first().click();
+      await page.getByRole("link", { name: "Credits", exact: true }).waitFor();
+      await page.getByText("1 team credit, none left").waitFor();
+      await capture(t, "held-short");
+      await button("No").click();
+      await page.getByText("Tinordi will see you said no").waitFor();
+      await page
+        .getByText("Tinordi, in goal", { exact: true })
+        .waitFor({ state: "detached" });
+      await button("Answer").click();
+      await button("Yes, analyze").click();
+      await page.getByText("This clip was already answered.").waitFor();
+      await task(page, "Was Shoresy in goal?").waitFor({ state: "hidden" });
+      assert.equal(await page.getByText("Shoresy, in goal").count(), 0);
+      await capture(t, "held-taken");
+      assert.deepEqual(
+        answers.map((a) => /** @type {{yes:boolean}} */ (a).yes),
+        [true, false, true],
+      );
+    } else {
+      const url = new URL(page.url());
+      url.searchParams.set("section", "camera");
+      url.searchParams.set("game", game.id);
+      url.searchParams.delete("detail");
+      await page.goto(url.href);
+      await page.getByText("Waiting for a Captain").waitFor();
+      await page.getByText("Not confirmed").waitFor();
+      await capture(t, "held-mine");
+    }
   };
 }

@@ -19,6 +19,7 @@ import {
   Timeline,
   tappedTeamModule,
 } from "./helpers/league-timeline";
+import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 /**
@@ -293,17 +294,24 @@ async function replay(hooks?: Hooks) {
 }
 
 describe("league replay", { timeout: 60_000 }, () => {
-  it("replays the timeline to the committed snapshots", () => replay());
+  // The past games' sheets are read in the quiet, and each such read is logged.
+  it("replays the timeline to the committed snapshots", () => {
+    expectLogs("league_background");
+    return replay();
+  });
 
-  it("reaches the same snapshots when both objects restart before every step and with requests in flight", () =>
-    replay({
+  it("reaches the same snapshots when both objects restart before every step and with requests in flight", () => {
+    expectLogs("league_background");
+    return replay({
       before: async (t, index) => {
         if (index > 0) await t.restart();
       },
       inFlight: (t) => t.restart(),
-    }));
+    });
+  });
 
   it("changes nothing when a step's deliveries and an earlier batch arrive again", () => {
+    expectLogs("league_background");
     let stale: Delivery[] = [];
     return replay({
       settled: async (t, once, delivered) => {

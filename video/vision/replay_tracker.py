@@ -628,7 +628,7 @@ class ReplayTracker:
             def heard(box: Box, said: tuple[int, float], at_look: dict = clear) -> None:
                 at_look[box].number = said
 
-            self.pace.look(self.numbers, native, at, list(clear), boxes + self.beyond, cut, heard)
+            self.pace.look(self.numbers, native, at, clear, boxes + self.beyond, cut, heard)
         if self.gray is not None and not cut and self.last and points:
             forward = self.forward
             if forward is None:

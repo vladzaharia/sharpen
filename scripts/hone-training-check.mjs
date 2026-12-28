@@ -306,7 +306,18 @@ export function checkDraft(capture) {
     await button("Swap players").waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
-    assert.deepEqual(t.writes, []);
+    // The swap Rally showed is noted once. Nothing moved, and the home notes nothing.
+    assert.deepEqual(
+      t.writes.map(({ opId, ...write }) => write),
+      [
+        {
+          action: "roster-advice-seen",
+          gameId: "g-hero",
+          evidenceVersion: 10,
+          expectedRevision: 3,
+        },
+      ],
+    );
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(t.errors, []);
   };
@@ -1087,6 +1098,8 @@ export function checkWorkout(capture) {
     await setTile(page, 1, "Bodyweight squat").click();
     await field(`${row}lb`).fill("14.5");
     await button("Save").click();
+    // On a wide page the set stands beside its task until the task has closed.
+    await button("Save").waitFor({ state: "detached" });
     await field(`${row}reps`).fill("9");
     await reached(page, "running");
     const place = await mainPlace(page);

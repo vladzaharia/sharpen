@@ -120,7 +120,13 @@ const rosterHtml = `<html><body><table>
 <tr><td>31</td><td><a href="https://krakenhockeyleague.com/player/900002/home?team=${OURS}">Bo Fern</a></td><td>Goalie</td></tr>
 </table></body></html>`;
 
-type Sent = { jobId: string; key: string; page: string; cls: number };
+type Sent = {
+  jobId: string;
+  key: string;
+  page: string;
+  cls: number;
+  background?: boolean;
+};
 type Fake = {
   port: LeaguePort;
   sent: Sent[];
@@ -152,6 +158,7 @@ function fake(fetch = "full"): Fake {
         key: request.key,
         page: request.page,
         cls: request.cls,
+        ...(request.background ? { background: true } : {}),
       });
     },
     reserve: async (_guild: string, day: string, count: number) => {
@@ -416,6 +423,31 @@ describe("season import", () => {
       // The answer to either request settles the job once.
       ctx.answer(again[0] as Sent, exportOf(SEASON_ROWS), NOW + HOUR);
       expect(ctx.job((again[0] as Sent).jobId)?.state).toBe("done");
+    });
+  });
+
+  it("reads past games' sheets in the quiet, and waits a day for them", async () => {
+    await inServer(async (ctx) => {
+      const backfill = (one: Sent) => one.jobId.startsWith("sheet-backfill:");
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      ctx.answer(sent[1] as Sent, rosterHtml, NOW);
+      ctx.answer(
+        sent[0] as Sent,
+        exportOf([{ ref: "880004", date: "Dec 28, 2029", score: [3, 1] }]),
+        NOW,
+      );
+      ctx.sql.exec("UPDATE league_seasons SET started_at = 1");
+      await ctx.run(NOW + MINUTE);
+      const asked = ctx.feed.sent.filter(backfill);
+      expect(asked.length).toBeGreaterThan(0);
+      for (const one of ctx.feed.sent)
+        expect(!!one.background).toBe(backfill(one));
+      const jobs = () => asked.map((one) => ctx.job(one.jobId)?.state);
+      await ctx.run(NOW + 2 * HOUR);
+      expect(new Set(jobs())).toEqual(new Set(["waiting"]));
+      await ctx.run(NOW + DAY + HOUR);
+      expect(jobs()).not.toContain("waiting");
     });
   });
 
@@ -1571,6 +1603,35 @@ describe("league alerts", () => {
       expect(message).not.toContain("has not answered");
       expect(message).not.toContain("tm:alert");
       expect(alerts(ctx)).toHaveLength(1);
+    });
+  });
+
+  it("raises no alert when a past game's sheet fails for good", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      ctx.answer(sent[1] as Sent, rosterHtml, NOW);
+      ctx.answer(
+        sent[0] as Sent,
+        exportOf([{ ref: "880004", date: "Dec 28, 2029", score: [3, 1] }]),
+        NOW,
+      );
+      ctx.sql.exec("UPDATE league_seasons SET started_at = 1");
+      let now = NOW + MINUTE;
+      let asked = (await ctx.run(now)).find((one) =>
+        one.jobId.startsWith("sheet-backfill:"),
+      ) as Sent;
+      const id = asked.jobId;
+      for (let i = 0; i < 5; i++) {
+        ctx.answer(asked, "", now, 503);
+        const row = ctx.job(id) as Job;
+        if (row.state === "failed") break;
+        now = row.due_at * 1000;
+        asked = (await ctx.run(now)).find((one) => one.jobId === id) as Sent;
+      }
+      expect(ctx.job(id)?.state).toBe("failed");
+      expect(alerts(ctx)).toEqual([]);
     });
   });
 

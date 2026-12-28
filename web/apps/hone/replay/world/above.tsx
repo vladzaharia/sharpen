@@ -4,6 +4,7 @@
 import { Focus, Map as MapIcon } from "lucide-react";
 import {
   memo,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -14,12 +15,26 @@ import {
 import { createPortal } from "react-dom";
 import { ICE } from "../../../../../packages/ui/src/ice.js";
 import { RinkLines } from "../../../../../packages/ui/src/rink-lines";
+import type { Shape } from "../../../../../src/team/coaching/clip-drawing";
 import type {
   SentHead,
   XY,
 } from "../../../../../src/team/coaching/record/form";
+import type { Overhead } from "../eye";
 import type { Camera as Lens } from "../lens";
-import type { Laid, Shape, Shown } from "../trails";
+import { NameOf } from "../names";
+import {
+  BACK,
+  called,
+  type Distance,
+  type Pause,
+  plateWidth,
+  seat,
+  tape,
+  trimmed,
+} from "../pause";
+import { Plates } from "../pause-film";
+import type { Laid, Piece, Shown } from "../trails";
 import { filmView, ofRink, onIce, project } from "./camera";
 import { Circle, crease } from "./markings";
 import { fingers, step } from "./move";
@@ -59,9 +74,15 @@ const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
 /** Width of the shirt in the units it is drawn in. */
 export const units = 50;
 
+/** What there is to draw of a rink. */
+export type Ice = Pick<
+  SentHead["rink"],
+  "length" | "width" | "goals" | "blue" | "dots"
+>;
+
 /** The game's own rink, up the drawing instead of up the record: its boards,
  * lines, dots and nets where the record has them. */
-export const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
+export const Rink = memo(function Rink({ rink }: { rink: Ice }) {
   const { length, width, goals, blue } = rink;
   const middle = length / 2;
   return (
@@ -126,7 +147,7 @@ export const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
 });
 
 /** A flat piece of a line, up the drawing instead of up the record. */
-export const outlined = ({ outline }: Shape, width: number) =>
+export const outlined = ({ outline }: Pick<Piece, "outline">, width: number) =>
   `M${outline.map(([x, y]) => `${x.toFixed(2)} ${(width - y).toFixed(2)}`).join("L")}Z`;
 
 /** One sweater, around the middle of where he is. */
@@ -347,6 +368,12 @@ export type AboveProps = ViewProps & {
   lens?(): Lens | null | undefined;
   /** The lines on the ice: mine, and the puck's. */
   trails?: { laid: Laid; shown: Shown };
+  /** Whom a press measures from, and everybody's last seconds. */
+  pause?: Pause;
+  /** What is drawn on the ice: all of it is in the picture at first. */
+  hold?: Shape[];
+  /** Told how the ice lies in the box, each time it is drawn. */
+  seen?(view: Overhead, box: HTMLElement | null): void;
 };
 
 /** The shape of the film's picture. */
@@ -817,6 +844,52 @@ export function Above(props: AboveProps) {
   const [ox, oy] = [w / 2 - cx * ppf, h / 2 - cy * ppf];
   const screen = (x: number, y: number): XY => [ox + x * ppf, oy + y * ppf];
 
+  const { seen: tell } = props;
+  useLayoutEffect(() => {
+    tell?.(
+      {
+        cx,
+        cy: width - cy,
+        scale: ppf,
+        width: w,
+        height: h,
+        rink: head.rink,
+      },
+      root.current,
+    );
+  }, [tell, cx, cy, ppf, w, h, width, head]);
+
+  // Something drawn that the nearer view would cut asks for the whole rink,
+  // and lets go of it again.
+  const held = !!props.hold?.length;
+  const widened = useRef(false);
+  const fits = () =>
+    (props.hold ?? []).every((shape) => {
+      const r = shape.kind === "circle" ? shape.r : 0;
+      const ends =
+        shape.kind === "circle" ? [shape.at] : [shape.from, shape.to];
+      return ends.every(([x, y]) => {
+        const [px, py] = screen(x, width - y);
+        const edge = r * ppf + 8;
+        return (
+          px >= edge &&
+          px <= w - edge - safe.x &&
+          py >= edge + safe.y &&
+          py <= h - edge - safe.y
+        );
+      });
+    });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: looked at again in a box of another size
+  useLayoutEffect(() => {
+    if (held && !fits()) {
+      widened.current = true;
+      setCamera({ zoom: 0.5, x: 0, y: 0 });
+    } else if (!held && widened.current) {
+      widened.current = false;
+      setCamera({ zoom: 1, x: 0, y: 0 });
+    }
+  }, [held, w, h]);
+
   // The film's camera is read after it has drawn: looked for once more.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each new moment is looked at again, though nothing here reads it.
   useEffect(() => {
@@ -857,11 +930,12 @@ export function Above(props: AboveProps) {
         rink.width - Math.min(rink.width, Math.max(0, y)),
       ],
     });
-  const pick = (id: number) =>
-    !live.current.props.review &&
-    live.current.props.choose(
-      id === live.current.props.chosen ? undefined : id,
-    );
+  const pick = (id: number) => {
+    const { review, pause, chosen, choose } = live.current.props;
+    if (review) return;
+    if (pause?.all.some((one) => one.id === id)) pause.press(id);
+    else choose(id === chosen ? undefined : id);
+  };
   /** Slides the ice under the view, from where it stands, so a slide past the
    * boards is not kept. */
   const slide = (dx: number, dy: number) => {
@@ -910,6 +984,7 @@ export function Above(props: AboveProps) {
           })
           .sort((a, b) => a.far - b.far)[0];
         if (near && near.far <= Math.max(22, sweater / 2)) pick(near.id);
+        else if (props.pause?.one) props.pause.away();
         else props.toggle?.();
       },
     }),
@@ -1003,22 +1078,43 @@ export function Above(props: AboveProps) {
       ? [{ x: 0, y: safe.y, w: 124, h: 44 }]
       : []),
     ...(found.hidden ? [{ x: w - 110, y: safe.y, w: 110, h: 44 }] : []),
+    ...(props.pause && props.slot ? [{ x: 0, y: safe.y, w: 156, h: 48 }] : []),
   ];
   const boxes: Box[] = [];
   // My line ends at a ring a little wider than the sweater.
   const ring = (sweater * 0.62) / ppf;
   const me = trails?.shown.me ? trails.laid.me(now, true) : undefined;
-  const lines =
-    trails?.laid.lay({
+  const { pause } = props;
+  // Everybody's way, and mine among them: the longer line of mine gives way.
+  const back = !!pause?.back.on;
+  const fine = () => 1 / ppf;
+  /** Where somebody is drawn, which is where a line to them ends. */
+  const drawnAt = (id: number | undefined, at: XY): XY => {
+    const one = there.find((o) => o.id === id);
+    if (!one) return at;
+    const [x, y] = spot(one);
+    return [x, width - y];
+  };
+  const feet =
+    pause?.lines.map((line) => ({
+      ...line,
+      from: drawnAt(pause.one?.id, line.from),
+      end: drawnAt(line.id, line.end),
+    })) ?? [];
+  const lines: Piece[] = [
+    ...(trails?.laid.lay({
       at: now,
-      shown: trails.shown,
+      shown: { ...trails.shown, ...(back && { me: false }) },
       still: stillness(),
-      fine: () => 1 / ppf,
+      fine,
       above: ring,
-    }) ?? [];
+    }) ?? []),
+    ...(back ? (pause?.ways(fine, ring) ?? []) : []),
+    ...feet.flatMap((line) => tape(line, fine, ring)),
+  ];
   // One line for one player: the chosen one's own gives way to mine.
   const older =
-    props.passingOpen || (trails && !trails.shown.me)
+    back || pause?.one || props.passingOpen || (trails && !trails.shown.me)
       ? []
       : me &&
           there.some(
@@ -1055,7 +1151,8 @@ export function Above(props: AboveProps) {
     });
   }
   const laneLines: Line[] = [];
-  const routes = shownLanes(found);
+  // The feet of a pressed skater, and not the passes of one.
+  const routes = pause?.one ? [] : shownLanes(found);
   for (const lane of routes) {
     const [x, y] = screen(...lane.from);
     const to = screen(...stop(lane, sweater / ppf));
@@ -1068,6 +1165,29 @@ export function Above(props: AboveProps) {
   // in this order.
   const order = [...there].sort((a, b) => +a.chosen - +b.chosen || a.y - b.y);
   const lastMoved = found.skaters.find((one) => one.id === moved.at(-1)?.id);
+
+  const nameOf = useContext(NameOf);
+  const tapes = feet.map((line): Line => {
+    const [a, b] = trimmed(
+      line.from,
+      line.end,
+      ring,
+      line.to === "net" ? 0 : ring,
+    ) ?? [line.from, line.end];
+    const [from, to] = [flip(a), flip(b)];
+    return [
+      { x: from[0], y: from[1] },
+      { x: to[0], y: to[1] },
+    ];
+  });
+  const seats = seat(
+    tapes.map((line, i) => ({ line, w: plateWidth(feet[i] as Distance) })),
+    { w, h },
+    safe,
+    [...players, ...covered.slice(3), ...boxes],
+  );
+  laneLines.push(...tapes);
+  boxes.push(...seats.filter((one): one is Box => !!one));
 
   const title = whole ? "Follow play" : "Whole rink";
   const control = offers && (
@@ -1137,10 +1257,11 @@ export function Above(props: AboveProps) {
               className="hone-world__line"
               data-line={shape.paint}
               opacity={shape.alpha}
+              style={shape.fill ? { fill: shape.fill } : undefined}
               d={outlined(shape, width)}
             />
           ))}
-          {me && (
+          {me && !pause && (
             <g className="hone-world__me">
               {[0, 1].map((over) => (
                 <circle key={over} cx={me[0]} cy={width - me[1]} r={ring} />
@@ -1204,6 +1325,22 @@ export function Above(props: AboveProps) {
               </g>
             );
           })}
+          {pause?.all.map((one) => {
+            // Everybody who can be pressed stands in a ring; mine is teal.
+            const [x, y] = drawnAt(one.id, one.at);
+            return at.has(one.id) ? (
+              <g
+                key={one.id}
+                className="hone-world__can"
+                data-mine={one.who === "me" || undefined}
+                data-on={one === pause.one || undefined}
+              >
+                {[0, 1].map((over) => (
+                  <circle key={over} cx={x} cy={width - y} r={ring} />
+                ))}
+              </g>
+            ) : null;
+          })}
           {order.map((one) => (
             <Player
               key={one.id}
@@ -1231,7 +1368,10 @@ export function Above(props: AboveProps) {
           ))}
         </g>
         <Tags
-          tags={measurements(found, w - safe.x, props.passingOpen)}
+          tags={measurements(found, w - safe.x, props.passingOpen).filter(
+            // The feet of a pressed skater stand on their own lines.
+            (tag) => !pause?.one || tag.unit !== "ft",
+          )}
           at={at}
           sweater={sweater}
           stage={{ w: w - safe.x, h }}
@@ -1250,6 +1390,7 @@ export function Above(props: AboveProps) {
           const [x, y] = screen(...spot(one));
           const gone = x < -22 || x > w + 22 || y < -22 || y > h + 22;
           if (gone && !linked.has(one.id)) return null;
+          const can = pause?.all.find((o) => o.id === one.id);
           const speed = found.tags.find(
             (tag) => tag.id === one.id && tag.unit === "mph",
           );
@@ -1263,8 +1404,8 @@ export function Above(props: AboveProps) {
                 transform: `translate(${x - 22}px, ${y - 22}px)`,
                 zIndex: order.indexOf(one) + 1,
               }}
-              aria-label={`${who(one, ours)}${one.known === "hollow" ? ", not seen" : ""}${speed ? `, ${speed.text} mph` : ""}. Move`}
-              aria-pressed={one.chosen}
+              aria-label={`${can ? called(can, nameOf(can)) : who(one, ours)}${one.known === "hollow" ? ", not seen" : ""}${speed ? `, ${speed.text} mph` : ""}. Move`}
+              aria-pressed={can ? can === pause?.one : one.chosen}
               // A press of the keyboard; fingers are read above.
               onClick={(event) => event.detail === 0 && pick(one.id)}
               onKeyDown={(event) => {
@@ -1277,6 +1418,19 @@ export function Above(props: AboveProps) {
             />
           );
         })}
+      <Plates plates={feet.map((line, i) => ({ ...line, box: seats[i] }))} />
+      {pause && props.slot && (
+        <button
+          type="button"
+          className="hone-world__all hone-world__back"
+          aria-pressed={back}
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onClick={pause.back.turn}
+        >
+          Last {BACK} seconds
+        </button>
+      )}
       <div ref={probe} className="hone-world__safe" />
       <p className="hone-world__said" role="status">
         {said(found, ours, lastMoved)}

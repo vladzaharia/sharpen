@@ -3174,7 +3174,10 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     for (const line of ["**Next:** ", "**On ice:** ", "**Off the ice:** "])
       expect(plan.text).toContain(line);
     expect(plan.has("Upload goalie clip")).toBe(false);
-    const next = await choose(plan, "Pick a step", me, "g-short-side");
+    const posts = await choose(plan, "Stream", me, "g-posts");
+    // It builds on a step not done yet, so the list says so before it starts.
+    const ahead = await choose(posts, "Pick a step", me, "g-short-side");
+    const next = await click(ahead.id("Start here"));
     expect(next.text).toContain("**Next:** ");
     const drills = await click(next.id("All drills"));
     expect(

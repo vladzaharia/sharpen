@@ -20,6 +20,8 @@ export type VideoFeed = {
   angle: Angle;
   offset: number;
   seconds: number;
+  /** Its file lies under `held/`. */
+  held?: true;
 };
 export type Recording = {
   venue: string;
@@ -222,6 +224,20 @@ export type VideoOptions = VideoUsage & {
   colors?: JerseyColors;
   teams: { id: string; name: string }[];
   jobs: VideoJob[];
+  /** Held goalie clips, for a Captain or an Alternate to answer. */
+  asks?: {
+    id: string;
+    name: string;
+    number: number;
+    seconds: number;
+    credits: number;
+    /** Team credits there are now. */
+    left: number;
+    team: string;
+    /** "vs Bears", or "Practice". */
+    game: string;
+    startsAt: number;
+  }[];
 };
 export type CameraSession = Pick<
   IceEvent,
@@ -258,6 +274,14 @@ export type GoalieOptions = {
     waiting?: true;
     partial?: true;
     reviewed: boolean;
+  }[];
+  /** The player's own clips that wait for a Captain, or were not confirmed. */
+  held?: {
+    id: string;
+    gameId: string;
+    offset: number;
+    seconds: number;
+    state: "waiting" | "no";
   }[];
 };
 export type VideoDispatch = {

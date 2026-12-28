@@ -286,6 +286,7 @@ describe("calendar link: a stored link through the feed", () => {
   });
 
   it("holds one link a host put off, and the host once links of three servers are held", async () => {
+    expectLogs("league_refused");
     world.dns["calendar.example.test"] = PUBLIC;
     const busy = () =>
       new Response("later", {

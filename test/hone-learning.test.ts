@@ -687,7 +687,7 @@ describe("Two-position players", () => {
       drills: [52],
     });
     await mutate({ op: "strength", move: "add", key: "crease-step" });
-    await mutate({ op: "goal", position: "goalie", skill: "g-sightline" });
+    await mutate({ op: "start", position: "goalie", skill: "g-sightline" });
     await evictDurableObject(workshop());
     const back = await position("skater");
     expect(back.practice.plan?.drills).toEqual([16]);

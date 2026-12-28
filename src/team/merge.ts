@@ -306,11 +306,20 @@ const ROWS: Spec[] = [
     key: ["id"],
     remap: true,
   },
+  // A lineup receipt's number: an Unlink gives it back.
+  {
+    table: "lineup_receipt_people",
+    column: "person_id",
+    key: ["n"],
+    remap: true,
+  },
 ];
 /** Every `table.column` a merge rewrites; the guard in the tests checks no person-keyed column is missing. */
 export const MERGED_COLUMNS = [
   ...ROWS.map((s) => `${s.table}.${s.column}`),
   "rosters.published_slots",
+  // Re-keyed by its owner (`onMerged`).
+  "lineup_forecasts.person_id",
   // Cleared on account changes. A new jersey association requires a fresh review.
   "hone_scrimmage_links.person_id",
   // withdrawSkates removes both sides of a share, including its participant list.
@@ -369,6 +378,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   game_film: "film",
   review_told: "film",
   hone_numbers: "film",
+  hone_uploads: "film",
   attendance: "attendance",
   game_awards: "awards",
   night_goals: "goals",
@@ -796,6 +806,31 @@ function rewriteDutyPasses(sql: Sql, from: string, to: string, moved: Moved[]) {
   }
 }
 
+/** A goalie's clip that no one has said yes to names its person in `goalie_camera`: it follows the person. */
+function rewriteHeldClips(sql: Sql, from: string, to: string, moved: Moved[]) {
+  if (!exists(sql, "hone_uploads")) return;
+  for (const row of sql
+    .exec<{ id: string; camera: string }>(
+      "SELECT id, goalie_camera camera FROM hone_uploads WHERE held IN ('waiting', 'no') AND json_extract(goalie_camera, '$.personId') = ?",
+      from,
+    )
+    .toArray()) {
+    const after = JSON.stringify({ ...JSON.parse(row.camera), personId: to });
+    sql.exec(
+      "UPDATE hone_uploads SET goalie_camera = ? WHERE id = ?",
+      after,
+      row.id,
+    );
+    moved.push({
+      table: "hone_uploads",
+      column: "goalie_camera",
+      key: { id: row.id },
+      before: row.camera,
+      after,
+    });
+  }
+}
+
 /**
  * An alert's detail names the person in its key (`<person>:<log row>`) and in its Move In suggestion. The key
  * follows the person, and the suggestion is dropped so Apply cannot act on the merged-away person: the next
@@ -1096,6 +1131,7 @@ function mergePeople(
   if (exists(sql, "game_duties")) rewriteDutyPasses(sql, from, personId, moved);
   moveGameday(sql, from, personId, moved, dropped);
   rewriteAlerts(sql, from, personId);
+  rewriteHeldClips(sql, from, personId, moved);
   if (exists(sql, "hone_numbers"))
     sql.exec(replaceReleased("=?1", "?2"), from, personId);
   bumpSubLists(sql, subTeams, now);

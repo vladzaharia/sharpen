@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { range as stretch } from "../../../src/core/game-clock";
 import { fixtureKey, gameKey, replyKey } from "../../../src/mobile/model";
 import { checkRange, clashes, planned } from "../../../src/mobile/planner";
 import { ConfirmDialog, toast } from "../../ui";
 import type { PlayerGameRow } from "../player/api";
 import { usePhone } from "./context";
-import { clock, dateLabel } from "./timeline";
+import { dateLabel } from "./timeline";
 
 type Send = (fixture?: string) => Promise<void>;
 type Warning = {
@@ -106,7 +107,7 @@ export function useTripCheck(row: PlayerGameRow) {
       plan && range
         ? {
             game: plan.title,
-            times: `${dateLabel(plan)}, ${clock(plan, range.start)} – ${clock(plan, range.end)}`,
+            times: `${dateLabel(plan)}, ${stretch(range.start / 1000, range.end / 1000, plan.zone)}`,
           }
         : undefined;
     show({ title, trip, send, fixture });

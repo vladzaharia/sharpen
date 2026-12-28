@@ -180,6 +180,12 @@
     min-inline-size: 0;
     overflow-wrap: break-word;
   }
+  /* On a phone the numbers stand closer, so that a long surname stays whole. */
+  @container (14rem < width < 26rem) {
+    .stride-leaders__skaters tr {
+      grid-template-columns: minmax(0, 1fr) repeat(4, 2rem);
+    }
+  }
   /* Large text: the name has a line, and the four numbers the next one. */
   @container (max-width: 14rem) {
     .stride-leaders__skaters tr {
