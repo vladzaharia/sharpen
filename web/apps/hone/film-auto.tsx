@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "../../../packages/ui/src";
+import { refusalWords } from "../../../packages/ui/src/states";
 import { FILM_AUTO } from "../../../src/copy";
 import { filmAutoCost } from "../../../src/credits/catalog";
-import { ApiError, get, post } from "../../client";
+import { get, post } from "../../client";
 import { useSignal } from "../../offline/signal";
 import { Switch } from "../../ui";
 
@@ -25,13 +26,7 @@ export function FilmAutoSwitch({
       await post("/api/gameday/credits", guild, csrf, { team, filmAuto });
     },
     onSettled: () => saved(),
-    onError: (error) =>
-      toast(
-        error instanceof ApiError && error.status < 500
-          ? error.message
-          : "Couldn’t save. Try again.",
-        "error",
-      ),
+    onError: (error) => toast(refusalWords(error), "error"),
   });
   return (
     <div className="hone-credits__auto">
