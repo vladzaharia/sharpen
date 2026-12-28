@@ -688,77 +688,60 @@ async function savedSession(t, traffic) {
 async function clips(t, traffic) {
   const { page } = t;
   await heading(page, "Recent games");
-  const recent = page.getByRole("button", { name: /Northshore.*1 of 2/ });
-  const older = page.getByRole("button", { name: /Falcons.*2 of 3/ });
-  await recent.press("ArrowDown");
-  assert.ok(await older.evaluate((node) => node === document.activeElement));
-  await older.click();
-  await page.getByText("No clips available").waitFor();
-  assert.deepEqual(
-    traffic.clips,
-    [],
-    "History must not prefetch private video",
-  );
-  await recent.click();
-  const video = page.locator(".hone-root video");
-  await page.waitForFunction(() => {
-    const movie = document.querySelector(".hone-root video");
-    return (
-      movie instanceof HTMLVideoElement &&
-      movie.muted &&
-      !movie.paused &&
-      movie.currentTime > 0
-    );
+  assert.deepEqual(traffic.clips, [], "A page must not fetch private video");
+  const clip = page.locator(".hone-clip");
+  const line = clip.getByRole("slider", { name: "Time of the clip" });
+  const time = async () => Number(await line.getAttribute("aria-valuenow"));
+  const tiles = page.locator(".hone-finding__cuts button");
+  // A clip that was tapped far down opens at the top, in the frame.
+  await tiles.filter({ hasText: "0:37" }).first().click();
+  await clip.locator('.hone-clip__cut[data-film="first"]').waitFor();
+  const top = await clip.evaluate((node) => {
+    const { top, bottom } = node.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight + 1;
   });
+  assert.ok(top, "The clip stands in view after the tap");
+  const height = async () => (await clip.boundingBox())?.height;
+  const before = await height();
+  const shown = clip.getByRole("button", { name: "Play", exact: true });
+  await shown.press("Enter");
+  await clip.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  const start = await time();
+  await page.waitForFunction(
+    (from) =>
+      Number(
+        document
+          .querySelector('.hone-clip [role="slider"]')
+          ?.getAttribute("aria-valuenow"),
+      ) !== from,
+    start,
+  );
+  assert.equal(await height(), before, "The film moved the page");
   const stamps = page.getByRole("group", { name: "Jersey frames" });
   const secondView = button(stamps, "Show #24 at 0:37.4");
   await secondView.click();
   await stamps.locator('[aria-current="step"]').waitFor();
   assert.equal(await secondView.getAttribute("aria-current"), "step");
-  assert.equal(
-    await video.evaluate(
-      (node) =>
-        node instanceof HTMLVideoElement &&
-        node.paused &&
-        Math.abs(node.currentTime - 2.4) < 0.001,
-    ),
-    true,
+  await shown.waitFor();
+  await button(clip, "More").click();
+  await page.getByRole("menuitem", { name: "Half speed" }).click();
+  await button(clip, "More").click();
+  await page.getByRole("menuitem", { name: "Normal speed" }).waitFor();
+  await page.keyboard.press("Escape");
+  const back = button(clip, "Previous clip");
+  assert.ok(
+    await clip.getByText(/Clip \d of 2/).isVisible(),
+    "The clip stands among its neighbors",
   );
-  const slow = button(page, "Half speed for clip, 1× to 0.5×");
-  await slow.waitFor();
-  assert.equal(await slow.textContent(), "1×");
-  await slow.click();
-  await page
-    .getByRole("button", { name: /^Half speed for clip/, pressed: true })
-    .waitFor();
-  assert.equal(await slow.textContent(), "0.5×");
-  assert.equal(
-    await video.evaluate(
-      (node) => node instanceof HTMLVideoElement && node.playbackRate,
-    ),
-    0.5,
-  );
-  await button(page, "Replay").click();
-  await page.waitForFunction(() => {
-    const clip = document.querySelector("video");
-    return (
-      !!clip && !clip.paused && clip.currentTime > 0 && clip.currentTime < 2.4
-    );
-  });
-  await video.evaluate(
-    (node) => node instanceof HTMLVideoElement && node.pause(),
-  );
-  await button(page, "Next clip").click();
-  await page.getByText("Clip 2 of 2").waitFor();
-  await page.locator("video[src^='blob:'][aria-label*='Improve']").waitFor();
-  await page
-    .getByRole("button", { name: /^Half speed for clip/, disabled: false })
-    .waitFor();
+  const other = (await back.getAttribute("aria-disabled"))
+    ? button(clip, "Next clip")
+    : back;
+  await other.click();
+  await clip.locator('.hone-clip__cut[data-film="second"]').waitFor();
   assert.equal(await stamps.count(), 0);
+  assert.equal(await other.getAttribute("aria-disabled"), "true");
+  await until(() => traffic.clips.length === 2);
   assert.deepEqual(traffic.clips, ["first", "second"]);
-  assert.ok(await button(page, "Next clip").isDisabled());
-  await recent.click();
-  assert.equal(await video.count(), 0);
 }
 
 /** The home is a stack: a job that is not open shows its name alone.
@@ -831,7 +814,7 @@ async function staffReview(t, traffic) {
   if (await toDo.isVisible()) {
     await toDo.click();
     await page
-      .locator(".hone-prep__reel[inert]")
+      .locator(".hone-clip__film[inert]")
       .waitFor({ state: "attached" });
     await page.getByText("What happened", { exact: true }).first().click();
   }

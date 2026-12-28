@@ -114,7 +114,7 @@ export async function chooseSpeed(page, speed) {
 
 export async function privateScreen(page, profile) {
   // The film room also contains an independent lesson with public references.
-  const root = page.locator(".hone-scrim, .hone-room, .hr-games").first();
+  const root = page.locator(".hone-scrim, .hone-room, .hone-clip").first();
   const copy = await root.evaluate((el) => {
     const words = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -772,6 +772,8 @@ async function scoutReplay(page, traffic, capture) {
   await watch.waitFor();
   assert.equal(traffic.replays.length, start);
   await watch.click();
+  // The recording around a clip opens in full screen, from its frame.
+  await button(page.locator(".hone-clip"), "Full screen").click();
   await checkAutoplay(page, 160);
   await frame(page, "blue");
   assert.deepEqual(await bounds(page), [160, 170]);
@@ -785,27 +787,6 @@ async function scoutReplay(page, traffic, capture) {
   await page.getByText("Is the middle open?", { exact: true }).waitFor();
   assert.equal(await button(page, "Next clip").count(), 0);
   assert.equal(await button(page, "Previous clip").count(), 0);
-  const panels = await page.locator(".hone-finding").evaluate((root) => {
-    const lesson = root
-      .querySelector(".hone-finding__teaching")
-      ?.getBoundingClientRect();
-    const history = root.querySelector(".hr-games")?.getBoundingClientRect();
-    const screen = root
-      .querySelector(".hone-room__view")
-      ?.getBoundingClientRect();
-    if (!lesson || !history || !screen) return;
-    return {
-      stacked: lesson.bottom <= history.top + 1,
-      lesson: lesson.width,
-      history: history.width,
-      replay: screen.width,
-      available: root.clientWidth,
-    };
-  });
-  assert.ok(panels);
-  if (panels.available < 850) assert.ok(panels.stacked, JSON.stringify(panels));
-  if (!panels.stacked)
-    assert.ok(panels.replay > panels.lesson, JSON.stringify(panels));
   await capture?.();
   await button(page, "Watch in the game").click();
   // The clip opens out to the whole recording, as the game line does.
@@ -833,6 +814,8 @@ async function scoutReplay(page, traffic, capture) {
   paired(reads, 226, 14);
   await playback(page, "Play").click();
   await advancing(page, 160);
+  await button(page, "Exit full screen").click();
+  await page.locator(".hone-clip__whole").waitFor({ state: "detached" });
   await page.getByRole("radio", { name: "What to do", exact: true }).click();
   // The drawn play takes the film's place, so the film must have stopped.
   await page

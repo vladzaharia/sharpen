@@ -231,20 +231,6 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
   useLayoutEffect(() => {
     const element = root.current;
     if (!element || view.top < 0) return;
-    if (
-      view.page.name === "film" &&
-      view.page.watch &&
-      view.focus === undefined
-    ) {
-      const selected = element.querySelector<HTMLButtonElement>(
-        '.hr-dates button[aria-expanded="true"]',
-      );
-      if (selected) {
-        selected.focus({ preventScroll: true });
-        selected.scrollIntoView({ block: "start" });
-        return;
-      }
-    }
     const opener =
       view.focus !== undefined ? buttonsOf(element)[view.focus] : null;
     // A row in a folded part takes focus only with its part open again.

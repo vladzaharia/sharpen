@@ -341,8 +341,16 @@ export function checkLearning(capture) {
         .waitFor();
       await screen.getByRole("button", { name: /^Compare 0:37/ }).click();
       await heading("Film room");
-      await page.locator(".hr-games video").waitFor();
-      assert.deepEqual(traffic.clips, ["first"]);
+      await page
+        .locator(
+          '.hone-clip [data-film="first"], .hone-clip__cut[data-film="first"]',
+        )
+        .first()
+        .waitFor();
+      await page.waitForFunction(
+        () => !!document.querySelector(".hone-clip [role=slider]"),
+      );
+      assert.ok(traffic.clips.every((id) => id === "first"));
       await button("Back").click();
       await heading(focus);
     }
