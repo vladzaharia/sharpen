@@ -190,11 +190,23 @@
     letter-spacing: 0;
   }
   .ui-iced__words {
-    /* The surname on one line, every one in one size. A long one ends in dots. */
+    /* The surname on one line. One too long for its place is set smaller; only
+       one that would be too small to read ends in dots. */
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  @container iced (inline-size >= 20rem) {
+    .ui-iced__words {
+      /* A letter of the heading face is a little over half its size wide at most. */
+      font-size: clamp(
+        11px,
+        (var(--wide) - var(--pad-who, 12px) - var(--signs, 0) * (1.15em + 4px)) /
+          (var(--letters) * 0.54),
+        1em
+      );
+    }
   }
   .ui-iced__who svg {
     flex: none;
@@ -222,6 +234,7 @@
   }
   /* You: a tag with the cut, so it is told by its shape too. */
   .ui-iced__spot[data-me] .ui-iced__who {
+    --pad-who: 22px;
     padding-inline: 11px;
     border-radius: 0;
     background: var(--accent);
