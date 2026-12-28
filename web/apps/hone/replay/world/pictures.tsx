@@ -10,6 +10,7 @@ import type { Chosen } from "../on-ice";
 import {
   keepTrails,
   lineOf,
+  pathOf,
   readTrails,
   type Shown,
   shownBy,
@@ -170,6 +171,8 @@ export function usePictures({
   toggle,
   wake,
   film,
+  asked: question,
+  answers,
 }: {
   /** Empty: a film without the choice. */
   id: string;
@@ -194,6 +197,10 @@ export function usePictures({
   wake?(): void;
   /** Where the film's picture looks, if it looks anywhere. */
   film?(): Camera | null | undefined;
+  /** A shift the page asks about: the film alone, and only this path in it. */
+  asked?: { shift: string; path: number };
+  /** See `useRecord`. */
+  answers?: number;
 }) {
   const [wanted, want] = useState<Picture>("film");
   const [presented, show] = useState(false);
@@ -205,7 +212,7 @@ export function usePictures({
     layers,
     record,
     head,
-    look,
+    look: worn,
     figures,
     cuts,
     tracks,
@@ -220,8 +227,9 @@ export function usePictures({
     id,
     now,
     playing,
-    (loading || rising || wanted === "space") && !away && !lesson,
+    (loading || rising || wanted === "space") && !away && !lesson && !question,
     unavailable,
+    answers,
   );
   const kits = useMemo(() => head && kitsOf(head), [head]);
   const puck = useMemo(
@@ -237,26 +245,46 @@ export function usePictures({
   );
   // A teammate's key ends with the shift, and the lines are read anew with the next.
   const theirs = who && !who.mine ? who.key : undefined;
+  const path = question?.path;
+  // Who that is, is the question: a number would answer it.
+  const look = useMemo<typeof worn>(
+    () =>
+      path === undefined
+        ? worn
+        : (id, now) => ({
+            ...worn(id, now),
+            ...(id === path && { number: null }),
+          }),
+    [worn, path],
+  );
   const chase = useMemo(
     () =>
-      who &&
-      layers &&
-      at &&
-      chaseOf(
-        who.mine ? "me" : `${who.number ?? who.key}`,
-        lineOf(layers, theirs),
-        at,
-      ),
-    [who, layers, at, theirs],
+      path !== undefined
+        ? layers && at && chaseOf(`path-${path}`, pathOf(layers, path), at)
+        : who &&
+          layers &&
+          at &&
+          chaseOf(
+            who.mine ? "me" : `${who.number ?? who.key}`,
+            lineOf(layers, theirs),
+            at,
+          ),
+    [who, layers, at, theirs, path],
   );
   const drawn = useMemo(() => {
     if (!layers || !at) return;
+    if (path !== undefined)
+      return {
+        laid: trailsOf(layers, pathOf(layers, path)),
+        shown: { me: true, puck: false },
+        film: at,
+      };
     return {
       laid: trailsOf(layers, lineOf(layers, theirs)),
       shown: shownBy(word, steady),
       film: at,
     };
-  }, [layers, at, word, steady, theirs]);
+  }, [layers, at, word, steady, theirs, path]);
   const turn = (one: keyof Shown) => {
     const now = shownBy(word, steady);
     const next = wordOf({ ...now, [one]: !now[one] });
@@ -281,16 +309,18 @@ export function usePictures({
   const held = !!recorded && !!id && !offered && !failed && gone !== id;
   const gap = offered && known && !record?.present(now).ids.length;
   // Who is shown the film stays on it: nothing opens again unasked.
-  const left = gap || away || !id;
+  // A question is the film alone. What stood there before it comes back after.
+  const asking = !!question;
+  const left = (gap && !asking) || away || !id;
   if (left && wanted !== "film") want("film");
   // If the import arrives after a gap or a change of view it cannot open a
   // new picture over the one now on screen.
   useEffect(() => {
-    if (!left && !lesson) return;
+    if (!left && !lesson && !asking) return;
     asked.current++;
     load(false);
-  }, [left, lesson]);
-  const plain = gap || away || lesson || !known || !record || !head;
+  }, [left, lesson, asking]);
+  const plain = gap || away || lesson || asking || !known || !record || !head;
   const shown = plain ? "film" : rising ? "space" : wanted;
   // A climb that is cut short has no more to show.
   if (rising && plain) rise(false);

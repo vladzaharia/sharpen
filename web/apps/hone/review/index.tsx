@@ -130,6 +130,7 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
           game={page.game}
           selected={page.key}
           lead={page.lead}
+          habits={page.habits}
         />
       );
     case "meeting":

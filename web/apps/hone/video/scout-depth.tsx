@@ -4,6 +4,7 @@ import { Slab } from "../../../../packages/ui/src/slab";
 import { creditRate } from "../../../../src/credits/catalog";
 import { clubCrest } from "../../../brand/crest";
 import { plural } from "../../../team/format";
+import { clubs, skatingOf } from "../review/model";
 import type { Desk } from "./api";
 import { available } from "./model";
 
@@ -69,7 +70,12 @@ export function SavedReports({
   choose: (level: Depth) => void;
 }) {
   const { data, busy, openReport } = desk;
-  const reports = data.evidence?.scouts.filter((s) => s.findings.length) ?? [];
+  // By habits, or by how they skate alone. A club without figures has no report.
+  const reports = clubs(data).filter((c) =>
+    c.side
+      ? c.side.findings.length
+      : skatingOf(data, c.id)?.state === "figures",
+  );
   const [selected, select] = useState<string>();
   const report = selected
     ? reports.find((s) => s.id === selected)
@@ -108,10 +114,12 @@ export function SavedReports({
               size={96}
               decorative
             />
-            <p>
-              {plural(report.played, "game")} ·{" "}
-              {plural(report.findings.length, "finding")}
-            </p>
+            {report.side && (
+              <p>
+                {plural(report.side.played, "game")} ·{" "}
+                {plural(report.side.findings.length, "finding")}
+              </p>
+            )}
           </div>
           <Button
             variant="primary"

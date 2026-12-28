@@ -56,6 +56,8 @@ import {
   wordFor,
 } from "./ice-row";
 import iceRowStyles from "./ice-row.css?url";
+import { IsYouQuestion, IsYouRow, useIsYou } from "./is-you";
+import isYouStyles from "./is-you.css?url";
 import { JerseyFrames } from "./jersey-frames";
 import jerseyStyles from "./jersey-frames.css?url";
 import { Keys, MiniBar, type Opened } from "./keys";
@@ -81,6 +83,7 @@ import { Sightings } from "./sightings";
 import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
 import { FilmStrip } from "./strip";
+import { shiftsNow } from "./tap-visit";
 import { lineOf } from "./trails";
 import { TrailsPanel } from "./trails-key";
 import type { Desk } from "./use-desk";
@@ -133,6 +136,7 @@ const sheets = [
   figuresStyles,
   listStyles,
   wrongNumberStyles,
+  isYouStyles,
   glassStyles,
   keysStyles,
   gameLineStyles,
@@ -432,6 +436,7 @@ export function Room({
   desk.ways.current = way;
   // Whom the page follows. Nobody: the picture is the play's, the line is mine.
   const [who, choose] = useState<Chosen>();
+  const tap = useIsYou(desk, !!heading && own);
   const [open, set] = useState<Opened>();
   const glass = useAwake(state.playing, !!open);
   const pictures = usePictures({
@@ -450,10 +455,13 @@ export function Room({
     // A picture is chosen from the film, so anything else closes.
     leave: () => {
       if (way !== "film") go("film");
+      desk.leaveAsked();
     },
     toggle: desk.toggle,
     wake: desk.wide && !glass.awake ? glass.stir : undefined,
     film: () => desk.image.current?.shown?.(),
+    asked: desk.part && tap.question,
+    answers: tap.answered,
   });
   const { ask, names: ours } = useNames(desk.id, pictures.offered);
   const nameOf = (one: Pick<Chosen, "side" | "number">) =>
@@ -473,10 +481,15 @@ export function Room({
       ? { number: who.number, name: nameOf(who) ?? wordFor(who) }
       : { number: myNumber }),
   };
-  const mine = useMemo(
-    () => shiftFilm(layers?.myShifts() ?? [], index.seconds),
-    [layers, index.seconds],
-  );
+  const starts = tap.mine?.starts;
+  const seen = tap.mine?.seen;
+  const mine = useMemo(() => {
+    const held = layers?.myShifts() ?? [];
+    return shiftFilm(
+      layers && starts && seen ? shiftsNow(held, starts, seen) : held,
+      index.seconds,
+    );
+  }, [layers, starts, seen, index.seconds]);
   const { reel } = desk;
   const played = !!mine.length;
   const me = played ? { number: myNumber } : undefined;
@@ -517,7 +530,11 @@ export function Room({
     net?.choose("rink");
     if (desk.view === "pano" && !desk.fixed) desk.angle("auto");
   }
-  const tap = (one: Chosen) => follow(who && same(who, one) ? undefined : one);
+  const press = (one: Chosen) => {
+    // Somebody else than the one asked about: the question is over.
+    desk.leaveAsked();
+    follow(who && same(who, one) ? undefined : one);
+  };
   /** Whoever of ours stands where the picture was pressed. */
   const find = (spot: ReplaySpot) => {
     const { layers, film } = pictures;
@@ -525,9 +542,11 @@ export function Room({
     const one = pressed(spot, ice.list, (one) =>
       chaseOf("", lineOf(layers, one.mine ? undefined : one.key), film).at(now),
     );
-    if (one) tap(one);
+    if (one) press(one);
     return !!one;
   };
+  /** The question's own player is followed while it stands, by no name. */
+  const chosen = desk.part ? undefined : who;
   const [before, remember] = useState<Chosen>();
   /** Nothing but my shifts, and back to the moment the game was left at. */
   function turnShifts() {
@@ -605,6 +624,12 @@ export function Room({
   }
   // Beside the film Settings take the place of the ways and what they show.
   const setting = open === "settings" && !desk.wide;
+  // A question does at every width, and Settings stand before it.
+  const asking = tap.open && !(aside && setting) && (
+    <div className="hone-room__panel hone-room__panel--asked">
+      <IsYouQuestion tap={tap} under={!aside} />
+    </div>
+  );
   const view: View =
     way === "question" && stop
       ? asked.taught || (desk.moment && asked.said !== undefined)
@@ -651,7 +676,7 @@ export function Room({
       )
       ?.focus({ preventScroll: true });
   }
-  function press(event: {
+  function typed(event: {
     key: string;
     shiftKey: boolean;
     ctrlKey: boolean;
@@ -711,13 +736,13 @@ export function Room({
           "0": !lockedCamera && (() => image.current?.reset()),
           a: angles.length > 1 && nextAngle,
           s:
-            who || desk.following
+            chosen || desk.following
               ? letGo
               : people && (() => set(open === "follow" ? undefined : "follow")),
           ...Object.fromEntries(
             ice.six.map((place, i) => [
               `${i + 1}`,
-              people && !!place && !place.gone && (() => tap(place)),
+              people && !!place && !place.gone && (() => press(place)),
             ]),
           ),
           r: desk.playAgain,
@@ -729,7 +754,9 @@ export function Room({
             ? shut
             : desk.wide && !document.fullscreenElement
               ? () => desk.expand(false)
-              : undefined,
+              : tap.open && !desk.wide
+                ? tap.close
+                : undefined,
         };
     const pressed = key.length === 1 ? key.toLowerCase() : key;
     // What only moves or marks the film rests under another picture.
@@ -754,7 +781,7 @@ export function Room({
       around?.contains(page) &&
       !document.querySelector("dialog[open], [role=dialog]")
     )
-      press(event);
+      typed(event);
   });
   useEffect(() => {
     if (!heading) return;
@@ -973,6 +1000,7 @@ export function Room({
           )}
         </div>
       )}
+      {way === "film" && <IsYouRow tap={tap} />}
       <WrongNumberRows desk={desk} numbers={numbers} figures={way === "film"} />
     </div>
   );
@@ -984,7 +1012,7 @@ export function Room({
       desk={desk}
       side={asked.side}
       ice={spatial ? (drawn ? "lesson" : "replay") : undefined}
-      onKeyDown={press}
+      onKeyDown={typed}
     >
       <div className="hone-room__view" {...glass.view}>
         <div className="hone-room__picture">
@@ -1042,10 +1070,10 @@ export function Room({
             covered={pictures.covered}
             camera={pictures.cameraSlot}
             on={
-              who
+              chosen
                 ? ice.out
                   ? undefined
-                  : who
+                  : chosen
                 : desk.following && desk.followed
                   ? {
                       number:
@@ -1125,11 +1153,12 @@ export function Room({
                 ice.list,
                 me?.number,
               )}
-              chosen={who}
+              chosen={chosen}
               me={me}
               nameOf={nameOf}
               wide={desk.wide}
               pick={(one) => {
+                desk.leaveAsked();
                 follow(one);
                 shut();
               }}
@@ -1152,10 +1181,10 @@ export function Room({
             <div className="hone-ice-row">
               <OnTheIce
                 six={ice.six}
-                chosen={who}
+                chosen={chosen}
                 nameOf={nameOf}
                 playing={state.playing}
-                press={tap}
+                press={press}
               />
               <div className="hone-ice-row__line">
                 {pictures.field ? (
@@ -1167,7 +1196,7 @@ export function Room({
                   <>
                     {people && (
                       <WhoKey
-                        chosen={who}
+                        chosen={chosen}
                         nameOf={nameOf}
                         out={ice.out}
                         me={me}
@@ -1242,9 +1271,10 @@ export function Room({
           />
         )}
         {/* Upright, the ways to watch stand right under the film. */}
-        {!aside && ways}
-        {aside && !setting && ways}
-        {!(aside && setting) && panel}
+        {!tap.open && !aside && ways}
+        {!tap.open && aside && !setting && ways}
+        {asking}
+        {!tap.open && !(aside && setting) && panel}
         {!aside && mapped && (
           <div
             className={`hone-room__panel hone-room__panel--${panels[way]} hone-rink__rest`}
