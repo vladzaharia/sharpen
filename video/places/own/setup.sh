@@ -904,7 +904,7 @@ trial() {
     undo trialdaemon
     forget trialdaemon
     as "$COURIER_ACCOUNT" rm -rf "$packages/trial"
-    said=$(grep '^walls_' "$ROOT$LOGS/trial.log" || true)
+    said=$(grep -E '^(walls_|chip_not_used)' "$ROOT$LOGS/trial.log" || true)
     [ -z "$said" ] || printf '%s\n' "$said"
     case "$first $last" in
     *yes*) echo "somebody signed in during the trial: yes" ;;
@@ -912,9 +912,9 @@ trial() {
     *) echo "somebody signed in during the trial: cannot tell" ;;
     esac
     case $said in
+    *chip_not_used*) echo "the chip answered: no" ;;
     *walls_slow*) echo "the chip answered: cannot tell" ;;
     *walls_held*) echo "the chip answered: yes" ;;
-    *chip*) echo "the chip answered: no" ;;
     *) echo "the chip answered: cannot tell" ;;
     esac
     case $ended:$said in

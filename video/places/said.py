@@ -49,10 +49,15 @@ WORDS = frozenset(
         "record_out_of_time answers",
         "record_failed",
         "puck_finders_failed",
-        "finder_on_chip",
-        "finder_on_processors",
-        "finder_not_opened",
-        "finder_failed",
+        "finder_on_chip finder",
+        "finder_on_chip finder-wide",
+        "finder_on_processors finder",
+        "finder_on_processors finder-wide",
+        "finder_not_opened finder",
+        "finder_not_opened finder-wide",
+        "finder_failed finder",
+        "finder_failed finder-wide",
+        "finder_not_needed",
         "numbers_not_opened",
         "numbers_failed",
         "network_off_chip finder",
@@ -86,7 +91,12 @@ _LONGEST = max(map(len, _KNOWN))
 _LINES = 40  # Of one program.
 _BYTES = 1 << 20  # Of one program. What comes after is thrown away unread.
 _AT_ONCE = 1 << 16  # As much as a pipe holds, so no more is left of a program that ended.
-_OFF_CHIP = {"finder_on_processors", "finder_not_opened", "finder_failed"}
+# What each says about one finder, and whether that one is on the chip.
+_FINDERS = {
+    f"{word} {part}": (part, word == "finder_on_chip")
+    for word in ("finder_on_chip", "finder_on_processors", "finder_not_opened", "finder_failed")
+    for part in ("finder", "finder-wide")
+}
 
 
 def _say(word: str) -> None:
@@ -97,11 +107,13 @@ def _say(word: str) -> None:
 def _lines(pipe: IO[bytes], process: subprocess.Popen[bytes]) -> bool:
     """Reads for as long as the program lives, also when nothing more is passed on.
 
-    Whether the finder ran on the chip to the end, and all that was said about it was read.
+    Whether every finder that was asked for ran on the chip to the end, or the program said that
+    it asked for none, and all that was said about it was read.
     """
     passed = read = 0
     line = b""
-    on_chip = False
+    on_chip: dict[str, bool] = {}
+    unneeded = False
     ends: float | None = None
     while True:
         if ends is None and process.poll() is not None:
@@ -124,15 +136,18 @@ def _lines(pipe: IO[bytes], process: subprocess.Popen[bytes]) -> bool:
             line = b""
             if word is None:
                 continue
-            if word == "finder_on_chip":
-                on_chip = True
-            elif word in _OFF_CHIP:
-                on_chip = False
+            if word in _FINDERS:
+                part_said, on = _FINDERS[word]
+                # Once off it, a later one of that name on the chip does not make up for it.
+                on_chip[part_said] = on and on_chip.get(part_said, True)
+            elif word == "finder_not_needed":
+                unneeded = True
             if passed < _LINES:
                 passed += 1
                 _say(word)
         line = (line + rest[: _LONGEST + 1])[: _LONGEST + 1]
-    return on_chip and not line and read <= _BYTES
+    held = all(on_chip.values()) if on_chip else unneeded
+    return held and not line and read <= _BYTES
 
 
 def _pass(process: subprocess.Popen[bytes], chip: bool) -> None:
@@ -146,7 +161,7 @@ def _pass(process: subprocess.Popen[bytes], chip: bool) -> None:
 
 def pass_on(process: subprocess.Popen[bytes], *, chip: bool) -> threading.Thread:
     """Its known words into this log, until it ends. With a `chip` here, the last word is
-    `finder_not_on_chip` unless the program said that it was."""
+    `finder_not_on_chip` unless the program said that all were, or that it needed none."""
     reader = threading.Thread(target=_pass, args=(process, chip), name="said", daemon=True)
     reader.start()
     return reader

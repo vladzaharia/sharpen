@@ -91,6 +91,9 @@ class Player:
     shared: bool = False
 
 
+_asked: set[str] = set()  # The finders of the whole rink that this program wanted.
+
+
 class Detector:
     ahead: Ahead | None = None  # The film that is searched now.
     given: list[Found] | None = None  # What a finder elsewhere said of the next picture.
@@ -116,6 +119,7 @@ class Detector:
             # On the processors, one thread.
             self.net = _open(data, chips=False)
         except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
+            _asked.add("finder")  # Somebody wanted to look.
             raise VisionError("invalid_model") from None
         grids, strides = [], []
         for stride in (8, 16, 32):
@@ -183,7 +187,7 @@ class Detector:
                 self._slow = self._slow | {part}
                 again = _whole_rink(part, chips=False)
             else:
-                print("finder_failed", file=sys.stderr)
+                print("finder_failed", part, file=sys.stderr)
             if again is None:
                 weights.dropped(part)
             self._wholes = {**self._wholes, part: again}
@@ -314,13 +318,21 @@ def strong(found: list[Found]) -> list[Box]:
     return [one.box for one in found if one.score > _REVIEW_SCORE_F32]
 
 
+def ended() -> None:
+    """At the end of a job on a machine with a chip. Its log says of each finder that was asked
+    for where it ran, and of a job that asked for none only this."""
+    if chip.HERE and not _asked:
+        print("finder_not_needed", file=sys.stderr)
+
+
 def _whole_rink(part: str, *, chips: bool = True) -> InferenceSession | None:
+    _asked.add(part)
     folder = os.environ.get("HONE_MODELS")
     if not folder:
         return None
     model = weights.ready(Path(folder).parent, part)
     if model is None:
-        print("finder_not_opened", file=sys.stderr)
+        print("finder_not_opened", part, file=sys.stderr)
         return None
     # Core ML compiles this file as it opens it, and may be refused that behind walls. The same
     # file then looks on the processors: slower, and still far better than the image's own.
@@ -332,13 +344,14 @@ def _whole_rink(part: str, *, chips: bool = True) -> InferenceSession | None:
             _find_whole(session, np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
             break
     else:
-        print("finder_not_opened", file=sys.stderr)
+        print("finder_not_opened", part, file=sys.stderr)
         return None
     if way and chip.HERE and session.get_providers()[0] != _PROCESSOR:
-        print("finder_on_chip", file=sys.stderr)
-    elif not way:
-        print("finder_on_processors", file=sys.stderr)
-        chip.left([model.sha])
+        print("finder_on_chip", part, file=sys.stderr)
+    elif chip.HERE:
+        print("finder_on_processors", part, file=sys.stderr)
+        if not way:
+            chip.left([model.sha])
     weights.opened(part, model.sha)
     # A review's `finder` is the file that looked, not the image's, which did not. Where
     # the usual one looked too, each keeps its own name.

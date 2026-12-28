@@ -357,20 +357,20 @@ class WholeFinderFileTests(unittest.TestCase):
         good = self.whole.run.return_value
         slow = _session()
         refused = Exception("the runtime")
-        on_chip = "finder_on_chip"
+        on_chip, slower = "finder_on_chip finder", "finder_on_processors finder"
         # It goes on in this process, and so behind the same walls.
         for start in ("subprocess.Popen", "os.posix_spawn", "os.fork"):
             self.enterContext(patch(start, side_effect=AssertionError("started another")))
         for name, slowly, looks, named, words in (
-            ("goes on", [good] * 3, 0, {"finder": "ab" * 32}, [on_chip, "finder_on_processors"]),
+            ("goes on", [good] * 3, 0, {"finder": "ab" * 32}, [on_chip, slower]),
             (
                 "fails there too",
                 [good, good, refused],
                 3,
                 {},
-                [on_chip, "finder_on_processors", "finder_failed"],
+                [on_chip, slower, "finder_failed finder"],
             ),
-            ("does not open there", [refused], 6, {}, [on_chip, "finder_not_opened"]),
+            ("does not open there", [refused], 6, {}, [on_chip, "finder_not_opened finder"]),
         ):
             with (
                 self.subTest(name),
@@ -393,14 +393,44 @@ class WholeFinderFileTests(unittest.TestCase):
                 self.assertEqual([one.kwargs["chips"] for one in self.load.call_args_list], [1, 0])
                 self.assertEqual(self.today.run.call_count, looks)
                 self.assertEqual(weights.ran(), named)
-                self.assertEqual(said.getvalue().split(), words)
+                self.assertEqual(said.getvalue().splitlines(), words)
 
     def test_a_missing_file_is_said_once(self) -> None:
         self.ready.return_value = None
         with redirect_stderr(io.StringIO()) as said:
             self.look_rink()
             self.look_rink()
-        self.assertEqual(said.getvalue(), "finder_not_opened\n")
+        self.assertEqual(said.getvalue(), "finder_not_opened finder\n")
+
+    def test_a_job_that_asked_for_no_finder_says_so_and_no_other_does(self) -> None:
+        for here, looks, words in (
+            (True, False, ["finder_not_needed"]),
+            (True, True, ["finder_not_opened finder"]),
+            (False, False, []),
+        ):
+            with (
+                self.subTest(here=here, looks=looks),
+                patch.object(detection, "_asked", set()),
+                patch.object(detection.chip, "HERE", here),
+                redirect_stderr(io.StringIO()) as said,
+            ):
+                self.ready.return_value = None
+                self.detector = Detector()
+                self.detector.net = self.today
+                if looks:
+                    self.look_rink()
+                detection.ended()
+                self.assertEqual(said.getvalue().splitlines(), words)
+        # The image's own finder is broken: one was wanted, and nobody can say that it ran.
+        with (
+            patch.object(detection, "_asked", set()),
+            patch.object(detection.chip, "HERE", True),
+            patch.dict(os.environ, HONE_YOLOX_PATH="/nowhere/finder"),
+            redirect_stderr(io.StringIO()) as said,
+        ):
+            self.assertRaises(detection.VisionError, Detector)
+            detection.ended()
+        self.assertEqual(said.getvalue(), "")
 
 
 class WidePictureTests(unittest.TestCase):

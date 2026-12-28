@@ -16,13 +16,14 @@ import threading
 import time
 import unittest
 import warnings
+from collections.abc import Iterator
 from contextlib import redirect_stderr, suppress
 from functools import partial
 from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from places import film, walls
+from places import film, trial, walls
 from vision.confine import confined, enclosed
 
 VIDEO = Path(__file__).parents[1]
@@ -212,18 +213,18 @@ class WholeTests(unittest.TestCase):
     @TRIAL
     def test_every_wall_holds_and_the_program_works(self) -> None:
         with redirect_stderr(io.StringIO()) as said:
-            self.assertEqual(walls._wrong(self.program, self.job, self.key), [])
+            self.assertEqual(list(walls._wrong(self.program, self.job, self.key)), [])
             walls.sweep()
             for one in threading.enumerate():
                 if one.name == "said":
                     one.join(30)
-        self.assertNotIn("chip", said.getvalue())
+        self.assertNotIn("finder_", said.getvalue())
         self.assertTrue(walls.sweep())
         shutil.rmtree(self.job)
         self.assertTrue(walls.tried(self.program, self.new_job(), self.key))
 
     @unittest.skipUnless(MAC, "Where Core ML compiles the finder")
-    def test_a_finder_that_an_earlier_job_brought_has_to_open_on_the_chip(self) -> None:
+    def test_a_finder_that_an_earlier_job_brought_has_to_open(self) -> None:
         kept = self.folder / "kept"
         kept.mkdir()
         sha = hashlib.sha256(b"no network").hexdigest()
@@ -238,7 +239,7 @@ class WholeTests(unittest.TestCase):
             manifest.write_text(json.dumps(parts))
             (kept / sha).write_bytes(data)
             job = self.new_job()
-            self.assertEqual(walls._wrong(self.program, job, self.key, kept), wrong)
+            self.assertEqual(list(walls._wrong(self.program, job, self.key, kept)), wrong)
 
     @TRIAL
     def test_a_machine_that_is_only_slow_has_not_failed(self) -> None:
@@ -253,15 +254,21 @@ class WholeTests(unittest.TestCase):
 
     def test_what_a_slow_one_had_found_wrong_still_counts(self) -> None:
         slow = subprocess.TimeoutExpired("trial", 1)
-        for answer, wrong in ((b"chip\n", ["chip"]), (b"held\n", ["held"]), (b"", None)):
+        for answer, wrong in (
+            (b"python\n", ["python"]),
+            (b"held\n", ["needs"]),
+            (b"off-chip\n", None),
+            (b"", None),
+        ):
             process = Mock(**{"communicate.side_effect": [slow, (answer, None)]})
             with (
                 self.subTest(answer),
                 socket.socket() as given,
                 patch.object(walls, "_begin", return_value=process),
                 patch.object(walls, "sweep") as sweep,
+                redirect_stderr(io.StringIO()),
             ):
-                asked = partial(walls._asked, "needs", {}, self.program, self.job, given)
+                asked = partial(walls._asked, "needs", {}, self.program, self.job, given, 1)
                 if wrong is None:
                     self.assertRaises(subprocess.TimeoutExpired, asked)
                 else:
@@ -282,7 +289,7 @@ class WholeTests(unittest.TestCase):
             walls._give(self.job)
             self.walled = False
             with patch.object(walls, "enclosed", lambda command: command):
-                wrong = walls._asked("refusals", about, self.program, self.job, handed)
+                wrong = walls._asked("refusals", about, self.program, self.job, handed, 90)
         expected = {"signal", "network", "datagram", "turned", "read", "list", "write", "program"}
         expected.add("outlives")
         # Another user is a wall of its own on a card.
@@ -319,7 +326,7 @@ class WholeTests(unittest.TestCase):
     @TRIAL
     def test_a_program_that_does_not_serve_fails(self) -> None:
         (self.program / "video/processor/server.py").write_text("raise RuntimeError\n")
-        wrong = walls._wrong(self.program, self.job, self.key)
+        wrong = list(walls._wrong(self.program, self.job, self.key))
         self.assertEqual(wrong, ["python", "serving"])
 
     def test_the_program_answers_only_with_its_token_and_leaves_nothing(self) -> None:
@@ -735,17 +742,18 @@ class SaidTests(unittest.TestCase):
 
     def test_only_a_whole_known_line_reaches_the_log_and_nobody_hears_of_the_rest(self) -> None:
         said = [
-            "finder_on_processors",
+            "finder_on_processors finder",
             "a private name",
             "network_off_chip numbers",
             "network_off_chip abababababab",
             "network_off_chip",
+            "finder_on_processors",
             "finder_on_processors a private name",
-            " finder_failed",
-            "finder_failed\r",
+            " finder_failed finder",
+            "finder_failed finder\r",
             "clips_over_size_limit 12",
             'film_times {"private": 1}',
-            "x" * 200_000 + "finder_failed",
+            "x" * 200_000 + "finder_failed finder",
             "helpers_lost",
         ]
         code = f"out.write({chr(10).join(said).encode()!r}); out.write(b'\\nfilm_fault')"
@@ -763,15 +771,29 @@ class SaidTests(unittest.TestCase):
         self.assertEqual(self.passed(endless), [])
 
     def test_a_finder_that_was_not_said_to_run_on_the_chip_did_not(self) -> None:
-        good, off, slow = "finder_on_chip", "finder_not_on_chip", "finder_on_processors"
+        good, off = "finder_on_chip finder", "finder_not_on_chip"
+        slow, failed = "finder_on_processors finder", "finder_failed finder"
+        wide, wide_slow = f"{good}-wide", f"{slow}-wide"
+        none = "finder_not_needed"
         for name, text, said in (
             ("said", f"{good}\n", [good]),
             ("silent", "", [off]),
             ("an end in the middle", good, [off]),
             ("more behind it", f"{good} yes\n", [off]),
             ("cut off after it", f"{good}\nfinder_fai", [good, off]),
-            ("failed later", f"{good}\nfinder_failed\n", [good, "finder_failed", off]),
+            ("failed later", f"{good}\n{failed}\n", [good, failed, off]),
             ("went on slower", f"{good}\n{slow}\n", [good, slow, off]),
+            ("both", f"{good}\n{wide}\n", [good, wide]),
+            # What one says does not hide where the other ran, whichever spoke last.
+            ("only the wide one", f"{slow}\n{wide}\n", [slow, wide, off]),
+            ("only the usual one", f"{wide_slow}\n{good}\n", [wide_slow, good, off]),
+            ("opened again", f"{slow}\n{good}\n", [slow, good, off]),
+            ("needed none", f"{none}\n", [none]),
+            ("needed none, cut off", f"{none}\nfinder_fai", [none, off]),
+            ("needed none, too much", f"{none}\nLONG\n", [none, off]),
+            ("needed one after all", f"{slow}\n{none}\n", [slow, none, off]),
+            # A word of somebody else's that is near one of ours leaves it unknown.
+            ("nearly needed none", f"{none} finder\n", [off]),
             ("too much to read it all", f"{good}\nLONG\n", [good, off]),
         ):
             with self.subTest(name):
@@ -791,6 +813,175 @@ class SaidTests(unittest.TestCase):
                 self.assertEqual(self.passed(code), ["helpers_lost"])
             finally:
                 os.kill(int(note.read_text()), signal.SIGKILL)
+
+
+class TriedTests(unittest.TestCase):
+    """What the courier makes of the answers. Nothing is started."""
+
+    def tried(self, **parts: object) -> tuple[bool, list[str]]:
+        """Its answer and its log, with these parts of the trial and all others holding."""
+        holds = {
+            "_asked": Mock(return_value=[]),
+            "_left": Mock(side_effect=lambda *_: iter(())),
+            "_serves": Mock(return_value=True),
+            "_app": Mock(return_value=("127.0.0.3", 9)),
+        }
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.multiple(walls, MAC=True, FILM_USER=pwd.getpwuid(os.getuid()).pw_name),
+            patch.multiple(walls, _fresh=Mock(), _give=Mock(), sweep=Mock(return_value=True)),
+            patch.object(film, "environment", return_value={}),
+            patch.object(film, "weights", return_value=Path(folder) / "one"),
+            patch.multiple(walls, **(holds | parts)),
+            redirect_stderr(io.StringIO()) as log,
+        ):
+            held = walls.tried(Path(folder), Path(folder), None)
+        return held, log.getvalue().splitlines()
+
+    def test_an_open_wall_is_named_though_a_later_part_runs_out_of_time(self) -> None:
+        slow = subprocess.TimeoutExpired("trial", 1)
+
+        def left(*_: object) -> Iterator[str]:
+            yield "link"
+            raise slow
+
+        found, late = Mock(side_effect=[["read"], []]), Mock(side_effect=slow)
+        for name, parts, said in (
+            ("all hold", {}, []),
+            ("open, then late", {"_asked": found, "_left": late}, ["walls_failed read"]),
+            ("open and late in one part", {"_left": left}, ["walls_failed link"]),
+            ("open, then no answer", {"_left": left, "_serves": late}, ["walls_failed link"]),
+            ("only late", {"_left": late}, ["walls_untried"]),
+            ("never serves in time", {"_serves": late}, ["walls_untried"]),
+            ("fails", {"_serves": Mock(return_value=False)}, ["walls_failed serving"]),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.tried(**parts), (not said, said))
+
+    @staticmethod
+    def takes(
+        used: float, now: list[float], given: list[float], answer: object, *words: object
+    ) -> object:
+        given.append(words[-1])
+        now[0] += used * words[-1]
+        return answer
+
+    def test_all_the_parts_together_end_before_the_app_gives_the_job_away(self) -> None:
+        for used in (1.0, 0.5, 0.0):  # How much of its time each part takes.
+            now, given = [1000.0], []
+            with (
+                self.subTest(used),
+                patch.object(walls.time, "monotonic", partial(now.__getitem__, 0)),
+            ):
+                self.tried(
+                    _asked=partial(self.takes, used, now, given, []),
+                    _left=partial(self.takes, used, now, given, ()),
+                    _serves=partial(self.takes, used, now, given, True),
+                )
+            self.assertEqual(len(given), 4)
+            self.assertLessEqual(now[0] - 1000, walls.WHOLE_TIME)
+            # However slow the others were, the program has its whole time to answer.
+            self.assertEqual(given[-1], walls.TRIAL_TIME)
+        # Ending two late parts, one last question to the program, and starting it for the job.
+        self.assertLessEqual(walls.WHOLE_TIME + 10 + 10 + 10 + 30, 360)
+
+    def test_one_that_lives_and_does_not_answer_in_time_is_not_an_open_wall(self) -> None:
+        for ended, wrong in ((None, True), (1, False)):
+            process = Mock(token="one", **{"poll.return_value": ended})
+            with (
+                self.subTest(ended),
+                listening() as here,
+                patch.object(walls, "start", return_value=process),
+            ):
+                serves = partial(walls._serves, Path(), Path(), here, 0.01)
+                if wrong:
+                    self.assertRaises(subprocess.TimeoutExpired, serves)
+                else:
+                    self.assertFalse(serves())
+
+    def test_only_the_chips_own_answer_is_a_word_and_no_wall(self) -> None:
+        core = b"msg cloth has unbounded dimension which is not supported read held"
+        for answer, code, wrong, said in (
+            (b"held\n", 0, [], []),
+            (b"off-chip\nheld\n", 0, [], ["chip_not_used"]),
+            (b"off-chip\noff-finder\nheld\n", 0, [], ["chip_not_used", "chip_not_used finder"]),
+            # Every other thing stays a failure, beside that word too.
+            (b"off-chip\nread\n", 0, ["read"], ["chip_not_used"]),
+            (b"off-chip\n", 1, ["needs"], ["chip_not_used"]),
+            (b"off-chip\n", 0, ["needs"], ["chip_not_used"]),
+            (b"held\n", 1, ["needs"], []),
+            (b"chip\n", 0, ["chip"], []),
+            (b"finder\n", 0, ["finder"], []),
+            (b"", 0, ["needs"], []),
+            # Words that are not ours are never repeated, and never make it hold.
+            (b"a private name\nheld\n", 0, ["needs"], []),
+            (core, 0, ["read"], []),
+        ):
+            process = Mock(returncode=code, **{"communicate.return_value": (answer, None)})
+            with (
+                self.subTest(answer, code=code),
+                socket.socket() as given,
+                patch.object(walls, "_begin", return_value=process),
+                redirect_stderr(io.StringIO()) as log,
+            ):
+                self.assertEqual(walls._asked("needs", {}, Path(), Path(), given, 1), wrong)
+                self.assertEqual(log.getvalue().splitlines(), said)
+
+    def test_what_a_library_prints_is_no_answer_of_the_trial(self) -> None:
+        code = (
+            "import os, sys, subprocess; sys.path.insert(0, sys.argv[1]); from places import trial\n"
+            "def needs(_):\n"
+            "    print('msg cloth has unbounded dimension', flush=True)\n"
+            "    os.write(1, b'read')\n"
+            "    subprocess.run(['/bin/echo', 'held'])\n"
+            "    yield from sys.argv[2:]\n"
+            "trial.needs = needs; trial.main('needs', {})"
+        )
+        for names, answer in (
+            ([], "held\n"),
+            (["off-chip"], "off-chip\nheld\n"),
+            (["off-chip", "tools"], "off-chip\ntools\n"),
+        ):
+            command = [sys.executable, "-c", code, str(VIDEO), *names]
+            done = subprocess.run(command, capture_output=True, text=True, timeout=60, check=True)
+            self.assertEqual(done.stdout, answer)
+
+    @unittest.skipUnless(WHOLE, "Needs the film program's Python packages")
+    def test_a_mac_whose_chip_refuses_or_is_not_used_is_told_from_a_broken_one(self) -> None:
+        import onnxruntime
+
+        chip = "CoreMLExecutionProvider"
+        for name, refuses, answers, said in (
+            ("each its own", (), {"CPUExecutionProvider": b"p", "CPUOnly": b"a"}, None),
+            ("all alike", (), {}, "off-chip"),
+            ("refused", (chip,), {}, "off-chip"),
+            ("broken", (chip, "CPUExecutionProvider"), {}, OSError),
+        ):
+
+            def opened(_: str, __: object, providers: list, **how: object) -> Mock:
+                first = providers[0]
+                kind, told = first if isinstance(first, tuple) else (first, {})
+                if kind in how["refuses"]:
+                    raise OSError
+                key = told.get("MLComputeUnits", kind)
+                out = how["answers"].get(key, b"c" if how["answers"] else b"p")
+                session = Mock(**{"run.return_value": [Mock(**{"tobytes.return_value": out})]})
+                session.get_inputs.return_value = [Mock()]
+                return session
+
+            with (
+                self.subTest(name),
+                patch.object(trial.sys, "platform", "darwin"),
+                patch.object(
+                    onnxruntime,
+                    "InferenceSession",
+                    partial(opened, refuses=refuses, answers=answers),
+                ),
+            ):
+                if said is OSError:
+                    self.assertRaises(OSError, trial._chip, {})
+                else:
+                    self.assertEqual(trial._chip({}), said)
 
 
 class HandedSocketTests(unittest.TestCase):

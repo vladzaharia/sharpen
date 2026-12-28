@@ -346,13 +346,19 @@ class OpeningTests(unittest.TestCase):
         none.get_providers.return_value = ["CPUExecutionProvider"]
         bad.run.side_effect = Exception("the runtime")
         refused = Exception("no permission to save weight.bin")
-        slow = "finder_on_processors\n"
+        slow = "finder_on_processors finder\n"
         cases = {
-            "opens on the chip": ([good], good, [True], [], "finder_on_chip\n"),
-            "opens without one": ([none], none, [True], [], ""),
+            "opens on the chip": ([good], good, [True], [], "finder_on_chip finder\n"),
+            "opens without one": ([none], none, [True], [], slow),
             "is refused as it opens": ([refused, good], good, [True, False], ["ab"], slow),
             "fails at its first look": ([bad, good], good, [True, False], ["ab"], slow),
-            "opens nowhere": ([refused, refused], None, [True, False], [], "finder_not_opened\n"),
+            "opens nowhere": (
+                [refused, refused],
+                None,
+                [True, False],
+                [],
+                "finder_not_opened finder\n",
+            ),
         }
         for name, (opens, session, asked, off, word) in cases.items():
             with (
