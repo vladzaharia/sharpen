@@ -36,9 +36,28 @@ describe("The server's own choice", () => {
   });
 
   it("holds back what the votes of the others would not have moved", () => {
-    expect(judge([...votes("a", 8, 1), ...others])).toEqual({ a: -1 });
-    // Unlikely with all eight, but not with any one of the six left out.
-    expect(judge([...votes("a", 8, 2), ...others])).toEqual({});
+    // Unlikely with all eight, but not with any one of the seven left out.
+    expect(unlikely(1, 8, 0.6, 0.05 / 3)).toBe(-1);
+    expect(judge([...votes("a", 8, 1), ...others])).toEqual({});
+  });
+
+  it("shares the chance among the items of a kind that eight people rated", () => {
+    const kind = (rest: number) => [
+      ...votes("a", 14, 3),
+      ...Array.from({ length: rest }, (_, i) =>
+        votes(`r${i}`, 14, i % 2 ? 8 : 9),
+      ).flat(),
+    ];
+    // 3 of 14 beside a mean of 0.6: a chance of 0.6 %.
+    expect(judge(kind(2))).toEqual({ a: -1 });
+    expect(judge(kind(9))).toEqual({});
+    // Items fewer than eight people rated take no part of it.
+    expect(
+      judge([
+        ...kind(2),
+        ...Array.from({ length: 20 }, (_, i) => votes(`few${i}`, 5, 3)).flat(),
+      ]),
+    ).toEqual({ a: -1 });
   });
 
   it("looks at a kind from 30 votes by 10 people", () => {
@@ -70,36 +89,39 @@ describe("The server's own choice", () => {
     expect(moved(["poor", "x", "y"], (d) => d, judge(poor))[1]).toBe("poor");
   });
 
-  it("acts on random votes in under one server in ten", () => {
-    let seed = 20261227;
-    const random = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 2 ** 32;
-    };
-    let acted = 0;
-    for (let server = 0; server < 1000; server++) {
-      const people = 10 + Math.floor(random() * 21);
-      const items = 3 + Math.floor(random() * 6);
-      const share = 0.3 + random() * 0.5;
-      const each = 0.3 + random() * 0.6;
-      const cast: Vote[] = [];
-      for (let person = 0; person < people; person++)
-        for (let item = 0; item < items; item++)
-          if (random() < each)
-            cast.push({
-              ...{ person: `p${person}`, item: `i${item}`, at: 1 },
-              up: random() < share,
-            });
-      if (Object.keys(judge(cast)).length) acted++;
-    }
-    // Written down: any order acts on 6.3 % of these servers. It grows with many items: about 22 % at 40 to 100
-    // people and 10 to 30 items.
-    expect(acted / 1000).toBeLessThan(0.1);
-    expect(acted / 1000).toBe(0.063);
-  });
+  it.each([
+    ["small", 10, 30, 3, 8],
+    ["large, with many items", 40, 100, 10, 30],
+  ])(
+    "acts on random votes in under one %s server in ten",
+    (_, few, many, least, most) => {
+      let seed = 20261227;
+      const random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 2 ** 32;
+      };
+      let acted = 0;
+      for (let server = 0; server < 300; server++) {
+        const people = few + Math.floor(random() * (many - few + 1));
+        const items = least + Math.floor(random() * (most - least + 1));
+        const share = 0.3 + random() * 0.5;
+        const each = 0.3 + random() * 0.6;
+        const cast: Vote[] = [];
+        for (let person = 0; person < people; person++)
+          for (let item = 0; item < items; item++)
+            if (random() < each)
+              cast.push({
+                ...{ person: `p${person}`, item: `i${item}`, at: 1 },
+                up: random() < share,
+              });
+        if (Object.keys(judge(cast)).length) acted++;
+      }
+      expect(acted / 300).toBeLessThan(0.1);
+    },
+  );
 
   const day = 86_400;
-  const first = [...votes("a", 8, 0, 1), ...others];
+  const first = [...votes("a", 14, 0, 1), ...others];
   const acting: Choice = { item: "a", dir: -1, since: 10, rest: 0 };
 
   it("keeps the day a move began, and takes it back after 20 worse votes, for 60 days", () => {

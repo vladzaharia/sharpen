@@ -8,7 +8,7 @@ export const CHOICE_VOTES = 30;
 export const CHOICE_PEOPLE = 10;
 /** An item may move from this many people on. */
 export const ITEM_PEOPLE = 8;
-/** Both tests act only under this chance. */
+/** Both tests act only under this chance. The items of a kind share it: each has a part of it to move by. */
 export const CHANCE = 0.05;
 /** The test after it acts needs this many new votes, and an item it takes back rests this long. */
 export const GUARD_VOTES = 20;
@@ -46,17 +46,18 @@ function atMost(k: number, n: number, p: number): number {
 
 const ups = (votes: readonly Vote[]) => votes.filter((vote) => vote.up).length;
 
-/** Whether `up` of `n` is this far off `mean`, or further in that direction, only by a chance under 5 %: and which way. */
+/** Whether `up` of `n` is this far off `mean`, or further in that direction, only by a chance under `limit`: which way. */
 export function unlikely(
   up: number,
   n: number,
   mean: number,
+  limit = CHANCE,
 ): Direction | undefined {
   const share = up / n;
   if (share === mean) return;
   const chance =
     share < mean ? atMost(up, n, mean) : atMost(n - up, n, 1 - mean);
-  return chance < CHANCE ? (share < mean ? -1 : 1) : undefined;
+  return chance < limit ? (share < mean ? -1 : 1) : undefined;
 }
 
 /** One item against the mean of the kind's other items. */
@@ -77,14 +78,18 @@ export function judge(all: readonly Vote[]): Record<string, Direction> {
   const votes = newest(all);
   const people = new Set(votes.map((vote) => vote.person));
   if (votes.length < CHOICE_VOTES || people.size < CHOICE_PEOPLE) return {};
-  const found: Record<string, Direction> = {};
-  for (const item of new Set(votes.map((vote) => vote.item))) {
+  const tried = [...new Set(votes.map((vote) => vote.item))].flatMap((item) => {
     const at = against(votes, item);
-    if (!at || at.n < ITEM_PEOPLE) continue;
-    const way = unlikely(at.up, at.n, at.mean);
+    return at && at.n >= ITEM_PEOPLE ? [{ item, ...at }] : [];
+  });
+  // Many items would else move one by chance.
+  const limit = CHANCE / tried.length;
+  const found: Record<string, Direction> = {};
+  for (const { item, up, n, mean } of tried) {
+    const way = unlikely(up, n, mean, limit);
     if (way) found[item] = way;
   }
-  return foretells(votes, Object.keys(found)) ? found : {};
+  return foretells(votes, Object.keys(found), limit) ? found : {};
 }
 
 /**
@@ -92,7 +97,11 @@ export function judge(all: readonly Vote[]): Record<string, Direction> {
  * the left-out person's votes are predicted by the item's share and by the mean of the other items. The share must do
  * better for more people than not, by a one-sided sign test. An item chosen with their votes would foretell them.
  */
-function foretells(votes: readonly Vote[], moving: readonly string[]) {
+function foretells(
+  votes: readonly Vote[],
+  moving: readonly string[],
+  limit: number,
+) {
   if (!moving.length) return false;
   let wins = 0;
   let losses = 0;
@@ -103,7 +112,7 @@ function foretells(votes: readonly Vote[], moving: readonly string[]) {
     for (const vote of votes) {
       if (vote.person !== person || !moving.includes(vote.item)) continue;
       const at = against(rest, vote.item);
-      if (!at || !unlikely(at.up, at.n, at.mean)) continue;
+      if (!at || !unlikely(at.up, at.n, at.mean, limit)) continue;
       byShare += (Number(vote.up) - at.share) ** 2;
       byMean += (Number(vote.up) - at.mean) ** 2;
     }
