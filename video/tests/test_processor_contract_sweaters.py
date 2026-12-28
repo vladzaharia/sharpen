@@ -79,21 +79,28 @@ class SweaterContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(JobError, "invalid_numbers"):
                     validate(request(kind=kind, level=level, numbers=[link]))
 
-    def test_the_sheets_one_goalie_of_a_side_is_a_color_and_a_number(self) -> None:
-        one = {"color": 9, "number": 30}
-        for goalies in ([], [one], [one, {"color": 1, "number": 30}]):
-            validate(request(kind="game", goalies=goalies))
-        for goalies in (
+    def test_two_whole_sheets_of_numbers_or_none(self) -> None:
+        one = {"skaters": [4, 8, 99], "goalies": [30]}
+        for sheets in (
+            [one, one],
+            [one, {"skaters": [], "goalies": []}],
+            [one, {"skaters": [0] * 30, "goalies": [1] * 4}],
+        ):
+            validate(request(kind="game", sheets=sheets))
+        for sheets in (
             None,
             {},
-            [one, dict(one, number=31)],
-            [one, dict(one, color=1), dict(one, color=2)],
-            [{"number": 30}],
-            [dict(one, name="local")],
-            [dict(one, number=100)],
-            [dict(one, number="30")],
-            [dict(one, color=0)],
-            [dict(one, color=17)],
+            [],
+            [one],
+            [one, one, one],
+            [one, None],
+            [one, {"skaters": [4]}],
+            [one, dict(one, name="local")],
+            [one, dict(one, skaters=[0] * 31)],
+            [one, dict(one, goalies=[1] * 5)],
+            [one, dict(one, skaters=[100])],
+            [one, dict(one, skaters=["4"])],
+            [one, dict(one, goalies=30)],
         ):
-            with self.subTest(goalies=goalies), self.assertRaisesRegex(JobError, "invalid_goalies"):
-                validate(request(kind="game", goalies=goalies))
+            with self.subTest(sheets=sheets), self.assertRaisesRegex(JobError, "invalid_sheets"):
+                validate(request(kind="game", sheets=sheets))

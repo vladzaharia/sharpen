@@ -7,7 +7,7 @@ import math
 import re
 from typing import Any, NamedTuple
 
-from reviewer.contract import Record, Scope, integer, settings, shirt_color, topics
+from reviewer.contract import Record, Scope, integer, settings, topics
 from reviewer.frames import numeric
 from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT
 from reviewer.screen_providers import limits
@@ -41,7 +41,7 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "downloads",
     "upgrade",
     "recordOnly",
-    "goalies",
+    "sheets",
     "livebarnEmail",
     "livebarnPassword",
 }
@@ -75,6 +75,7 @@ def decode(body: bytes) -> Record:
 
 # The bodies' job, as `src/team/coaching/record/body-work.ts` asks for it. The replay's limits are
 # those of `replay-format.ts`, and `test/fixtures/bodies/calls.json` holds both sides to them.
+SHEET_MOST = {"skaters": 30, "goalies": 4}  # Numbers of one team on a game sheet.
 ORDER_BYTES = 512 * 1024
 FILM_BYTES = 64 * 1024**2
 MAP_BYTES = 512 * 1024
@@ -206,21 +207,25 @@ def validate(job: Record) -> Scope:
         and (scope.kind != "scrimmage" or not any(scope.links.values())),
         "invalid_numbers",
     )
-    # A side is here only when the game sheet names exactly one goalie for it.
-    goalies = job.get("goalies", [])
-    require(
-        isinstance(goalies, list)
-        and len(goalies) <= 2
-        and all(
-            isinstance(row, dict)
-            and row.keys() == {"color", "number"}
-            and shirt_color(row["color"])
-            and integer(row["number"], 99)
-            for row in goalies
+    # The numbers both teams of a game dressed, in no order. Only whole sheets are sent.
+    if "sheets" in job:
+        sheets = job["sheets"]
+        require(
+            isinstance(sheets, list)
+            and len(sheets) == 2
+            and all(
+                isinstance(team, dict)
+                and team.keys() == SHEET_MOST.keys()
+                and all(
+                    isinstance(team[kind], list)
+                    and len(team[kind]) <= most
+                    and all(integer(n, 99) for n in team[kind])
+                    for kind, most in SHEET_MOST.items()
+                )
+                for team in sheets
+            ),
+            "invalid_sheets",
         )
-        and len({row["color"] for row in goalies}) == len(goalies),
-        "invalid_goalies",
-    )
     if scope.colors:
         colors = job["jerseyColors"]
         require(

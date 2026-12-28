@@ -349,8 +349,11 @@ class JobRecordTests(Offline):
             self.assertEqual(api.call("GET", "/record/places/0"), (404, b""))
 
     def test_a_fault_in_the_maker_leaves_the_review_whole(self) -> None:
-        with patch("processor.game_record.build", side_effect=RuntimeError), self.service() as api:
-            result = self.reviewed(api)
+        sheets = [{"skaters": [4], "goalies": [30]}, {"skaters": [5], "goalies": [31]}]
+        fault = patch("processor.game_record.build", side_effect=RuntimeError)
+        with fault as build, self.service() as api:
+            result = self.reviewed(api, sheets=sheets)
+            self.assertEqual(build.call_args.kwargs["sheets"], sheets)
             self.assertEqual(result["state"], "complete", result)
             self.assertIn("replay", result)
             self.assertFalse({"record", "numbers"} & result.keys())
