@@ -634,19 +634,20 @@ def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
     return got if got and got[1] <= _LARGE * rink.picture[0] else None
 
 
-def seen_turned(rink: Rink, gray: Image) -> Rink | None:
+def seen_turned(rink: Rink, gray: Image, check: Callable[[], None] = lambda: None) -> Rink | None:
     """The sheet through its own camera turned further than seen follows, or its paint
     too faint for seen. None if neither.
 
     A turn this far could be another sheet's paint, so at most one mark found may be
     elsewhere, and every start that ends at a camera has to end at the same one.
+    check: raises when there is no more time.
     """
     was = rink.camera
-    ends = [
-        got[0]
-        for yaw, pitch in _STARTS
-        if (got := _look(rink, gray, replace(was, yaw=was.yaw + yaw, pitch=was.pitch + pitch), 1))
-    ]
+    ends = []
+    for yaw, pitch in _STARTS:
+        check()
+        if got := _look(rink, gray, replace(was, yaw=was.yaw + yaw, pitch=was.pitch + pitch), 1):
+            ends.append(got[0])
 
     def apart(a: Camera, b: Camera) -> float:
         return max(abs(getattr(a, k) - getattr(b, k)) for k in ("yaw", "pitch", "roll"))
@@ -685,6 +686,12 @@ def _look(
         miss = np.hypot(*off(camera, found))
         return [f for f, e in zip(found, miss, strict=True) if e <= _NEAR * wide]
 
+    def third(found: Sequence[tuple[int, Mark]]) -> int:
+        """The marks in the third of the sheet that has the fewest."""
+        along = _targets([m for _, m in found], sheet)[0]
+        parts = along < -MIDDLE_FT, np.abs(along) < MIDDLE_FT, along > MIDDLE_FT
+        return min(int(p.sum()) for p in parts)
+
     found: list[tuple[int, Mark]] = []
     agreed: list[tuple[int, Mark]] = []
     # Again from the turned camera: far paint is only within reach after the first turn.
@@ -717,12 +724,13 @@ def _look(
                 agreed.append((i, m))
         camera = turn(agreed)
         agreed = near(camera, agreed)
+        # Faint paint may not speak for a third of the sheet where nothing clear agrees.
+        if third([f for f in agreed if f[0] in clear]) < 1:
+            return None
     if len(agreed) < max(_AGREE, len(marks) // 2):
         return None
-    along = _targets([m for _, m in agreed], sheet)[0]
-    parts = along < -MIDDLE_FT, np.abs(along) < MIDDLE_FT, along > MIDDLE_FT
     dots = sum(m.name.endswith(("dot-far", "dot-near")) for _, m in agreed)
-    if min(p.sum() for p in parts) < 2 or dots < _AGREE_DOTS:
+    if third(agreed) < 2 or dots < _AGREE_DOTS:
         return None
     if np.median(np.hypot(*off(camera, agreed))) > _TYPICAL * wide:
         return None

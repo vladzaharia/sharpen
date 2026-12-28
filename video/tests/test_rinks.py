@@ -7,13 +7,14 @@ import unittest
 from dataclasses import replace
 from math import pi, radians
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
 from test_rinkmap import _camera, _clicks, _draw, _miss
 
 from vision.media import Image
-from vision.rinkmap import SPOTS, Camera, Rink, read, seen, survey
+from vision.rinkmap import SPOTS, Camera, Rink, read, seen, seen_turned, survey
 from vision.rinks import MAPS, find, maps, text
 
 SIZE = (2256, 864)
@@ -130,6 +131,35 @@ class FindTests(unittest.TestCase):
                 self.assertEqual(rink is not None, there)
                 if rink is not None:
                     self.assertLess(max(_miss(rink, ONE)), 0.35)
+
+    def test_faint_paint_alone_does_not_speak_for_an_end(self) -> None:
+        v, u = np.mgrid[0 : SIZE[1], 0 : SIZE[0]].astype(float)
+        x, y = ONE.feet(u, v)
+        for near, there in ((208, False), (150, True)):
+            image = _draw(ONE, SIZE)
+            image[x > 40] = 215
+            for across, paint in ((22, 208), (-22, near)):
+                image[np.hypot(x - 69, y - across) < 1] = paint
+            with self.subTest(near=near):
+                self.assertEqual(find(image, self.known) is not None, there)
+
+    def test_a_far_look_ends_with_its_time_and_is_not_made_twice(self) -> None:
+        def late() -> None:
+            raise TimeoutError
+
+        image = _draw(THIRD, SIZE)
+        self.assertIsNotNone(find(self.image, self.known, late))
+        with patch("vision.rinks.seen_turned", wraps=seen_turned) as far:
+            for check, looks in ((late, 1), (lambda: None, 3), (late, 3)):
+                with self.subTest(looks=looks):
+                    if looks == 1:
+                        self.assertRaises(TimeoutError, find, image, self.known, check)
+                    else:
+                        self.assertIsNone(find(image, self.known, check))
+                    self.assertEqual(far.call_count, looks)
+            # Another map may still fit the same picture.
+            self.assertIsNone(find(image, self.known[:1]))
+            self.assertEqual(far.call_count, 4)
 
     def test_a_camera_hung_again_says_it_is_less_sure_or_gives_none(self) -> None:
         near = find(_draw(replace(ONE, x=ONE.x + 0.25), SIZE), self.known)
