@@ -167,7 +167,8 @@ export function useOrder(desk: Desk, targets: Target[]) {
       cache.current = new WeakMap();
       set(targets.map((t) => fresh(t, desk)));
     } catch (e) {
-      if (!signal.aborted) fail(failure(e));
+      if (!signal.aborted)
+        fail(failure(e, "Check analysis history before trying again."));
     } finally {
       show(undefined);
       finish();

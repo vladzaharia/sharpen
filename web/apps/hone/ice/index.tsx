@@ -304,7 +304,15 @@ function Workspace(props: Props) {
     } catch (e) {
       if (!currentPage()) return;
       show(undefined);
-      fail(failure(e));
+      fail(
+        failure(
+          e,
+          // It may have been charged without an answer.
+          stage === "save"
+            ? "Check the session before trying again."
+            : undefined,
+        ),
+      );
       // A missing reply doesn't mean a write failed. Read back, never repeat it.
       if (stage !== "watch") await query.refetch();
     } finally {
@@ -340,7 +348,10 @@ function Workspace(props: Props) {
     if (query.error)
       return (
         <div className="hone-ice__alone">
-          <Failure error={failure(query.error)} retry={again} />
+          <Failure
+            error={failure(query.error, "Couldn’t load open ice")}
+            retry={again}
+          />
         </div>
       );
     if (!events)
