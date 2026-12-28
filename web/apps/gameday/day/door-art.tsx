@@ -3,30 +3,6 @@ import type { ReactNode } from "react";
 // What stands on the ice line of a door. Flat and filled, in black with a white
 // edge as the scenes of the error pages are, each for one thing only.
 
-/** Signed out: the locker is shut. */
-const locker = (
-  <>
-    <path className="rally-day__ink" d="M64 -272H262V0H64z" />
-    <path
-      className="rally-day__mark"
-      d="M163 -262V-10M88 -236h48M88 -218h48M88 -200h48M190 -236h48M190 -218h48M190 -200h48"
-    />
-    <path className="rally-day__sun" d="M64 -22H262V0H64z" />
-    <path className="rally-day__mark" d="M147 -118v-16q0 -18 18 -18t18 18v16" />
-    <rect
-      className="rally-day__sun"
-      x="134"
-      y="-120"
-      width="62"
-      height="50"
-      rx="7"
-    />
-    <path className="rally-day__key" d="M165 -102v14" />
-    <path className="rally-day__rim" d="M300 -284l24 264q1 12 -10 12h-46" />
-    <path className="rally-day__stick" d="M300 -284l24 264q1 12 -10 12h-46" />
-  </>
-);
-
 /** No teams: a sweater without a crest on the hook. */
 const sweater = (
   <>
@@ -118,10 +94,7 @@ const machine = (
   </>
 );
 
-const DOORS = { locker, sweater, lever, machine } satisfies Record<
-  string,
-  ReactNode
->;
+const DOORS = { sweater, lever, machine } satisfies Record<string, ReactNode>;
 export type Door = keyof typeof DOORS;
 
 export const DoorArt = ({ door }: { door: Door }) => (

@@ -1,5 +1,5 @@
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { CheckCheck, History, RotateCw, UserPlus, Users } from "lucide-react";
+import { History, ListTodo, RotateCw, UserPlus, Users } from "lucide-react";
 import {
   createContext,
   type ReactElement,
@@ -82,8 +82,8 @@ export function RallyGate({
             pinned
             paint={paint}
             dress
-            shut={{ sign: <CheckCheck aria-hidden />, name: lines.join(" ") }}
-            opened={{ sign: sign ?? <CheckCheck aria-hidden />, name }}
+            shut={{ sign: <ListTodo aria-hidden />, name: lines.join(" ") }}
+            opened={{ sign: sign ?? <ListTodo aria-hidden />, name }}
           >
             <div className="rally-day__word">
               <Poster as="h2" cap={0.4} lines={lines} />
@@ -254,14 +254,6 @@ export function FailedGate({
   const team = useContext(GateSign);
   const page = useContext(GateName);
   const refused = error instanceof ApiError ? error : undefined;
-  if (refused?.status === 401)
-    return (
-      <RallyGate lines={["Signed", "out"]} door="locker">
-        <a className={GATE_LINK} href={signInUrl(pathname + searchStr)}>
-          Sign in
-        </a>
-      </RallyGate>
-    );
   if (refused?.status === 403 && !mayPass(refused))
     return (
       <Scene
