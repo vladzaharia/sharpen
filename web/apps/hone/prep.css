@@ -105,12 +105,6 @@
   .hone-prep__stage[data-side="film"] {
     pointer-events: none;
   }
-  .hone-prep__film .hone-reel__play {
-    display: none;
-  }
-  .hone-prep__reel {
-    display: contents;
-  }
   .hone-prep__facts {
     display: flex;
     flex-wrap: wrap;

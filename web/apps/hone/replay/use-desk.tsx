@@ -1,6 +1,7 @@
 import {
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -22,6 +23,7 @@ import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
 import { againFrom, againSpeed, isAgain } from "./again";
 import { sameExposure } from "./clock";
+import { OpensWide } from "./context";
 import { Deck, type DeckState, rejoin } from "./deck";
 import { nextMoment, readFilter, reviewEvents } from "./event-filter";
 import {
@@ -190,6 +192,15 @@ export function useDesk({
   // Numbers put right by hand are read again, with everything open left as it is.
   const [revision, setRevision] = useState(0);
   const screen = useFullScreen(room);
+  const left = useContext(OpensWide);
+  const enter = useEffectEvent(() => left && screen.expand(true));
+  const close = useEffectEvent(() => left?.());
+  const filled = useRef(false);
+  useEffect(() => enter(), []);
+  useEffect(() => {
+    if (filled.current && !screen.wide) close();
+    filled.current = screen.wide;
+  }, [screen.wide]);
   const [rate, speed] = useState(bookmark?.rate ?? "1");
   const [extended, context] = useState(false);
   const [inspection, inspect] = useState<{ id: string; time: number }>();

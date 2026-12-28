@@ -1,0 +1,136 @@
+@layer screens {
+  .hone-clip {
+    min-inline-size: 0;
+  }
+  .hone-clip__cut {
+    position: relative;
+    container-type: inline-size;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  /* The cut already runs to both edges, and so does what is drawn on it. */
+  .hone-clip .hone-clip__cut > [data-side] {
+    --rise: calc(100cqi * var(--tan));
+    inset: 0;
+  }
+  .hone-clip__film {
+    outline: none;
+  }
+  /* The green corner plays. */
+  .hone-clip .hone-reel__play {
+    display: none;
+  }
+
+  /* On the lower edge of the picture, in its right corner */
+  .hone-clip__keys {
+    position: absolute;
+    z-index: 2;
+    inset: auto 0 calc(100cqi * var(--tan) - 1px) auto;
+    display: flex;
+    /* Clear of a side that lies over this edge */
+    padding-inline: 10px max(4px, var(--pad-r, 0px) - 8px);
+    background: var(--film);
+    color: var(--film-ink);
+    clip-path: polygon(calc(10px * var(--lip)) 0, 100% 0, 100% 100%, 0 100%);
+    transform: skewY(var(--cut));
+    transform-origin: 100% 100%;
+  }
+  .hone-clip__key,
+  .hone-clip__steps > button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 750 1rem / 1 var(--heading);
+    cursor: pointer;
+  }
+  .hone-clip__key[aria-pressed="true"] {
+    color: var(--hone);
+  }
+  .hone-clip__key:focus-visible,
+  .hone-clip__steps > button:focus-visible {
+    outline: 3px solid var(--film-ink);
+    outline-offset: -5px;
+  }
+  @media (hover: hover) {
+    .hone-clip__key:hover,
+    .hone-clip__steps > button:not([aria-disabled]):hover {
+      color: var(--hone);
+    }
+  }
+
+  /* The neighbors, at the end of the time */
+  .hone-clip__steps {
+    display: flex;
+    align-items: center;
+    font: 750 1rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hone-clip__steps > button {
+    inline-size: 40px;
+    block-size: 100%;
+  }
+  .hone-clip__steps > button[aria-disabled] {
+    opacity: 0.38;
+    cursor: not-allowed;
+  }
+  @container (inline-size < 34rem) {
+    .hone-clip__steps > span > span {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+  }
+
+  .hone-clip .hone-jersey-frames {
+    padding-block: 8px;
+    color: var(--film-ink);
+  }
+
+  /* Alone on the screen */
+  .hone-clip[data-wide] {
+    --pad: max(12px, env(safe-area-inset-left));
+    --pad-r: max(12px, env(safe-area-inset-right));
+    --reel-least: 0px;
+    /* All of the picture, upright too */
+    --reel: min(
+      100dvh -
+      max(58px, 3.625rem) -
+      env(safe-area-inset-bottom) -
+      8px,
+      100vw *
+      (0.5625 + var(--tan))
+    );
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: 100dvh;
+    max-block-size: none;
+    margin: 0;
+    padding: 0 var(--pad-r) 0 var(--pad);
+    border: 0;
+    overflow: hidden auto;
+    background: var(--film);
+    color: var(--film-ink);
+  }
+  .hone-clip__whole {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+  }
+  @media (forced-colors: active) {
+    .hone-clip__keys {
+      border: 1px solid CanvasText;
+    }
+  }
+}

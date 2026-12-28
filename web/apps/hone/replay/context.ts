@@ -68,3 +68,6 @@ export const AngleContext = createContext<
     }
   | undefined
 >(undefined);
+
+/** Set where the player is opened to fill the screen. Called when it no longer does. */
+export const OpensWide = createContext<(() => void) | undefined>(undefined);

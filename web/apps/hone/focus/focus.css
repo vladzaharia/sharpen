@@ -42,34 +42,6 @@
     inline-size: 100%;
   }
   /* The clip and the way to the whole replay stand on black that ends on the slant */
-  .hf-step {
-    display: flex;
-    align-items: center;
-    gap: var(--control-gap);
-    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
-    padding: 2px var(--pad-r) calc(100cqi * var(--tan) * 0.6) var(--pad);
-    background: var(--black);
-    color: var(--white);
-    font-variant-numeric: tabular-nums;
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      100% calc(100% - 100cqi * var(--tan) * 0.6),
-      0 100%
-    );
-  }
-  .hf-clips {
-    display: flex;
-    align-items: center;
-    gap: var(--control-gap);
-  }
-  .hf-clips span {
-    min-inline-size: 6.5em;
-    text-align: center;
-  }
-  .hf-full {
-    margin-inline-start: auto;
-  }
   .hf-row {
     display: flex;
     align-items: center;

@@ -27,6 +27,8 @@ type Look = {
   /** Leaves out the play button. */
   bare?: boolean;
   bleed?: boolean;
+  /** What stands at the end of the strip. */
+  end?: ReactNode;
 };
 
 /** The time of a film under its picture, true to scale. The flag follows the
@@ -43,6 +45,7 @@ export function FilmRuler({
   return (
     <Strip
       {...look}
+      last={look.end}
       film
       min={start}
       max={end}
@@ -161,14 +164,16 @@ function Strip({
   bare,
   bleed,
   film,
+  last,
   min,
   max,
   playing,
   ended,
   toggle,
   slider,
-}: Look & {
+}: Omit<Look, "end"> & {
   film?: boolean;
+  last?: ReactNode;
   min: number;
   max: number;
   playing: boolean;
@@ -266,6 +271,7 @@ function Strip({
           </div>
           {slider(track)}
         </div>
+        {last && <div className="hone-ruler__end">{last}</div>}
       </div>
     </div>
   );
