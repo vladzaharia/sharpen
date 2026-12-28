@@ -560,7 +560,7 @@ export function goalieAsks(sql: Sql, a: CoachingActor) {
         number: camera.number,
         seconds: camera.seconds,
         credits,
-        ...(balance.available < credits && { short: true as const }),
+        left: Math.max(0, balance.available),
       },
     ];
   });

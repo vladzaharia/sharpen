@@ -22,6 +22,7 @@ import { when } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { rallyReview } from "../card";
 import { clock } from "../data";
+import { plusPaint } from "../film";
 import { type Desk, failure, path } from "./api";
 import { Relay } from "./relay";
 import { levels, outcome } from "./status";
@@ -255,6 +256,7 @@ export function History({ desk }: { desk: Desk }) {
       </section>
       {asked && (
         <Modal
+          paint={plusPaint}
           title={`Was ${asked.name} in goal?`}
           busy={busy}
           onClose={() => ask(undefined)}
@@ -264,7 +266,7 @@ export function History({ desk }: { desk: Desk }) {
               <Button disabled={busy} onClick={() => void answer(false)}>
                 No
               </Button>
-              {asked.short ? (
+              {asked.left < asked.credits ? (
                 <Link
                   to="/apps/gameday"
                   search={{
@@ -294,6 +296,7 @@ export function History({ desk }: { desk: Desk }) {
             {asked.credits === 1
               ? "1 team credit"
               : `${asked.credits} team credits`}
+            {asked.left < asked.credits && `, ${asked.left || "none"} left`}
           </p>
         </Modal>
       )}

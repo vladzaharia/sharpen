@@ -231,7 +231,8 @@ export type VideoOptions = VideoUsage & {
     number: number;
     seconds: number;
     credits: number;
-    short?: true;
+    /** Team credits there are now. */
+    left: number;
   }[];
 };
 export type CameraSession = Pick<

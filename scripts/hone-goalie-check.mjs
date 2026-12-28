@@ -409,6 +409,7 @@ export function checkHeld(capture) {
       number: 31,
       seconds: 221,
       credits: 1,
+      left: 3,
     };
     const game = {
       id: "held-game",
@@ -420,7 +421,7 @@ export function checkHeld(capture) {
       side: "home",
     };
     const meters = { downloads: 0, downloadMinutes: 0, footageMinutes: 0 };
-    let asks = [ask, { ...ask, id: "short", name: "Tinordi", short: true }];
+    let asks = [ask, { ...ask, id: "short", name: "Tinordi", left: 0 }];
     /** @type {unknown[]} */
     const answers = [];
     await page.route(/\/api\/gameday\/hone\/video(\?|$)/, (route) => {
@@ -484,6 +485,7 @@ export function checkHeld(capture) {
       await capture(t, "held-yes");
       await button("Answer").click();
       await page.getByRole("link", { name: "Credits", exact: true }).waitFor();
+      await page.getByText("1 team credit, none left").waitFor();
       await capture(t, "held-short");
       await button("No").click();
       await page.getByText("Tinordi will see you said no").waitFor();

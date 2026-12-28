@@ -103,7 +103,14 @@ describe("Rally analysis history", () => {
       options: {
         jobs: [],
         asks: [
-          { id: "a", name: "Gaffney", number: 31, seconds: 221, credits: 1 },
+          {
+            id: "a",
+            name: "Gaffney",
+            number: 31,
+            seconds: 221,
+            credits: 1,
+            left: 3,
+          },
         ],
       },
     } as unknown as Desk;
