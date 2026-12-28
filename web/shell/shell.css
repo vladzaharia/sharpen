@@ -329,7 +329,7 @@
       pointer-events: none;
     }
     @media (prefers-reduced-motion: no-preference) {
-      .shell-header__side--right {
+      .shell-shell .shell-header__side--right {
         transition: opacity 140ms ease-out;
       }
     }
