@@ -129,6 +129,7 @@ describe("Why these lines", () => {
           game={{ ...game, ...override }}
           disabled={false}
           onSwap={vi.fn()}
+          onOffer={vi.fn()}
         />,
       );
     expect(editor()).toContain("Why these lines");

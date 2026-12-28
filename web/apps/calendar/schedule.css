@@ -259,6 +259,16 @@
         flex-wrap: wrap;
       }
     }
+    /* A side open cuts the last word of the switch: it has the row. */
+    @container calendar-head (inline-size < 24rem) {
+      .calendar-schedule__head-tools {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .calendar-schedule__head-tools > .ui-slab {
+        flex: 1 0 100%;
+      }
+    }
   }
   /* With nothing beside the page, the bell and the number stand over its right
      end: the row of the dates ends before them. */

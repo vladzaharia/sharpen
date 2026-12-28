@@ -299,15 +299,20 @@
     align-items: center;
     gap: 18px;
   }
+  /* The sweater gives way, so that a name stays in one piece. */
   .rally-game__mvp > .ui-sweater {
-    flex: none;
+    flex: 0 1 auto;
     inline-size: 112px;
+    min-inline-size: 72px;
     block-size: auto;
   }
   .rally-game__mvp > p {
     display: grid;
+    flex: 0 0 auto;
     gap: 4px;
-    min-inline-size: 0;
+    inline-size: min-content;
+    min-inline-size: 7.5rem;
+    max-inline-size: calc(100% - 90px);
     margin: 0;
   }
   .rally-game__mvp p > span {
@@ -322,7 +327,7 @@
   }
   .rally-game__mvp strong {
     font: 850 var(--t-title) / 1.05 var(--heading);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .rally-game__mvp small {
     font-size: var(--t-small);
@@ -492,9 +497,11 @@
     .rally-game__ice {
       gap: 16px;
     }
-    .rally-game__night:has(> .rally-game__final) {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 40px;
+    @container shell-main (min-width: 46rem) {
+      .rally-game__night:has(> .rally-game__final) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 40px;
+      }
     }
     .rally-game__mvp > .ui-sweater {
       inline-size: 160px;

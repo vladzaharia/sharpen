@@ -368,6 +368,16 @@
       grid-template-columns: minmax(0, 34rem) minmax(13rem, max-content);
       align-items: center;
     }
+    /* Beside an open side the result and the save row read down the page. */
+    @container shell-main (width <= 37rem) {
+      .rally-wrap-up__save,
+      .rally-wrap-up__final:has(.ui-score-entry) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__score {
+        grid-row: auto;
+      }
+    }
     .rally-wrap-up__star {
       min-block-size: 30cqi;
     }
@@ -383,6 +393,12 @@
     /* Five actions beside the button: two of their names never touch. */
     .rally-wrap-up__final ~ .rally-roll__foot--beside:has(> :nth-child(2)) {
       grid-template-columns: minmax(0, 1fr) minmax(25rem, 1fr);
+    }
+    /* Beside an open side they have a line of their own. */
+    @container shell-main (width <= 47rem) {
+      .rally-wrap-up__final ~ .rally-roll__foot--beside:has(> :nth-child(2)) {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
     .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__sweater {
       position: static;

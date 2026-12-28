@@ -828,6 +828,19 @@
     .stride-skates__steel.is-change.is-refused {
       --steel-h: 210px;
     }
+    /* In a narrow main area the ticket takes the line and the two buttons share the next. */
+    @container shell-main (width <= 40rem) {
+      .stride-skates__deck.is-booked {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+      .stride-skates__deck.is-booked > :not(.button),
+      .stride-skates__deck.is-booked > .is-alone.is-alone {
+        grid-column: 1 / -1;
+      }
+      .stride-skates__ticket .ui-segment {
+        font-size: min(calc(6.5 * var(--display-rem)), 16.5cqi);
+      }
+    }
   }
   @media (max-width: 767px) {
     .stride-skates__steel.is-reserve {

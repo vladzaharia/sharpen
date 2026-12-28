@@ -189,8 +189,8 @@ function onlyAt(step?: Step): Place | undefined {
 /** Where a player stands for their steps, and the focus that shows there.
  * `place` is what the lineup or the player says. A focus that place lacks
  * stays saved and waits for them to be back. With no place known, a skater is
- * where their focus puts them, else where the step done last does, else with
- * the forwards. */
+ * where their focus puts them, else where the newest done step of one skater
+ * place does, else with the forwards. */
 export function standingAt(
   place: Place | undefined,
   saved: string | undefined,
@@ -198,14 +198,12 @@ export function standingAt(
   list = stepList,
 ): { at: Place; focus?: Step } {
   const named = namedStep(saved, place === "goalie", list);
-  const lately = () => {
-    const last = Math.max(...Object.values(done).map((at) => at ?? 0));
-    // Start here marks several at once.
-    return list.steps
-      .filter((step) => done[step.id] === last)
-      .map(onlyAt)
-      .find(Boolean);
-  };
+  // Shared and goalie steps say nothing.
+  const lately = () =>
+    list.steps
+      .filter((step) => done[step.id] !== undefined && onlyAt(step))
+      .sort((a, b) => (done[b.id] ?? 0) - (done[a.id] ?? 0))
+      .map(onlyAt)[0];
   const at = place ?? onlyAt(named) ?? lately() ?? "forward";
   return { at, ...(named?.order[at] !== undefined && { focus: named }) };
 }
