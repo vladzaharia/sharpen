@@ -60,11 +60,7 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
       move ? `**Off the ice:** ${move.title}${done(card.exercise.done)}` : "",
     ],
     body: [
-      ...rateRow(
-        c,
-        stepKey(step.id, String(drill.i)),
-        role === "goalie" ? "g" : "s",
-      ),
+      ...rateRow(c, stepKey(step.id, drill.id), role === "goalie" ? "g" : "s"),
       pick(
         c.id("goal", c.stamp(role)),
         PICK_STEP,

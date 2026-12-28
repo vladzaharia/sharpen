@@ -12,7 +12,10 @@ import {
 import { messageSize } from "../src/discord-layout";
 import type { Interaction, Message } from "../src/protocol";
 import { keyOf } from "../src/team/coaching/discord-controls";
+import { drillsFor } from "../src/team/coaching/next-step";
+import { stepKey } from "../src/team/coaching/rating-types";
 import { answersOf, ratingsFor } from "../src/team/coaching/ratings";
+import { stepList } from "../src/team/coaching/steps";
 import { honeView } from "../src/team/coaching/view";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
@@ -329,7 +332,12 @@ describe("Thumbs under a step and a written review", () => {
     const asked = await click(step, "Not helpful");
     expect(asked.buttons).toEqual([["Not useful", "Comment"], ["Back"]]);
     const [key] = Object.keys(await stored());
-    expect(key).toMatch(/^step:/);
+    // By the drill's own id: its place in the list moves when the list changes, under an old message.
+    expect(
+      stepList.steps.flatMap((s) =>
+        drillsFor(s).map((drill) => stepKey(s.id, drill.id)),
+      ),
+    ).toContain(key);
     expect(marked(await click(asked, "Back"), "Not helpful")).toBe(true);
     expect(button(asked, "Back").id).toContain(keyOf(String(key)));
   });
