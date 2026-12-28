@@ -206,6 +206,7 @@ export function RecordPane({
       fact={owed || teamName}
       onClose={onClose}
       busy={busy}
+      error={action.error}
       refusal={!asked && action.error ? action.error.message : undefined}
       footer={
         data.manager &&

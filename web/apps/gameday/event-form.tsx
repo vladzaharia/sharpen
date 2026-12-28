@@ -158,6 +158,7 @@ export function useEventForm({
   const [notice, setNotice] = useState(initialNotice);
   const [busy, setBusy] = useState(false);
   const [faults, setFaults] = useState<Fault[]>([]);
+  const [thrown, setThrown] = useState<Error>();
   const on = (field: string) =>
     faults.find((fault) => fault.field === field)?.message ?? null;
   const set = (field: keyof Fields) => (e: { target: { value: string } }) => {
@@ -226,6 +227,7 @@ export function useEventForm({
     );
     setBusy(false);
     if (result.kind === "refused") {
+      setThrown(result.error);
       setFaults([{ message: result.message, field: fieldOf(result.field) }]);
     } else if (result.kind === "conflict") {
       setNotice(
@@ -239,6 +241,7 @@ export function useEventForm({
   }
 
   return {
+    error: thrown,
     guild,
     base,
     /** Anything on the sheet differs from how it opened. A draft brought back already does. */

@@ -125,6 +125,7 @@ export function AddPlayer({
       busy={write.isPending}
       onClose={onClose}
       leaving={leaving}
+      error={write.error}
       refusal={
         team && !validTeam
           ? "Team unavailable."

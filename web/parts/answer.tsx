@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import { SignInWay as SignInWayContext } from "../../packages/ui/src";
 import webm from "../../scripts/fixtures/breakout.webm?url";
 import type { Metric } from "../../src/team/coaching/topics";
 import { FilmRuler, Reel, useFilm } from "../apps/hone/film";
@@ -13,6 +14,7 @@ import {
 import { ReadContext, type ReadReplay } from "../apps/hone/replay/context";
 import { queryClient } from "../query-client";
 import { Styles } from "../shell/styles";
+import { SignInWay } from "../sign-in-way";
 import type { States } from "./main";
 import "./answer.css";
 
@@ -67,46 +69,48 @@ function Told({
   const shows = side === "film";
   return (
     <QueryClientProvider client={queryClient}>
-      <ReadContext value={read}>
-        <Styles href={mark} />
-        <section
-          className="parts-answer"
-          data-side={side}
-          {...answerPaint(side, kit)}
-        >
-          <div className="parts-answer__film">
-            <div>
-              <div ref={setBox}>
-                <Reel film={film} label="Sunday" draws={id !== "gone"} />
+      <SignInWayContext value={SignInWay}>
+        <ReadContext value={read}>
+          <Styles href={mark} />
+          <section
+            className="parts-answer"
+            data-side={side}
+            {...answerPaint(side, kit)}
+          >
+            <div className="parts-answer__film">
+              <div>
+                <div ref={setBox}>
+                  <Reel film={film} label="Sunday" draws={id !== "gone"} />
+                </div>
+                {shows && <FilmRuler film={film} label="Time" />}
+                <div ref={setStrip} />
+                <div className="parts-answer__row" ref={setRow} />
+                <div className="parts-answer__names" ref={setNames} />
               </div>
-              {shows && <FilmRuler film={film} label="Time" />}
-              <div ref={setStrip} />
-              <div className="parts-answer__row" ref={setRow} />
-              <div className="parts-answer__names" ref={setNames} />
             </div>
-          </div>
-          <div className="parts-answer__says">
-            <Answer
-              moment={{
-                key: topic,
-                matched,
-                print: print === undefined ? undefined : { number: print },
-                decision: 2,
-              }}
-              film={film}
-              goalie={goalie}
-              side={side}
-              onSide={setSide}
-              stage={cut(box)}
-              strip={strip}
-              row={row}
-              names={names}
-              clubs={kit}
-              numbers={numbers}
-            />
-          </div>
-        </section>
-      </ReadContext>
+            <div className="parts-answer__says">
+              <Answer
+                moment={{
+                  key: topic,
+                  matched,
+                  print: print === undefined ? undefined : { number: print },
+                  decision: 2,
+                }}
+                film={film}
+                goalie={goalie}
+                side={side}
+                onSide={setSide}
+                stage={cut(box)}
+                strip={strip}
+                row={row}
+                names={names}
+                clubs={kit}
+                numbers={numbers}
+              />
+            </div>
+          </section>
+        </ReadContext>
+      </SignInWayContext>
     </QueryClientProvider>
   );
 }

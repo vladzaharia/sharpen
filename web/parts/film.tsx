@@ -1,6 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Block, Button, Sheet, Steps } from "../../packages/ui/src";
+import {
+  Block,
+  Button,
+  Sheet,
+  SignInWay as SignInWayContext,
+  Steps,
+} from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
 import webm from "../../scripts/fixtures/breakout.webm?url";
 import { activity } from "../../src/training/practice";
@@ -33,6 +39,7 @@ import {
 } from "../apps/hone/replay/context";
 import { offline, queryClient } from "../query-client";
 import { Styles } from "../shell/styles";
+import { SignInWay } from "../sign-in-way";
 import type { States } from "./main";
 
 const SECONDS = 4;
@@ -421,7 +428,9 @@ export const states: States = Object.fromEntries(
     name,
     () => (
       <QueryClientProvider client={queryClient}>
-        <Drawing />
+        <SignInWayContext value={SignInWay}>
+          <Drawing />
+        </SignInWayContext>
       </QueryClientProvider>
     ),
   ]),

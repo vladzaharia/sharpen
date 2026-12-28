@@ -1,14 +1,19 @@
 import { CircleAlert, RotateCw, TriangleAlert, WifiOff } from "lucide-react";
 import {
+  type ComponentType,
+  createContext,
   type ReactNode,
   type Ref,
+  useContext,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import type { Tone } from "./badge.js";
 import { Button } from "./buttons.js";
 import { Climb } from "./climb.js";
+import { useHold } from "./held.js";
 import { Poster } from "./poster.js";
 import { runStep } from "./poster-shape.js";
 import { useInlineFailure } from "./toast.js";
@@ -32,20 +37,52 @@ export function Notice({
   );
 }
 
+/** The app's way back in for a save that was refused because the session ran out. It calls
+ * `onBack` once the person has signed in again elsewhere. */
+export const SignInWay = createContext<ComponentType<{
+  onBack: () => void;
+}> | null>(null);
+
 /** A refused save: over the button that was pressed, on the foot's own ground.
- * The same words are then not said again in a banner. */
+ * The same words are then not said again in a banner. With `error`, a session that ran out
+ * says so, offers Sign in and holds the layer's main button. */
 export function Refusal({
   children,
+  error,
+  onBack,
   ref,
 }: {
-  children: ReactNode;
+  /** The words, where they are not simply those of `error`. */
+  children?: ReactNode;
+  /** What was thrown, or at least its status. */
+  error?: Error | { status?: number } | null;
+  onBack?: () => void;
   ref?: Ref<HTMLParagraphElement>;
 }) {
-  useInlineFailure(children);
+  const Way = useContext(SignInWay);
+  const [back, setBack] = useState<unknown>();
+  const out = !!Way && (error as { status?: number } | null)?.status === 401;
+  const over = out && back === error;
+  useHold(out && !over);
+  const words =
+    children ?? (error ? (wordsOf(error) ?? "Couldn’t save") : undefined);
+  const said = out ? "Session expired." : words;
+  useInlineFailure(over ? null : said);
+  // The server's own words are not said in a banner either.
+  useInlineFailure(out && !over ? words : null);
+  if (over || !said) return null;
   return (
     <p ref={ref} className="refusal" role="alert">
       <CircleAlert aria-hidden />
-      <span>{children}</span>
+      <span>{said}</span>
+      {out && (
+        <Way
+          onBack={() => {
+            setBack(error);
+            onBack?.();
+          }}
+        />
+      )}
     </p>
   );
 }

@@ -47,6 +47,7 @@ export function EventSheet(
     set,
     on,
     refusal,
+    error,
     picker,
     selected,
     choose,
@@ -71,7 +72,7 @@ export function EventSheet(
       onClose={onClose}
       footer={
         <>
-          {trouble && <Refusal>{trouble}</Refusal>}
+          {trouble && <Refusal error={error}>{trouble}</Refusal>}
           <Button
             type="submit"
             form={form}

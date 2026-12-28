@@ -471,7 +471,9 @@ function Decide({
         onClose={close}
         footer={
           <>
-            {refusal && !atReason && <Refusal>{refusal}</Refusal>}
+            {refusal && !atReason && (
+              <Refusal error={resolve.error}>{refusal}</Refusal>
+            )}
             <div className="grind-requests-page__ends">
               <Button size="big" onClick={() => leaving.current?.(close)}>
                 Keep it
@@ -554,7 +556,7 @@ function Decide({
         </div>
       )}
       {records}
-      {refusal && <Refusal>{refusal}</Refusal>}
+      {refusal && <Refusal error={resolve.error}>{refusal}</Refusal>}
     </ConfirmDialog>
   );
 }

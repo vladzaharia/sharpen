@@ -231,7 +231,7 @@ export function ChangeList({
                     ))
                   )}
                 </div>
-                {wrong && <Refusal>{wrong}</Refusal>}
+                {wrong && <Refusal error={write.error}>{wrong}</Refusal>}
               </li>
             );
           })}
@@ -248,6 +248,7 @@ export function ChangeList({
           row={open}
           team={data.teams.find((one) => one.name === open.team)}
           zone={zone}
+          error={write.error}
           refusal={refusal(open)}
           locked={locked(open)}
           busy={(decision) => busy(open, decision)}
@@ -334,6 +335,7 @@ function ChangePane({
   team,
   zone,
   refusal,
+  error,
   locked,
   busy,
   press,
@@ -343,6 +345,7 @@ function ChangePane({
   team?: LeagueTeam;
   zone: string;
   refusal: ReactNode;
+  error: Error | null;
   locked: boolean;
   busy: (decision: Decision) => true | undefined;
   press: (decision: Decision, target?: string) => void;
@@ -384,7 +387,7 @@ function ChangePane({
     >
       <div className="office-changes__pane">
         {/* Above the two times: at the foot it would lie on them. */}
-        {refusal && <Refusal>{refusal}</Refusal>}
+        {refusal && <Refusal error={error}>{refusal}</Refusal>}
         <p className="office-changes__team">
           {team && <Crest team={emojiCrest(team)} size={36} decorative />}
           <span>

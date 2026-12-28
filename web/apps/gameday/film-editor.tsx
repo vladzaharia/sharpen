@@ -170,6 +170,7 @@ export function FilmEditor({
   const file = useRef<HTMLInputElement>(null);
   const link = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
+  const [thrown, setThrown] = useState<Error>();
   const [busy, setBusy] = useState(false);
   const skaters = game.kind === "scrimmage";
   function add(reports: Film[]) {
@@ -181,6 +182,7 @@ export function FilmEditor({
     setRows((old) => [...old, ...added]);
     setDirty(true);
     setError("");
+    setThrown(undefined);
     return added;
   }
   const [source, setSource] = useState("");
@@ -270,6 +272,7 @@ export function FilmEditor({
       close();
     } catch (e) {
       setError((e as Error).message);
+      setThrown(e as Error);
     } finally {
       setBusy(false);
     }
@@ -289,7 +292,7 @@ export function FilmEditor({
   const open = rows.find((row) => row.key === editing);
   const stale = revision !== game.revision;
   const problem = stale ? "Game changed" : error;
-  const refusal = problem && <Refusal>{problem}</Refusal>;
+  const refusal = problem && <Refusal error={thrown}>{problem}</Refusal>;
   const full = rows.length >= 50;
 
   function reportTask(row: Row) {

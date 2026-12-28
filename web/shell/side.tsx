@@ -19,6 +19,7 @@ import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
 import { placed } from "../../packages/ui/src/climb";
 import { layerOpener } from "../../packages/ui/src/focus-guards";
+import { HeldScope } from "../../packages/ui/src/held";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
 import { ConfirmDialog, LayerBase, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
@@ -353,9 +354,11 @@ export function Touches({
         at.in("pane") &&
         under &&
         createPortal(
-          <section aria-label={title}>
-            <div className="shell-side__slot" ref={at.pane} />
-          </section>,
+          <HeldScope>
+            <section aria-label={title}>
+              <div className="shell-side__slot" ref={at.pane} />
+            </section>
+          </HeldScope>,
           under,
         )}
       {pane &&

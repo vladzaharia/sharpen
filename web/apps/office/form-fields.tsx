@@ -80,7 +80,7 @@ type Settle = (draft: unknown) => Promise<void>;
 function Chooser({ settle, ...props }: ControlProps & { settle: Settle }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<string>();
+  const [refusal, setRefusal] = useState<Error>();
   const id = useId();
   const close = () => {
     setOpen(false);
@@ -111,7 +111,9 @@ function Chooser({ settle, ...props }: ControlProps & { settle: Settle }) {
           close={close}
           action={SAVE}
           busy={busy}
-          error={refusal && <Refusal>{refusal}</Refusal>}
+          error={
+            refusal && <Refusal error={refusal}>{refusal.message}</Refusal>
+          }
           commit={async (value) => {
             if (busy) return;
             if (value === props.draft) return close();
@@ -122,7 +124,7 @@ function Chooser({ settle, ...props }: ControlProps & { settle: Settle }) {
               close();
             } catch (error) {
               setRefusal(
-                error instanceof Error ? error.message : "Unable to save.",
+                error instanceof Error ? error : new Error("Unable to save."),
               );
             } finally {
               setBusy(false);

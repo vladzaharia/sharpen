@@ -65,7 +65,7 @@ type DutyOp = {
 type Given =
   | { state: "sent" | "queued" }
   | { state: "moved"; holder: string | null }
-  | { state: "refused"; words: string };
+  | { state: "refused"; words: string; status?: number };
 
 export const dutyName = (duty: string) =>
   DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty;
@@ -231,7 +231,11 @@ export function useDuties({
           },
           (error: Error): Given => {
             void read.refetch();
-            return { state: "refused", words: error.message || DUTY_FAILED };
+            return {
+              state: "refused",
+              words: error.message || DUTY_FAILED,
+              status: (error as { status?: number }).status,
+            };
           },
         );
     },
@@ -293,15 +297,15 @@ export function useGiving(
     { duty }: Pick<Shown, "duty">,
     to: string | null,
     undoing = false,
-  ): Promise<string | null> => {
+  ): Promise<{ words: string; status?: number } | null> => {
     const { duties, give, nameOf } = latest.current;
     const now = duties?.find((row) => row.duty === duty);
-    if (!now) return DUTY_FAILED;
+    if (!now) return { words: DUTY_FAILED };
     const before = now.holder;
     const answer = await give(now, to);
     if (answer.state === "refused") {
       if (undoing) toast(answer.words, "error");
-      return answer.words;
+      return answer;
     }
     if (answer.state === "moved")
       moved(duty, answer.holder ? nameOf(answer.holder) : "");
@@ -375,7 +379,10 @@ export function GiveDuty({
       );
   });
   const [sending, setSending] = useState(false);
-  const [refused, setRefused] = useState<string>();
+  const [refused, setRefused] = useState<{
+    words: string;
+    status?: number;
+  }>();
   const give = async (to: string | null) => {
     setRefused(undefined);
     setSending(true);
@@ -413,7 +420,7 @@ export function GiveDuty({
       onClose={onClose}
       footer={
         <Foot>
-          {refused && <Refusal>{refused}</Refusal>}
+          {refused && <Refusal error={refused}>{refused.words}</Refusal>}
           <Button
             size="big"
             wide

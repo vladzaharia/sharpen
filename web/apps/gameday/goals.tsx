@@ -155,7 +155,7 @@ function NameGoals({
   const [edit, setEdit] = useState<Edit | null>(null);
   const [before, setBefore] = useState<{ at: number; draft: Draft }[]>([]);
   const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState("");
+  const [refused, setRefused] = useState<Error>();
   const [leaving, setLeaving] = useState(false);
   const board = useRef<HTMLOListElement>(null);
   const live = game.nightGoals;
@@ -174,7 +174,7 @@ function NameGoals({
   const all = people.map((id) => names.get(id)?.name ?? "");
 
   const change = (to: Draft) => {
-    setRefused("");
+    setRefused(undefined);
     setEdit({ draft: to, version: edit?.version ?? live?.version ?? "" });
   };
   const go = (to: number) => {
@@ -229,7 +229,7 @@ function NameGoals({
     setBefore(rest);
     if (rest.length) change(last.draft);
     else {
-      setRefused("");
+      setRefused(undefined);
       setEdit(null);
     }
     go(last.at);
@@ -238,7 +238,7 @@ function NameGoals({
     if (!edit || busy) return;
     const goals = toSend(edit.draft, live?.may ?? []);
     setBusy(true);
-    setRefused("");
+    setRefused(undefined);
     try {
       const answer = (await send({
         action: "goals-set",
@@ -257,7 +257,8 @@ function NameGoals({
         go(nextGoal(theirs) ?? 0);
         return;
       }
-      if (!answer?.saved) return setRefused("Couldn’t save the goals");
+      if (!answer?.saved)
+        return setRefused(new Error("Couldn’t save the goals"));
       feel("light");
       const three = hatTrick(live?.goals ?? [], goals);
       toast(
@@ -270,7 +271,7 @@ function NameGoals({
       if (nextGoal(edit.draft) === null) onNamed();
       else onClose();
     } catch (error) {
-      setRefused((error as Error).message);
+      setRefused(error as Error);
     } finally {
       setBusy(false);
       setLeaving(false);
@@ -293,7 +294,7 @@ function NameGoals({
       busy={busy}
       footer={
         <>
-          {refused && <Refusal>{refused}</Refusal>}
+          {refused && <Refusal error={refused}>{refused.message}</Refusal>}
           <Button disabled={!before.length || busy} onClick={undo}>
             Undo
           </Button>

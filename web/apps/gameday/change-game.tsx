@@ -92,6 +92,7 @@ function GameForm({
       form={id}
       action="Save"
       refusal={atTime ? null : op.error?.message}
+      error={op.error}
       busy={op.pending}
       onClose={onClose}
     >

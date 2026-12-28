@@ -12,6 +12,7 @@ export function EntrySheet({
   action,
   onForce,
   refusal,
+  error,
   busy,
   disabled,
   fact,
@@ -25,6 +26,7 @@ export function EntrySheet({
   /** The button then no longer submits: Enter in a field never says yes twice. */
   onForce?: () => void;
   refusal?: string | null;
+  error?: Error | null;
   busy: boolean;
   disabled?: boolean;
   fact?: string;
@@ -43,7 +45,7 @@ export function EntrySheet({
       className="rally-entry"
       footer={
         <>
-          {refusal && <Refusal>{refusal}</Refusal>}
+          {refusal && <Refusal error={error}>{refusal}</Refusal>}
           <Button
             key={onForce ? "force" : "send"}
             type={onForce ? "button" : "submit"}

@@ -23,5 +23,6 @@ export {
   Notice,
   Pending,
   Refusal,
+  SignInWay,
 } from "../states.js";
 export { type Line, type Sign, Strip } from "../strip.js";

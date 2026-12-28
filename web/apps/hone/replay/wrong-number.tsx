@@ -225,7 +225,7 @@ function NumberForm({ numbers }: { numbers: WrongNumber }) {
   const online = useSignal().on;
   const [text, type] = useState("");
   const [cannot, setCannot] = useState(false);
-  const [error, fail] = useState<string>();
+  const [error, fail] = useState<{ words: string; thrown: Error }>();
   const [busy, work] = useState(false);
   const next = cannot ? null : typedNumber(text);
   return (
@@ -259,7 +259,7 @@ function NumberForm({ numbers }: { numbers: WrongNumber }) {
           work(true);
           fail(undefined);
           numbers.save(next).catch((thrown) => {
-            fail(refusal(thrown));
+            fail({ words: refusal(thrown), thrown });
             work(false);
           });
         }}
@@ -279,7 +279,7 @@ function NumberForm({ numbers }: { numbers: WrongNumber }) {
           checked={cannot}
           onCheckedChange={setCannot}
         />
-        {error && <Refusal>{error}</Refusal>}
+        {error && <Refusal error={error.thrown}>{error.words}</Refusal>}
       </Form>
     </Task>
   );

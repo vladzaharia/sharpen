@@ -33,10 +33,11 @@ export { Refusal };
 /** The pane beside a list of the Front Office. One stands at a time. */
 export function OfficePane({
   refusal,
+  error,
   footer,
   className = "",
   ...task
-}: TaskProps & { refusal?: ReactNode }) {
+}: TaskProps & { refusal?: ReactNode; error?: Error | null }) {
   // A step that takes the pressed row away leaves the focus nowhere: its title takes it.
   const mark = useRef<HTMLSpanElement>(null);
   const held = useContext(PaneLeaving);
@@ -57,9 +58,9 @@ export function OfficePane({
       leaving={task.leaving ?? held}
       className={`office-pane ${className}`}
       footer={
-        (refusal || footer) && (
+        (refusal || error || footer) && (
           <>
-            {refusal && <Refusal>{refusal}</Refusal>}
+            {(refusal || error) && <Refusal error={error}>{refusal}</Refusal>}
             {footer}
           </>
         )

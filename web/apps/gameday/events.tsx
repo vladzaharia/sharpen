@@ -287,6 +287,7 @@ export function useEventQueue(session: QueueSession) {
         kind: "refused",
         message: (error as Error).message,
         field: (error as { field?: string }).field,
+        error: error as Error,
       };
     }
   };

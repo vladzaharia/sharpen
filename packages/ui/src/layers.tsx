@@ -23,6 +23,7 @@ import {
   quietly,
 } from "./focus-guards.js";
 import { focusInvalidControl, revealFieldError } from "./form-focus.js";
+import { HeldScope } from "./held.js";
 import {
   addLayer,
   keepFocus,
@@ -576,59 +577,64 @@ function Panel({
         <Dialog.Viewport
           className={kind === "sheet" ? "sheet-viewport" : "modal-viewport"}
         >
-          <Dialog.Popup
-            {...submission}
-            {...(confirm && paintProps(paint))}
-            ref={attach}
-            finalFocus={() => {
-              // What took this one's place already has focus on the part it named.
-              if (document.activeElement?.matches("[data-landing]"))
-                return false;
-              const target = opener();
-              // Later than this, or it would take focus before it is given.
-              queueMicrotask(() => keepFocus(opener));
-              return target ?? false;
-            }}
-            className={`${kind === "sheet" ? "sheet" : "modal"} ${confirm ? "modal--confirm" : ""} ${wide && kind === "modal" ? "modal--wide" : ""} ${className}`}
-            initialFocus={(type) => {
-              const target = firstTarget(body.current, type, initialFocus);
-              return target === true ? target : quietly(target);
-            }}
-          >
-            {confirm ? (
-              <header className="layer-heading">{heading}</header>
-            ) : (
-              <header
-                className="layer-heading"
-                data-edge=""
-                {...paintProps(paint)}
-              >
-                {lead}
-                {sign && !lead && (
-                  <span className="layer-sign" aria-hidden>
-                    {sign}
-                  </span>
-                )}
-                {heading}
-                {titleContent}
-                {fact && (
-                  <Dialog.Description render={<span />} className="layer-fact">
-                    {fact}
-                  </Dialog.Description>
-                )}
-                <Dialog.Close render={<CloseButton busy={busy} />} />
-              </header>
-            )}
-            <div className="layer-body stack" ref={body}>
-              {fill && <div className="layer-fill">{fill}</div>}
-              {children}
-            </div>
-            {footer && (
-              <footer ref={holdHeight} className="layer-footer">
-                {footer}
-              </footer>
-            )}
-          </Dialog.Popup>
+          <HeldScope>
+            <Dialog.Popup
+              {...submission}
+              {...(confirm && paintProps(paint))}
+              ref={attach}
+              finalFocus={() => {
+                // What took this one's place already has focus on the part it named.
+                if (document.activeElement?.matches("[data-landing]"))
+                  return false;
+                const target = opener();
+                // Later than this, or it would take focus before it is given.
+                queueMicrotask(() => keepFocus(opener));
+                return target ?? false;
+              }}
+              className={`${kind === "sheet" ? "sheet" : "modal"} ${confirm ? "modal--confirm" : ""} ${wide && kind === "modal" ? "modal--wide" : ""} ${className}`}
+              initialFocus={(type) => {
+                const target = firstTarget(body.current, type, initialFocus);
+                return target === true ? target : quietly(target);
+              }}
+            >
+              {confirm ? (
+                <header className="layer-heading">{heading}</header>
+              ) : (
+                <header
+                  className="layer-heading"
+                  data-edge=""
+                  {...paintProps(paint)}
+                >
+                  {lead}
+                  {sign && !lead && (
+                    <span className="layer-sign" aria-hidden>
+                      {sign}
+                    </span>
+                  )}
+                  {heading}
+                  {titleContent}
+                  {fact && (
+                    <Dialog.Description
+                      render={<span />}
+                      className="layer-fact"
+                    >
+                      {fact}
+                    </Dialog.Description>
+                  )}
+                  <Dialog.Close render={<CloseButton busy={busy} />} />
+                </header>
+              )}
+              <div className="layer-body stack" ref={body}>
+                {fill && <div className="layer-fill">{fill}</div>}
+                {children}
+              </div>
+              {footer && (
+                <footer ref={holdHeight} className="layer-footer">
+                  {footer}
+                </footer>
+              )}
+            </Dialog.Popup>
+          </HeldScope>
         </Dialog.Viewport>
         {onStand && <Standing onStand={onStand} />}
       </Dialog.Portal>
@@ -690,7 +696,7 @@ export function ConfirmDialog({
       initialFocus={initialFocus ?? safe}
       footer={
         <>
-          {error && <Refusal>{error.message}</Refusal>}
+          {error && <Refusal error={error} />}
           {cancel !== null && (
             <Button ref={safe} onClick={onClose} disabled={busy}>
               {cancel}

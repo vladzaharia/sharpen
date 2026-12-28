@@ -107,6 +107,7 @@ export function SuspensionForm({
       onClose={onClose}
       busy={busy}
       unsaved={dirty}
+      error={error}
       refusal={
         missing
           ? "This player is no longer on the team."

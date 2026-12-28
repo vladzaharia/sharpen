@@ -43,7 +43,10 @@ export function SkipGames({
   const { busy, write, reload } = useWrite();
   const [range, setRange] = useState({ from: "", to: "" });
   const [checked, setChecked] = useState<string[]>([]);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{
+    message: string;
+    status?: number;
+  } | null>(null);
   const [asking, setAsking] = useState<SkipGame[] | null>(null);
   const candidates = games.filter(
     (game) => team === ALL_TEAMS.id || game.teamId === team,
@@ -85,7 +88,7 @@ export function SkipGames({
     );
     if (!outcome.ok && outcome.kind === "failed") {
       setAsking(null);
-      setFailed(outcome.message);
+      setFailed(outcome);
     }
     if (outcome.ok) {
       outcome.notify(`Skipped ${plural(outcome.data.skipped, "game")}`);
@@ -129,7 +132,7 @@ export function SkipGames({
       busy={busy !== null}
       footer={
         <>
-          {failed && <Refusal>{failed}</Refusal>}
+          {failed && <Refusal error={failed}>{failed.message}</Refusal>}
           <Button
             type="submit"
             form="player-skip"

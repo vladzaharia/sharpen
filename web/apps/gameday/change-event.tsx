@@ -28,6 +28,7 @@ export function ChangeEvent(props: EventFormProps) {
       form={id}
       action="Save"
       refusal={form.refusal}
+      error={form.error}
       busy={busy}
       disabled={disabled}
       onClose={onClose}
