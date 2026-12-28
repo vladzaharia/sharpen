@@ -12,6 +12,7 @@ from reviewer.frames import numeric
 from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT
 from reviewer.screen_providers import limits
 from vision import MAX_INPUTS
+from vision.record.asked import MOST
 from vision.record.form import MAX_ID, MAX_PATHS, Head, check_head
 
 NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}")
@@ -24,6 +25,7 @@ VISION_FIELDS = {
     "jerseyColors",
     "maxClips",
     "openIce",
+    "advice",
 }
 REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros"}
 JOB_FIELDS = REVIEW_FIELDS | {
@@ -133,7 +135,7 @@ def validate(job: Record) -> Scope:
     if scope.open_ice:
         require(
             job.get("archiveFirst") is True
-            and "screenWindows" in job
+            and ("screenWindows" in job or "advice" in job)
             and job.get("feeds") == []
             and isinstance(recording, dict)
             and recording.get("view") == "pano"
@@ -146,6 +148,15 @@ def validate(job: Record) -> Scope:
         require(job["archiveFirst"] is True and own_replay(job) and job.get("upgrade") is False)
     topics()
     limit = job["maxClips"]
+    if "advice" in job:
+        # Questions about the record's own moments, in place of clips that are read.
+        require(
+            job["advice"] is True
+            and own_replay(job)
+            and job.get("upgrade") is False
+            and "screenWindows" not in job
+            and limit <= MOST
+        )
     require(
         integer(job.get("startsAt"), 2**53 - 1)
         and integer(job.get("endsAt"), 2**53 - 1)

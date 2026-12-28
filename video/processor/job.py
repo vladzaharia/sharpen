@@ -18,6 +18,7 @@ from typing import Any, Self
 import reviewer
 import vision
 from livebarn import LiveBarnError
+from reviewer.advice import Spent
 from reviewer.contract import Record, Scope, topics
 from reviewer.evidence import batch_scope
 from reviewer.frames import eligible
@@ -30,7 +31,7 @@ from vision.record import build
 from vision.record.sightings import Sightings
 from vision.rinkmap import Rink
 
-from . import cache, evidence, game_record, pieces, stills, weights
+from . import cache, closeups, evidence, game_record, pieces, stills, weights
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -58,6 +59,8 @@ from .screening import (
 )
 
 _DELIVERY = 150
+# Kept from the record for the questions about its moments.
+_ADVICE = 480
 # The finders and the judge of the search.
 _PUCK = "puck-b", "puck-c", "puck-judge"
 # The search of a game read for its record alone picks and cuts plays as any other, or it
@@ -105,6 +108,11 @@ def _record_room(job: Record, puck: int) -> float:
     is still a clip to render between the last wave of the ranking and the pair."""
     made = game_record.seconds(job) + puck
     return max(pace.CLIP_SECONDS, made - STRONG_SECONDS) if job.get("archiveFirst") else made
+
+
+def _advice_room(job: Record, puck: int) -> float:
+    """What the questions take after the record. Without the puck it has no moments."""
+    return _ADVICE if job.get("advice") and puck else 0
 
 
 def _record(
@@ -383,7 +391,8 @@ def _candidates(
         end = _review_until(job, deadline, archive, job["maxClips"])
         # The record begins after the screening and the clips, beside the review.
         if end is not None and (late or archive.index) and pano:
-            end -= _record_room(job, puck if pucks is not None else 0)
+            found = puck if pucks is not None else 0
+            end -= _record_room(job, found) + _advice_room(job, found)
         return end
 
     def is_kept() -> bool:
@@ -399,7 +408,7 @@ def _candidates(
             hooks["recording"] = record
     if present < len(inputs):
         assert halves.order is not None
-        latest = pace.last(export_by, options["maxClips"])
+        latest = pace.last(export_by, 0 if job.get("advice") else options["maxClips"])
 
         def search_until(i: int) -> float:
             # As the search's own end, for the film before this half hour.
@@ -506,6 +515,8 @@ def _run(
     # The clips are rendered by then.
     export_by = (deadline or monotonic() + _RUNNER_SECONDS) - _DELIVERY
     overtime = 0.0
+    # An order for advice reads no clips: it asks about moments of the record.
+    limit = 0 if job.get("advice") else job["maxClips"]
     # What the record needs beside its own seconds, where the finders of the puck may run.
     puck = build.PUCK_SECONDS if chip.HERE and whole_film(job) and _puck_models(root) else 0
     if deadline is not None:
@@ -518,6 +529,10 @@ def _run(
         if last - _record_room(job, puck) < monotonic() + job["endsAt"] - job["startsAt"]:
             puck = 0
         room = _record_room(job, puck)
+        # The questions take what is left over, never the search's time.
+        advice = _advice_room(job, puck)
+        if last - room - advice >= monotonic() + job["endsAt"] - job["startsAt"]:
+            room += advice
         # A window with little room: the record gives way, then the search, never
         # the review's pair, nor the ranking's room before it.
         latest = until - (MINIMUM_SECONDS + room if screened else STRONG_SECONDS)
@@ -528,7 +543,7 @@ def _run(
         overtime = max(0, until - room - STRONG_SECONDS - _AFTER_RECORD - export_by)
     # The search of the film comes first, then its ranking: reading numbers gives way.
     ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
-    numbers.finish_by(pace.last(export_by, job["maxClips"]) - ranked)
+    numbers.finish_by(pace.last(export_by, limit) - ranked)
     report, candidates, receipt = _candidates(
         job,
         scope,
@@ -574,7 +589,7 @@ def _run(
         )
         seen.add(clip["id"])
 
-    limit = job["maxClips"]
+    advice = bool(job.get("advice"))
     offered = candidates[:limit]
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
     options["keepAnswers"] = True
@@ -671,7 +686,7 @@ def _run(
     # A review that fails or runs to its limit keeps the record too.
     with _Beside(record, keep) as beside:
         options["kept"] = beside.kept
-        result = read()
+        result = {"clips": [], "reviewed": 0, "verificationMicros": 0} if advice else read()
     beside.result()
     # Those that the size limit left out were never offered.
     offered, candidates = ([c for c in rows if cutting.wait(c)] for rows in (offered, candidates))
@@ -730,6 +745,26 @@ def _run(
     # A handed-over file that ran takes the place of the image's hash for its part.
     if "versions" in kept and not job["upgrade"]:
         kept["versions"].update(weights.ran())
+    told: list[Record] = []
+    if advice and replay is not None:
+        # Asked last: nothing that can fail the job follows an answer that was paid for.
+        spent = Spent()
+        usage.asking = True
+        told = closeups.advise(
+            job,
+            archive.record,
+            archive.dest,
+            replay,
+            sources,
+            pano,
+            list(archive.rinks.values()),
+            ask,
+            usage.passes,
+            None if deadline is None else deadline - _DELIVERY,
+            spent,
+        )
+        usage.add_models(job, spent.micros)
+        result["verificationMicros"], result["crossChecks"] = spent.check, spent.checks
     return {
         "state": "complete",
         "coverage": report,
@@ -737,6 +772,7 @@ def _run(
         **({"highlights": moments} if moments else {}),
         **({"puckPaths": paths} if paths else {}),
         "reviewed": result["reviewed"],
+        **({"advice": told} if advice else {}),
         **({"offered": result["offered"]} if "offered" in result else {}),
         "verificationMicros": result["verificationMicros"],
         **({"crossChecks": result["crossChecks"]} if "crossChecks" in result else {}),

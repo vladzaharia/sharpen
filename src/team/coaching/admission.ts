@@ -920,6 +920,16 @@ function consider(
     "Choose up to four hours of footage.",
   );
   const level = input.level;
+  // The team's own game from the rink's recording gets advice from its record.
+  // Uploads, goalie cameras and a person's session are still read as clips.
+  const advice =
+    !old &&
+    !camera &&
+    !ice &&
+    !!recording &&
+    !feeds.length &&
+    level === "own" &&
+    game.kind !== "practice";
   // The Workshop keeps the account mapping solely in hone_numbers. Private
   // sessions need an independent record of the color confirmed for each role.
   const request: VideoDispatch["request"] = {
@@ -972,11 +982,13 @@ function consider(
     feeds: 1,
     // One shared clock, even when camera feeds overlap. A cached upgrade
     // can examine only the retained cuts from the previous pass.
-    ...(!old && {
-      screenWindows: Math.ceil(seconds / 8),
-      profile: plan.profile,
-      rankedClips: plan.clips,
-    }),
+    ...(advice && { advice }),
+    ...(!old &&
+      !advice && {
+        screenWindows: Math.ceil(seconds / 8),
+        profile: plan.profile,
+        rankedClips: plan.clips,
+      }),
     // The ledger subtracts already reviewed clips from this fixture total.
     // Only count extras the processor actually saved in the private packet.
     ...(old && {

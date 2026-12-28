@@ -23,6 +23,7 @@ import {
   together,
   validKey,
 } from "../src/team/coaching/asks";
+import advice from "./fixtures/advice/example.json" with { type: "json" };
 import example from "./fixtures/asks/example.json" with { type: "json" };
 
 const key = "test-only-openai";
@@ -237,6 +238,24 @@ test("a question is read as its parts and sent as our own request", async () => 
     store: false,
     service_tier: "default",
     prompt_cache_options: { mode: "explicit" },
+  });
+});
+
+test("a moment's question is read with its own form and asked as agreed", async () => {
+  const form = advice.ask.form as { moment: true };
+  const ask = await readAsk(
+    pack(
+      { question: advice.ask.question, form },
+      Array(advice.ask.pictures).fill(pictures[0]),
+    ),
+  );
+  if ("error" in ask) throw new Error(ask.error);
+  expect(askBody(ask, "m").text.format).toMatchObject({
+    name: advice.ask.name,
+    schema: advice.ask.schema,
+  });
+  expect(await readAsk(pack({ form: { moment: false } }))).toMatchObject({
+    error: "packet_limit",
   });
 });
 

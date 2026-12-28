@@ -29,7 +29,7 @@ import {
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
 import { Places } from "../src/team/coaching/record/places";
-import { storeTally } from "../src/team/coaching/record/store";
+import { storeOurs } from "../src/team/coaching/record/store";
 import { filmTaps, pressTap } from "../src/team/coaching/record/taps";
 import {
   DEFAULT_CHOICES,
@@ -407,9 +407,10 @@ describe("Is this you?", () => {
     const rows = [...unread.filter((r) => r[0] < 8 || r[0] > 9), on2(9)];
     await db((sql) => writeNumbers(sql, "t", "game-first", rows, drawn));
     const prefix = await db((sql) => granted(sql, null, true).prefix);
-    await storeTally(
+    await storeOurs(
       film(),
       prefix,
+      "tally",
       Uint8Array.from(atob(madeUp.tally.file), (c) => c.charCodeAt(0)).buffer,
       1,
       madeUp.tally.part,

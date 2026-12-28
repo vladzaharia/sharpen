@@ -9,6 +9,7 @@ import type { GameRow } from "../games";
 import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
 import { teamMarks } from "../team-marks";
+import { saveAdvice } from "./advice";
 import {
   type BudgetQuote,
   type BudgetUsage,
@@ -19,7 +20,6 @@ import {
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { filmHints } from "./film-hints";
-import { filmLimits } from "./film-limits";
 import { askedLast, type Span } from "./film-standing";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
 import { settleIcePrints } from "./ice-prints";
@@ -27,8 +27,8 @@ import { iceRink } from "./ice-rinks";
 import { assignedNumbers, linked } from "./identity";
 import { nameScrimmage } from "./name-scrimmage";
 import type { NumberRow } from "./record/carry";
-import type { PathRow, Shift } from "./record/form";
-import { isGame, ownColor } from "./record/grant";
+import type { Head, PathRow, Shift } from "./record/form";
+import { type CountedFor, countedFor } from "./record/grant";
 import { filmRevision, writeNumbers } from "./record/numbers";
 import {
   cachedClipCount,
@@ -125,6 +125,7 @@ export type FilmNumbers = {
   rows: NumberRow[];
   paths?: PathRow[];
   shifts?: Shift[];
+  sides?: Head["sides"];
 };
 export type Reply = {
   state: RunStatus | "missing";
@@ -136,16 +137,15 @@ export type Reply = {
   revision?: string;
   // The record handed over is kept.
   record?: true;
-  // What we wear in it, where it is known and Hone+ is on.
-  own?: number;
+  // Whom it is counted for, where that is known and Hone+ is on.
+  own?: CountedFor;
 };
 
-/** What we wear in a game, for its tally. What cannot be read costs the tally, never the review. */
+/** Whom a film is counted for. What cannot be read costs the tally, never the review. */
 function worn(sql: Sql, j: Pick<Job, "id" | "team_id">) {
   try {
-    return lineupSettings(sql, j.team_id).honePlusEnabled &&
-      isGame(sql, `game-${j.id}`)
-      ? { own: ownColor(sql, j.id) }
+    return lineupSettings(sql, j.team_id).honePlusEnabled
+      ? { own: countedFor(sql, `game-${j.id}`) }
       : {};
   } catch {
     return {};
@@ -183,6 +183,31 @@ function keepNumbers(
     );
   return written ? recorded(sql, { ...j, coverage: stored(sql, j.id) }) : {};
 }
+/** Advice never holds a paid review up: what cannot be kept is dropped, and said. */
+function keepAdvice(
+  sql: Sql,
+  j: Job,
+  advice: AnalysisResult["advice"],
+  { paths, shifts, sides }: Partial<FilmNumbers>,
+  now: number,
+) {
+  if (!advice?.length) return;
+  try {
+    if (paths && shifts && sides && j.ends_at !== null)
+      return saveAdvice(
+        sql,
+        j.id,
+        advice,
+        { paths, shifts, sides },
+        j.ends_at - j.starts_at,
+        now,
+      );
+  } catch {
+    // Said below.
+  }
+  console.warn(JSON.stringify({ event: "film_advice_dropped" }));
+}
+
 const stored = (sql: Sql, id: string) =>
   sql
     .exec<{ coverage: string | null }>(
@@ -265,23 +290,14 @@ export function jobs(sql: Sql, teamId: string) {
         coverage: string | null;
         error: string | null;
         paid: number | null;
-        additional: number | null;
         camera_session: string | null;
         waiting: number;
         partial: number;
-        clips: number;
-        seen: number;
       }
     >(
       `SELECT j.*,json_extract(b.actual,'$.totalMicros') paid,
       CASE WHEN j.game_id IS NULL AND j.level='own' THEN j.request->>'$.cameraSession.id' END camera_session,
-      ${runDetailSql},
-      CASE WHEN j.level='deep' AND j.state='complete' AND b.completed=1
-        AND json_type(b.actual,'$.upgrade')='true'
-        AND json_type(b.actual,'$.clips')='integer'
-        THEN json_extract(b.actual,'$.clips') END additional,
-      (SELECT count(*) FROM hone_clips WHERE job=j.id) clips,
-      (SELECT count(*) FROM hone_clips c JOIN hone_reads r ON r.clip=c.id WHERE c.job=j.id AND r.observed IS NOT NULL) seen
+      ${runDetailSql}
       FROM hone_jobs j JOIN hone_budget_jobs b ON b.team_id=j.team_id AND b.job_id=j.id
       WHERE j.team_id=? AND NOT ${recordOnly("j")} ORDER BY j.created DESC,j.id DESC LIMIT 40`,
       teamId,
@@ -312,11 +328,6 @@ export function jobs(sql: Sql, teamId: string) {
     paidMicros: r.paid,
     heldMicros:
       r.paid === null ? (JSON.parse(r.quote) as BudgetQuote).totalMicros : 0,
-    clips: r.clips,
-    seen: r.seen,
-    ...(r.additional !== null &&
-      r.additional >= 1 &&
-      r.additional <= filmLimits.deep && { additionalReviews: r.additional }),
   }));
 }
 /** Whitelist client fields, including for old jobs with accounting messages. */
@@ -332,9 +343,6 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       level,
       startsAt,
       created,
-      clips,
-      seen,
-      additionalReviews,
       replayOnly,
       goalieCamera,
       cameraSessionId,
@@ -350,13 +358,10 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       level,
       startsAt,
       created,
-      clips,
-      seen,
-      ...(additionalReviews !== undefined && { additionalReviews }),
       ...(replayOnly && { replayOnly }),
       ...(goalieCamera && { goalieCamera }),
       ...(cameraSessionId && { cameraSessionId }),
-      coverage,
+      coverage: coverage?.cut === undefined ? null : { cut: coverage.cut },
       error:
         state === "uncertain"
           ? "Analysis needs review."
@@ -943,7 +948,9 @@ export function lifecycle(
       actual: result.usage,
       completed: usable,
       clips: usable ? result.reviewed : 0,
+      // Advice counts its second answers, but reads no clips to hold them against.
       ...(usable &&
+        !quote.advice &&
         result.crossChecks !== undefined && {
           crossChecks: result.crossChecks,
         }),
@@ -978,6 +985,14 @@ export function lifecycle(
   );
   // Only now is the film there for its numbers.
   if (usable && update.replay) keepNumbers(sql, j, update.numbers, moved);
+  if (usable && quote.advice)
+    keepAdvice(
+      sql,
+      j,
+      result.advice,
+      (update.replay && update.numbers) || {},
+      now,
+    );
   if (usable) {
     if (quote.upgrade) {
       retainParent(sql, t.teamId, j.id, now);

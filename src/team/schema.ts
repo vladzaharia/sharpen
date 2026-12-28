@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
+import { initAdvice } from "./coaching/advice";
 import { initBodyBudget, initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
 import { initFilmNames } from "./coaching/film-hints";
@@ -2614,6 +2615,11 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     run(sql) {
       initTaps(sql);
     },
+  },
+  {
+    // Advice from the tracking: moments that name a path and a shift.
+    name: "team-0111-hone-advice",
+    run: initAdvice,
   },
   {
     // Thumbs up and down on what Hone+ says.

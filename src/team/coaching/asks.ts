@@ -50,12 +50,14 @@ export type AskForm = {
   rink: boolean;
   event: boolean;
 };
+/** One question about one marked skater: no choices, the answer alone. */
+type MomentForm = { moment: true };
 type Step = "count" | "answer";
 type Ask = {
   id: number;
   step: Step;
   question: Question;
-  form: AskForm | null;
+  form: AskForm | MomentForm | null;
   text: string;
   pictures: Uint8Array[];
   bytes: number;
@@ -165,6 +167,15 @@ export const screenForm = {
   },
 };
 
+const momentForm = object({
+  answer: choice("yes", "no", "unknown"),
+  confidence: integer,
+  before: integer,
+  decision: integer,
+  after: integer,
+  follow: { type: "boolean" },
+});
+
 export function reviewForm(form: AskForm) {
   const { session } = form;
   const sides = session ? ["session"] : ["home", "away"];
@@ -222,7 +233,8 @@ const exactly = (value: Record<string, unknown>, keys: string[]) =>
   Object.keys(value).length === keys.length &&
   keys.every((key) => Object.hasOwn(value, key));
 
-function validForm(value: unknown): value is AskForm {
+function validForm(value: unknown): value is AskForm | MomentForm {
+  if (record(value) && exactly(value, ["moment"])) return value.moment === true;
   if (
     !record(value) ||
     !exactly(value, ["metrics", "session", "openIce", "rink", "event"])
@@ -300,7 +312,7 @@ export async function readAsk(data: Uint8Array<ArrayBuffer>) {
     id,
     step: step as Step,
     question: question as Question,
-    form: form as AskForm | null,
+    form: form as AskForm | MomentForm | null,
     text: words,
     pictures: files,
     bytes: data.length,
@@ -337,7 +349,11 @@ export function askBody(ask: Ask, model: string) {
     text: {
       format: {
         type: "json_schema",
-        schema: ask.form ? reviewForm(ask.form) : screenForm,
+        schema: !ask.form
+          ? screenForm
+          : "moment" in ask.form
+            ? momentForm
+            : reviewForm(ask.form),
         name,
         strict: true,
       },

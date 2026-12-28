@@ -166,7 +166,8 @@ function film(storage: DurableObjectStorage, read: Film) {
   step(storage, id, { action: "begin" });
   const { revision } = step(storage, id, { action: "check", delivery: true });
   read.during?.(storage.sql);
-  const reviewed = 1;
+  // The team's own scrimmage is ordered as advice: its record is read, no clips.
+  expect(quote.advice).toBe(true);
   const reply = step(storage, id, {
     action: "complete",
     cache: false,
@@ -187,19 +188,8 @@ function film(storage: DurableObjectStorage, read: Film) {
         sampledFrames: 6000,
         intervals: [{ start: 0, end: 1200 }],
       },
-      reviewed,
-      verificationMicros: 1_200,
-      ...(quote.screenWindows !== undefined && {
-        screening: {
-          windows: 150,
-          frames: 1200,
-          reviewedFrames: 5,
-          reviewedSeconds: 11,
-          audited: 0,
-          openaiMicros: 38_000,
-          wideMicros: 22_800,
-        },
-      }),
+      reviewed: 0,
+      verificationMicros: 0,
       usage: {
         processingMicros: quote.processingMicros,
         recordingMicros: quote.recordingMicros,
@@ -207,29 +197,10 @@ function film(storage: DurableObjectStorage, read: Film) {
         downloads: quote.downloads,
         downloadMinutes: quote.downloadMinutes,
         footageMinutes: quote.footageMinutes,
-        openaiMicros: 51_200,
+        openaiMicros: 0,
         anthropicMicros: 0,
       },
-      clips: [
-        {
-          id: "c1",
-          angle: "rink",
-          start: 94,
-          end: 105,
-          at: 100.25,
-          score: 92,
-          reads: [
-            {
-              side: "home",
-              metric: "touch",
-              at: 100,
-              observed: true,
-              confidence: 0.98,
-              sideConfidence: 0.99,
-            },
-          ],
-        },
-      ],
+      clips: [],
     },
   });
   expect(reply.state).toBe("complete");

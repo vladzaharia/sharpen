@@ -214,6 +214,20 @@ PuckRun = TypedDict(
 )
 
 
+class Answer(TypedDict):
+    """What the tracking says of one moment. says: 1 yes, 0 no, None not told. Weak: it
+    hangs on a guess and is never an answer by itself."""
+
+    kind: Literal["onTime", "recovery", "change", "pass"]
+    at: int  # Moment of the game.
+    path: int
+    shift: int | None
+    says: int | None
+    sure: int
+    weak: bool
+    facts: dict[str, int]  # Of FACTS. took is in tenths of a second.
+
+
 class PuckMinute(TypedDict):
     """A moment in no run has no place."""
 
@@ -233,6 +247,7 @@ MAX_AT_ONCE = 40
 MAX_VALUES = 30_000  # Moments, over all paths of a minute.
 MAX_PATHS = 20_000
 MAX_PLAYS = 2_000
+MAX_ANSWERS = 5_000
 MAX_STOPS = 400
 MAX_SHIFTS = 4_000
 MAX_IN_SHIFT = 1_000  # Stretches of paths in a shift, and ways between.
@@ -254,6 +269,8 @@ KINDS = ("skater", "goalie", "official", "other", "unknown")
 WHY = ("goal", "offside", "icing", "frozen", "period", "other")
 YES_NO = ("open", "net_side", "attacked")
 BENDS = ("touch", "board", "net")
+ANSWERS = ("onTime", "recovery", "change", "pass")
+FACTS = ("feet", "took", "back")
 
 
 class Names(NamedTuple):
@@ -715,6 +732,25 @@ def _plays(v: object, head: Head) -> bool:
     return _rows(v, MAX_PLAYS) and all(_play(row, head) for row in v)
 
 
+def _answer(v: object, head: Head) -> bool:
+    return (
+        _fields(v, *Answer.__annotations__)
+        and _one_of(v["kind"], ANSWERS)
+        and _int(v["at"], 0, _moments(head))
+        and _int(v["path"], 1, MAX_ID)
+        and (v["shift"] is None or _int(v["shift"], 1, MAX_ID))
+        and (v["says"] is None or _int(v["says"], 0, 1))
+        and _int(v["sure"], 0, 100)
+        and v["weak"] is (v["kind"] == "pass")
+        and type(v["facts"]) is dict
+        and all(k in FACTS and _int(n, -10_000, 10_000) for k, n in v["facts"].items())
+    )
+
+
+def _answers(v: object, head: Head) -> bool:
+    return _rows(v, MAX_ANSWERS) and all(_answer(row, head) for row in v)
+
+
 def _counted(v: list[Any], keys: int) -> bool:
     """Shift, period and key of a row, each together once: twice would count double."""
     return all(
@@ -874,6 +910,7 @@ PARTS: Mapping[PartName, Part] = {
     "plays": Part(False, _plays),
     "tally": Part(False, _tally),
     "puck": Part(True, _puck, _puck_fits),
+    "answers": Part(False, _answers, needs=("places", "paths", "shifts", "clock", "puck")),
 }
 
 

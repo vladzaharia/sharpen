@@ -107,6 +107,22 @@ describe("Replay colors in Manage film", () => {
     });
   });
 
+  it("takes Both are ours for a scrimmage alone, and asks no consent for it", () => {
+    const scrimmage = { ...game, mayBeBoth: true as const };
+    const both = { both: true, confirmed: false };
+    expect(colorReview(game, game, both).body).toBeUndefined();
+    expect(colorReview(scrimmage, scrimmage, both).body).toEqual({
+      action: "study-colors",
+      id: game.id,
+      version: game.version,
+      home: 0,
+      away: 0,
+    });
+    const said = render([{ ...scrimmage, choices: [], both: true }]);
+    expect(said).toContain("Both are ours");
+    expect(said).not.toContain("We’re");
+  });
+
   it("binds edits and removals to the original recording and version", () => {
     for (const change of [
       { version: "revised" },
