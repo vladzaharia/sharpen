@@ -200,7 +200,7 @@ export async function run(h, size) {
 async function asked({ open, shot, noOverflow, url, origin }, size, serve) {
   const t = await open(size);
   await serve(t, read(full));
-  const names = ["Ann Ray", "Ben Ode", "Cy Holt", "Di Moss"];
+  const names = ["Reilly", "Crosby", "Gaffney", "Belchior"];
   let requests = names.map((name, i) => ({
     id: `j${i}`,
     team: "t1",
@@ -248,14 +248,14 @@ async function asked({ open, shot, noOverflow, url, origin }, size, serve) {
   // A sheet on a phone, the side of the page from a desk.
   const side = t.page.locator(".rally-join-asks");
   const row = (name) => side.getByRole("listitem").filter({ hasText: name });
-  await row("Ann Ray").waitFor();
+  await row("Reilly").waitFor();
   await noOverflow(t, "asked to join");
   await shot(t, "players-asked");
   for (const [name, press, says] of [
-    ["Ann Ray", "Accept", "Accepted"],
-    ["Ben Ode", "Say no", "Not accepted"],
-    ["Cy Holt", "Accept", "Not accepted"],
-    ["Di Moss", "Accept", "Already on the team"],
+    ["Reilly", "Accept", "Accepted"],
+    ["Crosby", "Say no", "Not accepted"],
+    ["Gaffney", "Accept", "Not accepted"],
+    ["Belchior", "Accept", "Already on the team"],
   ]) {
     await row(name).getByRole("button", { name: press }).click();
     await row(name).getByRole("status").getByText(asSaid(says)).waitFor();
