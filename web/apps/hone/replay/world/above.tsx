@@ -15,10 +15,12 @@ import {
 import { createPortal } from "react-dom";
 import { ICE } from "../../../../../packages/ui/src/ice.js";
 import { RinkLines } from "../../../../../packages/ui/src/rink-lines";
+import type { Shape } from "../../../../../src/team/coaching/clip-drawing";
 import type {
   SentHead,
   XY,
 } from "../../../../../src/team/coaching/record/form";
+import type { Overhead } from "../eye";
 import type { Camera as Lens } from "../lens";
 import { NameOf } from "../names";
 import {
@@ -362,6 +364,10 @@ export type AboveProps = ViewProps & {
   trails?: { laid: Laid; shown: Shown };
   /** Whom a press measures from, and everybody's last seconds. */
   pause?: Pause;
+  /** What is drawn on the ice: all of it is in the picture at first. */
+  hold?: Shape[];
+  /** Told how the ice lies in the box, each time it is drawn. */
+  seen?(view: Overhead, box: HTMLElement | null): void;
 };
 
 /** The shape of the film's picture. */
@@ -831,6 +837,52 @@ export function Above(props: AboveProps) {
   const cy = centre(part.y + camera.y, ppf, h, width, under.y);
   const [ox, oy] = [w / 2 - cx * ppf, h / 2 - cy * ppf];
   const screen = (x: number, y: number): XY => [ox + x * ppf, oy + y * ppf];
+
+  const { seen: tell } = props;
+  useLayoutEffect(() => {
+    tell?.(
+      {
+        cx,
+        cy: width - cy,
+        scale: ppf,
+        width: w,
+        height: h,
+        rink: head.rink,
+      },
+      root.current,
+    );
+  }, [tell, cx, cy, ppf, w, h, width, head]);
+
+  // Something drawn that the nearer view would cut asks for the whole rink,
+  // and lets go of it again.
+  const held = !!props.hold?.length;
+  const widened = useRef(false);
+  const fits = () =>
+    (props.hold ?? []).every((shape) => {
+      const r = shape.kind === "circle" ? shape.r : 0;
+      const ends =
+        shape.kind === "circle" ? [shape.at] : [shape.from, shape.to];
+      return ends.every(([x, y]) => {
+        const [px, py] = screen(x, width - y);
+        const edge = r * ppf + 8;
+        return (
+          px >= edge &&
+          px <= w - edge - safe.x &&
+          py >= edge + safe.y &&
+          py <= h - edge - safe.y
+        );
+      });
+    });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: looked at again in a box of another size
+  useLayoutEffect(() => {
+    if (held && !fits()) {
+      widened.current = true;
+      setCamera({ zoom: 0.5, x: 0, y: 0 });
+    } else if (!held && widened.current) {
+      widened.current = false;
+      setCamera({ zoom: 1, x: 0, y: 0 });
+    }
+  }, [held, w, h]);
 
   // The film's camera is read after it has drawn: looked for once more.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each new moment is looked at again, though nothing here reads it.

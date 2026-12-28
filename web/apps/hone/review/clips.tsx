@@ -39,6 +39,7 @@ import style from "../learn/clips.css?url";
 import { SpeedButton, stopPlayback } from "../lesson";
 import { decoderOffset } from "../replay/clock";
 import { AngleContext } from "../replay/context";
+import { OneClip } from "../replay/drawings";
 import { JerseyFrames, jerseyFrames } from "../replay/jersey-frames";
 import { rinkFor } from "../replay/paired";
 import {
@@ -322,20 +323,22 @@ function Player({
         </div>
       )}
       {window ? (
-        <Replay
-          key={item.id}
-          id={paired?.id ?? item.id}
-          netId={paired && item.id}
-          at={window.start}
-          clip={window}
-          review={{
-            key: finding.key,
-            decision: item.at,
-            sequence: item.sequence,
-            print: item.print,
-          }}
-          fallback={original}
-        />
+        <OneClip id={item.id}>
+          <Replay
+            key={item.id}
+            id={paired?.id ?? item.id}
+            netId={paired && item.id}
+            at={window.start}
+            clip={window}
+            review={{
+              key: finding.key,
+              decision: item.at,
+              sequence: item.sequence,
+              print: item.print,
+            }}
+            fallback={original}
+          />
+        </OneClip>
       ) : (
         original
       )}

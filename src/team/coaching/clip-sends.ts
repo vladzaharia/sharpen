@@ -11,6 +11,7 @@ import { teamMembership } from "../league/matching";
 import { messagesOn, STILL_HERE } from "../message";
 import { lineupSettings } from "../smartmatch/method";
 import { dmId } from "../sub-messages";
+import { type Drawing, readDrawing } from "./clip-drawing";
 import type { Evidence } from "./evidence";
 import { reviewEvidence } from "./evidence";
 import { type Finding, isMetric, topics } from "./topics";
@@ -28,6 +29,7 @@ export type ClipCue = {
   game: string;
   habit: string;
   words: string;
+  drawing?: Drawing;
   from: string;
   /** Who sent it, to block them by. */
   person: string;
@@ -55,6 +57,20 @@ export function initClipSends(sql: Sql) {
   END`);
 }
 
+/** The drawing of one moment of the clip, beside the words and gone with their row. */
+export function initClipDrawings(sql: Sql) {
+  if (
+    !sql
+      .exec(
+        "SELECT 1 FROM pragma_table_info('clip_sends') WHERE name='drawing'",
+      )
+      .toArray().length
+  )
+    sql.exec(
+      "ALTER TABLE clip_sends ADD COLUMN drawing TEXT CHECK (drawing IS NULL OR length(CAST(drawing AS BLOB))<=2048)",
+    );
+}
+
 type Row = {
   id: string;
   team_id: string;
@@ -63,6 +79,7 @@ type Row = {
   game_id: string;
   habit: string;
   words: string;
+  drawing: string | null;
   sender_person: string;
   refused: number;
 };
@@ -93,22 +110,21 @@ const theirs = (
     ?.games.find((g) => g.id === game)
     ?.clips.some((c) => c.id === clip) === true;
 
-/** Words as sent: the length is checked before anything reads them. */
-function words(value: unknown) {
+/** Words as sent: the length is checked before anything reads them. A drawing may go without any. */
+function words(value: unknown, drawn: boolean) {
   if (typeof value !== "string" || value.length > CLIP_WORDS * 2)
     throw new InputError(`Keep it to ${CLIP_WORDS} characters.`);
   const text = value.replaceAll("\r\n", "\n").trim();
   if (text.length > CLIP_WORDS)
     throw new InputError(`Keep it to ${CLIP_WORDS} characters.`);
-  if (
-    !/[^\p{C}\p{Z}]/u.test(text) ||
-    /[\p{Cc}\p{Bidi_Control}]/u.test(text.replaceAll("\n", ""))
-  )
+  const empty = !/[^\p{C}\p{Z}]/u.test(text);
+  if (empty && drawn) return "";
+  if (empty || /[\p{Cc}\p{Bidi_Control}]/u.test(text.replaceAll("\n", "")))
     throw new InputError("Write a message.");
   return text;
 }
 
-/** The only way a clip is sent. It runs inside the writing turn, and takes only the clip's key and the words from the page. */
+/** The only way a clip is sent. It runs inside the writing turn, and takes only the clip's key, the words and a drawing from the page. */
 export function sendClip(
   storage: DurableObjectStorage,
   a: {
@@ -133,7 +149,7 @@ export function sendClip(
   )
     throw new InputError("Team unavailable.");
   if (a.review) throw new InputError("Demo. Nothing was sent.");
-  const text = words(body.words);
+  const text = words(body.words, body.drawing != null);
   if (
     typeof player !== "string" ||
     player === me ||
@@ -152,6 +168,20 @@ export function sendClip(
     )
   )
     throw new InputError("Clip changed. Open it again.");
+  const drawing =
+    body.drawing == null
+      ? null
+      : JSON.stringify(
+          readDrawing(
+            body.drawing,
+            sql
+              .exec<{ start: number; end: number }>(
+                'SELECT start,"end" FROM hone_clips WHERE id=?',
+                clip,
+              )
+              .one(),
+          ),
+        );
   const sent = sql
     .exec(
       "SELECT 1 FROM clip_sends WHERE team_id=? AND person_id=? AND clip_id=?",
@@ -174,11 +204,11 @@ export function sendClip(
     count("person_id", player) >= DAILY_TO
   )
     throw new InputError("Try again tomorrow.");
-  // A refusal keeps no words and reads as sent.
+  // A refusal keeps no words or drawing and reads as sent.
   const refused = blocked(sql, me, player);
   const id = crypto.randomUUID();
   sql.exec(
-    "INSERT OR IGNORE INTO clip_sends (team_id,person_id,clip_id,id,game_id,habit,words,sender_person,refused,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    "INSERT OR IGNORE INTO clip_sends (team_id,person_id,clip_id,id,game_id,habit,words,drawing,sender_person,refused,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
     a.teamId,
     player,
     clip,
@@ -186,6 +216,7 @@ export function sendClip(
     game,
     habit,
     refused ? "" : text,
+    refused ? null : drawing,
     me,
     refused ? 1 : 0,
     a.now,
@@ -195,7 +226,7 @@ export function sendClip(
 
 /** A clip and the words sent with it. */
 export function clipMessage(
-  row: Pick<Row, "id" | "habit" | "words">,
+  row: Pick<Row, "id" | "habit" | "words" | "drawing">,
   sender: string,
   guildId: string,
   url: string,
@@ -205,7 +236,10 @@ export function clipMessage(
     facts: [
       // Line by line: no markup, mention or address in the words acts.
       // Each is quoted, so that only the line that says who sent it stands outside.
-      ...row.words.split("\n").map((line) => `> ${escapeMarkdown(line)}`),
+      ...(row.words
+        ? row.words.split("\n").map((line) => `> ${escapeMarkdown(line)}`)
+        : []),
+      ...(row.drawing ? ["With a drawing"] : []),
       `${textEmoji("people")} From ${name(sender)}`,
     ],
     above: rowsOfFour([
@@ -328,6 +362,7 @@ export function clipSends(
       game: row.game_id,
       habit: row.habit,
       words: row.words,
+      ...(row.drawing && { drawing: JSON.parse(row.drawing) as Drawing }),
       from: nameOf(sql, row.sender_person),
       person: row.sender_person,
     }));

@@ -1,5 +1,7 @@
+import { useMemo, useState } from "react";
 import { Button } from "../../../../packages/ui/src/buttons";
 import { Empty } from "../../../../packages/ui/src/states";
+import type { Shape } from "../../../../src/team/coaching/clip-drawing";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
   printKey,
@@ -7,8 +9,8 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { clubDay } from "../club-zone";
-
 import type { HubData, ReplayReturn } from "../data";
+import { Drawings, type Drawn } from "./drawings";
 import { replayLessons } from "./film-practice";
 import { moments } from "./moments";
 import { type Heading, NoFilm } from "./room";
@@ -26,6 +28,9 @@ type Props = {
   onBack: () => void;
   bookmark?: ReplayReturn;
   practice: (drill: number, setup: string, bookmark: ReplayReturn) => void;
+  /** Sends a teammate a moment with what was drawn on it. */
+  tell?: Drawn["surface"]["tell"];
+  busy?: boolean;
   learn?: (detail: string, bookmark: ReplayReturn) => void;
   /** Where a Captain or Alternate adds film. */
   addFilm?: () => void;
@@ -73,7 +78,10 @@ export function Replays({
   learn,
   bookmark,
   addFilm,
+  tell,
+  busy = false,
 }: Props) {
+  const [kept] = useState(() => new Map<string, Shape[]>());
   const allowed = data.hone && data.plus;
   const session =
     allowed && scrimmage
@@ -116,6 +124,18 @@ export function Replays({
         })),
     select,
   };
+  const played = game?.game;
+  const reel = game?.id;
+  const drawn = useMemo<Drawn>(
+    () => ({
+      surface: { data, tell, busy, guild: data.guildId },
+      staff,
+      game: played,
+      reel,
+      kept,
+    }),
+    [data, tell, busy, staff, played, reel, kept],
+  );
   if (!id) {
     // A scrimmage's way on is its list, a game's the latest one with film.
     const latest = games[0];
@@ -143,27 +163,29 @@ export function Replays({
   }
   const saved = bookmark?.game === choice ? bookmark : undefined;
   return (
-    <Viewer
-      key={id}
-      heading={heading}
-      id={id}
-      at={at}
-      session={session}
-      openIce={iceSelection(game, number)}
-      number={number}
-      recap={recap}
-      playerView={playerView}
-      jumps={game ? moments(data, game, staff) : []}
-      bookmark={saved}
-      lessons={replayLessons(data, staff, id, game, recap, saved?.study)}
-      learn={
-        learn &&
-        ((detail, position) =>
-          learn(detail, { game: session?.date ?? id, ...position }))
-      }
-      practice={(i, detail, position) =>
-        practice(i, detail, { game: session?.date ?? id, ...position })
-      }
-    />
+    <Drawings value={drawn}>
+      <Viewer
+        key={id}
+        heading={heading}
+        id={id}
+        at={at}
+        session={session}
+        openIce={iceSelection(game, number)}
+        number={number}
+        recap={recap}
+        playerView={playerView}
+        jumps={game ? moments(data, game, staff) : []}
+        bookmark={saved}
+        lessons={replayLessons(data, staff, id, game, recap, saved?.study)}
+        learn={
+          learn &&
+          ((detail, position) =>
+            learn(detail, { game: session?.date ?? id, ...position }))
+        }
+        practice={(i, detail, position) =>
+          practice(i, detail, { game: session?.date ?? id, ...position })
+        }
+      />
+    </Drawings>
   );
 }

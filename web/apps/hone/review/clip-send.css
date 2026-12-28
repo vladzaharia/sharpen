@@ -48,22 +48,107 @@
     font-weight: 650;
     overflow-wrap: anywhere;
   }
+  .hone-clip-send__sees svg {
+    vertical-align: -3px;
+  }
+  .hone-clip-send__players {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 8px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  /* Floated, a legend is a row of the grid in WebKit too. */
+  .hone-clip-send__players legend {
+    float: left;
+    grid-column: 1 / -1;
+    padding: 0;
+    font-size: var(--t-small, 0.875rem);
+    font-weight: 700;
+  }
+  .hone-clip-send__players label {
+    position: relative;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-block-size: 46px;
+    padding: 4px 10px 4px 6px;
+    background: var(--film-key);
+    color: var(--film-ink);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .hone-clip-send__players input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+  .hone-clip-send__players label:focus-within {
+    outline: 2px solid var(--focus, currentColor);
+    outline-offset: 2px;
+  }
+  .hone-clip-send__players b {
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-inline-size: 34px;
+    block-size: 34px;
+    background: var(--film-ink);
+    color: #000;
+    font: 900 1.0625rem / 1 var(--heading);
+  }
+  .hone-clip-send__players span:not(.sr-only) {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .hone-clip-send__players svg {
+    flex: none;
+    visibility: hidden;
+  }
+  .hone-clip-send__players label:has(:checked) {
+    background: var(--film-ink);
+    color: #000;
+  }
+  .hone-clip-send__players label:has(:checked) b {
+    background: #000;
+    color: var(--film-ink);
+  }
+  .hone-clip-send__players label:has(:checked) svg {
+    visibility: visible;
+  }
+  .hone-clip-send__players:disabled label,
+  .hone-clip-send__players label:has(:disabled) {
+    opacity: 0.4;
+    cursor: default;
+  }
   .hone-cues {
     display: grid;
     min-inline-size: 0;
     margin: 0;
-    padding: 0;
+    padding: var(--cue-pad, 0);
     list-style: none;
   }
   .hone-cues > li {
-    display: grid;
-    gap: 10px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
     min-inline-size: 0;
   }
   .hone-cues > li + li {
     margin-block-start: 16px;
     padding-block-start: 16px;
     border-block-start: 1px solid var(--rule);
+  }
+  .hone-cues > li > div {
+    display: grid;
+    flex: 1;
+    gap: 6px;
+    min-inline-size: 0;
   }
   .hone-cues header {
     display: flex;
@@ -75,7 +160,7 @@
     flex: 1 1 0;
     min-inline-size: 0;
     margin: 0;
-    font: 850 1.375rem / 1.05 var(--heading);
+    font: 850 1.25rem / 1.05 var(--heading);
     font-stretch: 78%;
     overflow-wrap: anywhere;
   }
@@ -84,11 +169,56 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .hone-cues .hone-cues__drawing {
+    font-size: var(--t-small, 0.875rem);
+    font-weight: 650;
+  }
+  /* The rink stays clear of the slant, or what is drawn at its edge is cut. */
+  .hone-clip-send__still.layer-fill > svg {
+    block-size: calc(100% - var(--rise));
+  }
   .hone-cues .hone-clip-send__still {
-    inline-size: 100%;
+    flex: none;
+    inline-size: var(--cue-still, 40%);
     padding: 0;
     border: 0;
     background: none;
     cursor: pointer;
+  }
+  /* A phone on its side: a page at the right thumb, the picture beside the names. */
+  @media (orientation: landscape) and (max-height: 30em) {
+    .sheet-viewport:has(> .hone-clip-send--over) {
+      padding: 0;
+      align-items: stretch;
+      justify-content: flex-end;
+    }
+    .sheet.hone-clip-send--over {
+      --cut: 0deg;
+      --tan: 0;
+      inline-size: min(100%, 660px);
+      max-inline-size: none;
+      block-size: 100%;
+      max-block-size: none;
+      margin: 0;
+    }
+    .hone-clip-send--over .hone-clip-send__sheet {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+    }
+    .hone-clip-send--over .hone-clip-send__still {
+      grid-row: 1 / span 3;
+      inline-size: 100%;
+      margin-inline: 0;
+    }
+    .hone-clip-send--over .layer-footer {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 200px;
+      align-items: center;
+      padding-block: 10px;
+    }
+    .hone-clip-send--over .layer-footer > :last-child {
+      grid-column: 2;
+      min-block-size: 48px;
+    }
   }
 }

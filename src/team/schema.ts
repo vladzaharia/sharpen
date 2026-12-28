@@ -4,7 +4,7 @@ import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
 import { initAdvice } from "./coaching/advice";
 import { initBodyBudget, initBudget } from "./coaching/budget";
-import { initClipSends } from "./coaching/clip-sends";
+import { initClipDrawings, initClipSends } from "./coaching/clip-sends";
 import { initFilmNames } from "./coaching/film-hints";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
@@ -2708,5 +2708,10 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           "ALTER TABLE hone_uploads ADD COLUMN held TEXT CHECK(held IN ('waiting','yes','no'))",
         );
     },
+  },
+  {
+    // A clip that is sent can carry a drawing.
+    name: "team-0123-clip-drawings",
+    run: initClipDrawings,
   },
 ];
