@@ -321,7 +321,6 @@ function sendable(data, staff, sends) {
   const [, captain] = roster;
   assert.ok(captain);
   data.evidence.personal = [about("told", 14, 34)];
-  data.evidence.players = [{ id: self.id, findings: data.evidence.personal }];
   data.cues = [
     {
       clip: "told",

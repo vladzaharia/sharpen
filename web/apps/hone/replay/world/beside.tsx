@@ -5,7 +5,7 @@ import type { Shape } from "../../../../../src/team/coaching/clip-drawing";
 import type { SentHead } from "../../../../../src/team/coaching/record/form";
 import { InkPaths } from "../ink";
 import type { Laid, Shown } from "../trails";
-import { outlined, Rink, Shirt, units } from "./above";
+import { type Ice, outlined, Rink, Shirt, units } from "./above";
 import { stillness } from "./puck";
 import { apart, scene } from "./seen";
 import type { ViewProps } from "./view";
@@ -90,24 +90,46 @@ function People({
   );
 }
 
+/** A rink of the usual size, for a drawing on a film whose own is not known. */
+const usual: Ice = {
+  length: 200,
+  width: 85,
+  goals: [
+    [11, 42.5],
+    [189, 42.5],
+  ],
+  blue: [75, 125],
+  dots: [
+    [31, 20.5],
+    [31, 64.5],
+    [80, 20.5],
+    [80, 64.5],
+    [100, 42.5],
+    [120, 20.5],
+    [120, 64.5],
+    [169, 20.5],
+    [169, 64.5],
+  ],
+};
+
 /** The whole rink, and what is drawn on it. */
 export function SmallRink({
-  head,
+  rink = usual,
   view,
   trails,
   shapes,
 }: {
-  head: SentHead;
+  rink?: Ice;
   view?: ViewProps;
   trails?: { laid: Laid; shown: Shown };
   shapes?: Shape[];
 }) {
-  const { length, width } = head.rink;
+  const { length, width } = rink;
   return (
     <svg aria-hidden="true" viewBox={`-2 -2 ${length + 4} ${width + 4}`}>
-      <Rink rink={head.rink} />
+      <Rink rink={rink} />
       {view && <People {...view} trails={trails} />}
-      {!!shapes?.length && <InkPaths shapes={shapes} rink={head.rink} />}
+      {!!shapes?.length && <InkPaths shapes={shapes} rink={rink} />}
     </svg>
   );
 }
@@ -166,7 +188,12 @@ export function Beside({
       {film ? (
         <canvas ref={attach} width={856} height={374} />
       ) : (
-        <SmallRink head={head} view={view} trails={trails} shapes={shapes} />
+        <SmallRink
+          rink={head.rink}
+          view={view}
+          trails={trails}
+          shapes={shapes}
+        />
       )}
     </button>
   );

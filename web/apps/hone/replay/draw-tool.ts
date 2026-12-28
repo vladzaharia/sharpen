@@ -53,6 +53,16 @@ const change = (tool: Tool, shapes: Shape[], said: string): Tool => ({
   said,
 });
 
+/** The shapes, and the one under the hand that is now at `end`. */
+export function underHand(
+  { first, kind, shapes }: Tool,
+  end: Point | undefined,
+  rink: Sheet,
+): Shape[] {
+  const next = first && end && made(kind, first, end, rink);
+  return next ? [...shapes, next] : shapes;
+}
+
 /** From one place to the other. Too short to have been meant changes nothing. */
 export function draw(tool: Tool, a: Point, b: Point, rink: Sheet): Tool {
   const shape = full(tool) ? null : made(tool.kind, a, b, rink);

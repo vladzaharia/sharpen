@@ -35,6 +35,7 @@ import { momentStills } from "../film/stills";
 import { FilmStyles } from "../film/styles";
 import { FullScreenButton } from "../full-screen";
 import { PlusMark } from "../mark";
+import { unsent } from "../review/sendable";
 import { Angles } from "./angles";
 import anglesStyles from "./angles.css?url";
 import answerStyles from "./answer.css?url";
@@ -97,7 +98,7 @@ import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
 import { FilmStrip } from "./strip";
 import { shiftsNow } from "./tap-visit";
-import { useTold } from "./told";
+import { useGround, useTold } from "./told";
 import { lineOf } from "./trails";
 import { TrailsPanel } from "./trails-key";
 import type { Desk } from "./use-desk";
@@ -468,6 +469,7 @@ export function Room({
   const [toHold, setToHold] = useState<Shape[]>();
   const inked = !!drawing;
   const [eye] = useState(makeEye);
+  const ground = useGround();
   const pictures = usePictures({
     drawing: useMemo(
       () => (inked ? { film: filmed } : undefined),
@@ -476,13 +478,15 @@ export function Room({
     overhead: eye.above,
     marked: toHold,
     passingOpen: open === "passing",
-    id: heading ? desk.id : "",
-    recorded,
+    id: heading ? desk.id : (ground ?? ""),
+    recorded: heading ? recorded : !!ground,
+    bare: !heading,
     now,
     playing: state.playing,
     seek: desk.seekNumber,
     sample: () => desk.deck.current?.betweenFrames(),
-    unavailable: desk.unavailable,
+    // A clip has its own grant: it plays on without the game's record.
+    unavailable: heading && desk.unavailable,
     review: way === "question",
     lesson: way === "question" && asked.side === "do",
     who,
@@ -516,7 +520,7 @@ export function Room({
     !desk.step &&
     !desk.witness &&
     pictures.draws;
-  const receivers = useSendable(canDraw, now);
+  const pencil = unsent(useSendable(canDraw, now));
   const draw = useDraw({
     at: drawing?.at,
     keys: !!drawing?.keys,
@@ -786,20 +790,21 @@ export function Room({
   }) {
     const { key, target } = event;
     if (event.defaultPrevented) return;
-    if (inked) return draw.typed(event);
-    if (event.ctrlKey || event.metaKey) return;
-    if (event.altKey || !(target instanceof Element)) return;
-    // Escape leaves Settings from its radios and switches too. An open picker
-    // keeps its own Escape.
+    // Escape leaves Settings from its radios and switches too, and any panel
+    // over a drawing before the drawing. An open picker keeps its own Escape.
     if (
       key === "Escape" &&
-      (open === "settings" || open === "passing") &&
+      (inked ? open : open === "settings" || open === "passing") &&
+      target instanceof Element &&
       !target.closest("select, option, dialog, [role=dialog]")
     ) {
       event.preventDefault();
       shut();
       return;
     }
+    if (inked) return draw.typed(event);
+    if (event.ctrlKey || event.metaKey) return;
+    if (event.altKey || !(target instanceof Element)) return;
     // Someone is typing, choosing or in a layer over the page.
     if (target.closest("input, select, textarea, dialog, [role=dialog]"))
       return;
@@ -848,7 +853,7 @@ export function Room({
           t: trails?.mine && (() => trails.turn("me")),
           h: shiftsKey && turnShifts,
           p: trails && (() => trails.turn("puck")),
-          d: !!receivers.length && (() => startDrawing(true)),
+          d: pencil && (() => startDrawing(true)),
           f: desk.fullscreen,
           Escape: open
             ? shut
@@ -1152,7 +1157,7 @@ export function Room({
           <div className="hone-draw__on" ref={layer}>
             {draw.pad ?? told.over}
           </div>
-          {!!receivers.length && <DrawKey press={() => startDrawing()} />}
+          {pencil && <DrawKey press={() => startDrawing()} />}
           {!inked && !(desk.wide && (spatial || pictures.field)) && (
             <Score desk={desk} />
           )}

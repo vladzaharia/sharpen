@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HoneData } from "../../../../src/team/coaching/view";
-import { sendable } from "./sendable";
+import { sendable, unsent } from "./sendable";
 
 const clip = (id: string, start: number, end: number) => ({
   id,
@@ -74,6 +74,9 @@ describe("who can be sent a moment", () => {
 
   it("says who already has that clip, and keeps to the film on screen", () => {
     const players = [player("jonesy", [clip("c", 30, 38)])];
+    const two = [...players, player("moreau", [clip("d", 30, 38)])];
+    expect(unsent(sendable(data(players, ["jonesy.c"]), moment))).toBe(false);
+    expect(unsent(sendable(data(two, ["jonesy.c"]), moment))).toBe(true);
     expect(sendable(data(players, ["jonesy.c"]), moment)[0]?.sent).toBe(true);
     expect(sendable(data(players), { ...moment, reel: "game-b" })).toEqual([]);
   });

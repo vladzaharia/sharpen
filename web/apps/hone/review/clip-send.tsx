@@ -303,6 +303,7 @@ export function SendDrawing({
     <Task
       title="Send clip"
       paint={plusPaint}
+      unshared
       onClose={onClose}
       busy={busy}
       unsaved={false}

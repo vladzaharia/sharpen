@@ -291,6 +291,20 @@ export function freeFoot(
   return under.right > under.left ? "left" : "right";
 }
 
+/** The same on a rink that stands whole in the picture, where the flag lies over
+ * a corner of it. */
+export function footOnRink(shapes: Shape[], { length, width }: Sheet) {
+  const view = fromAbove(
+    { cx: length / 2, cy: width / 2, scale: 1, width: length, height: width },
+    { length, width },
+  );
+  const flag = { y: width / 2, width: length * 0.45, height: width / 2 };
+  return freeFoot(shapes, view, {
+    left: { ...flag, x: 0 },
+    right: { ...flag, x: length - flag.width },
+  });
+}
+
 /** Each shape with its dark edge, the newest on top. What the picture cannot
  * show is cut from a shape, and the rest of it stays. */
 export function paintDrawing(

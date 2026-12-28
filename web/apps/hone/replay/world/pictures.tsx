@@ -186,6 +186,7 @@ export function Switch({
 export function usePictures({
   id,
   recorded,
+  bare = false,
   now,
   playing,
   seek = 0,
@@ -210,6 +211,8 @@ export function usePictures({
   id: string;
   /** The film said that it has a record. */
   recorded?: boolean;
+  /** One clip of a review: it gets the ice, and none of what stands on it. */
+  bare?: boolean;
   now: number;
   playing: boolean;
   seek?: number;
@@ -588,11 +591,16 @@ export function usePictures({
       />
     );
 
+  // Where the ice lies goes with the lines on it, also where none is drawn.
+  const clean = useMemo(
+    () => drawn && { ...drawn, shown: { me: false, puck: false } },
+    [drawn],
+  );
   // Refused before anything opened: the row says why all the same.
   const shut = !offered && !!id && !!refused;
   const waitingAbove = shown === "space" && !presented && previous === "above";
 
-  return {
+  const whole = {
     offered,
     /** Room for the record that is on its way. */
     held,
@@ -602,6 +610,8 @@ export function usePictures({
     film: at,
     /** Where the one the page follows is. */
     chase,
+    /** The rink from above can stand in place of the film. */
+    rises: offered && !!record && !!head && known && !gap && !lesson && !asking,
     /** A place of the ice can be drawn on now. */
     draws: stands && !moved.length,
     /** The film says where the ice lies. */
@@ -666,11 +676,11 @@ export function usePictures({
       );
     },
     /** The rink from above, small, with something drawn on it. */
-    small: (shapes: Shape[], bare = false) =>
-      head && (
+    small: (shapes: Shape[], empty = false) =>
+      (head || empty) && (
         <SmallRink
-          head={head}
-          view={(!bare && known && view) || undefined}
+          rink={head?.rink}
+          view={(!empty && known && view) || undefined}
           shapes={shapes}
         />
       ),
@@ -688,5 +698,26 @@ export function usePictures({
           pick={pick}
         />
       ) : null,
+  };
+  if (!bare) return whole;
+  return {
+    ...whole,
+    offered: false,
+    held: false,
+    layers: undefined,
+    chase: undefined,
+    rises: false,
+    draws: false,
+    canPass: false,
+    passing: undefined,
+    three: false,
+    kits: undefined,
+    pause: undefined,
+    lines: clean,
+    trails: undefined,
+    puck: undefined,
+    beside: () => null,
+    field: undefined,
+    switch: null,
   };
 }

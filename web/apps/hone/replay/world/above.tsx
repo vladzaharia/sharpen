@@ -74,9 +74,15 @@ const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
 /** Width of the shirt in the units it is drawn in. */
 export const units = 50;
 
+/** What there is to draw of a rink. */
+export type Ice = Pick<
+  SentHead["rink"],
+  "length" | "width" | "goals" | "blue" | "dots"
+>;
+
 /** The game's own rink, up the drawing instead of up the record: its boards,
  * lines, dots and nets where the record has them. */
-export const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
+export const Rink = memo(function Rink({ rink }: { rink: Ice }) {
   const { length, width, goals, blue } = rink;
   const middle = length / 2;
   return (

@@ -65,6 +65,20 @@
     height: 100%;
     pointer-events: none;
   }
+  /* The drawing on a rink of its own, over a film that does not say where its
+     ice lies: as large as the slanted picture lets it stand. */
+  .hone-draw__flat {
+    position: absolute;
+    inset: -1px;
+    display: grid;
+    padding: calc(var(--r) * 0.85 + 2px) 12px;
+    background: var(--film);
+  }
+  .hone-draw__flat > svg {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
   .hone-draw__small {
     fill: var(--film-mark);
     stroke: var(--film-mark-edge);
@@ -117,6 +131,11 @@
   .hone-draw__plate[data-foot="left"] {
     right: auto;
     left: 12px;
+  }
+  /* White on the white ice would be no flag. */
+  .hone-draw__flat > .hone-draw__plate {
+    background: var(--film);
+    color: var(--film-ink);
   }
   @media (min-width: 48em) and (min-height: 30em) {
     .hone-draw__key {
@@ -300,6 +319,10 @@
     display: none;
   }
   @media (orientation: landscape) and (max-height: 30em) {
+    .hone-draw__goon:focus-visible {
+      outline: 3px solid var(--film-ink);
+      outline-offset: -5px;
+    }
     .hone-draw__goon:is(.hone-room[data-full] *) {
       position: absolute;
       top: calc(50% - 28px);
@@ -323,10 +346,6 @@
       width: 24px;
       height: 24px;
       fill: currentColor;
-    }
-    .hone-draw__goon:focus-visible {
-      outline: 3px solid var(--film-ink);
-      outline-offset: -5px;
     }
   }
 

@@ -35,7 +35,8 @@ export function Ink({
   again,
 }: {
   eye: Eye;
-  shapes: Shape[];
+  /** A function is asked with every painting: the hand moves between two. */
+  shapes: Shape[] | (() => Shape[]);
   /** How much of each is there. */
   drawn?: (index: number) => number;
   /** What else goes on it, from the corner of the picture. */
@@ -67,7 +68,13 @@ export function Ink({
     ctx.beginPath();
     ctx.rect(0, 0, look.view.width, look.view.height);
     ctx.clip();
-    paintDrawing(ctx, shapes, look.view, colors, drawn);
+    paintDrawing(
+      ctx,
+      typeof shapes === "function" ? shapes() : shapes,
+      look.view,
+      colors,
+      drawn,
+    );
     more?.(ctx, colors);
     ctx.restore();
   };

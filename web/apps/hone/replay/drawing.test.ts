@@ -3,6 +3,7 @@ import type { Point, Shape } from "../../../../src/team/coaching/clip-drawing";
 import { readDrawing } from "../../../../src/team/coaching/clip-drawing";
 import {
   drawingOf,
+  footOnRink,
   freeFoot,
   fromAbove,
   type IceView,
@@ -176,6 +177,12 @@ describe("the corner a drawing leaves free", () => {
     expect(freeFoot([at(180, 8), at(175, 8), at(20, 8)], above, feet)).toBe(
       "left",
     );
+  });
+
+  it("is found on a whole rink too", () => {
+    expect(footOnRink([at(152, 34)], rink)).toBe("left");
+    expect(footOnRink([at(40, 20)], rink)).toBe("right");
+    expect(footOnRink([at(152, 70)], rink)).toBe("right");
   });
 
   it("does not count what the picture cannot show", () => {
