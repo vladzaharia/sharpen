@@ -58,12 +58,15 @@ export function initGoals(sql: Sql) {
     "hone_jobs j WHERE j.id=new.id",
   );
   const league = (row: string) =>
-    ["provider", "league_ref", "game_ref", "decided_in"]
+    [
+      ...["provider", "league_ref", "game_ref"],
+      ...["decided_in", "goals_for", "goals_against"],
+    ]
       .map((column) => `${row}.${column}`)
       .join();
   trigger(
     "league",
-    `UPDATE OF provider,league_ref,game_ref,decided_in ON games WHEN (${league("old")}) IS NOT (${league("new")})`,
+    `UPDATE OF provider,league_ref,game_ref,decided_in,goals_for,goals_against ON games WHEN (${league("old")}) IS NOT (${league("new")})`,
     "hone_jobs j WHERE j.game_id=new.id",
   );
   // Which side is ours. A reading of the league writes the link again as it was.
@@ -163,10 +166,12 @@ export function goalsWake(sql: Sql, now = Date.now()) {
   return next ? [Math.max(now, next.next_at * 1000)] : [];
 }
 
+/** Whether the game may have had overtime. One without a goal, or saved as regulation, is told by the score alone. */
 const wentOn = (sql: Sql, game: string) =>
   sql
     .exec(
-      `SELECT 1 FROM games g WHERE g.id=? AND (g.decided_in IN ('OT','SO') OR EXISTS(SELECT 1 FROM game_goals c
+      `SELECT 1 FROM games g WHERE g.id=? AND (g.decided_in IN ('OT','SO') OR ifnull(abs(g.goals_for-g.goals_against),0)<=1
+        OR EXISTS(SELECT 1 FROM game_goals c
         WHERE c.provider=g.provider AND c.league_ref=g.league_ref AND c.game_ref=g.game_ref AND c.period='OT'))`,
       game,
     )
@@ -174,7 +179,7 @@ const wentOn = (sql: Sql, game: string) =>
 
 /**
  * The sheet's goals on the film. Undefined: there is none, or none that has a clock. Or the film begins late and the game
- * had overtime, so that its three openers may be those of period 2, period 3 and overtime.
+ * may have had overtime, so that its three openers may be those of period 2, period 3 and overtime.
  */
 function tie(sql: Sql, game: string, moments: Moments) {
   const sheet = anchorsOf(sql, game);

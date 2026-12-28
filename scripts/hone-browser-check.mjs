@@ -1323,6 +1323,9 @@ async function leagueGoals(t, traffic) {
   assert.equal(await goals.filter({ hasText: "Goal for, 1–0" }).count(), 1);
   assert.equal(await goals.count(), 2, "A goal seen on the film is one row");
   assert.equal(traffic.replays.filter((r) => r.kind === "goals").length, 1);
+  // Its label has the sign, so the field behind it stays empty without a picture.
+  assert.equal(await goals.first().locator(".hone-still__sign").count(), 0);
+  assert.equal(await goals.last().locator(".hone-events__sign").count(), 1);
   await goals.first().scrollIntoViewIfNeeded();
   await capture(t, "league-goals");
   assert.deepEqual(t.errors, []);

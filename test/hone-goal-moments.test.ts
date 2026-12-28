@@ -254,6 +254,17 @@ describe("whether the first opener is period 1's", () => {
     near(made?.starts[0], 75);
     near(made?.starts[2], 2483);
   });
+  it("leaves overtime out where the warm-up says which opener is the first", () => {
+    const made = momentsOf(warmed(overtime, 4800));
+    expect(made?.late).toBe(false);
+    [375, 1575, 2775].forEach((at, i) => {
+      near(made?.starts[i], at);
+    });
+    // Period 3 ends with its play at 3608, and overtime's line-up is no stop of it.
+    near(made?.end, 3908);
+    expect(made?.stops.at(-1)).toMatchObject({ kind: "center", period: 3 });
+    near(made?.stops.at(-1)?.whistle, 3300);
+  });
   it("says nothing where a period before the first or a fourth opener has room", () => {
     const missed: Script = {
       ...overtime,
@@ -262,7 +273,6 @@ describe("whether the first opener is period 1's", () => {
     expect(momentsOf(film(missed, 0, 4800))).toBeUndefined();
     expect(momentsOf(warmed(missed, 4800))).toBeUndefined();
     expect(momentsOf(film(overtime, 0, 4800))).toBeUndefined();
-    expect(momentsOf(warmed(overtime, 4800))).toBeUndefined();
   });
 });
 
@@ -510,9 +520,9 @@ async function played() {
     for (const id of ["one", "other"])
       sql.exec(
         `INSERT INTO games(id,team_id,kind,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at,
-          provider,league_ref,season_ref,game_ref)
+          provider,league_ref,season_ref,game_ref,goals_for,goals_against)
           VALUES (?1,'t','game',1893974400,1893978000,'America/Los_Angeles','2030-01-13','12:00','Wolves','manual','final',0,0,
-            'khl','L1','S1',?1)`,
+            'khl','L1','S1',?1,4,0)`,
         id,
       );
     sql.exec(
@@ -904,6 +914,27 @@ describe("in the Workshop", () => {
     expect(await ended("SO")).toEqual([true, undefined]);
     expect(await ended("SO")).toEqual([false, undefined]);
     expect(await ended("REG")).toEqual([true, 4]);
+    // One goal apart, level or not known: a shootout may be saved as regulation.
+    for (const [ours, theirs] of [
+      [4, 3],
+      [3, 4],
+      [3, 3],
+      [null, null],
+    ] as const) {
+      await db((sql) =>
+        sql.exec(
+          "UPDATE games SET goals_for=?,goals_against=? WHERE id='one'",
+          ...[ours, theirs],
+        ),
+      );
+      await tick();
+      expect((await row())?.tied).toBeNull();
+    }
+    await db((sql) =>
+      sql.exec("UPDATE games SET goals_for=5,goals_against=3 WHERE id='one'"),
+    );
+    await tick();
+    expect((await row())?.tied).toHaveLength(4);
   });
 
   it("finds a sheet's film without looking through the others", async () => {

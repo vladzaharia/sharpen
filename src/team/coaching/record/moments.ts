@@ -78,6 +78,7 @@ export type Moments = {
   starts: [number, number, number];
   /** No warm-up was seen before the first of them: it may be another period's. */
   late: boolean;
+  /** The end of period 3, or of the game. */
   end: number;
   stops: Stop[];
 };
@@ -210,8 +211,8 @@ function isPeriod(a: Wait, b: Wait, play: Float64Array) {
 }
 
 /**
- * The first line-ups of the three periods: three at center that lie as far apart as periods do, after still minutes. None
- * where a fourth fits: nobody knows which of them is overtime's.
+ * The first line-ups of the three periods: three at center that lie as far apart as periods do, after still minutes.
+ * Where a fourth fits, overtime's is among them: only the warm-up before the first says which.
  */
 function openers(
   waits: Wait[],
@@ -242,8 +243,8 @@ function openers(
     const gap = (b.end - a.end) / LOOKS;
     if (gap >= NEXT[0] && gap <= NEXT[1] && isPeriod(a, b, play)) return gap;
   };
-  let best = Number.POSITIVE_INFINITY;
-  let found: [Wait, Wait, Wait] | undefined;
+  const chains: { first: [Wait, Wait, Wait]; after?: Wait; cost: number }[] =
+    [];
   for (const a of all)
     for (const b of all) {
       const one = next(a.wait, b.wait);
@@ -251,7 +252,7 @@ function openers(
       for (const c of all) {
         const two = next(b.wait, c.wait);
         if (two === undefined) continue;
-        if (all.some((d) => next(c.wait, d.wait) !== undefined)) return;
+        const after = all.find((d) => next(c.wait, d.wait) !== undefined);
         // A film without the first opener: too little is left for a third period.
         if (pace.length - c.wait.end < PERIOD * LOOKS) continue;
         const cost =
@@ -262,13 +263,20 @@ function openers(
           b.cost +
           c.cost +
           (0.2 * (one + two - 2 * PERIOD)) / 60;
-        if (cost < best) {
-          best = cost;
-          found = [a.wait, b.wait, c.wait];
-        }
+        chains.push({
+          ...{ first: [a.wait, b.wait, c.wait], cost },
+          after: after?.wait,
+        });
       }
     }
-  return found;
+  return (
+    chains.some((c) => c.after)
+      ? chains.filter((c) => warmUp(count, c.first[0]))
+      : chains
+  ).reduce<(typeof chains)[number] | undefined>(
+    (best, c) => (best && best.cost <= c.cost ? best : c),
+    undefined,
+  );
 }
 
 /** Whether everybody was on the ice for minutes, no longer before a line-up than a period is. */
@@ -322,16 +330,22 @@ export function momentsOf(film: Film): Moments | undefined {
   );
   const waits = waitsOf(at, film.rink.dots);
   const play = smooth(pace, 2);
-  const first = openers(waits, pace, play, count);
-  if (!first) return;
+  const found = openers(waits, pace, play, count);
+  if (!found) return;
+  const { first, after } = found;
   const late = !warmUp(count, first[0]);
   // The period before it has room in the film, and may be the first.
   if (late && first[0].end >= NEXT[0] * LOOKS) return;
   const starts = first.map((w) => w.end * EVERY) as Moments["starts"];
+  // Period 3 ends with the last play before overtime's line-up.
+  let over = after?.start ?? 0;
+  while (over && !((play[over] as number) >= FAST)) over--;
+  const end = over ? Math.min(film.end, over * EVERY) : film.end;
   const stops: Stop[] = [];
   let last: Stop | undefined;
   for (const wait of waits) {
     if (wait.start < first[0].start) continue;
+    if (after && wait.start >= after.start) break;
     const drop = wait.end * EVERY;
     const period = starts.filter((s) => drop >= s - 10).length;
     let whistle: number | null = null;
@@ -371,5 +385,5 @@ export function momentsOf(film: Film): Moments | undefined {
     stops.push(stop);
     if (kind === "center" || kind === "start") last = stop;
   }
-  return { starts, late, end: film.end, stops };
+  return { starts, late, end, stops };
 }
