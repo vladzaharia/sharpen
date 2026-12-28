@@ -176,6 +176,7 @@ export function AddSheet({
             }
           : undefined
       }
+      error={own ? write.error : event.error}
       refusal={own ? (atTime ? null : refused?.message) : event.refusal}
       busy={own ? write.isPending : event.busy}
       disabled={own ? !online || !list.data || !!list.error : event.disabled}

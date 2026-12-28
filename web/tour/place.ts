@@ -43,6 +43,7 @@ export function placeCard(
     keep = [],
     inset = MARGIN,
     rim = 0,
+    slope = 0,
   }: {
     across?: boolean;
     dialog?: Box;
@@ -54,6 +55,8 @@ export function placeCard(
     inset?: number;
     /** How far the light's edge reaches past the anchor: the card begins with it. */
     rim?: number;
+    /** What a slanted line climbs for each pixel to the right; its box is as high as its far end. */
+    slope?: number;
   } = {},
 ): Placement {
   const dock = !across && area.width <= DOCK_WIDTH;
@@ -121,11 +124,14 @@ export function placeCard(
         side: "left",
       });
   };
-  const before = (around: Box) => {
+  /** How far under its box's top a slanted line runs at its highest below a card at `x`. */
+  const drop = (box: Box, x: number) =>
+    slope * Math.max(0, box.left + box.width - x - width);
+  const before = (around: Box, x = left) => {
     // A target scrolled below the room would otherwise take the card with it.
-    const top = Math.min(around.top - GAP - height, lowest);
+    const top = Math.min(around.top + drop(around, x) - GAP - height, lowest);
     if (top >= area.top + MARGIN)
-      candidates.push({ left, top, width, side: "above" });
+      candidates.push({ left: x, top, width, side: "above" });
   };
   // Keep a form's fields and Save action together. Prefer space outside
   // the dialog, then the area above its target if the form fills the screen.
@@ -141,6 +147,11 @@ export function placeCard(
   if (!dock) after(anchor);
   if (!dialog) before(anchor);
   if (!dock) ahead(anchor);
+  // Right above a slanted line, beside what stays free, rather than above all of it.
+  if (slope && !dialog)
+    for (const box of keep)
+      for (const x of [box.left + box.width + GAP, box.left - GAP - width])
+        if (x >= start && x + width <= right) before(anchor, x);
   // Past what is kept free, where that stands next to the anchor.
   if (keep.length && !dialog) {
     const all = [anchor, ...keep];
@@ -154,16 +165,18 @@ export function placeCard(
     { left: right - width, top: lowest, width, side: "dock" },
     { left: right - width, top: area.top + MARGIN, width, side: "dock" },
   );
-  const covered = (p: Placement) =>
-    overlap(
+  const covered = (p: Placement) => {
+    const under = p.side === "above" ? drop(seen, p.left) : 0;
+    return overlap(
       { left: p.left, top: p.top, width: p.width, height },
       {
-        top: seen.top - GAP,
+        top: seen.top + under - GAP,
         left: seen.left - GAP,
         width: seen.width + 2 * GAP,
-        height: seen.height + 2 * GAP,
+        height: seen.height - under + 2 * GAP,
       },
     );
+  };
   // The anchor comes first, however large the heading it leaves uncovered.
   const cost = (p: Placement) =>
     covered(p) * 1000 +

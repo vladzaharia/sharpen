@@ -1,5 +1,5 @@
-import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { CheckCheck, History, RotateCw, UserPlus, Users } from "lucide-react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { History, ListTodo, RotateCw, UserPlus, Users } from "lucide-react";
 import {
   createContext,
   type ReactElement,
@@ -29,12 +29,7 @@ import { Next } from "../../../shell/next";
 import { Scene } from "../../../shell/scene";
 import { Task } from "../../../shell/side";
 import { plural } from "../../../team/format";
-import {
-  ExternalLink,
-  scopedSearch,
-  signInUrl,
-  useWorkspace,
-} from "../../../workspace";
+import { ExternalLink, scopedSearch, useWorkspace } from "../../../workspace";
 import { AddGameSheet } from "../game-actions";
 import { useDay } from "./context";
 import { type Door, DoorArt } from "./door-art";
@@ -82,8 +77,8 @@ export function RallyGate({
             pinned
             paint={paint}
             dress
-            shut={{ sign: <CheckCheck aria-hidden />, name: lines.join(" ") }}
-            opened={{ sign: sign ?? <CheckCheck aria-hidden />, name }}
+            shut={{ sign: <ListTodo aria-hidden />, name: lines.join(" ") }}
+            opened={{ sign: sign ?? <ListTodo aria-hidden />, name }}
           >
             <div className="rally-day__word">
               <Poster as="h2" cap={0.4} lines={lines} />
@@ -250,18 +245,9 @@ export function FailedGate({
   /** What was asked for. Without it: a game's page, a known team, or the list of teams. */
   what?: string;
 }) {
-  const { pathname, searchStr } = useLocation();
   const team = useContext(GateSign);
   const page = useContext(GateName);
   const refused = error instanceof ApiError ? error : undefined;
-  if (refused?.status === 401)
-    return (
-      <RallyGate lines={["Signed", "out"]} door="locker">
-        <a className={GATE_LINK} href={signInUrl(pathname + searchStr)}>
-          Sign in
-        </a>
-      </RallyGate>
-    );
   if (refused?.status === 403 && !mayPass(refused))
     return (
       <Scene
@@ -281,6 +267,7 @@ export function FailedGate({
       error={error}
       online={online}
       retry={retry}
+      drawing={refused?.status === 401 ? <DoorArt door="locker" /> : undefined}
     />
   );
 }

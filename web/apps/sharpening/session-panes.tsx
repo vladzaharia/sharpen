@@ -450,7 +450,7 @@ export function EditPane({
         </div>
         {issue && (
           <div data-wide>
-            <Refusal>{issue}</Refusal>
+            <Refusal error={error}>{issue}</Refusal>
           </div>
         )}
         {latest.messageId && channel && (
@@ -606,7 +606,7 @@ export function ChannelPane({
           busy={busy}
           onChange={([id = ""]) => setChannel(id)}
         />
-        {error && <Refusal>{error.message}</Refusal>}
+        {error && <Refusal error={error} />}
       </Form>
     </Pane>
   );

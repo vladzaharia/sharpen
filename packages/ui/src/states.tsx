@@ -1,14 +1,19 @@
 import { CircleAlert, RotateCw, TriangleAlert, WifiOff } from "lucide-react";
 import {
+  type ComponentType,
+  createContext,
   type ReactNode,
   type Ref,
+  useContext,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import type { Tone } from "./badge.js";
 import { Button } from "./buttons.js";
 import { Climb } from "./climb.js";
+import { useHold } from "./held.js";
 import { Poster } from "./poster.js";
 import { runStep } from "./poster-shape.js";
 import { useInlineFailure } from "./toast.js";
@@ -32,20 +37,80 @@ export function Notice({
   );
 }
 
+/** The app's way back in for a save that was refused because the session ran out. It calls
+ * `onBack` once the person has signed in again elsewhere. */
+export const SignInWay = createContext<ComponentType<{
+  onBack: () => void;
+}> | null>(null);
+
+/** The words of a refused press where they are those of what was thrown. A broken server and a
+ * press that got no answer are said as the error pages say them, never in their own words. */
+function refusedWords(error: unknown, given: ReactNode): ReactNode {
+  const { status, message } = error as { status?: number; message?: string };
+  if (
+    status === 0 ||
+    (status === undefined &&
+      (error instanceof TypeError || globalThis.navigator?.onLine === false))
+  )
+    return "No signal";
+  if (!(error instanceof Error))
+    return status !== undefined && status >= 500
+      ? "Sharpen is down"
+      : (given ?? message);
+  const said = wordsOf(error);
+  if (said === undefined && status !== undefined && status >= 500)
+    return "Sharpen is down";
+  return said ?? "Something went wrong";
+}
+
 /** A refused save: over the button that was pressed, on the foot's own ground.
- * The same words are then not said again in a banner. */
+ * The same words are then not said again in a banner. With `error`, a session that ran out
+ * says so, offers Sign in and holds the layer's main button. */
 export function Refusal({
   children,
+  error,
+  onBack,
   ref,
 }: {
-  children: ReactNode;
+  /** The words, where they are not simply those of `error`. */
+  children?: ReactNode;
+  /** What was thrown, or at least its status. */
+  error?: Error | { status?: number } | null;
+  onBack?: () => void;
   ref?: Ref<HTMLParagraphElement>;
 }) {
-  useInlineFailure(children);
+  const Way = useContext(SignInWay);
+  const [back, setBack] = useState<unknown>();
+  // Words that are not the error's own, such as a conflict found after signing in again, are
+  // shown as they are: an old error neither covers them nor holds the button.
+  const own =
+    !!error &&
+    (children == null ||
+      children === (error as Error).message ||
+      (error instanceof Error && children === wordsOf(error)));
+  const out =
+    !!Way && own && (error as { status?: number } | null)?.status === 401;
+  const over = out && back === error;
+  useHold(out && !over);
+  const words = own ? refusedWords(error, children) : children;
+  const said = out ? "Session expired." : words;
+  useInlineFailure(over ? null : said);
+  // The error's own words are not said in a banner either.
+  const thrown = (error as Error | null | undefined)?.message;
+  useInlineFailure(own && !over && thrown !== said ? thrown : null);
+  if (over || !said) return null;
   return (
     <p ref={ref} className="refusal" role="alert">
       <CircleAlert aria-hidden />
-      <span>{children}</span>
+      <span>{said}</span>
+      {out && (
+        <Way
+          onBack={() => {
+            setBack(error);
+            onBack?.();
+          }}
+        />
+      )}
     </p>
   );
 }
@@ -117,11 +182,12 @@ function wordsOf(error: unknown): string | undefined {
     foreign?: boolean;
     written?: boolean;
   };
-  if (status !== undefined)
-    return status > 0 && status < 500 && !foreign ? error.message : undefined;
   // The app's own sentences are plain errors, or of a kind that says it was written for a
   // person. The browser's and a library's have kinds of their own.
-  if (written || error.constructor === Error) return error.message;
+  if (written) return error.message;
+  if (status !== undefined)
+    return status > 0 && status < 500 && !foreign ? error.message : undefined;
+  if (error.constructor === Error) return error.message;
 }
 
 /** One line above what is there, never in its place. Without a signal it says

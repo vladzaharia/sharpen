@@ -170,6 +170,12 @@ export function FilmEditor({
   const file = useRef<HTMLInputElement>(null);
   const link = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
+  const [thrown, setThrown] = useState<Error>();
+  /** Words of the form's own: what an earlier save threw no longer belongs to them. */
+  const say = (words: string) => {
+    setThrown(undefined);
+    setError(words);
+  };
   const [busy, setBusy] = useState(false);
   const skaters = game.kind === "scrimmage";
   function add(reports: Film[]) {
@@ -180,7 +186,7 @@ export function FilmEditor({
     }));
     setRows((old) => [...old, ...added]);
     setDirty(true);
-    setError("");
+    say("");
     return added;
   }
   const [source, setSource] = useState("");
@@ -189,7 +195,7 @@ export function FilmEditor({
       source.trim().replace(/\/$/, "") !==
       `https://skyblue-hockey.pages.dev/${game.date}`
     )
-      return setError("Use the Sky Blue report link for this date.");
+      return say("Use the Sky Blue report link for this date.");
     setBusy(true);
     try {
       const { reports } = await get<{ reports: Film[] }>("/api/gameday/game", {
@@ -201,7 +207,7 @@ export function FilmEditor({
       add(reports.map(reportOf));
       setSource("");
     } catch {
-      setError("Couldn’t read the report for this date.");
+      say("Couldn’t read the report for this date.");
     } finally {
       setBusy(false);
     }
@@ -221,7 +227,7 @@ export function FilmEditor({
       if (!reports.every((r) => valid(r, game))) throw new Error();
       add(reports);
     } catch {
-      setError(
+      say(
         skaters
           ? "Choose valid skater reports for this scrimmage."
           : "Choose valid reports for this game.",
@@ -235,11 +241,11 @@ export function FilmEditor({
       numbers = new Set();
     for (const { key, personId, report } of rows) {
       if (!personId || players.has(personId) || numbers.has(report.number))
-        return setError("Match each jersey to a different player.");
+        return say("Match each jersey to a different player.");
       if (!valid(report, game)) {
         // The report itself says what is wrong, over the list it stands in.
         setEditing(key);
-        return setError("Check ice time, shifts and zone percentages.");
+        return say("Check ice time, shifts and zone percentages.");
       }
       players.add(personId);
       numbers.add(report.number);
@@ -252,6 +258,7 @@ export function FilmEditor({
     )
       return;
     setBusy(true);
+    say("");
     try {
       const answer = await sendInOrder({
         action: "film-save",
@@ -261,7 +268,7 @@ export function FilmEditor({
         reports: rows.map(({ personId, report }) => ({ personId, report })),
       });
       if (!(answer as { saved?: boolean })?.saved)
-        return setError(
+        return say(
           navigator.onLine
             ? "Couldn’t save reports. Reopen and try again."
             : "",
@@ -270,6 +277,7 @@ export function FilmEditor({
       close();
     } catch (e) {
       setError((e as Error).message);
+      setThrown(e as Error);
     } finally {
       setBusy(false);
     }
@@ -280,7 +288,7 @@ export function FilmEditor({
   const titleOf = (r: Film) =>
     `${r.role === "skater" ? "Skater" : "Goalie"} ${jerseyOf(r)}`.trim();
   const update = (key: number, change: Partial<Row>) => {
-    setError("");
+    say("");
     setDirty(true);
     setRows((old) =>
       old.map((item) => (item.key === key ? { ...item, ...change } : item)),
@@ -289,7 +297,7 @@ export function FilmEditor({
   const open = rows.find((row) => row.key === editing);
   const stale = revision !== game.revision;
   const problem = stale ? "Game changed" : error;
-  const refusal = problem && <Refusal>{problem}</Refusal>;
+  const refusal = problem && <Refusal error={thrown}>{problem}</Refusal>;
   const full = rows.length >= 50;
 
   function reportTask(row: Row) {
@@ -351,7 +359,7 @@ export function FilmEditor({
             <Button
               aria-label={`Remove ${title}`}
               onClick={() => {
-                setError("");
+                say("");
                 setDirty(true);
                 setEditing(undefined);
                 setRows((old) => old.filter((item) => item.key !== row.key));

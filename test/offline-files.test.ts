@@ -26,7 +26,7 @@ const config = (app: OfflineApp): WorkerConfig => ({
   app,
   version: "v",
   mediaVersion: "m",
-  files: ["/assets/index-abc.js", "/fonts/inter-latin.woff2"],
+  files: ["/assets/index-abc.js", "/fonts/inter-text.woff2"],
   media: ["/rink-media/everett.jpg"],
   hashes: {},
   types: {},
@@ -86,7 +86,7 @@ describe("what the worker answers", () => {
     "/%2Fapi/config",
     "/assets/%2e%2e%2fapi",
     "//api/config",
-    "/fonts//inter-latin.woff2",
+    "/fonts//inter-text.woff2",
     "/\\api\\config",
     "/?frame_id=1",
     "/settings?frame_id=",
@@ -140,7 +140,7 @@ describe("what the worker answers", () => {
       kind: "asset",
       path: "/assets/old-123.js",
     });
-    expect(answer("player", "/fonts/inter-latin.woff2")).toEqual({
+    expect(answer("player", "/fonts/inter-text.woff2")).toEqual({
       kind: "file",
     });
     expect(answer("player", "/rink-media/everett.jpg")).toEqual({

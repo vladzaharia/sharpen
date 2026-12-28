@@ -107,10 +107,13 @@ export function SuspensionForm({
       onClose={onClose}
       busy={busy}
       unsaved={dirty}
+      error={error}
       refusal={
         missing
           ? "This player is no longer on the team."
-          : error && !field && !changed
+          : error &&
+              !["games", "date", "note"].includes(field ?? "") &&
+              !changed
             ? error.message
             : undefined
       }

@@ -94,7 +94,7 @@ const Film = lazy(async () => ({
 type Says = {
   inlineFailure?: boolean;
   /** `trouble` where the change never came to an answer. */
-  failed?: (message: string, trouble?: FilmTrouble) => void;
+  failed?: (message: string, trouble?: FilmTrouble, error?: Error) => void;
 };
 
 type Props = {
@@ -313,7 +313,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           ? "No signal"
           : "Couldn’t save changes";
       // A page that says it itself, with a way on, is not talked over.
-      if (failed) failed(message, trouble);
+      if (failed) failed(message, trouble, error as Error);
       else if (!inlineFailure) toast(message, "error");
       // Without a signal the read waits for one, and must not hold the page.
       if (trouble) void query.refetch();

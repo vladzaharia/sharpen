@@ -1089,7 +1089,10 @@ export function ReserveLayer({
   );
   const [current, setCurrent] = useState(onSkates ?? "");
   const form = "player-reserve";
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{
+    message: string;
+    status?: number;
+  } | null>(null);
   const editing = target.at != null;
   const title = editing ? "Change reservation" : "Reserve slot";
   const from = HOLLOW_CATALOG.find((entry) => entry.id === current);
@@ -1098,7 +1101,7 @@ export function ReserveLayer({
   const working = busy !== null;
   const footer = (
     <>
-      {failed && <Refusal>{failed}</Refusal>}
+      {failed && <Refusal error={failed} />}
       <Button onClick={onClose} disabled={working}>
         Go back
       </Button>
@@ -1125,8 +1128,7 @@ export function ReserveLayer({
           },
           { inlineFailure: true },
         );
-        if (!outcome.ok && outcome.kind === "failed")
-          setFailed(outcome.message);
+        if (!outcome.ok && outcome.kind === "failed") setFailed(outcome);
         if (!outcome.ok) return;
         // Older replay receipts predate the slot timestamp. Never substitute
         // the session start for a confirmed arrival.

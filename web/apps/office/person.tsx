@@ -865,6 +865,7 @@ export function PersonPane({
         onClose={onClose}
         busy={busy}
         unsaved={false}
+        error={intent ? null : error}
         refusal={!intent && error ? error.message : undefined}
         className="office-person-pane"
         footer={

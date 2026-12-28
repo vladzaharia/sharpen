@@ -13,6 +13,7 @@ import type { GamedayHome } from "../../../src/team/gameday-home";
 import { get } from "../../client";
 import { LIVE_POLL_MS } from "../../poll";
 import { clockForRead } from "../../session-clock";
+import { toastHeld } from "../../sign-in-again";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { loadOps, type Op } from "../queue-store";
@@ -139,11 +140,11 @@ const origin = (op: Op) => (op.payload as { team: string }).team;
 const words = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
 
+const reason = (payload: object, error: unknown) =>
+  words(error, isListPayload(payload) ? SUB_LIST_FAILED : SUB_ASK_FAILED);
+
 const failed = (payload: object, error: unknown) =>
-  toast(
-    words(error, isListPayload(payload) ? SUB_LIST_FAILED : SUB_ASK_FAILED),
-    "error",
-  );
+  toast(reason(payload, error), "error");
 
 /**
  * Sub changes go through the offline queue: each is stored, shown as pending, and sent in order.
@@ -286,7 +287,7 @@ export function useSubQueue(session: QueueSession) {
         failed(op.payload, error);
         refreshTeam(origin(op));
       },
-      onHold: (op, error) => failed(op.payload, error),
+      onHold: (op, error) => toastHeld(error, reason(op.payload, error)),
     },
     session.ready,
   );

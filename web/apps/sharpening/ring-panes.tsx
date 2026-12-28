@@ -249,7 +249,7 @@ function Save({
       className="grind-rings-page__save"
       data-tour={tour ? "availability-save" : undefined}
     >
-      {said && <Refusal>{said}</Refusal>}
+      {said && <Refusal error={stale ? null : error}>{stale}</Refusal>}
       <Button
         variant="primary"
         size="big"
@@ -775,6 +775,7 @@ function Replace({
       confirm={stale ? "Refresh" : "Replace ring"}
       cancel="Keep ring"
       busy={busy}
+      error={stale ?? error}
       onClose={close}
       onConfirm={() =>
         stale
@@ -802,7 +803,6 @@ function Replace({
           <span>cycles, new</span>
         </p>
       </div>
-      {(stale || error) && <Refusal>{stale ?? error?.message}</Refusal>}
     </ConfirmDialog>
   );
 }

@@ -246,7 +246,7 @@ function Line({
   return (
     <div className="hone-is-you__line">
       {said ? (
-        <Refusal>{said.words}</Refusal>
+        <Refusal error={said.thrown}>{said.words}</Refusal>
       ) : (
         <p aria-live="polite">{children}</p>
       )}

@@ -138,6 +138,31 @@ if (!planted.some((problem) => problem.includes("planted-anchor"))) {
 
 const problems = tourProblems(KNOWN_TOURS, anchors, pages);
 
+// A do step's button says what the press does. Its anchor may be a whole line, so the word is the
+// step's own and starts with a verb, never what the page happens to write there.
+const VERBS = new Set([
+  "Add",
+  "Choose",
+  "Open",
+  "Register",
+  "Save",
+  "Schedule",
+]);
+const verbless = (tours) =>
+  tours.flatMap(({ id, steps }) =>
+    steps
+      .filter(
+        (step) => step.kind === "do" && !VERBS.has(step.act?.split(" ")[0]),
+      )
+      .map((step) => `${id} ${step.anchor}: a do step needs its own verb`),
+  );
+const wordless = [{ id: "planted", steps: [{ kind: "do", anchor: "row" }] }];
+if (!verbless(wordless).length) {
+  console.error("check-tours: a do step without a verb passed");
+  process.exit(1);
+}
+problems.push(...verbless(KNOWN_TOURS));
+
 // "What's new" keeps to the tours' word limits and names only tours and pages that exist.
 const over = (text, limit) => text.trim().split(/\s+/).length > limit;
 for (const [app, { items }] of Object.entries(NEWS)) {

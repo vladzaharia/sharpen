@@ -44,6 +44,7 @@ export function AddGame({
       unsaved={touched}
       onClose={onClose}
       className="office-game office-games__form"
+      error={write.error}
       refusal={refusalOf(write.error as ScheduleError, true)}
       footer={
         <Button
@@ -150,6 +151,7 @@ export function EditGame({
       onClose={onClose}
       className="office-game office-games__form"
       // A closed game says why once, over Save.
+      error={write.error}
       refusal={closed ? undefined : refusalOf(write.error as ScheduleError)}
       footer={
         <>
@@ -278,6 +280,7 @@ export function ScorePane({
       unsaved={score !== saved.score || ended !== saved.ended}
       onClose={onClose}
       className="office-game"
+      error={write.error}
       refusal={invalid ?? write.error?.message}
       footer={
         <Button
@@ -297,6 +300,7 @@ export function ScorePane({
         className="office-game__form"
         onSubmit={(event) => {
           event.preventDefault();
+          write.reset();
           if (!score) return setInvalid("Add the score first.");
           const next = {
             goalsFor: String(score.home),
