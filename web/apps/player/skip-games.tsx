@@ -132,7 +132,7 @@ export function SkipGames({
       busy={busy !== null}
       footer={
         <>
-          {failed && <Refusal error={failed}>{failed.message}</Refusal>}
+          {failed && <Refusal error={failed} />}
           <Button
             type="submit"
             form="player-skip"

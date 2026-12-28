@@ -39,6 +39,10 @@ export function OfficePane({
   ...task
 }: TaskProps & { refusal?: ReactNode; error?: Error | null }) {
   // A step that takes the pressed row away leaves the focus nowhere: its title takes it.
+  // Without words of the form's own, an error stands at its field or in its question: only a
+  // session that ran out is said here too, for its way back in.
+  const said = refusal || undefined;
+  const out = (error as { status?: number } | null | undefined)?.status === 401;
   const mark = useRef<HTMLSpanElement>(null);
   const held = useContext(PaneLeaving);
   const shown = useRef(task.title);
@@ -58,9 +62,9 @@ export function OfficePane({
       leaving={task.leaving ?? held}
       className={`office-pane ${className}`}
       footer={
-        (refusal || error || footer) && (
+        (said || out || footer) && (
           <>
-            {(refusal || error) && <Refusal error={error}>{refusal}</Refusal>}
+            {(said || out) && <Refusal error={error}>{said}</Refusal>}
             {footer}
           </>
         )

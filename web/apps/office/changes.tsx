@@ -118,22 +118,23 @@ export function ChangeList({
   };
   const refusal = (row: Held) =>
     error &&
-    at === row.id && (
+    at === row.id &&
+    (!stale ? (
+      error.message
+    ) : (
       <>
         {error.message}
-        {stale && (
-          <Button
-            onClick={() =>
-              void client
-                .invalidateQueries({ queryKey: leagueKey(guild) })
-                .then(() => write.reset())
-            }
-          >
-            Refresh change
-          </Button>
-        )}
+        <Button
+          onClick={() =>
+            void client
+              .invalidateQueries({ queryKey: leagueKey(guild) })
+              .then(() => write.reset())
+          }
+        >
+          Refresh change
+        </Button>
       </>
-    );
+    ));
   const locked = (row: Held) => write.isPending || (stale && at === row.id);
   const busy = (row: Held, decision: Decision) =>
     (write.isPending && at === row.id && sent?.decision === decision) ||

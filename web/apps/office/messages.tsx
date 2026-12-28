@@ -365,7 +365,7 @@ function Choices({
     <>
       {refusal && (
         <div className="office-messages__refusal">
-          <Refusal error={refusal}>{refusal.message}</Refusal>
+          <Refusal error={refusal} />
           <div className="actions">
             <Button disabled={busy} onClick={() => draft && void put(draft)}>
               Try again

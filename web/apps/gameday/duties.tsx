@@ -420,7 +420,11 @@ export function GiveDuty({
       onClose={onClose}
       footer={
         <Foot>
-          {refused && <Refusal error={refused}>{refused.words}</Refusal>}
+          {refused && (
+            <Refusal
+              error={{ status: refused.status, message: refused.words }}
+            />
+          )}
           <Button
             size="big"
             wide

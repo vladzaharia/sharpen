@@ -111,9 +111,7 @@ function Chooser({ settle, ...props }: ControlProps & { settle: Settle }) {
           close={close}
           action={SAVE}
           busy={busy}
-          error={
-            refusal && <Refusal error={refusal}>{refusal.message}</Refusal>
-          }
+          error={refusal && <Refusal error={refusal} />}
           commit={async (value) => {
             if (busy) return;
             if (value === props.draft) return close();

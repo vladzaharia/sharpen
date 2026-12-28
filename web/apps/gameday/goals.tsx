@@ -294,7 +294,7 @@ function NameGoals({
       busy={busy}
       footer={
         <>
-          {refused && <Refusal error={refused}>{refused.message}</Refusal>}
+          {refused && <Refusal error={refused} />}
           <Button disabled={!before.length || busy} onClick={undo}>
             Undo
           </Button>
