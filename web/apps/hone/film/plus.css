@@ -47,7 +47,8 @@
     --plus: var(--hone);
   }
 
-  /* On any other paint, and on film, the mark stands on black. */
+  /* On any colour or grey, and on film, the mark stands on black. Near black it
+     needs none. */
   [data-paint],
   [data-plus-tag] {
     --plus: #12e8ca;
@@ -56,8 +57,6 @@
   }
   :is(
     [data-paint="black"],
-    [data-paint="steel"],
-    [data-paint="trouble"],
     [data-paint][data-quiet],
     [data-volume="calm"],
     [data-volume="calm"] [data-paint]
@@ -132,11 +131,6 @@
   [data-paint="plus"] ~ :is(.layer-body, .layer-footer) {
     --on: var(--hone);
     --on-ink: var(--hone-ink);
-  }
-  [data-paint="plus"]:not([data-quiet]) {
-    --plus: var(--hone-ink);
-    --plus-tag: transparent;
-    --plus-room: 0;
   }
   [data-scheme="light"] [data-paint="plus"] {
     --paint-dim: #bfd9d5;
