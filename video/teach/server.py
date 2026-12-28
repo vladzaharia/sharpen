@@ -15,12 +15,12 @@ HERE = Path(__file__).resolve().parent
 ROUND = HERE / 'round.py'
 ORDER = 1 << 20             # Bytes of an order.
 FILES, WHOLE = 1000, 8e9    # How many files, and the most bytes of one.
-KEYS = {'v', 'round', 'part', 'do', 'night', 'until', 'chip', 'base', 'games', 'exam', 'history', 'stock', 'lessons', 'open', 'state'}
+KEYS = {'v', 'round', 'part', 'do', 'night', 'until', 'chip', 'base', 'games', 'exam', 'history', 'stock', 'lessons', 'open', 'state', 'beside'}
 GAME = re.compile(r'head\.json|numbers\.json|crops\.jsonl|solver\.json|periods\.json|puck\.npz|numbers-\d{1,3}\.tar|record\.tar')
 PLAIN = ('.json', '.jsonl', '.npz', '.npy', '.safetensors', '.onnx', '.tar', '.done')
 MADE = re.compile(r'[a-z0-9][a-z0-9.-]{0,79}')
 SHA = re.compile(r'[0-9a-f]{64}')
-SAID = ('state', 'line', 'wants', 'before', 'after', 'bars', 'taught_on')
+SAID = ('state', 'line', 'wants', 'before', 'after', 'bars', 'taught_on', 'counts', 'verdict')
 
 
 class Wrong(Exception): 'The order or one of its files is not what it should be: the word says which.'
@@ -130,14 +130,18 @@ def lay(o, given, root):
     said['base'] = {'file': str(root / 'today.safetensors'), 'sha256': base['net']['sha256'], 'onnx': str(root / 'today.onnx'), 'onnx_sha256': base['onnx']['sha256'], 'taught': base['taught']}
     def game(g):
         if not re.fullmatch(r'\d{1,12}', str(g['game'])): raise Wrong('wrong_order')
-        out = {k: v for k, v in g.items() if k not in ('files', 'again')}
-        for k, folder, under in (('files', 'folder', 'games'), ('again', 'again', 'again')):
+        out = {k: v for k, v in g.items() if k not in ('files', 'again', 'floor')}
+        for k, folder, under in (('files', 'folder', 'games'), ('again', 'again', 'again'), ('floor', 'floor', 'floor')):
             if some := g.get(k):
                 out[folder] = str(root / under / g['game'])
                 for q in some: have.put(q, root / under / g['game'])
         return out
     said['games'] = [game(g) for g in o['games']]
     if o.get('exam'): said['exam'] = {**o['exam'], 'games': [game(g) for g in o['exam']['games']]}
+    if b := o.get('beside'):  # The networks that a comparison of the puck opens beside today's.
+        said['beside'] = {**b, 'readings': {role: {**q} for role, q in b['readings'].items() if role in ('old', 'new', 'floor')}}
+        for role, q in said['beside']['readings'].items():
+            if g := q.get('onnx'): f = have.take(g, r'[A-Za-z0-9._-]{1,80}'); plain(f, 'x.onnx'); f.rename(root / f'{role}.onnx'); q['onnx'] = str(root / f'{role}.onnx')
     for q in o['lessons']:
         f = have.take(q, r'lesson-\d{1,12}\.tar'); unpack(f, root / 'lessons' / o['part'] / q['name'][7:-4]); f.unlink()
     if o.get('open'): f = have.take(o['open'], r'[A-Za-z0-9._-]{1,80}'); unpack(f, root / 'open'); f.unlink(); said['open'] = str(root / 'open')
@@ -167,7 +171,7 @@ class Server(ThreadingHTTPServer):
         finally: f.lock.release()
 
     def run(s, order):
-        if set(order) - KEYS or KEYS - {'exam', 'open', 'state'} - set(order) or not all(isinstance(order[k], list) for k in ('games', 'history', 'stock', 'lessons')) or not re.fullmatch(r'[a-z]{1,16}', str(order['part'])): return 400
+        if set(order) - KEYS or KEYS - {'exam', 'open', 'state', 'beside'} - set(order) or not all(isinstance(order[k], list) for k in ('games', 'history', 'stock', 'lessons')) or not re.fullmatch(r'[a-z]{1,16}', str(order['part'])): return 400
         with s.lock:
             if s.started: return 409
             s.started = True

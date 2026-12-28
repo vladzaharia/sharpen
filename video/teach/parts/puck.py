@@ -18,7 +18,7 @@ TAUGHT, STOPS, COUNTED = range(1, 9), (9, 10), range(51, 63)  # The drawn games:
 WORTH, ALL = 2000, 12000                                      # Sure moments a game must bring, and all of them together.
 JOBS = 2  # Games counted beside each other: each holds a whole game's search in memory.
 BARS = rules.bars('puck')
-WRONG = {'wrong_fast': 'tooFast', 'two_places': 'twoPlaces', 'wrong_outside': 'outside', 'wrong_hidden': 'hidden'}
+WRONG = rules.WRONG
 
 
 # ---- the network --------------------------------------------------------------

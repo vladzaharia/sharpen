@@ -13,6 +13,7 @@ JUDGE = R['judge']
 NEVER, NEVER_DAYS, EXAM, TEACH = set(R['never']), set(R['neverDays']), set(R['exam']), set(R['teach'])
 BY_HAND = R['byHand']
 SIDES = ('teach', 'choose', 'exam')
+WRONG = {'wrong_fast': 'tooFast', 'two_places': 'twoPlaces', 'wrong_outside': 'outside', 'wrong_hidden': 'hidden'}  # The puck's figures of wrong places, and their bars.
 
 
 def side(part, game):
