@@ -1,12 +1,24 @@
 import { Crosshair, Focus } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import type { ReplaySurfaceHandle } from "../surface";
 import type { SpaceProps as FloorProps, PuckSeen, Stage, Tag } from "./floor";
 import { step } from "./move";
 import { PuckMark } from "./puck";
 import { nextSeen, note, said, scene, toNet, who } from "./seen";
 
-export type SpaceProps = FloorProps & { slot?: HTMLElement | null };
+export type RinkControls = Pick<ReplaySurfaceHandle, "zoom" | "reset">;
+export type SpaceProps = FloorProps & {
+  slot?: HTMLElement | null;
+  controls?: RefObject<RinkControls | null>;
+};
 
 /** Fetches the 3D view's own code, once. */
 export const load3d = () => import("./floor");
@@ -204,6 +216,7 @@ export function Space(props: SpaceProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the game's head is why it is opened anew.
   useEffect(() => {
     const holder = box.current;
+    const controls = props.controls;
     if (!holder) return;
     let gone = false;
     // A canvas of its own each time: a freed context is never given out again.
@@ -232,6 +245,11 @@ export function Space(props: SpaceProps) {
             latest.current.failed?.();
           },
         });
+        if (controls && stage.current)
+          controls.current = {
+            zoom: (by) => stage.current?.turn(0, 0, 1.2 ** by),
+            reset: () => stage.current?.home(),
+          };
       },
       () => {
         if (!gone) latest.current.failed?.();
@@ -239,11 +257,12 @@ export function Space(props: SpaceProps) {
     );
     return () => {
       gone = true;
+      if (controls) controls.current = null;
       stage.current?.close();
       stage.current = null;
       canvas.remove();
     };
-  }, [props.head]);
+  }, [props.head, props.controls]);
 
   useEffect(() => {
     stage.current?.update(props);

@@ -2,6 +2,7 @@ import { Color, Group, PerspectiveCamera, Scene, Vector3 } from "three";
 import { loadAssets } from "./assets";
 import { type Actor, cast } from "./cast";
 import type { Point } from "./contact";
+import { fillScreen, fitPlay, type IceFrame } from "./frame";
 import { pixelRatio, rendererFor } from "./renderer";
 import { practiceRink, sheet } from "./rink";
 
@@ -25,7 +26,7 @@ type Options = {
 export type LessonStage = {
   draw(frame: LessonFrame): void;
   project(at: Point, heightFt?: number): [number, number] | null;
-  resize(width: number, height: number): void;
+  resize(width: number, height: number, frame?: IceFrame): void;
   orbit(dx: number, dy: number): void;
   zoom(factor: number): void;
   reset(): void;
@@ -64,65 +65,39 @@ export async function openLesson(
   const centre = new Vector3();
   let selected: Point | undefined;
   const yaw0 = (bearing * Math.PI) / 180;
-  let yaw = yaw0,
+  const points = anchors.map(({ xy: [x, y], height }) => ({
+    x: x + world.position.x,
+    z: -y + world.position.z,
+    height,
+  }));
+  let home = yaw0;
+  let yaw = home,
     tilt = 0,
     slope = 0,
     zoom = 1,
     w = 1,
     h = 1,
+    paneWidth = 1,
+    paneHeight = 1,
     disposed = false;
   function frameCamera() {
-    // Fit the actual paths in camera space. Each point constrains the
-    // distance to four edges. Subtract the drill's cut from the projected
-    // vertical coordinate so even the near side clears the sloped ruler.
-    const sx = Math.sin(yaw);
-    const sz = Math.cos(yaw);
     const pitch = Math.min(
       1.51,
       Math.max(0.16, tilt + Math.min(0.67, 0.37 + 0.36 / camera.aspect)),
     );
-    const down = Math.sin(pitch);
-    const back = Math.cos(pitch);
-    const spread = Math.tan((camera.fov * Math.PI) / 360);
-    const limitX = spread * Math.max(0.2, (w - 28) / h);
-    const limitY = spread * Math.max(0.25, (h - w * slope - 50) / h);
-    let left = Infinity,
-      right = -Infinity;
-    let low = Infinity,
-      high = -Infinity;
-    for (const {
-      xy: [x, y],
-      height,
-    } of anchors) {
-      const px = x + world.position.x;
-      const pz = -y + world.position.z;
-      const along = px * sx + pz * sz;
-      const across = px * sz - pz * sx;
-      const pad = height > 2 ? 1.65 : 0.65;
-      const nearest = along * back + height * down + pad;
-      const floor = -along * down - across * slope;
-      left = Math.min(left, across - pad - nearest * limitX);
-      right = Math.max(right, across + pad + nearest * limitX);
-      low = Math.min(low, floor - pad * down - nearest * limitY);
-      high = Math.max(
-        high,
-        floor + height * back + pad * down + nearest * limitY,
-      );
-    }
-    const distance = Math.max(
-      10,
-      Math.max((right - left) / limitX, (high - low) / limitY) / (2 * zoom),
+    const { target, direction, distance } = fitPlay(
+      points,
+      { w, h },
+      yaw,
+      pitch,
+      camera.fov,
+      slope,
     );
-    const center = (left + right) * 0.5;
-    const rise = (high + low) * 0.5 + center * slope;
-    focus.set(
-      center * sz - rise * down * sx,
-      rise * back,
-      -center * sx - rise * down * sz,
-    );
+    focus.set(...target);
     if (zoom > 1) focus.lerp(centre, Math.min(1, (zoom - 1) * 1.5));
     camera.position
-      .set(distance * sx * back, distance * down, distance * sz * back)
+      .set(...direction)
+      .multiplyScalar(Math.max(10, distance / zoom))
       .add(focus);
     camera.lookAt(focus);
     camera.updateProjectionMatrix();
@@ -165,23 +140,51 @@ export async function openLesson(
         .set(x + world.position.x, heightFt, -y + world.position.z)
         .project(camera);
       if (disposed || Math.abs(scratch.z) > 1) return null;
-      return [(scratch.x + 1) * 0.5 * w, (1 - scratch.y) * 0.5 * h];
+      return [
+        (scratch.x + 1) * 0.5 * paneWidth,
+        (1 - scratch.y) * 0.5 * paneHeight,
+      ];
     },
-    resize(width, height) {
+    resize(width, height, frame) {
       if (disposed) return;
-      w = Math.max(1, width);
-      h = Math.max(1, height);
+      paneWidth = Math.max(1, width);
+      paneHeight = Math.max(1, height);
+      w = frame?.w ?? paneWidth;
+      h = frame?.h ?? paneHeight;
       renderer.setDrawingBufferSize(
-        w,
-        h,
-        pixelRatio(w, h, devicePixelRatio || 1),
+        paneWidth,
+        paneHeight,
+        pixelRatio(paneWidth, paneHeight, devicePixelRatio || 1),
       );
-      slope = options.cut
-        ? Number.parseFloat(
-            getComputedStyle(canvas).getPropertyValue("--tan"),
-          ) || 0
-        : 0;
-      camera.aspect = w / h;
+      slope =
+        options.cut && !frame
+          ? Number.parseFloat(
+              getComputedStyle(canvas).getPropertyValue("--tan"),
+            ) || 0
+          : 0;
+      fillScreen(camera, paneWidth, paneHeight, frame);
+      const automatic = yaw === home && tilt === 0 && zoom === 1;
+      home = yaw0;
+      if (frame && paneHeight > paneWidth) {
+        // Turn a long route down the phone's long side. Keep the chosen
+        // angle when the viewer has orbited or zoomed by hand.
+        const distanceAt = (angle: number) =>
+          fitPlay(points, { w, h }, angle, 0.67, camera.fov).distance;
+        let distance = distanceAt(yaw0);
+        for (const angle of [
+          yaw0 - Math.PI / 2,
+          yaw0 + Math.PI / 2,
+          Math.PI / 2,
+          -Math.PI / 2,
+        ]) {
+          const need = distanceAt(angle);
+          if (need < distance * 0.88) {
+            home = angle;
+            distance = need;
+          }
+        }
+      }
+      if (automatic) yaw = home;
       frameCamera();
     },
     orbit(dx, dy) {
@@ -205,7 +208,7 @@ export async function openLesson(
       frameCamera();
     },
     reset() {
-      yaw = yaw0;
+      yaw = home;
       tilt = 0;
       zoom = 1;
       frameCamera();

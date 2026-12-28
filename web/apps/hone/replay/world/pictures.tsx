@@ -23,7 +23,7 @@ import { usePassing } from "./passing";
 import { type Cuts, placeAt } from "./place";
 import { filmPuck, onFilm } from "./puck";
 import { nextSeen } from "./seen";
-import type { Space as SpaceView } from "./space";
+import type { RinkControls, Space as SpaceView } from "./space";
 import type { Moved } from "./view";
 
 export type Picture = "film" | "above" | "space";
@@ -168,6 +168,7 @@ export function usePictures({
   away,
   leave,
   toggle,
+  wake,
   film,
 }: {
   /** Empty: a film without the choice. */
@@ -190,6 +191,7 @@ export function usePictures({
   /** Closes it: a picture is chosen from the film. */
   leave(): void;
   toggle(): void;
+  wake?(): void;
   /** Where the film's picture looks, if it looks anywhere. */
   film?(): Camera | null | undefined;
 }) {
@@ -262,6 +264,7 @@ export function usePictures({
     keepTrails(next);
   };
   const [had, keep] = useState<string>();
+  const controls = useRef<RinkControls>(null);
   const [Space, hold] = useState<typeof SpaceView>();
 
   const [three, has] = useState(drawable);
@@ -432,6 +435,8 @@ export function usePictures({
         {...seen}
         film={previous === "film" ? film : undefined}
         tracks={tracks}
+        wake={wake}
+        controls={controls}
         slot={slot}
         sample={sample}
         passing={review ? undefined : {}}
@@ -467,6 +472,7 @@ export function usePictures({
       shown === "above" || waitingAbove || (shown === "space" && presented),
     beneath: waitingAbove && seen && <Above {...seen} lens={film} />,
     pending: shown === "space" && !presented,
+    rink: shown === "space" && presented ? controls : undefined,
     cameraSlot:
       shown === "above" || (shown === "space" && presented)
         ? cameraSlot

@@ -20,7 +20,9 @@ import { usePlayhead } from "./use-playhead";
 import { useWide } from "./use-wide";
 
 /** Where the drawn play puts its steps, their words and its play button. */
-export type Slots = Record<"strip" | "names" | "row", HTMLElement | null>;
+export type Slots = Record<"strip" | "names" | "row", HTMLElement | null> & {
+  compare?: HTMLElement | null;
+};
 
 /** One stop in the film: what is asked there, and what it teaches. */
 export function Question({

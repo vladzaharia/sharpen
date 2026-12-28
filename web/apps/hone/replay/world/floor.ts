@@ -13,6 +13,12 @@ import {
 import type { XY } from "../../../../../src/team/coaching/record/form";
 import { loadAssets } from "../../../../ice/assets";
 import { type Actor, cast, type MotionRows } from "../../../../ice/cast";
+import {
+  available,
+  fillScreen,
+  fitPlay,
+  type IceFrame,
+} from "../../../../ice/frame";
 import type { Laid, Shown } from "../trails";
 import { clearLines, lanes } from "./lines";
 
@@ -22,6 +28,7 @@ import { pixelRatio, rendererFor } from "../../../../ice/renderer";
 import { sheet } from "../../../../ice/rink";
 import type { Camera as Lens } from "../lens";
 import {
+  aimed,
   behind,
   camPlace,
   filmView,
@@ -40,7 +47,7 @@ import {
   type V3,
   type View,
 } from "./camera";
-import { labels, type Label as Tag } from "./labels";
+import { rinkLabels, type Label as Tag } from "./labels";
 import { placeAt, split } from "./place";
 import { player } from "./player";
 
@@ -69,6 +76,8 @@ export type SpaceProps = ViewProps & {
   say?(line: string | undefined, gap: boolean): void;
   /** A tap on empty ice. */
   toggle?(): void;
+  /** While controls are hidden only a tap wakes them. Drags still orbit. */
+  wake?(): void;
   /** The first picture is drawn. */
   ready?(): void;
   /** There is no 3D here: no graphics, or they were lost. Said once. */
@@ -105,7 +114,7 @@ export type Env = {
   reduced(): boolean;
   ratio(): number;
   /** How much of the box the page covers. */
-  safe(box: HTMLElement): Safe;
+  safe(box: HTMLElement): Safe & { area?: IceFrame };
 };
 
 const browser = (): Env => ({
@@ -121,12 +130,16 @@ const browser = (): Env => ({
   observe(element, changed) {
     const seen = new ResizeObserver(changed);
     seen.observe(element);
+    const guide = element.querySelector(".hone-space__safe");
+    if (guide) seen.observe(guide);
     return () => seen.disconnect();
   },
   reduced: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   ratio: () => Math.min(devicePixelRatio || 1, 2),
   safe(box) {
     const mark = box.querySelector<HTMLElement>(".hone-space__safe");
+    const area = available(mark);
+    if (area) return { x: 0, y: 0, area };
     return mark
       ? { x: box.clientWidth - mark.offsetLeft, y: mark.offsetTop }
       : { x: 0, y: 0 };
@@ -223,10 +236,12 @@ export function open3d(
   let ready = false;
   let current: Scene | undefined;
   const places = new Map<number, XY>();
+  const labels = rinkLabels();
   const listening = new AbortController();
   const fingers = new Map<number, { x: number; y: number }>();
   let size = { w: 1, h: 1 };
-  let safe: Safe = { x: 0, y: 0 };
+  let pane = size;
+  let safe: ReturnType<Env["safe"]> = { x: 0, y: 0 };
   let turned: Orbit = { ...HOME };
   let lie = first.high ? 1 : 0;
   let rising: { from: number; start: number | null } | null = null;
@@ -282,19 +297,68 @@ export function open3d(
     if (puck) spots.push(ofRink(puck, rink));
     if (!spots.length)
       spots.push(ofRink([rink.length / 2, rink.width / 2], rink));
-    const view = framed(camPlace(props.head), spots, rink, aspect);
+    // From an end, the long dimension of the play runs down a portrait
+    // screen. Keep a stable bearing as players enter and leave the picture.
+    const origin = camPlace(props.head);
+    const end = origin[0] < 0 ? -Math.PI / 2 : Math.PI / 2;
+    const frameFrom = (yaw: number, pitch: number) => {
+      const anchors = spots.map(([x, , z]) => ({ x, z, height: 6 }));
+      const last = props.moved.at(-1);
+      const net =
+        last && found.tags.some((tag) => tag.net) && netOf(rink.goals, last.at);
+      if (net) {
+        const [x, , z] = ofRink(net, rink);
+        anchors.push({ x, z, height: 4 });
+      }
+      const fov = 34;
+      const { target, direction, distance } = fitPlay(
+        anchors,
+        size,
+        yaw,
+        pitch,
+        fov,
+      );
+      const d = Math.max(distance, 32 / Math.max(0.3, aspect));
+      return aimed(
+        [
+          target[0] + direction[0] * d,
+          target[1] + direction[1] * d,
+          target[2] + direction[2] * d,
+        ],
+        target,
+        fov,
+      );
+    };
+    if (safe.area && pane.h > pane.w) {
+      const portrait = frameFrom(end, 0.87);
+      // Fit a goalie or official at the edge of this play. A distant
+      // goalie at the other end should not pull us away from the action.
+      const count = spots.length;
+      for (const one of found.skaters) {
+        if (one.look.kind !== "goalie" && one.look.kind !== "official")
+          continue;
+        const at = ofRink([one.x, rink.width - one.y], rink);
+        const p = project(portrait, aspect, at);
+        if (
+          one.id === props.chosen ||
+          (p &&
+            Math.abs(p[0] - 0.5) <= 0.5 + 24 / size.w &&
+            Math.abs(p[1] - 0.5) <= 0.5 + 32 / size.h)
+        )
+          spots.push(at);
+      }
+      return count === spots.length ? portrait : frameFrom(end, 0.87);
+    }
+    const view = framed(origin, spots, rink, aspect);
     const { out, held } = clear(view, aspect, spots, found);
-    if (held) return phone() ? indoors(out, aspect, spots, found) : out;
-    // Someone a line goes to cannot be brought in: the whole rink is shown.
-    const corners = [0, rink.length].flatMap((x) =>
-      [0, rink.width].map((y) => ofRink([x, y], rink)),
+    if (held && out.fov <= 116 && out.back[1] > 0.05)
+      return phone() ? indoors(out, aspect, spots, found) : out;
+    // Opening the lens further can cross the horizon. Back up along the
+    // same bearing instead, keeping both ends of an inspected pass visible.
+    return frameFrom(
+      Math.atan2(view.back[0], view.back[2]),
+      clamp(Math.asin(view.back[1]), 0.45, 1.32),
     );
-    return clear(
-      framed(camPlace(props.head), corners, rink, aspect),
-      aspect,
-      [...spots, ...corners],
-      found,
-    ).out;
   }
 
   /** Which of these places of the picture, in what the page lets be seen,
@@ -682,7 +746,7 @@ export function open3d(
     const v = new Vector3(...ofRink(p, rink, up)).project(camera);
     return v.z > 1
       ? null
-      : { x: ((v.x + 1) / 2) * size.w, y: ((1 - v.y) / 2) * size.h };
+      : { x: ((v.x + 1) / 2) * pane.w, y: ((1 - v.y) / 2) * pane.h };
   };
 
   /** The puck as the camera sees it: flat on the ice, never under anybody. */
@@ -796,12 +860,16 @@ export function open3d(
               const at = team?.helmets.get(id);
               return at && screen([at.x, -at.z], at.y);
             },
-            size,
+            size: pane,
+            area: safe.area,
             safe,
             dot,
             rinkWidth: rink.width,
             asked: told,
             following: following?.id,
+            now: props.now,
+            ours: props.ours,
+            mine: props.mine,
             playing: props.playing,
             passingOpen: props.passingOpen,
             numbers: !!team,
@@ -828,15 +896,17 @@ export function open3d(
   }
 
   const resize = () => {
-    size = {
+    pane = {
       w: Math.max(1, box.clientWidth),
       h: Math.max(1, box.clientHeight),
     };
     safe = env.safe(box);
+    size = safe.area ?? pane;
+    fillScreen(camera, pane.w, pane.h, safe.area);
     // What is seen may have changed: the view is framed anew.
     fitted = 0;
-    renderer.setPixelRatio(pixelRatio(size.w, size.h, env.ratio()));
-    renderer.setSize(size.w, size.h, false);
+    renderer.setPixelRatio(pixelRatio(pane.w, pane.h, env.ratio()));
+    renderer.setSize(pane.w, pane.h, false);
     invalidate();
   };
 
@@ -847,7 +917,7 @@ export function open3d(
   };
   const pointAt = (p: { x: number; y: number }) =>
     ray.setFromCamera(
-      new Vector2((p.x / size.w) * 2 - 1, 1 - (p.y / size.h) * 2),
+      new Vector2((p.x / pane.w) * 2 - 1, 1 - (p.y / pane.h) * 2),
       camera,
     );
   // A finger is wider than a far sweater, so near misses count too.
@@ -976,7 +1046,10 @@ export function open3d(
       if (at) props.move({ id: drag.id, at });
       return;
     }
-    turnBy(p.x - was.x, e.pointerType === "touch" ? 0 : p.y - was.y);
+    turnBy(
+      p.x - was.x,
+      e.pointerType === "touch" && !safe.area ? 0 : p.y - was.y,
+    );
   });
   const lift = (e: PointerEvent, cancelled: boolean) => {
     const p = local(e);
@@ -984,9 +1057,12 @@ export function open3d(
     if (canvas.hasPointerCapture?.(e.pointerId))
       canvas.releasePointerCapture(e.pointerId);
     if (!cancelled && !moved && !fingers.size && drag) {
-      const id = drag.as === "player" ? drag.id : hit(p, 10);
-      if (id === undefined) props.toggle?.();
-      else pick(id);
+      if (props.wake) props.wake();
+      else {
+        const id = drag.as === "player" ? drag.id : hit(p, 10);
+        if (id === undefined) props.toggle?.();
+        else pick(id);
+      }
     }
     // The view may widen to a player now that he is put down.
     if (drag?.as === "player") invalidate();

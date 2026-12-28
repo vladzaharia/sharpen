@@ -49,7 +49,39 @@
     cursor: pointer;
   }
   .hone-drill-page__rink {
+    position: relative;
     margin-block-start: 4px;
+  }
+  .hone-drill-page__playback {
+    margin-block-start: 4px;
+  }
+  .hone-drill-page__full,
+  .hone-drill-page__playback > button,
+  .hone-drill-page__step button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: var(--film);
+    color: var(--film-ink);
+    outline-offset: -4px;
+    --focus: var(--film-ink);
+  }
+  .hone-drill-page__full {
+    position: absolute;
+    inset: 10px 8px auto auto;
+    border-radius: 50%;
+    z-index: 21;
+  }
+  .hone-drill-page__film .ice-view__reset {
+    inset-inline-end: 60px;
+    block-size: 44px;
+  }
+  .hone-drill-page__film[data-bleed] .ice-view__reset {
+    inset-inline-end: calc(60px + var(--pad-r, 0px));
   }
   /* Who is who follows the slope of the time above it. */
   .hone-drill-page__rink > .hone-legend {
@@ -343,10 +375,164 @@
       column-gap: 14px;
     }
   }
+  /* The same rink and ruler fill the window. Keep the camera's margins
+     independent of which step is lit or whether Reset is visible. */
+  @media screen {
+    .hone-drill-page__film[data-full] {
+      --cap: calc(6px + max(var(--safe-top), env(safe-area-inset-top, 0px)));
+      --foot: calc(
+        6px +
+        max(var(--safe-bottom), env(safe-area-inset-bottom, 0px))
+      );
+      --choice: clamp(164px, 25vw, 188px);
+      --ice-top: calc(var(--cap) + 52px);
+      --ice-bottom: calc(var(--foot) + 60px);
+      --ice-side: calc(
+        8px +
+        max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))
+      );
+      --reel: 100dvh;
+      --cut: 0;
+      --tan: 0;
+      position: fixed;
+      z-index: 40;
+      inset: 0;
+      display: block;
+      inline-size: 100%;
+      block-size: 100dvh;
+      max-inline-size: none;
+      max-block-size: none;
+      margin: 0;
+      padding: 0;
+      overflow: clip;
+      overscroll-behavior: none;
+      border: 0;
+      background: var(--film);
+      color: var(--film-ink);
+    }
+    .hone-drill-page__film[data-full] > .hone-drill-page__rink {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+    }
+    .hone-drill-page__film[data-full] .hone-reel {
+      margin: 0;
+    }
+    .hone-drill-page__film[data-full] .hone-reel__cut {
+      clip-path: none;
+    }
+    .hone-drill-page__film[data-full] .ice-view__surface {
+      touch-action: none;
+    }
+    .hone-drill-page__film[data-full] .hone-drill-page__full {
+      inset: var(--cap) var(--ice-side) auto auto;
+    }
+    .hone-drill-page__film[data-full] .ice-view__reset {
+      inset-block-start: var(--cap);
+      inset-inline-end: calc(var(--ice-side) + 52px);
+    }
+    .hone-drill-page__film[data-full] > .hone-drill-page__act {
+      display: contents;
+    }
+    .hone-drill-page__film[data-full] .hone-drill-page__way,
+    .hone-drill-page__step,
+    .hone-drill-page__film[data-full] .hone-drill-page__playback {
+      position: absolute;
+      z-index: 21;
+      margin: 0;
+      background: var(--film);
+      color: var(--film-ink);
+      font: 750 min(1rem, 16px) / 1.15 var(--heading);
+      font-stretch: 84%;
+    }
+    .hone-drill-page__film[data-full] .hone-drill-page__way {
+      inset: var(--cap) auto auto var(--ice-side);
+      inline-size: var(--choice);
+      border-radius: var(--radius);
+    }
+    .hone-drill-page__film[data-full] .ui-slab {
+      --slab-height: 44px;
+      --slab: var(--film);
+      --slab-ink: var(--film-ink);
+      --thumb-fill: var(--hone);
+      --thumb-ink: var(--hone-ink);
+    }
+    .hone-drill-page__film[data-full][data-wrong] .ui-slab {
+      --thumb-fill: var(--film-bad);
+      --thumb-ink: var(--film);
+    }
+    .hone-drill-page__film[data-full] .ui-slab__option {
+      font: inherit;
+      font-stretch: inherit;
+    }
+    .hone-drill-page__film[data-full] .hone-drill-page__playback {
+      inset: auto var(--ice-side) var(--foot);
+      display: flex;
+      align-items: center;
+      padding-inline-end: 4px;
+    }
+    .hone-drill-page__film[data-full] .hone-ruler {
+      --go: var(--film-key);
+      flex: 1;
+    }
+    .hone-drill-page__film[data-full] .hone-ruler__strip {
+      block-size: 52px;
+    }
+    .hone-drill-page__playback > button {
+      font: inherit;
+      font-stretch: inherit;
+    }
+    .hone-drill-page__playback > button[aria-pressed="true"] {
+      background: var(--hone);
+      color: var(--hone-ink);
+      --focus: var(--hone-ink);
+    }
+    .hone-drill-page__step {
+      inset: var(--cap) calc(var(--ice-side) + 104px) auto
+        calc(var(--ice-side) + var(--choice) + 8px);
+      margin-inline: auto;
+      max-inline-size: 510px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+      text-wrap: balance;
+    }
+    .hone-drill-page__step button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .hone-drill-page__step b {
+      display: none;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  @media screen and (560px < width < 820px), screen and (height <= 360px) {
+    .hone-drill-page__step {
+      max-inline-size: 144px;
+    }
+    .hone-drill-page__step span {
+      display: none;
+    }
+    .hone-drill-page__step b {
+      display: block;
+    }
+  }
+  @media screen and (width <= 560px) {
+    .hone-drill-page__film[data-full] {
+      --ice-bottom: calc(var(--foot) + 130px);
+    }
+    .hone-drill-page__step {
+      inset: auto var(--ice-side) calc(var(--foot) + 52px);
+      min-block-size: 64px;
+      font-size: min(0.9375rem, 15px);
+    }
+  }
   /* On paper the controls go, the ice takes the width of the sheet and
      everything said is in black. */
   @media print {
     .hone-drill-page__way,
+    .hone-drill-page__full,
     .hone-drill-page__start,
     .hone-drill-page__tools,
     .hone-drill-page__setup,

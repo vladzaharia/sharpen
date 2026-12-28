@@ -92,6 +92,14 @@
     display: none;
   }
 
+  /* A full screen player can still be in the side pane when a tablet
+     turns upright. Its parent must stay rendered until the player exits. */
+  .shell-shell__side:has(.hone-drill-page__film[data-full]) {
+    display: block;
+    position: fixed;
+    inset: 0;
+  }
+
   /* A phone folded open: the four stand at the left. */
   @media (min-width: 37.5em) and (max-width: 47.99em) {
     .shell-shell__page {

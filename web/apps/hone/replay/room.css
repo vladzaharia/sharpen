@@ -1,3 +1,4 @@
+@import "./rink-screen.css";
 @layer screens {
   /* A length of the page: the parts inside the film read it as the page did. */
   @property --film-width {
@@ -728,15 +729,18 @@
       gap: 14px;
     }
   }
+  .hone-room__drawn:has(.hone-room__leave) .hone-answer__row {
+    padding-inline-end: 56px;
+  }
   .hone-room__leave {
     position: absolute;
     z-index: 8;
-    top: calc(var(--safe-top) + 8px);
-    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    inset: auto 4px calc(var(--r) + 4px) auto;
     display: grid;
     place-items: center;
-    width: var(--control-height);
-    height: var(--control-height);
+    width: 48px;
+    height: 48px;
+    --icon-size: 24px;
     border: 0;
     background: var(--film);
     color: var(--film-ink);

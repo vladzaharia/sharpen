@@ -1,4 +1,5 @@
 import { fingers, step } from "../../apps/hone/replay/world/move";
+import { available, type IceFrame } from "../frame";
 import { type LessonStage, openLesson } from "../stage";
 import { marks } from "./marks";
 import { type Lesson, prepare } from "./scene";
@@ -39,6 +40,7 @@ export async function attach(host: Host): Promise<Drawing | undefined> {
   let paint: ReturnType<typeof marks> | undefined;
   let width = 0;
   let height = 0;
+  let area: IceFrame | undefined;
   let shown = false;
   let lastTime = -1;
   let lastGuide = false;
@@ -74,7 +76,7 @@ export async function attach(host: Host): Promise<Drawing | undefined> {
       }
       const frame = lesson.frame(percent);
       stage.draw(frame);
-      paint(frame, percent, guides, width, height);
+      paint(frame, percent, guides, width, height, area);
       if (!shown) {
         shown = true;
         host.ready();
@@ -100,9 +102,26 @@ export async function attach(host: Host): Promise<Drawing | undefined> {
     return;
   }
   paint = marks(context, stage, lesson);
+  const guide =
+    canvas.parentElement?.querySelector<HTMLElement>(".ice-view__area");
   const resize = () => {
     if (signal.aborted) return;
-    if (width === canvas.clientWidth && height === canvas.clientHeight) return;
+    const space = available(guide ?? null);
+    const next =
+      space &&
+      (space.w !== canvas.clientWidth || space.h !== canvas.clientHeight)
+        ? space
+        : undefined;
+    if (
+      width === canvas.clientWidth &&
+      height === canvas.clientHeight &&
+      area?.x === next?.x &&
+      area?.y === next?.y &&
+      area?.w === next?.w &&
+      area?.h === next?.h
+    )
+      return;
+    area = next;
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
@@ -110,11 +129,12 @@ export async function attach(host: Host): Promise<Drawing | undefined> {
     ink.width = Math.round(width * scale);
     ink.height = Math.round(height * scale);
     context.setTransform(scale, 0, 0, scale, 0, 0);
-    stage?.resize(width, height);
+    stage?.resize(width, height, area);
     draw(true);
   };
   observer = new ResizeObserver(resize);
   observer.observe(canvas);
+  if (guide) observer.observe(guide);
 
   const orbit = (x: number, y: number) => {
     stage?.orbit(x, y);

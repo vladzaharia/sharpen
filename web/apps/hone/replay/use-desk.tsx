@@ -16,6 +16,7 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
 import type { ReplayReturn } from "../data";
+import { useFullScreen } from "../full-screen";
 import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
 import { againFrom, againSpeed, isAgain } from "./again";
@@ -164,7 +165,7 @@ export function useDesk({
   const [followed, followPath] = useState<Followed>();
   // Numbers put right by hand are read again, with everything open left as it is.
   const [revision, setRevision] = useState(0);
-  const [wide, expand] = useState(false);
+  const screen = useFullScreen(room);
   const [rate, speed] = useState(bookmark?.rate ?? "1");
   const [extended, context] = useState(false);
   const [inspection, inspect] = useState<{ id: string; time: number }>();
@@ -746,37 +747,6 @@ export function useDesk({
       release();
     };
   }, [state.playing]);
-  useEffect(() => {
-    const change = () =>
-      expand(!!room.current && document.fullscreenElement === room.current);
-    document.addEventListener("fullscreenchange", change);
-    return () => document.removeEventListener("fullscreenchange", change);
-  }, []);
-  // Where the browser gives no full screen to a page, it stands over the rest.
-  useLayoutEffect(() => {
-    const page = room.current;
-    if (!wide || !page?.showPopover || document.fullscreenElement === page)
-      return;
-    page.popover = "manual";
-    page.showPopover();
-    return () => {
-      page.popover = null;
-    };
-  }, [wide]);
-  function fullscreen() {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => expand(false));
-      return;
-    }
-    if (wide) {
-      expand(false);
-      return;
-    }
-    const target = room.current;
-    if (target?.requestFullscreen)
-      void target.requestFullscreen().catch(() => expand(true));
-    else expand(true);
-  }
   function unfreeze() {
     inspect(undefined);
     if (study?.step !== undefined) open({ play: study.play });
@@ -1188,8 +1158,7 @@ export function useDesk({
       void deck.current?.remap();
     },
     pause: () => deck.current?.pause(),
-    wide,
-    expand,
+    ...screen,
     rate,
     speed,
     extended,
@@ -1254,7 +1223,6 @@ export function useDesk({
     selected,
     times,
     control,
-    fullscreen,
     go,
     findPuck,
     chooseMapJersey,

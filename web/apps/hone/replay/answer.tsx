@@ -77,6 +77,7 @@ type AnswerProps = {
   /** The row under the picture, and the words of its moments. */
   row?: HTMLElement | null;
   names?: HTMLElement | null;
+  compare?: HTMLElement | null;
   play?: Ref<AnswerPlay>;
   onPlaying?: (playing: boolean) => void;
   clubs?: Clubs;
@@ -262,6 +263,7 @@ function Both({
   strip,
   row,
   names,
+  compare,
   play,
   onPlaying,
   clubs,
@@ -477,7 +479,11 @@ function Both({
 
   return (
     <div className="hone-answer" ref={root}>
-      {first ? [switcher, says] : [says, switcher]}
+      {compare
+        ? [createPortal(switcher, compare, "compare"), says]
+        : first
+          ? [switcher, says]
+          : [says, switcher]}
       <span className="sr-only" role="status">
         {shows ? `${drawn.title}. ${spoken}` : ""}
       </span>

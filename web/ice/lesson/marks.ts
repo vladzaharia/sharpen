@@ -1,6 +1,7 @@
 import { contrastingInk } from "../../../packages/ui/src/palette";
 import type { Point } from "../../../src/training/motion";
 import { paintPuckMark } from "../../apps/hone/replay/world/puck";
+import type { IceFrame } from "../frame";
 import { FOOT, P } from "../motion/stance";
 import type { LessonFrame, LessonStage } from "../stage";
 import { partOf } from "./plays";
@@ -158,6 +159,7 @@ export function marks(
     guides: boolean,
     width: number,
     height: number,
+    area?: IceFrame,
   ) => {
     ctx.clearRect(0, 0, width, height);
     ctx.lineCap = "round";
@@ -273,10 +275,10 @@ export function marks(
       ] as Point[];
       const free = candidates.find(
         ([x, y]) =>
-          x >= half &&
-          x <= width - half &&
-          y >= 10 &&
-          y <= height - 10 &&
+          x >= (area?.x ?? 0) + half &&
+          x <= (area ? area.x + area.w : width) - half &&
+          y >= (area?.y ?? 0) + 10 &&
+          y <= (area ? area.y + area.h : height) - 10 &&
           occupied.every(
             (slot) =>
               Math.abs(x - slot.x) >= slot.w + half + 1 ||

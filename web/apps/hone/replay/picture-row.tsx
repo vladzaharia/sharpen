@@ -1,5 +1,6 @@
-import { ChevronDown, Maximize, Minimize } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
+import { FullScreenButton } from "../full-screen";
 import { replayClock } from "./clock";
 import { OnWhom } from "./ice-row";
 import type { Opened } from "./keys";
@@ -33,7 +34,6 @@ export function PictureRow({
   children?: ReactNode;
 }) {
   const { wide } = desk;
-  const full = wide ? "Exit full screen" : "Full screen";
   const name = angleName(desk);
   const whom = !covered && name === "Auto" ? on : undefined;
   return (
@@ -69,15 +69,11 @@ export function PictureRow({
           </button>
         )
       )}
-      <button
-        type="button"
+      <FullScreenButton
+        wide={wide}
         className="hone-room__pictures-full"
-        aria-label={full}
-        title={full}
         onClick={desk.fullscreen}
-      >
-        {wide ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
-      </button>
+      />
     </div>
   );
 }

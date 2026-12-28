@@ -110,6 +110,7 @@ export function LessonView({
       <div className="ice-view" data-shown={shown || undefined} inert={!shown}>
         <canvas key={scope} aria-hidden ref={canvas} />
         <canvas aria-hidden ref={ink} />
+        <span className="ice-view__area" aria-hidden />
         <button
           type="button"
           className="ice-view__surface"

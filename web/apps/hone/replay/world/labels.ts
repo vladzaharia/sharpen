@@ -35,19 +35,46 @@ type Layout = {
   project(at: XY, up: number): Point | null;
   helmet(id: number): Point | null | undefined;
   size: { w: number; h: number };
+  area?: Box;
   safe: Safe;
   rinkWidth: number;
   dot: { puck: { at: XY }; r: number } | null;
   asked: number | null;
   following?: number;
+  ours?: "a" | "b" | null;
+  mine?: number;
   playing: boolean;
   passingOpen?: boolean;
   numbers: boolean;
 };
 
+/** A gap between crossing players can be clear for a single frame. Wait
+ * for room to read a number. Never hold it over a player who has left. */
+export function rinkLabels() {
+  let arrived = new Map<string, number>();
+  let last = -Infinity;
+  return (found: Scene, layout: Layout & { now: number }) => {
+    const next = labels(found, layout);
+    const { now } = layout;
+    if (!layout.playing || now < last || now - last > 0.35) arrived.clear();
+    last = now;
+    if (!layout.playing) return next;
+    const visible = new Map<string, number>();
+    const steady = next.filter((tag) => {
+      if (tag.focus || tag.kind !== "number") return true;
+      const id = tag.key + "/" + tag.text + "/" + tag.fill;
+      const start = arrived.get(id) ?? now;
+      visible.set(id, start);
+      return now - start >= 0.2;
+    });
+    arrived = visible;
+    return steady;
+  };
+}
+
 /** Work in screen pixels. A measurement may sit next to its own number
  * or player, never across the ice on an unrelated sweater. */
-export function labels(found: Scene, layout: Layout): Label[] {
+function labels(found: Scene, layout: Layout): Label[] {
   const { places, project, size, safe, dot, asked, playing, passingOpen } =
     layout;
   const taken: Box[] = [];
@@ -82,7 +109,15 @@ export function labels(found: Scene, layout: Layout): Label[] {
     const end = project([lane.end[0], layout.rinkWidth - lane.end[1]], 0);
     if (from && end) lines.push([from, end]);
   }
-  const free = (at: Box) => whole(at, size, safe) && clear(at, taken, lines);
+  const area = layout.area;
+  const free = (at: Box) =>
+    (!area ||
+      (at.x >= area.x &&
+        at.y >= area.y &&
+        at.x + at.w <= area.x + area.w &&
+        at.y + at.h <= area.y + area.h)) &&
+    whole(at, size, safe) &&
+    clear(at, taken, lines);
   const list: Label[] = [];
   const put = (
     label: Omit<Label, "x" | "y">,
@@ -123,9 +158,10 @@ export function labels(found: Scene, layout: Layout): Label[] {
     ]);
   }
   if (layout.numbers) {
-    for (const one of [...found.skaters].sort(
-      (a, b) => +active(b) - +active(a),
-    )) {
+    const picked = found.skaters.some(active);
+    const rank = (one: Scene["skaters"][number]) =>
+      active(one) ? 2 : one.id === layout.mine ? 1 : 0;
+    for (const one of [...found.skaters].sort((a, b) => rank(b) - rank(a))) {
       const { id, look } = one;
       if (look.number === null || look.kind === "official") continue;
       const shape = players.get(id);
@@ -133,7 +169,16 @@ export function labels(found: Scene, layout: Layout): Label[] {
       const { top, foot, tall, half } = shape;
       const focus = active(one);
       if (tall > 108 && (!focus || id === layout.following)) continue;
-      if (playing && !focus && tall >= 55) continue;
+      const unsure = look.sure < sureEnough || one.known === "hollow";
+      if (
+        playing &&
+        !focus &&
+        (picked ||
+          unsure ||
+          tall >= 55 ||
+          (layout.ours && look.side !== layout.ours))
+      )
+        continue;
       const text = String(look.number);
       const w = numberWidth(text);
       const fill = look.kit ?? cloth(look.color);
@@ -150,23 +195,24 @@ export function labels(found: Scene, layout: Layout): Label[] {
               : focus
                 ? "chosen"
                 : undefined,
-          kind:
-            look.sure < sureEnough || one.known === "hollow"
-              ? "unsure"
-              : "number",
+          kind: unsure ? "unsure" : "number",
         },
         w + 2,
         24,
-        [
-          [top.x, top.y - 17],
-          [foot.x, foot.y + 17],
-          [Math.max(top.x, foot.x) + side, top.y],
-          [Math.min(top.x, foot.x) - side, top.y],
-          [Math.max(top.x, foot.x) + side, (top.y + foot.y) / 2],
-          [Math.min(top.x, foot.x) - side, (top.y + foot.y) / 2],
-          [Math.max(top.x, foot.x) + side, foot.y],
-          [Math.min(top.x, foot.x) - side, foot.y],
-        ],
+        // In motion an obscured number must never jump to another skater's
+        // feet. Only look for an alternate place in a still picture.
+        playing
+          ? [[top.x, top.y - 17]]
+          : [
+              [top.x, top.y - 17],
+              [foot.x, foot.y + 17],
+              [Math.max(top.x, foot.x) + side, top.y],
+              [Math.min(top.x, foot.x) - side, top.y],
+              [Math.max(top.x, foot.x) + side, (top.y + foot.y) / 2],
+              [Math.min(top.x, foot.x) - side, (top.y + foot.y) / 2],
+              [Math.max(top.x, foot.x) + side, foot.y],
+              [Math.min(top.x, foot.x) - side, foot.y],
+            ],
       );
       if (badge) badges.set(id, badge);
     }
