@@ -77,6 +77,8 @@ export const SAVING_DAYS = 7;
 // A copy on the Mac ends sooner than its film, because the bucket's rule does not reach it.
 export const MAC_DAYS = 30;
 const SOON = 60_000;
+/** So often an order may fail to reach its try. */
+const SENDS = 3;
 /** Every part of a piece but its last is exactly this long. */
 export const MAX_PART = 64 * 1024 * 1024;
 /** Seconds a piece may reach past the kept time: cut pictures do not end on the second. */
@@ -286,6 +288,10 @@ const FILMS_TABLE = `
 
 /** The league's own number of a game. */
 const numberOf = (game: string) => game.slice(game.lastIndexOf("-") + 1);
+
+/** The rules may have named its game or day after it was saved. */
+const mayRead = (film: Pick<FilmRow, "game" | "starts_at">) =>
+  sidesOf(numberOf(film.game), film.starts_at.slice(0, 10)) !== null;
 
 /** One line of the log: fixed words and numbers. */
 const tell = (event: string, facts: object) =>
@@ -1683,6 +1689,7 @@ export class HoneLab extends DurableObject<Env> {
       .filter(
         (row) =>
           row.purpose === purposeOf(row) &&
+          mayRead(row) &&
           !this.isLeftOut(row.home, row.away, row.starts_at),
       )
       .map((row) => ({
@@ -1708,8 +1715,8 @@ export class HoneLab extends DurableObject<Env> {
       )
       .toArray();
     if (open) {
-      await this.sendOrder(open.runner);
-      return { package: own, runner: open.runner };
+      const sent = await this.sendOrder(open.runner);
+      return { package: own, ...(sent && { runner: open.runner }) };
     }
     const night = nightOf(now);
     if (!night || state !== "free" || !own || has !== own)
@@ -1753,8 +1760,8 @@ export class HoneLab extends DurableObject<Env> {
       );
     });
     await this.schedule();
-    await this.sendOrder(runner);
-    return { package: own, runner };
+    const sent = await this.sendOrder(runner);
+    return { package: own, ...(sent && { runner }) };
   }
 
   private runnerOf(runner: string) {
@@ -1766,17 +1773,37 @@ export class HoneLab extends DurableObject<Env> {
       .exec<ReadingRow>(`SELECT * FROM readings WHERE runner = ?`, runner)
       .toArray()[0];
   }
-  /** Sends the try its order, again after an answer that was lost. */
-  private async sendOrder(runner: string) {
+  /** Sends the try its order, again after an answer that was lost. False when it ended instead. */
+  private async sendOrder(runner: string): Promise<boolean> {
     const row = this.readingOf(runner);
-    const film = this.unread().find((one) => one.film === row?.film_id);
-    if (row && film)
-      await this.runnerOf(runner).start({
-        film: film.film,
-        file: film.file,
-        order: lessonsOrder(film),
-        until: row.until,
-      });
+    if (!row) return false;
+    const film = this.unread().find((one) => one.film === row.film_id);
+    const { kv } = this.ctx.storage;
+    if (film)
+      try {
+        await this.runnerOf(runner).start({
+          film: film.film,
+          file: film.file,
+          order: lessonsOrder(film),
+          until: row.until,
+        });
+        kv.delete("unsent");
+        return true;
+      } catch (error) {
+        const unsent = kv.get<{ runner: string; times: number }>("unsent");
+        const times = unsent?.runner === runner ? unsent.times + 1 : 1;
+        kv.put("unsent", { runner, times });
+        if (times < SENDS) throw error;
+        kv.delete("unsent");
+      }
+    // It may not be read any more, or cannot be sent. No other film waits for it.
+    try {
+      if (await this.runnerOf(runner).stop()) return false;
+    } catch {
+      console.error("runner_failed");
+    }
+    await this.over(runner, { end: "cut", why: "stopped" });
+    return false;
   }
   /** Ends the try of a film that was taken out. A machine that has it hears of it with its next message. */
   private async stop(film: string) {
@@ -1803,7 +1830,9 @@ export class HoneLab extends DurableObject<Env> {
     if (!sides) return null;
     try {
       const film = this.live(read);
-      return film.purpose === purposeOf(sides) ? film.id : null;
+      return film.purpose === purposeOf(sides) && mayRead(film)
+        ? film.id
+        : null;
     } catch {
       return null;
     }
@@ -1850,6 +1879,17 @@ export class HoneLab extends DurableObject<Env> {
         )
         .toArray().length > 0
     );
+  }
+
+  /** Deletes those of a try's files that are not listed any more. */
+  async sweep(film: string, files: string[]): Promise<void> {
+    const listed = this.sql
+      .exec<{ id: string }>(`SELECT id FROM files WHERE film_id = ?`, film)
+      .toArray()
+      .map(({ id }) => id);
+    const left = files.filter((file) => !listed.includes(file));
+    if (left.length)
+      await this.env.FILMS.delete(left.map((file) => `${film}/${file}`));
   }
 
   /** A try is over, and nothing of it is written any more. Told twice, it counts once. */

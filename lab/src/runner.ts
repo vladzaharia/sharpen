@@ -28,7 +28,8 @@ const second = 1000;
 /** A step that was cut off begins again after this. */
 const watch = 30 * second;
 const callWait = 12 * second;
-const fileWait = 120 * second;
+/** For a file of this size, on a home line of 5 Mbit/s. */
+const fileWait = (bytes: number) => 120 * second + bytes / 625;
 const beginEvery = 3 * second;
 const lookEvery = 9 * second;
 /** Failures in a row of one step. */
@@ -37,8 +38,8 @@ const patience = 6;
 const maxBegins = 3;
 /** The machine still calls after the end, and hears a word instead of nothing. */
 const keptFor = 15 * 60 * second;
-/** The most in one call to the film program. */
-export const MAX_GIVEN = 100_000_000;
+/** The most bytes in one call to the film program. A test sets it lower. */
+export const most = { given: 100_000_000 };
 const MAX_MADE = 256 * 1024 ** 2;
 const MAX_FILES = 50;
 
@@ -65,6 +66,8 @@ type Work = {
   made: Made[];
   /** The kept files, in the order of `made`. */
   files: string[];
+  /** Every file a write was begun for. */
+  begun: string[];
   fails: number;
   end?: End;
 };
@@ -72,7 +75,7 @@ type Work = {
 class Over extends Error {}
 
 /** Why a lease ended that says something of the film, as in the app's night readings. */
-const itsFault = new Set(["program", "again", "time", "silent"]);
+const itsFault = new Set(["program", "again", "time"]);
 function endOf(lease: Lease, job: Job): End {
   const why = lease.ended?.why ?? "start";
   // The end of the night is not the film's.
@@ -82,7 +85,15 @@ function endOf(lease: Lease, job: Job): End {
     : { end: "cut", why: night ? "night" : why };
 }
 
-function madeOf(files: unknown): Made[] | null {
+/** The file that proves a part. `numbers.json` is made of every film, and proves none. */
+const partFile = {
+  record: /^record\.tar$/,
+  numbers: /^numbers-\d+\.tar$/,
+  puck: /^puck\.npz$/,
+};
+
+/** The list of what was made, with something of every part that was asked for, or null. */
+function madeOf(files: unknown, keep: LessonsOrder["keep"]): Made[] | null {
   if (!Array.isArray(files) || !files.length || files.length > MAX_FILES)
     return null;
   const fits = files.every(
@@ -96,7 +107,10 @@ function madeOf(files: unknown): Made[] | null {
       /^[0-9a-f]{64}$/.test(file.sha256),
   );
   const names = new Set(files.map(({ name }) => name));
-  return fits && names.size === files.length
+  const whole = keep.every((part) =>
+    files.some((file) => partFile[part].test(file?.name)),
+  );
+  return fits && whole && names.size === files.length
     ? files.map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 }))
     : null;
 }
@@ -136,6 +150,7 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
           begins: 0,
           made: [],
           files: [],
+          begun: [],
           fails: 0,
         }),
     );
@@ -166,6 +181,13 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
     if (!work) return;
     const { storage } = this.ctx;
     if (work.stage === "gone") {
+      await storage.setAlarm(Date.now() + watch);
+      // A write that a restart cut off may have landed since.
+      if (work.begun.length)
+        await this.env.HONE_LAB.getByName("lab").sweep(
+          work.job.film,
+          work.begun,
+        );
       await storage.deleteAll();
       await storage.deleteAlarm();
       return;
@@ -239,7 +261,7 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
       case "running":
         return this.next(work, lookEvery);
       case "complete": {
-        const made = madeOf(status.files);
+        const made = madeOf(status.files, work.job.order.keep);
         return made
           ? this.next({ ...work, stage: "take", made })
           : this.end(work, { end: "failed", why: "files" });
@@ -255,7 +277,7 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
     const { job, sent } = work;
     const { file, bytes, sha256 } = job.order.whole;
     if (sent < bytes) {
-      const length = Math.min(MAX_GIVEN, bytes - sent);
+      const length = Math.min(most.given, bytes - sent);
       const last = sent + length === bytes;
       const reply = await ask(`/give/${file}`, {
         method: "PUT",
@@ -266,7 +288,7 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
           ...(last && { "X-Hone-Last": "1" }),
         },
         body: this.range(`${job.film}/${job.file}`, sent, length),
-        signal: this.limit(fileWait),
+        signal: this.limit(fileWait(length)),
       });
       await reply.body?.cancel();
       if (!reply.ok) throw new Error("A piece did not arrive");
@@ -325,10 +347,12 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
     const id = this.ctx.id.toString();
     const listed = await lab.keep(id, made);
     if (!listed) return this.end(work, { end: "cut", why: "stopped" });
-    const taken = { ...work, files: [...work.files, listed.file] };
+    const begun = [...new Set([...work.begun, listed.file])];
+    const taken = { ...work, begun, files: [...work.files, listed.file] };
     if (listed.stored) return this.next(taken);
+    this.save({ ...work, begun });
     const reply = await ask(`/made/${made.name}`, {
-      signal: this.limit(fileWait),
+      signal: this.limit(fileWait(made.bytes)),
     });
     const length = Number(reply.headers.get("Content-Length"));
     if (reply.status !== 200 || !reply.body || length !== made.bytes) {

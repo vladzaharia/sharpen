@@ -9,10 +9,12 @@ import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asksVersion } from "../../src/team/coaching/asks";
 import { filmProtocol } from "../../src/team/coaching/budget-pricing";
+import rules from "../../video/teach/rules.json";
 import config from "../cloudflare.config.ts?raw";
 import { doors } from "../src/doors";
 import type { Env, Learned } from "../src/index";
 import type { LessonsOrder } from "../src/orders";
+import { most } from "../src/runner";
 
 const env = bound as unknown as Env;
 const HOUR = 3_600_000;
@@ -118,13 +120,15 @@ const ask = (more: object = {}, key = MINI) =>
 type Call = { id: string; method: string; path: string; length: number };
 /** A film program as the store sees it. */
 class Program {
+  /** Into so many pieces it breaks a file. */
+  pieces = 1;
   given: Uint8Array[] = [];
   heads: Record<string, string>[] = [];
   order?: LessonsOrder;
   status: object = { state: "running", step: "tracks", done: 1, of: 9 };
   files: Record<string, Uint8Array> = {
-    "numbers.tar": bytesOf("numbers of a drawn game"),
-    "puck.tar": bytesOf("puck of a drawn game"),
+    "numbers-0.tar": bytesOf("numbers of a drawn game"),
+    "puck.npz": bytesOf("puck of a drawn game"),
   };
   async finish() {
     const files = [];
@@ -165,6 +169,9 @@ class Program {
 /** The courier between them: it takes a lease and carries the calls. */
 class Courier {
   private pending?: Promise<Response>;
+  /** The store is cut off when it has the first piece of this. */
+  cutAt?: string;
+  private cutOff = false;
   constructor(
     readonly handed: { lease: string; pass: string; until: number },
     readonly program: Program,
@@ -193,7 +200,13 @@ class Courier {
   }
   /** One step of the store's side, its calls answered meanwhile. */
   async turn() {
-    const step = runDurableObjectAlarm(this.runner).then(() => null);
+    const step = runDurableObjectAlarm(this.runner).then(
+      () => null,
+      (error) => {
+        if (!this.cutOff) throw error;
+        return null;
+      },
+    );
     for (;;) {
       this.pending ??= this.door("calls?have=", {
         headers: { "X-State": "working" },
@@ -211,15 +224,28 @@ class Courier {
           ? await (await this.door(`calls/${one.id}`)).bytes()
           : new Uint8Array();
         const [status, answer] = this.program.answer(one, body);
-        const put = await this.door(`calls/${one.id}?piece=1&of=1`, {
-          method: "PUT",
-          body: answer,
-          headers: {
-            "Content-Length": String(answer.length),
-            "X-Status": String(status),
-          },
-        });
-        expect(put.status).toBe(204);
+        const of = one.path.startsWith("/made/") ? this.program.pieces : 1;
+        const size = Math.ceil(answer.length / of);
+        for (let k = 1; k <= of; k++) {
+          const piece = answer.slice((k - 1) * size, k * size);
+          const put = await this.door(`calls/${one.id}?piece=${k}&of=${of}`, {
+            method: "PUT",
+            body: piece,
+            headers: {
+              "Content-Length": String(piece.length),
+              "X-Status": String(status),
+            },
+          });
+          expect(put.status).toBe(204);
+          if (one.path === this.cutAt) {
+            this.cutAt = undefined;
+            this.cutOff = true;
+            await this.restart();
+            await step;
+            this.cutOff = false;
+            return;
+          }
+        }
       }
     }
   }
@@ -345,8 +371,8 @@ describe("a reading", () => {
     await courier.over();
     const kept = (await rows("files")).filter(({ kind }) => kind === "kept");
     expect(kept).toMatchObject([
-      { name: "numbers.tar", film_id: film },
-      { name: "puck.tar", film_id: film },
+      { name: "numbers-0.tar", film_id: film },
+      { name: "puck.npz", film_id: film },
     ]);
     for (const { id, name } of kept) {
       const object = await env.FILMS.get(`${film}/${id}`);
@@ -430,7 +456,7 @@ describe("a reading", () => {
     const film = await saved(1);
     const courier = await begun();
     await courier.program.finish();
-    courier.program.files["puck.tar"] = bytesOf("PUCK of a drawn game");
+    courier.program.files["puck.npz"] = bytesOf("PUCK of a drawn game");
     await courier.over();
     expect(told).toMatchObject([{ event: "lessons_failed", game: "1" }]);
     expect((await rows("files")).map(({ kind }) => kind)).toEqual(["film"]);
@@ -466,16 +492,157 @@ describe("a reading", () => {
     await taken();
   });
 
-  it("fails when the machine is not heard any more", async () => {
+  it("is cut, and no fault of the film, when the machine is not heard any more", async () => {
     await saved(1);
     const courier = await begun();
     vi.setSystemTime(NOW + HOUR / 4);
     await courier.over();
-    expect(told).toEqual([
-      { event: "lessons_failed", game: "1", why: "silent" },
-    ]);
+    expect(told).toEqual([]);
+    expect(await rows("readings")).toMatchObject([{ tries: 0, cuts: 1 }]);
     expect((await courier.begin()).status).toBe(410);
     await taken();
+  });
+
+  it("hands over a film in pieces, and says which is the last", async () => {
+    await saved(1);
+    const whole = most.given;
+    most.given = 8;
+    try {
+      const courier = await begun();
+      const { program } = courier;
+      await courier.until(() => !!program.order);
+      expect(program.given).toEqual([
+        FILM.slice(0, 8),
+        FILM.slice(8, 16),
+        FILM.slice(16),
+      ]);
+      const head = { "X-Hone-Object": await sha(FILM) };
+      expect(program.heads).toMatchObject([
+        { ...head, "X-Hone-At": "0" },
+        { ...head, "X-Hone-At": "8" },
+        { ...head, "X-Hone-At": "16", "X-Hone-Last": "1" },
+      ]);
+      expect(program.heads.filter((one) => "X-Hone-Last" in one)).toHaveLength(
+        1,
+      );
+    } finally {
+      most.given = whole;
+    }
+  });
+
+  it("takes a large file in several pieces, also after a restart in the middle", async () => {
+    const film = await saved(1);
+    const courier = await begun();
+    const { program } = courier;
+    const large = new Uint8Array(3 * 1024 ** 2 + 5).map((_, n) => n % 251);
+    program.files["numbers-0.tar"] = large;
+    program.pieces = 2;
+    await courier.until(() => !!program.order);
+    await program.finish();
+    courier.cutAt = "/made/numbers-0.tar";
+    await courier.over();
+    expect(courier.cutAt).toBeUndefined();
+    const kept = (await rows("files")).filter(({ kind }) => kind === "kept");
+    const [{ id } = {}] = kept.filter(({ name }) => name === "numbers-0.tar");
+    const object = await env.FILMS.get(`${film}/${id}`);
+    expect(await sha((await object?.bytes()) as Uint8Array)).toBe(
+      await sha(large),
+    );
+    expect((await inBucket()).length).toBe(3);
+    expect(await rows("readings")).toMatchObject([{ tries: 0, read_at: NOW }]);
+  });
+
+  it("fails without a file for each part", async () => {
+    await saved(1);
+    const courier = await begun();
+    delete courier.program.files["numbers-0.tar"];
+    courier.program.files["numbers.json"] = bytesOf("[]");
+    await courier.program.finish();
+    await courier.over();
+    expect(told).toEqual([
+      { event: "lessons_failed", game: "1", why: "files" },
+    ]);
+    expect((await inBucket()).length).toBe(1);
+  });
+
+  it("is not of a game or a day that the rules name later", async () => {
+    await saved(1);
+    await saved(2, "2026-12-11");
+    rules.never.push("1");
+    rules.neverDays.push("2026-12-11");
+    try {
+      await idle();
+      expect(await rows("readings")).toEqual([]);
+      expect((await learned()).stuck).toBeNull();
+      rules.never.pop();
+      const courier = await begun();
+      await courier.until(() => !!courier.program.order);
+      await courier.program.finish();
+      rules.never.push("1");
+      await courier.over();
+    } finally {
+      rules.never.splice(rules.never.indexOf("1"), 1);
+      rules.neverDays.pop();
+    }
+    expect((await inBucket()).length).toBe(2);
+    expect(await rows("readings")).toMatchObject([{ tries: 0, read_at: null }]);
+  });
+
+  it("does not hold up the others when its order cannot be sent", async () => {
+    const first = await saved(1, "2026-12-08");
+    const next = await saved(2, "2026-12-09");
+    const sheet = (value: number) =>
+      runInDurableObject(lab(), (_, state) => {
+        state.storage.sql.exec(
+          `UPDATE films SET sheet = ? WHERE id = ?`,
+          value,
+          first,
+        );
+      });
+    await sheet(99);
+    // Three questions end a try, and two tries a night are all it gets.
+    for (let n = 0; n < 6; n++) expect((await ask()).status).not.toBe(200);
+    await taken();
+    expect(
+      (await rows("readings")).filter(({ runner }) => runner),
+    ).toMatchObject([{ film_id: next }]);
+  });
+
+  it("gives way when its film is wanted for scouting before it began", async () => {
+    const first = await saved(1, "2026-12-08");
+    const next = await saved(2, "2026-12-09");
+    const courier = await taken();
+    await runInDurableObject(lab(), (_, state) => {
+      state.storage.sql.exec(
+        `UPDATE films SET purpose = 'scouting' WHERE id = ?`,
+        first,
+      );
+    });
+    await idle();
+    await courier.over();
+    await taken();
+    expect(
+      (await rows("readings")).filter(({ runner }) => runner),
+    ).toMatchObject([{ film_id: next }]);
+  });
+
+  it("deletes later what a write that was cut off left of a film taken out", async () => {
+    const film = await saved(1);
+    const courier = await begun();
+    courier.program.pieces = 2;
+    await courier.program.finish();
+    courier.cutAt = "/made/numbers-0.tar";
+    await courier.until(() => !courier.cutAt);
+    const [{ id } = {}] = (await rows("files")).filter(
+      ({ kind }) => kind === "kept",
+    );
+    await call("remove", { film, reason: "team_asked" });
+    await courier.over();
+    expect(await inBucket()).toEqual([]);
+    await env.FILMS.put(`${film}/${id}`, "late");
+    vi.setSystemTime(NOW + HOUR / 4);
+    await runDurableObjectAlarm(courier.runner);
+    expect(await inBucket()).toEqual([]);
   });
 
   it("ends when its film is taken out, and leaves nothing", async () => {

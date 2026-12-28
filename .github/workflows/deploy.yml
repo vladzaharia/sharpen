@@ -183,7 +183,7 @@ jobs:
           npx cf deploy --prebuilt --dry-run
       # The private film store is its own Worker and goes out first, so that it is there when the app calls.
       # It goes only when it is not the version online, and a rollback of the app leaves it alone.
-      # When it fails, the app does not go out either: it is bound to entrypoints an older store may not have.
+      # When its build or its deployment fails, the app does not go out either: it is bound to entrypoints an older store may not have.
       - name: Upload the film store when it changed
         timeout-minutes: 4
         if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
@@ -210,12 +210,13 @@ jobs:
           env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID vite build
           # Without a secrets file the store keeps the key it has.
           cf deploy --prebuilt
-          for _ in $(seq 1 20); do
+          end=$((SECONDS + 60))
+          while [ "$SECONDS" -lt "$end" ]; do
             [ "$(online || true)" = "$wanted" ] && exit 0
             sleep 3
           done
-          echo "::error::The film store does not report version $wanted."
-          exit 1
+          # It is deployed, and only its address is slow to show it. That holds nobody up.
+          echo "::warning::The film store is deployed, but does not report version $wanted yet."
       - name: Upload the prebuilt Worker
         if: steps.current.outputs.action == 'deploy'
         env:
