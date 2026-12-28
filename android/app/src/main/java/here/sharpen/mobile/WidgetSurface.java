@@ -166,7 +166,7 @@ final class WidgetSurface {
         return GameTime.sameDay(game, game.start(), feed.now()) ? null : new Row(R.drawable.widget_sign_date, when());
     }
 
-    private Row rink() { return new Row(R.drawable.widget_sign_place, game.place()); }
+    private Row rink() { return new Row(R.drawable.widget_sign_place, RinkWords.place(game.place())); }
 
     private int startWord() {
         return game.kind().equals("practice") ? R.string.widget_practice : R.string.widget_game;
@@ -204,7 +204,7 @@ final class WidgetSurface {
                 : new Figure(card.phase(), card.value());
         Action bag = card.action() != 0 && game.arrive() > feed.now()
                 ? new Action(R.string.pack_bag, link(WidgetLink.BAG, game)) : null;
-        Row hint = card.hint().isEmpty() || card.hint().equals(game.place()) ? null
+        Row hint = card.hint().isEmpty() || card.hint().equals(RinkWords.place(game.place())) ? null
                 : new Row(R.drawable.widget_sign_clock, card.hint());
         List<Row> facts = some(start, date(), name(), hint, new Row(R.drawable.widget_sign_shirt, sweaterName()),
                 new Row(R.drawable.widget_sign_duty, String.join(", ", game.duties())), rink());
