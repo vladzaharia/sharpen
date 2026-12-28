@@ -546,7 +546,8 @@
     fill: var(--line-strong);
   }
   .grind-bench__skate-holder {
-    fill: var(--snow);
+    /* Against the block it stands on, as the boot does. */
+    fill: var(--ink);
   }
   .grind-bench__skate-runner {
     fill: var(--muted);
