@@ -717,38 +717,12 @@
   }
 
   /* Done: the light is on. */
-  .hone-workout--done > .ui-band > .ui-band__field {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    min-block-size: calc(100svh - var(--dock, 64px) - var(--safe-bottom, 0px));
-    padding-block-end: 16px;
-    clip-path: none;
-  }
   /* The page is light in every theme, and so its black button has light words. */
-  .hone-workout--done .hone-workout__foot .button.button--primary {
+  .hone-workout--done .hone-library__foot .button.button--primary {
     --button-ink: var(--on-ink);
   }
-  .hone-workout--done > .ui-band .ui-band__sign {
+  .hone-workout--done .hone-library__top > .ui-band__field .ui-band__sign {
     color: var(--hone);
-  }
-  .hone-workout--done .hone-workout__over {
-    grid-template-rows: auto auto 1fr auto;
-    align-content: start;
-  }
-  .hone-workout--done .hone-workout__over > .ui-poster {
-    margin-block-start: 20px;
-  }
-  .hone-workout--done .hone-workout__over > p {
-    margin: 0;
-    font: 850 var(--t-lead) / 1 var(--heading);
-    font-stretch: 78%;
-    transform: skewY(var(--cut));
-    transform-origin: 0 100%;
-  }
-  .hone-workout--done .hone-workout__over > p {
-    font-size: calc(3.5 * var(--display-rem));
-    --clock: currentColor;
   }
   .hone-workout__did {
     margin: 8px 0 0;
@@ -798,22 +772,6 @@
     grid-area: 2 / 2;
     align-self: start;
   }
-  /* It stays at the foot of the first screen, however long the list is. */
-  .hone-workout__foot {
-    position: sticky;
-    z-index: 3;
-    inset-block-end: calc(var(--dock, 64px) + var(--safe-bottom, 0px));
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-block-end: -16px;
-    padding-block: 10px 16px;
-    background: var(--block);
-  }
-  .hone-workout__foot > .button {
-    flex: 1 1 9rem;
-  }
-
   /* A short phone keeps one screen with both numbers on one row. */
   @media (max-width: 767px) and (max-height: 780px) {
     .hone-workout__stage {
@@ -901,13 +859,6 @@
     }
   }
   @media (min-width: 768px) {
-    /* No bar stands under the page here. */
-    .hone-workout--done > .ui-band > .ui-band__field {
-      min-block-size: 100svh;
-    }
-    .hone-workout__foot {
-      inset-block-end: 0;
-    }
     .hone-workout__stage {
       flex-basis: 460px;
     }
@@ -941,32 +892,6 @@
      there is no room for that, and the controls stand under the movement. */
   @media (min-width: 68.75em) {
     @container shell-main (min-width: 780px) {
-      .hone-workout--done > .ui-band > .ui-band__field {
-        min-block-size: var(--screen, 100dvh);
-        padding-block-end: 28px;
-      }
-      .hone-workout--done .hone-workout__over {
-        grid-template:
-          "said did" auto "time did" auto "foot did" 1fr /
-          minmax(0, 1.35fr) minmax(0, 1fr);
-        column-gap: 56px;
-      }
-      .hone-workout--done .hone-workout__over > p {
-        grid-area: time;
-      }
-      .hone-workout--done .hone-workout__over > .ui-poster {
-        grid-area: said;
-        margin-block-start: 40px;
-      }
-      .hone-workout__did {
-        grid-area: did;
-        align-self: start;
-      }
-      .hone-workout__foot {
-        grid-area: foot;
-        align-self: end;
-        inset-block-end: 0;
-      }
       /* One width whatever the words say, so a pause moves nothing. */
       .hone-workout:has(.hone-workout__open)
         > .ui-band
@@ -1187,7 +1112,9 @@
     }
   }
   /* A phone on its side: the movement on the left, everything pressed beside it. */
-  @media (orientation: landscape) and (max-height: 500px) and (max-width: 68.74em) {
+  @media (orientation: landscape) and (max-height: 500px) and (
+      max-width: 68.74em
+    ) {
     .hone-workout--cover .ui-band__line {
       margin-block-end: 0;
     }
