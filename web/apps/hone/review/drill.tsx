@@ -1,5 +1,5 @@
-import { ArrowRight } from "lucide-react";
-import { Button, Meter } from "../../../../packages/ui/src";
+import { ArrowRight, ChevronRight } from "lucide-react";
+import { Button, ListRow, Meter, RowList } from "../../../../packages/ui/src";
 import { DONE_TODAY, NEXT_STEP, SKILL_PLAN } from "../../../../src/copy";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { stepKey } from "../../../../src/team/coaching/rating-types";
@@ -28,13 +28,19 @@ export function SkillDrill({ focus, ...props }: Props & { focus?: Finding }) {
         <Step {...props} />
       )}
       <div className="hone-frame__drill-more">
-        <Button
-          variant="quiet"
-          disabled={props.busy}
-          onClick={() => props.go("development")}
-        >
-          {SKILL_PLAN}
-        </Button>
+        <RowList label={SKILL_PLAN} cells={{ fact: true }}>
+          <ListRow
+            open={
+              <button
+                type="button"
+                disabled={props.busy}
+                onClick={() => props.go("development")}
+              />
+            }
+            name={SKILL_PLAN}
+            fact={<ChevronRight aria-hidden />}
+          />
+        </RowList>
       </div>
     </>
   );

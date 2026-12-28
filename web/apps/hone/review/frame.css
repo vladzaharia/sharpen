@@ -456,7 +456,7 @@
   }
   .hone-frame__drill-go {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
     gap: 8px;
   }
   .hone-frame__drill-watch {
@@ -468,14 +468,7 @@
     font: 800 1rem / 1.2 var(--heading);
   }
   .hone-frame__drill-more {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px 16px;
-  }
-  .hone-frame__drill-more > * {
-    padding-inline: 0;
-    text-align: start;
+    display: grid;
   }
 
   /* A scrimmage stands with its score and one play on film */

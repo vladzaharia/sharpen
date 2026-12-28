@@ -34,13 +34,8 @@
 @layer features {
   .hone-privacy-way {
     display: grid;
-    justify-items: start;
+    align-content: start;
     min-block-size: 44px;
-  }
-  /* Its word lines up with what stands above it. */
-  .hone-privacy-way > .button {
-    margin-inline-start: -12px;
-    padding-inline: 12px;
   }
   .hone-privacy-way__changed {
     display: flex;
