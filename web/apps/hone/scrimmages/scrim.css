@@ -603,6 +603,9 @@
     font-variant-numeric: tabular-nums;
   }
   .hone-scrim__zones {
+    /* The narrow middle is as wide as its word and its figure. */
+    overflow-wrap: normal;
+    white-space: nowrap;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(min-content, 0.62fr) minmax(
         0,
@@ -692,6 +695,10 @@
   .hone-scrim__acts > *,
   .hone-scrim__duo > * {
     flex: 1 1 9rem;
+  }
+  /* A button goes under its neighbour before its words are broken. */
+  .hone-scrim__acts > * {
+    flex-basis: max-content;
   }
   .hone-scrim__form {
     --accent: var(--hone);

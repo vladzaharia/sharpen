@@ -283,8 +283,11 @@
   }
   .hone-finding__times {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px 16px;
+    /* A figure goes to the next line whole: a time or a word is not split. */
+    overflow-wrap: normal;
     margin: 4px 0 0;
   }
   .hone-finding__times dt {
