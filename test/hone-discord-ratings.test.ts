@@ -256,7 +256,7 @@ describe("Thumbs under a play", () => {
     expect(back.text).not.toContain("What was off?");
     expect(back.buttons).toContainEqual(["Helpful", "Not helpful"]);
     expect(marked(back, "Not helpful")).toBe(true);
-    expect((await clip()).all).toContain("rate-none:");
+    expect((await clip()).all).toContain("rate-down-off:");
     const none = await click(back, "Not helpful");
     expect(await stored()).toEqual({});
     expect(marked(none, "Not helpful")).toBe(false);

@@ -2,9 +2,9 @@
 // ice. All of it stays in the page: nothing is asked for, kept or written down.
 
 import type { Kind, XY } from "../../../../../src/team/coaching/record/form";
-import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import { countsAs } from "../../../../../src/team/coaching/record/judge";
-import type { Look, Moved } from "./view";
+import type { Skater } from "./seen";
+import type { Moved } from "./view";
 
 /** Feet from a passing line within which an opponent closes it. */
 const reach = 4;
@@ -20,6 +20,7 @@ export type Around = {
     feet: number | null;
     open: boolean | null;
     block?: XY;
+    blocker?: number;
   }[];
 };
 
@@ -37,41 +38,57 @@ function onto(p: XY, a: XY, b: XY): XY {
   return [a[0] + dx * t, a[1] + dy * t];
 }
 
-/** What is around player `id` if they stood at `place`. Places are the record's,
- * in feet. The others moved are taken where they were put. */
+/** One authorized snapshot, shared by the ice, the panel and the words.
+ * The ice and goals here use the top-down picture's coordinates. */
+export function eligible(one: Skater) {
+  return (
+    !!one.look.side &&
+    one.known !== "hollow" &&
+    playing(countsAs(one.look.kind, one.look.kindSure))
+  );
+}
 export function around(
-  record: GameRecord,
-  at: number,
-  id: number,
-  place: XY,
-  moved: Moved[],
-  look: (id: number, at: number) => Look,
+  skaters: readonly Skater[],
+  source: Skater,
   goals: readonly XY[],
 ): Around {
-  const put = new Map(moved.map((one) => [one.id, one.at]));
-  // Only who is on the record at this moment, moved or not.
-  const others = record.present(at).ids.flatMap((other) => {
-    const spot = other === id ? null : record.show(other, at);
-    if (!spot) return [];
-    const { kind: seenAs, kindSure, side } = look(other, at);
-    const kind = countsAs(seenAs, kindSure);
+  const {
+    id,
+    look: { side },
+  } = source;
+  const place: XY = [source.x, source.y];
+  const others = skaters.flatMap((one) => {
+    if (one.id === id) return [];
+    const kind = countsAs(one.look.kind, one.look.kindSure);
     if (!playing(kind) && kind !== "unknown") return [];
-    const where = put.get(other) ?? ([spot.x, spot.y] as XY);
-    const seen = spot.as !== "hollow";
-    return [{ id: other, at: where, side, kind, seen, off: spot.off }];
+    return [
+      {
+        id: one.id,
+        at: [one.x, one.y] as XY,
+        kind,
+        side: one.look.side,
+        off: one.off ?? 0,
+        seen: one.known !== "hollow",
+      },
+    ];
   });
-  const side = look(id, at).side;
   const theirs = others.filter(
     (one) => playing(one.kind) && one.side && one.side !== side,
   );
   const lanes = others
-    .filter((mate) => side && mate.side === side && playing(mate.kind))
+    .filter(
+      (mate) =>
+        eligible(source) &&
+        mate.side === side &&
+        playing(mate.kind) &&
+        far(place, mate.at) > 1e-6,
+    )
     .map((mate) => {
       const from = (p: XY) => far(p, onto(p, place, mate.at));
       const block = theirs
         .filter((one) => one.seen && from(one.at) <= reach)
-        .map((one) => onto(one.at, place, mate.at))
-        .sort((a, b) => far(place, a) - far(place, b))[0];
+        .map((one) => ({ id: one.id, at: onto(one.at, place, mate.at) }))
+        .sort((a, b) => far(place, a.at) - far(place, b.at) || a.id - b.id)[0];
       // Somebody who may be an opponent, and may be on the line.
       const doubt =
         !mate.seen ||
@@ -87,7 +104,7 @@ export function around(
         to: mate.id,
         feet: mate.seen ? Math.round(far(place, mate.at)) : null,
         open: block ? false : doubt ? null : true,
-        ...(block && { block }),
+        ...(block && { block: block.at, blocker: block.id }),
       };
     });
   return {

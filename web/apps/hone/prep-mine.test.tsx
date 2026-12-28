@@ -22,6 +22,7 @@ vi.mock("../../shell/stage", async (actual) => ({
   ...(await actual<typeof import("../../shell/stage")>()),
   useTop: vi.fn(),
 }));
+vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("./prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("./prep.css?url", () => ({ default: "/prep.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));

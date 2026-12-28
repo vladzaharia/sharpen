@@ -1,10 +1,24 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { PuckSeen, SpaceProps, Stage, Tag } from "./floor";
+import { Crosshair, Focus } from "lucide-react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import type { ReplaySurfaceHandle } from "../surface";
+import type { SpaceProps as FloorProps, PuckSeen, Stage, Tag } from "./floor";
 import { step } from "./move";
 import { PuckMark } from "./puck";
 import { nextSeen, note, said, scene, toNet, who } from "./seen";
 
-export type { SpaceProps } from "./floor";
+export type RinkControls = Pick<ReplaySurfaceHandle, "zoom" | "reset">;
+export type SpaceProps = FloorProps & {
+  slot?: HTMLElement | null;
+  controls?: RefObject<RinkControls | null>;
+};
 
 /** Fetches the 3D view's own code, once. */
 export const load3d = () => import("./floor");
@@ -14,7 +28,14 @@ export function Tags({ tags }: { tags: Tag[] }): ReactNode {
     <span
       key={tag.key}
       className={`hone-space__tag hone-space__tag--${tag.kind}`}
-      style={{ left: tag.x, top: tag.y }}
+      data-focus={tag.focus || undefined}
+      data-mine={tag.mine}
+      style={{
+        left: tag.x,
+        top: tag.y,
+        backgroundColor: tag.fill,
+        color: tag.ink,
+      }}
       title={tag.kind === "net" ? toNet : undefined}
     >
       {tag.kind === "net" && (
@@ -22,7 +43,14 @@ export function Tags({ tags }: { tags: Tag[] }): ReactNode {
           <path d="M1 11V3l3-2h8l3 2v8M1 3h14M5 1v10M11 1v10M1 7h14" />
         </svg>
       )}
-      {tag.text}
+      {tag.unit ? (
+        <>
+          {tag.text.slice(0, -tag.unit.length - 1)}
+          <small> {tag.unit}</small>
+        </>
+      ) : (
+        tag.text
+      )}
     </span>
   ));
 }
@@ -30,9 +58,10 @@ export function Tags({ tags }: { tags: Tag[] }): ReactNode {
 /** Whether nothing else in the picture changes what was found. */
 function useFound(props: SpaceProps) {
   const { record, head, now, playing, chosen } = props;
-  const { look, figures, moved, ours, mine } = props;
+  const { look, figures, moved, ours, mine, found } = props;
   return useMemo(
     () =>
+      found ??
       scene({
         record,
         head,
@@ -45,7 +74,19 @@ function useFound(props: SpaceProps) {
         ours,
         mine,
       }),
-    [record, head, now, playing, chosen, look, figures, moved, ours, mine],
+    [
+      record,
+      head,
+      now,
+      playing,
+      chosen,
+      look,
+      figures,
+      moved,
+      ours,
+      mine,
+      found,
+    ],
   );
 }
 
@@ -81,6 +122,7 @@ export function Words({
       )}
       {!props.playing &&
         !props.high &&
+        !props.readOnly &&
         // Listed by player, so the tab order holds.
         found.skaters.map((one) => {
           const at = places.find((place) => place.id === one.id);
@@ -116,6 +158,49 @@ export function Words({
   );
 }
 
+function sameLabels(a: Tag[], b: Tag[]) {
+  return (
+    a.length === b.length &&
+    a.every((p, i) => {
+      const q = b[i];
+      return (
+        q &&
+        p.key === q.key &&
+        p.kind === q.kind &&
+        p.text === q.text &&
+        p.fill === q.fill &&
+        p.focus === q.focus &&
+        p.mine === q.mine &&
+        p.x === q.x &&
+        p.y === q.y
+      );
+    })
+  );
+}
+function samePlaces(a: Place[], b: Place[]) {
+  return (
+    a.length === b.length &&
+    a.every((p, i) => {
+      const q = b[i];
+      return q && p.id === q.id && p.x === q.x && p.y === q.y;
+    })
+  );
+}
+function samePuck(a: PuckSeen | null, b: PuckSeen | null) {
+  if (!a || !b) return a === b;
+  return (
+    a.r === b.r &&
+    a.flat === b.flat &&
+    a.puck.at[0] === b.puck.at[0] &&
+    a.puck.at[1] === b.puck.at[1] &&
+    a.puck.solid === b.puck.solid &&
+    a.puck.tail.length === b.puck.tail.length &&
+    a.puck.tail.every(
+      ([x, y], i) => x === b.puck.tail[i]?.[0] && y === b.puck.tail[i]?.[1],
+    )
+  );
+}
+
 export function Space(props: SpaceProps) {
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -131,29 +216,25 @@ export function Space(props: SpaceProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the game's head is why it is opened anew.
   useEffect(() => {
     const holder = box.current;
+    const controls = props.controls;
     if (!holder) return;
     let gone = false;
     // A canvas of its own each time: a freed context is never given out again.
     const canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-label", "3D");
+    canvas.setAttribute("aria-label", "3D rink camera");
+    canvas.setAttribute("role", "application");
+    canvas.tabIndex = 0;
     holder.insertBefore(canvas, holder.firstChild);
     load3d().then(
       ({ open3d }) => {
         if (gone) return;
         stage.current = open3d(holder, canvas, latest.current, {
           tags: (next) =>
-            setTags((now) =>
-              JSON.stringify(now) === JSON.stringify(next) ? now : next,
-            ),
+            setTags((now) => (sameLabels(now, next) ? now : next)),
           places: (next) =>
-            setPlaces((now) =>
-              JSON.stringify(now) === JSON.stringify(next) ? now : next,
-            ),
+            setPlaces((now) => (samePlaces(now, next) ? now : next)),
           turned: setTurned,
-          puck: (next) =>
-            setPuck((now) =>
-              JSON.stringify(now) === JSON.stringify(next) ? now : next,
-            ),
+          puck: (next) => setPuck((now) => (samePuck(now, next) ? now : next)),
           settled: (high) => latest.current.settled?.(high),
           fail: () => {
             canvas.hidden = true;
@@ -164,7 +245,11 @@ export function Space(props: SpaceProps) {
             latest.current.failed?.();
           },
         });
-        if (stage.current) latest.current.ready?.();
+        if (controls && stage.current)
+          controls.current = {
+            zoom: (by) => stage.current?.turn(0, 0, 1.2 ** by),
+            reset: () => stage.current?.home(),
+          };
       },
       () => {
         if (!gone) latest.current.failed?.();
@@ -172,18 +257,67 @@ export function Space(props: SpaceProps) {
     );
     return () => {
       gone = true;
+      if (controls) controls.current = null;
       stage.current?.close();
       stage.current = null;
       canvas.remove();
     };
-  }, [props.head]);
+  }, [props.head, props.controls]);
 
   useEffect(() => {
     stage.current?.update(props);
   });
 
+  const person =
+    !props.high &&
+    !props.review &&
+    !props.comparing &&
+    props.chosen !== undefined
+      ? props.found?.skaters.find(
+          (s) =>
+            s.id === props.chosen &&
+            s.known !== "hollow" &&
+            (s.look.kind === "skater" || s.look.kind === "goalie"),
+        )
+      : undefined;
+  const label = turned
+    ? "Rink camera"
+    : person?.look.number == null
+      ? "Follow"
+      : `Follow ${person.look.number}`;
   return (
-    <div className="hone-space" ref={box} tabIndex={-1}>
+    <section
+      className="hone-space"
+      aria-label="3D rink"
+      ref={box}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (
+          (event.target !== event.currentTarget &&
+            !(event.target instanceof HTMLCanvasElement)) ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey
+        )
+          return;
+        const stageNow = stage.current;
+        if (!stageNow) return;
+        const step = event.shiftKey ? 80 : 28;
+        const actions: Record<string, () => void> = {
+          ArrowLeft: () => stageNow.turn(-step, 0),
+          ArrowRight: () => stageNow.turn(step, 0),
+          ArrowUp: () => stageNow.turn(0, step),
+          ArrowDown: () => stageNow.turn(0, -step),
+          "+": () => stageNow.turn(0, 0, 1.2),
+          "=": () => stageNow.turn(0, 0, 1.2),
+          "-": () => stageNow.turn(0, 0, 1 / 1.2),
+          "0": () => stageNow.home(),
+        };
+        if (!Object.hasOwn(actions, event.key)) return;
+        event.preventDefault();
+        actions[event.key]?.();
+      }}
+    >
       <div className="hone-space__safe" />
       <div className="hone-space__tags">
         <Tags tags={tags} />
@@ -198,19 +332,26 @@ export function Space(props: SpaceProps) {
         places={places}
         nudge={(id, by) => stage.current?.nudge(id, by)}
       />
-      {turned && !props.high && (
-        <button
-          type="button"
-          className="hone-space__home"
-          onClick={() => stage.current?.home()}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <circle cx="8" cy="8" r="5" />
-            <path d="M8 0v4M8 12v4M0 8h4M12 8h4" />
-          </svg>
-          Rink camera
-        </button>
-      )}
-    </div>
+      {props.slot &&
+        !props.high &&
+        (turned || person) &&
+        createPortal(
+          <button
+            type="button"
+            className="hone-space__home"
+            title={label}
+            aria-label={label}
+            onClick={() =>
+              turned
+                ? stage.current?.home()
+                : person && stage.current?.follow(person.id)
+            }
+          >
+            {turned ? <Crosshair aria-hidden /> : <Focus aria-hidden />}
+            <span>{label}</span>
+          </button>,
+          props.slot,
+        )}
+    </section>
   );
 }

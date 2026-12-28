@@ -6,7 +6,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { rowsOfFour } from "../../discord/parts";
-import { chosenEmoji, keepOrder } from "../../discord-layout";
+import { keepOrder } from "../../discord-layout";
 import { modalValue, onPrivate, privateReply } from "../../discord-ui";
 import { InputError } from "../../errors";
 import type { Message, MessageRows } from "../../protocol";
@@ -62,10 +62,7 @@ export function rateRow(
     const at = argument(hash, view);
     return verdict === own
       ? // Pressed again it is taken back. The sign stays the thumb's own.
-        chosenEmoji(
-          c.button("rate-none", label, at, 1),
-          own === "up" ? "helpful" : "not_helpful",
-        )
+        c.button(`rate-${own}-off`, label, at, 1)
       : c.button(`rate-${own}`, label, at);
   };
   return rows(
@@ -207,7 +204,8 @@ export function rateAction(
   let change: RatingChange | undefined;
   if (action === "rate-up") change = { verdict: "up" };
   else if (action === "rate-down") change = { verdict: "down" };
-  else if (action === "rate-none") change = { verdict: null };
+  else if (action === "rate-up-off" || action === "rate-down-off")
+    change = { verdict: null };
   else if (action === "rate-why") {
     const reason = (Object.keys(WORDS) as Reason[]).find(
       (name) => WORDS[name][0] === code,

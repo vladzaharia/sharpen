@@ -7,11 +7,12 @@ import {
 // including a stale response that only reached us after a scrub or dismissal.
 export async function readReplayFile(
   response: Response,
-  kind: "movie" | "json" | "clip",
+  kind: "movie" | "json" | "clip" | { packed: number },
   signal: AbortSignal,
 ) {
   const map = kind === "json";
-  const limit = map ? mapBytes : movieBytes;
+  const limit =
+    typeof kind === "object" ? kind.packed : map ? mapBytes : movieBytes;
   const reader = response.body?.getReader();
   const cancel = () => void reader?.cancel().catch(() => {});
   if (
@@ -41,11 +42,13 @@ export async function readReplayFile(
     }
     if (!size) throw new Error("Empty replay part");
     const type =
-      kind === "clip"
-        ? (response.headers.get("content-type") ?? "video/mp4")
-        : map
-          ? "application/json"
-          : "video/mp4";
+      typeof kind === "object"
+        ? "application/octet-stream"
+        : kind === "clip"
+          ? (response.headers.get("content-type") ?? "video/mp4")
+          : map
+            ? "application/json"
+            : "video/mp4";
     return new Blob(chunks, { type });
   } finally {
     signal.removeEventListener("abort", cancel);

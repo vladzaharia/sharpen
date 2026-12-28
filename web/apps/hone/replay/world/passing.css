@@ -1,0 +1,134 @@
+@layer screens {
+  /* Occupy the two scrubbers, keeping the picture, clock and other keys clear. */
+  .hone-passing__slot {
+    position: relative;
+    height: 0;
+    z-index: 3;
+  }
+  .hone-passing {
+    position: absolute;
+    inset: auto 0 0;
+    height: 102px;
+    display: grid;
+    align-content: center;
+    gap: 4px;
+    padding-inline: var(--edge);
+    background: var(--film);
+    color: var(--film-ink);
+    font: 750 min(1rem, 18px) / 1 var(--heading);
+    font-stretch: 84%;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-passing :is(button, select) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 44px;
+    height: 44px;
+    color: inherit;
+    background: var(--film-key);
+    cursor: pointer;
+    font: inherit;
+    font-stretch: inherit;
+    border: 0;
+    border-radius: 0;
+    padding-inline: 8px;
+    white-space: nowrap;
+    --icon-size: 18px;
+  }
+  .hone-passing select {
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hone-passing :disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .hone-passing [aria-pressed="true"] {
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hone-passing__tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    gap: 4px;
+  }
+  .hone-passing__lanes {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    overscroll-behavior-x: contain;
+    gap: 2px;
+  }
+  .hone-passing__lanes button {
+    flex: 1 0 auto;
+    height: 46px;
+    padding-inline: 6px;
+    gap: 7px;
+    font-size: min(0.9375rem, 16px);
+    text-align: left;
+  }
+  .hone-passing__lanes button > span {
+    display: grid;
+    gap: 3px;
+  }
+  .hone-passing__lanes button small {
+    font-size: min(0.8125rem, 14px);
+    font-weight: 600;
+  }
+  .hone-passing__lanes button b {
+    display: grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding-inline: 4px;
+    border: 1.5px solid currentColor;
+    border-radius: 13px;
+    font-weight: 900;
+  }
+  .hone-passing__lanes button b[data-unsure] {
+    border-style: dashed;
+  }
+  .hone-passing__lanes button > .hone-passing__unknown {
+    display: inline;
+    font-size: min(0.875rem, 15px);
+    font-weight: 650;
+  }
+  .hone-passing p {
+    margin: 0;
+    padding: 14px;
+  }
+  @media (min-width: 48em) {
+    .hone-passing {
+      height: 120px;
+      gap: 6px;
+    }
+    .hone-passing__lanes button {
+      height: 52px;
+      gap: 5px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-passing:is(.hone-room:not([data-full]) *) {
+      padding-right: calc(var(--from-cut) + 6px + var(--edge));
+    }
+  }
+  @media (orientation: landscape) {
+    .hone-passing__slot:is(.hone-room[data-full] *) {
+      grid-area: 3 / 1 / 4 / 4;
+      align-self: end;
+      min-width: 0;
+    }
+    .hone-passing:is(.hone-room[data-full] *) {
+      grid-template-columns: minmax(250px, 38%) minmax(0, 1fr);
+      align-items: center;
+      padding-inline: 0;
+      height: 48px;
+    }
+    .hone-passing__lanes:is(.hone-room[data-full] *) button {
+      height: 44px;
+    }
+  }
+}

@@ -11,6 +11,7 @@ import type { PracticeChange } from "../../../../src/team/coaching/practice-api"
 import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
 import type { Visit } from "../data";
+import { DrillLayout } from "../drill-band";
 import { DrillPage, DrillPeek } from "../drill-page";
 import { DrillWhys, type WhyFilm } from "../drill-why";
 import { stopPlayback } from "../lesson";
@@ -630,7 +631,7 @@ function Workspace(props: Props) {
             openLog: () => go("log"),
           }}
         >
-          {screen()}
+          <DrillLayout>{screen()}</DrillLayout>
         </DrillWhys.Provider>
       </DrillJerseys.Provider>
       {dirty && pages && <ProtectPlan block={pages.protectPlan} />}
