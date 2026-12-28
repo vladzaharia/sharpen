@@ -416,6 +416,10 @@ type Opener = ReturnType<typeof layerOpener>;
  * sheet it is shown in: a layer in it that came first would lie beneath that sheet. */
 export const LayerBase = createContext(true);
 
+/** Where layers stand while a part of the page covers everything else from the browser's top
+ * layer, as a full-screen player does. A layer beside that part would lie under it. */
+export const LayerHome = createContext<HTMLElement | null>(null);
+
 /** A refusal above the buttons takes new room, never the field above it. A layer
  * grows upwards only, so the pressed button stays where it was: one on the lower
  * edge does so by itself, one in the middle is moved. With no room left its body
@@ -541,6 +545,7 @@ function Panel({
   fact,
   className = "",
 }: LayerProps & { kind: Kind; opener: Opener }) {
+  const home = useContext(LayerHome);
   const body = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement | null>(null);
   const scrim = useRef<HTMLDivElement>(null);
@@ -634,7 +639,7 @@ function Panel({
         if (!open && !busy) onClose();
       }}
     >
-      <Dialog.Portal>
+      <Dialog.Portal container={home ?? undefined}>
         <Dialog.Backdrop forceRender className="scrim" ref={scrim} />
         <Dialog.Viewport
           className={kind === "sheet" ? "sheet-viewport" : "modal-viewport"}

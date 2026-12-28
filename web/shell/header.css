@@ -18,6 +18,10 @@
       var(--end);
     pointer-events: none;
   }
+  /* Something on the page has all the attention. */
+  .shell-header:is([data-asleep], [data-asleep] *) {
+    opacity: 0.4;
+  }
   /* Beside the rail the dots stand over the rail, which begins under them. */
   @media (min-width: 37.5em) and (max-width: 47.99em) {
     .shell-header:is(:root[data-window-dots] *) {

@@ -21,7 +21,12 @@ import { placed } from "../../packages/ui/src/climb";
 import { layerOpener } from "../../packages/ui/src/focus-guards";
 import { HeldScope } from "../../packages/ui/src/held";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
-import { ConfirmDialog, LayerBase, Sheet } from "../../packages/ui/src/layers";
+import {
+  ConfirmDialog,
+  LayerBase,
+  LayerHome,
+  Sheet,
+} from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
 import { PageSheet } from "../apps/page-actions";
 import { usePane } from "./frame";
@@ -520,7 +525,11 @@ function TaskFrame({
   // order the two came in.
   const [ran, setRan] = useState(false);
   useEffect(() => setRan(true), []);
-  const { wide, pane } = useLastPane();
+  const last = useLastPane();
+  const { pane } = last;
+  // Over a film in full screen the pane is not seen.
+  const home = useContext(LayerHome);
+  const wide = last.wide && !home;
   const at = useMoving(wide ? "pane" : "sheet");
   // A sheet hides what is around it once it is drawn, and would hide a layer that opened with it.
   const [sheetStands, setSheetStands] = useState(false);
