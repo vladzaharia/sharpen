@@ -256,6 +256,8 @@ export class HoneLab extends DurableObject<Env> {
         side TEXT,
         number INTEGER,
         observed INTEGER,
+        known TEXT CHECK (known IN ('wrong', 'right')),
+        color INTEGER,
         PRIMARY KEY (server, id)
       ) STRICT;
       CREATE INDEX IF NOT EXISTS ratings_by_film ON ratings (film_id);
@@ -882,7 +884,8 @@ export class HoneLab extends DurableObject<Env> {
     const film = held ? row.film : undefined;
     this.sql.exec(
       `INSERT OR REPLACE INTO ratings (server, id, kind, verdict, reason, topic, step, drill, maker, made, month, role,
-         film_id, at, side, number, observed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         film_id, at, side, number, observed, known, color)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       server,
       row.id,
       row.kind,
@@ -900,6 +903,8 @@ export class HoneLab extends DurableObject<Env> {
       film?.side ?? null,
       film?.number ?? null,
       film ? Number(film.observed) : null,
+      film?.known ?? null,
+      film?.color ?? null,
     );
     return true;
   }
@@ -934,8 +939,8 @@ export class HoneLab extends DurableObject<Env> {
     return casesOf(
       this.sql
         .exec<Rated>(
-          `SELECT ratings.server, ratings.id, verdict, reason, topic, maker, role, film_id AS film, films.game,
-             films.purpose, substr(films.starts_at, 1, 10) AS day, at, side, number, observed
+          `SELECT ratings.server, verdict, reason, topic, maker, role, film_id AS film, films.game,
+             films.purpose, substr(films.starts_at, 1, 10) AS day, at, side, number, observed, known, color
            FROM ratings JOIN films ON films.id = film_id
            WHERE films.state IN ('saving', 'saved') AND films.expires_at > ?`,
           Date.now(),
@@ -947,7 +952,8 @@ export class HoneLab extends DurableObject<Env> {
   /** The film has ended: its ratings stay as counts, with nothing of the film. */
   private detachRatings(film: string) {
     this.sql.exec(
-      `UPDATE ratings SET film_id = NULL, at = NULL, side = NULL, number = NULL, observed = NULL WHERE film_id = ?`,
+      `UPDATE ratings SET film_id = NULL, at = NULL, side = NULL, number = NULL, observed = NULL, known = NULL,
+         color = NULL WHERE film_id = ?`,
       film,
     );
   }

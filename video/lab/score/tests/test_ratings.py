@@ -11,7 +11,7 @@ from score import ratings
 def case(key, reason="didntHappen", state="confirmed", use="test", **more):
     return {
         "id": key, "reason": reason, "state": state, "use": use, "role": None, "maker": "tracking",
-        "number": 17, "side": "us", **more,
+        "number": 17, "color": 3, **more,
     }  # fmt: skip
 
 
@@ -26,7 +26,7 @@ class RatingsTest(unittest.TestCase):
         for reason, held, gone in (
             ("notMe", (17,), (18, None)),
             ("didntHappen", (True,), (False,)),
-            ("wrongTeam", ("us",), ("them", None)),
+            ("wrongTeam", (3,), (4, None)),
         ):
             for said in held:
                 self.assertFalse(ratings.passes(case("a", reason), said))
@@ -34,6 +34,8 @@ class RatingsTest(unittest.TestCase):
                 self.assertTrue(ratings.passes(case("a", reason), said))
             with self.assertRaises(Refused):
                 ratings.passes(case("a", reason), "17")
+        with self.assertRaises(Refused):
+            ratings.check([case("a", "wrongTeam", color=None)], {}, {})
 
     def test_a_case_that_passed_before_and_no_longer_does_is_lost(self):
         cases = [

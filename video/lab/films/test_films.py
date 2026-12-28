@@ -1076,15 +1076,22 @@ class CopyTest(Films):
         self.assertEqual(self.run_program("list")[0], 0)
         self.assertFalse(stuck.exists())
 
-    def test_the_cases_are_written_to_a_file(self):
+    def test_the_cases_last_as_long_as_one_comparison(self):
         self.close()
-        path = self.env.with_name("cases.json")
-        for cases in ([], [{"id": "made-up", "state": "open"}]):
+        run = self.env.parent
+        path, seen = run / "cases.json", run / "seen.json"
+        script = "import os,shutil,sys; a=sys.argv; shutil.copy(a[1], a[2]); assert not os.stat(a[1]).st_mode & 0o077; sys.exit(int(a[3]))"
+        for cases, ends in (([], 0), ([{"id": "1", "state": "open"}], 0), ([], 3)):
             self.server.cases = cases
-            code, shown = self.run_program("cases", str(path))
-            self.assertEqual((code, json.loads(path.read_bytes())), (0, cases))
+            program_ = (sys.executable, "-I", "-c", script, str(path), str(seen), str(ends))
+            # The umask is `main`'s.
+            code, shown = self.run_program("cases", str(run), *program_)
+            self.assertEqual((code, json.loads(seen.read_bytes())), (bool(ends), cases))
             self.assertIn(f"{len(cases)} cases.", shown)
-            self.assertEqual(path.stat().st_mode & 0o077, 0)
+            self.assertFalse(path.exists())
+            seen.unlink()
+        self.assertEqual(self.run_program("cases", str(run), str(run / "no-such-program"))[0], 1)
+        self.assertFalse(path.exists())
 
     def test_nothing_is_copied_while_the_daily_job_is_not_loaded(self):
         self.server.add_file(self.server.add_film())

@@ -234,7 +234,7 @@ function ratedFilm(value: unknown): NonNullable<RatingRow["film"]> {
   const found = some(
     value,
     ["sheet", "start", "at", "side", "observed"],
-    ["number"],
+    ["number", "known", "color"],
   );
   if (typeof found.observed !== "boolean") throw bad();
   return {
@@ -244,6 +244,10 @@ function ratedFilm(value: unknown): NonNullable<RatingRow["film"]> {
     side: oneOf(found.side, ["us", "them"]),
     observed: found.observed,
     ...("number" in found && { number: whole(found.number, 0, 99) }),
+    ...("known" in found && {
+      known: oneOf(found.known, ["wrong", "right"] as const),
+    }),
+    ...("color" in found && { color: whole(found.color, 1, 16) }),
   };
 }
 

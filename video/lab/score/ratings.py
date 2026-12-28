@@ -4,7 +4,7 @@ A case is one claim about one second of film. The film program's `cases` command
 version's answers are {case id: answer}:
   notMe         the number read there, or null for none
   didntHappen   whether the play is found there
-  wrongTeam     "us", "them" or null
+  wrongTeam     the color code of that side there, or null
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ def _cases(given: object) -> list[Record]:
             and case.get("reason") in _REASONS
             and case.get("state") in _STATES
             and case.get("use") in _USES
+            and (case["reason"] != "wrongTeam" or type(case.get("color")) is int)
         ):
             raise Refused("cases")
     return given
@@ -67,9 +68,9 @@ def passes(case: Record, said: Any) -> bool:
         if type(said) is not bool:
             raise Refused(f"answer: {case['id']}")
         return not said
-    if said not in ("us", "them", None):
+    if said is not None and type(said) is not int:
         raise Refused(f"answer: {case['id']}")
-    return said != case["side"]
+    return said != case["color"]
 
 
 def check(cases: object, old: object, new: object) -> Record:

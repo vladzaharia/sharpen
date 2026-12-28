@@ -185,6 +185,10 @@ describe("what the binding can do", () => {
       { ...good, film: { ...good.film, at: -1 } },
       { ...good, film: { ...good.film, number: 100 } },
       { ...good, film: { ...good.film, observed: 1 } },
+      { ...good, film: { ...good.film, known: "maybe" } },
+      { ...good, film: { ...good.film, color: 0 } },
+      { ...good, film: { ...good.film, color: 17 } },
+      { ...good, film: { ...good.film, color: "white" } },
       { ...good, film: { sheet: 1 } },
       null,
     ];
@@ -247,9 +251,8 @@ describe("what a row may do", () => {
 });
 
 describe("cases", () => {
-  const rated = (n: number, more: Partial<Rated> = {}): Rated => ({
+  const rated = (more: Partial<Rated> = {}): Rated => ({
     server: SERVER,
-    id: uuid(n),
     verdict: "down",
     reason: "didntHappen",
     topic: "onTime",
@@ -263,34 +266,32 @@ describe("cases", () => {
     side: "us",
     number: 17,
     observed: 1,
+    known: null,
+    color: 3,
     ...more,
   });
-  const up = (n: number) => rated(n, { verdict: "up", reason: null });
+  const up = () => rated({ verdict: "up", reason: null });
   const states = (...rows: Rated[]) =>
     casesOf(rows).map((one) => [one.reason, one.state, one.people]);
 
   it("turns each reason into its claim", () => {
-    expect(states(rated(1, { reason: "notMe" }))).toEqual([
-      ["notMe", "open", 1],
-    ]);
-    expect(states(rated(1, { reason: "wrongTeam" }))).toEqual([
+    expect(states(rated({ reason: "notMe" }))).toEqual([["notMe", "open", 1]]);
+    expect(states(rated({ reason: "wrongTeam" }))).toEqual([
       ["wrongTeam", "open", 1],
     ]);
-    expect(states(rated(1))).toEqual([["didntHappen", "open", 1]]);
+    expect(states(rated())).toEqual([["didntHappen", "open", 1]]);
     // Without a number there is no number to be wrong, and these two say nothing about the film.
-    expect(states(rated(1, { reason: "notMe", number: null }))).toEqual([]);
-    expect(states(rated(1, { reason: "notUseful" }), up(2))).toEqual([]);
+    expect(states(rated({ reason: "notMe", number: null }))).toEqual([]);
+    expect(states(rated({ reason: "notUseful" }), up())).toEqual([]);
   });
 
   it("confirms with two of one server on the very same play, and refutes with two against", () => {
-    expect(states(rated(1), rated(2))).toEqual([
-      ["didntHappen", "confirmed", 2],
-    ]);
-    expect(states(rated(1), rated(2), up(3))).toEqual([
+    expect(states(rated(), rated())).toEqual([["didntHappen", "confirmed", 2]]);
+    expect(states(rated(), rated(), up())).toEqual([
       ["didntHappen", "open", 2],
     ]);
-    expect(states(rated(1), up(2))).toEqual([["didntHappen", "open", 1]]);
-    expect(states(rated(1), up(2), up(3))).toEqual([
+    expect(states(rated(), up())).toEqual([["didntHappen", "open", 1]]);
+    expect(states(rated(), up(), up())).toEqual([
       ["didntHappen", "refuted", 1],
     ]);
     // Anything else may be the same person twice, or another play.
@@ -303,13 +304,44 @@ describe("cases", () => {
       { topic: "touch" },
       { film: uuid(902) },
     ])
-      expect(states(rated(1), rated(2, other))).toEqual([
+      expect(states(rated(), rated(other))).toEqual([
         ["didntHappen", "open", 1],
         ["didntHappen", "open", 1],
       ]);
   });
 
-  it("are given for films the store holds, without a server", async () => {
+  it("goes by what the server knows before any count", () => {
+    const wrong = rated({ reason: "notMe", known: "wrong" });
+    const right = rated({ reason: "notMe", known: "right" });
+    expect(states(wrong)).toEqual([["notMe", "confirmed", 1]]);
+    expect(states(wrong, up(), up())).toEqual([["notMe", "confirmed", 1]]);
+    expect(states(right, right)).toEqual([["notMe", "refuted", 2]]);
+    expect(states(wrong, right)).toEqual([["notMe", "open", 2]]);
+  });
+
+  it("judges a wrong team by the color, and counts it only without one", () => {
+    const team = rated({ reason: "wrongTeam" });
+    expect(casesOf([team])).toMatchObject([{ color: 3, state: "open" }]);
+    expect(states(team, rated({ reason: "wrongTeam", color: null }))).toEqual([
+      ["wrongTeam", "open", 1],
+    ]);
+    expect(states(rated({ reason: "wrongTeam", color: null }))).toEqual([]);
+  });
+
+  it("are numbered by what they say, not by who sent what first", () => {
+    const early = rated({ at: 10 });
+    const late = rated({ at: 20, server: OTHER });
+    for (const rows of [
+      [early, late],
+      [late, early],
+    ])
+      expect(casesOf(rows).map((one) => [one.id, one.at])).toEqual([
+        ["1", 10],
+        ["2", 20],
+      ]);
+  });
+
+  it("are given for films the store holds, without a server or a sent id", async () => {
     const training = await film(1);
     const scouting = await film(2, "scouting", "2026-12-11T20:00:00");
     await ratings().put(SERVER, [
@@ -325,6 +357,9 @@ describe("cases", () => {
       { game: "kraken-2", use: "counts", state: "open", people: 1 },
     ]);
     expect(JSON.stringify(cases)).not.toContain(SERVER);
+    expect(JSON.stringify(cases)).not.toContain(
+      "00000000-0000-4000-8000-0000000000",
+    );
     expect((await stored())[3]).toMatchObject({
       film_id: null,
       at: null,
@@ -373,7 +408,9 @@ describe("a removal", () => {
 
   it("at a film's end date leaves the counts and nothing of the film", async () => {
     const at = await film(1);
-    await ratings().put(SERVER, [play(1, at, {}, { number: 17 })]);
+    await ratings().put(SERVER, [
+      play(1, at, {}, { number: 17, known: "wrong", color: 3 }),
+    ]);
     vi.setSystemTime(NOW + (KEEP_DAYS + 1) * 86_400_000);
     expect(await call("cases")).toEqual([]);
     await runInDurableObject(lab(), (_, state) =>
@@ -381,7 +418,14 @@ describe("a removal", () => {
     );
     await runDurableObjectAlarm(lab());
     expect(await stored()).toMatchObject([
-      { film_id: null, at: null, number: null, observed: null },
+      {
+        film_id: null,
+        at: null,
+        number: null,
+        observed: null,
+        known: null,
+        color: null,
+      },
     ]);
     // A change to it is taken, still without film.
     expect((await ratings().put(SERVER, [play(1, at)])).kept).toHaveLength(1);

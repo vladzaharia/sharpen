@@ -27,7 +27,6 @@ export function allowedUse(
 /** A rating of a play on a film the store holds, as its table has it. */
 export type Rated = {
   server: string;
-  id: string;
   verdict: Verdict;
   reason: Reason | null;
   topic: string | null;
@@ -41,18 +40,22 @@ export type Rated = {
   side: "us" | "them";
   number: number | null;
   observed: number;
+  known: "wrong" | "right" | null;
+  color: number | null;
 };
 
 export type Case = {
+  /** Its place in this answer. It comes from nothing that was sent. */
   id: string;
   film: string;
   game: string;
   at: number;
-  /** `notMe`: not this number there. `didntHappen`: that play not there. `wrongTeam`: not this side. */
+  /** `notMe`: not this number there. `didntHappen`: that play not there. `wrongTeam`: not this color. */
   reason: "notMe" | "didntHappen" | "wrongTeam";
   topic: string | null;
   side: "us" | "them";
   number: number | null;
+  color: number | null;
   observed: boolean;
   role: Rated["role"];
   maker: Rated["maker"];
@@ -66,20 +69,31 @@ export type Case = {
 const claimed = (row: Rated): Case["reason"] | null => {
   if (row.reason === "notMe") return row.number === null ? null : "notMe";
   if (row.reason === "didntHappen") return row.topic ? "didntHappen" : null;
-  return row.reason === "wrongTeam" ? "wrongTeam" : null;
+  // "us" and "them" mean nothing to the store: without the color the row counts only.
+  return row.reason === "wrongTeam" && row.color !== null ? "wrongTeam" : null;
 };
+
+/** The server's own facts go before the count of people. Where they disagree, neither settles it. */
+function stateOf(said: Rated[], against: number): Case["state"] {
+  const wrong = said.some((row) => row.known === "wrong");
+  const right = said.some((row) => row.known === "right");
+  if (wrong || right)
+    return wrong && right ? "open" : wrong ? "confirmed" : "refuted";
+  if (said.length >= 2 && !against) return "confirmed";
+  return said.length < 2 && against >= 2 ? "refuted" : "open";
+}
 
 /**
  * The cases the ratings make. Rows count together only where one server rated the very same play: the app keeps one
- * rating per person and play, so they are different people. Two who say it, and nobody against, confirm a case. Two
- * against one refute it.
+ * rating per person and play, so they are different people. Where the server knows nothing, two who say it and nobody
+ * against confirm a case, and two against one refute it.
  */
 export function casesOf(rows: Rated[]): Case[] {
   const plays = new Map<string, Rated[]>();
   for (const row of rows) {
     const play = JSON.stringify([
       ...[row.server, row.film, row.at, row.topic, row.side],
-      ...[row.number, row.observed, row.maker],
+      ...[row.number, row.color, row.observed, row.maker],
     ]);
     plays.set(play, [...(plays.get(play) ?? []), row]);
   }
@@ -92,11 +106,10 @@ export function casesOf(rows: Rated[]): Case[] {
       if (reason) claims.set(reason, [...(claims.get(reason) ?? []), row]);
     }
     for (const [reason, said] of claims) {
-      const [first] = said.sort((a, b) => a.id.localeCompare(b.id));
+      const [first] = said;
       if (!first) continue;
-      const people = said.length;
       cases.push({
-        id: `${first.id}.${reason}`,
+        id: "",
         film: first.film,
         game: first.game,
         at: first.at,
@@ -104,22 +117,22 @@ export function casesOf(rows: Rated[]): Case[] {
         topic: first.topic,
         side: first.side,
         number: first.number,
+        color: first.color,
         observed: first.observed === 1,
         role: said.every((row) => row.role === first.role) ? first.role : null,
         maker: first.maker,
         use: allowedUse(first, first.maker),
-        state:
-          people >= 2 && !against
-            ? "confirmed"
-            : people < 2 && against >= 2
-              ? "refuted"
-              : "open",
-        people,
+        state: stateOf(said, against),
+        people: said.length,
         against,
       });
     }
   }
-  return cases.sort((a, b) => a.id.localeCompare(b.id));
+  // Numbered by what they say alone, so that neither an id nor their order leads back to a row or a server.
+  const told = (one: Case) => JSON.stringify(one);
+  return cases
+    .sort((a, b) => told(a).localeCompare(told(b)))
+    .map((one, at) => ({ ...one, id: String(at + 1) }));
 }
 
 export type Tallied = {
