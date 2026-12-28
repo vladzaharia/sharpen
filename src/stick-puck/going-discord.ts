@@ -85,6 +85,9 @@ import {
 } from "./times";
 import type { SessionKind } from "./types";
 
+/** A kind's name that a narrow screen does not break, for a question that names it. */
+const unbroken = (kind: SessionKind) =>
+  kindName(kind).replaceAll(" ", "\u00a0");
 /** Discord's most options in one select. */
 const MOST = 25;
 const PICKER =
@@ -492,7 +495,7 @@ function picker(
           ),
         ]
       : past(WENT, "-went", (time) => goes(time, user));
-  const which = `Which ${kindName(kind)}?`;
+  const which = `Which ${unbroken(kind)}?`;
   // Sunday evening is over on Monday: its list stays open for its seven days.
   const before = addDays(monday, -7);
   const last = goingGate(core, before, rink.id, kind, now);
@@ -509,7 +512,7 @@ function picker(
     return own(
       side,
       ticket({
-        say: `Which ${kindName(kind)} did you go to?`,
+        say: `Which ${unbroken(kind)} did you go to?`,
         note: seen(side, week),
         above: [
           ...went,
@@ -574,7 +577,7 @@ function picker(
       ticket({
         say: timesOf(week).some(({ started }) => !started)
           ? `${kindName(kind)} is full this week`
-          : `Which ${kindName(kind)} did you go to?`,
+          : `Which ${unbroken(kind)} did you go to?`,
         note: seen(side, week),
         above: [...went, { type: 1, components: [...earlier, site(week)] }],
       }),
