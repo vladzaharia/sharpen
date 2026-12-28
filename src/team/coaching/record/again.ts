@@ -64,6 +64,18 @@ export function initAgain(sql: Sql) {
   )`);
 }
 
+/** How often a film was given back as busy after it began reading. */
+export function initAgainBusy(sql: Sql) {
+  if (
+    !sql
+      .exec("SELECT 1 FROM pragma_table_info('hone_again') WHERE name='busy'")
+      .toArray().length
+  )
+    sql.exec(
+      "ALTER TABLE hone_again ADD COLUMN busy INTEGER NOT NULL DEFAULT 0",
+    );
+}
+
 /** One try, `made` its name and that of its folder. */
 export type AgainJob = Again & {
   /** The end of the night, in milliseconds. */
@@ -77,8 +89,11 @@ export type AgainJob = Again & {
   colors?: JerseyColors;
   rink: { venue: string; surface: string };
 };
-/** Why a try ended without a new record. `stopped` is no failure of the film. */
-export type AgainEnd = "stopped" | "failed" | "never" | "gone";
+/** Why a try ended without a new record. `stopped` is no failure of the film; `busy`, a machine that gave a film back
+ * after it began reading, is none until the film has come back too often. */
+export type AgainEnd = "stopped" | "busy" | "failed" | "never" | "gone";
+/** From this return on, each one counts as a try: a film may itself be what the machine runs out of. */
+const maxBusy = 3;
 export type AgainUpdate =
   | { action: "enter" }
   /** Asked with the order, and kept nowhere. */
@@ -141,7 +156,8 @@ function put(
   sql.exec(
     `INSERT INTO hone_again(team_id,film,state,versions,tries,next_at,run) VALUES(?,?,?,?,?,?,?)
       ON CONFLICT(team_id,film) DO UPDATE SET state=excluded.state,versions=excluded.versions,tries=excluded.tries,
-        next_at=excluded.next_at,run=excluded.run`,
+        next_at=excluded.next_at,run=excluded.run,
+        busy=CASE WHEN hone_again.versions=excluded.versions THEN hone_again.busy ELSE 0 END`,
     team_id,
     film,
     state,
@@ -384,8 +400,13 @@ export async function commitAgain(
   const { teamId, film, made } = again;
   const mine = () => {
     const [row] = sql
-      .exec<{ versions: string; tries: number; run: string | null }>(
-        "SELECT versions,tries,run FROM hone_again WHERE team_id=? AND film=? AND state='running'",
+      .exec<{
+        versions: string;
+        tries: number;
+        busy: number;
+        run: string | null;
+      }>(
+        "SELECT versions,tries,busy,run FROM hone_again WHERE team_id=? AND film=? AND state='running'",
         teamId,
         film,
       )
@@ -396,15 +417,19 @@ export async function commitAgain(
   const settle = (why?: AgainEnd, row = mine()) =>
     storage.transactionSync(() => {
       if (!row) return;
-      const tries = row.tries + (why === "failed" ? 1 : 0);
-      const waits = why === "stopped" || (why === "failed" && tries < maxTries);
+      const busy = row.busy + (why === "busy" ? 1 : 0);
+      const failed = why === "failed" || (why === "busy" && busy >= maxBusy);
+      const tries = row.tries + (failed ? 1 : 0);
+      const waits =
+        why === "stopped" ||
+        ((why === "busy" || why === "failed") && tries < maxTries);
       if (why === "gone")
         sql.exec(
           "DELETE FROM hone_again WHERE team_id=? AND film=?",
           teamId,
           film,
         );
-      else
+      else {
         put(
           sql,
           { team_id: teamId, film },
@@ -412,6 +437,13 @@ export async function commitAgain(
           { at: waits ? nextNight(Date.now()) : 0, tries },
           row.versions,
         );
+        sql.exec(
+          "UPDATE hone_again SET busy=? WHERE team_id=? AND film=?",
+          busy,
+          teamId,
+          film,
+        );
+      }
       console.log(
         JSON.stringify({ event: "film_again_ended", code: why ?? "new" }),
       );

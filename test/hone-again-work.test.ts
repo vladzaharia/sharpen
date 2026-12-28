@@ -1,6 +1,7 @@
 import {
   createExecutionContext,
   env,
+  evictDurableObject,
   runInDurableObject,
 } from "cloudflare:test";
 import {
@@ -46,6 +47,7 @@ import {
   numbersOf,
   tapsOfFilm,
 } from "../src/team/coaching/record/numbers";
+import { keepRink, keptRink } from "../src/team/coaching/record/rinks";
 import { keysForRecord } from "../src/team/coaching/record/store";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type { ReplayManifest } from "../src/team/coaching/replay-format";
@@ -863,6 +865,31 @@ describe("a night with one film", () => {
     expect(await stands()).toBe(2);
   });
 
+  it("takes the kept map of the film's sheet and keeps the one it drew", async () => {
+    const sheet = orders.game.night.recording;
+    const h = await night();
+    await keepRink(bucket(), sheet, "kept");
+    h.mini.empty = { again: true, sheets: true, rink: true };
+    h.mini.ends = {
+      ...{ state: "complete", record: headOf(2), numbers: numbers[2] },
+      ...{ maps: [0, 1], rink: "drawn" },
+    };
+    await h.begin();
+    await h.until("gone");
+    expect(h.mini.ran[0]?.rink).toBe("kept");
+    expect(await keptRink(bucket(), sheet)).toBe("drawn");
+    expect(await stands()).toBe(2);
+  });
+
+  it("orders the film without the map of a program that takes none", async () => {
+    const h = await night();
+    await keepRink(bucket(), orders.game.night.recording, "kept");
+    await h.begin();
+    await h.until("film");
+    while (!h.mini.ran.length) await h.step();
+    expect(h.mini.ran[0]).not.toHaveProperty("rink");
+  });
+
   it("buys nothing, spends nothing and tells nobody", async () => {
     const h = await night();
     const before = { server: await tables(), coordinator: await kept() };
@@ -1110,6 +1137,43 @@ describe("a night that is cut off", () => {
         ...{ state: tries < 3 ? "waiting" : "rests", tries },
       });
     }
+  });
+
+  it("counts the third time a film is given back as busy as a failed try", async () => {
+    const h = await night();
+    for (const [at, tries] of [0, 0, 1].entries()) {
+      await h.begin(one + at * day);
+      await h.until("film");
+      while (!h.mini.ran.length) await h.step();
+      await h.mini.say({ do: "end", why: "busy" });
+      h.mini.lease = undefined;
+      h.mini.ran = [];
+      await h.until("forgotten");
+      expect(await row()).toMatchObject({ state: "waiting", tries });
+    }
+  });
+
+  it("counts a busy return in a store that ran the night's table before", async () => {
+    const h = await night();
+    await h.begin(one);
+    await h.until("film");
+    while (!h.mini.ran.length) await h.step();
+    expect(await row()).toMatchObject({ state: "running" });
+    await db((sql) => {
+      sql.exec("ALTER TABLE hone_again DROP COLUMN busy");
+      sql.exec(
+        "DELETE FROM _migrations WHERE name='team-0125-hone-again-busy'",
+      );
+    });
+    await evictDurableObject(workshop());
+    await h.mini.say({ do: "end", why: "busy" });
+    h.mini.lease = undefined;
+    h.mini.ran = [];
+    await h.until("forgotten");
+    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    expect(
+      await db((sql) => sql.exec("SELECT busy FROM hone_again").toArray()),
+    ).toEqual([{ busy: 1 }]);
   });
 
   it.each<[string, (mini: Night["mini"]) => void, number]>([

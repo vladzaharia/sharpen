@@ -482,6 +482,24 @@ def _line(
     return _peak(got[:, fourth:-fourth].mean(1), step, half, reach)
 
 
+def _along_goal(near: bool) -> Floats:
+    """Where across the sheet a goal line is averaged: it is less than a pixel wide."""
+    y = np.linspace(7, 31, 160)
+    return -y if near else y
+
+
+def goal_line(picture: Image, camera: Camera, mark: Mark) -> Mark:
+    """A goal line's mark moved onto its red paint, if that is within reach."""
+    x, y = (float(a[0]) for a in camera.feet(np.array([mark.u]), np.array([mark.v])))
+    if not np.isfinite([x, y]).all():
+        return mark
+    off = _line(picture, camera, x, _along_goal("near" in mark.name), 1 / 12, "thin")
+    if off is None:
+        return mark
+    u, v = camera.picture(np.array([x + off]), np.array([y]))
+    return replace(mark, u=float(u[0]), v=float(v[0]), snapped=True)
+
+
 def _dot(picture: Image, camera: Camera, x: float, y: float) -> tuple[float, float] | None:
     """Feet from a place to the one dark dot within reach. Far away film keeps no red of a
     dot, and under snow little anywhere: only the green it takes from the ice is left."""
@@ -558,8 +576,8 @@ def _marks(
             continue
         # A line is averaged along a long stretch: a thin one is less than a pixel wide.
         goal = "goal" in name
-        y = np.linspace(7, 31, 160) if goal else np.linspace(13, 38, 160)
-        y = y if "far" in name else -y
+        y = np.linspace(13, 38, 160) if "far" in name else -np.linspace(13, 38, 160)
+        y = _along_goal("near" in name) if goal else y
         kind = "thin" if goal else "blue" if "blue" in name else "red"
         off = _line(picture, camera, x, y, 1 / 12 if goal else 0.5, kind)
         if off is not None:

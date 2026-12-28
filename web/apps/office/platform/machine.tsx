@@ -51,6 +51,7 @@ const FAILED: Record<
   film: "Film could not be deleted",
   away: "No word for 12 hours",
   lease: "A game ended early. If the machine didn’t restart, make a new key",
+  short: "Film jobs keep ending early",
 };
 /** How a game ended, where it did not simply finish. A failed safety check stands in the list below. */
 const ENDED: Record<string, string> = {

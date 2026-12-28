@@ -76,6 +76,14 @@ class UprightsTests(unittest.TestCase):
         self.assertEqual(gate.filter(self.image, players, 7400), [])
         self.assertEqual(gate.filter(self.image, players, 26000), players)
 
+    def test_without_a_time_only_the_picture_itself_is_asked(self) -> None:
+        players = _posts(0) + _posts(1)
+        gate = Uprights()
+        self.assertEqual(gate.filter(self.image, players, None), [])
+        self.assertFalse(gate.ends[0].history or gate.ends[1].history)
+        self._paint(0, _skater(110, 135))  # Whoever covers a post is no post in any film.
+        self.assertIn(players[0], gate.filter(self.image, players, None))
+
     def test_stationary_skater_cannot_be_learned_as_a_bare_post(self) -> None:
         for x, y in _POSTS:
             for end in (0, 1):

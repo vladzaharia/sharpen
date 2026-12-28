@@ -13,7 +13,7 @@ import sys
 import time
 import weakref
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import cache, partial
 from pathlib import Path
@@ -331,7 +331,7 @@ class Pace:
         reader: Numbers,
         picture: Image,
         at: float,
-        boxes: Sequence[Box],
+        boxes: Collection[Box],
         others: Sequence[Box],
         cut: bool,
         tell: Tell,
@@ -366,7 +366,7 @@ class Pace:
 
 
 def _follow(
-    last: dict[Box, _Seen], boxes: Sequence[Box], others: Sequence[Box]
+    last: dict[Box, _Seen], boxes: Collection[Box], others: Sequence[Box]
 ) -> dict[Box, _Seen]:
     near = {box: [old for old in last if _overlap(box, old) >= _SAME] for box in boxes}
     claims = Counter(old for olds in near.values() for old in olds)

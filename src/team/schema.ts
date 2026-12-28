@@ -10,7 +10,7 @@ import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import { initRatings } from "./coaching/rating-store";
 import { initRatingsSent } from "./coaching/ratings-send";
-import { initAgain } from "./coaching/record/again";
+import { initAgain, initAgainBusy } from "./coaching/record/again";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
 import { initMaking } from "./coaching/record/making";
 import {
@@ -2723,6 +2723,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     // A clip that is sent can carry a drawing.
     name: "team-0124-clip-drawings",
     run: initClipDrawings,
+  },
+  {
+    // How often a night's film came back as busy.
+    name: "team-0125-hone-again-busy",
+    run(sql) {
+      initAgainBusy(sql);
+    },
   },
   {
     // The vectors of a team's own and edited rules, by a hash of their words.

@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import stat
 import sys
 import tempfile
@@ -66,6 +67,9 @@ class Courier:
         self.dirty = True  # A courier stopped in a job left processes and folders.
         self.failures = 0
         self.walls_failed = False
+        self.shorts = 0  # Jobs in a row that ended for the machine's own trouble.
+        self.rests_until = 0.0
+        self.rest_why = "unknown"
         self.last: dict[str, object] | None = None  # The last job, for the report.
 
     def want(self) -> bool:
@@ -84,6 +88,17 @@ class Courier:
         """The stricter of the stop words."""
         order = ("all", "games", "none")
         return max((stop_word(path) for path in self.stops), key=order.index, default="all")
+
+    def port_free(self) -> bool:
+        """Whether the program could listen. What still holds the port may be a leftover of ours."""
+        with socket.socket() as trying:
+            trying.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                trying.bind(self.local)
+            except OSError:
+                self.sweep()
+                return False
+        return True
 
     def tests_gone(self) -> bool:
         """Waits for a test of ours, which ends itself once `game` is held."""
@@ -186,6 +201,10 @@ class Courier:
         clean = not self.dirty or self.cleanup()
         package = self.packages.reported()
         why = "test" if not held else "unclean" if not clean or self.dirty else "none"
+        if why == "none" and self.now() < self.rests_until:
+            why = self.rest_why
+        elif why == "none" and not self.port_free():
+            why = "unclean"
         state = self.machine.state() if why == "none" else "busy"
         if self.word() == "none":
             state = "busy"
@@ -246,10 +265,10 @@ class Courier:
             raise
         except Full:
             log("disk_full")
+            job.short = "disk"
             job.stop("busy")
-        except Exception:  # noqa: BLE001 - whatever it was, the job ends and a word says so
-            log("job_failed")
-            job.stop("program")
+        except Exception as error:  # noqa: BLE001 - whatever it was, the job ends and a word says so
+            job.fault("job_failed", error)
         finally:
             job.stop(None)
             job.unwatch()  # Before the cleaning: it pauses and ends.
@@ -257,11 +276,20 @@ class Courier:
             self.release()
             job.tell_end()
             film, took, _, others = job.numbers()
+            ended = job.why if job.why in report.WORDS["ended"] else "app"
+            if job.short:  # It asks again at once, and says busy until it has rested.
+                self.shorts += 1
+                self.rest_why = job.short
+                self.rests_until = self.now() + settings.SHORT_REST
+                if self.shorts >= settings.SHORT_IN_A_ROW:
+                    ended = "stuck"
+            elif job.why is None:
+                self.shorts = 0
             self.last = {
                 "film": report.number(film, "film", report.LAST),
                 "took": report.number(took, "took", report.LAST),
                 "others": report.number(others, "others", report.LAST),
-                "ended": job.why if job.why in report.WORDS["ended"] else "app",
+                "ended": ended,
             }
             log("job_over", *job.numbers())
         return wait
