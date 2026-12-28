@@ -280,7 +280,7 @@ describe("Open ice film", () => {
     (venue, surface, id, sheet) => {
       const html = markup({ ...replay, venue, surface });
       expect(html).toContain("Rink guide");
-      expect(html).toContain(`${venue} · ${surface}`);
+      expect(html).toContain(`${venue}, ${surface}`);
       expect(html).toMatch(/going/i);
       expect(gameSheet).toHaveBeenLastCalledWith(
         expect.objectContaining({ id }),
@@ -295,7 +295,7 @@ describe("Open ice film", () => {
     const venue = "Doug Mitchell Thunderbird Sports Centre";
     const surface = "Father Bauer Arena";
     const unlisted = markup({ ...ice, venue, surface });
-    expect(unlisted).toContain(`${venue} · ${surface}`);
+    expect(unlisted).toContain(`${venue}, ${surface}`);
     expect(unlisted).not.toContain("Rink guide");
     const event = {
       ...ice,
