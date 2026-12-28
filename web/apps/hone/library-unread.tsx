@@ -29,8 +29,8 @@ import {
 import { PageBack } from "../../shell/back";
 import { Failed, useFailedPaint } from "../../shell/failed";
 import { useTop } from "../../shell/stage";
-import { Styles } from "../../shell/styles";
 import type { Visit } from "./data";
+import { FilmStyles } from "./film/styles";
 import css from "./library.css?url";
 import { PlusMark } from "./mark";
 
@@ -207,7 +207,7 @@ export function TrainingUnread({
         className="hone-library hone-library--unread"
         data-plus={paint === "accent" ? undefined : ""}
       >
-        <Styles href={css} />
+        <FilmStyles href={css} />
         {back && visit.page !== "hub" && <PageBack onBack={back} />}
         <Band paint={top} className="hone-library__top" heading="h1" {...head}>
           {tabs}
