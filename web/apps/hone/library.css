@@ -483,6 +483,15 @@
   }
   /* What could not be read stands right under the head, on the same field. */
   /* It starts under the header by itself, as every page of training does. */
+  /* The scene under a head of Hone+ has its color. */
+  .hone-library--unread[data-plus] {
+    --theme-paint: #12e8ca;
+    --theme-paint-ink: #000000;
+  }
+  [data-scheme="light"] .hone-library--unread[data-plus] {
+    --theme-paint: #00685b;
+    --theme-paint-ink: #ffffff;
+  }
   .hone-library--unread {
     --band-top: calc(var(--head) + var(--safe-top) + 4px);
     display: flex;

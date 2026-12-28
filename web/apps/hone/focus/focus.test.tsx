@@ -182,7 +182,7 @@ describe("Film focus", () => {
       expect(html).toContain("Selected recording");
       expect(html).toContain("Sun Jan 6");
       const missing = render(data(), staff, team.id, false, "other");
-      expect(words(missing)).toContain("Example unavailable");
+      expect(words(missing)).toContain("Example not found");
       expect(missing).not.toMatch(/Watch 0:37|Set my focus|Set game focus/);
     }
   });
@@ -452,7 +452,7 @@ describe("Film focus", () => {
   it("does not substitute an unrelated action for a missing or revoked link", () => {
     for (const detail of ["team", "recap", "gone"]) {
       const html = render(data(), false, detail);
-      expect(words(html)).toContain("Example unavailable");
+      expect(words(html)).toContain("Example not found");
       expect(html).not.toMatch(/Set my focus|Watch |TrainAway/);
     }
     for (const change of [{ hone: false }, { plus: false }])

@@ -6,6 +6,7 @@ import {
   Panel,
   RowList,
 } from "../../../../packages/ui/src";
+import { SKILL_PLAN } from "../../../../src/copy";
 import { exercise } from "../../../../src/training/away/session";
 import { previewDrill } from "../../../../src/training/practice";
 import { type Skill, stages } from "../../../../src/training/skills";
@@ -76,8 +77,16 @@ export function SkillDetail({
 }: { skill?: Skill } & Pick<Props, "go" | "data" | "staff">) {
   if (!skill)
     return (
-      <Empty action={<Button onClick={() => go("onice")}>OnIce</Button>}>
-        Skill unavailable.
+      <Empty
+        action={
+          staff ? (
+            <Button onClick={() => go("onice", "skills")}>Skills</Button>
+          ) : (
+            <Button onClick={() => go("development")}>{SKILL_PLAN}</Button>
+          )
+        }
+      >
+        Skill not found
       </Empty>
     );
   const steps = stages(skill);

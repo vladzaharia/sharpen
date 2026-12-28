@@ -1,18 +1,35 @@
 import {
-  Dumbbell,
   Layers,
   ListChecks,
   Route,
   Target,
-  Tv,
   Users,
 } from "lucide-react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Band } from "../../../packages/ui/src";
+import { Slab } from "../../../packages/ui/src/slab";
 import {
+  COACHING,
   DRILLS,
+  GAME_FOCUS,
+  GAME_PREP,
+  GAME_REPLAYS,
   GOALIE_TRAINING,
+  GROUP_PLAN,
+  HEAD_TO_HEAD,
+  HONE_PLUS,
+  LOG,
+  MY_FOCUS,
+  MY_PLAN,
+  OPEN_ICE,
+  OPPONENT_BRIEF,
+  PLAYER_COACHING,
+  REVIEWED_CLIPS,
+  REVIEWS,
+  SCOUTING,
+  SCRIMMAGES,
   SHARED_PLANS,
+  SKILL_PLAN,
   TRAINING_TITLES,
 } from "../../../src/copy";
 import { PageBack } from "../../shell/back";
@@ -21,31 +38,46 @@ import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import type { Visit } from "./data";
 import css from "./library.css?url";
+import { PlusMark } from "./mark";
 
-type Head = { sign: ReactElement; name: string; what: string };
+type Head = {
+  sign: ReactElement;
+  name: string;
+  what: string;
+  /** The head's color where it is read. */
+  paint: "accent" | "teal" | "black";
+};
 
 /** What each page is called and what it was reading. */
-function headOf({ page, detail }: Visit, staff: boolean, product: string) {
-  const at = (sign: ReactElement, name: string, what: string): Head => ({
-    sign,
-    name,
-    what,
-  });
+function headOf(
+  { page, detail }: Visit,
+  staff: boolean,
+  product: string,
+): Head {
+  const at = (
+    sign: ReactElement,
+    name: string,
+    what: string,
+    paint: Head["paint"] = "accent",
+  ): Head => ({ sign, name, what, paint });
+  const plus = (name: string, what: string, paint: Head["paint"] = "teal") =>
+    at(<PlusMark />, name, what, paint);
   if (typeof page === "number") return at(<Route />, DRILLS, "the drill");
+  const words =
+    detail === "skills"
+      ? "skills"
+      : detail === "library"
+        ? "drills"
+        : detail === "log"
+          ? "your training log"
+          : "sessions";
   switch (page) {
     case "onice":
+      return at(<Layers />, TRAINING_TITLES.onice, words);
     case "goalies":
-      return at(
-        <Layers />,
-        page === "onice" ? TRAINING_TITLES.onice : GOALIE_TRAINING,
-        detail === "skills"
-          ? "skills"
-          : detail === "library"
-            ? "drills"
-            : detail === "log"
-              ? "your training log"
-              : "sessions",
-      );
+      return detail === "findings"
+        ? plus(REVIEWS, "reviews")
+        : at(<Layers />, GOALIE_TRAINING, words);
     case "sessions":
       return at(
         <Layers />,
@@ -60,17 +92,76 @@ function headOf({ page, detail }: Visit, staff: boolean, product: string) {
     case "plan":
     case "skate":
       return staff
-        ? at(<ListChecks />, "Group plan", "the group plan")
-        : at(<ListChecks />, "My plan", "your plan");
+        ? at(<ListChecks />, GROUP_PLAN, "the group plan")
+        : at(<ListChecks />, MY_PLAN, "your plan");
     case "shared":
       return at(<Users />, SHARED_PLANS, "shared plans");
     case "away":
-      return at(<Dumbbell />, TRAINING_TITLES.away, "workouts");
+      return plus(
+        TRAINING_TITLES.away,
+        detail === "log"
+          ? "your training log"
+          : detail === "skills" || detail?.startsWith("skill-")
+            ? "skills"
+            : detail === "exercises"
+              ? "exercises"
+              : detail?.startsWith("routine")
+                ? "routines"
+                : "workouts",
+      );
+    case "development":
+    case "path":
+      return plus(SKILL_PLAN, "your skill plan", "black");
+    case "coaching":
+      return plus(COACHING, "coaching");
+    case "focus":
+      return plus(staff ? GAME_FOCUS : MY_FOCUS, "your focus");
+    case "ice":
+      return plus(OPEN_ICE, "open ice");
+    case "scrimmages":
+      return plus(SCRIMMAGES, "scrimmages");
+    case "watch":
+      return plus(REVIEWED_CLIPS, "clips");
     case "replays":
-      return at(<Tv />, "Game replays", "replays");
+      return plus(GAME_REPLAYS, "replays", "black");
+    case "prep":
+      return plus(staff ? OPPONENT_BRIEF : GAME_PREP, "game prep");
+    case "findings":
+    case "review":
+    case "team":
+      return plus(REVIEWS, "reviews");
+    case "players":
+      return plus(PLAYER_COACHING, "player coaching");
+    case "scouting":
+      return plus(SCOUTING, "scouting");
+    case "matchups":
+      return plus(HEAD_TO_HEAD, "head to head");
     default:
-      return at(<Target />, product, product);
+      return at(
+        <Target />,
+        product,
+        product,
+        product === HONE_PLUS ? "teal" : "accent",
+      );
   }
+}
+
+/** The lists of a page of training, so that another one can be chosen while one did not come. */
+function listsOf(page: Visit["page"], staff: boolean) {
+  if (page === "away")
+    return [
+      { value: "workouts", label: "Workouts" },
+      { value: "skills", label: "Skills" },
+      { value: "exercises", label: "Exercises" },
+      { value: "log", label: LOG },
+    ];
+  if (page === "onice" || page === "goalies")
+    return [
+      { value: "sessions", label: "Sessions" },
+      { value: "skills", label: "Skills" },
+      { value: "library", label: "Drills" },
+      ...(staff ? [] : [{ value: "log", label: LOG }]),
+    ];
 }
 
 /** A page of training that could not be read keeps its own head and the way back. */
@@ -81,6 +172,7 @@ export function TrainingUnread({
   error,
   retry,
   back,
+  choose,
 }: {
   visit: Visit;
   staff: boolean;
@@ -90,21 +182,42 @@ export function TrainingUnread({
   retry: () => void;
   /** The first page has no way back. */
   back?: () => void;
+  /** Opens another list of the same page. */
+  choose?: (detail?: string) => void;
 }) {
-  const paint = useFailedPaint();
-  useTop(paint);
-  const { what, ...head } = headOf(visit, staff, product);
+  const failed = useFailedPaint();
+  const { what, paint, ...head } = headOf(visit, staff, product);
+  // Without a signal every head is black.
+  const top = failed === "black" ? failed : paint;
+  useTop(top);
+  const lists =
+    choose && !(visit.page === "goalies" && visit.detail === "findings")
+      ? listsOf(visit.page, staff)
+      : undefined;
+  const first = lists?.[0]?.value;
+  const chosen = lists?.some(({ value }) => value === visit.detail)
+    ? visit.detail
+    : first;
+  const tabs: ReactNode = lists && (
+    <Slab
+      label={head.name}
+      options={lists}
+      value={chosen as string}
+      onChange={(next: string) => choose?.(next === first ? undefined : next)}
+      views
+    />
+  );
   return (
     <div className="hone-root">
-      <article className="hone-library hone-library--unread">
+      <article
+        className="hone-library hone-library--unread"
+        data-plus={paint === "accent" ? undefined : ""}
+      >
         <Styles href={css} />
         {back && visit.page !== "hub" && <PageBack onBack={back} />}
-        <Band
-          paint={paint}
-          className="hone-library__top"
-          heading="h1"
-          {...head}
-        />
+        <Band paint={top} className="hone-library__top" heading="h1" {...head}>
+          {tabs}
+        </Band>
         <Failed under scene="unread" {...{ what, error, retry }} />
       </article>
     </div>

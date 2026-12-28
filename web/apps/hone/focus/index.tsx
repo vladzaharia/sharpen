@@ -316,7 +316,7 @@ function Workspace({
           <>
             <Rink />
             <Poster
-              lines={broken(detail ? "Example unavailable" : "No examples yet")}
+              lines={broken(detail ? "Example not found" : "No examples yet")}
               cap={0.16}
             />
             <Button

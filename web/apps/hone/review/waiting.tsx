@@ -1,13 +1,11 @@
-import { ChevronLeft, RotateCw } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useContext } from "react";
 import { Button, IconButton, Poster } from "../../../../packages/ui/src";
-import { ApiError } from "../../../client";
 import { PageBack } from "../../../shell/back";
 import { PaneContext } from "../../../shell/frame";
 import { Touches } from "../../../shell/side";
 import type { Visit } from "../data";
 import { ClipsWaiting } from "../learn/clips-waiting";
-import { posterLines } from "../library-words";
 import { Band, CLIPS, type Head, MINE, Rink, TEAM } from "./band";
 
 /** Which page of findings an address leads to, before anything is read. */
@@ -81,59 +79,6 @@ export function FindingsWaiting({
   );
 }
 
-/** The page whose film did not come: why, and the way to ask again. A refusal keeps the
- * server's own words. */
-export function FindingsUnread({
-  head,
-  error,
-  retry,
-  onBack,
-}: {
-  head: Head;
-  error: Error;
-  retry: () => void;
-  onBack: () => void;
-}) {
-  const off = !navigator.onLine;
-  const refused =
-    error instanceof ApiError &&
-    error.status >= 400 &&
-    error.status < 500 &&
-    error.status !== 429;
-  return (
-    <div className="hone-frame">
-      <Back onBack={onBack} />
-      <Band head={head} paint="steel">
-        <Rink />
-        <div role="alert">
-          <Poster
-            lines={
-              off
-                ? ["No signal"]
-                : refused
-                  ? posterLines(error.message)
-                  : ["Couldn’t load", head.title.toLowerCase()]
-            }
-            cap={0.16}
-          />
-        </div>
-        {!refused && (
-          <Button
-            variant="primary"
-            size="big"
-            className="hone-frame__act"
-            onClick={retry}
-          >
-            <RotateCw size={20} aria-hidden />
-            Try again
-          </Button>
-        )}
-      </Band>
-      <Beside head={head} />
-    </div>
-  );
-}
-
 /** A link to a clip that is no longer there. */
 export function ClipGone({
   act,
@@ -147,7 +92,7 @@ export function ClipGone({
       <Back onBack={onBack} />
       <Band head={CLIPS} paint="plus">
         <Rink />
-        <Poster lines={["Clip", "unavailable"]} cap={0.16} />
+        <Poster lines={["Clip", "not found"]} cap={0.16} />
         <Button
           variant="primary"
           size="big"
