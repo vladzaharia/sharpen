@@ -68,8 +68,18 @@ function Icon({ kind }: { kind: Kind }) {
   );
 }
 
-/** The key on the picture. */
-export function DrawKey({ press }: { press(): void }) {
+/** A Captain's key in the row of pictures. It keeps its place, and looks
+ * disabled where nothing can be drawn and sent. */
+export function DrawKey({
+  off,
+  open,
+  press,
+}: {
+  off: boolean;
+  /** The tool is open. */
+  open: boolean;
+  press(): void;
+}) {
   return (
     <button
       type="button"
@@ -77,7 +87,11 @@ export function DrawKey({ press }: { press(): void }) {
       aria-label="Draw"
       title="Draw"
       aria-keyshortcuts="D"
-      onClick={press}
+      aria-pressed={open}
+      disabled={off}
+      onClick={() => {
+        if (!open) press();
+      }}
     >
       <Pencil aria-hidden />
     </button>
