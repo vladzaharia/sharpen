@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import {
   type ReactNode,
+  type Ref,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -73,7 +74,7 @@ import { clipsOf, type Seen } from "../review/clips";
 import frame from "../review/frame.css?url";
 import { observationTime, type ReviewProps } from "../review/model";
 import { coachingSetup, drillFor } from "../training-choice";
-import { Film, Still } from "./film";
+import { DateStill, DrillFilm, Film, Still } from "./film";
 import {
   columnsOf,
   type FilmDate,
@@ -136,13 +137,16 @@ export function Reviews(props: Props) {
         ...more,
       }),
     );
-  const top = () =>
-    root.current?.closest(".shell-place")?.scrollTo?.({ top: 0 });
-  const pick = (next: Seen) => {
-    watch(next.id);
-    if (todo) here({ half: undefined });
-    top();
+  // A clip chosen in the table is shown where the clips are.
+  const stage = useRef<HTMLElement>(null);
+  const [shown, show] = useState(0);
+  const pick = (id: string) => {
+    watch(id);
+    show((n) => n + 1);
   };
+  useLayoutEffect(() => {
+    if (shown) toStage(stage.current);
+  }, [shown]);
   const leave = (next: Visit) => {
     stopPlayback();
     go(next);
@@ -162,7 +166,6 @@ export function Reviews(props: Props) {
   const drill = habit && drillFor(habit);
   const skill = drill && relatedSkill(drill.i, goalie);
   const away = skill && data.plus ? exercise(skill.away) : undefined;
-  const others = findings.filter((f) => f.key !== habit);
   const session = data.scrimmages?.sessions.at(0);
 
   return (
@@ -200,11 +203,6 @@ export function Reviews(props: Props) {
         >
           {habit && finding ? (
             <>
-              <Film
-                {...{ clips, clip, habit, todo }}
-                load={props.clip}
-                step={(next) => watch(next.id)}
-              />
               <div className="hone-date__poster">
                 <Poster
                   key={`${subject.kind}.${habit}`}
@@ -241,35 +239,50 @@ export function Reviews(props: Props) {
                   here({ half: next === "todo" ? "do" : undefined });
                 }}
               />
-              <div className="hone-reviews__halves">
-                <div inert={todo} data-off={todo || undefined}>
-                  <Table
-                    key={`${subject.kind}.${habit}`}
-                    {...{ finding, clip, pick }}
-                    results={results.data}
-                    own={own}
-                    open={(game) =>
-                      leave(
-                        openDate(subject, game, {
-                          detail: habit,
-                          role: visit.role,
-                        }),
-                      )
-                    }
-                  />
-                </div>
-                <div inert={!todo} data-off={!todo || undefined}>
-                  <Drill
-                    key={goalie ? "goalie" : "skater"}
-                    {...{ props, subject, habit, goalie, leave }}
-                  />
-                </div>
-              </div>
+              {todo ? (
+                <Drill
+                  key={goalie ? "goalie" : "skater"}
+                  {...{ props, subject, habit, goalie, leave }}
+                />
+              ) : (
+                <Table
+                  key={`${subject.kind}.${habit}`}
+                  {...{ finding, clip, pick }}
+                  results={results.data}
+                  own={own}
+                  open={(game) =>
+                    leave(
+                      openDate(subject, game, {
+                        detail: habit,
+                        role: visit.role,
+                      }),
+                    )
+                  }
+                />
+              )}
             </>
           ) : (
             <None {...{ props, subject, goalie, leave }} />
           )}
         </Head>
+      </div>
+      <div className="hone-date__below">
+        <FilmList
+          film={film}
+          results={results.data}
+          own={own}
+          start={visit.list}
+          open={leave}
+        />
+        {topic && topic.drill !== undefined && (
+          <details className="hone-date__guides" onToggle={stopPlayback}>
+            <summary>
+              <BookOpen aria-hidden />
+              Videos and guides
+            </summary>
+            <References i={topic.drill} x={drill?.x} />
+          </details>
+        )}
       </div>
       <div className="hone-date__aside">
         {mine && (
@@ -277,16 +290,22 @@ export function Reviews(props: Props) {
             surface={{ data, guild: data.guildId }}
             findings={findings}
             watch={(cue) => {
-              watch(cue.clip);
-              here({ detail: cue.habit, half: undefined });
-              top();
+              here({ detail: cue.habit });
+              pick(cue.clip);
             }}
           />
         )}
         {(clips.length > 0 || choices.length > 0) && (
           <section>
             <h2 className="hone-date__h">Every time</h2>
-            {habit && <Clips key={habit} {...{ clips, clip, habit, pick }} />}
+            {habit && (
+              <Clips
+                key={habit}
+                {...{ clips, clip, habit, pick, stage }}
+                load={props.clip}
+                step={(next) => watch(next.id)}
+              />
+            )}
             {choices.length > 0 && (
               <Ways
                 ways={[
@@ -298,31 +317,6 @@ export function Reviews(props: Props) {
                 ]}
               />
             )}
-          </section>
-        )}
-        {others.length > 0 && (
-          <section>
-            <h2 className="hone-date__h">Other habits</h2>
-            <RowList label="Other habits" cells={{ fact: true }}>
-              {others.slice(0, FEW).map((f) => (
-                <ListRow
-                  key={f.key}
-                  item={f.key}
-                  name={topics[f.key].name}
-                  fact={<Marks hits={f.hits} seen={f.seen} />}
-                  open={
-                    <button
-                      type="button"
-                      aria-label={`${topics[f.key].name}, ${f.hits} of ${f.seen}`}
-                      onClick={() => {
-                        here({ detail: f.key });
-                        top();
-                      }}
-                    />
-                  }
-                />
-              ))}
-            </RowList>
           </section>
         )}
         <section>
@@ -370,24 +364,6 @@ export function Reviews(props: Props) {
           />
         </section>
       </div>
-      <div className="hone-date__below">
-        <FilmList
-          film={film}
-          results={results.data}
-          own={own}
-          start={visit.list}
-          open={leave}
-        />
-        {topic && topic.drill !== undefined && (
-          <details className="hone-date__guides" onToggle={stopPlayback}>
-            <summary>
-              <BookOpen aria-hidden />
-              Videos and guides
-            </summary>
-            <References i={topic.drill} x={drill?.x} />
-          </details>
-        )}
-      </div>
       {choosing && (
         <ChooseClips
           data={data}
@@ -409,6 +385,20 @@ export function Reviews(props: Props) {
       )}
     </div>
   );
+}
+
+/** Into sight where it is not, and the next press of a key belongs to it. */
+function toStage(stage: HTMLElement | null) {
+  if (!stage) return;
+  stage.focus({ preventScroll: true });
+  const { top, bottom } = stage.getBoundingClientRect();
+  if (top < 0 || bottom > window.innerHeight)
+    stage.scrollIntoView({
+      block: "center",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
 }
 
 function endOf(id: string, results?: Results) {
@@ -446,7 +436,6 @@ function Who({
     <Slab
       label="Whose clips"
       buttons
-      views
       disabled={busy}
       value={subject.kind === "team" ? "team" : both ? role : "me"}
       options={[
@@ -487,7 +476,7 @@ function Table({
   clip?: Seen;
   results?: Results;
   own: CrestTeam;
-  pick: (clip: Seen) => void;
+  pick: (id: string) => void;
   open: (game: string) => void;
 }) {
   const [whole, show] = useState(false);
@@ -507,16 +496,18 @@ function Table({
           const day = clubDay(row.at);
           return (
             <li key={row.id}>
-              <span className="hone-reviews__crest">
-                {crest && <Crest team={crest} size={36} decorative />}
-              </span>
               <button
                 type="button"
                 aria-label={`${name}, ${day}, ${row.hits} of ${row.seen}`}
                 onClick={() => open(row.id)}
               >
-                <b>{name}</b>
-                <small>{day}</small>
+                <span className="hone-reviews__crest">
+                  {crest && <Crest team={crest} size={30} decorative />}
+                </span>
+                <span>
+                  <b>{name}</b>
+                  <small>{day}</small>
+                </span>
               </button>
               {row.clips.map((seen, n) => (
                 <span className="hone-reviews__cell" key={columns[n]}>
@@ -526,7 +517,7 @@ function Table({
                       data-good={seen.matched || undefined}
                       aria-current={seen.id === clip?.id ? "true" : undefined}
                       aria-label={`${columns[n]}, ${observationTime(seen.item.at)}`}
-                      onClick={() => pick(seen)}
+                      onClick={() => pick(seen.id)}
                     >
                       <i aria-hidden>{seen.matched ? <Check /> : <X />}</i>
                       {observationTime(seen.item.at)}
@@ -598,8 +589,25 @@ function Drill({
   const skill = relatedSkill(setup.i, goalie);
   return (
     <div className="hone-reviews__drill">
-      <h3>{setup.x.title}</h3>
-      <p>{topic.action}</p>
+      <DrillFilm key={habit} habit={habit} />
+      <div className="hone-reviews__do">
+        <div>
+          <h3>{setup.x.title}</h3>
+          <p>{topic.action}</p>
+        </div>
+        <Start
+          drill={setup.x}
+          disabled={busy}
+          onStart={() => leave({ page: setup.i, detail, run: true })}
+          done={
+            step && {
+              on: at.kept === step.id,
+              disabled: busy || offline,
+              press: () => void at.finish(step.id),
+            }
+          }
+        />
+      </div>
       {step && steps.length > 0 && (
         <Rail
           steps={steps.map((s) => ({
@@ -614,18 +622,6 @@ function Drill({
           onOpen={() => leave({ page: "development" })}
         />
       )}
-      <Start
-        drill={setup.x}
-        disabled={busy}
-        onStart={() => leave({ page: setup.i, detail, run: true })}
-        done={
-          step && {
-            on: at.kept === step.id,
-            disabled: busy || offline,
-            press: () => void at.finish(step.id),
-          }
-        }
-      />
       <Acts
         acts={[
           {
@@ -635,7 +631,7 @@ function Drill({
             press: () => card && leave({ page: "focus", detail: card.id }),
           },
           {
-            label: inPlan ? "In plan" : "Add to plan",
+            label: inPlan ? "In my plan" : "Add to plan",
             sign: inPlan ? Check : Plus,
             off: busy || offline,
             press: () =>
@@ -669,7 +665,6 @@ function None({ props, subject, goalie, leave }: Part) {
     mine && data.reviews?.some((r) => r.personId === data.practice.self?.id);
   return (
     <>
-      <Film clips={[]} todo={false} load={props.clip} step={() => {}} />
       <div className="hone-date__poster">
         <Poster
           lines={[mine && !reviewed ? "No film of you yet" : "No clips yet"]}
@@ -698,40 +693,60 @@ function None({ props, subject, goalie, leave }: Part) {
   );
 }
 
-/** Every clip of the habit, the ones to improve first. */
+/** Every clip of the habit, the ones to improve first: one large, the others
+ * under it. */
 function Clips({
   clips,
   clip,
   habit,
   pick,
+  stage,
+  load,
+  step,
 }: {
   clips: Seen[];
   clip?: Seen;
   habit: Findings[number]["key"];
-  pick: (clip: Seen) => void;
+  pick: (id: string) => void;
+  stage: Ref<HTMLElement>;
+  load: ReviewProps["clip"];
+  step: (clip: Seen) => void;
 }) {
   const [whole, show] = useState(false);
-  if (!clips.length) return <p className="hone-date__none">No clips left</p>;
+  if (!clip) return <p className="hone-date__none">No clips left</p>;
+  const nameOf = (c: Seen) =>
+    answerWords(c.moment, false).film || teaching(habit, c.matched);
+  const dayOf = (c: Seen) => clubDay(c.row.at).replaceAll(" ", "\u00a0");
+  const word = teaching(habit, clip.matched);
+  const others = clips.filter((c) => c !== clip);
   return (
     <>
-      <Rows label="Every time">
-        {clips.slice(0, whole ? undefined : FEW).map((c) => (
-          <Row
-            key={c.id}
-            item={c.id}
-            still={<Still clip={c} />}
-            tab={observationTime(c.item.at)}
-            name={
-              answerWords(c.moment, false).film || teaching(habit, c.matched)
-            }
-            fact={`${dateName(c.row)}, ${clubDay(c.row.at).replaceAll(" ", "\u00a0")}`}
-            end={<Verdict habit={habit} clip={c.item} />}
-            here={c.id === clip?.id}
-            onOpen={() => pick(c)}
-          />
-        ))}
-      </Rows>
-      {!whole && clips.length > FEW && (
+      <figure className="hone-reviews__clip">
+        <Film {...{ clips, clip, habit, stage, load, step }} />
+        <figcaption>
+          <b>{nameOf(clip)}</b>
+          <span>
+            {nameOf(clip) === word ? dateName(clip.row) : word}, {dayOf(clip)}
+          </span>
+        </figcaption>
+      </figure>
+      {others.length > 0 && (
+        <Rows label="Every time">
+          {others.slice(0, whole ? undefined : FEW).map((c) => (
+            <Row
+              key={c.id}
+              item={c.id}
+              still={<Still clip={c} />}
+              tab={observationTime(c.item.at)}
+              name={nameOf(c)}
+              fact={`${dayOf(c)}, ${dateName(c.row)}`}
+              end={<Verdict habit={habit} clip={c.item} />}
+              onOpen={() => pick(c.id)}
+            />
+          ))}
+        </Rows>
+      )}
+      {!whole && others.length > FEW && (
         <Button variant="quiet" onClick={() => show(true)}>
           All {clips.length} clips
         </Button>
@@ -788,25 +803,23 @@ function FilmList({
         />
       )}
       <Rows label="Film">
-        {rows.slice(0, whole ? undefined : 2 * FEW).map((d) => {
+        {rows.slice(0, whole ? undefined : FEW).map((d) => {
           const row = dressed(d, results, own);
           return (
             <Row
               key={d.id}
               item={d.id}
-              still={
-                row.crest && <Crest team={row.crest} size={44} decorative />
-              }
+              still={<DateStill date={d} crest={row.crest} />}
               name={d.list === "ice" ? d.title || OPEN_ICE : dateName(row)}
               fact={clubDay(d.at)}
-              end={row.end}
+              end={row.end ?? d.end}
               note={row.note}
               onOpen={() => open(d.open)}
             />
           );
         })}
       </Rows>
-      {!whole && rows.length > 2 * FEW && (
+      {!whole && rows.length > FEW && (
         <Button variant="quiet" onClick={() => show(true)}>
           All {rows.length} dates
         </Button>
@@ -842,15 +855,19 @@ function Ways({
 }): ReactNode {
   return (
     <div className="hone-date__ways">
-      <RowList label="More" cells={{ lead: true, action: true }}>
+      <RowList label="More" cells={{ lead: true, fact: true }}>
         {ways.map(({ label, fact, sign: Sign, go }) => (
           <ListRow
             key={label}
             item={label}
             name={label}
-            meta={fact}
+            fact={
+              <span className="hone-reviews__way">
+                {fact}
+                <ChevronRight aria-hidden />
+              </span>
+            }
             lead={<Sign aria-hidden />}
-            action={<ChevronRight aria-hidden />}
             open={<button type="button" aria-label={label} onClick={go} />}
           />
         ))}

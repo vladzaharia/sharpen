@@ -1,4 +1,6 @@
+import { scoring } from "../../../../src/team/coaching/scrimmage-review";
 import {
+  type ClipMarker,
   isMetric,
   type Metric,
   teaching,
@@ -14,7 +16,13 @@ import { resolve } from "../review/model";
 export type List = "all" | "games" | "scrimmages" | "ice";
 
 /** A date in the list of film, and the page it opens. */
-export type FilmDate = Dated & { list: Exclude<List, "all">; open: Visit };
+export type FilmDate = Dated & {
+  list: Exclude<List, "all">;
+  open: Visit;
+  /** Its recording and the first clip of it, each where there is one. */
+  replay?: string;
+  clip?: ClipMarker;
+};
 
 /** One date of the habit: a clip to look at, a clip to keep, how often. */
 export type HabitDate = {
@@ -57,19 +65,25 @@ export function reviewsModel(data: HoneData, subject: DateSubject) {
   );
   const film = new Map<string, FilmDate>();
   const ice = new Set(personalIce(data.replays).map((i) => i.sessionId));
-  const add = (row: Dated) =>
+  const add = (row: Dated & Pick<FilmDate, "replay" | "clip">) => {
+    const { replay, clip, end } = film.get(row.id) ?? {};
     film.set(row.id, {
+      replay,
+      clip,
+      end,
       ...row,
       session: row.id.startsWith(SCRIMMAGE) ? "scrimmage" : row.session,
       list: row.id.startsWith(SCRIMMAGE) ? "scrimmages" : "games",
       open: openDate(subject, row.id),
     });
+  };
   for (const listing of data.replays ?? []) {
     const row = datedReplay(listing);
     const { sessionId } = listing;
     if (sessionId)
       film.set(row.id, {
         ...row,
+        replay: listing.id,
         list: "ice",
         open: ice.has(sessionId)
           ? { page: "ice", detail: sessionId }
@@ -78,10 +92,11 @@ export function reviewsModel(data: HoneData, subject: DateSubject) {
     else if (listing.kind === "scrimmage" && !row.id.startsWith(SCRIMMAGE))
       film.set(row.id, {
         ...row,
+        replay: listing.id,
         list: "scrimmages",
         open: { page: "replays", game: listing.id },
       });
-    else add({ ...row, note: "Not reviewed" });
+    else add({ ...row, replay: listing.id, note: "Not reviewed" });
   }
   for (const s of data.scrimmages?.sessions ?? [])
     add({
@@ -89,12 +104,15 @@ export function reviewsModel(data: HoneData, subject: DateSubject) {
       at: s.startsAt,
       title: s.opponent ?? "",
       session: "scrimmage",
+      ...(s.goals.length > 0 && { end: scoring(s).score }),
     });
   for (const r of reviews)
     add({ id: r.gameId, at: r.startsAt, title: r.title });
   for (const { games } of findings)
-    for (const { id, at, title, session } of games)
-      add({ id, at, title, session });
+    for (const { id, at, title, session, clips } of games) {
+      const clip = film.get(id)?.clip ?? clips?.at(0);
+      add({ id, at, title, session, ...(clip && { clip }) });
+    }
   return {
     findings,
     reviews,

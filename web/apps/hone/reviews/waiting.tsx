@@ -4,7 +4,6 @@ import type { Visit } from "../data";
 import date from "../date/date.css?url";
 import { FilmStyles } from "../film/styles";
 import { Head } from "../one/head";
-import { Rink } from "../review/band";
 import frame from "../review/frame.css?url";
 import css from "./reviews.css?url";
 
@@ -32,17 +31,18 @@ export function ReviewsWaiting({
           end={<b className="hone-reviews__all">{ALL_DATES}</b>}
           under={<span className="hone-date__wait" data-of="bar" />}
         >
-          <div className="hone-date__reel">
-            <div className="hone-date__blank" data-waits>
-              <Rink waiting />
-            </div>
-          </div>
           <div className="hone-date__poster">
             <span className="hone-date__wait" data-of="poster" />
           </div>
-          <span className="hone-date__wait" data-of="words" />
+          <div className="hone-reviews__habit">
+            <span className="hone-date__wait" data-of="day" />
+          </div>
           <span className="hone-date__wait" data-of="bar" />
-          <span className="hone-date__wait" data-of="go" />
+          {visit.half ? (
+            <div className="hone-reviews__reel" data-waits />
+          ) : (
+            <div className="hone-reviews__waits" />
+          )}
         </Head>
       </div>
       <div className="hone-date__aside" />

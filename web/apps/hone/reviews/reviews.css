@@ -1,13 +1,21 @@
 @layer screens {
-  /* Under the clip stand two lines more than on a date, so it is lower. */
+  /* What to do ends with its button on the first screen. */
   .hone-reviews .hone-date__head {
-    --reel: clamp(120px, calc(100dvh - 716px), 62.5cqi);
+    --reel: clamp(112px, calc(100dvh - 714px), 62.5cqi);
+  }
+  .hone-reviews .hone-head__under {
+    margin-block-end: 12px;
+  }
+  .hone-reviews .hone-head__under > .ui-slab {
+    inline-size: 100%;
   }
   .hone-reviews .hone-date__poster {
-    min-block-size: 76px;
+    min-block-size: 92px;
+    margin-block: 12px -12px;
+    padding-block-end: 0;
   }
   .hone-reviews .hone-date__poster .ui-poster {
-    --tall: 0.09;
+    --tall: 0.11;
   }
   .hone-reviews__all {
     font-weight: 650;
@@ -18,47 +26,51 @@
     align-items: center;
     justify-content: space-between;
     gap: 4px 16px;
-    min-block-size: 44px;
+    min-block-size: 48px;
     min-inline-size: 0;
   }
   .hone-reviews__habit > * {
     min-inline-size: 0;
   }
 
-  /* Both halves take their room, so the switch moves nothing under it. */
-  .hone-reviews__halves {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .hone-reviews__halves > * {
-    grid-area: 1 / 1;
-    min-inline-size: 0;
-  }
-  .hone-reviews__halves > [data-off] {
-    visibility: hidden;
-  }
-
+  /* The blue line runs between what to improve and what to repeat. */
   .hone-reviews__table {
-    --cells: 62px 62px 3.2em;
+    --who: minmax(0, 38%);
+    --cells: 20% minmax(0, 1fr);
+    position: relative;
+    isolation: isolate;
   }
   .hone-reviews__table[data-columns="1"] {
-    --cells: 62px 3.2em;
+    --who: minmax(0, 1fr);
+    --cells: auto;
+  }
+  .hone-reviews__table[data-columns="2"]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 auto 0 58%;
+    inline-size: 8px;
+    margin-inline-start: -4px;
+    background: var(--rink-blue);
+    transform: skewX(var(--slope));
   }
   .hone-reviews__heads,
   .hone-reviews__table li {
     display: grid;
-    grid-template-columns: 36px minmax(0, 1fr) var(--cells);
+    grid-template-columns: var(--who) var(--cells) auto;
     align-items: center;
-    gap: 0 10px;
   }
   .hone-reviews__heads {
-    min-block-size: 26px;
-    border-block-end: 1px solid var(--faint);
-    font: 750 var(--t-small) / 1 var(--body);
-    text-align: center;
+    font: 800 0.9375rem / 28px var(--heading);
+    font-stretch: 82%;
   }
   .hone-reviews__heads > :first-child {
-    grid-column: 3;
+    grid-column: 2;
+    padding-inline-end: 12px;
+    text-align: end;
+  }
+  .hone-reviews__heads > :last-child:not(:first-child) {
+    padding-inline-start: 14px;
   }
   .hone-reviews__table ul {
     margin: 0;
@@ -67,8 +79,8 @@
   }
   .hone-reviews__table li {
     position: relative;
-    min-block-size: 56px;
-    border-block-end: 1px solid var(--faint);
+    min-block-size: 68px;
+    border-block-start: 1.5px solid var(--faint);
   }
   .hone-reviews__table button {
     padding: 0;
@@ -78,20 +90,17 @@
     font: inherit;
     cursor: pointer;
   }
-  .hone-reviews__table .ui-button {
+  .hone-reviews__table > .ui-button {
     min-block-size: 44px;
     padding-inline: 0;
     font-weight: 650;
   }
-  .hone-reviews__crest {
-    display: grid;
-    inline-size: 36px;
-    block-size: 36px;
-  }
   /* The name is as large as its row to the finger. */
   .hone-reviews__table li > button {
     display: grid;
-    gap: 2px;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
     text-align: start;
   }
   .hone-reviews__table li > button::after {
@@ -99,14 +108,18 @@
     position: absolute;
     inset: 0;
   }
-  .hone-reviews__table li > button > * {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .hone-reviews__table li b {
+    display: block;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.15;
+    overflow-wrap: break-word;
   }
-  .hone-reviews__table li > button > small,
-  .hone-reviews__cell {
-    font-size: var(--t-small);
+  .hone-reviews__table li small {
+    color: var(--dim, inherit);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
   }
   .hone-reviews__table li > button:focus-visible {
     outline: none;
@@ -115,28 +128,41 @@
     outline: 2px solid currentColor;
     outline-offset: -2px;
   }
+  .hone-reviews__crest {
+    display: grid;
+    inline-size: 30px;
+    block-size: 30px;
+  }
   .hone-reviews__cell {
     position: relative;
     z-index: 1;
     display: grid;
+    justify-content: end;
+    padding-inline-end: 10px;
+    pointer-events: none;
+  }
+  .hone-reviews__cell + .hone-reviews__cell {
+    justify-content: start;
+    padding-inline: 12px 0;
   }
   .hone-reviews__cell > button {
     display: grid;
     justify-items: center;
     align-content: center;
     gap: 3px;
-    min-block-size: 52px;
-    font-weight: 650;
+    min-inline-size: 44px;
+    min-block-size: 48px;
+    font: 750 0.8125rem / 1 var(--heading);
     font-variant-numeric: tabular-nums;
-    line-height: 1;
+    pointer-events: auto;
   }
   .hone-reviews__cell i {
     display: grid;
     place-items: center;
-    inline-size: 26px;
-    block-size: 26px;
+    inline-size: 32px;
+    block-size: 24px;
     border: 2px solid currentColor;
-    border-radius: 50%;
+    transform: skewX(var(--slant));
   }
   .hone-reviews__cell [data-good] > i {
     background: currentColor;
@@ -145,8 +171,8 @@
     color: var(--paint);
   }
   .hone-reviews__cell svg {
-    inline-size: 14px;
-    block-size: 14px;
+    inline-size: 16px;
+    block-size: 16px;
     stroke-width: 3;
   }
   .hone-reviews__cell [aria-current] {
@@ -159,17 +185,33 @@
     outline-offset: -2px;
   }
   .hone-reviews__table strong {
-    font: 800 var(--t-body) / 1 var(--heading);
+    font: 800 0.9375rem / 1 var(--heading);
     font-variant-numeric: tabular-nums;
     text-align: end;
     white-space: nowrap;
   }
+  .hone-reviews__waits {
+    min-block-size: 300px;
+  }
 
+  /* It rises under the switch, as far as the slant leaves room. */
+  .hone-reviews__reel {
+    margin-block-start: -18px;
+    min-inline-size: 0;
+  }
+  .hone-reviews__reel[data-waits] {
+    min-block-size: calc(var(--reel) + 200px);
+  }
   .hone-reviews__drill {
     display: grid;
     gap: 10px;
-    padding-block-start: 22px;
+    padding-block-start: 10px;
     min-inline-size: 0;
+  }
+  .hone-reviews__do {
+    display: grid;
+    gap: 10px;
+    padding-block-start: 14px;
   }
   .hone-reviews__drill h3 {
     margin: 0;
@@ -178,7 +220,7 @@
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
   }
-  .hone-reviews__drill > p {
+  .hone-reviews__drill p {
     margin: 0;
     line-height: 1.35;
     text-wrap: pretty;
@@ -187,44 +229,90 @@
     scroll-margin-block-start: calc(var(--head) + var(--safe-top) + 12px);
   }
 
+  /* The clip that is watched, inside its column. */
+  .hone-reviews__clip {
+    --pad: 0px;
+    --pad-r: 0px;
+    --reel-least: 0px;
+    --reel: 60cqi;
+    margin: 0 0 6px;
+    min-inline-size: 0;
+  }
+  .hone-reviews__clip > figcaption {
+    display: grid;
+    gap: 2px;
+    padding-block: 10px;
+  }
+  .hone-reviews__clip b {
+    font: 800 1.25rem / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-reviews__clip figcaption > span {
+    color: var(--dim, var(--muted));
+    font-size: var(--t-small);
+  }
+
+  .hone-reviews__still {
+    display: block;
+    inline-size: 100%;
+  }
+  .hone-reviews__still > .hone-still {
+    --ratio: 1.75;
+    --still: 100%;
+  }
+  .hone-reviews__still .hone-reviews__plate {
+    display: grid;
+    place-items: center;
+  }
+  .hone-reviews__still .hone-reviews__plate > .crest {
+    position: static;
+    inline-size: 44px;
+    block-size: 44px;
+    object-fit: contain;
+  }
+  .hone-reviews__way {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.9375rem;
+  }
+  .hone-reviews__way > svg {
+    flex: none;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
+    color: var(--muted);
+  }
+
   /* On the smallest phones the name needs the room of the crest. */
   @container shell-main (max-width: 22em) {
-    .hone-reviews__heads,
-    .hone-reviews__table li {
-      grid-template-columns: 0 minmax(0, 1fr) var(--cells);
-      gap: 0 6px;
-    }
-    .hone-reviews__table {
-      --cells: 52px 48px 2.9em;
-    }
     .hone-reviews__crest {
-      visibility: hidden;
-      inline-size: 0;
-      overflow: hidden;
+      display: none;
     }
   }
   @container shell-main (min-width: 48em) {
     .hone-reviews .hone-date__poster {
       min-block-size: 130px;
     }
-    .hone-reviews__table {
-      --cells: 96px 96px 4em;
+    .hone-reviews__do {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 24px;
     }
-    .hone-reviews__table[data-columns="1"] {
-      --cells: 96px 4em;
+    .hone-reviews__do > :last-child {
+      min-inline-size: 260px;
     }
   }
   @media (min-width: 75em) {
     @container shell-main (min-width: 56em) {
       .hone-reviews .hone-date__head {
-        --reel: clamp(200px, calc(100dvh - 690px), 520px);
+        --reel: clamp(132px, calc(100dvh - 688px), 520px);
       }
       .hone-reviews .hone-date__poster {
-        min-block-size: 130px;
-        padding-block-end: 0;
+        min-block-size: 120px;
+        margin-block: 24px -24px;
       }
       .hone-reviews .hone-date__poster .ui-poster {
-        --tall: 0.17;
+        --tall: 0.16;
       }
     }
   }
