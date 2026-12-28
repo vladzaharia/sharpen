@@ -224,7 +224,7 @@ describe("game film from a review", () => {
     combined.visit = p.visit;
     combined.data.replays = [row];
     expect(total()).toContain("My open ice");
-    expect(total()).toContain("Overall");
+    expect(total()).toContain("All dates");
     expect(total().match(/\d+ shifts?/gi)).toEqual(
       baseline.match(/\d+ shifts?/gi),
     );

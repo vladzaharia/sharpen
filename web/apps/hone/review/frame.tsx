@@ -17,6 +17,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
+import { ALL_DATES } from "../../../../src/copy";
 import { count, type DateRow } from "../../../../src/team/coaching/reads";
 import {
   type ClipMarker,
@@ -35,7 +36,7 @@ import { Still } from "../replay/clips-list";
 import { Band, type Head, MINE, Rink } from "./band";
 import { observationTime } from "./model";
 
-/** The latest games that stand beside Overall. The rest are behind the filter button. */
+/** The latest games that stand beside All dates. The rest are behind the filter button. */
 const TABS = 2;
 /** Games drawn under the result. Numbers has them all. */
 const ROWS = 4;
@@ -72,7 +73,7 @@ function Games({
   const older = dates.find((d) => d.id === game && !near.includes(d));
   const shown = older ? [...near, older] : near;
   const every = [
-    ...(overall ? [{ id: "", name: "Overall", title: "" }] : []),
+    ...(overall ? [{ id: "", name: ALL_DATES, title: "" }] : []),
     ...dates.map((d) => ({ id: d.id, name: day(d.at), title: d.title })),
   ];
   return (
@@ -84,7 +85,7 @@ function Games({
         disabled={busy}
         value={game}
         options={[
-          ...(overall ? [{ value: "", label: "Overall" }] : []),
+          ...(overall ? [{ value: "", label: ALL_DATES }] : []),
           ...shown.map((d) => ({ value: d.id, label: day(d.at) })),
         ]}
         onChange={(id) => choose(id || undefined)}

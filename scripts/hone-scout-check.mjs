@@ -40,7 +40,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await openDoor(page, "Scouting");
   await heading("Scouting");
   assert.equal(
-    await games.getByRole("radio", { name: "Both games" }).isChecked(),
+    await games.getByRole("radio", { name: "All dates" }).isChecked(),
     true,
   );
   assert.equal(await habits.getByRole("button").count(), 6);

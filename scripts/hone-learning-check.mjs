@@ -218,7 +218,7 @@ export function checkTeaching(capture) {
         if (screen === "Reviews") {
           await page
             .getByRole("group", { name: "Game", exact: true })
-            .getByRole("button", { name: "Overall", exact: true })
+            .getByRole("button", { name: "All dates", exact: true })
             .click();
           await page
             .getByRole("button", { name: "Team film", exact: true })

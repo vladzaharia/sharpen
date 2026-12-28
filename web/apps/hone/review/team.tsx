@@ -18,6 +18,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import { Button, ListRow, RowList } from "../../../../packages/ui/src";
+import { ALL_DATES } from "../../../../src/copy";
 import { teamPattern } from "../../../../src/team/coaching/position-review";
 import { count, roleOf, staffReads } from "../../../../src/team/coaching/reads";
 import { reviewRange } from "../../../../src/team/coaching/review-summary";
@@ -148,7 +149,7 @@ export function Team({
       ? () => visit({ page: "scrimmages", game: session.date, at: 0 })
       : undefined;
   const everything: Act = {
-    label: lost ? "All findings" : "All games",
+    label: lost ? "All findings" : ALL_DATES,
     go: () =>
       select(
         lost

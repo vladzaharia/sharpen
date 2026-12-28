@@ -2394,10 +2394,10 @@ async function skatingReview(t, traffic) {
   await back.click();
   await unfold(page, "Skating");
   await heading(page, "Shifts");
-  // A date is a tab of the one page, not a visit: "Overall" leads back to all.
+  // A date is a tab of the one page, not a visit: "All dates" leads back to all.
   await page
     .getByRole("group", { name: "Game", exact: true })
-    .getByRole("button", { name: "Overall", exact: true })
+    .getByRole("button", { name: "All dates", exact: true })
     .click();
   await unfold(page, "Skating");
   await heading(page, "Compare shifts");

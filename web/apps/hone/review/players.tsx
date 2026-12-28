@@ -15,6 +15,7 @@ import {
   Plate,
   Poster,
 } from "../../../../packages/ui/src";
+import { ALL_DATES } from "../../../../src/copy";
 import { clipSources } from "../../../../src/team/coaching/practice-reads";
 import { count } from "../../../../src/team/coaching/reads";
 import {
@@ -140,7 +141,7 @@ export function Range({
 }) {
   const day = gameDays(dates.map((d) => d.at));
   const now = dates.find((d) => d.id === game);
-  const name = now ? day(now.at) : "All games";
+  const name = now ? day(now.at) : ALL_DATES;
   if (dates.length < least) return dates[0] ? day(dates[0].at) : null;
   return (
     <Menu
@@ -155,7 +156,7 @@ export function Range({
       }
     >
       <MenuItem disabled={!game} onClick={() => choose()}>
-        All games
+        {ALL_DATES}
       </MenuItem>
       {dates.map((d) => (
         <MenuItem
@@ -296,7 +297,7 @@ export function Players({
         surface={surface}
         ways={ways}
         lines={["Film", "not found"]}
-        act={{ label: "All games", sign: Film, go: () => choose() }}
+        act={{ label: ALL_DATES, sign: Film, go: () => choose() }}
       />
     ) : (
       <Quiet

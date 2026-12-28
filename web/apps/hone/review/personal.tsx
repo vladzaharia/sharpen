@@ -20,6 +20,7 @@ import {
   Panel,
   SelectField,
 } from "../../../../packages/ui/src";
+import { ALL_DATES } from "../../../../src/copy";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
 import { decisionExample } from "../../../../src/team/coaching/practice-reads";
 import { count, unitOf } from "../../../../src/team/coaching/reads";
@@ -125,7 +126,7 @@ export function GamePicker({
         hideLabel={!showLabel}
         disabled={disabled}
         options={[
-          ...(overall ? [{ value: "", label: "Overall" }] : []),
+          ...(overall ? [{ value: "", label: ALL_DATES }] : []),
           ...games.map((g) => ({
             value: g.id,
             label: `${when(g.at)}, ${g.title}`,

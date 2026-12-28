@@ -6,6 +6,7 @@ import {
   Options,
   SelectField,
 } from "../../../../packages/ui/src";
+import { ALL_DATES } from "../../../../src/copy";
 import {
   type PracticeSubject,
   profileKey,
@@ -227,7 +228,7 @@ export function CoachingPage({
   const page = {
     root,
     choices: choices(
-      dates.length > 0 && footage("All dates", dates, profileKey(subject)),
+      dates.length > 0 && footage(ALL_DATES, dates, profileKey(subject)),
     ),
   };
   if ((filters.game && !date) || (filters.topic && !findings.length))
@@ -244,7 +245,7 @@ export function CoachingPage({
             disabled={busy}
             onClick={() => change({ subject: profileKey(subject) })}
           >
-            All dates
+            {ALL_DATES}
           </Button>
         }
       />

@@ -13,6 +13,7 @@ import {
 import { ICE } from "../../../packages/ui/src/ice";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
+import { ALL_DATES } from "../../../src/copy";
 import {
   count,
   directGames,
@@ -105,7 +106,7 @@ export function Match({
           size="big"
           onClick={() => select({ name: "match", id })}
         >
-          All games
+          {ALL_DATES}
         </Button>
       </Nothing>
     );
@@ -147,7 +148,7 @@ export function Match({
           size="big"
           onClick={() => select({ ...page, game: undefined })}
         >
-          All games
+          {ALL_DATES}
         </Button>
       </Nothing>
     );
@@ -257,7 +258,7 @@ export function Match({
                   zone={data.timeZone}
                   games={dates}
                   game={game}
-                  all="All meetings"
+                  all={ALL_DATES}
                   change={(to) => select({ ...page, game: to })}
                 />
               )}

@@ -1,4 +1,4 @@
-import { counted } from "../../copy";
+import { ALL_DATES, counted } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
 import { row as buttonRow, pick, press, text, view } from "../../discord/parts";
 import { answerTo, idOf } from "../../discord/views/private";
@@ -335,7 +335,7 @@ function clipScreen(c: Training, given: ClipScreen) {
       ),
     ),
     ...(given.overall
-      ? [{ label: "Overall", value: `reviews:${prefix}overall` }]
+      ? [{ label: ALL_DATES, value: `reviews:${prefix}overall` }]
       : []),
     ...(newer
       ? [{ label: "Newer games", value: `reviews:${prefix}${keyOf(newer.id)}` }]
@@ -744,7 +744,7 @@ function review(c: Training, action: string) {
     );
   rows.push(row(...nav, c.home, c.plan));
   const links = [];
-  if (overall) links.push(c.button("review", "Overall", `${prefix}overall`));
+  if (overall) links.push(c.button("review", ALL_DATES, `${prefix}overall`));
   if (jersey)
     links.push(
       c.button("scrim-compare", "My shifts", `mine.${jersey.scrimmage}`),

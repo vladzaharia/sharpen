@@ -19,7 +19,7 @@ import { Button, Menu, MenuItem, Poster } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { Sweater } from "../../../../packages/ui/src/sweater";
-import { REVIEWS } from "../../../../src/copy";
+import { ALL_DATES, REVIEWS } from "../../../../src/copy";
 import { comparisonGames, unitOf } from "../../../../src/team/coaching/reads";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import {
@@ -608,7 +608,7 @@ function Room({
           disabled={busy}
           value={game ?? ""}
           options={[
-            { value: "", label: "All" },
+            { value: "", label: ALL_DATES },
             ...games.map((g) => ({ value: g.id, label: day(g.at) })),
           ]}
           onChange={(id) =>
