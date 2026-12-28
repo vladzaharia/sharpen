@@ -104,12 +104,16 @@ export default defineConfig({
         worker: "sharpen-hone-lab",
         exportName: "Saving",
       }),
-      // What the learning store takes of thumbs up and down. A deploy alone has it.
+      // What the learning store takes: thumbs up and down, and the numbers dressed. A deploy alone has it.
       ...(buildVideo
         ? {
             HONE_RATINGS: bindings.worker({
               worker: "sharpen-hone-lab",
               exportName: "Ratings",
+            }),
+            HONE_SHEETS: bindings.worker({
+              worker: "sharpen-hone-lab",
+              exportName: "Sheets",
             }),
           }
         : {}),

@@ -329,6 +329,8 @@ async function suspensions(h, size) {
   await h.shot(t, "replay-waitlist");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await stored(page, 2, 1);
+  // Closing a dialog is a step back, which would cancel a goto begun before it lands.
+  await page.waitForFunction(() => !history.state?.layers?.ids.length);
   await page.goto(`${h.url("/g1")}&tab=roll`);
   await page.getByText(/Dolo: \S+ is late\./).waitFor();
   await page.getByRole("button", { name: "Keep late" }).waitFor();
