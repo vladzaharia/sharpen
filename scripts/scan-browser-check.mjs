@@ -814,7 +814,7 @@ try {
   await page.context().setOffline(true);
   sent.length = 0;
   await sharpened.click();
-  await page.getByText("Couldn’t save", { exact: true }).waitFor();
+  await page.getByText("No signal", { exact: true }).first().waitFor();
   assert.equal(sent.length, 1);
   down = false;
   await page.context().setOffline(false);

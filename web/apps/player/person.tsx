@@ -4,6 +4,7 @@ import { Ban, ChevronDown, MessageSquare, Shirt } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, Failure, Sweater } from "../../../packages/ui/src";
 import { Poster } from "../../../packages/ui/src/poster";
+import { refusalWords } from "../../../packages/ui/src/states";
 import { toast } from "../../../packages/ui/src/toast";
 import { MESSAGE_TEAMMATE } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
@@ -350,7 +351,7 @@ function MessageButton({ guild, person }: { guild: string; person: string }) {
         location.assign(url);
     } catch (error) {
       tab?.close();
-      toast((error as Error).message, "error");
+      toast(refusalWords(error), "error");
     } finally {
       setBusy(false);
     }

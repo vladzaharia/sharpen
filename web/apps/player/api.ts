@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { useCallback, useContext } from "react";
+import { refusalWords } from "../../../packages/ui/src/states";
 import type {
   GamesSegment,
   IceSession,
@@ -455,16 +456,9 @@ export function useAct(guild: string) {
         );
         return { ok: true, data };
       } catch (error) {
-        // No answer came: the write says whether the signal or the server was gone.
+        // No answer came.
         if (!(error instanceof ApiError))
-          return {
-            ok: false,
-            kind: "failed",
-            message:
-              error instanceof TypeError
-                ? error.message
-                : "Couldn’t save that.",
-          };
+          return { ok: false, kind: "failed", message: refusalWords(error) };
         if (error.field === "confirmed")
           return { ok: false, kind: "confirm", message: error.message };
         if (error.message === ANSWERS_CHANGED && !error.field)
@@ -472,7 +466,7 @@ export function useAct(guild: string) {
         return {
           ok: false,
           kind: "failed",
-          message: error.message,
+          message: refusalWords(error),
           field: error.field,
           status: error.status,
         };

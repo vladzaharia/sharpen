@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { refusalWords } from "../../../packages/ui/src/states";
 import { JOIN_ENDED } from "../../../src/copy";
 import { get, post } from "../../client";
 import { toast } from "../../ui";
@@ -31,7 +32,7 @@ export function useJoin() {
       const state = view.request?.state;
       if ("id" in body && state && state !== "asked") toast(JOIN_ENDED[state]);
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(refusalWords(error), "error");
       await client.invalidateQueries({ queryKey: key });
     }
     setBusy(false);
