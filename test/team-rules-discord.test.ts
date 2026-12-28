@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { teamModule } from "../src/team/module";
 import {
@@ -34,13 +34,44 @@ const choose = (customId: string, key: string) =>
     message: { id: "100000000000000050", flags: 64 },
     data: { custom_id: customId, values: key ? [key] : undefined },
   });
-const setup = () =>
-  workshop().mutate(admin, guildId, {
+// The words alone: the search by meaning has its own file.
+const setup = async () => {
+  await runInDurableObject(workshop(), (instance) => {
+    const object = instance as unknown as { env: Env };
+    object.env = { ...object.env, AI: undefined as unknown as Env["AI"] };
+  });
+  return workshop().mutate(admin, guildId, {
     requestId: crypto.randomUUID(),
     action: "module-state",
     module: "team",
     on: true,
   });
+};
+/** Gives the search a model that finds nothing, asks, and returns the card the alarm sends. */
+const fitless = async (words: string) => {
+  await runInDurableObject(workshop(), (instance) => {
+    const object = instance as unknown as { env: Env };
+    object.env = {
+      ...object.env,
+      AI: {
+        run: async (_: string, input: { text?: string[] }) =>
+          input.text
+            ? { data: input.text.map(() => Array(1024).fill(1)) }
+            : { response: "none" },
+      } as unknown as Env["AI"],
+    };
+  });
+  expect(await workshop().handle(search(words))).toMatchObject({ type: 5 });
+  outbound.mockImplementation(async () => Response.json({ id: "1" }));
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.sql.exec("UPDATE replies SET next_attempt = 0");
+  });
+  await runDurableObjectAlarm(workshop());
+  const patch = outbound.mock.calls.find(([url]) =>
+    String(url).endsWith("/messages/@original"),
+  );
+  return JSON.parse(String(patch?.[1]?.body)) as Card;
+};
 type Card = { components: { components: unknown[] }[]; flags: number };
 const flat = (value: unknown): Record<string, unknown>[] => {
   const found: Record<string, unknown>[] = [];
@@ -237,12 +268,8 @@ describe("/rules", () => {
 
   it("says no rule has the word, with another try", async () => {
     await setup();
-    const reply = (await workshop().handle(search("zzzzqx"))) as unknown as {
-      type: number;
-      data: Card;
-    };
-    expect(reply.type).toBe(4);
-    expect(text(reply)).toContain("No rule says “zzzzqx”");
+    const reply = await fitless("zzzzqx");
+    expect(text(reply)).toContain("No rules found");
     expect(flat(reply).some((n) => n.type === 3)).toBe(false);
     const asked = await press(buttonId(reply, "Search again"));
     expect(asked).toMatchObject({ type: 9 });
@@ -266,7 +293,7 @@ describe("/rules", () => {
 
   it("offers the rules closest to a word of a search nothing answers", async () => {
     await setup();
-    const reply = await workshop().handle(search("zzzzqx penalties"));
+    const reply = await fitless("zzzzqx penalties");
     expect(text(reply)).toContain("Two are close");
     const near = menu(reply, "Read one of them");
     expect(near.options).toHaveLength(2);
