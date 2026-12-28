@@ -1,6 +1,6 @@
 @layer screens {
   .hone-prep {
-    container-type: inline-size;
+    container: hone-prep / inline-size;
     min-inline-size: 0;
     outline: none;
   }
@@ -1357,90 +1357,97 @@
     }
   }
   @media (min-width: 68.75em) {
-    /* The film stands on one black column down to the page's end. Its right
-       edge leans the way everything else is cut. */
-    .hone-prep__habit {
-      --reel: clamp(400px, 54dvh, 640px);
-      --lean: polygon(
-        0 0,
-        100% 0,
-        calc(100% - 6000px * var(--tan)) 6000px,
-        0 6000px
-      );
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
-      grid-template-columns: minmax(0, 1fr) clamp(380px, 38cqi, 470px);
-      isolation: isolate;
-      margin-block-start: -44px;
-    }
-    .hone-prep__habit::before {
-      content: "";
-      z-index: -1;
-      grid-area: 1 / 1 / span 2;
-      margin-block: calc(var(--reel) / 2) calc(-60px - var(--rise));
-      margin-inline: calc(var(--pad) * -1) calc(var(--reel) / 2 * var(--tan));
-      background: var(--film);
-      clip-path: var(--lean);
-    }
-    .hone-prep__picture {
-      --pad-r: 0px;
-      grid-area: 1 / 1;
-      align-self: start;
-      clip-path: var(--lean);
-    }
-    /* The rink lies level on the black, under its slanted upper edge. */
-    .hone-prep__habit:has(> * > .hone-prep__map) {
-      --col: calc(100cqi - clamp(380px, 38cqi, 470px) + var(--pad));
-      --top: calc(var(--col) * var(--tan));
-    }
-    .hone-prep__habit:has(> * > .hone-prep__map)::before {
-      margin-block-start: 0;
-      margin-inline-end: 0;
-      clip-path: polygon(
-        0 var(--top),
-        100% 0,
-        calc(100% - 6000px * var(--tan)) 6000px,
-        0 6000px
-      );
-    }
+    /* Beside an open side the page is one column, and the rink ends before the
+       page's slanted edge. */
     .hone-prep__picture--map {
-      margin: 0 0 8px;
-      padding: calc(var(--top) + 6px) 44px 0 0;
-      background: none;
-      clip-path: none;
+      padding-inline-end: 48px;
     }
-    .hone-prep .hone-moments {
-      margin-inline-end: calc((var(--reel) + 150px) * var(--tan) + 14px);
-    }
-    .hone-prep .hone-moments small {
-      display: block;
-    }
-    .hone-prep__below {
-      grid-area: 2 / 1;
-      margin-inline-end: calc((var(--reel) + 350px) * var(--tan) + 14px);
-      color: var(--ink);
-    }
-    .hone-prep__habits {
-      --pad: 14px;
-    }
-    /* The slope alone holds the first line far enough from the edge. */
-    .hone-prep__board:first-child:not(.hone-prep__versus)
-      .ui-stack__inside
-      > .ui-strip {
-      margin-block-start: -48px;
-    }
-    .hone-prep__words {
-      grid-area: 1 / 2 / span 2;
-      padding-block-start: 44px;
-      padding-inline-start: 30px;
-    }
-    /* The black field holds nothing else, so it needs no name. */
-    .hone-prep__others > .ui-climb {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: clip;
-      clip-path: inset(50%);
+    @container hone-prep (min-width: 46rem) {
+      /* The film stands on one black column down to the page's end. Its right
+       edge leans the way everything else is cut. */
+      .hone-prep__habit {
+        --reel: clamp(400px, 54dvh, 640px);
+        --lean: polygon(
+          0 0,
+          100% 0,
+          calc(100% - 6000px * var(--tan)) 6000px,
+          0 6000px
+        );
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) clamp(380px, 38cqi, 470px);
+        isolation: isolate;
+        margin-block-start: -44px;
+      }
+      .hone-prep__habit::before {
+        content: "";
+        z-index: -1;
+        grid-area: 1 / 1 / span 2;
+        margin-block: calc(var(--reel) / 2) calc(-60px - var(--rise));
+        margin-inline: calc(var(--pad) * -1) calc(var(--reel) / 2 * var(--tan));
+        background: var(--film);
+        clip-path: var(--lean);
+      }
+      .hone-prep__picture {
+        --pad-r: 0px;
+        grid-area: 1 / 1;
+        align-self: start;
+        clip-path: var(--lean);
+      }
+      /* The rink lies level on the black, under its slanted upper edge. */
+      .hone-prep__habit:has(> * > .hone-prep__map) {
+        --col: calc(100cqi - clamp(380px, 38cqi, 470px) + var(--pad));
+        --top: calc(var(--col) * var(--tan));
+      }
+      .hone-prep__habit:has(> * > .hone-prep__map)::before {
+        margin-block-start: 0;
+        margin-inline-end: 0;
+        clip-path: polygon(
+          0 var(--top),
+          100% 0,
+          calc(100% - 6000px * var(--tan)) 6000px,
+          0 6000px
+        );
+      }
+      .hone-prep__picture--map {
+        margin: 0 0 8px;
+        padding: calc(var(--top) + 6px) 44px 0 0;
+        background: none;
+        clip-path: none;
+      }
+      .hone-prep .hone-moments {
+        margin-inline-end: calc((var(--reel) + 150px) * var(--tan) + 14px);
+      }
+      .hone-prep .hone-moments small {
+        display: block;
+      }
+      .hone-prep__below {
+        grid-area: 2 / 1;
+        margin-inline-end: calc((var(--reel) + 350px) * var(--tan) + 14px);
+        color: var(--ink);
+      }
+      .hone-prep__habits {
+        --pad: 14px;
+      }
+      /* The slope alone holds the first line far enough from the edge. */
+      .hone-prep__board:first-child:not(.hone-prep__versus)
+        .ui-stack__inside
+        > .ui-strip {
+        margin-block-start: -48px;
+      }
+      .hone-prep__words {
+        grid-area: 1 / 2 / span 2;
+        padding-block-start: 44px;
+        padding-inline-start: 30px;
+      }
+      /* The black field holds nothing else, so it needs no name. */
+      .hone-prep__others > .ui-climb {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: clip;
+        clip-path: inset(50%);
+      }
     }
     /* The board stands on the left down to the page's end, its right edge
        leaning like the seam. */
