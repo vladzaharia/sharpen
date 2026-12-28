@@ -1,8 +1,10 @@
-import type {
-  LiveNet,
-  Net,
-  TaughtPart,
-  Word,
+import {
+  type LiveNet,
+  maxForm,
+  maxNetwork,
+  type Net,
+  type TaughtPart,
+  type Word,
 } from "../../src/team/coaching/places/networks";
 import rules from "../../video/teach/rules.json";
 import manifest from "../../video/weights.json";
@@ -71,13 +73,25 @@ export const partOf = (name: TaughtPart) =>
 
 /** Why a round that passed its trial does not go live yet, by the first thing that is missing. */
 export type Missing =
-  "trial" | "form" | "count" | "days" | "watch" | "app" | "word" | "taken_out";
+  | "trial"
+  | "size"
+  | "form"
+  | "count"
+  | "days"
+  | "watch"
+  | "app"
+  | "word"
+  | "taken_out";
 export function missingOf(
   round: {
     part: Part;
     state: string;
     onnx: string | null;
+    onnx_bytes: number | null;
+    form: string | null;
+    form_bytes: number | null;
     form_at: number | null;
+    count_cuts: number | null;
   },
   now: number,
   {
@@ -96,10 +110,19 @@ export function missingOf(
   },
 ): Missing | null {
   if (round.state !== "trial") return "trial";
+  if (!round.onnx_bytes || round.onnx_bytes > maxNetwork) return "size";
   if (round.part === "numbers") {
-    if (round.form_at === null) return "form";
+    const { form, form_bytes, form_at } = round;
+    if (form_at === null || !form || !form_bytes || form_bytes > maxForm)
+      return "form";
     const count = said?.counted;
-    if (count?.sha256 !== round.onnx || count.share < LEAST_SHARE)
+    if (
+      count?.sha256 !== round.onnx ||
+      count.share < LEAST_SHARE ||
+      // Over the cuts that were ordered, and over some.
+      count.cuts === 0 ||
+      count.cuts !== round.count_cuts
+    )
       return "count";
   }
   if (lastSwitch !== null && now - lastSwitch < APART) return "days";

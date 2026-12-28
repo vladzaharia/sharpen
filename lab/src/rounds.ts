@@ -74,6 +74,8 @@ export type Film = Record<Part, Side> & {
   rests: boolean;
   /** The version of the record its reading was made with. */
   made: string | null;
+  /** The number reader that made it, by its hash. */
+  readBy: string | null;
   /** Whether its record tells its two teams apart. Null: its head could not be looked at yet. */
   sided: boolean | null;
   dressed?: { home: number[]; away: number[] };
@@ -139,12 +141,14 @@ type RoundRow = {
   form: string | null;
   form_bytes: number | null;
   form_at: number | null;
+  /** So many cuts the count of its network was ordered for. */
+  count_cuts: number | null;
   /** The switch that made it live. From then on its files stay. */
   live_at: number | null;
   /** The released network when it began. */
   floor: string | null;
 };
-/** Why a network that was live went back. */
+/** Why a network that was live went back: a bar of its part. */
 export type Why = Exclude<
   Extract<Learned["exceptions"][number], { what: "back" }>["bar"],
   null
@@ -181,8 +185,8 @@ export type TurnRow = {
 export type Next =
   | { do: "turn"; round: string; until: number }
   | { do: "record"; round: string; film: string }
-  /** Its reading is thrown away, and it is read anew. */
-  | { do: "anew"; film: string };
+  /** Its reading is thrown away, and it is read anew, with this number reader. */
+  | { do: "anew"; film: string; net: Net };
 
 const listOf = (json: string | null): string[] =>
   json ? JSON.parse(json) : [];
@@ -218,6 +222,14 @@ const BARS: Record<
   "hidden looks agree": "agree",
   "the open exam": "open",
 };
+/** The puck's bars that a trial and a watch count. */
+const PUCK_BARS = [
+  "seen",
+  "tooFast",
+  "twoPlaces",
+  "outside",
+  "hidden",
+] as const;
 const missed = ({ counted }: RoundRow) => {
   const { bars = {} } = JSON.parse(counted ?? "{}") as Partial<Said>;
   const [bar] = Object.entries(bars).find(([, met]) => !met) ?? [];
@@ -307,6 +319,7 @@ export class Rounds {
         form TEXT,
         form_bytes INTEGER,
         form_at INTEGER,
+        count_cuts INTEGER,
         live_at INTEGER,
         floor TEXT,
         UNIQUE (part, n),
@@ -654,7 +667,7 @@ export class Rounds {
         this.live.of(part).net,
         now,
       );
-      this.set(name, { state: "watch", live_at: now, floor });
+      this.set(name, { state: "watch", live_at: now });
       return null;
     });
   }
@@ -662,6 +675,8 @@ export class Rounds {
   /** The watch of this part is over, and its network stays. False when none is watched. */
   held(part: Part): boolean {
     return this.atomic(() => {
+      // A release may have closed the watch since the last question.
+      this.released();
       const row = this.rows(part).find(({ state }) => state === "watch");
       if (!row) return false;
       this.set(row.name, { state: "live" });
@@ -813,8 +828,11 @@ export class Rounds {
     if (!row.exam) {
       // They are read with the version of today before their use is spent.
       if (set.some(({ read }) => !read)) return null;
-      const old = set.find(({ made }) => made !== record.made);
-      if (old) return { do: "anew", film: old.film } as const;
+      // What the candidate is compared with was made by what the round began on.
+      const old = set.find(
+        ({ made, readBy }) => made !== record.made || readBy !== row.base,
+      );
+      if (old) return this.anew(row, old);
     }
     if (row.wait === "night")
       return this.examined(part, night.day) || !this.nextSet(part, films, row)
@@ -826,13 +844,43 @@ export class Rounds {
         if (film.rests) this.stop(row, "reading");
         return null;
       }
-      if (part !== "numbers" || againOf(film, row.onnx)) continue;
+      if (part !== "numbers") continue;
+      if (film.readBy !== row.base) return this.anew(row, film);
+      if (againOf(film, row.onnx)) continue;
       // Old and new are compared on readings of one version.
       return film.made === record.made
         ? ({ do: "record", round: row.name, film: film.film } as const)
-        : ({ do: "anew", film: film.film } as const);
+        : this.anew(row, film);
     }
     return "turn";
+  }
+
+  private anew({ part, base }: RoundRow, { film }: Film) {
+    return { do: "anew", film, net: this.netOf(part, base) } as const;
+  }
+  /** A network of this part, as the film program is handed it. */
+  private netOf(part: Part, sha256: string): Net {
+    const known = [this.live.of(part).net, floorOf(part)].find(
+      (one) => one.sha256 === sha256,
+    );
+    if (known) return known;
+    const { onnx_bytes, form, form_bytes } = this.sql
+      .exec<{
+        onnx_bytes: number;
+        form: string | null;
+        form_bytes: number | null;
+      }>(
+        `SELECT onnx_bytes, form, form_bytes FROM nets LEFT JOIN rounds USING (part, onnx)
+         WHERE part = ? AND onnx = ? ORDER BY form IS NULL LIMIT 1`,
+        part,
+        sha256,
+      )
+      .one();
+    return {
+      sha256,
+      bytes: onnx_bytes,
+      ...(form && form_bytes && { form: { sha256: form, bytes: form_bytes } }),
+    };
   }
 
   /** The games of the round that is due, how many games with both sides it still needs, or null. */
@@ -1389,8 +1437,8 @@ export class Rounds {
           !this.examined(part, turn.night) &&
           same(games, this.nextSet(part, this.shelf(), row) ?? []);
         if (!fits) return this.trouble(row, "wants");
-        const isOld = ({ game, made }: Film) =>
-          games.includes(game) && made !== record.made;
+        const isOld = ({ game, made, readBy }: Film) =>
+          games.includes(game) && (made !== record.made || readBy !== row.base);
         // A release came during the turn: they are read anew first, and nothing is spent.
         if (part === "numbers" && this.shelf().some(isOld))
           return this.on(row, null);
@@ -1456,8 +1504,16 @@ export class Rounds {
     this.leaveStates(`round = ?`, row.name);
     // A network that was ever live stays with its form: jobs that were made name it.
     if (state === "passed" || row.live_at !== null) return;
+    // Another round may have come to the same network, and that one was live.
+    const [lived] = this.sql
+      .exec(
+        `SELECT 1 FROM rounds WHERE part = ? AND onnx = ? AND live_at IS NOT NULL`,
+        row.part,
+        row.onnx,
+      )
+      .toArray();
     if (row.form) this.leave({ net: true, key: row.form });
-    if (row.onnx && !versionsOf(row.part).includes(row.onnx))
+    if (!lived && row.onnx && !versionsOf(row.part).includes(row.onnx))
       this.sql.exec(
         `DELETE FROM nets WHERE part = ? AND onnx = ?`,
         row.part,
@@ -1520,7 +1576,9 @@ export class Rounds {
         case "stopped":
           return [{ what: "failed", part, bar: null }];
         case "back": {
-          const bar = Object.values(BARS).find((one) => one === last.word);
+          const bar = [...Object.values(BARS), ...PUCK_BARS].find(
+            (one) => one === last.word,
+          );
           return [{ what: "back", part, bar: bar ?? null }, ...lacks];
         }
         case "open": {

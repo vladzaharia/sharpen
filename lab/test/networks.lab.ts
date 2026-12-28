@@ -1,10 +1,12 @@
 import { runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import type {
-  Answer,
-  TaughtPart,
-  Word,
+import {
+  type Answer,
+  maxForm,
+  maxNetwork,
+  type TaughtPart,
+  type Word,
 } from "../../src/team/coaching/places/networks";
 import manifest from "../../video/weights.json";
 import { missingOf, wordOf } from "../src/networks";
@@ -69,7 +71,7 @@ async function trial(name: string, onnx: string, base: string = FLOOR) {
   for (const key of [onnx, `nets/${net}`, ...(form ? [form] : [])])
     await env.HONE_WEIGHTS.put(key, "x");
   await sql(
-    `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES (?, ?, 1, ?, 1, '[]', ?)`,
+    `INSERT OR IGNORE INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES (?, ?, 1, ?, 1, '[]', ?)`,
     part,
     onnx,
     net,
@@ -77,8 +79,8 @@ async function trial(name: string, onnx: string, base: string = FLOOR) {
   );
   await sql(
     `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
-       onnx, onnx_bytes, onnx_at, net, net_bytes, net_at, form, form_bytes, form_at, floor)
-     VALUES (?1, ?2, ?3, 'trial', ?4, ?4, ?5, ?5, 'program-1', 'j', 'x', '[]', '[]', ?6, 1, ?4, ?7, 1, ?4, ?8, ?9, ?10, ?11)`,
+       onnx, onnx_bytes, onnx_at, net, net_bytes, net_at, form, form_bytes, form_at, floor, count_cuts)
+     VALUES (?1, ?2, ?3, 'trial', ?4, ?4, ?5, ?5, 'program-1', 'j', 'x', '[]', '[]', ?6, 1, ?4, ?7, 1, ?4, ?8, ?9, ?10, ?11, 100)`,
     name,
     part,
     Number(n),
@@ -211,6 +213,24 @@ describe("which network is live", () => {
     expect(await round("numbers-1")).toMatchObject({ state: "closed" });
   });
 
+  it("is not held once a release has closed its watch, though nothing was asked since", async () => {
+    await watched();
+    await sql(`UPDATE rounds SET floor = ?`, C);
+    await sql(`UPDATE live SET floor = ?`, C);
+    expect(await move((rounds) => rounds.held("numbers"))).toBe(false);
+    expect(await round("numbers-1")).toMatchObject({ state: "closed" });
+    expect(of(await say())).toMatchObject({ net: { sha256: FLOOR }, since: 0 });
+  });
+
+  it("keeps a network that was live when another round that came to it ends", async () => {
+    await watched();
+    await move((rounds) => rounds.held("numbers"));
+    await trial("numbers-2", A, A);
+    await say({ word: "released" });
+    expect(await round("numbers-2")).toMatchObject({ state: "closed" });
+    expect(await sql(`SELECT 1 FROM nets WHERE onnx = ?`, A)).toHaveLength(1);
+  });
+
   it("is frozen into an order when that is made", async () => {
     await say(counted(A));
     await floorEntered();
@@ -287,7 +307,11 @@ describe("what a switch waits for", () => {
     part: "numbers" as const,
     state: "trial",
     onnx: A,
+    onnx_bytes: 1,
+    form: FORM,
+    form_bytes: 1,
     form_at: 1,
+    count_cuts: 100,
   };
   const all = { said, lastSwitch: null, watched: false, unmarked: true };
 
@@ -297,7 +321,18 @@ describe("what a switch waits for", () => {
     expect(missing()).toBeNull();
     expect(missing({ state: "passed" })).toBe("trial");
     expect(missing({ form_at: null })).toBe("form");
+    expect(missing({ form: null })).toBe("form");
+    expect(missing({ form_bytes: null })).toBe("form");
+    expect(missing({ form_bytes: maxForm + 1 })).toBe("form");
+    expect(missing({ onnx_bytes: maxNetwork + 1 })).toBe("size");
     expect(missing({ onnx: B })).toBe("count");
+    // Over no cuts, over other ones than were ordered, or with none ordered.
+    const over = (cuts: number) => ({
+      said: { ...said, counted: { ...said.counted, cuts } },
+    });
+    expect(missing({ count_cuts: 0 }, over(0))).toBe("count");
+    expect(missing({}, over(99))).toBe("count");
+    expect(missing({ count_cuts: null })).toBe("count");
     expect(
       missing(
         {},

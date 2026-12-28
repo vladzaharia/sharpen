@@ -1,6 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
-import type { Answer as LiveNetworks } from "../../src/team/coaching/places/networks";
+import type {
+  Answer as LiveNetworks,
+  Net,
+} from "../../src/team/coaching/places/networks";
 import type {
   RatingCount,
   RatingRow,
@@ -31,7 +34,7 @@ import {
 import { type Ask, MAX_BYTES as MAX_ANSWER, readDay } from "./calendar";
 import { keyHash } from "./doors";
 import type { Env } from "./index";
-import { weightsOf, wordOf } from "./networks";
+import { floorOf, weightsOf, wordOf } from "./networks";
 import {
   HEAD_NIGHTS,
   type Idle,
@@ -224,6 +227,7 @@ type ReadingRow = {
   began: number;
   until: number;
   read_at: number | null;
+  reader: string | null;
   /** So many nights in a row the machine fell silent over it, and in nothing else; and the last of them. */
   quiet: number;
   quiet_night: string | null;
@@ -255,7 +259,18 @@ export type Learned = {
     | {
         what: "back";
         part: Part;
-        bar: "answered" | "sure" | "offRoster" | "agree" | "open" | null;
+        bar:
+          | "answered"
+          | "sure"
+          | "offRoster"
+          | "agree"
+          | "open"
+          | "seen"
+          | "tooFast"
+          | "twoPlaces"
+          | "outside"
+          | "hidden"
+          | null;
       }
     | { what: "games"; needed: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
@@ -322,6 +337,7 @@ const tell = (event: string, facts: object) =>
 type Readable = Unread & {
   saved_at: number;
   read_at: number | null;
+  reader: string | null;
   made: string | null;
 };
 
@@ -472,6 +488,14 @@ export class HoneLab extends DurableObject<Env> {
     this.addColumn("files", "missed_night", "TEXT");
     // The version of the record a reading was made with.
     this.addColumn("readings", "made", "TEXT");
+    // The number reader a reading was made with, and the one it is to be read anew with, each as its `Net`.
+    this.addColumn("readings", "reader", "TEXT");
+    this.addColumn("readings", "wanted", "TEXT");
+    // Until now the released one read everything.
+    this.sql.exec(
+      `UPDATE readings SET reader = ? WHERE reader IS NULL`,
+      JSON.stringify(floorOf("numbers")),
+    );
     this.addColumn("readings", "quiet", "INTEGER NOT NULL DEFAULT 0");
     this.addColumn("readings", "quiet_night", "TEXT");
     this.addColumn("nights", "turns", "INTEGER NOT NULL DEFAULT 0");
@@ -1759,6 +1783,7 @@ export class HoneLab extends DurableObject<Env> {
           Pick<FilmRow, "home" | "away" | "purpose"> & {
             saved_at: number;
             read_at: number | null;
+            reader: string | null;
             made: string | null;
             package: string | null;
             tries: number | null;
@@ -1768,7 +1793,7 @@ export class HoneLab extends DurableObject<Env> {
       >(
         `SELECT films.id AS film, game, sheet, starts_at, ends_at, home, away, purpose, saved_at,
            sides.numbers, sides.puck, files.id AS file, bytes, sha256, piece_offset,
-           readings.package, tries, readings.night, cuts, read_at, made
+           readings.package, tries, readings.night, cuts, read_at, made, reader
          FROM films JOIN sides ON sides.film_id = films.id
            JOIN files ON files.film_id = films.id AND kind = 'film' AND place = 'bucket' AND stored_at IS NOT NULL
            LEFT JOIN readings ON readings.film_id = films.id
@@ -1818,6 +1843,7 @@ export class HoneLab extends DurableObject<Env> {
         read: row.read_at !== null,
         rests: row.read_at === null && row.tries >= TRIES,
         made: row.made,
+        readBy: row.reader && (JSON.parse(row.reader) as Net).sha256,
         sided:
           head && head.missed < HEAD_NIGHTS
             ? (this.sided.get(head.id) ?? null)
@@ -1933,17 +1959,20 @@ export class HoneLab extends DurableObject<Env> {
       if (!stale || night.until - now < READING_NEEDS) return film;
       this.rounds.letGo(`film_id = ?`, stale);
       this.sql.exec(
-        `UPDATE readings SET read_at = NULL, tries = 0 WHERE film_id = ?`,
+        `UPDATE readings SET read_at = NULL, tries = 0, wanted = ? WHERE film_id = ?`,
+        next ? JSON.stringify(next.net) : null,
         stale,
       );
       film = nextOrder(this.unread(night), now, night);
     }
     if (typeof film === "string") return film;
     this.sql.exec(
-      `INSERT INTO readings (film_id, package, tries, night, cuts, runner, began, until, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO readings (film_id, package, tries, night, cuts, runner, began, until, made, reader)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (film_id) DO UPDATE SET package = excluded.package, tries = excluded.tries, night = excluded.night,
            cuts = excluded.cuts, runner = excluded.runner, began = excluded.began, until = excluded.until, made = excluded.made,
-           quiet = CASE package WHEN excluded.package THEN quiet ELSE 0 END`,
+           reader = coalesce(wanted, excluded.reader),
+          quiet = CASE package WHEN excluded.package THEN quiet ELSE 0 END`,
       film.film,
       own,
       film.tries,
@@ -1953,6 +1982,7 @@ export class HoneLab extends DurableObject<Env> {
       now,
       night.until,
       record.made,
+      JSON.stringify(this.rounds.live.of("numbers").net),
     );
     this.opened(film.film, film.file);
     return null;
@@ -2023,7 +2053,9 @@ export class HoneLab extends DurableObject<Env> {
     if (!film || candidate === null) return null;
     // Frozen into the job: whatever is switched later, every step of it names these.
     const live = {
-      numbers: this.rounds.live.of("numbers").net,
+      numbers: reading?.reader
+        ? (JSON.parse(reading.reader) as Net)
+        : this.rounds.live.of("numbers").net,
       puck: this.rounds.live.of("puck").net,
     };
     const order = lessonsOrder(film, live, candidate);
@@ -2175,13 +2207,15 @@ export class HoneLab extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(
         `UPDATE readings SET runner = NULL, read_at = ?, tries = CASE WHEN ? THEN ${TRIES} ELSE tries + ? END,
-           cuts = cuts + ?, quiet = ?, quiet_night = ? WHERE runner = ?`,
+           cuts = cuts + ?, quiet = ?, quiet_night = ?, wanted = CASE WHEN ? THEN NULL ELSE wanted END
+         WHERE runner = ?`,
         done ? now : null,
         rests ? 1 : 0,
         failed ? 1 : 0,
         end.end === "cut" ? 1 : 0,
         rests ? 0 : quiet,
         row.night,
+        done ? 1 : 0,
         runner,
       );
       this.sql.exec(

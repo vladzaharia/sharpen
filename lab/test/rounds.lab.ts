@@ -1,7 +1,10 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Networks } from "../../src/team/coaching/places/networks";
 import record from "../../video/record-versions.json";
 import manifest from "../../video/weights.json";
+import { floorOf } from "../src/networks";
 import type { TeachOrder } from "../src/orders";
 import { nextSet } from "../src/rounds";
 import { sidesOf } from "../src/rules";
@@ -103,10 +106,11 @@ async function read(game: string, day: string, sides = SIDES as object) {
   );
   // As its reading leaves it (lessons.lab.ts).
   await sql(
-    `INSERT INTO readings (film_id, package, tries, cuts, night, began, until, read_at, made) VALUES (?1, 'x', 0, 0, '2036-01-09', ?2, ?2, ?2, ?3)`,
+    `INSERT INTO readings (film_id, package, tries, cuts, night, began, until, read_at, made, reader) VALUES (?1, 'x', 0, 0, '2036-01-09', ?2, ?2, ?2, ?3, ?4)`,
     film,
     NOW,
     record.made,
+    JSON.stringify(floorOf("numbers")),
   );
   const { files } = new Reader(sides);
   await Promise.all(
@@ -683,6 +687,46 @@ describe("the two sides of a record", () => {
         !(await rows("readings")).some(({ runner }) => runner !== null),
     );
     expect(courier.program.order).not.toMatchObject({ keep: ["record"] });
+    return courier.program.order;
+  };
+  /** Another number reader goes live and is held, as a round of its own does it. */
+  const switched = async (onnx: string) => {
+    const [net, form] = ["8".repeat(64), "7".repeat(64)];
+    for (const key of [onnx, `nets/${net}`, form])
+      await env.HONE_WEIGHTS.put(key, "x");
+    await sql(
+      `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES ('numbers', ?, 1, ?, 1, '[]', ?)`,
+      onnx,
+      net,
+      NOW,
+    );
+    await sql(
+      `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
+         onnx, onnx_bytes, form, form_bytes, form_at, count_cuts, floor)
+       VALUES ('numbers-1', 'numbers', 1, 'trial', ?1, ?1, ?2, ?3, 'program-1', 'j', 'x', '[]', '[]',
+         ?4, 1, ?5, 1, ?1, 100, ?2)`,
+      NOW,
+      LIVE,
+      NET,
+      onnx,
+      form,
+    );
+    await (exports as unknown as { Learning: Networks }).Learning.networks({
+      v: 1,
+      word: "itself",
+      failed: [],
+      counted: { sha256: onnx, share: 20, cuts: 100 },
+    });
+    await runInDurableObject(lab(), (instance) => {
+      const { rounds } = instance as unknown as {
+        rounds: {
+          switchTo(name: string): string | null;
+          held(part: string): boolean;
+        };
+      };
+      expect(rounds.switchTo("numbers-1")).toBeNull();
+      expect(rounds.held("numbers")).toBe(true);
+    });
   };
   /** The store as it starts again: it knows no head. */
   const restarted = () =>
@@ -776,6 +820,17 @@ describe("the two sides of a record", () => {
     await second(ALIKE);
     const { exam } = await turn({ state: "failed", bars: BARS });
     expect(exam?.games.map(({ game }) => game)).toEqual(EXAM);
+  });
+
+  it("are read again by the number reader that went live since, before a use is spent", async () => {
+    await ready();
+    const live = "6".repeat(64);
+    await switched(live);
+    for (const _ of EXAM)
+      expect((await anew())?.weights?.numbers).toMatchObject({ sha256: live });
+    expect(await round(1)).toMatchObject({ base: live, exam: null });
+    await examined();
+    expect(await round(1)).toMatchObject({ exam: JSON.stringify(EXAM) });
   });
 
   it("are read with the version of today before a use is spent", async () => {
