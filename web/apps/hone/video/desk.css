@@ -80,7 +80,6 @@
       gap: 10px;
       inline-size: 100%;
       box-sizing: border-box;
-      margin-block-start: auto;
       padding: 18px var(--pad-r) 22px var(--pad);
     }
     .hv-form + .hv-go {
