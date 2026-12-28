@@ -13222,7 +13222,6 @@ export class Workshop extends DurableObject<Env> {
     ) {
       const off = halted(this.ctx.storage.kv) || !!this.teamOff();
       await ratingsDay(this.ctx.storage, this.env, serverId, { halted: off });
-      if (!off) await savedSheetsDay(this.leagueCore());
     }
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
@@ -13251,6 +13250,16 @@ export class Workshop extends DurableObject<Env> {
       );
       await this.schedule();
     }
+    // Last, so that a silent store holds back no post or reminder.
+    if (
+      serverId &&
+      !this.review &&
+      !halted(this.ctx.storage.kv) &&
+      !this.teamOff() &&
+      !teamBroken({ storage: this.ctx.storage }) &&
+      (await savedSheetsDay(this.leagueCore()))
+    )
+      await this.schedule();
   }
   /** What goes to the learning store by itself. */
   private ratingsDue(now: number, halted: boolean): number[] {

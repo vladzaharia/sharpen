@@ -72,16 +72,19 @@ const ZONE = "America/Los_Angeles";
 
 type Cut = Pick<Piece, "at" | "offset" | "length">;
 
+/** The most between the two starts of one game. */
+const MOVED = 3 * 3_600_000;
 const meeting = ({ start, home, away }: SavedGame) => ({
   start: start.slice(0, 16),
+  at: Date.parse(`${start.slice(0, 16)}Z`),
   teams: [teamKey(home), teamKey(away)],
 });
 type Meeting = ReturnType<typeof meeting>;
 
 /**
- * The place of each game's film, -1 for none. Two teams do not meet twice on one day, and one team does not play two games
- * at once. So a film is a game's when the day and both names agree; or the start to the minute and one name, and neither
- * other name is known from anywhere else. Exactly one film and one game, or nothing.
+ * The place of each game's film, -1 for none. Two teams do not meet twice within hours, and one team does not play two
+ * games at once. So a film is a game's when both names and the day agree, and the starts to three hours; or the start to
+ * the minute and one name, and neither other name is known from anywhere else. Exactly one film and one game, or nothing.
  */
 function filmsOf(games: SavedGame[], films: SavedGame[]): number[] {
   const given = games.map(meeting);
@@ -91,6 +94,7 @@ function filmsOf(games: SavedGame[], films: SavedGame[]): number[] {
   const same = (game: Meeting, film: Meeting) => {
     if (
       game.start.slice(0, 10) !== film.start.slice(0, 10) ||
+      Math.abs(game.at - film.at) > MOVED ||
       [game, film].some(({ teams }) => teams[0] === teams[1])
     )
       return false;

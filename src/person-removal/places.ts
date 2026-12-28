@@ -497,7 +497,7 @@ export const PLACES: Record<string, Place> = {
   division_results: {
     kind: "other",
     plain:
-      "provider league_ref season_ref division_ref game_ref home_ref away_ref home_score away_score fetched_at local_start",
+      "provider league_ref season_ref division_ref game_ref home_ref away_ref home_score away_score fetched_at local_start home_name away_name",
   },
   league_suspension_rows: {
     kind: "other",

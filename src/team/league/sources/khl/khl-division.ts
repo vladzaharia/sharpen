@@ -238,6 +238,7 @@ export function parseDivisionResults(
         pageText(row[time ?? -1] ?? ""),
         now,
       );
+      const name = pageText(opponent ?? "");
       results.push({
         gameRef,
         homeRef: home === "HOME" ? teamRef : opponentRef,
@@ -245,6 +246,7 @@ export function parseDivisionResults(
         homeScore: homeWon ? high : low,
         awayScore: homeWon ? low : high,
         ...(localStart && { localStart }),
+        ...(name && { [home === "HOME" ? "awayName" : "homeName"]: name }),
       });
     }
   }

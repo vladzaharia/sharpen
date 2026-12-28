@@ -2,6 +2,9 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
+import type { Env } from "../src/env";
+import type { SavedGame } from "../src/team/coaching/saved-sheet";
+import { savedSheetsDay } from "../src/team/coaching/saved-sheets";
 import { startsMissing } from "../src/team/league/division";
 import type { FeedStatus } from "../src/team/league/feed";
 import {
@@ -425,6 +428,40 @@ describe("the division read of the league", () => {
       run.plan(later + 60);
       expect(await again(later + 60)).toEqual([]);
       expect(leagueWake(run.core, later * 1000)).not.toContain(later * 1000);
+    }));
+
+  it("offers the learning store every game of a division it has read, by names from the results pages alone", () =>
+    inServer(async (run) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 20) });
+      seed(run.sql);
+      await readDivision(run);
+      const offered: SavedGame[] = [];
+      await savedSheetsDay({
+        ...run.core,
+        env: {
+          HONE_SHEETS: {
+            wants: async (games: SavedGame[]) => {
+              offered.push(...games);
+              return { films: 0, games: [] };
+            },
+          },
+        } as unknown as Env,
+      });
+      const { starts } = run.sql
+        .exec<{ starts: number }>(
+          "SELECT COUNT(DISTINCT game_ref) AS starts FROM division_results WHERE local_start IS NOT NULL",
+        )
+        .one();
+      expect(starts).toBeGreaterThan(4);
+      expect(offered).toHaveLength(starts);
+      // The linked team is known by its own name, its opponents by the page's.
+      expect(offered).toContainEqual({
+        start: "2026-11-01T15:45",
+        home: "Team 24004",
+        away: "Mad Hat Tricks",
+      });
+      // The list of teams that people choose from gets no longer.
+      expect(count(run.sql, "league_teams")).toBe(1);
     }));
 
   it("stores a page once however often it is delivered, and a restart mid-division plans nothing twice", () =>

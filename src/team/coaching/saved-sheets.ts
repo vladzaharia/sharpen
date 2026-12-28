@@ -4,11 +4,12 @@
 // page arrives.
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
+import { leagueDay } from "../league/feed";
 import { effectiveScope } from "../league/jobs";
 import type { FeedResponse } from "../league/provider";
 import { withheld } from "./job-sheets";
 import { within } from "./record/store";
-import type { Handed, SavedGame, Wanted } from "./saved-sheet";
+import type { Handed, SavedGame, SavedSheet, Wanted } from "./saved-sheet";
 import { filmSheets, scoutSheetRequest } from "./scout-sheet";
 
 /** The learning store's `Sheets`. */
@@ -44,7 +45,7 @@ const PER_RUN = 20;
 /** The most games the store takes at once. */
 const GAMES = 500;
 const NEXT = "saved-sheets-next";
-/** How many games had a start when it was last looked at, how many sheets came so far, and the last line of the log. */
+/** How many starts and team names the results had when last looked at, how many sheets came so far, and the last line of the log. */
 const STARTS = "saved-sheets-starts";
 const CAME = "saved-sheets-came";
 const LOGGED = "saved-sheets-logged";
@@ -55,13 +56,14 @@ const has = (sql: Sql, query: string) => !!sql.exec(query).toArray().length;
 
 export function initSavedSheets(sql: Sql) {
   // ADD COLUMN has no IF NOT EXISTS, so a rerun skips the column already there.
-  if (
-    !has(
-      sql,
-      "SELECT 1 FROM pragma_table_info('division_results') WHERE name='local_start'",
+  for (const column of ["local_start", "home_name", "away_name"])
+    if (
+      !has(
+        sql,
+        `SELECT 1 FROM pragma_table_info('division_results') WHERE name='${column}'`,
+      )
     )
-  )
-    sql.exec("ALTER TABLE division_results ADD COLUMN local_start TEXT");
+      sql.exec(`ALTER TABLE division_results ADD COLUMN ${column} TEXT`);
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_saved_sheets (
     provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, game_ref TEXT NOT NULL,
     key TEXT NOT NULL, tries INTEGER NOT NULL, next_at INTEGER NOT NULL, numbers TEXT,
@@ -74,13 +76,16 @@ export function initSavedSheets(sql: Sql) {
 const finalGames = (sql: Sql) =>
   sql
     .exec<Ref & SavedGame>(
-      // Two divisions can hold one game.
-      `SELECT r.provider,r.league_ref,r.season_ref,r.game_ref,r.local_start start,h.name home,a.name away
+      // Most teams of a division are named by its results pages alone. Two divisions can hold one game.
+      `WITH named AS (SELECT provider,league_ref,season_ref,ref,name,MAX(seen) FROM (
+           SELECT provider,league_ref,season_ref,league_team_ref ref,name,9e15 seen FROM league_teams
+           UNION ALL SELECT provider,league_ref,season_ref,home_ref,home_name,fetched_at FROM division_results
+           UNION ALL SELECT provider,league_ref,season_ref,away_ref,away_name,fetched_at FROM division_results)
+         WHERE trim(name)<>'' GROUP BY provider,league_ref,season_ref,ref)
+       SELECT r.provider,r.league_ref,r.season_ref,r.game_ref,r.local_start start,h.name home,a.name away
        FROM division_results r
-       JOIN league_teams h ON h.provider=r.provider AND h.league_ref=r.league_ref AND h.season_ref=r.season_ref
-         AND h.league_team_ref=r.home_ref
-       JOIN league_teams a ON a.provider=r.provider AND a.league_ref=r.league_ref AND a.season_ref=r.season_ref
-         AND a.league_team_ref=r.away_ref
+       JOIN named h ON h.provider=r.provider AND h.league_ref=r.league_ref AND h.season_ref=r.season_ref AND h.ref=r.home_ref
+       JOIN named a ON a.provider=r.provider AND a.league_ref=r.league_ref AND a.season_ref=r.season_ref AND a.ref=r.away_ref
        WHERE r.local_start IS NOT NULL
        GROUP BY r.provider,r.league_ref,r.game_ref ORDER BY r.local_start DESC LIMIT ${GAMES}`,
     )
@@ -127,13 +132,13 @@ export function savedSheetsWake(
   return due.map((at) => Math.max(now + 100, at));
 }
 
-/** From the alarm: hands over what waits here and asks for what is missing. */
-export async function savedSheetsDay(core: Core) {
+/** From the alarm: hands over what waits here and asks for what is missing. False when nothing was due. */
+export async function savedSheetsDay(core: Core): Promise<boolean> {
   const { storage, env, league } = core;
   const store = env?.HONE_SHEETS;
   const now = Date.now();
-  if (!store || !league) return;
-  if (!savedSheetsWake(storage, env, 0).some((at) => at <= now)) return;
+  if (!store || !league) return false;
+  if (!savedSheetsWake(storage, env, 0).some((at) => at <= now)) return false;
   const { kv, sql } = storage;
   // Before the work: a run that is cut off or fails is tried again in an hour.
   kv.put(NEXT, now + HOUR);
@@ -157,6 +162,16 @@ export async function savedSheetsDay(core: Core) {
         error: error instanceof Error ? error.message : String(error),
       }),
     );
+  }
+  return true;
+}
+
+/** The numbers of a row; undefined when they cannot be read, so that one row does not hold back the others. */
+function numbersOf({ numbers }: Asked): SavedSheet | undefined {
+  try {
+    return JSON.parse(numbers ?? "");
+  } catch {
+    return undefined;
   }
 }
 
@@ -194,7 +209,8 @@ async function handOver(
     );
   const sheets = due.flatMap((row) => {
     const game = games.findIndex((g) => refs(g).join() === refs(row).join());
-    return game < 0 ? [] : [{ game, sheet: JSON.parse(row.numbers as string) }];
+    const sheet = numbersOf(row);
+    return game < 0 || !sheet ? [] : [{ game, sheet }];
   });
   if (sheets.length) await within(store.put(games.map(said), sheets));
   // One whose film has gone since is not kept there. Either way there is nothing left to do.
@@ -255,14 +271,14 @@ async function askMissing(
   return { films, tied: missing.length, more: false };
 }
 
-/** The league's answer. What is not whole is asked again on its day. New games with a start make the next run due now. */
+/** The league's answer. What is not whole is asked again on its day. Results with new starts or names make the next run due now. */
 export function savedSheetsResponse(
   { storage: { sql, kv } }: Core,
   response: FeedResponse,
 ) {
   const { starts } = sql
     .exec<{ starts: number }>(
-      "SELECT COUNT(local_start) AS starts FROM division_results",
+      "SELECT COUNT(local_start)+COUNT(home_name)+COUNT(away_name) AS starts FROM division_results",
     )
     .one();
   if (starts !== (kv.get<number>(STARTS) ?? 0)) {
@@ -277,10 +293,12 @@ export function savedSheetsResponse(
     .toArray()) {
     const { provider, league_ref: leagueRef } = row;
     if (response.refused) {
-      // Nothing was sent. The day's budget passes; what the league or the server does not allow does not.
+      // Nothing was sent. The day's budget and the server's own choice can be others the next day; the league's word stays.
+      const barred = response.refused === "disallowed";
       sql.exec(
-        `UPDATE hone_saved_sheets SET tries=?,outcome='refused' WHERE ${ONE}`,
-        response.refused === "budget" ? row.tries - 1 : TRIES,
+        `UPDATE hone_saved_sheets SET tries=?,next_at=?,outcome='refused' WHERE ${ONE}`,
+        barred ? TRIES : row.tries - 1,
+        leagueDay(Date.now()).endsAt,
         ...refs(row),
       );
       continue;

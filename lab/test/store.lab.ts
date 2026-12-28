@@ -1574,7 +1574,7 @@ describe("the numbers beside a saved game", () => {
   });
 
   it.each<[string, SavedGame, boolean?]>([
-    ["another minute of the day", { ...GAME, start: "2026-12-10T21:30" }],
+    ["three hours at most", { ...GAME, start: "2026-12-10T17:00" }],
     ["one name, the minute", { ...GAME, away: "The Hansons" }],
     ["the other name, the minute", { ...GAME, home: "The Six" }],
     ["one name, turned", { ...TURNED, home: "The Hansons" }, true],
@@ -1600,6 +1600,7 @@ describe("the numbers beside a saved game", () => {
     ]
   >([
     ["another day", { ...GAME, start: NEXT_DAY }, {}],
+    ["a second meeting that day", { ...GAME, start: "2026-12-10T16:59" }, {}],
     ["one name a minute later", { ...HANSONS, start: "2026-12-10T20:01" }, {}],
     ["no name", { ...HANSONS, home: "The Six" }, {}],
     [

@@ -177,6 +177,9 @@ const run = (f: (ctx: ReturnType<typeof harness>) => Promise<void>) =>
     },
   );
 
+/** Any page of the league that is no sheet, after which a game has its start. */
+const page = { guild, id: "other", key: "other", cls: 0 };
+
 describe("the numbers dressed in a saved league game", () => {
   it("asks for the one sheet the store lacks and hands over numbers alone", () =>
     run(async (ctx) => {
@@ -323,27 +326,70 @@ describe("the numbers dressed in a saved league game", () => {
       expect(ctx.stored()).toMatchObject([{ tries: 3, numbers: null }]);
     }));
 
-  it("does not count what the day's budget held back", () =>
-    run(async (ctx) => {
-      await ctx.day();
-      ctx.answer({ status: 0, body: "", refused: "budget" });
-      expect(ctx.stored()).toMatchObject([{ tries: 0 }]);
-      later(3 * DAY);
-      await ctx.day();
-      expect(ctx.sent).toHaveLength(2);
-    }));
-
-  it.each(["disallowed", "scope"] as const)(
-    "asks no more after a refusal: %s",
+  it.each(["budget", "scope"] as const)(
+    "does not count what was held back, and asks again the next day: %s",
     (refused) =>
       run(async (ctx) => {
         await ctx.day();
+        later(60_000);
         ctx.answer({ status: 0, body: "", refused });
-        later(30 * DAY);
+        expect(ctx.stored()).toMatchObject([{ tries: 0 }]);
+        // New games on the same day do not make it ask again.
+        game(ctx.sql, "53471", "2030-01-14T20:00");
+        ctx.answer({}, page);
         await ctx.day();
         expect(ctx.sent).toHaveLength(1);
+        later(DAY);
+        await ctx.day();
+        expect(ctx.sent).toHaveLength(2);
       }),
   );
+
+  it("asks no more where the league forbids it", () =>
+    run(async (ctx) => {
+      await ctx.day();
+      ctx.answer({ status: 0, body: "", refused: "disallowed" });
+      later(30 * DAY);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(1);
+    }));
+
+  it("drops numbers it cannot read, and hands over the rest", () =>
+    run(async (ctx) => {
+      game(ctx.sql, "53471", "2030-01-11T20:00");
+      ctx.to.films.add("2030-01-11T20:00");
+      await ctx.day();
+      for (const one of ctx.sent) ctx.answer({}, one);
+      ctx.sql.exec(
+        "UPDATE hone_saved_sheets SET numbers='{\"home\":' WHERE game_ref='53471'",
+      );
+      await ctx.day();
+      expect([...ctx.to.kept.keys()]).toEqual([FILMED]);
+      // Asked for afresh.
+      expect(ctx.sent.map((one) => one.id).slice(2)).toEqual([
+        "saved-sheet:53471",
+      ]);
+      expect(ctx.stored()).toMatchObject([{ game_ref: "53471", tries: 1 }]);
+    }));
+
+  it("knows a team by the name on the results page alone, also when that comes last", () =>
+    run(async (ctx) => {
+      ctx.answer({}, page);
+      ctx.sql.exec("DELETE FROM league_teams WHERE league_team_ref='2'");
+      await ctx.day();
+      expect(ctx.to.asked).toEqual([[]]);
+      // From another game of the same team.
+      game(ctx.sql, "53472", null);
+      ctx.sql.exec(
+        "UPDATE division_results SET away_name='The Hansons' WHERE game_ref='53472'",
+      );
+      ctx.answer({}, page);
+      expect(ctx.wake()).toEqual([NOW + 100]);
+      await ctx.day();
+      expect(ctx.to.asked[1]).toEqual([
+        { start: FILMED, home: "Shoresy's Six", away: "The Hansons" },
+      ]);
+    }));
 
   it.each(["off", "schedule"] as const)(
     "asks nothing of a league read as: %s",
@@ -418,9 +464,6 @@ describe("the numbers dressed in a saved league game", () => {
       expect(ctx.sent).toHaveLength(25);
       expect(new Set(ctx.sent.map((one) => one.key)).size).toBe(25);
     }));
-
-  /** Any page of the league that is no sheet, after which a game has its start. */
-  const page = { guild, id: "other", key: "other", cls: 0 };
 
   it("runs again at once when a results page has brought new games, and only then", () =>
     run(async (ctx) => {
@@ -536,6 +579,34 @@ describe("the numbers dressed in a saved league game", () => {
       expect(ctx.stored()).toEqual(before);
     }));
 });
+
+it("lets the server's own posts go out before it asks the store", () =>
+  runInDurableObject(
+    (bindings as Env).WORKSHOPS.getByName("100000000000000023"),
+    async (instance, { storage }) => {
+      const order: string[] = [];
+      const to = store();
+      const self = instance as unknown as {
+        env: Env;
+        deliver(): Promise<void>;
+      };
+      const { deliver } = self;
+      self.deliver = async () => {
+        await deliver.call(instance);
+        order.push("posts");
+      };
+      to.wants = async () => {
+        order.push("store");
+        return { films: 0, games: [] };
+      };
+      self.env = { ...self.env, HONE_SHEETS: to } as unknown as Env;
+      game(storage.sql, "53470", FILMED);
+      await instance.alarm();
+      expect(order).toEqual(["posts", "store"]);
+      // The next one is a day away.
+      expect(await storage.getAlarm()).toBeGreaterThan(NOW + 100);
+    },
+  ));
 
 it.each([
   ["100000000000000021", false, 1],
