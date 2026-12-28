@@ -863,8 +863,9 @@
       .hv-go:has(> .hv-main + .ui-actions-row) > * {
         flex: 1 1 100%;
       }
+      /* The button's words take one line; the other acts go under it. */
       .hv-go > .hv-main:has(+ .ui-actions-row) {
-        flex: 1 1 14rem;
+        flex: 1 1 max-content;
       }
       .hv-go > .hv-main:has(> :nth-child(2)):has(+ .ui-actions-row) {
         flex-basis: 24rem;
