@@ -2724,4 +2724,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0124-clip-drawings",
     run: initClipDrawings,
   },
+  {
+    // The vectors of a team's own and edited rules, by a hash of their words.
+    name: "team-0125-rule-vectors",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS rule_vectors (hash TEXT PRIMARY KEY, vector BLOB NOT NULL)",
+      );
+    },
+  },
 ];

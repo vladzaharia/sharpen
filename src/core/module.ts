@@ -80,6 +80,8 @@ export interface Core {
   rinks?: RinkPort;
   /** Answers only the person who pressed, drawing the picture first; absent where nothing can be queued. */
   respond?: (message: Message) => object;
+  /** Acknowledges now and answers from the alarm; absent where nothing can be queued. */
+  defer?: (job: object) => object;
   /** The presser's own profile, in a server: it is built where profiles are kept. */
   profileCard?: () => Message;
 }

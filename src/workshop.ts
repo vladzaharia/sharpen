@@ -364,7 +364,7 @@ import {
   setActivity,
 } from "./mobile/activities";
 import { activityGame, deviceAgenda } from "./mobile/agenda";
-import type { DeviceApp } from "./mobile/model";
+import { type DeviceApp, ruleKey } from "./mobile/model";
 import {
   InputError,
   parseSession,
@@ -880,8 +880,16 @@ import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
 import { changeRulebook, rulebookSettings } from "./team/rules/books/settings";
+import { ruleSearchAnswer } from "./team/rules/discord";
 import { gamedayRules } from "./team/rules/gameday";
-import { seedRules } from "./team/rules/store";
+import { asksByWords, findByMeaning, takeSearch } from "./team/rules/meaning";
+import { rankRules } from "./team/rules/search";
+import {
+  boundSets,
+  listRules,
+  rulesReady,
+  seedRules,
+} from "./team/rules/store";
 import {
   findSeason,
   SEASON_ACTIONS,
@@ -2779,6 +2787,35 @@ export class Workshop extends DurableObject<Env> {
       if (error instanceof InputError) return { error: error.message };
       throw error;
     }
+  }
+  /** The web's ask, when typing matched nothing: today's answer, else the search by meaning. Keys only. */
+  async askRules(actor: Actor, words: string, topic?: string) {
+    if (this.suspended()) return { error: `${SERVER_PAUSED}.` };
+    const off = this.teamOff();
+    if (off) return { error: off };
+    seedRules(this.ctx.storage);
+    const sql = this.ctx.storage.sql;
+    const entries = rulesReady(sql)
+      ? listRules(sql, boundSets(sql), "reference")
+      : [];
+    const among = (entry: { topic: string }) => !topic || entry.topic === topic;
+    let found = rankRules(entries, words).filter(among);
+    if (
+      !found.length &&
+      !this.review &&
+      this.env.AI &&
+      entries.length &&
+      asksByWords(words) &&
+      takeSearch(this.ctx.storage.kv, actor.id)
+    )
+      found = await findByMeaning({
+        ai: this.env.AI,
+        sql,
+        entries,
+        words,
+        among,
+      });
+    return { keys: found.map(ruleKey) };
   }
   /** The one gate for every `/api/team/*` read: why teams cannot be reached right now, or null while the module is on and healthy. */
   /** The server's message defaults; null while teams are off or unavailable. */
@@ -8718,10 +8755,12 @@ export class Workshop extends DurableObject<Env> {
             owner?.route(
               {
                 storage: this.ctx.storage,
+                env: this.env,
                 respond: (message) =>
                   privateMessage(message, interaction, (shown) =>
                     this.respond(interaction, shown),
                   ),
+                defer: (job) => this.respond(interaction, job as Message),
               },
               interaction,
               actor,
@@ -8919,6 +8958,7 @@ export class Workshop extends DurableObject<Env> {
           env: this.env,
           respond: (message) =>
             privateMessage(message, i, (shown) => this.respond(i, shown)),
+          defer: (job) => this.respond(i, job as Message),
           profileCard: () => this.ownProfile(i, actor),
         },
         i,
@@ -13416,6 +13456,14 @@ export class Workshop extends DurableObject<Env> {
           message = await this.checkedChannel(reply, message);
         const path = `/webhooks/${reply.application_id}/${reply.token}/messages/@original`;
         const core: Core = { storage: this.ctx.storage, env: this.env };
+        if (message.ruleSearch) {
+          message = await ruleSearchAnswer(core, message.ruleSearch);
+          this.ctx.storage.sql.exec(
+            "UPDATE replies SET response=? WHERE id=?",
+            JSON.stringify(message),
+            reply.id,
+          );
+        }
         const drawn = await postPicture(
           core,
           REPLIES,

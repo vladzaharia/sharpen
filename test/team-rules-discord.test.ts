@@ -34,13 +34,19 @@ const choose = (customId: string, key: string) =>
     message: { id: "100000000000000050", flags: 64 },
     data: { custom_id: customId, values: key ? [key] : undefined },
   });
-const setup = () =>
-  workshop().mutate(admin, guildId, {
+// The words alone: the search by meaning has its own file.
+const setup = async () => {
+  await runInDurableObject(workshop(), (instance) => {
+    const object = instance as unknown as { env: Env };
+    object.env = { ...object.env, AI: undefined as unknown as Env["AI"] };
+  });
+  return workshop().mutate(admin, guildId, {
     requestId: crypto.randomUUID(),
     action: "module-state",
     module: "team",
     on: true,
   });
+};
 type Card = { components: { components: unknown[] }[]; flags: number };
 const flat = (value: unknown): Record<string, unknown>[] => {
   const found: Record<string, unknown>[] = [];
@@ -242,7 +248,7 @@ describe("/rules", () => {
       data: Card;
     };
     expect(reply.type).toBe(4);
-    expect(text(reply)).toContain("No rule says “zzzzqx”");
+    expect(text(reply)).toContain("No rules found");
     expect(flat(reply).some((n) => n.type === 3)).toBe(false);
     const asked = await press(buttonId(reply, "Search again"));
     expect(asked).toMatchObject({ type: 9 });

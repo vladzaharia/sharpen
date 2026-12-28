@@ -250,6 +250,7 @@ export async function profileRoute(
     "/api/people/matches",
     "/api/profile-action",
     "/api/team/rules",
+    "/api/team/rules/search",
     "/api/team/action",
     "/api/team/upload",
     "/api/gameday/today",
@@ -932,6 +933,19 @@ export async function profileRoute(
     if (url.pathname === "/api/gameday/action" && error instanceof InputError)
       return gamedayRefusal(error.message, "bad-input");
     throw error;
+  }
+  // A POST, so the typed words stay out of addresses and histories.
+  if (url.pathname === "/api/team/rules/search") {
+    const { q, topic } = payload;
+    if (typeof q !== "string" || !q.trim() || q.length > 100)
+      return jsonError("Check the search.", 400);
+    const found = await workshop.askRules(
+      auth.actor,
+      q,
+      typeof topic === "string" ? topic : undefined,
+    );
+    if ("error" in found) throw new InputError(found.error as string);
+    return Response.json(found);
   }
   if (url.pathname === "/api/tours") {
     // Progress is only ever the caller's own.

@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     cloudflareTest({
       config: "./cloudflare.config.ts",
+      // A test never reaches the account: Workers AI is faked where one needs it.
+      remoteBindings: false,
       miniflare: {
         serviceBindings: {
           // The private film store is another Worker. Tests that need it bring their own.
