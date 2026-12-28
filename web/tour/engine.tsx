@@ -47,7 +47,9 @@ import {
   ACROSS_MIN,
   type Box,
   DOCK_WIDTH,
+  LEAST,
   type Placement,
+  pastOf,
   placeCard,
   shortOf,
 } from "./place";
@@ -234,6 +236,15 @@ function lower(anchor: HTMLElement, short: number) {
   if (anchor.getBoundingClientRect().bottom <= panel.bottom) return false;
   parent.scrollBy({ top: -short, behavior: "instant" });
   return true;
+}
+
+/** A target that fills the little room there is goes further up, its end still in sight. */
+function raise(anchor: HTMLElement, past: number) {
+  const scroller = scrollParent(anchor) ?? document.scrollingElement;
+  if (past <= 0 || !scroller) return false;
+  const start = anchor.getBoundingClientRect().top;
+  scroller.scrollBy({ top: past, behavior: "instant" });
+  return Math.abs(start - anchor.getBoundingClientRect().top) >= 1;
 }
 
 /** The name of the part the anchor belongs to, which the card leaves in sight if it can. */
@@ -700,6 +711,7 @@ export default function TourEngine({
     let watched: Element | null = null;
     // The width at which this step found too little room: from then on its card stands level.
     let tight = 0;
+    let raised = false;
     let previous: {
       spot: Box;
       layer: Box;
@@ -866,6 +878,14 @@ export default function TourEngine({
       ) {
         measure();
         return;
+      }
+      const past = raised ? 0 : pastOf(placed, next.spot, next.height);
+      if (past) {
+        raised = true;
+        if (raise(anchor, past)) {
+          measure();
+          return;
+        }
       }
       const flat = across && placed.width >= ACROSS_MIN;
       if (placed.maxHeight) tight = frame.width;
@@ -1046,10 +1066,9 @@ export default function TourEngine({
         data-anchor={view.step.anchor}
         data-across={place?.across ? "" : undefined}
         data-level={place?.level ? "" : undefined}
-        // From this height the title and the buttons both fit with text at twice
-        // its size, and only the words between them scroll.
+        // Only the words between the title and the buttons scroll.
         data-limited={
-          place?.maxHeight && place.maxHeight >= 128 ? "" : undefined
+          place?.maxHeight && place.maxHeight >= LEAST ? "" : undefined
         }
         data-moves={moves === "on" ? "" : undefined}
         aria-describedby={view.step.body ? bodyId : undefined}

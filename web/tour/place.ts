@@ -204,3 +204,19 @@ export const shortOf = (placed: Placement, anchor: Box, height: number) =>
   placed.maxHeight !== undefined && placed.top + placed.maxHeight <= anchor.top
     ? Math.ceil(height - placed.maxHeight)
     : 0;
+
+/** From this height the title and the buttons of a card both fit, with text at twice its size. */
+export const LEAST = 128;
+/** How much of a target stays in sight above a card that needs its room. */
+const SEEN = 56;
+
+/** How much further up a target must go for the card under it to hold its title and buttons. */
+export const pastOf = (placed: Placement, anchor: Box, height: number) =>
+  placed.maxHeight !== undefined &&
+  placed.maxHeight < LEAST &&
+  placed.top >= anchor.top + anchor.height
+    ? Math.max(
+        0,
+        Math.min(Math.ceil(height - placed.maxHeight), anchor.height - SEEN),
+      )
+    : 0;
