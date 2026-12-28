@@ -199,23 +199,35 @@ describe("what the courier says and hears", () => {
 
   it("tells of a port that stays taken, once", async () => {
     const taken = { ...good, why: "port" };
+    /** The courier goes on asking: every minute. */
+    const stays = async (minutes: number) => {
+      for (let i = 0; i < minutes; i++) {
+        later(60_000);
+        await ask(taken);
+      }
+    };
     await ask(taken);
-    later(15 * 60_000 - 1);
-    await ask(taken);
+    await stays(14);
     expect(await told()).toEqual([]);
-    later(1);
-    await ask(taken);
+    await stays(1);
     await deliver();
-    later(3600_000);
-    await ask(taken);
+    await stays(60);
     expect(await told()).toEqual(["port"]);
     // Free again, and taken anew: another quarter of an hour.
     await ask({ ...good, why: "none" });
     await ask(taken);
+    await stays(14);
     expect(await told()).toEqual(["port"]);
-    later(15 * 60_000);
-    await ask(taken);
+    await stays(1);
     expect(await told()).toEqual(["port", "port"]);
+  });
+
+  it("starts the quarter of an hour anew after a silent courier", async () => {
+    const taken = { ...good, why: "port" };
+    await ask(taken);
+    later(3600_000);
+    await ask(taken);
+    expect(await told()).toEqual([]);
   });
 
   it("tells of walls once for each job", async () => {

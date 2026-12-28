@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -87,8 +88,9 @@ class Machine:
             found = self.look()
             low = found.available is not None and found.available < settings.LOW_MEMORY
             if low or self.short_of_disk(settings.DISK_JOB, settings.ROOM_JOB):
-                held = (found.ours or 0) >= settings.GAME_MEMORY
-                return Seen("end", found.others, low and held)
+                held = low and (found.ours or 0) >= settings.GAME_MEMORY
+                filled = not low and size(self.jobs) >= settings.GAME_DISK
+                return Seen("end", found.others, held or filled)
             above = None if found.others is None else found.others > settings.MAX_OTHERS
             crowded = lasted("others", above, settings.OTHERS_FOR)
             hot = lasted("heat", found.heat, settings.HEAT_FOR)
@@ -98,6 +100,18 @@ class Machine:
             return Seen("go" if told else None, found.others)
 
         return seen
+
+
+def size(folder: Path) -> int:
+    """What the files under `folder` take on the disk, each counted once. What cannot be read
+    is not counted."""
+    found: dict[tuple[int, int], int] = {}
+    for where, _, names in os.walk(folder):
+        for name in names:
+            with suppress(OSError):
+                about = os.lstat(os.path.join(where, name))
+                found[about.st_dev, about.st_ino] = about.st_blocks * 512
+    return sum(found.values())
 
 
 def booted() -> int:

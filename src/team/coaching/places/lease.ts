@@ -60,7 +60,8 @@ export type Lease = {
   /** The runner started again in a silence, which is counted from here. */
   restarted?: number;
   paused?: number;
-  ended?: { why: Ending; at: number };
+  /** `delivered`: it ended with the result the job was for. */
+  ended?: { why: Ending; at: number; delivered?: true };
   /** The last finished step of moving on: 1 ended, 2 nothing under way, 3 its folder deleted. */
   step?: 1 | 2 | 3;
 };
@@ -105,6 +106,8 @@ export type Answer = {
   key?: string;
   /** The piece counts. Any other is deleted again by the one who wrote it. */
   kept?: true;
+  /** With 410: the lease that asked had delivered its result. */
+  delivered?: true;
 };
 
 /** What the film program gets with a call. `open` is asked again when a transfer broke off. */
@@ -310,10 +313,11 @@ export class Leases {
   }
 
   /** Step 1. From here on its pass opens nothing. */
-  end(why: Ending) {
+  end(why: Ending, delivered = false) {
     const lease = this.current();
     if (!lease) return;
-    this.#save({ ...lease, ended: { why, at: Date.now() }, step: 1 });
+    const ended = { why, at: Date.now(), ...(delivered && { delivered }) };
+    this.#save({ ...lease, ended: ended as Lease["ended"], step: 1 });
     this.#drop();
     this.#holder.ended();
   }
@@ -471,10 +475,15 @@ export class Leases {
     this.#save(seen);
     return seen;
   }
+  #gone(n: number): Answer {
+    const delivered = this.#all()[n - 1]?.ended?.delivered;
+    return { status: 410, ...(delivered && { delivered }) };
+  }
   /** Every message with a pass comes here, `hash` being the pass's SHA-256. */
   async answer(n: number, hash: string, message: Message): Promise<Answer> {
     const lease = this.#admit(n, hash);
-    if (typeof lease === "number") return { status: lease };
+    if (typeof lease === "number")
+      return lease === 410 ? this.#gone(n) : { status: lease };
     if (message.do === "bad") return { status: message.status };
     if (message.do === "enter") return { status: 204 };
     if (message.do === "end") {
@@ -569,7 +578,7 @@ export class Leases {
     const { have } = message;
     const held = Date.now() + holdWait;
     for (;;) {
-      if (this.current()?.n !== n) return { status: 410 };
+      if (this.current()?.n !== n) return this.#gone(n);
       if (turn !== this.#turn) return { status: 204 };
       const drop = have.filter((id) => !this.#calls.has(id));
       const calls = [...this.#calls]
