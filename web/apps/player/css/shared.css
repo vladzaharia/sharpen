@@ -181,19 +181,6 @@
     inset-inline-start: 0.3rem;
     color: var(--dim);
   }
-  .player-empty > .empty {
-    justify-content: space-between;
-    gap: var(--space-sm);
-  }
-  .player-empty > .empty > p {
-    margin: 0;
-  }
-  @media (max-width: 30rem) {
-    .player-empty .actions,
-    .player-empty .actions > .button {
-      inline-size: 100%;
-    }
-  }
   .player-rows {
     container: player-rows / inline-size;
   }
