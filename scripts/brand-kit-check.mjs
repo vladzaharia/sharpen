@@ -134,7 +134,7 @@ function Section() {
       const root = page.locator('[data-section="published"]');
       const lineup = root.locator(".published-lineup");
       await lineup.getByText("15 minutes late").waitFor();
-      await lineup.getByRole("img", { name: "Jersey 0, you" }).waitFor();
+      await lineup.getByRole("img", { name: "Jersey 24, you" }).waitFor();
     },
   },
   {
