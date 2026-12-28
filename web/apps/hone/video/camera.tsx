@@ -28,10 +28,13 @@ import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
 import { appHref, get, workspaceKey } from "../../../client";
 import { useSignal } from "../../../offline/signal";
 import { PageBack } from "../../../shell/back";
+import { Failed, useFailedPaint } from "../../../shell/failed";
+import { Place } from "../../../shell/place";
 import { Failure, Pending, when } from "../../../ui";
 import { ExternalLink } from "../../../workspace";
 import { CostLine, useAccount, useClub } from "../cost-sheet";
 import { clock, type HubData, type Screen, type Visit } from "../data";
+import { plusPaint } from "../film";
 import { fixtureOf } from "../replay/paired";
 import { cameraPath, uploadVideo } from "../upload";
 import { failure } from "./api";
@@ -489,11 +492,19 @@ export function Camera({
     void query.refetch();
     void refresh();
   }
+  const failedPaint = useFailedPaint();
+  const shown =
+    !query.error && query.isFetchedAfterMount && options
+      ? cameraTarget(options, gameId, sessionId)
+      : undefined;
   function content() {
     if (query.error)
       return (
-        <Failure
-          error={failure(query.error, "Couldn’t load goalie video")}
+        <Failed
+          under
+          scene="unread"
+          what="goalie video"
+          error={query.error}
           retry={reload}
         />
       );
@@ -522,7 +533,6 @@ export function Camera({
             {game && (
               <>
                 <h2>{gameTitle(game)}</h2>
-                <span>{when(game.startsAt)}</span>
                 <FixtureVenue game={game} surface={session?.surface} />
               </>
             )}
@@ -648,39 +658,53 @@ export function Camera({
                 );
               })}
             </RowList>
+            <ExternalLink href={appHref("/docs/hone+/goalie")}>
+              Hone+ guide
+            </ExternalLink>
           </section>
         </section>
       </div>
     );
   }
   return (
-    <div className="app-content hone-video">
+    <div className="hone-root">
       <link rel="stylesheet" href={styles} precedence="hone-video" />
-      <header className="hv-line">
-        <PageBack onBack={onBack} disabled={busy}>
-          <IconButton
-            label="Back"
-            variant="quiet"
-            disabled={busy}
-            onClick={onBack}
-          >
-            <ChevronLeft size={22} aria-hidden />
-          </IconButton>
-        </PageBack>
-        <h1>Behind the net</h1>
-        <ExternalLink href={appHref("/docs/hone+/goalie")}>
-          Hone+ guide
-        </ExternalLink>
-        <IconButton
-          label="Refresh"
-          variant="quiet"
-          disabled={busy || query.isFetching}
-          onClick={reload}
-        >
-          <RotateCw size={18} aria-hidden />
-        </IconButton>
-      </header>
-      {content()}
+      <Place
+        id="hone-camera"
+        title="Behind the net"
+        paint={query.error ? failedPaint : plusPaint}
+        way={
+          <PageBack onBack={onBack} disabled={busy}>
+            <IconButton
+              label="Back"
+              variant="quiet"
+              disabled={busy}
+              onClick={onBack}
+            >
+              <ChevronLeft size={22} aria-hidden />
+            </IconButton>
+          </PageBack>
+        }
+        fact={shown ? when(shown.startsAt) : undefined}
+        action={
+          !query.error && (
+            <IconButton
+              label="Refresh"
+              variant="quiet"
+              disabled={busy || query.isFetching}
+              onClick={reload}
+            >
+              <RotateCw size={18} aria-hidden />
+            </IconButton>
+          )
+        }
+      >
+        {query.error ? (
+          content()
+        ) : (
+          <div className="hone-video">{content()}</div>
+        )}
+      </Place>
     </div>
   );
 }
