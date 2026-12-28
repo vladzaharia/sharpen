@@ -1,11 +1,16 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import {
+  Button,
   ConfirmDialog,
   Empty,
+  Failure,
   ListRow,
+  Modal,
   RowList,
+  toast,
 } from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
 import {
   printKey,
   printLabel,
@@ -20,6 +25,9 @@ import { clock } from "../data";
 import { type Desk, failure, path } from "./api";
 import { Relay } from "./relay";
 import { levels, outcome } from "./status";
+
+const minutes = (seconds: number) =>
+  `${Math.max(1, Math.ceil(seconds / 60))} min`;
 
 export const inProgress = (job: Pick<VideoJob, "state">) =>
   job.state === "running" || job.state === "reserved";
@@ -79,6 +87,8 @@ export function History({ desk }: { desk: Desk }) {
   const [error, fail] = useState<Error>();
   const sending = useRef(false);
   const corrections = data.corrections ?? [];
+  const asks = desk.options.asks ?? [];
+  const [asked, ask] = useState<(typeof asks)[number]>();
   function open(job: VideoJob) {
     const place = placeOfJob(job, data);
     if (!place) return;
@@ -113,6 +123,32 @@ export function History({ desk }: { desk: Desk }) {
       sending.current = false;
     }
   }
+  async function answer(yes: boolean) {
+    if (busy || sending.current || !asked) return;
+    sending.current = true;
+    lock(true);
+    fail(undefined);
+    try {
+      const reply = await post<{ ok: true }>(path, guild, data.csrf, {
+        team: data.team,
+        action: "goalie",
+        id: asked.id,
+        yes,
+      });
+      if (reply.ok !== true) throw new Error();
+      toast(
+        yes ? "Clip is being analyzed" : `${asked.name} will see you said no`,
+        "success",
+      );
+      ask(undefined);
+      refresh();
+    } catch (e) {
+      fail(failure(e, "Couldn’t save your answer. Try again."));
+    } finally {
+      lock(false);
+      sending.current = false;
+    }
+  }
   function more(
     row: string,
     {
@@ -138,6 +174,32 @@ export function History({ desk }: { desk: Desk }) {
   }
   return (
     <>
+      {!!asks.length && (
+        <section className="hv-stack">
+          <h2>To answer</h2>
+          <RowList label="To answer" cells={{ action: true }}>
+            {asks.map((a) => (
+              <ListRow
+                key={a.id}
+                item={a.id}
+                name={`${a.name}, in goal`}
+                meta={`${a.number}, ${minutes(a.seconds)}`}
+                action={
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      fail(undefined);
+                      ask(a);
+                    }}
+                  >
+                    Answer
+                  </Button>
+                }
+              />
+            ))}
+          </RowList>
+        </section>
+      )}
       {!!corrections.length && (
         <section className="hv-stack">
           <h2>Reported mismatches</h2>
@@ -191,6 +253,50 @@ export function History({ desk }: { desk: Desk }) {
           <Empty>No reviews yet</Empty>
         )}
       </section>
+      {asked && (
+        <Modal
+          title={`Was ${asked.name} in goal?`}
+          busy={busy}
+          onClose={() => ask(undefined)}
+          footer={
+            <>
+              {error && <Failure error={error} />}
+              <Button disabled={busy} onClick={() => void answer(false)}>
+                No
+              </Button>
+              {asked.short ? (
+                <Link
+                  to="/apps/gameday"
+                  search={{
+                    ...search,
+                    guild,
+                    team: data.team,
+                    side: `credits/${data.team}`,
+                  }}
+                  className={buttonClass({ variant: "primary" })}
+                >
+                  Credits
+                </Link>
+              ) : (
+                <Button
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() => void answer(true)}
+                >
+                  Yes, analyze
+                </Button>
+              )}
+            </>
+          }
+        >
+          <p>
+            {minutes(asked.seconds)},{" "}
+            {asked.credits === 1
+              ? "1 team credit"
+              : `${asked.credits} team credits`}
+          </p>
+        </Modal>
+      )}
       {selected && (
         <ConfirmDialog
           title={

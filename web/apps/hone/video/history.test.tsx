@@ -95,4 +95,22 @@ describe("Rally analysis history", () => {
     expect(history(job)).toContain('aria-label="More for');
     expect(history()).toContain("No reviews yet");
   });
+
+  it("lists a held goalie clip under To answer", () => {
+    const desk = {
+      guild: "server",
+      data: { team: "team", guildId: "server" },
+      options: {
+        jobs: [],
+        asks: [
+          { id: "a", name: "Gaffney", number: 31, seconds: 221, credits: 1 },
+        ],
+      },
+    } as unknown as Desk;
+    const html = renderToStaticMarkup(<History desk={desk} />);
+    expect(html).toContain("To answer");
+    expect(html).toContain("Gaffney, in goal");
+    expect(html).toContain("4 min");
+    expect(html).toContain(">Answer<");
+  });
 });
